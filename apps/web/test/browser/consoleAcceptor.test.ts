@@ -1563,6 +1563,39 @@ describe("console acceptor signed receipt where the shared folder holds the work
   );
 });
 
+describe("console acceptor refused over a signing key outside the working folder", () => {
+  test("the alert names the folder and file the console reported", async () => {
+    expectConsole(
+      "error",
+      "JobApiRequestError: POST /api/jobs failed with status 400",
+    );
+    const folder = "C:\\Users\\dana\\AppData\\Local\\alcove";
+    stubServerJobAccept({
+      rendezvous: {
+        configured: true,
+        locator: "rendezvous-folder",
+        accountSigningIdentity: {
+          folder,
+          fileName: "alcove-signing-identity.json",
+          inSharedFolder: false,
+          inSharedFolderUncertain: false,
+        },
+      },
+      createRefusalOnce: { reason: "signing-identity-in-rendezvous" },
+    });
+    window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
+    app.render(createElement(AcceptorScreen));
+    await reachAcceptStart();
+
+    await expect
+      .element(page.getByRole("alert"))
+      .toMatchTextContent(
+        `alcove-signing-identity.json in ${folder}, or ` +
+          ".alcove-signing-identity.json in your working folder, is in a folder",
+      );
+  });
+});
+
 describe("console acceptor file-handling gate", () => {
   /** Reach the confirm-columns step of a runnable console accept and open the
    * file-handling card the console run holds. */

@@ -23,6 +23,7 @@ import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 import {
   STUB_CLI_PATH,
   TEST_HOST_KEY_FINGERPRINT,
+  VALID_SHARED_SECRET,
   validIntent,
 } from "../../utils/jobFixtures";
 import { stubIcacls } from "../../utils/stubIcacls";
@@ -153,6 +154,49 @@ describe("what covers the account's signing identity on Windows", () => {
       makeManager(configHome).createJob(validIntent()),
     ).rejects.toBeInstanceOf(JobSigningIdentityExposedError);
     expect(fs.readdirSync(dataRoot)).toEqual([]);
+  });
+
+  test("a run of an opened configuration sharing the account's folder is refused once the key is made", async () => {
+    const elsewhere = scratchDir("windows-shared");
+    const openShared = (sharedFolder: string): void => {
+      fs.writeFileSync(
+        path.join(dataRoot, "alcove.yaml"),
+        [
+          "connection:",
+          "  channel: filedrop",
+          `  path: ${JSON.stringify(sharedFolder)}`,
+          "linkage_terms:",
+          ...linkageTermsLines(),
+          "",
+        ].join("\n"),
+      );
+    };
+    fs.writeFileSync(
+      path.join(dataRoot, ".alcove.key"),
+      JSON.stringify({ sharedSecret: VALID_SHARED_SECRET }),
+      { mode: 0o600 },
+    );
+    const manager = makeManager(elsewhere);
+    const { sharedSecret: _omitted, ...intent } = validIntent();
+    const openedRun = { ...intent, mountedConfigurationOpened: true };
+
+    openShared(configHome);
+    expect(openMountedConfiguration(dataRoot).response).not.toHaveProperty(
+      "sharedFolderHoldsWorkingFolder",
+    );
+    await expect(
+      manager.resolveSigningFingerprint({
+        identityLabel: "Agency A",
+        exportCertificate: false,
+      }),
+    ).resolves.toMatchObject({ kind: "ok", created: true });
+    expect(fs.existsSync(accountKey)).toBe(true);
+    await expect(manager.createJob(openedRun)).rejects.toBeInstanceOf(
+      JobSigningIdentityExposedError,
+    );
+
+    openShared(elsewhere);
+    await expect(manager.createJob(openedRun)).resolves.toBeDefined();
   });
 
   test("a run that shares the working folder is refused for the key left there alone", async () => {

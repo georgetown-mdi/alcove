@@ -205,6 +205,7 @@ describe("the fingerprint answer", () => {
       fingerprint: OWN_FINGERPRINT,
       created: false,
       identityFileName: ACCOUNT_FILE,
+      identityFolder: accountFolder,
     });
   });
 });
@@ -261,6 +262,7 @@ describe("the rendezvous report", () => {
     await expect(fetchJobRendezvous(consoleFetch)).resolves.toEqual({
       configured: false,
       problem: expect.any(String) as string,
+      accountSigningIdentity: account(false),
     });
   });
 
