@@ -83,7 +83,7 @@ export function assertRunConfigWritesUnanchored(
  * false leaves the host-key pin out, for a run that trusts a first-use key
  * without writing it. A partner's changed terms taken on at a terminal are
  * left out: they are checked when the change arrives, inside the terms
- * exchange and before any linkage key or data moves, while checking here would
+ * exchange and before any linkage key or payload moves, while checking here would
  * stop every run the partner changes nothing in.
  */
 export function exchangeRunConfigWrites(run: {

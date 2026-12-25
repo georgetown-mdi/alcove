@@ -361,7 +361,7 @@ Found by diffing `apps/cli/src` against the sweep's date; the table's columns ar
 ### Against the test
 
 - **The colour failed for information rows, and is fixed.** The frame painted every line `warn`, whatever its source.
-  8 of the 22 relayed rows became information (L1, L3, L5, L6, L8, L10, L14 and L118), and each now shows in the information notice instead ([The split, as applied](#the-split-as-applied)).
+  8 of the 24 relayed rows became information (L1, L3, L5, L6, L8, L10, L14 and L118), and each now shows in the information notice instead ([The split, as applied](#the-split-as-applied)).
   The warning frame passes the test while every line in it is a kept row.
 - **The title passes as a heading for kept rows only.** It names no condition or step, which the lines state; it adds nothing for an information line.
   It also says "the exchange" reported a notice the console composed before the exchange started (`relayRendezvousPreflight`) or a degradation of the relay itself.

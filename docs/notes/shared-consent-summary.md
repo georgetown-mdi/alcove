@@ -165,7 +165,7 @@ which every mint that holds its metadata states from the columns its payload ste
 transmits ([EXCHANGE_FILE.md](../spec/EXCHANGE_FILE.md#the-send-side-is-in-the-agreed-terms)).
 An acceptance mirrors it into the acceptor's `payload.receive`, and every run's
 terms exchange compares that list against the send set the inviting party's run
-states, before any key or data moves, on the offline and the online path alike.
+states, before any key or payload moves, on the offline and the online path alike.
 A declared empty set renders `(none)`: it becomes the acceptor's strict
 `receive: []`.
 

@@ -35,7 +35,7 @@ export class ManagedTermsChangeTakenOnError extends Error {
     super(
       "your partner's changed linkage terms were saved to this exchange; " +
         "they change terms this run was prepared under, so it stopped before " +
-        "any linkage key or data moved",
+        "any linkage key or payload was sent",
       options,
     );
     this.name = "ManagedTermsChangeTakenOnError";
@@ -156,13 +156,13 @@ export async function declineManagedTermsProposal(id: string): Promise<void> {
  * declined at the prompt. */
 export const TERMS_CHANGE_DECLINED_REASON =
   "you declined your partner's changed linkage terms, so the run stopped " +
-  "before any linkage key or data moved and this exchange was not changed";
+  "before any linkage key or payload was sent and this exchange was not changed";
 
 /** Why a run did not take on its partner's changed terms: a scheduled run had
  * nobody to ask. */
 export const TERMS_CHANGE_UNATTENDED_REASON =
   "your partner's linkage terms changed and a scheduled run cannot ask you " +
-  "about the change, so it stopped before any linkage key or data moved; " +
+  "about the change, so it stopped before any linkage key or payload was sent; " +
   "open this exchange to apply or decline the change";
 
 /** What an unattended refusal adds when the change could not be kept for the

@@ -1433,7 +1433,10 @@ function signedReceiptsLines(
           (receipts.key === undefined
             ? ""
             : ` You already have a signing key file at ${shownKey(receipts.key)}.`) +
-          " To turn them on, run alcove config " +
+          (receipts.key === undefined
+            ? " To turn them on, and make your signing key if you have none, "
+            : " To turn them on, ") +
+          "run alcove config " +
           `set${configFileArgument(configFile)} signing.mode=certificate`,
       ];
     default:

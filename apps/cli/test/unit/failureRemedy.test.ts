@@ -1589,7 +1589,7 @@ test("the step for a rotated key saved in Vault names the secret, not a key file
 
 // The run wrote no configuration, so `alcove exchange` has none to run from:
 // the step is the setup command again, which writes one.
-test("the step for a Vault secret the run is told to delete, with no configuration on disk, names the setup commands with the Vault flags", () => {
+test("the step for a key left in a Vault secret, with no configuration on disk, names another secret or a delete in Vault, then the setup commands with the Vault flags", () => {
   const step = keyFileSavedConfigNotWrittenRemedy(
     {
       keyPath: VAULT_SECRET,
@@ -1601,10 +1601,32 @@ test("the step for a Vault secret the run is told to delete, with no configurati
     { kind: "failed", errorStatesItsStep: false },
   );
   expect(step).toContain(
-    `Delete ${VAULT_SECRET} before you start again. ${newSetupRemedy("vault")}`,
+    "Before you start again, change --vault-path to a secret that holds no " +
+      "key, or have this secret's current version deleted in Vault. " +
+      newSetupRemedy("vault"),
   );
   expect(step).toContain("'alcove accept' and the same Vault flags");
   expect(step).not.toContain("alcove exchange");
+});
+
+test("the step for a key left in a Vault secret, where a file appeared at the configuration path and a retry cannot reconnect, names another secret or a delete in Vault", () => {
+  const step = keyFileSavedConfigNotWrittenRemedy(
+    {
+      keyPath: VAULT_SECRET,
+      keyStoreKind: "vault",
+      configPath: "/k/alcove.yaml",
+      state: "configuration-appeared-late",
+      retryCannotReconnect: true,
+    },
+    { kind: "failed", errorStatesItsStep: true },
+  );
+  expect(
+    step.endsWith(
+      " Before you start again, move the file at /k/alcove.yaml elsewhere, " +
+        "and change --vault-path to a secret that holds no key, or have this " +
+        "secret's current version deleted in Vault.",
+    ),
+  ).toBe(true);
 });
 
 const RETRY_ENDING = { kind: "failed", errorStatesItsStep: false } as const;
@@ -1642,8 +1664,10 @@ test.each([
     side: "an inviter",
     accepting: false,
     startOver:
-      `delete ${VAULT_SECRET}, then run 'alcove invite' without a URL to ` +
-      "make a new invitation from /k/alcove.yaml.",
+      "name a secret that holds no key with 'alcove config set " +
+      "key_store.path=PATH', or have this secret's current version deleted " +
+      "in Vault, then run 'alcove invite' without a URL to make a new " +
+      "invitation from /k/alcove.yaml.",
   },
   {
     side: "an acceptor",

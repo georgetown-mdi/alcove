@@ -1765,7 +1765,7 @@ describe.each(["image", "native"] as const)(
       async () => {
         const line = await lineWithNoProblem(filedropConfig());
         expect(line).toBe(signedReceiptsOffLine(configFile));
-        const pasted = line.split("To turn them on, run ")[1];
+        const pasted = line.split("if you have none, run ")[1];
         const command = execFileSync("sh", ["-c", `printf '%s\\n' ${pasted}`], {
           encoding: "utf8",
         })

@@ -1654,7 +1654,7 @@ the set a run sends is resolved from the file's own columns. Before connecting,
 this device checks only that the file is readable and supplies every agreed
 linkage key. The run states its `payload.send` from the file's columns at the
 terms exchange, so the partner's run meets a changed set as a change in your
-terms, after the handshake and before any linkage key or data moves
+terms, after the handshake and before any linkage key or payload moves
 ([PROTOCOL.md](spec/PROTOCOL.md#a-terms-change-at-the-terms-exchange)). A
 scheduled partner run that does not take it on stops and records a
 `terms-change` failure, and nothing is sent until the partner takes the change
@@ -1739,7 +1739,7 @@ next run (below). How each write is stored:
 
 A partner that changed its terms since your last run, most often by adding or
 dropping a payload column, just runs. Your run meets the change at the terms
-exchange, after the handshake and before any linkage key or data moves, and
+exchange, after the handshake and before any linkage key or payload moves, and
 shows it as the command line does ([When your partner's terms
 change](CLI.md#when-your-partners-terms-change)).
 
@@ -1750,7 +1750,7 @@ change](CLI.md#when-your-partners-terms-change)).
   **Decline** stops the run and leaves the exchange as it was. Your partner's
   run waits for your answer only within its own inactivity bound, so answer
   promptly.
-- **A scheduled run** stops before any linkage key or data moves, keeps your
+- **A scheduled run** stops before any linkage key or payload moves, keeps your
   partner's terms beside the exchange in this browser, and notifies you if
   notifications are on. The exchange's page then offers **Apply**, which saves
   the terms and changes nothing else, and **Decline**, which drops them. After

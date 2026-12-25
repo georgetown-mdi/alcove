@@ -49,11 +49,9 @@ that workdir. That is file handling, subprocess supervision, and on-disk state
 -- none of which the public deployment does.
 
 Which channel goes there is the profile's decision rather than the API's. On a
-console build a filedrop or SFTP exchange runs as a server job, while a WebRTC
-exchange still runs in the tab exactly as it does on the hosted build
-(`apps/web/src/psi/exchangeDriverSelection.ts`). The console does not move the
-browser-to-browser exchange onto the server; it adds the channels a browser
-cannot open a socket for.
+console build a filedrop, SFTP, or WebRTC exchange runs as a server job
+(`apps/web/src/psi/exchangeDriverSelection.ts`), and the exchange that runs in
+the tab on the hosted build is not offered.
 
 The two profiles do not blur. The job API is dark unless the build is a console
 build (`VITE_DEPLOYMENT_PROFILE=console`) and a data root is configured

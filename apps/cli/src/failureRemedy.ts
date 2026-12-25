@@ -998,10 +998,20 @@ function filesInPlace(
 }
 
 /**
+ * What a setup whose Vault secret holds a key needs before it starts again with
+ * no configuration: the Vault flags refuse such a secret, and the run's own
+ * Vault policy may not allow a delete.
+ */
+const VAULT_SECRET_WITH_NO_KEY_CLAUSE =
+  "change --vault-path to a secret that holds no key, or have this secret's " +
+  "current version deleted in Vault";
+
+/**
  * The step for `state` on a run that ended as `ending`. With no configuration
- * on disk, the online commands refuse the key file left behind, so it is
- * deleted before a new invitation; with a kept one, `alcove exchange` runs
- * from both files, and stops at the terms on a partner whose deduplicate
+ * on disk, the online commands refuse the key left behind, so a key file is
+ * deleted, and a Vault secret replaced or its version deleted
+ * ({@link VAULT_SECRET_WITH_NO_KEY_CLAUSE}), before a new invitation; with a
+ * kept one, `alcove exchange` runs from both files, and stops at the terms on a partner whose deduplicate
  * differs from the acceptance record this run did not refresh, printing the
  * `alcove terms apply` command that takes the new value on. A failure that
  * states its own step keeps it, and gets only the key file's part. Where a file
@@ -1041,9 +1051,11 @@ export function keyFileSavedConfigNotWrittenRemedy(
     const happened = `${saved}, but ${configAppearedLateClauseShown(state.configPath)}, and then the run ${stopped}.`;
     if (ending.exchangeComplete === true)
       return `${happened} ${configAppearedLateAfterExchangeStep(state)}`;
-    return state.retryCannotReconnect
+    if (!state.retryCannotReconnect)
+      return `${happened} ${configAppearedLateStep(state.configPath)}`;
+    return kind === "file"
       ? `${happened} Before you start again, delete ${key} and move the file at ${config} elsewhere.`
-      : `${happened} ${configAppearedLateStep(state.configPath)}`;
+      : `${happened} Before you start again, move the file at ${config} elsewhere, and ${VAULT_SECRET_WITH_NO_KEY_CLAUSE}.`;
   }
   if (state.state === "configuration-not-written") {
     const happened = state.writeFailed
@@ -1051,7 +1063,10 @@ export function keyFileSavedConfigNotWrittenRemedy(
       : `${saved}, but the run ${stopped} before it wrote the configuration ${config}.`;
     if (ending.exchangeComplete === true)
       return `${happened} The exchange completed, so ${recreateConfigurationClause(state)}`;
-    const deleteKey = `Delete ${key} before you start again.`;
+    const deleteKey =
+      kind === "file"
+        ? `Delete ${key} before you start again.`
+        : `Before you start again, ${VAULT_SECRET_WITH_NO_KEY_CLAUSE}.`;
     return errorStep
       ? `${happened} ${deleteKey}`
       : `${happened} ${deleteKey} ${newSetupRemedy(kind)}`;
@@ -1111,8 +1126,14 @@ function configurationInPlaceStep(
     const startOver = state.accepting
       ? `run 'alcove accept' on the new invitation your partner sends, ` +
         `which replaces the key ${place} in place`
-      : `delete ${location}, then run 'alcove invite' without a URL to ` +
-        `make a new invitation from ${config}`;
+      : `${
+          (state.keyStoreKind ?? "file") === "file"
+            ? `delete ${location}`
+            : "name a secret that holds no key with 'alcove config set " +
+              "key_store.path=PATH', or have this secret's current version " +
+              "deleted in Vault"
+        }, then run 'alcove invite' without a URL to make a new invitation ` +
+        `from ${config}`;
     return (
       `Your partner ended the exchange after the terms were exchanged. The ` +
       `${both}. If your partner's run says to start again from a new ` +
