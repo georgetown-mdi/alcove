@@ -6,10 +6,10 @@ import {
 import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
 import { workingFolderChangeRequestSchema } from "@alcove/console-job-api/workingFolder";
 
-import type { WorkingFolderAnswer } from "@alcove/console-job-api/workingFolder";
-
 import { defineJobRoute } from "../../jobRoute";
 import { nativeWorkingFolder } from "../../nativeWorkingFolder";
+
+import type { WorkingFolderAnswer } from "@alcove/console-job-api/workingFolder";
 
 /**
  * `GET /api/jobs/working-folder` -- the folder a console of the native Windows

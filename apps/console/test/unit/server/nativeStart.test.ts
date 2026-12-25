@@ -20,8 +20,8 @@ import {
   readLastFolder,
   writeLastFolder,
 } from "../../../src/server/nativeRecord";
-import { jobRoutes } from "../../../src/server/routeTable";
 import { isFullPath, startConsole } from "../../../src/server/nativeStart";
+import { jobRoutes } from "../../../src/server/routeTable";
 
 import { STUB_CLI_PATH, validIntent } from "../../utils/jobFixtures";
 

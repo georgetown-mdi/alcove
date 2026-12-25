@@ -273,7 +273,7 @@ function pastedPath(text: string): string {
  * @internal */
 export function isFullPath(
   pasted: string,
-  flavor: path.PlatformPath = path,
+  flavor: typeof path = path,
 ): boolean {
   if (!flavor.isAbsolute(pasted)) return false;
   return flavor.sep !== "\\" || flavor.parse(pasted).root.length > 1;
