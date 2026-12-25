@@ -1816,6 +1816,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
           "the configuration written to ",
       );
       expect(stderr).toContain(argvSignTooCommands(argv));
+      expect(stderr).not.toContain("signing.identity_file=PATH");
       expect(writtenSpec(argv).signing).toEqual({
         mode: "none",
         partnerFingerprint: INVITER_SIGNING_FINGERPRINT,
@@ -2479,6 +2480,57 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       );
       expect(stderr).not.toContain("\u202e");
     });
+
+    test.each([
+      {
+        line: "saying the place is inside the shared folder",
+        shown: "That place is inside the shared folder ",
+        keyBesideConfiguration: false,
+      },
+      {
+        line: "naming the folder the key goes in",
+        shown: "The key goes in ",
+        keyBesideConfiguration: true,
+      },
+    ])(
+      "no, after the line $line: every step printed names another place for the key",
+      async ({ shown, keyBesideConfiguration }) => {
+        if (keyBesideConfiguration)
+          vi.stubEnv("ALCOVE_SIGNING_DIR", path.join(dir, "run-signing"));
+        answerQuestions({ offer: "no" });
+        const work = path.join(sharedFolder().shared, "work");
+        fs.mkdirSync(work);
+        const encoded = await encodeInvitation(
+          signingToken({ channel: "filedrop", path: "exchange" }),
+        );
+        const argv = handlerArgv(
+          [encoded, writeInput()],
+          keyBesideConfiguration
+            ? {
+                "config-file": path.join(work, "alcove.yaml"),
+                "key-file": path.join(work, ".alcove.key"),
+              }
+            : { "folder-path": configHome },
+        );
+        const stderr = await runHandler(argv);
+        expect(stderr).toContain(shown);
+        expect(stderr).toContain(
+          "turn signed receipts on with 'alcove config set " +
+            "signing.identity_file=PATH signing.mode=certificate', with PATH " +
+            `another place for your signing key. ${PINS}`,
+        );
+        expect(stderr).toContain(
+          "making your signing key in another place, replace PATH with that " +
+            "place and run:\n" +
+            `  alcove config set --config-file=${pathAsShellWord(argv["config-file"] as string)} ` +
+            "signing.identity_file=PATH signing.mode=certificate\n",
+        );
+        expect(stderr.split("signing.mode=certificate")).toHaveLength(
+          stderr.split("signing.identity_file=PATH signing.mode=certificate")
+            .length,
+        );
+      },
+    );
   });
 
   test("an invitation stating no fingerprint runs as before and names nothing to sign", async () => {

@@ -830,8 +830,9 @@ export function partnerSignsNote(params: {
   keptConfiguration: boolean;
   /** The configuration names a signing identity file already. */
   namesIdentityFile: boolean;
-  /** The key was not offered, since it may not be written where it would go. */
-  keyRefused: boolean;
+  /** The key goes elsewhere than where the acceptance would make it, so the
+   * command names a path. */
+  keyElsewhere: boolean;
 }): string {
   const configuration =
     (params.keptConfiguration
@@ -850,14 +851,14 @@ export function partnerSignsNote(params: {
     "your partner signs receipts and the exchange is refused until you sign " +
     `too, but no signing key of yours was found, so ${configuration} ` +
     "does not sign. " +
-    (params.keyRefused
+    (params.keyElsewhere
       ? "To turn signed receipts on, making your signing key in another " +
         "place, replace PATH with that place and run:\n"
       : params.namesIdentityFile
         ? "To turn signed receipts on, making the signing key it names, run:\n"
         : "To turn signed receipts on, making your signing key, run:\n") +
     `  alcove config set${configFile}` +
-    (params.keyRefused ? " signing.identity_file=PATH" : "") +
+    (params.keyElsewhere ? " signing.identity_file=PATH" : "") +
     " signing.mode=certificate\n" +
     `  alcove exchange${configFile}${keyFile} INPUT_FILE`
   );

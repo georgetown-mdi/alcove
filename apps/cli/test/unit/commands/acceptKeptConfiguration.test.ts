@@ -2573,6 +2573,46 @@ describe("alcove accept over a kept configuration and its key file", () => {
       expect(fs.existsSync(identityFile)).toBe(true);
     });
 
+    test("no, after the line saying a kept key path is inside the shared folder: every step printed names another path", async () => {
+      const shared = path.join(fs.realpathSync(dir), "exchange");
+      fs.mkdirSync(shared);
+      const identityFile = path.join(shared, "named-identity.json");
+      const files = keptFiles({
+        keyFile: false,
+        extra: {
+          connection: { channel: "filedrop", path: shared },
+          signing: { mode: "none", identityFile },
+        },
+      });
+      const { exitCalls, stderr } = await accept(
+        files,
+        signingToken({
+          connectionEndpoint: { channel: "filedrop", path: shared },
+        }),
+        "yes",
+        undefined,
+        {},
+        "no",
+      );
+      expect(exitCalls).toEqual([]);
+      expect(stderr).toContain(`That place is inside the shared folder `);
+      expect(stderr).toContain(
+        "turn signed receipts on with 'alcove config set " +
+          "signing.identity_file=PATH signing.mode=certificate'",
+      );
+      expect(stderr).toContain(
+        "making your signing key in another place, replace PATH with that " +
+          "place and run:\n" +
+          `  alcove config set --config-file=${pathAsShellWord(files.configFile)} ` +
+          "signing.identity_file=PATH signing.mode=certificate\n",
+      );
+      expect(stderr.split("signing.mode=certificate")).toHaveLength(
+        stderr.split("signing.identity_file=PATH signing.mode=certificate")
+          .length,
+      );
+      expect(fs.existsSync(identityFile)).toBe(false);
+    });
+
     test("yes to the offer, then declining the take, changes nothing and makes no key", async () => {
       const identityFile = path.join(dir, "named-identity.json");
       const files = keptFiles({

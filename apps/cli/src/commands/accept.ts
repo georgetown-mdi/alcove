@@ -765,9 +765,10 @@ interface AcceptReadyShared {
   /** Beside `partnerSigns`: the kept configuration names a signing identity
    * file, so turning signing on needs no path. */
   keptNamesIdentityFile?: true;
-  /** Beside `partnerSigns`: no key was offered, since it may not be written
-   * where it would go. */
-  signingKeyRefused?: true;
+  /** Beside `partnerSigns`: the signing key goes elsewhere than where this
+   * acceptance would make it, so the step that turns signing on names a path
+   * (see {@link CheckedAcceptance.signingKeyElsewhere}). */
+  signingKeyElsewhere?: true;
   /** The partner's signing fingerprint accepting pins where the configuration
    * pins none, absent where the lines about {@link signing} or
    * {@link KeptConfigurationTake.setsPin} state it. */
@@ -1643,7 +1644,7 @@ export async function validateAccept(params: {
     accepted,
     brokerAuthority,
     signing,
-    signingKeyRefused,
+    signingKeyElsewhere,
     csvDelimiter,
     keptTake,
   } = await checkAcceptance({
@@ -1739,7 +1740,7 @@ export async function validateAccept(params: {
         }),
       ...(partnerSigns && {
         partnerSigns,
-        ...(signingKeyRefused && { signingKeyRefused }),
+        ...(signingKeyElsewhere && { signingKeyElsewhere }),
         ...(keptConfig?.signing?.identityFile !== undefined && {
           keptNamesIdentityFile: true,
         }),
@@ -1809,8 +1810,10 @@ interface CheckedAcceptance {
   brokerAuthority: DialedBrokerHostAndPort | undefined;
   /** The signing identity this acceptance signs with, if any. */
   signing: AcceptSigning | undefined;
-  /** A signing key was not offered, since it may not be written. */
-  signingKeyRefused?: true;
+  /** The signing key goes elsewhere than where this acceptance would make
+   * it: it may not be written there, or the operator answered no to an offer
+   * with a line about a shared folder. */
+  signingKeyElsewhere?: true;
   /** The delimiter this acceptance reads its input by. */
   csvDelimiter: string | undefined;
   /** What taking the invitation into the kept configuration and its stored
@@ -1923,7 +1926,7 @@ async function checkAcceptance(params: {
         })
       : undefined;
   const { inviterSigningFingerprint } = token;
-  let signingKeyRefused: true | undefined;
+  let signingKeyElsewhere: true | undefined;
   if (
     signingOffer !== undefined &&
     identityFlag === undefined &&
@@ -1938,17 +1941,22 @@ async function checkAcceptance(params: {
     });
     if (offer.notOffered !== undefined) {
       for (const line of offer.notOffered) emit(line);
-      signingKeyRefused = true;
+      signingKeyElsewhere = true;
     } else if (await signingOffer.ask(offer.key)) {
       emit(offer.line);
       signing = offer.signing;
+    } else if (
+      offer.key.sharedFolderWarning !== undefined ||
+      offer.key.folderToCheck !== undefined
+    ) {
+      signingKeyElsewhere = true;
     }
   }
   return {
     accepted,
     brokerAuthority,
     signing,
-    ...(signingKeyRefused && { signingKeyRefused }),
+    ...(signingKeyElsewhere && { signingKeyElsewhere }),
     csvDelimiter,
     keptTake,
   };
@@ -3476,7 +3484,7 @@ export async function handler(argv: Arguments): Promise<void> {
         allowedRelays: ready.allowedRelays,
         pinReplacement: ready.pinReplacement,
         partnerSigns: ready.partnerSigns === true,
-        signingKeyRefused: ready.signingKeyRefused === true,
+        signingKeyElsewhere: ready.signingKeyElsewhere === true,
         ...(ready.firstPin !== undefined && { firstPin: ready.firstPin }),
         ...(ownColumnByField !== undefined && { ownColumnByField }),
         ownSideGrouped: ownTerms.deduplicate,
@@ -3996,7 +4004,7 @@ async function takeIntoKeptConfiguration(
         stoppedForThem: ready.stop === "partnerSigns",
         keptConfiguration: true,
         namesIdentityFile: ready.keptNamesIdentityFile === true,
-        keyRefused: ready.signingKeyRefused === true,
+        keyElsewhere: ready.signingKeyElsewhere === true,
       }),
     );
   if (keptRun !== undefined)
@@ -4190,7 +4198,7 @@ async function writeAcceptedFiles(
         stoppedForThem: ready.stop === "partnerSigns",
         keptConfiguration: ready.reuseExistingConfig,
         namesIdentityFile: ready.keptNamesIdentityFile === true,
-        keyRefused: ready.signingKeyRefused === true,
+        keyElsewhere: ready.signingKeyElsewhere === true,
       }),
     );
   const pinNotice =

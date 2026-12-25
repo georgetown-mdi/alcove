@@ -934,9 +934,9 @@ export function logDecisionFacts(
  *
  * `partnerSigns` is set where the invitation states the inviter's signing
  * fingerprint and the configuration the acceptance writes or keeps does not
- * sign ({@link logPartnerSigns}). `signingKeyRefused` beside it is set where
- * the signing key may not be written where it would go. `firstPin` is the
- * partner fingerprint accepting pins where the configuration pins none, set
+ * sign ({@link logPartnerSigns}). `signingKeyElsewhere` beside it is set where
+ * the signing key goes elsewhere ({@link SIGN_ELSEWHERE_STEP}). `firstPin` is
+ * the partner fingerprint accepting pins where the configuration pins none, set
  * where no other line states it ({@link firstPinWords}).
  *
  * `keptConfigurationTake` is what taking the invitation into a kept
@@ -964,7 +964,7 @@ export function displayInvitation(params: {
   allowedRelays?: ReadonlyArray<string>;
   pinReplacement?: PartnerPinReplacement;
   partnerSigns?: boolean;
-  signingKeyRefused?: boolean;
+  signingKeyElsewhere?: boolean;
   firstPin?: string;
   keptConfigurationTake?: KeptConfigurationTakeOnSurface;
   keptRunWrites?: KeptRunWritesOnSurface;
@@ -983,7 +983,7 @@ export function displayInvitation(params: {
     allowedRelays,
     pinReplacement,
     partnerSigns = false,
-    signingKeyRefused = false,
+    signingKeyElsewhere = false,
     firstPin,
     keptConfigurationTake,
     keptRunWrites,
@@ -1256,7 +1256,7 @@ export function displayInvitation(params: {
     logEndpointDirectoryLines(emit, endpointDirectories.directories);
   const pin =
     firstPin === undefined ? undefined : firstPinWords(firstPin, promptFollows);
-  if (partnerSigns) logPartnerSigns(emit, signingKeyRefused, pin);
+  if (partnerSigns) logPartnerSigns(emit, signingKeyElsewhere, pin);
   else if (pin !== undefined) emit(`  signing.partner_fingerprint: ${pin}`);
   if (pinReplacement !== undefined)
     logPartnerPinReplacement(emit, pinReplacement, promptFollows);
@@ -1443,8 +1443,9 @@ export const SIGN_TOO_STEP =
   "turn signed receipts on with 'alcove config set " +
   "signing.mode=certificate', which makes your signing key if you have none";
 
-/** {@link SIGN_TOO_STEP} where the signing key may not be written where it
- * would go. */
+/** {@link SIGN_TOO_STEP} where the signing key goes elsewhere than where the
+ * acceptance would make it: it may not be written there, or the operator
+ * answered no to an offer with a line about a shared folder. */
 const SIGN_ELSEWHERE_STEP =
   "turn signed receipts on with 'alcove config set " +
   "signing.identity_file=PATH signing.mode=certificate', with PATH another " +
@@ -1468,13 +1469,13 @@ function firstPinWords(fingerprint: string, promptFollows: boolean): string {
  */
 function logPartnerSigns(
   emit: ConsentSurfaceSink,
-  keyRefused: boolean,
+  keyElsewhere: boolean,
   pin: string | undefined,
 ): void {
   emit(
     "  signing.mode: your partner signs receipts, so the " +
       "exchange is refused until you sign too: " +
-      (keyRefused ? SIGN_ELSEWHERE_STEP : SIGN_TOO_STEP) +
+      (keyElsewhere ? SIGN_ELSEWHERE_STEP : SIGN_TOO_STEP) +
       (pin === undefined ? "" : `. ${pin}`),
   );
 }
