@@ -1086,7 +1086,7 @@ function AcceptorInvitationScreen({
   // runnable console file-drop accept, past the unsupported gate, so a doomed accept
   // does not show it. The invitation's own locator is NOT what it confirms against
   // -- that value is the folder's name only where the inviting console could name the
-  // folder, and the inviting launcher's mount segment where it could not, and this
+  // folder, and that console's mount segment where it could not, and this
   // seat cannot tell the two apart. It names the directory mounted HERE instead,
   // which this console does name.
   const confirmSharedFolder =

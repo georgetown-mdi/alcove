@@ -924,7 +924,7 @@ const APPLIANCE_INBOUND_NAME = "from-partner";
 const APPLIANCE_OUTBOUND_NAME = "to-partner";
 
 /** The split pair this console reports, named or (with `named` false) holding
- * locators only -- the launcher-chosen mount points the console cannot name. */
+ * locators only -- the mount points of folders the console cannot name. */
 function splitRendezvousBody(named = true): Record<string, unknown> {
   return {
     configured: true,
@@ -998,7 +998,7 @@ describe("console acceptor shared-folder confirmation", () => {
       .element(page.getByText(APPLIANCE_FOLDER_NAME, { exact: false }))
       .toBeInTheDocument();
     // The invitation's locator is the inviting console's folder name only where that
-    // console could name the folder, and its launcher's mount segment where it could
+    // console could name the folder, and its mount point's last segment where it could
     // not; this seat cannot tell the two apart, so it renders neither as a name. Held
     // as a check because a claim about what a surface never shows cannot be a comment.
     expect(page.getByText(FILEDROP_ENDPOINT.path!).query()).toBeNull();

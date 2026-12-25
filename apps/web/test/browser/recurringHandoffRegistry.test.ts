@@ -89,7 +89,7 @@ async function runBlocks(): Promise<Array<string>> {
 }
 
 describe("RecurringHandoff names the registry the console reports", () => {
-  test("Docker Hub, when the launcher reached it", async () => {
+  test("Docker Hub, when the console was started from it", async () => {
     stubConsole({ registry: "docker.io" });
     app.render(createElement(RecurringHandoff, { jobId: JOB_ID }));
     for (const block of await runBlocks()) {
@@ -98,7 +98,7 @@ describe("RecurringHandoff names the registry the console reports", () => {
     }
   });
 
-  test("ghcr.io, when the launcher fell back to it", async () => {
+  test("ghcr.io, when the console was started from it", async () => {
     stubConsole({ registry: "ghcr.io" });
     app.render(createElement(RecurringHandoff, { jobId: JOB_ID }));
     for (const block of await runBlocks()) {

@@ -2056,7 +2056,7 @@ describe("GET /api/jobs/rendezvous names the shared folder", () => {
     expect((await getRendezvous()).status).toBe(404);
   });
 
-  test("has the launcher-passed folder name as both locator and name", async () => {
+  test("has the folder name the start command passes as both locator and name", async () => {
     enableJobApi();
     vi.stubEnv("JOB_RENDEZVOUS_NAME", "agency-a-agency-b");
     const response = await getRendezvous();

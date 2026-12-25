@@ -6,7 +6,8 @@ import { defineJobRoute } from "../jobRoute";
 
 /**
  * `GET /api/jobs/image` -- the registry and digest of the image this console
- * runs, as its launcher passed them (`JOB_IMAGE_REGISTRY`, `JOB_IMAGE_DIGEST`).
+ * runs, as its start command names them (`JOB_IMAGE_REGISTRY`,
+ * `JOB_IMAGE_DIGEST`).
  * Shares `gateJobRoute` (404 when the API is disabled, no-store, no CORS).
  *
  * The body is `{ registry, digest? }`: `registry` is `docker.io` or `ghcr.io`,

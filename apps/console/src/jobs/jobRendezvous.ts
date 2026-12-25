@@ -27,8 +27,8 @@ import {
 import { isPathWithin } from "./pathContainment";
 
 /**
- * Names the SHARED FOLDER the rendezvous mount stands for, for when a launcher
- * fixes the container mount point and its last segment cannot name the folder.
+ * Names the SHARED FOLDER the rendezvous mount stands for, where the mount
+ * point's last segment is not the folder's name, as at the fixed `/rendezvous`.
  * Unset, the mount point's last segment is the name. A value that is not a bare
  * folder name ({@link browseSegment}) leaves the console with no name rather than
  * falling back to the mount point.

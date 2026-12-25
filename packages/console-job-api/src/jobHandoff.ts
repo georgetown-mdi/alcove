@@ -48,31 +48,6 @@ export interface JobHandoff {
   bindPaths: Array<HandoffBindPath>;
   /** The template itself. */
   template: JobHandoffTemplate;
-  /**
-   * Where the launcher that started the console is, for a `workingFolder`
-   * template's lines that run it again on the console's own machine. Absent on
-   * any other template, and on a console started by hand. Contract:
-   * docs/spec/SERVER_JOB_HANDOFF.md, "Running it on the console's machine".
-   */
-  launcher?: HandoffLauncher;
-}
-
-/**
- * The launcher that started the console and each folder it was started with,
- * as paths on the console's machine, written for the platform the launcher
- * runs on. `rendezvousOutboundDir`, `networkShare` and `volumeName` are the
- * Windows launcher's: a second shared folder, whether a shared folder is on a
- * network share, and the name of the volume the launcher made for it.
- */
-export interface HandoffLauncher {
-  platform: "posix" | "windows";
-  launcherPath: string;
-  dataRoot: string;
-  inputDir?: string;
-  rendezvousDir?: string;
-  rendezvousOutboundDir?: string;
-  networkShare: boolean;
-  volumeName?: string;
 }
 
 /**

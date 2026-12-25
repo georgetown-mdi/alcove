@@ -299,10 +299,9 @@ describe("the shared folder's name the invitation is minted from", () => {
     expect(MAX_INPUT_NAME_LENGTH).toBeLessThan(MAX_ENDPOINT_PATH_LENGTH);
   });
 
-  test("a launcher-mounted console names the folder the launcher passed", () => {
-    // The launcher binds whatever folder the operator picked at its own fixed
-    // mount point, so the mount point names the launcher's layout and the folder's
-    // own name arrives beside it.
+  test("a folder at the fixed mount point is named by JOB_RENDEZVOUS_NAME", () => {
+    // The setup script's printed command binds whatever folder the operator
+    // picked at a fixed mount point, so the folder's own name arrives beside it.
     expect(
       locatorFor({
         JOB_RENDEZVOUS_DIR: "/rendezvous",
@@ -315,9 +314,9 @@ describe("the shared folder's name the invitation is minted from", () => {
     });
   });
 
-  test("a launcher-mounted single-folder console names it too", () => {
+  test("a data root that is also the shared folder is named by it too", () => {
     // No separate rendezvous mount: the exchange rendezvouses out of the data
-    // mount, whose last segment is the launcher's name for it and not the
+    // mount, whose last segment is the container's name for it and not the
     // operator's.
     expect(
       locatorFor({

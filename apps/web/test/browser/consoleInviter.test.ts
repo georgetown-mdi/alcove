@@ -3253,10 +3253,11 @@ describe("console inviter partner accept kit", () => {
       const sheet = await capturedSheet(downloads);
 
       // Both routes: the direct docker commands for a folder Docker can open,
-      // and the launcher for a network drive or DFS path.
+      // and the setup script for a network drive or DFS path.
       expect(sheet.text).toContain('accept "@invitation.txt"');
       expect(sheet.text).toContain("WINDOWS NETWORK DRIVE OR DFS PATH");
-      expect(sheet.text).toContain("Start-Alcove.ps1");
+      expect(sheet.text).toContain("Setup-AlcoveFileDrop.ps1");
+      expect(sheet.text).not.toContain("Start-Alcove.ps1");
 
       // The console's absolute rendezvous path stays off the sheet exactly as
       // it stays off the token: the shared folder's name is the whole locator.

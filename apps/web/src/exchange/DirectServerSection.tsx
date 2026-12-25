@@ -174,9 +174,8 @@ export function DirectServerSection({
       ) : rendezvousConfigured ? (
         <>
           <Text size="sm">
-            {/* Named only where the console can name the shared folder: where the
-                rendezvous mount point was chosen by a launcher rather than by the
-                operator, it names the launcher's layout, not their folder. */}
+            {/* Named only where the console can name the shared folder: a mount
+                point names the container's layout, not the operator's folder. */}
             {rendezvous.split === true ? (
               <>
                 Runs through the two shared folders mounted on this console: it

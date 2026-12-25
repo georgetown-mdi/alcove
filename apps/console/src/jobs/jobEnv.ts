@@ -65,8 +65,8 @@ export const JOB_SECRETS_DIR_ENV = "JOB_SECRETS_DIR";
  * to a folder of the account's own. The container
  * image ships that default directory owned by the unprivileged account it runs
  * as, so it uses the default; a deployment running under some other account --
- * a container started with `--user`, which is how the console launcher runs one
- * against a data root the operator owns -- or the integration harness, which
+ * a container started with `--user`, against a data root the operator owns on a
+ * Linux host -- or the integration harness, which
  * runs the built server as an ordinary user, points it at a writable,
  * non-partner-syncable location instead, since the fixed default sits under
  * root-owned `/run` and cannot be created at boot. It is server-side

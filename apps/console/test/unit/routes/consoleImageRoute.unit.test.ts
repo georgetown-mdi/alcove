@@ -50,21 +50,21 @@ async function getImage(): Promise<Response> {
   })) as Response;
 }
 
-describe("GET /api/jobs/image names the image the launcher ran", () => {
+describe("GET /api/jobs/image names the image the console runs", () => {
   test("is 404 when the API is disabled", async () => {
     vi.stubEnv("JOB_DATA_ROOT", "");
     vi.stubEnv("JOB_IMAGE_REGISTRY", "docker.io");
     expect((await getImage()).status).toBe(404);
   });
 
-  test("names Docker Hub and no digest when the launcher passed neither", async () => {
+  test("names Docker Hub and no digest when the start command names neither", async () => {
     enableJobApi();
     const response = await getImage();
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ registry: "docker.io" });
   });
 
-  test("names the registry and digest the launcher passed, either registry", async () => {
+  test("names the registry and digest the start command names, either registry", async () => {
     enableJobApi();
     vi.stubEnv("JOB_IMAGE_DIGEST", DIGEST);
     for (const registry of ["docker.io", "ghcr.io"]) {

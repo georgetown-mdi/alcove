@@ -3,7 +3,6 @@ import { execFileSync } from "node:child_process";
 import { describe, expect, test } from "vitest";
 
 import {
-  cmdTaskSchedulerLine,
   cronIntervalGuard,
   cronScheduleFields,
   runScheduleFor,
@@ -38,22 +37,6 @@ describe("with no agreed schedule", () => {
         "-Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument " +
         '"/c cd /d ""C:\\path\\to\\your\\exchange-folder"" && ' +
         `${COMMAND}")`,
-    );
-  });
-
-  test("cmdTaskSchedulerLine registers the command from whatever folder the task starts in", () => {
-    expect(cmdTaskSchedulerLine('run "C:\\a b\\x.ps1"')).toBe(
-      "Register-ScheduledTask -TaskName 'alcove exchange' -Trigger " +
-        "(New-ScheduledTaskTrigger -Daily -At ([datetime]::Today.AddHours(2))) " +
-        "-Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument " +
-        '"/c run ""C:\\a b\\x.ps1""")',
-    );
-    const schedule = runScheduleFor({ anchor: ANCHOR, intervalDays: 3 });
-    expect(cmdTaskSchedulerLine(COMMAND, schedule)).toBe(
-      taskSchedulerLine(COMMAND, schedule).replace(
-        '/c cd /d ""C:\\path\\to\\your\\exchange-folder"" && ',
-        "/c ",
-      ),
     );
   });
 });

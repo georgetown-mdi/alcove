@@ -32,7 +32,7 @@ Guides are under `site/guides/`.
 | Accept an invitation and run it once | Console (console, CLI or web) | SFTP, synced folder, WebRTC | `console-accept.md` | unaudited | |
 | Practice with sample data, then go live | Console (any) | SFTP, synced folder, WebRTC | `console-start.md`, Practice with sample data; Then go live | unaudited | |
 | Run one exchange with no invitation | Console (console or CLI) | SFTP, synced folder | none | unaudited | `docs/CONSOLE.md`, Quick exchange: no invitation. |
-| Start the console on a network folder with the launcher | Console | any | `console-start.md`, Use the launcher for a network folder | unaudited | |
+| Start the console with a shared folder on a network drive | Console | any | `console-start.md`, Use a shared folder on a network drive | unaudited | |
 | Exchange through a shared folder in the browser | Web (any) | synced folder | `index.md`, the note under Your partner uses a different app | unsupported | Out of the web app's scope (`CLAUDE.md`, Applications): `endpointDrivableHere` in `apps/web/src/psi/acceptInvitation.ts` refuses the invitation, and an inviter saves a file for the command line instead. |
 | **Recurring or scheduled** | | | | | |
 | Save an exchange and let the installed app run it at agreed windows | Web (web) | WebRTC, SFTP | `web-schedule.md` | unaudited | |

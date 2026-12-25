@@ -64,10 +64,9 @@ export function expectWorkingFolderCommandPerShell(
     "Windows (in PowerShell), running Alcove from its Docker image:",
   );
   expect(container.textContent).toContain(
-    "The Linux and macOS command runs as your own account, as start-alcove.sh runs the console. " +
-      "If the console runs as the account built into the image (started with docker run and no --user, " +
-      "or with start-alcove.sh from a root login), " +
-      "leave out --user so this command writes files as the console does.",
+    "The Linux and macOS command runs as your own account. " +
+      "If you started the console with docker run and no --user, " +
+      "leave out --user here too, so this command writes files as the console does.",
   );
   expect(container.textContent).toContain(
     "With rootless Podman, use this in place of the Linux/macOS command.",
