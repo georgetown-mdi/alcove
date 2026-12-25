@@ -78,6 +78,12 @@ export const ALLOWLIST = [
       "fixed origin the console server builds each request's URL on so the request target can be parsed; never dereferenced",
   },
   {
+    url: "http://127.0.0.1:${port}",
+    match: "exact",
+    reason:
+      "a native console's own address on the operator's machine, opened in their browser and asked for its id by a later start; loopback, so nothing leaves the machine",
+  },
+  {
     url: "http://www.w3.org/2000/svg",
     match: "exact",
     reason:

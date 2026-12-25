@@ -168,6 +168,12 @@ export const NODE_CRYPTO_USES = [
       "digests naming an invitation and a file's contents in the console's local state",
   },
   {
+    file: "apps/console/src/server/nativeRecord.ts",
+    members: ["randomUUID"],
+    reason:
+      "an id by which a later native start recognizes a running console; it admits no request",
+  },
+  {
     file: "support/fips-probe/engagement.mjs",
     members: ["createHash", "generateKeyPair", "getFips"],
     reason:
