@@ -20,7 +20,10 @@ self-attested exchange record and the private verification-keys file beside it
 (see [EXCHANGE_RECORD.md](EXCHANGE_RECORD.md)), the signed receipt, the
 operator config `alcove.yaml` a command writes fresh, and the credentials file
 that holds the operator's SMB password to `smbclient` for `doctor probe`. It is
-therefore specified once here and referenced from each. A command editing an
+therefore specified once here and referenced from each. The console's
+server writes its own secrets through the same function: a pasted
+credential, the files it writes for a run, and the invitation text it hands to
+`alcove`. A command editing an
 existing `alcove.yaml` takes the same construction with the file's own mode in
 place of `0600`, as
 [Rewriting the configuration in place](#rewriting-the-configuration-in-place)

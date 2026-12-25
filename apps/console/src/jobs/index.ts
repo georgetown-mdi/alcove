@@ -11,6 +11,7 @@ import {
   useJobRendezvousProvisioning,
 } from "./jobRendezvous";
 import {
+  removeOwnSftpCredentialScratchDir,
   resolveSftpCredentialScratchDir,
   setupSftpCredentialScratchDir,
 } from "./sftpScratch";
@@ -176,8 +177,10 @@ interface ServerCloseHooks {
  * Wire the job manager into the server's shutdown. The running child is
  * signalled as soon as one of `signals`, the graceful shutdown's own, arrives,
  * and the server's `close` hook, which the graceful shutdown awaits before the
- * process exits, waits for that child's exit. Register before the
- * graceful-shutdown handler: signal listeners run in registration order.
+ * process exits, waits for that child's exit and then removes this console's
+ * pasted credentials ({@link removeOwnSftpCredentialScratchDir}). Register
+ * before the graceful-shutdown handler: signal listeners run in registration
+ * order.
  */
 export function registerJobManagerShutdown(
   hooks: ServerCloseHooks,
@@ -185,5 +188,9 @@ export function registerJobManagerShutdown(
 ): void {
   for (const signal of signals)
     process.once(signal, () => void shutdownJobManager());
-  hooks.hook("close", shutdownJobManager);
+  hooks.hook("close", async () => {
+    await shutdownJobManager();
+    const scratchDir = globalThis.jobSftpCredentialScratchDir;
+    if (scratchDir !== undefined) removeOwnSftpCredentialScratchDir(scratchDir);
+  });
 }

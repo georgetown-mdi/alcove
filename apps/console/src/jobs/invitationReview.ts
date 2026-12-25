@@ -23,6 +23,7 @@ import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 
 import { MAX_INVITATION_REVIEW_LINE_BYTES } from "@alcove/console-job-api/invitationFile";
 
+import { createOwnerOnlyFile } from "./workdir";
 import { runCapturedCliChild } from "./capturedCliChild";
 
 import type {
@@ -202,10 +203,7 @@ export async function runInvitationReview(args: {
   }
   try {
     const invitationPath = path.join(reviewDir, REVIEWED_FILE_NAME);
-    fs.writeFileSync(invitationPath, args.invitationText, {
-      flag: "wx",
-      mode: 0o600,
-    });
+    createOwnerOnlyFile(invitationPath, args.invitationText);
     const outcome = await runCapturedCliChild({
       argv: invitationReviewArgv({
         binaryPath: args.binaryPath,

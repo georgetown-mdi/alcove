@@ -8,6 +8,7 @@ import {
   gateJobRoute,
   readJobRequestBody,
 } from "@jobs/routeSupport";
+import { ConsoleShuttingDownError } from "@jobs/jobErrors";
 
 import { defineJobRoute } from "../../jobRoute";
 
@@ -47,6 +48,8 @@ export const route = defineJobRoute({
       try {
         return jobJsonResponse(gate.manager.supplyServerCredential(body.value));
       } catch (error) {
+        if (error instanceof ConsoleShuttingDownError)
+          return jobEmptyResponse(503);
         if (error instanceof JobApiConfigError)
           return jobJsonResponse({ error: error.message }, 400);
         return jobEmptyResponse(400);

@@ -53,6 +53,28 @@ function nonEmpty(value: string | undefined): string | undefined {
 }
 
 /**
+ * Alcove's own folder in a Windows account: `%LOCALAPPDATA%\alcove`, or that
+ * folder under the home folder's `AppData\Local` where the variable is unset
+ * or not absolute.
+ */
+export function windowsAccountFolder(
+  options: Pick<
+    SigningIdentityEnvironment,
+    "environment" | "homeDirectory"
+  > = {},
+): string {
+  const localAppData = nonEmpty(
+    (options.environment ?? process.env)["LOCALAPPDATA"],
+  );
+  return path.win32.join(
+    localAppData !== undefined && path.win32.isAbsolute(localAppData)
+      ? localAppData
+      : path.win32.join(options.homeDirectory ?? homedir(), "AppData", "Local"),
+    "alcove",
+  );
+}
+
+/**
  * The default signing folder: `ALCOVE_SIGNING_DIR` where set; on Windows
  * `%LOCALAPPDATA%\alcove`, never the roaming `%APPDATA%`; elsewhere
  * `$XDG_CONFIG_HOME/alcove`, or `~/.config/alcove` where that variable is
@@ -65,19 +87,9 @@ export function defaultSigningFolder(
   const platform = options.platform ?? process.platform;
   const inImage = nonEmpty(environment[SIGNING_FOLDER_VARIABLE]);
   if (inImage !== undefined) return { folder: inImage, inImage: true };
+  if (platform === "win32")
+    return { folder: windowsAccountFolder(options), inImage: false };
   const home = options.homeDirectory ?? homedir();
-  if (platform === "win32") {
-    const localAppData = nonEmpty(environment["LOCALAPPDATA"]);
-    return {
-      folder: path.win32.join(
-        localAppData !== undefined && path.win32.isAbsolute(localAppData)
-          ? localAppData
-          : path.win32.join(home, "AppData", "Local"),
-        "alcove",
-      ),
-      inImage: false,
-    };
-  }
   const xdg = nonEmpty(environment["XDG_CONFIG_HOME"]);
   return {
     folder: pathInFolder(

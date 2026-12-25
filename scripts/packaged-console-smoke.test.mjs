@@ -16,17 +16,20 @@ const SCRIPT = resolve(
 
 const STUB_CONSOLE = `
 import { createServer } from "node:http";
-import { rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { json } from "node:stream/consumers";
 const answers = JSON.parse(process.env.STUB_ANSWERS);
 const waiting = join(process.env.JOB_RENDEZVOUS_DIR, "waiting.json");
+const pasted = join(process.env.JOB_SFTP_CREDENTIAL_DIR, "pasted");
+mkdirSync(process.env.JOB_SFTP_CREDENTIAL_DIR);
 let events;
 let terminal = null;
 const stopRun = () => {
   if (answers.cleansUp) rmSync(waiting, { force: true });
 };
 console.log("stub console started");
-createServer((request, response) => {
+createServer(async (request, response) => {
   const route = request.method + " " + request.url;
   if (route === "POST /api/jobs") {
     writeFileSync(waiting, "");
@@ -40,6 +43,13 @@ createServer((request, response) => {
     stopRun();
     terminal = { exitCode: answers.exitCode };
     events.end('data: {"type":"error","cancelled":true}\\n\\n');
+    response.end();
+  } else if (route === "PUT /api/jobs/sftp") {
+    const { credential } = await json(request);
+    writeFileSync(pasted, credential.value, { mode: 0o600 });
+    response.end("{}");
+  } else if (route === "DELETE /api/jobs/sftp") {
+    if (answers.removesCredential) rmSync(pasted);
     response.end();
   } else if (route === "GET /api/jobs/run") {
     response.end(JSON.stringify({ status: terminal ? answers.status : "running", terminal }));
@@ -56,6 +66,7 @@ const GOOD = {
   cleansUp: true,
   cliEvent: true,
   exitCode: 130,
+  removesCredential: true,
   status: "cancelled",
 };
 
@@ -90,12 +101,12 @@ function smoke(answers = {}) {
 describe("packaged-console-smoke.mjs", () => {
   it("passes when every run cleans up, without the server's output", () => {
     const { status, output } = smoke();
-    expect(output.match(/^ok: /gm)).toHaveLength(3);
+    expect(output.match(/^ok: /gm)).toHaveLength(4);
     expect(output).not.toContain("stub console started");
     expect(status).toBe(0);
   }, 60_000);
 
-  it("fails every check when a run ends without cleaning up", () => {
+  it("fails every run's check when a run ends without cleaning up", () => {
     const { status, output } = smoke({ cleansUp: false });
     expect(output.match(/^FAILED: /gm)).toHaveLength(3);
     expect(output).toContain(
@@ -114,11 +125,22 @@ describe("packaged-console-smoke.mjs", () => {
     (answers, reason) => {
       const { status, output } = smoke(answers);
       expect(output).toContain(reason);
-      expect(output.match(/^ok: /gm)).toHaveLength(2);
+      expect(output.match(/^ok: /gm)).toHaveLength(3);
       expect(status).toBe(1);
     },
     60_000,
   );
+
+  it("fails the pasted password's check alone when its file is left", () => {
+    const { status, output } = smoke({ removesCredential: false });
+    expect(output.match(/^FAILED: .*/gm)).toEqual([
+      expect.stringMatching(
+        /^FAILED: a pasted password's file .*: the pasted files left is \[".*pasted"\], expected \[\]$/,
+      ),
+    ]);
+    expect(output.match(/^ok: /gm)).toHaveLength(3);
+    expect(status).toBe(1);
+  }, 60_000);
 
   it("refuses to run without a command", () => {
     const { status, stderr } = spawnSync(process.execPath, [SCRIPT], {

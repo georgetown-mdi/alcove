@@ -8,6 +8,7 @@ import {
   gateJobRoute,
   readJobRequestBody,
 } from "@jobs/routeSupport";
+import { ConsoleShuttingDownError } from "@jobs/jobErrors";
 
 import { defineJobRoute } from "../../jobRoute";
 
@@ -68,6 +69,8 @@ export const route = defineJobRoute({
       try {
         connection = gate.manager.authorSftpServer(body.value);
       } catch (error) {
+        if (error instanceof ConsoleShuttingDownError)
+          return jobEmptyResponse(503);
         // A validation failure names a field path only (never a submitted
         // value), so showing the message helps the operator fix the input
         // without leaking a credential reference or secret.

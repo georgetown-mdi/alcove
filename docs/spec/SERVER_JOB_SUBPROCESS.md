@@ -11,7 +11,7 @@ Intended readers are implementors writing a supervisor against the job API and s
 
 ## Workdir layout
 
-Each job gets a workdir at `<dataRoot>/<jobId>/`, created mode `0o700` (owner-only, `rwx------`), with an explicit `chmod` after `mkdir` because a restrictive umask is not guaranteed. Creation fails if the directory already exists, so a reused id cannot clobber an existing job. The data root itself is created (recursively) if missing. Inside the workdir, the server writes its own files at fixed, server-chosen names, each mode `0o600` (owner-only, `rw-------`, again `chmod`-enforced after write), and the CLI writes the run's artifacts under names it stamps per run:
+Each job gets a workdir at `<dataRoot>/<jobId>/`, created mode `0o700` (owner-only, `rwx------`), with an explicit `chmod` after `mkdir` because a restrictive umask is not guaranteed. Creation fails if the directory already exists, so a reused id cannot clobber an existing job. The data root itself is created (recursively) if missing. Inside the workdir, the server writes its own files at fixed, server-chosen names, each mode `0o600` (owner-only, `rw-------`, set before its content is written), and the CLI writes the run's artifacts under names it stamps per run:
 
 | Name | Contents |
 | ---- | -------- |
@@ -26,6 +26,8 @@ Each job gets a workdir at `<dataRoot>/<jobId>/`, created mode `0o700` (owner-on
 | `alcove-receipt-<time>.json` | The signed receipt, written only when the intent asked for `certificate` signing. The CLI writes it itself at its own name, owner-only on its own discipline. |
 
 `<time>` is the run's time stamp: the record's `createdAt` made filesystem-safe ([EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#result-file-name)). The run's artifacts land in the workdir because the workdir is both the CLI's `OUTPUT` folder and the directory the child runs in, which is where the CLI writes the record, keys, terms file and receipt by default (see [Exchange invocation](#exchange-invocation)).
+
+On Windows, where a mode narrows nothing, each file the server writes there has the access list the CLI gives an owner-only file ([Windows write discipline and load check](CREDENTIAL_STORAGE.md#windows-write-discipline-and-load-check)). The workdir itself keeps the access list it inherits from the data root.
 
 **Locating a run's artifacts.** The server finds every artifact by the run's stamp, never by a fixed name. The stamp is the one the run's `result` event names its result file with (the last segment of `resultPath`, when it parses as `alcove-results-<time>.csv`). A run whose event named no result file -- a withheld or count-only result, a failure, or a `resultPath` the relay cut short -- is the latest stamp among the workdir's artifact names, read once after the child exits and kept for the job's life; until then such a run has no artifact paths. Every path a route serves is under that one stamp, so a workdir holding several runs' artifacts serves the latest run's whole and never one run's result beside another's record. A name that does not parse as a stamped artifact is not one.
 

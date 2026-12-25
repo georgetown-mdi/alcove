@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { EXCHANGE_RECORD_OUTCOMES } from "@alcove/core/records/exchangeRecord";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
+import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
 
 import { isPathWithin } from "./pathContainment";
 
@@ -122,19 +123,26 @@ export function workdirArtifactPath(workdir: string, name: string): string {
 }
 
 /**
- * Write a file into a job workdir with owner-only permissions (0o600). The name
- * is a server constant (see JOB_FILE_NAMES) and is joined to the already-verified
- * workdir; content is the client-supplied bytes. Written mode is enforced with an
- * explicit chmod after the write, since a restrictive umask is not guaranteed.
+ * Create `filePath` holding `content`, readable by this account alone
+ * ({@link writeFileOwnerOnly}), failing where anything is at the name.
  */
-export async function writeJobFile(
+export function createOwnerOnlyFile(filePath: string, content: string): void {
+  writeFileOwnerOnly(filePath, content, { exclusive: true });
+}
+
+/**
+ * Write a file into a job workdir, readable by this account alone
+ * ({@link writeFileOwnerOnly}). The name is a server constant (see
+ * JOB_FILE_NAMES) and is joined to the already-verified workdir; content is the
+ * client-supplied bytes.
+ */
+export function writeJobFile(
   workdir: string,
   name: string,
   content: string,
-): Promise<string> {
+): string {
   const filePath = path.join(workdir, name);
-  await fsp.writeFile(filePath, content, { mode: JOB_FILE_MODE });
-  await fsp.chmod(filePath, JOB_FILE_MODE);
+  writeFileOwnerOnly(filePath, content);
   return filePath;
 }
 

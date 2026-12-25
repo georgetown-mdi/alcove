@@ -2,8 +2,10 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-import { JOB_FILE_MODE, WORKDIR_MODE } from "./workdir";
+import { windowsAccountFolder } from "@alcove/cli-contract/signing-identity-location";
+
 import { JOB_SFTP_CREDENTIAL_DIR_ENV, jobDirectory } from "./jobEnv";
+import { WORKDIR_MODE, createOwnerOnlyFile } from "./workdir";
 import { JobApiConfigError } from "./gate";
 import { isPathWithin } from "./pathContainment";
 
@@ -24,12 +26,24 @@ import { isPathWithin } from "./pathContainment";
  */
 export const SFTP_CREDENTIAL_SCRATCH_DIR = "/run/alcove/sftp-credentials";
 
+/** The scratch directory's name in the account's own Alcove folder
+ * ({@link windowsAccountFolder}), its default place on Windows. */
+const WINDOWS_SCRATCH_DIR_NAME = "sftp-credentials";
+
 /** Resolve the scratch directory from {@link JOB_SFTP_CREDENTIAL_DIR_ENV},
- * falling back to the fixed container-internal default. */
+ * falling back on Windows to {@link WINDOWS_SCRATCH_DIR_NAME} in the account's
+ * own folder, elsewhere to the fixed container-internal default. */
 export function resolveSftpCredentialScratchDir(
   env: NodeJS.ProcessEnv,
 ): string {
-  return jobDirectory(env, "sftpCredentialDir") ?? SFTP_CREDENTIAL_SCRATCH_DIR;
+  const configured = jobDirectory(env, "sftpCredentialDir");
+  if (configured !== undefined) return configured;
+  return process.platform === "win32"
+    ? path.win32.join(
+        windowsAccountFolder({ environment: env }),
+        WINDOWS_SCRATCH_DIR_NAME,
+      )
+    : SFTP_CREDENTIAL_SCRATCH_DIR;
 }
 
 /**
@@ -46,6 +60,12 @@ export function resolveSftpCredentialScratchDir(
  * into the scratch path in that window cannot lead the sweep into an operator
  * mount). Called once at boot; a failure propagates as a {@link
  * JobApiConfigError} that refuses startup, matching the console's posture.
+ *
+ * On Windows several consoles of one account share the directory, so each keeps
+ * its credentials in a subdirectory of its own ({@link ownScratchDir}), and the
+ * sweep leaves a running console's ({@link belongsToRunningConsole}). The
+ * directory returned is the shared one: a file anywhere under it is a pasted
+ * credential, whichever console wrote it.
  */
 export function setupSftpCredentialScratchDir(
   scratchDir: string,
@@ -75,39 +95,49 @@ export function setupSftpCredentialScratchDir(
   } catch (error) {
     throw scratchFsError(resolved, "swept", error);
   }
+  if (process.platform !== "win32") return resolved;
+  const own = ownScratchDir(resolved);
+  try {
+    fs.mkdirSync(own);
+  } catch (error) {
+    throw scratchFsError(own, "created", error);
+  }
   return resolved;
 }
 
+/** Where this console writes its credentials: on Windows a subdirectory of the
+ * scratch directory named by its process id, elsewhere the directory itself. */
+function ownScratchDir(scratchDir: string): string {
+  return process.platform === "win32"
+    ? path.join(scratchDir, String(process.pid))
+    : scratchDir;
+}
+
 /**
- * Materialize a pasted credential value to a server-owned 0600 file under
- * `scratchDir` with a server-generated name, returning its absolute path.
- * Reuses the workdir chmod-after-write discipline (the mode argument is not
- * trusted without a following `chmod`, since a permissive umask is not
- * guaranteed). The value is written and then dropped: the caller holds it
- * only between request parse and this write. A failure after the file is
- * created (a partial write, a chmod that cannot set the mode) best-effort
- * removes the file before rethrowing the ORIGINAL error; a cleanup that
- * itself fails is swallowed so it cannot mask that error, and the boot sweep
- * is the safety check for any residue it leaves.
+ * Remove this console's own subdirectory of the scratch directory
+ * ({@link ownScratchDir}) and every credential in it, as the server stops.
+ * Elsewhere than on Windows it does nothing: the container takes the directory
+ * with it.
+ */
+export function removeOwnSftpCredentialScratchDir(scratchDir: string): void {
+  if (process.platform !== "win32") return;
+  fs.rmSync(ownScratchDir(scratchDir), { recursive: true, force: true });
+}
+
+/**
+ * Materialize a pasted credential value to a server-owned file under
+ * `scratchDir` ({@link ownScratchDir}) with a server-generated name, readable
+ * by this account alone, returning its absolute path. The value is written and
+ * then dropped: the caller holds it only between request parse and this write.
+ * A failed write removes what it wrote ({@link createOwnerOnlyFile}), and the
+ * boot sweep is the safety check for any residue.
  */
 export function materializeSftpCredential(
   scratchDir: string,
   value: string,
 ): string {
-  const filePath = path.join(scratchDir, crypto.randomUUID());
-  try {
-    fs.writeFileSync(filePath, value, { mode: JOB_FILE_MODE });
-    fs.chmodSync(filePath, JOB_FILE_MODE);
-  } catch (error) {
-    try {
-      fs.rmSync(filePath, { force: true });
-    } catch {
-      // Cleanup is best-effort: a delete that itself fails (EROFS/EIO) must not
-      // mask the original write/chmod error, and the boot sweep is the safety
-      // check for the residue it leaves.
-    }
-    throw error;
-  }
+  const filePath = path.join(ownScratchDir(scratchDir), crypto.randomUUID());
+  createOwnerOnlyFile(filePath, value);
   return filePath;
 }
 
@@ -193,7 +223,7 @@ function intendedRealpath(target: string): string {
   let current = target;
   for (;;) {
     try {
-      const real = fs.realpathSync(current);
+      const real = fs.realpathSync.native(current);
       return tail.length === 0 ? real : path.join(real, ...tail);
     } catch {
       const parent = path.dirname(current);
@@ -236,13 +266,32 @@ function scratchFsError(
 function realpathIfPresent(dir: string): string {
   const resolved = path.resolve(dir);
   try {
-    return fs.realpathSync(resolved);
+    return fs.realpathSync.native(resolved);
   } catch {
     return resolved;
   }
 }
 
-/** Remove every entry directly under the scratch directory. A missing or
+/**
+ * Whether `name`, an entry of the scratch directory, is the subdirectory of
+ * another console that is still running. An id Windows has since given to
+ * another program counts as running, so what a console left under it waits for
+ * a later start's sweep.
+ */
+function belongsToRunningConsole(name: string): boolean {
+  if (process.platform !== "win32" || !/^[1-9]\d*$/.test(name)) return false;
+  const pid = Number(name);
+  if (pid === process.pid) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/** Remove every entry directly under the scratch directory except a running
+ * console's own ({@link belongsToRunningConsole}). A missing or
  * unreadable directory is a no-op -- the create step is the one that must
  * succeed. */
 function sweepScratchDir(dir: string): void {
@@ -253,5 +302,6 @@ function sweepScratchDir(dir: string): void {
     return;
   }
   for (const name of names)
-    fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+    if (!belongsToRunningConsole(name))
+      fs.rmSync(path.join(dir, name), { recursive: true, force: true });
 }

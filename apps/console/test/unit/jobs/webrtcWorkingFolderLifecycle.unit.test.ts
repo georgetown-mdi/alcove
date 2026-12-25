@@ -610,9 +610,11 @@ describe("the run's allowed relays", () => {
     ]);
     // No child runs, so only the write itself records the new bytes.
     vi.spyOn(
-      manager as unknown as { startJobInWorkdir: () => Promise<string> },
+      manager as unknown as { startJobInWorkdir: () => string },
       "startJobInWorkdir",
-    ).mockRejectedValueOnce(new Error("the run did not start"));
+    ).mockImplementationOnce(() => {
+      throw new Error("the run did not start");
+    });
     const changed = validWebrtcAcceptanceIntent({
       allowedRelays: ["other.example.org:443"],
     });

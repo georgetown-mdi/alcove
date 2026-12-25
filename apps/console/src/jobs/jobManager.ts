@@ -122,6 +122,7 @@ import { runTermsUpdateChild } from "./termsUpdateChild";
 
 import { JobInputNotFoundError, listedJobInputFilePath } from "./workInputs";
 import {
+  createOwnerOnlyFile,
   createWorkdir,
   generateJobId,
   jobFileExists,
@@ -1345,7 +1346,7 @@ export class JobManager {
         await this.setPairAllowedRelays(pairToRunOver, intent.allowedRelays);
       const created = await createWorkdir(this.dataRoot, id);
       workdir = created.workdir;
-      const started = await this.startJobInWorkdir({
+      const started = this.startJobInWorkdir({
         intent,
         id,
         workdir: created.workdir,
@@ -1785,10 +1786,7 @@ export class JobManager {
       );
       try {
         const invitationPath = path.join(invitationDir, "invitation");
-        fs.writeFileSync(invitationPath, held.invitationText, {
-          flag: "wx",
-          mode: 0o600,
-        });
+        createOwnerOnlyFile(invitationPath, held.invitationText);
         const paths = workingFolderExchangeFilePaths(this.dataRoot);
         const kept = workingFolderExchangeFilesLeft(this.dataRoot);
         const result = await runAcceptChild({
@@ -2266,8 +2264,13 @@ export class JobManager {
     }
   }
 
-  /** {@link AuthoredResources.authorSftpServer} */
+  /**
+   * {@link AuthoredResources.authorSftpServer}
+   *
+   * @throws {ConsoleShuttingDownError} after {@link shutdown}.
+   */
   authorSftpServer(rawBody: unknown): SftpConnectionProjection {
+    if (this.shuttingDown) throw new ConsoleShuttingDownError();
     return this.authoredResources.authorSftpServer(rawBody);
   }
 
@@ -2291,11 +2294,16 @@ export class JobManager {
     this.authoredResources.clearAuthoredSftpServer();
   }
 
-  /** {@link AuthoredResources.supplyServerCredential} */
+  /**
+   * {@link AuthoredResources.supplyServerCredential}
+   *
+   * @throws {ConsoleShuttingDownError} after {@link shutdown}.
+   */
   supplyServerCredential(rawBody: unknown): {
     supplied: Array<string>;
     warnings: Array<string>;
   } {
+    if (this.shuttingDown) throw new ConsoleShuttingDownError();
     return this.authoredResources.supplyServerCredential(rawBody);
   }
 
@@ -2586,7 +2594,7 @@ export class JobManager {
     );
   }
 
-  private async startJobInWorkdir({
+  private startJobInWorkdir({
     intent,
     id,
     workdir,
@@ -2599,7 +2607,7 @@ export class JobManager {
     workingFolderPair,
     sharedFolders,
     settingsWarnings,
-  }: RunPlan): Promise<string> {
+  }: RunPlan): string {
     // Exchange composes a config document and a key file into the workdir;
     // zero-setup writes NEITHER -- its connection rides argv and it has no
     // shared secret, so the workdir holds only input (when inline) and the run's
@@ -2618,18 +2626,14 @@ export class JobManager {
     else if (isAcceptanceIntent(intent))
       throw new Error("an acceptance reached its run without its pair");
     else if (intent.mode !== "zeroSetup")
-      exchangeDocuments = await this.writeExchangeDocuments(
+      exchangeDocuments = this.writeExchangeDocuments(
         intent,
         workdir,
         serverEntry,
         identityPath,
       );
 
-    const inputPath = await this.writeJobInput(
-      intent,
-      workdir,
-      mountedInputPath,
-    );
+    const inputPath = this.writeJobInput(intent, workdir, mountedInputPath);
     const logPath =
       intent.diagnosticRun === true
         ? workdirArtifactPath(workdir, JOB_FILE_NAMES.log)
@@ -2785,12 +2789,12 @@ export class JobManager {
    * resources ({@link composeDocumentByChannel}); the key file holds the shared
    * secret. Not reached on the zero-setup path, which writes neither.
    */
-  private async writeExchangeDocuments(
+  private writeExchangeDocuments(
     intent: WorkdirComposedExchangeIntent,
     workdir: string,
     serverEntry: JobSftpServerEntry | undefined,
     identityPath: string,
-  ): Promise<ExchangeFilePaths> {
+  ): ExchangeFilePaths {
     const configDocument = composedFromIntent(() =>
       composeDocumentByChannel(
         intent,
@@ -2800,12 +2804,12 @@ export class JobManager {
         identityPath,
       ),
     );
-    const configPath = await writeJobFile(
+    const configPath = writeJobFile(
       workdir,
       JOB_FILE_NAMES.config,
       configDocument,
     );
-    const keyPath = await writeJobFile(
+    const keyPath = writeJobFile(
       workdir,
       JOB_FILE_NAMES.key,
       composeKeyFileDocument(intent),
@@ -2907,11 +2911,11 @@ export class JobManager {
    * CLI at the operator-mounted file in place (nothing is copied into the workdir);
    * otherwise the inline `inputCsv` content is written to the fixed workdir name.
    */
-  private async writeJobInput(
+  private writeJobInput(
     intent: JobCreateIntent,
     workdir: string,
     mountedInputPath: string | undefined,
-  ): Promise<string> {
+  ): string {
     if (mountedInputPath !== undefined) return mountedInputPath;
     if (intent.inputCsv !== undefined)
       return writeJobFile(workdir, JOB_FILE_NAMES.input, intent.inputCsv);
@@ -3957,7 +3961,8 @@ export class JobManager {
    * after the CLI's own cleanup and no orphaned CLI outlives it. Resolves at
    * once when none is running. A repeated call while a child is stopping
    * signals nothing further. From the first call on, every spawn is refused
-   * with {@link ConsoleShuttingDownError}.
+   * with {@link ConsoleShuttingDownError}, as is authoring the SFTP connection
+   * or supplying its credential.
    */
   shutdown(): Promise<void> {
     this.shuttingDown = true;

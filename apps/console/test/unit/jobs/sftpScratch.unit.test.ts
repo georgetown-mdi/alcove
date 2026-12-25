@@ -316,9 +316,9 @@ describe("materializeSftpCredential", () => {
     expect(fs.readdirSync(scratchDir)).toHaveLength(2);
   });
 
-  test("removes the file and rethrows when chmod fails after the write", () => {
+  test("removes the file and rethrows when the mode cannot be set", () => {
     const scratchDir = sandbox("materialize-fail");
-    const chmodSpy = vi.spyOn(fs, "chmodSync").mockImplementation(() => {
+    const chmodSpy = vi.spyOn(fs, "fchmodSync").mockImplementation(() => {
       throw new Error("chmod refused");
     });
     try {

@@ -23,9 +23,15 @@
 // and by closing its window (native/windows/launcher/run-in-window.ps1),
 // elsewhere by SIGINT and by SIGTERM.
 //
-// The console's folders are set through the JOB_ variables, in a folder under
-// the system's temporary folder. What the server printed is shown on a failure
-// only. Exit 0 when every check passes, 1 when one fails, 2 on wrong usage.
+// It also pastes an SFTP password, and checks that its file is readable by this
+// account alone and is removed with the connection. On Windows, where the
+// console picks that file's folder, it checks that stopping the server removes
+// it too, and that a console's start removes what an ended console left and
+// nothing of a running one's.
+//
+// The console's folders are set through the JOB_ variables, and on Windows its
+// own folder through LOCALAPPDATA, in a folder under the system's temporary
+// folder. What the server printed is shown on a failure only. Exit 0 when every check passes, 1 when one fails, 2 on wrong usage.
 
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -38,6 +44,8 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
+  statSync,
+  writeFileSync,
 } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -132,7 +140,9 @@ async function startConsole(command, folders) {
       PORT: String(port),
       JOB_DATA_ROOT: folders.work,
       JOB_RENDEZVOUS_DIR: folders.shared,
-      JOB_SFTP_CREDENTIAL_DIR: folders.credentials,
+      ...(ON_WINDOWS
+        ? { LOCALAPPDATA: folders.local }
+        : { JOB_SFTP_CREDENTIAL_DIR: folders.credentials }),
     },
   });
   if (!ON_WINDOWS) files.forEach(closeSync);
@@ -245,7 +255,107 @@ async function cancelRun(server, folders) {
   expectEqual(runFilesIn(folders), [], "the run's files in the shared folder");
 }
 
+const PASTED_PASSWORD = "pasted-password-for-the-smoke-test";
+
+/** Author an SFTP connection with a pasted password, and return its file. */
+async function pasteCredential(server, folders) {
+  const before = credentialFilesIn(folders);
+  await api(server, "/sftp", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      host: "sftp.example.org",
+      hostKeyFingerprint: `SHA256:${"A".repeat(43)}`,
+      credential: { kind: "raw", value: PASTED_PASSWORD, credType: "password" },
+    }),
+  });
+  const added = credentialFilesIn(folders).filter(
+    (file) => !before.includes(file),
+  );
+  expectEqual(added.length, 1, "the number of files the paste wrote");
+  expectEqual(readFileSync(added[0], "utf8"), PASTED_PASSWORD, "its content");
+  return added[0];
+}
+
+function credentialFilesIn({ credentials }) {
+  return readdirSync(credentials, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name))
+    .sort();
+}
+
+/** What a program of Windows's own prints. */
+function windowsProgram(name, ...args) {
+  const path = join(process.env.SystemRoot, "System32", name);
+  const { status, stdout, stderr } = spawnSync(path, args, {
+    encoding: "utf8",
+  });
+  if (status !== 0) throw new Error(`${name} exited ${status}: ${stderr}`);
+  return stdout;
+}
+
+/** Accounts that keep access to an owner-only file
+ * (docs/spec/CREDENTIAL_STORAGE.md, Windows write discipline and load check). */
+const WINDOWS_SYSTEM_ACCOUNTS = [
+  "nt authority\\system",
+  "builtin\\administrators",
+];
+
+/** Have every file made below `folder` inherit read access for all users, so
+ * that one whose access list is not narrowed shows it. */
+function shareWithAllUsers(folder) {
+  windowsProgram("icacls.exe", folder, "/grant", "*S-1-5-32-545:(OI)(CI)R");
+}
+
+function expectReadableByThisAccountAlone(file) {
+  if (!ON_WINDOWS) {
+    expectEqual(statSync(file).mode & 0o777, 0o600, `the mode of ${file}`);
+    return;
+  }
+  const account = windowsProgram("whoami.exe").trim().toLowerCase();
+  const granted = windowsProgram("icacls.exe", file)
+    .split(/\r?\n/)
+    .filter((line) => line.includes(":("))
+    .map((line) => line.replace(file, "").trim().toLowerCase());
+  expectEqual(
+    granted.filter(
+      (entry) => !WINDOWS_SYSTEM_ACCOUNTS.includes(entry.split(":")[0]),
+    ),
+    [`${account}:(m)`],
+    `the access list of ${file}`,
+  );
+}
+
+async function checkPastedCredential(server, folders) {
+  expectReadableByThisAccountAlone(await pasteCredential(server, folders));
+  await api(server, "/sftp", { method: "DELETE" });
+  expectEqual(credentialFilesIn(folders), [], "the pasted files left");
+}
+
+/** An id no Windows process has: they are given out from the lowest free. */
+const NO_PROCESS = 2 ** 31 - 4;
+
+async function checkSweepBesideRunningConsole(command) {
+  await withConsole(command, async (server, folders) => {
+    const kept = await pasteCredential(server, folders);
+    const left = join(folders.credentials, String(NO_PROCESS));
+    mkdirSync(left);
+    writeFileSync(join(left, "credential"), PASTED_PASSWORD);
+    await withConsole(
+      command,
+      () =>
+        expectEqual(
+          credentialFilesIn(folders),
+          [kept],
+          "the pasted files after a second console started",
+        ),
+      folders.local,
+    );
+  });
+}
+
 async function stopServerDuringRun(server, folders, how) {
+  await pasteCredential(server, folders);
   await startWaitingRun(server, folders);
   const start = Date.now();
   const exitCode = await server.stop(how);
@@ -259,6 +369,12 @@ async function stopServerDuringRun(server, folders, how) {
       `the server's exit code was ${exitCode}, ${seconds} s after ${how}` +
         `${exitCode === ENDED_BY_HELPER ? " (still running, so ended by the helper)" : ""}` +
         `, and the run left in the shared folder: ${left.join() || "nothing"}`,
+    );
+  if (ON_WINDOWS)
+    expectEqual(
+      credentialFilesIn(folders),
+      [],
+      `the pasted files left after ${how}`,
     );
 }
 
@@ -275,21 +391,28 @@ function checkVariablesAddedByNode() {
   expectEqual(unlisted, [], "what Node adds beyond the variables listed");
 }
 
-/** Run `drive` against a console started on new folders, and end it. */
-async function withConsole(command, drive) {
+/** Run `drive` against a console started on new folders, and end it. On
+ * Windows the console's own folder is in `accountFolder`, where given. */
+async function withConsole(command, drive, accountFolder) {
   // The native call expands the 8.3 short name a Windows TEMP path can hold.
   const root = realpathSync.native(
     mkdtempSync(join(tmpdir(), "alcove packaged console ")),
   );
+  const local = accountFolder ?? join(root, "Local");
   const folders = {
     root,
+    local,
     work: join(root, "Shared folder", WORKING_FOLDER),
     shared: join(root, "Shared folder"),
-    credentials: join(root, "credentials"),
+    credentials: ON_WINDOWS
+      ? join(local, "alcove", "sftp-credentials")
+      : join(root, "credentials"),
   };
   let server;
   try {
     mkdirSync(folders.work, { recursive: true });
+    mkdirSync(folders.local, { recursive: true });
+    if (ON_WINDOWS) shareWithAllUsers(folders.local);
     copyFileSync(
       join(REPO_ROOT, "test_data", "fake_data_1.csv"),
       join(folders.work, "input.csv"),
@@ -317,6 +440,14 @@ async function main(command) {
       : {}),
     "a cancelled run cleans up and is reported as cancelled": () =>
       withConsole(command, cancelRun),
+    "a pasted password's file is this account's alone and goes with the connection":
+      () => withConsole(command, checkPastedCredential),
+    ...(ON_WINDOWS
+      ? {
+          "a console's start removes what an ended console left, and nothing of a running one's":
+            () => checkSweepBesideRunningConsole(command),
+        }
+      : {}),
     ...Object.fromEntries(
       stops.map((how) => [
         `${how} stops the server once its run has cleaned up`,
