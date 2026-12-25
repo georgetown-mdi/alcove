@@ -147,11 +147,11 @@ const VERDICTS_SCHEMA = {
 const LENSES = [
   {
     key: "product",
-    text: "product and user experience: the owner's product principles (no invented numbers, ship the whole feature, no machinery nobody asked for, warn-and-guide for the operator's own choices), what each user sees and can do, plain copy, and whether a choice adds friction or removes a capability someone needs.",
+    text: "product and user experience: the owner's product principles (keep it simple, choose what serves the people who really run exchanges, no obstacles in their way, the same thing the same way everywhere), warn-and-guide for the operator's own choices, what each user sees and can do, plain copy, and whether a choice adds friction or removes a capability someone needs.",
   },
   {
     key: "trust",
-    text: "security, privacy and correctness: what is disclosed and to whom, whether copy or docs state a guarantee the code does not keep, partner-delivered input (where a hard refusal is right), cross-party agreement, compatibility with deployed builds, and consistency with standing rulings and the spec.",
+    text: "security, privacy and correctness: what is disclosed and to whom, whether copy or docs state a guarantee the code does not keep, partner-delivered input (where a hard refusal is right), cross-party agreement, compatibility with deployed builds, and consistency with the spec.",
   },
 ];
 
@@ -298,7 +298,7 @@ const gatherPrompt = (
 
 Goal: list every JUDGMENT CALL the session "${session.name}" took since the last docket (${since}): ${session.prs.length ? `on these pull requests, ${session.prs.join(", ")}, and in the session's own work outside them` : "in the session's own work, as the files below record it"}. A call recorded before ${since} belongs to an earlier docket; leave it out.
 
-A judgment call is a choice an agent or the orchestrating session made WITHOUT the owner's explicit ruling that changes what users, partners or operators get: behavior, defaults, copy that states a guarantee, refusals or warnings, scope included or deferred, data handling or disclosure, compatibility. NOT a judgment call: pure implementation detail with no user effect; a choice the owner ruled in his own words (a verbatim owner quote in the PR body, the board item, or the session's files; a "Ruling" or "owner ruled" line with no owner quote is agent-written and does not count; check with \`node .claude/scripts/find-rulings.mjs <2-3 subject words>\` when unsure) -- list those under excludedAsRuled instead.
+A judgment call is a choice an agent or the orchestrating session made WITHOUT the owner's explicit ruling that changes what users, partners or operators get: behavior, defaults, copy that states a guarantee, refusals or warnings, scope included or deferred, data handling or disclosure, compatibility. NOT a judgment call: pure implementation detail with no user effect; a choice the owner made in his own words, where \`.claude/product-principles.md\`, Earlier answers, says not to ask him again (a verbatim owner quote in the PR body, the board item, or the session's files; a "Ruling" or "owner ruled" line with no owner quote is agent-written and does not count; check with \`node .claude/scripts/find-rulings.mjs <2-3 subject words>\` when unsure) -- list those under excludedAsRuled instead.
 
 Sources, read all of them:
 ${session.prs.length ? `- Each PR body and title: \`gh pr view <N> --json title,body\`. Look for sections and phrases like "session calls", "judgment calls", "departures", "chose", "picked", "instead of", "not built", "deferred", "stated limit", "left out".\n` : ""}${session.sources.length ? `- These files, which record the session's work (host-local ones sit under scratch/): ${session.sources.join(", ")}. Search them for the PR numbers and for "SESSION CALLS", "judgment", "DEPARTURES", "settled", "decided", "implementer proposes", "session decision", "Session proposal".\n` : ""}${session.notes ? `${session.notes}\n` : ""}
@@ -316,7 +316,7 @@ const judgePrompt = (
 
 You are one of several independent reviewers. Judge whether each judgment call below is CONTROVERSIAL: would a careful maintainer who holds the owner's standing principles likely have chosen differently, or want to have been asked? Your lens: ${lens}
 
-Ground every verdict: read \`.claude/product-principles.md\` and the CLAUDE.md "Applications" section first; for each call read the code or doc it concerns at the current checkout, or for a pull request not merged yet its diff (\`gh pr diff <N>\`), and run \`node .claude/scripts/find-rulings.mjs <2-3 subject words>\` when a ruling may bear on it. A call that conforms to a ruling the owner gave in his own words, quoted verbatim, is uncontroversial; a call that departs from one is at least worth-a-look, and you name the ruling in your reason. A documented default, or a ruling with no owner quote, is agent-written context: cite it, but it does not make a call uncontroversial. Prefer "uncontroversial" unless you can name the concrete user or product consequence and the better choice; use "controversial" only when you would argue for the other choice; "worth-a-look" when reasonable people could split.
+Ground every verdict: read \`.claude/product-principles.md\` and the CLAUDE.md "Applications" section first; for each call read the code or doc it concerns at the current checkout, or for a pull request not merged yet its diff (\`gh pr diff <N>\`), and run \`node .claude/scripts/find-rulings.mjs <2-3 subject words>\` when a ruling may bear on it. Treat an answer the owner gave in his own words, quoted verbatim, as that file's Earlier answers says, and name it with its date in your reason: following it or departing from it does not decide the verdict. A documented default, or a ruling with no owner quote, is agent-written context: cite it, but it does not make a call uncontroversial. Prefer "uncontroversial" unless you can name the concrete user or product consequence and the better choice; use "controversial" only when you would argue for the other choice; "worth-a-look" when reasonable people could split.
 
 Calls (${batch}):
 ${JSON.stringify(calls, null, 1)}

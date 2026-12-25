@@ -151,7 +151,7 @@ The ruling on part 3 then allowed loading an identity from a file.
 
 Where and how the browser holds the key, and its limits: [CREDENTIAL_STORAGE.md](../spec/CREDENTIAL_STORAGE.md#browser-signing-identities).
 
-Every path to a new key needs the re-key path explained where it is met (`.claude/product-principles.md`, Ship the whole feature):
+Every path to a new key needs the re-key path explained where it is met ([CONTRIBUTING.md](../../CONTRIBUTING.md#code-conventions), Whole features):
 
 - **This browser re-keyed.** The browser maps the divergent abort reason to its own copy: the partner has a different signing key on file for this party; a browser whose data was cleared, a different browser, or a restored backup signs with a new key; send the partner this browser's fingerprint, or load the identity file the partner pinned.
   Retry is withheld, since running again stops the same way until the partner re-pins.
@@ -213,7 +213,7 @@ A, one identity bound to the profile, is declined.
 - With no pin on file, a party adopts the fingerprint presented at the terms exchange, after checking that the certificate verifies and authorizes the partner's agreed identity, and reports it (`SIGNED_RECEIPT.md`, Certificate presentation and first-contact pinning).
   Its anchor is the channel the invitation and shared secret travelled, and nothing else (`SECURITY_DESIGN.md`, Pinned self-signed trust model).
 - A one-off web exchange stores nothing (`exchangeLifecycle.ts:565-567`).
-- The product principle: a second out-of-band message is no more trustworthy than the invitation, so it adds no protection (`.claude/product-principles.md`, The invitation channel is trusted).
+- The trust rule: a second out-of-band message is no more trustworthy than the invitation, so it adds no protection ([SECURITY_DESIGN.md](../SECURITY_DESIGN.md#invitation-contents-and-confidentiality)).
 
 ### The options
 
@@ -235,7 +235,7 @@ That choice also made no change to the invitation; C replaced that part (owner r
 Why A:
 
 - **The invitation channel is the anchor either way.**
-  B asks the operator for a value that, under the principle above, protects no better than the invitation, and C puts the value inside the invitation, where it protects no better than the first contact already does.
+  B asks the operator for a value that, under the trust rule above, protects no better than the invitation, and C puts the value inside the invitation, where it protects no better than the first contact already does.
 - **No field to explain** on two screens whose whole job is to get an exchange started.
 - **Pinning ahead stays available.**
   The recurring exchange's partner fingerprint setting, needed anyway for re-pinning (part 2), accepts a value before the first run, and a CLI partner pins ahead with its own `signing.partner_fingerprint`.

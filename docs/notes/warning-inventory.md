@@ -104,7 +104,7 @@ Ruled on 2026-12-04 as proposed, except 3 (C10 becomes a dimmed information line
 - C12: shorten, becomes information - the operator just set the ws:// address. Ruled on 2026-12-07: the sentence advising wss:// stays, as the one place the console names the remedy.
 - C11: shorten, becomes information - the operator just set a server on this computer or network, which suits a test with a partner on the same machine, and the title already names the risk.
 - R13: keep - not the operator's choice: a scheduled run already stopped on the partner's changed terms, and runs stay held until they apply or decline.
-- C13a: cut - the card's pin line already states that nothing is pinned and the first exchange pins the partner's certificate (`partnerPinStatement`, `psi/receiptsModel.ts`), and the advised out-of-band fingerprint is no more trustworthy than the invitation (`.claude/product-principles.md`, The invitation channel is trusted).
+- C13a: cut - the card's pin line already states that nothing is pinned and the first exchange pins the partner's certificate (`partnerPinStatement`, `psi/receiptsModel.ts`), and the advised out-of-band fingerprint is no more trustworthy than the invitation ([SECURITY_DESIGN.md](../SECURITY_DESIGN.md#invitation-contents-and-confidentiality)).
 
 ## The inventory
 

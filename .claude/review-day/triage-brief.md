@@ -50,7 +50,7 @@ Rules to apply, cited, never paraphrased:
    For each batch draft a board item body per the PM ruleset's task template under `$W/items/<short-name>.md`: the board, the size, the files, the acceptance criteria with the test that fails on the old code where behaviour changes, each PR review line it ships, and the review tier (`.claude/commands/start-issue.md`, Step 5).
    Batches are proposals: the consolidation merges them across workflows.
 6. Owner call lines only, each with its options and a recommendation argued from `.claude/product-principles.md`.
-   Before each, run `find-rulings.mjs` on its subject words: a question an owner ruling in his own words answers is not an owner call, and the ruling is cited where the finding lands instead.
+   Before each, run `find-rulings.mjs` on its subject words: an answer he gave in his own words is treated as `.claude/product-principles.md`, Earlier answers, says, and a question that says not to ask again is not an owner call: the answer is cited where the finding lands instead.
    Most workflows have none.
 7. Owed lines: write the slice's owed lines in the fixed block below, one per line, in the form the slice cutter reads from `owed.md` (its header, `.claude/scripts/review-day-slices.mjs`):
    - every escalation a security reviewer's Further pass line names, and every major whose files the reviewer did not open;

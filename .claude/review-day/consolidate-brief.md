@@ -36,7 +36,7 @@ Rules, cited not paraphrased:
    When `$D/M1/MEASURE.md` decided a trade-off, apply its verdict rather than filing the trade-off as an owner call.
 3. Appends: one list (target item, text), merging duplicates.
 4. `$D/FINAL/DOCKET.md`: the owner calls only, one decision each, so the owner reads one per message.
-   Before each, run `node $R/.claude/scripts/find-rulings.mjs <2-3 subject words>` (sandbox off) and cite any owner ruling verbatim; a question his own words already answer is not an owner call.
+   Before each, run `node $R/.claude/scripts/find-rulings.mjs <2-3 subject words>` (sandbox off) and cite any owner ruling verbatim, treated as `.claude/product-principles.md`, Earlier answers, says; a question that says not to ask again is not an owner call.
    Draft each as context, options, trade-offs, and a recommendation argued from `.claude/product-principles.md`, with a Decision item draft under `$D/FINAL/items/`.
    With no owner call, write no `DOCKET.md`.
 5. `$D/FINAL/FILING.md`, the manifest the filing consult works from:
