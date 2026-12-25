@@ -500,6 +500,9 @@ export const UNREADABLE_DISCLOSURE_NOTE =
  * A fact comes from the retained record or is left out: a row for a run with no
  * record shows the instant it was noted at and nothing else.
  *
+ * A run that only may have sent has no row here: these rows state runs that
+ * disclosed, and {@link mayHaveSentRuns} lists the others.
+ *
  * The two unfilable states get their own note. A run that built no record and a
  * run whose stored record this build cannot read are equally unfilable, but the
  * browser holds different things for them, and copy that denied the stored
@@ -508,7 +511,7 @@ export const UNREADABLE_DISCLOSURE_NOTE =
 export function unfiledDisclosureRows(
   disclosures: ReadonlyArray<UnfiledDisclosure>,
 ): Array<UnfiledDisclosureRow> {
-  return disclosures.map((disclosure) => ({
+  return disclosures.filter(knownToHaveDisclosed).map((disclosure) => ({
     key: disclosure.record?.bindingNonce ?? disclosure.at,
     when: dateTimeLabel(new Date(disclosure.at)),
     ...(disclosure.record === undefined
@@ -522,6 +525,20 @@ export function unfiledDisclosureRows(
           ? UNREADABLE_DISCLOSURE_NOTE
           : UNBUILT_DISCLOSURE_NOTE,
   }));
+}
+
+function knownToHaveDisclosed(disclosure: UnfiledDisclosure): boolean {
+  return disclosure.mayHaveSent !== true;
+}
+
+/** The instants, phrased for display, of the runs that did not finish and may
+ * have sent, oldest first. */
+export function mayHaveSentRuns(
+  disclosures: ReadonlyArray<UnfiledDisclosure>,
+): Array<{ key: string; when: string }> {
+  return disclosures
+    .filter((disclosure) => !knownToHaveDisclosed(disclosure))
+    .map(({ at }) => ({ key: at, when: dateTimeLabel(new Date(at)) }));
 }
 
 /** How many runs the accounting is short, stated beside the entries it does

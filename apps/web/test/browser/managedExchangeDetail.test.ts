@@ -3043,9 +3043,12 @@ describe("why an accounting or its note could not be read", () => {
     await expect.element(page.getByText(refusal.message)).toBeInTheDocument();
     await expect
       .element(
-        page.getByText("the accounting below is missing at least one entry", {
-          exact: false,
-        }),
+        page.getByText(
+          "the accounting below may be missing at least one entry",
+          {
+            exact: false,
+          },
+        ),
       )
       .toBeInTheDocument();
     for (const value of [
@@ -3138,9 +3141,12 @@ describe("why an accounting or its note could not be read", () => {
 
     await expect
       .element(
-        page.getByText("the accounting below is missing at least one entry", {
-          exact: false,
-        }),
+        page.getByText(
+          "the accounting below may be missing at least one entry",
+          {
+            exact: false,
+          },
+        ),
       )
       .toBeInTheDocument();
     expect(
@@ -3978,6 +3984,32 @@ describe("a run whose record never reached the accounting", () => {
     ).toBeNull();
   });
 
+  test("a run that may have sent is stated apart, asks nothing, and is not counted as a disclosure", async () => {
+    const accounting = appendDisclosureRecord(
+      undefined,
+      await disclosureRecord(),
+    );
+    const at = "2026-08-01T09:00:00.000Z";
+    renderUnfiled(
+      { kind: "unfiled", disclosures: [{ at, mayHaveSent: true }] },
+      { accountingRead: { kind: "accounting", accounting } },
+    );
+
+    const title = page.getByText(
+      "A run that did not finish may have sent your columns",
+    );
+    await expect.element(title).toBeInTheDocument();
+    expect(alertStatus(title.element())).toBe("warn");
+    await expect
+      .element(page.getByText(dateTimeLabel(new Date(at)), { exact: true }))
+      .toBeInTheDocument();
+    expect(page.getByText("missing from this accounting").query()).toBeNull();
+    expect(page.getByText("has no entry here").query()).toBeNull();
+    const alert = title.element().closest('[role="status"], [role="alert"]');
+    expect(alert).not.toBeNull();
+    expect(alert?.querySelectorAll("button")).toHaveLength(0);
+  });
+
   test("a run whose record this build cannot read is not told none is kept", async () => {
     renderUnfiled({
       kind: "unfiled",
@@ -4031,9 +4063,12 @@ describe("a run whose record never reached the accounting", () => {
 
     await expect
       .element(
-        page.getByText("the accounting below is missing at least one entry", {
-          exact: false,
-        }),
+        page.getByText(
+          "the accounting below may be missing at least one entry",
+          {
+            exact: false,
+          },
+        ),
       )
       .toBeInTheDocument();
     expect(

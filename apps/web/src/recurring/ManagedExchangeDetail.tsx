@@ -66,6 +66,7 @@ import {
   disclosureAccountingCsv,
   disclosureAccountingFileName,
   disclosureEntries,
+  mayHaveSentRuns,
   storedDisclosureAccountingDocument,
   storedDisclosureAccountingFileName,
   unfiledDisclosureRows,
@@ -1396,7 +1397,9 @@ function DisclosureAccountingView({
   // below: a count of what is here reads as a count of what was disclosed unless
   // what is missing is stated beside it.
   const unfiledCount =
-    unfiledRead?.kind === "unfiled" ? unfiledRead.disclosures.length : 0;
+    unfiledRead?.kind === "unfiled"
+      ? unfiledDisclosureRows(unfiledRead.disclosures).length
+      : 0;
   const exportCsv = () => {
     if (accounting === undefined) return;
     triggerBlobDownload(
@@ -1508,7 +1511,9 @@ function DisclosureAccountingView({
  * cannot read states that a run is missing without naming it, since the fact and
  * the record are separate things at rest. A flagged run -- the one this
  * browser could store nothing about -- names the two places the run may still be
- * stated, since neither is certain to name it.
+ * stated, since neither is certain to name it. A run that did not finish and may
+ * have sent is stated apart from all of them, and never as one that disclosed
+ * ({@link MayHaveSentAlert}).
  *
  * Nothing is offered for a read that never reached the store: it is the
  * accounting's own storage, whose read states that condition and offers the
@@ -1528,9 +1533,12 @@ function UnfiledDisclosureNotice({
   const rows =
     read?.kind === "unfiled" ? unfiledDisclosureRows(read.disclosures) : [];
   const fileable = rows.filter((row) => row.fileable).length;
+  const mayHaveSent =
+    read?.kind === "unfiled" ? mayHaveSentRuns(read.disclosures) : [];
   return (
     <>
       {flagged && <UnrecordedRunAlert onShown={onFlagShown} />}
+      {mayHaveSent.length > 0 && <MayHaveSentAlert runs={mayHaveSent} />}
       {read?.kind === "unreadable" && (
         <Alert
           color="warn"
@@ -1538,8 +1546,9 @@ function UnfiledDisclosureNotice({
           mt="sm"
         >
           <p>
-            A run of this exchange disclosed your columns and its record was not
-            saved, so the accounting below is missing at least one entry.
+            A run of this exchange disclosed your columns, or may have, and its
+            record was not saved, so the accounting below may be missing at
+            least one entry.
           </p>
           {read.migrationFailure !== undefined && (
             <p>{sanitizeErrorForDisplay(read.migrationFailure)}</p>
@@ -1553,9 +1562,10 @@ function UnfiledDisclosureNotice({
           mt="sm"
         >
           <p>
-            A run of this exchange disclosed your columns and its record was not
-            saved, so the accounting below is missing at least one entry. Reload
-            this page to see which run (a run under way ends).
+            A run of this exchange disclosed your columns, or may have, and its
+            record was not saved, so the accounting below may be missing at
+            least one entry. Reload this page to see which run (a run under way
+            ends).
           </p>
         </Alert>
       )}
@@ -1596,6 +1606,48 @@ function UnfiledDisclosureNotice({
         </Alert>
       )}
     </>
+  );
+}
+
+/**
+ * The runs that did not finish and may have sent, each by the time it was about
+ * to send. A run still going in another tab is one of them until it files its
+ * record, so the copy allows for that.
+ */
+function MayHaveSentAlert({
+  runs,
+}: {
+  runs: ReadonlyArray<{ key: string; when: string }>;
+}) {
+  return (
+    <Alert
+      color="warn"
+      title={
+        runs.length === 1
+          ? "A run that did not finish may have sent your columns"
+          : "Some runs that did not finish may have sent your columns"
+      }
+      mt="sm"
+    >
+      <p>
+        No record of {runs.length === 1 ? "this run" : "these runs"} was saved,
+        so the accounting below has no entry for{" "}
+        {runs.length === 1 ? "it" : "them"}. Some, all, or none of your data may
+        have reached your partner.
+      </p>
+      {runs.map(({ key, when }) => (
+        <div key={key} className={styles.dlRow}>
+          <span className={styles.dlLabel}>{when}</span>
+        </div>
+      ))}
+      <p>
+        If a run of this exchange is still going, it saves its record when it
+        ends. If not, and you keep an account of disclosures, add{" "}
+        {runs.length === 1 ? "this run" : "these runs"} to it. Your partner can
+        tell you whether they received anything. You can run this exchange
+        again.
+      </p>
+    </Alert>
   );
 }
 

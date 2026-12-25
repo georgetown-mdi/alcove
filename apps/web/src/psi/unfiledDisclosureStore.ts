@@ -8,7 +8,10 @@
  *
  * Three operations, one per state the shortfall can be in: note it as the run
  * ends, read it at the next visit, and file the retained records once the store
- * takes them. The filing is the append the run would have made -- the
+ * takes them. Two more keep the entry a run notes just before it sends: note
+ * that it may have sent, and drop that entry where the run owes no record; a
+ * run that files its record, or notes that it could not, drops the entry in
+ * that same transaction. The filing is the append the run would have made -- the
  * accounting's own pure append, idempotent on the record's binding nonce -- so a
  * retry that reaches the store twice cannot inflate the count of disclosures.
  *
@@ -45,6 +48,7 @@ import {
   unfiledDisclosureKey,
   unfiledDisclosuresAfterFiling,
   unfiledDisclosuresOf,
+  withoutMayHaveSentRun,
 } from "./unfiledDisclosure";
 import { flagUnfiledExchange } from "./unfiledDisclosureFlag";
 
@@ -76,7 +80,8 @@ export type UnfiledDisclosureRead =
    * disclosed filed its entry, or what was noted has been filed since. */
   | { kind: "none" }
   /** The noted runs, oldest first, at least one. A run holding a record can be
-   * filed; one holding none cannot (see {@link unfiledDisclosuresOf}). */
+   * filed; one holding none cannot, and one marked `mayHaveSent` is not known
+   * to have disclosed (see {@link unfiledDisclosuresOf}). */
   | { kind: "unfiled"; disclosures: ReadonlyArray<UnfiledDisclosure> }
   /** A stored value this build refuses: a run of this exchange was noted as
    * unfiled, and which run it was cannot be read. The bytes are left exactly as
@@ -189,6 +194,10 @@ function retainable(record: ExchangeRecord | undefined): unknown {
  * bytes untouched: they are the only thing standing for the runs they name, so
  * this run's fact takes the fallback rather than replacing them.
  *
+ * `mayHaveSentAt` is the instant of the entry this run left before it sent
+ * ({@link noteMayHaveSentRun}), which this entry replaces in the same
+ * transaction; a write that fails leaves it standing.
+ *
  * Total, and never throws: the run has already disclosed and is not made a
  * failure by a note that could not be written, so a note the store did not take
  * falls back to the localStorage flag and the return value says where the fact
@@ -198,21 +207,64 @@ export async function noteUnfiledDisclosureRun(
   id: string,
   record: ExchangeRecord | undefined,
   at: string,
+  mayHaveSentAt?: string,
 ): Promise<UnfiledDisclosureNote> {
   const retained = retainable(record);
   const entry = { at, ...(retained === undefined ? {} : { record: retained }) };
   try {
     await withStoredNote(id, "readwrite", ({ raw, store }) => {
-      store.put(
-        noteUnfiledDisclosure(noteToMergeInto(raw), entry),
-        unfiledDisclosureKey(id),
-      );
+      const stored = noteToMergeInto(raw);
+      const others =
+        stored === undefined || mayHaveSentAt === undefined
+          ? stored
+          : withoutMayHaveSentRun(stored, mayHaveSentAt);
+      store.put(noteUnfiledDisclosure(others, entry), unfiledDisclosureKey(id));
     });
     return "noted";
   } catch (error) {
     log.error("noting an unfiled disclosure in the store failed:", error);
     return (await flagUnfiledExchange(id)) ? "flagged" : "nowhere";
   }
+}
+
+/**
+ * Note, just before a run of this exchange sends its payload, that it may have
+ * sent at `at`: what a run whose tab closes before it files its record leaves
+ * (docs/spec/EXCHANGE_RECORD.md, "A run that is killed"). Requested through to
+ * OS writeback before this resolves, so the entry is at rest before the send.
+ *
+ * @throws if the database does not open, if a note this build cannot read is
+ *   stored, or if the transaction does not complete. Nothing is written.
+ */
+export async function noteMayHaveSentRun(
+  id: string,
+  at: string,
+): Promise<void> {
+  await withStoredNote(id, "readwrite", ({ raw, store }) => {
+    store.put(
+      noteUnfiledDisclosure(noteToMergeInto(raw), { at, mayHaveSent: true }),
+      unfiledDisclosureKey(id),
+    );
+  });
+}
+
+/**
+ * Drop the entry {@link noteMayHaveSentRun} left at `at`, for a run that ended
+ * owing no record. An absent entry is a no-op.
+ *
+ * @throws as {@link noteMayHaveSentRun} does.
+ */
+export async function dropMayHaveSentRun(
+  id: string,
+  at: string,
+): Promise<void> {
+  await withStoredNote(id, "readwrite", ({ raw, store }) => {
+    const stored = noteToMergeInto(raw);
+    if (stored === undefined) return;
+    const left = withoutMayHaveSentRun(stored, at);
+    if (left === undefined) store.delete(unfiledDisclosureKey(id));
+    else store.put(left, unfiledDisclosureKey(id));
+  });
 }
 
 /**

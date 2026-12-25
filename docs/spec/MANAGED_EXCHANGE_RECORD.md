@@ -1653,7 +1653,10 @@ record could be built for it -- leaves a **note** in the same disclosure store,
 under a key of its own: the array key of the record `id` and the fixed part
 `unfiled`, beside the accounting that same id keys on its own. An array key
 equals no string key, so a note collides with no exchange's accounting whatever
-the id holds.
+the id holds. A run also keeps an entry there from just before it sends its
+payload until its record is filed, so a run whose tab closes in between leaves
+one saying that it may have sent
+([EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#a-run-that-is-killed)).
 
 **Why it is neither a row nor a record field.** An accounting entry is a
 self-attested exchange record that was filed; a placeholder row for a run that
@@ -1664,12 +1667,13 @@ holds no accounting: `lastRun` and `recentRuns` are timestamps and closed enums
 with no free-text field, and they keep only the last ten runs.
 
 **Shape.** One object per exchange: a `version`
-(`alcove-unfiled-disclosure/v3`, its own literal) and
-`entries`, oldest first. An entry holds `at`, the ISO 8601 instant the shortfall
+(`alcove-unfiled-disclosure/v4`, its own literal) and
+`entries`, oldest first. An entry holds `at`, the ISO 8601 instant it
 was noted, which falls inside the run it stands for; and, where the run built a
 record the reader admits, `record`, that run's exchange record retained verbatim.
-An entry with no `record` is a run whose record could not be built, and nothing
-can file it later.
+An entry with neither `record` nor `mayHaveSent` is a run whose record could not
+be built, and nothing can file it later.
+An entry with `mayHaveSent`, always `true` and never beside a `record`, is a run that was about to send its payload at `at`: whether it sent is not known.
 
 **Versions.** The note is audit state: it stands for runs the accounting is
 short, so it is migrated on read like the accounting rather than discarded
@@ -1679,19 +1683,21 @@ read. A step moves the note and never a retained record, which a filing appends
 to the accounting as retained. A note whose migration fails is a note this build
 cannot read, below, and that state shows the refusal. A note at a later version
 than this build's is a stale page instead, whose surface states the reload. The
-table has one step, from `alcove-unfiled-disclosure/v2`, which moves the version
-alone: a note at `v2` was written before the exchange-record reset at release
+table has two steps, and each moves the version alone. The step from
+`alcove-unfiled-disclosure/v3` leads to the version that added `mayHaveSent`. The
+step from `alcove-unfiled-disclosure/v2` leads to v3: a note at `v2` was written before the exchange-record reset at release
 0.9.0-beta.1, so each record it retained is one this build refuses, and the note reads
 as runs whose records cannot be filed.
 
-A later run that leaves a note merges into a note an earlier build wrote at `alcove-unfiled-disclosure/v2` and writes it back at v3, with that note's pre-reset records inside, so a v3 note can hold records from before the reset. A later exchange-record version bump that reuses the record-format ordinal of one of those pre-reset records reads such a record against its own schema.
+A later run that leaves a note merges into a note an earlier build wrote at `alcove-unfiled-disclosure/v2` and writes it back at the current version, with that note's pre-reset records inside, so a note at v3 or later can hold records from before the reset. A later exchange-record version bump that reuses the record-format ordinal of one of those pre-reset records reads such a record against its own schema.
 
 **When an entry is written.** Whenever a run that disclosed does not file --
 either arm above -- and on the same terms the append itself takes: best-effort,
 never the run's outcome, and beside the notice the run raises rather than in
 place of it. One entry per run: a repeated write is matched on the retained
 record's own binding nonce, or for an entry with no record on its instant, so the
-number of entries is the number of runs the accounting is short. The record is
+number of entries without `mayHaveSent` is the number of runs the accounting is
+known to be short. The record is
 held to the exchange-record format on the way in and the parsed result is what is
 retained, so a record the reader would refuse is never retained -- an entry with
 nothing filable is written instead, which is what that state is. A note already
@@ -1699,13 +1705,16 @@ stored that this build cannot read refuses the write rather than being replaced:
 those bytes are the only thing standing for the runs they name, so the new run's
 fact takes the fallback below instead.
 
+**The entry a run leaves before it sends.** Written with `mayHaveSent`, in a strict-durability transaction that completes before the first part of the payload is given to the transport. The append that files the run's record removes it in the same transaction, and so does the write of the entry above that takes its place, so once the entry is stored, the store always holds one statement about the run or the other. A run that ends owing no record removes it. A write refused here is logged and takes no fallback: the flag states a disclosure, and nothing has been sent yet.
+
 **What it holds at rest, and retention.** A retained record is one exchange
 record's own cleartext content -- the same names, categories, references, and
 aggregate counts an accounting entry holds, and never a payload value, a
 linkage-field value, or a matched identifier. An entry is deleted when its record
 is filed into the accounting, and the whole note is deleted with the exchange, in
-the same one-step delete. Nothing else prunes it: a dropped entry would retract a
-true statement that a disclosure has no entry.
+the same one-step delete. Nothing else prunes it, a run's own `mayHaveSent`
+entry apart: a dropped entry would retract a true statement that a disclosure,
+or a run that may have disclosed, has no entry.
 
 **Reading it.** The fact that a run went unfiled outlives any record format, so
 the envelope parse looks inside no retained record. The reading then validates
@@ -1727,8 +1736,10 @@ export-then-reset path above.
 
 **What a surface reading it must state.** A surface showing the accounting while
 an entry stands **MUST NOT** present it as a complete account of what the
-exchange disclosed, and **MUST** state the number of runs it is short where it
-states the number of entries it holds. A run whose record cannot be filed **MUST**
+exchange disclosed, and **MUST** state the number of runs it is known to be short
+where it states the number of entries it holds.
+A run whose entry holds `mayHaveSent` **MUST** be stated as one that may have sent, with its time, and **MUST NOT** be counted or stated as one that disclosed; the statement **MUST** allow for a run that is still going in another tab.
+A run whose record cannot be filed **MUST**
 be stated as unrecoverable rather than offered a control that would not file it,
 and **MUST NOT** be stated as a run no record is kept for where its record is
 still at rest and only this build's refusal makes it unfilable.

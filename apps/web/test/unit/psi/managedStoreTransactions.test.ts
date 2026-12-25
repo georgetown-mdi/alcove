@@ -77,7 +77,9 @@ import {
   recordParkedResultsRefusal,
 } from "@psi/parkedResultsStore";
 import {
+  dropMayHaveSentRun,
   fileUnfiledDisclosures,
+  noteMayHaveSentRun,
   noteUnfiledDisclosureRun,
   readUnfiledDisclosures,
 } from "@psi/unfiledDisclosureStore";
@@ -491,6 +493,16 @@ const FAILING_SITES: ReadonlyArray<FailingSite> = [
     refused: on(DISCLOSURES, "get"),
     act: (record) => fileUnfiledDisclosures(record.id),
   },
+  {
+    name: "noteMayHaveSentRun",
+    refused: on(DISCLOSURES, "put"),
+    act: (record) => noteMayHaveSentRun(record.id, AT),
+  },
+  {
+    name: "dropMayHaveSentRun",
+    refused: on(DISCLOSURES, "get"),
+    act: (record) => dropMayHaveSentRun(record.id, AT),
+  },
 ];
 
 describe("a failed request rejects with that request's error", () => {
@@ -580,11 +592,13 @@ describe("every transaction asks the durability its mode needs and closes", () =
     await noteUnfiledDisclosureRun(record.id, await disclosureRecord(), AT);
     await readUnfiledDisclosures(record.id);
     await fileUnfiledDisclosures(record.id);
+    await noteMayHaveSentRun(record.id, AT);
+    await dropMayHaveSentRun(record.id, AT);
     await deleteManagedExchange(record.id);
     await clearManagedExchanges();
 
-    // One transaction for each of the thirty-nine calls above.
-    expect(fake.transactions).toHaveLength(39);
+    // One transaction for each of the forty-one calls above.
+    expect(fake.transactions).toHaveLength(41);
     for (const { mode, options, outcome, storeNames } of fake.transactions) {
       expect(outcome, storeNames.join()).toBe("complete");
       expect(options, `${mode} over ${storeNames.join()}`).toEqual(

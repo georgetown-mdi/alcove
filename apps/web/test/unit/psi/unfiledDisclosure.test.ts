@@ -10,6 +10,7 @@ import {
   unfiledDisclosureKey,
   unfiledDisclosuresAfterFiling,
   unfiledDisclosuresOf,
+  withoutMayHaveSentRun,
 } from "../../../src/psi/unfiledDisclosure.js";
 
 import {
@@ -111,6 +112,75 @@ describe("noting a run", () => {
   });
 });
 
+describe("the entry a run leaves before it sends", () => {
+  const SENT_AT = "2026-08-01T09:00:00.000Z";
+
+  test("is kept beside an unfiled run's, and reads as one that may have sent", () => {
+    const note = noteUnfiledDisclosure(noted([{ at: NOTED_AT }]), {
+      at: SENT_AT,
+      mayHaveSent: true,
+    });
+
+    expect(unfiledDisclosuresOf(parseStoredUnfiledDisclosures(note))).toEqual([
+      { at: NOTED_AT },
+      { at: SENT_AT, mayHaveSent: true },
+    ]);
+  });
+
+  test("never stands in for an entry saying that the run disclosed", () => {
+    const note = noteUnfiledDisclosure(
+      noted([{ at: SENT_AT, mayHaveSent: true }]),
+      { at: SENT_AT },
+    );
+
+    expect(note.entries).toEqual([
+      { at: SENT_AT, mayHaveSent: true },
+      { at: SENT_AT },
+    ]);
+  });
+
+  test("is dropped alone, by its own instant", () => {
+    const note = noted([
+      { at: SENT_AT },
+      { at: NOTED_AT, mayHaveSent: true },
+      { at: SENT_AT, mayHaveSent: true },
+    ]);
+
+    expect(withoutMayHaveSentRun(note, SENT_AT)?.entries).toEqual([
+      { at: SENT_AT },
+      { at: NOTED_AT, mayHaveSent: true },
+    ]);
+    expect(
+      withoutMayHaveSentRun(
+        noted([{ at: SENT_AT, mayHaveSent: true }]),
+        SENT_AT,
+      ),
+    ).toBeUndefined();
+  });
+
+  test("outlives the filing of another run's record", async () => {
+    const record = await disclosureRecord();
+    const left = unfiledDisclosuresAfterFiling(
+      noted([
+        { at: NOTED_AT, record },
+        { at: SENT_AT, mayHaveSent: true },
+      ]),
+      new Set([record.bindingNonce]),
+    );
+
+    expect(left?.entries).toEqual([{ at: SENT_AT, mayHaveSent: true }]);
+  });
+
+  test("moves a v3 note forward with its entries unchanged", () => {
+    expect(
+      parseStoredUnfiledDisclosures({
+        version: "alcove-unfiled-disclosure/v3",
+        entries: [{ at: NOTED_AT }],
+      }),
+    ).toEqual(noted([{ at: NOTED_AT }]));
+  });
+});
+
 describe("a note an earlier version stored", () => {
   const rename = { field: "entries", storedName: "runs" };
   const migrations = previousVersionMigrations(
@@ -192,6 +262,21 @@ describe("the stored note", () => {
         ...noted([]),
         filed: true,
       }),
+    ).toThrow();
+  });
+
+  test("an entry that may have sent holds no record", async () => {
+    const record = await disclosureRecord();
+    expect(() =>
+      parseStoredUnfiledDisclosures(
+        noted([
+          {
+            at: NOTED_AT,
+            mayHaveSent: true,
+            record,
+          },
+        ]),
+      ),
     ).toThrow();
   });
 

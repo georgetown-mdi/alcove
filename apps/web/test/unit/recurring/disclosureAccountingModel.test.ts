@@ -13,6 +13,7 @@ import {
   disclosureAccountingFileName,
   disclosureEntries,
   disclosureFacts,
+  mayHaveSentRuns,
   storedDisclosureAccountingDocument,
   storedDisclosureAccountingFileName,
   unfiledDisclosureRows,
@@ -21,6 +22,8 @@ import {
   DISCLOSURE_ACCOUNTING_VERSION,
   appendDisclosureRecord,
 } from "../../../src/psi/disclosureAccounting.js";
+
+import { dateTimeLabel } from "../../../src/psi/formatting.js";
 
 import { disclosureRecord } from "../../utils/disclosureFixtures.js";
 
@@ -441,6 +444,20 @@ describe("the runs the accounting is short", () => {
     expect(row.note).toBe(UNREADABLE_DISCLOSURE_NOTE);
     expect(row.note).toContain("cannot be read by this version of the app");
     expect(row.note).not.toContain("No record");
+  });
+
+  test("a run that only may have sent is listed apart, never as one that disclosed", () => {
+    const noted = [
+      { at: "2026-08-01T09:00:00.000Z" },
+      { at: "2026-08-02T09:00:00.000Z", mayHaveSent: true },
+    ] as const;
+
+    expect(unfiledDisclosureRows(noted).map((row) => row.key)).toEqual([
+      noted[0].at,
+    ]);
+    expect(mayHaveSentRuns(noted)).toEqual([
+      { key: noted[1].at, when: dateTimeLabel(new Date(noted[1].at)) },
+    ]);
   });
 });
 

@@ -40,12 +40,18 @@ import {
   classifyRefusedDisclosureAccounting,
   parseDisclosureAccounting,
 } from "./disclosureAccounting";
+import {
+  parseStoredUnfiledDisclosures,
+  unfiledDisclosureKey,
+  withoutMayHaveSentRun,
+} from "./unfiledDisclosure";
 
 import type {
   DisclosureAccounting,
   RefusedDisclosureAccounting,
 } from "./disclosureAccounting";
 import type { ExchangeRecord } from "@alcove/core/records/exchangeRecord";
+import type { StoredUnfiledDisclosures } from "./unfiledDisclosure";
 
 /** Read the stored accounting value under `id`, unparsed, or `undefined` when the
  * exchange has none. The one place the disclosure store is read from: every
@@ -179,6 +185,12 @@ export async function resetDisclosureAccounting(id: string): Promise<void> {
  * (the parser strips unknown keys) and a record the reader would reject cannot be
  * written at all.
  *
+ * `mayHaveSentAt` is the instant of the entry the run left before it sent
+ * ({@link ./unfiledDisclosureStore.ts}, `noteMayHaveSentRun`). The record
+ * replaces that entry in the same transaction, so a tab closed at any point
+ * leaves one or the other. A note this build cannot read holds no entry of this
+ * run and never stops the append.
+ *
  * @throws {FormatMigrationError} if the stored accounting's migration fails.
  * @throws {ZodError} if the record or the stored accounting is invalid; the
  *   transaction aborts and nothing is written.
@@ -186,6 +198,7 @@ export async function resetDisclosureAccounting(id: string): Promise<void> {
 export async function appendDisclosureRecordToStore(
   id: string,
   record: ExchangeRecord,
+  mayHaveSentAt?: string,
 ): Promise<void> {
   await runTransaction(
     MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME,
@@ -201,7 +214,28 @@ export async function appendDisclosureRecordToStore(
           id,
         );
       });
+      if (mayHaveSentAt !== undefined) {
+        const key = unfiledDisclosureKey(id);
+        readEach([disclosures.get(key)], ([raw]) => {
+          const noted = readableNote(raw);
+          if (noted === undefined) return;
+          const left = withoutMayHaveSentRun(noted, mayHaveSentAt);
+          if (left === undefined) disclosures.delete(key);
+          else disclosures.put(left, key);
+        });
+      }
       return () => undefined;
     },
   );
+}
+
+/** The note stored as `raw`, or `undefined` where none is stored or this build
+ * cannot read it. */
+function readableNote(raw: unknown): StoredUnfiledDisclosures | undefined {
+  if (raw === undefined) return undefined;
+  try {
+    return parseStoredUnfiledDisclosures(raw);
+  } catch {
+    return undefined;
+  }
 }

@@ -141,7 +141,10 @@ vi.mock("../../../src/psi/disclosureAccountingStore.js", () => ({
   appendDisclosureRecordToStore: vi.fn(() => Promise.resolve()),
 }));
 vi.mock("../../../src/psi/unfiledDisclosureStore.js", () => ({
+  dropMayHaveSentRun: vi.fn(() => Promise.resolve()),
+  noteMayHaveSentRun: vi.fn(() => Promise.resolve()),
   noteUnfiledDisclosureRun: vi.fn(() => Promise.resolve("noted")),
+  readUnfiledDisclosures: vi.fn(() => Promise.resolve({ kind: "none" })),
 }));
 vi.mock(
   "../../../src/psi/managed/managedExchangeStore.js",

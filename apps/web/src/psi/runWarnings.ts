@@ -9,6 +9,7 @@ import {
 import { describeUndeclaredColumns } from "@alcove/linkage-terms/metadata";
 
 import { SENT_COLUMNS_LABEL } from "./termsUpdateLabels";
+import { dateTimeLabel } from "./formatting";
 
 import type {
   PartnerCertificateMove,
@@ -279,3 +280,17 @@ export const PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE =
   "sent it. To check its ML-DSA-87 signatures, verify it where ML-DSA-87 " +
   "is verified: in the web app in Chromium, or with alcove receipt verify " +
   "from the standard Alcove image, not the -fips one.";
+
+/**
+ * The notice a saved exchange's run raises, before it contacts the partner, of
+ * an earlier run that did not finish and may have sent at `at`, an ISO 8601
+ * instant (docs/spec/EXCHANGE_RECORD.md, "A run that is killed").
+ */
+export function runMayHaveSentNotice(at: string): string {
+  return (
+    "An earlier run of this exchange did not finish. It may have sent your " +
+    `columns to your partner at ${dateTimeLabel(new Date(at))}, and no record ` +
+    "of it was saved. If you keep an account of disclosures, add that run to " +
+    "it. This run goes on."
+  );
+}
