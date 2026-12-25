@@ -74,8 +74,11 @@ caller, and treat a later message from the caller as new input.
     `scripts/`, `.claude/` and the hooks), or the touched workspace's unit
     suite (`CONTRIBUTING.md`, Testing). One integration file covering your
     change, such as the one a CI failure names, counts.
-  - Once, in the foreground: `npm run check:changed`. Commit when those tests
-    pass, run it on that commit, put what it reformats and the fix for any
+  - Once, in the foreground: `npm run check:changed`. When those tests pass,
+    fix format and import order before the first commit, not in a further one:
+    `npx prettier --write --ignore-unknown <changed files>`, `npx eslint --fix
+    <changed files>`, and the import lines by hand, as the `sort-imports` bullet
+    below says. Commit, run it on that commit, put the fix for any
     failure in a further commit, rerunning only what failed, then report: the
     caller pushes on your report. It formats, lints and typechecks what changed,
     and runs the repo
