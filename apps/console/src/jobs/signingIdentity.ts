@@ -29,8 +29,8 @@ import {
   jobTargetPresent,
   resolveWorkdirFile,
 } from "./workdir";
-import { linkTargetOrAsNamed, resolveMountPath } from "./mountBrowse";
 import { identityFlag, runCapturedCliChild } from "./capturedCliChild";
+import { linkTargetOrAsNamed, resolveMountPath } from "./mountBrowse";
 
 import type { InPlaceSigningIdentity } from "@alcove/console-job-api/disclosedConfiguration";
 import type { JobSigningIdentityLocation } from "@alcove/console-job-api/intentSchemas";

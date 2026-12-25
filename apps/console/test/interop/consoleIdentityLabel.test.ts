@@ -4,20 +4,20 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { parse as parseYaml } from "yaml";
 
-import { PLACEHOLDER_IDENTITY } from "@alcove/linkage-terms/partyIdentityLabel";
 import {
   cliEntry,
   expectCliSucceeded,
   invitationFrom,
   startCli,
 } from "@alcove/testkit/cliParty";
+import { PLACEHOLDER_IDENTITY } from "@alcove/linkage-terms/partyIdentityLabel";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
-import { acceptArgv } from "@jobs/acceptChild";
 import {
   runSigningFingerprint,
   signingIdentityPath,
 } from "@jobs/signingIdentity";
+import { acceptArgv } from "@jobs/acceptChild";
 
 // The label the operator typed reaches the real CLI exactly, whatever quotes
 // it holds, over a working folder whose alcove.yaml names another party.
