@@ -19,7 +19,9 @@ push:
   matches and the number cut, then the owner-quoted lines, then the rest, and
   the first line says when owner-quoted lines alone passed the limit.
   `--section <name>` (`board`, `cited`, `docs`, `records`, `commits`,
-  `scratch`) prints one section in full
+  `scratch`) prints one section in full. It reuses a board listing for 10
+  minutes, kept in the primary checkout's `scratch/`, and then prints when the
+  listing was read
 - `context-size.mjs`, which prints the session's context size in tokens, read
   from the usage of the last model call in the session's transcript, against
   the compaction window `.claude/settings.json` sets
