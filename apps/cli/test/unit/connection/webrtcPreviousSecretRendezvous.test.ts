@@ -270,7 +270,7 @@ async function startRendezvous(options: {
     const index = [...new Set(sockets.map((socket) => socket.id))].indexOf(id);
     if (index < 0) throw new Error(`no registration under ${id}`);
     return {
-      socket: sockets.findLast((socket) => socket.id === id)!,
+      socket: sockets.filter((socket) => socket.id === id).at(-1)!,
       peer: peers[index]!,
     };
   };
