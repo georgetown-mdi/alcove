@@ -1358,16 +1358,24 @@ days left, below, are published in calls of their own.
   expires, below 0 once it has, published once each UTC day by the first run
   that reads them.
   - **Read as served.** The run makes a TLS handshake on loopback: with the
-    443 front and, where the host runs one, the registrar for the relay's
-    certificate, taking the lesser, and with the broker's front on 8443. So
-    the number falls whether the renewal failed or a service did not take the
-    new certificate.
+    443 front and the registrar for the relay's certificate, taking the
+    lesser, and with the broker's front on 8443. So the number falls whether
+    the renewal failed or a service did not take the new certificate.
+  - **A service switched off on purpose is not read:** one whose unit
+    `systemctl is-enabled` reports `disabled` or `masked`
+    (`alcove-relay-front.service`, `alcove-relay-registrar.service`,
+    `alcove-broker-tls.service`). So a host with no registrar token, or with
+    [the playbook's response 5](PLAYBOOK.md#5-stop-the-relays-keep-the-coordination-service)
+    in force, has the relay's read from the front alone, and the heartbeat goes
+    on. A unit that is stopped but not disabled is read, and so is one
+    `systemctl` gives no such answer for.
   - **No broker.** Where `/etc/alcove-broker/broker.env` is missing or names
     no broker, only the relay's is read.
-  - **One that cannot be read,** because its service is down for example, is
-    not published, and the run writes a line naming it. Each later run tries
-    again, and that day's heartbeat waits for it. The counts are published
-    all the same.
+  - **One that cannot be read,** because its service is down for example,
+    gets a line naming it, and that day's heartbeat waits for it. Each later
+    run tries again. Meanwhile the lowest of the other readings of that
+    certificate is published, once that day; it can be higher than what the
+    unread service would have answered. The counts are published all the same.
 - **The heartbeat.** The first run of each UTC day that reads the
   registrar's counters file, once that day's certificates are read, also
   publishes `publisher_heartbeat`, value 1, in
@@ -1386,7 +1394,8 @@ days left, below, are published in calls of their own.
   day of the last heartbeat, in `/var/lib/alcove-relay-metrics/published`,
   the WebSocket relay's in `published-websocket` beside it, the last
   `relays_paused` in `published-relays-paused`, and the day each
-  certificate's days left were last published in `published-certificates`.
+  certificate's days left were last published, in full or without an unread
+  service, in `published-certificates`.
   The first
   run that reads a counters file records its counts and publishes none of
   them; a changed `started` in a counters file counts that file's counts

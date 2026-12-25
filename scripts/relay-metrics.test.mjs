@@ -154,17 +154,45 @@ const fixtureHost = ({ region = "us-west-2", websocketName = "" } = {}) => {
     certificatesFile,
     CERTIFICATE_METRICS.map((name) => `${name}=2026-10-15\n`).join(""),
   );
-  const registrarToken = join(root, "registrar-token");
   const brokerEnvFile = join(root, "broker.env");
   const certificateAddresses = {};
+  // systemctl answers is-enabled from a file per unit, as a podman host does:
+  // the front generated, and the registrar disabled until it is served.
+  const units = join(root, "units");
+  mkdirSync(units);
+  const unitState = (unit, state) => writeFileSync(join(units, unit), state);
+  unitState("alcove-relay-front.service", "generated");
+  unitState("alcove-relay-registrar.service", "disabled");
+  unitState("alcove-broker-tls.service", "enabled");
+  const systemctl = join(bin, "systemctl");
+  writeFileSync(
+    systemctl,
+    [
+      "#!/bin/bash",
+      `[ "$#" = 2 ] && [ "$1" = is-enabled ] || { echo "systemctl stub: unexpected arguments: $*" >&2; exit 2; }`,
+      `state="$(cat '${units}'/"$2" 2>/dev/null)" || state=not-found`,
+      `[ -z "$state" ] || printf '%s\\n' "$state"`,
+      `case "$state" in enabled|generated) ;; *) exit 1 ;; esac`,
+      "",
+    ].join("\n"),
+  );
+  chmodSync(systemctl, 0o755);
   return {
+    unitState,
+    useBrokerAddress: (address) => {
+      certificateAddresses.ALCOVE_BROKER_CERTIFICATE_ADDRESS = address;
+    },
+    useRegistrarPort: (port) =>
+      appendFileSync(envFile, `ALCOVE_RELAY_REGISTRAR_PORT=${port}\n`),
+    useSystemctl: (lines) =>
+      writeFileSync(systemctl, ["#!/bin/bash", ...lines, ""].join("\n")),
     stateFile,
     certificatesFile,
     readCertificates: ({ relay, registrarPort, broker }) => {
       rmSync(certificatesFile, { force: true });
       certificateAddresses.ALCOVE_RELAY_CERTIFICATE_ADDRESS = relay;
       if (registrarPort !== undefined) {
-        writeFileSync(registrarToken, "");
+        unitState("alcove-relay-registrar.service", "enabled");
         appendFileSync(
           envFile,
           `ALCOVE_RELAY_REGISTRAR_NAME=registrar.example.org\nALCOVE_RELAY_REGISTRAR_PORT=${registrarPort}\n`,
@@ -208,7 +236,6 @@ const fixtureHost = ({ region = "us-west-2", websocketName = "" } = {}) => {
           ALCOVE_RELAY_WEBSOCKET_COUNTERS_FILE: websocketCountersFile,
           ALCOVE_RELAY_METRICS_STATE_FILE: stateFile,
           ALCOVE_RELAY_BUDGET_ROOT: root,
-          ALCOVE_RELAY_REGISTRAR_TOKEN_FILE: registrarToken,
           ALCOVE_BROKER_ENV_FILE: brokerEnvFile,
           ...certificateAddresses,
         },
@@ -694,7 +721,7 @@ describe("publish-metrics.sh", () => {
         call(["busy_refusals", 2]),
       ]);
       expect(run.stderr).toContain(
-        `could not read a certificate for signal.example.org at ${NOWHERE}, so broker_certificate_days_left and the day's heartbeat are not published until a run can`,
+        `could not read a certificate for signal.example.org at ${NOWHERE}, so the day's heartbeat is not published until a run can`,
       );
       // The front is up again: only what was withheld is published.
       host.readCertificates({
@@ -711,6 +738,146 @@ describe("publish-metrics.sh", () => {
       ]);
       expect(host.run().awsCalls).toEqual([]);
     });
+
+    it("are the lowest of those read while one address does not answer, once that day, with the heartbeat withheld", () => {
+      const host = fixtureHost();
+      host.write(counters(START, {}));
+      host.readCertificates({ relay: at(ports.front), registrarPort: 1 });
+      const run = host.run();
+      expect(run.status, run.stderr).toBe(0);
+      expect(run.awsCalls).toEqual([call(["relay_certificate_days_left", 60])]);
+      expect(run.stderr).toContain(
+        `could not read a certificate for registrar.example.org at ${NOWHERE}, so the day's heartbeat is not published until a run can`,
+      );
+      const again = host.run();
+      expect(again.awsCalls).toEqual([]);
+      expect(again.stderr).toContain("registrar.example.org");
+    });
+
+    it("keep the record of a partial reading when another certificate is published", () => {
+      const host = fixtureHost();
+      host.readCertificates({
+        relay: at(ports.front),
+        registrarPort: 1,
+        broker: NOWHERE,
+      });
+      expect(host.run().awsCalls).toEqual([
+        call(["relay_certificate_days_left", 60]),
+      ]);
+      host.useBrokerAddress(at(ports.broker));
+      expect(host.run().awsCalls).toEqual([
+        call(["broker_certificate_days_left", 40]),
+      ]);
+      expect(host.run().awsCalls).toEqual([]);
+    });
+
+    it("are published in full, with the heartbeat, once the unread service answers", () => {
+      const host = fixtureHost();
+      host.write(counters(START, {}));
+      host.readCertificates({ relay: at(ports.front), registrarPort: 1 });
+      host.run();
+      host.useRegistrarPort(ports.olderRegistrar);
+      expect(host.run().awsCalls).toEqual([
+        call(["relay_certificate_days_left", 10]),
+        heartbeat,
+      ]);
+      expect(host.run().awsCalls).toEqual([]);
+    });
+
+    it.each(["disabled", "masked", "masked-runtime"])(
+      "leave out a registrar that is %s, and the heartbeat follows",
+      (state) => {
+        const host = fixtureHost();
+        host.write(counters(START, {}));
+        host.readCertificates({ relay: at(ports.front), registrarPort: 1 });
+        host.unitState("alcove-relay-registrar.service", state);
+        const run = host.run();
+        expect(run.awsCalls).toEqual([
+          call(["relay_certificate_days_left", 60]),
+          heartbeat,
+        ]);
+        expect(run.stderr).not.toContain("registrar.example.org");
+      },
+    );
+
+    it("leave out a front and a broker's front that are disabled, and the heartbeat follows", () => {
+      const host = fixtureHost();
+      host.write(counters(START, {}));
+      host.readCertificates({ relay: NOWHERE, broker: NOWHERE });
+      host.unitState("alcove-relay-front.service", "disabled");
+      host.unitState("alcove-broker-tls.service", "disabled");
+      const run = host.run();
+      expect(run.status, run.stderr).toBe(0);
+      expect(run.awsCalls).toEqual([heartbeat]);
+      expect(run.stderr).not.toContain("could not read");
+      // Neither is recorded as published, so one switched on again is read.
+      host.unitState("alcove-broker-tls.service", "enabled");
+      host.useBrokerAddress(at(ports.broker));
+      expect(host.run().awsCalls).toEqual([
+        call(["broker_certificate_days_left", 40]),
+      ]);
+    });
+
+    it.each([
+      ["gives no answer", ["exit 1"]],
+      ["does not know the unit", ["echo not-found", "exit 4"]],
+    ])("read a service where systemctl %s", (_, lines) => {
+      const host = fixtureHost();
+      host.write(counters(START, {}));
+      host.readCertificates({ relay: NOWHERE });
+      host.useSystemctl(lines);
+      const run = host.run();
+      expect(run.awsCalls).toEqual([]);
+      expect(run.stderr).toContain("could not read a certificate");
+    });
+
+    // The states are systemd's words, so they are asked of systemd itself,
+    // offline against a root of this test's own.
+    it.skipIf(!existsSync("/usr/bin/systemctl"))(
+      "leave out a registrar systemd itself reports disabled or masked",
+      () => {
+        const root = mkdtempSync(join(tmpdir(), "relay-metrics-units-"));
+        tmpDirs.push(root);
+        // Under usr/lib, as mask links over a unit from etc.
+        const units = join(root, "usr/lib/systemd/system");
+        mkdirSync(units, { recursive: true });
+        for (const unit of [
+          "alcove-relay-front.service",
+          "alcove-relay-registrar.service",
+        ]) {
+          writeFileSync(
+            join(units, unit),
+            "[Service]\nExecStart=/bin/true\n[Install]\nWantedBy=multi-user.target\n",
+          );
+        }
+        const systemctl = (...args) =>
+          spawnSync("/usr/bin/systemctl", [`--root=${root}`, ...args], {
+            encoding: "utf8",
+          });
+        const enabled = systemctl("enable", "alcove-relay-front.service");
+        expect(enabled.status, enabled.stderr).toBe(0);
+        const host = fixtureHost();
+        host.useSystemctl([`exec /usr/bin/systemctl '--root=${root}' "$@"`]);
+        const readNow = () => {
+          host.readCertificates({ relay: at(ports.front), registrarPort: 1 });
+          return host.run().stderr;
+        };
+        expect(
+          systemctl("enable", "alcove-relay-registrar.service").status,
+        ).toBe(0);
+        expect(readNow()).toContain("registrar.example.org");
+        for (const verb of ["disable", "mask"]) {
+          expect(systemctl(verb, "alcove-relay-registrar.service").status).toBe(
+            0,
+          );
+          const stderr = readNow();
+          expect(stderr, verb).not.toContain("registrar.example.org");
+          expect(stderr, verb).toContain(
+            "published relay_certificate_days_left",
+          );
+        }
+      },
+    );
 
     it("are published again by the next run after a failed publish", () => {
       const host = fixtureHost();

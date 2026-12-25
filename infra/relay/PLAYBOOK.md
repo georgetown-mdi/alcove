@@ -154,8 +154,9 @@ The certificate being served has under 21 days left. Its renewal runs every day
 from 30 days before the expiry, so either about nine runs in a row have failed,
 or one worked and the service still serves the old certificate. Nothing is
 broken yet. No second email comes, so fix it now. At the expiry, exchanges
-that need the relay fail, or, for the coordination server, no web exchange can
-start.
+that need the relay fail, or, for the coordination server, no new exchange that
+uses the project's coordination service can start, which includes every
+browser-to-browser exchange in the hosted web application.
 
 Run these [as root on the host](#a-root-shell-on-the-host).
 
@@ -176,7 +177,8 @@ Run these [as root on the host](#a-root-shell-on-the-host).
      the maintenance lock for two hours
      ([README.md, The daily schedule](README.md#the-daily-schedule)).
    - **The timer is not listed.** Run the install script again:
-     `infra/relay/install.sh`, or `infra/broker/install.sh`.
+     `/opt/alcove-broker/src/infra/relay/install.sh`, or
+     `/opt/alcove-broker/src/infra/broker/install.sh`.
    - **The authority refused for too many certificates.** Wait until the time
      its message gives. Do not force a renewal.
    - **The runs succeeded.** The service did not take the new certificate. Go
@@ -373,7 +375,10 @@ unless they say otherwise.
   [a certificate is not renewing](#a-certificate-is-not-renewing).
 - **`alcove-relay-publisher-heartbeat`.** For two days the server has not
   reported all its counts and the days left on its certificates, so the alarms
-  on them may not fire. Expected if the server is off.
+  on them may not fire. Expected if the server is off. Switching a service off
+  on purpose does not cause it: a certificate is not read from a unit that is
+  disabled or masked, so response 5, which disables the registrar, leaves this
+  alarm OK. A unit only stopped is still read.
   Otherwise the last lines here name the cause:
 
   ```sh
@@ -515,6 +520,8 @@ again, and the daily host pull enables and restarts all three. Leave
 
 - **Lasts:** through a reboot and the daily jobs, until you undo it. Until then
   the host takes no new commits from `main`.
+- **Alarms:** no CloudWatch alarm goes red for this. The publisher does not
+  read the disabled registrar's certificate, and still reads the front's.
 
 ### 6. Stop the server
 
@@ -580,6 +587,15 @@ exchange.
 ## What else goes red while the server is off
 
 These are expected. Do not chase them.
+
+Of the responses, only 5 and 6 switch off a service whose certificate the
+publisher reads. 5 disables the registrar, which turns no certificate or
+heartbeat alarm red. 6, and a shutoff, stop the whole server, the publisher
+with it. No response switches off the relay's front or the coordination
+server's while the server stays on. If you disable or mask one yourself
+(`alcove-relay-front.service`, `alcove-broker-tls.service`), its certificate is
+not read, the heartbeat goes on, and a certificate alarm with nothing left to
+read keeps its last state.
 
 | What | When |
 | --- | --- |

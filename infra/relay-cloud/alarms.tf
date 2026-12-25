@@ -161,7 +161,7 @@ resource "aws_cloudwatch_metric_alarm" "certificate_expiry" {
     "alcove-relay-broker-certificate-expiry" = {
       namespace = "Alcove/Relay"
       metric    = "broker_certificate_days_left"
-      meaning   = "The coordination server's certificate has under 21 days left, so its daily renewal is failing or the server did not take the new certificate. When it expires, no web exchange can start."
+      meaning   = "The coordination server's certificate has under 21 days left, so its daily renewal is failing or the server did not take the new certificate. When it expires, no new exchange that uses the project's coordination service can start, including every browser-to-browser exchange in the hosted web application."
     }
   }
 

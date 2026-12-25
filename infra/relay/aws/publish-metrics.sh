@@ -23,13 +23,16 @@
 # relay_certificate_days_left and, where broker.env names a broker,
 # broker_certificate_days_left are read from a TLS handshake on loopback, not
 # from a file, so a renewal the service did not take shows too. Each is
-# published once a UTC day, in a call before the counts'. One that cannot be
-# read is tried again by the next run, and never stops a run.
+# published once a UTC day, in a call before the counts'. A service whose unit
+# systemd has disabled or masked is switched off on purpose and is not read.
+# An address that cannot be read is tried again by the next run and never stops
+# a run; meanwhile the lowest of the others is published, once that day.
 #
 # The first run of each UTC day that reads the registrar's counts, with that
 # day's certificates read, also publishes one heartbeat datapoint, in the same
-# aws call as any rise; another run where no count rose starts no aws process. --heartbeat publishes one
-# heartbeat and nothing else, recording nothing: install.sh's test publish.
+# aws call as any rise. A run with nothing left to publish starts no aws
+# process. --heartbeat publishes one heartbeat and nothing else, recording
+# nothing: install.sh's test publish.
 #
 # relays_paused is 1 while the relays are paused at the daily traffic budget and
 # 0 once they are not (README.md, The traffic budget). It is published in a call
@@ -46,7 +49,6 @@ WEBSOCKET_STATE_FILE="$STATE_FILE-websocket"
 PAUSED_STATE_FILE="$STATE_FILE-relays-paused"
 PAUSED_FILE="${ALCOVE_RELAY_BUDGET_ROOT:-}/var/lib/alcove-relay-budget/paused"
 CERTIFICATES_STATE_FILE="$STATE_FILE-certificates"
-REGISTRAR_TOKEN_FILE="${ALCOVE_RELAY_REGISTRAR_TOKEN_FILE:-/etc/alcove-relay/registrar-token}"
 BROKER_ENV_FILE="${ALCOVE_BROKER_ENV_FILE:-/etc/alcove-broker/broker.env}"
 # Where this host's two TLS fronts listen. Loopback, since EC2 does not carry
 # an instance's traffic back to its own Elastic IP (verify.sh).
@@ -152,6 +154,16 @@ days_left() {
 print(int((ssl.cert_time_to_seconds(sys.argv[1]) - time.time()) // 86400))' "${end#notAfter=}" 2>/dev/null || true
 }
 
+# switched_off <unit>: systemd has the unit disabled or masked, so its service
+# was switched off on purpose. Anything else, no answer included, reads as
+# switched on, so a certificate is never passed over on a failed question.
+switched_off() {
+  case "$(bounded 10 systemctl is-enabled "$1" 2>/dev/null || true)" in
+    disabled|masked|masked-runtime) return 0 ;;
+  esac
+  return 1
+}
+
 CERTIFICATES_READ=1
 CERTIFICATES_LAST=""
 [ ! -f "$CERTIFICATES_STATE_FILE" ] || CERTIFICATES_LAST="$(head -c 4096 "$CERTIFICATES_STATE_FILE")"
@@ -159,43 +171,56 @@ CERTIFICATES_RECORD=()
 CERTIFICATES_DATA=()
 CERTIFICATES_SUMMARY=""
 
-# certificate <metric> <address> <name> [<address> <name>...]: the least days
-# left over every service that presents the certificate, unless it was
-# published today.
+# certificate <metric> <unit> <address> <name> [<unit> <address> <name>...]:
+# the least days left over the services that present the certificate and are
+# not switched off, unless it was published today. Where one cannot be read,
+# the least of the others is published once that day, recorded apart so later
+# runs still try.
 certificate() {
-  local metric="$1" least="" days
+  local metric="$1" least="" unread=0 record="$1" days
   shift
   if [ "$(optional_field "$CERTIFICATES_LAST" "$metric" "$HEARTBEAT_PATTERN")" = "$TODAY" ]; then
     CERTIFICATES_RECORD+=("$metric=$TODAY")
     return 0
   fi
-  while [ "$#" -ge 2 ]; do
-    days="$(days_left "$1" "$2")"
-    if [ -z "$days" ]; then
-      note "could not read a certificate for $2 at $1, so $metric and the day's heartbeat are not published until a run can"
-      CERTIFICATES_READ=0
+  while [ "$#" -ge 3 ]; do
+    if ! switched_off "$1"; then
+      days="$(days_left "$2" "$3")"
+      if [ -z "$days" ]; then
+        note "could not read a certificate for $3 at $2, so the day's heartbeat is not published until a run can"
+        unread=1
+        CERTIFICATES_READ=0
+      elif [ -z "$least" ] || [ "$days" -lt "$least" ]; then
+        least="$days"
+      fi
+    fi
+    shift 3
+  done
+  if [ "$unread" = 1 ]; then
+    record="${metric}_partial"
+    if [ "$(optional_field "$CERTIFICATES_LAST" "$record" "$HEARTBEAT_PATTERN")" = "$TODAY" ]; then
+      CERTIFICATES_RECORD+=("$record=$TODAY")
       return 0
     fi
-    if [ -z "$least" ] || [ "$days" -lt "$least" ]; then least="$days"; fi
-    shift 2
-  done
-  CERTIFICATES_RECORD+=("$metric=$TODAY")
+  fi
+  [ -n "$least" ] || return 0
+  CERTIFICATES_RECORD+=("$record=$TODAY")
   CERTIFICATES_DATA+=("MetricName=$metric,Value=$least,Unit=Count")
   CERTIFICATES_SUMMARY="$CERTIFICATES_SUMMARY $metric=$least"
 }
 
 # The registrar reads the relay's certificate itself, at its start, so it can
 # serve an older one than the front does.
-RELAY_SERVICES=("$RELAY_CERTIFICATE_ADDRESS" "${ALCOVE_RELAY_REALM:-}")
-if [ -f "$REGISTRAR_TOKEN_FILE" ]; then
-  RELAY_SERVICES+=("127.0.0.1:${ALCOVE_RELAY_REGISTRAR_PORT:-8443}" "${ALCOVE_RELAY_REGISTRAR_NAME:-${ALCOVE_RELAY_REALM:-}}")
-fi
-certificate relay_certificate_days_left "${RELAY_SERVICES[@]}"
+certificate relay_certificate_days_left \
+  alcove-relay-front.service "$RELAY_CERTIFICATE_ADDRESS" "${ALCOVE_RELAY_REALM:-}" \
+  alcove-relay-registrar.service "127.0.0.1:${ALCOVE_RELAY_REGISTRAR_PORT:-8443}" \
+  "${ALCOVE_RELAY_REGISTRAR_NAME:-${ALCOVE_RELAY_REALM:-}}"
 if [ -f "$BROKER_ENV_FILE" ]; then
   # shellcheck disable=SC1090
   BROKER_NAME="$(. "$BROKER_ENV_FILE"; printf '%s' "${ALCOVE_BROKER_NAME:-}")"
   if [ -n "$BROKER_NAME" ]; then
-    certificate broker_certificate_days_left "$BROKER_CERTIFICATE_ADDRESS" "$BROKER_NAME"
+    certificate broker_certificate_days_left \
+      alcove-broker-tls.service "$BROKER_CERTIFICATE_ADDRESS" "$BROKER_NAME"
   fi
 fi
 if [ "${#CERTIFICATES_DATA[@]}" -gt 0 ]; then
