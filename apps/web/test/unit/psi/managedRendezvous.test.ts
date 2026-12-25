@@ -1211,6 +1211,7 @@ describe("beginManagedRendezvous: an id the server still holds from a dropped ru
       options.held.map((secret) => deriveRendezvousPeerId(secret, side)),
     );
     const onIdHeld = vi.fn();
+    const onIdFreed = vi.fn();
     const { flows, peers } = scriptedServer(
       Object.fromEntries(heldIds.map((id) => [id, options.heldMs])),
       options.present ?? new Set(),
@@ -1220,6 +1221,7 @@ describe("beginManagedRendezvous: an id the server still holds from a dropped ru
     void begin(side, CURRENT, exchangeFile(), {
       flows,
       onIdHeld,
+      onIdFreed,
       ...(options.signal !== undefined && { signal: options.signal }),
       ...(options.previousSharedSecret !== undefined && {
         previousSharedSecret: options.previousSharedSecret,
@@ -1237,7 +1239,7 @@ describe("beginManagedRendezvous: an id the server still holds from a dropped ru
       expect(new Set(peers.map((peer) => peer.id)).size).toBe(legs),
     );
     await vi.advanceTimersByTimeAsync(0);
-    return { peers, outcome: () => outcome, onIdHeld };
+    return { peers, outcome: () => outcome, onIdHeld, onIdFreed };
   }
 
   const heldCases = [
@@ -1410,15 +1412,17 @@ describe("beginManagedRendezvous: an id the server still holds from a dropped ru
     "the %s on one secret",
     (side) => {
       test("an id that frees during the retry lets the run go on, stated once", async () => {
-        const { peers, outcome, onIdHeld } = await beginHeld({
+        const { peers, outcome, onIdHeld, onIdFreed } = await beginHeld({
           side,
           held: [CURRENT],
           heldMs: SERVER_HOLD_MS,
           present: new Set([await deriveRendezvousPeerId(CURRENT, "inviter")]),
         });
         expect(onIdHeld).toHaveBeenCalledTimes(1);
+        expect(onIdFreed).not.toHaveBeenCalled();
         expect(outcome()).toBeUndefined();
         await vi.advanceTimersByTimeAsync(HELD_ID_RETRY_WINDOW_MS);
+        expect(onIdFreed).toHaveBeenCalledTimes(1);
 
         expect(outcome()).toMatchObject({
           value: {
@@ -1434,7 +1438,7 @@ describe("beginManagedRendezvous: an id the server still holds from a dropped ru
 
       test("an id still refused after 2 minutes ends the run as a refused registration", async () => {
         const onPathFailed = vi.fn();
-        const { peers, outcome, onIdHeld } = await beginHeld({
+        const { peers, outcome, onIdHeld, onIdFreed } = await beginHeld({
           side,
           held: [CURRENT],
           heldMs: Infinity,
@@ -1456,6 +1460,7 @@ describe("beginManagedRendezvous: an id the server still holds from a dropped ru
         ).toBe(true);
         expect(onPathFailed).not.toHaveBeenCalled();
         expect(onIdHeld).toHaveBeenCalledTimes(1);
+        expect(onIdFreed).not.toHaveBeenCalled();
       });
 
       test("a cancel ends the retry at once", async () => {
@@ -1480,8 +1485,13 @@ describe("beginManagedRendezvous: an id the server still holds from a dropped ru
       });
 
       test("an id the server takes at once states nothing", async () => {
-        const { onIdHeld } = await beginHeld({ side, held: [], heldMs: 0 });
+        const { onIdHeld, onIdFreed } = await beginHeld({
+          side,
+          held: [],
+          heldMs: 0,
+        });
         expect(onIdHeld).not.toHaveBeenCalled();
+        expect(onIdFreed).not.toHaveBeenCalled();
       });
     },
   );

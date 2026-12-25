@@ -181,8 +181,9 @@ async function launchAccept() {
 
 describe("a wait for an id the coordination server still holds", () => {
   test.each(["inviter", "acceptor"] as const)(
-    "the %s's page states it while the run goes on",
+    "the %s's page states it until the server admits this side",
     async (side) => {
+      let admit = () => {};
       const register = vi.mocked(
         side === "inviter" ? listenAsInviter : dialAsAcceptor,
       );
@@ -190,9 +191,14 @@ describe("a wait for an id the coordination server still holds", () => {
         (
           _secret: string,
           _endpoint: unknown,
-          options?: { onIdHeld?: () => void; signal?: AbortSignal },
+          options?: {
+            onIdHeld?: () => void;
+            onIdFreed?: () => void;
+            signal?: AbortSignal;
+          },
         ) => {
           options?.onIdHeld?.();
+          admit = () => options?.onIdFreed?.();
           return new Promise<never>((_resolve, reject) => {
             options?.signal?.addEventListener("abort", () =>
               reject(new Error("aborted")),
@@ -210,12 +216,18 @@ describe("a wait for an id the coordination server still holds", () => {
           onStages: () => undefined,
           onPsiProgress: () => undefined,
           onRunNotice: (message) => run.onWarning?.(message),
+          onRunNoticeWithdrawn: (message) => run.onWarningWithdrawn?.(message),
         })
         .catch((error: unknown) => error);
 
       await expect
         .element(page.getByText(HELD_ID_RUN_NOTICE))
         .toBeInTheDocument();
+
+      admit();
+      await expect
+        .element(page.getByText(HELD_ID_RUN_NOTICE))
+        .not.toBeInTheDocument();
 
       app.unmount();
       expect(await waiting).toMatchObject({ message: "aborted" });

@@ -1111,7 +1111,7 @@ Nothing about the exchange itself changes: the same authentication handshake, th
 
 #### A connection the coordination server still holds
 
-The coordination server takes one connection for each side of an exchange. When a computer or its network drops without closing its connection, the server keeps that connection for up to 90 seconds, and refuses a run started in that time. The run says so once, as a warning, and tries again for up to 2 minutes, so a scheduled run started just after an outage goes on by itself. Ctrl-C stops the wait.
+The coordination server takes one connection for each side of an exchange. When a computer or its network drops without closing its connection, the server keeps that connection for a short time, and refuses a run started in that time. The run says so once, as a warning, and tries again for up to 2 minutes, so a scheduled run started just after an outage goes on by itself. Ctrl-C stops the wait.
 
 Two other causes look the same to the server:
 
@@ -1991,7 +1991,7 @@ A failure wrapped as a transport failure keeps its own class (64, 66, 70, 76, or
 
 Most 64s are caught before anything is dialed. A run that has already started reaches 64 too, when the refusal is decided by what was supplied, so the next attempt ends at the same place. **Do not retry a mid-run 64 unchanged.** The conditions:
 
-- **The connection settings.** An SFTP exchange that uses up the reconnections `max_reconnect_attempts` allows. A WebRTC coordination-server address that could move the socket off the configured server, a peer id the server reports as already registered (usually both parties running the same `role`), or a `key` the server rejects. A `retain_files` or `lockless_rendezvous` value the two parties disagree on.
+- **The connection settings.** An SFTP exchange that uses up the reconnections `max_reconnect_attempts` allows. A WebRTC coordination-server address that could move the socket off the configured server, a peer id the server still reports as already registered after the run has retried it ([A connection the coordination server still holds](#a-connection-the-coordination-server-still-holds)), or a `key` the server rejects. A `retain_files` or `lockless_rendezvous` value the two parties disagree on.
 - **The shared folder's state**, on `sftp` and `filedrop`. More than one hello, lock, or message file where one is expected; a peer hello left from an earlier run; a malformed control or message file; or two peer ids where one is a prefix-extension of the other. The directory must be dedicated to a single exchange between exactly two parties.
 - **A channel bound the peer or server crossed.** A frame above the maximum frame size, a directory listing past its entry-count or filename-length bound, or a server-driven operation that made no progress within its liveness bound. The message names the next step.
 - **Your partner's terms changed and this run did not take them on.** Apply the proposal the error names with `alcove terms apply`, then run again; the terminal event's category is `config` ([When your partner's terms change](#when-your-partners-terms-change)).

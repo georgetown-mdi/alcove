@@ -453,6 +453,7 @@ interface RegistrationOptions {
   registrationTimeoutMs?: number;
   totalTimeoutMs?: number;
   onIdHeld?: () => void;
+  onIdFreed?: () => void;
   onPathFailed?: (failure: WebRtcPathFailure) => void;
 }
 
@@ -501,6 +502,7 @@ async function registerPeer(
       totalTimeoutMs: options?.totalTimeoutMs ?? DEFAULT_PEER_WAIT_TIMEOUT_MS,
       signal,
       onIdHeld: options?.onIdHeld,
+      onIdFreed: options?.onIdFreed,
     });
   } catch (err) {
     if (signalingUnreachable(err))
@@ -533,9 +535,10 @@ async function registerPeer(
  *                      {@link BROKER_REGISTRATION_TIMEOUT_MS};
  *                      `totalTimeoutMs` ends the retry of a taken id sooner,
  *                      counted from the first refusal; `onIdHeld` is called
- *                      once, at that refusal; `onPathFailed` takes a
- *                      registration the coordination server did not answer as a
- *                      path failure.
+ *                      once, at that refusal, and `onIdFreed` once a
+ *                      registration so refused is admitted; `onPathFailed`
+ *                      takes a registration the coordination server did not
+ *                      answer as a path failure.
  */
 export async function listenAsInviter(
   sharedSecret: string,
@@ -800,7 +803,7 @@ function isUnconfirmedRegistration(err: unknown): boolean {
  * or cuts a try short that the server then never confirms. Any other failure
  * is thrown as it came. The first refusal calls `onIdHeld` and starts the total
  * budget, whose end is returned as `deadline`, unset where the first try
- * registered.
+ * registered. A registration admitted after a refusal calls `onIdFreed`.
  */
 async function registerPastHeldId(
   register: (timeoutMs: number) => Promise<Peer>,
@@ -809,9 +812,11 @@ async function registerPastHeldId(
     totalTimeoutMs: number;
     signal?: AbortSignal;
     onIdHeld?: () => void;
+    onIdFreed?: () => void;
   },
 ): Promise<{ peer: Peer; deadline: number | undefined }> {
-  const { registrationTimeoutMs, totalTimeoutMs, signal, onIdHeld } = options;
+  const { registrationTimeoutMs, totalTimeoutMs, signal, onIdHeld, onIdFreed } =
+    options;
   let refusedAt: number | undefined;
   let deadline: number | undefined;
   let lastRefusal: unknown;
@@ -824,7 +829,9 @@ async function registerPastHeldId(
       const timeoutMs = cutShort
         ? Math.max(1, remainingMs)
         : registrationTimeoutMs;
-      return { peer: await register(timeoutMs), deadline };
+      const peer = await register(timeoutMs);
+      if (refusedAt !== undefined) onIdFreed?.();
+      return { peer, deadline };
     } catch (err) {
       if (cutShort && isUnconfirmedRegistration(err)) throw lastRefusal;
       if (!isIdTaken(err)) throw err;
@@ -868,8 +875,9 @@ async function registerPastHeldId(
  *                      {@link listenAsInviter} takes them; `peerFactory`
  *                      injects the {@link Peer} constructor for testing; the
  *                      `*Ms` overrides tune the registration bound and the
- *                      retry timing; `onIdHeld` is as {@link listenAsInviter}
- *                      takes it; `onPathFailed` takes an unanswered
+ *                      retry timing; `onIdHeld` and `onIdFreed` are as
+ *                      {@link listenAsInviter} takes them; `onPathFailed` takes
+ *                      an unanswered
  *                      registration, a lost coordination server, a channel
  *                      error and a spent channel-open bound as path failures;
  *                      `relaySecret` is the secret the relay credential is

@@ -56,6 +56,10 @@ export interface ExchangeDriverEvents<
    * terminal: the run still ends in exactly one `onResult`/`onError`, though a
    * teardown notice can arrive after it. */
   onWarning?: (message: string) => void;
+  /** A notice raised through {@link onWarning} that no longer describes the
+   * run, such as a wait it has come out of. Raised by the in-browser driver
+   * alone. Optional. */
+  onWarningWithdrawn?: (message: string) => void;
   /** A relayed CLI line the CLI logs at information level, which the
    * server-job driver passes here instead of {@link onWarning}
    * (`isRelayedInformationSource`). Optional: a consumer that omits it gets
@@ -156,6 +160,7 @@ export function createBrowserExchangeDriver<
       onResult,
       onError,
       onWarning,
+      onWarningWithdrawn,
       onResolvedMatching,
       onPsiProgress,
       onPartnerProgress,
@@ -175,6 +180,7 @@ export function createBrowserExchangeDriver<
         onResult,
         onError,
         onWarning,
+        onWarningWithdrawn,
         onResolvedMatching,
         onPsiProgress,
         onPartnerProgress,

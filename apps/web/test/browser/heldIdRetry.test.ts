@@ -70,17 +70,20 @@ describe.each(["inviter", "acceptor"] as const)("the %s", (side) => {
     const holder = await hold(await deriveRendezvousPeerId(secret, side));
     const cancel = new AbortController();
     const onIdHeld = vi.fn();
+    const onIdFreed = vi.fn();
     const options = {
       signal: cancel.signal,
       peerFactory: hermeticPeer,
       onIdHeld,
+      onIdFreed,
     };
-    if (side === "acceptor") {
+    const startPartner = async () => {
+      if (side !== "acceptor") return;
       const partner = await listenAsInviter(secret, endpoint, {
         peerFactory: hermeticPeer,
       });
       waitForIncomingConnection(partner).catch(() => undefined);
-    }
+    };
     const run =
       side === "inviter"
         ? listenAsInviter(secret, endpoint, options)
@@ -92,20 +95,27 @@ describe.each(["inviter", "acceptor"] as const)("the %s", (side) => {
     await vi.waitFor(() => expect(onIdHeld).toHaveBeenCalled(), {
       timeout: 10_000,
     });
-    return { holder, cancel, onIdHeld, settled };
+    return { holder, cancel, onIdHeld, onIdFreed, startPartner, settled };
   }
 
   test(
-    "goes on once the server frees its id, having stated it once",
+    "states the refusal once, and its admission before any partner",
     { timeout: 60_000 },
     async (ctx) => {
       if (!(await canReachServer(hostString)))
         return ctx.skip(`coordination server at ${hostString} unreachable`);
-      const { holder, onIdHeld, settled } = await startHeld();
+      const { holder, onIdHeld, onIdFreed, startPartner, settled } =
+        await startHeld();
       await new Promise((resolve) => setTimeout(resolve, 2_000));
+      expect(onIdFreed).not.toHaveBeenCalled();
       holder.destroy();
+      await vi.waitFor(() => expect(onIdFreed).toHaveBeenCalledTimes(1), {
+        timeout: 20_000,
+      });
+      await startPartner();
       expect(await settled).toMatchObject({ peer: { open: true } });
       expect(onIdHeld).toHaveBeenCalledTimes(1);
+      expect(onIdFreed).toHaveBeenCalledTimes(1);
     },
   );
 

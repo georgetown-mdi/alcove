@@ -1,3 +1,5 @@
+import { withdrawRunWarning } from "@psi/runWarnings";
+
 import {
   MANAGED_EXPORTS_INITIAL,
   managedExportsReducer,
@@ -127,6 +129,8 @@ export type ManagedRunAction =
   /** Escaped by `appendSanitizedRunWarning` at the `onWarning` call, the one
    * display boundary every driver `onWarning` slot folds through. */
   | { type: "warning-raised"; escapedWarning: Displayable }
+  /** A raised notice that no longer describes the run, as it was composed. */
+  | { type: "warning-withdrawn"; message: string }
   | { type: "data-exchange-started" }
   | { type: "matching-resolved"; matching: ResolvedMatching }
   | { type: "terms-change-asked"; question: ManagedTermsChangeQuestion }
@@ -174,6 +178,11 @@ export function managedRunReducer(
       };
     case "warning-raised":
       return { ...state, warnings: [...state.warnings, action.escapedWarning] };
+    case "warning-withdrawn":
+      return {
+        ...state,
+        warnings: withdrawRunWarning(state.warnings, action.message),
+      };
     case "data-exchange-started":
       return { ...state, partnerMet: true };
     case "matching-resolved":
@@ -345,6 +354,7 @@ export function managedRunSurfaceReducer(
         recovery: managedRecoveryReducer(state.recovery, action),
       };
     case "warning-raised":
+    case "warning-withdrawn":
     case "data-exchange-started":
     case "matching-resolved":
     case "terms-change-asked":

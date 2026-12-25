@@ -181,6 +181,9 @@ interface AcquireContext {
   /** Raise a notice on the run surface, such as the undeclared input columns
    * named after prepare and before the peer is drawn in. */
   onRunNotice: (message: string) => void;
+  /** Take back a notice {@link onRunNotice} raised that no longer describes the
+   * run. */
+  onRunNoticeWithdrawn?: (message: string) => void;
 }
 
 /**
@@ -430,6 +433,9 @@ interface RunExchangeLifecycleOptions<
    * `onResult`/`onError`, and a notice raised during teardown arrives after
    * that one. */
   onWarning?: (message: string) => void;
+  /** A notice raised through {@link onWarning} that no longer describes the
+   * run, such as a wait it has come out of. Optional. */
+  onWarningWithdrawn?: (message: string) => void;
   /** What the two parties' agreed `deduplicate` values resolved to, reported
    * once the terms are agreed on and before the first round -- the earliest point
    * that can name it, since each party's value comes from its own document. It
@@ -500,6 +506,7 @@ export async function runExchangeLifecycle<
     onResult,
     onError,
     onWarning,
+    onWarningWithdrawn,
     onResolvedMatching,
     onPsiProgress,
     onPartnerProgress,
@@ -540,6 +547,9 @@ export async function runExchangeLifecycle<
   // describes, or drop it entirely on a run that fails -- exactly the run
   // whose resolved shape the operator most needs to read.
   const emitRunNotice = ifLive((message: string) => onWarning?.(message));
+  const withdrawRunNotice = ifLive((message: string) =>
+    onWarningWithdrawn?.(message),
+  );
   const emitResolvedMatching = ifLive((matching: ResolvedMatching) =>
     onResolvedMatching?.(matching),
   );
@@ -566,6 +576,7 @@ export async function runExchangeLifecycle<
       onStages: emitStages,
       onPsiProgress: emitPsiProgress,
       onRunNotice: emitRunNotice,
+      onRunNoticeWithdrawn: withdrawRunNotice,
     });
   } catch (error) {
     // acquire is atomic: it has already torn down anything it built, so there is

@@ -311,6 +311,10 @@ export interface ManagedRunDriverConfig {
    * surface omits it and all are dropped. Never a terminal -- the run still settles
    * exactly once, and a notice from the teardown's close can arrive after it. */
   onWarning?: (message: string) => void;
+  /** A notice raised through {@link onWarning} that no longer describes the
+   * run, such as a wait it has come out of. Optional: a caller with no notice
+   * surface omits it. */
+  onWarningWithdrawn?: (message: string) => void;
   /** What the two parties' agreed `deduplicate` values resolved to, reported
    * once the terms are agreed on and before the first round. It states the run's
    * own terms rather than raising a notice, so an attended re-run shows it as
@@ -380,6 +384,7 @@ export function runManagedExchangeInBrowser(
     source,
     urls,
     onWarning,
+    onWarningWithdrawn,
     onResolvedMatching,
     onPairTableFactors,
     onDefaultRelayEnrollment,
@@ -867,6 +872,9 @@ export function runManagedExchangeInBrowser(
           onIdHeld: () => {
             heldSince = Date.now();
             emitRunNotice(HELD_ID_RUN_NOTICE);
+          },
+          onIdFreed: () => {
+            if (!signal.aborted) onWarningWithdrawn?.(HELD_ID_RUN_NOTICE);
           },
           onPathFailed,
           ...previousOption,

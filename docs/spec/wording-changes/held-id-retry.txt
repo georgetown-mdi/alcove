@@ -13,5 +13,5 @@
 - - -> **A browser's retry of a held id.**
 - - -> Each try is a new PeerJS peer under the same id.
 - - -> A run whose first registration is answered `ID-TAKEN` says so once, at the first refusal under either secret: that the server still holds a connection for this side, that it tries again for up to 2 minutes, and what else can hold the id.
-- - -> The CLI gives it as a warning and as the `coordinationIdHeld` event ([CLI_EVENTS.md](CLI_EVENTS.md#warning-sources)); a browser run shows it on its page until the wait for the partner ends.
+- - -> The CLI gives it as a warning and as the `coordinationIdHeld` event ([CLI_EVENTS.md](CLI_EVENTS.md#warning-sources)); a browser run shows it on its page until the server admits a registration it had refused, under either secret, and no longer than the wait for the partner.
 - - -> A later registration's refusal gives no such line.

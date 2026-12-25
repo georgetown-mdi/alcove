@@ -2045,6 +2045,7 @@ describe("the peer-wait bound", () => {
       signal: expect.any(AbortSignal),
       relayPlan: { relaysLeftOut: [], websocketRelays: [] },
       onIdHeld: expect.any(Function),
+      onIdFreed: expect.any(Function),
     });
     expect(rendezvousOptions().inboundWait).toEqual({
       signal: expect.any(AbortSignal),
@@ -2071,6 +2072,7 @@ describe("the peer-wait bound", () => {
       signal: expect.any(AbortSignal),
       relayPlan: { relaysLeftOut: [], websocketRelays: [] },
       onIdHeld: expect.any(Function),
+      onIdFreed: expect.any(Function),
       peerWaitTimeoutMs: 90_000,
     });
     expect(rendezvousOptions().inboundWait).toEqual({

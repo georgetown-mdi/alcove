@@ -424,6 +424,7 @@ export function useInviterExchange({
 
     const acquire: Acquire = async (context) => {
       const { signal, onCloseOutcome, onStage, onRunNotice } = context;
+      const { onRunNoticeWithdrawn } = context;
       const token = browserRunInvitation(minted);
       const { psi, prepared } = await prepareRun(context);
 
@@ -464,6 +465,7 @@ export function useInviterExchange({
             signal: webRtcSignal,
             ...relayPlan,
             onIdHeld: () => onRunNotice(HELD_ID_RUN_NOTICE),
+            onIdFreed: () => onRunNoticeWithdrawn?.(HELD_ID_RUN_NOTICE),
             ...(onPathFailed !== undefined ? { onPathFailed } : {}),
           });
           // The wait ends at the partner-wait ceiling, or sooner where the

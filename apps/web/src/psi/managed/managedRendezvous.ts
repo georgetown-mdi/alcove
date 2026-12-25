@@ -430,10 +430,12 @@ export function managedRelayCheckSubject(
  * the inbound wait begins, and the caller bounds that wait itself (see
  * {@link ./managedRunDriver.ts}). It bounds both sides' retry of an id the
  * coordination server still holds, and `onIdHeld` is called once a run, at the
- * first refusal under either secret. It also caps both sides' broker registration
- * at the smaller of itself and {@link BROKER_REGISTRATION_TIMEOUT_MS}, so a
- * scheduled attempt near its window's close cannot sit on a silent signaling
- * server past that close. Absent, both flows keep their shared defaults.
+ * first refusal under either secret. `onIdFreed` is called when a registration
+ * so refused is admitted, under either secret. It also caps both sides' broker
+ * registration at the smaller of itself and
+ * {@link BROKER_REGISTRATION_TIMEOUT_MS}, so a scheduled attempt near its
+ * window's close cannot sit on a silent signaling server past that close.
+ * Absent, both flows keep their shared defaults.
  *
  * Both flows gather against `relayPlan`, the run's {@link managedRunRelayPlan},
  * and report a failure of the path to the partner to `onPathFailed`.
@@ -453,12 +455,13 @@ export async function beginManagedRendezvous(
     flows?: ManagedRendezvousFlows;
     peerWaitTimeoutMs?: number;
     onIdHeld?: () => void;
+    onIdFreed?: () => void;
     onPathFailed?: (failure: WebRtcPathFailure) => void;
     previousSharedSecret?: string;
   },
 ): Promise<ManagedRendezvousAcquisition> {
   const flows = options.flows ?? defaultFlows;
-  const { signal, relayPlan, onPathFailed } = options;
+  const { signal, relayPlan, onIdFreed, onPathFailed } = options;
   const { side, sharedSecret, exchangeFile } = record;
   assertManagedRerunDispatchable(exchangeFile);
   const endpoint = managedSignalingEndpoint(record);
@@ -485,6 +488,7 @@ export async function beginManagedRendezvous(
       ...relayPlan,
       ...registrationBound,
       onIdHeld,
+      onIdFreed,
       onPathFailed,
     });
     return { side: "inviter", peer };
@@ -496,6 +500,7 @@ export async function beginManagedRendezvous(
       relaySecret: sharedSecret,
       ...registrationBound,
       onIdHeld,
+      onIdFreed,
       onPathFailed,
     });
   const previous = options.previousSharedSecret;

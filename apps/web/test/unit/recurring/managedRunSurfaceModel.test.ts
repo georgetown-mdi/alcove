@@ -2,6 +2,10 @@ import { describe, expect, test } from "vitest";
 import { displayText } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
+  HELD_ID_RUN_NOTICE,
+  appendSanitizedRunWarning,
+} from "@psi/runWarnings";
+import {
   MANAGED_RUN_INITIAL,
   MANAGED_RUN_SURFACE_INITIAL,
   managedRunCompletion,
@@ -16,7 +20,6 @@ import { MANAGED_EXPORTS_INITIAL } from "@recurring/managedRunExportModel";
 import { MANAGED_LOAD_INITIAL } from "@recurring/managedRunLoadModel";
 import { MANAGED_RECOVERY_INITIAL } from "@recurring/managedRunRecoveryModel";
 import { MANAGED_STORE_READS_INITIAL } from "@recurring/managedSurfaceReadsModel";
-import { appendSanitizedRunWarning } from "@psi/runWarnings";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 import { termsChangeTakenOnFailure } from "@recurring/managedRunLaunchModel";
 
@@ -285,6 +288,17 @@ describe("what the driver reports along the way", () => {
       { type: "run-settled" },
     ]);
     expect(state.warnings).toEqual(["first", "second"]);
+  });
+
+  test("a withdrawn notice goes, and the rest stay", () => {
+    const [held] = appendSanitizedRunWarning([], HELD_ID_RUN_NOTICE);
+    const state = fold([
+      { type: "run-started" },
+      { type: "warning-raised", escapedWarning: displayText`first` },
+      { type: "warning-raised", escapedWarning: held },
+      { type: "warning-withdrawn", message: HELD_ID_RUN_NOTICE },
+    ]);
+    expect(state.warnings).toEqual(["first"]);
   });
 
   test("notices stand beside the outputs of a run that produced them", () => {
@@ -793,6 +807,10 @@ const ROUTING: {
   "run-started": { action: { type: "run-started" }, owns: ["run", "recovery"] },
   "warning-raised": {
     action: { type: "warning-raised", escapedWarning: displayText`notice` },
+    owns: ["run"],
+  },
+  "warning-withdrawn": {
+    action: { type: "warning-withdrawn", message: "notice" },
     owns: ["run"],
   },
   "data-exchange-started": {
