@@ -77,3 +77,4 @@
 - - -> The one path of this machine's own a body can hold is `accountSigningIdentity`'s `folder`, on Windows, which no invitation or accept kit takes.
 - - -> On Windows so is, at any level, the account's signing identity where that is the default, except that a listing with `purpose=verify` keeps it, and a verify request may name it, as it may any file in the working folder.
 - - -> Where the name of a default identity is a link, on any platform, both the folder of the name and the folder of the file it names are compared.
+- Only a link whose target is a credential or signing-identity file the configuration references is left out. -> Only a link whose target is a credential or signing-identity file the configuration references, or on Windows the account's signing identity where that is the default, is left out.
