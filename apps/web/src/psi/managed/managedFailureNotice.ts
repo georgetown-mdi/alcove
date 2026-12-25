@@ -19,8 +19,6 @@ import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaul
 import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 import { WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT } from "@alcove/core/exchange/signingChecks";
 
-import { webRemedyForCause } from "@exchange/webFailureRemedy";
-
 import { dateTimeLabel } from "../formatting";
 import { turnKeyFailureText } from "../transport/providerTurn";
 
@@ -39,6 +37,7 @@ import {
   PARTNER_SET_TOO_LARGE_REMEDY,
   RAN_ELSEWHERE_IMPORT_REMEDY,
   RECURRING_CERTIFICATE_REMEDY,
+  SFTP_CONNECTIONS_REFUSED_WEB_REMEDY,
   SHARD_STALLED_MESSAGE,
   TERMS_MAY_BE_DISCLOSED,
   TRUSTED_PARTNER_CERTIFICATE_STEP,
@@ -512,10 +511,9 @@ function partnerStorageText(
 /** The SFTP server is refusing connections for a time, in the words the
  * one-off exchange states it in. */
 export function sftpConnectionsRefusedText(): ManagedFailureText {
-  const cause = { kind: "sftp-connections-refused" } as const;
   return {
-    cause: failureCauseSentence(cause),
-    step: webRemedyForCause(cause) ?? "",
+    cause: failureCauseSentence({ kind: "sftp-connections-refused" }),
+    step: SFTP_CONNECTIONS_REFUSED_WEB_REMEDY,
     notification: { step: SFTP_CONNECTIONS_REFUSED_REMEDY },
   };
 }

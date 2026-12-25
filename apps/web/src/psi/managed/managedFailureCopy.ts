@@ -12,6 +12,7 @@
 import {
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
+  SFTP_CONNECTIONS_REFUSED_REMEDY,
   failureCauseOf,
   failureCauseSentence,
   formatWaitDuration,
@@ -241,6 +242,12 @@ export const PARTNER_REFUSED_SET_PROBLEM =
 export const PARTNER_REFUSED_SET_REMEDY =
   "Their run reported why it refused; ask your partner to fix the cause " +
   "on their side.";
+
+/** The web app's remedy for an SFTP server refusing connections: the server
+ * sees the SFTP relay's address, not this browser's. */
+export const SFTP_CONNECTIONS_REFUSED_WEB_REMEDY =
+  `${SFTP_CONNECTIONS_REFUSED_REMEDY} The address the server refuses is ` +
+  "the SFTP relay's, which this page connects through.";
 
 /** The remedy for such a run on an exchange that signs nothing, live or
  * recorded, in the words every surface states it in (docs/WEB_APP.md, Running

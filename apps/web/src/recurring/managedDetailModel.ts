@@ -27,11 +27,11 @@ import {
   TERMS_MAY_BE_DISCLOSED,
   tooLargeFailureClause,
 } from "@psi/managed/managedFailureCopy";
-import { sftpConnectionsRefusedText } from "@psi/managed/managedFailureNotice";
 import { dateTimeLabel } from "@psi/formatting";
 import { defaultRelayRefusalReason } from "@psi/transport/defaultRelayRefusal";
 import { recentRunsOf } from "@psi/managed/managedRecordLastRun";
 import { recordedHealNote } from "@psi/managed/managedHealNote";
+import { sftpConnectionsRefusedText } from "@psi/managed/managedFailureNotice";
 import { turnKeyFailureText } from "@psi/transport/providerTurn";
 
 import {
@@ -450,10 +450,7 @@ const OUTCOME_LABELS: Record<ManagedExchangeLastRun["outcome"], string> = {
 /** The display phrase for each recorded failure kind, completing a sentence
  * that starts with the outcome. */
 const FAILURE_KIND_LABELS: Record<
-  Exclude<
-    ManagedExchangeFailureKind,
-    "too-large" | "sftp-connections-refused"
-  >,
+  Exclude<ManagedExchangeFailureKind, "too-large" | "sftp-connections-refused">,
   string
 > = {
   auth: "the handshake could not authenticate your partner",
