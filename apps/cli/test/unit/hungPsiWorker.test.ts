@@ -1,12 +1,26 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
 
 import { STOP_ON_STDIN_END_VARIABLE } from "@alcove/cli-contract";
 import { shardStalledError } from "@alcove/core/psi/shardedPsiEngine";
@@ -25,9 +39,13 @@ const STALL_MS = 1_000;
 const WAIT = { timeout: 30_000, interval: 20 };
 // Well under the native call, and over a slow machine's start of Node.
 const AT_ONCE_MS = 15_000;
+// One native call that starts no process and outlasts every test.
+const ENDLESS_NATIVE_CALL =
+  'require("node:crypto").pbkdf2Sync("x", "y", 2 ** 31 - 1, 64, "sha512");';
 
 let dir: string;
 let entry: string;
+let endlessEntry: string;
 let timerPreload: string;
 let oncePreload: string;
 let refusedReplacement: string;
@@ -43,6 +61,16 @@ parentPort.on("message", ({ id }) => {
   require("node:child_process").spawnSync("sleep", ["${NATIVE_CALL_S}"], {
     stdio: "ignore",
   });
+});
+`,
+  );
+  endlessEntry = join(dir, "endless.cjs");
+  writeFileSync(
+    endlessEntry,
+    `const { parentPort } = require("node:worker_threads");
+parentPort.on("message", ({ id }) => {
+  parentPort.postMessage({ id, processed: 0 });
+  ${ENDLESS_NATIVE_CALL}
 });
 `,
   );
@@ -73,7 +101,7 @@ noteWorkerThreads({ busy: () => true, stalled: () => false });
 const worker = new Worker(
   \`const { parentPort } = require("node:worker_threads");
   parentPort.postMessage("busy");
-  require("node:crypto").pbkdf2Sync("x", "y", 2 ** 31 - 1, 64, "sha512");\`,
+  ${ENDLESS_NATIVE_CALL}\`,
   { eval: true },
 );
 worker.once("message", () =>
@@ -112,7 +140,15 @@ function startProbe(
 }
 
 function startNode(args: ReadonlyArray<string>, nodeOptions?: string): Probe {
-  const child = spawn(process.execPath, args, {
+  return start(process.execPath, args, nodeOptions);
+}
+
+function start(
+  command: string,
+  args: ReadonlyArray<string>,
+  nodeOptions?: string,
+): Probe {
+  const child = spawn(command, args, {
     env: {
       ...process.env,
       [STOP_ON_STDIN_END_VARIABLE]: "1",
@@ -221,6 +257,104 @@ describe.skipIf(process.platform === "win32")(
       probe.child.stdin!.end();
       expect(await probe.ended).toEqual({ status: 130, signal: null });
       expect(Date.now() - closedAt).toBeLessThan(AT_ONCE_MS);
+    });
+  },
+);
+
+// Windows has no replacement for a process, so the CLI ends itself there.
+describe.runIf(process.platform === "win32")(
+  "a process on Windows whose PSI worker hangs in a native call",
+  { timeout: TEST_TIMEOUT_MS },
+  () => {
+    const stalled = shardStalledError(STALL_MS).message;
+    let firstStatus: number | null | undefined;
+
+    const loads = (): string[] =>
+      readdirSync(dir).filter((name) => name.startsWith("loaded-"));
+
+    beforeEach(() => {
+      for (const name of loads()) rmSync(join(dir, name));
+    });
+
+    // Written to the descriptor: Vitest prints no console line of a test that
+    // passes.
+    const report = (facts: Record<string, unknown>): void => {
+      writeSync(1, `\nstuck PSI worker on Windows: ${JSON.stringify(facts)}\n`);
+    };
+
+    test.each([
+      { when: "it stalls", own: 69, stallMs: STALL_MS },
+      { when: "it stalls, a second time", own: 69, stallMs: STALL_MS },
+      {
+        when: "its standard input closes after the stall",
+        own: 130,
+        stallMs: STALL_MS,
+      },
+      {
+        when: "its standard input closes with no stall",
+        own: 143,
+        stallMs: NEVER_MS,
+      },
+    ])(
+      "ends once, with the code of every such end, when $when",
+      async ({ when, own, stallMs }) => {
+        const probe = startNode(
+          [
+            "--import",
+            TSX,
+            PROBE,
+            endlessEntry,
+            String(stallMs),
+            String(own === 69 ? 100 : NEVER_MS),
+          ],
+          `--require "${oncePreload.replaceAll("\\", "/")}"`,
+        );
+        try {
+          await printed(probe, stallMs === NEVER_MS ? "BUSY" : stalled);
+          const from = Date.now();
+          if (own !== 69) probe.child.stdin!.end();
+          const end = await endOf(probe);
+          const afterMs = Date.now() - from;
+          report({ when, own, end, afterMs, loads: loads(), ...probe.output });
+          expect(end).toEqual({ status: expect.any(Number), signal: null });
+          expect(loads()).toHaveLength(1);
+          firstStatus ??= end?.status;
+          expect(end?.status).toBe(firstStatus);
+        } finally {
+          probe.child.kill("SIGKILL");
+        }
+      },
+    );
+
+    test("gives a command file that started it that code", async () => {
+      const file = join(dir, "run.cmd");
+      const words = [
+        process.execPath,
+        "--import",
+        TSX,
+        PROBE,
+        endlessEntry,
+        String(STALL_MS),
+        "100",
+      ].map((word) => `"${word.replaceAll("%", "%%")}"`);
+      writeFileSync(
+        file,
+        `@echo off\r\n${words.join(" ")}\r\necho ERRORLEVEL %ERRORLEVEL%\r\n`,
+      );
+      const probe = start("cmd.exe", ["/d", "/c", file]);
+      try {
+        await printed(probe, stalled);
+        const end = await endOf(probe);
+        if (end !== undefined) await printed(probe, "ERRORLEVEL ");
+        report({ when: "started by a command file", end, ...probe.output });
+        expect(end).toBeDefined();
+        expect(probe.output.stdout).toMatch(/^ERRORLEVEL -?\d+\r?$/m);
+        if (firstStatus !== undefined)
+          expect(probe.output.stdout).toContain(`ERRORLEVEL ${firstStatus}`);
+      } finally {
+        if (probe.child.exitCode === null)
+          spawnSync("taskkill", ["/pid", String(probe.child.pid), "/t", "/f"]);
+      }
     });
   },
 );

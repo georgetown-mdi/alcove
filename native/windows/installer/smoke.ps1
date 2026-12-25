@@ -11,7 +11,9 @@
 # menu, and not the other's, has an entry that runs alcove serve in the
 # install folder. Uninstalling checks that the folder, the PATH entry, the Start-menu
 # entry and every registration are gone. A failure prints what the msiexec log
-# says of the scope and where the registrations are.
+# says of the scope and where the registrations are. When msiexec itself fails
+# or runs past its time limit, the log's last lines and the ones that name the
+# cause come first.
 
 param(
     [Parameter(Mandatory)] [ValidateSet('install', 'uninstall')] [string] $Action,
@@ -55,6 +57,28 @@ function Get-AlcoveKey([string[]] $Path, [string] $NameValue) {
         ForEach-Object { $_.Name }
 }
 
+# The lines of an msiexec log that name why it failed, each after its line
+# number: every "Error NNNN", and every action that returned value 3 with the 20
+# lines before it.
+function Get-FailureLine([string[]] $Lines) {
+    $wanted = for ($at = 0; $at -lt $Lines.Count; $at++) {
+        if ($Lines[$at] -match 'Return value 3\b') { ([Math]::Max(0, $at - 20))..$at }
+        elseif ($Lines[$at] -match '\bError \d{4}\b') { $at }
+    }
+    $wanted | Sort-Object -Unique | ForEach-Object { "$($_ + 1): $($Lines[$_])" }
+}
+
+function Stop-WithLog([string] $Message) {
+    if (Test-Path -LiteralPath $log) {
+        $lines = @(Get-Content -LiteralPath $log)
+        Write-Host "The last lines of ${log}:"
+        $lines | Select-Object -Last 80 | ForEach-Object { Write-Host "  $_" }
+        Write-Host 'Its lines that name the cause:'
+        Get-FailureLine $lines | ForEach-Object { Write-Host "  $_" }
+    }
+    Stop-WithScope $Message
+}
+
 function Stop-WithScope([string] $Message) {
     if (Test-Path -LiteralPath $log) {
         Write-Host "What $log says of the scope:"
@@ -71,11 +95,16 @@ $log = Join-Path ([IO.Path]::GetTempPath()) "alcove-$Action-$scope.log"
 $verb = if ($Action -eq 'install') { '/i' } else { '/x' }
 $arguments = "$verb `"$Msi`" /qn /norestart /l*v `"$log`""
 if ($Action -eq 'install' -and $PerMachine) { $arguments += ' ALLUSERS=1' }
-$run = Start-Process msiexec.exe -ArgumentList $arguments -Wait -PassThru
-if ($run.ExitCode -ne 0) {
-    if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Tail 80 }
-    Stop-WithScope "msiexec $arguments exited with code $($run.ExitCode)."
+$run = Start-Process msiexec.exe -ArgumentList $arguments -PassThru
+# Read now, or the exit code is not kept.
+$null = $run.Handle
+# An arbitrary limit, under the workflow step's own so that the log is printed.
+$minutes = 3
+if (-not $run.WaitForExit($minutes * 60000)) {
+    $run.Kill()
+    Stop-WithLog "msiexec $arguments was still running after $minutes minutes."
 }
+if ($run.ExitCode -ne 0) { Stop-WithLog "msiexec $arguments exited with code $($run.ExitCode)." }
 
 $entries = @(Get-AlcoveKey $uninstallKeys 'DisplayName')
 if ($Action -eq 'install') {

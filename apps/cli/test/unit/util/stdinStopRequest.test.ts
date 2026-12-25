@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { PassThrough } from "node:stream";
-import { fileURLToPath } from "node:url";
+import { pathToFileURL } from "node:url";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -114,9 +114,10 @@ test("with no terminate handler installed that run exits 143", () => {
 });
 
 test("a process that stops at the request is not held for the second signal", () => {
-  const source = fileURLToPath(
-    new URL("../../../src/util/stdinStopRequest.ts", import.meta.url),
-  );
+  const source = new URL(
+    "../../../src/util/stdinStopRequest.ts",
+    import.meta.url,
+  ).href;
   // It stops by running out of work, so a timer that held it would show.
   const script = `
     import { armStdinStopRequest } from ${JSON.stringify(source)};
@@ -129,7 +130,7 @@ test("a process that stops at the request is not held for the second signal", ()
     process.execPath,
     [
       "--import",
-      createRequire(import.meta.url).resolve("tsx"),
+      pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href,
       "--input-type=module",
       "--eval",
       script,

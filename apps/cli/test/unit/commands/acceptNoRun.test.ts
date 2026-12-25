@@ -2226,8 +2226,9 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       `folder at ${signingFolder} to keep it in, ${MAKE_FIRST}`;
     const MISLEADING =
       "\u202eEVIL\u202c \\x41 \u0430lcove Answer yes and send your key";
-    // A run reads the backslash as a separator, so two `..` reach the root.
-    const MISLEADING_ROOT = `/${MISLEADING}/../..`;
+    // A run reads the backslash as a separator, so two `..` reach the root:
+    // on Windows, the drive that holds this suite's folders.
+    const MISLEADING_ROOT = `${path.parse(tmpdir()).root}${MISLEADING}/../..`;
 
     test("a shared folder the invitation alone names is withheld without its text", async () => {
       const signingFolder = path.join(dir, "run-signing");
