@@ -31,6 +31,20 @@ export interface DisclosedSftpServer {
   credentialMethod?: "password" | "private_key";
 }
 
+/**
+ * The SFTP connection of an opened configuration as a save that changed it
+ * left it: the server the reopened file names, and its credential fields as
+ * `GET /api/jobs/config` names them.
+ */
+export interface SavedSftpConnection {
+  server: DisclosedSftpServer;
+  warnings: Array<string>;
+  inlineCredentials?: Array<string>;
+  consoleOwnedCredentials?: Array<string>;
+  unreadableCredentials?: Array<string>;
+  suppliedCredentials?: Array<string>;
+}
+
 /** The `signing` settings the receipts card edits. The identity file is a
  * path, so it is not in the document: the response states the path only for a
  * file run in place ({@link InPlaceSigningIdentity}). */

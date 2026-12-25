@@ -11,6 +11,7 @@ import { z } from "zod";
 
 import {
   AllowedRelaySchema,
+  HOST_KEY_FINGERPRINT_REGEX,
   IGNORE_FILES_OLDER_THAN_INFINITE,
   MAX_TIMEOUT_SECONDS,
   MAX_TIMEOUT_WHOLE_DAYS,
@@ -19,6 +20,10 @@ import {
   safeParseFileSyncOptions,
   tokenMaxAgeDaysSchema,
 } from "@alcove/connection-settings/connection";
+import {
+  SftpPortSchema,
+  isBareSftpHost,
+} from "@alcove/connection-settings/sftpUrl";
 import {
   LinkageTermsSchema,
   MAX_NAME_LENGTH,
@@ -58,6 +63,7 @@ import type {
   SigningConfig,
 } from "@alcove/core/config/signing";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { OpenedSftpServerChange } from "./sftpConnection.ts";
 import type { PeerIdFieldSource } from "@alcove/connection-settings/peerIdTemplate";
 import type { RelayLocator } from "@alcove/connection-settings/connection";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
@@ -1458,7 +1464,8 @@ export interface JobConfigurationSettings {
  * ({@link JobConfigurationSettings}), and the terms blocks where the steps
  * changed the terms, which the save writes as the webrtc hand-back does. An
  * absent `metadata` or `standardization` beside `linkageTerms` removes the
- * file's; neither is admissible without it. `identityLocation` is where the
+ * file's; neither is admissible without it. `server` is the change to an sftp
+ * file's connection. `identityLocation` is where the
  * identity a signed run in place signs with is kept, written only into an
  * sftp file naming no identity file. Contract:
  * docs/spec/SERVER_JOB_CONFIGURATION.md, "Saving settings to an opened
@@ -1468,8 +1475,64 @@ export interface JobConfigurationSettingsSave extends JobConfigurationSettings {
   linkageTerms?: LinkageTerms;
   metadata?: Metadata;
   standardization?: Standardization;
+  server?: OpenedSftpServerChange;
   identityLocation?: JobSigningIdentityLocation;
 }
+
+const hostKeyFingerprintSchema = z
+  .string()
+  .regex(
+    HOST_KEY_FINGERPRINT_REGEX,
+    "must be an OpenSSH SHA256 host-key fingerprint",
+  );
+
+const authoredCredentialTypeSchema = z.enum(["password", "private_key"]);
+
+/** Zod schema for {@link OpenedSftpServerChange}. */
+const openedSftpServerChangeSchema: z.ZodType<OpenedSftpServerChange> =
+  z.strictObject({
+    host: z
+      .string()
+      .min(1)
+      .refine(
+        isBareSftpHost,
+        "must be a bare server address, without a scheme, a path, an @, or whitespace",
+      )
+      .optional(),
+    port: SftpPortSchema.nullable().optional(),
+    username: z.string().min(1).optional(),
+    path: z.string().min(1).nullable().optional(),
+    inboundPath: z.string().min(1).nullable().optional(),
+    outboundPath: z.string().min(1).nullable().optional(),
+    hostKeyFingerprint: z
+      .union([
+        hostKeyFingerprintSchema,
+        z.array(hostKeyFingerprintSchema).min(1),
+      ])
+      .optional(),
+    keyboardInteractive: z.boolean().nullable().optional(),
+    credential: z
+      .discriminatedUnion("kind", [
+        z.strictObject({
+          kind: z.literal("ref"),
+          ref: z.string().min(1),
+          credType: authoredCredentialTypeSchema,
+        }),
+        z.strictObject({
+          kind: z.literal("mountRef"),
+          mount: z.enum(["secrets", "folder"]),
+          subPath: z.array(z.string().min(1)).min(1),
+          credType: authoredCredentialTypeSchema,
+        }),
+        z.strictObject({
+          kind: z.literal("raw"),
+          value: z.string().min(1),
+          credType: authoredCredentialTypeSchema,
+        }),
+      ])
+      .optional(),
+    privateKeyPassphrase: z.string().min(1).optional(),
+  });
 
 const jobConfigurationSettingsFields = {
   pollIntervalMs: jobExchangeOptionsFields.pollIntervalMs.nullable(),
@@ -1512,6 +1575,7 @@ export const jobConfigurationSettingsSaveSchema: z.ZodType<JobConfigurationSetti
       linkageTerms: jobExchangeIntentCommonFields.linkageTerms.optional(),
       metadata: jobExchangeIntentCommonFields.metadata,
       standardization: jobExchangeIntentCommonFields.standardization,
+      server: openedSftpServerChangeSchema.optional(),
       identityLocation: jobSigningIdentityLocationSchema.optional(),
     })
     .refine(termsBlocksNeedLinkageTerms, TERMS_BLOCKS_NEED_TERMS_ISSUE);

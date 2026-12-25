@@ -263,7 +263,26 @@ export class AuthoredResources {
         `The run can read the file ${setting} names, so the console does ` +
           "not ask for it. Open the configuration again.",
       );
-    const supplied = validateSuppliedCredential(field, body.credential, {
+    const supplied = validateSuppliedCredential(
+      field,
+      body.credential,
+      this.credentialPlaces(),
+    );
+    this.dropSuppliedServerCredential(field);
+    this.suppliedServerCredentials.set(field, {
+      ...supplied,
+      serverIdentity: mounted.serverIdentity,
+    });
+    return {
+      supplied: this.suppliedCredentialSettings(),
+      warnings: supplied.warnings,
+    };
+  }
+
+  /** Where {@link validateSuppliedCredential} looks for a credential, and
+   * keeps a pasted one. */
+  credentialPlaces(): Parameters<typeof validateSuppliedCredential>[2] {
+    return {
       dataRoot: this.dataRoot,
       rendezvousDirs: this.host.rendezvousLegs().map(([dir]) => dir),
       ...(this.jobSecretsDir !== undefined
@@ -273,15 +292,6 @@ export class AuthoredResources {
         ? { scratchDir: this.credentialScratchDir }
         : {}),
       identityPaths: [signingIdentityPath(this.dataRoot)],
-    });
-    this.dropSuppliedServerCredential(field);
-    this.suppliedServerCredentials.set(field, {
-      ...supplied,
-      serverIdentity: mounted.serverIdentity,
-    });
-    return {
-      supplied: this.suppliedCredentialSettings(),
-      warnings: supplied.warnings,
     };
   }
 

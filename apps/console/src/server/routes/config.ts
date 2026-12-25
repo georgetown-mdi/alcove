@@ -7,7 +7,11 @@ import {
   jobConfigurationHandBackSchema,
   jobConfigurationSettingsSaveSchema,
 } from "@alcove/console-job-api/intentSchemas";
-import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
+import {
+  JobApiConfigError,
+  jobEmptyResponse,
+  jobJsonResponse,
+} from "@jobs/gate";
 import { ConfigurationLoadRefusedError } from "@jobs/configLoad";
 import { ConsoleShuttingDownError } from "@jobs/jobErrors";
 import { SigningIdentityLocationError } from "@jobs/signingIdentity";
@@ -64,8 +68,9 @@ const EDIT_REFUSED_MESSAGE = "Your changes were not saved to alcove.yaml.";
  * `{ written: true }`,
  * with `unchanged: true` where nothing was changed, `warnings` where the edit
  * warns of something, and `reopenRefusal` where the file was written but the
- * console could not open it again; of the document, only what those texts
- * name crosses back. A save already running is a `409`. A refusal before the
+ * console could not open it again, and `connection` where a `POST` changed the
+ * SFTP connection, as a `GET` states one; of the document, only that and what
+ * those texts name cross back. A save already running is a `409`. A refusal before the
  * edit is a `400 { error, reason? }`, with `reason: "configuration-changed"`
  * over a file that changed since it was opened or last saved here; a save
  * whose identity location names nothing in the secrets mount is one too. A
@@ -143,7 +148,10 @@ export const route = defineJobRoute({
 /** The answer to a save the manager threw on, or the error rethrown. */
 function saveErrorResponse(error: unknown): Response {
   if (error instanceof ConsoleShuttingDownError) return jobEmptyResponse(503);
-  if (error instanceof ConfigurationLoadRefusedError)
+  if (
+    error instanceof ConfigurationLoadRefusedError ||
+    error instanceof JobApiConfigError
+  )
     return jobJsonResponse({ error: error.message }, 400);
   if (error instanceof SigningIdentityLocationError)
     return jobJsonResponse(
@@ -163,6 +171,9 @@ function saveResponse(result: ConfigurationSettingsSaveResult): Response {
         ...(result.warnings.length > 0 ? { warnings: result.warnings } : {}),
         ...(result.reopenRefusal !== undefined
           ? { reopenRefusal: result.reopenRefusal }
+          : {}),
+        ...(result.connection !== undefined
+          ? { connection: result.connection }
           : {}),
       });
     case "unchanged":
