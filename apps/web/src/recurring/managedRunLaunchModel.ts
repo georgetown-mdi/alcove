@@ -21,8 +21,12 @@ import {
   isTrustBoundaryFailure,
   olderVersionOf,
 } from "@alcove/core/failureClass";
+import {
+  failureCauseOf,
+  failureCauseSentence,
+} from "@alcove/failure-causes/failureCause";
+import { causeChainSome } from "@alcove/errors/errors";
 import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
-import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { partnerCertificateCondition } from "@alcove/core/records/signingIdentity";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
@@ -528,7 +532,8 @@ export type ManagedRunCausePlacement = "attributed" | "withheld";
  * the error as the one-shot exchange's terms alert does: the copy states the
  * refusal, and the error states the terms that differ or the reason the partner
  * gave, which no copy names. The shared-name state shows it for the files it
- * names. The partner-protocol-refusal state shows it as the
+ * names. The unconfirmed-write state shows the server's own error beneath the
+ * catalog's sentence ({@link withShownCause}), which no copy names. The partner-protocol-refusal state shows it as the
  * one-shot exchange's alert does too: the error names what in the partner's
  * data was refused, for the partner to act on.
  */
@@ -551,7 +556,7 @@ const MANAGED_RUN_CAUSE_PLACEMENT: Record<
   "saved-address-refused": "withheld",
   "partner-file-too-old": "withheld",
   "earlier-attempt-file": "withheld",
-  "message-write-unconfirmed": "withheld",
+  "message-write-unconfirmed": "attributed",
   "shared-name": "attributed",
   "partner-set-too-large": "withheld",
   "partner-refused-set": "withheld",
@@ -584,13 +589,30 @@ export function managedRunCausePlacement(
   return MANAGED_RUN_CAUSE_PLACEMENT[kind];
 }
 
+/** What `error`'s chain holds as the cause of the link whose message is its
+ * catalog cause's sentence, or `undefined`. */
+function errorBehindCatalogSentence(error: unknown): unknown {
+  const cause = failureCauseOf(error);
+  if (cause === undefined) return undefined;
+  const sentence = failureCauseSentence(cause);
+  let behind: unknown;
+  causeChainSome(error, (link) => {
+    if (!(link instanceof Error) || link.message !== sentence) return false;
+    behind = link.cause;
+    return true;
+  });
+  return behind;
+}
+
 /**
  * A classified state with `error` shown where `placement` puts it. The decision
  * is passed in rather than read here so it stays at the single site above and
  * this stays the mechanism: the escape at the display boundary, with the web
  * app's remedy for a catalog cause the error holds, and the empty
  * cause that gets no block promising an account the state has none of. A
- * rejection that is not an `Error` has no chain to show.
+ * rejection that is not an `Error` has no chain to show. For an unconfirmed
+ * message write the chain shown starts beneath the link that states the
+ * catalog's sentence, as the console's does.
  *
  * @internal exported for the unit test.
  */
@@ -599,9 +621,13 @@ export function withShownCause(
   error: unknown,
   placement: ManagedRunCausePlacement,
 ): ManagedRunFailure {
+  const reported =
+    failure.kind === "message-write-unconfirmed"
+      ? errorBehindCatalogSentence(error)
+      : error;
   const cause: string =
-    placement === "attributed" && error instanceof Error
-      ? webFailureMessage(error)
+    placement === "attributed" && reported instanceof Error
+      ? webFailureMessage(reported)
       : "";
   if (cause.trim() === "") return failure;
   return { ...failure, reportedCause: cause };

@@ -102,13 +102,16 @@ type SftpPeerAnswerShape = "http" | "tls-alert" | "unrecognized";
  *   it sent (bytes an untrusted party chose).
  * - `closedUnanswered`: the peer accepted the connection and closed it having
  *   sent nothing.
+ * - `connectionsRefused`: the peer sent OpenSSH's refusal line in place of an
+ *   identification.
  *
  * Absent on an `unreachable` the child could not diagnose -- a refused
  * connection, an unresolvable name, a peer that stalled.
  */
 type SftpProbeDiagnosis =
   | { kind: "nonSsh"; shape: SftpPeerAnswerShape; excerpt: string }
-  | { kind: "closedUnanswered" };
+  | { kind: "closedUnanswered" }
+  | { kind: "connectionsRefused" };
 
 /**
  * The reconciled outcome of a probe attempt:
@@ -157,7 +160,7 @@ export function reconcileProbeExit(
  * Parse and re-validate the diagnosis line the `--json` form emits on the
  * exit-69 path, or undefined when the child emitted none or emitted one
  * this boundary does not accept. Every field is checked here: the
- * discriminant against a closed two-value vocabulary, the shape against
+ * discriminant against a closed three-value vocabulary, the shape against
  * the closed shape set, and the excerpt -- bytes an untrusted party chose
  * -- ESCAPED and capped before it is retained.
  *
@@ -184,6 +187,8 @@ export function parseProbeDiagnosis(
   const record = parsed as Record<string, unknown>;
   if (record["diagnosis"] === "closed_unanswered")
     return { kind: "closedUnanswered" };
+  if (record["diagnosis"] === "connections_refused")
+    return { kind: "connectionsRefused" };
   if (record["diagnosis"] !== "non_ssh") return undefined;
   const shape = record["shape"];
   const excerpt = record["excerpt"];

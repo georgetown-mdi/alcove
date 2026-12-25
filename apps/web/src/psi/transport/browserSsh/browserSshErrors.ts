@@ -1,3 +1,10 @@
+import {
+  failureCauseSentence,
+  markFailureCause,
+} from "@alcove/failure-causes/failureCause";
+
+import type { FailureCause } from "@alcove/failure-causes/failureCause";
+
 /** The algorithm lists an SSH key exchange negotiates, one at a time. */
 export type BrowserSshNegotiationCategory =
   | "KeyExchange"
@@ -48,6 +55,20 @@ export class BrowserSshNoCommonAlgorithmError extends Error {
         "Ask the SFTP server's administrator to enable one of the client's algorithms.",
       options,
     );
+  }
+}
+
+/**
+ * The server answered with OpenSSH's refusal line in place of its
+ * identification, tagged with the `sftp-connections-refused` cause its message
+ * states.
+ */
+export class BrowserSshConnectionsRefusedError extends Error {
+  override readonly name = "BrowserSshConnectionsRefusedError";
+  constructor(options?: ErrorOptions) {
+    const cause: FailureCause = { kind: "sftp-connections-refused" };
+    super(failureCauseSentence(cause), options);
+    markFailureCause(this, cause);
   }
 }
 

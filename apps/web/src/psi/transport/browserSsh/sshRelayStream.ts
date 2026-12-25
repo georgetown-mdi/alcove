@@ -1,3 +1,5 @@
+import { SFTP_CONNECTIONS_REFUSED_LINE } from "@alcove/failure-causes/failureCause";
+
 import { BaseStream, Buffer } from "./sshLibrary";
 import {
   BrowserSshClientClosedError,
@@ -51,6 +53,9 @@ export class SshRelayStream extends BaseStream {
   #relayClosed = false;
   /** Whether this client closed the stream before the relay closed it. */
   #closedLocally = false;
+  /** The server's first bytes, one past the refusal line's length at most, so
+   * a longer answer that starts with the line does not equal it. */
+  #opening = "";
 
   constructor(private readonly socket: RelaySocket) {
     super();
@@ -58,7 +63,12 @@ export class SshRelayStream extends BaseStream {
     socket.addEventListener("message", (event: MessageEvent) => {
       if (this.#textMessageError !== null) return;
       if (event.data instanceof ArrayBuffer) {
-        this.onData(Buffer.from(event.data));
+        const data = Buffer.from(event.data);
+        const room =
+          SFTP_CONNECTIONS_REFUSED_LINE.length + 1 - this.#opening.length;
+        if (room > 0)
+          this.#opening += data.subarray(0, room).toString("latin1");
+        this.onData(data);
         return;
       }
       this.#textMessageError = new Error("The SFTP relay sent a text message.");
@@ -122,6 +132,11 @@ export class SshRelayStream extends BaseStream {
       socket.addEventListener("close", onClose, { once: true });
       signal?.addEventListener("abort", onAbort, { once: true });
     });
+  }
+
+  /** Whether all the server has sent is OpenSSH's refusal line. */
+  get connectionsRefused(): boolean {
+    return this.#opening === SFTP_CONNECTIONS_REFUSED_LINE;
   }
 
   /** The relay's close, once the socket has closed with a code other than 1000. */

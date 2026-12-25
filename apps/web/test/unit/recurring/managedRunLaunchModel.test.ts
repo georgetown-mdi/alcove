@@ -1023,10 +1023,45 @@ describe("classifyManagedRunFailure: a run over SFTP whose message write was not
           "exchange's files from the exchange folder on the server. Then you " +
           "and your partner both start the exchange again.",
         recovery: "none",
+        reportedCause: "connection reset",
       });
       expect(managedRunRetryable(failure)).toBe(false);
     },
   );
+
+  test("shows the server's error beneath the catalog's sentence, escaped", () => {
+    const cause = {
+      kind: "message-write-unconfirmed",
+      failure: "write-incomplete",
+    } as const;
+    const failure = classifyAgainstOneRecord(
+      markFailureCause(
+        new Error(failureCauseSentence(cause), {
+          cause: new Error("write failed: \u001b[31mdisk full\u202e"),
+        }),
+        cause,
+      ),
+      record({ ...SFTP_RECORD_FIELDS, lastRun: failed("transport") }),
+      undefined,
+      NOW,
+      true,
+    );
+    expect(failure.reportedCause).toBe(
+      "write failed: \\x1b[31mdisk full\\u202e",
+    );
+  });
+
+  test("shows no block where nothing lies beneath the sentence", () => {
+    const failure = classifyAgainstOneRecord(
+      unconfirmed(),
+      record({ ...SFTP_RECORD_FIELDS, lastRun: failed("transport") }),
+      undefined,
+      NOW,
+      true,
+    );
+    expect(failure.kind).toBe("message-write-unconfirmed");
+    expect(failure).not.toHaveProperty("reportedCause");
+  });
 
   test.each([
     ["terms-shortfall", "message-write-unconfirmed"],
@@ -2164,7 +2199,7 @@ describe("the launch error a classified state shows", () => {
     "saved-address-refused": "withheld",
     "partner-file-too-old": "withheld",
     "earlier-attempt-file": "withheld",
-    "message-write-unconfirmed": "withheld",
+    "message-write-unconfirmed": "attributed",
     "shared-name": "attributed",
     "partner-set-too-large": "withheld",
     "partner-refused-set": "withheld",

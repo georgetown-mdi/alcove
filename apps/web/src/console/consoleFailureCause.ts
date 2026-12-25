@@ -13,6 +13,7 @@ import {
   PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
+  SFTP_CONNECTIONS_REFUSED_REMEDY,
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   failureCauseSentence,
@@ -32,6 +33,7 @@ import {
   RELAY_KEY_REFUSED_TITLE,
   RELAY_PROOF_EXPIRED_TITLE,
   RENAME_REFUSED_TITLE,
+  SFTP_CONNECTIONS_REFUSED_TITLE,
   SFTP_LOCK_FILE_NOT_CREATED_TITLE,
   UNREAD_MESSAGES_OVER_LIMIT_TITLE,
   ownRelayTakesNoMessage,
@@ -507,6 +509,10 @@ const CONSOLE_FAILURE_REMEDIES: {
           "address may reach the SFTP port, then try again."
         : "Check the SFTP connection's host and port, and that no proxy " +
           "stands in front of the server, then try again.",
+  }),
+  "sftp-connections-refused": () => ({
+    title: SFTP_CONNECTIONS_REFUSED_TITLE,
+    remedy: SFTP_CONNECTIONS_REFUSED_REMEDY,
   }),
   "sftp-key-exchange-unsupported": () => ({
     title: "The SFTP server's key exchange is not supported here",

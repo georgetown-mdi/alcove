@@ -408,6 +408,13 @@ export type SftpServerNotSshFailure =
       readonly shape: (typeof SFTP_PEER_ANSWER_SHAPES)[number];
     };
 
+/**
+ * Everything an OpenSSH server sends, in place of its identification, on a
+ * connection it refuses for the address's failed sign-ins (9.8 and later) or
+ * for its limit on connections that have not signed in.
+ */
+export const SFTP_CONNECTIONS_REFUSED_LINE = "Not allowed at this time\r\n";
+
 /** Every key-agreement primitive an SSH key exchange can need that a host may lack. */
 export const SSH_KEY_EXCHANGE_PRIMITIVES = ["X25519"] as const;
 
@@ -736,6 +743,13 @@ export type FailureCause =
     } & SftpServerNotSshFailure)
   | {
       /**
+       * The SFTP server answered {@link SFTP_CONNECTIONS_REFUSED_LINE} in
+       * place of its identification.
+       */
+      readonly kind: "sftp-connections-refused";
+    }
+  | {
+      /**
        * The SFTP server accepts only key exchanges built on the primitives
        * `missing` names, which this computer cannot perform.
        */
@@ -859,6 +873,7 @@ export const FAILURE_CAUSE_KINDS = [
   "sftp-host-key-not-trusted",
   "sftp-host-key-not-read",
   "sftp-server-not-ssh",
+  "sftp-connections-refused",
   "sftp-key-exchange-unsupported",
   "sftp-connect-timed-out",
   "sftp-lock-file-not-created",
@@ -1309,6 +1324,7 @@ const FROM_UNTRUSTED: {
       ? { kind: "sftp-server-not-ssh", answer, shape }
       : undefined;
   },
+  "sftp-connections-refused": () => ({ kind: "sftp-connections-refused" }),
   "sftp-key-exchange-unsupported": ({ missing }) => {
     if (!Array.isArray(missing) || missing.length === 0) return undefined;
     const primitives = missing.filter(
@@ -1962,6 +1978,11 @@ const SENTENCES: {
     "This run could not read the SFTP server's host key, so it pinned " +
     "nothing and sent no credential.",
   "sftp-server-not-ssh": sftpServerNotSshSentence,
+  "sftp-connections-refused": () =>
+    "The SFTP server is refusing connections from this address for a short " +
+    `time: it answered "${SFTP_CONNECTIONS_REFUSED_LINE.trimEnd()}" where ` +
+    "it should have identified itself. An SSH server usually does this " +
+    "after failed sign-ins.",
   "sftp-key-exchange-unsupported": ({ missing }) =>
     "The SFTP server accepts no key exchange this device can perform: its " +
     `crypto provider offers no ${sshKeyExchangePrimitiveNames(missing)}.`,
@@ -2051,6 +2072,10 @@ export function turnCredentialNotMintedRemedy(
 export const SFTP_HOST_KEY_NOT_TRUSTED_REMEDY =
   "Check the server's host key fingerprint with its administrator, then run " +
   "again and trust the key if it matches.";
+
+/** The remedy for an SFTP server refusing connections for a time. */
+export const SFTP_CONNECTIONS_REFUSED_REMEDY =
+  "Wait a few minutes, then try again.";
 
 /**
  * The remedy for an SFTP server that could not create the lock file: no

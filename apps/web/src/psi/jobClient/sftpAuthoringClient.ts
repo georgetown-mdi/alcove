@@ -259,8 +259,8 @@ export type ProbePeerAnswerShape = "http" | "tls-alert" | "unrecognized";
 /**
  * What answered the port on a probe that reached it and read no host key: the
  * peer sent bytes that are not an SSH identification string (with the shape and
- * an excerpt of what it sent), or it accepted the connection and closed it
- * having sent nothing.
+ * an excerpt of what it sent), it accepted the connection and closed it
+ * having sent nothing, or it sent OpenSSH's refusal line.
  *
  * `excerpt` is a fragment somebody else chose. It arrives already escaped by the
  * console -- the display sink for those bytes is on the server side of this
@@ -270,7 +270,8 @@ export type ProbePeerAnswerShape = "http" | "tls-alert" | "unrecognized";
  */
 export type ProbePeerAnswer =
   | { kind: "nonSsh"; shape: ProbePeerAnswerShape; excerpt: string }
-  | { kind: "closedUnanswered" };
+  | { kind: "closedUnanswered" }
+  | { kind: "connectionsRefused" };
 
 /** Read the probe-outcome body defensively: re-check the fingerprint against the
  * canonical regex client-side (the console is trusted, but a malformed body
@@ -349,6 +350,8 @@ function probePeerAnswerOf(
 ): ProbePeerAnswer | undefined {
   const peerAnswer = body.peerAnswer;
   if (peerAnswer === "closedUnanswered") return { kind: "closedUnanswered" };
+  if (peerAnswer === "connectionsRefused")
+    return { kind: "connectionsRefused" };
   if (peerAnswer !== "nonSsh") return undefined;
   const shape = body.peerAnswerShape;
   const excerpt = body.peerAnswerExcerpt;

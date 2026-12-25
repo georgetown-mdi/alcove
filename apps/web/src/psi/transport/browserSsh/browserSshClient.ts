@@ -1,5 +1,6 @@
 import {
   BrowserSshAuthenticationRefusedError,
+  BrowserSshConnectionsRefusedError,
   BrowserSshHostKeyRefusedError,
   BrowserSshPasswordNotOfferedError,
   BrowserSshPasswordRefusedError,
@@ -221,7 +222,8 @@ function untilAborted<T>(
  * the caller, sign in with the non-extractable key or the password, and start
  * the `sftp` subsystem. Rejects with a named error from ./browserSshErrors.ts
  * when the server offers no algorithm in common, the host key or the sign-in
- * is refused, the subsystem is refused, or the relay closes, and with the
+ * is refused, the subsystem is refused, the server refuses the connection in
+ * place of identifying itself, or the relay closes, and with the
  * signal's reason when `options.signal` aborts first.
  */
 export async function connectBrowserSsh(
@@ -294,6 +296,10 @@ export async function connectBrowserSsh(
     session.dispose();
     stream.dispose();
     if (signal?.aborted) throw signal.reason as Error;
+    // Ahead of the relay's close: the server's reset after the line reaches
+    // the page as a failed target.
+    if (stream.connectionsRefused)
+      throw new BrowserSshConnectionsRefusedError({ cause: error });
     throw noCommonAlgorithmError(error) ?? stream.closeError ?? error;
   }
 

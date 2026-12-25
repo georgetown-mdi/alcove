@@ -364,6 +364,7 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
           answer: cause.answer,
           shape: cause.shape,
         },
+  "sftp-connections-refused": () => ({ kind: "sftp-connections-refused" }),
   "sftp-key-exchange-unsupported": ({ missing }) => ({
     kind: "sftp-key-exchange-unsupported",
     missing: [...missing],

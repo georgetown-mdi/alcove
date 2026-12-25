@@ -11,6 +11,7 @@ import {
   PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
+  SFTP_CONNECTIONS_REFUSED_REMEDY,
   SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
@@ -229,9 +230,14 @@ const WEB_FAILURE_REMEDIES: {
   "sftp-host-key-not-trusted": () => SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
   // The browser states the probe's own failure.
   "sftp-host-key-not-read": undefined,
-  // Raised only by the command-line tool, which reads the server's first
-  // bytes and checks its own key-exchange primitives.
+  // Raised only by the command-line tool, which reads the first bytes of a
+  // server that sends no identification and checks its own key-exchange
+  // primitives.
   "sftp-server-not-ssh": undefined,
+  // The server sees the SFTP relay's address, not this browser's.
+  "sftp-connections-refused": () =>
+    `${SFTP_CONNECTIONS_REFUSED_REMEDY} The address the server refuses is ` +
+    "the SFTP relay's, which this page connects through.",
   "sftp-key-exchange-unsupported": undefined,
   "sftp-connect-timed-out": ({ phase }) =>
     SFTP_CONNECT_TIMED_OUT_REMEDIES[phase],
@@ -268,6 +274,11 @@ const WEB_FAILURE_REMEDIES: {
 /** The title over a run whose SFTP connect ran out of time. */
 const SFTP_CONNECT_TIMED_OUT_TITLE = "The SFTP server did not answer in time";
 
+/** The title over a run whose SFTP server refused the connection for a time;
+ * shared by the one-shot exchange and the console. */
+export const SFTP_CONNECTIONS_REFUSED_TITLE =
+  "The SFTP server is refusing connections";
+
 /** The title over a run whose SFTP server could not create the lock file;
  * shared by the one-shot exchange and the console. */
 export const SFTP_LOCK_FILE_NOT_CREATED_TITLE =
@@ -283,6 +294,8 @@ export function sftpFailureTitle(cause: FailureCause): string | undefined {
   switch (cause.kind) {
     case "sftp-connect-timed-out":
       return SFTP_CONNECT_TIMED_OUT_TITLE;
+    case "sftp-connections-refused":
+      return SFTP_CONNECTIONS_REFUSED_TITLE;
     case "sftp-lock-file-not-created":
       return SFTP_LOCK_FILE_NOT_CREATED_TITLE;
     case "rename-refused":
