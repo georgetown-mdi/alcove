@@ -6,7 +6,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { NATIVE_LAUNCHER_ENV } from "@jobs/jobEnv";
+import { NATIVE_LAUNCHER_ENV, jobDirectory } from "@jobs/jobEnv";
 
 import {
   CONSOLE_ID_PATH,
@@ -319,6 +319,30 @@ describe("the working folder", () => {
     );
   });
 
+  test("control characters in a default that cannot be made are escaped", async () => {
+    const oddHome = path.join(home, "a\u001b[2Jb\nc");
+    fs.mkdirSync(oddHome);
+    fs.writeFileSync(path.join(oddHome, "Alcove"), "");
+    machine.homeFolder = oddHome;
+    const refusal = await start(oddHome).then(
+      () => "",
+      (error: Error) => error.message,
+    );
+    expect(refusal).toContain("could not be made (EEXIST)");
+    expect(refusal).not.toContain("\u001b");
+    expect(refusal).not.toContain("\n");
+  });
+
+  test.each(["\u00a0", "\u3000"])(
+    "whose name ends in white space %j is the one the console works in",
+    async (space) => {
+      const folder = `${exchange}${space}`;
+      fs.mkdirSync(folder);
+      await start(folder);
+      expect(jobDirectory(process.env, "dataRoot")).toBe(folder);
+    },
+  );
+
   test("one holding the credential folder is refused in plain words, and not remembered", async () => {
     vi.stubEnv(
       "JOB_SFTP_CREDENTIAL_DIR",
@@ -523,11 +547,15 @@ describe("the record of consoles", () => {
     vi.spyOn(process, "kill").mockImplementation(() => {
       throw Object.assign(new Error("no such process"), { code: "ESRCH" });
     });
+    const folder = consolesFolder(machine.accountFolder);
+    fs.writeFileSync(path.join(folder, `${process.ppid}.json.tmp.12`), "");
+    const kept = ["2024-budget.xlsx", "2024.json.bak", "7 notes.json"];
+    for (const name of kept) fs.writeFileSync(path.join(folder, name), "");
     await start(exchange);
     expect(started).toHaveLength(2);
-    expect(fs.readdirSync(consolesFolder(machine.accountFolder))).toEqual([
-      `${process.pid}.json`,
-    ]);
+    expect(fs.readdirSync(folder).sort()).toEqual(
+      [...kept, `${process.pid}.json`].sort(),
+    );
   });
 });
 

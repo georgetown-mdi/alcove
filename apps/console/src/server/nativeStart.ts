@@ -190,7 +190,7 @@ function chooseWorkingFolder(machine: NativeMachine): string {
     fs.mkdirSync(folder, { recursive: true });
   } catch (error) {
     throw new JobApiConfigError(
-      `the folder ${folder} could not be made (${reasonOf(error)}). Make a ` +
+      `the folder ${shown(folder)} could not be made (${reasonOf(error)}). Make a ` +
         "folder for the exchange, and run alcove serve in it",
     );
   }

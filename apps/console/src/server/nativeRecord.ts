@@ -38,6 +38,10 @@ const recordedConsoleSchema: z.ZodType<RecordedConsole> = z.object({
 const lastFolderSchema = z.object({ folder: z.string() });
 const consoleIdSchema = z.object({ id: z.string() });
 
+/** A console's file, named by its process id, and what an interrupted write of
+ * one leaves. A file of any other name is not the record's. */
+const CONSOLE_FILE_NAME = /^([1-9]\d*)\.json(?:\.tmp\.\d+)?$/;
+
 /** The path a native console answers its {@link RecordedConsole.id} at. */
 export const CONSOLE_ID_PATH = "/api/jobs/console-id";
 
@@ -128,9 +132,10 @@ export function readConsoles(
   const folder = consolesFolder(accountFolder);
   const consoles: Array<RecordedConsole> = [];
   for (const name of unlessMissing(() => fs.readdirSync(folder)) ?? []) {
+    const named = CONSOLE_FILE_NAME.exec(name);
+    if (named === null) continue;
     const file = path.join(folder, name);
-    const pid = Number.parseInt(name, 10);
-    if (!(pid > 0)) continue;
+    const pid = Number(named[1]);
     try {
       if (pid === process.pid || !isProcessRunning(pid)) {
         fs.rmSync(file, { force: true });

@@ -138,12 +138,15 @@ const JOB_DIRECTORY_VARIABLES: Readonly<
   sftpCredentialDir: { variable: JOB_SFTP_CREDENTIAL_DIR_ENV, resolve: false },
 };
 
-/** `variable`'s value in `env`, trimmed, or undefined when unset or blank. */
+/** `variable`'s value in `env` without spaces, tabs and line breaks around it,
+ * or undefined when unset or blank. Other white space can end a folder's name,
+ * a no-break space on Windows for one, so `String.trim` would name another
+ * folder. */
 function configuredValue(
   env: NodeJS.ProcessEnv,
   variable: string,
 ): string | undefined {
-  const value = (env[variable] ?? "").trim();
+  const value = (env[variable] ?? "").replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, "");
   return value.length > 0 ? value : undefined;
 }
 
