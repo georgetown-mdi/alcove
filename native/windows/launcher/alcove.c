@@ -229,6 +229,16 @@ static void PrependHeapCeiling(void) {
   free(options.text);
 }
 
+// Tells the console server that this launcher started it, so that it picks its
+// own working folder and port and opens the browser
+// (apps/console/src/server/nativeStart.ts).
+static void MarkNativeConsole(void) {
+  if (!SetEnvironmentVariableW(L"ALCOVE_NATIVE_LAUNCHER", L"1")) {
+    FailWithSystemError(kUnavailableExitCode, L"could not start the console",
+                        GetLastError(), L"Run the command again.");
+  }
+}
+
 // Ctrl+C, Ctrl+Break and the close of the console window reach every process
 // on the console, Node.js included. The launcher leaves them to Node.js and
 // exits with the code it ends with. Windows ends the launcher as soon as its
@@ -309,6 +319,7 @@ int wmain(int argc, wchar_t **argv) {
   }
 
   PrependHeapCeiling();
+  if (serves_console) MarkNativeConsole();
   SetConsoleCtrlHandler(LeaveInterruptToChild, TRUE);
 
   // The caller's startup information, passed on whole, keeps its standard

@@ -76,6 +76,20 @@ export const JOB_SECRETS_DIR_ENV = "JOB_SECRETS_DIR";
  */
 export const JOB_SFTP_CREDENTIAL_DIR_ENV = "JOB_SFTP_CREDENTIAL_DIR";
 
+/**
+ * The environment variable the native Windows launcher
+ * (`native/windows/launcher/alcove.c`) sets to `1` for `alcove serve`, and
+ * nothing else sets.
+ */
+export const NATIVE_LAUNCHER_ENV = "ALCOVE_NATIVE_LAUNCHER";
+
+/** Whether the native Windows launcher started this console. */
+export function startedByNativeLauncher(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  return env[NATIVE_LAUNCHER_ENV] === "1";
+}
+
 /** A directory the console reads from a `JOB_*` variable. */
 export type JobDirectory =
   | "dataRoot"

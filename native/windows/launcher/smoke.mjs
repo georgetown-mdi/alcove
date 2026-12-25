@@ -7,7 +7,8 @@
 // bundles in the install layout alcove.c expects, under a folder whose name
 // holds a space and non-ASCII letters, runs the launcher, and checks what each
 // stub received: its argument vector, --expose-gc, the heap ceiling in
-// NODE_OPTIONS, the exit code, and that ending the launcher ends Node.js.
+// NODE_OPTIONS, the variable that marks a console it started, the exit code,
+// and that ending the launcher ends Node.js.
 // Ctrl+C is not driven here: delivering it needs a console the runner's steps
 // do not have.
 
@@ -70,6 +71,7 @@ const report = {
   execPath: process.execPath,
   gc: typeof globalThis.gc,
   nodeOptions: process.env.NODE_OPTIONS ?? null,
+  nativeLauncher: process.env.ALCOVE_NATIVE_LAUNCHER ?? null,
 };
 import("node:v8").then((v8) => {
   report.heapLimit = v8.getHeapStatistics().heap_size_limit;
@@ -166,6 +168,7 @@ const cases = {
       deepStrictEqual(report.argv, HARD_ARGUMENTS);
       deepStrictEqual(report.execArgv, ["--expose-gc"]);
       strictEqual(report.gc, "function");
+      strictEqual(report.nativeLauncher, null);
       strictEqual(report.nodeOptions, CEILING_OPTION);
       ok(report.heapLimit >= ceilingMib * 2 ** 20, `${report.heapLimit}`);
       strictEqual(
@@ -184,6 +187,7 @@ const cases = {
     const { status, report } = run(launcher, ["serve", ...args]);
     strictEqual(status, 0);
     strictEqual(report.role, "server");
+    strictEqual(report.nativeLauncher, "1");
     deepStrictEqual(report.argv, args);
     deepStrictEqual(report.execArgv, []);
     strictEqual(report.nodeOptions, CEILING_OPTION);
