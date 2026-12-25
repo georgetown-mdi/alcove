@@ -9,9 +9,11 @@
 // three exchanges through it, and upgrade, uninstall and reinstall it around
 // the key claim (runChartPass), and read the mode the CLI reports for a
 // signing identity mounted from a Secret, directly and as the chart mounts it
-// (measureSigningIdentityMode). Run by image_smoke.yaml against the image it
-// built, once per Kubernetes version its matrix names; a local run is
-// described in docs/TESTING.md.
+// (measureSigningIdentityMode). Those are four passes, each in a namespace of
+// its own, run PASSES_AT_ONCE at a time on the one cluster, their output lines
+// named for the namespace. Run by image_smoke.yaml against the image it built,
+// once per Kubernetes version its matrix names; a local run is described in
+// docs/TESTING.md.
 //
 // Usage: kubernetes-example-check.mjs <image> [--node-image IMAGE]
 //          [--cluster NAME] [--keep-cluster]
@@ -32,7 +34,7 @@
 // Not covered: OpenShift's SCC admission itself, storage other than a `local`
 // volume and kind's local-path, and any channel but filedrop.
 
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { randomInt } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -54,6 +56,8 @@ const RELEASE = "alcove";
 const EXPECTED_RESULT_LINES = 11;
 const SIGNING_SECRET = "alcove-signing-identity";
 const IDENTITY_FILE = "alcove-signing-identity.json";
+/** How many of the passes run at the same time. */
+export const PASSES_AT_ONCE = 4;
 
 /**
  * The YAML of every fenced `yaml` block in one `###` section of the doc, the
@@ -133,27 +137,48 @@ export function scratchOf(podSpec) {
   return { volumes, mounts };
 }
 
-// `secret` withholds the command line and its stderr from a failure report:
-// `alcove invite` repeats the invitation on stderr, and a CI log is public.
-function run(
+/**
+ * Runs a command to its end without blocking the other passes. `secret`
+ * withholds the command line and its stderr from a failure report:
+ * `alcove invite` repeats the invitation on stderr, and a CI log is public.
+ */
+export function run(
   command,
   args,
   { input, allowFailure = false, secret = false } = {},
 ) {
-  const result = spawnSync(command, args, {
-    input,
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  if (result.error) throw result.error;
-  if (result.status !== 0 && !allowFailure) {
-    throw new Error(
-      secret
-        ? `${command} ${args[0]} exited ${result.status}; its ${result.stderr.length} bytes of stderr are withheld because they repeat the invitation`
-        : `${command} ${args.join(" ")} exited ${result.status}:\n${result.stderr}`,
+  return new Promise((resolve, reject) => {
+    const settle = (error, stdout, stderr) => {
+      // A string code: the command did not start, or overran the buffer.
+      if (typeof error?.code === "string") return reject(error);
+      const status = error === null ? 0 : error.code;
+      if (status !== 0 && !allowFailure) {
+        return reject(
+          new Error(
+            secret
+              ? `${command} ${args[0]} exited ${status}; its ${stderr.length} bytes of stderr are withheld because they repeat the invitation`
+              : `${command} ${args.join(" ")} exited ${status}:\n${stderr}`,
+          ),
+        );
+      }
+      resolve({ status, stdout, stderr });
+    };
+    const child = execFile(
+      command,
+      args,
+      { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+      settle,
     );
-  }
-  return result;
+    // A command that exits without reading its input is reported by its status.
+    child.stdin?.on("error", () => {});
+    child.stdin?.end(input);
+  });
+}
+
+/** Writes a pass's text, each line named for the pass. */
+function say(pass, text, stream = process.stdout) {
+  const lines = text.replace(/\n$/, "").split("\n");
+  stream.write(lines.map((line) => `[${pass}] ${line}\n`).join(""));
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -222,7 +247,7 @@ function repointToSharedFolder(configText) {
 }
 
 /** An invitation from a partner, and the operator's configuration accepting it. */
-function preparePartnership(image, scratch) {
+async function preparePartnership(image, scratch) {
   const inviter = join(scratch, "inviter");
   const acceptor = join(scratch, "acceptor");
   mkdirSync(inviter);
@@ -233,8 +258,8 @@ function preparePartnership(image, scratch) {
       join(REPOSITORY_ROOT, "test_data", name),
       join(dir, "input.csv"),
     ]);
-  copyInput(inviter, "fake_data_1.csv");
-  copyInput(acceptor, "fake_data_2.csv");
+  await copyInput(inviter, "fake_data_1.csv");
+  await copyInput(acceptor, "fake_data_2.csv");
   const inImage = (dir, args) =>
     run(
       "docker",
@@ -243,15 +268,16 @@ function preparePartnership(image, scratch) {
         secret: true,
       },
     );
-  const invitation = inImage(inviter, [
+  const invited = await inImage(inviter, [
     "invite",
     "input.csv",
     "--linkage-strategy",
     "single-pass",
     "--identity",
     "Check Partner",
-  ]).stdout.trim();
-  inImage(acceptor, [
+  ]);
+  const invitation = invited.stdout.trim();
+  await inImage(acceptor, [
     "accept",
     invitation,
     "input.csv",
@@ -277,10 +303,10 @@ function preparePartnership(image, scratch) {
  * A signing identity file made by `alcove identity fingerprint`, run in the
  * image through Docker.
  */
-function prepareSigningIdentity(image, scratch) {
+async function prepareSigningIdentity(image, scratch) {
   const dir = join(scratch, "signing");
   mkdirSync(dir);
-  run("docker", [
+  await run("docker", [
     "run",
     "--rm",
     "--user",
@@ -337,7 +363,7 @@ export function signingIdentityFailures({ direct, chart }) {
  * the mode each run's permission warning states.
  */
 async function measureSigningIdentityMode(kubectl, namespace, pods, identity) {
-  applyList(kubectl, namespace, [
+  await applyList(kubectl, namespace, [
     {
       apiVersion: "v1",
       kind: "Secret",
@@ -375,24 +401,24 @@ async function measureSigningIdentityMode(kubectl, namespace, pods, identity) {
       },
     },
   };
-  expectAdmitted(kubectl, namespace, [viaChart]);
-  applyList(kubectl, namespace, [direct, viaChart]);
+  await expectAdmitted(kubectl, namespace, [viaChart]);
+  await applyList(kubectl, namespace, [direct, viaChart]);
   await expectJobsComplete(kubectl, namespace, [
     "signing-direct",
     "signing-chart",
   ]);
   // A log that could not be read holds no warning either, so each must hold
   // the fingerprint, the command's one line of output, before it counts.
-  const modeWarned = (job) => {
-    const log = logsOf(kubectl, namespace, job);
+  const modeWarned = async (job) => {
+    const log = await logsOf(kubectl, namespace, job);
     if (!/^[A-Za-z0-9_-]{43}$/m.test(log)) {
       throw new Error(`${namespace}/${job}'s log holds no fingerprint`);
     }
     return identityModeWarned(log);
   };
   return {
-    direct: modeWarned("signing-direct"),
-    chart: modeWarned("signing-chart"),
+    direct: await modeWarned("signing-direct"),
+    chart: await modeWarned("signing-chart"),
   };
 }
 
@@ -453,7 +479,8 @@ async function waitForJobs(kubectl, namespace, names) {
     for (const name of names) {
       if (outcome.has(name)) continue;
       const job = JSON.parse(
-        kubectl(["-n", namespace, "get", "job", name, "-o", "json"]).stdout,
+        (await kubectl(["-n", namespace, "get", "job", name, "-o", "json"]))
+          .stdout,
       );
       const condition = (job.status.conditions ?? []).find(
         ({ type, status }) =>
@@ -467,20 +494,62 @@ async function waitForJobs(kubectl, namespace, names) {
   return outcome;
 }
 
-function logsOf(kubectl, namespace, jobName) {
-  return kubectl(["-n", namespace, "logs", `job/${jobName}`], {
+async function logsOf(kubectl, namespace, jobName) {
+  const logs = await kubectl(["-n", namespace, "logs", `job/${jobName}`], {
     allowFailure: true,
-  }).stdout;
+  });
+  return logs.stdout;
 }
 
-function diagnose(kubectl, namespace) {
+async function diagnose(kubectl, namespace) {
   for (const args of [
     ["get", "jobs,pods,pvc", "-o", "wide"],
     ["describe", "jobs"],
     ["describe", "pods"],
   ]) {
-    process.stderr.write(
-      kubectl(["-n", namespace, ...args], { allowFailure: true }).stdout,
+    const { stdout } = await kubectl(["-n", namespace, ...args], {
+      allowFailure: true,
+    });
+    if (stdout !== "") say(namespace, stdout, process.stderr);
+  }
+}
+
+/**
+ * Runs every pass, `atOnce` at a time. A pass that fails prints its error and
+ * its own namespace's diagnostics while the others run on; once all have
+ * ended, throws naming each pass that failed.
+ */
+export async function runPasses(kubectl, passes, atOnce = PASSES_AT_ONCE) {
+  const queue = [...passes];
+  const failed = new Set();
+  const worker = async () => {
+    while (queue.length > 0) {
+      const { namespace, describe, run: runOne } = queue.shift();
+      const started = Date.now();
+      const elapsed = () => `${Math.round((Date.now() - started) / 1000)} s`;
+      say(namespace, `=== started: ${describe} ===`);
+      try {
+        await runOne();
+        say(namespace, `=== completed in ${elapsed()} ===`);
+      } catch (error) {
+        failed.add(namespace);
+        say(namespace, error.message, process.stderr);
+        try {
+          await diagnose(kubectl, namespace);
+        } catch (diagnosisError) {
+          say(namespace, diagnosisError.message, process.stderr);
+        }
+        say(namespace, `=== failed after ${elapsed()} ===`);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: atOnce }, worker));
+  if (failed.size > 0) {
+    const names = passes
+      .map(({ namespace }) => namespace)
+      .filter((namespace) => failed.has(namespace));
+    throw new Error(
+      `${failed.size} of ${passes.length} passes failed: ${names.join(", ")}`,
     );
   }
 }
@@ -488,10 +557,11 @@ function diagnose(kubectl, namespace) {
 async function expectJobsComplete(kubectl, namespace, names) {
   const outcome = await waitForJobs(kubectl, namespace, names);
   for (const name of names) {
-    const lines = logsOf(kubectl, namespace, name).split("\n");
+    const lines = (await logsOf(kubectl, namespace, name)).split("\n");
     const warnings = lines.filter((line) => line.includes("[WARN]"));
     const state = outcome.get(name)?.type ?? "unfinished";
-    console.log(
+    say(
+      namespace,
       `--- ${namespace}/${name}: ${state} ---\n${[...warnings, ...lines.slice(-4)].join("\n")}`,
     );
     if (state === "Failed") {
@@ -508,10 +578,10 @@ async function expectJobsComplete(kubectl, namespace, names) {
  * so the key file meets the ownership pass the doc's fsGroupChangePolicy
  * governs: under the default, Always, its mode is 660 at the next pod start.
  */
-function keyVolume(node, namespace) {
+async function keyVolume(node, namespace) {
   const path = `/alcove-key-${namespace}`;
-  run("docker", ["exec", node, "rm", "-rf", path]);
-  run("docker", ["exec", node, "mkdir", path]);
+  await run("docker", ["exec", node, "rm", "-rf", path]);
+  await run("docker", ["exec", node, "mkdir", path]);
   return {
     apiVersion: "v1",
     kind: "PersistentVolume",
@@ -542,9 +612,9 @@ function keyVolume(node, namespace) {
   };
 }
 
-function restrictedNamespace(kubectl, namespace) {
-  kubectl(["create", "namespace", namespace]);
-  kubectl([
+async function restrictedNamespace(kubectl, namespace) {
+  await kubectl(["create", "namespace", namespace]);
+  await kubectl([
     "label",
     "namespace",
     namespace,
@@ -555,9 +625,9 @@ function restrictedNamespace(kubectl, namespace) {
 
 // Admission alone, ahead of any Job: a pod the restricted profile refuses
 // fails here with the reason, where a Job would only stall.
-function expectAdmitted(kubectl, namespace, objects) {
+async function expectAdmitted(kubectl, namespace, objects) {
   for (const object of objects) {
-    kubectl(["-n", namespace, "create", "--dry-run=server", "-f", "-"], {
+    await kubectl(["-n", namespace, "create", "--dry-run=server", "-f", "-"], {
       input: JSON.stringify({
         apiVersion: "v1",
         kind: "Pod",
@@ -676,9 +746,9 @@ async function readBack(kubectl, namespace, image, pod, name, withData = true) {
         : []),
     ],
   });
-  applyList(kubectl, namespace, [job]);
+  await applyList(kubectl, namespace, [job]);
   const outcome = (await waitForJobs(kubectl, namespace, [name])).get(name);
-  const report = logsOf(kubectl, namespace, name).trim().split("\n");
+  const report = (await logsOf(kubectl, namespace, name)).trim().split("\n");
   if (outcome.type !== "Complete") {
     const shown = report.filter((line) => !line.startsWith("digest "));
     throw new Error(
@@ -729,9 +799,9 @@ function expectReadBack(found, uid, count) {
 }
 
 /** The doc's line the provisioning Job's log must hold once the key is saved. */
-function expectKeySaved(kubectl, namespace, jobName) {
+async function expectKeySaved(kubectl, namespace, jobName) {
   if (
-    !logsOf(kubectl, namespace, jobName).includes(
+    !(await logsOf(kubectl, namespace, jobName)).includes(
       "shared secret rotated and saved to /run/key/.alcove.key",
     )
   ) {
@@ -744,12 +814,11 @@ function expectKeySaved(kubectl, namespace, jobName) {
 /** One pass: the doc's manifests under one pod identity, three exchanges through them. */
 async function runPass(kubectl, image, docObjects, pass) {
   const { namespace, identity, node } = pass;
-  console.log(`=== ${namespace}: ${identity.describe} ===`);
-  restrictedNamespace(kubectl, namespace);
+  await restrictedNamespace(kubectl, namespace);
 
   const scratch = mkdtempSync(join(tmpdir(), "alcove-k8s-check-"));
   try {
-    const partnership = preparePartnership(image, scratch);
+    const partnership = await preparePartnership(image, scratch);
 
     const objects = structuredClone(docObjects);
     for (const object of objects) {
@@ -803,29 +872,32 @@ async function runPass(kubectl, image, docObjects, pass) {
     const docRest = objects.filter((o) => o !== docJob && o !== docCronJob);
     const docPod = podSpecOf(docCronJob);
 
-    expectAdmitted(kubectl, namespace, [docJob, docCronJob]);
-    console.log(`the restricted profile admits the doc's Job and CronJob pods`);
+    await expectAdmitted(kubectl, namespace, [docJob, docCronJob]);
+    say(
+      namespace,
+      "the restricted profile admits the doc's Job and CronJob pods",
+    );
 
     const fixtures = partnershipFixtures(image, docPod, partnership);
     const partner = (name) => partnerJob(name, image, docPod);
     const apply = (list) => applyList(kubectl, namespace, list);
 
-    kubectl(["apply", "-f", "-"], {
-      input: JSON.stringify(keyVolume(node, namespace)),
+    await kubectl(["apply", "-f", "-"], {
+      input: JSON.stringify(await keyVolume(node, namespace)),
     });
-    apply([...docRest, ...fixtures.objects, fixtures.seed]);
+    await apply([...docRest, ...fixtures.objects, fixtures.seed]);
     await expectJobsComplete(kubectl, namespace, ["seed"]);
 
     // The provisioning Job's first exchange, with the partner's first run.
-    apply([docJob, partner("partner-1")]);
+    await apply([docJob, partner("partner-1")]);
     await expectJobsComplete(kubectl, namespace, [
       "alcove-provision",
       "partner-1",
     ]);
-    expectKeySaved(kubectl, namespace, "alcove-provision");
+    await expectKeySaved(kubectl, namespace, "alcove-provision");
 
     // The doc's Retain step, as written there.
-    const volume = kubectl([
+    const { stdout: volume } = await kubectl([
       "-n",
       namespace,
       "get",
@@ -833,21 +905,21 @@ async function runPass(kubectl, image, docObjects, pass) {
       "alcove-key",
       "-o",
       "jsonpath={.spec.volumeName}",
-    ]).stdout;
-    kubectl([
+    ]);
+    await kubectl([
       "patch",
       "pv",
       volume,
       "-p",
       '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}',
     ]);
-    const policy = kubectl([
+    const { stdout: policy } = await kubectl([
       "get",
       "pv",
       volume,
       "-o",
       "jsonpath={.spec.persistentVolumeReclaimPolicy}",
-    ]).stdout;
+    ]);
     if (policy !== "Retain")
       throw new Error(
         `the key volume's reclaim policy is ${policy} after the doc's patch`,
@@ -857,13 +929,13 @@ async function runPass(kubectl, image, docObjects, pass) {
     // the stored key and must not overwrite the rotated one.
     const again = structuredClone(docJob);
     again.metadata.name = "alcove-provision-again";
-    apply([again, partner("partner-again")]);
+    await apply([again, partner("partner-again")]);
     await expectJobsComplete(kubectl, namespace, [
       "alcove-provision-again",
       "partner-again",
     ]);
     if (
-      !logsOf(kubectl, namespace, "alcove-provision-again").includes(
+      !(await logsOf(kubectl, namespace, "alcove-provision-again")).includes(
         "rather than writing it again",
       )
     ) {
@@ -873,8 +945,8 @@ async function runPass(kubectl, image, docObjects, pass) {
     }
 
     // The scheduled exchange, started by hand from the suspended CronJob.
-    apply([docCronJob]);
-    kubectl([
+    await apply([docCronJob]);
+    await kubectl([
       "-n",
       namespace,
       "create",
@@ -882,7 +954,7 @@ async function runPass(kubectl, image, docObjects, pass) {
       "alcove-exchange-check",
       "--from=cronjob/alcove-exchange",
     ]);
-    apply([partner("partner-2")]);
+    await apply([partner("partner-2")]);
     await expectJobsComplete(kubectl, namespace, [
       "alcove-exchange-check",
       "partner-2",
@@ -891,7 +963,7 @@ async function runPass(kubectl, image, docObjects, pass) {
     // `alcove doctor mount` on the shared folder, in the doc's own pod.
     const doctorPod = structuredClone(docPod);
     doctorPod.containers[0].args = ["doctor", "mount", "/drop"];
-    apply([
+    await apply([
       {
         apiVersion: "batch/v1",
         kind: "Job",
@@ -902,7 +974,7 @@ async function runPass(kubectl, image, docObjects, pass) {
     await expectJobsComplete(kubectl, namespace, ["alcove-doctor"]);
 
     // What the runs left, read under the same identity.
-    kubectl([
+    await kubectl([
       "-n",
       namespace,
       "delete",
@@ -917,12 +989,10 @@ async function runPass(kubectl, image, docObjects, pass) {
       identity.uid,
       3,
     );
-    console.log(
-      `${namespace}: three exchanges and doctor mount on a read-only root, key file mode 600 owned by uid ${identity.uid}, three results of ${EXPECTED_RESULT_LINES} lines`,
+    say(
+      namespace,
+      `three exchanges and doctor mount on a read-only root, key file mode 600 owned by uid ${identity.uid}, three results of ${EXPECTED_RESULT_LINES} lines`,
     );
-  } catch (error) {
-    diagnose(kubectl, namespace);
-    throw error;
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
@@ -970,12 +1040,11 @@ export function chartValues(image, operatorConfig, identity) {
  */
 async function runChartPass(kubectl, helm, image, pass) {
   const { namespace, identity, node } = pass;
-  console.log(`=== ${namespace}: the chart, ${identity.describe} ===`);
-  restrictedNamespace(kubectl, namespace);
+  await restrictedNamespace(kubectl, namespace);
 
   const scratch = mkdtempSync(join(tmpdir(), "alcove-k8s-check-"));
   try {
-    const partnership = preparePartnership(image, scratch);
+    const partnership = await preparePartnership(image, scratch);
     const values = (overrides = {}) =>
       JSON.stringify({
         ...chartValues(image, partnership.operatorConfig, identity),
@@ -985,24 +1054,26 @@ async function runChartPass(kubectl, helm, image, pass) {
       helm([verb, RELEASE, CHART, "-n", namespace, "-f", "-"], {
         input: values(overrides),
       });
-    const rendered = (overrides) =>
-      jsonDocuments(
-        kubectl(["create", "--dry-run=client", "-o", "json", "-f", "-"], {
-          input: helm(
-            ["template", RELEASE, CHART, "-n", namespace, "-f", "-"],
-            {
-              input: values(overrides),
-            },
-          ).stdout,
-        }).stdout,
+    const rendered = async (overrides) => {
+      const template = await helm(
+        ["template", RELEASE, CHART, "-n", namespace, "-f", "-"],
+        { input: values(overrides) },
       );
-    const chartJob = rendered({ provisioning: { enabled: true } }).find(
+      const created = await kubectl(
+        ["create", "--dry-run=client", "-o", "json", "-f", "-"],
+        { input: template.stdout },
+      );
+      return jsonDocuments(created.stdout);
+    };
+    const chartJob = (await rendered({ provisioning: { enabled: true } })).find(
       (object) => object.kind === "Job",
     );
-    const chartCronJob = rendered().find((object) => object.kind === "CronJob");
-    const signingCronJob = rendered({
-      signing: { identitySecret: SIGNING_SECRET },
-    }).find((object) => object.kind === "CronJob");
+    const chartCronJob = (await rendered()).find(
+      (object) => object.kind === "CronJob",
+    );
+    const signingCronJob = (
+      await rendered({ signing: { identitySecret: SIGNING_SECRET } })
+    ).find((object) => object.kind === "CronJob");
     for (const object of [chartJob, chartCronJob, signingCronJob]) {
       const gaps = hardeningGaps(podSpecOf(object));
       if (gaps.length > 0) {
@@ -1011,16 +1082,17 @@ async function runChartPass(kubectl, helm, image, pass) {
         );
       }
     }
-    expectAdmitted(kubectl, namespace, [chartJob, chartCronJob]);
-    console.log(
-      `the restricted profile admits the chart's Job and CronJob pods`,
+    await expectAdmitted(kubectl, namespace, [chartJob, chartCronJob]);
+    say(
+      namespace,
+      "the restricted profile admits the chart's Job and CronJob pods",
     );
     const chartPod = podSpecOf(chartCronJob);
     const fixtures = partnershipFixtures(image, chartPod, partnership);
     const partner = (name) => partnerJob(name, image, chartPod);
     const apply = (list) => applyList(kubectl, namespace, list);
     const scheduledRun = async (job, partnerName) => {
-      kubectl([
+      await kubectl([
         "-n",
         namespace,
         "create",
@@ -1028,11 +1100,11 @@ async function runChartPass(kubectl, helm, image, pass) {
         job,
         "--from=cronjob/alcove-exchange",
       ]);
-      apply([partner(partnerName)]);
+      await apply([partner(partnerName)]);
       await expectJobsComplete(kubectl, namespace, [job, partnerName]);
     };
-    const keyClaimUid = () =>
-      kubectl([
+    const keyClaimUid = async () => {
+      const claim = await kubectl([
         "-n",
         namespace,
         "get",
@@ -1040,18 +1112,20 @@ async function runChartPass(kubectl, helm, image, pass) {
         "alcove-key",
         "-o",
         "jsonpath={.metadata.uid}",
-      ]).stdout;
+      ]);
+      return claim.stdout;
+    };
 
-    kubectl(["apply", "-f", "-"], {
-      input: JSON.stringify(keyVolume(node, namespace)),
+    await kubectl(["apply", "-f", "-"], {
+      input: JSON.stringify(await keyVolume(node, namespace)),
     });
-    apply(fixtures.objects);
-    release("install");
-    apply([fixtures.seed]);
+    await apply(fixtures.objects);
+    await release("install");
+    await apply([fixtures.seed]);
     await expectJobsComplete(kubectl, namespace, ["seed"]);
 
     // Provisioning, by upgrade, from the invitation Secret the operator creates.
-    apply([
+    await apply([
       {
         apiVersion: "v1",
         kind: "Secret",
@@ -1059,15 +1133,15 @@ async function runChartPass(kubectl, helm, image, pass) {
         stringData: { invitation: partnership.invitation },
       },
     ]);
-    release("upgrade", { provisioning: { enabled: true } });
-    apply([partner("partner-1")]);
+    await release("upgrade", { provisioning: { enabled: true } });
+    await apply([partner("partner-1")]);
     await expectJobsComplete(kubectl, namespace, [
       "alcove-provision",
       "partner-1",
     ]);
-    expectKeySaved(kubectl, namespace, "alcove-provision");
-    release("upgrade");
-    kubectl(["-n", namespace, "delete", "secret", "alcove-invitation"]);
+    await expectKeySaved(kubectl, namespace, "alcove-provision");
+    await release("upgrade");
+    await kubectl(["-n", namespace, "delete", "secret", "alcove-invitation"]);
 
     await scheduledRun("alcove-exchange-1", "partner-2");
     const rotated = await readBack(
@@ -1080,8 +1154,8 @@ async function runChartPass(kubectl, helm, image, pass) {
     expectReadBack(rotated, identity.uid, 2);
 
     // An upgrade after the rotation: the key file is the one the run left.
-    release("upgrade", { schedule: "15 3 * * *" });
-    const schedule = kubectl([
+    await release("upgrade", { schedule: "15 3 * * *" });
+    const { stdout: schedule } = await kubectl([
       "-n",
       namespace,
       "get",
@@ -1089,7 +1163,7 @@ async function runChartPass(kubectl, helm, image, pass) {
       "alcove-exchange",
       "-o",
       "jsonpath={.spec.schedule}",
-    ]).stdout;
+    ]);
     if (schedule !== "15 3 * * *") {
       throw new Error(`the upgrade left the schedule at "${schedule}"`);
     }
@@ -1117,13 +1191,14 @@ async function runChartPass(kubectl, helm, image, pass) {
     if (third.digest === upgraded.digest) {
       throw new Error("the run after the upgrade did not rotate the key file");
     }
-    console.log(
-      `${namespace}: helm upgrade after a rotation left the key file in place, and the next run exchanged with it`,
+    say(
+      namespace,
+      `helm upgrade after a rotation left the key file in place, and the next run exchanged with it`,
     );
 
     // Uninstall: the key claim stays, with the key file the last run left.
-    const claimUid = keyClaimUid();
-    kubectl([
+    const claimUid = await keyClaimUid();
+    await kubectl([
       "-n",
       namespace,
       "delete",
@@ -1132,8 +1207,8 @@ async function runChartPass(kubectl, helm, image, pass) {
       "--cascade=foreground",
       "--wait",
     ]);
-    helm(["uninstall", RELEASE, "-n", namespace]);
-    kubectl([
+    await helm(["uninstall", RELEASE, "-n", namespace]);
+    await kubectl([
       "-n",
       namespace,
       "wait",
@@ -1141,7 +1216,7 @@ async function runChartPass(kubectl, helm, image, pass) {
       "pvc/alcove-data",
       "--timeout=120s",
     ]);
-    if (keyClaimUid() !== claimUid) {
+    if ((await keyClaimUid()) !== claimUid) {
       throw new Error("helm uninstall did not leave the key claim");
     }
     const kept = await readBack(
@@ -1157,30 +1232,29 @@ async function runChartPass(kubectl, helm, image, pass) {
         "the key file after helm uninstall is not the one the last run left",
       );
     }
-    release("install");
-    if (keyClaimUid() !== claimUid) {
+    await release("install");
+    if ((await keyClaimUid()) !== claimUid) {
       throw new Error(
         "the reinstalled release did not take back the kept key claim",
       );
     }
-    console.log(
-      `${namespace}: helm uninstall left the key claim and its key file, and a reinstall took it back`,
+    say(
+      namespace,
+      `helm uninstall left the key claim and its key file, and a reinstall took it back`,
     );
 
     const seen = await measureSigningIdentityMode(
       kubectl,
       namespace,
       { image, chart: chartPod, signing: podSpecOf(signingCronJob) },
-      prepareSigningIdentity(image, scratch),
+      await prepareSigningIdentity(image, scratch),
     );
-    console.log(
-      `${namespace}: under fsGroup ${chartPod.securityContext.fsGroup}, the CLI reported the signing identity from a Secret mounted at defaultMode 0600 as ${seen.direct ?? "giving no permission warning"}, and from the chart's copy as ${seen.chart ?? "giving no permission warning"}`,
+    say(
+      namespace,
+      `under fsGroup ${chartPod.securityContext.fsGroup}, the CLI reported the signing identity from a Secret mounted at defaultMode 0600 as ${seen.direct ?? "giving no permission warning"}, and from the chart's copy as ${seen.chart ?? "giving no permission warning"}`,
     );
     const signingFailures = signingIdentityFailures(seen);
     if (signingFailures.length > 0) throw new Error(signingFailures.join("; "));
-  } catch (error) {
-    diagnose(kubectl, namespace);
-    throw error;
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
@@ -1230,7 +1304,7 @@ async function main(argv) {
   }
   const cluster = values.cluster ?? DEFAULT_CLUSTER;
   if (createdCluster)
-    run("kind", [
+    await run("kind", [
       "create",
       "cluster",
       "--name",
@@ -1241,8 +1315,8 @@ async function main(argv) {
     ]);
   const kubectl = kubectlFor(`kind-${cluster}`);
   try {
-    const serverVersion = JSON.parse(kubectl(["version", "-o", "json"]).stdout)
-      .serverVersion.gitVersion;
+    const version = await kubectl(["version", "-o", "json"]);
+    const serverVersion = JSON.parse(version.stdout).serverVersion.gitVersion;
     console.log(`cluster ${cluster} runs Kubernetes ${serverVersion}`);
     if (
       expectedVersion !== undefined &&
@@ -1251,14 +1325,14 @@ async function main(argv) {
       throw new Error(
         `the cluster runs Kubernetes ${serverVersion}, not the v${expectedVersion} of ${nodeImage}`,
       );
-    run("kind", ["load", "docker-image", image, "--name", cluster]);
-    const docObjects = jsonDocuments(
-      kubectl(["create", "--dry-run=client", "-o", "json", "-f", "-"], {
-        input: exampleManifests(readFileSync(DEPLOYMENT_DOC, "utf8")),
-      }).stdout,
+    await run("kind", ["load", "docker-image", image, "--name", cluster]);
+    const created = await kubectl(
+      ["create", "--dry-run=client", "-o", "json", "-f", "-"],
+      { input: exampleManifests(readFileSync(DEPLOYMENT_DOC, "utf8")) },
     );
+    const docObjects = jsonDocuments(created.stdout);
     const helm = helmFor(`kind-${cluster}`);
-    helm(["lint", "--strict", CHART, "--set", "config.alcoveYaml=lint"]);
+    await helm(["lint", "--strict", CHART, "--set", "config.alcoveYaml=lint"]);
     const arbitraryUid = randomInt(1_000_000_000, 2_000_000_000);
     const identities = {
       "image-user": {
@@ -1280,35 +1354,47 @@ async function main(argv) {
       ...Object.entries(identities).map(([name, identity]) => ({
         namespace: `alcove-${name}`,
         identity,
+        describe: identity.describe,
         runOne: (pass) => runPass(kubectl, image, docObjects, pass),
       })),
       ...Object.entries(identities).map(([name, identity]) => ({
         namespace: `alcove-chart-${name}`,
         identity,
+        describe: `the chart, ${identity.describe}`,
         runOne: (pass) => runChartPass(kubectl, helm, image, pass),
       })),
     ];
-    for (const { runOne, ...pass } of passes) {
-      kubectl([
-        "delete",
-        "namespace",
-        pass.namespace,
-        "--ignore-not-found",
-        "--wait",
-      ]);
-      kubectl([
-        "delete",
-        "pv",
-        `alcove-key-${pass.namespace}`,
-        "--ignore-not-found",
-      ]);
-      await runOne({ ...pass, node: `${cluster}-control-plane` });
-    }
-    console.log(`all ${passes.length} passes completed`);
+    const started = Date.now();
+    await runPasses(
+      kubectl,
+      passes.map(({ describe, runOne, ...pass }) => ({
+        namespace: pass.namespace,
+        describe,
+        run: async () => {
+          await kubectl([
+            "delete",
+            "namespace",
+            pass.namespace,
+            "--ignore-not-found",
+            "--wait",
+          ]);
+          await kubectl([
+            "delete",
+            "pv",
+            `alcove-key-${pass.namespace}`,
+            "--ignore-not-found",
+          ]);
+          await runOne({ ...pass, node: `${cluster}-control-plane` });
+        },
+      })),
+    );
+    console.log(
+      `all ${passes.length} passes completed in ${Math.round((Date.now() - started) / 1000)} s`,
+    );
     return 0;
   } finally {
     if (createdCluster && !values["keep-cluster"]) {
-      run("kind", ["delete", "cluster", "--name", cluster], {
+      await run("kind", ["delete", "cluster", "--name", cluster], {
         allowFailure: true,
       });
     }
