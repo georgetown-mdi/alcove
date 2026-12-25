@@ -194,6 +194,14 @@ describe("parseProbeDiagnosis re-validates the exit-69 diagnosis line", () => {
     });
   });
 
+  test("a refused-connection line parses to its kind, with nothing else from it", () => {
+    expect(
+      parseProbeDiagnosis(
+        '{"diagnosis":"connections_refused","excerpt":"anything"}',
+      ),
+    ).toEqual({ kind: "connectionsRefused" });
+  });
+
   test("a non-SSH line includes the shape and the excerpt", () => {
     expect(
       parseProbeDiagnosis(

@@ -5,6 +5,7 @@ import {
   MATCHES_OVER_LIMIT_REMEDY,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   PARTNER_LEFT_BEFORE_START_REMEDY,
+  SFTP_CONNECTIONS_REFUSED_REMEDY,
   SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
@@ -23,6 +24,7 @@ import {
 } from "@exchange/webFailureRemedy";
 
 import { BrowserSftpConnectTimeoutError } from "@psi/transport/browserSsh/browserSftpTransport";
+import { BrowserSshConnectionsRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { TEMPORARY_CONNECTION_PROBLEM } from "@console/consoleFailureCause";
 import { failureFor } from "@exchange/runFailure";
 
@@ -444,6 +446,39 @@ test("the SFTP host-key, server and file causes take the remedy this app can act
   ] as const)
     expect(webRemedyForCause(cause)).toBeUndefined();
 });
+
+test("a refused connection names the SFTP relay's address as the refused one", () => {
+  expect(webRemedyForCause({ kind: "sftp-connections-refused" })).toBe(
+    `${SFTP_CONNECTIONS_REFUSED_REMEDY} The address the server refuses is ` +
+      "the SFTP relay's, which this page connects through.",
+  );
+});
+
+test.each([
+  ["the connect", new BrowserSshConnectionsRefusedError()],
+  [
+    "the first read of the host key",
+    new Error("could not read the server's host key: refused", {
+      cause: new BrowserSshConnectionsRefusedError(),
+    }),
+  ],
+])(
+  "a refused connection met in %s is titled as that, with a retry",
+  (_name, error) => {
+    for (const seat of ["inviter", "acceptor"] as const) {
+      const failure = failureFor("exchange", error, { seat, channel: "sftp" });
+      expect(failure).toMatchObject({
+        category: "exchange",
+        title: "The SFTP server is refusing connections",
+        message:
+          `${failureCauseSentence({ kind: "sftp-connections-refused" })} ` +
+          webRemedyForCause({ kind: "sftp-connections-refused" }),
+        retry: "offered",
+      });
+      expect(failure.message).not.toContain(TEMPORARY_CONNECTION_PROBLEM);
+    }
+  },
+);
 
 test("a last message the partner did not confirm says this side's results are complete and asks to check with the partner", () => {
   for (const ending of ["wait-expired", "link-lost"] as const)

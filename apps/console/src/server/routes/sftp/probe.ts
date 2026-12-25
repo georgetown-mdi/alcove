@@ -49,14 +49,14 @@ function probeEnvelope(result: SftpProbeResult): Record<string, unknown> {
   if (result.kind !== "unreachable" || result.diagnosis === undefined)
     return { status: result.kind };
   const { diagnosis } = result;
-  return diagnosis.kind === "closedUnanswered"
-    ? { status: "unreachable", peerAnswer: "closedUnanswered" }
-    : {
+  return diagnosis.kind === "nonSsh"
+    ? {
         status: "unreachable",
         peerAnswer: "nonSsh",
         peerAnswerShape: diagnosis.shape,
         peerAnswerExcerpt: diagnosis.excerpt,
-      };
+      }
+    : { status: "unreachable", peerAnswer: diagnosis.kind };
 }
 
 /**

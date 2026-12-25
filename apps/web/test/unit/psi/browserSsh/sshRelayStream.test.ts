@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
+import { SFTP_CONNECTIONS_REFUSED_LINE } from "@alcove/failure-causes/failureCause";
+
 import {
   BrowserSshClientClosedError,
   BrowserSshRelayClosedError,
@@ -69,6 +71,24 @@ describe("SshRelayStream", () => {
     expect([...(await stream.read(2))!]).toEqual([1, 2]);
     expect([...(await stream.read(10))!]).toEqual([3, 4]);
   });
+
+  test.each([
+    ["in one message", [SFTP_CONNECTIONS_REFUSED_LINE], true],
+    ["split across messages", ["Not allowed ", "at this time\r\n"], true],
+    ["followed by more", [SFTP_CONNECTIONS_REFUSED_LINE, "x"], false],
+    ["behind other bytes", ["x", SFTP_CONNECTIONS_REFUSED_LINE], false],
+    ["cut short", ["Not allowed at this time"], false],
+    ["replaced by another line", ["Exceeded MaxStartups\r\n"], false],
+  ])(
+    "tells whether all the server sent is the refusal line: %s",
+    async (_name, messages, refused) => {
+      const { socket, stream } = await openStream();
+      expect(stream.connectionsRefused).toBe(false);
+      for (const message of messages)
+        socket.receive(new TextEncoder().encode(message));
+      expect(stream.connectionsRefused).toBe(refused);
+    },
+  );
 
   test("ends reads on the relay's normal close", async () => {
     const { socket, stream } = await openStream();

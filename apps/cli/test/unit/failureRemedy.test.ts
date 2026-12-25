@@ -13,6 +13,7 @@ import {
   markFailureCause,
   setOverLimitError,
   SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
+  SFTP_CONNECTIONS_REFUSED_REMEDY,
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   type FailureCause,
   type FailureCauseKind,
@@ -325,6 +326,7 @@ const SAMPLES: {
     { kind: "sftp-server-not-ssh", answer: "non-ssh", shape: "tls-alert" },
     { kind: "sftp-server-not-ssh", answer: "non-ssh", shape: "unrecognized" },
   ],
+  "sftp-connections-refused": [{ kind: "sftp-connections-refused" }],
   "sftp-key-exchange-unsupported": [
     { kind: "sftp-key-exchange-unsupported", missing: ["X25519"] },
   ],
@@ -1130,6 +1132,12 @@ test("an unpinned SFTP host key names the probe and pin steps, and only the run'
   );
   expect(failureRemedy(refusal)).toBe(saved);
   expect(failureRemedy(markHostKeyTrustForRunOnly(refusal))).toBe(runOnly);
+});
+
+test("an SFTP server refusing connections takes the remedy every app states", () => {
+  expect(remedyForCause({ kind: "sftp-connections-refused" })).toBe(
+    SFTP_CONNECTIONS_REFUSED_REMEDY,
+  );
 });
 
 test("an SFTP host key that was not trusted, or a lock file the server could not create, takes the remedy every app states", () => {

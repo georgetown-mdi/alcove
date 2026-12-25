@@ -123,6 +123,7 @@ export const REPRESENTATIVE_FAILURE_CAUSES: {
     answer: "non-ssh",
     shape: "http",
   },
+  "sftp-connections-refused": { kind: "sftp-connections-refused" },
   "sftp-key-exchange-unsupported": {
     kind: "sftp-key-exchange-unsupported",
     missing: ["X25519"],

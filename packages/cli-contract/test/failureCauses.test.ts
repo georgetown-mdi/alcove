@@ -369,6 +369,7 @@ describe("the stream field", () => {
       },
       { kind: "sftp-host-key-not-pinned" },
       { kind: "sftp-lock-file-not-created" },
+      { kind: "sftp-connections-refused" },
     ] as const satisfies ReadonlyArray<FailureCause>) {
       const line = JSON.stringify({
         v: 1,

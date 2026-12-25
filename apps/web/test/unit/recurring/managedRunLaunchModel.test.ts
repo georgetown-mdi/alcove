@@ -42,6 +42,7 @@ import {
   recordRelaysLeftOut,
   withPeerRelaysLeftOut,
 } from "@psi/transport/iceGathering";
+import { BrowserSshConnectionsRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { ManagedExchangeExpiredError } from "@psi/managed/managedExpiry";
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
 import { ManagedExchangeNotRunnableError } from "@psi/managed/managedExchangeRun";
@@ -53,6 +54,7 @@ import { NO_STANDING_CONDITION } from "@psi/managed/managedExchangeRecord";
 import { PartnerNoShowError } from "@psi/transport/waitForConnection";
 import { RUN_SUCCEEDED_SINCE_SAME_SECRET } from "@psi/managed/managedFailureCopy";
 import { applyManagedExchangeLastRun } from "@psi/managed/managedRecordLastRun";
+import { rerunFailureLastRun } from "@psi/managed/managedRun";
 
 import {
   HandlePermissionError,
@@ -1023,10 +1025,58 @@ describe("classifyManagedRunFailure: a run over SFTP whose message write was not
           "exchange's files from the exchange folder on the server. Then you " +
           "and your partner both start the exchange again.",
         recovery: "none",
+        reportedCause: "connection reset",
       });
       expect(managedRunRetryable(failure)).toBe(false);
     },
   );
+
+  test("shows the server's error beneath the catalog's sentence, escaped", () => {
+    const cause = {
+      kind: "message-write-unconfirmed",
+      failure: "write-incomplete",
+    } as const;
+    const failure = classifyAgainstOneRecord(
+      markFailureCause(
+        new Error(failureCauseSentence(cause), {
+          cause: new Error("write failed: \u001b[31mdisk full\u202e"),
+        }),
+        cause,
+      ),
+      record({ ...SFTP_RECORD_FIELDS, lastRun: failed("transport") }),
+      undefined,
+      NOW,
+      true,
+    );
+    expect(failure.reportedCause).toBe(
+      "write failed: \\x1b[31mdisk full\\u202e",
+    );
+  });
+
+  test("shows no block where nothing lies beneath the sentence", () => {
+    const failure = classifyAgainstOneRecord(
+      unconfirmed(),
+      record({ ...SFTP_RECORD_FIELDS, lastRun: failed("transport") }),
+      undefined,
+      NOW,
+      true,
+    );
+    expect(failure.kind).toBe("message-write-unconfirmed");
+    expect(failure).not.toHaveProperty("reportedCause");
+  });
+
+  test("shows no error of another cause under the unconfirmed-write state", () => {
+    const refused = new BrowserSshConnectionsRefusedError({
+      cause: new Error("the relay closed the connection"),
+    });
+    const bare: ManagedRunFailure = {
+      kind: "message-write-unconfirmed",
+      title: "t",
+      message: "m",
+      recovery: "none",
+    };
+    expect(withShownCause(bare, refused, "attributed")).toEqual(bare);
+  });
 
   test.each([
     ["terms-shortfall", "message-write-unconfirmed"],
@@ -1069,6 +1119,94 @@ describe("classifyManagedRunFailure: a run over SFTP whose message write was not
       false,
     );
     expect(failure.kind).toBe("expired");
+  });
+});
+
+describe("classifyManagedRunFailure: an SFTP server refusing connections", () => {
+  const stored = record({
+    ...SFTP_RECORD_FIELDS,
+    lastRun: failed("transport"),
+  });
+  const shown = (error: Error, earlier = stored): ManagedRunFailure =>
+    classifyAgainstOneRecord(error, earlier, undefined, NOW, false);
+
+  test("states the refusal as the alert's message, with a retry", () => {
+    expect(shown(new BrowserSshConnectionsRefusedError())).toEqual({
+      kind: "sftp-connections-refused",
+      title: "The run could not be completed",
+      message:
+        "The SFTP server is refusing connections from this address for a " +
+        "short time, usually after failed sign-ins: it answered " +
+        '"Not allowed at this time" where it should have identified ' +
+        "itself. Wait a few minutes, then try again. The address the " +
+        "server refuses is the SFTP relay's, which this page connects " +
+        "through.",
+      recovery: "retry",
+    });
+  });
+
+  test("states the same through the wrap of a host key that was not read", () => {
+    const wrapped = new Error("could not read the server's host key", {
+      cause: new BrowserSshConnectionsRefusedError(),
+    });
+    expect(shown(wrapped).kind).toBe("sftp-connections-refused");
+  });
+
+  test("records as a transport failure, so a later visit reads that state", () => {
+    const lastRun = rerunFailureLastRun(
+      new BrowserSshConnectionsRefusedError(),
+      NOW,
+      false,
+      false,
+    );
+    expect(lastRun).toMatchObject({
+      outcome: "failed",
+      failureKind: "transport",
+    });
+    const laterVisit = withCopy(
+      managedRunFailureFromRecord(
+        record({ ...SFTP_RECORD_FIELDS, lastRun }),
+        undefined,
+        NOW,
+      ),
+    );
+    expect(laterVisit.kind).toBe("transport");
+    expect(laterVisit.message).not.toContain("refusing connections");
+  });
+
+  test("gives way to an earlier failure this run's outcome was not saved over", () => {
+    const earlier = record({
+      ...SFTP_RECORD_FIELDS,
+      lastRun: failed("auth"),
+    });
+    expect(shown(new BrowserSshConnectionsRefusedError(), earlier).kind).toBe(
+      "unexplained",
+    );
+  });
+
+  test.each(["auth", "storage", "partner-storage"] as const)(
+    "keeps its state beside a standing %s condition",
+    (kind) => {
+      const beside = record({
+        ...SFTP_RECORD_FIELDS,
+        lastRun: failed("transport"),
+        standingCondition: { since: "2026-07-14T09:00:00.000Z", kind },
+      });
+      expect(shown(new BrowserSshConnectionsRefusedError(), beside).kind).toBe(
+        "sftp-connections-refused",
+      );
+    },
+  );
+
+  test("shows the expiry state once the secret lapsed during the run", () => {
+    const lapsed = record({
+      ...SFTP_RECORD_FIELDS,
+      expires: "2026-07-01T00:00:00.000Z",
+      lastRun: failed("transport"),
+    });
+    expect(shown(new BrowserSshConnectionsRefusedError(), lapsed).kind).toBe(
+      "expired",
+    );
   });
 });
 
@@ -2164,7 +2302,8 @@ describe("the launch error a classified state shows", () => {
     "saved-address-refused": "withheld",
     "partner-file-too-old": "withheld",
     "earlier-attempt-file": "withheld",
-    "message-write-unconfirmed": "withheld",
+    "sftp-connections-refused": "withheld",
+    "message-write-unconfirmed": "attributed",
     "shared-name": "attributed",
     "partner-set-too-large": "withheld",
     "partner-refused-set": "withheld",

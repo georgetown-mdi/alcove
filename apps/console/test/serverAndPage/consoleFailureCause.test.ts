@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
+  SFTP_CONNECTIONS_REFUSED_REMEDY,
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   failureCauseFromUntrusted,
@@ -291,6 +292,7 @@ const SAMPLES: {
     { kind: "sftp-server-not-ssh", answer: "closed-unanswered" },
     { kind: "sftp-server-not-ssh", answer: "non-ssh", shape: "http" },
   ],
+  "sftp-connections-refused": [{ kind: "sftp-connections-refused" }],
   "sftp-key-exchange-unsupported": [
     { kind: "sftp-key-exchange-unsupported", missing: ["X25519"] },
   ],
@@ -1212,10 +1214,45 @@ describe("a console run that failed on a catalog cause", () => {
       });
   });
 
+  test("an SFTP server refusing connections reads the same in the CLI, the console and the web app", () => {
+    const cause = SAMPLES["sftp-connections-refused"][0];
+    const sentence = failureCauseSentence(cause);
+    const consoleFailure = failureFor(
+      "exchange",
+      relayedFromCli({
+        report: sentence,
+        nextStep: SFTP_CONNECTIONS_REFUSED_REMEDY,
+        cause,
+        exitCode: 69,
+      }),
+      { channel: "sftp" },
+    );
+    expect(consoleFailure).toMatchObject({
+      category: "exchange",
+      title: "The SFTP server is refusing connections",
+      message: `${sentence} ${SFTP_CONNECTIONS_REFUSED_REMEDY}`,
+      retry: "offered",
+    });
+    const webFailure = failureFor(
+      "exchange",
+      markFailureCause(new Error(sentence), cause),
+      { channel: "sftp" },
+    );
+    expect(webFailure).toMatchObject({
+      category: "exchange",
+      title: consoleFailure.title,
+      message:
+        `${consoleFailure.message} The address the server refuses is the ` +
+        "SFTP relay's, which this page connects through.",
+      retry: "offered",
+    });
+  });
+
   test("the SFTP causes the console states name no CLI flag or configuration path", () => {
     for (const kind of [
       "sftp-host-key-not-pinned",
       "sftp-server-not-ssh",
+      "sftp-connections-refused",
       "sftp-key-exchange-unsupported",
       "sftp-lock-file-not-created",
       "exchange-file-not-regular",

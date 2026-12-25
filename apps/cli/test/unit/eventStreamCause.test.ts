@@ -390,6 +390,7 @@ test("every emitted cause passes the allowlist a consumer checks it against", ()
     { kind: "sftp-host-key-not-read" },
     { kind: "sftp-server-not-ssh", answer: "closed-unanswered" },
     { kind: "sftp-server-not-ssh", answer: "non-ssh", shape: "tls-alert" },
+    { kind: "sftp-connections-refused" },
     { kind: "sftp-key-exchange-unsupported", missing: ["X25519"] },
     { kind: "sftp-connect-timed-out", phase: "sftp-start", timedOutMs: 30_000 },
     { kind: "sftp-lock-file-not-created" },

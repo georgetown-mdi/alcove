@@ -1,8 +1,10 @@
 import { describe, expect, test, vi } from "vitest";
 
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { statesItsOwnNextStep } from "@alcove/errors/errors";
 
 import {
+  BrowserSshConnectionsRefusedError,
   BrowserSshPasswordNotOfferedError,
   BrowserSshPasswordRefusedError,
 } from "@psi/transport/browserSsh/browserSshErrors";
@@ -32,6 +34,26 @@ function refusingTransport(error: Error): FileTransportClient {
 }
 
 describe("openSftpRunConnection", () => {
+  test("rejects a refused connection with its cause intact", async () => {
+    const failure = await openSftpRunConnection({
+      connection: {
+        channel: "sftp",
+        server: { host: "sftp.example.org", username: "ana" },
+      },
+      relayUrl: "wss://relay.example.org/sftp",
+      password: "typed at the run",
+      signal: new AbortController().signal,
+      transport: () =>
+        refusingTransport(new BrowserSshConnectionsRefusedError()),
+    }).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    expect(failureCauseOf(failure)).toEqual({
+      kind: "sftp-connections-refused",
+    });
+  });
+
   test.each([
     ["a refused password", new BrowserSshPasswordRefusedError("ana")],
     [

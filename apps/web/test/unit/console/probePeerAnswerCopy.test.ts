@@ -1,5 +1,10 @@
 import { describe, expect, test } from "vitest";
 
+import {
+  SFTP_CONNECTIONS_REFUSED_REMEDY,
+  failureCauseSentence,
+} from "@alcove/failure-causes/failureCause";
+
 import { probePeerAnswerCopy } from "@console/SftpAuthoringForm";
 
 // The console's guided audience is the likeliest to sit behind an intercepting
@@ -71,6 +76,14 @@ describe("the probe's peer-answer copy names what answered", () => {
     // Nothing to quote: the peer sent nothing.
     expect(copy.message).not.toContain("first bytes");
     expect(copy.peerExcerpt).toBeUndefined();
+  });
+
+  test("a server refusing connections states the catalog's sentence and remedy, and quotes nothing", () => {
+    expect(probePeerAnswerCopy({ kind: "connectionsRefused" })).toEqual({
+      message:
+        `${failureCauseSentence({ kind: "sftp-connections-refused" })} ` +
+        SFTP_CONNECTIONS_REFUSED_REMEDY,
+    });
   });
 
   test("the excerpt stays verbatim, so an already-escaped fragment is neither escaped twice nor shortened again", () => {

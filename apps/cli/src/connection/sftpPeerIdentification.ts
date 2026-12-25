@@ -9,6 +9,7 @@ import net from "node:net";
 
 import { causeChainSome, chainDetailCauses } from "@alcove/errors/errors";
 import {
+  SFTP_CONNECTIONS_REFUSED_LINE,
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
@@ -51,7 +52,9 @@ export type PeerAnswer =
   /** The peer sent an SSH identification string: it is an SSH server, and the
    * dial failed for some other reason. */
   | { kind: "identified" }
-  /** The peer sent bytes that are not an SSH identification string. `excerpt`
+  /** The peer sent {@link SFTP_CONNECTIONS_REFUSED_LINE} and nothing else. */
+  | { kind: "connections-refused" }
+  /** The peer sent other bytes that are not an SSH identification string. `excerpt`
    * is its first bytes, redacted and clipped by {@link classifyPeerAnswer}. */
   | { kind: "non-ssh"; shape: PeerAnswerShape; excerpt: string }
   /** The peer accepted the connection and then closed or reset it having sent
@@ -111,6 +114,8 @@ function classifyPeerAnswer(bytes: Uint8Array): PeerAnswer {
   if (bytes.length === 0) return { kind: "closed-unanswered" };
   const text = Buffer.from(bytes).toString("latin1");
   if (SSH_IDENTIFICATION_LINE.test(text)) return { kind: "identified" };
+  if (text === SFTP_CONNECTIONS_REFUSED_LINE)
+    return { kind: "connections-refused" };
   const shape: PeerAnswerShape = isTlsAlertRecord(bytes)
     ? "tls-alert"
     : text.startsWith("HTTP/")
@@ -184,7 +189,8 @@ export function observePeerAnswer(
  */
 export type PeerIdentificationDiagnosis =
   | { kind: "non-ssh"; shape: PeerAnswerShape; excerpt: string }
-  | { kind: "closed-unanswered" };
+  | { kind: "closed-unanswered" }
+  | { kind: "connections-refused" };
 
 /** The diagnostic this module raises, holding the
  * {@link PeerIdentificationDiagnosis} its message was written from. */
@@ -224,8 +230,8 @@ const READ_PROVENANCE =
 /**
  * Compose the operator-facing diagnostic, or return `error` untouched when the
  * read established nothing. Its message is the catalog's sentence for the
- * `sftp-server-not-ssh` cause it is tagged with, so the recovery step is the
- * app's remedy beneath it. The rejection stays the last cause link, and the
+ * cause it is tagged with, so the recovery step is the app's remedy beneath
+ * it. The rejection stays the last cause link, and the
  * peer's excerpt and the configured endpoint each take a link of their own.
  *
  * @internal
@@ -241,25 +247,20 @@ export function explainPeerIdentificationFailure(
     `configured endpoint: ` +
     `${redactPrivateKeyMaterial(endpoint.host)}:${endpoint.port}`;
   const cause: FailureCause =
-    answer.kind === "closed-unanswered"
-      ? { kind: "sftp-server-not-ssh", answer: "closed-unanswered" }
-      : { kind: "sftp-server-not-ssh", answer: "non-ssh", shape: answer.shape };
-  const details =
-    answer.kind === "closed-unanswered"
-      ? [READ_PROVENANCE, endpointDetail]
-      : [
-          READ_PROVENANCE,
-          endpointDetail,
-          `first bytes the peer sent; PEM private-key blocks replaced: ${answer.excerpt}`,
-        ];
+    answer.kind === "non-ssh"
+      ? { kind: "sftp-server-not-ssh", answer: "non-ssh", shape: answer.shape }
+      : answer.kind === "closed-unanswered"
+        ? { kind: "sftp-server-not-ssh", answer: "closed-unanswered" }
+        : { kind: "sftp-connections-refused" };
+  const details = [READ_PROVENANCE, endpointDetail];
+  if (answer.kind === "non-ssh")
+    details.push(
+      `first bytes the peer sent; PEM private-key blocks replaced: ${answer.excerpt}`,
+    );
   return markFailureCause(
-    new PeerIdentificationError(
-      failureCauseSentence(cause),
-      answer.kind === "closed-unanswered"
-        ? { kind: "closed-unanswered" }
-        : { kind: "non-ssh", shape: answer.shape, excerpt: answer.excerpt },
-      { cause: chainDetailCauses(details, error) },
-    ),
+    new PeerIdentificationError(failureCauseSentence(cause), answer, {
+      cause: chainDetailCauses(details, error),
+    }),
     cause,
   );
 }

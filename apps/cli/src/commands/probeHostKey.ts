@@ -87,9 +87,11 @@ export function builder(cmd: Argv): Argv {
         "print one line of machine-readable JSON " +
         '({"fingerprint":"SHA256:...","key_type":"..."}) on stdout instead ' +
         "of the human-readable summary. A dial that failed because something " +
-        "other than an SSH server answered the port prints a diagnosis line " +
-        '({"diagnosis":"non_ssh"|"closed_unanswered", ...}) on stdout before ' +
-        "exiting 69, so a caller that discards stderr still gets the cause",
+        "other than an SSH server answered the port, or the server refused " +
+        "the connection, prints a diagnosis line " +
+        '({"diagnosis":"non_ssh"|"closed_unanswered"|"connections_refused", ' +
+        "...}) on stdout before exiting 69, so a caller that discards stderr " +
+        "still gets the cause",
     });
   return addVerboseOption(addLoggingOptions(beforeLogging));
 }
@@ -207,12 +209,17 @@ export function probeDiagnosisJsonLine(
   diagnosis: PeerIdentificationDiagnosis,
 ): string {
   return asciiSafeJsonLine(
-    diagnosis.kind === "closed-unanswered"
-      ? { diagnosis: "closed_unanswered" }
-      : {
+    diagnosis.kind === "non-ssh"
+      ? {
           diagnosis: "non_ssh",
           shape: diagnosis.shape,
           excerpt: diagnosis.excerpt,
+        }
+      : {
+          diagnosis:
+            diagnosis.kind === "closed-unanswered"
+              ? "closed_unanswered"
+              : "connections_refused",
         },
   );
 }

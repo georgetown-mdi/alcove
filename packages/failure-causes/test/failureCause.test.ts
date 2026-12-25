@@ -418,6 +418,7 @@ const SAMPLES: {
       shape,
     })),
   ],
+  "sftp-connections-refused": [{ kind: "sftp-connections-refused" }],
   "sftp-key-exchange-unsupported": [
     { kind: "sftp-key-exchange-unsupported", missing: ["X25519"] },
   ],
@@ -735,6 +736,7 @@ describe("the failure-cause catalog", () => {
         "sftp-host-key-not-trusted",
         "sftp-host-key-not-read",
         "sftp-server-not-ssh",
+        "sftp-connections-refused",
         "sftp-key-exchange-unsupported",
         "sftp-connect-timed-out",
         "sftp-lock-file-not-created",
@@ -752,6 +754,7 @@ describe("the failure-cause catalog", () => {
       "The SFTP server did not identify itself: the first bytes it sent were an HTTP response, not an SSH identification string - most likely a web server, or a proxy or gateway intercepting this port.",
       "The SFTP server did not identify itself: the first bytes it sent were a TLS alert record, not an SSH identification string - most likely a service speaking TLS, or a TLS-terminating proxy.",
       "The SFTP server did not identify itself: the first bytes it sent were not an SSH identification string - most likely something other than an SSH server answering this port.",
+      'The SFTP server is refusing connections from this address for a short time, usually after failed sign-ins: it answered "Not allowed at this time" where it should have identified itself.',
       "The SFTP server accepts no key exchange this device can perform: its crypto provider offers no X25519.",
       "The SFTP server did not complete the connection within 30 seconds, so no SFTP session was established.",
       "The SFTP server accepted this connection's key and then did not start SFTP within 1.5 seconds, so no SFTP session was established.",

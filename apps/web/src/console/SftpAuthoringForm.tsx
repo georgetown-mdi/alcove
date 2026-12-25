@@ -16,6 +16,10 @@ import {
 import { IconAlertCircle } from "@tabler/icons-react";
 
 import {
+  SFTP_CONNECTIONS_REFUSED_REMEDY,
+  failureCauseSentence,
+} from "@alcove/failure-causes/failureCause";
+import {
   isBareSftpHost,
   isSftpPort,
 } from "@alcove/connection-settings/sftpUrl";
@@ -856,6 +860,12 @@ interface ProbeErrorCopy {
  * @internal exported for the copy test
  */
 export function probePeerAnswerCopy(answer: ProbePeerAnswer): ProbeErrorCopy {
+  if (answer.kind === "connectionsRefused")
+    return {
+      message:
+        `${failureCauseSentence({ kind: "sftp-connections-refused" })} ` +
+        SFTP_CONNECTIONS_REFUSED_REMEDY,
+    };
   if (answer.kind === "closedUnanswered")
     return {
       message:

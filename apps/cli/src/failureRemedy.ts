@@ -33,6 +33,7 @@ import {
   relayProofExpiredRemedy,
   relayRegistrarUnreachableRemedy,
   setOverLimitRemedy,
+  SFTP_CONNECTIONS_REFUSED_REMEDY,
   SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   singlePassOverLimitRemedy,
@@ -487,6 +488,7 @@ export const CLI_FAILURE_REMEDIES: {
     "server is slow to answer, raise the connect timeout with " +
     "--connection-timeout or connection.options.server_connect_timeout_ms.",
   "sftp-server-not-ssh": ({ answer }) => SFTP_SERVER_NOT_SSH_REMEDIES[answer],
+  "sftp-connections-refused": () => SFTP_CONNECTIONS_REFUSED_REMEDY,
   "sftp-key-exchange-unsupported": ({ missing }) =>
     "Ask the server's administrator to enable an ECDH or Diffie-Hellman " +
     "group exchange, or run Alcove on a computer that provides " +
