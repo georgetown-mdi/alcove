@@ -472,8 +472,6 @@ describe("the gate the confirmation clearance presents", () => {
       "Did your partner confirm that it failed on their side too?",
     );
     expect(confirmation.confirmedOption).toBe("Yes, they confirmed it");
-    expect(confirmation.suspectedCompromiseOption).toBe(
-      "No, or I'm not sure",
-    );
+    expect(confirmation.suspectedCompromiseOption).toBe("No, or I'm not sure");
   });
 });
