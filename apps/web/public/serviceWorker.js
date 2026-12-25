@@ -32,10 +32,12 @@
  *     navigation whose fetch fails, for any reason including a network that
  *     blocks only this app's host, gets the cached document whatever its age.
  *   - Build assets are content-hashed, so cache-first returns the exact bytes
- *     their URL names for an entry this worker fetched itself. A hit is served
- *     with no check, so an entry that any other script of this origin wrote to
- *     the cache is served too. A new deployment's document references new URLs,
- *     which miss the cache and are fetched.
+ *     their URL names for an entry stored from the host's own file. A hit is
+ *     checked for its status and content type, not its contents, so it also
+ *     serves an entry that matches on both and that another script of this
+ *     origin wrote to the cache, or that a miss took from a wrong script in
+ *     the browser's HTTP cache. A new deployment's document references new
+ *     URLs, which miss the cache and are fetched.
  *   - A new worker does NOT call skipWaiting() on install. It waits, and takes
  *     over when the last client controlled by the old worker goes away (the next
  *     cold start), or when a client applying it posts SKIP_WAITING_MESSAGE:
@@ -145,6 +147,12 @@ const SKIP_WAITING_MESSAGE = "alcove-skip-waiting";
  * client registration in `apps/web/src/utils/appShellUpdate.ts`. */
 const WARM_ROUTES_MESSAGE = "alcove-warm-routes";
 
+/** The `type` of the message a page posts to have the build assets in its
+ * `paths` stored: the files its own build loads only when they are used, such
+ * as the matching engine. Mirrored by the client registration in
+ * `apps/web/src/utils/appShellUpdate.ts`. */
+const STORE_FILES_MESSAGE = "alcove-store-files";
+
 /**
  * Every route of the app, as a path whose served document names that route's
  * code. Warming reads each one's asset graph, which is how a route the operator
@@ -201,6 +209,8 @@ self.addEventListener("message", (event) => {
     return;
   }
   if (event.data === WARM_ROUTES_MESSAGE) event.waitUntil(warmRouteAssets());
+  if (event.data?.type === STORE_FILES_MESSAGE)
+    event.waitUntil(storePageFiles(event.data.paths));
 });
 
 self.addEventListener("fetch", (event) => {
@@ -243,7 +253,8 @@ function shellUrl() {
  * no worker at all: the fetch handlers would fail subresources the network
  * delivered, and a navigation would serve the OLD cached document while the
  * network was handing back the NEW one, breaking the network-first invariant
- * above. A storage failure costs the client its offline copy, and nothing else.
+ * above. A storage failure costs the client its offline copy, and a full store
+ * also the download, on each load, of the files its page lists.
  */
 async function tryCache(operation) {
   try {
@@ -304,6 +315,28 @@ async function warmRouteAssets() {
     }
     await cacheAssetsWithinCap(hashedAssetPathsIn(routeDocument));
   }
+}
+
+/**
+ * Store the build assets a page names, so it can still load them once a
+ * deployment has removed them from the host. A path that is not a build asset's
+ * is dropped, by the pattern the documents are read with.
+ *
+ * One already stored is written again from its stored copy, which makes it the
+ * newest entry: a file that has not changed for several deployments is
+ * otherwise the first the trim drops.
+ *
+ * One not yet stored is fetched past the browser's HTTP cache. A host that
+ * answers a missing file with its root document gives that answer the file's
+ * own long lifetime, so this request neither uses such an answer nor leaves
+ * one behind.
+ */
+async function storePageFiles(paths) {
+  const assetPaths = hashedAssetPathsIn(paths.join("\n"));
+  await cacheAssetsWithinCap(assetPaths, {
+    renew: true,
+    fetchOptions: { cache: "no-store" },
+  });
 }
 
 /**
@@ -368,15 +401,30 @@ async function handleNavigation(request) {
  * write is deliberately awaited rather than deferred -- the response is returned
  * only once it is stored, so an offline reload immediately after the first load
  * finds the whole graph.
+ *
+ * A miss takes the browser's HTTP cache's copy where it has one, which is how a
+ * page gets a file a deployment has removed from the host. That cache can also
+ * hold the host's root document under the file's name, so an answer that is not
+ * the file is asked for again with `no-cache`.
  */
 async function handleHashedAsset(request) {
   const cache = await tryCache(() => caches.open(ASSET_CACHE));
   const cached =
     cache === undefined
       ? undefined
-      : await tryCache(() => cache.match(request));
+      : await tryCache(() => storedAsset(cache, request));
   if (cached !== undefined) return cached;
-  const response = await fetch(request);
+  const first = await fetch(request);
+  let response = first;
+  if (!isStorableAsset(request.url, first)) {
+    try {
+      response = await fetch(request, { cache: "no-cache" });
+      // Chromium holds the connection of a response whose body is never read.
+      await first.body?.cancel();
+    } catch {
+      // The first answer stands.
+    }
+  }
   if (cache !== undefined && isStorableAsset(request.url, response)) {
     const toStore = response.clone();
     await tryCache(async () => {
@@ -402,7 +450,7 @@ async function handleStaticAsset(request, hold) {
   const cached =
     cache === undefined
       ? undefined
-      : await tryCache(() => cache.match(request));
+      : await tryCache(() => storedAsset(cache, request));
   if (cached !== undefined) {
     hold(refreshInBackground(cache, request));
     return cached;
@@ -457,14 +505,24 @@ function hashedAssetPathsIn(servedDocument) {
  * A path already stored is skipped, which is what keeps a repeated warm from
  * refetching the whole graph. That is safe for the content-hashed assets (a
  * stored copy is the same bytes their URL names) and for the unhashed static
- * list, whose stored copies {@link handleStaticAsset} revalidates on use.
+ * list, whose stored copies {@link handleStaticAsset} revalidates on use. With
+ * `renew` it is written again from the stored copy, as the newest entry.
+ * `fetchOptions` go to the fetch of a path not yet stored.
  */
-async function addAllIndividually(cache, paths) {
+async function addAllIndividually(
+  cache,
+  paths,
+  { renew = false, fetchOptions } = {},
+) {
   await Promise.all(
     paths.map(async (path) => {
       try {
-        if ((await cache.match(path)) !== undefined) return;
-        const response = await fetch(path);
+        const stored = await storedAsset(cache, path);
+        if (stored !== undefined) {
+          if (renew) await cache.put(path, stored);
+          return;
+        }
+        const response = await fetch(path, fetchOptions);
         // Chromium holds the connection of a response whose body is never
         // read, and the batch stalls once the per-host connections run out.
         if (isStorableAsset(path, response)) await cache.put(path, response);
@@ -489,10 +547,10 @@ async function addAllIndividually(cache, paths) {
  * warm. A batch larger than the whole cap is the one case that loses entries of
  * its own, keeping the {@link MAX_ASSET_ENTRIES} it stored last.
  */
-async function cacheAssetsWithinCap(paths) {
+async function cacheAssetsWithinCap(paths, options) {
   const assets = await tryCache(() => caches.open(ASSET_CACHE));
   if (assets === undefined) return;
-  await addAllIndividually(assets, paths);
+  await addAllIndividually(assets, paths, options);
   await tryCache(() => trimCache(assets, MAX_ASSET_ENTRIES));
 }
 
@@ -507,6 +565,16 @@ function isStorableAsset(url, response) {
     .trim()
     .toLowerCase();
   return ASSET_CONTENT_TYPES.get(extension)?.includes(mediaType) ?? false;
+}
+
+/** The copy `cache` has of the file `request` (a request or a path) names, or
+ * `undefined`. One whose content type is not the file's, such as a host's
+ * fallback document, is not used. */
+async function storedAsset(cache, request) {
+  const stored = await cache.match(request);
+  return stored !== undefined && isStorableAsset(request.url ?? request, stored)
+    ? stored
+    : undefined;
 }
 
 /** Drop the oldest entries until `cache` holds at most `max`. */

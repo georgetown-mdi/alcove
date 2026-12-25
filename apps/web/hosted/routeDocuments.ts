@@ -1,6 +1,10 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 
+import {
+  ON_DEMAND_FILES_META_NAME,
+  onDemandFilesMetaContent,
+} from "../src/utils/onDemandFiles.ts";
 import { rootDocumentHead } from "../src/utils/documentHead.ts";
 import { withColorSchemeScript } from "../src/utils/colorSchemeScript.ts";
 
@@ -119,10 +123,37 @@ function withAssetLinks(
   return shell.replace("</head>", `  ${links.join("\n    ")}\n  </head>`);
 }
 
+/** The build's asset files that none of `documents` names, sorted: the page
+ * loads each of them only when it is used. */
+function onDemandFileNames(
+  bundle: Rollup.OutputBundle,
+  assetsDir: string,
+  documents: Iterable<string>,
+): Array<string> {
+  const all = [...documents].join("\n");
+  return Object.keys(bundle)
+    .filter((name) => name.startsWith(`${assetsDir}/`) && !all.includes(name))
+    .sort();
+}
+
+/** `documentHtml` with a `<meta>` naming `fileNames` before `</head>`. */
+function withOnDemandFiles(
+  documentHtml: string,
+  fileNames: Array<string>,
+): string {
+  if (fileNames.length === 0) return documentHtml;
+  return documentHtml.replace(
+    "</head>",
+    `  <meta name="${ON_DEMAND_FILES_META_NAME}" content="${onDemandFilesMetaContent(fileNames)}">\n  </head>`,
+  );
+}
+
 /**
  * Writes the hosted static site's documents: one per entry of the app-shell
  * worker's SHELL_ROUTES, each the built template plus links to that route's own
- * code, with the root's as `index.html`.
+ * code, with the root's as `index.html`. Each also lists the asset files that no
+ * document links, which a page stores for a later run
+ * (src/utils/onDemandFiles.ts).
  *
  * The worker caches what a route's served document names, so a document naming
  * only the shell's code would leave every other route unusable offline. The
@@ -133,12 +164,14 @@ function withAssetLinks(
  */
 export function hostedRouteDocuments(templateFileName: string): Plugin {
   let base = "/";
+  let assetsDir = "";
   let outDir = "";
   return {
     name: "alcove-hosted-route-documents",
     apply: "build",
     configResolved(config) {
       base = config.base;
+      assetsDir = config.build.assetsDir;
       outDir = path.resolve(config.root, config.build.outDir);
     },
     transformIndexHtml(html) {
@@ -160,6 +193,7 @@ export function hostedRouteDocuments(templateFileName: string): Plugin {
           (output): output is OutputChunk => output.type === "chunk",
         );
         const routes = declaredRoutes();
+        const documents = new Map<string, string>();
         for (const route of serviceWorkerStringArray("SHELL_ROUTES")) {
           const routeFiles = routes
             .filter((declared) => matchesRoutePattern(declared.path, route))
@@ -168,15 +202,22 @@ export function hostedRouteDocuments(templateFileName: string): Plugin {
             throw new Error(
               `SHELL_ROUTES names ${route}, which no route file declares`,
             );
+          documents.set(
+            routeDocumentFileName(route),
+            withAssetLinks(shell, routeAssetUrls(routeFiles, chunks, base)),
+          );
+        }
+        const onDemand = onDemandFileNames(
+          bundle,
+          assetsDir,
+          documents.values(),
+        );
+        for (const [fileName, source] of documents)
           this.emitFile({
             type: "asset",
-            fileName: routeDocumentFileName(route),
-            source: withAssetLinks(
-              shell,
-              routeAssetUrls(routeFiles, chunks, base),
-            ),
+            fileName,
+            source: withOnDemandFiles(source, onDemand),
           });
-        }
       },
     },
     closeBundle() {

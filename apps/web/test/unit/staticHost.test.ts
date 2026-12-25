@@ -89,6 +89,27 @@ describe("the static host's file resolution", () => {
     expect(headers.get("cache-control")).toBe(HASHED_ASSET_CACHE_CONTROL);
   });
 
+  test("answers 304 to a request naming a file's current ETag", async () => {
+    const path = "/assets/app-AAAA1111.js";
+    const etag = (await get(path)).headers.get("etag")!;
+    const asked = () =>
+      fetch(`${host!.origin}${path}`, { headers: { "If-None-Match": etag } });
+
+    const unchanged = await asked();
+    expect(unchanged.status).toBe(304);
+    expect(await unchanged.text()).toBe("");
+
+    write("assets/app-AAAA1111.js", "other code");
+    const changed = await asked();
+    expect(changed.status).toBe(200);
+    expect(await changed.text()).toBe("other code");
+  });
+
+  test("sends no ETag on a document", async () => {
+    for (const path of ["/", "/assets/missing-BBBB2222.js"])
+      expect((await get(path)).headers.get("etag")).toBeNull();
+  });
+
   test("applies _headers by request path over the default cache", async () => {
     const { headers } = await get("/saved/an-id");
     expect(headers.get("x-test")).toBe("on");

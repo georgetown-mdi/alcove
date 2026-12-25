@@ -322,6 +322,9 @@ export interface HarnessNetwork {
   goOnline: () => void;
   /** Every request path the worker has asked for, in order. */
   readonly requested: ReadonlyArray<string>;
+  /** The `cache` mode of each request for `path`, in order; `undefined` for
+   * one that named none. */
+  cacheModesFor: (path: string) => Array<string | undefined>;
 }
 
 /** The driver a test uses to run the worker's lifecycle and its fetch handler. */
@@ -349,8 +352,11 @@ export interface ServiceWorkerHarness {
    */
   readonly heldByLastFetch: ReadonlyArray<Promise<unknown>>;
   /** Create a cache the worker did not, standing in for a previous scheme's
-   * leftovers. */
-  seedCache: (name: string) => Promise<void>;
+   * leftovers, holding `entries` by path. */
+  seedCache: (
+    name: string,
+    entries?: Readonly<Record<string, Response>>,
+  ) => Promise<void>;
   /** The names of every cache that exists. */
   cacheNames: () => Array<string>;
   /** The URLs stored in one cache, in insertion order. Empty for a cache that
@@ -378,11 +384,16 @@ function requestUrl(request: RequestLike): string {
 export function createServiceWorkerHarness(): ServiceWorkerHarness {
   const routes = new Map<string, RouteHandler>();
   const requested: Array<string> = [];
+  const cacheModes: Array<string | undefined> = [];
   let offline = false;
 
-  const fetchImpl = async (request: RequestLike): Promise<Response> => {
+  const fetchImpl = async (
+    request: RequestLike,
+    init?: RequestInit,
+  ): Promise<Response> => {
     const url = new URL(requestUrl(request));
     requested.push(url.pathname);
+    cacheModes.push(init?.cache);
     if (offline) throw new TypeError("Failed to fetch");
     const handler = routes.get(url.pathname);
     if (handler === undefined)
@@ -521,6 +532,8 @@ export function createServiceWorkerHarness(): ServiceWorkerHarness {
         offline = false;
       },
       requested,
+      cacheModesFor: (path) =>
+        cacheModes.filter((_, index) => requested[index] === path),
     },
     storageFails: {
       open: (fails) => {
@@ -559,8 +572,10 @@ export function createServiceWorkerHarness(): ServiceWorkerHarness {
       return responded === undefined ? undefined : await responded;
     },
     heldByLastFetch,
-    seedCache: async (name) => {
-      await cacheStorage.open(name);
+    seedCache: async (name, entries = {}) => {
+      const cache = await cacheStorage.open(name);
+      for (const [path, response] of Object.entries(entries))
+        await cache.put(path, response);
     },
     cacheNames: () => [...caches.keys()],
     cachedUrls: (name) => [...(caches.get(name)?.keys() ?? [])],

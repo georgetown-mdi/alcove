@@ -19,7 +19,7 @@ const NAMED_WRITERS: Record<string, string> = {
   handleHashedAsset:
     "the cache-first fetch path for one content-hashed build asset",
   cacheAssetsWithinCap:
-    "the batch writer the install precache and the route warm share",
+    "the batch writer the install precache, the route warm, and a page's request to store its files share",
 };
 
 const namedWriters = Object.keys(NAMED_WRITERS).sort();

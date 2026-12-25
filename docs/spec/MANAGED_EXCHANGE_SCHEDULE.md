@@ -460,7 +460,9 @@ armed, the browser may ask the user before that page loads again.
   for a later window's first attempt.
 - **What a page warms.** A page that finds a worker waiting when it loads
   does not ask the outgoing worker to warm the routes, since the new worker
-  warms them once it controls the page.
+  warms them once it controls the page. It does ask the outgoing worker to
+  store the files its own build loads only when they are used, such as the
+  matching engine, so that a run still has them after a further deployment.
 - **What holds it back.** Nothing is applied while any same-origin window
   holds or has queued for a record's single-writer lock (a run, a re-invite,
   relay enrollment, an import replace), or has its leave-page prompt armed (a

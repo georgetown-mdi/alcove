@@ -7,6 +7,7 @@ import { setDefaultLevel } from "loglevel";
 
 import { isConsoleBuild, logLevel } from "@utils/clientConfig";
 import { captureInstallPrompt } from "@utils/installPrompt";
+import { onDemandFilePaths } from "@utils/onDemandFiles";
 import { registerAppShell } from "@utils/appShellUpdate";
 
 import { getRouter } from "./router";
@@ -14,6 +15,8 @@ import { getRouter } from "./router";
 setDefaultLevel(logLevel());
 
 if (!isConsoleBuild()) captureInstallPrompt(window);
+
+const onDemandFiles = onDemandFilePaths(document);
 
 // The root route renders the whole document, `<html>` included, so the React
 // root is the document itself rather than an element inside it.
@@ -28,6 +31,6 @@ createRoot(document).render(
 // serves the last document it saw.
 if (!isConsoleBuild() && !import.meta.env.DEV && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    void registerAppShell(navigator.serviceWorker);
+    void registerAppShell(navigator.serviceWorker, { onDemandFiles });
   });
 }

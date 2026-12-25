@@ -37,6 +37,10 @@ export const SKIP_WAITING_MESSAGE = "alcove-skip-waiting";
  * `apps/web/public/serviceWorker.js`. */
 export const WARM_ROUTES_MESSAGE = "alcove-warm-routes";
 
+/** The `type` of the message that has the worker store the files it names.
+ * Mirrored by `STORE_FILES_MESSAGE` in `apps/web/public/serviceWorker.js`. */
+export const STORE_FILES_MESSAGE = "alcove-store-files";
+
 /** The subset of `ServiceWorker` this module drives. Structural, so a test can
  * supply a plain object in place of a real worker. */
 export interface ShellWorker {
@@ -188,6 +192,9 @@ interface RegisterAppShellOptions {
    * `pagehide` listener that ignores a persisted one: that is the back/forward
    * cache freezing the page, which can be restored still running this code. */
   onPageUnloading?: (listener: () => void) => void;
+  /** The paths of the files this page's build loads only when they are used
+   * (`onDemandFilePaths`). Defaults to none. */
+  onDemandFiles?: ReadonlyArray<string>;
 }
 
 /**
@@ -207,6 +214,10 @@ interface RegisterAppShellOptions {
  * outgoing worker's takeover waits for a warm in flight, and the new worker
  * warms once it controls the page. Cost and rationale: the worker's
  * `SHELL_ROUTES`.
+ *
+ * The page's own on-demand files are asked for at the same moments, and at that
+ * registration too: the waiting worker may take over only after a deployment
+ * has removed them from the host.
  */
 export async function registerAppShell(
   container: ShellContainer,
@@ -224,8 +235,16 @@ export async function registerAppShell(
         if (!event.persisted) listener();
       });
     });
+  const onDemandFiles = options.onDemandFiles ?? [];
   function warmRoutes(): void {
     container.controller?.postMessage(WARM_ROUTES_MESSAGE);
+  }
+  function storeOnDemandFiles(): void {
+    if (onDemandFiles.length === 0) return;
+    container.controller?.postMessage({
+      type: STORE_FILES_MESSAGE,
+      paths: onDemandFiles,
+    });
   }
   shellContainer = container;
   container.addEventListener("controllerchange", () => {
@@ -239,6 +258,7 @@ export async function registerAppShell(
       return;
     }
     publish();
+    storeOnDemandFiles();
     warmRoutes();
   });
   applyUpdate = () => {
@@ -271,6 +291,7 @@ export async function registerAppShell(
     // degrades in silence, the way the worker's own precache does.
     return;
   }
+  storeOnDemandFiles();
   if (registration.waiting === null) warmRoutes();
   // A worker installed on an earlier visit and never applied is already waiting
   // by the time this runs, so there is no `updatefound` left to hear.

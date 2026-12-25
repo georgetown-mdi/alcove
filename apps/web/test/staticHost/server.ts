@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 
 import { headersForPath, parseHeadersFile } from "./headersFile";
@@ -22,7 +23,9 @@ function isConfigurationFile(root: string, target: string): boolean {
   return CONFIGURATION_FILES.some((name) => target === join(root, name));
 }
 
-/** The Cache-Control Pages sends on a file no `_headers` rule gives one. */
+/** The Cache-Control the Pages emulator sends on a file no `_headers` rule
+ * gives one. The deployed site sends another on some files:
+ * docs/notes/hosted-static-build.md, The host configuration file. */
 export const DEFAULT_CACHE_CONTROL = "public, max-age=0, must-revalidate";
 
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
@@ -189,6 +192,16 @@ export async function startStaticHost(
     if (typeof served === "object")
       for (const [name, value] of Object.entries(served.headers))
         response.setHeader(name, value);
+    // As Pages does, no ETag on a document, the fallback one included.
+    if (!String(response.getHeader("Content-Type")).startsWith("text/html")) {
+      const etag = `"${createHash("sha256").update(body).digest("hex")}"`;
+      response.setHeader("ETag", etag);
+      if (request.headers["if-none-match"] === etag) {
+        response.removeHeader("Content-Length");
+        response.writeHead(304).end();
+        return;
+      }
+    }
     response.writeHead(200);
     response.end(request.method === "HEAD" ? undefined : body);
   });

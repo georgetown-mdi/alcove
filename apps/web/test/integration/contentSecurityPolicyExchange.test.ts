@@ -1,5 +1,5 @@
-import { join, resolve } from "node:path";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { tmpdir } from "node:os";
 
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
@@ -16,17 +16,28 @@ import { serviceWorkerStringArray } from "../utils/serviceWorkerHarness";
 import { startStandaloneBroker } from "../utils/standaloneBroker.ts";
 
 import {
+  ACTION_TIMEOUT_MS,
+  EXCHANGE_TIMEOUT_MS,
+  HYDRATION_TIMEOUT_MS,
+  LOAD_TIMEOUT_MS,
+  STEP_TIMEOUT_MS,
+  acceptInvitation,
+  chooseFile,
+  createInvitation,
+  startExchange,
+  untilExchangeComplete,
+} from "./exchangeParties.js";
+import {
   getFreePort,
   hasConsoleBuild,
   hasHostedBuild,
   spawnConsoleServer,
   stopProdServer,
   waitForRoot,
-  webRoot,
 } from "./prodServer.js";
 import { startHostedSite } from "./deployments.js";
 
-import type { Browser, FileChooser, Page } from "playwright";
+import type { Browser, Page } from "playwright";
 import type { ChildProcess } from "node:child_process";
 import type { StandaloneBroker } from "../utils/standaloneBroker.ts";
 import type { StaticHost } from "../staticHost/server.js";
@@ -44,22 +55,8 @@ import type { StaticHost } from "../staticHost/server.js";
 // always rebuilds first.
 
 const SETUP_TIMEOUT_MS = 60_000;
-// The bundle fetch, a CSV parse, and the invitation mint.
-const LOAD_TIMEOUT_MS = 30_000;
-// Re-renders off state the app already holds.
-const STEP_TIMEOUT_MS = 15_000;
-// Budget for the app to hydrate before the dropzone answers a click.
-const HYDRATION_TIMEOUT_MS = 20_000;
-const CHOOSER_PROBE_TIMEOUT_MS = 2_000;
-const ACTION_TIMEOUT_MS = 5_000;
-// The rendezvous, the key exchange, and a PSI round per linkage key of the
-// default terms, on two parties sharing one machine.
-const EXCHANGE_TIMEOUT_MS = 120_000;
 // How long a violation the last step raised has to reach the report endpoint.
 const REPORT_SETTLE_MS = 1_000;
-
-const inviterFile = resolve(webRoot, "../../test_data/fake_data_1.csv");
-const acceptorFile = resolve(webRoot, "../../test_data/fake_data_2.csv");
 
 const POLICY_MESSAGE = /Content[- ]Security[- ]Policy/i;
 
@@ -108,26 +105,6 @@ function recordPolicyMessages(
   );
 }
 
-/** Choose `path` through the dropzone's own file chooser, retrying only the
- * click that opens it: the chooser opens once hydration has attached the
- * handler, so a file set earlier is never lost. */
-async function chooseFile(page: Page, label: string, path: string) {
-  const dropzone = page.getByLabel(label);
-  let chooser: FileChooser | undefined;
-  await vi.waitFor(
-    async () => {
-      const opened = await Promise.all([
-        page.waitForEvent("filechooser", { timeout: CHOOSER_PROBE_TIMEOUT_MS }),
-        dropzone.click({ timeout: ACTION_TIMEOUT_MS }),
-      ]);
-      chooser = opened[0];
-    },
-    { timeout: HYDRATION_TIMEOUT_MS, interval: 200 },
-  );
-  if (chooser === undefined) throw new Error("no file chooser was captured");
-  await chooser.setFiles(path);
-}
-
 describe.skipIf(!hasHostedBuild)(
   "the hosted build under its Content-Security-Policy",
   () => {
@@ -173,73 +150,14 @@ describe.skipIf(!hasHostedBuild)(
         try {
           const inviter = await inviterContext.newPage();
           recordPolicyMessages(inviter, "inviter", messages);
-          await inviter.goto(`${base}/exchange`, {
-            waitUntil: "load",
-            timeout: LOAD_TIMEOUT_MS,
-          });
-          await chooseFile(inviter, "Your data file", inviterFile);
-          await inviter
-            .getByText("fake_data_1.csv")
-            .first()
-            .waitFor({ timeout: LOAD_TIMEOUT_MS });
-          await inviter
-            .getByLabel("Your name")
-            .fill("Inviter Org", { timeout: ACTION_TIMEOUT_MS });
-          await inviter
-            .getByRole("button", { name: "Continue to matching & sharing" })
-            .click({ timeout: STEP_TIMEOUT_MS });
-          await inviter
-            .getByRole("button", { name: "Continue to review & create" })
-            .click({ timeout: STEP_TIMEOUT_MS });
-          await inviter
-            .getByLabel("Coordination server")
-            .fill(`ws://127.0.0.1:${broker.port}${broker.path}/`, {
-              timeout: STEP_TIMEOUT_MS,
-            });
-          await inviter
-            .getByRole("button", { name: "Create invitation" })
-            .click({ timeout: STEP_TIMEOUT_MS });
-          await inviter
-            .getByRole("button", { name: "Copy invitation as a link" })
-            .click({ timeout: LOAD_TIMEOUT_MS });
-          const deepLink = await inviter.evaluate(() =>
-            navigator.clipboard.readText(),
-          );
-          expect(deepLink).toContain("/accept#");
+          const deepLink = await createInvitation(inviter, base, broker);
 
           const acceptor = await acceptorContext.newPage();
           recordPolicyMessages(acceptor, "acceptor", messages);
-          await acceptor.goto(deepLink, {
-            waitUntil: "load",
-            timeout: LOAD_TIMEOUT_MS,
-          });
-          await acceptor
-            .getByRole("button", { name: "Continue: consent & your file" })
-            .click({ timeout: LOAD_TIMEOUT_MS });
-          await acceptor
-            .getByRole("checkbox", { name: "I have reviewed the terms" })
-            .check({ timeout: STEP_TIMEOUT_MS });
-          await acceptor
-            .getByRole("textbox", { name: "Your name or agency" })
-            .fill("Acceptor Org", { timeout: ACTION_TIMEOUT_MS });
-          await acceptor
-            .locator("input[type=file]")
-            .setInputFiles(acceptorFile);
-          await acceptor
-            .getByText("fake_data_2.csv")
-            .first()
-            .waitFor({ timeout: LOAD_TIMEOUT_MS });
-          await acceptor
-            .getByRole("button", { name: "Accept and continue" })
-            .click({ timeout: STEP_TIMEOUT_MS });
-          await acceptor
-            .getByRole("button", { name: "Start exchange" })
-            .click({ timeout: LOAD_TIMEOUT_MS });
-
+          await acceptInvitation(acceptor, deepLink);
+          await startExchange(acceptor);
           for (const party of [acceptor, inviter])
-            await party
-              .getByRole("heading", { name: "Exchange complete", level: 1 })
-              .waitFor({ timeout: EXCHANGE_TIMEOUT_MS });
+            await untilExchangeComplete(party);
           await acceptor.waitForTimeout(REPORT_SETTLE_MS);
         } catch (error) {
           // A blocked script usually ends the exchange early, so the step that
