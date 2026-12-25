@@ -298,7 +298,7 @@ describe("the note a run saves", () => {
       mockState.beforeReceive = (receiver) => {
         if (receiver !== "initiator") return;
         noteSaved = fs.existsSync(quickNoteA);
-        throw new PeerAbortError("the partner went away");
+        throw new PeerAbortError();
       };
       expect((await runA({ inactivityTimeoutMs: 4_000 })).status).toBe(
         "rejected",
@@ -332,8 +332,7 @@ describe("the note a run saves", () => {
     async (fault) => {
       mockState[fault] = true;
       mockState.beforeReceive = (receiver) => {
-        if (receiver === "initiator")
-          throw new PeerAbortError("the partner went away");
+        if (receiver === "initiator") throw new PeerAbortError();
       };
       expect((await runA({ inactivityTimeoutMs: 4_000 })).status).toBe(
         "rejected",

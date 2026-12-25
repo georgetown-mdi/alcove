@@ -149,7 +149,7 @@ async function killAfterPayloadHandOff(
     killed = true;
     await child.kill();
     // The one failure this party does not tell the killed process of.
-    throw new PeerAbortError("the killed run's partner stops here");
+    throw new PeerAbortError();
   };
   await expect(
     runProtocol({
