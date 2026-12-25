@@ -215,6 +215,8 @@ Measured on 2026-12-25 in full Chromium 161.0.8219.4 with the same test pages, 5
 
 Saved records were kept in every run. **The combination has not been run in Firefox or Safari.**
 
+The header needs a response to arrive on. Measured the same day in full Chromium, 3 runs with the built app and 3 with a minimal page: the harmful deploy gave the page and its files a one-year lifetime, and its script removed the service worker and kept it from registering again. Opening the page, 3 times during the emergency deploy and 2 times after the return, sent the host no request, and the script ran each time. In the cases where one request did reach the host, the page and its files were gone after the return.
+
 Page loads were timed in the built app on a loopback host, the Pages emulator (wrangler 4.147.0), in headless Chromium, under the emergency worker with and without the header: 3 browser profiles each, with 10 reloads and 3 new tabs. Median times with the header against without: a reload 87 ms against 86 ms, a first visit 415 ms against 412 ms (one of the three with the header took 961 ms), a new tab 159 ms against 144 ms. No page loaded more often than without the header, and none stalled. A real network is not measured.
 
 ### What others do about the same limits
