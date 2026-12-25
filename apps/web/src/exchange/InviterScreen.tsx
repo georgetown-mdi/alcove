@@ -171,6 +171,7 @@ import {
 import { consoleAcquiredCsv } from "@console/consoleAcquiredCsv";
 
 import {
+  OPENED_CREDENTIAL_MISSING_TITLE,
   OPENED_SETTINGS_UNREADY,
   OPENED_SIGNALING_SERVER_UNREADABLE,
   REOPEN_CONFIGURATION_LABEL,
@@ -195,6 +196,8 @@ import {
   runWithheldReason,
   runsOpenedConfiguration,
   unsuppliedCredentialWithheldReason,
+  withPendingCredentials,
+  withSavedConnection,
 } from "@console/mountedConfiguration";
 import {
   canonicalPartnerBoundTerms,
@@ -216,6 +219,10 @@ import {
   saveOpenedConfiguration,
   saveOpenedConfigurationSettings,
 } from "@psi/jobClient/mountedConfigClient";
+import {
+  editedSftpServer,
+  openedServerChange,
+} from "@console/sftpConnectionForm";
 import { MountedConfigurationCard } from "@console/MountedConfigurationCard";
 import { OpenedCredentialCard } from "@console/OpenedCredentialCard";
 
@@ -436,6 +443,9 @@ interface CommittedConnectionSettings {
 interface WrittenSave {
   save: ConfigurationSaveState;
   termsTaken: string | undefined;
+  /** Why no run may start after the save: it changed the SFTP server, and the
+   * credential the console held for this run was for the one before. */
+  credentialMissing?: string;
 }
 
 const SPINE_LABELS: Record<InviterSpineStep, string> = {
@@ -601,6 +611,7 @@ export function InviterScreen() {
     mountedConfiguration,
     name,
     openedOwnSettings,
+    openedSftpEdit,
     reading,
     receipts,
     browserSigning,
@@ -1319,7 +1330,10 @@ export function InviterScreen() {
   const currentOwnSettings =
     ownSettingsDrafts === undefined
       ? undefined
-      : ownSettings(ownSettingsDrafts);
+      : {
+          ...ownSettings(ownSettingsDrafts),
+          ...(openedSftpEdit !== undefined ? { connectionEdited: true } : {}),
+        };
   const ownSettingsSaveHeld =
     ownSettingsDrafts !== undefined &&
     (ownSettingsHeld(ownSettingsDrafts) || settingsTerms === undefined);
@@ -1357,13 +1371,35 @@ export function InviterScreen() {
     });
     const generation = configurationGeneration.current;
     const answer = await saveOpenedConfigurationSettings(
-      ownSettingsSave(openedOwnSettings, sent, terms, receipts),
+      ownSettingsSave(
+        openedOwnSettings,
+        sent,
+        terms,
+        receipts,
+        openedSftpEdit !== undefined && loadedSftpForm !== undefined
+          ? openedServerChange(loadedSftpForm, openedSftpEdit)
+          : undefined,
+      ),
     );
+    const connection =
+      answer.kind === "written" ? answer.connection : undefined;
     if (answer.kind === "written")
-      dispatch({ type: "opened-settings-saved", settings: sent });
+      dispatch({
+        type: "opened-settings-saved",
+        settings: sent,
+        ...(openedSftpEdit !== undefined ? { sftpEdit: openedSftpEdit } : {}),
+        ...(connection !== undefined ? { connection } : {}),
+      });
+    const credentialMissing =
+      connection === undefined
+        ? undefined
+        : unsuppliedCredentialWithheldReason(
+            withSavedConnection(mountedConfiguration, connection),
+          );
     return {
       save: configurationSaveState(answer, ownSettings(ownSettingsDrafts)),
       termsTaken: afterTermsSave(answer, saved, generation),
+      ...(credentialMissing !== undefined ? { credentialMissing } : {}),
     };
   }
   const openedConfigurationKeysShown = keysFromOpenedConfiguration(screenState);
@@ -1375,8 +1411,14 @@ export function InviterScreen() {
       : undefined;
   // The credentials an opened sftp file names that its run cannot read,
   // which the review step asks for under the server the file names.
-  const unreadableCredentials =
-    openedUnreadableCredentials(mountedConfiguration);
+  const standingConfiguration = withPendingCredentials(
+    mountedConfiguration,
+    openedSftpEdit,
+  );
+  const unreadableCredentials = openedUnreadableCredentials(
+    standingConfiguration,
+  );
+  const openedServer = openedSftpServer(mountedConfiguration);
   const inPlaceSigningIdentity =
     chosenRunMode === "server-job"
       ? inPlaceSigningIdentityShown(mountedConfiguration, receipts)
@@ -2399,6 +2441,17 @@ export function InviterScreen() {
       }
       setStartSaveWarnings(written.save.warnings ?? []);
       if (written.save.unchanged !== true) await rereadMountedConfiguration();
+      if (written.credentialMissing !== undefined) {
+        dispatch({
+          type: "mint-failed",
+          alert: {
+            title: OPENED_CREDENTIAL_MISSING_TITLE,
+            message: written.credentialMissing,
+          },
+        });
+        dispatch({ type: "mint-finished" });
+        return;
+      }
     } else if (transport === "webrtc") {
       // The endpoint names the coordination server the console run dials and
       // the relay it uses. The link opens in the web app the server was found
@@ -3015,7 +3068,24 @@ export function InviterScreen() {
                 signalingServer={signalingServer}
                 onSignalingServer={setSignalingServer}
                 openedChannel={configurationChannel}
-                openedSftpServer={openedSftpServer(mountedConfiguration)}
+                openedSftpServer={
+                  openedServer !== undefined && openedSftpEdit !== undefined
+                    ? editedSftpServer(openedServer, openedSftpEdit)
+                    : openedServer
+                }
+                {...(openedServer !== undefined &&
+                loadedSftpForm !== undefined &&
+                ownSettingsDrafts !== undefined
+                  ? {
+                      openedSftpEditing: {
+                        opened: loadedSftpForm,
+                        edited: openedSftpEdit,
+                        fileMethod: openedServer.credentialMethod,
+                        onEdit: (edited) =>
+                          dispatch({ type: "opened-sftp-edited", edited }),
+                      },
+                    }
+                  : {})}
                 openedSharedFolderHoldsWorkingFolder={openedSharedFolderHoldsWorkingFolder(
                   mountedConfiguration,
                 )}
@@ -3029,7 +3099,7 @@ export function InviterScreen() {
                 runWithheld={
                   runWithheldReason(mountedConfiguration) ??
                   signingWithheld ??
-                  unsuppliedCredentialWithheldReason(mountedConfiguration)
+                  unsuppliedCredentialWithheldReason(standingConfiguration)
                 }
                 {...(unreadableCredentials !== undefined
                   ? {

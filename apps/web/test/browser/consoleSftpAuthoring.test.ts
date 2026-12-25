@@ -528,6 +528,11 @@ describe("console SFTP connection authoring", () => {
       .filter({ hasText: SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT });
 
     await page.getByRole("button", { name: "Use separate folders" }).click();
+    await expect
+      .element(
+        page.getByText("Alcove then keeps every exchange file on the server."),
+      )
+      .toBeInTheDocument();
     await save.click();
     await expect.element(missing).toBeVisible();
     expect(saves()).toHaveLength(0);

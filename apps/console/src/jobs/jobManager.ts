@@ -150,6 +150,11 @@ import {
   runsInPlaceHere,
 } from "./configLoad";
 import {
+  OpenedPastedCredentials,
+  openedServerEdit,
+  savedSftpConnection,
+} from "./openedSftpConnection";
+import {
   buildSynthesizedWarningEvent,
   resolveCliBinaryPath,
   spawnExchangeJob,
@@ -213,6 +218,8 @@ import type {
   PastedTermsPreviewChildResult,
 } from "./pastedTermsApply";
 import type { InvitationReviewAnswer } from "./invitationReview";
+import type { OpenedServerEdit } from "./openedSftpConnection";
+import type { SavedSftpConnection } from "@alcove/console-job-api/disclosedConfiguration";
 import type { TermsProposalApplyResult } from "./termsProposal";
 import type { TermsUpdateChildResult } from "./termsUpdateChild";
 import type { WorkingFolderFileStatus } from "@alcove/console-job-api/mountBrowsePurpose";
@@ -362,6 +369,11 @@ export const HAND_BACK_CHANNEL_MESSAGE =
   "The alcove.yaml in your working folder does not exchange over WebRTC, so " +
   "your changes were not saved to it. Open alcove.yaml again, then save.";
 
+/** The refusal of a change to the SFTP connection of a file that names none. */
+const CONNECTION_SAVE_CHANNEL_MESSAGE =
+  "The alcove.yaml in your working folder does not connect to an SFTP " +
+  "server, so its connection was not changed. Open alcove.yaml again.";
+
 /** What one save of the opened configuration writes, or why it refuses the
  * opened document. */
 type OpenedConfigurationSave =
@@ -406,7 +418,8 @@ export function handBackSettings(
  * ({@link JobManager.saveOpenedConfigurationSettings}):
  * - `saved`: the file was changed; `warnings` holds what the edit warns of,
  *   and `reopenRefusal`, where the console could not open what it wrote, the
- *   refusal's own words.
+ *   refusal's own words. `connection` is the SFTP connection the reopened
+ *   file names, where the save changed it.
  * - `unchanged`: there was nothing to change, or the file already stated it.
  * - `busy`: another save is running.
  * - `refused`: the console refused before editing anything; `message` says
@@ -414,7 +427,12 @@ export function handBackSettings(
  * - `edit-refused`: the edit was refused, for `detail`, and wrote nothing.
  */
 export type ConfigurationSettingsSaveResult =
-  | { kind: "saved"; warnings: Array<string>; reopenRefusal?: string }
+  | {
+      kind: "saved";
+      warnings: Array<string>;
+      reopenRefusal?: string;
+      connection?: SavedSftpConnection;
+    }
   | { kind: "unchanged" }
   | { kind: "busy" }
   | {
@@ -980,6 +998,7 @@ export class JobManager {
    * only, so a restart forgets it.
    */
   private openedConfiguration: OpenedMountedConfiguration | undefined;
+  private readonly openedPastedCredentials = new OpenedPastedCredentials();
   /**
    * The shutdown in progress for each record whose child {@link shutdown}
    * signalled: the promise every shutdown call returns, settled from
@@ -3046,11 +3065,15 @@ export class JobManager {
    * them still answers `saved`, with the refusal. A save leaving an sftp file
    * signing in `certificate` mode with no identity file, which a run in place
    * signs with, also writes the path `identityLocation` resolves to, as
-   * {@link handBackOpenedConfiguration} does.
+   * {@link handBackOpenedConfiguration} does. A change to an sftp file's
+   * connection is part of the same edit ({@link openedServerEdit}); a pasted
+   * credential's file is deleted once `alcove.yaml` does not name it
+   * ({@link OpenedPastedCredentials.releasedBy}).
    *
    * @throws {ConsoleShuttingDownError} after {@link shutdown}.
    * @throws {SigningIdentityLocationError} when that location does not resolve
    *   in the secrets mount.
+   * @throws {JobApiConfigError} for a credential that cannot be used.
    */
   async saveOpenedConfigurationSettings(
     save: JobConfigurationSettingsSave,
@@ -3060,6 +3083,7 @@ export class JobManager {
       metadata,
       standardization,
       identityLocation,
+      server,
       ...settings
     } = save;
     const terms =
@@ -3070,9 +3094,20 @@ export class JobManager {
             metadata: metadata ?? null,
             standardization: standardization ?? null,
           };
-    return this.saveOpenedConfiguration((document) => {
-      if (!isJobChannel(document.connection.channel))
+    let serverEdit: OpenedServerEdit | undefined;
+    const compose = (document: ExchangeSpec): OpenedConfigurationSave => {
+      const { connection } = document;
+      if (!isJobChannel(connection.channel))
         return { kind: "refused", message: SETTINGS_SAVE_CHANNEL_MESSAGE };
+      if (server !== undefined) {
+        if (connection.channel !== "sftp")
+          return { kind: "refused", message: CONNECTION_SAVE_CHANNEL_MESSAGE };
+        serverEdit = openedServerEdit(
+          connection.server,
+          server,
+          this.authoredResources.credentialPlaces(),
+        );
+      }
       const signingMode =
         settings.signingMode === undefined
           ? document.signing?.mode
@@ -3081,6 +3116,7 @@ export class JobManager {
         kind: "edit",
         edit: {
           settings,
+          ...(serverEdit !== undefined ? { server: serverEdit.server } : {}),
           ...(terms !== undefined ? { terms } : {}),
           ...(runsInPlaceHere(document) &&
           signingMode === "certificate" &&
@@ -3095,13 +3131,32 @@ export class JobManager {
             : {}),
         },
       };
-    });
+    };
+    let saved = false;
+    try {
+      const result = await this.saveOpenedConfiguration(compose);
+      saved = result.kind === "saved";
+      return result.kind === "saved" && serverEdit !== undefined
+        ? {
+            ...result,
+            warnings: [...serverEdit.warnings, ...result.warnings],
+          }
+        : result;
+    } finally {
+      for (const filePath of this.openedPastedCredentials.releasedBy(
+        this.dataRoot,
+        serverEdit?.materializedPaths ?? [],
+        saved,
+      ))
+        this.authoredResources.releasePastedCredential(filePath);
+    }
   }
 
   /**
    * One save of the opened configuration ({@link editOwnSettings}), with what
    * `compose` asks of the opened document, once nothing else holds the file
-   * and the file is still the bytes this console opened or last saved.
+   * and the file is still the bytes this console opened or last saved, checked
+   * again as the edit reads it.
    */
   private async saveOpenedConfiguration(
     compose: (document: ExchangeSpec) => OpenedConfigurationSave,
@@ -3117,42 +3172,55 @@ export class JobManager {
     if (holder !== undefined)
       return WORKING_FOLDER_FLIGHT_REFUSALS[holder].saveRefusal;
     const opened = this.openedConfiguration;
+    const changedSinceOpened: ConfigurationSettingsSaveResult = {
+      kind: "refused",
+      message: CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
+      reason: CONFIGURATION_CHANGED_SAVE_REFUSAL,
+    };
     if (
       opened === undefined ||
       !mountedConfigurationUnchanged(this.dataRoot, opened.source)
     )
-      return {
-        kind: "refused",
-        message: CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
-        reason: CONFIGURATION_CHANGED_SAVE_REFUSAL,
-      };
+      return changedSinceOpened;
     const save = compose(
       opened.document ?? mountedConfigurationDocument(opened.source),
     );
     if (save.kind === "refused") return save;
     if (!changesAnything(save.edit)) return { kind: "unchanged" };
     const configPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.config);
-    if (configPath === null)
-      return {
-        kind: "refused",
-        message: CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
-        reason: CONFIGURATION_CHANGED_SAVE_REFUSAL,
-      };
+    if (configPath === null) return changedSinceOpened;
     return this.runSingleFlight("configSave", async () => {
-      const result = await editOwnSettings(configPath, save.edit);
+      const openedFile = { changedDuringEdit: false };
+      const result = await editOwnSettings(configPath, save.edit, () => {
+        if (mountedConfigurationUnchanged(this.dataRoot, opened.source)) return;
+        openedFile.changedDuringEdit = true;
+        throw new Error("alcove.yaml changed since it was opened");
+      });
+      if (openedFile.changedDuringEdit) return changedSinceOpened;
       if (result.kind === "refused")
         return { kind: "edit-refused", detail: result.reason };
       if (mountedConfigurationUnchanged(this.dataRoot, opened.source))
         return { kind: "unchanged" };
       const { warnings } = result;
+      // Before the reopen, whose answer lists the credentials still held.
+      this.authoredResources.dropReplacedServerCredentials(
+        save.edit.server ?? {},
+      );
+      let connection: SavedSftpConnection | undefined;
       try {
-        this.openMountedConfiguration();
+        const reopened = this.openMountedConfiguration();
+        if (save.edit.server !== undefined)
+          connection = savedSftpConnection(reopened);
       } catch (error) {
         if (error instanceof ConfigurationLoadRefusedError)
           return { kind: "saved", warnings, reopenRefusal: error.message };
         throw error;
       }
-      return { kind: "saved", warnings };
+      return {
+        kind: "saved",
+        warnings,
+        ...(connection !== undefined ? { connection } : {}),
+      };
     });
   }
 

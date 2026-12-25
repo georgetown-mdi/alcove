@@ -181,7 +181,7 @@ export function consoleOwnedMountPath(
 
 /** `filePath`'s realpath, or the path as written ({@link anchoredPath}) when
  * it has none. */
-function realpathOrResolved(filePath: string): string {
+export function realpathOrResolved(filePath: string): string {
   try {
     return fs.realpathSync.native(filePath);
   } catch {

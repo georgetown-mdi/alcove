@@ -85,6 +85,28 @@ export interface AuthoredSftpServerRequest {
 }
 
 /**
+ * The change a save of an opened sftp configuration makes to its
+ * `connection.server`: each setting the operator changed, `null` for one
+ * removed. `credential` replaces the primary credential and the sign-in method
+ * the file states, and with it the key passphrase unless one is given beside
+ * it; without one, the file's credential stays. No credential the file states
+ * is ever sent to the browser, so a kept one is not in a change. Contract:
+ * docs/spec/SERVER_JOB_CONFIGURATION.md, "Changing the SFTP connection".
+ */
+export interface OpenedSftpServerChange {
+  host?: string;
+  port?: number | null;
+  username?: string;
+  path?: string | null;
+  inboundPath?: string | null;
+  outboundPath?: string | null;
+  hostKeyFingerprint?: string | Array<string>;
+  keyboardInteractive?: boolean | null;
+  credential?: AuthoredCredential;
+  privateKeyPassphrase?: string;
+}
+
+/**
  * The credential-free projection `GET /api/jobs/sftp` serves. Built field by
  * field from the entry, never by spreading it, so no credential reference or
  * new field leaks into it.

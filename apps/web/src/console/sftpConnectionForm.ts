@@ -12,9 +12,14 @@ import {
 import type { SftpUrlFields } from "@alcove/connection-settings/sftpUrl";
 
 import type {
+  AuthoredCredential,
+  OpenedSftpServerChange,
+} from "@alcove/console-job-api/sftpConnection";
+import type {
   AuthoredSftpConnectionRequest,
   CredentialMount,
 } from "@psi/jobClient/sftpAuthoringClient";
+import type { DisclosedSftpServer } from "@alcove/console-job-api/disclosedConfiguration";
 
 /**
  * The pure model behind the console's SFTP connection authoring form: the field
@@ -443,8 +448,8 @@ function directDirectoryError(
 
 /**
  * What the console says when an opened configuration names separate folders and
- * the operator turned retain mode off for it: the CLI's `--outbound-path`
- * precondition, named by the control the operator has.
+ * retain mode is off for it, and on the form that changes its connection: the
+ * CLI's `--outbound-path` precondition, named by the control the operator has.
  */
 export const SPLIT_DIRECTORY_RETAIN_REQUIREMENT =
   'Separate folders need "Keep every exchange file" turned on.';
@@ -675,11 +680,13 @@ function credentialCoherenceError(
  *
  * `directExchange` holds the connection to what a direct exchange's command
  * line can state: a remote directory with an `sftp://` URL form
- * ({@link directDirectoryError}).
+ * ({@link directDirectoryError}). `kept` is the credential an opened
+ * configuration's connection keeps where none is chosen here.
  */
 export function sftpFormError(
   values: SftpConnectionFormValues,
   directExchange = false,
+  kept?: KeptCredential,
 ): SftpFormError | undefined {
   if (values.host.trim() === "" && values.hostPasteUnreadable === true)
     return { field: "host", message: UNREADABLE_HOST_PASTE };
@@ -719,7 +726,10 @@ export function sftpFormError(
   if (fingerprintError !== undefined)
     return { field: "hostKeyFingerprint", message: fingerprintError };
 
-  const sourceError = credentialSourceError(values.source);
+  const sourceError =
+    values.source === undefined && keepsCredential(values, kept)
+      ? undefined
+      : credentialSourceError(values.source);
   if (sourceError !== undefined)
     return { field: "credential", message: sourceError };
 
@@ -740,6 +750,24 @@ export function sftpFormError(
         "inside the console, e.g. @/secrets/key-passphrase.txt.",
     };
   return undefined;
+}
+
+/** The credential an opened configuration names, known here only by the
+ * sign-in method it feeds: undefined where the file states none. */
+export interface KeptCredential {
+  method: SftpCredentialMethod | undefined;
+}
+
+/** Whether the form, with no credential chosen, keeps the file's: its sign-in
+ * method is the file's, or the file states none. */
+function keepsCredential(
+  values: Pick<SftpConnectionFormValues, "method">,
+  kept: KeptCredential | undefined,
+): boolean {
+  return (
+    kept !== undefined &&
+    (kept.method === undefined || kept.method === values.method)
+  );
 }
 
 /** Why a credential source cannot be sent yet, or undefined where it can. */
@@ -838,10 +866,22 @@ export function buildAuthoringRequest(
   const source = values.source;
   // sftpFormError guarantees a defined source; narrow for the type system.
   if (source === undefined) return undefined;
+  const passphrase = values.passphrasePath.trim();
+  return {
+    ...connectionFields(values),
+    credential: authoredCredential(source, values.method),
+    ...(passphrase !== "" ? { privateKeyPassphrase: passphrase } : {}),
+  };
+}
+
+/** The connection fields the form states, all but the credential and its
+ * passphrase. */
+function connectionFields(
+  values: SftpConnectionFormValues,
+): Omit<AuthoredSftpConnectionRequest, "credential" | "privateKeyPassphrase"> {
   const port = values.port.trim();
   const remoteDirectory = values.remoteDirectory.trim();
   const outboundDirectory = values.outboundDirectory?.trim();
-  const passphrase = values.passphrasePath.trim();
   const fingerprints = hostKeyFingerprintEntries(values.hostKeyFingerprint);
   return {
     host: values.host.trim(),
@@ -854,18 +894,64 @@ export function buildAuthoringRequest(
         : { inboundPath: remoteDirectory, outboundPath: outboundDirectory }),
     hostKeyFingerprint:
       fingerprints.length === 1 ? fingerprints[0] : fingerprints,
-    credential:
-      source.kind === "mount"
-        ? {
-            kind: "mountRef",
-            mount: source.mount,
-            subPath: source.subPath,
-            credType: values.method,
-          }
-        : source.kind === "path"
-          ? { kind: "ref", ref: source.ref.trim(), credType: values.method }
-          : { kind: "raw", value: source.value, credType: values.method },
-    ...(passphrase !== "" ? { privateKeyPassphrase: passphrase } : {}),
     ...(values.keyboardInteractive ? { keyboardInteractive: true } : {}),
+  };
+}
+
+/** A chosen credential as a request states it. */
+function authoredCredential(
+  source: SftpCredentialSource,
+  credType: SftpCredentialMethod,
+): AuthoredCredential {
+  switch (source.kind) {
+    case "mount":
+      return {
+        kind: "mountRef",
+        mount: source.mount,
+        subPath: source.subPath,
+        credType,
+      };
+    case "path":
+      return { kind: "ref", ref: source.ref.trim(), credType };
+    case "raw":
+      return { kind: "raw", value: source.value, credType };
+  }
+}
+
+/**
+ * The change a save sends for an opened configuration's connection: each
+ * setting `edited` states otherwise than `opened`, the form the file filled
+ * in, `null` for one it leaves out, and a credential only where one was
+ * chosen. Undefined where the two state the same connection.
+ */
+export function openedServerChange(
+  opened: SftpConnectionFormValues,
+  edited: SftpConnectionFormValues,
+): OpenedSftpServerChange | undefined {
+  const before = connectionFields(opened);
+  const after = connectionFields(edited);
+  const change: Record<string, unknown> = {};
+  for (const name of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    const field = name as keyof typeof after;
+    if (JSON.stringify(after[field]) !== JSON.stringify(before[field]))
+      change[name] = after[field] ?? null;
+  }
+  if (edited.source !== undefined)
+    change.credential = authoredCredential(edited.source, edited.method);
+  const passphrase = edited.passphrasePath.trim();
+  if (passphrase !== "") change.privateKeyPassphrase = passphrase;
+  return Object.keys(change).length === 0 ? undefined : change;
+}
+
+/** The server a run connects to once `edited` is saved over `opened`. */
+export function editedSftpServer(
+  opened: DisclosedSftpServer,
+  edited: SftpConnectionFormValues,
+): DisclosedSftpServer {
+  const credentialMethod =
+    edited.source !== undefined ? edited.method : opened.credentialMethod;
+  return {
+    ...connectionFields(edited),
+    ...(credentialMethod !== undefined ? { credentialMethod } : {}),
   };
 }

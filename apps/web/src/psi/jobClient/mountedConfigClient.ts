@@ -11,6 +11,7 @@ import {
 import type {
   DisclosedExchangeDocument,
   InPlaceSigningIdentity,
+  SavedSftpConnection,
 } from "@alcove/console-job-api/disclosedConfiguration";
 import type {
   JobConfigurationHandBack,
@@ -322,12 +323,14 @@ export type ConfigurationHandBackAnswer =
    * with `unchanged`, found the file already states them and left it.
    * `warnings` where the edit warns of something, each raw apart from redacted
    * key material. `reopenRefusal` where it wrote the file but could not open
-   * it again: the console's reason, in its own words. */
+   * it again: the console's reason, in its own words. `connection` where the
+   * save changed the SFTP connection: the one the file then names. */
   | {
       kind: "written";
       unchanged?: true;
       warnings?: Array<string>;
       reopenRefusal?: string;
+      connection?: SavedSftpConnection;
     }
   /** The console refused, in its own words: what stopped it and what to do.
    * `changedSinceOpened` where the file is not the one the console opened or
@@ -375,6 +378,29 @@ export async function saveOpenedConfigurationSettings(
   return sendConfigurationSave("POST", save, fetchImpl);
 }
 
+/** The saved connection off a save's answer, or undefined when it is not
+ * one. */
+function savedConnectionOf(value: unknown): SavedSftpConnection | undefined {
+  if (!isRecord(value) || !isRecord(value.server)) return undefined;
+  if (typeof value.server.host !== "string") return undefined;
+  const warnings = namesOf(value.warnings);
+  if (warnings === null) return undefined;
+  const names = [
+    "inlineCredentials",
+    "consoleOwnedCredentials",
+    "unreadableCredentials",
+    "suppliedCredentials",
+  ].flatMap((field) => {
+    const listed = namesOf(value[field]);
+    return listed === null ? [] : [[field, listed]];
+  });
+  return {
+    server: value.server as unknown as SavedSftpConnection["server"],
+    warnings,
+    ...Object.fromEntries(names),
+  };
+}
+
 /** One save request to `/api/jobs/config`, and its answer narrowed. */
 async function sendConfigurationSave(
   method: "PUT" | "POST",
@@ -418,6 +444,7 @@ async function sendConfigurationSave(
     const warnings = Array.isArray(body.warnings)
       ? body.warnings.filter((warning) => typeof warning === "string")
       : [];
+    const connection = savedConnectionOf(body.connection);
     return {
       kind: "written",
       ...(body.unchanged === true ? { unchanged: true as const } : {}),
@@ -425,6 +452,7 @@ async function sendConfigurationSave(
       ...(typeof reopenRefusal === "string" && reopenRefusal.length > 0
         ? { reopenRefusal }
         : {}),
+      ...(connection !== undefined ? { connection } : {}),
     };
   } catch {
     return { kind: "unavailable" };

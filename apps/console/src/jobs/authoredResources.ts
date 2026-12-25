@@ -94,8 +94,9 @@ export class AuthoredResources {
    * cannot read, with the server the file named when it was supplied. Held in
    * memory only and never written to `alcove.yaml`; set by
    * {@link supplyServerCredential} and dropped by
-   * {@link clearSuppliedServerCredentials}, or by opening a file naming
-   * another server ({@link JobManager.openMountedConfiguration}).
+   * {@link clearSuppliedServerCredentials}, by opening a file naming another
+   * server ({@link JobManager.openMountedConfiguration}), or by a save that
+   * writes or removes its field ({@link dropReplacedServerCredentials}).
    */
   readonly suppliedServerCredentials = new Map<
     CredentialFileField,
@@ -263,17 +264,11 @@ export class AuthoredResources {
         `The run can read the file ${setting} names, so the console does ` +
           "not ask for it. Open the configuration again.",
       );
-    const supplied = validateSuppliedCredential(field, body.credential, {
-      dataRoot: this.dataRoot,
-      rendezvousDirs: this.host.rendezvousLegs().map(([dir]) => dir),
-      ...(this.jobSecretsDir !== undefined
-        ? { secretsDir: this.jobSecretsDir }
-        : {}),
-      ...(this.credentialScratchDir !== undefined
-        ? { scratchDir: this.credentialScratchDir }
-        : {}),
-      identityPaths: [signingIdentityPath(this.dataRoot)],
-    });
+    const supplied = validateSuppliedCredential(
+      field,
+      body.credential,
+      this.credentialPlaces(),
+    );
     this.dropSuppliedServerCredential(field);
     this.suppliedServerCredentials.set(field, {
       ...supplied,
@@ -285,11 +280,36 @@ export class AuthoredResources {
     };
   }
 
+  /** Where {@link validateSuppliedCredential} looks for a credential, and
+   * keeps a pasted one. */
+  credentialPlaces(): Parameters<typeof validateSuppliedCredential>[2] {
+    return {
+      dataRoot: this.dataRoot,
+      rendezvousDirs: this.host.rendezvousLegs().map(([dir]) => dir),
+      ...(this.jobSecretsDir !== undefined
+        ? { secretsDir: this.jobSecretsDir }
+        : {}),
+      ...(this.credentialScratchDir !== undefined
+        ? { scratchDir: this.credentialScratchDir }
+        : {}),
+      identityPaths: [signingIdentityPath(this.dataRoot)],
+    };
+  }
+
   /** Drop every credential held for a run in place, deleting each one a
    * paste was written to. Idempotent. */
   clearSuppliedServerCredentials(): void {
     for (const field of CREDENTIAL_FILE_FIELDS)
       this.dropSuppliedServerCredential(field);
+  }
+
+  /** Drop the credential held for each field a save of the configuration wrote
+   * or removed (`saved`): the line it stood in for is gone. */
+  dropReplacedServerCredentials(
+    saved: Partial<Record<CredentialFileField, string | null>>,
+  ): void {
+    for (const field of CREDENTIAL_FILE_FIELDS)
+      if (saved[field] !== undefined) this.dropSuppliedServerCredential(field);
   }
 
   /** Drop the credential held for `field`, deleting the file a paste was

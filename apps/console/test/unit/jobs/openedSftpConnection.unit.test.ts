@@ -1,0 +1,392 @@
+import fs from "node:fs";
+import path from "node:path";
+
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+
+import { JobApiConfigError } from "@jobs/gate";
+import { JobManager } from "@jobs/jobManager";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
+import {
+  STUB_CLI_PATH,
+  VALID_SHARED_SECRET,
+  validLinkageTerms,
+} from "../../utils/jobFixtures";
+import { stubPlatform } from "../../utils/stubPlatform";
+
+const { scratchDir, cleanup: removeScratchDirs } = trackScratchDirs();
+const managers: Array<JobManager> = [];
+
+afterEach(() => {
+  for (const manager of managers.splice(0)) manager.shutdown();
+  removeScratchDirs();
+  vi.restoreAllMocks();
+});
+
+const FINGERPRINT = `SHA256:${"A".repeat(43)}`;
+const OTHER_FINGERPRINT = `SHA256:${"B".repeat(42)}A`;
+
+interface Opened {
+  root: string;
+  secrets: string;
+  pasted: string;
+  manager: JobManager;
+  text: () => string;
+  server: () => Record<string, unknown>;
+}
+
+/** An opened sftp `alcove.yaml` signing in with a password file in the secrets
+ * folder, and the manager that opened it. */
+function opened(
+  server: (secrets: string) => string = (secrets) =>
+    `password: "@${path.join(secrets, "password.txt")}" # rotated yearly`,
+): Opened {
+  const root = scratchDir("opened-sftp");
+  const secrets = scratchDir("secrets");
+  const pasted = scratchDir("pasted");
+  fs.writeFileSync(path.join(secrets, "password.txt"), "placeholder-one\n");
+  fs.writeFileSync(path.join(secrets, "id_key"), "placeholder-key\n");
+  fs.writeFileSync(path.join(secrets, "phrase.txt"), "placeholder-two\n");
+  const configPath = path.join(root, "alcove.yaml");
+  fs.writeFileSync(
+    configPath,
+    [
+      "# agreed with the county in March",
+      "connection:",
+      "  channel: sftp",
+      "  server:",
+      "    host: sftp.example.org # the county's server",
+      "    port: 2222",
+      "    username: agency",
+      "    path: /exchange",
+      `    host_key_fingerprint: "${FINGERPRINT}"`,
+      ...server(secrets)
+        .split("\n")
+        .map((line) => `    ${line}`),
+      stringifyYaml(snakeizeKeys({ linkageTerms: validLinkageTerms() })),
+    ].join("\n"),
+  );
+  fs.writeFileSync(
+    path.join(root, ".alcove.key"),
+    JSON.stringify({ sharedSecret: VALID_SHARED_SECRET }),
+    { mode: 0o600 },
+  );
+  const manager = new JobManager({
+    dataRoot: root,
+    binaryPath: STUB_CLI_PATH,
+    jobSecretsDir: secrets,
+    credentialScratchDir: pasted,
+    childEnv: {},
+  });
+  managers.push(manager);
+  manager.openMountedConfiguration();
+  const text = () => fs.readFileSync(configPath, "utf8");
+  return {
+    root,
+    secrets,
+    pasted,
+    manager,
+    text,
+    server: () =>
+      (parseYaml(text()) as { connection: { server: Record<string, unknown> } })
+        .connection.server,
+  };
+}
+
+describe("changing the SFTP connection of an opened configuration", () => {
+  test("writes only what changed, keeping comments and every other line", async () => {
+    const { manager, text } = opened();
+    const before = text();
+    const result = await manager.saveOpenedConfigurationSettings({
+      server: { host: "sftp2.example.org", port: null },
+    });
+    expect(result).toMatchObject({
+      kind: "saved",
+      warnings: [],
+      connection: {
+        server: {
+          host: "sftp2.example.org",
+          path: "/exchange",
+          username: "agency",
+          credentialMethod: "password",
+        },
+      },
+    });
+    expect(text()).toBe(
+      before
+        .replace("host: sftp.example.org", "host: sftp2.example.org")
+        .replace("    port: 2222\n", ""),
+    );
+  });
+
+  test("writes the username, separate folders and fingerprints", async () => {
+    const { manager, server } = opened();
+    const result = await manager.saveOpenedConfigurationSettings({
+      retainFiles: true,
+      timestampInFilename: true,
+      locklessRendezvous: true,
+      server: {
+        username: "agency2",
+        path: null,
+        inboundPath: "/in",
+        outboundPath: "/out",
+        hostKeyFingerprint: [FINGERPRINT, OTHER_FINGERPRINT],
+      },
+    });
+    expect(result.kind).toBe("saved");
+    expect(server()).toMatchObject({
+      username: "agency2",
+      inbound_path: "/in",
+      outbound_path: "/out",
+      host_key_fingerprint: [FINGERPRINT, OTHER_FINGERPRINT],
+    });
+    expect(server()).not.toHaveProperty("path");
+  });
+
+  test("a save that changes nothing leaves the bytes as they were", async () => {
+    const { manager, text } = opened();
+    const before = text();
+    expect(
+      await manager.saveOpenedConfigurationSettings({
+        server: { host: "sftp.example.org", inboundPath: null },
+      }),
+    ).toEqual({ kind: "unchanged" });
+    expect(
+      await manager.saveOpenedConfigurationSettings({ server: {} }),
+    ).toEqual({ kind: "unchanged" });
+    expect(text()).toBe(before);
+  });
+
+  test("another credential file replaces the sign-in method and is written as its path", async () => {
+    const { manager, secrets, server, text } = opened(
+      (dir) =>
+        `password: "@${path.join(dir, "password.txt")}"\nkeyboard_interactive: true`,
+    );
+    const result = await manager.saveOpenedConfigurationSettings({
+      server: {
+        keyboardInteractive: null,
+        credential: {
+          kind: "mountRef",
+          mount: "secrets",
+          subPath: ["id_key"],
+          credType: "private_key",
+        },
+        privateKeyPassphrase: `@${path.join(secrets, "phrase.txt")}`,
+      },
+    });
+    expect(result.kind).toBe("saved");
+    expect(server()).toMatchObject({
+      private_key: `@${fs.realpathSync(path.join(secrets, "id_key"))}`,
+      private_key_passphrase: `@${path.join(secrets, "phrase.txt")}`,
+    });
+    expect(server()).not.toHaveProperty("password");
+    expect(server()).not.toHaveProperty("keyboard_interactive");
+    expect(text()).not.toContain("placeholder");
+    expect(JSON.stringify(result)).not.toContain(secrets);
+  });
+
+  test("another private key drops the passphrase of the one it replaces", async () => {
+    const { manager, server } = opened(
+      (dir) =>
+        `private_key: "@${path.join(dir, "id_key")}"\n` +
+        `private_key_passphrase: "@${path.join(dir, "phrase.txt")}"`,
+    );
+    await manager.saveOpenedConfigurationSettings({
+      server: {
+        credential: {
+          kind: "raw",
+          value: "pasted-key",
+          credType: "private_key",
+        },
+      },
+    });
+    expect(server()).not.toHaveProperty("private_key_passphrase");
+  });
+
+  test("a pasted credential is written as its file's path, and replacing it deletes the file", async () => {
+    const { manager, pasted, server, secrets, text } = opened();
+    const paste = (value: string) =>
+      manager.saveOpenedConfigurationSettings({
+        server: { credential: { kind: "raw", value, credType: "password" } },
+      });
+    expect((await paste("pasted-one")).kind).toBe("saved");
+    const [first] = fs.readdirSync(pasted);
+    expect(server().password).toBe(`@${path.join(pasted, first)}`);
+    expect(text()).not.toContain("pasted-one");
+    expect((await paste("pasted-two")).kind).toBe("saved");
+    const [second, ...others] = fs.readdirSync(pasted);
+    expect(others).toEqual([]);
+    expect(fs.readFileSync(path.join(pasted, second), "utf8")).toBe(
+      "pasted-two",
+    );
+    await manager.saveOpenedConfigurationSettings({
+      server: {
+        credential: {
+          kind: "ref",
+          ref: `@${path.join(secrets, "password.txt")}`,
+          credType: "password",
+        },
+      },
+    });
+    expect(fs.readdirSync(pasted)).toEqual([]);
+    expect(fs.existsSync(path.join(secrets, "password.txt"))).toBe(true);
+  });
+
+  test("a refused save leaves the file and no pasted credential", async () => {
+    const { manager, pasted, text } = opened();
+    const before = text();
+    const result = await manager.saveOpenedConfigurationSettings({
+      server: {
+        path: null,
+        inboundPath: "/same",
+        outboundPath: "/same",
+        credential: { kind: "raw", value: "pasted-one", credType: "password" },
+      },
+    });
+    expect(result.kind).toBe("edit-refused");
+    expect(JSON.stringify(result)).not.toContain("pasted-one");
+    expect(text()).toBe(before);
+    expect(fs.readdirSync(pasted)).toEqual([]);
+  });
+
+  test("separate folders are refused while the file does not keep every exchange file", async () => {
+    const { manager, text } = opened();
+    const before = text();
+    const result = await manager.saveOpenedConfigurationSettings({
+      server: { path: null, inboundPath: "/in", outboundPath: "/out" },
+    });
+    expect(result.kind).toBe("edit-refused");
+    expect(text()).toBe(before);
+  });
+
+  test("a credential naming one of the console's own files, or no file, is refused", async () => {
+    const { manager, root, text } = opened();
+    const before = text();
+    for (const ref of [path.join(root, ".alcove.key"), "/nowhere/password"])
+      await expect(
+        manager.saveOpenedConfigurationSettings({
+          server: {
+            credential: { kind: "ref", ref: `@${ref}`, credType: "password" },
+          },
+        }),
+      ).rejects.toThrow(JobApiConfigError);
+    expect(text()).toBe(before);
+  });
+
+  // A signed save of a file naming no identity file reads one, which is where
+  // the save yields, so a change made once the call returns lands during it.
+  const signedPaste = {
+    signingMode: "certificate",
+    server: {
+      credential: { kind: "raw", value: "pasted-one", credType: "password" },
+    },
+  } as const;
+  const changedRefusal = {
+    kind: "refused",
+    reason: "configuration-changed",
+  };
+
+  test("a file changed during the edit is refused and left as it was changed", async () => {
+    const { manager, root, pasted, text } = opened();
+    const changed = text().replace("sftp.example.org", "edited.example.org");
+    const saving = manager.saveOpenedConfigurationSettings(signedPaste);
+    fs.writeFileSync(path.join(root, "alcove.yaml"), changed);
+    expect(await saving).toMatchObject(changedRefusal);
+    expect(text()).toBe(changed);
+    expect(fs.readdirSync(pasted)).toEqual([]);
+  });
+
+  test("a file removed during the edit leaves no pasted credential", async () => {
+    const { manager, root, pasted } = opened();
+    const saving = manager.saveOpenedConfigurationSettings(signedPaste);
+    expect(fs.readdirSync(pasted)).toHaveLength(1);
+    fs.rmSync(path.join(root, "alcove.yaml"));
+    expect(await saving).toMatchObject(changedRefusal);
+    expect(fs.readdirSync(pasted)).toEqual([]);
+  });
+
+  test("a pasted credential the file names through a link is kept", async () => {
+    const { manager, root, secrets, pasted, text } = opened();
+    await manager.saveOpenedConfigurationSettings({
+      server: {
+        credential: { kind: "raw", value: "pasted-one", credType: "password" },
+      },
+    });
+    const [held] = fs.readdirSync(pasted);
+    const link = path.join(secrets, "linked.txt");
+    fs.symlinkSync(path.join(pasted, held), link);
+    fs.writeFileSync(
+      path.join(root, "alcove.yaml"),
+      text().replace(path.join(pasted, held), link),
+    );
+    manager.openMountedConfiguration();
+    expect(
+      await manager.saveOpenedConfigurationSettings({ csvDelimiter: ";" }),
+    ).toMatchObject({ kind: "saved" });
+    expect(fs.readdirSync(pasted)).toEqual([held]);
+  });
+
+  test.each(["/secrets/pw", "\\secrets\\pw"])(
+    "on Windows the typed path %s is refused without being repeated",
+    async (typed) => {
+      const { manager, text } = opened();
+      const before = text();
+      stubPlatform("win32");
+      const reference = `@${typed}`;
+      for (const [server, setting] of [
+        [
+          {
+            credential: { kind: "ref", ref: reference, credType: "password" },
+          },
+          "connection.server.password",
+        ],
+        [
+          {
+            credential: {
+              kind: "ref",
+              ref: reference,
+              credType: "private_key",
+            },
+          },
+          "connection.server.private_key",
+        ],
+        [
+          { privateKeyPassphrase: reference },
+          "connection.server.private_key_passphrase",
+        ],
+      ] as const)
+        await expect(
+          manager.saveOpenedConfigurationSettings({ server }),
+        ).rejects.toThrow(
+          new JobApiConfigError(
+            `${setting} must reference a path that starts with a drive ` +
+              "letter or \\\\server\\share after the @",
+          ),
+        );
+      expect(text()).toBe(before);
+    },
+  );
+
+  test("a changed server drops the credential chosen for the one before", async () => {
+    const { manager } = opened(() => 'password: "@/nowhere/password.txt"');
+    manager.supplyServerCredential({
+      setting: "connection.server.password",
+      credential: { kind: "raw", value: "pasted-one" },
+    });
+    const moved = await manager.saveOpenedConfigurationSettings({
+      server: { path: "/exchange2" },
+    });
+    expect(moved).toMatchObject({
+      connection: { suppliedCredentials: ["connection.server.password"] },
+    });
+    const changed = await manager.saveOpenedConfigurationSettings({
+      server: { host: "sftp2.example.org" },
+    });
+    expect(changed).toMatchObject({
+      connection: { unreadableCredentials: ["connection.server.password"] },
+    });
+    expect(changed).not.toHaveProperty("connection.suppliedCredentials");
+  });
+});
