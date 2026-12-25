@@ -1822,8 +1822,8 @@ function fileHandlingMismatchSentence({
   );
 }
 
-const STOPPED_BEFORE_KEYS_MOVED =
-  "stopped before any linkage key or data moved";
+const STOPPED_BEFORE_KEYS_SENT =
+  "stopped before any linkage key or payload was sent";
 
 function termsChangeNotTakenSentence(
   cause: FailureCauseOfKind<"terms-change-not-taken">,
@@ -1833,7 +1833,7 @@ function termsChangeNotTakenSentence(
       return (
         "This run is not attended (no terminal on stdin), so it did not " +
         "take on your partner's changed linkage terms, wrote them beside " +
-        `the configuration, and ${STOPPED_BEFORE_KEYS_MOVED}.`
+        `the configuration, and ${STOPPED_BEFORE_KEYS_SENT}.`
       );
     case "not-continuable":
       return (
@@ -1841,19 +1841,19 @@ function termsChangeNotTakenSentence(
         "algorithm, strategy, or output direction, which this run was " +
         "prepared under, or your partner's deduplicate, which a run does " +
         "not take on, so this run wrote them beside the configuration and " +
-        `${STOPPED_BEFORE_KEYS_MOVED}.`
+        `${STOPPED_BEFORE_KEYS_SENT}.`
       );
     case "would-not-load":
       return (
         "Your partner's linkage terms would leave the configuration unable " +
         `to load (its ${cause.invalidTerm} term would be invalid), so the ` +
-        `exchange ${STOPPED_BEFORE_KEYS_MOVED} and the configuration was ` +
+        `exchange ${STOPPED_BEFORE_KEYS_SENT} and the configuration was ` +
         "not changed."
       );
     case "declined":
       return (
         "You did not accept your partner's changed linkage terms, so the " +
-        `exchange ${STOPPED_BEFORE_KEYS_MOVED} and the configuration was ` +
+        `exchange ${STOPPED_BEFORE_KEYS_SENT} and the configuration was ` +
         "not changed."
       );
   }
@@ -2078,11 +2078,11 @@ const SENTENCES: {
   "payload-columns-declined": ({ configuration }) =>
     "You did not accept the payload columns your partner declares it sends " +
     "you, so the exchange stopped before sending any of your linkage keys " +
-    "or data" +
+    "or payload" +
     PAYLOAD_COLUMNS_DECLINED_CONFIGURATION_CLAUSES[configuration],
   "payload-columns-not-recorded": () =>
     "The run could not record in the configuration the payload columns your " +
-    "partner declares it sends you, so it stopped before any data moved.",
+    "partner declares it sends you, so it stopped before any linkage key or payload was sent.",
   "memory-shortfall": memoryShortfallSentence,
   "final-message-unconfirmed": ({ ending }) =>
     ending === "wait-expired"

@@ -193,7 +193,7 @@ export function statesWrittenTermsProposal(event: RelayEvent): boolean {
  * a partner terms change and wrote it as a proposal. */
 export const TERMS_PROPOSAL_REFUSAL =
   "Your partner's linkage terms changed since your last exchange, so this " +
-  "run stopped before any linkage key or data moved and your configuration " +
+  "run stopped before any linkage key or payload was sent and your configuration " +
   "was not changed. Review the change below. Apply it to the alcove.yaml in " +
   "your working folder and run the exchange again, or start over to leave " +
   "the configuration as it is.";
@@ -203,7 +203,7 @@ export const TERMS_PROPOSAL_REFUSAL =
  * so there is nothing on the mount to apply the change to. */
 export const TERMS_CHANGE_REFUSAL =
   "Your partner's linkage terms differ from the terms this run was given, " +
-  "so it stopped before any linkage key or data moved. Review the change " +
+  "so it stopped before any linkage key or payload was sent. Review the change " +
   "below, agree on the terms with your partner, and start over.";
 
 /**

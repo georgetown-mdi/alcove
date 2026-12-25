@@ -636,7 +636,7 @@ export interface TermsChangeOptions {
   /**
    * Called when the partner's terms differ from this party's in a way taking
    * on the partner's terms resolves, before this party's decision is sent and
-   * so before any key or data moves. Resolves to the terms this party runs
+   * so before any key or payload moves. Resolves to the terms this party runs
    * under; a throw refuses the exchange with
    * {@link TERMS_CHANGE_NOT_ACCEPTED_REASON}, and so does a change that is not
    * {@link TermsChange.continuable}, whatever this returns. Omitted, every

@@ -16,9 +16,9 @@ export function signedReceiptsOffLine(
     "signs a receipt of each exchange. They are optional, but a partner who " +
     "signs refuses a run that does not." +
     (keyShown === undefined
-      ? ""
-      : ` You already have a signing key file at ${keyShown}.`) +
-    " To turn them on, run alcove config set " +
+      ? " To turn them on, and make your signing key if you have none, "
+      : ` You already have a signing key file at ${keyShown}. To turn them on, `) +
+    "run alcove config set " +
     `--config-file=${pathAsShellWord(configFile)} signing.mode=certificate`
   );
 }

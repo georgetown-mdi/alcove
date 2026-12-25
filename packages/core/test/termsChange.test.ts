@@ -31,7 +31,7 @@ import type { TermsChange } from "../src/protocolSetup.ts";
 
 // A change to one party's terms between runs, met at the terms exchange: the
 // party whose terms changed runs, and its partner takes the change on or
-// refuses it before any key or data moves.
+// refuses it before any key or payload moves.
 
 const psiLibrary = await PSI();
 
@@ -301,7 +301,7 @@ test("a responder whose columns changed runs, and the initiator takes the change
 
 // --- The partner's decision -------------------------------------------------
 
-test("a partner that declines ends the run before any key or data moves", async () => {
+test("a partner that declines ends the run before any key or payload moves", async () => {
   const declined = new Error("declined by the operator");
   const { changerResult, partnerResult, changerSent, partnerSent } =
     await settle(

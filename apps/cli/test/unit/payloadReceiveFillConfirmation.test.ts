@@ -195,7 +195,7 @@ describe("an attended first run", () => {
     expect(receivedColumns(readSpec())).toEqual(["notes", "county"]);
   });
 
-  test("declining ends the run before this party sends any key or data and records no receive columns", async () => {
+  test("declining ends the run before this party sends any key or payload and records no receive columns", async () => {
     promptConfirmMock.mockResolvedValue(false);
     const before = fs.readFileSync(config, "utf8");
     const { aOutcome, bOutcome, bSent } = await firstRun(true);
@@ -205,7 +205,7 @@ describe("an attended first run", () => {
     expect(renderFailureForOperator(error)).toBe(
       "You did not accept the payload columns your partner declares it " +
         "sends you, so the exchange stopped before sending any of your " +
-        "linkage keys or data, and no columns you receive were recorded in " +
+        "linkage keys or payload, and no columns you receive were recorded in " +
         "the configuration.\nRun the exchange again to be asked again, or " +
         "ask your partner about the columns.",
     );
@@ -243,7 +243,7 @@ describe("an attended first run of an online setup", () => {
     const error = (bOutcome as PromiseRejectedResult).reason as Error;
     expect(error).toBeInstanceOf(OperatorConfigError);
     expect(renderFailureForOperator(error)).toMatch(
-      /stopped before sending any of your linkage keys or data, and no configuration was written\.\nAsk your partner about the columns\.$/,
+      /stopped before sending any of your linkage keys or payload, and no configuration was written\.\nAsk your partner about the columns\.$/,
     );
     expect(renderFailureForOperator(error)).not.toContain(
       "Run the exchange again",

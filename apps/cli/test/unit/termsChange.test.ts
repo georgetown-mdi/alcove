@@ -266,7 +266,7 @@ describe("an unattended run", () => {
     expect(renderFailureForOperator(error).split("\n")).toEqual([
       "This run is not attended (no terminal on stdin), so it did not take " +
         "on your partner's changed linkage terms, wrote them beside the " +
-        "configuration, and stopped before any linkage key or data moved.",
+        "configuration, and stopped before any linkage key or payload was sent.",
       "To fix, review and apply them, then run the exchange again:",
       `  alcove terms apply --config-file=${pathAsShellWord(setup.config)} --key-file=${pathAsShellWord(setup.key)} ${pathAsShellWord(`@${proposal}`)}`,
     ]);
@@ -542,7 +542,7 @@ describe("a partner that changes its deduplicate", () => {
 
 describe("a configuration whose linkage_terms another key aliases", () => {
   // The terms change is written inside the terms exchange, so a write the
-  // anchor refuses stops the run before any linkage key or data moves.
+  // anchor refuses stops the run before any linkage key or payload moves.
   function anchorTerms(): string {
     const text = fs
       .readFileSync(setup.config, "utf8")

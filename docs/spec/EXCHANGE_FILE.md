@@ -212,7 +212,7 @@ that promises, and what it does not, is bounded:
   making contact makes the same check on that value's key path before it
   connects (`assertRunConfigWritesUnanchored`), except for a partner's changed
   linkage terms taken on at a terminal, which are checked when the change
-  arrives, inside the terms exchange and before any linkage key or data moves.
+  arrives, inside the terms exchange and before any linkage key or payload moves.
   `alcove invite` keeping a configuration makes the check before it creates a
   server or an invitation.
 
@@ -567,7 +567,7 @@ credential and stays out of both.
 Both payload directions are agreed terms. `linkage_terms.payload.send` names the
 columns a party sends and `payload.receive` the columns it receives, and the
 terms exchange compares each party's `receive` against the send set the other
-party's run states, before any key or data moves
+party's run states, before any key or payload moves
 ([EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md#linkage_termspayload),
 [PROTOCOL.md](PROTOCOL.md#a-terms-change-at-the-terms-exchange)). No local record
 beside the terms holds either set, and the invitation token and the terms update
@@ -639,7 +639,7 @@ receive list is then filled on its first run.
 
 At every run a party states its send set from its metadata at the terms
 exchange, an acceptor included, so a send set that changed on either side meets
-the partner as a terms change before any key or data moves
+the partner as a terms change before any key or payload moves
 ([PROTOCOL.md](PROTOCOL.md#a-terms-change-at-the-terms-exchange)).
 
 ### A stated `payload.send` that differs from the metadata

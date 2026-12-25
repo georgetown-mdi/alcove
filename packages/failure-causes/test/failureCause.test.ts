@@ -813,10 +813,10 @@ describe("the failure-cause catalog", () => {
         failureCauseSentence(cause),
       ),
     ).toEqual([
-      "This run is not attended (no terminal on stdin), so it did not take on your partner's changed linkage terms, wrote them beside the configuration, and stopped before any linkage key or data moved.",
-      "Your partner's linkage terms change the linkage fields, keys, algorithm, strategy, or output direction, which this run was prepared under, or your partner's deduplicate, which a run does not take on, so this run wrote them beside the configuration and stopped before any linkage key or data moved.",
-      "Your partner's linkage terms would leave the configuration unable to load (its linkage_terms.payload term would be invalid), so the exchange stopped before any linkage key or data moved and the configuration was not changed.",
-      "You did not accept your partner's changed linkage terms, so the exchange stopped before any linkage key or data moved and the configuration was not changed.",
+      "This run is not attended (no terminal on stdin), so it did not take on your partner's changed linkage terms, wrote them beside the configuration, and stopped before any linkage key or payload was sent.",
+      "Your partner's linkage terms change the linkage fields, keys, algorithm, strategy, or output direction, which this run was prepared under, or your partner's deduplicate, which a run does not take on, so this run wrote them beside the configuration and stopped before any linkage key or payload was sent.",
+      "Your partner's linkage terms would leave the configuration unable to load (its linkage_terms.payload term would be invalid), so the exchange stopped before any linkage key or payload was sent and the configuration was not changed.",
+      "You did not accept your partner's changed linkage terms, so the exchange stopped before any linkage key or payload was sent and the configuration was not changed.",
     ]);
   });
 
@@ -826,9 +826,9 @@ describe("the failure-cause catalog", () => {
         failureCauseSentence(cause),
       ),
     ).toEqual([
-      "You did not accept the payload columns your partner declares it sends you, so the exchange stopped before sending any of your linkage keys or data.",
-      "You did not accept the payload columns your partner declares it sends you, so the exchange stopped before sending any of your linkage keys or data, and no configuration was written.",
-      "You did not accept the payload columns your partner declares it sends you, so the exchange stopped before sending any of your linkage keys or data, and no columns you receive were recorded in the configuration.",
+      "You did not accept the payload columns your partner declares it sends you, so the exchange stopped before sending any of your linkage keys or payload.",
+      "You did not accept the payload columns your partner declares it sends you, so the exchange stopped before sending any of your linkage keys or payload, and no configuration was written.",
+      "You did not accept the payload columns your partner declares it sends you, so the exchange stopped before sending any of your linkage keys or payload, and no columns you receive were recorded in the configuration.",
     ]);
   });
 
@@ -851,7 +851,7 @@ describe("the failure-cause catalog", () => {
 
   test("payload columns not recorded read as expected", () => {
     expect(failureCauseSentence({ kind: "payload-columns-not-recorded" })).toBe(
-      "The run could not record in the configuration the payload columns your partner declares it sends you, so it stopped before any data moved.",
+      "The run could not record in the configuration the payload columns your partner declares it sends you, so it stopped before any linkage key or payload was sent.",
     );
   });
 

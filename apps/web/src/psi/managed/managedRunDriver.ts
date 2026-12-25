@@ -343,7 +343,7 @@ export interface ManagedRunDriverConfig {
    * run keeps it on the record. */
   onDefaultRelayEnrollment?: (refusal: DefaultRelayRefusal | undefined) => void;
   /** Asks the operator whether to take on the partner's changed linkage terms
-   * the terms exchange met, before any linkage key or data moves: true takes
+   * the terms exchange met, before any linkage key or payload moves: true takes
    * them on, false declines. An attended run supplies it. Omitted -- a
    * scheduled run, with nobody to ask -- the run refuses the change and keeps
    * it for the next visit to apply or decline
