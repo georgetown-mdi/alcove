@@ -63,10 +63,11 @@ moved the whole battery into the image.
 
 ## State
 
-The dated passes and measurements on this page also ran two launcher scripts,
-`Start-Alcove.ps1` and `start-alcove.sh`, which started the console for the
-operator and have since been removed. Where a record names a launcher, it means
-one of those.
+The dated passes and measurements on this page were recorded while Alcove also
+had two launcher scripts, which started the console for the operator and have
+since been removed: `Start-Alcove.ps1`, and `start-alcove.sh` for macOS and
+Linux. The passes ran `Start-Alcove.ps1` alone, and where a record names a
+launcher as having run, it means that script.
 
 **The CIFS volume pins `uid=1000,gid=1000`, and that mapping is measured
 against a native Windows server, 17 September 2026.** The published image runs
@@ -292,7 +293,8 @@ pointer to the Command Prompt script, exit 1, and no call reaching the engine.
 That the variable puts a new session in ConstrainedLanguage with no restart is
 measured: the `Rig_clm` annotation of that run shows child sessions started by
 `-Command` and by `-File` in ConstrainedLanguage while the harness session
-stayed FullLanguage, and the suite passed 5 of 5. The suite's first test, and a
+stayed FullLanguage, and the suite, which then also ran the launcher, passed 5
+of 5. The suite's first test, and a
 harness check in `ci-resolution-tests.ps1`, fail the job when the sessions under
 test ran in any other mode. A real WDAC or AppLocker policy on a managed
 endpoint is not what this drives.
@@ -816,9 +818,10 @@ through it and removed before any lap ran.
 - **Binds of the share** (V4.2): neither reached it. `-v` of a folder on `Z:`
   started the container, exit 0, and listed an empty folder rather than the
   marker; the same by UNC path was refused, exit 125, "is not a valid Windows
-  path". The drive-letter form is the bind the launcher passes in constrained
-  language mode (see State), so a console started that way would, by inference,
-  see an empty folder rather than the share. That branch was not run here.
+  path". The drive-letter form is the bind the launcher passed in constrained
+  language mode (run 40505959607, against the stub engine), so a console started
+  that way would, by inference, see an empty folder rather than the share. That
+  branch was not run here.
 - **Clean-up:** the closing listing of containers, volumes, images, share
   entries, the DFS target and accept sheets equalled the one taken before the
   run, and a scan of the 79 files the pass saved found the share password in

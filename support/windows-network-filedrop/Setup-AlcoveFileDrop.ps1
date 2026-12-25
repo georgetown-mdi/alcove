@@ -78,8 +78,8 @@ param(
     [string] $CaFile = '',
     [switch] $SkipVolumeTest,
     [switch] $SkipConfirm,
-    # For the Pester suite: defines the functions and stops before the setup
-    # runs.
+    # For the Pester suites and the VM pass driver: defines the functions and
+    # stops before the setup runs.
     [switch] $LoadFunctionsOnly
 )
 
