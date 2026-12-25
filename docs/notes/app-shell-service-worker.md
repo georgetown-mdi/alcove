@@ -213,7 +213,24 @@ Measured on 2026-12-25 in full Chromium 161.0.8219.4 with the same test pages, 5
 | The harmful page on Back, emergency worker as shipped | 0 of 5 | 0 of 5 |
 | The harmful page on Back, message taken out: going back at once, once the new page had loaded, or 4 s later | 0 of 5 each | 5 of 5 each |
 
-Saved records were kept in every run. **The combination has not been run in Firefox or Safari.**
+Measured on 2026-12-25 in Firefox 162.0.2 and Safari 27.2 on macOS 27.2.1, with the same test pages over `http://localhost`, 3 runs each:
+
+| What ran again | Header | Firefox | Safari |
+| -------------- | ------ | ------- | ------ |
+| A harmful page and build file left in the HTTP cache, after the return | On every response | 0 of 3 | 3 of 3 |
+| | None | 3 of 3 | 3 of 3 |
+| The harmful page on Back, emergency worker as shipped, going back at once | On every response | 1 of 3 | 0 of 3 |
+| | None | 0 of 3 | 3 of 3 |
+| The same, once the new page had loaded | On every response | 0 of 3 | 0 of 3 |
+| | None | 0 of 3 | 3 of 3 |
+| The harmful page on Back, message taken out, going back at once | On every response | 3 of 3 | 0 of 3 |
+| | None | 3 of 3 | 3 of 3 |
+| The same, once the new page had loaded, or 4 s later | On every response | 0 of 3 each | 0 of 3 each |
+| | None | 3 of 3 each | 3 of 3 each |
+
+In Firefox, then, neither the message nor the header reliably stops a user who goes back at once. Safari again kept its stored files, an ordinary request with the header included, so its stored-file rows say nothing about HTTPS.
+
+Saved records were kept in every run that finished, in all three browsers.
 
 The header needs a response to arrive on. Measured the same day in full Chromium, 3 runs with the built app and 3 with a minimal page: the harmful deploy gave the page and its files a one-year lifetime, and its script removed the service worker and kept it from registering again. Opening the page, 3 times during the emergency deploy and 2 times after the return, sent the host no request, and the script ran each time. In the cases where one request did reach the host, the page and its files were gone after the return.
 
