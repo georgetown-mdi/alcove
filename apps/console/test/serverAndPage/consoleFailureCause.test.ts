@@ -1289,8 +1289,8 @@ describe("a console run that failed on a catalog cause", () => {
       category: "exchange",
       title: consoleFailure.title,
       message:
-        `${consoleFailure.message} The address the server refuses is the ` +
-        "SFTP relay's, which this page connects through.",
+        `${consoleFailure.message} The refused address is the SFTP relay's, ` +
+        "which this page connects through.",
       retry: "offered",
     });
   });

@@ -590,9 +590,11 @@ A failed run's title is one of these:
   device explains why the run could not verify your partner (see [Telling a
   desync from an attack](#telling-a-desync-from-an-attack)).
 - **The run could not be completed.** Running again is the step. It is notified
-  only where a change you made since has cleared the cause, or where your
-  partner's terms changed and the change was declined; other failures of this
-  kind wait for your next visit.
+  only where a change you made since has cleared the cause, where your
+  partner's terms changed and the change was declined, or, over SFTP, where the
+  server was refusing connections for a short time, usually after failed
+  sign-ins (wait a few minutes, then try again); other failures of this kind
+  wait for your next visit.
 
 Where every later run stops the same way until you act, the text says so. The
 run control stays enabled throughout.

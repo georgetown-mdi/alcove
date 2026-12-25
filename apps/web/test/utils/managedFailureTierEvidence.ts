@@ -49,6 +49,7 @@ export const MANAGED_FAILURE_TIER_EVIDENCE: Record<
   "shard-stalled": failed("shard-stalled"),
   "shared-name": failed("shared-name"),
   "message-write-unconfirmed": failed("message-write-unconfirmed"),
+  "sftp-connections-refused": failed("sftp-connections-refused"),
   "custody-unreadable": failed("custody-unreadable"),
   storage: failed("storage"),
   transport: failed("transport"),

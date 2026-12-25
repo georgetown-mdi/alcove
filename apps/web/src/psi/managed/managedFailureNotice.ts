@@ -11,6 +11,8 @@ import {
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
+  SFTP_CONNECTIONS_REFUSED_LINE,
+  SFTP_CONNECTIONS_REFUSED_REMEDY,
   failureCauseSentence,
 } from "@alcove/failure-causes/failureCause";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
@@ -36,6 +38,7 @@ import {
   PARTNER_SET_TOO_LARGE_REMEDY,
   RAN_ELSEWHERE_IMPORT_REMEDY,
   RECURRING_CERTIFICATE_REMEDY,
+  SFTP_CONNECTIONS_REFUSED_WEB_REMEDY,
   SHARD_STALLED_MESSAGE,
   TERMS_MAY_BE_DISCLOSED,
   TRUSTED_PARTNER_CERTIFICATE_STEP,
@@ -777,6 +780,21 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
     notified: "after-failure",
     describe: () => sharedNameText(OWN_LEFTOVER_FILE_STEP),
   },
+  "sftp-connections-refused": {
+    group: "run-again",
+    sent: "unstated",
+    notified: "after-failure",
+    // Past tense: a later visit reads this once the refusal has ended.
+    describe: () => ({
+      cause:
+        "The SFTP server was refusing connections from the SFTP relay's " +
+        "address for a short time, usually after failed sign-ins: it " +
+        `answered "${SFTP_CONNECTIONS_REFUSED_LINE.trimEnd()}" where it ` +
+        "should have identified itself.",
+      step: SFTP_CONNECTIONS_REFUSED_WEB_REMEDY,
+      notification: { step: SFTP_CONNECTIONS_REFUSED_REMEDY },
+    }),
+  },
   // The record holds no wait, so the time is stated only for a WebRTC run,
   // whose wait is fixed: an SFTP run's follows from the two record counts.
   "partner-stopped-responding": {
@@ -906,7 +924,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
 /** A failure of an SFTP run that only its live error names. The record holds the
  * run as another kind, so no scheduled window's end notifies of one. */
 export type ManagedLiveFailureKind =
-  "partner-file-too-old" | "earlier-attempt-file" | "sftp-connections-refused";
+  "partner-file-too-old" | "earlier-attempt-file";
 
 /** The group of every kind of failure, and what its run sent. */
 const LAYOUTS: Readonly<
@@ -918,7 +936,6 @@ const LAYOUTS: Readonly<
   ...KINDS,
   "partner-file-too-old": { group: "run-again", sent: "unstated" },
   "earlier-attempt-file": { group: "fix-here", sent: "unstated" },
-  "sftp-connections-refused": { group: "run-again", sent: "unstated" },
 };
 
 /** A tier's group. */

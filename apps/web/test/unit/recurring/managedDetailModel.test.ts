@@ -913,6 +913,35 @@ describe("runHistoryEntries lists the runs the record keeps", () => {
     ]);
   });
 
+  test("states a refused SFTP connection and the step, and not on a transport failure", () => {
+    const recentRuns: Array<ManagedExchangeLastRun> = [
+      {
+        at: "2026-07-02T09:00:00.000Z",
+        outcome: "failed",
+        failureKind: "sftp-connections-refused",
+      },
+      {
+        at: "2026-07-01T09:00:00.000Z",
+        outcome: "failed",
+        failureKind: "transport",
+      },
+    ];
+    const [refused, transport] = runHistoryEntries(
+      parseManagedExchangeRecord({
+        ...record("inviter"),
+        lastRun: recentRuns[0],
+        recentRuns,
+      }),
+    );
+    expect(refused.failure).toBe(
+      "the SFTP server was refusing connections from the SFTP relay's address " +
+        "for a short time",
+    );
+    expect(refused.failureDetail).toBeUndefined();
+    expect(refused.disclosure).toContain("Nothing was disclosed");
+    expect(transport.failure).toBe("the connection failed");
+  });
+
   test("gives a TURN key failure stored without its reason one line for all of them", () => {
     const lastRun: ManagedExchangeLastRun = {
       at: "2026-07-01T09:00:00.000Z",

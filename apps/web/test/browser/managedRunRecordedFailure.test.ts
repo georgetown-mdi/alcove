@@ -93,6 +93,11 @@ describe("the page of an exchange whose scheduled run failed over its SFTP folde
       "You need to do something before the next run",
       "Remove this exchange's files from the exchange folder on the server",
     ],
+    [
+      "sftp-connections-refused",
+      "The run could not be completed",
+      "Wait a few minutes, then try again.",
+    ],
   ] as const)("shows the %s step", async (failureKind, title, step) => {
     await visitAfter(failureKind);
     await expect.element(page.getByText(title)).toBeInTheDocument();

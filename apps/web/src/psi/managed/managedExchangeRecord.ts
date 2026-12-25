@@ -433,6 +433,7 @@ const MANAGED_EXCHANGE_FAILURE_KINDS = [
   "shard-stalled",
   "shared-name",
   "message-write-unconfirmed",
+  "sftp-connections-refused",
   "terms-change",
   "cancelled",
 ] as const;
@@ -512,7 +513,10 @@ const MANAGED_EXCHANGE_FAILURE_KINDS = [
  * before the partner is and recurs until the two sides' names differ. A
  * `"message-write-unconfirmed"` stop (an SFTP run could not confirm a message
  * it wrote to that folder) can be met at any message, and the next run needs
- * the exchange's files removed from that folder. */
+ * the exchange's files removed from that folder. A
+ * `"sftp-connections-refused"` stop (the SFTP server is refusing connections
+ * from the SFTP relay's address for a short time) is met as the run connects,
+ * and is retried as `"transport"` is. */
 export type ManagedExchangeFailureKind =
   (typeof MANAGED_EXCHANGE_FAILURE_KINDS)[number];
 

@@ -481,6 +481,9 @@ const FAILURE_KIND_LABELS: Record<
   "shared-name": "the exchange folder holds a file with this side's name",
   "message-write-unconfirmed":
     "a message may or may not have reached your partner",
+  "sftp-connections-refused":
+    "the SFTP server was refusing connections from the SFTP relay's address " +
+    "for a short time",
   "terms-change": "your partner's terms changed",
   cancelled: "you stopped the run",
 };
@@ -555,6 +558,7 @@ const FAILURE_DISCLOSURE_POSITIONS: Readonly<
   // ../psi/managed/managedRun.ts).
   auth: "nothing-sent",
   "shared-name": "nothing-sent",
+  "sftp-connections-refused": "nothing-sent",
   // As the partner's data channel opens, before any frame of the run on it.
   "partner-channel-not-reliable": "nothing-sent",
   // At the terms exchange, which includes the rotation persist.

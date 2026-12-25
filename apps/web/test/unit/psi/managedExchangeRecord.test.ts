@@ -994,6 +994,31 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
     },
   );
 
+  test("reads back an SFTP server's refused connection as its own kind", () => {
+    const lastRun: ManagedExchangeLastRun = {
+      at: "2026-07-14T09:00:00.000Z",
+      outcome: "failed",
+      failureKind: "sftp-connections-refused",
+    };
+    const record = buildManagedExchangeRecord(newExchange({ lastRun }));
+    expect(parseManagedExchangeRecord(record).lastRun).toStrictEqual(lastRun);
+  });
+
+  test("reads a v10 record's transport failure as stored", () => {
+    const lastRun: ManagedExchangeLastRun = {
+      at: "2026-07-14T09:00:00.000Z",
+      outcome: "failed",
+      failureKind: "transport",
+    };
+    const record = buildManagedExchangeRecord(newExchange({ lastRun }));
+    expect(
+      parseManagedExchangeRecord({
+        ...record,
+        schemaVersion: "alcove-managed-exchange/v10",
+      }).lastRun,
+    ).toStrictEqual(lastRun);
+  });
+
   test("reads back a failed save marked that the next run can reach the partner", () => {
     const lastRun: ManagedExchangeLastRun = {
       at: "2026-07-14T09:00:00.000Z",
@@ -4012,6 +4037,7 @@ describe("the rotation-in-flight marker", () => {
     "terms-change": true,
     "shared-name": false,
     "message-write-unconfirmed": false,
+    "sftp-connections-refused": false,
     cancelled: false,
   } satisfies Record<ManagedExchangeFailureKind, boolean>;
 

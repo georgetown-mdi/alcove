@@ -363,13 +363,13 @@ export function recordedPartnerCertificateRefusal(
 /**
  * The failure `record`'s last run left for this visit to answer, shown where no
  * live failure is: a refused partner certificate
- * ({@link recordedPartnerCertificateRefusal}), or an SFTP folder's shared name
- * or unconfirmed message write, whose step the run history does not state.
- * `undefined` for any other last run, and for a shared name or an unconfirmed
- * write once the secret expired, which has a state of its own.
+ * ({@link recordedPartnerCertificateRefusal}), or an SFTP run's shared name,
+ * unconfirmed message write, or refused connection. `undefined` for any other
+ * last run, and for those three once the secret expired, which has a state of
+ * its own.
  *
- * Those two are also `undefined` while `runInProgress`; the refusal stays, with
- * its trust control.
+ * Those three are also `undefined` while `runInProgress`; the refusal stays,
+ * with its trust control.
  */
 export function recordedRunFailure(
   record: ManagedExchangeRecord,
@@ -381,7 +381,9 @@ export function recordedRunFailure(
   if (refusal !== undefined) return refusal.failure;
   if (runInProgress) return undefined;
   const tier = deriveManagedFailureTier(record, local, now);
-  return tier === "shared-name" || tier === "message-write-unconfirmed"
+  return tier === "shared-name" ||
+    tier === "message-write-unconfirmed" ||
+    tier === "sftp-connections-refused"
     ? managedRunTierFailure(tier, record, local, now)
     : undefined;
 }
@@ -868,10 +870,7 @@ function classifyLaunchState(
     shownTier === "transport" || shownTier === "partner-stopped-responding";
   const cause = failureCauseOf(error);
   if (liveTransport && cause?.kind === "sftp-connections-refused")
-    return failureState(cause.kind, {
-      cause: failureCauseSentence(cause),
-      step: webRemedyForCause(cause) ?? "",
-    });
+    return recorded("sftp-connections-refused");
   const stoppedResponding = liveTransport
     ? partnerStoppedRespondingCopy(error)
     : undefined;

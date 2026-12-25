@@ -11,7 +11,6 @@ import {
   PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
-  SFTP_CONNECTIONS_REFUSED_REMEDY,
   SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
@@ -33,6 +32,7 @@ import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY,
   RECURRING_CERTIFICATE_REMEDY,
+  SFTP_CONNECTIONS_REFUSED_WEB_REMEDY,
   managedRelayKeyNotRegisteredRemedy,
 } from "@psi/managed/managedFailureCopy";
 import { FINAL_MESSAGE_UNCONFIRMED_WEB_REMEDY } from "@psi/runWarnings";
@@ -246,10 +246,7 @@ const WEB_FAILURE_REMEDIES: {
   // server that sends no identification and checks its own key-exchange
   // primitives.
   "sftp-server-not-ssh": undefined,
-  // The server sees the SFTP relay's address, not this browser's.
-  "sftp-connections-refused": () =>
-    `${SFTP_CONNECTIONS_REFUSED_REMEDY} The address the server refuses is ` +
-    "the SFTP relay's, which this page connects through.",
+  "sftp-connections-refused": () => SFTP_CONNECTIONS_REFUSED_WEB_REMEDY,
   "sftp-key-exchange-unsupported": undefined,
   "sftp-connect-timed-out": ({ phase }) =>
     SFTP_CONNECT_TIMED_OUT_REMEDIES[phase],
