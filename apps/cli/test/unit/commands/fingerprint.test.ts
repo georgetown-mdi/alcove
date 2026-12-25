@@ -1716,6 +1716,24 @@ test("in the image with nothing mounted, the handler writes no identity beside a
   expect(fs.readdirSync(dir)).toEqual(["alcove.yaml"]);
 });
 
+test.skipIf(process.platform === "win32")(
+  "a link to no file beside a configuration inside the shared folder is refused as no file is",
+  async () => {
+    const shared = fs.realpathSync(dir);
+    writeFileDropConfig(shared);
+    const target = path.join(shared, "absent.json");
+    fs.symlinkSync(target, path.join(shared, ".alcove-signing-identity.json"));
+    const { stdout, stderr, thrown } = await withSigningEnvironment(
+      { ALCOVE_SIGNING_DIR: path.join(dir, "run-signing") },
+      () => runFingerprint({}),
+    );
+    expect((thrown as Error).message).toBe("exit:64");
+    expect(stdout).toBe("");
+    expect(stderr).toContain(`which is inside the shared folder ${shared}, `);
+    expect(fs.existsSync(target)).toBe(false);
+  },
+);
+
 test("in the image with nothing mounted, --force does not regenerate an identity beside a configuration inside the shared folder", async () => {
   const signingFolder = path.join(dir, "run-signing");
   const shared = fs.realpathSync(dir);
