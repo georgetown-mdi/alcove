@@ -83,7 +83,6 @@ import {
   noteUnfiledDisclosureRun,
   readUnfiledDisclosures,
 } from "@psi/unfiledDisclosureStore";
-import { unfiledDisclosureKey } from "@psi/unfiledDisclosure";
 import {
   managedRelayUrlHold,
   runnableManagedExchangeOrRefuse,
@@ -94,6 +93,7 @@ import {
 } from "@psi/managed/managedReinviteAcceptDriver";
 import { ManagedRelayRegistrarStaleError } from "@psi/managed/managedRecordRelayRegistration";
 import { dateTimeLabel } from "@psi/formatting";
+import { unfiledDisclosureKey } from "@psi/unfiledDisclosure";
 
 import {
   PARTNER_REINVITE_TERMS_CHANGED,
