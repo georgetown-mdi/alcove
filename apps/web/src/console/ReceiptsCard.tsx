@@ -173,7 +173,8 @@ function fingerprintFailureMessage(
           (onWindows
             ? "JOB_RENDEZVOUS_DIR set to a folder that does not hold it."
             : "the shared folder mounted on its own at " +
-              `${CONSOLE_MOUNT_POINTS.sharedFolder}, so your key is never in it.`),
+              `${CONSOLE_MOUNT_POINTS.sharedFolder}, so your key is never in it.`) +
+          " If an alcove.yaml names that folder, change the folder there instead, to one that does not hold your key.",
       };
     case "invalid":
       return { message: outcome.message };

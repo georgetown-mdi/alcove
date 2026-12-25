@@ -83,3 +83,4 @@
 - - -> A run over an `alcove.yaml` kept in the working folder is checked against the console's own shared folders, not the folders the file names, and starts as it would on the command line.
 - - -> There `alcove exchange` refuses nothing for a key in a folder the file names: before it connects it warns where the run signs, about the identity file it signs with, and an unsigned run gets no warning.
 - - -> A run over a kept `alcove.yaml` counts the folders the file names as well as the console's own.
+- - -> Where the folder is one a kept `alcove.yaml` names, neither changes it, so the console also tells the operator to change the folder in that file.

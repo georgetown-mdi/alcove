@@ -320,7 +320,7 @@ describe(
         deduplicate: true,
         timeoutMs: CHILD_EXIT_TIMEOUT_MS,
       });
-      expect(argv).toContain("--identity=county-health");
+      expect(argv).toContain('--identity="county-health"');
       expect(argv).toContain("--linkage-strategy=single-pass");
       expect(argv).toContain("--deduplicate");
       expect(argv).not.toContain("--deduplicate=true");

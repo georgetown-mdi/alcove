@@ -1572,6 +1572,9 @@ describe("ReceiptsCard: a failed request", () => {
     expect(app.container.textContent).toContain(
       "mounted on its own at /rendezvous",
     );
+    expect(app.container.textContent).toContain(
+      "If an alcove.yaml names that folder, change the folder there instead",
+    );
   });
 
   test("names the folder it creates in when the location is the default", async () => {

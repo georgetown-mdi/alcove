@@ -468,6 +468,20 @@ describe("every authorable option graduates into the hand-off", () => {
     expect(handoff.template.argv).toContain("--csv-delimiter=tab");
     expect(maximalZeroSetupArgv()).toContain("--csv-delimiter=|");
   });
+
+  test("a quoted identity keeps its quote marks on the zero-setup command line", () => {
+    // The CLI's argument parser takes one pair of matching quotes off a flag's
+    // value, so a name typed with its own quotes gains a pair for it to take.
+    const intent = maximalZeroSetupIntent();
+    intent.identity = '"Agency A"';
+    const handoff = buildJobHandoff(intent, testSftpServerEntry(), {
+      credentialPasted: false,
+      filedropSplit: false,
+    });
+    if (handoff.template.kind !== "command")
+      throw new Error("a zero-setup hand-off composed no command template");
+    expect(handoff.template.argv).toContain('--identity=""Agency A""');
+  });
 });
 
 describe("the composed config stays one format with one validator", () => {

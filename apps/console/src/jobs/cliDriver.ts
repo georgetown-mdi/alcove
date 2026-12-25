@@ -43,6 +43,7 @@ import {
   ERROR_NEXT_STEP_FIELD,
 } from "@alcove/console-job-api/relayErrorChain";
 
+import { identityFlag } from "./capturedCliChild";
 import { cliChildStopWiring, signalCliChild } from "./cliChildStop";
 import { PAYLOAD_RECEIVE_TAKEN_SOURCE } from "./payloadReceiveTakenNotice";
 
@@ -395,7 +396,7 @@ export function spawnZeroSetupJob(args: {
     binaryPath,
     ...connectionArgs,
     ...optionArgs,
-    ...(identity !== undefined ? [`--identity=${identity}`] : []),
+    ...(identity !== undefined ? [identityFlag(identity)] : []),
     ...(linkageStrategy !== undefined
       ? [`--linkage-strategy=${linkageStrategy}`]
       : []),
