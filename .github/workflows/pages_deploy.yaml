@@ -58,9 +58,9 @@ on:
 
   workflow_dispatch:
 
-# One run at a time per branch, in the order they began to wait, so an older
-# build does not deploy after a newer one. A run in progress is never cancelled,
-# so a production deploy is never cut off before its manifest is published.
+# One run at a time per branch, in the order they began to wait. A run in
+# progress is never cancelled, so a production deploy is never cut off before
+# its manifest is published.
 # On main a newer push replaces a run still waiting to start, which has deployed
 # nothing. Off main every run waits its turn, up to GitHub's limit of 100: the
 # relay host refuses a commit with a cancelled push run
