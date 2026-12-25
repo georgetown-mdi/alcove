@@ -470,6 +470,54 @@ describe("sendRelayRegistration", () => {
       reason: Array(4).fill(REMOVED_CREDENTIAL_TEXT).join(" | "),
     });
   });
+
+  test.each([
+    [
+      "a proof outside the registrar's window",
+      401,
+      { serverTime: 1_767_225_600 },
+    ],
+    ["an unavailable answer", 503, {}],
+  ])(
+    "an attempt after %s repeats no credential of the first attempt",
+    async (_, status, firstAnswer) => {
+      const secret = generateSharedSecret();
+      const authorizations: string[] = [];
+      const fetch = ((_input: string | URL | Request, init?: RequestInit) => {
+        authorizations.push(
+          new Headers(init?.headers).get("Authorization") ?? "",
+        );
+        if (authorizations.length === 1)
+          return Promise.resolve(jsonResponse(status, firstAnswer));
+        const first = authorizations[0]!;
+        const credential = first.slice(first.indexOf(" ") + 1);
+        return Promise.resolve(
+          jsonResponse(409, { error: `${first} | ${credential}` }),
+        );
+      }) as typeof globalThis.fetch;
+      let seconds = 0;
+      const outcome = await registerRelayKey(
+        {
+          registrar: REGISTRAR,
+          signingSecret: secret,
+          registeredSecret: secret,
+          maxAgeDays: null,
+        },
+        {
+          fetch,
+          now: () => new Date(Date.UTC(2026, 8, 30, 0, 0, seconds++)),
+          sleep: () => Promise.resolve(),
+        },
+      );
+      expect(authorizations).toHaveLength(2);
+      expect(authorizations[1]).not.toBe(authorizations[0]);
+      expect(outcome).toEqual({
+        kind: "refused",
+        status: 409,
+        reason: `${REMOVED_CREDENTIAL_TEXT} | ${REMOVED_CREDENTIAL_TEXT}`,
+      });
+    },
+  );
 });
 
 // docs/spec/RELAY_CREDENTIALS.md, Registering the rotated relay key: Retries and What
