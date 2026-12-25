@@ -327,6 +327,26 @@ export async function readBoundIdentity(
  * The certificate of the signing identity at `identityPath`, read as
  * {@link readBoundIdentity} reads it, or undefined where none can be read.
  */
+/** What {@link readDefaultSigningKey} finds. */
+export type DefaultSigningKeyRead =
+  | { kind: "ok"; fingerprint: string; boundIdentity: string }
+  | { kind: "absent" }
+  | { kind: "unreadable" };
+
+/** The public facts of the signing key at the console's default location
+ * ({@link defaultSigningIdentity}). It makes no key and starts no child. */
+export async function readDefaultSigningKey(
+  dataRoot: string,
+): Promise<DefaultSigningKeyRead> {
+  const { path: identityPath } = defaultSigningIdentity(dataRoot);
+  if (!signingIdentityTargetExists(identityPath)) return { kind: "absent" };
+  const certificate = await readIdentityCertificate(identityPath);
+  const fingerprint = await fingerprintOf(certificate);
+  return certificate === undefined || fingerprint === undefined
+    ? { kind: "unreadable" }
+    : { kind: "ok", fingerprint, boundIdentity: certificate.identity };
+}
+
 async function readIdentityCertificate(
   identityPath: string,
 ): Promise<SigningCertificate | undefined> {

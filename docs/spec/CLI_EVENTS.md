@@ -828,7 +828,7 @@ Each string is the token's own, a transform param's keys included, neither escap
 | `relayAllowances` | optional array of objects | Beside `allowedRelays`: each TURN url and WebSocket relay url the invitation names, as `kind`, `url`, and `allowed`, whether `allowedRelays` lets a run use it. |
 | `columnsSent` | optional array of strings | The columns the configuration's `metadata` sends. Absent where it declares no metadata, so the input file decides them. |
 | `signing` | object | The configuration's own `signing.mode` and, where it names one, `identityFile`. |
-| `setsCertificateSigning` | optional object | `identityFile`, the signing identity accepting turns `signing.mode: certificate` on with, where the invitation states the partner's fingerprint, the configuration does not sign, and an identity is found. |
+| `setsCertificateSigning` | optional object | `identityFile`, the signing identity accepting turns `signing.mode: certificate` on with, and `fingerprint`, its fingerprint, where the invitation states the partner's fingerprint, the configuration does not sign, and an identity is found. |
 
 Each string is the configuration's own or the invitation's, unescaped, as for `invitation`.
 

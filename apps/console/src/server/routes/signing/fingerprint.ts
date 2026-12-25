@@ -29,6 +29,7 @@ import {
   SIGNING_CERTIFICATE_FILE_NAME,
   SigningIdentityLocationError,
   defaultSigningIdentity,
+  readDefaultSigningKey,
 } from "@jobs/signingIdentity";
 import {
   jobEmptyResponse,
@@ -193,10 +194,22 @@ function identityPlace(
  * it reaches this layer). `gateJobRoute` 404s a hosted build or an unset
  * `JOB_DATA_ROOT`; the body is capped at
  * {@link MAX_SIGNING_FINGERPRINT_BODY_BYTES} (413 over, 400 unparseable).
+ *
+ * `GET` reads the key already at the default location, for the accept page to
+ * name: its fingerprint and the party name it is bound to, or `absent` or
+ * `unreadable`. It makes no key.
  */
 export const route = defineJobRoute({
   path: "/api/jobs/signing/fingerprint",
   handlers: {
+    GET: async ({ request }) => {
+      const gate = gateJobRoute(request);
+      if (gate.kind === "response") return gate.response;
+      const { kind, ...key } = await readDefaultSigningKey(
+        readJobApiConfig().dataRoot,
+      );
+      return jobJsonResponse({ status: kind, ...key });
+    },
     POST: async ({ request }) => {
       const gate = gateJobRoute(request);
       if (gate.kind === "response") return gate.response;

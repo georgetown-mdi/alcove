@@ -105,6 +105,8 @@ export interface AcceptSigning {
   defaultIdentityFile?: string;
   /** The kept configuration names the file already, and keeps its path. */
   keptByConfiguration: boolean;
+  /** The fingerprint of the key; absent where accepting makes it. */
+  fingerprint?: string;
   /** Accepting makes the key where there is none. */
   makesKey?: true;
   /**
@@ -370,6 +372,7 @@ export async function acceptSigningIdentity(params: {
     identityFile: writtenIdentityFile,
     savedIdentityFile,
     keptByConfiguration: keptIdentityFile !== undefined,
+    fingerprint,
     signsWith: async () => persist,
   };
 }
@@ -434,7 +437,7 @@ export async function foundAcceptSigningIdentity(
     partnerPredecessor: params.keptPartnerPredecessor,
     configPath,
   });
-  return { ...written, signsWith: async () => persist };
+  return { ...written, fingerprint, signsWith: async () => persist };
 }
 
 /**

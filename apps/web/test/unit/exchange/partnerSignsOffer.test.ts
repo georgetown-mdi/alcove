@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import { PARTNER_SIGNS } from "@alcove/core/consent/partnerSigns";
 
 import {
+  consoleHeldKeyNotice,
   consoleOfferLines,
   keptConfigurationOffer,
 } from "@exchange/partnerSignsOfferModel";
@@ -68,6 +69,21 @@ describe("what the console's offer says of the key", () => {
       );
     },
   );
+});
+
+describe("what the page says of a key this side has", () => {
+  const key = { name: "Harbor Clinic", fingerprint: "F" };
+  const NOT_SHARED = /not a folder you share|is shared with your partner/;
+
+  test("the console names its file, and warns only where the folder may be shared", () => {
+    const over = (rendezvous: JobRendezvousConfig) =>
+      consoleHeldKeyNotice(key, rendezvous, true).lines.join(" ");
+    expect(over(APART)).toContain(".alcove-signing-identity.json in your");
+    expect(over(APART)).not.toMatch(NOT_SHARED);
+    expect(over(SHARED)).toContain("is shared with your partner");
+    expect(over(UNCERTAIN)).toMatch(CHECK_FOLDER);
+    expect(over(NO_ANSWER)).toMatch(CHECK_FOLDER);
+  });
 });
 
 describe("the offer over a kept alcove.yaml", () => {

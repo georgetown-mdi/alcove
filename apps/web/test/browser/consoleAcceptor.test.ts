@@ -1157,6 +1157,8 @@ interface AcceptStubOptions {
   /** The body `POST /api/jobs/signing/fingerprint` serves, or what gives it,
    * in place of a key just made. */
   fingerprint?: object | (() => object | Promise<object>);
+  /** The body the `GET` there serves; `absent` when unset. */
+  heldKey?: object;
   /** The body `GET /api/jobs/inputs/profile` serves. Defaults to
    * {@link ACCEPT_PROFILE}. */
   profile?: unknown;
@@ -1308,6 +1310,13 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
             version: CONFIG_SHOW_OUTPUT_VERSION,
             settings: options.keptSettings,
           }),
+        );
+      if (
+        url === "/api/jobs/signing/fingerprint" &&
+        (init?.method ?? "GET") === "GET"
+      )
+        return Promise.resolve(
+          jsonResponse(options.heldKey ?? { status: "absent" }),
         );
       if (url === "/api/jobs/signing/fingerprint")
         return Promise.resolve(
@@ -1667,42 +1676,86 @@ describe("console acceptor of an invitation from a partner who signs", () => {
   }
 
   test.each([
-    { key: "no key there", created: true },
-    { key: "a key already there", created: false },
-  ])("yes with $key gives a run that signs", async ({ created }) => {
-    const { keyRequests, creates } = await openInvitation({
-      fingerprint: {
-        status: "ok",
-        fingerprint: OWN_FINGERPRINT,
-        created,
-        identityFileName: ".alcove-signing-identity.json",
-        boundIdentity: "Sam Alvarez",
-      },
-    });
-    await expect.element(page.getByText(PARTNER_SIGNS)).toBeInTheDocument();
-    await expect
-      .element(
-        page.getByText("copy it there before you accept", { exact: false }),
-      )
-      .toBeInTheDocument();
-    await yes().click();
-    expect(keyRequests()).toEqual([]);
+    { shares: "apart from the shared folder", inShared: false },
+    { shares: "in the shared folder", inShared: true },
+  ])(
+    "a key already there, $shares, is named with no tick, and the run signs with it",
+    async ({ inShared }) => {
+      const { keyRequests, creates } = await openInvitation(
+        {
+          heldKey: {
+            status: "ok",
+            fingerprint: OWN_FINGERPRINT,
+            boundIdentity: "Sam Alvarez",
+          },
+          rendezvous: {
+            ...APART,
+            sharesDataRoot: inShared,
+            sharesDataRootUncertain: false,
+          },
+        },
+        inShared ? FILEDROP_ENDPOINT : WEBRTC_ENDPOINT,
+      );
+      await expect.element(page.getByText(PARTNER_SIGNS)).toBeInTheDocument();
+      await expect.element(page.getByText(OWN_FINGERPRINT)).toBeInTheDocument();
+      await expect
+        .element(page.getByText('Signs as "Sam Alvarez"', { exact: false }))
+        .toBeInTheDocument();
+      expect(
+        page.getByText("could read the key", { exact: false }).elements(),
+      ).toHaveLength(inShared ? 1 : 0);
+      expect(yes().query()).toBeNull();
+      await expect.element(next()).toBeEnabled();
 
-    await reachAcceptColumns();
-    await expect
-      .element(page.getByLabelText("Your signing key fingerprint"))
-      .toHaveTextContent(OWN_FINGERPRINT);
-    expect(keyRequests()).toHaveLength(1);
-    expect(JSON.parse(String(keyRequests()[0].body))).toEqual({
-      identity: "Sam Alvarez",
-    });
+      await reachAcceptColumns();
+      await expect.element(start()).toBeEnabled();
+      expect(keyRequests()).toEqual([]);
+      await start().click();
+      await expect.poll(() => creates()).toHaveLength(1);
+      expect(JSON.parse(String(creates()[0].body))).toMatchObject({
+        signing: { mode: "certificate" },
+      });
+    },
+  );
 
-    await start().click();
-    await expect.poll(() => creates()).toHaveLength(1);
-    expect(JSON.parse(String(creates()[0].body))).toMatchObject({
-      signing: { mode: "certificate" },
-    });
-  });
+  test.each(["absent", "unreadable"])(
+    "with the key %s, yes gives a run that signs",
+    async (status) => {
+      const { keyRequests, creates } = await openInvitation({
+        heldKey: { status },
+        fingerprint: {
+          status: "ok",
+          fingerprint: OWN_FINGERPRINT,
+          created: true,
+          identityFileName: ".alcove-signing-identity.json",
+          boundIdentity: "Sam Alvarez",
+        },
+      });
+      await expect.element(page.getByText(PARTNER_SIGNS)).toBeInTheDocument();
+      await expect
+        .element(
+          page.getByText("copy it there before you accept", { exact: false }),
+        )
+        .toBeInTheDocument();
+      await yes().click();
+      expect(keyRequests()).toEqual([]);
+
+      await reachAcceptColumns();
+      await expect
+        .element(page.getByLabelText("Your signing key fingerprint"))
+        .toHaveTextContent(OWN_FINGERPRINT);
+      expect(keyRequests()).toHaveLength(1);
+      expect(JSON.parse(String(keyRequests()[0].body))).toEqual({
+        identity: "Sam Alvarez",
+      });
+
+      await start().click();
+      await expect.poll(() => creates()).toHaveLength(1);
+      expect(JSON.parse(String(creates()[0].body))).toMatchObject({
+        signing: { mode: "certificate" },
+      });
+    },
+  );
 
   test("no holds the accept at the review, with nothing asked of the console", async () => {
     const { keyRequests, creates } = await openInvitation();
@@ -1804,7 +1857,12 @@ describe("console acceptor of an invitation from a partner who signs", () => {
             ...KEPT,
             signing: { mode: folder.mode },
             ...(folder.key && folder.mode === "none"
-              ? { setsCertificateSigning: { identityFile: KEY_FILE } }
+              ? {
+                  setsCertificateSigning: {
+                    identityFile: KEY_FILE,
+                    fingerprint: OWN_FINGERPRINT,
+                  },
+                }
               : {}),
           }),
           fingerprint: () => {
@@ -2085,18 +2143,31 @@ describe("console acceptor of an invitation from a partner who signs", () => {
       await expect.element(next()).toBeDisabled();
     });
 
-    test.each([
-      {
-        signs: "the file signs already",
-        kept: { signing: { mode: "certificate" } },
-      },
-      {
-        signs: "accepting turns signing on with a key it found",
-        kept: { setsCertificateSigning: { identityFile: "key.json" } },
-      },
-    ] as const)("says nothing where $signs", async ({ kept }) => {
+    test("names the key accepting turns signing on with, with nothing to press", async () => {
+      const { keyRequests } = await openInvitation({
+        keptConfiguration: () => ({
+          ...KEPT,
+          setsCertificateSigning: {
+            identityFile: KEY_FILE,
+            fingerprint: OWN_FINGERPRINT,
+          },
+        }),
+        keptSettings: NAMED,
+      });
+      await expect.element(page.getByText(PARTNER_SIGNS)).toBeInTheDocument();
+      await says(OWN_FINGERPRINT);
+      await says(KEY_FILE);
+      expect(turnOn().query()).toBeNull();
+      await expect.element(next()).toBeEnabled();
+      expect(keyRequests()).toEqual([]);
+    });
+
+    test("says nothing where the file signs already", async () => {
       await openInvitation({
-        keptConfiguration: () => ({ ...KEPT, ...kept }),
+        keptConfiguration: () => ({
+          ...KEPT,
+          signing: { mode: "certificate" },
+        }),
         keptSettings: NAMED,
       });
       await expect.element(next()).toBeEnabled();

@@ -888,7 +888,10 @@ describe("a review over an alcove.yaml kept in the working folder", () => {
     const { invitationReference, askAgain } = await heldOverKeptFile();
     for (const keptConfiguration of [
       UNSIGNED,
-      { ...UNSIGNED, setsCertificateSigning: { identityFile: "/k.json" } },
+      {
+        ...UNSIGNED,
+        setsCertificateSigning: { identityFile: "/k.json", fingerprint: "F" },
+      },
       { ...UNSIGNED, signing: { mode: "certificate" } },
     ]) {
       cliReviews(false, REVIEWED_INVITATION, keptConfiguration);

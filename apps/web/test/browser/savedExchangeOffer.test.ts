@@ -331,9 +331,9 @@ describe("the offer of an invitation from a partner who signs", () => {
     page.getByRole("button", { name: "Continue: consent & your file" });
 
   test.each([
-    ["makes a key where there is none", false],
-    ["signs with the key already there", true],
-  ])("a yes %s, and the saved exchange then signs", async (_name, held) => {
+    ["a yes makes a key where there is none", false],
+    ["a key already there is named with no tick", true],
+  ])("%s, and the saved exchange then signs", async (_name, held) => {
     const earlier = held
       ? (await createSigningIdentity("Riverbend Clinic")).identity
       : undefined;
@@ -343,11 +343,17 @@ describe("the offer of an invitation from a partner who signs", () => {
 
     await expect.element(offerHeading()).toBeInTheDocument();
     await expect.element(page.getByText(PARTNER_SIGNS)).toBeInTheDocument();
-    await expect.element(useButton()).toBeDisabled();
     await expect.element(continueButton()).toBeDisabled();
     expect(await listSigningIdentities()).toHaveLength(held ? 1 : 0);
-
-    await signCheckbox().click();
+    if (earlier === undefined) {
+      await expect.element(useButton()).toBeDisabled();
+      await signCheckbox().click();
+    } else {
+      await expect
+        .element(page.getByText(earlier.fingerprint))
+        .toBeInTheDocument();
+      expect(signCheckbox().query()).toBeNull();
+    }
     await expect.element(useButton()).toBeEnabled();
     await useButton().click();
     await expect
@@ -369,6 +375,31 @@ describe("the offer of an invitation from a partner who signs", () => {
         fingerprint: earlier.fingerprint,
       });
     expect(await loadManagedSigner(stored)).toBeDefined();
+  });
+
+  test("several keys under its name wait for one to be chosen", async () => {
+    const first = await createSigningIdentity("Riverbend Clinic");
+    const second = await createSigningIdentity("Riverbend Clinic");
+    (await createSigningIdentity("Harbor Clinic")).file.discard();
+    const saved = await createManagedExchange(webrtcUnsigned("Riverbend"));
+    const { encoded } = await reinvitation(WEBRTC_ENDPOINT, PARTNER_PIN);
+    openOnAcceptPage(encoded);
+
+    await expect
+      .element(page.getByText(first.identity.fingerprint))
+      .toBeInTheDocument();
+    await expect.element(useButton()).toBeDisabled();
+    await page
+      .getByLabelText("Sign as")
+      .selectOptions(second.identity.fingerprint);
+    await useButton().click();
+    await expect
+      .element(page.getByText('Invitation used for "Riverbend"'))
+      .toBeInTheDocument();
+    expect((await getManagedExchange(saved.id))?.signingIdentity).toEqual({
+      kind: "browser",
+      fingerprint: second.identity.fingerprint,
+    });
   });
 
   test("a no leaves the exchange and the invitation unused, and makes no key", async () => {
@@ -464,10 +495,10 @@ describe("the SFTP exchange page's fresh-invitation box", () => {
   const signs = () => page.getByRole("checkbox", { name: "Sign a receipt" });
 
   test.each([
-    ["makes a key where there is none", false],
-    ["signs with the key already there", true],
+    ["a yes makes a key where there is none", false],
+    ["a key already there is named with no tick", true],
   ])(
-    "from a partner who signs, a yes %s, and the exchange then signs",
+    "from a partner who signs, %s, and the exchange then signs",
     async (_name, held) => {
       const earlier = held
         ? (await createSigningIdentity("Riverbend Clinic")).identity
@@ -479,9 +510,15 @@ describe("the SFTP exchange page's fresh-invitation box", () => {
       );
       await field().fill(encoded);
       await expect.element(page.getByText(PARTNER_SIGNS)).toBeInTheDocument();
-      await expect.element(use()).toBeDisabled();
-
-      await signs().click();
+      if (earlier === undefined) {
+        await expect.element(use()).toBeDisabled();
+        await signs().click();
+      } else {
+        await expect
+          .element(page.getByText(earlier.fingerprint))
+          .toBeInTheDocument();
+        expect(signs().query()).toBeNull();
+      }
       await expect.element(use()).toBeEnabled();
       await use().click();
       await expect

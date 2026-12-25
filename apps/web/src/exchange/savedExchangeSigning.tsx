@@ -1,22 +1,35 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+
+import { NativeSelect } from "@mantine/core";
 
 import {
   BROWSER_SIGNING_OFF,
   browserSigningFingerprint,
   browserSigningProblem,
 } from "@psi/browserSigning";
-import { partnerSignsWhereYouDoNot } from "@alcove/core/consent/partnerSigns";
+import {
+  PARTNER_SIGNS,
+  partnerSignsWhereYouDoNot,
+} from "@alcove/core/consent/partnerSigns";
+import { fingerprintStart } from "@psi/signingIdentityStore";
 
-import { PartnerSignsOffer } from "./PartnerSignsOffer";
-import { SAVED_EXCHANGE_OFFER_LINES } from "./partnerSignsOfferModel";
+import { PartnerSignsOffer, SigningKeysHeld } from "./PartnerSignsOffer";
+import {
+  SAVED_EXCHANGE_OFFER_LINES,
+  savedExchangeHeldKeyNotice,
+} from "./partnerSignsOfferModel";
 import { SignedReceiptCard } from "./SignedReceiptCard";
+import { browserHeldKeys } from "./heldSigningKeys";
 
+import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { ReactNode } from "react";
 
 /**
  * The offer of signed receipts for an invitation a saved exchange is about to
  * take, where its partner signs and the exchange does not: the signing key
- * chosen in it, which the take turns signing on with in its one write.
+ * chosen in it, which the take turns signing on with in its one write. Where
+ * this browser has a key under the exchange's name, that key is named and
+ * nothing is asked, unless there are several to choose among.
  */
 export function useSavedExchangeSigning({
   exchangeId,
@@ -34,7 +47,8 @@ export function useSavedExchangeSigning({
 }): {
   /** The offer, or null where there is none to make. */
   offer: ReactNode;
-  /** The offer waits for a signing key, and the take with it. */
+  /** The keys are being read, or the offer waits for one, and the take with
+   * it. */
   held: boolean;
   /** What the take adds to the options of `takePartnerReinvite`. */
   takeOptions: { signingIdentity?: string };
@@ -43,14 +57,62 @@ export function useSavedExchangeSigning({
 } {
   const [choice, setChoice] = useState(BROWSER_SIGNING_OFF);
   const [makingKey, setMakingKey] = useState(false);
-  const reset = () => setChoice(BROWSER_SIGNING_OFF);
-  if (
-    !partnerSignsWhereYouDoNot(
-      partnerFingerprint,
-      signs ? "certificate" : undefined,
-    )
-  )
-    return { offer: null, held: false, takeOptions: {}, reset };
+  // Undefined until this browser's keys are read.
+  const [heldKeys, setHeldKeys] = useState<Array<BrowserSigningIdentity>>();
+  const [picked, setPicked] = useState("");
+  const reset = () => {
+    setChoice(BROWSER_SIGNING_OFF);
+    setPicked("");
+  };
+  const offered = partnerSignsWhereYouDoNot(
+    partnerFingerprint,
+    signs ? "certificate" : undefined,
+  );
+  useEffect(() => {
+    if (!offered) return;
+    let live = true;
+    void browserHeldKeys().then((keys) => {
+      if (live) setHeldKeys(keys);
+    });
+    return () => {
+      live = false;
+    };
+  }, [offered, exchangeId]);
+  if (!offered) return { offer: null, held: false, takeOptions: {}, reset };
+  if (heldKeys === undefined)
+    return {
+      offer: <PartnerSignsOffer lines={[PARTNER_SIGNS]} />,
+      held: true,
+      takeOptions: {},
+      reset,
+    };
+  const own = heldKeys.filter(({ name }) => name === partyName);
+  if (own.length > 0) {
+    const signer = own.length === 1 ? own[0].fingerprint : picked;
+    return {
+      offer: (
+        <SigningKeysHeld notice={savedExchangeHeldKeyNotice(own)}>
+          {own.length > 1 && (
+            <NativeSelect
+              label="Sign as"
+              value={picked}
+              data={[
+                { value: "", label: "Choose a signing key", disabled: true },
+                ...own.map(({ name, fingerprint }) => ({
+                  value: fingerprint,
+                  label: `${name} (${fingerprintStart(fingerprint)})`,
+                })),
+              ]}
+              onChange={(event) => setPicked(event.currentTarget.value)}
+            />
+          )}
+        </SigningKeysHeld>
+      ),
+      held: signer === "",
+      takeOptions: signer === "" ? {} : { signingIdentity: signer },
+      reset,
+    };
+  }
   const signingIdentity = browserSigningFingerprint(choice);
   return {
     offer: (

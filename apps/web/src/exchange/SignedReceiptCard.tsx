@@ -73,7 +73,8 @@ function summaryOf(choice: BrowserSigningChoice): string {
  * and its file is offered until the receipt is turned off, Done, another make
  * or load, or the card unmounting. A receipt turned on at the accept page's
  * review (`chosenOnReview`) with no key chosen there gets one the same way when
- * the card is shown, and the card opens to show it.
+ * the card is shown, and the card opens to show it. Where that review named the
+ * keys to choose among (`keysNamedOnReview`), none is made then.
  */
 export function SignedReceiptCard({
   choice,
@@ -81,6 +82,7 @@ export function SignedReceiptCard({
   partyNameFixed = false,
   fixed = false,
   chosenOnReview = false,
+  keysNamedOnReview = false,
   startsOpen = false,
   onMakingKey,
   onChoice,
@@ -97,6 +99,8 @@ export function SignedReceiptCard({
   /** The receipt was turned on at the accept page's review, before this card
    * was shown. */
   chosenOnReview?: boolean;
+  /** That review named the keys this browser has, and offered to make none. */
+  keysNamedOnReview?: boolean;
   /** The card is shown open from the start. */
   startsOpen?: boolean;
   /** Told whether an identity is being made. */
@@ -168,7 +172,7 @@ export function SignedReceiptCard({
   }, [making, onMakingKey]);
 
   useEffect(() => {
-    if (keyOwedToReview) turnedOn();
+    if (keyOwedToReview) turnedOn(!keysNamedOnReview);
   }, []);
 
   function replaceOffer(next: SigningIdentityFileOffer | undefined) {
@@ -213,9 +217,13 @@ export function SignedReceiptCard({
   }
 
   /** Choose the one key this browser holds under the party name that no other
-   * replaced, or make one where it holds none at all and the party has a name.
+   * replaced, or, where `mayMake`, make one where it holds none at all and the
+   * party has a name.
    * A listing that failed says nothing about what it holds, so it makes none. */
-  async function chooseOrMake(request: number): Promise<void> {
+  async function chooseOrMake(
+    request: number,
+    mayMake: boolean,
+  ): Promise<void> {
     const entries = await readListing();
     if (entries === undefined || !applies(request)) return;
     const replacedByAnother = replacedFingerprints(entries);
@@ -224,13 +232,17 @@ export function SignedReceiptCard({
         name === partyNameRef.current && !replacedByAnother.has(fingerprint),
     );
     if (own.length === 1) choose(own[0]);
-    else if (entries.length === 0 && partyNameRef.current.trim() !== "")
+    else if (
+      mayMake &&
+      entries.length === 0 &&
+      partyNameRef.current.trim() !== ""
+    )
       await make(request);
   }
 
-  function turnedOn() {
+  function turnedOn(mayMake = true) {
     const request = requests.next();
-    run(() => chooseOrMake(request));
+    run(() => chooseOrMake(request, mayMake));
   }
 
   async function read(file: File, request: number): Promise<void> {

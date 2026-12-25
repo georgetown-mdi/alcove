@@ -728,9 +728,13 @@ function keptConfigurationReviewOf(params: {
         identityFile: kept.signing.identityFile,
       }),
     },
-    ...(signingIdentity !== undefined && {
-      setsCertificateSigning: { identityFile: signingIdentity },
-    }),
+    ...(signingIdentity !== undefined &&
+      signing?.fingerprint !== undefined && {
+        setsCertificateSigning: {
+          identityFile: signingIdentity,
+          fingerprint: signing.fingerprint,
+        },
+      }),
   };
 }
 

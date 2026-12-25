@@ -81,6 +81,7 @@ import {
   receiptsHold,
   receiptsIntentFields,
   receiptsWithField,
+  receiptsWithResolvedIdentity,
   signingIdentityDivergence,
 } from "@psi/receiptsModel";
 import {
@@ -183,6 +184,8 @@ import {
   KEPT_FILE_UNANSWERED_TEXT,
   OFFER_NOT_TAKEN_TEXT,
   SAVED_EXCHANGE_CHOICE_TEXT,
+  browserHeldKeyNotice,
+  consoleHeldKeyNotice,
   consoleOfferLines,
   keptConfigurationOffer,
   offersSignedReceipts,
@@ -199,6 +202,7 @@ import {
 import {
   LoadEarlierSigningKey,
   PartnerSignsOffer,
+  SigningKeysHeld,
   TurnOnSignedReceipts,
 } from "./PartnerSignsOffer";
 import {
@@ -235,6 +239,7 @@ import { ExchangeRelayCheck } from "./ExchangeRelayCheck";
 import { SignedReceiptCard } from "./SignedReceiptCard";
 import { WorkShell } from "./WorkShell";
 import { createdFromSampleInThisBrowser } from "./sampleInvitationRecord";
+import { readHeldSigningKeys } from "./heldSigningKeys";
 import { samplePartnerFile } from "./sampleData";
 
 import { Ledger } from "./Ledger";
@@ -262,6 +267,7 @@ import {
 } from "./acceptedInvitation";
 
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
+import type { HeldSigningKeys } from "./heldSigningKeys";
 import type { InvitationDecodeRefusal } from "./invitationDecodeRefusal";
 import type { KeptFileReviewState } from "./keptConfigurationReviewModel";
 
@@ -422,6 +428,9 @@ function AcceptorInvitationScreen({
   // the signed-receipts offer for a new one until the person chooses.
   const [savedExchangeOffered, setSavedExchangeOffered] = useState(false);
   const [makingSigningKey, setMakingSigningKey] = useState(false);
+  // The signing keys this side had when an invitation from a partner who signs
+  // was opened, which the review step names in place of the offer.
+  const [heldKeys, setHeldKeys] = useState<HeldSigningKeys>({ kind: "none" });
   // The fingerprint of the signing key the review step made for a kept
   // alcove.yaml, to show. What the file then does about receipts is the CLI's
   // answer, which `keptFileReview` says the page has, waits for, or lacks.
@@ -515,7 +524,15 @@ function AcceptorInvitationScreen({
         // only this browser's own record of its sample invitations can.
         const createdFromSample =
           !consoleBuild && (await createdFromSampleInThisBrowser(encoded));
-        if (!controller.signal.aborted)
+        // The CLI's review answers for a kept alcove.yaml, which may name a
+        // key of its own.
+        const keys: HeldSigningKeys =
+          offersSignedReceipts(invitation) &&
+          keptConfigurationOf(invitation) === undefined
+            ? await readHeldSigningKeys(consoleBuild)
+            : { kind: "none" };
+        if (!controller.signal.aborted) {
+          setHeldKeys(keys);
           dispatch({
             type: "invitation-decoded",
             invitation,
@@ -523,6 +540,7 @@ function AcceptorInvitationScreen({
             heldSignalingServer: held,
             sampleOffered: createdFromSample,
           });
+        }
       } catch (error) {
         if (controller.signal.aborted) return;
         forgetAcceptedInvitation();
@@ -796,10 +814,32 @@ function AcceptorInvitationScreen({
 
   // The review step's Continue: commit its Allowed relays and move on, or stay
   // where a line is refused. The reducer reads the same text this render
-  // parsed, so the two cannot disagree.
+  // parsed, so the two cannot disagree. Where the step named a signing key this
+  // side has, that key signs; among several, the last step asks which.
   function continueFromReview() {
     dispatch({ type: "review-continued" });
-    if (allowedRelayLines.ok && connectionRead.ok) goToStep("consent");
+    if (!allowedRelayLines.ok || !connectionRead.ok) return;
+    if (signingNotTaken && heldKeys.kind === "browser")
+      dispatch({
+        type: "browser-signing-chosen",
+        choice: {
+          kind: "on",
+          identity:
+            heldKeys.identities.length === 1
+              ? heldKeys.identities[0]
+              : undefined,
+        },
+      });
+    if (signingNotTaken && heldKeys.kind === "console")
+      dispatch({
+        type: "receipts-chosen",
+        draft: receiptsWithResolvedIdentity(
+          receiptsWithField(receipts, "mode", "certificate"),
+          heldKeys.key.fingerprint,
+          heldKeys.key.boundIdentity,
+        ),
+      });
+    goToStep("consent");
   }
 
   /** Ask the console to review the invitation again over the kept
@@ -1051,10 +1091,9 @@ function AcceptorInvitationScreen({
       ? receipts.mode === "certificate"
       : browserSigning.kind === "on");
   const signingNotTaken = partnerSigns && !signedReceiptsOn;
-  // Whether accepting turns signing on in the kept alcove.yaml with the key
-  // the review step made, which the page then says beside its fingerprint.
+  // Whether accepting turns signing on in the kept alcove.yaml with a key the
+  // CLI found, which the page then says beside its fingerprint.
   const keptSigningTurnsOn =
-    keptFileKey !== undefined &&
     keptConfiguration?.setsCertificateSigning !== undefined;
   const reviewHeldText =
     keptFileReview === "asking"
@@ -1064,7 +1103,9 @@ function AcceptorInvitationScreen({
         : signingNotTaken
           ? savedExchangeOffered
             ? SAVED_EXCHANGE_CHOICE_TEXT
-            : OFFER_NOT_TAKEN_TEXT
+            : heldKeys.kind === "none"
+              ? OFFER_NOT_TAKEN_TEXT
+              : undefined
           : undefined;
   // Whether this accept runs as a server job on the console (a console file-drop)
   // rather than in the browser: the one signal behind the "How it runs" ledger row
@@ -1109,6 +1150,23 @@ function AcceptorInvitationScreen({
           acceptChannel === "filedrop",
           keptFileKey !== undefined,
         );
+  const heldKeyNotice =
+    heldKeys.kind === "browser"
+      ? browserHeldKeyNotice(
+          browserSigning.kind === "on" && browserSigning.identity !== undefined
+            ? [browserSigning.identity]
+            : heldKeys.identities,
+        )
+      : heldKeys.kind === "console"
+        ? consoleHeldKeyNotice(
+            {
+              name: heldKeys.key.boundIdentity,
+              fingerprint: heldKeys.key.fingerprint,
+            },
+            rendezvous,
+            acceptChannel === "filedrop",
+          )
+        : undefined;
   const tuningCapabilities =
     acceptChannel === "sftp"
       ? SFTP_CONNECTION_TUNING
@@ -1889,7 +1947,10 @@ function AcceptorInvitationScreen({
             {(partnerSigns || keptSigningTurnsOn) &&
               !savedExchangeOffered &&
               !takenIntoSaved &&
-              reviewBlock === undefined && (
+              reviewBlock === undefined &&
+              (heldKeyNotice !== undefined ? (
+                <SigningKeysHeld notice={heldKeyNotice} />
+              ) : (
                 <PartnerSignsOffer
                   lines={
                     keptOffer !== undefined
@@ -1906,7 +1967,10 @@ function AcceptorInvitationScreen({
                     keptFileSettings !== undefined && (
                       <KeptConfigurationSigning
                         makesKeyFor={keptOffer.makesKeyFor}
-                        fingerprint={keptFileKey}
+                        fingerprint={
+                          keptConfiguration?.setsCertificateSigning
+                            ?.fingerprint ?? keptFileKey
+                        }
                         review={keptFileReview}
                         turnsOn={keptSigningTurnsOn}
                         onWindows={rendezvous?.onWindows === true}
@@ -1938,7 +2002,7 @@ function AcceptorInvitationScreen({
                       />
                     )}
                 </PartnerSignsOffer>
-              )}
+              ))}
             {/* This console cannot run this endpoint's shape, or no acceptance
                 can run these terms: stop here, before consent or intake, with a
                 state naming what the operator can do rather than a doomed
@@ -2434,6 +2498,7 @@ function AcceptorInvitationScreen({
                     choice={browserSigning}
                     partyName={committedName}
                     chosenOnReview={partnerSigns}
+                    keysNamedOnReview={heldKeys.kind !== "none"}
                     onMakingKey={setMakingSigningKey}
                     onChoice={(choice) =>
                       dispatch({ type: "browser-signing-chosen", choice })
