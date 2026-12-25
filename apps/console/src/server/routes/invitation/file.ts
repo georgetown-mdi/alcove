@@ -42,9 +42,10 @@ export const route = defineJobRoute({
       if (parsed === undefined) return jobEmptyResponse(400);
 
       return invitationReviewResponse(
-        gate.manager,
-        { kind: "file", name: parsed.file },
-        request.signal,
+        gate.manager.reviewInvitation(
+          { kind: "file", name: parsed.file },
+          request.signal,
+        ),
       );
     },
   },

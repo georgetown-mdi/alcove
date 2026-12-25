@@ -43,6 +43,7 @@ import {
   readHeldConsoleInvitation,
   reviewConsoleInvitationPaste,
 } from "@psi/jobClient/invitationFileClient";
+import { HeldInvitations } from "@jobs/heldInvitations";
 import { INVITATION_REVIEW_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { JobManager } from "@jobs/jobManager";
 import { consoleAcceptReview } from "@exchange/consoleAcceptReview";
@@ -96,6 +97,8 @@ interface ChildCall {
 const child = vi.hoisted(() => ({
   calls: [] as Array<ChildCall>,
   outcome: undefined as Outcome | undefined,
+  /** Run while the child does, once it is recorded. */
+  during: undefined as (() => void) | undefined,
 }));
 
 vi.mock("@jobs/capturedCliChild", async (importOriginal) => {
@@ -111,6 +114,7 @@ vi.mock("@jobs/capturedCliChild", async (importOriginal) => {
         invitationPath,
         text: fs.readFileSync(invitationPath, "utf8"),
       });
+      child.during?.();
       if (child.outcome === undefined) {
         throw new Error("the test set no CLI outcome");
       }
@@ -214,6 +218,7 @@ beforeAll(async () => {
 beforeEach(() => {
   vi.stubEnv("VITE_DEPLOYMENT_PROFILE", "console");
   child.calls.length = 0;
+  child.during = undefined;
   cliReviews();
 });
 
@@ -228,11 +233,15 @@ afterEach(async () => {
 });
 
 /** Seed the global manager over a fresh working folder and return it. */
-function seedFolder(): string {
+function seedFolder(heldInvitations = new HeldInvitations()): string {
   const root = scratchDir("routes-invitation-file");
   vi.stubEnv("JOB_DATA_ROOT", root);
   (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
-    new JobManager({ dataRoot: root, binaryPath: STUB_CLI_PATH });
+    new JobManager({
+      dataRoot: root,
+      binaryPath: STUB_CLI_PATH,
+      heldInvitations,
+    });
   return root;
 }
 
@@ -744,10 +753,11 @@ async function postHeld(body: string): Promise<Response> {
 }
 
 describe("POST /api/jobs/invitation/held", () => {
-  test("answers the invitation a review held, as the review answered it, without the CLI reviewing it again", async () => {
-    seedFolder();
+  test("answers an invitation reviewed over no alcove.yaml as the review answered it, and runs no second review", async () => {
+    const root = seedFolder();
     cliReviews(true);
     const reviewed = await readPaste(token);
+    fs.writeFileSync(workingFolderExchangeFilePaths(root).configPath, "x\n");
     const response = await postHeld(
       JSON.stringify({ invitationReference: referenceOf(reviewed) }),
     );
@@ -819,6 +829,13 @@ const KEPT_CONFIGURATION: ReviewedKeptConfiguration = {
   signing: { mode: "certificate", identityFile: "/run/signing/id.json" },
 };
 
+/** The same over a file that does not sign, with no signing key found. */
+const UNSIGNED: ReviewedKeptConfiguration = {
+  secret: "stored",
+  keptSettings: [],
+  signing: { mode: "none" },
+};
+
 describe("a review over an alcove.yaml kept in the working folder", () => {
   test("gives the CLI the working folder's two exchange files and carries what it states to the accept page", async () => {
     const root = seedFolder();
@@ -851,7 +868,88 @@ describe("a review over an alcove.yaml kept in the working folder", () => {
       throw new Error("not held");
     expect(held.invitation.keptConfiguration).toEqual(KEPT_CONFIGURATION);
     expect(fs.readFileSync(configPath, "utf8")).toBe("kept: true\n");
-    expect(calls()).toHaveLength(1);
+  });
+
+  /** A held invitation reviewed over a kept `alcove.yaml` that does not
+   * sign: its reference, and the request asking for it again. */
+  async function heldOverKeptFile(heldInvitations?: HeldInvitations) {
+    const root = seedFolder(heldInvitations);
+    fs.writeFileSync(workingFolderExchangeFilePaths(root).configPath, "x\n");
+    cliReviews(false, REVIEWED_INVITATION, UNSIGNED);
+    const invitationReference = referenceOf(await readPaste(`  ${token}  \n`));
+    return {
+      root,
+      invitationReference,
+      askAgain: () => postHeld(JSON.stringify({ invitationReference })),
+    };
+  }
+
+  test("is made again each time the held invitation is asked for, on the held text, under the same reference", async () => {
+    const { invitationReference, askAgain } = await heldOverKeptFile();
+    for (const keptConfiguration of [
+      UNSIGNED,
+      { ...UNSIGNED, setsCertificateSigning: { identityFile: "/k.json" } },
+      { ...UNSIGNED, signing: { mode: "certificate" } },
+    ]) {
+      cliReviews(false, REVIEWED_INVITATION, keptConfiguration);
+      expect(await (await askAgain()).json()).toEqual({
+        status: "read",
+        invitationReference,
+        demoSiteLink: false,
+        review: REVIEWED_INVITATION,
+        keptConfiguration,
+      });
+    }
+    const [first, ...again] = calls();
+    expect(again).toHaveLength(3);
+    for (const call of again) {
+      expect(call.text).toBe(first.text);
+      expect(call.argv.slice(0, -1)).toEqual(first.argv.slice(0, -1));
+    }
+  });
+
+  test("where the alcove.yaml is gone since, answers a fresh folder's review", async () => {
+    const { root, askAgain } = await heldOverKeptFile();
+    fs.rmSync(workingFolderExchangeFilePaths(root).configPath);
+    cliReviews();
+    expect(await (await askAgain()).json()).toEqual(readAnswer());
+    expect(calls()[1].argv).not.toContainEqual(
+      expect.stringMatching(/^--(config|key)-file=/),
+    );
+  });
+
+  test("an invitation refused since is answered as a first review refuses it, and stays held", async () => {
+    const { invitationReference, askAgain } = await heldOverKeptFile();
+    for (const reason of ["expired", "keptConfiguration"] as const) {
+      cliRefuses(reason, `the CLI's reason for ${reason}`);
+      const again = (await (await askAgain()).json()) as object;
+      expect(again).toEqual(await readPaste(token));
+      expect(again).toMatchObject({ status: "refused", reason });
+    }
+    cliReviews(false, REVIEWED_INVITATION, UNSIGNED);
+    expect(await (await askAgain()).json()).toMatchObject({
+      status: "read",
+      invitationReference,
+    });
+  });
+
+  test("a second review that does not complete is a 500, which the page can ask again after", async () => {
+    const { invitationReference, askAgain } = await heldOverKeptFile();
+    child.outcome = { kind: "timedOut" };
+    expect((await askAgain()).status).toBe(500);
+    expect(
+      await readHeldConsoleInvitation(invitationReference, routeFetch),
+    ).toEqual({ kind: "error" });
+    cliReviews(false, REVIEWED_INVITATION, UNSIGNED);
+    expect((await askAgain()).status).toBe(200);
+  });
+
+  test("answers not-held where an exchange started from it during the review", async () => {
+    const heldInvitations = new HeldInvitations();
+    const { invitationReference, askAgain } =
+      await heldOverKeptFile(heldInvitations);
+    child.during = () => heldInvitations.drop(invitationReference);
+    expect(await (await askAgain()).json()).toEqual({ status: "not-held" });
   });
 
   test("a key file alone is no kept configuration, so the review is a fresh folder's", async () => {

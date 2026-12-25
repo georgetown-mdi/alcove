@@ -37,6 +37,14 @@ export const OFFER_NOT_TAKEN_TEXT =
   "To continue, turn on signed receipts above. If you do not want to sign, " +
   "stop here: this invitation is not used, so you can accept it later.";
 
+/** Beside the held Continue, while a kept `alcove.yaml` is reviewed again. */
+export const KEPT_FILE_ASKING_TEXT =
+  "To continue, wait until the console has checked your alcove.yaml again.";
+
+/** Beside the held Continue, where that review did not complete. */
+export const KEPT_FILE_UNANSWERED_TEXT =
+  "To continue, choose Check again above.";
+
 /** What the offer says where this browser holds the key. */
 export const BROWSER_OFFER_LINES: ReadonlyArray<string> = [
   PARTNER_SIGNS,

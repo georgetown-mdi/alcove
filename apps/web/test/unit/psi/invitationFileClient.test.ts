@@ -240,9 +240,9 @@ describe("readHeldConsoleInvitation", () => {
   test.each<[string, typeof fetch, unknown]>([
     ["not held", answering({ status: "not-held" }), { kind: "not-held" }],
     [
-      "a review's status, which the held route does not answer",
-      answering({ status: "damaged-code" }),
-      { kind: "error" },
+      "refused, by a review made again",
+      answering({ status: "refused", reason: "expired", cliMessage: "why" }),
+      { kind: "refused", reason: "expired", cliMessage: "why" },
     ],
     [
       "a read naming no reference",

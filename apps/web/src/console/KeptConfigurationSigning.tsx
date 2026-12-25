@@ -14,6 +14,7 @@ import { TURN_ON_SIGNED_RECEIPTS_LABEL } from "../exchange/partnerSignsOfferMode
 import { IdentityCommandLines } from "./IdentityCommandLines";
 
 import type { IdentityCommand } from "@psi/receiptsModel";
+import type { KeptFileReviewState } from "@exchange/keptConfigurationReviewModel";
 
 const TURN_ON_ARGS = ["config", "set", "signing.mode=certificate"];
 
@@ -33,18 +34,26 @@ function turnOnCommand(onWindows: boolean): IdentityCommand {
  * console makes the signing key for `makesKeyFor`, the name that file states,
  * and `alcove accept` finds the key and turns the file's signing on. Where
  * there is no such name, or no key came of it, the command that does both.
+ * Whether accepting turns signing on is the CLI's answer (`turnsOn`), which
+ * the page asks for again (`review`) once the key is made.
  */
 export function KeptConfigurationSigning({
   makesKeyFor,
   fingerprint,
+  review,
+  turnsOn,
   onWindows,
   onKey,
+  onReviewAgain,
 }: {
   makesKeyFor: string | undefined;
   /** The fingerprint of the key a yes made. */
   fingerprint: string | undefined;
+  review: KeptFileReviewState;
+  turnsOn: boolean;
   onWindows: boolean;
   onKey: (fingerprint: string) => void;
+  onReviewAgain: () => void;
 }) {
   const [making, setMaking] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -59,7 +68,26 @@ export function KeptConfigurationSigning({
     else setFailed(true);
   }
 
-  if (fingerprint !== undefined)
+  if (review === "asking")
+    return (
+      <Text size="sm" role="status">
+        Your signing key is ready. The console is checking your alcove.yaml
+        again.
+      </Text>
+    );
+  if (review === "unanswered")
+    return (
+      <>
+        <Text size="sm" c="error" role="alert">
+          Your signing key is ready, but the console could not check your
+          alcove.yaml again.
+        </Text>
+        <Button variant="default" onClick={onReviewAgain}>
+          Check again
+        </Button>
+      </>
+    );
+  if (turnsOn)
     return (
       <Text size="sm" role="status" className={styles.wrapAnywhere}>
         Your signing key is ready. Accepting turns signed receipts on in your
@@ -67,6 +95,7 @@ export function KeptConfigurationSigning({
         the key is yours: <span className={styles.mono}>{fingerprint}</span>
       </Text>
     );
+  const notTurnedOn = failed || fingerprint !== undefined;
   return (
     <>
       {makesKeyFor !== undefined && (
@@ -78,13 +107,13 @@ export function KeptConfigurationSigning({
           {TURN_ON_SIGNED_RECEIPTS_LABEL}
         </Button>
       )}
-      {failed && (
+      {notTurnedOn && (
         <Text size="sm" c="error" role="alert">
           The console could not turn signed receipts on. The command below does,
           or says why it cannot.
         </Text>
       )}
-      {(failed || makesKeyFor === undefined) && (
+      {(notTurnedOn || makesKeyFor === undefined) && (
         <>
           <Text size="sm">
             To turn signed receipts on, run this command, then open this

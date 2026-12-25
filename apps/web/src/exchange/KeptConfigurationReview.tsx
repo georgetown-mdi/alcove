@@ -11,7 +11,10 @@ import {
   keptConfigurationReview,
 } from "./keptConfigurationReviewModel";
 
-import type { KeptReviewLine } from "./keptConfigurationReviewModel";
+import type {
+  KeptFileReviewState,
+  KeptReviewLine,
+} from "./keptConfigurationReviewModel";
 import type { ReviewedKeptConfiguration } from "@alcove/cli-contract";
 
 /** One line of the account, each value it quotes shown as code. */
@@ -52,12 +55,14 @@ function ReviewList({ lines }: { lines: ReadonlyArray<KeptReviewLine> }) {
  */
 export function KeptConfigurationReview({
   kept,
+  state,
   terms = [],
 }: {
   kept: ReviewedKeptConfiguration;
+  state: KeptFileReviewState;
   terms?: ReadonlyArray<KeptReviewLine>;
 }) {
-  const review = keptConfigurationReview(kept);
+  const review = keptConfigurationReview(kept, state);
   return (
     <Alert
       role="note"

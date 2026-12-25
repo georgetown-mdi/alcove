@@ -3,22 +3,23 @@ import {
   gateJobRoute,
   readJobRequestBody,
 } from "@jobs/routeSupport";
-import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
 import { heldInvitationRequestOf } from "@alcove/console-job-api/invitationFile";
+import { invitationReviewResponse } from "@jobs/invitationReviewResponse";
+import { jobEmptyResponse } from "@jobs/gate";
 
 import { defineJobRoute } from "../../jobRoute";
 
-import type { JobHeldInvitationLookupResponse } from "@alcove/console-job-api/invitationFile";
-
 /**
  * `POST /api/jobs/invitation/held` -- the invitation a review on the start
- * page held, as that review answered it, so the accept page shows it
- * without the CLI reviewing it again (docs/spec/SERVER_JOB_CONFIGURATION.md, An
- * invitation the console holds).
+ * page held: as that review answered it, or, where it was reviewed over an
+ * `alcove.yaml` kept in the working folder, as a new review over the folder
+ * finds it (docs/spec/SERVER_JOB_CONFIGURATION.md, An invitation the console
+ * holds).
  *
  * The body is `{ "invitationReference" }`, read under
  * {@link MAX_INVITATION_FILE_BODY_BYTES}: `413` above it, `400` for any
- * other shape.
+ * other shape. A `200` `JobHeldInvitationLookupResponse` otherwise, or the
+ * `500` and `503` of {@link invitationReviewResponse}.
  */
 export const route = defineJobRoute({
   path: "/api/jobs/invitation/held",
@@ -36,10 +37,8 @@ export const route = defineJobRoute({
       const parsed = heldInvitationRequestOf(body.value);
       if (parsed === undefined) return jobEmptyResponse(400);
 
-      return jobJsonResponse(
-        gate.manager.heldInvitation(
-          parsed.invitationReference,
-        ) satisfies JobHeldInvitationLookupResponse,
+      return invitationReviewResponse(
+        gate.manager.heldInvitation(parsed.invitationReference, request.signal),
       );
     },
   },
