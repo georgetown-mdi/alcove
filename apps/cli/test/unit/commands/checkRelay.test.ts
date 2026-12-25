@@ -25,7 +25,7 @@ import { fakeVault } from "../../fakeVault";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
 import { checkStdoutLines } from "../../platformPaths";
-import { SIGNED_RECEIPTS_OFF_LINE } from "../../signedReceiptsOffLine";
+import { signedReceiptsOffLine } from "../../signedReceiptsOffLine";
 
 // `alcove check --relay` asks the relays a webrtc run uses through the relay
 // check's own probes; without the flag nothing is asked. The probes are
@@ -325,7 +325,7 @@ describe("alcove check --relay", () => {
         `The relay at ${OWN_WEBSOCKET} answered.`,
         `The relay at ${INVITATION_WEBSOCKET} answered.`,
         forMoreOnEachRelay(),
-        SIGNED_RECEIPTS_OFF_LINE,
+        signedReceiptsOffLine(configFile),
       ),
     );
     gathered.websocket.set(OWN_WEBSOCKET, {
@@ -580,7 +580,7 @@ describe("alcove check --relay", () => {
           "already has that access, check that the url names the relay's " +
           "address and port.",
         forMoreOnEachRelay(),
-        SIGNED_RECEIPTS_OFF_LINE,
+        signedReceiptsOffLine(configFile),
       ),
     );
   });
@@ -1400,7 +1400,7 @@ describe("alcove check, a webrtc connection with no role", () => {
           `Checked config file ${configFile}: 1 problem found.`,
           "  connection.role: This webrtc connection has no `role`: without it, a run cannot tell which side of the exchange this is.",
           "    To fix, set `role: inviter` or `role: acceptor` on the connection block.",
-          SIGNED_RECEIPTS_OFF_LINE,
+          signedReceiptsOffLine(configFile),
         ).join("\n"),
       );
       expect(report.stderr.includes(NOT_CHECKED)).toBe(said);

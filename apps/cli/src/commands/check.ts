@@ -37,6 +37,7 @@ import type { CertificateBody } from "@alcove/core/records/signingIdentity";
 import {
   localPathsNamed,
   resolveConfigFilePath,
+  resolveUnreadConfigFilePath,
   settingsUnreadBy,
 } from "@alcove/party-files/configFilePaths";
 import {
@@ -50,7 +51,11 @@ import {
   signingIdentitySourceWords,
 } from "@alcove/party-files/signingIdentityLocation";
 import type { SigningIdentityLocation } from "@alcove/party-files/signingIdentityLocation";
-import { shownCommandWord, shownPath } from "@alcove/party-files/commandLine";
+import {
+  configFileArgument,
+  shownCommandWord,
+  shownPath,
+} from "@alcove/party-files/commandLine";
 import { pathForSystem } from "@alcove/party-files/realPath";
 
 import { loadExistingCertificateModeIdentity } from "../certificateModeIdentity";
@@ -567,8 +572,9 @@ export type SignedReceipts =
 
 /**
  * Signed receipts as off, with the key file already where a run of `spec`
- * would look for one if it signed. The file is opened and nothing is read.
- * Whether that was abandoned on its time limit is reported with it.
+ * would look for one if it signed. The report does not check that the file
+ * loads. Whether looking for it was abandoned on its time limit is reported
+ * with it.
  */
 async function signedReceiptsOff(
   spec: ExchangeSpec,
@@ -582,7 +588,7 @@ async function signedReceiptsOff(
     configured =
       written === undefined
         ? undefined
-        : resolveConfigFilePath(configFile, IDENTITY_SETTING, written);
+        : resolveUnreadConfigFilePath(configFile, IDENTITY_SETTING, written);
   } catch (err) {
     // No run reads this setting while signing is off, so it is no problem.
     if (err instanceof UsageError) return none;
@@ -991,8 +997,8 @@ export interface CheckOptions {
  * as is what to report of signed receipts.
  * Each file and folder is checked under the connection's
  * `server_connect_timeout_ms`, the bound a run's folder check has. Nothing is
- * written, and of the files only the signing identity of a configuration that
- * signs and the key file are read.
+ * written, and the signing identity is loaded only where the configuration
+ * signs.
  *
  * @throws {OperatorConfigError} where the file is missing, cannot be read or
  *   parsed, or is not a valid configuration, naming the file and the cause.
@@ -1395,7 +1401,10 @@ function shownKey({ path: file, source }: SigningIdentityLocation): string {
 }
 
 /** The report's line on signed receipts, where no problem line covers it. */
-function signedReceiptsLines(receipts: SignedReceipts | undefined): string[] {
+function signedReceiptsLines(
+  receipts: SignedReceipts | undefined,
+  configFile: string,
+): string[] {
   switch (receipts?.state) {
     case "on":
       return [
@@ -1404,11 +1413,12 @@ function signedReceiptsLines(receipts: SignedReceipts | undefined): string[] {
     case "off":
       return [
         "Signed receipts are off. They are optional, but a partner who signs " +
-          "refuses a run that does not. A signing key is a private key that " +
-          "signs a receipt of each exchange, so it can be checked later." +
+          "refuses a run that does not. To turn them on, run alcove config " +
+          `set${configFileArgument(configFile)} signing.mode=certificate. ` +
           (receipts.key === undefined
-            ? ""
-            : ` There is already a key file at ${shownKey(receipts.key)}.`),
+            ? "It makes your signing key, a private key that signs a receipt " +
+              "of each exchange."
+            : `You already have a signing key file at ${shownKey(receipts.key)}.`),
       ];
     default:
       return [];
@@ -1424,9 +1434,10 @@ const WRITE_UNCHECKED_LINE = "Write access to folders was not checked.";
  * cause, with the remedy on a line under it, and under a remedy that replaces
  * the signing identity, what that means for partners. Where the relays were
  * asked, a line then names each that answered. A line then says of
- * `signedReceipts` whether they are on or off and where the signing key is;
- * for a key missing from a named path, how to make one goes under that
- * problem. `given` holds the files the command line named, for the
+ * `signedReceipts` whether they are on or off, where the signing key is, and
+ * for off the command that turns them on; for a key missing from a named
+ * path, how to make one goes under that problem. `given` holds the files the
+ * command line named, for the
  * `alcove relay` commands this report words itself. The report ends with the
  * note for each of `unusedCommonIds`, and how a key added for one reaches a
  * partner who has the terms, unless a problem found is remedied by a new
@@ -1490,7 +1501,7 @@ export function problemsReport(
       ),
       `For more on each relay, run ${commandOverGivenFiles("alcove relay check", given)}`,
     );
-  lines.push(...signedReceiptsLines(signedReceipts));
+  lines.push(...signedReceiptsLines(signedReceipts, configFile));
   lines.push(
     ...unusedCommonIds.map((column) =>
       unusedCommonIdNote(
@@ -1626,5 +1637,5 @@ export async function handler(argv: Arguments): Promise<void> {
   // mount answers, so the process ends here once the report is out.
   const report = writtenBeforeExit;
   await settleWithinCeiling(PROCESS_RETURN_BUDGET_MS, () => report);
-  process.exit(CHECK_PROBLEMS_EXIT_CODE);
+  process.exit(process.exitCode);
 }
