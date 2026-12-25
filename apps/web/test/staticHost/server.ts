@@ -23,7 +23,9 @@ function isConfigurationFile(root: string, target: string): boolean {
   return CONFIGURATION_FILES.some((name) => target === join(root, name));
 }
 
-/** The Cache-Control Pages sends on a file no `_headers` rule gives one. */
+/** The Cache-Control the Pages emulator sends on a file no `_headers` rule
+ * gives one. The deployed site sends another on some files:
+ * docs/notes/hosted-static-build.md, The host configuration file. */
 export const DEFAULT_CACHE_CONTROL = "public, max-age=0, must-revalidate";
 
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
