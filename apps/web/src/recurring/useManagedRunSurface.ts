@@ -699,12 +699,20 @@ export function useManagedRunSurface(
   }
 
   // The operator's answer that something does not add up, from either gate:
-  // turning the schedule off is all it stores, so no scheduled run starts between
-  // the answer and its effect.
+  // turning the schedule off is all it stores. The write starts before the stop,
+  // in one synchronous step: a stopped scheduled attempt's window reads the
+  // record again before its next attempt, and must find the schedule off.
   function respondCompromise() {
     if (record === undefined || answering) return;
-    dispatchSurface({ type: "compromise-answered", answer: "writing" });
-    void updateManagedExchangeLocalFields(record.id, { schedule: null })
+    const scheduleOff = updateManagedExchangeLocalFields(record.id, {
+      schedule: null,
+    });
+    dispatchSurface({
+      type: "compromise-answered",
+      answer: "writing",
+      run: stopWaitingManagedWindowRun(record.id),
+    });
+    void scheduleOff
       .then((updated) => {
         adoptRecord(updated);
         dispatchSurface({ type: "compromise-answered", answer: "written" });

@@ -24,6 +24,7 @@ import {
   listReadableManagedExchanges,
   persistManagedExchangeRelayRegistrar,
   persistManagedExchangeScheduleAdvance,
+  updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
 import { ManagedInputError } from "@psi/managed/managedInputGuard";
 import { classifyManagedRunFailure } from "@recurring/managedRunLaunchModel";
@@ -491,6 +492,44 @@ function tickSeams(
     runAttempt,
   };
 }
+
+describe("a scheduled attempt stopped by the answer that something does not add up", () => {
+  test("is the window's last: the write that starts before the stop is read before a next attempt", async () => {
+    const record = await scheduledRecord();
+    const waiting = deferred();
+    let attempts = 0;
+    const tick = tickManagedSchedules(
+      tickSeams((scheduled) => {
+        attempts += 1;
+        const stop = new AbortController();
+        return runManagedRerun(
+          scheduled.record,
+          {
+            acquireInput: () => Promise.resolve(undefined),
+            handshake: async () => {
+              waiting.resolve();
+              return await waitForPartner(stop.signal);
+            },
+            dataExchange: () => Promise.resolve("exchanged"),
+          },
+          { lock: { ifAvailable: true }, stop },
+        ).then(() => undefined);
+      }),
+    );
+    await waiting.promise;
+
+    const scheduleOff = updateManagedExchangeLocalFields(record.id, {
+      schedule: null,
+    });
+    expect(stopWaitingManagedWindowRun(record.id)).toBe("stopped");
+    await scheduleOff;
+    await tick;
+
+    expect(attempts).toBe(1);
+    const { schedule: _schedule, ...rest } = record;
+    expect(await getManagedExchange(record.id)).toEqual(rest);
+  });
+});
 
 describe("a scheduled attempt stopped while it acquires its input", () => {
   test("whose input then fails counts as the failed window it is with no stop: no retry and no miss", async () => {

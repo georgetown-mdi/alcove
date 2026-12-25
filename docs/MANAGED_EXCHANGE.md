@@ -1447,8 +1447,12 @@ a new invitation the way you sent the last one. Nothing else changes. You can
 still run the exchange by hand, create an invitation, use one your partner
 sends, or turn the schedule on again under **Local settings**, and the failure
 check stays until you clear it. If this device could not save the change, the
-page says the schedule is still on. A run already under way when you answer is
-not stopped.
+page says the schedule is still on.
+
+A run in the same window that is still waiting for your partner is stopped with
+the answer, and the page says so. A run that has already met your partner goes
+on, and the page says that instead. A run in another window or tab, or in the
+installed app, is not stopped.
 
 Versions 0.9.0-beta.1 and 0.9.0-beta.2 instead put the exchange on hold: they
 skipped its scheduled runs and refused invitations until you cleared the answer.

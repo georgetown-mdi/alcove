@@ -176,6 +176,10 @@ export function ManagedRunSurface({ id }: { id: string }) {
   const confirmationGated = managedConfirmationGranted(recovery, liveFailure);
   const { compromiseAnswer } = recovery;
   const answering = compromiseAnswer === "writing";
+  // The advice states the stop itself, and the stopped run's own alert says to
+  // run the exchange again, which the advice warns against.
+  const stoppedByAnswer =
+    compromiseAnswer !== "none" && failure?.kind === "stopped";
   const standingSettled = recovery.standing.settled;
   const clearingStanding = recovery.standing.clear.kind === "clearing";
   const clearStandingFailed = recovery.standing.clear.kind === "failed";
@@ -386,7 +390,8 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 panelRef={reinvitePanelRef}
               />
             ) : (
-              failure !== undefined && (
+              failure !== undefined &&
+              !stoppedByAnswer && (
                 <Alert role="alert" color="error" title={failure.title} mb="md">
                   <FailureBody failure={failure} />
                 </Alert>
@@ -441,6 +446,8 @@ export function ManagedRunSurface({ id }: { id: string }) {
             {compromiseAnswer !== "none" && (
               <CompromiseAdvice
                 answer={compromiseAnswer}
+                run={recovery.compromiseRun}
+                runHolder={runHolder}
                 scheduleOn={load.record.schedule !== undefined}
               />
             )}

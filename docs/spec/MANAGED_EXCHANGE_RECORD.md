@@ -1291,9 +1291,16 @@ confirmation or clears the condition, or the page is left.
   act, taken with the advice shown.
 - **A failed write is stated.** The page then says the schedule is still on and
   where to turn it off.
-- **A run in flight is not stopped.** A scheduled attempt reads the record again
-  before it connects, so the answer stops the attempts after the one in
-  progress as well as the windows after it.
+- **A waiting run of the same window is stopped**, attended or scheduled, by the
+  stop a re-invite uses ([Stopping a waiting
+  run](MANAGED_EXCHANGE_CUSTODY.md#stopping-a-waiting-run)). The page states the
+  stop, and shows no advice to run the exchange again beside it.
+- **A run past that point goes on**, and the page says so while it does. A run in
+  another window or tab, or in the installed app, is not reached.
+- **No scheduled attempt follows.** A scheduled attempt reads the record again
+  before it connects, and the write that removes the schedule starts before the
+  stop, so the answer stops the attempts after the one in progress as well as the
+  windows after it.
 
 #### A record an earlier build put on hold
 

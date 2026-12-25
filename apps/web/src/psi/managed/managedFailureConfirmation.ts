@@ -45,8 +45,8 @@ type ConfirmationOutcome = "confirmed-partner-failure" | "does-not-add-up";
 
 /** Where the gate routes each outcome: a confirmed partner-side failure proceeds to
  * fast re-invite; anything that does not add up is treated as compromise and routed to
- * the fixed compromise response (turn the schedule off and show the advice), NOT a
- * quiet re-invite. */
+ * the fixed compromise response (turn the schedule off, stop a run waiting for the
+ * partner, and show the advice), NOT a quiet re-invite. */
 type ConfirmationRoute = "reinvite" | "compromise-response";
 
 /** The composed confirmation the Tier-2 surface renders: the forwardable message the
@@ -174,6 +174,16 @@ export const COMPROMISE_RESPONSE_MESSAGE =
   "follow your organization's process for a suspected compromise. Do not send " +
   "a new invitation the way you sent the last one: it could reach whoever is " +
   "interfering.";
+
+/** What the advice adds where the answer stopped this window's run. */
+export const COMPROMISE_RUN_STOPPED_NOTE =
+  "The run that was waiting for your partner was stopped, and nothing was " +
+  "exchanged.";
+
+/** What the advice adds while a run no stop reaches is still under way. */
+export const COMPROMISE_RUN_GOES_ON_NOTE =
+  "A run in this window has already met your partner, so it was not stopped " +
+  "and goes on.";
 
 /** What the page states of an exchange with no schedule, once the operator
  * answers that something does not add up and while an unexplained failure

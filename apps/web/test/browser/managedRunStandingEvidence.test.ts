@@ -15,6 +15,8 @@ import "@mantine/core/styles.css";
 import {
   COMPROMISE_RESPONSE_MESSAGE,
   COMPROMISE_RESPONSE_TITLE,
+  COMPROMISE_RUN_GOES_ON_NOTE,
+  COMPROMISE_RUN_STOPPED_NOTE,
   SCHEDULE_OFF_NOTE,
   SCHEDULE_STILL_ON_TITLE,
 } from "@psi/managed/managedFailureConfirmation";
@@ -30,12 +32,15 @@ import {
   REINVITE_HELD_BY_RUN_TEXT,
   STOP_RUN_AND_REINVITE_LABEL,
 } from "@recurring/managedRunHolder";
+import {
+  enterManagedWindowRun,
+  managedWindowRunStage,
+} from "@psi/managed/managedWindowRuns";
 import { failedRun, missedRun } from "@psi/managed/managedRunRotate";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { NO_STANDING_CONDITION } from "@psi/managed/managedExchangeRecord";
 import { STANDING_CONDITION_CLEAR_LABEL } from "@recurring/managedStandingConditionModel";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
-import { enterManagedWindowRun } from "@psi/managed/managedWindowRuns";
 import { withManagedExchangeLock } from "@psi/managed/managedExchangeLock";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -77,12 +82,14 @@ const driver = vi.hoisted(
     handshakeFailsClosed: boolean;
     handshakeStampFails: boolean;
     held: Promise<void> | undefined;
+    waitsForStop: boolean;
   } => ({
     runs: 0,
     persistFailsFirstRun: false,
     handshakeFailsClosed: false,
     handshakeStampFails: false,
     held: undefined,
+    waitsForStop: false,
   }),
 );
 
@@ -150,9 +157,23 @@ vi.mock("@psi/managed/managedRunDriver", async () => {
     await import("@psi/managed/managedExpiry");
   const rotate = await import("@psi/managed/managedRunRotate");
   const store = await import("@psi/managed/managedExchangeStore");
+  const windowRuns = await import("@psi/managed/managedWindowRuns");
   return {
     runManagedExchangeInBrowser: async (config: { record: { id: string } }) => {
       driver.runs += 1;
+      // A run waiting for its partner, ended only by the window's stop.
+      if (driver.waitsForStop) {
+        const stop = new AbortController();
+        const listed = windowRuns.enterManagedWindowRun(config.record.id, stop);
+        await new Promise<void>((resolve) => {
+          stop.signal.addEventListener("abort", () => resolve());
+        });
+        try {
+          listed.enterKeyExchange();
+        } finally {
+          listed.release();
+        }
+      }
       // A run the test holds open, so a surface can be driven while one is in
       // flight -- the state every hand-off and the re-invite wait out.
       if (driver.held !== undefined) await driver.held;
@@ -279,6 +300,7 @@ beforeEach(async () => {
   driver.handshakeFailsClosed = false;
   driver.handshakeStampFails = false;
   driver.held = undefined;
+  driver.waitsForStop = false;
   clearWrite.fails = false;
   clearWrite.held = undefined;
   scheduleWrite.fails = false;
@@ -538,6 +560,13 @@ describe("the answer that something does not add up", () => {
     expect(page.getByText(SCHEDULE_OFF_NOTE).elements()).toHaveLength(1);
     expect(app.container.textContent).toContain(COMPROMISE_RESPONSE_MESSAGE);
     await expect.element(scheduleBox()).not.toBeChecked();
+    // No run of this window was under way.
+    expect(app.container.textContent).not.toContain(
+      COMPROMISE_RUN_STOPPED_NOTE,
+    );
+    expect(app.container.textContent).not.toContain(
+      COMPROMISE_RUN_GOES_ON_NOTE,
+    );
 
     // The schedule is the only thing the answer changed on the record.
     const { schedule, ...rest } = failed;
@@ -703,6 +732,110 @@ describe("the answer that something does not add up", () => {
     await doesNotAddUp().click();
     await expect.element(page.getByText(SCHEDULE_OFF_NOTE)).toBeInTheDocument();
     expect(page.getByText(SCHEDULE_STILL_ON_TITLE).elements()).toHaveLength(0);
+    expect((await getManagedExchange(failed.id))?.schedule).toBeUndefined();
+  });
+
+  /** A run of this window holding the lock, listed as the run path lists it,
+   * past the start of its key exchange where `met`. It ends on a stop or on
+   * `end`. */
+  async function runInThisWindow(id: string, met: boolean) {
+    const stop = new AbortController();
+    let end: () => void = () => undefined;
+    const ended = new Promise<void>((resolve) => {
+      end = resolve;
+      stop.signal.addEventListener("abort", () => resolve());
+    });
+    let granted: () => void = () => undefined;
+    const holding = new Promise<void>((resolve) => {
+      granted = resolve;
+    });
+    const settled = withManagedExchangeLock(id, async () => {
+      const listed = enterManagedWindowRun(id, stop);
+      if (met) listed.enterKeyExchange();
+      granted();
+      try {
+        await ended;
+      } finally {
+        listed.release();
+      }
+    });
+    await holding;
+    return { stop, end, settled };
+  }
+
+  test("stops this window's run waiting for its partner, says so, and stores only the schedule", async () => {
+    const failed = await failedScheduledExchange();
+    app.render(createElement(ManagedRunSurface, { id: failed.id }));
+    await expect.element(doesNotAddUp()).toBeEnabled();
+    const waiting = await runInThisWindow(failed.id, false);
+
+    await doesNotAddUp().click();
+    await waiting.settled;
+    expect(waiting.stop.signal.aborted).toBe(true);
+    await expect
+      .element(page.getByText(COMPROMISE_RUN_STOPPED_NOTE))
+      .toBeInTheDocument();
+    await expect.element(page.getByText(SCHEDULE_OFF_NOTE)).toBeInTheDocument();
+    expect(app.container.textContent).not.toContain(
+      COMPROMISE_RUN_GOES_ON_NOTE,
+    );
+    const { schedule: _schedule, ...rest } = failed;
+    expect(await getManagedExchange(failed.id)).toEqual(rest);
+  });
+
+  test("leaves a run that has met the partner going, and says so until it ends", async () => {
+    const failed = await failedScheduledExchange();
+    app.render(createElement(ManagedRunSurface, { id: failed.id }));
+    await expect.element(doesNotAddUp()).toBeEnabled();
+    const exchanging = await runInThisWindow(failed.id, true);
+    try {
+      await doesNotAddUp().click();
+      await expect
+        .element(page.getByText(COMPROMISE_RUN_GOES_ON_NOTE))
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByText(SCHEDULE_OFF_NOTE))
+        .toBeInTheDocument();
+      expect(exchanging.stop.signal.aborted).toBe(false);
+      expect(app.container.textContent).not.toContain(
+        COMPROMISE_RUN_STOPPED_NOTE,
+      );
+      const { schedule: _schedule, ...rest } = failed;
+      expect(await getManagedExchange(failed.id)).toEqual(rest);
+    } finally {
+      exchanging.end();
+      await exchanging.settled;
+    }
+    await expect
+      .element(page.getByText(COMPROMISE_RUN_GOES_ON_NOTE))
+      .not.toBeInTheDocument();
+    await expect
+      .element(page.getByText(COMPROMISE_RESPONSE_TITLE))
+      .toBeInTheDocument();
+  });
+
+  test("stops the run this page started, without advice to run it again", async () => {
+    driver.waitsForStop = true;
+    const failed = await failedScheduledExchange();
+    app.render(createElement(ManagedRunSurface, { id: failed.id }));
+    const runButton = page.getByRole("button", { name: "Run exchange" });
+    await expect.element(runButton).toBeEnabled();
+    await runButton.click();
+    await vi.waitFor(() => {
+      expect(managedWindowRunStage(failed.id)).toBe("waiting");
+    });
+
+    await doesNotAddUp().click();
+    await expect
+      .element(page.getByText(COMPROMISE_RUN_STOPPED_NOTE))
+      .toBeInTheDocument();
+    // The run control returns once the stopped run has unwound.
+    await expect.element(runButton).toBeEnabled();
+    await flushPendingUpdates();
+    expect(app.container.textContent).not.toContain("This run was stopped");
+    expect(app.container.textContent).not.toContain(
+      COMPROMISE_RUN_GOES_ON_NOTE,
+    );
     expect((await getManagedExchange(failed.id))?.schedule).toBeUndefined();
   });
 

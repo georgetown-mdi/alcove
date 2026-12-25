@@ -6,6 +6,8 @@ import { alertRoleFor } from "@theme";
 import {
   COMPROMISE_RESPONSE_MESSAGE,
   COMPROMISE_RESPONSE_TITLE,
+  COMPROMISE_RUN_GOES_ON_NOTE,
+  COMPROMISE_RUN_STOPPED_NOTE,
   SCHEDULE_OFF_NOTE,
   SCHEDULE_STILL_ON_REASON,
   SCHEDULE_STILL_ON_TITLE,
@@ -46,6 +48,7 @@ import type { Ref } from "react";
 
 import type {
   ManagedCompromiseAnswer,
+  ManagedCompromiseRun,
   ManagedReinviteFailureAlert,
 } from "./managedRunRecoveryModel";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
@@ -145,13 +148,17 @@ function ClearFailureAlert() {
 }
 
 /** What the page shows once the operator answers that something does not add up:
- * the advice, and that the schedule is off, or still on where the write that
- * turns it off failed. It withholds nothing. */
+ * the advice, what became of this window's run, and that the schedule is off, or
+ * still on where the write that turns it off failed. It withholds nothing. */
 export function CompromiseAdvice({
   answer,
+  run,
+  runHolder,
   scheduleOn,
 }: {
   answer: Exclude<ManagedCompromiseAnswer, "none">;
+  run: ManagedCompromiseRun;
+  runHolder: ManagedRunHolder | undefined;
   scheduleOn: boolean;
 }) {
   return (
@@ -173,6 +180,10 @@ export function CompromiseAdvice({
         mb="md"
       >
         <p>{COMPROMISE_RESPONSE_MESSAGE}</p>
+        {run === "stopped" && <p>{COMPROMISE_RUN_STOPPED_NOTE}</p>}
+        {run === "exchanging" && runHolder === "here-exchanging" && (
+          <p>{COMPROMISE_RUN_GOES_ON_NOTE}</p>
+        )}
         {!scheduleOn && <p>{SCHEDULE_OFF_NOTE}</p>}
       </Alert>
     </>
