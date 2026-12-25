@@ -2,18 +2,19 @@
 //
 // Close an orchestration session's continuation brief, the last board-side step
 // of `/follow-ups` (.claude/commands/follow-ups.md, Steps, step 7): put a
-// `Closed out <date>:` first line on it, or refuse while an item the session
-// handled still waits for its host handoff brief.
+// `Closed out <date>:` first line on it, or refuse while an item its records
+// name still waits for its host handoff brief.
 //
 // Usage: USAGE below.
 //
-// An item is handled when the session log or the pending file beside the brief
-// (.claude/commands/orchestrate.md, First, step 2) holds its numeric id. The
-// brief itself is not read for ids: its queue names items the session did not
-// take. An item waits for its brief when it is not Done and a line of its body
-// starts "Brief owed since", after a list marker or none, whichever session
-// wrote the line. The boards are read through fetchAllItems, whose header
-// states the one item a listing can miss, a draft just filed.
+// The records are the session log and the pending file beside the brief
+// (.claude/commands/orchestrate.md, First, step 2), and they name an item when
+// they hold its numeric id, a candidate listed and not taken included. The
+// brief itself is not read for ids. An item waits for its brief when it is not
+// Done and a line of its body starts "Brief owed since", after a list marker or
+// none, whichever session wrote the line. A brief never written for an item
+// with no such line is not detected. The boards are read through fetchAllItems,
+// whose header states the one item a listing can miss, a draft just filed.
 //
 // Exit 0 the brief is closed; 1 refused, or a board could not be read; 2 a
 // usage error or a session file that cannot be read. The brief is written on
@@ -102,7 +103,7 @@ async function main(argv) {
   const owed = owedBriefs(items, records);
   if (owed.length > 0) {
     process.stderr.write(
-      `Not closed: ${owed.length} item${owed.length === 1 ? "" : "s"} this session handled still ` +
+      `Not closed: ${owed.length} item${owed.length === 1 ? "" : "s"} in this session's log or pending file still ` +
         `${owed.length === 1 ? "waits" : "wait"} for a host handoff brief.\n` +
         owed
           .map((o) => `  ${o.board}/${o.id} ${o.title}\n    ${o.line}\n`)

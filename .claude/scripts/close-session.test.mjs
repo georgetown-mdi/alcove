@@ -37,7 +37,7 @@ describe("owedBriefs", () => {
     fields: status === null ? {} : { Status: status },
   });
 
-  it("keeps an open handled item with the line, with or without a Status", () => {
+  it("keeps an open item the records name, with the line, with or without a Status", () => {
     const owed = owedBriefs(
       [item(345861006), item(345861217, { status: null })],
       "9/345861006 and 345861217 updated",
@@ -51,7 +51,7 @@ describe("owedBriefs", () => {
     });
   });
 
-  it("leaves out a Done item, one without the line, and one not handled", () => {
+  it("leaves out a Done item, one without the line, and one the records do not name", () => {
     expect(
       owedBriefs(
         [

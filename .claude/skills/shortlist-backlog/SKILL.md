@@ -126,7 +126,11 @@ Return ONLY this, as raw text (it is data for the caller, not a message):
    that citation and no action tag. One whose body has a "Decision item owed
    since <date>: ..." line is listed with that line in place of a new action
    tag; a "Brief owed since" line changes no tag. One whose body cites a
-   handoff brief and no result ends "action: handoff -- launch <its path>".
+   handoff brief and no result: when a file named like the brief but ending
+   .result.md stands beside it, the run has started, so the line ends "action:
+   handoff -- read <the result's path>"; otherwise it ends "action: handoff --
+   launch <the brief's path>", with "once <the condition>" added when the brief
+   or the body names one not yet met, such as a promotion or a quiet period.
 2. Delivered, owner closes: every item the check above found delivered, one
    line each, never among the candidates:
    <board> <itemId> [<status>] <title> -- satisfied by <#N or host result
@@ -150,7 +154,8 @@ final action items, where the owner confirms and closes each item on it: a
 close blocks no branch, and mid-work the owner is asked only what does
 (`.claude/orchestration/ruleset.md`, Decisions, briefs and reporting). Take
 every action line in this session: write the handoff brief unless the line names
-one, and give the owner its launch line, or file the Decision item, both as that
+one, and give the owner its launch line once the run can start, or read the
+result where the line names one, or file the Decision item, all as that
 section sets out, or, for a host-session line, take the candidate out
 of this session's work and seed its host session as
 `.claude/orchestration/host-handoff-brief.md`, Host orchestration sessions,
