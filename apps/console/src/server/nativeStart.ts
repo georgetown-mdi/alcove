@@ -268,6 +268,17 @@ function pastedPath(text: string): string {
   return text.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, "").replace(/^"(.*)"$/, "$1");
 }
 
+/** Whether `pasted` is a full path under `flavor`'s rules. On Windows a path
+ * whose root is one separator takes the current drive, so it is not one.
+ * @internal */
+export function isFullPath(
+  pasted: string,
+  flavor: path.PlatformPath = path,
+): boolean {
+  if (!flavor.isAbsolute(pasted)) return false;
+  return flavor.sep !== "\\" || flavor.parse(pasted).root.length > 1;
+}
+
 /**
  * Let the operator change the folder of the console `entry` records, which
  * started on `start`, from its page. A change stops the job API as Ctrl+C in
@@ -291,7 +302,7 @@ function offerFolderChange(
 
   const change = async (text: string): Promise<WorkingFolderChange> => {
     const pasted = pastedPath(text);
-    if (!path.isAbsolute(pasted))
+    if (!isFullPath(pasted))
       return { status: "refused", reason: "not-a-full-path" };
     const folder = path.resolve(pasted);
     if (!isFolder(folder)) return { status: "refused", reason: "not-a-folder" };

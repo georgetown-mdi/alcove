@@ -21,7 +21,7 @@ import {
   writeLastFolder,
 } from "../../../src/server/nativeRecord";
 import { jobRoutes } from "../../../src/server/routeTable";
-import { startConsole } from "../../../src/server/nativeStart";
+import { isFullPath, startConsole } from "../../../src/server/nativeStart";
 
 import { STUB_CLI_PATH, validIntent } from "../../utils/jobFixtures";
 
@@ -410,6 +410,23 @@ describe("the working folder", () => {
     expect(printed).toEqual([`Working folder: ${home}`]);
     expect(readLastFolder(machine.accountFolder)).toBeUndefined();
     expect(opened).toEqual([]);
+  });
+});
+
+describe("a full path", () => {
+  test.each([
+    ["C:\\x", true],
+    ["\\\\server\\share\\x", true],
+    ["\\x", false],
+    ["/x", false],
+    ["x", false],
+    ["C:x", false],
+  ])("on Windows, %j is one: %s", (pasted, full) => {
+    expect(isFullPath(pasted, path.win32)).toBe(full);
+  });
+
+  test("elsewhere starts at the root", () => {
+    expect(isFullPath("/x", path.posix)).toBe(true);
   });
 });
 

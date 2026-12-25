@@ -56,7 +56,7 @@ const asked = ({ captured }: ConsoleJobApi): Array<unknown> =>
 
 describe("the console's working folder", () => {
   test("a console whose folder the page does not change shows nothing", async () => {
-    const { api } = mount({ [GET]: { status: 404 } });
+    const { api } = mount({ [GET]: { body: {} } });
     await vi.waitFor(() => expect(api.captured).toHaveLength(1));
     await flushPendingUpdates();
     expect(button("Change folder").query()).toBeNull();
@@ -104,16 +104,24 @@ describe("the console's working folder", () => {
     expect(asked(api)).toEqual([]);
   });
 
-  test("a dialog that does not open leaves the box to paste in", async () => {
-    mount({ [DIALOG]: { body: { status: "failed" } } });
+  test.each([
+    [
+      "a dialog that fails",
+      { body: { status: "failed" } },
+      "The folder window did not work. Paste the folder's path in the box " +
+        "instead.",
+    ],
+    [
+      "a console that does not answer",
+      { status: 500 },
+      "The console did not answer. Check that its window is still open, then " +
+        "try again.",
+    ],
+  ])("%s leaves the box to paste in", async (_name, answer, text) => {
+    mount({ [DIALOG]: answer });
     await button("Change folder").click();
     await button("Browse").click();
-    await expect
-      .element(page.getByRole("alert"))
-      .toHaveTextContent(
-        "The folder window did not open. Paste the folder's path in the box " +
-          "instead.",
-      );
+    await expect.element(page.getByRole("alert")).toHaveTextContent(text);
     await expect.element(pathBox()).toBeEnabled();
   });
 

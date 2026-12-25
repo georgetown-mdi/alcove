@@ -1,6 +1,6 @@
 - Only the listing cap (8 MiB) follows no code-level bound -- the operator's own mount contents, CSV header, and configuration file decide the listing, profile, first-rows, coverage, mounted-configuration, and working-folder settings bodies -- so it is headroom over any answer this console plausibly returns rather than a derived bound. -> Only the listing cap (8 MiB) follows no code-level bound -- the operator's own mount contents, CSV header, configuration file, and folder paths decide the listing, profile, first-rows, coverage, mounted-configuration, working-folder settings, and working-folder path bodies -- so it is headroom over any answer this console plausibly returns rather than a derived bound.
 - It runs at server startup, as the server shuts down once every CLI child has exited, and whenever the console lets go of a credential: the authored connection is cleared or replaced, a credential supplied for a run is dropped, and a mint, an acceptance, a retry, or a settings save ends. -> It runs at server startup, as the server shuts down once every CLI child has exited, at [a change of the working folder](SERVER_JOB_API.md#changing-the-working-folder), which is such a stop and start, and whenever the console lets go of a credential: the authored connection is cleared or replaced, a credential supplied for a run is dropped, and a mint, an acceptance, a retry, or a settings save ends.
-- - -> `GET` | `/api/jobs/working-folder` | `200` `{ "folder", "missingFolder"? }` | The folder this console works in, and the folder used last where its start did not find it (see [Changing the working folder](#changing-the-working-folder)). `404` on a console the native launcher did not start.
+- - -> `GET` | `/api/jobs/working-folder` | `200` `{ "folder", "missingFolder"? }` | The folder this console works in, and the folder used last where its start did not find it (see [Changing the working folder](#changing-the-working-folder)). `200` `{}` on a console the native launcher did not start.
 - - -> `PUT` | `/api/jobs/working-folder` | `200` `{ "status" }` | Move this console to the folder `{ "folder" }` names: `changed`, `console-running` with that console's `address`, or `refused` with a `reason` (see [Changing the working folder](#changing-the-working-folder)). `400` (empty body) on a bad body, `413` above its size cap, `404` on a console the native launcher did not start.
 - - -> `POST` | `/api/jobs/working-folder/dialog` | `200` `{ "status" }` | Show Windows' folder dialog and answer once it closes: `chosen` with the `folder` picked, `cancelled`, or `failed`. No body. It changes nothing. `404` on a console the native launcher did not start.
 - - -> A start that did not find the folder used last leaves it recorded, so the next start looks for it again.
@@ -18,7 +18,7 @@
 - - -> **The change.**
 - - -> The job API stops as at the server's shutdown: a running exchange, or any other CLI child, is asked to stop and waited for, and ended by force only after the shutdown's grace period.
 - - -> The exchange is cancelled and its folder stays.
-- - -> A create that arrives meanwhile is answered `503`.
+- - -> A create that arrives meanwhile is answered `409` while an exchange occupies the slot, and `503` otherwise.
 - - -> The job API then starts on the new folder as at a server's start, holding nothing it held before, and `JOB_DATA_ROOT` names that folder.
 - - -> **A pasted credential.**
 - - -> The stop and the start each sweep the scratch directory ([Keeping a pasted credential](SERVER_JOB_CONNECTIONS.md#keeping-a-pasted-credential)), so a credential the first folder's `alcove.yaml` names is kept.
@@ -28,6 +28,7 @@
 - - -> Where the job API cannot start on the new folder, it starts again on the one it was on, and the answer is `refused` with `not-usable`.
 - - -> The console window states the reason.
 - - -> An exchange the change stopped stays stopped.
+- - -> On Windows a path that takes the current drive, such as `\Exchanges`, is not a full one.
 - - -> Changes run one at a time.
 - - -> The dialog is the launcher's, `alcove.exe --choose-folder <folder to open at>`, which prints the path picked.
 - - -> A client that closes its dialog request closes the dialog.

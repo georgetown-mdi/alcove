@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { MAX_WORKING_FOLDER_LENGTH } from "@alcove/console-job-api/workingFolder";
 
@@ -35,7 +35,19 @@ const REQUESTS = [
   { method: "POST", path: "/api/jobs/working-folder/dialog" },
 ];
 
-afterEach(resetConsoleServerTests);
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await resetConsoleServerTests();
+});
+
+/** The lines the console window shows from here on. */
+function windowLines(): Array<string> {
+  const lines: Array<string> = [];
+  vi.spyOn(console, "log").mockImplementation((line: string) => {
+    lines.push(line);
+  });
+  return lines;
+}
 
 /** A launcher that runs `script`, with the arguments it was given in "$@". */
 function stubLauncher(script: string): string {
@@ -64,6 +76,7 @@ describe("the folder dialog", () => {
   });
 
   test("that fails, or is not there, failed", async () => {
+    windowLines();
     expect(await choose("echo /partial; exit 1")).toEqual({ status: "failed" });
     expect(
       await openFolderDialog(
@@ -74,11 +87,39 @@ describe("the folder dialog", () => {
     ).toEqual({ status: "failed" });
   });
 
-  test("is closed by its signal", async () => {
+  test("that fails says in the window what the launcher wrote", async () => {
+    const lines = windowLines();
+    await choose("printf 'no dialog \\033[2J here\\r\\n' >&2; exit 69");
+    expect(lines).toEqual([
+      "Alcove could not show the folder window: no dialog \\x1b[2J here",
+    ]);
+  });
+
+  test("that fails with no reason of its own says how it failed", async () => {
+    const lines = windowLines();
+    await choose("exit 1");
+    await openFolderDialog(
+      path.join(scratchDir("no-launcher"), "alcove"),
+      "/",
+      new AbortController().signal,
+    );
+    expect(lines).toEqual([
+      expect.stringMatching(
+        /^Alcove could not show the folder window: Command failed: /,
+      ),
+      expect.stringMatching(
+        /^Alcove could not show the folder window: spawn .* ENOENT$/,
+      ),
+    ]);
+  });
+
+  test("is closed by its signal, and the window says nothing", async () => {
+    const lines = windowLines();
     const stop = new AbortController();
     const choice = choose("exec sleep 20", stop.signal);
     stop.abort();
     expect(await choice).toEqual({ status: "failed" });
+    expect(lines).toEqual([]);
   });
 
   test("is asked for by the option the launcher reads", () => {
@@ -92,10 +133,13 @@ describe("the folder dialog", () => {
 });
 
 describe("the working folder routes", () => {
-  test("answer 404 on a console the native launcher did not start", async () => {
+  test("report no folder, and change none, on a console the native launcher did not start", async () => {
     enableJobApi();
     const port = await startServer();
-    for (const request of REQUESTS)
+    const [report, ...others] = REQUESTS;
+    const answer = await send(port, report);
+    expect([answer.status, JSON.parse(answer.body)]).toEqual([200, {}]);
+    for (const request of others)
       expect((await send(port, request)).status, request.method).toBe(404);
   });
 

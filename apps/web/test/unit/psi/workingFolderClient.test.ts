@@ -25,9 +25,10 @@ describe("the working folder", () => {
     ],
     [
       "a console whose folder the page does not change",
-      answering({}, 404),
+      answering({}),
       undefined,
     ],
+    ["a refusal of the request", answering({}, 404), undefined],
     ["an answer naming none", answering({ folder: 1 }), undefined],
     ["no answer", failing, undefined],
   ])("reads %s", async (_name, fetchImpl, expected) => {
@@ -87,7 +88,8 @@ describe("the folder dialog", () => {
       answering({ status: "chosen" }),
       { status: "failed" },
     ],
-    ["no answer", failing, { status: "failed" }],
+    ["no answer", failing, { status: "error" }],
+    ["a server failure", answering({}, 500), { status: "error" }],
   ])("reads %s", async (_name, fetchImpl, expected) => {
     const { signal } = new AbortController();
     expect(await chooseWorkingFolder(signal, fetchImpl)).toEqual(expected);

@@ -11,7 +11,7 @@ import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 /** The longest path a change may name: the longest Windows takes. */
 export const MAX_WORKING_FOLDER_LENGTH = 32_767;
 
-/** What `GET /api/jobs/working-folder` answers. */
+/** The working folder of a console on the native Windows install. */
 export interface WorkingFolderReport {
   /** The folder the console works in. */
   folder: string;
@@ -19,6 +19,10 @@ export interface WorkingFolderReport {
    * then took the default folder. */
   missingFolder?: string;
 }
+
+/** What `GET /api/jobs/working-folder` answers: the report, or an empty object
+ * on a console the native launcher did not start. */
+export type WorkingFolderAnswer = WorkingFolderReport | Record<string, never>;
 
 /** The body of `PUT /api/jobs/working-folder`. */
 export interface WorkingFolderChangeRequest {

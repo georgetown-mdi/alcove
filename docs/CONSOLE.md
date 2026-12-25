@@ -570,6 +570,7 @@ Job state is memory-only, so restarting the server, or changing its folder on a 
 - **Discard folder** deletes it, after a confirm listing what it holds. If the console cannot delete it, it says so.
 - A folder holding nothing but `alcove.yaml` is not offered.
 - A folder no browser offers stays until you remove it by hand.
+- After a change of folder, an exchange's folder stays in the working folder it ran in, and the console does not offer it again. Remove it by hand when you no longer need it.
 
 Within one server lifetime, reloading or reopening the console from the same browser finds an exchange still running and picks it back up. Leaving the page does not stop the exchange; only discarding it does.
 

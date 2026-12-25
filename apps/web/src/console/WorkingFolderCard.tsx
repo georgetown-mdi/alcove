@@ -51,7 +51,7 @@ const NO_ANSWER_TEXT =
   "again.";
 
 const DIALOG_FAILED_TEXT =
-  "The folder window did not open. Paste the folder's path in the box instead.";
+  "The folder window did not work. Paste the folder's path in the box instead.";
 
 function shown(folder: string): string {
   return renderOperatorSuppliedText(operatorSuppliedText(folder));
@@ -102,6 +102,7 @@ export function WorkingFolderCard({ onChanged }: { onChanged: () => void }) {
     setChoosing(false);
     if (choice.status === "chosen") setFolder(choice.folder);
     if (choice.status === "failed") setProblem(DIALOG_FAILED_TEXT);
+    if (choice.status === "error") setProblem(NO_ANSWER_TEXT);
   }
 
   function closeDialog(): void {

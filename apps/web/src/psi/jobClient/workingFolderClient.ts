@@ -21,6 +21,11 @@ const WORKING_FOLDER_URL = "/api/jobs/working-folder";
 export type WorkingFolderChangeOutcome =
   WorkingFolderChange | { status: "error" };
 
+/** How a dialog request ended: the console's answer, or `error` where there
+ * is none. */
+export type WorkingFolderChoiceOutcome =
+  WorkingFolderChoice | { status: "error" };
+
 /** Send one request and return its answer as an object, or undefined where
  * there is none. */
 async function ask(
@@ -86,13 +91,14 @@ export async function changeWorkingFolder(
 export async function chooseWorkingFolder(
   signal: AbortSignal,
   fetchImpl: typeof fetch = fetch,
-): Promise<WorkingFolderChoice> {
+): Promise<WorkingFolderChoiceOutcome> {
   const body = await ask(
     `${WORKING_FOLDER_URL}/dialog`,
     { method: "POST", signal },
     fetchImpl,
   );
-  if (body?.status === "chosen" && typeof body.folder === "string")
+  if (body === undefined) return { status: "error" };
+  if (body.status === "chosen" && typeof body.folder === "string")
     return { status: "chosen", folder: body.folder };
-  return { status: body?.status === "cancelled" ? "cancelled" : "failed" };
+  return { status: body.status === "cancelled" ? "cancelled" : "failed" };
 }
