@@ -48,6 +48,7 @@ import {
 } from "./partnerReinviteModel";
 import { ManagedRunHolderNote } from "./ManagedRunHolderNote";
 import { PARTNER_REINVITE_HELD_BY_RUN_TEXT } from "./managedRunHolder";
+import { showsReceiptSetting } from "./managedReceiptSettingModel";
 
 import type {
   PartnerReinviteNotice,
@@ -126,6 +127,7 @@ export function PartnerReinvite({
     partnerFingerprint:
       view.pending?.stated ??
       (pastedSigning?.takeable === true ? pastedSigning.stated : undefined),
+    hasReceiptSetting: showsReceiptSetting(record),
   });
   const takeHeld = reading || signing.held;
 

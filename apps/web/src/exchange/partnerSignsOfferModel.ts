@@ -72,6 +72,61 @@ export const SAVED_EXCHANGE_CHOICE_TEXT =
   "To continue, choose above: use this invitation for the saved exchange, or " +
   "accept it as a new exchange.";
 
+/** What the accept page says in place of the offer where this side has a
+ * signing key: what it signs with, and each key to name. */
+export interface HeldSigningKeyNotice {
+  lines: ReadonlyArray<string>;
+  keys: ReadonlyArray<NamedSigningKey>;
+}
+
+/** A signing key as the page names it. */
+export interface NamedSigningKey {
+  /** The name it signs as, absent where none was read from the key. */
+  name?: string;
+  fingerprint: string;
+}
+
+const LAST_STEP_CHANGES_KEY =
+  "You can choose another key, or load one from its file, on the last step.";
+
+/** The notice for the signing keys in this browser. */
+export function browserHeldKeyNotice(
+  keys: ReadonlyArray<NamedSigningKey>,
+): HeldSigningKeyNotice {
+  return {
+    lines: [
+      PARTNER_SIGNS,
+      keys.length === 1
+        ? `You sign with the signing key in this browser. ${LAST_STEP_CHANGES_KEY}`
+        : "This browser has more than one signing key. You choose the one " +
+          "you sign with on the last step.",
+    ],
+    keys,
+  };
+}
+
+/** The notice for a saved exchange that takes the invitation.
+ * `hasReceiptSetting` is whether the exchange's own page can choose its key. */
+export function savedExchangeHeldKeyNotice(
+  keys: ReadonlyArray<NamedSigningKey>,
+  hasReceiptSetting: boolean,
+): HeldSigningKeyNotice {
+  return {
+    lines: [
+      PARTNER_SIGNS,
+      "This saved exchange does not sign them. If you use this invitation for " +
+        `it, it signs with ${keys.length === 1 ? "the signing key" : "the key you choose"} below from then on.`,
+      ...(keys.length === 1 && hasReceiptSetting
+        ? [
+            "To sign with another key, choose it under Signed receipt in this " +
+              "exchange's own settings first, then open the invitation again.",
+          ]
+        : []),
+    ],
+    keys,
+  };
+}
+
 const CHECK_KEY_FOLDER =
   "Check first that this is not a folder you share with your partner: your " +
   "partner could read the key and sign as you.";
@@ -127,6 +182,51 @@ function consoleKeyPlace(
       undefined,
       runSyncsSharedFolder,
     ).some(({ severity }) => severity === "warning"),
+  };
+}
+
+/** The notice for the signing key at the console's default place. */
+export function consoleHeldKeyNotice(
+  key: NamedSigningKey,
+  rendezvous: JobRendezvousConfig | undefined,
+  runSyncsSharedFolder: boolean,
+): HeldSigningKeyNotice {
+  const { place, shared, withheld, warned } = consoleKeyPlace(
+    rendezvous,
+    runSyncsSharedFolder,
+  );
+  return {
+    lines: [
+      PARTNER_SIGNS,
+      `You sign with the signing key file ${place}.`,
+      ...(shared
+        ? [
+            "That folder is shared with your partner, who could read the key " +
+              "and sign as you. The receipts settings on the last step say " +
+              "how to keep it somewhere else.",
+          ]
+        : withheld || warned
+          ? [CHECK_KEY_FOLDER]
+          : []),
+    ],
+    keys: [key],
+  };
+}
+
+/** The notice for a key file picked in the console's receipts settings, which
+ * signs in place of the default one. `fingerprint` is absent until those
+ * settings read it. */
+export function consolePickedKeyNotice(
+  fingerprint: string | undefined,
+  name: string | undefined,
+): HeldSigningKeyNotice {
+  return {
+    lines: [
+      PARTNER_SIGNS,
+      "You sign with the signing key file you picked in the settings on the " +
+        "last step.",
+    ],
+    keys: fingerprint === undefined ? [] : [{ name, fingerprint }],
   };
 }
 
@@ -195,7 +295,8 @@ function keptIdentity(
  * the file names a key file, states no name the page has read, or exchanges
  * over a shared folder, which the console's report does not describe and which
  * may be the folder the key goes in.
- * `keyMade` is whether a yes here already made the key.
+ * `keyMade` is whether a yes here already made the key. With one, or where
+ * accepting signs with a key `alcove accept` found, there is nothing to offer.
  */
 export function keptConfigurationOffer(
   kept: ReviewedKeptConfiguration,
@@ -204,7 +305,8 @@ export function keptConfigurationOffer(
   runSyncsSharedFolder: boolean,
   keyMade = false,
 ): KeptConfigurationOffer {
-  if (keyMade) return { lines: [PARTNER_SIGNS] };
+  if (keyMade || kept.setsCertificateSigning !== undefined)
+    return { lines: [PARTNER_SIGNS] };
   if (kept.signing.identityFile !== undefined)
     return {
       lines: [

@@ -61,20 +61,24 @@ function signingIn(
   answer: Awaited<
     ReturnType<JobManager["heldInvitation" | "reviewInvitation"]>
   >,
-): { reference: string; mode: string; turnedOnWith: string | undefined } {
+): {
+  reference: string;
+  mode: string;
+  turnedOnWith: { identityFile: string; fingerprint: string } | undefined;
+} {
   if (answer.kind !== "answer" || answer.answer.status !== "read")
     throw new Error(`the CLI took no review: ${JSON.stringify(answer)}`);
   const kept = answer.answer.keptConfiguration as
     | {
         signing: { mode: string };
-        setsCertificateSigning?: { identityFile: string };
+        setsCertificateSigning?: { identityFile: string; fingerprint: string };
       }
     | undefined;
   if (kept === undefined) throw new Error("no kept configuration was stated");
   return {
     reference: answer.answer.invitationReference,
     mode: kept.signing.mode,
-    turnedOnWith: kept.setsCertificateSigning?.identityFile,
+    turnedOnWith: kept.setsCertificateSigning,
   };
 }
 
@@ -165,18 +169,21 @@ test("with no signing key it says nothing of signing, and accepting leaves the f
 
 test("once the console has made the key, it says accepting turns signing on, and accepting does", async () => {
   const { reference } = await review();
-  expect(
-    await manager.resolveSigningFingerprint({
-      identityLabel: CONSOLE_IDENTITY,
-      exportCertificate: false,
-    }),
-  ).toMatchObject({ kind: "ok", created: true });
+  const made = await manager.resolveSigningFingerprint({
+    identityLabel: CONSOLE_IDENTITY,
+    exportCertificate: false,
+  });
+  if (made.kind !== "ok") throw new Error(`no key was made: ${made.kind}`);
+  expect(made.created).toBe(true);
 
   const held = signingIn(await manager.heldInvitation(reference));
   expect(held).toEqual({
     reference,
     mode: "none",
-    turnedOnWith: expect.stringMatching(/signing-identity\.json$/),
+    turnedOnWith: {
+      identityFile: expect.stringMatching(/signing-identity\.json$/),
+      fingerprint: made.fingerprint,
+    },
   });
   await acceptIntoKeptFiles();
   expect(keptMode()).toBe("certificate");

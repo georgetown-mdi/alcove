@@ -10,6 +10,7 @@ import "@mantine/core/styles.css";
 import {
   PARTNER_SIGNS_NO_IDENTITY_PROBLEM,
   PARTNER_SIGNS_RECEIPT_OFF_PROBLEM,
+  signingNameProblem,
 } from "@psi/browserSigning";
 import {
   createSigningIdentity,
@@ -144,12 +145,21 @@ test("yes with no key makes one when the person accepts, and the run signs with 
   expect(await startedSigner()).toBeDefined();
 });
 
-test("yes with this party's key in the browser signs with it and makes no other", async () => {
+test("with this party's key in the browser there is no tick, and the run signs with it", async () => {
   const held = await createSigningIdentity(NAME);
   held.file.discard();
   await openInvitation();
-  await userEvent.click(yes());
-  await reachColumns(NAME);
+  await expect.element(page.getByText(PARTNER_SIGNS)).toBeInTheDocument();
+  await expect
+    .element(page.getByText(`Signs as "${NAME}"`, { exact: false }))
+    .toBeInTheDocument();
+  await expect
+    .element(page.getByText(held.identity.fingerprint))
+    .toBeInTheDocument();
+  expect(yes().query()).toBeNull();
+  await expect.element(next()).toBeEnabled();
+  await reachColumns();
+  await userEvent.click(page.getByRole("button", { name: /Signed receipt/ }));
 
   await expect
     .element(fingerprint())
@@ -158,18 +168,49 @@ test("yes with this party's key in the browser signs with it and makes no other"
   expect(await startedSigner()).toBeDefined();
 });
 
-test("a key held under another name is offered, not replaced by a new one", async () => {
+test("a key held under another name holds Start for a different one typed, and is not replaced", async () => {
   const held = await createSigningIdentity("Harbor Clinic");
   held.file.discard();
   await openInvitation();
-  await userEvent.click(yes());
+  await reachColumns(NAME);
+
+  await expect
+    .element(page.getByTestId("launch-blocked-reason"))
+    .toHaveTextContent(signingNameProblem("Harbor Clinic"));
+  expect(await storedFingerprints()).toEqual([held.identity.fingerprint]);
+});
+
+test("several keys are all named, and the last step asks which signs", async () => {
+  const held = [];
+  for (const name of ["Harbor Clinic", "Riverbend Clinic"]) {
+    const made = await createSigningIdentity(name);
+    made.file.discard();
+    held.push(made.identity);
+  }
+  await openInvitation();
+  for (const { fingerprint: shown } of held)
+    await expect.element(page.getByText(shown)).toBeInTheDocument();
+  expect(yes().query()).toBeNull();
   await reachColumns(NAME);
 
   await expect
     .element(page.getByTestId("launch-blocked-reason"))
     .toHaveTextContent(PARTNER_SIGNS_NO_IDENTITY_PROBLEM);
   await expect.element(page.getByLabelText("Sign as")).toBeInTheDocument();
-  expect(await storedFingerprints()).toEqual([held.identity.fingerprint]);
+  expect(await storedFingerprints()).toHaveLength(2);
+});
+
+test("keys deleted after the review named them are not replaced by a new one", async () => {
+  for (const name of ["Harbor Clinic", "Riverbend Clinic"])
+    (await createSigningIdentity(name)).file.discard();
+  await openInvitation();
+  await clearIdentities();
+  await reachColumns(NAME);
+
+  await expect.element(page.getByLabelText("Sign as")).toBeInTheDocument();
+  await flushPendingUpdates();
+  expect(await storedFingerprints()).toEqual([]);
+  await expect.element(start()).toBeDisabled();
 });
 
 test("a key kept elsewhere is loaded on the offer, fills the name, and signs", async () => {

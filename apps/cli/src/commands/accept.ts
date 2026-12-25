@@ -728,9 +728,13 @@ function keptConfigurationReviewOf(params: {
         identityFile: kept.signing.identityFile,
       }),
     },
-    ...(signingIdentity !== undefined && {
-      setsCertificateSigning: { identityFile: signingIdentity },
-    }),
+    ...(signingIdentity !== undefined &&
+      signing?.fingerprint !== undefined && {
+        setsCertificateSigning: {
+          identityFile: signingIdentity,
+          fingerprint: signing.fingerprint,
+        },
+      }),
   };
 }
 
@@ -1482,9 +1486,10 @@ async function onlineAcceptConnection(params: {
  * terms, the data spec, the satisfiability check, the prepared exchange -- so it
  * cannot be collected later, at the confirmation prompt, without validating the
  * acceptance twice. It is asked after the invitation has decoded and validated,
- * after the key-file conflict gate, and, online, after the URL's connection
- * and the invitation's folders are checked ({@link onlineAcceptConnection}),
- * so nobody types a name for an acceptance that was never going to proceed.
+ * after the key-file conflict gate, and after the URL's connection and the
+ * invitation's folders ({@link onlineAcceptConnection}), or with no URL the
+ * folder flags ({@link withOwnFolders}), are checked, so nobody types a name
+ * for an acceptance that was never going to proceed.
  * An acceptance that keeps a configuration already at the path neither asks
  * nor reads the flag: its label is that file's own (see
  * {@link keptConfigurationIdentity}).
@@ -1621,8 +1626,8 @@ export async function validateAccept(params: {
     keptConfig?.signing?.partnerFingerprint,
     token.inviterSigningFingerprint,
   );
-  // Ahead of the identity question, which neither the connection nor the
-  // invitation's folders depend on, so a refusal asks the operator nothing.
+  // Ahead of the identity and signing questions, which neither the connection
+  // nor the folder flags depend on, so a refusal asks the operator nothing.
   const online =
     resolved.mode === "online"
       ? {
@@ -1640,6 +1645,13 @@ export async function validateAccept(params: {
           })),
         }
       : undefined;
+  if (online === undefined && keptConfig === undefined) {
+    const { connection, seeded } = connectionFromEndpoint(
+      token.connectionEndpoint,
+    );
+    if (seeded && connection.channel === "filedrop")
+      withOwnFolders(connection, folderPath, options.outboundPath);
+  }
   const keptIdentity =
     keptConfig !== undefined
       ? keptConfigurationIdentity({

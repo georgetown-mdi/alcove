@@ -147,7 +147,10 @@ describe("the accept page over a kept alcove.yaml", () => {
     const review = keptConfigurationReview({
       ...KEPT,
       signing: { mode: "none" },
-      setsCertificateSigning: { identityFile: "/data/key.json" },
+      setsCertificateSigning: {
+        identityFile: "/data/key.json",
+        fingerprint: "F",
+      },
     });
     expect(review.changes.map(read)).toContain(
       "Signed receipts are turned on, with the signing key file [/data/key.json].",

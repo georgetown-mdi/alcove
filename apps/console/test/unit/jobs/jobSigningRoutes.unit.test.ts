@@ -149,6 +149,43 @@ describe("POST /api/jobs/signing/fingerprint maps each condition", () => {
     expect(await response.text()).toBe("");
   });
 
+  test("GET names the key at the default place, and makes none", async () => {
+    const { dataRoot } = seedManager();
+    const read = async () => {
+      const response = (await handlersOf(FingerprintRoute).GET({
+        request: jobRequest("http://localhost/api/jobs/signing/fingerprint"),
+        params: {},
+      })) as Response;
+      expect(response.status).toBe(200);
+      return response.text();
+    };
+    const keyPath = path.join(dataRoot, SIGNING_IDENTITY_FILE_NAME);
+    expect(JSON.parse(await read())).toEqual({ status: "absent" });
+    expect(fs.readdirSync(dataRoot)).toEqual([]);
+
+    const identity = await generateSigningIdentity("Agency A");
+    const serialized = serializeSigningIdentity(identity);
+    fs.writeFileSync(keyPath, serialized, { mode: 0o600 });
+    const answer = await read();
+    expect(JSON.parse(answer)).toEqual({
+      status: "ok",
+      fingerprint: await computeCertificateFingerprint(identity.certificate),
+      boundIdentity: "Agency A",
+    });
+
+    fs.writeFileSync(keyPath, "PRIVATE not a key");
+    expect(JSON.parse(await read())).toEqual({ status: "unreadable" });
+  });
+
+  test("GET is 404 when the API is disabled", async () => {
+    vi.stubEnv("JOB_DATA_ROOT", "");
+    const response = (await handlersOf(FingerprintRoute).GET({
+      request: jobRequest("http://localhost/api/jobs/signing/fingerprint"),
+      params: {},
+    })) as Response;
+    expect(response.status).toBe(404);
+  });
+
   test("an oversized body is 413 (the tight cap, not the job-create one)", async () => {
     seedManager();
     const response = await postFingerprint({

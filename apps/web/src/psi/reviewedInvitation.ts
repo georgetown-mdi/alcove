@@ -207,10 +207,12 @@ const isSigning = (
   oneOf(SIGNING_MODES)(value.mode) &&
   (value.identityFile === undefined || isString(value.identityFile));
 
-const isIdentityFileNamed = (
+const isSigningKeyFound = (
   value: unknown,
-): value is { identityFile: string } =>
-  isRecord(value) && isString(value.identityFile);
+): value is { identityFile: string; fingerprint: string } =>
+  isRecord(value) &&
+  isString(value.identityFile) &&
+  isString(value.fingerprint);
 
 /**
  * What accepting would change in the configuration kept in the working
@@ -252,7 +254,7 @@ export function reviewedKeptConfiguration(
     columnsSent: optional(value.columnsSent, isStringList),
     setsCertificateSigning: optional(
       value.setsCertificateSigning,
-      isIdentityFileNamed,
+      isSigningKeyFound,
     ),
   });
   if (rest === undefined) return undefined;

@@ -11,7 +11,7 @@ import type { JobSigningIdentityLocation } from "@alcove/console-job-api/intentS
 
 /**
  * The browser-side client for the console's signing-identity surface
- * (`POST /api/jobs/signing/fingerprint`). One same-origin fetch to a
+ * (`/api/jobs/signing/fingerprint`). One same-origin fetch to a
  * `gateJobRoute`-protected endpoint; off the console it answers 404, so
  * a hosted build never reaches it.
  *
@@ -238,6 +238,35 @@ export async function upgradeSigningIdentity(
     },
     fetchImpl,
   );
+}
+
+/** The signing key already at the console's default location. */
+export interface HeldConsoleSigningKey {
+  fingerprint: string;
+  /** The party name the key is bound to. */
+  boundIdentity: string;
+}
+
+/** Read that key through `GET /api/jobs/signing/fingerprint`, which makes none.
+ * Undefined where there is none, or none could be read. */
+export async function fetchHeldSigningKey(
+  fetchImpl: typeof fetch = fetch,
+): Promise<HeldConsoleSigningKey | undefined> {
+  let response: Response;
+  try {
+    response = await fetchImpl("/api/jobs/signing/fingerprint");
+  } catch {
+    return undefined;
+  }
+  if (!response.ok) return undefined;
+  const body = await readJsonOrNull(response, MAX_JOB_STATUS_RESPONSE_BYTES);
+  if (!isRecord(body) || body.status !== "ok") return undefined;
+  const { fingerprint, boundIdentity } = body;
+  return typeof fingerprint === "string" &&
+    FINGERPRINT_REGEX.test(fingerprint) &&
+    isBoundIdentity(boundIdentity)
+    ? { fingerprint, boundIdentity }
+    : undefined;
 }
 
 /** Post a fingerprint request body and read its outcome. */

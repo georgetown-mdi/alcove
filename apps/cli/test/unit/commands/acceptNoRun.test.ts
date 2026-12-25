@@ -127,7 +127,10 @@ import {
   exitCodeForError,
   installTerminalFailureReporter,
 } from "../../../src/util/exit";
-import { promptConfirmOrClosed } from "../../../src/util/prompt";
+import {
+  promptConfirmOrClosed,
+  promptFreeText,
+} from "../../../src/util/prompt";
 import { captureProcessExit, runToExit } from "../../exitCapture";
 import { fakeVault, type FakeVault } from "../../fakeVault";
 import {
@@ -2091,7 +2094,13 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       expectNoSigningFolder(configHome);
     });
 
-    test("yes, with a key appearing beside the configuration while the question waits: that key signs", async () => {
+    const CHANGED_PLACE =
+      "the place for your signing key changed after you were asked about it, ";
+    const NO_KEY_MADE =
+      "so no key was made and nothing was written. Run this command again to " +
+      "be asked about the place it goes in.";
+
+    test("yes, with a key appearing beside the configuration while the question waits: refused, naming both places", async () => {
       const folder = fs.mkdtempSync(path.join(fs.realpathSync(dir), "beside-"));
       const beside = path.join(folder, ".alcove-signing-identity.json");
       let appeared: Buffer | undefined;
@@ -2103,20 +2112,59 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
         return "yes";
       });
       const encoded = await encodeInvitation(signingToken(WEBRTC_ENDPOINT));
-      const stderr = await runHandler(
+      const { exitCalls, stderr } = await refusedRun(
         handlerArgv([encoded, writeInput()], {
           "config-file": path.join(folder, "alcove.yaml"),
           "key-file": path.join(folder, ".alcove.key"),
         }),
       );
+      expect(exitCalls).toEqual([[64]]);
       expect(stderr).toContain(
-        `Your receipts are signed with the signing key already at ${beside} ` +
-          "(beside your configuration).",
+        `${CHANGED_PLACE}from ${keyPath} to ${beside}, ${NO_KEY_MADE}`,
       );
-      const [passed] = runOnlineBootstrapMock.mock.calls[0];
-      expect(passed.acceptorSigning?.persist.identityFilePath).toBe(beside);
+      expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+      expect(fs.readdirSync(folder)).toEqual([path.basename(beside)]);
       expect(fs.readFileSync(beside)).toEqual(appeared);
       expectNoSigningFolder(configHome);
+    });
+
+    test("yes, with the key's folder become a link to another one while the question waits: refused, with no key at either", async () => {
+      const elsewhere = fs.mkdtempSync(
+        path.join(fs.realpathSync(dir), "elsewhere-"),
+      );
+      promptConfirmMock.mockImplementation(async (question) => {
+        if (question !== OFFER_QUESTION)
+          fs.symlinkSync(elsewhere, path.dirname(keyPath), "junction");
+        return "yes";
+      });
+      const encoded = await encodeInvitation(signingToken(WEBRTC_ENDPOINT));
+      const argv = handlerArgv([encoded, writeInput()], {});
+      const { exitCalls, stderr } = await refusedRun(argv);
+      expect(exitCalls).toEqual([[64]]);
+      expect(stderr).toContain(CHANGED_PLACE);
+      expect(stderr).toContain(
+        ` to ${path.join(elsewhere, path.basename(keyPath))}, ${NO_KEY_MADE}`,
+      );
+      expect(fs.readdirSync(elsewhere)).toEqual([]);
+      expect(fs.existsSync(argv["config-file"] as string)).toBe(false);
+      expect(fs.existsSync(argv["key-file"] as string)).toBe(false);
+    });
+
+    test("a --folder-path that is not an absolute path is refused before any question", async () => {
+      answerQuestions({ offer: "yes" });
+      const encoded = await encodeInvitation(
+        signingToken({ channel: "filedrop", path: "exchange" }),
+      );
+      const argv = handlerArgv([encoded, writeInput()], {
+        identity: undefined,
+        "folder-path": "exchange",
+      });
+      const { exitCalls, stderr } = await refusedRun(argv);
+      expect(exitCalls).toEqual([[64]]);
+      expect(stderr).toContain("absolute path");
+      expect(promptConfirmMock).not.toHaveBeenCalled();
+      expect(vi.mocked(promptFreeText)).not.toHaveBeenCalled();
+      expectNothingWritten(argv);
     });
 
     const NOT_OFFERED =
@@ -2193,7 +2241,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       },
     );
 
-    test("a key refused only after the accept question names the command that makes one first", async () => {
+    test("a signing folder unmounted after the question is a changed place, with no key in the shared folder", async () => {
       const mounted = fs.mkdtempSync(path.join(dir, "mounted-"));
       vi.stubEnv("ALCOVE_SIGNING_DIR", mounted);
       promptConfirmMock.mockImplementation(async (question) => {
@@ -2210,8 +2258,8 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       );
       expect(exitCalls).toEqual([[64]]);
       expect(promptConfirmMock).toHaveBeenCalledTimes(2);
-      expect(stderr).toContain(MAKE_FIRST);
-      expect(stderr).toContain(makeKeyCommand);
+      expect(stderr).toContain(CHANGED_PLACE);
+      expect(stderr).toContain(NO_KEY_MADE);
       expect(fs.readdirSync(shared)).toEqual([]);
       expectNoSigningFolder(configHome);
     });

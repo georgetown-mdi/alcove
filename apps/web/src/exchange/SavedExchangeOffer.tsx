@@ -164,6 +164,7 @@ function OfferedSavedExchanges({
     signs: chosen?.signs === true,
     partnerFingerprint:
       chosen === undefined ? undefined : token.inviterSigningFingerprint,
+    hasReceiptSetting: channel === "webrtc",
   });
 
   const take = async (afterStop: boolean, confirmed?: PendingSigningChange) => {
