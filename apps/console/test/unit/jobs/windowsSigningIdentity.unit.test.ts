@@ -163,6 +163,23 @@ describe("what covers the account's signing identity on Windows", () => {
     expect(fs.readdirSync(dataRoot)).toEqual([]);
   });
 
+  test.each([
+    { platform: "win32", keyPlace: () => accountKey },
+    { platform: "linux", keyPlace: () => folderKey },
+  ] as const)(
+    "a run whose shared folder holds the file the $platform default key's name links to is refused",
+    async ({ platform, keyPlace }) => {
+      stubPlatform(platform);
+      const shared = scratchDir("windows-shared");
+      putKey(path.join(shared, "key.json"));
+      fs.mkdirSync(path.dirname(keyPlace()), { recursive: true });
+      fs.symlinkSync(path.join(shared, "key.json"), keyPlace());
+      await expect(
+        makeManager(shared).createJob(validIntent()),
+      ).rejects.toBeInstanceOf(JobSigningIdentityExposedError);
+    },
+  );
+
   test("a run of an opened configuration sharing the account's folder is refused once the key is made", async () => {
     const elsewhere = scratchDir("windows-shared");
     const openShared = (sharedFolder: string): void => {

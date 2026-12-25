@@ -7,8 +7,8 @@ import { defineJobRoute } from "../../jobRoute";
 /**
  * `GET /api/jobs/inputs/profile?name=...` -- profile one mounted input CSV in a
  * single streaming, constant-memory pass: columns, row count, inferred date-input
- * format, and the first few non-empty values per column. Parameters and refusals:
- * {@link answerInputRead}.
+ * format, and the first few non-empty values per column. Reads only a file the
+ * input listing offers. Parameters and refusals: {@link answerInputRead}.
  */
 export const route = defineJobRoute({
   path: "/api/jobs/inputs/profile",
@@ -16,7 +16,14 @@ export const route = defineJobRoute({
     GET: async ({ request }) => {
       const gate = gateJobRoute(request);
       if (gate.kind === "response") return gate.response;
-      return answerInputRead(request, profileJobInput);
+      return answerInputRead(request, (resolvedDir, name, csvDelimiter) =>
+        profileJobInput(
+          resolvedDir,
+          name,
+          gate.manager.referencedCredentialPaths(),
+          csvDelimiter,
+        ),
+      );
     },
   },
 });

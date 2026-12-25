@@ -408,6 +408,7 @@ async function checkSigningKey(server, folders) {
       fileName: name,
       inSharedFolder: false,
       inSharedFolderUncertain: false,
+      alsoInWorkingFolder: false,
     },
     "where the console says its signing key will be",
   );

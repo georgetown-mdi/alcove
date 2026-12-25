@@ -136,7 +136,7 @@ import {
 } from "./workdir";
 import {
   jobRendezvousLegs,
-  rendezvousHoldsDirectory,
+  rendezvousHoldsAnyDirectory,
   rendezvousStartupWarnings,
 } from "./jobRendezvous";
 
@@ -167,7 +167,7 @@ import {
   resolveSigningIdentityPath,
   runSigningFingerprint,
   signingCertificatePath,
-  signingIdentityDirectory,
+  signingIdentityDirectories,
   signingIdentityExists,
   signingIdentityTargetExists,
 } from "./signingIdentity";
@@ -1447,8 +1447,8 @@ export class JobManager {
    * Whether a filedrop run would publish this party's signing identity: an
    * identity file is at one of the paths below, and one of the run's shared
    * folders (`sharedFolders`: the console's mounts, or the folders a file run
-   * in place names) IS or HOLDS the directory it sits in
-   * ({@link signingIdentityDirectory}) -- the layout in which a key there is a
+   * in place names) IS or HOLDS a directory it sits in
+   * ({@link signingIdentityDirectories}) -- the layout in which a key there is a
    * key the partner reads. A folder INSIDE that directory and a folder beside
    * it both hold nothing of it.
    *
@@ -4119,17 +4119,18 @@ function liveRecordAvailability(record: JobRecord):
 }
 
 /**
- * Whether one of `sharedFolders` IS or HOLDS the directory the given signing
- * identity sits in, positively established. An unestablished hold is false: a
- * refusal is owed a positive finding.
+ * Whether one of `sharedFolders` IS or HOLDS a directory the given signing
+ * identity sits in ({@link signingIdentityDirectories}), positively
+ * established. An unestablished hold is false: a refusal is owed a positive
+ * finding.
  */
 function sharedFoldersHoldIdentityDirectory(
   sharedFolders: ReadonlyArray<string>,
   identityPath: string,
 ): boolean {
-  const verdict = rendezvousHoldsDirectory(
+  const verdict = rendezvousHoldsAnyDirectory(
     sharedFolders,
-    signingIdentityDirectory(identityPath),
+    signingIdentityDirectories(identityPath),
   );
   return verdict.holds && !verdict.uncertain;
 }

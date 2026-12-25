@@ -175,6 +175,12 @@ describe("POST /api/jobs/signing/fingerprint maps each condition", () => {
   test.each([
     { label: "an absent identity", body: {}, absent: [] },
     { label: "an empty identity", body: { identity: "" }, absent: [] },
+    { label: "an identity of spaces", body: { identity: "  " }, absent: [] },
+    {
+      label: "an identity of no-break spaces",
+      body: { identity: "\u00a0\u00a0" },
+      absent: [],
+    },
     {
       label: "a leading-dash identity",
       body: { identity: "--force" },

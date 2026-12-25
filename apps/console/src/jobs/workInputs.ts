@@ -142,10 +142,12 @@ function isConsoleOrExchangeFileName(name: string): boolean {
   return CONSOLE_WRITTEN_NAMES.has(name) || isProtocolGrammarName(name);
 }
 
-/** The realpath of `filePath`, or undefined when it cannot be resolved. */
+/** The realpath of `filePath`, or undefined when it cannot be resolved. The
+ * native form, as `referencedCredentialPaths` takes: on Windows it gives the
+ * case and long names on disk, so two spellings of one file compare equal. */
 function realpathOrUndefined(filePath: string): string | undefined {
   try {
-    return fs.realpathSync(filePath);
+    return fs.realpathSync.native(filePath);
   } catch {
     return undefined;
   }
@@ -203,20 +205,29 @@ export function listJobInputs(
 }
 
 /**
- * Resolve `name` to the file the CLI reads in place, only when the input
- * listing offers it ({@link listJobInputs}, under the same `credentialPaths`)
- * and it passes the input step's path check ({@link jobInputFilePath}).
- * Otherwise a {@link JobInputNotFoundError}.
+ * {@link resolveJobInputFile}, only for a name the input listing offers
+ * ({@link listJobInputs}, under the same `credentialPaths`). Otherwise a
+ * {@link JobInputNotFoundError}.
  */
+function resolveListedJobInputFile(
+  resolvedDir: string,
+  name: string,
+  credentialPaths: ReadonlySet<string>,
+): { filePath: string; stat: fs.Stats } {
+  const { files } = listJobInputs(resolvedDir, credentialPaths);
+  if (!files.some((file) => file.name === name))
+    throw new JobInputNotFoundError();
+  return resolveJobInputFile(resolvedDir, name);
+}
+
+/** The path of the file {@link resolveListedJobInputFile} admits, which the CLI
+ * reads in place. */
 export function listedJobInputFilePath(
   resolvedDir: string,
   name: string,
   credentialPaths: ReadonlySet<string>,
 ): string {
-  const { files } = listJobInputs(resolvedDir, credentialPaths);
-  if (!files.some((file) => file.name === name))
-    throw new JobInputNotFoundError();
-  return jobInputFilePath(resolvedDir, name);
+  return resolveListedJobInputFile(resolvedDir, name, credentialPaths).filePath;
 }
 
 /**
@@ -282,6 +293,9 @@ export async function firstRowsOfJobInput(
  * accumulator is constant-size per column, so peak memory is one parse chunk
  * regardless of the file's row count.
  *
+ * Only a file the input listing offers under `credentialPaths` is read
+ * ({@link resolveListedJobInputFile}).
+ *
  * `csvDelimiter` is the field delimiter the operator chose for their own file;
  * omitted, the pass reads commas, and `detect` takes the delimiter from the file.
  * The columns this reports become the party's linkage terms, so the profile and
@@ -290,9 +304,14 @@ export async function firstRowsOfJobInput(
 export async function profileJobInput(
   resolvedDir: string,
   name: string,
+  credentialPaths: ReadonlySet<string>,
   csvDelimiter?: string,
 ): Promise<JobInputProfile> {
-  const { filePath, stat } = resolveJobInputFile(resolvedDir, name);
+  const { filePath, stat } = resolveListedJobInputFile(
+    resolvedDir,
+    name,
+    credentialPaths,
+  );
   const stream = fs.createReadStream(filePath);
   const samples = new Map<string, Array<string>>();
   const dateInferrers = new Map<string, DateFormatInferrer>();
@@ -360,7 +379,8 @@ export async function profileJobInput(
 /**
  * Sweep a mounted input's per-field coverage in ONE streaming pass, feeding the
  * shared per-row accumulator ({@link createFieldCoverageAccumulator}) so the result
- * equals `computeFieldCoverage` over the same rows.
+ * equals `computeFieldCoverage` over the same rows. Only a file the input listing
+ * offers under `credentialPaths` is read ({@link listedJobInputFilePath}).
  *
  * An optional `signal` stops the pass early: when the client disconnects or the
  * browser supersedes the sweep it aborts, the read stream is destroyed, and the pass
@@ -375,10 +395,11 @@ export async function coverageJobInput(
   resolvedDir: string,
   name: string,
   standardization: Standardization,
+  credentialPaths: ReadonlySet<string>,
   csvDelimiter?: string,
   signal?: AbortSignal,
 ): Promise<Array<FieldValueCoverage>> {
-  const { filePath } = resolveJobInputFile(resolvedDir, name);
+  const filePath = listedJobInputFilePath(resolvedDir, name, credentialPaths);
   if (signal?.aborted) throw new JobInputCoverageAbortedError();
   const stream = fs.createReadStream(filePath);
   // A no-op error listener so destroying the stream on abort -- or an open fault that

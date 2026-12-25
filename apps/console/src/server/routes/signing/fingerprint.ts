@@ -3,6 +3,7 @@ import path from "node:path";
 import { z } from "zod";
 
 import { holdsPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { unnamedPartyIdentity } from "@alcove/linkage-terms/partyIdentityLabel";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 
 import {
@@ -46,8 +47,10 @@ import type { SigningFingerprintResult } from "@jobs/signingIdentity";
  * holds the identity. `.strictObject` rejects any unmodeled key, and
  * `identityLocation` is a mount id plus path segments the SERVER resolves
  * against `JOB_SECRETS_DIR`, so the request still cannot name a path to read
- * or write. The label is held to the shared label contract
- * (`@alcove/console-job-api/intentSchemas`): bounded by
+ * or write. A blank label is refused by the test the CLI reads `--identity`
+ * with, since the CLI takes a blank one as absent and would bind the working
+ * folder's `alcove.yaml` name instead. The label is otherwise held to the
+ * shared label contract (`@alcove/console-job-api/intentSchemas`): bounded by
  * {@link MAX_IDENTITY_LENGTH}, refused a leading `-`, and refused any control or
  * text-direction character and any private key material -- the last three are
  * critical rather than defensive, since the label binds into a long-lived
@@ -58,7 +61,9 @@ import type { SigningFingerprintResult } from "@jobs/signingIdentity";
 const fingerprintBodySchema = z.strictObject({
   identity: z
     .string()
-    .min(1)
+    .refine((label) => unnamedPartyIdentity(label) !== "absent", {
+      message: "identity must not be blank",
+    })
     .check(maxCodeUnits(MAX_IDENTITY_LENGTH))
     .regex(/^[^-]/, "identity must not begin with '-'")
     .refine((label) => !IDENTITY_CONTROL_CHAR_PATTERN.test(label), {

@@ -23,8 +23,8 @@ import { defineJobRoute } from "../../jobRoute";
  * but its compile cost lands on this event loop), and `csvDelimiter` takes the job
  * intent's own grade so the sweep reads the file the run will. The input directory
  * defaults to `JOB_DATA_ROOT` when `JOB_INPUT_DIR` is unset, so once the job API is
- * enabled a directory is always resolved; a name that resolves to no regular file is
- * `404`, a bad or oversized body is `400`/`413`, and any other sweep fault is
+ * enabled a directory is always resolved; a name the input listing does not offer
+ * is `404`, a bad or oversized body is `400`/`413`, and any other sweep fault is
  * `400`.
  *
  * `request.signal` threads into the sweep so a client disconnect stops the whole-file
@@ -54,6 +54,7 @@ export const route = defineJobRoute({
           resolvedDir,
           name,
           standardization,
+          gate.manager.referencedCredentialPaths(),
           csvDelimiter,
           request.signal,
         );

@@ -133,14 +133,19 @@ export function resolveMountPath(
   } catch {
     return null;
   }
-  let candidate: string;
-  try {
-    candidate = fs.realpathSync(joined);
-  } catch {
-    candidate = joined;
-  }
+  const candidate = linkTargetOrAsNamed(joined);
   if (!isPathWithin(realRoot, candidate, "at-or-under")) return null;
   return { absolutePath: candidate };
+}
+
+/** `filePath` with its links resolved, or as given where nothing resolves
+ * there. */
+export function linkTargetOrAsNamed(filePath: string): string {
+  try {
+    return fs.realpathSync(filePath);
+  } catch {
+    return filePath;
+  }
 }
 
 /**

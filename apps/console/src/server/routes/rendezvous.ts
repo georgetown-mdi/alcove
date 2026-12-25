@@ -3,10 +3,13 @@ import path from "node:path";
 import { jobJsonResponse, readJobApiConfig } from "@jobs/gate";
 import {
   jobRendezvousDirs,
-  rendezvousHoldsDirectory,
+  rendezvousHoldsAnyDirectory,
   useJobRendezvousProvisioning,
 } from "@jobs/jobRendezvous";
-import { defaultSigningIdentity } from "@jobs/signingIdentity";
+import {
+  defaultSigningIdentity,
+  signingIdentityDirectories,
+} from "@jobs/signingIdentity";
 import { gateJobRoute } from "@jobs/routeSupport";
 
 import { defineJobRoute } from "../jobRoute";
@@ -15,9 +18,10 @@ import { defineJobRoute } from "../jobRoute";
  * What the body adds on Windows, and nothing elsewhere: `onWindows`, and the
  * default signing identity where it is outside the working folder, as where
  * the account's folder holds it or will. That is its folder and file name,
- * whether a shared folder holds that folder, with the same two booleans
- * `sharesDataRoot` has, and whether the working folder holds a different
- * identity. Read per request, since a key can appear between one and the next.
+ * whether a shared folder holds that folder, or the folder of the file a link
+ * there names, with the same two booleans `sharesDataRoot` has, and whether the
+ * working folder holds a different identity. Read per request, since a key can
+ * appear between one and the next.
  */
 function windowsFields(
   sharedFolders: ReadonlyArray<string>,
@@ -26,7 +30,10 @@ function windowsFields(
   const identity = defaultSigningIdentity(readJobApiConfig().dataRoot);
   if (!identity.inAccountFolder) return { onWindows: true };
   const folder = path.dirname(identity.path);
-  const { holds, uncertain } = rendezvousHoldsDirectory(sharedFolders, folder);
+  const { holds, uncertain } = rendezvousHoldsAnyDirectory(
+    sharedFolders,
+    signingIdentityDirectories(identity.path),
+  );
   return {
     onWindows: true,
     accountSigningIdentity: {

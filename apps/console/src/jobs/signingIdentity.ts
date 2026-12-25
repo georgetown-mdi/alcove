@@ -29,7 +29,7 @@ import {
   jobTargetPresent,
   resolveWorkdirFile,
 } from "./workdir";
-import { resolveMountPath } from "./mountBrowse";
+import { linkTargetOrAsNamed, resolveMountPath } from "./mountBrowse";
 import { runCapturedCliChild } from "./capturedCliChild";
 
 import type { InPlaceSigningIdentity } from "@alcove/console-job-api/disclosedConfiguration";
@@ -252,15 +252,18 @@ export function signingCertificatePath(dataRoot: string): string {
 }
 
 /**
- * The directory a signing identity file sits in.
+ * The directories a signing identity file sits in: the one its name is in and,
+ * where the name is a link, the one the file it names is in
+ * ({@link linkTargetOrAsNamed}, as a picked location is resolved).
  *
- * Read by the pre-run check that refuses a file-sync exchange whose shared
- * folder holds this directory ({@link JobManager.createJob}): what the
- * partner syncs is a directory, so the comparison is against the identity's
- * directory rather than the file.
+ * What a partner syncs is a directory, and a sync of either can copy the key,
+ * so the checks against the shared folders compare both.
  */
-export function signingIdentityDirectory(identityPath: string): string {
-  return path.dirname(identityPath);
+export function signingIdentityDirectories(
+  identityPath: string,
+): Array<string> {
+  const files = [identityPath, linkTargetOrAsNamed(identityPath)];
+  return [...new Set(files.map((file) => path.dirname(file)))];
 }
 
 /**

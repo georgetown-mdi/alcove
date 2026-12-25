@@ -12,12 +12,15 @@ import { SIGNING_IDENTITY_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBr
 import { JobManager } from "@jobs/jobManager";
 import { fetchJobRendezvous } from "@psi/jobClient/workInputClient";
 import { resolveSigningFingerprint } from "@psi/jobClient/signingIdentityClient";
+import { resolveWorkingFolderFileChoice } from "@jobs/workingFolderFileChoice";
 import { signingIdentityPath } from "@jobs/signingIdentity";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
+import { route as CoverageRoute } from "../../src/server/routes/inputs/coverage";
 import { route as FingerprintRoute } from "../../src/server/routes/signing/fingerprint";
 import { route as FolderEntriesRoute } from "../../src/server/routes/mounts/folder/entries";
+import { route as ProfileRoute } from "../../src/server/routes/inputs/profile";
 import { route as RendezvousRoute } from "../../src/server/routes/rendezvous";
 import { route as SecretsEntriesRoute } from "../../src/server/routes/mounts/secrets/entries";
 
@@ -40,6 +43,7 @@ const state = globalThis as {
   jobManagerInstance?: JobManager;
   jobRendezvousProvisioning?: unknown;
   jobSecretsDirConfig?: unknown;
+  jobInputDirConfig?: unknown;
 };
 
 const ACCOUNT_FILE = "alcove-signing-identity.json";
@@ -77,6 +81,7 @@ afterEach(() => {
   state.jobManagerInstance = undefined;
   state.jobRendezvousProvisioning = undefined;
   state.jobSecretsDirConfig = undefined;
+  state.jobInputDirConfig = undefined;
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   cleanup();
@@ -93,6 +98,8 @@ type Handler = (context: {
 const consoleFetch = (async (url: string, init: RequestInit = {}) => {
   const { pathname } = new URL(url, "http://localhost");
   const routes = [
+    CoverageRoute,
+    ProfileRoute,
     FingerprintRoute,
     RendezvousRoute,
     FolderEntriesRoute,
@@ -238,6 +245,16 @@ describe("the rendezvous report", () => {
     });
   });
 
+  test("says that a shared folder holds the file the key's name links to", async () => {
+    const target = path.join(sharedFolder, "key.json");
+    fs.writeFileSync(target, "PRIVATE");
+    fs.mkdirSync(accountFolder, { recursive: true });
+    fs.symlinkSync(target, path.join(accountFolder, ACCOUNT_FILE));
+    expect(await get("/api/jobs/rendezvous")).toMatchObject({
+      accountSigningIdentity: account(true),
+    });
+  });
+
   test("follows a key that appears in the working folder between two requests", async () => {
     expect(await get("/api/jobs/rendezvous")).toHaveProperty(
       "accountSigningIdentity",
@@ -339,5 +356,48 @@ describe("the listings a credential is picked from", () => {
     expect(
       await names("/api/jobs/mounts/folder/entries?subPath=alcove"),
     ).toEqual(["password"]);
+  });
+
+  test.each(["terms-update", "invitation"])(
+    "leave out the account's key from the %s choice, and a link to it",
+    async (purpose) => {
+      vi.stubEnv("JOB_DATA_ROOT", accountFolder);
+      putAccountKey();
+      fs.writeFileSync(path.join(accountFolder, "terms.yaml"), "x");
+      fs.symlinkSync(
+        path.join(accountFolder, ACCOUNT_FILE),
+        path.join(accountFolder, "linked.yaml"),
+      );
+      expect(
+        await names(`/api/jobs/mounts/folder/entries?purpose=${purpose}`),
+      ).toEqual(["terms.yaml"]);
+      for (const name of [ACCOUNT_FILE, "linked.yaml"])
+        expect(resolveWorkingFolderFileChoice(accountFolder, name)).toEqual({
+          kind: "file-unavailable",
+        });
+    },
+  );
+});
+
+describe("the reads of an input file", () => {
+  test("answer the account's key as a file that is not there", async () => {
+    vi.stubEnv("JOB_INPUT_DIR", accountFolder);
+    putAccountKey();
+    fs.writeFileSync(path.join(accountFolder, "people.csv"), "PRIVATE\n1\n");
+    const statuses = async (name: string): Promise<Array<number>> => [
+      (await consoleFetch(`/api/jobs/inputs/profile?name=${name}`)).status,
+      (
+        await consoleFetch("/api/jobs/inputs/coverage", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            name,
+            standardization: [{ input: "PRIVATE", output: "a", steps: [] }],
+          }),
+        })
+      ).status,
+    ];
+    expect(await statuses("people.csv")).toEqual([200, 200]);
+    expect(await statuses(ACCOUNT_FILE)).toEqual([404, 404]);
   });
 });
