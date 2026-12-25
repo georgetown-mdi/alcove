@@ -150,7 +150,6 @@ import {
   openMountedConfiguration,
   runsInPlaceHere,
 } from "./configLoad";
-import { openedServerEdit, savedSftpConnection } from "./openedSftpConnection";
 import {
   buildSynthesizedWarningEvent,
   exitAfterCancel,
@@ -169,6 +168,7 @@ import {
   signingIdentityExists,
   signingIdentityTargetExists,
 } from "./signingIdentity";
+import { openedServerEdit, savedSftpConnection } from "./openedSftpConnection";
 import { relayCheckOffer, runRelayCheck } from "./relayCheck";
 import { resolveVerifyFiles, runVerifyChild } from "./verifyChild";
 import { runTermsProposalApply, termsProposalDigest } from "./termsProposal";

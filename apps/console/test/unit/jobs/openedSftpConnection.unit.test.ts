@@ -4,12 +4,12 @@ import path from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
-import { JobApiConfigError } from "@jobs/gate";
-import { JobManager } from "@jobs/jobManager";
 import {
   setupSftpCredentialScratchDir,
   sweepPastedCredentials,
 } from "@jobs/sftpScratch";
+import { JobApiConfigError } from "@jobs/gate";
+import { JobManager } from "@jobs/jobManager";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 

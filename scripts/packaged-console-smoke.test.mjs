@@ -16,13 +16,20 @@ const SCRIPT = resolve(
 
 const STUB_CONSOLE = `
 import { createServer } from "node:http";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { json } from "node:stream/consumers";
 const answers = JSON.parse(process.env.STUB_ANSWERS);
 const waiting = join(process.env.JOB_RENDEZVOUS_DIR, "waiting.json");
 const pasted = join(process.env.JOB_SFTP_CREDENTIAL_DIR, "pasted");
-mkdirSync(process.env.JOB_SFTP_CREDENTIAL_DIR);
+mkdirSync(process.env.JOB_SFTP_CREDENTIAL_DIR, { recursive: true });
+const configuration = join(process.env.JOB_DATA_ROOT, "alcove.yaml");
+const sweep = () => {
+  const named = existsSync(configuration) &&
+    readFileSync(configuration, "utf8").includes(pasted);
+  if (named && answers.keepsNamed) writeFileSync(pasted + ".1", configuration, { mode: 0o600 });
+  else rmSync(pasted, { force: true });
+};
 let events;
 let terminal = null;
 const stopRun = () => {
@@ -64,6 +71,7 @@ createServer(async (request, response) => {
 for (const signal of ["SIGINT", "SIGTERM"])
   process.on(signal, () => {
     stopRun();
+    sweep();
     process.exit(0);
   });
 `;
@@ -72,6 +80,7 @@ const GOOD = {
   cleansUp: true,
   cliEvent: true,
   exitCode: 130,
+  keepsNamed: true,
   keyMode: 0o600,
   removesCredential: true,
   status: "cancelled",
@@ -108,7 +117,7 @@ function smoke(answers = {}) {
 describe("packaged-console-smoke.mjs", () => {
   it("passes when every run cleans up, without the server's output", () => {
     const { status, output } = smoke();
-    expect(output.match(/^ok: /gm)).toHaveLength(5);
+    expect(output.match(/^ok: /gm)).toHaveLength(6);
     expect(output).not.toContain("stub console started");
     expect(status).toBe(0);
   }, 60_000);
@@ -132,7 +141,7 @@ describe("packaged-console-smoke.mjs", () => {
     (answers, reason) => {
       const { status, output } = smoke(answers);
       expect(output).toContain(reason);
-      expect(output.match(/^ok: /gm)).toHaveLength(4);
+      expect(output.match(/^ok: /gm)).toHaveLength(5);
       expect(status).toBe(1);
     },
     60_000,
@@ -145,7 +154,18 @@ describe("packaged-console-smoke.mjs", () => {
         /^FAILED: a pasted password's file .*: the pasted files left is \[".*pasted"\], expected \[\]$/,
       ),
     ]);
-    expect(output.match(/^ok: /gm)).toHaveLength(4);
+    expect(output.match(/^ok: /gm)).toHaveLength(5);
+    expect(status).toBe(1);
+  }, 60_000);
+
+  it("fails the kept password's check alone when a stop removes its file", () => {
+    const { status, output } = smoke({ keepsNamed: false });
+    expect(output.match(/^FAILED: .*/gm)).toEqual([
+      expect.stringMatching(
+        /^FAILED: a pasted password alcove.yaml names .*: the files left after SIGINT is 0, expected 2$/,
+      ),
+    ]);
+    expect(output.match(/^ok: /gm)).toHaveLength(5);
     expect(status).toBe(1);
   }, 60_000);
 
@@ -154,7 +174,7 @@ describe("packaged-console-smoke.mjs", () => {
     expect(output.match(/^FAILED: .*/gm)).toEqual([
       expect.stringMatching(/^FAILED: the signing key .*: the mode of /),
     ]);
-    expect(output.match(/^ok: /gm)).toHaveLength(4);
+    expect(output.match(/^ok: /gm)).toHaveLength(5);
     expect(status).toBe(1);
   }, 60_000);
 

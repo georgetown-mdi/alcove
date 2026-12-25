@@ -339,7 +339,7 @@ export function pastedCredentialPlace(
   const target = intendedRealpath(path.resolve(scratchDir));
   let holding = { point: "/", type: "" };
   for (const line of lines) {
-    const [mount, filesystem] = line.split(" - ");
+    const [mount, filesystem = ""] = line.split(" - ");
     const point = mount
       .split(" ")
       .at(4)
@@ -351,7 +351,7 @@ export function pastedCredentialPlace(
       point.length >= holding.point.length &&
       isPathWithin(point, target, "at-or-under")
     )
-      holding = { point, type: filesystem?.split(" ")[0] ?? "" };
+      holding = { point, type: filesystem.split(" ")[0] };
   }
   return holding.point === "/" || ["tmpfs", "ramfs"].includes(holding.type)
     ? "container"
