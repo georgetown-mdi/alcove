@@ -1514,7 +1514,7 @@ describe("direct exchange transport step", () => {
   });
 
   test("names no shared directory where the console could not name one", async () => {
-    // The mount point a launcher chose is not the folder's name, so the line
+    // A fixed mount point is not the folder's name, so the line
     // says only that the exchange runs through the mounted directory.
     stubJobApi({
       sftp: { configured: false },

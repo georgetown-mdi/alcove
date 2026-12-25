@@ -14,7 +14,7 @@ import type { ConsoleImage } from "@alcove/console-job-api/consoleImage";
 const log = getLogger("job-api");
 
 /**
- * The registry the launcher downloaded the console's image from, `docker.io` or
+ * The registry the console's image was downloaded from, `docker.io` or
  * `ghcr.io`, so the commands the console hands the operator name an image this
  * machine can download. Unset, the console names {@link DEFAULT_IMAGE_REGISTRY}.
  *
@@ -23,7 +23,7 @@ const log = getLogger("job-api");
 const JOB_IMAGE_REGISTRY_ENV = "JOB_IMAGE_REGISTRY";
 
 /**
- * The digest of the image the launcher runs.
+ * The digest of the image the console runs.
  *
  * Server-side configuration; reaches the browser through `GET /api/jobs/image`.
  */

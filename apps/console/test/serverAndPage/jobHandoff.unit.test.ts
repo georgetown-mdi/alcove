@@ -627,48 +627,6 @@ describe("parseHandoff (browser reader)", () => {
     });
   });
 
-  test("a launcher is read when present, omitted when absent, and a malformed one nulls the body", () => {
-    const body = {
-      mode: "exchange",
-      channel: "filedrop",
-      usedKeyFile: true,
-      keyFileBesideConfiguration: true,
-      credentialPasted: false,
-      usedSigningIdentity: false,
-      bindPaths: [],
-      template: {
-        kind: "workingFolder",
-        argv: ["alcove", "exchange", "clients.csv", "./"],
-      },
-    };
-    const launcher = {
-      platform: "windows",
-      launcherPath: "C:\\alcove\\Start-Alcove.ps1",
-      dataRoot: "C:\\alcove\\work",
-      inputDir: "C:\\alcove\\input",
-      rendezvousDir: "\\\\fs-04\\exchange\\in",
-      rendezvousOutboundDir: "\\\\fs-04\\exchange\\out",
-      networkShare: true,
-      volumeName: "alcove-two",
-    };
-    expect(parseHandoff({ ...body, launcher })?.launcher).toEqual(launcher);
-    const parsed = parseHandoff(body);
-    expect(parsed).not.toBeNull();
-    expect(parsed !== null && "launcher" in parsed).toBe(false);
-    for (const malformed of [
-      null,
-      "start-alcove.sh",
-      { ...launcher, platform: "macos" },
-      { ...launcher, launcherPath: 1 },
-      { ...launcher, dataRoot: undefined },
-      { ...launcher, inputDir: null },
-      { ...launcher, rendezvousOutboundDir: ["\\\\fs-04"] },
-      { ...launcher, networkShare: "1" },
-      { ...launcher, volumeName: 2 },
-    ])
-      expect(parseHandoff({ ...body, launcher: malformed })).toBeNull();
-  });
-
   test("a malformed hand-off is null (fail-safe)", () => {
     expect(parseHandoff(null)).toBeNull();
     expect(parseHandoff({ mode: "bogus" })).toBeNull();
@@ -1020,6 +978,50 @@ describe("handoffCaveats (the panel's before-you-schedule list)", () => {
     expect(handoffCaveats(handoff)).toEqual([]);
   });
 
+  /** The caveat every shared-folder hand-off has, for a Windows folder Docker
+   * cannot open. */
+  function networkFolder(
+    workingFolder: boolean,
+    split: boolean,
+    releasePage = "https://github.com/georgetown-mdi/alcove/releases",
+  ): string {
+    const script = `Setup-AlcoveFileDrop.ps1 only from the release page at ${releasePage}. `;
+    const download = workingFolder
+      ? "If you ran the Windows setup script on this computer, use the " +
+        "exchange command it printed, which reads input.csv in your input " +
+        `folder, and leave alcove.yaml as it is. Otherwise, download ${script}`
+      : `Download ${script}`;
+    const run =
+      "In the folder you saved it in, run powershell -ExecutionPolicy " +
+      "Bypass -File .\\Setup-AlcoveFileDrop.ps1 " +
+      (split
+        ? "once for each folder, pressing Enter when it asks for the folder " +
+          "you write into. "
+        : "to make a volume for the shared folder. ");
+    return (
+      "On Windows, Docker cannot open a mapped drive or a network path. " +
+      download +
+      run +
+      "In each Windows command, put type=volume,src=VOLUME in place of " +
+      (split
+        ? "type=bind,src=C:\\path\\to\\your\\inbound-directory and of " +
+          "type=bind,src=C:\\path\\to\\your\\outbound-directory, with the " +
+          "name of that folder's volume as VOLUME."
+        : "type=bind,src=C:\\path\\to\\your\\shared-directory, with the " +
+          "volume's name as VOLUME.")
+    );
+  }
+
+  test("a release build sends the operator to its own release for the setup script", () => {
+    expect(handoffCaveats(handoffWith("filedrop"), "1.2.3")).toContain(
+      networkFolder(
+        false,
+        false,
+        "https://github.com/georgetown-mdi/alcove/releases/tag/v1.2.3",
+      ),
+    );
+  });
+
   test("a working-folder hand-off names the credential path to set and where the shared folder is mounted", () => {
     const inWorkingFolder = (channel: "sftp" | "filedrop") => ({
       ...handoffWith(channel),
@@ -1040,6 +1042,7 @@ describe("handoffCaveats (the panel's before-you-schedule list)", () => {
         "alcove.yaml names another path, set connection.path to " +
         "/rendezvous. For an installed Alcove, set it to the shared folder " +
         "on the machine that runs the schedule.",
+      networkFolder(true, false),
     ]);
     expect(
       handoffCaveats({ ...inWorkingFolder("filedrop"), bindPaths: PAIR }),
@@ -1050,6 +1053,7 @@ describe("handoffCaveats (the panel's before-you-schedule list)", () => {
         "connection.outbound_path to /rendezvous-out. For an installed " +
         "Alcove, set both to the folders on the machine that runs the " +
         "schedule.",
+      networkFolder(true, true),
     ]);
   });
 
@@ -1058,6 +1062,7 @@ describe("handoffCaveats (the panel's before-you-schedule list)", () => {
       "alcove.yaml names the shared folder at /rendezvous, where the Docker " +
         "commands mount it. For an installed Alcove, set it to the shared " +
         "folder on the machine that runs the schedule.",
+      networkFolder(false, false),
     ]);
     expect(
       handoffCaveats({ ...handoffWith("filedrop"), bindPaths: PAIR }),
@@ -1066,6 +1071,7 @@ describe("handoffCaveats (the panel's before-you-schedule list)", () => {
         "/rendezvous-out, where the Docker commands mount them. For an " +
         "installed Alcove, set both to the folders on the machine that runs " +
         "the schedule.",
+      networkFolder(false, true),
     ]);
   });
 
@@ -1080,10 +1086,12 @@ describe("handoffCaveats (the panel's before-you-schedule list)", () => {
     expect(handoffCaveats(command)).toEqual([
       "The shared folder path is a placeholder. Set it to the shared " +
         "folder on the machine that runs the schedule.",
+      networkFolder(false, false),
     ]);
     expect(handoffCaveats({ ...command, bindPaths: PAIR })).toEqual([
       "The two shared folder paths are placeholders. Set them to the " +
         "folders on the machine that runs the schedule.",
+      networkFolder(false, true),
     ]);
   });
 

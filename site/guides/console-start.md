@@ -175,34 +175,25 @@ An SFTP connection you set up is forgotten when the console stops; set it up aga
 
 More detail: [What the console keeps after a restart](../../docs/CONSOLE.md#restarting-cancels-and-forgets-the-exchange), [Every setting the console takes at start](../../docs/CONSOLE.md#turning-the-job-api-on).
 
-## Use the launcher for a network folder
+## Use a shared folder on a network drive
 
-Docker cannot mount a mapped drive (`Z:\Exchange`) or a network path (`\\fileserver\exchange`).
-If your working folder or shared folder is on one, use the launcher instead of the command. It asks for your folders, checks them, starts the console and opens it in your browser.
-
-Download it from the assets of the latest Alcove release ([Where the releases are](../../docs/index.md#releases)): `Start-Alcove.ps1` with `Setup-AlcoveFileDrop.ps1` beside it on Windows, or `start-alcove.sh` on macOS or Linux.
-Only a release copy runs.
+Keep your working folder on this computer. Only the shared folder can be on a network drive.
 
 ::: tabs platform
 
 == Windows
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\Start-Alcove.ps1
-```
+Docker cannot mount a mapped drive (`Z:\Exchange`) or a network path (`\\fileserver\exchange`).
+Follow [Using a network file drop with Alcove on Windows](../../support/windows-network-filedrop/README.md) instead of the steps above. Its setup script checks the folder, connects Docker to it, and prints the command that starts the console. Run that command, then open `http://127.0.0.1:3000`.
 
 == macOS
 
-```sh
-bash start-alcove.sh
-```
+Connect to the folder in Finder first. Then add it as a [shared folder](#your-working-folder), with its path under `/Volumes`.
 
 == Linux
 
-```sh
-bash start-alcove.sh
-```
+Mount the folder first. Then add it as a [shared folder](#your-working-folder), with the path you mounted it at.
 
 :::
 
-More detail: [What the launcher sets up for a network folder](../../docs/DEPLOYMENT.md#the-user-the-image-runs-as).
+More detail: [Check a folder before the console uses it](../../docs/DEPLOYMENT.md#the-user-the-image-runs-as).

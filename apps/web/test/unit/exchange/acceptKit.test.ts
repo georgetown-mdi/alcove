@@ -82,11 +82,11 @@ function locklessSheet(endpoint: AcceptKitEndpoint, version = "1.4.2"): string {
   });
 }
 
-/** The launcher branch's tell: the release page the two files come from. */
+/** The network-folder branch's tell: the release page its script comes from. */
 const RELEASES_URL = "https://github.com/georgetown-mdi/alcove/releases";
 
 /** The heading the filedrop sheet sends a network-drive reader to. */
-const LAUNCHER_HEADING = "WINDOWS NETWORK DRIVE OR DFS PATH";
+const NETWORK_FOLDER_HEADING = "WINDOWS NETWORK DRIVE OR DFS PATH";
 
 /** Every channel shape the console can mint a kit for. */
 const ENDPOINTS = [
@@ -167,7 +167,7 @@ describe("accept kit, per-channel shape", () => {
     expect(text).not.toContain("your partner's name for it");
     expect(text).toContain("through a shared\nfolder.\n");
     // The route to accepting is unchanged: only the name is missing.
-    expect(text).toContain(LAUNCHER_HEADING);
+    expect(text).toContain(NETWORK_FOLDER_HEADING);
     expect(text).toContain(ACCEPT_COMMAND);
   });
 
@@ -191,7 +191,7 @@ describe("accept kit, per-channel shape", () => {
     expect(text).toContain("Directory:      /drops/alcove");
     expect(text).toContain("You need your own account on that server");
     // The filedrop-only routing stays off it.
-    expect(text).not.toContain(LAUNCHER_HEADING);
+    expect(text).not.toContain(NETWORK_FOLDER_HEADING);
     expect(text).not.toContain(RELEASES_URL);
     expect(text).not.toContain("In alcove.yaml");
   });
@@ -284,25 +284,30 @@ describe("accept kit, the steps", () => {
 });
 
 describe("accept kit, filedrop routing", () => {
-  test("points a network-drive reader at the launcher section", () => {
+  test("sends a network-drive reader to the setup script", () => {
     for (const endpoint of FILEDROP_ENDPOINTS) {
       const text = sheet(endpoint);
       expect(text).toContain("Windows network drive or DFS path");
       expect(text.indexOf("skip")).toBeLessThan(text.indexOf("1. Save"));
-      const launcher = section(
+      const networkFolder = section(
         text,
-        `${LAUNCHER_HEADING}\n`,
+        `${NETWORK_FOLDER_HEADING}\n`,
         "IF SOMETHING GOES WRONG",
       );
-      expect(launcher).toContain(RELEASES_URL);
-      expect(launcher).toContain("Start-Alcove.ps1");
-      expect(launcher).toContain("Setup-AlcoveFileDrop.ps1");
-      expect(launcher).toContain("only from this release page");
-      expect(launcher).toContain('not opened with "Run as\nadministrator"');
-      expect(launcher).toContain("paste the invitation");
-      // The launcher branch is Windows-only: the shell launcher does no share
-      // resolution.
-      expect(text).not.toContain("start-alcove.sh");
+      expect(networkFolder).toContain(RELEASES_URL);
+      expect(networkFolder).toContain(
+        "powershell -ExecutionPolicy Bypass -File .\\Setup-AlcoveFileDrop.ps1\n",
+      );
+      expect(networkFolder).toContain("only from this\nrelease page");
+      expect(networkFolder).toContain(
+        'not opened with\n"Run as administrator"',
+      );
+      expect(networkFolder).toContain(
+        "Run the commands it prints under 1 and 2",
+      );
+      expect(networkFolder).toContain("open the address it\ngives under 2");
+      expect(networkFolder).toContain("paste the invitation");
+      expect(text).not.toMatch(/start-alcove/i);
     }
   });
 
@@ -410,9 +415,9 @@ describe("accept kit, release version", () => {
   });
 
   test("the release link follows the same value the tag does", () => {
-    // The launcher branch sends the partner to a release page: this build's own
-    // release when it has a version, so the launchers they download match
-    // the image the sheet names, and the index otherwise.
+    // The network-folder branch sends the partner to a release page: this
+    // build's own release when it has a version, so the setup script they
+    // download matches the image the sheet names, and the index otherwise.
     expect(sheet(FILEDROP, "0.9.1")).toContain(`${RELEASES_URL}/tag/v0.9.1\n`);
     const unversioned = buildAcceptKit({
       endpoint: FILEDROP,
@@ -627,7 +632,7 @@ describe("accept kit, a split filedrop rendezvous", () => {
     expect(text).toContain("change inbound_path to");
   });
 
-  test("directs a two-mount run, and sends the launcher route to a pair", () => {
+  test("directs a two-mount run, and tells a pair which folder to give first", () => {
     const text = retainSheet(FILEDROP_SPLIT);
     expect(text).toContain(
       "change inbound_path to /rendezvous and\n   outbound_path to /rendezvous-out\n",
@@ -636,13 +641,12 @@ describe("accept kit, a split filedrop rendezvous", () => {
     expect(text).toContain(
       '-v "/path/to/the/folder/you/write:/rendezvous-out"',
     );
-    // The launcher provisions a pair, so its route tells the reader which
+    // The setup script takes a pair, so its route tells the reader which
     // folder is which.
-    const launcher = section(text, `${LAUNCHER_HEADING}\n`);
-    expect(launcher).toContain("Start-Alcove.ps1");
-    expect(launcher).toContain("Answer yes");
-    expect(launcher).toContain("the folder you read from first");
-    expect(launcher).toContain("inside one exchange folder");
+    const networkFolder = section(text, `${NETWORK_FOLDER_HEADING}\n`);
+    expect(networkFolder).toContain("Setup-AlcoveFileDrop.ps1");
+    expect(networkFolder).toContain("the folder you read from first");
+    expect(networkFolder).toContain("inside one exchange folder");
     // The single-folder route's own mount never appears.
     expect(text).not.toContain("/path/to/your/shared/folder");
   });
@@ -709,17 +713,17 @@ describe("accept kit, retain mode", () => {
     }
   });
 
-  test("routes the launcher branch to the console control", () => {
-    // The launcher route never runs the commands on the sheet: it hands the
+  test("routes the network-folder branch to the console control", () => {
+    // The network-folder route never runs the commands on the sheet: it hands the
     // partner to the console's accept flow, so the same agreement has to be
     // named there or that route rendezvouses into a mismatch.
-    const launcher = section(
+    const networkFolder = section(
       retainSheet(FILEDROP),
-      `${LAUNCHER_HEADING}\n`,
+      `${NETWORK_FOLDER_HEADING}\n`,
       "IF SOMETHING GOES WRONG",
     );
-    expect(launcher).toContain('open "How files are handled"');
-    expect(launcher).toContain("choose to keep every exchange file");
+    expect(networkFolder).toContain('open "How files are handled"');
+    expect(networkFolder).toContain("choose to keep every exchange file");
     expect(retainSheet(SFTP)).not.toContain("How files are handled");
   });
 
@@ -813,14 +817,14 @@ describe("accept kit, lockless rendezvous", () => {
     }
   });
 
-  test("routes the launcher branch to the console control", () => {
-    const launcher = section(
+  test("routes the network-folder branch to the console control", () => {
+    const networkFolder = section(
       locklessSheet(FILEDROP),
-      `${LAUNCHER_HEADING}\n`,
+      `${NETWORK_FOLDER_HEADING}\n`,
       "IF SOMETHING GOES WRONG",
     );
-    expect(launcher).toContain('open "How files are handled"');
-    expect(launcher).toContain('set "Lockless rendezvous" to On');
+    expect(networkFolder).toContain('open "How files are handled"');
+    expect(networkFolder).toContain('set "Lockless rendezvous" to On');
     expect(locklessSheet(SFTP)).not.toContain("Lockless rendezvous");
   });
 

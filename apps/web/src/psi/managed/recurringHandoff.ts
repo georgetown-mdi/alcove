@@ -2,12 +2,13 @@ import {
   MAX_JOB_HANDOFF_RESPONSE_BYTES,
   readBoundedJson,
 } from "@psi/jobClient/jobApiBody";
+import { releasePageUrl } from "@components/projectLinks";
 
 import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
+import { WINDOWS_SHARED_FOLDER_PLACEHOLDERS } from "@alcove/printed-run-commands/handoffBindPaths";
 
 import type {
   HandoffKeptCredential,
-  HandoffLauncher,
   HandoffSigningSetting,
   JobHandoff,
   JobHandoffTemplate,
@@ -64,7 +65,6 @@ export function parseHandoff(body: unknown): JobHandoff | null {
     signingSettingsToSet,
     bindPaths,
     template,
-    launcher,
   } = body as Record<string, unknown>;
   if (mode !== "exchange" && mode !== "zeroSetup") return null;
   if (channel !== "sftp" && channel !== "filedrop" && channel !== "webrtc")
@@ -85,8 +85,6 @@ export function parseHandoff(body: unknown): JobHandoff | null {
   if (parsedBindPaths === null) return null;
   const parsedTemplate = parseTemplate(template);
   if (parsedTemplate === null) return null;
-  const parsedLauncher = parseLauncher(launcher);
-  if (parsedLauncher === null) return null;
   return {
     mode,
     channel,
@@ -100,47 +98,6 @@ export function parseHandoff(body: unknown): JobHandoff | null {
       : {}),
     bindPaths: parsedBindPaths,
     template: parsedTemplate,
-    ...(parsedLauncher === undefined ? {} : { launcher: parsedLauncher }),
-  };
-}
-
-/** The launcher a hand-off may hold: undefined when absent, null when
- * malformed. */
-function parseLauncher(value: unknown): HandoffLauncher | undefined | null {
-  if (value === undefined) return undefined;
-  if (value === null || typeof value !== "object" || Array.isArray(value))
-    return null;
-  const {
-    platform,
-    launcherPath,
-    dataRoot,
-    inputDir,
-    rendezvousDir,
-    rendezvousOutboundDir,
-    networkShare,
-    volumeName,
-  } = value as Record<string, unknown>;
-  if (platform !== "posix" && platform !== "windows") return null;
-  if (typeof launcherPath !== "string" || typeof dataRoot !== "string")
-    return null;
-  if (typeof networkShare !== "boolean") return null;
-  if (volumeName !== undefined && typeof volumeName !== "string") return null;
-  const optional = { inputDir, rendezvousDir, rendezvousOutboundDir };
-  const folders: Partial<Record<keyof typeof optional, string>> = {};
-  for (const [key, folder] of Object.entries(optional) as Array<
-    [keyof typeof optional, unknown]
-  >) {
-    if (folder === undefined) continue;
-    if (typeof folder !== "string") return null;
-    folders[key] = folder;
-  }
-  return {
-    platform,
-    launcherPath,
-    dataRoot,
-    ...folders,
-    networkShare,
-    ...(volumeName === undefined ? {} : { volumeName }),
   };
 }
 
@@ -216,11 +173,59 @@ const KEPT_CREDENTIAL_READERS: Record<HandoffKeptCredential, string> = {
 };
 
 /**
- * The panel's "Before you schedule it" list, in order: a signing setting
- * Alcove would refuse to run without, the machine-specific paths to set, the
- * pasted credential, and the host-key pin.
+ * How a scheduled run on Windows reaches a shared folder Docker cannot open:
+ * the exchange command the setup script printed, where the files are still in
+ * the working folder, or a volume in the Windows commands the panel shows.
+ * The script makes one volume of the folder holding both folders of a pair on
+ * one share, so a pair takes a run for each.
  */
-export function handoffCaveats(handoff: JobHandoff): Array<string> {
+function networkFolderCaveat(
+  workingFolder: boolean,
+  split: boolean,
+  version: string | undefined,
+): string {
+  const [shared, inbound, outbound] = WINDOWS_SHARED_FOLDER_PLACEHOLDERS.map(
+    (folder) => `type=bind,src=${folder}`,
+  );
+  const script =
+    "Setup-AlcoveFileDrop.ps1 only from the release page at " +
+    `${releasePageUrl(version)}. `;
+  const download = workingFolder
+    ? "If you ran the Windows setup script on this computer, use the " +
+      "exchange command it printed, which reads input.csv in your input " +
+      "folder, and leave alcove.yaml as it is. Otherwise, download " +
+      script
+    : `Download ${script}`;
+  const run =
+    "In the folder you saved it in, run powershell -ExecutionPolicy Bypass " +
+    "-File .\\Setup-AlcoveFileDrop.ps1 " +
+    (split
+      ? "once for each folder, pressing Enter when it asks for the folder " +
+        "you write into. "
+      : "to make a volume for the shared folder. ");
+  return (
+    "On Windows, Docker cannot open a mapped drive or a network path. " +
+    download +
+    run +
+    "In each Windows command, put type=volume,src=VOLUME in place of " +
+    (split
+      ? `${inbound} and of ${outbound}, with the name of that folder's ` +
+        "volume as VOLUME."
+      : `${shared}, with the volume's name as VOLUME.`)
+  );
+}
+
+/**
+ * The panel's "Before you schedule it" list, in order: a signing setting
+ * Alcove would refuse to run without, the machine-specific paths to set, a
+ * shared folder on a network location, the pasted credential, and the host-key
+ * pin. `version` is this build's release, which the setup script is downloaded
+ * from.
+ */
+export function handoffCaveats(
+  handoff: JobHandoff,
+  version?: string,
+): Array<string> {
   const { channel, credentialPasted, credentialKept } = handoff;
   const caveats: Array<string> = [];
   if (handoff.signingSettingsToSet !== undefined)
@@ -281,6 +286,8 @@ export function handoffCaveats(handoff: JobHandoff): Array<string> {
         : "The shared folder path is a placeholder. Set it to the shared " +
             "folder on the machine that runs the schedule.",
     );
+  if (channel === "filedrop")
+    caveats.push(networkFolderCaveat(workingFolder, split, version));
   if (credentialPasted && credentialKept === undefined)
     caveats.push(
       "A scheduled run cannot read the file the console wrote your pasted " +

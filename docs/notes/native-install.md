@@ -274,7 +274,7 @@ Change folder is not built; the rest is.
 
 ### Hand-off and graduation lines
 
-- **Today (measured).** The console prints `docker run` lines naming the image registry and digest (`apps/console/src/jobs/consoleImage.ts`), and launcher lines (`apps/console/src/jobs/launcherHandoff.ts`), which are being removed with the host launchers. Its remedy copy tells the operator to add mounts to `docker run` (for example in `apps/console/src/jobs/sftpServer.ts`).
+- **Today (measured).** The console prints `docker run` lines naming the image registry and digest (`apps/console/src/jobs/consoleImage.ts`). Its remedy copy tells the operator to add mounts to `docker run` (for example in `apps/console/src/jobs/sftpServer.ts`).
 - **Resolution.** On a native install, graduation is the same command in the same folder: `alcove exchange ...`, and a Task Scheduler line that runs it with the working folder as its start folder. No container path is translated to a host path. A scheduled task should name a shared folder by UNC path, since mapped drives are not present for it (advisory). Remedy copy that names a mount names the folder instead.
 - The console learns it is native from the variable the launcher sets, `ALCOVE_NATIVE_LAUNCHER`, and picks the lines by that.
 - The CLI's own messages already qualify their Docker advice ("with docker, add -it", `apps/cli/src/failureRemedy.ts`), so they read correctly natively.
@@ -320,7 +320,7 @@ It then gives an optional hardening recipe, which items 12 and 14 test on a real
 
 ### Existing docs that change
 
-- [COMPLIANCE.md](../COMPLIANCE.md), the plan table's "A native Windows artifact" row: "Today a Windows host runs the container image, started by `Start-Alcove.ps1`" becomes a statement that a Windows host runs the container image, the recommended default, or the non-FIPS native install. The row's FIPS deferral and its triggers are unchanged. The FIPS answers that name "the default container image and the browser application" add the native install, and SI-7 adds its signature and attestation.
+- [COMPLIANCE.md](../COMPLIANCE.md), the plan table's "A native Windows artifact" row: "Today a Windows host runs the container image" becomes a statement that a Windows host runs the container image, the recommended default, or the non-FIPS native install. The row's FIPS deferral and its triggers are unchanged. The FIPS answers that name "the default container image and the browser application" add the native install, and SI-7 adds its signature and attestation.
 - [RELEASES.md](../RELEASES.md): the artifact table, and verifying and updating the native install.
 - [SECURITY_DESIGN.md](../SECURITY_DESIGN.md): the console's trust boundary on a native install, including that other users of a shared host can reach it.
 - [THIRD_PARTY_CODE.md](../spec/THIRD_PARTY_CODE.md) and [DEPENDENCY_PINS.md](../spec/DEPENDENCY_PINS.md): the shipped Windows addon and the pinned Node runtime.

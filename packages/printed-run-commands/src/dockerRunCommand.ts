@@ -35,8 +35,8 @@ export const WORKING_FOLDER_PLACEHOLDER = "/path/to/your/working-folder";
 export const SECRETS_FOLDER_PLACEHOLDER = "/path/to/your/secrets-folder";
 
 /** The image a build's commands name: `version`, the release the build
- * belongs to, else the floating tag, on `registry` -- the one the console's
- * launcher reached, where it passed one. */
+ * belongs to, else the floating tag, on `registry` -- the one the console was
+ * started with, where its start command names one. */
 export function buildImageReference(
   version: string | undefined,
   registry: ImageRegistry = DEFAULT_IMAGE_REGISTRY,

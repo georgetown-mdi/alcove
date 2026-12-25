@@ -26,61 +26,6 @@ folder, creates the volume, and prints the commands for you to run. It does not
 start Alcove. Run it once, before your first exchange; it takes about ten
 minutes.
 
-## Or let the launcher do all of it
-
-If what you want is the Alcove console open in your browser, one script does
-everything on this page and then starts it: it asks for the folders, works out
-the server behind a network one, runs the same checks, makes the volume, and
-opens `http://127.0.0.1:3000`.
-
-Download it from an [Alcove release](https://github.com/georgetown-mdi/alcove/releases):
-`Start-Alcove.ps1` on Windows, with `Setup-AlcoveFileDrop.ps1` from the same
-release beside it, or `start-alcove.sh` on macOS or Linux, which you run with
-`bash start-alcove.sh`. A copy taken from anywhere else refuses to run, because
-only a release copy names the exact Alcove image it will run.
-
-`start-alcove.sh` mounts each folder by the path you gave it, without following
-a link. On macOS, Docker Desktop and a Podman machine reach a linked folder
-whose target is inside a folder they share with the container, and refuse one
-whose target is outside; when the folder check cannot start its container, the
-launcher names the linked-to folder, which you share with the engine or give
-instead.
-
-`Start-Alcove.ps1` takes one folder shared with your partner, or the pair some
-partners name - one they write into for you to read, and one you write into
-for them. Keep a pair side by side inside one exchange folder: two folders on
-one share are reached through a single connection to the folder that holds
-both, so folders further apart leave it reaching everything between them.
-
-Once an exchange works in the console, the same launcher can run it again
-without the console: `Start-Alcove.ps1 -Exchange input.csv`, or
-`bash start-alcove.sh --exchange input.csv`, with the same folder options you
-started the console with. It checks the folders, runs the exchange once on that
-file from your input folder (or your working folder if you gave none), and exits
-with the exchange's code. The console's scheduled-run panel shows the line,
-and a cron or Task Scheduler entry for it.
-
-A run with `-Exchange` asks nothing, so a scheduled task can run it. A folder on
-a network share is reached through the volume the console made when it started,
-with the username and password you gave then, and the share is not confirmed
-again. If that password changes or the volume is removed, the run stops and
-says so: start the console once to set the share up again. A mapped drive such
-as `Z:` has to be connected when the task runs; start the console with the
-folder's network path (`\\server\share\folder`) instead to avoid that.
-
-Each exchange gets a volume of its own, named after its working folder: a
-working folder of `C:\alcove\partner-b` gives the volume
-`alcove-c-alcove-partner-b-4e19d7e7`, where the last eight characters are
-worked out from the folder's full path to tell folders apart. Give
-`-VolumeName` when you start the console to choose the name yourself. An
-exchange already set up with the volume `alcove-sync` for its share keeps that
-name, so a task you scheduled for it keeps working. The console's scheduled-run
-panel names the volume, and its lines pass it with `-VolumeName`.
-
-The rest of this page is the setup script on its own, which makes the volume,
-prints the commands, and stops there. That is what you want if you would rather
-start Alcove yourself, or if the launcher will not run here.
-
 ## What you need
 
 - **Docker Desktop or Podman, running.** With Docker Desktop, the whale icon
@@ -261,8 +206,7 @@ cmd_Setup-AlcoveFileDrop.cmd -VolumeName alcove-partner-b
 ## When you are done with this partner
 
 Remove the exchange's volume. Each script prints this command with your volume
-name in it when it finishes, and the launcher prints it when the console stops.
-It is the same in either shell:
+name in it when it finishes. It is the same in either shell:
 
 ```text
 docker volume rm alcove-fs-04.agency.gov-exchange-dropbox-43607301
@@ -279,10 +223,9 @@ first. [**Troubleshooting**](troubleshooting.md) is the longer version, with a
 section for each failure, and it covers how to send the whole run to whoever is
 helping you.
 
-The launcher and the setup script both download the Alcove image the first time
-they run: the image of the release they came from, from Docker Hub, or from
-ghcr.io if Docker Hub cannot be reached. The setup script asks before it
-downloads. If that download stops with a certificate error or a refusal, see
+The setup script downloads the Alcove image the first time it runs: the image of
+the release it came from, from Docker Hub, or from ghcr.io if Docker Hub cannot
+be reached. It asks before it downloads. If that download stops with a certificate error or a refusal, see
 [the image download fails with a certificate error](troubleshooting.md#the-image-download-fails-with-a-certificate-error).
 
 > **How far this has been tested.** Earlier forms of both versions have been run

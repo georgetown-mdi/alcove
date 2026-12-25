@@ -14,9 +14,9 @@ export const IMAGE_REGISTRIES = [
   "ghcr.io",
 ] as const satisfies ReadonlyArray<ImageRegistry>;
 
-/** Each registry's repository, named with its registry in full, as the release
- * launchers are, because podman requires the registry prefix and docker
- * accepts it (see `docs/RELEASES.md`). */
+/** Each registry's repository, named with its registry in full, because podman
+ * requires the registry prefix and docker accepts it (see
+ * `docs/RELEASES.md`). */
 const ALCOVE_IMAGE_REPOSITORIES: Readonly<Record<ImageRegistry, string>> = {
   "docker.io": "docker.io/gumdi/alcove",
   "ghcr.io": "ghcr.io/georgetown-mdi/alcove",
@@ -43,7 +43,7 @@ const DEFAULT_ALCOVE_IMAGE_TAG = "latest";
 const RELEASE_VERSION =
   /^(?!0\.0\.0(?:[-+]|$))\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 
-/** The shape of the manifest-list digest a release signs and the launchers
+/** The shape of the manifest-list digest a release signs and the setup scripts
  * pin: `sha256:` and 64 lowercase hex digits. */
 const IMAGE_DIGEST = /^sha256:[0-9a-f]{64}$/;
 

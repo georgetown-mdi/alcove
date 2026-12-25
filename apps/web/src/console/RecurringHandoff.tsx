@@ -32,8 +32,6 @@ import {
 import { PodmanLines } from "@recurring/PodmanLines";
 import { RunCommandLines } from "@recurring/RunCommandLines";
 
-import { LauncherLines } from "./LauncherLines";
-
 import type { ImageRegistry } from "@alcove/printed-run-commands/alcoveImage";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
@@ -99,8 +97,8 @@ export function RecurringHandoff({
     };
   }, [jobId, copiesSigningKey]);
 
-  // The registry the console's launcher reached, so the lines name an image
-  // the scheduling machine's network is known to allow.
+  // The registry the console was started with, so the lines name an image the
+  // scheduling machine's network is known to allow.
   const consoleImage = useConsoleImage();
 
   if (handoff === undefined || handoff === null || consoleImage === undefined)
@@ -206,15 +204,6 @@ function HandoffBody({
             "paths for the machine that will run the schedule."}
       </p>
       {notice !== undefined && <p className={styles.small}>{notice}</p>}
-
-      {handoff.launcher !== undefined && (
-        <LauncherLines
-          launcher={handoff.launcher}
-          inputName={inputName}
-          credentialPasted={handoff.credentialPasted}
-          credentialKept={handoff.credentialKept}
-        />
-      )}
 
       {handoff.template.kind === "config" ? (
         <ConfigSteps
@@ -446,6 +435,10 @@ function WorkingFolderSteps({
           they stand after your last run here, never an earlier copy, and keep
           .alcove.key readable only by you (chmod 600 on Linux/macOS).
         </p>
+        <p className={styles.small}>
+          To schedule it on this computer, do not copy these two files: use your
+          working folder as the exchange folder in the commands below.
+        </p>
       </li>
       <InputStep inputName={inputName} />
       {usedSigningIdentity && (
@@ -554,7 +547,7 @@ function Caveats({
   handoff: JobHandoff;
   dockerLinesShown: boolean;
 }) {
-  const caveats = handoffCaveats(handoff);
+  const caveats = handoffCaveats(handoff, alcoveVersion());
   if (dockerLinesShown && handoff.bindPaths.length > 0)
     caveats.push(bindPathsCaveat(handoff.bindPaths));
   return (

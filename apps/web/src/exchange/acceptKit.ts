@@ -35,16 +35,15 @@
  * console's absolute path). Credential-free by construction, as the
  * invitation endpoint it is copied from is.
  *
- * Every filedrop name is optional: where the rendezvous mount point was
- * chosen by a launcher rather than by the operator, the mount point is not
- * the folder's name, and the sheet omits the name rather than telling the
- * partner to match one that is not. `split` states the SHAPE independently
- * of the names: a split rendezvous the console cannot name is still
- * described as two folders.
+ * Every filedrop name is optional: where the console was not told the
+ * folder's name, its mount point is not that name, and the sheet omits the
+ * name rather than telling the partner to match one that is not. `split`
+ * states the SHAPE independently of the names: a split rendezvous the console
+ * cannot name is still described as two folders.
  */
 import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
 
-import { PROJECT_SITE_URL } from "@components/projectLinks";
+import { PROJECT_SITE_URL, releasePageUrl } from "@components/projectLinks";
 
 import {
   CONSOLE_MOUNT_POINTS,
@@ -139,10 +138,6 @@ const ALTERNATIVE_REGISTRY: ImageRegistry = "ghcr.io";
 function commandImage(version: string | undefined): string {
   return imageReference(version, COMMAND_REGISTRY);
 }
-
-/** The release page the launcher files are downloaded from; the same URL the
- * launchers themselves hold. */
-const ALCOVE_RELEASES_URL = "https://github.com/georgetown-mdi/alcove/releases";
 
 /** The command-line reference the sheet closes on. */
 const ALCOVE_CLI_DOC_URL = `${PROJECT_SITE_URL}/docs/CLI`;
@@ -250,17 +245,6 @@ function introLines(endpoint: AcceptKitEndpoint): Array<string> {
       ];
 }
 
-/** The release page the launcher files are downloaded from: this build's own
- * release when it holds a version, so the partner takes the launchers from
- * the release that mints their invitation, else the index whose newest entry is
- * what the floating tag resolves to. Release tags are `vX.Y.Z`
- * (`docs/RELEASES.md`). */
-function releasePageUrl(version: string | undefined): string {
-  return version === undefined
-    ? ALCOVE_RELEASES_URL
-    : `${ALCOVE_RELEASES_URL}/tag/v${version}`;
-}
-
 /** The working-folder mount every `docker run` line opens with. The whole
  * value sits inside one pair of double quotes, braces included: Windows
  * PowerShell 5.1 splits `"$PWD":/work` into two arguments and refuses
@@ -320,7 +304,7 @@ function bilateralFlagLines(settings: BilateralSettings): Array<string> {
 }
 
 /** The same agreement, named as the console control that sets it, for the
- * filedrop launcher route, which never runs the sheet's commands. */
+ * filedrop network-folder route, which never runs the sheet's commands. */
 function consoleControlLines(settings: BilateralSettings): Array<string> {
   return chooseBilateral(
     settings,
@@ -360,8 +344,8 @@ function saveStep(endpoint: AcceptKitEndpoint): Array<string> {
 
 /** How the partner checks the image's signature before running it: where
  * to get Cosign, then one `cosign verify` line against the image every
- * command names. It needs no digest, so a sheet from a console started
- * without a launcher has it too. */
+ * command names. It needs no digest, so every sheet has it, whether or not
+ * the console was told its image's. */
 function imageCheckStep(version: string | undefined): Array<string> {
   return [
     "2. Optional: check the image's signature with Cosign. If it reports",
@@ -473,57 +457,58 @@ function filedropSteps(
 }
 
 /** The heading the filedrop sheet routes a Windows network-drive reader to. */
-const LAUNCHER_HEADING = "WINDOWS NETWORK DRIVE OR DFS PATH";
+const NETWORK_FOLDER_HEADING = "WINDOWS NETWORK DRIVE OR DFS PATH";
 
 /** The filedrop routing line ahead of the steps: Docker cannot open a drive
- * letter or network path, so that reader takes the launcher instead. */
-function launcherPointerLines(split: boolean): Array<string> {
+ * letter or network path, so that reader takes the setup script instead. */
+function networkFolderPointerLines(split: boolean): Array<string> {
   return split
     ? [
         "If the folders are on a Windows network drive or DFS path, such as",
         "Z:\\Exchange or \\\\fileserver\\exchange, skip to",
-        `${LAUNCHER_HEADING} below.`,
+        `${NETWORK_FOLDER_HEADING} below.`,
         "",
       ]
     : [
         "If the folder is on a Windows network drive or DFS path, such as",
         "Z:\\Exchange or \\\\fileserver\\exchange, skip to",
-        `${LAUNCHER_HEADING} below.`,
+        `${NETWORK_FOLDER_HEADING} below.`,
         "",
       ];
 }
 
-/** The Windows launcher route, for a shared folder or a pair: the launcher
- * resolves the share, mounts it, and opens the console's accept flow. */
-function launcherLines(
+/** The Windows network-folder route, for a shared folder or a pair: the setup
+ * script makes a volume for the share and prints the command that starts the
+ * console, whose accept flow the partner uses. */
+function networkFolderLines(
   version: string | undefined,
   settings: BilateralSettings,
   split: boolean,
 ): Array<string> {
   return [
-    ...heading(LAUNCHER_HEADING),
-    "Download Start-Alcove.ps1 and Setup-AlcoveFileDrop.ps1 into one",
-    "folder, only from this release page:",
+    ...heading(NETWORK_FOLDER_HEADING),
+    "Docker cannot open these folders itself. A setup script makes a",
+    "Docker volume for the folder and prints the commands to run. It does",
+    "not start Alcove. Download Setup-AlcoveFileDrop.ps1, only from this",
+    "release page:",
     "",
     `  ${releasePageUrl(version)}`,
     "",
-    'In that folder, in a PowerShell window not opened with "Run as',
-    'administrator", run:',
+    "In the folder you saved it in, in a PowerShell window not opened with",
+    '"Run as administrator", run:',
     "",
-    "  powershell -ExecutionPolicy Bypass -File .\\Start-Alcove.ps1",
+    "  powershell -ExecutionPolicy Bypass -File .\\Setup-AlcoveFileDrop.ps1",
     "",
     ...(split
       ? [
-          "Answer yes when it asks whether your partner named two folders,",
-          "then give it the folder you read from first and the one you write",
-          "to second. Keep both inside one exchange folder on the share: the",
-          "launcher reaches everything in the folder holding them. In the",
-          "Alcove console it opens, paste the invitation into the accept flow.",
+          "Give it the folder you read from first and the one you write to",
+          "second. Keep both inside one exchange folder on the share: the",
+          "volume reaches everything in the folder holding them.",
         ]
-      : [
-          "Give it your shared folder when it asks. In the Alcove console it",
-          "opens, paste the invitation into the accept flow.",
-        ]),
+      : ["Give it your shared folder when it asks."]),
+    "",
+    "Run the commands it prints under 1 and 2. Then open the address it",
+    "gives under 2 in your browser, and paste the invitation there.",
     "",
     ...consoleControlLines(settings),
   ];
@@ -576,14 +561,14 @@ export function buildAcceptKit({
     "On Windows, use PowerShell. Each command is one line. Replace",
     "your-file.csv in the commands with your CSV file's name.",
     "",
-    ...(filedrop ? launcherPointerLines(split) : []),
+    ...(filedrop ? networkFolderPointerLines(split) : []),
     ...saveStep(endpoint),
     ...imageCheckStep(version),
     ...acceptStep(version, !filedrop),
     ...(filedrop
       ? filedropSteps(version, split, settings)
       : sftpSteps(version, settings)),
-    ...(filedrop ? launcherLines(version, settings, split) : []),
+    ...(filedrop ? networkFolderLines(version, settings, split) : []),
     ...closing(version),
   ];
   return `${lines.join("\n")}\n`;

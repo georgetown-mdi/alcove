@@ -360,6 +360,10 @@ describe("RecurringHandoff panel", () => {
         "folder on the scheduling machine",
     );
     expect(text()).toContain(
+      "To schedule it on this computer, do not copy these two files: use your " +
+        "working folder as the exchange folder in the commands below.",
+    );
+    expect(text()).toContain(
       "your partner's fingerprint once a run has recorded it",
     );
     const identityPath = "/path/to/your/signing-identity.json";

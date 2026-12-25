@@ -114,10 +114,9 @@ Use an account whose password has neither - it is item 1 of the
 ## The image download fails with a certificate error
 
 The first download of the Alcove image stops before anything about your file
-drop has been tested. The launcher and the setup scripts download from Docker
-Hub first, so the first error they print names Docker Hub, and a second names
-`ghcr.io`. The messages below are the `ghcr.io` ones. Under podman the message
-ends:
+drop has been tested. The setup scripts download from Docker Hub first, so the
+first error they print names Docker Hub, and a second names `ghcr.io`. The
+messages below are the `ghcr.io` ones. Under podman the message ends:
 
 ```text
 pinging container registry ghcr.io: Get "https://ghcr.io/v2/": tls: failed to verify certificate: x509: certificate signed by unknown authority
@@ -175,8 +174,7 @@ the image name:
 ```
 
 The setup script's `-CaFile` option, with the path of that file, prints the
-console command with these already in it. The launcher has no option for this.
-Start the console with `docker run` instead, as [the console page](../../docs/CONSOLE.md) shows.
+console command with these already in it.
 
 ## The image download is refused
 
@@ -213,12 +211,11 @@ Docker Hub can download it from there:
 docker pull docker.io/gumdi/alcove:latest
 ```
 
-The launcher and the setup scripts download from Docker Hub first, and from
-`ghcr.io` only if the Docker Hub download fails, saying so in one line. If your
-network blocks Docker Hub too, both messages are printed, and the script stops.
-If IT allows only one of the two, set `ALCOVE_IMAGE_REGISTRY` to `docker.io` or
-`ghcr.io` before starting the script, and it downloads from that registry
-alone.
+The setup scripts download from Docker Hub first, and from `ghcr.io` only if the
+Docker Hub download fails, saying so in one line. If your network blocks Docker
+Hub too, both messages are printed, and the script stops. If IT allows only one
+of the two, set `ALCOVE_IMAGE_REGISTRY` to `docker.io` or `ghcr.io` before
+starting the script, and it downloads from that registry alone.
 
 A Docker Hub download also works for the `docker run` commands on this page:
 write `docker.io/gumdi/alcove:latest` where they have
@@ -230,10 +227,10 @@ verify it on Docker Hub as described in
 
 If your partner can download the image, they can save it to a file with
 `docker save` or `podman save`, and you can load that file with `docker load`
-or `podman load`. When you use the launcher, that does not get you past a
+or `podman load`. When you use the setup script, that does not get you past a
 blocked download.
 
-The launcher and the setup scripts run the image by its exact digest,
+The setup scripts run the image by its exact digest,
 `docker.io/gumdi/alcove@sha256:` or `ghcr.io/georgetown-mdi/alcove@sha256:`
 followed by the digest their release names. An image loaded from a file comes
 in with no name at all, so they do not find it under either name and download
@@ -393,10 +390,10 @@ first cause: they decide which account the mount is presented to, which is a
 question the server does not answer. Neither does `-Dialect` fix any of this: if
 the share was reached, the dialect is not what is refusing you.
 
-**On macOS and Linux there is no volume.** `start-alcove.sh` mounts each folder
-as your machine already sees it and runs the container as your own account, so a
-refused write there is about what that account reaches. Two things to check, in
-this order:
+**On macOS and Linux there is no volume.** `docker run` mounts each folder as
+your machine already sees it, and with `--user "$(id -u):$(id -g)"` the container
+runs as your own account, so a refused write there is about what that account
+reaches. Two things to check, in this order:
 
 - **Who owns the folder and what it grants,** on the machine you are running
   from. `ls -ld` the folder. This is the ordinary case, and the answer is the
@@ -407,11 +404,11 @@ this order:
   is writable to you through one of them - a shared agency folder, mode `0770`
   and owned by a team group - is writable in your own shell and refused inside
   the container. Compare the folder's group in `ls -ld` with the number `id -g`
-  prints, which is the only group the container gets. Point the launcher at a
-  folder your own account owns, or ask for the folder to be given to you.
+  prints, which is the only group the container gets. Use a folder your own
+  account owns, or ask for the folder to be given to you.
 
-Starting the container by hand is the other way to meet this. Without `--user`
-it runs as the account the image ships with, numbered 1000, which cannot write a
+Leaving out `--user` is the other way to meet this on Linux. The container then
+runs as the account the image ships with, numbered 1000, which cannot write a
 folder belonging to anyone else; pass `--user "$(id -u):$(id -g)"` and it runs
 as you do - carrying the same one group, for the same reason.
 
@@ -419,15 +416,13 @@ as you do - carrying the same one group, for the same reason.
 podman run is described as giving the container a number of its own on the host
 rather than the one it was handed, which would refuse the write with the
 folder's ownership right and both checks above clean. `--userns=keep-id`
-alongside `--user` is the thing to try, starting the container by hand as above:
-the launcher has no option that adds it. We have not run this against podman
-ourselves - Docker on Linux is what the launcher was written for - so trust
-your screen over this paragraph, and a correction is welcome.
+alongside `--user` is the thing to try. We have not run this against podman
+ourselves, so trust your screen over this paragraph, and a correction is
+welcome.
 
-The launcher asks this of the folders the console writes in: the working folder
-and the folder or folders shared with your partner. Your input folder is only
-read from - your CSVs are read where they are and nothing is written back to
-them - so one you cannot write in passes its check, and a read-only mount is
+The console writes in the working folder and in the folder or folders shared
+with your partner. Your input folder is only read from - your CSVs are read
+where they are and nothing is written back to them - so a read-only mount is
 fine there.
 
 ## The volume will not mount
@@ -658,15 +653,7 @@ started, then uses the ordinary command.
 
 **A second file drop does not replace the first.** The setup script gives each
 shared folder [a volume of its own](README.md#the-volumes-name), and asks before
-it replaces one. The launcher, `Start-Alcove.ps1`, gives each exchange a volume
-of its own, named after its working folder and ending in eight characters worked
-out from that folder's path.
-
-**A scheduled run says its volume was made for another share.** Another
-exchange's setup replaced the volume this exchange used. Start the console
-once over this exchange's folders with the `-VolumeName` the message suggests,
-so it gets a volume of its own, and schedule the new line the console shows in
-place of the old one.
+it replaces one.
 
 ## Synced folders
 

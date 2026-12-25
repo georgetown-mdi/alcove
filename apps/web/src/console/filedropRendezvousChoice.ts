@@ -50,9 +50,9 @@ export function filedropEndpointForRendezvous(
 /**
  * The same rendezvous as the partner's accept kit prints it back: folder NAMES only,
  * and only where the console has a name to print. The sheet is the one place that
- * CALLS a locator the shared folder's name, so where the locator is the mount point a
- * launcher bound the folder at, the sheet says nothing rather than asking the partner
- * to match a name that is not the folder's.
+ * CALLS a locator the shared folder's name, so where the locator is the container's
+ * mount point, the sheet says nothing rather than asking the partner to match a name
+ * that is not the folder's.
  *
  * On a split console the sheet needs both names or neither: a sheet naming one
  * folder of a two-folder rendezvous would look as though the other did not exist.

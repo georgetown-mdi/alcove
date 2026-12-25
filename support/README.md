@@ -50,11 +50,7 @@ describe rather than with this repository.
   [troubleshooting page](windows-network-filedrop/troubleshooting.md) with a
   section per failure, an optional page on
   [choosing the account](windows-network-filedrop/passwords.md) whose password
-  Docker will store, and the scripts themselves. The launchers that open the
-  Alcove console -- `Start-Alcove.ps1` and `start-alcove.sh` -- live here
-  too, because the Windows one needs the setup script beside it; the macOS and
-  Linux one is here to keep the pair together rather than because the folder's
-  subject matter applies to it.
+  Docker will store, and the scripts themselves.
 
 ## Measurement harnesses
 

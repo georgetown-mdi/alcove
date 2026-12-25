@@ -518,15 +518,25 @@ docker run --rm -p 127.0.0.1:3000:3000 \
 
 The path must sit outside every folder you mounted -- the data root, the input directory, the shared folders, and the secrets directory -- or the console refuses to start. It is container-internal and goes with the container, a pasted credential in it included, unless you mount a volume there ([CONSOLE.md](CONSOLE.md#authoring-the-sftp-connection)). The variable is required once you name an account: a console that cannot create the directory refuses to start, naming this variable.
 
-**The console launcher does this for you.** On macOS and Linux, the `start-alcove.sh` published with each release runs the container as the account that started it, passes `JOB_SFTP_CREDENTIAL_DIR`, and runs the container's `alcove doctor mount` checks over every folder it is about to mount, as that account, before the console starts. The data root and the shared folder have to pass the write checks; the input folder has to be readable, and the launcher binds it read-only. Under `sudo` it runs the container as the account `sudo` came from; from a root login with no account to name, it passes no `--user`.
+**With Docker Desktop, leave out both `--user` and `JOB_SFTP_CREDENTIAL_DIR`.** It presents your folders to whichever account the container runs as. The start command for each system is in [Start the console](../site/guides/console-start.md).
 
-**On Windows, `Start-Alcove.ps1` fills the same variables from folders the operator picks.** It asks whether the partner named one shared folder or a pair and sets `JOB_RENDEZVOUS_DIR` alone, or with `JOB_RENDEZVOUS_OUTBOUND_DIR`, and `JOB_RENDEZVOUS_NAME` and `JOB_RENDEZVOUS_OUTBOUND_NAME` beside them ([CONSOLE.md](CONSOLE.md#turning-the-job-api-on)). One folder of a pair given without the other is refused. Its mount paths are not yet the console's fixed ones (`/rendezvous` and `/rendezvous-out`); it mounts one volume and names each folder under it.
+**Check a folder before the console uses it.** Run the image's own check over it, as the account the console will run as. It writes, creates, and renames small test files in the folder, as an exchange does:
 
-**Both launchers also run one exchange without the console.** `start-alcove.sh --exchange FILE` and `Start-Alcove.ps1 -Exchange FILE` run the same image, account, and folder mounts as the console, with `alcove exchange` on the working folder's `alcove.yaml` and the named input file in place of the console, then exit with the exchange's code. They need `--data-root` (`-DataRoot`) and the other folders the console was started with, run the same folder checks, and stop without a prompt where one fails. The console's scheduled-run hand-off shows this line and the cron or Task Scheduler entry for it ([CONSOLE.md](CONSOLE.md#graduating-to-a-scheduled-run)).
+```sh
+docker run --rm --user "$(id -u):$(id -g)" \
+  -v "/host/shared folder:/check" \
+  docker.io/gumdi/alcove:latest doctor mount /check
+```
+
+Check the working folder and the shared folder this way. The input folder is only read, so it does not need to pass.
+
+**On Windows, the setup script prints the console command.** For a shared folder, or a pair, on a mapped drive or a network path, `Setup-AlcoveFileDrop.ps1` or its Command Prompt counterpart makes the volume, checks the folder, and prints the command that starts the console with that folder and its name filled in ([Using a network file drop with Alcove on Windows](../support/windows-network-filedrop/README.md)).
+
+**A later run needs no console.** Run `alcove exchange` on the working folder's `alcove.yaml`, with the same image, account, and folders: the setup script prints that command for its folders, and the console's scheduled-run hand-off shows it for the others, with the cron and Task Scheduler entries ([CONSOLE.md](CONSOLE.md#graduating-to-a-scheduled-run)).
 
 **Two folders on one network share take two volumes.** The console mounts the inbound folder at `/rendezvous` and the outbound folder at `/rendezvous-out`, so each is a network-share volume of its own: one whose `device=` names the inbound folder, one whose `device=` names the outbound folder. Both volumes are made over the same share, each with the share's credential and `uid=1000,gid=1000`. The container then reaches only those two folders, not the folder that holds them. Two folders on different shares or servers take a volume each in the same way.
 
-This one-share form is not yet measured: no run has shown two volumes over one share, each with the credential, carrying a full exchange on a Windows host. Check each folder with `alcove doctor mount` before you rely on it. The Windows setup scripts use the other form for two folders on one share, as `Start-Alcove.ps1` does: one volume of the folder that holds both, with `JOB_RENDEZVOUS_DIR` and `JOB_RENDEZVOUS_OUTBOUND_DIR` naming each folder under `/rendezvous`. The container then also reaches anything else in that folder.
+This one-share form is not yet measured: no run has shown two volumes over one share, each with the credential, carrying a full exchange on a Windows host. Check each folder with `alcove doctor mount` before you rely on it. The Windows setup scripts use the other form for two folders on one share: one volume of the folder that holds both, with `JOB_RENDEZVOUS_DIR` and `JOB_RENDEZVOUS_OUTBOUND_DIR` naming each folder under `/rendezvous`. The container then also reaches anything else in that folder.
 
 **What a mis-owned mount looks like.** The failure names `EACCES` and the path it could not write. With no `--config-file` or `--key-file`, the key file and config default to `./.alcove.key` and `./alcove.yaml`, resolved against the container's working directory:
 
