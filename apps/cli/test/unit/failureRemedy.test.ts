@@ -292,6 +292,21 @@ const SAMPLES: {
     { kind: "relay-key-refused", state: "not-enrolled" },
     { kind: "relay-key-refused", state: "other-key" },
     { kind: "relay-key-refused", state: "other-key-after-rotation" },
+    {
+      kind: "relay-key-refused",
+      state: "not-enrolled",
+      relaySource: "invitation",
+    },
+    {
+      kind: "relay-key-refused",
+      state: "other-key",
+      relaySource: "invitation",
+    },
+    {
+      kind: "relay-key-refused",
+      state: "other-key-after-rotation",
+      relaySource: "invitation",
+    },
   ],
   "relay-proof-expired": [
     { kind: "relay-proof-expired" },
@@ -1053,6 +1068,22 @@ test("a relay refusing this side's key names the enroll command, and after a cut
   expect(remedyForCause(afterRotation!)).not.toMatch(/replace|enroll/);
   expect(remedyForCause(afterRotation!)).toContain(
     "ask your partner for a new invitation",
+  );
+});
+
+test("a refused key at a relay the partner's invitation named asks for the partner's step", () => {
+  const [, , afterRotation, notEnrolled, otherKey, invitedAfterRotation] =
+    SAMPLES["relay-key-refused"];
+  expect(remedyForCause(notEnrolled!)).toContain(
+    "Ask your partner to enroll the exchange at its registrar",
+  );
+  expect(remedyForCause(otherKey!)).toContain(
+    "Ask your partner to have the key it holds for this exchange replaced",
+  );
+  for (const cause of [notEnrolled!, otherKey!])
+    expect(remedyForCause(cause)).not.toContain("alcove relay enroll");
+  expect(remedyForCause(invitedAfterRotation!)).toBe(
+    remedyForCause(afterRotation!),
   );
 });
 

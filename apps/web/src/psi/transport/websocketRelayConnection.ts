@@ -420,11 +420,16 @@ function setupCloseError(
   const name = webSocketRelayCloseName(event.code);
   switch (name) {
     case "notEnrolled":
-      return relayFailure({ kind: "relay-key-refused", state: "not-enrolled" });
+      return relayFailure({
+        kind: "relay-key-refused",
+        state: "not-enrolled",
+        ...relaySourceFact(relaySource),
+      });
     case "proofRefused":
       return relayFailure({
         kind: "relay-key-refused",
         state: afterCutRotation ? "other-key-after-rotation" : "other-key",
+        ...relaySourceFact(relaySource),
       });
     case "proofExpired":
       return new ProofExpiredRefusal(relayClockOf(event.reason));

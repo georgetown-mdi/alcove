@@ -90,6 +90,7 @@ test("on a relay holding one side's key under the id, the other side's proof is 
     expect(failureCauseOf(refusal)).toEqual({
       kind: "relay-key-refused",
       state: "other-key",
+      relaySource: "own",
     });
     await new Promise((resolve) => setTimeout(resolve, 1_000));
     expect(ahead.paired).toBe(false);

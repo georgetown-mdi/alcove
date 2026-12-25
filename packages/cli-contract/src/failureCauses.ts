@@ -336,7 +336,11 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
     provider: cause.provider,
     ...turnCredentialFailureFields(cause),
   }),
-  "relay-key-refused": ({ state }) => ({ kind: "relay-key-refused", state }),
+  "relay-key-refused": ({ state, relaySource }) => ({
+    kind: "relay-key-refused",
+    state,
+    ...(relaySource !== undefined ? { relaySource } : {}),
+  }),
   "relay-proof-expired": ({ relayClock }) => ({
     kind: "relay-proof-expired",
     ...(relayClock !== undefined ? { relayClock } : {}),

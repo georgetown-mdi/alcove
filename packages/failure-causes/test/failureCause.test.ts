@@ -380,6 +380,11 @@ const SAMPLES: {
     { kind: "relay-key-refused", state: "not-enrolled" },
     { kind: "relay-key-refused", state: "other-key" },
     { kind: "relay-key-refused", state: "other-key-after-rotation" },
+    {
+      kind: "relay-key-refused",
+      state: "not-enrolled",
+      relaySource: "invitation",
+    },
   ],
   "relay-proof-expired": [
     { kind: "relay-proof-expired" },
@@ -1630,6 +1635,14 @@ describe("failureCauseFromUntrusted", () => {
     [
       "a relay key state off the list",
       { kind: "relay-key-refused", state: "revoked" },
+    ],
+    [
+      "a refused relay key whose relay's source is off the list",
+      {
+        kind: "relay-key-refused",
+        state: "other-key",
+        relaySource: "partner",
+      },
     ],
     [
       "a relay clock off the list",

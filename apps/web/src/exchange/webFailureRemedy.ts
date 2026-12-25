@@ -130,6 +130,13 @@ const WEB_RELAY_KEY_REFUSED_REMEDIES = {
     "partner, ask your partner for a new invitation.",
 } as const;
 
+// The registrar of a relay the partner's invitation named is not one this side
+// can enroll at.
+const INVITATION_RELAY_NOT_ENROLLED_REMEDY =
+  "Ask your partner to enroll the exchange at the registrar of the relay " +
+  "their invitation names, or to send a new invitation, then run the " +
+  "exchange again.";
+
 const SFTP_CONNECT_TIMED_OUT_REMEDIES = {
   handshake:
     "Check that the server and its SFTP relay are running, then run the " +
@@ -200,7 +207,10 @@ const WEB_FAILURE_REMEDIES: {
   "turn-key-refused": ({ provider, status }) =>
     turnKeyFailureText({ provider, reason: status }, "live").step,
   "turn-credential-not-minted": turnCredentialNotMintedRemedy,
-  "relay-key-refused": ({ state }) => WEB_RELAY_KEY_REFUSED_REMEDIES[state],
+  "relay-key-refused": ({ state, relaySource }) =>
+    relaySource === "invitation" && state === "not-enrolled"
+      ? INVITATION_RELAY_NOT_ENROLLED_REMEDY
+      : WEB_RELAY_KEY_REFUSED_REMEDIES[state],
   "relay-proof-expired": relayProofExpiredRemedy,
   "relay-connection-failed": (cause) => {
     if (ownRelayTakesNoMessage(cause))

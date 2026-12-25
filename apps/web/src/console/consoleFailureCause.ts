@@ -272,6 +272,19 @@ const CONSOLE_RELAY_KEY_REFUSED_REMEDIES = {
     "partner, ask your partner for a new invitation.",
 } as const;
 
+// For a relay the partner's invitation named, where the operator holds no
+// relay-owner token to enroll with.
+const CONSOLE_INVITATION_RELAY_KEY_REFUSED_REMEDIES = {
+  "not-enrolled":
+    "The relay came from your partner's invitation. Ask your partner to " +
+    "enroll the exchange at its registrar, or to send a new invitation, then " +
+    "try again.",
+  "other-key":
+    "The relay came from your partner's invitation. Ask your partner to have " +
+    "the key it holds for this exchange replaced with the current one, or to " +
+    "send a new invitation, then try again.",
+} as const;
+
 const partnerNeverArrived = (
   {
     channel,
@@ -469,9 +482,12 @@ const CONSOLE_FAILURE_REMEDIES: {
     title: turnCredentialNotMintedTitle(cause.provider),
     remedy: turnCredentialNotMintedRemedy(cause),
   }),
-  "relay-key-refused": ({ state }) => ({
+  "relay-key-refused": ({ state, relaySource }) => ({
     title: RELAY_KEY_REFUSED_TITLE,
-    remedy: CONSOLE_RELAY_KEY_REFUSED_REMEDIES[state],
+    remedy:
+      relaySource === "invitation" && state !== "other-key-after-rotation"
+        ? CONSOLE_INVITATION_RELAY_KEY_REFUSED_REMEDIES[state]
+        : CONSOLE_RELAY_KEY_REFUSED_REMEDIES[state],
   }),
   "relay-proof-expired": (cause) => ({
     title: RELAY_PROOF_EXPIRED_TITLE,

@@ -504,6 +504,7 @@ describe("a refused hello", () => {
     async (relaySource) => {
       const failures: Array<unknown> = [];
       for (const act of [
+        (s: FakeRelaySocket) => s.closeFromRelay(4004),
         (s: FakeRelaySocket) => s.closeFromRelay(4001),
         (s: FakeRelaySocket) => s.fromRelay(START),
         (s: FakeRelaySocket) => s.fromRelay("{}"),
@@ -517,6 +518,7 @@ describe("a refused hello", () => {
       socket.closeFromRelay(1006);
       failures.push(await mc.receive().catch((e: unknown) => e));
       expect(failures.map(failureCauseOf)).toEqual([
+        { kind: "relay-key-refused", state: "other-key", relaySource },
         {
           kind: "relay-connection-failed",
           relaySource,

@@ -271,6 +271,21 @@ const SAMPLES: {
     { kind: "relay-key-refused", state: "not-enrolled" },
     { kind: "relay-key-refused", state: "other-key" },
     { kind: "relay-key-refused", state: "other-key-after-rotation" },
+    {
+      kind: "relay-key-refused",
+      state: "not-enrolled",
+      relaySource: "invitation",
+    },
+    {
+      kind: "relay-key-refused",
+      state: "other-key",
+      relaySource: "invitation",
+    },
+    {
+      kind: "relay-key-refused",
+      state: "other-key-after-rotation",
+      relaySource: "invitation",
+    },
   ],
   "relay-proof-expired": [
     { kind: "relay-proof-expired" },
@@ -1103,6 +1118,27 @@ describe("a console run that failed on a catalog cause", () => {
     expect(failure.message.slice(failure.message.indexOf("Leave"))).not.toMatch(
       /\bsince\b|\bstill\b/,
     );
+  });
+
+  test("a refused key at a relay the partner's invitation named asks for the partner's step", () => {
+    const shown = (cause: FailureCause) =>
+      failureFor(
+        "exchange",
+        relayed("the CLI's text", { failureCause: cause, exitCode: 69 }),
+        { channel: "webrtc", seat: "acceptor" },
+      ).message;
+    const [, , afterRotation, notEnrolled, otherKey, invitedAfterRotation] =
+      SAMPLES["relay-key-refused"];
+    expect(shown(notEnrolled)).toBe(
+      "The WebSocket relay holds no key for this exchange. The relay came " +
+        "from your partner's invitation. Ask your partner to enroll the " +
+        "exchange at its registrar, or to send a new invitation, then try " +
+        "again.",
+    );
+    expect(shown(otherKey)).toContain(
+      "Ask your partner to have the key it holds for this exchange replaced",
+    );
+    expect(shown(invitedAfterRotation)).toBe(shown(afterRotation));
   });
 
   test("the coordination-server and WebSocket relay causes name no setting from the CLI's configuration", () => {

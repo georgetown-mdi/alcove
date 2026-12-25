@@ -24,10 +24,7 @@ import {
   webSocketRelayRedialsOn,
 } from "@alcove/relay-protocol/websocketRelayCloseCodes";
 
-import {
-  INVITATION_RELAY_SETTING_REMEDY,
-  markRelayFromInvitation,
-} from "../../failureRemedy";
+import { INVITATION_RELAY_SETTING_REMEDY } from "../../failureRemedy";
 import { framedTransport, sendCutError } from "./framedTransport";
 import {
   DEFAULT_CLOSE_FLUSH_TIMEOUT_MS,
@@ -235,17 +232,15 @@ export class UnexpectedRelayMessageError extends ConnectionError {}
 /** The relay a failure is about: its address, and which side set it. */
 type RelayAddress = Pick<WebSocketRelayDial, "url" | "source">;
 
-/** The relay refused the exchange's key, the remedy following who set it. */
 function relayKeyRefused(
   { url, source }: RelayAddress,
   state: FailureCauseOfKind<"relay-key-refused">["state"],
 ): ConnectionError {
-  const error = relayFailure(
+  return relayFailure(
     ConnectionError,
-    { kind: "relay-key-refused", state },
+    { kind: "relay-key-refused", state, relaySource: source },
     url,
   );
-  return source === "invitation" ? markRelayFromInvitation(error) : error;
 }
 
 function relayConnectionFailed(

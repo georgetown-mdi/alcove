@@ -289,6 +289,21 @@ test.each<[FailureCause, string, string]>([
   },
 );
 
+test("a relay the partner's invitation named that holds no key asks the partner to enroll it", () => {
+  const notEnrolled = {
+    kind: "relay-key-refused",
+    state: "not-enrolled",
+  } as const;
+  expect(webRemedyForCause({ ...notEnrolled, relaySource: "invitation" })).toBe(
+    "Ask your partner to enroll the exchange at the registrar of the relay " +
+      "their invitation names, or to send a new invitation, then run the " +
+      "exchange again.",
+  );
+  expect(webRemedyForCause({ ...notEnrolled, relaySource: "own" })).toBe(
+    webRemedyForCause(notEnrolled),
+  );
+});
+
 test("a relay key refused after a cut rotation names no step that replaces or removes the key", () => {
   const remedy = webRemedyForCause({
     kind: "relay-key-refused",

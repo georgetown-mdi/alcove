@@ -202,7 +202,8 @@ function expectRelayCause(
 ): void {
   expect(error).toBeInstanceOf(ConnectionError);
   expect(failureCauseOf(error)).toEqual(
-    cause.kind === "relay-connection-failed"
+    cause.kind === "relay-connection-failed" ||
+      cause.kind === "relay-key-refused"
       ? { ...cause, relaySource: "own" }
       : cause,
   );
@@ -1366,6 +1367,7 @@ test("a parked relay's refusal reaches its listeners and a later start", async (
   expect(failureCauseOf(relay.failure)).toEqual({
     kind: "relay-key-refused",
     state: "other-key",
+    relaySource: "own",
   });
   expect(changes).toEqual([[false, false]]);
   await expect(relay.start()).rejects.toBe(relay.failure);

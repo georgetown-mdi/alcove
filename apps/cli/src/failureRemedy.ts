@@ -113,11 +113,6 @@ export interface RemedyContext {
    * for a wait that ran out depends on.
    */
   readonly inactivityRun?: InactivityLimitRun;
-  /**
-   * The relay that refused the exchange's key came from the partner's
-   * invitation, so this side holds no relay-owner token to enroll with.
-   */
-  readonly relayFromInvitation?: boolean;
 }
 
 const DEFAULT_CONTEXT: RemedyContext = { arrivalWait: "exchange" };
@@ -203,6 +198,8 @@ const RELAY_KEY_REFUSED_REMEDIES = {
     "partner for a new invitation.",
 } as const;
 
+// For a relay the partner's invitation named, where this side holds no
+// relay-owner token to enroll with.
 const INVITATION_RELAY_KEY_REFUSED_REMEDIES = {
   "not-enrolled":
     "The relay came from your partner's invitation " +
@@ -477,8 +474,8 @@ export const CLI_FAILURE_REMEDIES: {
         "the API token of the TURN key its key_id names, then run the " +
         "exchange again.",
   "turn-credential-not-minted": turnCredentialNotMintedRemedy,
-  "relay-key-refused": ({ state }, { relayFromInvitation }) =>
-    relayFromInvitation === true && state !== "other-key-after-rotation"
+  "relay-key-refused": ({ state, relaySource }) =>
+    relaySource === "invitation" && state !== "other-key-after-rotation"
       ? INVITATION_RELAY_KEY_REFUSED_REMEDIES[state]
       : RELAY_KEY_REFUSED_REMEDIES[state],
   "relay-proof-expired": relayProofExpiredRemedy,
@@ -627,18 +624,6 @@ export function markInactivityLimitRun<E>(err: E, run: InactivityLimitRun): E {
   return err;
 }
 
-const RELAY_FROM_INVITATION = annotationKey<true>(
-  "relay the partner's invitation named",
-);
-
-/**
- * Record on `err` that the relay it reports came from the partner's
- * invitation ({@link RemedyContext.relayFromInvitation}).
- */
-export function markRelayFromInvitation<E extends object>(err: E): E {
-  return annotate(err, RELAY_FROM_INVITATION, true);
-}
-
 /**
  * The CLI's remedy for the catalog cause `err` holds anywhere in its cause
  * chain, else `undefined`: also for a tagged kind with no row here, since a
@@ -658,7 +643,6 @@ export function failureRemedy(err: unknown): string | undefined {
         termsApplyCommand: annotationOf(err, TERMS_APPLY_COMMAND),
         folderSource: folderSourceOf(err),
         inactivityRun: annotationOf(err, INACTIVITY_LIMIT_RUN),
-        relayFromInvitation: annotationOf(err, RELAY_FROM_INVITATION) === true,
       });
 }
 

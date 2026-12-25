@@ -699,6 +699,8 @@ export type FailureCause =
       /** A WebSocket relay refused this side's proof under the key it holds. */
       readonly kind: "relay-key-refused";
       readonly state: (typeof RELAY_KEY_STATES)[number];
+      /** Unset as `relay-connection-failed`'s is. */
+      readonly relaySource?: RelaySource;
     }
   | {
       /** A WebSocket relay refused this side's proof as expired. */
@@ -1287,10 +1289,13 @@ const FROM_UNTRUSTED: {
       ? undefined
       : { kind: "turn-credential-not-minted", provider, ...failure };
   },
-  "relay-key-refused": ({ state }) =>
-    oneOf(RELAY_KEY_STATES, state)
-      ? { kind: "relay-key-refused", state }
-      : undefined,
+  "relay-key-refused": ({ state, relaySource }) => {
+    if (!oneOf(RELAY_KEY_STATES, state)) return undefined;
+    if (relaySource === undefined) return { kind: "relay-key-refused", state };
+    return oneOf(RELAY_SOURCES, relaySource)
+      ? { kind: "relay-key-refused", state, relaySource }
+      : undefined;
+  },
   "relay-proof-expired": ({ relayClock }) => {
     if (relayClock === undefined) return { kind: "relay-proof-expired" };
     return oneOf(RELAY_CLOCKS, relayClock)
