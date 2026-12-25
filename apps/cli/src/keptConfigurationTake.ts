@@ -298,9 +298,9 @@ function foldersOf(server: {
  * confirmation lists them. An SFTP connection compares its server, its
  * folder or folder pair (the invitation's pair as this party reads it), and
  * its `sftp_relay`; a WebRTC one its coordination server, by the host, port
- * and path a run dials for each, both texts stating that port where the two
- * differ. A shared-folder connection names this party's own paths, so its
- * folders are not compared.
+ * and path a run dials for each, an invitation's unset port being the standard
+ * one of the configuration's scheme. A shared-folder connection names this
+ * party's own paths, so its folders are not compared.
  */
 export function keptSettingDifferences(
   kept: ConnectionConfig,
@@ -340,27 +340,24 @@ export function keptSettingDifferences(
       });
   }
   if (kept.channel === "webrtc" && endpoint.channel === "webrtc") {
-    const seeded = connectionFromEndpoint(endpoint).connection;
-    if (seeded.channel !== "webrtc") return [];
     const { server } = kept;
     const own = signalingDefaultsApplied(server);
-    const invited = signalingDefaultsApplied(seeded.server);
-    const portsDiffer = own.port !== invited.port;
+    // An invitation states no scheme.
+    const invited = signalingDefaultsApplied({
+      port: endpoint.port,
+      path: endpoint.path,
+      secure: server.secure,
+    });
     if (
       server.host.toLowerCase() !== endpoint.host.toLowerCase() ||
-      portsDiffer ||
+      own.port !== invited.port ||
       registrationPathname(own.path) !== registrationPathname(invited.path)
     )
       differences.push({
         setting: "coordinationServer",
         invitation:
-          hostAndPort(
-            endpoint.host,
-            portsDiffer ? invited.port : endpoint.port,
-          ) + (endpoint.path ?? ""),
-        kept:
-          hostAndPort(server.host, portsDiffer ? own.port : server.port) +
-          (server.path ?? ""),
+          hostAndPort(endpoint.host, endpoint.port) + (endpoint.path ?? ""),
+        kept: hostAndPort(server.host, server.port) + (server.path ?? ""),
       });
   }
   return differences;

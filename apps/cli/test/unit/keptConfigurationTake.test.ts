@@ -228,23 +228,29 @@ describe("keptSettingDifferences", () => {
       { path: "/psi" },
     ],
     ["a trailing slash in the invitation", { path: "/psi" }, { path: "/psi/" }],
+    ["a plaintext port left to its default", { secure: false }, {}],
+    [
+      "the plaintext default port, written in the invitation",
+      { secure: false },
+      { port: 80 },
+    ],
   ])("names no other coordination server for %s", (_, keptServer, invited) => {
     expect(coordinationDifferences(keptServer, invited)).toEqual([]);
   });
 
   test.each([
     [
-      "a plaintext port left to its default",
+      "the TLS default port against a plaintext configuration",
       { secure: false },
-      {},
+      { port: 443 },
       "peer.example.org:443",
-      "peer.example.org:80",
+      "peer.example.org",
     ],
     [
       "another port in the configuration",
       { port: 8443 },
       {},
-      "peer.example.org:443",
+      "peer.example.org",
       "peer.example.org:8443",
     ],
     [
@@ -252,7 +258,7 @@ describe("keptSettingDifferences", () => {
       { path: "/psi" },
       { port: 8443, path: "/psi" },
       "peer.example.org:8443/psi",
-      "peer.example.org:443/psi",
+      "peer.example.org/psi",
     ],
     [
       "a second trailing slash",
