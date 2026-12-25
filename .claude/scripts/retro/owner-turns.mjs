@@ -71,6 +71,8 @@ import {
 import {
   parseFlags,
   parseInstant,
+  parseStores,
+  projectDirs,
   r2,
   readJson,
   runWhenMain,
@@ -105,11 +107,6 @@ export function bashDocketWrite(command) {
 const ms = (ts) => Date.parse(ts);
 const iso = (t) => new Date(t).toISOString();
 
-function storeSpec(flag, value, root) {
-  const m = /^([^=]+)=(.+)$/.exec(value);
-  return m ? { name: m[1], dir: m[2], root } : `${flag} is not NAME=DIR`;
-}
-
 /**
  * Parse the owner-turn step's arguments. Returns `{ ok: true, options }` or
  * `{ ok: false, message }`.
@@ -138,15 +135,8 @@ export function parseArgs(argv) {
   if (cutMs === null) return { ok: false, message: "--cut is not an ISO date" };
   if (endMs === null) return { ok: false, message: "--end is not an ISO date" };
   if (endMs <= cutMs) return { ok: false, message: "--end is not after --cut" };
-  const stores = [
-    ...lists["--project"].map((s) => storeSpec("--project", s, false)),
-    ...lists["--root"].map((s) => storeSpec("--root", s, true)),
-  ];
-  const bad = stores.find((s) => typeof s === "string");
-  if (bad) return { ok: false, message: bad };
-  if (!stores.length) {
-    return { ok: false, message: "name a store with --project or --root" };
-  }
+  const { stores, message } = parseStores(lists);
+  if (message) return { ok: false, message };
   if (v["--baseline-classed"] && !v["--baseline"]) {
     return { ok: false, message: "--baseline-classed needs --baseline" };
   }
@@ -276,14 +266,6 @@ async function scanSession(file, at, run) {
       turns.push(row);
     }
   }
-}
-
-function projectDirs(store) {
-  if (!store.root) return [store.dir];
-  return fs
-    .readdirSync(store.dir, { withFileTypes: true })
-    .filter((e) => e.isDirectory())
-    .map((e) => path.join(store.dir, e.name));
 }
 
 /**

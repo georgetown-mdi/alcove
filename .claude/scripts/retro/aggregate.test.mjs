@@ -147,6 +147,41 @@ describe("streamed usage", () => {
     });
   });
 
+  it("moves a message to over100k when its last entry's prompt passes 100,000 tokens", async () => {
+    const id = "msg_fixture_long";
+    const result = await aggregateSessions({
+      [S1]: {
+        main: [
+          assistant("2026-01-11T10:00:00Z", {
+            id,
+            u: usage({ input: 2, cacheRead: 99998, output: 8 }),
+          }),
+          assistant("2026-01-11T10:00:01Z", {
+            id,
+            u: usage({ input: 3, cacheRead: 99998, output: 700 }),
+          }),
+          assistant("2026-01-11T10:00:02Z", {
+            id: "msg_fixture_short",
+            u: usage({ input: 100000, output: 5 }),
+          }),
+        ],
+      },
+    });
+    expect(sessionOf(result, S1).usageWin[MODEL]).toMatchObject({
+      calls: 2,
+      in: 100003,
+      out: 705,
+      over100k: {
+        in: 3,
+        cacheRead: 99998,
+        cache5m: 0,
+        cache1h: 0,
+        out: 700,
+        outFirst: 8,
+      },
+    });
+  });
+
   it("counts a message whose entries have equal usage unchanged", async () => {
     const id = "msg_fixture_equal";
     const u = usage({ input: 5, cacheRead: 30000, cache1h: 1200, output: 412 });
@@ -481,6 +516,9 @@ describe("owner turns", () => {
     expect(
       kind('<cross-session-message from="s2">Merged.</cross-session-message>'),
     ).toBe("peer");
+    expect(
+      kind('<agent-message from="implementer">Committed.</agent-message>'),
+    ).toBe("peer");
     expect(kind("summary text", { isCompactSummary: true })).toBe("compact");
     expect(
       kind("This session is being continued from a previous conversation."),
@@ -518,10 +556,12 @@ describe("owner turns", () => {
     expect(agentOf(session, "agent-afixture08").ownerByDay).toBeUndefined();
   });
 
-  it("counts a message queued while the session works as an owner turn, and a peer session's message as none", async () => {
+  it("counts a message queued while the session works as an owner turn, and a peer session's or an agent's message as none", async () => {
     const at = "2026-01-11T10:00:00Z";
     const peer =
       '<cross-session-message from="s2">PR #2104 merged.</cross-session-message>';
+    const report =
+      '<agent-message from="implementer">Committed.</agent-message>';
     const result = await aggregateSessions({
       [S1]: {
         main: [
@@ -533,6 +573,8 @@ describe("owner turns", () => {
           }),
           queuedCommand(at, peer),
           user(at, peer),
+          queuedCommand(at, report),
+          user(at, report),
           queuedCommand(at, "A sidechain message.", { isSidechain: true }),
           queuedCommand("2026-01-12T00:00:00Z", "Past the end."),
         ],
@@ -545,7 +587,7 @@ describe("owner turns", () => {
     });
     const session = sessionOf(result, S1);
     expect(session.ownerByDay).toEqual({
-      "2026-01-11": { typed: 2, notification: 1, peer: 2 },
+      "2026-01-11": { typed: 2, notification: 1, peer: 4 },
     });
     expect(session.userTurns).toBe(2);
     expect(session.prMentions).toEqual({ 2101: 1, 2104: 2 });
@@ -1019,6 +1061,24 @@ describe("session selection", () => {
     const only = await aggregateSessions(sessions, { only: [S1] });
     expect(only.sessions.map((s) => s.id)).toEqual([S1]);
   });
+
+  it("takes the start of a session id for --exclude and --only, and names one that starts no session", async () => {
+    const other = "11111111-0000-4000-a000-000000000001";
+    const at = "2026-01-11T10:00:00Z";
+    const sessions = {
+      [S1]: { main: [assistant(at, { id: "msg_fixture_s1" })] },
+      [other]: { main: [assistant(at, { id: "msg_fixture_other" })] },
+    };
+    const excluded = await aggregateSessions(sessions, {
+      exclude: ["11111111", "22222222"],
+    });
+    expect(excluded.sessions.map((s) => s.id)).toEqual([S1]);
+    expect(excluded.excluded).toEqual([other]);
+    expect(excluded.unmatched).toEqual(["22222222"]);
+    const only = await aggregateSessions(sessions, { only: ["11111111"] });
+    expect(only.sessions.map((s) => s.id)).toEqual([other]);
+    expect(only.unmatched).toEqual([]);
+  });
 });
 
 describe("parseArgs", () => {
@@ -1112,12 +1172,17 @@ describe("command line", () => {
         "2000-2999",
         "--out",
         out,
+        "--exclude",
+        "ffffffff",
         "--root",
         projects,
       ],
       { encoding: "utf8" },
     );
     expect(run.status).toBe(0);
+    expect(run.stdout).toContain(
+      "no session of fixture has an id starting ffffffff",
+    );
     const written = JSON.parse(fs.readFileSync(out, "utf8"));
     expect(written).toMatchObject({ store: "fixture", cut: CUT, end: END });
     expect(written.sessions.map((s) => s.id)).toEqual([S1]);

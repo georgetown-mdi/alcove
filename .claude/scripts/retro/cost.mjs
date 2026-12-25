@@ -25,6 +25,9 @@
 //
 // --pricing defaults to pricing.json beside this script: USD per million
 // tokens by model, for input, output, cache reads and 5m and 1h cache writes.
+// A model's `over100k` rates, where it has them, price its requests whose
+// prompt is over 100,000 tokens; its other requests, and every request of an
+// aggregate written without `over100k` counts, take its base rates.
 // --first-entry-output prices each streamed message's output at its first
 // entry's count (`outFirst`), the total with the streamed-usage rule left out.
 // The aggregates must share one window. Window days run from the cut to the
@@ -38,6 +41,15 @@ import { parseFlags, r2, readJson, runWhenMain, UsageError } from "./args.mjs";
 
 const USAGE =
   "Usage: node cost.mjs --out-dir DIR [--pricing FILE] [--first-entry-output] AGGREGATE...\n";
+
+const TOKEN_FIELDS = [
+  "in",
+  "out",
+  "outFirst",
+  "cacheRead",
+  "cache5m",
+  "cache1h",
+];
 
 const DEFAULT_PRICING = fileURLToPath(new URL("pricing.json", import.meta.url));
 
@@ -70,6 +82,7 @@ function useFirstEntryOutput(sessions) {
   const fix = (bucket) => {
     for (const u of Object.values(bucket || {})) {
       if (u && typeof u === "object" && "outFirst" in u) u.out = u.outFirst;
+      if (u?.over100k) u.over100k.out = u.over100k.outFirst;
     }
   };
   for (const s of sessions) {
@@ -151,15 +164,22 @@ export function cost(aggregates, pricing, { firstEntryOutput = false } = {}) {
     alt && model === "claude-sonnet-5"
       ? pricing["claude-sonnet-5-intro"]
       : pricing[model];
+  const partsAt = (p, u) => ({
+    in: (u.in * p.in) / 1e6,
+    out: (u.out * p.out) / 1e6,
+    outFirst: ((u.outFirst || 0) * p.out) / 1e6,
+    cacheRead: (u.cacheRead * p.cacheRead) / 1e6,
+    cacheWrite: (u.cache5m * p.cache5m + u.cache1h * p.cache1h) / 1e6,
+  });
   const parts = (model, u, alt) => {
     const p = price(model, alt);
     if (!p) return null;
-    return {
-      in: (u.in * p.in) / 1e6,
-      out: (u.out * p.out) / 1e6,
-      cacheRead: (u.cacheRead * p.cacheRead) / 1e6,
-      cacheWrite: (u.cache5m * p.cache5m + u.cache1h * p.cache1h) / 1e6,
-    };
+    const all = partsAt(p, u);
+    if (!p.over100k || !u.over100k) return all;
+    const atBase = partsAt(p, u.over100k);
+    const atLong = partsAt(p.over100k, u.over100k);
+    for (const k of Object.keys(all)) all[k] += atLong[k] - atBase[k];
+    return all;
   };
   const costOf = (byModel, alt) => {
     let c = 0;
@@ -231,7 +251,7 @@ export function cost(aggregates, pricing, { firstEntryOutput = false } = {}) {
       sf.calls += u.calls;
       sf.outTok += u.out;
       sf.outFirstTok += u.outFirst || 0;
-      sf.extraUSD += ((u.out - (u.outFirst || 0)) * pricing[m].out) / 1e6;
+      sf.extraUSD += p.out - p.outFirst;
       sf.costUSD += c;
       for (const k of [t, "all"]) {
         const a =
@@ -290,16 +310,11 @@ export function cost(aggregates, pricing, { firstEntryOutput = false } = {}) {
               cache1h: 0,
               ctxMax: 0,
             });
-          for (const k of [
-            "calls",
-            "in",
-            "out",
-            "outFirst",
-            "cacheRead",
-            "cache5m",
-            "cache1h",
-          ]) {
-            t[k] += u[k];
+          t.calls += u.calls;
+          for (const k of TOKEN_FIELDS) t[k] += u[k];
+          if (u.over100k) {
+            t.over100k ??= Object.fromEntries(TOKEN_FIELDS.map((k) => [k, 0]));
+            for (const k of TOKEN_FIELDS) t.over100k[k] += u.over100k[k];
           }
           t.ctxMax = Math.max(t.ctxMax, u.ctxMax || 0);
         }
