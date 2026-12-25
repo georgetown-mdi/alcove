@@ -291,7 +291,7 @@ test("doctor mount --json: stdout is the verdict line only, check lines on stder
     );
 
     // The verdict is the command's result, so stdout is exactly one JSON line a
-    // launcher can parse -- no check lines, no diagnostic prefix.
+    // script can parse -- no check lines, no diagnostic prefix.
     const stdoutLines = stdout.split("\n").filter((l) => l.length > 0);
     expect(stdoutLines).toHaveLength(1);
     expect(stdout).not.toMatch(DIAGNOSTIC_PREFIX);

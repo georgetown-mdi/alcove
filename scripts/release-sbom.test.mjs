@@ -30,7 +30,7 @@ import { WORKFLOW_DIR, workflowDocument } from "./lib/workflows.mjs";
 // fixture's directory and root manifest are named unlike its CLI, whose name
 // and version the BOM's root component is given.
 //
-// The launchers job's steps that attach the file are run with `gh` stubbed.
+// The setup-scripts job's steps that attach the file are run with `gh` stubbed.
 // What this cannot see: what GitHub does with the run artifact and the release
 // asset, which only a release shows.
 
@@ -458,8 +458,11 @@ function attach(
   const directory = download.with.path.replace("${{ runner.temp }}", scratch);
   mkdirSync(directory, { recursive: true });
   writeFileSync(join(directory, file), "the SBOM\n");
-  mkdirSync(join(scratch, "launcher-assets"));
-  writeFileSync(join(scratch, "launcher-assets/start-alcove.sh"), "");
+  mkdirSync(join(scratch, "setup-script-assets"));
+  writeFileSync(
+    join(scratch, "setup-script-assets/Setup-AlcoveFileDrop.ps1"),
+    "",
+  );
   const log = join(scratch, "gh");
   writeFileSync(log, "");
   const expressions = {
@@ -506,7 +509,7 @@ function attach(
 /** Every way the SBOM's path to the draft release falls short, as messages. */
 function attachProblems(document) {
   const problems = [];
-  const { sbom, launchers } = document.jobs;
+  const { sbom, "setup-scripts": setupScripts } = document.jobs;
   if (JSON.stringify(sbom.permissions) !== '{"contents":"read"}') {
     problems.push("sbom holds more than contents: read");
   }
@@ -515,28 +518,28 @@ function attachProblems(document) {
   }
   for (const [id, job] of Object.entries(document.jobs)) {
     const waits = [job.needs].flat().includes("sbom");
-    if (waits !== ["publish", "launchers"].includes(id)) {
+    if (waits !== ["publish", "setup-scripts"].includes(id)) {
       problems.push(`${id} ${waits ? "waits on" : "does not need"} sbom`);
     }
   }
   const upload = sbom.steps.find((step) =>
     (step.uses ?? "").startsWith("actions/upload-artifact@"),
   );
-  const download = launchers.steps.find(
+  const download = setupScripts.steps.find(
     (step) =>
       (step.uses ?? "").startsWith("actions/download-artifact@") &&
       step.with?.name === upload?.with?.name,
   );
   if (download === undefined) {
-    return [...problems, "launchers does not download what sbom uploads"];
+    return [...problems, "setup-scripts does not download what sbom uploads"];
   }
-  const good = attach(launchers.steps, download, {});
+  const good = attach(setupScripts.steps, download, {});
   if (!good.uploaded.includes(good.sbom)) {
     problems.push("the SBOM is not attached");
   } else if (!good.uploaded.includes("--clobber")) {
     problems.push("a re-run cannot replace the attached SBOM");
   }
-  const bad = attach(launchers.steps, download, { digest: "0".repeat(64) });
+  const bad = attach(setupScripts.steps, download, { digest: "0".repeat(64) });
   if (bad.uploaded.length > 0) {
     problems.push("a file whose digest differs is attached");
   }
@@ -545,11 +548,13 @@ function attachProblems(document) {
 
 describe("attaching the SBOM to the draft release", () => {
   const CHECK = "Check the SBOM is the one the sbom job wrote";
-  const ATTACH = "Attach the launchers to the release";
+  const ATTACH = "Attach the setup scripts and the SBOM to the release";
   const at = (document, name) =>
-    document.jobs.launchers.steps.findIndex((step) => step.name === name);
+    document.jobs["setup-scripts"].steps.findIndex(
+      (step) => step.name === name,
+    );
   const step = (document, name) =>
-    document.jobs.launchers.steps[at(document, name)];
+    document.jobs["setup-scripts"].steps[at(document, name)];
 
   it("attaches the file the sbom job wrote, and no other", () => {
     expect(attachProblems(release())).toEqual([]);
@@ -559,7 +564,7 @@ describe("attaching the SBOM to the draft release", () => {
   });
 
   it("fails the check step, and uploads nothing, on an artifact whose file has another name", () => {
-    const { steps } = release().jobs.launchers;
+    const { steps } = release().jobs["setup-scripts"];
     const download = steps.find((candidate) =>
       (candidate.uses ?? "").startsWith("actions/download-artifact@"),
     );
@@ -585,7 +590,7 @@ describe("attaching the SBOM to the draft release", () => {
     [
       "the digest check removed",
       (document) => {
-        document.jobs.launchers.steps.splice(at(document, CHECK), 1);
+        document.jobs["setup-scripts"].steps.splice(at(document, CHECK), 1);
       },
       ["a file whose digest differs is attached"],
     ],
@@ -599,11 +604,11 @@ describe("attaching the SBOM to the draft release", () => {
     [
       "a digest check after the attach",
       (document) => {
-        const [check] = document.jobs.launchers.steps.splice(
+        const [check] = document.jobs["setup-scripts"].steps.splice(
           at(document, CHECK),
           1,
         );
-        document.jobs.launchers.steps.push(check);
+        document.jobs["setup-scripts"].steps.push(check);
       },
       ["a file whose digest differs is attached"],
     ],
@@ -627,11 +632,11 @@ describe("attaching the SBOM to the draft release", () => {
       ["a re-run cannot replace the attached SBOM"],
     ],
     [
-      "a launchers job that does not wait for the SBOM",
+      "a setup-scripts job that does not wait for the SBOM",
       (document) => {
-        document.jobs.launchers.needs = ["publish", "release-line"];
+        document.jobs["setup-scripts"].needs = ["publish", "release-line"];
       },
-      ["launchers does not need sbom"],
+      ["setup-scripts does not need sbom"],
     ],
     [
       "a publish job that does not wait for the SBOM",
@@ -654,7 +659,7 @@ describe("attaching the SBOM to the draft release", () => {
       (document) => {
         document.jobs.sbom.steps.at(-1).with.name = "other";
       },
-      ["launchers does not download what sbom uploads"],
+      ["setup-scripts does not download what sbom uploads"],
     ],
   ])("reports %s", (_what, plant, problems) => {
     const document = release();

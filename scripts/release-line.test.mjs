@@ -702,8 +702,8 @@ describe("the release workflow's use of the answer", () => {
     expect(copiedFor("v1.4.3", NO_ANSWER)).toEqual(["1.4.3", "1.4.3-fips"]);
   });
 
-  const launchersStep = () =>
-    document.jobs.launchers.steps.find((candidate) =>
+  const attachStep = () =>
+    document.jobs["setup-scripts"].steps.find((candidate) =>
       (candidate.run ?? "").includes("gh release create"),
     );
   // gh answers that no release exists yet and logs the create it is given.
@@ -720,7 +720,7 @@ describe("the release workflow's use of the answer", () => {
     const scratch = mkdtempSync(join(tmpdir(), "release-line-gh-"));
     const log = join(scratch, "gh");
     writeFileSync(log, "");
-    execFileSync("bash", ["-c", ghStubs + launchersStep().run], {
+    execFileSync("bash", ["-c", ghStubs + attachStep().run], {
       env: {
         PATH: process.env.PATH,
         ALCOVE_GH_LOG: log,
@@ -743,9 +743,9 @@ describe("the release workflow's use of the answer", () => {
   const DRAFT_PRERELEASE = [...DRAFT, "--latest=false", "--prerelease"];
 
   it("creates the draft release not marked Latest off the newest line, and a prerelease as one", () => {
-    const launchers = document.jobs.launchers;
-    expect([launchers.needs].flat()).toContain("release-line");
-    const step = launchersStep();
+    const setupScripts = document.jobs["setup-scripts"];
+    expect([setupScripts.needs].flat()).toContain("release-line");
+    const step = attachStep();
     expect(step.env.ALCOVE_NEWEST_LINE).toBe(`\${{ ${NEWEST} }}`);
     expect(step.env.ALCOVE_PRERELEASE).toBe(`\${{ ${PRERELEASE} }}`);
     expect(JSON.stringify(step)).not.toContain(MOVES_LATEST);
@@ -855,7 +855,7 @@ describe("the release workflow's use of the answer", () => {
     }
     expect(unguarded).toEqual([]);
     expect(readers[NEWEST]).toEqual([
-      "launchers: Attach the launchers to the release",
+      "setup-scripts: Attach the setup scripts and the SBOM to the release",
     ]);
     expect(readers[MOVES_LATEST]).toEqual([
       "prepare: Extract image metadata",

@@ -10,7 +10,6 @@
 
       @password          the share password, read from the DPAPI file
       @made-up-password  a random password
-      @wait-stop-file    wait for the stop file, delete it, answer Enter
       @stop-docker:TEXT  stop Docker Desktop, wait until it stops answering,
                          then answer TEXT
 
@@ -69,19 +68,11 @@ function Read-Host {
         return (ConvertTo-SecureString -String (Get-Content -Raw -LiteralPath $request.secretFile).Trim())
     }
 
-    if ($answer -eq '@wait-stop-file') {
-        Write-Host "${Prompt}: (waiting for the stop file)"
-        $deadline = (Get-Date).AddSeconds(900)
-        while (-not (Test-Path -LiteralPath $request.stopFile) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 1 }
-        Remove-Item -LiteralPath $request.stopFile -Force -ErrorAction SilentlyContinue
-        $answer = ''
-    } else {
-        if ($answer -like '@stop-docker:*') {
-            Wait-DockerStopped
-            $answer = $answer.Substring('@stop-docker:'.Length)
-        }
-        Write-Host "${Prompt}: $answer"
+    if ($answer -like '@stop-docker:*') {
+        Wait-DockerStopped
+        $answer = $answer.Substring('@stop-docker:'.Length)
     }
+    Write-Host "${Prompt}: $answer"
 
     if (-not $AsSecureString) { return $answer }
     if (-not $answer) { return (New-Object System.Security.SecureString) }

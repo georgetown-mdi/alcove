@@ -14,14 +14,14 @@ import { describe, expect, it } from "vitest";
 
 import { WORKFLOW_DIR, workflowDocument } from "./lib/workflows.mjs";
 
-// The launchers hold the image as a digest, and the release workflow is what
+// The setup scripts hold the image as a digest, and the release workflow is what
 // fills that digest in. Both halves of that arrangement are silent when they
-// break: a launcher whose placeholder line was reworded still reads fine, and a
-// substitution that matches nothing still exits 0 -- leaving a
-// release whose published launcher refuses to run in the operator's hands, or,
-// worse, one that runs an image nobody pinned.
+// break: a script whose placeholder line was reworded still reads fine, and a
+// substitution that matches nothing still exits 0 -- leaving a release whose
+// published setup script refuses to run in the operator's hands, or, worse, one
+// that runs an image nobody pinned.
 //
-// So the boundary is pinned from both sides here: each launcher holds the
+// So the boundary is pinned from both sides here: each script holds the
 // placeholder line exactly once, and the release workflow's stamp step names
 // that same path and that same line literally. A rename on either side fails
 // this test rather than the release.
@@ -40,31 +40,14 @@ const PLACEHOLDER = "@@ALCOVE_IMAGE_DIGEST@@";
 const VERSION_PLACEHOLDER = "@@ALCOVE_VERSION@@";
 
 // The fully qualified references: podman requires the registry prefix and docker
-// accepts it, so both launchers name each repository in full rather than relying
+// accepts it, so both scripts name each repository in full rather than relying
 // on a default. Both hold the stamped digest, which the release copies to Docker
 // Hub with its signature.
 const DOCKERHUB_REPOSITORY = "docker.io/gumdi/alcove";
 const GHCR_REPOSITORY = "ghcr.io/georgetown-mdi/alcove";
 
-// Every file the release stamps. A setup script also has its release's version
-// stamped in.
-const LAUNCHERS = [
-  {
-    path: "support/windows-network-filedrop/start-alcove.sh",
-    digestLine: `ALCOVE_IMAGE_DIGEST='${PLACEHOLDER}'`,
-    repositoryLines: [
-      `ALCOVE_DOCKERHUB_REPOSITORY='${DOCKERHUB_REPOSITORY}'`,
-      `ALCOVE_GHCR_REPOSITORY='${GHCR_REPOSITORY}'`,
-    ],
-  },
-  {
-    path: "support/windows-network-filedrop/Start-Alcove.ps1",
-    digestLine: `$AlcoveImageDigest = '${PLACEHOLDER}'`,
-    repositoryLines: [
-      `$AlcoveDockerHubRepository = '${DOCKERHUB_REPOSITORY}'`,
-      `$AlcoveGhcrRepository = '${GHCR_REPOSITORY}'`,
-    ],
-  },
+// Every file the release stamps, with its image's digest and its own version.
+const SETUP_SCRIPTS = [
   {
     path: "support/windows-network-filedrop/Setup-AlcoveFileDrop.ps1",
     digestLine: `$SetupImageDigest = '${PLACEHOLDER}'`,
@@ -104,29 +87,27 @@ const runScripts = Object.values(releaseDocument.jobs)
   .map((step) => step.run)
   .filter((run) => typeof run === "string");
 
-describe("the launcher digest stamp", () => {
-  for (const launcher of LAUNCHERS) {
-    describe(launcher.path, () => {
-      const source = read(launcher.path);
+describe("the setup script digest stamp", () => {
+  for (const script of SETUP_SCRIPTS) {
+    describe(script.path, () => {
+      const source = read(script.path);
 
       it("holds the placeholder on exactly one line", () => {
         // Exactly one, because the release step substitutes a whole line and
-        // asserts the same count: a second occurrence -- a launcher comparing
+        // asserts the same count: a second occurrence -- a script comparing
         // its own digest against a literal copy of the token, say -- would make
         // that assertion fail and the release with it.
         expect(occurrences(source, PLACEHOLDER)).toBe(1);
-        expect(linesOf(source)).toContain(launcher.digestLine);
+        expect(linesOf(source)).toContain(script.digestLine);
       });
 
-      if (launcher.versionLine !== undefined) {
-        it("holds the version placeholder on exactly one line", () => {
-          expect(occurrences(source, VERSION_PLACEHOLDER)).toBe(1);
-          expect(linesOf(source)).toContain(launcher.versionLine);
-        });
-      }
+      it("holds the version placeholder on exactly one line", () => {
+        expect(occurrences(source, VERSION_PLACEHOLDER)).toBe(1);
+        expect(linesOf(source)).toContain(script.versionLine);
+      });
 
       it("names both fully qualified image repositories", () => {
-        for (const line of launcher.repositoryLines)
+        for (const line of script.repositoryLines)
           expect(linesOf(source)).toContain(line);
       });
 
@@ -152,19 +133,18 @@ describe("the release workflow's stamp step", () => {
 
   const stamp = stampScripts[0] ?? "";
 
-  for (const launcher of LAUNCHERS) {
-    it(`names ${launcher.path} and the line it rewrites`, () => {
-      expect(stamp).toContain(launcher.path);
-      // The literal the step matches on. Reword the launcher's line without
+  for (const script of SETUP_SCRIPTS) {
+    it(`names ${script.path} and the line it rewrites`, () => {
+      expect(stamp).toContain(script.path);
+      // The literal the step matches on. Reword the script's line without
       // rewording this one and the substitution silently matches nothing --
       // which is the failure this test exists for.
-      expect(stamp).toContain(launcher.digestLine);
-      if (launcher.versionLine !== undefined)
-        expect(stamp).toContain(launcher.versionLine);
+      expect(stamp).toContain(script.digestLine);
+      expect(stamp).toContain(script.versionLine);
     });
   }
 
-  it("fails the release when a launcher does not hold the placeholder", () => {
+  it("fails the release when a script does not hold the placeholder", () => {
     // The step counts the placeholder line before substituting and exits
     // non-zero on anything but one occurrence, so a rename cannot no-op.
     expect(stamp).toMatch(/exit 1/);
@@ -185,9 +165,9 @@ describe("the release workflow's stamp step", () => {
     // repository code.
     expect(writers.map(([id]) => id).sort()).toEqual([
       "hosted-manifest-publish",
-      "launchers",
+      "setup-scripts",
     ]);
-    const writer = releaseDocument.jobs.launchers;
+    const writer = releaseDocument.jobs["setup-scripts"];
     expect(writer.steps.map((step) => step.run ?? "")).toContain(stamp);
     const other = releaseDocument.jobs["hosted-manifest-publish"].steps;
     expect(other.map((step) => step.run ?? "")).not.toContain(stamp);
@@ -222,7 +202,7 @@ describe("the stamp step's digest guard", () => {
       return {
         status: result.status,
         stderr: result.stderr,
-        wroteLaunchers: existsSync(join(workingDirectory, "launcher-assets")),
+        wroteAssets: existsSync(join(workingDirectory, "setup-script-assets")),
       };
     } finally {
       rmSync(workingDirectory, { recursive: true, force: true });
@@ -246,11 +226,11 @@ describe("the stamp step's digest guard", () => {
     ["carries a quote", "v0.9.0'"],
     ["has a trailing newline", `${WELL_FORMED_TAG}\n`],
   ]) {
-    it(`fails with an error line before writing any launcher when the tag ${label}`, () => {
+    it(`fails with an error line before writing any file when the tag ${label}`, () => {
       const outcome = runStamp(WELL_FORMED_DIGEST, tag);
       expect(outcome.status).not.toBe(0);
       expect(outcome.stderr).toMatch(/^::error::/m);
-      expect(outcome.wroteLaunchers).toBe(false);
+      expect(outcome.wroteAssets).toBe(false);
     });
   }
 
@@ -263,18 +243,18 @@ describe("the stamp step's digest guard", () => {
     ["has a non-hex character", `sha256:${"g".repeat(64)}`],
     ["has a trailing newline", `${WELL_FORMED_DIGEST}\n`],
   ]) {
-    it(`fails with an error line before writing any launcher when the digest ${label}`, () => {
+    it(`fails with an error line before writing any file when the digest ${label}`, () => {
       const outcome = runStamp(digest);
       expect(outcome.status).not.toBe(0);
       expect(outcome.stderr).toMatch(/^::error::/m);
-      expect(outcome.wroteLaunchers).toBe(false);
+      expect(outcome.wroteAssets).toBe(false);
     });
   }
 
   it("passes the guard for a well-formed digest", () => {
     const outcome = runStamp(WELL_FORMED_DIGEST);
     expect(outcome.stderr).not.toMatch(/digest output is empty or not sha256/);
-    expect(outcome.wroteLaunchers).toBe(true);
+    expect(outcome.wroteAssets).toBe(true);
   });
 });
 
@@ -294,7 +274,7 @@ describe("the stamp step, run over a copy of the support folder", () => {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
   });
-  const assets = join(workingDirectory, "launcher-assets");
+  const assets = join(workingDirectory, "setup-script-assets");
   const stamped = Object.fromEntries(
     (existsSync(assets) ? readdirSync(assets) : []).map((name) => [
       name,
@@ -311,27 +291,25 @@ describe("the stamp step, run over a copy of the support folder", () => {
   it("writes every stamped file, and the helper the Command Prompt script pipes in", () => {
     expect(Object.keys(stamped).sort()).toEqual([
       "Setup-AlcoveFileDrop.ps1",
-      "Start-Alcove.ps1",
       "cmd_Setup-AlcoveFileDrop.cmd",
       "cmd_alcove-credcheck.sh",
-      "start-alcove.sh",
     ]);
     expect(stamped["cmd_alcove-credcheck.sh"]).toBe(
       read(`${SUPPORT}/cmd_alcove-credcheck.sh`),
     );
   });
 
-  for (const launcher of LAUNCHERS) {
-    const name = launcher.path.split("/").pop();
+  for (const script of SETUP_SCRIPTS) {
+    const name = script.path.split("/").pop();
 
     it(`replaces each placeholder line of ${name} and changes nothing else`, () => {
-      const source = read(launcher.path);
-      let expected = source.replace(launcher.digestLine, () =>
-        launcher.digestLine.replace(PLACEHOLDER, DIGEST),
-      );
-      if (launcher.versionLine !== undefined)
-        expected = expected.replace(launcher.versionLine, () =>
-          launcher.versionLine.replace(VERSION_PLACEHOLDER, "0.9.0-rc.3"),
+      const source = read(script.path);
+      const expected = source
+        .replace(script.digestLine, () =>
+          script.digestLine.replace(PLACEHOLDER, DIGEST),
+        )
+        .replace(script.versionLine, () =>
+          script.versionLine.replace(VERSION_PLACEHOLDER, "0.9.0-rc.3"),
         );
       expect(expected).not.toBe(source);
       expect(stamped[name]).toBe(expected);

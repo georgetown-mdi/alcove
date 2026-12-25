@@ -22,9 +22,8 @@
       - Pure: UNC and device-prefix parsing, drive-kind classification, the
         dialect map, password masking, the volume names, the mounts for one
         folder and for a pair, and the console and exchange commands the
-        closing screen prints, and that the switch defines the sequences the
-        launcher reaches through it. These need no rig and no rights. That
-        docker receives the printed commands as meant is DockerLines.Tests.ps1.
+        closing screen prints. These need no rig and no rights. That docker
+        receives the printed commands as meant is DockerLines.Tests.ps1.
       - Stub-engine: a docker.cmd standing in for the container engine, put
         ahead of the PATH for one function call or for a whole run of the flow.
         The engine records each call, which lets a test read back which calls
@@ -184,19 +183,6 @@ Describe 'The -LoadFunctionsOnly guard' {
         # Exactly the one word: the setup flow announces itself with a banner
         # before it does anything, so any of it running shows up here.
         $stdout | Should -Be 'LOADED' -Because $shape
-    }
-
-    It 'defines the sequences Start-Alcove.ps1 dot-sources it for' {
-        # The launcher carries no copy of these: it calls them through the
-        # dot-source, so each has to sit above the guard rather than in the flow
-        # below it. A move past the guard leaves the launcher's network branch
-        # calling functions that are not there, on a path no test here reaches.
-        foreach ($name in 'Resolve-DropPath', 'Read-ShareCredential',
-                          'New-ShareVolume', 'Invoke-Docker', 'Hide-Secret',
-                          'Get-RendezvousFolderName') {
-            Get-Command $name -ErrorAction SilentlyContinue |
-                Should -Not -BeNullOrEmpty -Because $name
-        }
     }
 
     It 'leaves an ordinary run running the setup flow' {
@@ -959,15 +945,13 @@ Describe 'Replacing a volume already on this PC' {
         function Invoke-StubVolume {
             <#  New-ShareVolume for //fs-02/exchange/clinic-b over the stub:
                 what it returned, and what it printed as one line. -Answer is
-                given to the question the setup flow has it ask; without one it
-                is called as Start-Alcove.ps1 calls it. #>
+                given to the question it asks before replacing a volume. #>
             param([string] $Answer, [string] $MountVersion = '')
 
             function Read-Host { param([string] $Prompt) Write-Host $Prompt; return $Answer }
             $script:SetupVolumesMade = @()
             $records = @(New-ShareVolume -VolumeName 'alcove-sync' -Server 'fs-02' -Share 'exchange' `
-                    -SubPath 'clinic-b' -Username 'alcoveci' -Password 'hunter2' -MountVersion $MountVersion `
-                    -AskBeforeReplacing:($PSBoundParameters.ContainsKey('Answer')) 6>&1)
+                    -SubPath 'clinic-b' -Username 'alcoveci' -Password 'hunter2' -MountVersion $MountVersion 6>&1)
             return @{
                 Made = @($records | Where-Object { $_ -is [bool] })
                 Said = ((@($records | Where-Object { $_ -isnot [bool] } |
@@ -978,33 +962,6 @@ Describe 'Replacing a volume already on this PC' {
 
     BeforeEach {
         $script:DockerCalls = @()
-    }
-
-    It 'warns before replacing a volume made for another share, naming both, and goes on' {
-        function Invoke-Docker { param([string[]] $DockerArgs, [string] $Engine) & $script:StubDocker $DockerArgs }
-        $script:HeldVolume = 'local cifs //fs-01/exchange/clinic-a'
-
-        $result = Invoke-StubVolume
-        $calls = $script:DockerCalls -join ' :: '
-
-        $result.Made.Count | Should -Be 1 -Because $result.Said
-        $result.Made[0] | Should -BeTrue -Because $result.Said
-        $result.Said | Should -BeLike '*WARN The volume ''alcove-sync'' was made for the share //fs-01/exchange/clinic-a.*'
-        $result.Said | Should -BeLike '*replaced with one for //fs-02/exchange/clinic-b*'
-        $result.Said | Should -BeLike '*own volume name with -VolumeName*'
-        $calls | Should -BeLike '*volume rm alcove-sync*' -Because $result.Said
-        $calls | Should -BeLike '*volume create *device=//fs-02/exchange/clinic-b*' -Because $result.Said
-    }
-
-    It 'replaces a volume made for the same share without a warning' {
-        function Invoke-Docker { param([string[]] $DockerArgs, [string] $Engine) & $script:StubDocker $DockerArgs }
-        $script:HeldVolume = 'local cifs //fs-02/exchange/clinic-b'
-
-        $result = Invoke-StubVolume
-
-        $result.Made[0] | Should -BeTrue -Because $result.Said
-        $result.Said | Should -Not -BeLike '*WARN*' -Because $result.Said
-        ($script:DockerCalls -join ' :: ') | Should -BeLike '*volume create*' -Because $result.Said
     }
 
     It 'makes and removes nothing when the volumes cannot be listed' {
@@ -1045,7 +1002,8 @@ Describe 'Replacing a volume already on this PC' {
 
         $result.Said | Should -BeLike '*Replace the volume ''alcove-sync''?*' -Because $result.Said
         $result.Made[0] | Should -BeTrue -Because $result.Said
-        ($script:DockerCalls -join ' :: ') | Should -BeLike '*volume rm alcove-sync*volume create*' -Because $result.Said
+        ($script:DockerCalls -join ' :: ') |
+            Should -BeLike '*volume rm alcove-sync*volume create *device=//fs-02/exchange/clinic-b*' -Because $result.Said
         $script:SetupVolumesMade -join ' ' | Should -BeExactly 'alcove-sync'
     }
 
@@ -1275,8 +1233,7 @@ Describe 'The setup flow, driven against a stub engine' {
         # The setup script with the elevation question answered, for the one
         # reason an elevated window gets: this suite cannot put a run in such a
         # window, and the answer decides which reason the flow prints. Injected
-        # above the guard line so that it replaces the script's own definition,
-        # which is where the launcher's flow suite puts its credential answer.
+        # above the guard line so that it replaces the script's own definition.
         $script:ElevatedSetupScript = Join-Path $script:PresentImageEngineRoot 'Setup-AlcoveFileDrop.ps1'
         $setupSource = Get-Content -Raw -LiteralPath $stampedSetupScript
         $guardLine = "if (`$LoadFunctionsOnly) { return }"
@@ -2557,7 +2514,7 @@ Describe 'Resolution over a live SMB rig' {
     }
 
     It 'says where a mapped letter goes once, however many paths resolve on it' {
-        # The launcher resolves a path per folder, and a pair of folders on one
+        # The script resolves a path per folder, and a pair of folders on one
         # mapped drive would otherwise be told the same mapping twice. The
         # letters already announced are what the run remembers by, so the count
         # starts from the state a run starts in.

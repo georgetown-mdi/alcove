@@ -42,7 +42,7 @@ const DISPATCH_ONLY = "${{ github.event_name == 'workflow_dispatch' }}";
 const PUBLISHING_JOBS = [
   "build",
   "publish",
-  "launchers",
+  "setup-scripts",
   "dockerhub",
   "hosted-manifest-sign",
   "hosted-manifest-publish",

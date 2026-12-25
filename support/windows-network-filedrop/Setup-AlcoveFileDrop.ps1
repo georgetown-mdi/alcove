@@ -78,7 +78,7 @@ param(
     [string] $CaFile = '',
     [switch] $SkipVolumeTest,
     [switch] $SkipConfirm,
-    # For Start-Alcove.ps1 and the Pester suite: defines the functions and
+    # For the Pester suites and the VM pass driver: defines the functions and
     # stops before the setup runs.
     [switch] $LoadFunctionsOnly
 )
@@ -91,8 +91,8 @@ $MarkerName = 'alcove-setup-check.tmp'
 
 $script:AnnouncedDriveLetters = @()
 
-# Turned on below the -LoadFunctionsOnly guard, since Start-Alcove.ps1 loads
-# these functions and does not show engine commands.
+# Turned on below the -LoadFunctionsOnly guard, so that a caller of the
+# functions alone gets no command lines in their output.
 $script:ShowSetupCommands = $false
 
 # The volumes this run made, which a check that fails afterwards removes.
@@ -342,9 +342,6 @@ function Write-DoctorOutcome {
 
 # ==========================================================================
 # The image
-#
-# Start-Alcove.ps1 loads this script, so no function here may take the name of
-# one of its own.
 # ==========================================================================
 
 function Test-SetupImageStamp {
@@ -389,11 +386,10 @@ function Get-SetupRepositoryCandidates {
 
 function Test-SetupPullMismatch {
     <#  Whether a failed download's output says the registry sent something
-        other than the digest asked for. Best effort, with the phrases
-        Start-Alcove.ps1 reads: they have not been seen from a real engine
-        refusing a mismatched image, and wording they miss is treated as an
-        ordinary failed download -- whose fallback still runs only the pinned
-        digest. #>
+        other than the digest asked for. Best effort: the phrases have not
+        been seen from a real engine refusing a mismatched image, and wording
+        they miss is treated as an ordinary failed download -- whose fallback
+        still runs only the pinned digest. #>
     param([string] $Output)
 
     return [bool]($Output -match 'did not match|digest mismatch|verification failed|unexpected commit digest')
@@ -471,8 +467,6 @@ function Find-SetupImage {
 
 # ==========================================================================
 # The credentials and the volume
-#
-# Start-Alcove.ps1 runs these two as well.
 # ==========================================================================
 
 function Read-ShareCredential {
@@ -652,11 +646,10 @@ function Get-VolumeMountVersion {
 
 function New-ShareVolume {
     <#  Makes the volume that mounts //Server/Share[/SubPath]. A volume of that
-        name that is not a network share is refused. One that is, is replaced;
-        with -AskBeforeReplacing only on a yes, and a no keeps a volume of the
-        same share and stops at one made for another. An empty answer is a no,
-        except for a volume of the same share that does not state the
-        -MountVersion asked for.
+        name that is not a network share is refused. One that is, is replaced
+        only on a yes, and a no keeps a volume of the same share and stops at
+        one made for another. An empty answer is a no, except for a volume of
+        the same share that does not state the -MountVersion asked for.
 
         Returns $true when the volume is there to be mounted, and $false when
         the reason it is not has been printed. #>
@@ -669,8 +662,7 @@ function New-ShareVolume {
         [string] $Password = '',
         [string] $Domain = '',
         [string] $MountVersion = '',
-        [string] $Engine = 'docker',
-        [switch] $AskBeforeReplacing
+        [string] $Engine = 'docker'
     )
 
     $device = Get-ShareLocation -Server $Server -Share $Share -SubPath $SubPath
@@ -700,42 +692,34 @@ function New-ShareVolume {
         $sameShare = (-not $held.Location -or $held.Location -eq $device)
         if (-not $sameShare) {
             Write-Warn "The volume '$VolumeName' was made for the share $($held.Location)."
-            if ($AskBeforeReplacing) {
-                Write-Note "Replacing it with one for $device stops anything"
-                Write-Note 'that uses it for the other share.'
-            } else {
-                Write-Note "It will be replaced with one for $device, so anything that"
-                Write-Note "uses '$VolumeName' for the other share stops working. To keep"
-                Write-Note 'both, give each share its own volume name with -VolumeName.'
-            }
+            Write-Note "Replacing it with one for $device stops anything"
+            Write-Note 'that uses it for the other share.'
         }
-        if ($AskBeforeReplacing) {
-            $question = "Replace the volume '$VolumeName'? [y/N]"
-            $versionDiffers = $false
-            if ($sameShare -and $MountVersion) {
-                $heldVersion = Get-VolumeMountVersion -VolumeName $VolumeName -Engine $Engine
-                $versionDiffers = $heldVersion -ne $MountVersion
+        $question = "Replace the volume '$VolumeName'? [y/N]"
+        $versionDiffers = $false
+        if ($sameShare -and $MountVersion) {
+            $heldVersion = Get-VolumeMountVersion -VolumeName $VolumeName -Engine $Engine
+            $versionDiffers = $heldVersion -ne $MountVersion
+        }
+        if ($versionDiffers) {
+            $has = 'sets none'
+            if ($heldVersion) { $has = "has $heldVersion" }
+            $question = "Replace the volume '$VolumeName'? [Y/n]"
+            Write-Host "The volume '$VolumeName' for this share is already on this PC, and"
+            Write-Host "its SMB version differs: it $has, and this run asks for $MountVersion."
+            Write-Host 'Replace it to use the version you asked for.'
+        } elseif ($sameShare) {
+            Write-Host "The volume '$VolumeName' for this share is already on this PC."
+            Write-Host 'Replace it if the username or password has changed.'
+        }
+        if (-not (Read-YesNoAnswer -Prompt $question -DefaultYes:$versionDiffers)) {
+            if ($sameShare) {
+                Write-Good "Using the volume '$VolumeName' as it is."
+                return $true
             }
-            if ($versionDiffers) {
-                $has = 'sets none'
-                if ($heldVersion) { $has = "has $heldVersion" }
-                $question = "Replace the volume '$VolumeName'? [Y/n]"
-                Write-Host "The volume '$VolumeName' for this share is already on this PC, and"
-                Write-Host "its SMB version differs: it $has, and this run asks for $MountVersion."
-                Write-Host 'Replace it to use the version you asked for.'
-            } elseif ($sameShare) {
-                Write-Host "The volume '$VolumeName' for this share is already on this PC."
-                Write-Host 'Replace it if the username or password has changed.'
-            }
-            if (-not (Read-YesNoAnswer -Prompt $question -DefaultYes:$versionDiffers)) {
-                if ($sameShare) {
-                    Write-Good "Using the volume '$VolumeName' as it is."
-                    return $true
-                }
-                Write-Note 'The volume was left as it is. To make another for this share, run'
-                Write-Note 'this script again without -VolumeName, or with a different name.'
-                return $false
-            }
+            Write-Note 'The volume was left as it is. To make another for this share, run'
+            Write-Note 'this script again without -VolumeName, or with a different name.'
+            return $false
         }
         # docker volume create on a name in use exits 0 and keeps the old
         # options, so the volume is removed first.
@@ -1135,7 +1119,7 @@ if ($LoadFunctionsOnly) { return }
 # --- Release stamp ---------------------------------------------------------
 # The release workflow rewrites the version and digest lines below, whole. A
 # copy that still carries a placeholder did not come from a release and refuses
-# to run. Below the guard, so that Start-Alcove.ps1 keeps its own digest.
+# to run.
 $SetupAlcoveVersion = '@@ALCOVE_VERSION@@'
 $SetupImageDigest = '@@ALCOVE_IMAGE_DIGEST@@'
 $SetupDockerHubRepository = 'docker.io/gumdi/alcove'
@@ -1461,8 +1445,7 @@ try {
             $volumeReady = New-ShareVolume -VolumeName $mount.Source `
                 -Server $mount.Server -Share $mount.Share -SubPath $mount.SubPath `
                 -Username $credential.Username -Password $credential.Password -Domain $credential.Domain `
-                -MountVersion (Get-DialectMountVersion -Dialect $Dialect) -Engine $containerEngine `
-                -AskBeforeReplacing
+                -MountVersion (Get-DialectMountVersion -Dialect $Dialect) -Engine $containerEngine
         }
         if (-not $volumeReady) {
             Remove-SetupVolumes -Engine $containerEngine

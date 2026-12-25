@@ -9,9 +9,9 @@
 //   - An Alcove subcommand: a run of literal argument tokens beginning with a
 //     name docker-entrypoint.sh routes on or apps/cli/src/cliParser.ts
 //     registers, on a logical line that also names the image (a
-//     `ghcr.io/georgetown-mdi/alcove` reference, or the helper or variable a
-//     launcher or setup script resolves it into) or an
-//     argument-vector parameter (`-Args`, `_ARGUMENTS`) before it.
+//     `ghcr.io/georgetown-mdi/alcove` reference, or the variable a setup
+//     script resolves it into) or an argument-vector parameter (`-DockerArgs`)
+//     before it.
 //   - A helper script: one cmd_Setup-AlcoveFileDrop.cmd redirects into a shell
 //     in the image, with the environment and mounts that call site gives it.
 //
@@ -31,8 +31,6 @@ export const SUPPORT_DIR = "support/windows-network-filedrop";
 /** Every support script a derivation reads, relative to SUPPORT_DIR. */
 export const SUPPORT_SCRIPTS = [
   "Setup-AlcoveFileDrop.ps1",
-  "Start-Alcove.ps1",
-  "start-alcove.sh",
   "cmd_Setup-AlcoveFileDrop.cmd",
   "cmd_alcove-credcheck.sh",
 ];
@@ -48,8 +46,8 @@ const CONTINUATION = { powershell: /`$/, shell: /\\$/, batch: /\^$/ };
  * The words the image's entrypoint routes on before the CLI ever sees them.
  *
  * `serve` reaches the web console rather than the CLI parser, so a derivation
- * reading the parser alone would miss every launcher call site that starts the
- * console -- the capability an operator's launcher depends on most.
+ * reading the parser alone would miss the console command the setup scripts
+ * print.
  */
 export function dispatchedWords(entrypointSource) {
   return [
@@ -177,16 +175,11 @@ export function tokenize(text) {
   return text.match(/[A-Za-z0-9_./:@-]+/g) ?? [];
 }
 
-/**
- * Whether a token names the image, or the helper or variable a launcher or
- * setup script resolves it into.
- */
+/** Whether a token names the image, or the variable a setup script holds it in. */
 export function namesImage(token) {
   return (
     /georgetown-mdi\/alcove/i.test(token) ||
     token === "Image" ||
-    token === "alcove_image" ||
-    token === "Get-AlcoveImage" ||
     token === "SetupImage" ||
     token === "ALCOVE_IMAGE"
   );
@@ -194,7 +187,7 @@ export function namesImage(token) {
 
 /** Whether a token is the name of a parameter holding an argument vector. */
 export function namesArgumentVector(token) {
-  return /(^|[_-])[A-Za-z]*(Args|ARGUMENTS)$/.test(token);
+  return /(^|[_-])[A-Za-z]*Args$/.test(token);
 }
 
 const ARGUMENT_TOKEN = /^(--?[A-Za-z0-9][A-Za-z0-9-]*|\/[A-Za-z0-9_/-]*)$/;

@@ -51,9 +51,9 @@ import {
 } from "./derive-image-dependencies.mjs";
 
 /** The container path the checks and the volume helper are pointed at. */
-const RENDEZVOUS = "/rz";
+const RENDEZVOUS = "/rendezvous";
 
-/** The marker filename the shipped launchers use for the cross-check. */
+/** The marker filename the setup scripts use for the cross-check. */
 const MARKER_NAME = "alcove-setup-check.tmp";
 
 /**
@@ -83,13 +83,12 @@ export const GENERATED_ENVIRONMENT = ["SMB_SERVER", "SMB_TOKEN"];
 /**
  * How each derived Alcove argument vector is exercised, by recipe key.
  *
- * A key is the vector's first two tokens, so `doctor mount /rz` and
- * `doctor mount /rz --json` are one recipe run twice, once per derived vector.
+ * A key is the vector's first two tokens, so `doctor mount /a` and
+ * `doctor mount /a --json` are one recipe run twice, once per derived vector.
  */
 export const CLI_RECIPES = {
   "doctor probe": exerciseDoctorProbe,
   "doctor mount": exerciseDoctorMount,
-  "exchange --config-file": exerciseExchangeConfigFile,
   serve: exerciseServe,
 };
 
@@ -294,42 +293,6 @@ function exerciseDoctorMount(context, argv) {
     return verdict(false, `overall ${document.overall}, expected ok`);
   const ids = (document.checks ?? []).map((check) => check.id).join(", ");
   return verdict(true, `overall ok over ${ids}`);
-}
-
-/**
- * The launchers' run mode names the configuration file with `--config-file`.
- * Pointed at a file that is not there, an image whose `exchange` takes the
- * option refuses by naming that file, where one that does not take it refuses
- * the option itself, so the message is the evidence the option was read.
- */
-function exerciseExchangeConfigFile(context) {
-  const missing = `${RENDEZVOUS}/alcove-gate-missing.yaml`;
-  const result = context.docker([
-    "run",
-    "--rm",
-    "--volume",
-    `${context.rendezvous}:${RENDEZVOUS}`,
-    "--workdir",
-    RENDEZVOUS,
-    context.image,
-    "exchange",
-    "--config-file",
-    missing,
-    "--log-file=exchange.log",
-    `${RENDEZVOUS}/input.csv`,
-    "./",
-  ]);
-  const output = `${result.stdout}${result.stderr}`;
-  if (
-    result.status === 0 ||
-    !output.includes(missing) ||
-    !output.includes("does not exist")
-  )
-    return verdict(
-      false,
-      `exited ${result.status} without refusing ${missing} as a configuration file that does not exist: ${output.trim()}`,
-    );
-  return verdict(true, "refused a missing configuration file by its name");
 }
 
 async function exerciseServe(context, argv) {

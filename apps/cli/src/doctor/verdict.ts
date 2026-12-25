@@ -1,5 +1,5 @@
 // The verdict `alcove doctor` produces, in both of its renderings: the
-// machine-readable JSON a launcher consumes and the human-readable check lines
+// machine-readable JSON a script consumes and the human-readable check lines
 // an operator reads. The two are built from one record set so a check cannot be
 // reported one way to a script and another way to a person.
 
@@ -100,7 +100,7 @@ export type DoctorCheck = {
  * A check plus the fields that exist only for the human rendering. `summary` is
  * the headline line; `detail` is the tool output behind a failure, which is
  * server-controlled text and so, by design, is absent from the JSON verdict --
- * a launcher gets the classified `meaning`/`action`, not raw bytes to re-render.
+ * a script gets the classified `meaning`/`action`, not raw bytes to re-render.
  */
 export interface DoctorCheckRecord extends DoctorCheck {
   summary: string;

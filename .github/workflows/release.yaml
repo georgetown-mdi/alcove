@@ -521,10 +521,10 @@ jobs:
       # job, under a token of its own.
       packages: write
     outputs:
-      # The manifest-list digest, carried to the launcher job so the reference it
-      # stamps and the reference cosign signs below are the same value. The
-      # launchers run the default image alone; the dockerhub job copies all
-      # three.
+      # The manifest-list digest, carried to the setup-scripts job so the
+      # reference it stamps and the reference cosign signs below are the same
+      # value. The setup scripts run the default image alone; the dockerhub job
+      # copies all three.
       digest: ${{ steps.index.outputs.default_digest }}
       fips_digest: ${{ steps.index.outputs.fips_digest }}
       sftp_relay_digest: ${{ steps.index.outputs.sftp_relay_digest }}
@@ -663,7 +663,7 @@ jobs:
       # consumed, not that this manifest is what the release published -- so it
       # adds to the Cosign signature rather than replacing it. Each subject is
       # the same manifest-list digest cosign signs, and the default image's is
-      # the one the launchers job stamps, so one manifest carries both claims.
+      # the one the setup-scripts job stamps, so one manifest carries both claims.
       #
       # Stored twice: in this repository's attestation store, and pushed to
       # ghcr.io beside the signature, where an admission policy reads it. No
@@ -750,8 +750,8 @@ jobs:
 
   # The release's SBOM, written from a production install of the committed
   # lockfile by a job that can only read the repository. It waits on no job, and
-  # the publish job waits on it. The launchers job attaches it to the draft
-  # release; a dry run writes it and attaches nothing.
+  # the publish job waits on it. The setup-scripts job attaches it to the
+  # draft release; a dry run writes it and attaches nothing.
   sbom:
     name: Write the release's SBOM
     runs-on: ubuntu-26.04
@@ -808,14 +808,14 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # The host-side launchers and the Windows setup scripts are handed to an
-  # operator as plaintext and pin the image by digest rather than by tag, so a
-  # release copy runs exactly the manifest signed above. Filling that digest in
-  # is what this job does to them; each is a file from this checkout with its
-  # placeholder lines rewritten, or copied as it stands. It also attaches the
-  # SBOM the sbom job wrote, once it matches the digest that job reported.
-  launchers:
-    name: Publish the stamped launchers
+  # The Windows setup scripts are handed to an operator as plaintext and pin the
+  # image by digest rather than by tag, so a release copy runs exactly the
+  # manifest signed above. Filling that digest in is what this job does to them;
+  # each is a file from this checkout with its placeholder lines rewritten, or
+  # copied as it stands. It also attaches the SBOM the sbom job wrote, once it
+  # matches the digest that job reported.
+  setup-scripts:
+    name: Publish the stamped setup scripts
     needs: [publish, release-line, sbom]
     if: ${{ github.event_name == 'push' }}
     # Held on Ubuntu 24.04 with the publish job: it needs that job's image
@@ -829,7 +829,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Stamp the launchers with the signed digest
+      - name: Stamp the setup scripts with the signed digest
         env:
           ALCOVE_DIGEST: ${{ needs.publish.outputs.digest }}
           ALCOVE_TAG: ${{ github.ref_name }}
@@ -847,7 +847,7 @@ jobs:
           ALCOVE_VERSION="${ALCOVE_TAG#v}"
           ALCOVE_PLACEHOLDER='@@ALCOVE_IMAGE_DIGEST@@'
           ALCOVE_VERSION_PLACEHOLDER='@@ALCOVE_VERSION@@'
-          mkdir -p launcher-assets
+          mkdir -p setup-script-assets
 
           # Whole-line replacements, each guarded on both sides. A file that
           # does not carry an expected line exactly once fails the release here
@@ -858,7 +858,7 @@ jobs:
           stamp() {
             source_file="$1"
             shift
-            stamped_file="launcher-assets/$(basename "$source_file")"
+            stamped_file="setup-script-assets/$(basename "$source_file")"
             cp -- "$source_file" "$stamped_file"
             while [ "$#" -gt 0 ]; do
               placeholder_line="$1"
@@ -880,16 +880,6 @@ jobs:
             done
           }
 
-          stamp support/windows-network-filedrop/start-alcove.sh \
-            "ALCOVE_IMAGE_DIGEST='@@ALCOVE_IMAGE_DIGEST@@'" \
-            "ALCOVE_IMAGE_DIGEST='${ALCOVE_DIGEST}'"
-          stamp support/windows-network-filedrop/Start-Alcove.ps1 \
-            "\$AlcoveImageDigest = '@@ALCOVE_IMAGE_DIGEST@@'" \
-            "\$AlcoveImageDigest = '${ALCOVE_DIGEST}'"
-
-          # Start-Alcove.ps1 dot-sources this one for its path resolution, and
-          # it runs on its own as the setup script, naming this release and its
-          # image.
           stamp support/windows-network-filedrop/Setup-AlcoveFileDrop.ps1 \
             "\$SetupAlcoveVersion = '@@ALCOVE_VERSION@@'" \
             "\$SetupAlcoveVersion = '${ALCOVE_VERSION}'" \
@@ -903,18 +893,18 @@ jobs:
 
           # The Command Prompt script pipes this one into the image from its own
           # folder, so the two travel as a unit. It carries no stamp.
-          cp support/windows-network-filedrop/cmd_alcove-credcheck.sh launcher-assets/
+          cp support/windows-network-filedrop/cmd_alcove-credcheck.sh setup-script-assets/
 
-          if grep -R -l -F -- "${ALCOVE_PLACEHOLDER}" launcher-assets; then
-            echo "::error::a stamped launcher still carries the placeholder" >&2
+          if grep -R -l -F -- "${ALCOVE_PLACEHOLDER}" setup-script-assets; then
+            echo "::error::a stamped setup script still carries the digest placeholder" >&2
             exit 1
           fi
-          if grep -R -l -F -- "${ALCOVE_VERSION_PLACEHOLDER}" launcher-assets; then
+          if grep -R -l -F -- "${ALCOVE_VERSION_PLACEHOLDER}" setup-script-assets; then
             echo "::error::a stamped setup script still carries the version placeholder" >&2
             exit 1
           fi
-          for stamped_file in start-alcove.sh Start-Alcove.ps1 Setup-AlcoveFileDrop.ps1 cmd_Setup-AlcoveFileDrop.cmd; do
-            grep -F -- "${ALCOVE_DIGEST}" "launcher-assets/$stamped_file" >/dev/null
+          for stamped_file in Setup-AlcoveFileDrop.ps1 cmd_Setup-AlcoveFileDrop.cmd; do
+            grep -F -- "${ALCOVE_DIGEST}" "setup-script-assets/$stamped_file" >/dev/null
           done
 
       - name: Fetch the SBOM
@@ -948,7 +938,7 @@ jobs:
       # steps still check the SBOM and write the notes (docs/RELEASES.md).
       # A tag on an older release line is created with --latest=false, and a
       # prerelease with --prerelease as well.
-      - name: Attach the launchers to the release
+      - name: Attach the setup scripts and the SBOM to the release
         env:
           GH_TOKEN: ${{ github.token }}
           ALCOVE_TAG: ${{ github.ref_name }}
@@ -967,7 +957,7 @@ jobs:
             gh release create "$ALCOVE_TAG" "${create_flags[@]}" \
               --title "Alcove $ALCOVE_TAG" --notes ''
           fi
-          gh release upload "$ALCOVE_TAG" launcher-assets/* "${RUNNER_TEMP}/sbom/alcove-${ALCOVE_TAG#v}.cdx.json" --clobber
+          gh release upload "$ALCOVE_TAG" setup-script-assets/* "${RUNNER_TEMP}/sbom/alcove-${ALCOVE_TAG#v}.cdx.json" --clobber
 
   # Docker Hub serves the same three images, signed, so a pull from either
   # registry is verified where it is pulled. Each is copied from the manifest
@@ -1638,11 +1628,11 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # After the launchers job rather than beside it, so the two never race to
+  # After the setup-scripts job rather than beside it, so the two never race to
   # create the draft release. Runs no repository code.
   hosted-manifest-publish:
     name: Attach the hosted app's manifest to the release
-    needs: [launchers, hosted-manifest-sign]
+    needs: [setup-scripts, hosted-manifest-sign]
     if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10

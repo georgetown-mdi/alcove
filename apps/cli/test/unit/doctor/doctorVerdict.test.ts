@@ -21,7 +21,7 @@ function report(checks: DoctorCheckRecord[]): DoctorReport {
   return { mode: "probe", checks };
 }
 
-describe("the JSON verdict is the launcher-facing contract", () => {
+describe("the JSON verdict is the script-facing contract", () => {
   test("has exactly version, mode, overall, and the check list", () => {
     const parsed = JSON.parse(
       verdictJson(report([{ id: "tcp_445", status: "ok", summary: "open." }])),
@@ -105,7 +105,7 @@ describe("the JSON verdict is the launcher-facing contract", () => {
 });
 
 describe("the JSON verdict line is printable ASCII", () => {
-  // A launcher that cannot classify a line prints it -- to a terminal, or into
+  // A script that cannot classify a line prints it -- to a terminal, or into
   // a log a person later reads -- and a check's meaning and action interpolate
   // the operator's own SMB_* values, which readSmbProbeInput validates only
   // against the C0 controls and DEL. The line has to be safe as BYTES, which
@@ -184,7 +184,7 @@ describe("the JSON verdict line is printable ASCII", () => {
   test("the document a consumer parses back is unchanged by the encoding", () => {
     // The escapes are JSON's own, so the keys, the value types and the parsed
     // values are what JSON.stringify alone would have produced: nothing here for
-    // a launcher's own display escape to double.
+    // a script's own display escape to double.
     const built = report([
       { id: "tcp_445", status: "ok", summary: "open." },
       {
