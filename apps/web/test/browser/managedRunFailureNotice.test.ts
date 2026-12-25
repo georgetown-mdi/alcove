@@ -11,11 +11,14 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import {
+  HELD_ID_RUN_NOTICE,
+  PARTNER_FILE_TOO_OLD_RUN_NOTICE,
+} from "@psi/runWarnings";
+import {
   clearManagedExchanges,
   createManagedExchange,
 } from "@psi/managed/managedExchangeStore";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
-import { PARTNER_FILE_TOO_OLD_RUN_NOTICE } from "@psi/runWarnings";
 import { STOPPED_DISCLOSURE_NOT_FILED_WARNING } from "@psi/managed/managedRunDriver";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
@@ -31,6 +34,8 @@ import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 const raised = vi.hoisted(() => ({
   notice: "",
+  /** Withdraws the notice once it resolves, where one is set. */
+  withdraw: undefined as Promise<void> | undefined,
   /** Holds the run before it meets the partner, where one is set. */
   meet: undefined as Promise<"meet" | "fail"> | undefined,
   /** Holds the run unsettled until the test ends it, where one is set. */
@@ -55,9 +60,13 @@ vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
     runManagedExchangeInBrowser: async (config: {
       options?: { onDataExchangeStart?: () => void };
       onWarning?: (message: string) => void;
+      onWarningWithdrawn?: (message: string) => void;
       urls: { create: (blob: Blob) => string };
     }) => {
       if (raised.notice !== "") config.onWarning?.(raised.notice);
+      void raised.withdraw?.then(() =>
+        config.onWarningWithdrawn?.(raised.notice),
+      );
       if ((await raised.meet) === "fail")
         throw new Error("the data channel closed");
       config.options?.onDataExchangeStart?.();
@@ -152,6 +161,7 @@ function holdRun(): (end: "complete" | "fail") => void {
 
 beforeEach(async () => {
   raised.notice = "";
+  raised.withdraw = undefined;
   raised.meet = undefined;
   raised.hold = undefined;
   await clearManagedExchanges();
@@ -216,6 +226,28 @@ describe("a notice raised while a run waits for the partner", () => {
       .element(page.getByText("The run could not be completed"))
       .toBeInTheDocument();
     expect(copiesOf(PARTNER_FILE_TOO_OLD_RUN_NOTICE)).toBe(0);
+  });
+
+  test("goes when the run withdraws it, with the partner still awaited", async () => {
+    expectConsole("error", "Error: the data channel closed");
+    raised.notice = HELD_ID_RUN_NOTICE;
+    const withdrawal = gate<void>();
+    raised.withdraw = withdrawal.held;
+    const moveOn = holdBeforeMeeting();
+
+    await startRun();
+    await expect.element(page.getByText(HELD_ID_RUN_NOTICE)).toBeVisible();
+
+    withdrawal.release();
+    await expect
+      .element(page.getByText(HELD_ID_RUN_NOTICE))
+      .not.toBeInTheDocument();
+    expect(app.container.textContent).toContain("Connecting to your partner");
+
+    moveOn("fail");
+    await expect
+      .element(page.getByText("The run could not be completed"))
+      .toBeInTheDocument();
   });
 
   test("goes when the data exchange starts, and stays gone once the run completes", async () => {

@@ -12,11 +12,14 @@ import {
   ID_TAKEN_MESSAGE,
 } from "../../../src/connection/webrtc/brokerClient";
 import {
+  ID_HELD_NOTICE,
+  ID_TAKEN_RETRY_WINDOW_MS,
   NO_STUN_URL_WARNING,
   openWebRtcPeerSession,
   relaysLeftOutWarning,
   StoredSecretsReplacedError,
 } from "../../../src/connection/webrtc/weriftPeer";
+import { exitCodeForError } from "../../../src/util/exit";
 import { snapshotDiagnosticSinkAndLevel } from "../../loggingTestSupport";
 import { waitFor } from "../../support";
 
@@ -27,7 +30,8 @@ import type { RTCPeerConnection } from "werift";
  * The acceptor's wait while its key file holds a previous secret
  * (docs/spec/KEY_EXCHANGE.md, "WebRTC rendezvous peer-id derivation"): which ids
  * it registers under and offers to, which rendezvous carries the session, and
- * what ends the other. A scripted broker answers every registration, and a
+ * what ends the other; and any run's wait on an id the coordination server
+ * still holds (docs/spec/WEBRTC_TRANSPORT.md, Re-registering the same id). A scripted broker answers every registration, and a
  * scripted peer connection opens its channel on command.
  */
 
@@ -99,6 +103,9 @@ class ScriptedSocket {
 class FakeChannel {
   readyState = "connecting";
   bufferedAmount = 0;
+  readonly ordered = true;
+  readonly maxRetransmits = null;
+  readonly maxPacketLifeTime = null;
   onopen: (() => void) | undefined;
   onclose: (() => void) | undefined;
   onmessage: ((event: { data: unknown }) => void) | undefined;
@@ -204,6 +211,8 @@ async function startRendezvous(options: {
   expectedRegistrations: number;
   onRegistered?: () => void;
   loadedSecretsStored?: () => Promise<boolean>;
+  onIdHeld?: (notice: string) => void;
+  signal?: AbortSignal;
   /** The ICE servers the run lists; absent is one STUN entry. */
   iceServers?: Array<{ urls: string }>;
   relaysLeftOut?: string[];
@@ -245,9 +254,13 @@ async function startRendezvous(options: {
     relaysLeftOut: options.relaysLeftOut,
     rendezvousTimeoutMs: options.rendezvousTimeoutMs ?? 10_000,
     channelOpenTimeoutMs: 10_000,
-    signal: teardown.signal,
+    signal:
+      options.signal === undefined
+        ? teardown.signal
+        : AbortSignal.any([options.signal, teardown.signal]),
     onRegistered: options.onRegistered,
     loadedSecretsStored: options.loadedSecretsStored,
+    onIdHeld: options.onIdHeld,
     peerConnectionFactory: () => {
       const peer = new ScriptedPeer();
       peers.push(peer);
@@ -432,9 +445,9 @@ test("a wait no partner arrives at under either secret ends as a partner who nev
   expect(failureCauseOf(failure)?.kind).toBe("partner-never-arrived");
 });
 
-describe("an acceptor id the coordination server still holds from a dropped run", () => {
+describe("an id the coordination server still holds from a dropped run", () => {
   const BROKER_HOLD_MS = 90_000;
-  const RETRY_WINDOW_MS = 120_000;
+  const RETRY_WINDOW_MS = ID_TAKEN_RETRY_WINDOW_MS;
   const WAIT_MS = 10 * 60_000;
 
   function holdClock(): void {
@@ -447,9 +460,10 @@ describe("an acceptor id the coordination server still holds from a dropped run"
   async function heldIds(
     secrets: ReadonlyArray<string>,
     heldMs: number,
+    role: "inviter" | "acceptor" = "acceptor",
   ): Promise<Record<string, number>> {
     const ids = await Promise.all(secrets.map(idsOf));
-    return Object.fromEntries(ids.map(({ acceptor }) => [acceptor, heldMs]));
+    return Object.fromEntries(ids.map((pair) => [pair[role], heldMs]));
   }
 
   async function settled(session: Promise<unknown>): Promise<boolean> {
@@ -475,6 +489,7 @@ describe("an acceptor id the coordination server still holds from a dropped run"
     async ({ heldSecrets, partnerSecret }) => {
       holdClock();
       const partner = await idsOf(partnerSecret);
+      const onIdHeld = vi.fn();
       let registrations = 0;
       const { session, legUnder } = await startRendezvous({
         role: "acceptor",
@@ -487,8 +502,10 @@ describe("an acceptor id the coordination server still holds from a dropped run"
           registrations += 1;
         },
         loadedSecretsStored: () => Promise.resolve(true),
+        onIdHeld,
       });
       expect(await settled(session)).toBe(false);
+      expect(onIdHeld.mock.calls).toEqual([[ID_HELD_NOTICE]]);
 
       await vi.advanceTimersByTimeAsync(RETRY_WINDOW_MS + 1_000);
       expect(await settled(session)).toBe(false);
@@ -498,6 +515,7 @@ describe("an acceptor id the coordination server still holds from a dropped run"
       peer.channels[0]!.open();
       expect((await session).channel).toBe(peer.channels[0]);
       expect(registrations).toBe(1);
+      expect(onIdHeld).toHaveBeenCalledOnce();
     },
   );
 
@@ -679,8 +697,9 @@ describe("an acceptor id the coordination server still holds from a dropped run"
     expect(sockets.flatMap((socket) => socket.offeredTo())).toEqual([]);
   });
 
-  test("a wait never refused does not read the key store", async () => {
+  test("a wait never refused does not read the key store, and gives no notice", async () => {
     const current = await idsOf(CURRENT);
+    const onIdHeld = vi.fn();
     const loadedSecretsStored = vi.fn(() => Promise.resolve(false));
     const { session, legUnder } = await startRendezvous({
       role: "acceptor",
@@ -688,26 +707,148 @@ describe("an acceptor id the coordination server still holds from a dropped run"
       previousSharedSecret: PREVIOUS,
       expectedRegistrations: 2,
       loadedSecretsStored,
+      onIdHeld,
     });
     const { peer } = legUnder(current.acceptor);
     peer.channels[0]!.open();
     expect((await session).channel).toBe(peer.channels[0]);
     expect(loadedSecretsStored).not.toHaveBeenCalled();
+    expect(onIdHeld).not.toHaveBeenCalled();
   });
 
-  test("a run holding no previous secret is refused at once, and does not read the key store", async () => {
-    holdClock();
-    const loadedSecretsStored = vi.fn(() => Promise.resolve(true));
-    const { session, sockets } = await startRendezvous({
-      role: "acceptor",
-      sharedSecret: CURRENT,
-      rendezvousTimeoutMs: WAIT_MS,
-      held: await heldIds([CURRENT], BROKER_HOLD_MS),
-      expectedRegistrations: 1,
-      loadedSecretsStored,
-    });
-    await expect(session).rejects.toThrow(ID_TAKEN_MESSAGE);
-    expect(sockets).toHaveLength(1);
-    expect(loadedSecretsStored).not.toHaveBeenCalled();
-  });
+  describe.each(["inviter", "acceptor"] as const)(
+    "an %s holding one secret",
+    (role) => {
+      const other = role === "inviter" ? "acceptor" : "inviter";
+
+      /** Start the wait of `role` with its id held for `heldMs`. */
+      async function startHeld(
+        heldMs: number,
+        options: Partial<Parameters<typeof startRendezvous>[0]> = {},
+      ) {
+        holdClock();
+        return startRendezvous({
+          role,
+          sharedSecret: CURRENT,
+          rendezvousTimeoutMs: WAIT_MS,
+          held: await heldIds([CURRENT], heldMs, role),
+          expectedRegistrations: 1,
+          ...options,
+        });
+      }
+
+      test("registers once its id is freed, meets its partner, and gives the notice once", async () => {
+        const ids = await idsOf(CURRENT);
+        const onIdHeld = vi.fn();
+        const onRegistered = vi.fn();
+        const { session, sockets, legUnder } = await startHeld(BROKER_HOLD_MS, {
+          loadedSecretsStored: () => Promise.resolve(true),
+          onIdHeld,
+          onRegistered,
+        });
+        expect(await settled(session)).toBe(false);
+        expect(onIdHeld.mock.calls).toEqual([[ID_HELD_NOTICE]]);
+        expect(onRegistered).not.toHaveBeenCalled();
+
+        await vi.advanceTimersByTimeAsync(RETRY_WINDOW_MS + 1_000);
+        expect(await settled(session)).toBe(false);
+        expect(sockets.length).toBeGreaterThan(2);
+        expect(onRegistered).toHaveBeenCalledOnce();
+        const { socket, peer } = legUnder(ids[role]);
+        if (role === "acceptor") {
+          expect(socket.offeredTo()).toContain(ids[other]);
+          peer.channels[0]!.open();
+        } else {
+          socket.deliver({
+            type: BROKER_MESSAGE.offer,
+            src: ids[other],
+            payload: {
+              connectionId: "dc_partner",
+              sdp: { type: "offer", sdp: "v=0\r\noffer\r\n" },
+            },
+          });
+          await vi.waitFor(() =>
+            expect(socket.sent.map((frame) => frame.type)).toContain(
+              BROKER_MESSAGE.answer,
+            ),
+          );
+          const channel = new FakeChannel("dc_partner");
+          peer.ondatachannel?.({ channel });
+          channel.open();
+        }
+        expect(await session).toBeDefined();
+        expect(onIdHeld).toHaveBeenCalledOnce();
+      });
+
+      test.each([
+        {
+          ends: "the retry window",
+          rendezvousTimeoutMs: WAIT_MS,
+          endsAtMs: RETRY_WINDOW_MS,
+        },
+        {
+          ends: "a shorter rendezvous budget",
+          rendezvousTimeoutMs: 60_000,
+          endsAtMs: 60_000,
+        },
+      ])(
+        "whose id stays refused to the end of $ends fails with the first registration's refusal",
+        async ({ rendezvousTimeoutMs, endsAtMs }) => {
+          const onIdHeld = vi.fn();
+          const { session, sockets } = await startHeld(Infinity, {
+            rendezvousTimeoutMs,
+            onIdHeld,
+          });
+          await vi.advanceTimersByTimeAsync(endsAtMs - 2_000);
+          expect(await settled(session)).toBe(false);
+          await vi.advanceTimersByTimeAsync(3_000);
+
+          const failure = await session.catch((err: unknown) => err);
+          expect(failure).toBeInstanceOf(ConnectionError);
+          expect((failure as ConnectionError).message).toBe(ID_TAKEN_MESSAGE);
+          expect(exitCodeForError(failure)).toBe(64);
+          expect(failureCauseOf(failure)).toEqual({
+            kind: "role-taken",
+            at: "coordination-server",
+          });
+          expect(onIdHeld).toHaveBeenCalledOnce();
+          expect(sockets.every((socket) => socket.closeCalls > 0)).toBe(true);
+        },
+      );
+
+      test("whose key store took another secret while it was refused ends with the refusal, sending nothing", async () => {
+        const { session, sockets } = await startHeld(2_000, {
+          loadedSecretsStored: () => Promise.resolve(false),
+        });
+        await vi.advanceTimersByTimeAsync(10_000);
+        await expect(session).rejects.toBeInstanceOf(
+          StoredSecretsReplacedError,
+        );
+        const negotiation: Array<unknown> = [
+          BROKER_MESSAGE.offer,
+          BROKER_MESSAGE.answer,
+        ];
+        expect(
+          sockets
+            .flatMap((socket) => socket.sent)
+            .filter((frame) => negotiation.includes(frame.type)),
+        ).toEqual([]);
+        expect(sockets.every((socket) => socket.closeCalls > 0)).toBe(true);
+      });
+
+      test("ends at once on an interrupt while its id is held", async () => {
+        const interrupt = new AbortController();
+        const { session, sockets } = await startHeld(Infinity, {
+          signal: interrupt.signal,
+        });
+        await vi.advanceTimersByTimeAsync(20_000);
+        const registered = sockets.length;
+        expect(await settled(session)).toBe(false);
+        interrupt.abort();
+        await expect(session).rejects.toThrow(/rendezvous was cancelled/);
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect(sockets).toHaveLength(registered);
+      });
+    },
+  );
 });

@@ -921,10 +921,10 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
   },
 };
 
-/** A failure of an SFTP run that only its live error names. The record holds the
- * run as another kind, so no scheduled window's end notifies of one. */
+/** A failure that only the run's live error names. The record holds the run as
+ * another kind, so no scheduled window's end notifies of one. */
 export type ManagedLiveFailureKind =
-  "partner-file-too-old" | "earlier-attempt-file";
+  "partner-file-too-old" | "earlier-attempt-file" | "role-taken";
 
 /** The group of every kind of failure, and what its run sent. */
 const LAYOUTS: Readonly<
@@ -936,6 +936,7 @@ const LAYOUTS: Readonly<
   ...KINDS,
   "partner-file-too-old": { group: "run-again", sent: "unstated" },
   "earlier-attempt-file": { group: "fix-here", sent: "unstated" },
+  "role-taken": { group: "run-again", sent: "unstated" },
 };
 
 /** A tier's group. */

@@ -7,7 +7,7 @@ title: "CLI Warning Inventory"
 _Status: built.
 The rows listed under [Applied](#applied) are in effect.
 Every disposition below is decided: the owner ruled the 18 rows a two-lens review flagged on 2026-12-11, and their cells state the ruled outcome; every other row goes ahead as proposed.
-L110 to L123 are sites added after the first sweep.
+L110 to L124 are sites added after the first sweep.
 There is no L12: L11 covers its site, since one helper composes both messages.
 The test is the one [warning-inventory.md](warning-inventory.md) applies to the web app, read for a terminal ([The test this inventory applies](#the-test-this-inventory-applies)).
 The console's frame around a relayed line, row E5a of that note, is audited here ([The console's relayed-warning frame](#the-consoles-relayed-warning-frame-row-e5a)).
@@ -21,20 +21,20 @@ Line numbers are as of staging `9c5213f3d` and move with any edit above them.
 
 | Disposition | Rows |
 | --- | --- |
-| keep | 56 |
+| keep | 57 |
 | shorten or reword, stays a warning | 10 |
 | information | 43 |
 | shorten or reword, becomes information | 10 |
 | debug | 3 |
 | warns with L89's text (L114) | 1 |
-| Total | 123 |
+| Total | 124 |
 
-- L64 is split by its two variants, each counted under its own disposition, so the table counts 123 for 122 rows.
+- L64 is split by its two variants, each counted under its own disposition, so the table counts 124 for 123 rows.
 - Four rows are held as warnings by the acceptance criteria, whatever the test says: L2 and L34 (checking the SFTP host-key fingerprint against an independent source), L35 (a quick exchange has no shared secret), and L33 (a credential file inside a folder the partner syncs).
   L2 is counted under shorten, stays a warning; the rest under keep.
-- 66 still raise a warning after the dispositions: the 56 kept and the 10 shortened or reworded that stay warnings, L64's `shared_secret` variant among them.
-- **Rows the console relays.** A console run raises 23 rows as fd-3 `warning` events, which the console shows in its run view: L1, L2, L3, L4, L5, L6, L8, L9, L10, L11, L13, L14, L15, L16, L17, L20, L21, L22, L116, L118, L119, L120 and L121.
-  Of these, 15 stay warnings (L2, L4, L9, L11, L13, L15, L16, L17, L20, L21, L22, L116, L119, L120 and L121) and 8 become information (L1, L3, L5, L6, L8, L10, L14 and L118).
+- 67 still raise a warning after the dispositions: the 57 kept and the 10 shortened or reworded that stay warnings, L64's `shared_secret` variant among them.
+- **Rows the console relays.** A console run raises 24 rows as fd-3 `warning` events, which the console shows in its run view: L1, L2, L3, L4, L5, L6, L8, L9, L10, L11, L13, L14, L15, L16, L17, L20, L21, L22, L116, L118, L119, L120, L121 and L124.
+  Of these, 16 stay warnings (L2, L4, L9, L11, L13, L15, L16, L17, L20, L21, L22, L116, L119, L120, L121 and L124) and 8 become information (L1, L3, L5, L6, L8, L10, L14 and L118).
   One more, L7, is an fd-3 warning the relay would pass through, but no console run sets the flag that raises it.
   L109 shows in the console's relay check, not in the run view.
 - **Rows the console shows from a child's stderr.** L76, L77 and L78 show in the console's verify view, and L60, L65, L112 and L113 in its terms update notice, from `alcove receipt verify` and `alcove terms update` ([How the sites were found](#how-the-sites-were-found)).
@@ -72,7 +72,7 @@ The rows left over from the earlier changes, applied as proposed:
   L2 and L71 are security notices (a host-key divergence and a regenerated signing identity); only their text changed.
 - Debug: L31.
 - Kept as warnings, unchanged: L4, L9, L11, L13, L15 to L20, L22, L25, L28, L32, L35, L51, L54, L58, L59, L60, L61, L62, L76 and L109.
-- L110 to L123, listed under [Sites added after the first sweep](#sites-added-after-the-first-sweep), with the dispositions their cells state.
+- L110 to L124, listed under [Sites added after the first sweep](#sites-added-after-the-first-sweep), with the dispositions their cells state.
   L114 was ruled after the 2026-12-11 review: a run whose ICE list holds no `stun` url asks its first TURN url's host where that url runs over UDP, and gives L89's line where it does not.
 - The CLI's folder-path refusal: the remedy now reads "Run again with your own folders: <template>, or mount the shared folder at that path and run again." (plural for two folders), and "<template>." alone where a path names something other than a folder. Under `--no-run` the text is unchanged.
 - The console's display of the relayed rows that became information: L1, L3, L5, L6, L8, L10, L14 and L118 show in the information notice beside the warning frame ([The split, as applied](#the-split-as-applied)).
@@ -344,6 +344,7 @@ Found by diffing `apps/cli/src` against the sweep's date; the table's columns ar
 | L121 | `run/prepare.ts`; `unfinishedRunNote.ts` | `unfinishedRunNotice`: "An earlier run may have sent your data to your partner at ..., and no exchange record of it was saved. ..." | The note a run saves before its payload is there at the next run's start | Add that run to an account of what was disclosed | The disclosure is in no record | terminal; `unfinishedRun` event | keep: a disclosure may be missing from the operator's account |
 | L122 | `unfinishedRunNote.ts` | "the note that this run is about to send data could not be saved to ... The run goes on. If it is killed before it ends, there may be no file saying that data may have gone out." | The note could not be written | Fix what blocked the write | Nothing, unless this run is killed | terminal | keep (close call): the run's exit code is what is left if it is killed |
 | L123 | `unfinishedRunNote.ts` | "this run's note at ... could not be removed ... Delete it: ..." | The note could not be removed once the run's record was saved | Delete the file | The next run reports a record that was not saved | terminal | keep: the text names the step |
+| L124 | `protocol.ts:1113` | `ID_HELD_NOTICE`: "The coordination server still holds a connection for this side of the exchange, probably from a run that was cut off. Trying again for up to 2 minutes. If another run of this exchange is going, or your partner set the same connection.role, stop this run and fix that first." | A WebRTC run's first registration was refused because the server holds this side's id | Nothing after an outage; otherwise stop this run, and stop the other run or correct `connection.role` | The run ends with exit 64 after 2 minutes where the id stays held | both (`coordinationIdHeld`) | keep: the wait can be the sign of a second run or of a wrong role, which only the operator can correct |
 
 ## The console's relayed-warning frame (row E5a)
 

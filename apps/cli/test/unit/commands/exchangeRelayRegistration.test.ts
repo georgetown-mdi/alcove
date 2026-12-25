@@ -6,11 +6,14 @@ import type { Arguments } from "yargs";
 import YAML from "yaml";
 import { deriveRelayKey } from "@alcove/core/relayCredential";
 import { relayRegistrarAuthorization } from "@alcove/relay-protocol/relayRegistrarProof";
+import { ConnectionError } from "@alcove/errors/errors";
 import type { PreparedExchange } from "@alcove/core/exchange";
 
 import { PERSISTENCE_LOSS_EXIT_CODE } from "@alcove/cli-contract";
 
 import { handler } from "../../../src/commands/exchange";
+import { BrokerIdTakenError } from "../../../src/connection/webrtc/brokerClient";
+import { StoredSecretsReplacedError } from "../../../src/connection/webrtc/weriftPeer";
 import { loadKeyFile, saveKeyFile } from "../../../src/keyFile";
 import { runProtocol, type RunProtocolOptions } from "../../../src/protocol";
 import { captureProcessExit } from "../../exitCapture";
@@ -28,7 +31,10 @@ import {
 // the run makes afterwards. relayRegistrar.test.ts covers the requests
 // themselves.
 
-const logged = vi.hoisted(() => ({ errors: [] as string[] }));
+const logged = vi.hoisted(() => ({
+  errors: [] as string[],
+  lines: [] as string[],
+}));
 
 vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   const actual =
@@ -36,11 +42,14 @@ vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   return {
     ...actual,
     getLogger: () => ({
-      info: () => {},
+      info: (msg: string) => logged.lines.push(msg),
       debug: () => {},
       trace: () => {},
-      warn: () => {},
-      error: (msg: string) => logged.errors.push(msg),
+      warn: (msg: string) => logged.lines.push(msg),
+      error: (msg: string) => {
+        logged.errors.push(msg);
+        logged.lines.push(msg);
+      },
     }),
   };
 });
@@ -132,6 +141,7 @@ beforeEach(() => {
   input = path.join(dir, "in.csv");
   fs.writeFileSync(input, "ssn\n123456789\n");
   logged.errors.length = 0;
+  logged.lines.length = 0;
   vi.mocked(runProtocol).mockReset();
   exitSpy = captureProcessExit();
   process.exitCode = undefined;
@@ -163,9 +173,10 @@ function runHandler(): Promise<void> {
 
 /** A stubbed run that rotates the key file as the key exchange does. */
 function rotateLikeTheKeyExchange(options: RunProtocolOptions): void {
+  options.auth?.onRotatedSecretStoring?.(ROTATED);
   saveKeyFile(keyFile, {
     sharedSecret: ROTATED,
-    ...(options.auth?.relayRegistrationFollows === true && {
+    ...(options.auth?.onRotatedSecretStoring !== undefined && {
       relayRegistrationPendingSince: new Date().toISOString(),
     }),
   });
@@ -235,7 +246,7 @@ test("after the run, the rotated key is registered signed with the pre-rotation 
   saveKeyFile(keyFile, { sharedSecret: PRE_ROTATION });
   const requests = useRegistrar([registrationAnswer()]);
   vi.mocked(runProtocol).mockImplementationOnce(async (options) => {
-    expect(options.auth?.relayRegistrationFollows).toBe(true);
+    expect(options.auth?.onRotatedSecretStoring).toBeDefined();
     rotateLikeTheKeyExchange(options);
     await options.fileSyncRuntime?.onRemoteFollowUp?.();
     return { outcome: "completed" };
@@ -282,6 +293,38 @@ test("a run that fails after rotating still registers the rotated key", async ()
   expect(loadKeyFile(keyFile)).toEqual({ sharedSecret: ROTATED });
 });
 
+test.each([
+  ["StoredSecretsReplacedError", () => new StoredSecretsReplacedError(), 64],
+  ["BrokerIdTakenError", () => new BrokerIdTakenError(), 64],
+  [
+    "a plain ConnectionError before its key exchange",
+    () => new ConnectionError("the partner did not arrive", "transport"),
+    69,
+  ],
+])(
+  "a run ending in %s leaves another run's rotation alone",
+  async (_name, failure, exitCode) => {
+    writeConfig();
+    saveKeyFile(keyFile, { sharedSecret: PRE_ROTATION });
+    const requests = useRegistrar([registrationAnswer()]);
+    let otherRunsKeyFile: Buffer | undefined;
+    vi.mocked(runProtocol).mockImplementationOnce(async () => {
+      saveKeyFile(keyFile, {
+        sharedSecret: ROTATED,
+        relayRegistrationPendingSince: PENDING_SINCE,
+      });
+      otherRunsKeyFile = fs.readFileSync(keyFile);
+      throw failure();
+    });
+    await expect(runHandler()).rejects.toThrow(`exit:${exitCode}`);
+    expect(requests).toHaveLength(0);
+    expect(fs.readFileSync(keyFile)).toEqual(otherRunsKeyFile);
+    expect(
+      logged.lines.filter((line) => /rotat|relay key/i.test(line)),
+    ).toEqual([]);
+  },
+);
+
 test("a run listing the invitation's relay beside its own still retries and registers at its own registrar", async () => {
   writeConfig({
     invitation_relay: {
@@ -298,7 +341,7 @@ test("a run listing the invitation's relay beside its own still retries and regi
     registrationAnswer(30, "2026-02-01T00:00:00Z"),
   ]);
   vi.mocked(runProtocol).mockImplementationOnce(async (options) => {
-    expect(options.auth?.relayRegistrationFollows).toBe(true);
+    expect(options.auth?.onRotatedSecretStoring).toBeDefined();
     rotateLikeTheKeyExchange(options);
     await options.fileSyncRuntime?.onRemoteFollowUp?.();
     return { outcome: "completed" };

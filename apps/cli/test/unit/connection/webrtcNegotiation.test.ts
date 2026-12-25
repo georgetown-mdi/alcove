@@ -2059,9 +2059,9 @@ test("the first registration's OPEN is reported once, and a later attempt's is n
 });
 
 // The gate on attempt 0 relies on this: a first registration that does not
-// succeed ends the run, so no later attempt can be the first to register.
+// succeed ends the run, so no later attempt can be the first to register. One
+// refused as ID-TAKEN is tried again inside attempt 0.
 test.each([
-  ["refused as ID-TAKEN", refuseIdTaken],
   ["dropped", (socket: ScriptedSocket) => socket.drop()],
   ["failed", (socket: ScriptedSocket) => socket.fail()],
 ])(
@@ -2228,16 +2228,6 @@ test("a re-registration still refused past the retry window fails naming another
   );
   expect(sockets.length).toBeGreaterThan(2);
   expect(peers[1].closeCalls).toBe(1);
-});
-
-test("a first registration refused as ID-TAKEN fails at once as the role mistake", async () => {
-  const { socket, sockets, session } = await startRendezvous({
-    role: "acceptor",
-    confirmRegistration: false,
-  });
-  refuseIdTaken(socket);
-  await expect(session).rejects.toThrow(ID_TAKEN_MESSAGE);
-  expect(sockets).toHaveLength(1);
 });
 
 test("an interrupt during an ID-TAKEN retry ends the wait at once", async () => {
@@ -3302,13 +3292,19 @@ test("a re-registration that fails reports a path failure and is retried", async
 });
 
 test("a refusal from the coordination server is not a path failure", async () => {
+  holdAttemptClock();
   const failures: Array<WebRtcPathFailure> = [];
+  const windowMs = 5_000;
   const { socket, session } = await startRendezvous({
     role: "acceptor",
     confirmRegistration: false,
+    rendezvousTimeoutMs: TEN_MINUTES_MS,
+    idTakenRetryWindowMs: windowMs,
+    laterRegistration: refuseIdTaken,
     onPathFailed: (failure) => failures.push(failure),
   });
   refuseIdTaken(socket);
+  await vi.advanceTimersByTimeAsync(windowMs + 1_000);
   await expect(session).rejects.toThrow(ID_TAKEN_MESSAGE);
   expect(failures).toEqual([]);
 });

@@ -404,6 +404,8 @@ export function useManagedRunSurface(
             const [escapedWarning] = appendSanitizedRunWarning([], message);
             dispatchSurface({ type: "warning-raised", escapedWarning });
           },
+          onWarningWithdrawn: (message) =>
+            dispatchSurface({ type: "warning-withdrawn", message }),
           onResolvedMatching: (resolved) =>
             dispatchSurface({ type: "matching-resolved", matching: resolved }),
           ...(confirmPresentedKey !== undefined && { confirmPresentedKey }),

@@ -53,6 +53,7 @@ import { runExchange } from "@alcove/core/exchange";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
+  HELD_ID_RUN_NOTICE,
   PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
   SAVED_UNDECLARED_COLUMNS_REMEDY,
   SAVED_WITHOUT_COLUMN_CHOICE_REMEDY,
@@ -310,6 +311,10 @@ export interface ManagedRunDriverConfig {
    * surface omits it and all are dropped. Never a terminal -- the run still settles
    * exactly once, and a notice from the teardown's close can arrive after it. */
   onWarning?: (message: string) => void;
+  /** A notice raised through {@link onWarning} that no longer describes the
+   * run, such as a wait it has come out of. Optional: a caller with no notice
+   * surface omits it. */
+  onWarningWithdrawn?: (message: string) => void;
   /** What the two parties' agreed `deduplicate` values resolved to, reported
    * once the terms are agreed on and before the first round. It states the run's
    * own terms rather than raising a notice, so an attended re-run shows it as
@@ -379,6 +384,7 @@ export function runManagedExchangeInBrowser(
     source,
     urls,
     onWarning,
+    onWarningWithdrawn,
     onResolvedMatching,
     onPairTableFactors,
     onDefaultRelayEnrollment,
@@ -859,9 +865,17 @@ export function runManagedExchangeInBrowser(
       onCloseOutcome: emitCloseWarning,
       onRunNotice: emitRunNotice,
       openWebRtc: async ({ signal: webRtcSignal, onPathFailed }) => {
+        let heldSince: number | undefined;
         const acquisition = await beginManagedRendezvous(current, {
           relayPlan,
           signal: webRtcSignal,
+          onIdHeld: () => {
+            heldSince = Date.now();
+            emitRunNotice(HELD_ID_RUN_NOTICE);
+          },
+          onIdFreed: () => {
+            if (!signal.aborted) onWarningWithdrawn?.(HELD_ID_RUN_NOTICE);
+          },
           onPathFailed,
           ...previousOption,
           ...(peerWaitTimeoutMs !== undefined ? { peerWaitTimeoutMs } : {}),
@@ -871,11 +885,12 @@ export function runManagedExchangeInBrowser(
         try {
           if (acquisition.side === "inviter") {
             peer = acquisition.peer;
+            const heldMs = heldSince === undefined ? 0 : Date.now() - heldSince;
             conn = await waitForIncomingConnection(peer, {
               signal: webRtcSignal,
               onPathFailed,
               ...(peerWaitTimeoutMs !== undefined
-                ? { timeoutMs: peerWaitTimeoutMs }
+                ? { timeoutMs: Math.max(1, peerWaitTimeoutMs - heldMs) }
                 : {}),
             });
           } else {

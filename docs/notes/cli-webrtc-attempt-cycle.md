@@ -86,8 +86,9 @@ there is expected. The retry window is 2 minutes -- that timeout with margin
 -- with waits starting at 0.5 s and doubling to 10 s, about fifteen tries at
 most. A refusal that outlasts the window means something else holds the id,
 most likely another run in the same role, and the wait fails saying so. A
-first registration's `ID-TAKEN` keeps its meaning, the symmetric-role mistake,
-and still fails at once, except in an acceptor waiting under two secrets
+first registration's `ID-TAKEN` is retried the same way, since a run started
+just after an outage meets it. It can also be the symmetric-role mistake, so
+the run says at the first refusal what it is waiting for and names that cause
 ([WEBRTC_TRANSPORT.md](../spec/WEBRTC_TRANSPORT.md#connection-attempts)).
 
 **The acceptor stops offering 30 s before an attempt another follows.** The

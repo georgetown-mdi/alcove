@@ -749,14 +749,24 @@ export async function runExchangeFromConfiguration(
   // The registration signs with authentication.sharedSecret, the secret
   // loaded before the run: the rotation rewrites the key file, not this object.
   const relayRegistrar = relayRegistrarForRun(connection);
+  let rotatedSecret: string | undefined;
   const authentication: AuthPersist =
     relayRegistrar === undefined
       ? loadedAuthentication
-      : { ...loadedAuthentication, relayRegistrationFollows: true };
+      : {
+          ...loadedAuthentication,
+          onRotatedSecretStoring: (secret) => {
+            rotatedSecret = secret;
+          },
+        };
   const relayMaxAgeDays = authentication.tokenMaxAgeDays ?? null;
   let relayRegistrationAttempted = false;
   const registerRotatedKey = async (): Promise<boolean> => {
-    if (relayRegistrar === undefined || relayRegistrationAttempted)
+    if (
+      relayRegistrar === undefined ||
+      rotatedSecret === undefined ||
+      relayRegistrationAttempted
+    )
       return false;
     relayRegistrationAttempted = true;
     let result: RotatedRelayKeyResult;
@@ -764,6 +774,7 @@ export async function runExchangeFromConfiguration(
       result = await registerRotatedRelayKey({
         registrar: relayRegistrar,
         preRotationSecret: authentication.sharedSecret,
+        rotatedSecret,
         keyStore,
         maxAgeDays: relayMaxAgeDays,
       });

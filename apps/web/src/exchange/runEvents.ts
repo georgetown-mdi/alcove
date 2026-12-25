@@ -1,6 +1,9 @@
 import { whenDiagnostic } from "@utils/diagnostics";
 
-import { appendSanitizedRunWarning } from "@psi/runWarnings";
+import {
+  appendSanitizedRunWarning,
+  withdrawRunWarning,
+} from "@psi/runWarnings";
 
 import { isExchangeBusyError, reattachOnBusy } from "./reattachOnBusy";
 import {
@@ -105,6 +108,8 @@ export function buildRunEvents({
     },
     onWarning: (message) =>
       setWarnings((current) => appendSanitizedRunWarning(current, message)),
+    onWarningWithdrawn: (message) =>
+      setWarnings((current) => withdrawRunWarning(current, message)),
     ...(setNotices !== undefined && {
       onNotice: (message: string) =>
         setNotices((current) => appendSanitizedRunWarning(current, message)),

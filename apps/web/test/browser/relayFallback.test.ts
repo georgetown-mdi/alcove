@@ -520,7 +520,8 @@ test.each([
 );
 
 /** `listenAsInviter` on the test broker, where `act` runs on the peer's socket
- * once the registration waits, before the broker's own answer. */
+ * once the registration waits, before the broker's own answer. An id refused
+ * as taken is tried again for 2 seconds, not the default wait. */
 function listenWithSocketAct(
   secret: string,
   act: (socket: WebSocket) => void,
@@ -532,6 +533,7 @@ function listenWithSocketAct(
     path: "/api/",
   };
   return listenAsInviter(secret, endpoint, {
+    totalTimeoutMs: 2_000,
     peerFactory: (id, options) => {
       const peer = boundPeerSignaling(
         new Peer(id, {

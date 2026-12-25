@@ -1203,6 +1203,42 @@ describe("classifyManagedRunFailure: a run over SFTP whose message write was not
   });
 });
 
+describe("classifyManagedRunFailure: a coordination server still holding this side's id", () => {
+  const cause = { kind: "role-taken", at: "coordination-server" } as const;
+  const refusal = () =>
+    markFailureCause(
+      new ConnectionError(failureCauseSentence(cause), "usage"),
+      cause,
+    );
+
+  test.each(["inviter", "acceptor"] as const)(
+    "tells the %s to close the other window and run again, with no new invitation",
+    (side) => {
+      const lastRun = rerunFailureLastRun(refusal(), NOW, false, false);
+      expect(lastRun).toMatchObject({ failureKind: "transport" });
+      const failure = classifyAgainstOneRecord(
+        refusal(),
+        record({ side, lastRun }),
+        undefined,
+        NOW,
+        false,
+      );
+      expect(failure).toEqual({
+        kind: "role-taken",
+        title: "The run could not be completed",
+        message:
+          "The coordination server already holds a connection in this side's " +
+          "role for this exchange. Close any other window running this " +
+          "exchange, and check with your partner that one of you created the " +
+          "invitation and the other accepted it, then run the exchange again.",
+        recovery: "retry",
+      });
+      expect(failure.message).not.toMatch(/re-invite|new invitation/i);
+      expect(managedRunReinvites(failure)).toBe(false);
+    },
+  );
+});
+
 describe("classifyManagedRunFailure: an SFTP server refusing connections", () => {
   const stored = record({
     ...SFTP_RECORD_FIELDS,
@@ -2395,6 +2431,7 @@ describe("the launch error a classified state shows", () => {
     "partner-file-too-old": "withheld",
     "earlier-attempt-file": "withheld",
     "sftp-connections-refused": "withheld",
+    "role-taken": "withheld",
     "message-write-unconfirmed": "attributed",
     "shared-name": "attributed",
     "partner-set-too-large": "withheld",

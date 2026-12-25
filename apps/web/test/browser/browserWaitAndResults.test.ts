@@ -15,10 +15,11 @@ import {
   PartnerNoShowError,
   waitForIncomingConnection,
 } from "@psi/transport/waitForConnection";
+import { dialAsAcceptor, listenAsInviter } from "@psi/transport/rendezvous";
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
+import { HELD_ID_RUN_NOTICE } from "@psi/runWarnings";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { guardInboundConnections } from "@psi/transport/inboundConnections";
-import { listenAsInviter } from "@psi/transport/rendezvous";
 import { timeOfDayLabel } from "@exchange/exchangeRun";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -119,6 +120,7 @@ afterEach(() => {
   app.unmount();
   lifecycleCalls.length = 0;
   vi.mocked(listenAsInviter).mockReset();
+  vi.mocked(dialAsAcceptor).mockReset();
   window.sessionStorage.clear();
   window.location.hash = "";
 });
@@ -176,6 +178,62 @@ async function launchAccept() {
   await userEvent.click(page.getByRole("button", { name: "Start exchange" }));
   await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
 }
+
+describe("a wait for an id the coordination server still holds", () => {
+  test.each(["inviter", "acceptor"] as const)(
+    "the %s's page states it until the server admits this side",
+    async (side) => {
+      let admit = () => {};
+      const register = vi.mocked(
+        side === "inviter" ? listenAsInviter : dialAsAcceptor,
+      );
+      register.mockImplementation(
+        (
+          _secret: string,
+          _endpoint: unknown,
+          options?: {
+            onIdHeld?: () => void;
+            onIdFreed?: () => void;
+            signal?: AbortSignal;
+          },
+        ) => {
+          options?.onIdHeld?.();
+          admit = () => options?.onIdFreed?.();
+          return new Promise<never>((_resolve, reject) => {
+            options?.signal?.addEventListener("abort", () =>
+              reject(new Error("aborted")),
+            );
+          });
+        },
+      );
+      await (side === "inviter" ? createInvitation() : launchAccept());
+      const run = lifecycleCall(0);
+      const waiting = run
+        .acquire({
+          signal: run.signal,
+          onCloseOutcome: () => undefined,
+          onStage: () => undefined,
+          onStages: () => undefined,
+          onPsiProgress: () => undefined,
+          onRunNotice: (message) => run.onWarning?.(message),
+          onRunNoticeWithdrawn: (message) => run.onWarningWithdrawn?.(message),
+        })
+        .catch((error: unknown) => error);
+
+      await expect
+        .element(page.getByText(HELD_ID_RUN_NOTICE))
+        .toBeInTheDocument();
+
+      admit();
+      await expect
+        .element(page.getByText(HELD_ID_RUN_NOTICE))
+        .not.toBeInTheDocument();
+
+      app.unmount();
+      expect(await waiting).toMatchObject({ message: "aborted" });
+    },
+  );
+});
 
 describe("the inviting seat's wait for its partner", () => {
   test("the share screen states the time the listening wait actually ends", async () => {

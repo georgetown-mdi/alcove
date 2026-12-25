@@ -38,7 +38,10 @@ import { isConsoleBuild } from "@utils/clientConfig";
 import { useRequestGeneration } from "@utils/requestGeneration";
 import { whenDiagnostic } from "@utils/diagnostics";
 
-import { undeclaredColumnsRunNotice } from "@psi/runWarnings";
+import {
+  HELD_ID_RUN_NOTICE,
+  undeclaredColumnsRunNotice,
+} from "@psi/runWarnings";
 
 import { buildRunOutputs, recordDownloadUrls } from "@psi/runOutputs";
 import { invitationUsable } from "@psi/formatting";
@@ -421,6 +424,7 @@ export function useInviterExchange({
 
     const acquire: Acquire = async (context) => {
       const { signal, onCloseOutcome, onStage, onRunNotice } = context;
+      const { onRunNoticeWithdrawn } = context;
       const token = browserRunInvitation(minted);
       const { psi, prepared } = await prepareRun(context);
 
@@ -460,6 +464,8 @@ export function useInviterExchange({
           const peer = await listenAtInvitationServer(token, {
             signal: webRtcSignal,
             ...relayPlan,
+            onIdHeld: () => onRunNotice(HELD_ID_RUN_NOTICE),
+            onIdFreed: () => onRunNoticeWithdrawn?.(HELD_ID_RUN_NOTICE),
             ...(onPathFailed !== undefined ? { onPathFailed } : {}),
           });
           // The wait ends at the partner-wait ceiling, or sooner where the

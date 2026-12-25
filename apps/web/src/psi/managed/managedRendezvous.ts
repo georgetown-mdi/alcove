@@ -428,10 +428,14 @@ export function managedRelayCheckSubject(
  * keeps retrying an inviter that has not registered. The inviter half of the
  * same budget is not this function's -- it returns its registered peer before
  * the inbound wait begins, and the caller bounds that wait itself (see
- * {@link ./managedRunDriver.ts}). It also caps both sides' broker registration
- * at the smaller of itself and {@link BROKER_REGISTRATION_TIMEOUT_MS}, so a
- * scheduled attempt near its window's close cannot sit on a silent signaling
- * server past that close. Absent, both flows keep their shared defaults.
+ * {@link ./managedRunDriver.ts}). It bounds both sides' retry of an id the
+ * coordination server still holds, and `onIdHeld` is called once a run, at the
+ * first refusal under either secret. `onIdFreed` is called when a registration
+ * so refused is admitted, under either secret. It also caps both sides' broker
+ * registration at the smaller of itself and
+ * {@link BROKER_REGISTRATION_TIMEOUT_MS}, so a scheduled attempt near its
+ * window's close cannot sit on a silent signaling server past that close.
+ * Absent, both flows keep their shared defaults.
  *
  * Both flows gather against `relayPlan`, the run's {@link managedRunRelayPlan},
  * and report a failure of the path to the partner to `onPathFailed`.
@@ -450,19 +454,28 @@ export async function beginManagedRendezvous(
     signal?: AbortSignal;
     flows?: ManagedRendezvousFlows;
     peerWaitTimeoutMs?: number;
+    onIdHeld?: () => void;
+    onIdFreed?: () => void;
     onPathFailed?: (failure: WebRtcPathFailure) => void;
     previousSharedSecret?: string;
   },
 ): Promise<ManagedRendezvousAcquisition> {
   const flows = options.flows ?? defaultFlows;
-  const { signal, relayPlan, onPathFailed } = options;
+  const { signal, relayPlan, onIdFreed, onPathFailed } = options;
   const { side, sharedSecret, exchangeFile } = record;
   assertManagedRerunDispatchable(exchangeFile);
   const endpoint = managedSignalingEndpoint(record);
   const peerWaitTimeoutMs = options.peerWaitTimeoutMs;
+  let idHeldStated = false;
+  const onIdHeld = () => {
+    if (idHeldStated) return;
+    idHeldStated = true;
+    options.onIdHeld?.();
+  };
   const registrationBound =
     peerWaitTimeoutMs !== undefined
       ? {
+          totalTimeoutMs: peerWaitTimeoutMs,
           registrationTimeoutMs: Math.min(
             BROKER_REGISTRATION_TIMEOUT_MS,
             peerWaitTimeoutMs,
@@ -474,35 +487,27 @@ export async function beginManagedRendezvous(
       signal,
       ...relayPlan,
       ...registrationBound,
+      onIdHeld,
+      onIdFreed,
       onPathFailed,
     });
     return { side: "inviter", peer };
   }
-  const dial = (
-    secret: string,
-    dialSignal: AbortSignal | undefined,
-    retryHeldId = false,
-  ) =>
+  const dial = (secret: string, dialSignal: AbortSignal | undefined) =>
     flows.dialAsAcceptor(secret, endpoint, {
       signal: dialSignal,
-      retryHeldId,
       ...relayPlan,
       relaySecret: sharedSecret,
       ...registrationBound,
+      onIdHeld,
+      onIdFreed,
       onPathFailed,
-      ...(peerWaitTimeoutMs !== undefined
-        ? { totalTimeoutMs: peerWaitTimeoutMs }
-        : {}),
     });
   const previous = options.previousSharedSecret;
   const [peer, conn] =
     previous === undefined || previous === sharedSecret
       ? await dial(sharedSecret, signal)
-      : await dialUnderBothSecrets(
-          (secret, dialSignal) => dial(secret, dialSignal, true),
-          [sharedSecret, previous],
-          signal,
-        );
+      : await dialUnderBothSecrets(dial, [sharedSecret, previous], signal);
   return { side: "acceptor", peer, conn };
 }
 
@@ -513,9 +518,7 @@ export async function beginManagedRendezvous(
  * from the acceptor id of the secret it holds. The first channel to open is
  * the run's, and the other dial is stopped and its peer destroyed. A dial that
  * ends with no partner leaves the outcome to the other, which ends at the same
- * deadline unless it met the partner; any other failure ends both. `dial`
- * tries an id the coordination server holds again: a party holds a previous
- * secret after a run that was cut, whose ids the server may still hold.
+ * deadline unless it met the partner; any other failure ends both.
  */
 async function dialUnderBothSecrets(
   dial: (
