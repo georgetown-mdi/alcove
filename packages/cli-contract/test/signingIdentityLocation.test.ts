@@ -8,6 +8,7 @@ import {
   BESIDE_CONFIGURATION_IDENTITY_FILE_NAME,
   defaultSigningFolder,
   locateSigningIdentity,
+  windowsAccountFolder,
   SIGNING_FOLDER_VARIABLE,
   SIGNING_IDENTITY_FILE_NAME,
 } from "../src/signingIdentityLocation.ts";
@@ -106,6 +107,31 @@ describe("defaultSigningFolder", () => {
       defaultSigningFolder({ platform, environment, homeDirectory }),
     ).toEqual({ folder, inImage });
   });
+});
+
+describe("windowsAccountFolder", () => {
+  const homeDirectory = "C:\\Users\\op";
+
+  it("is in LOCALAPPDATA, whatever signing folder the environment names", () => {
+    expect(
+      windowsAccountFolder({
+        homeDirectory,
+        environment: {
+          LOCALAPPDATA: "D:\\Local",
+          [SIGNING_FOLDER_VARIABLE]: "E:\\signing",
+        },
+      }),
+    ).toBe("D:\\Local\\alcove");
+  });
+
+  it.each([undefined, "", "Local"])(
+    "is under the home folder where LOCALAPPDATA is %j",
+    (LOCALAPPDATA) => {
+      expect(
+        windowsAccountFolder({ homeDirectory, environment: { LOCALAPPDATA } }),
+      ).toBe("C:\\Users\\op\\AppData\\Local\\alcove");
+    },
+  );
 });
 
 describe("locateSigningIdentity", () => {

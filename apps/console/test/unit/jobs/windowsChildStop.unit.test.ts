@@ -11,6 +11,7 @@ import { JobManager } from "@jobs/jobManager";
 import { runCapturedCliChild } from "@jobs/capturedCliChild";
 
 import { STUB_CLI_PATH, validIntent } from "../../utils/jobFixtures";
+import { stubIcacls } from "../../utils/stubIcacls";
 import { stubPlatform } from "../../utils/stubPlatform";
 
 import type { JobRecord } from "@jobs/jobManager";
@@ -22,10 +23,14 @@ import type { JobRecord } from "@jobs/jobManager";
 
 const { scratchDir, cleanup } = trackScratchDirs();
 
-beforeEach(() => stubPlatform("win32"));
+beforeEach(() => {
+  stubPlatform("win32");
+  stubIcacls(scratchDir("windows-stop-icacls"));
+});
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   cleanup();
 });
 

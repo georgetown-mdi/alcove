@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { EXCHANGE_RECORD_OUTCOMES } from "@alcove/core/records/exchangeRecord";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
+import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
 
 import { isPathWithin } from "./pathContainment";
 
@@ -122,10 +123,25 @@ export function workdirArtifactPath(workdir: string, name: string): string {
 }
 
 /**
- * Write a file into a job workdir with owner-only permissions (0o600). The name
- * is a server constant (see JOB_FILE_NAMES) and is joined to the already-verified
- * workdir; content is the client-supplied bytes. Written mode is enforced with an
- * explicit chmod after the write, since a restrictive umask is not guaranteed.
+ * Create `filePath` holding `content`, readable by this account alone, failing
+ * where anything is at the name. The mode is 0o600, with an explicit chmod since
+ * a restrictive umask is not guaranteed. On Windows, where a mode narrows
+ * nothing, the access list names this account alone ({@link writeFileOwnerOnly}).
+ */
+export function createOwnerOnlyFile(filePath: string, content: string): void {
+  if (process.platform === "win32") {
+    writeFileOwnerOnly(filePath, content, { exclusive: true });
+    return;
+  }
+  fs.writeFileSync(filePath, content, { flag: "wx", mode: JOB_FILE_MODE });
+  fs.chmodSync(filePath, JOB_FILE_MODE);
+}
+
+/**
+ * Write a file into a job workdir, readable by this account alone, as
+ * {@link createOwnerOnlyFile} does. The name is a server constant (see
+ * JOB_FILE_NAMES) and is joined to the already-verified workdir; content is the
+ * client-supplied bytes.
  */
 export async function writeJobFile(
   workdir: string,
@@ -133,6 +149,10 @@ export async function writeJobFile(
   content: string,
 ): Promise<string> {
   const filePath = path.join(workdir, name);
+  if (process.platform === "win32") {
+    writeFileOwnerOnly(filePath, content);
+    return filePath;
+  }
   await fsp.writeFile(filePath, content, { mode: JOB_FILE_MODE });
   await fsp.chmod(filePath, JOB_FILE_MODE);
   return filePath;

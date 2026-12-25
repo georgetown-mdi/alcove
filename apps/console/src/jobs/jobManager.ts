@@ -122,6 +122,7 @@ import { runTermsUpdateChild } from "./termsUpdateChild";
 
 import { JobInputNotFoundError, listedJobInputFilePath } from "./workInputs";
 import {
+  createOwnerOnlyFile,
   createWorkdir,
   generateJobId,
   jobFileExists,
@@ -1785,10 +1786,7 @@ export class JobManager {
       );
       try {
         const invitationPath = path.join(invitationDir, "invitation");
-        fs.writeFileSync(invitationPath, held.invitationText, {
-          flag: "wx",
-          mode: 0o600,
-        });
+        createOwnerOnlyFile(invitationPath, held.invitationText);
         const paths = workingFolderExchangeFilePaths(this.dataRoot);
         const kept = workingFolderExchangeFilesLeft(this.dataRoot);
         const result = await runAcceptChild({

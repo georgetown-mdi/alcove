@@ -61,7 +61,8 @@ export const JOB_SECRETS_DIR_ENV = "JOB_SECRETS_DIR";
 
 /**
  * A server-side override for the pasted-credential scratch directory,
- * defaulting to `SFTP_CREDENTIAL_SCRATCH_DIR` (`./sftpScratch`). The container
+ * defaulting to `SFTP_CREDENTIAL_SCRATCH_DIR` (`./sftpScratch`), or on Windows
+ * to a folder of the account's own. The container
  * image ships that default directory owned by the unprivileged account it runs
  * as, so it uses the default; a deployment running under some other account --
  * a container started with `--user`, which is how the console launcher runs one
