@@ -3,3 +3,4 @@
 - - -> Once the exchange has completed, the one such refusal is of a partner payload the result table cannot be built from, and the line in its place is `The exchange completed, but your partner's data could not be used, so there is no result.
 - - -> Contact your partner before running again: a new run sends your records again.`
 - - -> (`UNUSABLE_PARTNER_DATA_NEXT_STEP`).
+- - -> One limit of the online setup's step: where a file appeared at the configuration path and the partner then stopped the run, the step names `alcove exchange`, though a partner that refused the run may have to start again with a new invitation.
