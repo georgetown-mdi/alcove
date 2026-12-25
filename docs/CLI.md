@@ -1349,10 +1349,11 @@ An SSH server announces itself before anything else, so a connection that ends b
 
 - **Non-SSH data** -- a web page, TLS, or anything else -- is reported as such, with a short excerpt of what it sent. Most often a proxy or gateway is intercepting the port.
 - **A connection closed with nothing sent** is reported separately. Most often a firewall or IP allowlist stands in front of the server; a connection throttle reads the same way.
+- **A refusal from the SSH server.** A server that sends only `Not allowed at this time` is refusing connections from your address for a short time, usually after failed sign-ins. Wait a few minutes, then run again.
 
 The verdict rests on the peer's first bytes within a short read budget, so an SSH server that sends a long or late banner before its announcement is reported the same way; the message names that bound.
 
-Under `--json`, the verdict also arrives on stdout as one line before the exit-69 failure: `{"diagnosis":"non_ssh","shape":"http"|"tls-alert"|"unrecognized","excerpt":"..."}`, or `{"diagnosis":"closed_unanswered"}`. A failure with no verdict prints no line. The `excerpt` is escaped to printable ASCII in the emitted line only: `JSON.parse` returns the peer's original bytes, so escape the parsed value at your own display. Private-key material is redacted from the excerpt on both routes ([Console and log hygiene](SECURITY_DESIGN.md#console-and-log-hygiene)); the byte bound and escape form are in [SFTP_CONNECTION.md](spec/SFTP_CONNECTION.md#sftp-host-key-verification).
+Under `--json`, the verdict also arrives on stdout as one line before the exit-69 failure: `{"diagnosis":"non_ssh","shape":"http"|"tls-alert"|"unrecognized","excerpt":"..."}`, `{"diagnosis":"closed_unanswered"}`, or `{"diagnosis":"connections_refused"}`. A failure with no verdict prints no line. The `excerpt` is escaped to printable ASCII in the emitted line only: `JSON.parse` returns the peer's original bytes, so escape the parsed value at your own display. Private-key material is redacted from the excerpt on both routes ([Console and log hygiene](SECURITY_DESIGN.md#console-and-log-hygiene)); the byte bound and escape form are in [SFTP_CONNECTION.md](spec/SFTP_CONNECTION.md#sftp-host-key-verification).
 
 This covers every SFTP connection Alcove makes: `doctor host-key`, the first-use host-key prompt, and an `exchange` run's connection, including a reconnection in connection-per-poll mode. The check runs once per run; a later reconnection answered the same way is reported as a plain connection failure.
 
