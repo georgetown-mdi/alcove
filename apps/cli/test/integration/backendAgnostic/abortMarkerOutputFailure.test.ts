@@ -66,11 +66,9 @@ test("a result-write failure after a completed exchange writes no abort marker",
   // Party A's result file cannot be opened -- its name is stamped with the
   // run's time, so the ENOENT is injected at that open rather than set up in
   // advance -- so its writeOutput throws after the exchange completes; Party
-  // B's result is written for real. Party
-  // A's token rotated before that local failure, so runProtocol emits a
-  // recovery advisory at ERROR; run both parties under withCapturedLogs so
-  // that intended line is captured below rather than leaked to the suite
-  // console.
+  // B's result is written for real. Both
+  // parties run under withCapturedLogs so any WARN or ERROR line is asserted
+  // on below.
   const outA = path.join(work, "a-out");
   const outB = path.join(work, "b-out");
   const realOpenSync = fs.openSync;
@@ -130,12 +128,6 @@ test("a result-write failure after a completed exchange writes no abort marker",
     fs.readdirSync(outB).filter((name) => name.startsWith("alcove-results-")),
   ).toHaveLength(1);
 
-  // Exactly one intended WARN/ERROR fired: A's "rotated before this error"
-  // recovery advisory (its token was saved before the post-exchange output
-  // write failed). B completed cleanly and emits none. Asserting the captured
-  // set proves intent and guards against a different error slipping through.
-  expect(capturedLogs).toHaveLength(1);
-  expect(capturedLogs[0].message).toContain(
-    "The shared secret was already rotated and saved before this error.",
-  );
+  // The exchange completed, so neither side has a shared-secret line to log.
+  expect(capturedLogs).toEqual([]);
 }, 30_000);
