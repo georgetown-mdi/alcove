@@ -22,9 +22,10 @@ Pass `serve` as the first argument to run the console instead of the headless CL
 
 On a native Windows install, run `alcove serve` in the folder you want to work in, or open **Alcove console** from the Start menu:
 
-- **The folder.** From a terminal in your home folder or at a drive's root, and from the Start menu, the console works in the folder you used last. The first time, that is `Alcove` in your home folder, which it makes. The window names the folder, and says so when the one you used last is gone. `JOB_DATA_ROOT`, where you set it, is used instead.
+- **The folder.** From the Start menu, and from a terminal in your home folder, at a drive's root, or in Windows' own folder or Alcove's install folder, the console works in the folder you used last. The first time, that is `Alcove` in your home folder, which it makes. The window names the folder, and says so when the one you used last is gone. `JOB_DATA_ROOT`, where you set it, is used instead.
 - **The port.** Where port 3000 is in use the console takes a free one, unless you set `PORT`. Your browser opens at its address, which the window also shows.
 - **A second start.** On a folder with a running console it opens that console. On another folder it starts a second one.
+- **A start that fails.** A window that opened for the console, as from the Start menu, stays open until you press Enter, so you can read why.
 
 Your home folder itself cannot be the working folder, because Alcove keeps its own credential folder inside it. Pick or make a folder for the exchange.
 
@@ -88,7 +89,7 @@ On a network that intercepts TLS, a WebRTC exchange fails until the console trus
 
 Each exchange the console runs gets `NODE_EXTRA_CA_CERTS` and `NODE_OPTIONS` from the container, as the CLI does ([Giving a run more memory](DEPLOYMENT.md#giving-a-run-more-memory)).
 
-`JOB_CLI_BINARY` is pre-set in the image. Setting `JOB_DATA_ROOT` turns the job API on; unset, `serve` runs the web UI only. The account the container runs as, and the ownership each mount needs, are in [The user the image runs as](DEPLOYMENT.md#the-user-the-image-runs-as).
+`JOB_CLI_BINARY` is pre-set in the image. In the container, setting `JOB_DATA_ROOT` turns the job API on; unset, `serve` runs the web UI only. The account the container runs as, and the ownership each mount needs, are in [The user the image runs as](DEPLOYMENT.md#the-user-the-image-runs-as).
 
 ## Reachable only where you publish it
 
@@ -106,7 +107,7 @@ The app also requires the request's `Host` header to name a loopback address (`1
 
 ## Turning the job API on
 
-The job API is **off by default**: it serves no endpoint and spawns no CLI until a data root is set. The app refuses to serve the job routes in a hosted build even with `JOB_DATA_ROOT` set, so only the `console` build profile, which the published image has, can expose it. The variables:
+The job API is **off by default**: it serves no endpoint and spawns no CLI until a data root is set. On a native Windows install, `alcove serve` sets one at each start where you have not (see [Running the container](#running-the-container)). The app refuses to serve the job routes in a hosted build even with `JOB_DATA_ROOT` set, so only the `console` build profile, which the published image has, can expose it. The variables:
 
 - `JOB_DATA_ROOT` -- the directory under which each job's working files are created. Set it to turn the API on. The input and shared folders fall back to it where nothing is mounted at their fixed paths, so one mounted directory with only this set runs a full console.
 - `JOB_INPUT_DIR` -- the folder the console lists and profiles for this party's input CSVs; the CLI reads the selected file in place (see [The input folder](#the-input-folder)). Unset, the console uses `/input` where a folder is mounted there, else `JOB_DATA_ROOT`.

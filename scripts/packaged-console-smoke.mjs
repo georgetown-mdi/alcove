@@ -35,8 +35,9 @@
 // where it is while the account's folder has none.
 //
 // On Windows it also starts the console as a person does, with no folder or port
-// set: with port 3000 taken, twice on one folder, on another folder, and from
-// the home folder with the folder used last there and gone. No browser opens:
+// set: with port 3000 taken, twice on one folder, on another folder, from the
+// home folder, the install folder and Windows' own with the folder used last
+// there, and from the home folder with it gone. No browser opens:
 // native/windows/launcher/record-browser.mjs records the address instead.
 //
 // In the other checks the console's folders are set through the JOB_ variables.
@@ -603,9 +604,15 @@ async function checkFolderPortAndRecord(command) {
       await stopAll();
       await releasePort();
 
-      const resumed = await start(home);
-      expectPrinted(resumed.printed(), `Working folder: ${second}`);
-      await stopAll();
+      const installed = dirname(
+        windowsProgram("where.exe", command[0]).split(/\r?\n/)[0],
+      );
+      const system = join(process.env.SystemRoot, "System32");
+      for (const folder of [home, installed, system]) {
+        const resumed = await start(folder);
+        expectPrinted(resumed.printed(), `Working folder: ${second}`);
+        await stopAll();
+      }
 
       rmSync(second, { recursive: true });
       const fallback = join(home, "Alcove");

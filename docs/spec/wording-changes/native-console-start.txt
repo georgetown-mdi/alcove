@@ -1,4 +1,5 @@
 - `PORT` | The port the console server listens on. Unset -> `3000`. -> `PORT` | The port the console server listens on. Unset -> `3000`, or on [the native Windows install](#a-start-on-the-native-windows-install) a free port where `3000` is taken.
+- `VITE_DEPLOYMENT_PROFILE` | The deployment-profile build signal, one half of the [feature gate](#feature-gate): `console` is the console deployment, and any other value (or unset, which is `hosted`) leaves every job route disabled. The console image sets it via a `Dockerfile` `ENV` (which persists to the container runtime); a hosted build leaves it unset. Set at build/deploy time, never derived from a request. Reading the same signal on both sides keeps the server gate from drifting from the client build. -> `VITE_DEPLOYMENT_PROFILE` | The deployment-profile build signal, one half of the [feature gate](#feature-gate): `console` is the console deployment, and any other value (or unset, which is `hosted`) leaves every job route disabled. The console image sets it via a `Dockerfile` `ENV` (which persists to the container runtime); a hosted build leaves it unset. Set at build/deploy time, or by the server at [a start on the native Windows install](#a-start-on-the-native-windows-install), never derived from a request. Reading the same signal on both sides keeps the server gate from drifting from the client build.
 - - -> `GET` | `/api/jobs/console-id` | `200` `{ "id" }` | The id this console made at its start on the native Windows install, by which a later start recognizes it (see [A start on the native Windows install](#a-start-on-the-native-windows-install)). `404` on a console the native launcher did not start.
 - - -> `ALCOVE_NATIVE_LAUNCHER` | `1` -> the native Windows launcher started this server, and it starts as [A start on the native Windows install](#a-start-on-the-native-windows-install) states. Set by `alcove.exe` alone; unset in the container.
 - - -> A start on the native Windows install
@@ -6,19 +7,21 @@
 - - -> It sets `VITE_DEPLOYMENT_PROFILE` to `console` itself.
 - - -> **The working folder.**
 - - -> `JOB_DATA_ROOT` where it is set.
-- - -> Else the current folder, unless that is the home folder or a drive root.
+- - -> Else the current folder, unless that is the home folder, a drive root, or a folder at or under the install folder or `%SystemRoot%`.
 - - -> From those it is the folder used last, and where none is recorded or it is not there, `Alcove` in the home folder, created if missing.
 - - -> **The port.**
 - - -> Where `PORT` is unset and `3000` is in use or refused to this account, the server listens on a free port.
 - - -> Where `PORT` is set, a port in use refuses the start.
 - - -> **The record.**
-- - -> The account's Alcove folder, `%LOCALAPPDATA%\alcove`, holds `consoles\<process id>.json`, `{ "id", "folder", "port" }`, for each running console, and `last-folder.json`, `{ "folder" }`.
+- - -> The account's Alcove folder, `%LOCALAPPDATA%\alcove`, holds `consoles\<process id>.json`, `{ "id", "folder", "address" }`, for each running console, and `last-folder.json`, `{ "folder" }`.
 - - -> A console writes its own file once it listens and removes it as it shuts down.
 - - -> A start removes the files of processes that have ended.
-- - -> A record that cannot be read or written is reported in the console window, and the start goes on without it.
+- - -> A file of the record that cannot be read, written or removed is reported in the console window, and the start goes on without it.
 - - -> **A folder with a running console.**
 - - -> The start opens that console's address in the browser and starts no server.
-- - -> It does so only where `GET /api/jobs/console-id` on the recorded port of `127.0.0.1` answers the recorded id within 3 seconds (an arbitrary working value), so a port that another program, or another account's console, has since taken is not opened.
+- - -> It does so only where `GET /api/jobs/console-id` at the recorded address answers the recorded id within 3 seconds (an arbitrary working value), so a port that another program, or another account's console, has since taken is not opened.
+- - -> The recorded address is the one the console opened the browser at: an `http:` address, `127.0.0.1` where the server listens on every address.
+- - -> A console on an address that is not a loopback one answers only where `JOB_ALLOWED_HOSTS` names that address, as for every request.
 - - -> **The browser.**
 - - -> Once the server listens, it opens its own address in the default browser.
 - - -> The id is a random UUID made at each start.

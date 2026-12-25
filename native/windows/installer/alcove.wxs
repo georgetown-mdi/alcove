@@ -38,14 +38,12 @@
     <Files Directory="INSTALLFOLDER" Include="$(TreeDir)\**" />
 
     <!--
-      The console works on the folder used last when it is started in the home
-      folder. Windows expands the variable when the entry is opened, so a
-      per-machine entry starts in the home folder of the person opening it.
+      The console works on the folder used last when it is started in the
+      install folder (apps/console/src/server/nativeStart.ts).
     -->
-    <Property Id="HomeFolder" Value="%USERPROFILE%" />
     <Component Id="StartMenuEntry" Directory="INSTALLFOLDER" Guid="6d0b1f0e-55c4-4f0b-9c3e-2f7a1c8e4b96">
       <CreateFolder />
-      <Shortcut Id="ConsoleShortcut" Directory="ProgramMenuFolder" Name="Alcove console" Target="[INSTALLFOLDER]alcove.exe" Arguments="serve" WorkingDirectory="HomeFolder" Description="Start the Alcove console and open it in the browser" />
+      <Shortcut Id="ConsoleShortcut" Directory="ProgramMenuFolder" Name="Alcove console" Target="[INSTALLFOLDER]alcove.exe" Arguments="serve" WorkingDirectory="INSTALLFOLDER" Description="Start the Alcove console and open it in the browser" />
     </Component>
 
     <!-- ALLUSERS is 1 in a per-machine install and empty in a per-user one. -->

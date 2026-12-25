@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import http from "node:http";
 import net from "node:net";
+import os from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -106,6 +107,8 @@ beforeEach(async () => {
     accountFolder: path.join(base, "account"),
     currentFolder: home,
     homeFolder: home,
+    installFolder: path.join(base, "install"),
+    windowsFolder: path.join(base, "Windows"),
     openBrowser: (address) => {
       opened.push(address);
       return Promise.resolve();
@@ -117,6 +120,7 @@ beforeEach(async () => {
     "HOST",
     "JOB_DATA_ROOT",
     "JOB_RENDEZVOUS_DIR",
+    "JOB_ALLOWED_HOSTS",
     "VITE_DEPLOYMENT_PROFILE",
   ])
     vi.stubEnv(name, undefined);
@@ -146,6 +150,12 @@ afterEach(async () => {
 const start = (from = machine.currentFolder): Promise<void> =>
   startConsole({ routes: jobRoutes }, { ...machine, currentFolder: from });
 
+/** The record's readable consoles; one that fails fails the test. */
+const recorded = (): Array<RecordedConsole> =>
+  readConsoles(machine.accountFolder, (_file, error) => {
+    throw error;
+  });
+
 /** Make the record this process wrote another running process's, and leave
  * this one the environment a start of its own has. */
 function recordAsAnotherProcess(change: Partial<RecordedConsole> = {}): void {
@@ -158,6 +168,27 @@ function recordAsAnotherProcess(change: Partial<RecordedConsole> = {}): void {
     JSON.stringify({ ...entry, ...change }),
   );
   vi.stubEnv("JOB_DATA_ROOT", undefined);
+}
+
+const interfaces = Object.values(os.networkInterfaces()).flatMap(
+  (addresses) => addresses ?? [],
+);
+const hasIpv6Loopback = interfaces.some(({ address }) => address === "::1");
+/** An address of this machine other than the loopback ones a console answers to
+ * unasked. */
+const specificAddress =
+  interfaces.find(({ family, internal }) => family === "IPv4" && !internal)
+    ?.address ?? "127.0.0.2";
+
+async function findsConsoleOn(host: string): Promise<void> {
+  vi.stubEnv("HOST", host);
+  vi.stubEnv("JOB_ALLOWED_HOSTS", host);
+  await start(exchange);
+  recordAsAnotherProcess();
+  await start(exchange);
+  expect(started).toHaveLength(1);
+  const address = `http://${host.includes(":") ? `[${host}]` : host}:${portOf(0)}`;
+  expect(opened).toEqual([address, address]);
 }
 
 const portOf = (index: number): number =>
@@ -229,6 +260,32 @@ describe("the working folder", () => {
     },
   );
 
+  test.each([
+    ["the install folder", () => machine.installFolder],
+    [
+      "a folder in the install folder",
+      () => path.join(machine.installFolder, "node"),
+    ],
+    ["Windows' own folder", () => machine.windowsFolder],
+    [
+      "a folder in Windows' own",
+      () => path.join(machine.windowsFolder, "System32"),
+    ],
+  ])("is the one used last, from %s", async (_what, folder) => {
+    fs.mkdirSync(folder(), { recursive: true });
+    writeLastFolder(machine.accountFolder, exchange);
+    await start(folder());
+    expect(process.env.JOB_DATA_ROOT).toBe(exchange);
+  });
+
+  test("is the current one beside the install folder, with its name's start", async () => {
+    const beside = `${machine.installFolder} data`;
+    fs.mkdirSync(beside);
+    writeLastFolder(machine.accountFolder, exchange);
+    await start(beside);
+    expect(process.env.JOB_DATA_ROOT).toBe(beside);
+  });
+
   test("is the default where the one used last is gone, and the window says so", async () => {
     const gone = path.join(path.dirname(home), "gone");
     writeLastFolder(machine.accountFolder, gone);
@@ -241,10 +298,14 @@ describe("the working folder", () => {
     );
   });
 
-  test("is the operator's JOB_DATA_ROOT, wherever the start is", async () => {
+  test.each([
+    ["home", () => home],
+    ["install", () => machine.installFolder],
+  ])("is the operator's JOB_DATA_ROOT, from the %s folder", async (_, from) => {
     writeLastFolder(machine.accountFolder, home);
     vi.stubEnv("JOB_DATA_ROOT", exchange);
-    await start();
+    fs.mkdirSync(machine.installFolder);
+    await start(from());
     expect(process.env.JOB_DATA_ROOT).toBe(exchange);
     expect(printed[0]).toBe(`Working folder: ${exchange}`);
     expect(fs.readdirSync(home)).toEqual([]);
@@ -306,7 +367,7 @@ describe("the port and the browser", () => {
     expect(printed).toContain(
       `Port ${defaults.port} is in use, so this console uses another.`,
     );
-    expect(readConsoles(machine.accountFolder)).toEqual([]);
+    expect(recorded()).toEqual([]);
   });
 
   test("a port Windows refuses this account is replaced too", async () => {
@@ -352,17 +413,17 @@ describe("the port and the browser", () => {
 });
 
 describe("the record of consoles", () => {
-  test("holds a running console's folder and port, and drops it as it stops", async () => {
+  test("holds a running console's folder and address, and drops it as it stops", async () => {
     await start(exchange);
     const folder = consolesFolder(machine.accountFolder);
     expect(fs.readdirSync(folder)).toEqual([`${process.pid}.json`]);
     const { body } = await send(portOf(0), { path: CONSOLE_ID_PATH });
     recordAsAnotherProcess();
-    expect(readConsoles(machine.accountFolder)).toEqual([
+    expect(recorded()).toEqual([
       {
         id: (JSON.parse(body) as { id: string }).id,
         folder: exchange,
-        port: portOf(0),
+        address: `http://127.0.0.1:${portOf(0)}`,
       },
     ]);
     fs.renameSync(
@@ -386,6 +447,23 @@ describe("the record of consoles", () => {
     expect(readLastFolder(machine.accountFolder)).toBe(
       `${exchange}${path.sep}`,
     );
+  });
+
+  test.skipIf(!hasIpv6Loopback)(
+    "a console on ::1 is found by a second start",
+    () => findsConsoleOn("::1"),
+  );
+
+  test("a console on a specific address is found by a second start", () =>
+    findsConsoleOn(specificAddress));
+
+  test("a recorded address that is not http is not opened", async () => {
+    await start(exchange);
+    recordAsAnotherProcess({ address: `https://127.0.0.1:${portOf(0)}` });
+    await start(exchange);
+    expect(started).toHaveLength(2);
+    expect(opened[1]).toBe(`http://127.0.0.1:${portOf(1)}`);
+    expect(printed).toContainEqual(expect.stringContaining("(it is damaged)"));
   });
 
   test("a start on another folder starts a second console on a free port", async () => {
@@ -431,7 +509,7 @@ describe("the record of consoles", () => {
         answer(response),
       );
       const port = await occupyPort(program);
-      recordAsAnotherProcess({ port });
+      recordAsAnotherProcess({ address: `http://127.0.0.1:${port}` });
       await start(exchange);
       program.closeAllConnections();
       expect(started).toHaveLength(2);
@@ -465,18 +543,61 @@ describe("a record that fails", () => {
     await start();
     expect(printed).toEqual(
       expect.arrayContaining([
-        `Alcove could not read ${lastFolderFile(machine.accountFolder)} (it ` +
+        `Alcove could not use ${lastFolderFile(machine.accountFolder)} (it ` +
           "is damaged), so it does not know the folder you used last. If you " +
           "see this at every start, delete it.",
-        `Alcove could not read ${consolesFolder(machine.accountFolder)} (it ` +
-          "is damaged), so it does not know whether a console is running in " +
-          "this folder. If you see this at every start, delete it.",
+        `Alcove could not use ${damaged} (it is damaged), so it may not ` +
+          "find a console running in this folder. If you see this at every " +
+          "start, delete it.",
       ]),
     );
     expect(opened).toEqual([`http://127.0.0.1:${defaults.port}`]);
     expect(readLastFolder(machine.accountFolder)).toBe(
       path.join(home, "Alcove"),
     );
+  });
+
+  test("a damaged file beside a running console's does not hide that console", async () => {
+    await start(exchange);
+    recordAsAnotherProcess();
+    // Read ahead of the console's own, and of a process that is running.
+    vi.spyOn(process, "kill").mockReturnValue(true);
+    const damaged = path.join(consolesFolder(machine.accountFolder), "1.json");
+    fs.writeFileSync(damaged, "{");
+    await start(exchange);
+    expect(started).toHaveLength(1);
+    expect(printed).toContain(
+      `Alcove could not use ${damaged} (it is damaged), so it may not find a ` +
+        "console running in this folder. If you see this at every start, " +
+        "delete it.",
+    );
+  });
+
+  test("a file that cannot be removed does not hide the running console", async () => {
+    await start(exchange);
+    recordAsAnotherProcess();
+    const kept = path.join(
+      consolesFolder(machine.accountFolder),
+      `${process.pid}.json`,
+    );
+    fs.mkdirSync(kept);
+    await start(exchange);
+    expect(started).toHaveLength(1);
+    expect(printed).toContainEqual(
+      expect.stringContaining(`Alcove could not use ${kept} (`),
+    );
+  });
+
+  test("a consoles folder that cannot be listed is named", async () => {
+    fs.mkdirSync(machine.accountFolder);
+    fs.writeFileSync(consolesFolder(machine.accountFolder), "");
+    await start(exchange);
+    expect(printed).toContainEqual(
+      expect.stringContaining(
+        `Alcove could not use ${consolesFolder(machine.accountFolder)} (ENOTDIR)`,
+      ),
+    );
+    expect(started).toHaveLength(1);
   });
 
   test("unwritable, the window says so and the console runs", async () => {

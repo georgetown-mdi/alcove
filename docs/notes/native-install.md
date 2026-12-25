@@ -98,7 +98,7 @@ What the installer does:
 What the launcher does, the native `docker-entrypoint.sh`:
 
 - `alcove <args>` runs `<install>\node\node.exe --expose-gc <install>\app\apps\cli\dist\index.js <args>` with the image's heap ceiling in `NODE_OPTIONS`, and exits with its code.
-- `alcove serve` runs the console server with `ALCOVE_NATIVE_LAUNCHER=1`. Its console window stays open while it runs, so the operator can see it is running and stop it.
+- `alcove serve` runs the console server with `ALCOVE_NATIVE_LAUNCHER=1`. Its console window stays open while it runs, so the operator can see it is running and stop it. Where the start fails and the window opened for the launcher alone, as from the Start menu, the launcher keeps it open until Enter is pressed, so that the message can be read.
 - It is to open the folder dialog for the console's Change folder control ([The working folder](#the-working-folder)).
 
 What the console server does where that variable is set, and nowhere else (built, `apps/console/src/server/nativeStart.ts`; it is JavaScript, so Linux tests it):
@@ -106,7 +106,7 @@ What the console server does where that variable is set, and nowhere else (built
 - It chooses the working folder ([The working folder](#the-working-folder)) and sets the console profile.
 - When port 3000 is in use it takes a free port. A port the operator set with `PORT` stays as set, and the server refuses to start when it is in use.
 - It opens the browser at its address once it listens.
-- It keeps a per-user record under the user's own `%LOCALAPPDATA%\alcove`: a file in `consoles` for each running console, with its folder and port, and `last-folder.json`, with the one remembered working folder. Each console writes only its own file, so two that start at once cannot undo each other's. A record that cannot be read or written does not stop the console; the window says so.
+- It keeps a per-user record under the user's own `%LOCALAPPDATA%\alcove`: a file in `consoles` for each running console, with its folder and address, and `last-folder.json`, with the one remembered working folder. Each console writes only its own file, so two that start at once cannot undo each other's. A file of it that cannot be read or written does not stop the console or hide the others; the window names it.
 
 The install layout, relative to the folder holding `alcove.exe`, which the launcher finds from its own path:
 
@@ -127,7 +127,7 @@ How a start uses the record, as the owner chose on 2026-12-21 ("1"):
 - A start on a folder with a running console opens that console in the browser.
 - A start on another folder starts a second console on a free port.
 - Change folder moves the running console to the new folder.
-- A start never opens a console its record does not name, since on a shared host another user's console can listen on the same loopback ([The console's loopback API](#the-consoles-loopback-api-on-a-multi-user-windows-host)). A record can outlive its console, so a recorded console is opened only where what answers on its port states the id the record holds ([SERVER_JOB_API.md](../spec/SERVER_JOB_API.md#a-start-on-the-native-windows-install)).
+- A start never opens a console its record does not name, since on a shared host another user's console can listen on the same loopback ([The console's loopback API](#the-consoles-loopback-api-on-a-multi-user-windows-host)). A record can outlive its console, so a recorded console is opened only where what answers at its address states the id the record holds ([SERVER_JOB_API.md](../spec/SERVER_JOB_API.md#a-start-on-the-native-windows-install)).
 
 All but Change folder is built. Two starts on one folder at the same moment, before either listens, start two consoles.
 
@@ -180,7 +180,7 @@ What the MSI does:
 
 - **Scope.** `msiexec /i alcove-windows-x64.msi`, or a double click, installs for the current user into `%LOCALAPPDATA%\Programs\Alcove`. `msiexec /i alcove-windows-x64.msi ALLUSERS=1`, from an elevated prompt, installs for every user into `%ProgramFiles%\Alcove`. The MSI has no dialog that offers the choice: a double click shows Windows' own progress window. `/qn` makes either install silent.
 - **PATH.** It adds the install folder to the end of the user's PATH or the machine's, by the scope. A terminal opened afterwards finds `alcove`.
-- **Start menu.** It adds the entry "Alcove console", to the user's Start menu or to every user's, by the scope. The entry runs `alcove serve` in the home folder, which starts the console on the remembered working folder.
+- **Start menu.** It adds the entry "Alcove console", to the user's Start menu or to every user's, by the scope. The entry runs `alcove serve` in the install folder, which starts the console on the remembered working folder.
 - **Uninstall.** It removes the files it installed, their folders, its PATH entry and its Start-menu entry. A file a person added to the install folder stays, and so does the folder then. It leaves `%LOCALAPPDATA%\alcove`, which holds the account's signing key, and every working folder.
 - **Upgrade.** A newer MSI removes the earlier version in the same transaction, so a failed upgrade puts the earlier version back (advisory). An older MSI is refused with a message to uninstall the newer version first.
 - **The version** is the CLI's without its prerelease suffix, which Windows Installer has no field for. Two MSIs that differ only in the suffix therefore have equal versions, and either replaces the other.
@@ -257,7 +257,7 @@ Change folder is not built; the rest is.
 - **The default.** The first start opens `%USERPROFILE%\Alcove`, created if missing. It does not contain `%LOCALAPPDATA%`, and `%LOCALAPPDATA%` does not contain it, so the console starts there. It is not under `Documents`, which many managed Windows hosts redirect to OneDrive (advisory).
 - **The remembered folder.** The console remembers the one folder used last in its per-user record, and the Start-menu entry reopens it. It is one folder, not a list: the console works on one exchange at a time. A remembered folder that is gone, or on a disconnected drive, falls back to the default, and the console window says so.
 - **Change folder.** A control in the console restarts the console on another folder, which becomes the remembered one. A browser page cannot hand the server a folder's path, so the launcher opens the real Windows folder dialog on the desktop; a box to paste a path is the fallback. The Windows console test checks that the dialog does not open behind the browser window.
-- **From a terminal.** `alcove serve` uses the current folder, except that from the home folder or a drive root it uses the remembered folder, since a terminal opens in `%USERPROFILE%` by default (advisory). A `JOB_DATA_ROOT` the operator set is used in place of either.
+- **From a terminal.** `alcove serve` uses the current folder, except that from the home folder, a drive root, or a folder at or under the install folder or `%SystemRoot%` it uses the remembered folder. A terminal opens in `%USERPROFILE%` by default, and an administrator's in `%SystemRoot%\System32` (advisory); the Start-menu entry starts in the install folder. A `JOB_DATA_ROOT` the operator set is used in place of either.
 - **A home folder chosen by hand** is refused by the server's existing start-up rule. Its message says plainly that Alcove keeps its own credential folder inside that folder, and to pick or make a folder for the exchange.
 - **Input and shared folders.** A shared folder or input file is a path in the configuration, which the CLI reads directly. The decided console design leaves open how the container's fixed mount paths cover a separate input folder and split shared folders ([console-cli-view.md](console-cli-view.md#4-the-container-as-the-runtime)). A native install has no mounts, so that question does not arise for it: `alcove check` gives its verdict on any path.
 - **The console's shared folder (built).** For a shared-folder exchange the console sets up, the shared folder is the working folder unless `JOB_RENDEZVOUS_DIR` names another. It is set in the environment before `alcove serve` starts, and the console reads it at its start.
@@ -387,7 +387,7 @@ It:
 - uninstalls the MSI, and fails when the install folder, the PATH entry, the Start-menu entry, the product registration or the uninstall entry is left;
 - installs it per machine, runs `alcove --help` and uninstalls it, with the same checks;
 - starts `alcove serve` with its folders set through the `JOB_` variables, runs one party of a shared-folder exchange through the job API, cancels it, and stops the server with a run waiting, by Ctrl+C and by closing its window ([How the console starts the CLI child](#how-the-console-starts-the-cli-child) says what that measured). It also pastes an SFTP password, and checks its file's access list and when it is removed. It has the console make its signing key, and checks that the key is in the account's folder and readable by that account alone, and that a key left in the working folder is used where it is while the account's folder has none;
-- starts `alcove serve` with no folder or port set: with port 3000 taken, a second time on the same folder, on another folder, and from the home folder with the remembered folder there and gone. A stand-in for the browser records the address (`native/windows/launcher/record-browser.mjs`), so the runner does not show that a browser opens;
+- starts `alcove serve` with no folder or port set: with port 3000 taken, a second time on the same folder, on another folder, from the home folder, the install folder and `System32` with the remembered folder there, and from the home folder with it gone. A stand-in for the browser records the address (`native/windows/launcher/record-browser.mjs`), so the runner does not show that a browser opens;
 - once the console is native, starts `alcove serve`, drives the job API, runs one exchange between a console-started CLI and a terminal `alcove`, starts a second console on another folder, and changes folder through the paste box.
 
 All but the last is built.

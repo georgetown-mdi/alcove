@@ -19,9 +19,9 @@ import {
   jobDirectory,
   startedByNativeLauncher,
 } from "@jobs/jobEnv";
+import { isPathWithin } from "@jobs/pathContainment";
 
 import {
-  consoleAddress,
   consolesFolder,
   createConsoleId,
   isAnswering,
@@ -47,8 +47,16 @@ export interface NativeMachine {
   accountFolder: string;
   currentFolder: string;
   homeFolder: string;
+  /** The folder Alcove is installed in. */
+  installFolder: string;
+  /** `%SystemRoot%`. */
+  windowsFolder: string;
   /** Show `address` in the default browser. */
   openBrowser: (address: string) => Promise<void>;
+}
+
+function windowsFolder(): string {
+  return process.env["SystemRoot"] ?? "C:\\Windows";
 }
 
 function thisMachine(): NativeMachine {
@@ -56,6 +64,9 @@ function thisMachine(): NativeMachine {
     accountFolder: windowsAccountFolder(),
     currentFolder: process.cwd(),
     homeFolder: homedir(),
+    // This process runs <install>\node\node.exe.
+    installFolder: path.dirname(path.dirname(process.execPath)),
+    windowsFolder: windowsFolder(),
     openBrowser,
   };
 }
@@ -65,11 +76,7 @@ function thisMachine(): NativeMachine {
  * first. */
 async function openBrowser(address: string): Promise<void> {
   const child = spawn(
-    path.win32.join(
-      process.env["SystemRoot"] ?? "C:\\Windows",
-      "System32",
-      "rundll32.exe",
-    ),
+    path.win32.join(windowsFolder(), "System32", "rundll32.exe"),
     ["url.dll,FileProtocolHandler", address],
     { detached: true, stdio: "ignore" },
   );
@@ -92,8 +99,16 @@ function reasonOf(error: unknown): string {
   return typeof code === "string" ? code : "it is damaged";
 }
 
-/** `read`'s value. Where it fails, say that `file` could not be read, and
- * `consequence`, and return undefined. */
+/** Say that `file`, of the record, could not be used, and `consequence`. */
+function sayUnusable(file: string, consequence: string, error: unknown): void {
+  say(
+    `Alcove could not use ${shown(file)} (${reasonOf(error)}), so it ` +
+      `${consequence}. If you see this at every start, delete it.`,
+  );
+}
+
+/** `read`'s value. Where it fails, say so of `file`, with `consequence`, and
+ * return undefined. */
 function readOrSay<T>(
   file: string,
   consequence: string,
@@ -102,10 +117,7 @@ function readOrSay<T>(
   try {
     return read();
   } catch (error) {
-    say(
-      `Alcove could not read ${shown(file)} (${reasonOf(error)}), so it ` +
-        `${consequence}. If you see this at every start, delete it.`,
-    );
+    sayUnusable(file, consequence, error);
     return undefined;
   }
 }
@@ -142,20 +154,25 @@ function isFolder(folder: string): boolean {
   }
 }
 
-/** Whether a start in `folder` says nothing of where to work: a terminal opens
- * in the home folder, and the Start-menu entry starts there. */
-function isHomeOrDriveRoot(folder: string, homeFolder: string): boolean {
+/** Whether a start in the current folder says nothing of where to work: a
+ * terminal opens in the home folder, or in Windows' own where it is an
+ * administrator's, and the Start-menu entry starts in the install folder. */
+function isUnchosenFolder(machine: NativeMachine): boolean {
+  if (/^[A-Za-z]:[\\/]?$/.test(machine.currentFolder)) return true;
+  const current = folderKey(machine.currentFolder);
   return (
-    /^[A-Za-z]:[\\/]?$/.test(folder) ||
-    folderKey(folder) === folderKey(homeFolder)
+    current === folderKey(machine.homeFolder) ||
+    [machine.installFolder, machine.windowsFolder].some((folder) =>
+      isPathWithin(folderKey(folder), current, "at-or-under"),
+    )
   );
 }
 
-/** The current folder, or from the home folder or a drive root the one used
- * last, or `Alcove` in the home folder, made where it is missing. */
+/** The current folder, or where that is an {@link isUnchosenFolder} the one
+ * used last, or `Alcove` in the home folder, made where it is missing. */
 function chooseWorkingFolder(machine: NativeMachine): string {
   const { accountFolder, currentFolder, homeFolder } = machine;
-  if (!isHomeOrDriveRoot(currentFolder, homeFolder)) return currentFolder;
+  if (!isUnchosenFolder(machine)) return currentFolder;
   const last = readOrSay(
     lastFolderFile(accountFolder),
     "does not know the folder you used last",
@@ -185,11 +202,12 @@ async function runningConsoleOn(
   folder: string,
   accountFolder: string,
 ): Promise<RecordedConsole | undefined> {
+  const consequence = "may not find a console running in this folder";
   const consoles =
-    readOrSay(
-      consolesFolder(accountFolder),
-      "does not know whether a console is running in this folder",
-      () => readConsoles(accountFolder),
+    readOrSay(consolesFolder(accountFolder), consequence, () =>
+      readConsoles(accountFolder, (file, error) =>
+        sayUnusable(file, consequence, error),
+      ),
     ) ?? [];
   const key = folderKey(folder);
   for (const entry of consoles)
@@ -236,7 +254,7 @@ async function startNativeConsole(
   if (running !== undefined) {
     say("A console is already running in this folder.");
     writeOrSay(accountFolder, () => writeLastFolder(accountFolder, folder));
-    await showConsole(consoleAddress(running.port), machine.openBrowser);
+    await showConsole(running.address, machine.openBrowser);
     return;
   }
 
@@ -250,18 +268,17 @@ async function startNativeConsole(
         }
       : {}),
   });
-  const { port } = server.address() as AddressInfo;
+  const bound = server.address() as AddressInfo;
+  // A server listening on every address is reached at the loopback one.
+  const address = ["0.0.0.0", "::"].includes(bound.address)
+    ? `http://127.0.0.1:${bound.port}`
+    : url;
   hooks.hook("close", () => Promise.resolve(removeOwnConsole(accountFolder)));
   writeOrSay(accountFolder, () => {
-    writeOwnConsole(accountFolder, { id, folder, port });
+    writeOwnConsole(accountFolder, { id, folder, address });
     writeLastFolder(accountFolder, folder);
   });
-  // A server listening on every address is reached at the loopback one.
-  const { hostname } = new URL(url);
-  await showConsole(
-    hostname === "0.0.0.0" || hostname === "[::]" ? consoleAddress(port) : url,
-    machine.openBrowser,
-  );
+  await showConsole(address, machine.openBrowser);
   say(
     "Keep this window open while you use the console. To stop the console, " +
       "press Ctrl+C here.",

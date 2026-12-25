@@ -8,8 +8,8 @@
 # asked for and not in the other, with one uninstall entry, and that a PATH
 # extended with the scope's own finds alcove.exe in the scope's folder, and
 # leaves the calling session's PATH extended. It checks that the scope's Start
-# menu, and not the other's, has an entry that runs alcove serve in the home
-# folder. Uninstalling checks that the folder, the PATH entry, the Start-menu
+# menu, and not the other's, has an entry that runs alcove serve in the
+# install folder. Uninstalling checks that the folder, the PATH entry, the Start-menu
 # entry and every registration are gone. A failure prints what the msiexec log
 # says of the scope and where the registrations are.
 
@@ -94,9 +94,9 @@ if ($Action -eq 'install') {
         if ($present -ne ($place -eq $scope)) { Stop-WithScope "The $scope install: $($menuEntries[$place]) is $(if ($present) { 'there' } else { 'missing' })." }
     }
     $entry = (New-Object -ComObject WScript.Shell).CreateShortcut($menuEntries[$scope])
-    $start = [Environment]::ExpandEnvironmentVariables($entry.WorkingDirectory)
-    if ($entry.TargetPath -ne $expected -or $entry.Arguments -ne 'serve' -or $start -ne $env:USERPROFILE) {
-        Stop-WithScope "The Start-menu entry runs '$($entry.TargetPath)' '$($entry.Arguments)' in '$start', expected '$expected' 'serve' in '$env:USERPROFILE'."
+    $start = $entry.WorkingDirectory.TrimEnd('\')
+    if ($entry.TargetPath -ne $expected -or $entry.Arguments -ne 'serve' -or $start -ne $folder) {
+        Stop-WithScope "The Start-menu entry runs '$($entry.TargetPath)' '$($entry.Arguments)' in '$start', expected '$expected' 'serve' in '$folder'."
     }
     Write-Output "Installed in the $scope scope: PATH finds $found, the Start-menu entry runs it, and the uninstall entry is $entries"
 }

@@ -15,8 +15,8 @@ import { isProcessRunning } from "@jobs/processRunning";
  * account's Alcove folder: a file for each running console, named by its
  * process id, and one holding the working folder used last. Each console
  * writes only its own file, so two that start at once cannot undo each
- * other's. A missing file is no record; any other failure throws, and the
- * caller goes on without the record.
+ * other's. A missing file is no record. A console's file that fails is passed
+ * over; any other failure throws, and the caller goes on without the record.
  */
 
 /** What the record holds of one console. */
@@ -24,13 +24,16 @@ export interface RecordedConsole {
   /** What the console answers at {@link CONSOLE_ID_PATH}. */
   id: string;
   folder: string;
-  port: number;
+  /** The address the console opens the browser at. */
+  address: string;
 }
 
 const recordedConsoleSchema: z.ZodType<RecordedConsole> = z.object({
   id: z.string(),
   folder: z.string(),
-  port: z.int().min(1).max(65535),
+  address: z
+    .url({ protocol: /^http$/ })
+    .transform((address) => new URL(address).origin),
 });
 const lastFolderSchema = z.object({ folder: z.string() });
 const consoleIdSchema = z.object({ id: z.string() });
@@ -115,34 +118,37 @@ export function removeOwnConsole(accountFolder: string): void {
 
 /**
  * The recorded consoles whose process id is in use, by this console's own or
- * another program's. What ended consoles left is removed.
+ * another program's. What ended consoles left is removed. A file that cannot be
+ * read or removed is passed to `onFailure`.
  */
-export function readConsoles(accountFolder: string): Array<RecordedConsole> {
+export function readConsoles(
+  accountFolder: string,
+  onFailure: (file: string, error: unknown) => void,
+): Array<RecordedConsole> {
   const folder = consolesFolder(accountFolder);
   const consoles: Array<RecordedConsole> = [];
   for (const name of unlessMissing(() => fs.readdirSync(folder)) ?? []) {
     const file = path.join(folder, name);
     const pid = Number.parseInt(name, 10);
     if (!(pid > 0)) continue;
-    if (pid === process.pid || !isProcessRunning(pid)) {
-      fs.rmSync(file, { force: true });
-      continue;
+    try {
+      if (pid === process.pid || !isProcessRunning(pid)) {
+        fs.rmSync(file, { force: true });
+        continue;
+      }
+      if (!name.endsWith(".json")) continue;
+      const text = unlessMissing(() => fs.readFileSync(file, "utf8"));
+      if (text !== undefined)
+        consoles.push(recordedConsoleSchema.parse(parseBoundedJson(text)));
+    } catch (error) {
+      onFailure(file, error);
     }
-    if (!name.endsWith(".json")) continue;
-    const text = unlessMissing(() => fs.readFileSync(file, "utf8"));
-    if (text !== undefined)
-      consoles.push(recordedConsoleSchema.parse(parseBoundedJson(text)));
   }
   return consoles;
 }
 
-/** A console's address on this machine. */
-export function consoleAddress(port: number): string {
-  return `http://127.0.0.1:${port}`;
-}
-
 /**
- * Whether the console `entry` records is what answers on its port. A console
+ * Whether the console `entry` records is what answers at its address. A console
  * that ended can leave its record, its process id and its port to others, and
  * another account's console can have the port, so what answers has to state the
  * recorded id. A program that copied the id while the console ran is not told
@@ -151,10 +157,10 @@ export function consoleAddress(port: number): string {
 export async function isAnswering(entry: RecordedConsole): Promise<boolean> {
   const signal = AbortSignal.timeout(ANSWER_TIMEOUT_MS);
   try {
-    const answer = await fetch(
-      `${consoleAddress(entry.port)}${CONSOLE_ID_PATH}`,
-      { redirect: "error", signal },
-    );
+    const answer = await fetch(new URL(CONSOLE_ID_PATH, entry.address), {
+      redirect: "error",
+      signal,
+    });
     const body = await readBoundedJsonBody(answer, MAX_ANSWER_BYTES, {
       signal,
     });
