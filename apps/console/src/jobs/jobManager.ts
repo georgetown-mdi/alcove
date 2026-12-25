@@ -733,9 +733,9 @@ export type PartnerCertificateTrustResult =
  *
  * `channel` is the occupying run's transport, and `sharedFolders` the folders
  * a filedrop run syncs ({@link JobManager.syncedFolders}), held in both phases
- * because a filedrop run makes those
- * folders an exchange's own working folders for its duration, which bears on
- * what else may be written there ({@link JobManager.resolveSigningFingerprint}).
+ * because a filedrop run makes those folders an exchange's own working folders
+ * for its duration, which bears on what else may be written there
+ * ({@link JobManager.resolveSigningFingerprint}).
  */
 type ExchangeSlot = {
   channel: JobCreateIntent["channel"];

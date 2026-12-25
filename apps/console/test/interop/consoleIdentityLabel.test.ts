@@ -14,7 +14,10 @@ import {
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import { acceptArgv } from "@jobs/acceptChild";
-import { runSigningFingerprint, signingIdentityPath } from "@jobs/signingIdentity";
+import {
+  runSigningFingerprint,
+  signingIdentityPath,
+} from "@jobs/signingIdentity";
 
 // The label the operator typed reaches the real CLI exactly, whatever quotes
 // it holds, over a working folder whose alcove.yaml names another party.
