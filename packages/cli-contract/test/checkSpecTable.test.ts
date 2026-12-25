@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   CHECK_CAUSE_KINDS,
+  CHECK_CONFIGURATION_CAUSE_KINDS,
   CHECK_PATH_CAUSE_KINDS,
   CHECK_RELAY_CAUSE_KINDS,
   CHECK_REMEDY_KINDS,
@@ -43,7 +44,9 @@ type CauseMember<Kinds extends CheckCauseKind> = Exclude<
 const CAUSE_MEMBERS: {
   [K in CheckCauseKind]: K extends CheckPathCauseKind
     ? Array<CauseMember<CheckPathCauseKind>>
-    : Array<CauseMember<CheckRelayCauseKind>>;
+    : K extends CheckRelayCauseKind | "relaysNotAsked"
+      ? Array<CauseMember<CheckRelayCauseKind>>
+      : Array<CauseMember<K>>;
 } = {
   fileMissing: ["path"],
   notAFile: ["path"],
@@ -60,6 +63,8 @@ const CAUSE_MEMBERS: {
   keyFormatNewer: ["path"],
   keyExpired: ["path"],
   keyFileMounted: ["path"],
+  connectionRoleMissing: [],
+  termsRefused: ["reason"],
   relayNotReached: ["url", "partnerRunsRelay"],
   relayNoAddress: ["url", "partnerRunsRelay"],
   relayRefused: ["url", "partnerRunsRelay"],
@@ -112,7 +117,10 @@ describe("the CLI_EVENTS.md configuration check tables", () => {
       Object.keys(CAUSE_MEMBERS).sort(),
     );
     expect(new Set(CHECK_CAUSE_KINDS).size).toBe(
-      CHECK_PATH_CAUSE_KINDS.length + CHECK_RELAY_CAUSE_KINDS.length + 1,
+      CHECK_PATH_CAUSE_KINDS.length +
+        CHECK_CONFIGURATION_CAUSE_KINDS.length +
+        CHECK_RELAY_CAUSE_KINDS.length +
+        1,
     );
     expectSpecTableLists(SPEC_PATH, "### Problem causes", CHECK_CAUSE_KINDS);
     const rows = specTableRows(

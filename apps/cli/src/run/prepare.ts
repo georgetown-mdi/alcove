@@ -99,19 +99,25 @@ export const WEBRTC_RENDEZVOUS_SECRET_REQUIRED =
   "dial. Establish one with 'alcove invite' and 'alcove accept', then run " +
   "'alcove exchange'.";
 
+/** What a webrtc connection with no `role` is missing, and why it matters. */
+export const WEBRTC_ROLE_MISSING =
+  "this webrtc connection has no `role`: without it, a run cannot tell which " +
+  "side of the exchange this is.";
+
+/** What to do about {@link WEBRTC_ROLE_MISSING}. */
+export const WEBRTC_ROLE_REMEDY =
+  "Set `role: inviter` or `role: acceptor` on the connection block.";
+
 /**
  * The refusal a webrtc connection with no `role` gets.
  *
- * The two parties register under complementary ids, so each has to know which
+ * The two parties register with the coordination server under complementary
+ * ids their roles derive, and each dials the other's, so each has to know which
  * end it is; a config missing the field is a misconfiguration that would
  * otherwise show up as a rendezvous that never completes. `alcove invite` and
  * `alcove accept` stamp it, so a config missing it was hand-authored.
  */
-export const WEBRTC_ROLE_REQUIRED =
-  "this webrtc connection has no `role`: each party registers with the " +
-  "coordination server under the id its own role derives, and dials the id the " +
-  "other's does. Set `role: inviter` or `role: acceptor` on the connection " +
-  "block.";
+export const WEBRTC_ROLE_REQUIRED = `${WEBRTC_ROLE_MISSING} ${WEBRTC_ROLE_REMEDY}`;
 
 /** The webrtc rendezvous inputs, resolved before anything is dialed. */
 interface WebRtcDial {

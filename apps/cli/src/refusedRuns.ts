@@ -1,7 +1,9 @@
 // Terms under which every exchange is refused, found before anything is
-// contacted: what `alcove exchange` refuses to start over, and what `alcove
-// accept` refuses to run and warns of where it only writes its files
-// (docs/CLI.md, "When an acceptance runs the exchange").
+// contacted: what `alcove exchange` and `alcove invite` refuse to start over,
+// what `alcove check` reports, what `alcove terms update` and `alcove terms
+// apply` warn of, and what `alcove accept` refuses to run and warns of where
+// it only writes its files (docs/CLI.md, "When an acceptance runs the
+// exchange").
 
 import {
   adoptedTermsRefusals,
@@ -14,11 +16,9 @@ import {
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ReviewedRefusedRuns } from "@alcove/cli-contract";
-import type {
-  TermsDifference,
-  TermsDifferenceKind,
-} from "@alcove/core/linkageTermsNegotiation";
+import type { TermsDifferenceKind } from "@alcove/core/linkageTermsNegotiation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import type { ReconcileDiff } from "./config/reconcileDiffs";
@@ -35,13 +35,12 @@ export interface RefusedRuns {
   refusal: Error;
 }
 
-const everyExchangeRefused = (
-  under: "this invitation" | "its terms",
-  refusals: ReadonlyArray<TermsDifference>,
+/** The sentence saying every exchange is refused, with core's `reasons`. */
+export const everyExchangeRefused = (
+  under: "this invitation" | "its terms" | "these terms",
+  reasons: ReadonlyArray<string>,
 ) =>
-  messageWithOperatorText`every exchange under ${under} would be refused: ${refusals
-    .map(({ message }) => message)
-    .join("; ")}.`;
+  messageWithOperatorText`every exchange under ${under} would be refused: ${reasons.join("; ")}.`;
 
 /**
  * Why every run under the invitation's terms is refused: core's comparison
@@ -56,15 +55,16 @@ export function invitationRefusedRuns(
 ): RefusedRuns | undefined {
   const refusals = adoptedTermsRefusals(requiredTerms, partnerTerms);
   if (refusals.length === 0) return undefined;
+  const reasons = refusals.map((refusal) => refusal.message);
   const unchanged =
     configPath === undefined
       ? messageWithOperatorText`Nothing was written.`
       : messageWithOperatorText`No edit to the configuration at ${operatorSuppliedText(
           configPath,
         )} changes that, so nothing was changed.`;
-  const message = messageWithOperatorText`${everyExchangeRefused("this invitation", refusals)} ${unchanged} Ask your partner to correct this and send a new invitation.`;
+  const message = messageWithOperatorText`${everyExchangeRefused("this invitation", reasons)} ${unchanged} Ask your partner to correct this and send a new invitation.`;
   return {
-    invitationReasons: refusals.map((refusal) => refusal.message),
+    invitationReasons: reasons,
     settings: [],
     refusal: keepOperatorSuppliedText(new UsageError(message.text), message),
   };
@@ -76,10 +76,43 @@ const SETTING_TO_CORRECT: Partial<Record<TermsDifferenceKind, string>> = {
   "legal-agreement": "linkage_terms.legal_agreement.expiration_date",
 };
 
+/** One reason every run over a party's own terms is refused. */
+export interface OwnTermsRefusal {
+  /** The setting it is corrected in. */
+  setting: string;
+  /** Core's reason, raw. */
+  reason: string;
+}
+
+/** Why every run over a party's own `terms` is refused; empty where a run
+ * could take them. */
+export function ownTermsRefusals(terms: LinkageTerms): OwnTermsRefusal[] {
+  return everyRunRefusals(terms).map(({ kind, message }) => ({
+    setting: SETTING_TO_CORRECT[kind] ?? "linkage_terms",
+    reason: message,
+  }));
+}
+
 /**
- * Refuse a run over the configuration at `configPath` whose own `terms` every
- * run refuses. `fromInvitation`: the run takes its key from an invitation, so
- * there may be no stored key to make a terms update under.
+ * What to do about `refusals`. `fromInvitation`: the exchange is set up from
+ * an invitation, so there may be no stored key to make a terms update under.
+ */
+export function ownTermsRemedy(
+  refusals: ReadonlyArray<Pick<OwnTermsRefusal, "setting">>,
+  fromInvitation: boolean,
+): string {
+  const settings = [...new Set(refusals.map(({ setting }) => setting))].join(
+    " and ",
+  );
+  return fromInvitation
+    ? `Agree with your partner on a correction to ${settings}, then set the exchange up from a new invitation.`
+    : `Agree with your partner on a correction to ${settings}: one of you changes it and runs 'alcove terms update', and the other applies that with 'alcove terms apply'.`;
+}
+
+/**
+ * Refuse to go on from the configuration at `configPath` whose own `terms`
+ * every run refuses. `notDone` says what did not happen, and `fromInvitation`
+ * is {@link ownTermsRemedy}'s.
  *
  * @throws {UsageError} with core's reasons and the setting to correct.
  */
@@ -87,21 +120,37 @@ export function refuseOwnTermsEveryRunRefuses(
   terms: LinkageTerms,
   configPath: string,
   fromInvitation: boolean,
+  notDone:
+    | "the exchange was not started"
+    | "no invitation was made" = "the exchange was not started",
 ): void {
-  const refusals = everyRunRefusals(terms);
+  const refusals = ownTermsRefusals(terms);
   if (refusals.length === 0) return;
-  const settings = [
-    ...new Set(
-      refusals.map(({ kind }) => SETTING_TO_CORRECT[kind] ?? "linkage_terms"),
-    ),
-  ].join(" and ");
-  const remedy = fromInvitation
-    ? messageWithOperatorText`Agree with your partner on a correction to ${settings}, then set the exchange up from a new invitation.`
-    : messageWithOperatorText`Agree with your partner on a correction to ${settings}: one of you changes it and runs 'alcove terms update', and the other applies that with 'alcove terms apply'.`;
-  const message = messageWithOperatorText`the exchange was not started from the configuration at ${operatorSuppliedText(
+  const message = messageWithOperatorText`${notDone} from the configuration at ${operatorSuppliedText(
     configPath,
-  )}: ${everyExchangeRefused("its terms", refusals)} ${remedy}`;
+  )}: ${everyExchangeRefused(
+    "its terms",
+    refusals.map(({ reason }) => reason),
+  )} ${ownTermsRemedy(refusals, fromInvitation)}`;
   throw keepOperatorSuppliedText(new UsageError(message.text), message);
+}
+
+/**
+ * The log line of a command over `terms` every run refuses, `done` saying
+ * what it did or can do with the configuration, its values already escaped.
+ * Undefined where a run could take the terms.
+ */
+export function ownTermsRefusedWarning(
+  terms: LinkageTerms,
+  done: string,
+): string | undefined {
+  const refusals = ownTermsRefusals(terms);
+  if (refusals.length === 0) return undefined;
+  const refused = everyExchangeRefused(
+    "its terms",
+    refusals.map(({ reason }) => sanitizeForDisplay(reason)),
+  ).text;
+  return `${done}, but ${refused} ${ownTermsRemedy(refusals, false)}`;
 }
 
 /**

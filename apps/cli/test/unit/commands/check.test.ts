@@ -1508,3 +1508,71 @@ describe("alcove check's report", () => {
     expect(report).not.toContain("\u202E");
   });
 });
+
+describe.each([
+  {
+    reason: "legal agreement expired on 2000-01-01",
+    setting: "linkage_terms.legal_agreement.expiration_date",
+    change: {
+      legal_agreement: { reference: "DSA-1", expiration_date: "2000-01-01" },
+    },
+  },
+  {
+    reason: "neither you nor your partner expects output",
+    setting: "linkage_terms.output",
+    change: {
+      output: { expects_output: false, share_with_partner: false },
+    },
+  },
+])(
+  "alcove check, terms every exchange is refused under: $reason",
+  ({ reason, setting, change }) => {
+    const problemLine = `  ${setting}: Every exchange under these terms would be refused: ${reason}.`;
+
+    beforeEach(() => {
+      writeConfig({
+        ...filedropConfig(),
+        linkage_terms: { ...LINKAGE_TERMS, ...change },
+      });
+    });
+
+    test("reports it as one problem and exits 78", async () => {
+      expect(await onlyProblem()).toEqual({
+        setting,
+        cause: { kind: "termsRefused", reason },
+        remedy: { kind: "changeSetting", setting },
+      });
+      const { exit, exitCode, stdout } = await check();
+      expect(exit).toBe("");
+      expect(exitCode).toBe(CHECK_PROBLEMS_EXIT_CODE);
+      expect(stdout).toBe(
+        checkStdoutLines(
+          `Checked config file ${configFile}: 1 problem found.`,
+          problemLine,
+          `    To fix, agree with your partner on a correction to ${setting}: one of you changes it and runs 'alcove terms update', and the other applies that with 'alcove terms apply'.`,
+        ).join("\n"),
+      );
+    });
+
+    test("names a new invitation where there is no key", async () => {
+      fs.rmSync(path.join(dir, ".alcove.key"));
+      const { stdout } = await check();
+      expect(stdout).toContain(problemLine);
+      expect(stdout).toContain(
+        `    To fix, agree with your partner on a correction to ${setting}, then set the exchange up from a new invitation.`,
+      );
+      expect(stdout).not.toContain("alcove terms update");
+    });
+  },
+);
+
+test("alcove check reports no problem for an agreement that has not expired", async () => {
+  writeConfig({
+    ...filedropConfig(),
+    linkage_terms: {
+      ...LINKAGE_TERMS,
+      legal_agreement: { reference: "DSA-1", expiration_date: "2999-01-01" },
+    },
+  });
+  expect((await checkJson()).problems).toEqual([]);
+});

@@ -34,6 +34,7 @@ import {
 import { declarePositionals } from "../util/positionals";
 import { partnerCommandBlock } from "../partnerCommandLines";
 import { resolveTermsUpdateIdentity } from "../partyIdentity";
+import { ownTermsRefusedWarning } from "../refusedRuns";
 import {
   readPartnershipTermsSource,
   readStoredPartnershipSecret,
@@ -186,11 +187,18 @@ export async function handler(argv: Arguments): Promise<void> {
         };
         console.log(JSON.stringify(output));
       } else console.log(update);
+      const refused = ownTermsRefusedWarning(
+        terms,
+        `the terms update was made from the configuration at ${shownConfig}`,
+      );
       log.info(
         partnerRouteLines(savedPath) +
-          "Until they have applied it, an exchange between you shows them " +
-          "where your terms and theirs differ and asks them to accept the " +
-          "change, or refuses it where no one is at a terminal to answer. " +
+          (refused === undefined
+            ? "Until they have applied it, an exchange between you shows " +
+              "them where your terms and theirs differ and asks them to " +
+              "accept the change, or refuses it where no one is at a " +
+              "terminal to answer. "
+            : "") +
           `The ${keyStoreWords(keyStore.kind).noun} and the connection block in ${shownConfig} were not changed.`,
       );
       if (wroteUnsetPayloadSend)
@@ -198,6 +206,7 @@ export async function handler(argv: Arguments): Promise<void> {
           `linkage_terms.payload.send in ${shownConfig} was not set, so it was ` +
             "written with the columns your metadata discloses.",
         );
+      if (refused !== undefined) log.warn(refused);
     });
   } finally {
     closeLogging?.();

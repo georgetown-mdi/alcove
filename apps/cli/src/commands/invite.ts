@@ -82,6 +82,7 @@ import type {
   WebRTCConnectionAwaitingAddress,
 } from "../config";
 import { invitedKeyContents } from "../keyFile";
+import { refuseOwnTermsEveryRunRefuses } from "../refusedRuns";
 import type { KeyStore } from "../keyStore";
 import {
   addKeyStoreOptions,
@@ -1284,6 +1285,13 @@ async function validateInviteFromConfig(
   const { options, linkageStrategy, csvDelimiter, log } = params;
   const linkageSource = configSource.linkageSource();
   const configTerms = linkageSource.linkageTerms;
+  // Ahead of the key store and the provisioning call, the first contacts.
+  refuseOwnTermsEveryRunRefuses(
+    configTerms,
+    options.configFile,
+    true,
+    "no invitation was made",
+  );
   // The config is the authoritative terms source here, so --linkage-strategy
   // cannot silently override its linkage_strategy; name it as ignored (like the
   // offline server/options override warnings in validateInvite) and point at

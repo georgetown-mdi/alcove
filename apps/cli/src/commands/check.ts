@@ -72,6 +72,7 @@ import { classifyKeyPath } from "../keyPathClassification";
 import { fileKeyStore } from "../keyStore";
 import {
   askRelays,
+  RELAY_CHECK_ROLE_REQUIRED,
   type RelayCandidateGathering,
   type RelayCheckEnrollment,
   type TurnAnswerCause,
@@ -81,12 +82,19 @@ import type {
   WebSocketRelayAnswer,
   WebSocketRelayAsking,
 } from "../doctor/websocketRelay";
+import { sentenceStart } from "../keyStoreWords";
 import {
   addLoggingOptions,
   configFileFlag,
   keyFileFlag,
 } from "../optionDefinitions";
 import { isUnnamedSuppliedIdentity } from "../partyIdentity";
+import {
+  everyExchangeRefused,
+  ownTermsRefusals,
+  ownTermsRemedy,
+} from "../refusedRuns";
+import { WEBRTC_ROLE_MISSING, WEBRTC_ROLE_REMEDY } from "../run/prepare";
 import {
   REGISTRAR_SETTING,
   RELAY_REGISTRAR_SETTING,
@@ -750,6 +758,13 @@ async function prepareRelays(
   }
 }
 
+/** Whether `refusal` is of the missing `role` {@link statedProblems} reports. */
+function refusesMissingRole(refusal: unknown): boolean {
+  return (
+    refusal instanceof Error && refusal.message === RELAY_CHECK_ROLE_REQUIRED
+  );
+}
+
 /** The problem of a configuration `alcove relay check` refuses. */
 function relaysNotAskedProblem(files: RelayCheckFiles): CheckProblem {
   return {
@@ -846,6 +861,31 @@ function commonIdsInNoKey({
   return unusedCommonIdColumns(metadata, linkageTerms, standardization);
 }
 
+const ROLE_SETTING = "connection.role";
+
+/** The problems a run of `spec` is refused for before it opens anything: a
+ * webrtc connection with no `role`, and terms every exchange is refused
+ * under. */
+function statedProblems(spec: ExchangeSpec): CheckProblem[] {
+  const changeSetting = (
+    setting: string,
+    cause: CheckProblem["cause"],
+  ): CheckProblem => ({
+    setting,
+    cause,
+    remedy: { kind: "changeSetting", setting },
+  });
+  const { connection } = spec;
+  return [
+    ...(connection.channel === "webrtc" && connection.role === undefined
+      ? [changeSetting(ROLE_SETTING, { kind: "connectionRoleMissing" })]
+      : []),
+    ...ownTermsRefusals(spec.linkageTerms).map(({ setting, reason }) =>
+      changeSetting(setting, { kind: "termsRefused", reason }),
+    ),
+  ];
+}
+
 /** What {@link configurationProblems} checks beyond the files and folders. */
 export interface CheckOptions {
   /** The key file a run reads; unset, the one beside the configuration. */
@@ -857,15 +897,17 @@ export interface CheckOptions {
 /**
  * The problems a run of the configuration at `configFile` would meet, as this
  * process sees them: each shared folder, then each file a setting names, then
- * the signing identity's load, then the key file, then, with `options.relay`
- * and a key file with no problem, a failed enrollment at the invitation's
- * registrar and each relay a run uses, with whether any check of a file or
- * folder was abandoned on its time limit, and what was learned of the relays
- * where a run uses them and they were to be asked. The common ID columns no
- * linkage key reads are returned beside the problems, not as one. Each file and folder is
- * checked under the connection's `server_connect_timeout_ms`, the bound a
- * run's folder check has. Nothing is written, and of the files only the
- * signing identity and the key file are read.
+ * the signing identity's load, then the key file, then a missing
+ * `connection.role` and terms every exchange is refused under, then, with
+ * `options.relay` and a key file with no problem, a failed enrollment at the
+ * invitation's registrar and each relay a run uses, with whether any check of
+ * a file or folder was abandoned on its time limit, and what was learned of
+ * the relays where a run uses them and they were to be asked. The common ID
+ * columns no linkage key reads are returned beside the problems, not as one.
+ * Each file and folder is checked under the connection's
+ * `server_connect_timeout_ms`, the bound a run's folder check has. Nothing is
+ * written, and of the files only the signing identity and the key file are
+ * read.
  *
  * @throws {OperatorConfigError} where the file is missing, cannot be read or
  *   parsed, or is not a valid configuration, naming the file and the cause.
@@ -914,13 +956,19 @@ export async function configurationProblems(
   const key = await keyFileProblem(spec, keyFile, timeoutMs);
   let relays: RelayFindings | undefined;
   if (key.found !== undefined) problems.push(key.found);
-  else if (
+  problems.push(...statedProblems(spec));
+  if (
+    key.found === undefined &&
     options.relay !== undefined &&
     spec.connection.channel === "webrtc"
   ) {
     const relayFiles = { configFile, keyFile };
     const prepared = await prepareRelays(relayFiles, options.relay, problems);
-    if ("refusal" in prepared) {
+    if ("refusal" in prepared && refusesMissingRole(prepared.refusal))
+      options.relay.writeStatementLine(
+        "The relays were not checked, since connection.role is not set.",
+      );
+    else if ("refusal" in prepared) {
       problems.push(relaysNotAskedProblem(relayFiles));
       relays = { answered: [], refusal: prepared.refusal };
     } else {
@@ -944,7 +992,7 @@ export async function configurationProblems(
 
 /**
  * What each cause tells the operator happened, at the path or url shown, or
- * for the refusal shown.
+ * for the refusal or reason shown.
  */
 const CAUSE_TEXT: Readonly<Record<CheckCauseKind, (shown: string) => string>> =
   {
@@ -988,6 +1036,9 @@ const CAUSE_TEXT: Readonly<Record<CheckCauseKind, (shown: string) => string>> =
       "verify on this host.",
     relayUnexpectedAnswer: (shown) =>
       `${shown} did not answer as an Alcove WebSocket relay does.`,
+    connectionRoleMissing: () => sentenceStart(WEBRTC_ROLE_MISSING),
+    termsRefused: (shown) =>
+      sentenceStart(everyExchangeRefused("these terms", [shown]).text),
     relaysNotAsked: (shown) => `The relays were not checked: ${shown}`,
   };
 
@@ -1094,10 +1145,28 @@ function commandOverGivenFiles(
   return `${command}${words.join("") || "."}`;
 }
 
+/** `sentence` as it follows "To fix, " in the report. */
+function afterToFix(sentence: string): string {
+  return `${sentence.charAt(0).toLowerCase()}${sentence.slice(1)}`;
+}
+
+/** The path, url, reason, or refusal a problem's cause is shown with. */
+function shownCause(
+  cause: CheckProblem["cause"],
+  relays: RelayFindings | undefined,
+): string {
+  if ("path" in cause) return shownPath(cause.path);
+  if ("url" in cause) return redactAndSanitizeForDisplay(cause.url);
+  if ("reason" in cause) return sanitizeForDisplay(cause.reason);
+  if (cause.kind === "connectionRoleMissing") return "";
+  return renderFailureForOperator(relays?.refusal).replaceAll("\n", "\n    ");
+}
+
 /**
  * What each remedy tells the operator to do about a problem of `cause` in the
  * configuration at `configFile`. `given` and `replaceRelayKey` shape the
- * `alcove relay enroll` that follows setting a `relay_registrar`.
+ * `alcove relay enroll` that follows setting a `relay_registrar`, and
+ * `newInvitation` says another problem is remedied by a new invitation.
  */
 function remedyText(
   remedy: CheckRemedy,
@@ -1106,6 +1175,7 @@ function remedyText(
   configFile: string,
   given: Partial<RelayCheckFiles>,
   replaceRelayKey: boolean,
+  newInvitation: boolean,
 ): string {
   const partnerRunsRelay = "url" in cause && cause.partnerRunsRelay;
   switch (remedy.kind) {
@@ -1117,6 +1187,10 @@ function remedyText(
         "by your name, organization, and contact."
       );
     case "changeSetting":
+      if (cause.kind === "connectionRoleMissing")
+        return afterToFix(WEBRTC_ROLE_REMEDY);
+      if (cause.kind === "termsRefused")
+        return afterToFix(ownTermsRemedy([{ setting }], newInvitation));
       return (
         `set ${sanitizeForDisplay(remedy.setting)} in the config file` +
         (remedy.setting === RELAY_REGISTRAR_SETTING
@@ -1248,22 +1322,16 @@ export function problemsReport(
         ? "1 problem"
         : `${problems.length} problems`;
   const lines = [`Checked config file ${file}: ${count} found.`];
+  const newInvitation = problems.some(
+    ({ remedy }) => remedy.kind === "newInvitation",
+  );
   for (const found of problems) {
     const { setting, cause, remedy } = found;
     lines.push(
       `  ${sanitizeForDisplay(setting)}: ${causeText(
         setting,
         cause.kind,
-      )(
-        "path" in cause
-          ? shownPath(cause.path)
-          : "url" in cause
-            ? redactAndSanitizeForDisplay(cause.url)
-            : renderFailureForOperator(relays?.refusal).replaceAll(
-                "\n",
-                "\n    ",
-              ),
-      )}`,
+      )(shownCause(cause, relays))}`,
       `    To fix, ${remedyText(
         remedy,
         setting,
@@ -1271,6 +1339,7 @@ export function problemsReport(
         configFile,
         given,
         relays?.otherKeyHeld?.has(found) === true,
+        newInvitation,
       )}`,
     );
     if (replacesIdentity(remedy, cause.kind))
@@ -1292,10 +1361,7 @@ export function problemsReport(
       ),
     ),
   );
-  if (
-    unusedCommonIds.length > 0 &&
-    !problems.some(({ remedy }) => remedy.kind === "newInvitation")
-  )
+  if (unusedCommonIds.length > 0 && !newInvitation)
     lines.push(
       "If your partner has already accepted these terms, then run " +
         commandOverGivenFiles("alcove terms update", given),
@@ -1313,15 +1379,17 @@ export function builder(cmd: Argv): Argv {
           "there): each file is there and readable, the shared folder is\n" +
           "there and can be read and written, the signing identity loads,\n" +
           "and, where no key_store is set, the key file holds a shared\n" +
-          "secret that has not expired. On Windows, write access to\n" +
-          "folders is not checked. With --relay, also ask each relay a run\n" +
-          "uses whether it answers, as alcove relay check does. Each\n" +
-          "problem is printed with its setting, its cause, and what to do,\n" +
-          "and the command then exits 78. Runs no exchange and writes no\n" +
-          "file. --relay can enroll the exchange's relay key at the\n" +
-          "registrar your partner's invitation names, as a run does;\n" +
-          "without it, the command contacts no host, and reads no\n" +
-          "credential file's contents.",
+          "secret that has not expired. Also report a webrtc connection\n" +
+          "with no role, and terms every exchange is refused under: an\n" +
+          "expired legal agreement, or no result for either party. On\n" +
+          "Windows, write access to folders is not checked. With --relay,\n" +
+          "also ask each relay a run uses whether it answers, as alcove\n" +
+          "relay check does. Each problem is printed with its setting, its\n" +
+          "cause, and what to do, and the command then exits 78. Runs no\n" +
+          "exchange and writes no file. --relay can enroll the exchange's\n" +
+          "relay key at the registrar your partner's invitation names, as\n" +
+          "a run does; without it, the command contacts no host, and\n" +
+          "reads no credential file's contents.",
       )
       .epilog(`See ${CHECK_DOC_URL}`)
       .option("config-file", {

@@ -1581,3 +1581,102 @@ test("the term an edited configuration fails on is not named by private key mate
   });
   expect(term).toBe("[redacted private key]");
 });
+
+const NEXT_EXCHANGE = "Your next 'alcove exchange' with this partner runs on";
+
+test("alcove terms update and apply of working terms say what the next exchange runs on", async () => {
+  editAgencyA();
+  const { printed, stderr } = await runUpdateWithStderr();
+  expect(stderr).toContain("Until they have applied it");
+  const first = await runApply(printed, partnership.b, {
+    "consent-to-terms": true,
+  });
+  expect(first.stderr).toContain(`${NEXT_EXCHANGE} the new terms.`);
+  const again = await runApply(printed);
+  expect(again.stderr).toContain(`${NEXT_EXCHANGE} the same terms.`);
+  for (const written of [stderr, first.stderr, again.stderr])
+    expect(written).not.toContain("would be refused");
+});
+
+describe.each([
+  {
+    reason: "legal agreement expired on 2000-01-01",
+    setting: "linkage_terms.legal_agreement.expiration_date",
+    change: {
+      legalAgreement: { reference: "DSA-1", expirationDate: "2000-01-01" },
+    },
+  },
+  {
+    reason: "neither you nor your partner expects output",
+    setting: "linkage_terms.output",
+    change: { output: { expectsOutput: false, shareWithPartner: false } },
+  },
+])(
+  "terms every exchange is refused under: $reason",
+  ({ reason, setting, change }) => {
+    const refused =
+      `but every exchange under its terms would be refused: ${reason}. ` +
+      `Agree with your partner on a correction to ${setting}: one of you ` +
+      "changes it and runs 'alcove terms update', and the other applies " +
+      "that with 'alcove terms apply'.";
+
+    beforeEach(() => {
+      const spec = readSpec(partnership.a.config);
+      saveConfig(partnership.a.config, {
+        ...spec,
+        linkageTerms: { ...spec.linkageTerms, ...change },
+      });
+    });
+
+    test("alcove terms update prints the update and warns last, describing no exchange", async () => {
+      const { printed, stderr } = await runUpdateWithStderr();
+
+      const update = await decodeTermsUpdate(printed, partnership.secret);
+      expect(update.linkageTerms).toMatchObject(change);
+      expect(stderr).toContain("were not changed.");
+      expect(stderr).not.toContain("Until they have applied it");
+      expect(
+        stderr
+          .trimEnd()
+          .endsWith(
+            "the terms update was made from the configuration at " +
+              `${partnership.a.config}, ${refused}`,
+          ),
+      ).toBe(true);
+    });
+
+    test("alcove terms apply warns once before asking or writing, in every form", async () => {
+      const printed = await runUpdate();
+      const before = fs.readFileSync(partnership.b.config, "utf8");
+      const warning =
+        "the terms update can be applied to " +
+        `${partnership.b.config}, ${refused}`;
+      const warnings = (stderr: string) => stderr.split(warning).length - 1;
+
+      const dry = await runApply(printed, partnership.b, { "dry-run": true });
+      expect(dry.exit).toBeUndefined();
+      expect(warnings(dry.stderr)).toBe(1);
+
+      promptConfirmMock.mockResolvedValue("no");
+      const declined = await runApply(printed);
+      expect(warnings(declined.stderr)).toBe(1);
+      expect(declined.stderr.indexOf(warning)).toBeLessThan(
+        declined.stderr.indexOf("Changes this update makes to"),
+      );
+      expect(fs.readFileSync(partnership.b.config, "utf8")).toBe(before);
+
+      const quiet = await runApply(printed, partnership.b, {
+        "log-level": "error",
+      });
+      expect(warnings(quiet.stderr)).toBe(1);
+
+      promptConfirmMock.mockResolvedValue("yes");
+      const applied = await runApply(printed);
+      expect(applied.exit).toBeUndefined();
+      expect(readSpec(partnership.b.config).linkageTerms).toMatchObject(change);
+      expect(applied.stderr).toContain("applied the terms update to");
+      expect(warnings(applied.stderr)).toBe(1);
+      expect(applied.stderr).not.toContain(NEXT_EXCHANGE);
+    });
+  },
+);
