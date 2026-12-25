@@ -33,8 +33,10 @@ function keepAcceptedInvitation(encoded: string): void {
   }
 }
 
-/** Remove the tab's kept invitation, if any. */
-export function forgetAcceptedInvitation(): void {
+/** Remove the tab's kept invitation, if any. A caller that may finish after a
+ * newer invitation was opened names its own as `only`, and any other stays. */
+export function forgetAcceptedInvitation(only?: string): void {
+  if (only !== undefined && keptAcceptedInvitation() !== only) return;
   try {
     storage()?.removeItem(ACCEPTED_INVITATION_STORAGE_KEY);
   } catch (error) {

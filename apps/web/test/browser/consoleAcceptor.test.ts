@@ -1156,7 +1156,7 @@ interface AcceptStubOptions {
   keptSettings?: ConfigShowOutput["settings"];
   /** The body `POST /api/jobs/signing/fingerprint` serves, or what gives it,
    * in place of a key just made. */
-  fingerprint?: object | (() => object);
+  fingerprint?: object | (() => object | Promise<object>);
   /** The body `GET /api/jobs/inputs/profile` serves. Defaults to
    * {@link ACCEPT_PROFILE}. */
   profile?: unknown;
@@ -1311,10 +1311,12 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
         );
       if (url === "/api/jobs/signing/fingerprint")
         return Promise.resolve(
+          typeof options.fingerprint === "function"
+            ? (options.fingerprint as () => object | Promise<object>)()
+            : options.fingerprint,
+        ).then((body) =>
           jsonResponse(
-            (typeof options.fingerprint === "function"
-              ? (options.fingerprint as () => object)()
-              : options.fingerprint) ?? {
+            body ?? {
               status: "ok",
               fingerprint: OWN_FINGERPRINT,
               created: true,
@@ -1992,6 +1994,46 @@ describe("console acceptor of an invitation from a partner who signs", () => {
       expect(sessionStorage.getItem(ACCEPTED_INVITATION_STORAGE_KEY)).toBe(
         newer,
       );
+    });
+
+    test("a key made after a newer invitation is opened asks for no review and leaves the newer one kept", async () => {
+      const { folder, options } = workingFolder();
+      let finishKey: (() => void) | undefined;
+      stubServerJobAccept({
+        rendezvous: APART,
+        ...options,
+        fingerprint: () =>
+          new Promise<object>((resolve) => {
+            finishKey = () => resolve(options.fingerprint());
+          }),
+        heldReview: () => {
+          folder.reviews += 1;
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                status: "refused",
+                reason: "expired",
+                cliMessage: "this invitation has expired",
+              }),
+            ),
+          );
+        },
+      });
+      await openHeld(await encodeToken(WEBRTC_ENDPOINT, PARTNER_FINGERPRINT));
+      await turnOn().click();
+      await expect.poll(() => finishKey).toBeDefined();
+
+      const newer = await encodeToken(WEBRTC_ENDPOINT);
+      window.location.hash = newer;
+      await expect.element(next()).toBeEnabled();
+      finishKey?.();
+      await flushPendingUpdates();
+      expect(folder.key).toBe(true);
+      expect(folder.reviews).toBe(0);
+      expect(sessionStorage.getItem(ACCEPTED_INVITATION_STORAGE_KEY)).toBe(
+        newer,
+      );
+      await expect.element(next()).toBeEnabled();
     });
 
     test("an invitation refused by the new review shows the refusal", async () => {

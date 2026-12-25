@@ -34,6 +34,7 @@ import {
   deleteSigningIdentity,
   listSigningIdentities,
 } from "@psi/signingIdentityStore";
+import { ACCEPTED_INVITATION_STORAGE_KEY } from "@exchange/acceptedInvitation";
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { INVITATION_FILE_EMPTY } from "@exchange/invitationFile";
 import { PARTNER_SIGNS } from "@alcove/core/consent/partnerSigns";
@@ -271,6 +272,55 @@ describe("the accept page's offer of a re-invitation to a saved exchange", () =>
       .element(page.getByText('Invitation used for "Lakeside monthly"'))
       .toBeInTheDocument();
     expect((await getManagedExchange(saved.id))?.sharedSecret).toBe(secret);
+  });
+
+  test("a take that ends after a newer invitation is opened leaves the newer one kept", async () => {
+    const saved = await createManagedExchange(webrtcExchange("Riverbend"));
+    const { encoded, secret } = await reinvitation(WEBRTC_ENDPOINT);
+    openOnAcceptPage(encoded);
+    await expect.element(offerHeading()).toBeInTheDocument();
+
+    let endTake: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => {
+      endTake = resolve;
+    });
+    const locks = navigator.locks;
+    const request = locks.request.bind(locks) as (
+      ...args: Array<unknown>
+    ) => Promise<unknown>;
+    let ended: Promise<unknown> | undefined;
+    const spy = vi
+      .spyOn(locks, "request")
+      .mockImplementation((...args: Array<unknown>) => {
+        ended = request(...args).then(async (result) => {
+          await held;
+          return result;
+        });
+        return ended;
+      });
+    try {
+      await useButton().click();
+      await expect
+        .poll(async () => (await getManagedExchange(saved.id))?.sharedSecret)
+        .toBe(secret);
+      const newer = (await reinvitation(SFTP_ENDPOINT)).encoded;
+      window.location.hash = newer;
+      await expect.element(offerHeading()).not.toBeInTheDocument();
+      await expect
+        .element(
+          page.getByRole("button", { name: "Continue: consent & your file" }),
+        )
+        .toBeEnabled();
+      endTake?.();
+      await ended;
+      await flushPendingUpdates();
+      expect(sessionStorage.getItem(ACCEPTED_INVITATION_STORAGE_KEY)).toBe(
+        newer,
+      );
+    } finally {
+      endTake?.();
+      spy.mockRestore();
+    }
   });
 });
 

@@ -8,6 +8,7 @@ import {
 import { alcoveVersion } from "@utils/clientConfig";
 import { resolveSigningFingerprint } from "@psi/jobClient/signingIdentityClient";
 import styles from "@styles/app.module.css";
+import { useRequestGeneration } from "@utils/requestGeneration";
 
 import { TURN_ON_SIGNED_RECEIPTS_LABEL } from "../exchange/partnerSignsOfferModel";
 
@@ -35,7 +36,8 @@ function turnOnCommand(onWindows: boolean): IdentityCommand {
  * and `alcove accept` finds the key and turns the file's signing on. Where
  * there is no such name, or no key came of it, the command that does both.
  * Whether accepting turns signing on is the CLI's answer (`turnsOn`), which
- * the page asks for again (`review`) once the key is made.
+ * the page asks for again (`review`) once the key is made. A key made after
+ * this has unmounted, as for a newer invitation, is not reported to `onKey`.
  */
 export function KeptConfigurationSigning({
   makesKeyFor,
@@ -57,11 +59,14 @@ export function KeptConfigurationSigning({
 }) {
   const [making, setMaking] = useState(false);
   const [failed, setFailed] = useState(false);
+  const keyRequests = useRequestGeneration();
 
   async function make(name: string): Promise<void> {
+    const request = keyRequests.next();
     setMaking(true);
     setFailed(false);
     const outcome = await resolveSigningFingerprint(name);
+    if (!keyRequests.isCurrent(request)) return;
     setMaking(false);
     if (outcome.kind === "ok" && (outcome.boundIdentity ?? name) === name)
       onKey(outcome.fingerprint);

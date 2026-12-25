@@ -186,7 +186,7 @@ function OfferedSavedExchanges({
     );
     if (end.lockRefused) reportLockRefused();
     if (next.kind === "taken") {
-      forgetAcceptedInvitation();
+      forgetAcceptedInvitation(encoded);
       onTaken();
     }
     setState(next);
