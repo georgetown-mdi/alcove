@@ -268,10 +268,10 @@ async function startNativeConsole(
         }
       : {}),
   });
-  const bound = server.address() as AddressInfo;
+  const { address: boundTo, port } = server.address() as AddressInfo;
   // A server listening on every address is reached at the loopback one.
-  const address = ["0.0.0.0", "::"].includes(bound.address)
-    ? `http://127.0.0.1:${bound.port}`
+  const address = ["0.0.0.0", "::"].includes(boundTo)
+    ? `http://127.0.0.1:${port}`
     : url;
   hooks.hook("close", () => Promise.resolve(removeOwnConsole(accountFolder)));
   writeOrSay(accountFolder, () => {
