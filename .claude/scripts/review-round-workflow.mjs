@@ -307,7 +307,7 @@ const diffCommand =
 // The working-tree clause is each prompt's first line, so an agent has read it
 // before its first command.
 const workingTreeClause = worktreePath
-  ? `Run EVERY command as \`env -C ${worktreePath} <command>\`, or \`git -C ${worktreePath} <args>\` for git. ${worktreePath} is the tree holding ${targetRef}. Never start a command with a \`cd\` into it: a hook refuses that, and a directory change does not persist from one call to the next anyway.`
+  ? `Run EVERY command as \`env -C ${worktreePath} <command>\`, or \`git -C ${worktreePath} <args>\` for git. ${worktreePath} is the tree holding ${targetRef}. Never start a command with a \`cd\` into it: a directory change does not persist from one call to the next.`
   : `No working tree holds ${targetRef}. Read files at the ref with \`git show ${targetRef}:<path>\` and never check it out; if judging this diff needs code RUN rather than read, say so and stop rather than checking anything out.`;
 
 const scratchClause = `Put every file you create -- probe scripts, temporary tests, scratch notes -- under /tmp, never inside a repository working tree.`;

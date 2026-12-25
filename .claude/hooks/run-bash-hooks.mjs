@@ -9,7 +9,7 @@
 // harness allows the call and records stderr in the transcript. An unreadable
 // event, or one for another tool, is allowed.
 //
-// What the hooks no longer have apart is their time: one that never returns
+// The hooks share one hook timeout: one that never returns
 // holds up the rest until the harness's hook timeout, past which the call runs
 // unchecked. Rationale: docs/notes/agent-hooks-and-scripts.md, One process for
 // the Bash hooks.
