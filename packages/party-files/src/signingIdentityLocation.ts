@@ -217,18 +217,18 @@ export function identityInSharedFolderError(
 }
 
 /**
- * {@link identityInSharedFolderError} where a partner's invitation names the
- * shared folder: it states the configuration's own folder and none of the
- * invitation's text.
+ * {@link identityInSharedFolderError} stating the configuration's own folder
+ * and not the shared folder's text, which a partner's invitation may have
+ * written, in this acceptance or an earlier one.
  */
-export function identityInInvitationFolderError(
+export function configurationInSharedFolderError(
   location: SigningIdentityLocation,
   namedWith = NAMED_WITH_EITHER,
 ): UsageError {
   const folder = path.dirname(location.path);
   const message = messageWithOperatorText`your signing identity would be written beside your configuration, in ${operatorSuppliedText(
     path.isAbsolute(folder) ? folder : path.resolve(folder),
-  )}. That folder is, or is inside, the folder the invitation shares, ${outsideSharedFolderRemedy(location, namedWith)}`;
+  )}. That folder is, or is inside, the shared folder, ${outsideSharedFolderRemedy(location, namedWith)}`;
   return keepOperatorSuppliedText(new UsageError(message.text), message);
 }
 

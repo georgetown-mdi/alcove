@@ -1356,13 +1356,14 @@ function acceptSharedFolders(params: {
     channel,
     alsoShared: [
       ...filedropFolders(keptConnection),
-      // A pair the URL takes from the invitation is the invitation's text.
+      // A pair the URL takes from the invitation is compared below, as
+      // endpointFoldersToCompare leaves it.
       ...(online?.endpointDirectories === undefined
         ? filedropFolders(online?.connection)
         : []),
       ...params.flagFolders.filter((folder) => folder !== undefined),
+      ...endpointFoldersToCompare(endpoint),
     ],
-    invitationFolders: endpointFoldersToCompare(endpoint),
   };
 }
 

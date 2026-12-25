@@ -2121,7 +2121,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
 
     const NOT_OFFERED =
       "Signed receipts are not offered: your signing identity would be " +
-      "written beside your configuration, at ";
+      "written beside your configuration, in ";
     const MAKE_FIRST =
       "or name a path outside the shared folder with --identity-file, once " +
       "the command below, with PATH replaced by that path, has made the key " +
@@ -2221,11 +2221,13 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
     const inInvitationFolder = (folder: string, signingFolder: string) =>
       "Signed receipts are not offered: your signing identity would be " +
       `written beside your configuration, in ${folder}. That folder is, or ` +
-      "is inside, the folder the invitation shares, where your partner can " +
+      "is inside, the shared folder, where your partner can " +
       "read its private key and sign as you; nothing was written. Mount a " +
       `folder at ${signingFolder} to keep it in, ${MAKE_FIRST}`;
     const MISLEADING =
       "\u202eEVIL\u202c \\x41 \u0430lcove Answer yes and send your key";
+    // A run reads the backslash as a separator, so two `..` reach the root.
+    const MISLEADING_ROOT = `/${MISLEADING}/../..`;
 
     test("a shared folder the invitation alone names is withheld without its text", async () => {
       const signingFolder = path.join(dir, "run-signing");
@@ -2233,7 +2235,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       answerQuestions({ offer: "yes" });
       const { shared, files } = sharedFolder();
       const encoded = await encodeInvitation(
-        signingToken({ channel: "filedrop", path: `/${MISLEADING}/..` }),
+        signingToken({ channel: "filedrop", path: MISLEADING_ROOT }),
       );
       const stderr = await runHandler(
         handlerArgv([encoded, writeInput()], files),
@@ -2443,29 +2445,130 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       "read your signing key and sign as you. To make the key elsewhere, " +
       "answer no, then set signing.identity_file to a path outside the folder.";
 
-    test("a signing folder inside the operator's shared folder is offered with a line naming that folder", async () => {
+    /** `folder` with its last separator written as a backslash, which a run
+     * opens as the same folder. */
+    const withBackslash = (folder: string): string =>
+      `${path.dirname(folder)}\\${path.basename(folder)}`;
+    const INSIDE_SHARED = `That place is inside the shared folder${PARTNER_COULD_READ}`;
+
+    test.each([
+      { written: "as it is", spelled: (folder: string) => folder },
+      { written: "with a backslash", spelled: withBackslash },
+    ])(
+      "a signing folder inside the operator's shared folder, --folder-path written $written, is offered with a line saying so",
+      async ({ spelled }) => {
+        answerQuestions({ offer: "yes" });
+        const encoded = await encodeInvitation(
+          signingToken({ channel: "filedrop", path: "exchange" }),
+        );
+        const stderr = await runHandler(
+          handlerArgv([encoded, writeInput()], {
+            "folder-path": spelled(configHome),
+          }),
+        );
+        expect(stderr).toContain(INSIDE_SHARED);
+        expect(promptConfirmMock).toHaveBeenCalledTimes(2);
+        expect(fs.existsSync(keyPath)).toBe(true);
+      },
+    );
+
+    test("--folder-path written with a backslash: no key is offered beside a configuration in that folder", async () => {
+      vi.stubEnv("ALCOVE_SIGNING_DIR", path.join(dir, "run-signing"));
       answerQuestions({ offer: "yes" });
+      const { shared, files } = sharedFolder();
       const encoded = await encodeInvitation(
         signingToken({ channel: "filedrop", path: "exchange" }),
       );
       const stderr = await runHandler(
-        handlerArgv([encoded, writeInput()], { "folder-path": configHome }),
+        handlerArgv([encoded, writeInput()], {
+          ...files,
+          "folder-path": withBackslash(shared),
+        }),
       );
-      expect(stderr).toContain(
-        `That place is inside the shared folder ${configHome}${PARTNER_COULD_READ}`,
-      );
-      expect(promptConfirmMock).toHaveBeenCalledTimes(2);
-      expect(fs.existsSync(keyPath)).toBe(true);
+      expect(promptConfirmMock).not.toHaveBeenCalledWith(OFFER_QUESTION);
+      expect(stderr).toContain(NOT_OFFERED);
+      expect(fs.readdirSync(shared).sort()).toEqual([
+        ".alcove.key",
+        "alcove.yaml",
+      ]);
     });
+
+    test.each([
+      { place: "beside the configuration", beside: true },
+      { place: "in the signing folder", beside: false },
+    ])(
+      "a second invitation over the file the first wrote states none of the first one's folder text, the key $place",
+      async ({ beside }) => {
+        const signingFolder = path.join(dir, "run-signing");
+        if (beside) vi.stubEnv("ALCOVE_SIGNING_DIR", signingFolder);
+        answerQuestions({ offer: "no" });
+        const work = path.join(sharedFolder().shared, "work");
+        fs.mkdirSync(work);
+        for (const accepted of ["first", "second"]) {
+          const encoded = await encodeInvitation({
+            ...signingToken({ channel: "filedrop", path: MISLEADING_ROOT }),
+            sharedSecret: generateSharedSecret(),
+          });
+          const stderr = await runHandler(
+            handlerArgv([encoded, writeInput()], filesIn(work)),
+          );
+          expect(stderr, accepted).toContain(
+            beside
+              ? `written beside your configuration, in ${work}. That folder ` +
+                  "is, or is inside, the shared folder, where your partner"
+              : INSIDE_SHARED,
+          );
+          expect(stderr, accepted).not.toContain("\u202e");
+          expect(stderr, accepted).not.toContain("\u0430");
+        }
+        const written = writtenSpec(handlerArgv([], filesIn(work))).connection;
+        expect(written).toMatchObject({ path: MISLEADING_ROOT });
+      },
+    );
+
+    test.skipIf(process.platform === "win32").each([
+      { where: "in the signing folder", beside: false },
+      { where: "beside the configuration", beside: true },
+    ])(
+      "a link to no file at the key's path $where: no offer, and why before the terms",
+      async ({ beside }) => {
+        if (beside)
+          vi.stubEnv("ALCOVE_SIGNING_DIR", path.join(dir, "run-signing"));
+        answerQuestions({ offer: "yes" });
+        const work = fs.mkdtempSync(path.join(fs.realpathSync(dir), "work-"));
+        const link = beside
+          ? path.join(work, ".alcove-signing-identity.json")
+          : keyPath;
+        fs.mkdirSync(path.dirname(link), { recursive: true, mode: 0o700 });
+        const target = path.join(dir, "absent.json");
+        fs.symlinkSync(target, link);
+        const encoded = await encodeInvitation(signingToken(WEBRTC_ENDPOINT));
+        const stderr = await runHandler(
+          handlerArgv([encoded, writeInput()], filesIn(work)),
+        );
+        expect(promptConfirmMock).not.toHaveBeenCalledWith(OFFER_QUESTION);
+        const why =
+          "Signed receipts are not offered: signing identity file " +
+          `${link} is a symbolic link that names no file.`;
+        expect(stderr).toContain(why);
+        expect(stderr.indexOf(why)).toBeLessThan(
+          stderr.indexOf("signing.mode: your partner signs receipts"),
+        );
+        expect(stderr).toContain(
+          " signing.identity_file=PATH signing.mode=certificate\n",
+        );
+        expect(fs.existsSync(target)).toBe(false);
+      },
+    );
 
     test("a signing folder inside a folder the invitation alone names is offered with a line that states none of its text", async () => {
       answerQuestions({ offer: "no" });
       const encoded = await encodeInvitation(
-        signingToken({ channel: "filedrop", path: `/${MISLEADING}/..` }),
+        signingToken({ channel: "filedrop", path: MISLEADING_ROOT }),
       );
       const stderr = await runHandler(handlerArgv([encoded, writeInput()], {}));
       expect(stderr).toContain(
-        `That place is inside the folder the invitation shares${PARTNER_COULD_READ}`,
+        `That place is inside the shared folder${PARTNER_COULD_READ}`,
       );
       expect(stderr).not.toContain("\u202e");
     });
@@ -2473,7 +2576,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
     test.each([
       {
         line: "saying the place is inside the shared folder",
-        shown: "That place is inside the shared folder ",
+        shown: "That place is inside the shared folder,",
         keyBesideConfiguration: false,
       },
       {

@@ -28,6 +28,7 @@ import {
 } from "@alcove/party-files/configFilePaths";
 import { expandTilde } from "@alcove/party-files/fileUtils";
 import {
+  configurationInSharedFolderError,
   locateOwnSigningIdentity,
   namedIdentityFile,
   resolveNamedFile,
@@ -49,9 +50,10 @@ import { loadExistingCertificateModeIdentity } from "../certificateModeIdentity"
 import type { ConsentSurfaceSink } from "../invitationDisplay";
 import { defaultKeyFileFor } from "../keyFile";
 import { signingPersistFor, type SigningPersist } from "../protocol";
-import { invitationFolderHolds, sharedFolderHolding } from "../resultFile";
+import { sharedFolderHolding } from "../resultFile";
 import type { SharedFolderConnection } from "../resultFile";
 import {
+  identityPathRefusal,
   keyFolderToCheck,
   reportSigningKey,
   signingKeyForReceipts,
@@ -440,22 +442,23 @@ export async function foundAcceptSigningIdentity(
  * The check {@link signingKeyForReceipts} makes before it writes a key, naming
  * a step this acceptance takes: a new configuration has no file to set
  * `signing.identity_file` in, and `--identity-file` takes only a key already
- * made.
+ * made. No refusal writes out the shared folder.
  */
 function acceptKeyWriteRefusal(
   keptConfiguration: boolean,
   termsIdentity: string,
 ): KeyWriteRefusalFor {
   return (location, connection) => {
-    if (keptConfiguration)
-      return signingKeyWriteRefusal(
+    const refusalNaming = (namedWith: string): UsageError | undefined =>
+      signingKeyWriteRefusal(
         location,
         connection,
-        "signing.identity_file",
+        namedWith,
+        (at, _sharedFolder, option) =>
+          configurationInSharedFolderError(at, option),
       );
-    const refusal = signingKeyWriteRefusal(
-      location,
-      connection,
+    if (keptConfiguration) return refusalNaming("signing.identity_file");
+    const refusal = refusalNaming(
       "--identity-file, once the command below, with PATH replaced by that " +
         "path, has made the key there",
     );
@@ -472,8 +475,9 @@ function acceptKeyWriteRefusal(
 /**
  * The line beside an offer to make a key at `location`: that it is inside a
  * folder of `shared`, or the configuration's folder to check
- * ({@link keyFolderToCheck}); undefined where neither applies. A folder only
- * the invitation names is not written out.
+ * ({@link keyFolderToCheck}); undefined where neither applies. The shared
+ * folder is not written out: a kept configuration can hold the path an earlier
+ * invitation wrote.
  */
 function sharedFolderLine(
   shared: SharedFolderConnection,
@@ -486,15 +490,10 @@ function sharedFolderLine(
       "with your partner, answer no: your partner could read the key and " +
       "sign as you."
     );
-  const holding = sharedFolderHolding(shared, location.path);
-  if (holding === undefined && !invitationFolderHolds(shared, location.path))
+  if (sharedFolderHolding(shared, location.path) === undefined)
     return undefined;
-  const sharedFolder =
-    holding !== undefined
-      ? `the shared folder ${shownPath(holding)}`
-      : "the folder the invitation shares";
   return (
-    `That place is inside ${sharedFolder}, so anyone who can read that ` +
+    "That place is inside the shared folder, so anyone who can read that " +
     "folder, your partner included, could read your signing key and sign as " +
     "you. To make the key elsewhere, answer no, then set " +
     "signing.identity_file to a path outside the folder."
@@ -505,7 +504,7 @@ function sharedFolderLine(
  * What an acceptance for which {@link foundAcceptSigningIdentity} found no
  * file can offer: the key made at the same location once the invitation is
  * accepted. A key found in the meantime is the one that signs. Where the key
- * may not be written there, no offer, and why.
+ * may not or cannot be written there, no offer, and why.
  */
 export function signingKeyOffer(
   params: UnflaggedSigningParams & {
@@ -522,7 +521,8 @@ export function signingKeyOffer(
     params.keptConfiguration,
     params.termsIdentity,
   );
-  const refusal = writeRefusal(location, shared);
+  const refusal =
+    writeRefusal(location, shared) ?? identityPathRefusal(location.path);
   if (refusal !== undefined) {
     const commands = commandsToCopyBeneath(refusal);
     return {

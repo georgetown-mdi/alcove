@@ -174,5 +174,17 @@ describe.skipIf(process.platform === "win32")(
         ),
       ).toBe(through("b"));
     });
+
+    test("reads a shared folder written with a backslash as a run opens it", () => {
+      const written = `${path.dirname(linked)}\\${path.basename(linked)}`;
+      const file = path.join(linked, "key");
+      for (const connection of [
+        { channel: "filedrop", path: written },
+        { channel: "filedrop", inboundPath: written },
+        { channel: "filedrop", outboundPath: written },
+        { channel: "filedrop", alsoShared: [written] },
+      ])
+        expect(sharedFolderHolding(connection, file)).toBe(written);
+    });
   },
 );

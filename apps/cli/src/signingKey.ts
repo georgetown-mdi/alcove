@@ -44,7 +44,6 @@ import {
 } from "@alcove/party-files/signingIdentityFile";
 import { warnOnIdentityDivergence } from "@alcove/party-files/signingIdentityDivergence";
 import {
-  identityInInvitationFolderError,
   identityInSharedFolderError,
   identityInUnmountedFolderError,
   locateOwnSigningIdentity,
@@ -56,7 +55,7 @@ import {
 import type { SigningIdentityLocation } from "@alcove/party-files/signingIdentityLocation";
 
 import { classifyKeyPath } from "./keyPathClassification";
-import { invitationFolderHolds, sharedFolderHolding } from "./resultFile";
+import { sharedFolderHolding } from "./resultFile";
 import type { SharedFolderConnection } from "./resultFile";
 
 // How this party's signing identity is made, for the commands that make one:
@@ -68,19 +67,19 @@ import type { SharedFolderConnection } from "./resultFile";
  * a default location inside a folder `connection` shares with the partner, or
  * a named path under the image's signing folder with nothing mounted at it. A
  * path the operator names is otherwise written where it names. `namedWith` is
- * how the command takes such a path.
+ * how the command takes such a path, and `inSharedFolder` words the shared
+ * folder's refusal.
  */
 export function signingKeyWriteRefusal(
   location: SigningIdentityLocation,
   connection: SharedFolderConnection | undefined,
   namedWith?: string,
+  inSharedFolder = identityInSharedFolderError,
 ): UsageError | undefined {
   if (location.source === "besideConfiguration" && connection !== undefined) {
     const sharedFolder = sharedFolderHolding(connection, location.path);
     if (sharedFolder !== undefined)
-      return identityInSharedFolderError(location, sharedFolder, namedWith);
-    if (invitationFolderHolds(connection, location.path))
-      return identityInInvitationFolderError(location, namedWith);
+      return inSharedFolder(location, sharedFolder, namedWith);
   }
   const unmountedFolder = unmountedSigningFolderHolding(location);
   return unmountedFolder === undefined
@@ -475,7 +474,8 @@ export async function resolveSigningIdentity(
     );
   }
   assertBindableIdentity(identityString);
-  assertIdentityPathCanBeWritten(input.identityPath);
+  const unwritable = identityPathRefusal(input.identityPath);
+  if (unwritable !== undefined) throw unwritable;
   if (unloadable !== undefined)
     input.log.warn(
       `Replacing the signing identity at ${redactAndRenderOperatorSuppliedText(
@@ -579,27 +579,26 @@ function keyWriteFailure(identityPath: string, err: unknown): unknown {
 }
 
 /**
- * Refuse, before a key is generated, an identity path the write cannot
- * replace: a symbolic link that names no file or cannot be followed, or a path
- * (or the file a link at it names) that is not a regular file. An absent path
- * that is not a link passes, as does one this check cannot examine, which the
- * write then reports.
- *
- * @throws {UsageError} naming the path, with nothing written.
+ * Why no key can be written at an identity path: a symbolic link that names no
+ * file or cannot be followed, or a path (or the file a link at it names) that
+ * is not a regular file. Undefined for an absent path that is not a link, and
+ * for one this check cannot examine, which the write then reports.
  */
-function assertIdentityPathCanBeWritten(identityPath: string): void {
+export function identityPathRefusal(
+  identityPath: string,
+): UsageError | undefined {
   const classification = classifyKeyPath(identityPath);
   if (
     classification.kind === "unreadable" ||
     classification.kind === "regular-file"
   )
-    return;
+    return undefined;
   if (classification.kind === "not-regular-file") {
     const through =
       classification.target === identityPath
         ? messageWithOperatorText``
         : messageWithOperatorText`, through a link to ${operatorSuppliedText(classification.target)}`;
-    throw usageErrorNamingPath(
+    return usageErrorNamingPath(
       messageWithOperatorText`signing identity file ${operatorSuppliedText(
         identityPath,
       )} exists but is not a regular file (${classification.entry}${through}). Remove or rename it, or name another identity file; nothing was written.`,
@@ -610,7 +609,7 @@ function assertIdentityPathCanBeWritten(identityPath: string): void {
     code === "ENOENT"
       ? messageWithOperatorText`names no file`
       : messageWithOperatorText`cannot be followed (${code ?? String(classification.error)})`;
-  throw usageErrorNamingPath(
+  return usageErrorNamingPath(
     messageWithOperatorText`signing identity file ${operatorSuppliedText(
       identityPath,
     )} is a symbolic link that ${why}. Point the link at the identity file, or name the identity file itself; nothing was written.`,

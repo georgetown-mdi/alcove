@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { pathInFolder } from "@alcove/cli-contract/config-paths";
+import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
 import { UsageError } from "@alcove/errors/errors";
 import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
 import { getLogger } from "@alcove/untrusted-text/logger";
@@ -72,14 +73,11 @@ export interface SharedFolderConnection {
   path?: string;
   inboundPath?: string;
   outboundPath?: string;
-  /** Other folders the operator named as shared. */
+  /** Other folders known to be shared. */
   alsoShared?: readonly string[];
-  /** Folders the partner's invitation shares, whose text no message repeats. */
-  invitationFolders?: readonly string[];
 }
 
-/** The folders a file-drop `connection` shares, the invitation's left out; none
- * on any other channel. */
+/** The folders a file-drop `connection` shares; none on any other channel. */
 export function filedropFolders(
   connection: SharedFolderConnection | undefined,
 ): string[] {
@@ -94,8 +92,9 @@ export function filedropFolders(
 
 /**
  * The folder of a file-drop `connection` ({@link filedropFolders}) that
- * `filePath` is the same as or inside, compared after resolving each through
- * the filesystem; `undefined` on any other channel.
+ * `filePath` is the same as or inside, each folder read as a run opens it
+ * ({@link normalizeFiledropPath}) and both paths resolved through the
+ * filesystem; `undefined` on any other channel.
  */
 export function sharedFolderHolding(
   connection: SharedFolderConnection,
@@ -103,22 +102,7 @@ export function sharedFolderHolding(
 ): string | undefined {
   const canonical = canonicalPath(filePath);
   return filedropFolders(connection).find((folder) =>
-    isSameOrInside(canonical, canonicalPath(folder)),
-  );
-}
-
-/** Whether `filePath` is inside a folder the invitation shares, compared as
- * {@link sharedFolderHolding} compares. */
-export function invitationFolderHolds(
-  { channel, invitationFolders }: SharedFolderConnection,
-  filePath: string,
-): boolean {
-  return (
-    invitationFolders !== undefined &&
-    sharedFolderHolding(
-      { channel, alsoShared: invitationFolders },
-      filePath,
-    ) !== undefined
+    isSameOrInside(canonical, canonicalPath(normalizeFiledropPath(folder))),
   );
 }
 

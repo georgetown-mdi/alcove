@@ -2567,9 +2567,9 @@ describe("alcove accept over a kept configuration and its key file", () => {
       expect(exitCalls).toEqual([]);
       expect(promptConfirmMock).toHaveBeenCalledTimes(2);
       expect(stderr).toContain(
-        `That place is inside the shared folder ${shared}, so anyone who can ` +
-          "read that folder, your partner included, could read your signing " +
-          "key and sign as you.",
+        "That place is inside the shared folder, so anyone who can read that " +
+          "folder, your partner included, could read your signing key and " +
+          "sign as you.",
       );
       expect(fs.existsSync(identityFile)).toBe(true);
     });
@@ -2596,7 +2596,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
         "no",
       );
       expect(exitCalls).toEqual([]);
-      expect(stderr).toContain(`That place is inside the shared folder `);
+      expect(stderr).toContain("That place is inside the shared folder,");
       expect(stderr).toContain(
         "turn signed receipts on with 'alcove config set " +
           "signing.identity_file=PATH signing.mode=certificate'",
@@ -2660,7 +2660,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       expect(exitCalls).toEqual([]);
       expect(promptConfirmMock).not.toHaveBeenCalledWith(OFFER_QUESTION);
       expect(stderr).toContain(
-        `which is inside the shared folder ${outbound}, where your partner`,
+        "That folder is, or is inside, the shared folder, where your partner",
       );
       expect(fs.readdirSync(dir)).not.toContain(
         ".alcove-signing-identity.json",
@@ -2673,7 +2673,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       expect(exitCalls).toEqual([]);
       expect(promptConfirmMock).toHaveBeenCalledWith(OFFER_QUESTION);
       expect(stderr).toContain(
-        `That place is inside the shared folder ${configHome}, so anyone`,
+        "That place is inside the shared folder, so anyone",
       );
       expect(stderr).toContain("Made your signing key at ");
       expect(runExchangeMock).toHaveBeenCalledTimes(1);
@@ -2699,7 +2699,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       expect(exitCalls).toEqual([]);
       expect(promptConfirmMock).not.toHaveBeenCalledWith(OFFER_QUESTION);
       expect(stderr).toContain(
-        "That folder is, or is inside, the folder the invitation shares, ",
+        "That folder is, or is inside, the shared folder, ",
       );
     });
 
