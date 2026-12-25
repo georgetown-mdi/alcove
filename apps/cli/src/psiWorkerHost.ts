@@ -22,7 +22,7 @@ import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import type { CliPsiWorkerInit } from "./psiBackend";
 import { raisePsiWorkerHeapLimit, type PsiBackend } from "./psiMemoryBudget";
-import { noteThreadThatMayBlockExit } from "./util/exitGate";
+import { noteWorkerThreads } from "./util/exitGate";
 
 // The host side of the CLI's PSI worker: it spawns the
 // worker_threads worker that runs the masking off the event-loop-owning thread and
@@ -382,9 +382,11 @@ export function trackWorkerPsiEngine(
     frameMemory === undefined
       ? new WorkerPsiEngine(handle, options)
       : new MemoryCheckedWorkerPsiEngine(handle, frameMemory, options);
-  noteThreadThatMayBlockExit(() =>
-    [...liveWorkers].some(([live, state]) => stuck(live, state)),
-  );
+  noteWorkerThreads({
+    busy: () =>
+      [...liveWorkers.values()].some((live) => live.requestInFlight()),
+    stalled: () => [...liveWorkers].some(([live, state]) => stuck(live, state)),
+  });
   liveWorkers.set(engine, {
     exited: new Promise<void>((resolve) =>
       worker.once("exit", () => {
@@ -422,20 +424,22 @@ let exitAtOnceListeners: Map<PsiWorkerExitSignal, () => void> | undefined;
 /**
  * Called by a signal handler as it begins, and again by
  * {@link stopPsiWorkersBeforeExit}: when a PSI worker has a request in
- * flight, print {@link PSI_WORKER_EXIT_WAIT_NOTICE} through `announce` and,
- * until {@link stopPsiWorkersBeforeExit} finishes, call `exitAtOnce` on a
- * further SIGINT or SIGTERM.
+ * flight, call `exitAtOnce` on a further SIGINT or SIGTERM until
+ * {@link stopPsiWorkersBeforeExit} finishes, and print
+ * {@link PSI_WORKER_EXIT_WAIT_NOTICE} through `announce` where that request
+ * is waited for.
  * The operator is the bound on the wait: there is no timeout.
  */
 export function offerExitAtOnceWhilePsiWorkersStop(
   options: PsiWorkerExitWaitOptions,
 ): void {
   if (exitAtOnceListeners !== undefined) return;
-  const inFlight = [...liveWorkers].some(
-    ([engine, worker]) => worker.requestInFlight() && !stuck(engine, worker),
+  const inFlight = [...liveWorkers].filter(([, worker]) =>
+    worker.requestInFlight(),
   );
-  if (!inFlight) return;
-  options.announce(PSI_WORKER_EXIT_WAIT_NOTICE);
+  if (inFlight.length === 0) return;
+  if (inFlight.some(([engine, worker]) => !stuck(engine, worker)))
+    options.announce(PSI_WORKER_EXIT_WAIT_NOTICE);
   exitAtOnceListeners = new Map();
   for (const signal of EXIT_SIGNALS) {
     const listener = (): void => {

@@ -317,8 +317,13 @@ describe("a PSI worker silent past the progress timeout", () => {
     expect(error).toEqual(shardStalledError(PSI_PROGRESS_TIMEOUT_MS));
     expect(exitCodeForError(error)).toBe(69);
 
+    // A repeated signal still ends the run's own cleanup at once.
     const announce = vi.fn();
-    await stopPsiWorkersBeforeExit({ announce, exitAtOnce: vi.fn() });
+    const exitAtOnce = vi.fn();
+    offerExitAtOnceWhilePsiWorkersStop({ announce, exitAtOnce });
+    process.emit("SIGTERM");
+    expect(exitAtOnce).toHaveBeenCalledExactlyOnceWith("SIGTERM");
+    await stopPsiWorkersBeforeExit({ announce, exitAtOnce });
     expect(announce).not.toHaveBeenCalled();
     // A worker inside a native call is still never terminated in it.
     expect(fake.terminateCalls).toBe(0);

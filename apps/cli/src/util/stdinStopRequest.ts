@@ -6,11 +6,14 @@ import {
   TERMINATED_EXIT_CODE,
 } from "@alcove/cli-contract";
 
+import { endProcess } from "./exitGate";
+
 /**
  * How long after the stop request a run still going is sent the second
  * signal. On a cancel the console ends the process abruptly 10 s after the
- * request, and an exit inside a native PSI call can crash, so this leaves such
- * a call and the run's clean-up most of that time to finish.
+ * request, and on Windows an exit inside a native PSI call loses the exit code,
+ * so this leaves such a call and the run's clean-up most of that time to
+ * finish.
  */
 const SECOND_SIGNAL_DELAY_MS = 9_000;
 
@@ -52,5 +55,5 @@ export function armStdinStopRequest(
 
 /** Run the handlers of `signal`, or exit with `exitCode` where it has none. */
 function raise(signal: "SIGINT" | "SIGTERM", exitCode: number): void {
-  if (!process.emit(signal, signal)) process.exit(exitCode);
+  if (!process.emit(signal, signal)) endProcess(exitCode);
 }
