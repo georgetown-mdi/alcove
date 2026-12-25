@@ -214,6 +214,23 @@ function assertScratchOutside(
   }
 }
 
+/** Whether the scratch directory is, holds or is inside `dataRoot`, which a
+ * start on `dataRoot` refuses ({@link setupSftpCredentialScratchDir}). */
+export function overlapsScratchDir(
+  scratchDir: string,
+  dataRoot: string,
+): boolean {
+  const scratch = path.resolve(scratchDir);
+  const forms = [scratch, intendedRealpath(scratch)];
+  return scratchExclusions(dataRoot, [], undefined, undefined).some(({ dir }) =>
+    forms.some(
+      (form) =>
+        isPathWithin(dir, form, "at-or-under") ||
+        isPathWithin(form, dir, "at-or-under"),
+    ),
+  );
+}
+
 /**
  * Resolve where a `mkdir -p` of `target` would land, following any LIVE symlinked
  * ancestor, WITHOUT creating anything: the realpath of `target` if it exists,

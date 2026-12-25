@@ -8,9 +8,10 @@
 // holds a space and non-ASCII letters, runs the launcher, and checks what each
 // stub received: its argument vector, --expose-gc, the heap ceiling in
 // NODE_OPTIONS, the variable that marks a console it started, the exit code,
-// that ending the launcher ends Node.js, and that a failed `serve` alone keeps a
-// console window of its own open. run-in-window.ps1 opens those windows, and
-// presses Enter and Ctrl+C in them.
+// that ending the launcher ends Node.js, that a failed `serve` alone keeps a
+// console window of its own open, and that the folder dialog stays up until it
+// is ended. run-in-window.ps1 opens those windows, and presses Enter and Ctrl+C
+// in them. Nothing here picks a folder in the dialog, or shows where it opens.
 
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -392,6 +393,22 @@ const cases = {
       { windowsHide: true },
     );
     strictEqual(status, 5);
+  },
+  "waits on its folder dialog, running neither bundle": async () => {
+    const child = spawn(launcher, ["--choose-folder", scratch], {
+      env: environment({}),
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let output = "";
+    for (const stream of [child.stdout, child.stderr])
+      stream.setEncoding("utf8").on("data", (chunk) => (output += chunk));
+    const exited = new Promise((done) => child.once("exit", done));
+    await sleep(5000);
+    const { exitCode } = child;
+    child.kill();
+    await exited;
+    strictEqual(exitCode, null, `it exited ${exitCode}: ${output}`);
+    strictEqual(output, "");
   },
   "ends Node.js when the launcher is ended": async () => {
     const child = spawn(launcher, ["check"], {

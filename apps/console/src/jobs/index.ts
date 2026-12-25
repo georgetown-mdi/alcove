@@ -168,6 +168,46 @@ function shutdownJobManager(): Promise<void> {
   return globalThis.jobManagerInstance?.shutdown() ?? Promise.resolve();
 }
 
+/** Stop the job API: {@link shutdownJobManager}, then remove the pasted
+ * credentials no `alcove.yaml` names ({@link sweepPastedCredentials}). */
+async function stopJobApi(): Promise<void> {
+  await shutdownJobManager();
+  const scratchDir = globalThis.jobSftpCredentialScratchDir;
+  if (scratchDir !== undefined)
+    sweepPastedCredentials(scratchDir, readJobApiConfig().dataRoot);
+}
+
+/** Set `JOB_DATA_ROOT` to `dataRoot` and prepare the job API as a server's
+ * start does, with nothing kept of what it held before. */
+function startJobApiOn(dataRoot: string): void {
+  process.env[JOB_DATA_ROOT_ENV] = dataRoot;
+  globalThis.jobManagerInstance = undefined;
+  globalThis.jobSftpCredentialScratchDir = undefined;
+  globalThis.jobRendezvousProvisioning = undefined;
+  globalThis.jobInputDirConfig = undefined;
+  globalThis.jobSecretsDirConfig = undefined;
+  bootSftpCredentialScratchDir();
+}
+
+/**
+ * Restart the job API on `dataRoot` while the server keeps its address: stop it
+ * as the server's shutdown does, a running exchange included, then start it. A
+ * create that arrives while the exchange stops is refused, as at a shutdown.
+ * Where the start on `dataRoot` fails, the job API starts again on the folder
+ * it was on and the failure is thrown.
+ */
+export async function restartJobApi(dataRoot: string): Promise<void> {
+  await stopJobApi();
+  const previous = readJobApiConfig().dataRoot;
+  try {
+    startJobApiOn(dataRoot);
+  } catch (error) {
+    startJobApiOn(previous);
+    throw error;
+  }
+  warnJobRendezvousProvisioning();
+}
+
 /** The part of the server's hook registry the shutdown wiring uses. */
 interface ServerCloseHooks {
   hook: (name: "close", handler: () => Promise<void>) => unknown;
@@ -177,10 +217,8 @@ interface ServerCloseHooks {
  * Wire the job manager into the server's shutdown. The running child is
  * signalled as soon as one of `signals`, the graceful shutdown's own, arrives,
  * and the server's `close` hook, which the graceful shutdown awaits before the
- * process exits, waits for that child's exit and then removes the pasted
- * credentials no `alcove.yaml` names ({@link sweepPastedCredentials}). Register
- * before the graceful-shutdown handler: signal listeners run in registration
- * order.
+ * process exits, stops the rest ({@link stopJobApi}). Register before the
+ * graceful-shutdown handler: signal listeners run in registration order.
  */
 export function registerJobManagerShutdown(
   hooks: ServerCloseHooks,
@@ -188,10 +226,5 @@ export function registerJobManagerShutdown(
 ): void {
   for (const signal of signals)
     process.once(signal, () => void shutdownJobManager());
-  hooks.hook("close", async () => {
-    await shutdownJobManager();
-    const scratchDir = globalThis.jobSftpCredentialScratchDir;
-    if (scratchDir !== undefined)
-      sweepPastedCredentials(scratchDir, readJobApiConfig().dataRoot);
-  });
+  hooks.hook("close", stopJobApi);
 }

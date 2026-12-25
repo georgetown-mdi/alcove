@@ -7,6 +7,10 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { NATIVE_LAUNCHER_ENV, jobDirectory } from "@jobs/jobEnv";
+import { JobManager } from "@jobs/jobManager";
+import { materializeSftpCredential } from "@jobs/sftpScratch";
+import { recordNaming } from "@jobs/keptCredentials";
+import { waitFor } from "@alcove/testkit/waitFor";
 
 import {
   CONSOLE_ID_PATH,
@@ -16,8 +20,10 @@ import {
   readLastFolder,
   writeLastFolder,
 } from "../../../src/server/nativeRecord";
+import { isFullPath, startConsole } from "../../../src/server/nativeStart";
 import { jobRoutes } from "../../../src/server/routeTable";
-import { startConsole } from "../../../src/server/nativeStart";
+
+import { STUB_CLI_PATH, validIntent } from "../../utils/jobFixtures";
 
 import { resetConsoleServerTests, scratchDir, send } from "./serverHarness";
 
@@ -113,6 +119,7 @@ beforeEach(async () => {
       opened.push(address);
       return Promise.resolve();
     },
+    chooseFolder: () => Promise.resolve({ status: "cancelled" }),
   };
   vi.stubEnv(NATIVE_LAUNCHER_ENV, "1");
   for (const name of [
@@ -193,6 +200,26 @@ async function findsConsoleOn(host: string): Promise<void> {
 
 const portOf = (index: number): number =>
   (started[index].server.address() as AddressInfo).port;
+
+const WORKING_FOLDER_PATH = "/api/jobs/working-folder";
+
+/** What console `index` answers of its working folder. */
+async function reported(index: number): Promise<unknown> {
+  const { body } = await send(portOf(index), { path: WORKING_FOLDER_PATH });
+  return JSON.parse(body);
+}
+
+/** Have the first console change to `folder`, and return its answer. */
+async function changeTo(folder: string): Promise<unknown> {
+  const answer = await send(portOf(0), {
+    method: "PUT",
+    path: WORKING_FOLDER_PATH,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ folder }),
+  });
+  expect(answer.status).toBe(200);
+  return JSON.parse(answer.body);
+}
 
 describe("without the native launcher's variable", () => {
   test.each([undefined, "", "0"])(
@@ -294,8 +321,32 @@ describe("the working folder", () => {
     expect(process.env.JOB_DATA_ROOT).toBe(folder);
     expect(printed[0]).toBe(
       `The folder you used last, ${gone}, is not there, so this console uses ` +
-        `${folder}. To use another folder, run alcove serve in it.`,
+        `${folder}. The next start looks for it again. To use another folder, ` +
+        "choose Change folder on the console's page.",
     );
+  });
+
+  test("a start that finds the one used last missing leaves it remembered", async () => {
+    const unplugged = path.join(path.dirname(home), "unplugged");
+    fs.renameSync(exchange, unplugged);
+    writeLastFolder(machine.accountFolder, exchange);
+    const folder = path.join(home, "Alcove");
+
+    await start();
+    expect(process.env.JOB_DATA_ROOT).toBe(folder);
+    expect(readLastFolder(machine.accountFolder)).toBe(exchange);
+    expect(await reported(0)).toEqual({ folder, missingFolder: exchange });
+
+    recordAsAnotherProcess();
+    await start();
+    expect(started).toHaveLength(1);
+    expect(readLastFolder(machine.accountFolder)).toBe(exchange);
+
+    vi.stubEnv("JOB_DATA_ROOT", undefined);
+    fs.renameSync(unplugged, exchange);
+    await start();
+    expect(process.env.JOB_DATA_ROOT).toBe(exchange);
+    expect(await reported(1)).toEqual({ folder: exchange });
   });
 
   test.each([
@@ -359,6 +410,230 @@ describe("the working folder", () => {
     expect(printed).toEqual([`Working folder: ${home}`]);
     expect(readLastFolder(machine.accountFolder)).toBeUndefined();
     expect(opened).toEqual([]);
+  });
+});
+
+describe("a full path", () => {
+  test.each([
+    ["C:\\x", true],
+    ["\\\\server\\share\\x", true],
+    ["\\x", false],
+    ["/x", false],
+    ["x", false],
+    ["C:x", false],
+  ])("on Windows, %j is one: %s", (pasted, full) => {
+    expect(isFullPath(pasted, path.win32)).toBe(full);
+  });
+
+  test("elsewhere starts at the root", () => {
+    expect(isFullPath("/x", path.posix)).toBe(true);
+  });
+});
+
+describe("a change of the working folder", () => {
+  let other: string;
+
+  beforeEach(() => {
+    other = path.join(home, "other exchange");
+    fs.mkdirSync(other);
+  });
+
+  /** The entry in the record of the console this process runs. */
+  const ownEntry = (): unknown =>
+    JSON.parse(
+      fs.readFileSync(
+        path.join(consolesFolder(machine.accountFolder), `${process.pid}.json`),
+        "utf8",
+      ),
+    );
+
+  /** What the console lists of the folder its job API works in. */
+  const listed = async (): Promise<string> =>
+    (await send(portOf(0), { path: "/api/jobs/mounts/folder/entries" })).body;
+
+  const configurationNaming = (credential: string): string =>
+    `connection:\n  channel: sftp\n  server:\n    password: "@${credential}"\n`;
+
+  test.each([
+    ["as it is", (folder: string) => folder],
+    [
+      "as Copy as path and a line break leave it",
+      (folder: string) => ` "${folder}"\r\n`,
+    ],
+  ])(
+    "moves the console, at its address, to a path pasted %s",
+    async (_, pasted) => {
+      await start(exchange);
+      const { body } = await send(portOf(0), { path: CONSOLE_ID_PATH });
+      expect(ownEntry()).toMatchObject({ folder: exchange });
+      fs.writeFileSync(path.join(other, "input.csv"), "");
+
+      expect(await changeTo(pasted(other))).toEqual({ status: "changed" });
+
+      expect(await reported(0)).toEqual({ folder: other });
+      expect(await listed()).toContain("input.csv");
+      expect(ownEntry()).toEqual({
+        id: (JSON.parse(body) as { id: string }).id,
+        folder: other,
+        address: `http://127.0.0.1:${portOf(0)}`,
+      });
+      expect(readLastFolder(machine.accountFolder)).toBe(other);
+      expect(printed.at(-1)).toBe(`Working folder: ${other}`);
+      expect(started).toHaveLength(1);
+    },
+  );
+
+  test("is refused, and the console stays, where it cannot work there", async () => {
+    await start(exchange);
+    const before = ownEntry();
+    const file = path.join(home, "a file");
+    fs.writeFileSync(file, "");
+    const credentials = process.env.JOB_SFTP_CREDENTIAL_DIR as string;
+    for (const [folder, reason] of [
+      ["", "not-a-full-path"],
+      ["other exchange", "not-a-full-path"],
+      [path.join(home, "gone"), "not-a-folder"],
+      [file, "not-a-folder"],
+      [credentials, "holds-credential-folder"],
+      [path.dirname(credentials), "holds-credential-folder"],
+    ])
+      expect(await changeTo(folder), folder).toEqual({
+        status: "refused",
+        reason,
+      });
+    expect(process.env.JOB_DATA_ROOT).toBe(exchange);
+    expect(ownEntry()).toEqual(before);
+    expect(readLastFolder(machine.accountFolder)).toBe(exchange);
+  });
+
+  test("goes back to the first folder where the start on the new one fails", async () => {
+    fs.writeFileSync(path.join(exchange, "input.csv"), "");
+    await start(exchange);
+    const { mkdirSync } = fs;
+    let refusals = 1;
+    vi.spyOn(fs, "mkdirSync").mockImplementation((target, options) => {
+      if (target === process.env.JOB_SFTP_CREDENTIAL_DIR && refusals-- > 0)
+        throw Object.assign(new Error("denied"), { code: "EACCES" });
+      return mkdirSync(target, options);
+    });
+    expect(await changeTo(other)).toEqual({
+      status: "refused",
+      reason: "not-usable",
+    });
+    expect(printed.at(-1)).toContain(
+      `Alcove could not change to ${other}, so this console still uses ` +
+        `${exchange}: `,
+    );
+    expect(await reported(0)).toEqual({ folder: exchange });
+    expect(await listed()).toContain("input.csv");
+    expect(readLastFolder(machine.accountFolder)).toBe(exchange);
+  });
+
+  test("to one another console works in answers that console's address", async () => {
+    await start(other);
+    recordAsAnotherProcess();
+    await start(exchange);
+    // Both run in this process, which answers the id of the later one.
+    const { body } = await send(portOf(0), { path: CONSOLE_ID_PATH });
+    const file = path.join(
+      consolesFolder(machine.accountFolder),
+      `${process.ppid}.json`,
+    );
+    const entry = JSON.parse(fs.readFileSync(file, "utf8")) as RecordedConsole;
+    const { id } = JSON.parse(body) as { id: string };
+    fs.writeFileSync(file, JSON.stringify({ ...entry, id }));
+    const answer = await send(portOf(1), {
+      method: "PUT",
+      path: WORKING_FOLDER_PATH,
+      body: JSON.stringify({ folder: other }),
+    });
+    expect(JSON.parse(answer.body)).toEqual({
+      status: "console-running",
+      address: `http://127.0.0.1:${portOf(0)}`,
+    });
+    expect(process.env.JOB_DATA_ROOT).toBe(exchange);
+  });
+
+  test("to the default a missing folder led to remembers the default", async () => {
+    writeLastFolder(machine.accountFolder, path.join(home, "gone"));
+    await start();
+    const folder = path.join(home, "Alcove");
+    expect(await changeTo(folder)).toEqual({ status: "changed" });
+    expect(await reported(0)).toEqual({ folder });
+    expect(readLastFolder(machine.accountFolder)).toBe(folder);
+  });
+
+  test("keeps the pasted credential the first folder's alcove.yaml names", async () => {
+    await start(exchange);
+    const scratch = process.env.JOB_SFTP_CREDENTIAL_DIR as string;
+    const named = materializeSftpCredential(scratch, "pasted-secret");
+    recordNaming(named, exchange);
+    fs.writeFileSync(
+      path.join(exchange, "alcove.yaml"),
+      configurationNaming(named),
+    );
+    const unsaved = materializeSftpCredential(scratch, "pasted-secret");
+
+    expect(await changeTo(other)).toEqual({ status: "changed" });
+    expect(fs.readFileSync(named, "utf8")).toBe("pasted-secret");
+    expect(fs.existsSync(unsaved)).toBe(false);
+
+    fs.writeFileSync(
+      path.join(other, "alcove.yaml"),
+      configurationNaming("/secrets/password.txt"),
+    );
+    expect(await changeTo(exchange)).toEqual({ status: "changed" });
+    expect(fs.existsSync(named)).toBe(true);
+  });
+
+  test("lets a running exchange clean up and stop before it answers", async () => {
+    await start(exchange);
+    const signals = scratchDir("change-during-run");
+    const readyFile = path.join(signals, "ready");
+    const cleanupFile = path.join(signals, "cleaned-up");
+    const manager = new JobManager({
+      dataRoot: exchange,
+      binaryPath: STUB_CLI_PATH,
+      jobRendezvousDir: scratchDir("change-during-run-share"),
+      childEnv: {
+        STUB_FD3_EVENTS: "[]",
+        STUB_DELAY_MS: "30000",
+        STUB_READY_FILE: readyFile,
+        STUB_SIGTERM_CLEANUP_MS: "200",
+        STUB_SIGTERM_CLEANUP_FILE: cleanupFile,
+      },
+    });
+    globalThis.jobManagerInstance = manager;
+    const run = manager.getJob(await manager.createJob(validIntent()))!;
+    await waitFor(() => fs.existsSync(readyFile));
+
+    expect(await changeTo(other)).toEqual({ status: "changed" });
+
+    expect(fs.existsSync(cleanupFile)).toBe(true);
+    expect(run.terminal).toEqual({
+      outcome: "cancelled",
+      exitCode: 143,
+      signal: null,
+    });
+    const slot = await send(portOf(0), { path: "/api/jobs/slot" });
+    expect(slot.status).toBe(200);
+    expect(slot.body).not.toContain(run.id);
+  });
+
+  test("is chosen in the dialog, which opens at the current folder and changes nothing", async () => {
+    const openedAt: Array<string> = [];
+    machine.chooseFolder = (startFolder) => {
+      openedAt.push(startFolder);
+      return Promise.resolve({ status: "chosen", folder: other });
+    };
+    await start(exchange);
+    const { body } = await send(portOf(0), {
+      method: "POST",
+      path: `${WORKING_FOLDER_PATH}/dialog`,
+    });
+    expect(JSON.parse(body)).toEqual({ status: "chosen", folder: other });
+    expect(openedAt).toEqual([exchange]);
+    expect(await reported(0)).toEqual({ folder: exchange });
   });
 });
 

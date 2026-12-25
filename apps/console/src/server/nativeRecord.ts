@@ -122,12 +122,15 @@ export function removeOwnConsole(accountFolder: string): void {
 
 /**
  * The recorded consoles whose process id is in use, by this console's own or
- * another program's. What ended consoles left is removed. A file that cannot be
- * read or removed is passed to `onFailure`.
+ * another program's. What ended consoles left is removed, a file of this
+ * process's id among it unless `ownIsRunning`, which leaves that file alone and
+ * out of the answer. A file that cannot be read or removed is passed to
+ * `onFailure`.
  */
 export function readConsoles(
   accountFolder: string,
   onFailure: (file: string, error: unknown) => void,
+  ownIsRunning = false,
 ): Array<RecordedConsole> {
   const folder = consolesFolder(accountFolder);
   const consoles: Array<RecordedConsole> = [];
@@ -136,6 +139,7 @@ export function readConsoles(
     if (named === null) continue;
     const file = path.join(folder, name);
     const pid = Number(named[1]);
+    if (pid === process.pid && ownIsRunning) continue;
     try {
       if (pid === process.pid || !isProcessRunning(pid)) {
         fs.rmSync(file, { force: true });

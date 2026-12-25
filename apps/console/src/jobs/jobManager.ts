@@ -988,6 +988,7 @@ export class JobManager {
     settled: Promise<void>;
   }>();
   private shuttingDown = false;
+  private shutdownCompleted = false;
   /**
    * The configuration the operator last opened off the mount, as that open
    * read it: what a save of the opened configuration starts from, rather than
@@ -1029,6 +1030,7 @@ export class JobManager {
       {
         rendezvousLegs: () => this.rendezvousLegs(),
         openedDocument: () => this.openedConfiguration?.document,
+        shutdownCompleted: () => this.shutdownCompleted,
       },
     );
     this.childEnv = options.childEnv;
@@ -1187,13 +1189,14 @@ export class JobManager {
   async createJobWithFilesKept(intent: JobCreateIntent): Promise<CreatedJob> {
     const id = generateJobId();
 
+    this.refuseAfterShutdown();
     // Claim the slot with no await between the null check and the assignment --
     // every check in between is synchronous -- so two concurrent POSTs cannot
-    // both observe a free slot. The busy check runs first, so an occupied
-    // console answers with the occupying exchange's id, which the caller
-    // re-attaches to, whatever else this create would be refused for.
+    // both observe a free slot. Only the shutdown refusal comes before the busy
+    // check, so a console that is not stopping answers an occupied slot with the
+    // occupying exchange's id, which the caller re-attaches to, whatever else
+    // this create would be refused for.
     if (this.slot !== null) throw new ExchangeBusyError(this.slotId()!);
-    if (this.shuttingDown) throw new ConsoleShuttingDownError();
     this.refuseWhileWorkingFolderFilesHeld();
 
     const source = this.runSource(intent);
@@ -1942,8 +1945,8 @@ export class JobManager {
   async mintInvitation(
     request: JobInvitationRequest,
   ): Promise<MintedConsoleInvitation> {
+    this.refuseAfterShutdown();
     if (this.slot !== null) throw new ExchangeBusyError(this.slotId()!);
-    if (this.shuttingDown) throw new ConsoleShuttingDownError();
     this.refuseWhileWorkingFolderFilesHeld();
     const identityPath = resolveSigningIdentityPath({
       dataRoot: this.dataRoot,
@@ -2245,7 +2248,7 @@ export class JobManager {
     return listedJobInputFilePath(
       this.jobInputDir,
       inputFile.name,
-      this.referencedCredentialPaths(),
+      this.authoredResources.referencedCredentialPaths(),
     );
   }
 
@@ -2266,27 +2269,45 @@ export class JobManager {
    * @throws {ConsoleShuttingDownError} after {@link shutdown}.
    */
   authorSftpServer(rawBody: unknown): SftpConnectionProjection {
-    if (this.shuttingDown) throw new ConsoleShuttingDownError();
+    this.refuseAfterShutdown();
     return this.authoredResources.authorSftpServer(rawBody);
   }
 
-  /** {@link AuthoredResources.authorSignalingServer} */
-  authorSignalingServer(rawBody: unknown): Promise<SignalingServerProjection> {
-    return this.authoredResources.authorSignalingServer(rawBody);
+  /**
+   * {@link AuthoredResources.authorSignalingServer}
+   *
+   * @throws {ConsoleShuttingDownError} after {@link shutdown}, one begun while
+   *   the address was being read included.
+   */
+  async authorSignalingServer(
+    rawBody: unknown,
+  ): Promise<SignalingServerProjection> {
+    this.refuseAfterShutdown();
+    const projection = await this.authoredResources
+      .authorSignalingServer(rawBody)
+      .catch((error: unknown) => {
+        this.refuseAfterShutdown();
+        throw error;
+      });
+    this.refuseAfterShutdown();
+    return projection;
   }
 
   /** {@link AuthoredResources.clearAuthoredSignalingServer} */
   clearAuthoredSignalingServer(): void {
+    this.refuseAfterShutdown();
     this.authoredResources.clearAuthoredSignalingServer();
   }
 
   /** {@link AuthoredResources.signalingServerProjection} */
   signalingServerProjection(): SignalingServerProjection | null {
+    this.refuseAfterShutdown();
     return this.authoredResources.signalingServerProjection();
   }
 
   /** {@link AuthoredResources.clearAuthoredSftpServer} */
   clearAuthoredSftpServer(): void {
+    this.refuseAfterShutdown();
     this.authoredResources.clearAuthoredSftpServer();
   }
 
@@ -2299,12 +2320,13 @@ export class JobManager {
     supplied: Array<string>;
     warnings: Array<string>;
   } {
-    if (this.shuttingDown) throw new ConsoleShuttingDownError();
+    this.refuseAfterShutdown();
     return this.authoredResources.supplyServerCredential(rawBody);
   }
 
   /** {@link AuthoredResources.clearSuppliedServerCredentials} */
   clearSuppliedServerCredentials(): void {
+    this.refuseAfterShutdown();
     this.authoredResources.clearSuppliedServerCredentials();
   }
 
@@ -2317,11 +2339,13 @@ export class JobManager {
 
   /** {@link AuthoredResources.referencedCredentialPaths} */
   referencedCredentialPaths(): Set<string> {
+    this.refuseAfterShutdown();
     return this.authoredResources.referencedCredentialPaths();
   }
 
   /** {@link AuthoredResources.sftpProjection} */
   sftpProjection(): SftpConnectionProjection | null {
+    this.refuseAfterShutdown();
     return this.authoredResources.sftpProjection();
   }
 
@@ -2337,7 +2361,7 @@ export class JobManager {
     host: string;
     port?: number;
   }): Promise<SftpProbeResult> {
-    if (this.shuttingDown) throw new ConsoleShuttingDownError();
+    this.refuseAfterShutdown();
     if (this.singleFlightsRunning.has("hostKeyProbe"))
       throw new SftpProbeBusyError();
     return this.runSingleFlight("hostKeyProbe", (stop) =>
@@ -2421,6 +2445,7 @@ export class JobManager {
    * Reads the folder and contacts nothing.
    */
   relayCheckOffer(): RelayCheckOffer {
+    this.refuseAfterShutdown();
     return relayCheckOffer(this.dataRoot);
   }
 
@@ -2440,7 +2465,7 @@ export class JobManager {
     | { kind: "configuration-changed" }
     | Extract<RelayCheckOffer, { kind: "unavailable" }>
   > {
-    if (this.shuttingDown) throw new ConsoleShuttingDownError();
+    this.refuseAfterShutdown();
     if (this.singleFlightsRunning.has("relayCheck"))
       throw new RelayCheckBusyError();
     if (this.exchangeRunning()) return { kind: "exchange-running" };
@@ -2479,7 +2504,7 @@ export class JobManager {
     | { kind: "folder-unreadable" }
     | { kind: "busy" }
   > {
-    if (this.shuttingDown) throw new ConsoleShuttingDownError();
+    this.refuseAfterShutdown();
     if (this.singleFlightsRunning.has("verifyReceipt")) return { kind: "busy" };
     const resolved = resolveVerifyFiles(this.dataRoot, request.files);
     if (resolved.kind !== "resolved") return resolved;
@@ -2555,7 +2580,7 @@ export class JobManager {
       | { upgrade: true }
     ),
   ): Promise<SigningFingerprintResult> {
-    if (this.shuttingDown) throw new ConsoleShuttingDownError();
+    this.refuseAfterShutdown();
     if (this.singleFlightsRunning.has("signingFingerprint"))
       throw new SigningFingerprintBusyError();
     const identityLocation =
@@ -2760,7 +2785,7 @@ export class JobManager {
         this.reconcileTerminal(record, state, diagnostics),
     };
 
-    if (this.shuttingDown) throw new ConsoleShuttingDownError();
+    this.refuseAfterShutdown();
     record.handle = this.spawnForMode(intent, {
       exchangeDocuments,
       serverEntry,
@@ -2929,23 +2954,28 @@ export class JobManager {
    * them ({@link runConfigShowChild}), or `absent` where the name holds
    * nothing. It reads only, so it runs beside an exchange and any other
    * child.
+   *
+   * @throws {ConsoleShuttingDownError} after {@link shutdown}, one that
+   *   stopped the child included.
    */
   async showWorkingFolderConfiguration(): Promise<
     { kind: "absent" } | ConfigShowChildResult
   > {
-    if (this.shuttingDown) throw new ConsoleShuttingDownError();
+    this.refuseAfterShutdown();
     if (
       !workingFolderExchangeFilesLeft(this.dataRoot).includes(
         JOB_FILE_NAMES.config,
       )
     )
       return { kind: "absent" };
-    return runConfigShowChild({
-      binaryPath: this.binaryPath,
-      configPath: workingFolderExchangeFilePaths(this.dataRoot).configPath,
-      cwd: this.dataRoot,
-      ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
-    });
+    const result = await this.runStoppableChild((stop) =>
+      runConfigShowChild({
+        ...this.workingFolderChild(stop),
+        configPath: workingFolderExchangeFilePaths(this.dataRoot).configPath,
+      }),
+    );
+    this.refuseAfterShutdown();
+    return result;
   }
 
   /**
@@ -2956,8 +2986,16 @@ export class JobManager {
    *
    * @throws {ConfigurationLoadRefusedError} when the file is not a
    *   configuration the console can open; nothing is then kept as opened.
+   * @throws {ConsoleShuttingDownError} after {@link shutdown}.
    */
   openMountedConfiguration(): LoadedConfigurationResponse {
+    this.refuseAfterShutdown();
+    return this.openAndKeepConfiguration();
+  }
+
+  /** {@link openMountedConfiguration}, for the reopen after a write that a
+   * shutdown begun during it waits for. */
+  private openAndKeepConfiguration(): LoadedConfigurationResponse {
     this.openedConfiguration = undefined;
     const { response, opened } = openMountedConfiguration(
       this.dataRoot,
@@ -2973,7 +3011,7 @@ export class JobManager {
         (held) => held.serverIdentity !== serverIdentity,
       )
     )
-      this.clearSuppliedServerCredentials();
+      this.authoredResources.clearSuppliedServerCredentials();
     const supplied = this.authoredResources
       .suppliedCredentialSettings()
       .filter((setting) => response.unreadableCredentials?.includes(setting));
@@ -3138,7 +3176,7 @@ export class JobManager {
   private async saveOpenedConfiguration(
     compose: (document: ExchangeSpec) => OpenedConfigurationSave,
   ): Promise<ConfigurationSettingsSaveResult> {
-    if (this.shuttingDown) throw new ConsoleShuttingDownError();
+    this.refuseAfterShutdown();
     const holder = this.workingFolderFilesHolder();
     if (holder === "configSave")
       return WORKING_FOLDER_FLIGHT_REFUSALS.configSave.saveRefusal;
@@ -3185,7 +3223,7 @@ export class JobManager {
       );
       let connection: SavedSftpConnection | undefined;
       try {
-        const reopened = this.openMountedConfiguration();
+        const reopened = this.openAndKeepConfiguration();
         if (save.edit.server !== undefined)
           connection = savedSftpConnection(reopened);
       } catch (error) {
@@ -3220,7 +3258,7 @@ export class JobManager {
     | {
         kind: "busy" | "exchange-running" | "configuration-changed" | "failed";
       } {
-    if (this.shuttingDown) throw new ConsoleShuttingDownError();
+    this.refuseAfterShutdown();
     if (this.workingFolderFilesHolder() !== undefined) return { kind: "busy" };
     if (this.exchangeRunning()) return { kind: "exchange-running" };
     const opened = this.openedConfiguration;
@@ -3298,10 +3336,10 @@ export class JobManager {
         update,
       };
       const checked = await runPastedTermsPreview(childArgs);
+      this.refuseAfterShutdown();
       if (!mountedConfigurationUnchanged(this.dataRoot, opened.source))
         return { kind: "configuration-changed" };
       if (checked.kind !== "preview") return checked;
-      if (stop.signal.aborted) return { kind: "failed" };
       if (checked.previewDigest !== previewDigest)
         return { ...checked, kind: "preview-changed", update };
       const result = await runPastedTermsApply(childArgs);
@@ -3373,6 +3411,7 @@ export class JobManager {
     source: InvitationReviewSource,
     requestSignal?: AbortSignal,
   ): Promise<InvitationReviewAnswer | { kind: WorkingFolderFileStatus }> {
+    this.refuseAfterShutdown();
     const read =
       source.kind === "pasted"
         ? { kind: "text" as const, contents: source.invitation }
@@ -3398,7 +3437,7 @@ export class JobManager {
     hold: Parameters<typeof invitationReviewAnswer>[1],
     requestSignal: AbortSignal | undefined,
   ): Promise<InvitationReviewAnswer> {
-    if (this.shuttingDown) throw new ConsoleShuttingDownError();
+    this.refuseAfterShutdown();
     const keptFiles = workingFolderExchangeFilesLeft(this.dataRoot).includes(
       JOB_FILE_NAMES.config,
     )
@@ -3413,6 +3452,8 @@ export class JobManager {
         stop: withRequestSignal(shutdownStop, requestSignal),
       }),
     );
+    // A reference held from here on would be one no later request can take.
+    this.refuseAfterShutdown();
     return invitationReviewAnswer(result, hold);
   }
 
@@ -3424,13 +3465,13 @@ export class JobManager {
    * same reference whatever that review finds. Any other is answered as its
    * review was.
    *
-   * @throws {ConsoleShuttingDownError} where it is reviewed again after
-   *   {@link shutdown}.
+   * @throws {ConsoleShuttingDownError} after {@link shutdown}.
    */
   async heldInvitation(
     invitationReference: string,
     requestSignal?: AbortSignal,
   ): Promise<InvitationReviewAnswer | { kind: "not-held" }> {
+    this.refuseAfterShutdown();
     const held = this.heldInvitations.get(invitationReference);
     if (held === undefined) return { kind: "not-held" };
     if (held.keptConfiguration !== undefined) {
@@ -3477,7 +3518,7 @@ export class JobManager {
   private reopenWhereWritten(openedSource: string): void {
     if (mountedConfigurationUnchanged(this.dataRoot, openedSource)) return;
     try {
-      this.openMountedConfiguration();
+      this.openAndKeepConfiguration();
     } catch (error) {
       if (!(error instanceof ConfigurationLoadRefusedError)) throw error;
     }
@@ -3489,6 +3530,7 @@ export class JobManager {
    * 404 here.
    */
   getJob(id: string): JobRecord | undefined {
+    this.refuseAfterShutdown();
     const slot = this.slot;
     if (
       slot !== null &&
@@ -3518,7 +3560,9 @@ export class JobManager {
     if (!live && this.slotId() === id) return null;
     const workdir = resolveWorkdir(this.dataRoot, id);
     if (workdir === null) return null;
-    if (!(await workdirDirectoryExists(workdir))) return null;
+    const exists = await workdirDirectoryExists(workdir);
+    this.refuseAfterShutdown();
+    if (!exists) return null;
     return { live, contents: readJobFolderContents(workdir) };
   }
 
@@ -3531,6 +3575,7 @@ export class JobManager {
    * the busy error.
    */
   occupiedSlotId(): string | null {
+    this.refuseAfterShutdown();
     return this.slotId();
   }
 
@@ -3620,7 +3665,7 @@ export class JobManager {
           "unavailable" | "busy" | "configuration-changed" | "proposal-changed";
       }
   > {
-    if (this.shuttingDown) throw new ConsoleShuttingDownError();
+    this.refuseAfterShutdown();
     const record = this.getJob(id);
     const basis = record?.termsProposalBasis ?? null;
     if (
@@ -3676,7 +3721,7 @@ export class JobManager {
   async trustPresentedPartnerCertificate(
     id: string,
   ): Promise<PartnerCertificateTrustResult> {
-    if (this.shuttingDown) throw new ConsoleShuttingDownError();
+    this.refuseAfterShutdown();
     const record = this.getJob(id);
     const refusal = record?.partnerCertificateRefusal ?? null;
     if (record === undefined || refusal === null)
@@ -3957,6 +4002,7 @@ export class JobManager {
    * terminal is a no-op.
    */
   cancelJob(record: JobRecord): void {
+    this.refuseAfterShutdown();
     if (record.terminal !== null || record.handle === null) return;
     if (!record.handle.isRunning()) return;
     record.cancelRequested = true;
@@ -3991,6 +4037,7 @@ export class JobManager {
    * owns).
    */
   async deleteJob(id: string): Promise<boolean> {
+    this.refuseAfterShutdown();
     const slot = this.slot;
     if (
       slot !== null &&
@@ -4040,11 +4087,27 @@ export class JobManager {
    * after the CLI's own cleanup and no orphaned CLI outlives it. Resolves at
    * once when none is running. A repeated call while a child is stopping
    * signals nothing further. From the first call on, every spawn is refused
-   * with {@link ConsoleShuttingDownError}, as is authoring the SFTP connection
-   * or supplying its credential.
+   * with {@link ConsoleShuttingDownError}, as is every method that answers from
+   * or changes what the manager holds; an event stream already subscribed
+   * still receives the stopped exchange's last event. Once the returned
+   * promise resolves, the manager deletes no pasted credential.
    */
   shutdown(): Promise<void> {
     this.shuttingDown = true;
+    const stopped = this.stopChildren();
+    void stopped.then(() => {
+      this.shutdownCompleted = true;
+    });
+    return stopped;
+  }
+
+  /** @throws {ConsoleShuttingDownError} after {@link shutdown}. */
+  private refuseAfterShutdown(): void {
+    if (this.shuttingDown) throw new ConsoleShuttingDownError();
+  }
+
+  /** Signal every running child, and resolve once their exits are observed. */
+  private stopChildren(): Promise<void> {
     const exchangeStopped = this.stopExchangeChild();
     if (this.capturedChildren.size === 0) return exchangeStopped;
     const settled = [...this.capturedChildren].map((child) => {

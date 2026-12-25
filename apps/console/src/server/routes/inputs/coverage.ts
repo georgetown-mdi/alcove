@@ -9,6 +9,7 @@ import {
 } from "@jobs/workInputs";
 import { gateJobRoute, readJobRequestBody } from "@jobs/routeSupport";
 import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
+import { ConsoleShuttingDownError } from "@jobs/jobErrors";
 
 import { defineJobRoute } from "../../jobRoute";
 
@@ -60,6 +61,8 @@ export const route = defineJobRoute({
         );
         return jobJsonResponse({ rates });
       } catch (error) {
+        if (error instanceof ConsoleShuttingDownError)
+          return jobEmptyResponse(503);
         if (error instanceof JobInputCoverageAbortedError)
           // The client already disconnected or superseded this sweep; nothing reads
           // the response, so answer without spending a status on an aborted pass.

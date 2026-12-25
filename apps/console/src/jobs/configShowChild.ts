@@ -12,6 +12,7 @@ import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 
 import { runCapturedCliChild } from "./capturedCliChild";
 
+import type { CapturedChildStop } from "./capturedCliChild";
 import type { ConfigShowOutput } from "@alcove/cli-contract";
 import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 
@@ -88,11 +89,13 @@ export async function runConfigShowChild(args: {
   configPath: string;
   cwd: string;
   childEnv?: NodeJS.ProcessEnv;
+  stop?: CapturedChildStop;
 }): Promise<ConfigShowChildResult> {
   const outcome = await runCapturedCliChild({
     argv: configShowArgv(args),
     cwd: args.cwd,
     ...(args.childEnv !== undefined ? { childEnv: args.childEnv } : {}),
+    ...(args.stop !== undefined ? { stop: args.stop } : {}),
     stdoutCap: CONFIG_SHOW_STDOUT_CAP,
     sigtermMs: CONFIG_SHOW_SIGTERM_MS,
     sigkillGraceMs: CONFIG_SHOW_SIGKILL_GRACE_MS,
