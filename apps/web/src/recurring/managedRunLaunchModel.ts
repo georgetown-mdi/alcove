@@ -591,11 +591,12 @@ export function managedRunCausePlacement(
   return MANAGED_RUN_CAUSE_PLACEMENT[kind];
 }
 
-/** What `error`'s chain holds as the cause of the link whose message is its
- * catalog cause's sentence, or `undefined`. */
+/** What `error`'s chain holds as the cause of the link whose message is the
+ * sentence of its unconfirmed-write cause, or `undefined`, as for an error of
+ * any other cause. */
 function errorBehindCatalogSentence(error: unknown): unknown {
   const cause = failureCauseOf(error);
-  if (cause === undefined) return undefined;
+  if (cause?.kind !== "message-write-unconfirmed") return undefined;
   const catalogSentence = failureCauseSentence(cause);
   let behind: unknown;
   causeChainSome(error, (link) => {

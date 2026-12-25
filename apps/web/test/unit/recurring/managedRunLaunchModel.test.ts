@@ -1065,6 +1065,19 @@ describe("classifyManagedRunFailure: a run over SFTP whose message write was not
     expect(failure).not.toHaveProperty("reportedCause");
   });
 
+  test("shows no error of another cause under the unconfirmed-write state", () => {
+    const refused = new BrowserSshConnectionsRefusedError({
+      cause: new Error("the relay closed the connection"),
+    });
+    const bare: ManagedRunFailure = {
+      kind: "message-write-unconfirmed",
+      title: "t",
+      message: "m",
+      recovery: "none",
+    };
+    expect(withShownCause(bare, refused, "attributed")).toEqual(bare);
+  });
+
   test.each([
     ["terms-shortfall", "message-write-unconfirmed"],
     ["input", "message-write-unconfirmed"],
