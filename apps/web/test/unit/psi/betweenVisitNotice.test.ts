@@ -312,8 +312,9 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
   test("an input over the size limit names the limit and the command-line tool, and notifies apart from a missing file", () => {
     const oversized = noticeFor({ ...failed("input"), oversizedInput: true });
     expect(oversized?.body).toContain(
-      "Your input file is larger than the 200 MB maximum. Choose a CSV file " +
-        "under 200 MB. The command-line tool takes larger files.",
+      "Your input file is larger than the 200 MB maximum. Put a CSV file " +
+        "under 200 MB in place (input.csv in this exchange's folder, where it " +
+        "has one). The command-line tool takes larger files.",
     );
     expect(oversized?.body).not.toContain("missing, unreadable");
     const other = noticeFor(failed("input"));

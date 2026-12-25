@@ -203,15 +203,18 @@ export function termsShortfallText(singleColumn: boolean): ManagedFailureText {
       };
 }
 
-/** The input file is over the size the app reads, in the words the file picker
- * refuses one with (`fileRejectionMessage` in `components/csvIntake.ts`). */
+/** The input file is over the size the app reads. The limit and the command-line
+ * tool are stated as the file picker states them (`fileRejectionMessage` in
+ * `components/csvIntake.ts`); the step covers a run that reads its file from the
+ * exchange's folder. */
 export function oversizedInputText(): ManagedFailureText {
   const maxMb = MAX_CSV_FILE_BYTES / 1024 ** 2;
   return {
     cause: `Your input file is larger than the ${maxMb} MB maximum.`,
     step:
-      `Choose a CSV file under ${maxMb} MB. The command-line tool takes ` +
-      "larger files.",
+      `Put a CSV file under ${maxMb} MB in place (${MANAGED_INPUT_FILE_NAME} ` +
+      "in this exchange's folder, where it has one). The command-line tool " +
+      "takes larger files.",
     sent: "nothing-left",
     tag: "oversized",
   };

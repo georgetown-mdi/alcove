@@ -815,7 +815,8 @@ invalidate it:
   v9 reader refuses, and the `common_id` type in its document's linkage terms or
   metadata, which a v9 reader refuses too. v11 takes a literal of its own
   because it admits the `shared-name` and `message-write-unconfirmed` values of
-  `lastRun.failureKind`, which a v10 reader refuses. v11 also takes `lastRun.turnKeyFailure`, with no literal of its own. A served reader names a
+  `lastRun.failureKind`, which a v10 reader refuses. v11 also takes `lastRun.turnKeyFailure`, with no literal of its own. v11 also takes
+  `lastRun.oversizedInput`, with no literal of its own. A served reader names a
   record at a later version as a newer version's rather than an unreadable one.
   Every literal before v4 is a development one with
   no step. Staging builds wrote `alcove-managed-exchange/v5` and

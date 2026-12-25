@@ -310,7 +310,7 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
     expect(failure.message).toContain("nothing left this device");
   });
 
-  test("an input over the size limit says what the file picker says, live and at the next visit", () => {
+  test("an input over the size limit names the limit the file picker names, live and at the next visit", () => {
     const rejection = {
       reason: "acquire",
       cause: new ManagedInputFileTooLargeError(MAX_CSV_FILE_BYTES),
@@ -345,12 +345,16 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
         log: { warn: () => undefined },
       },
     );
+    const step =
+      "Put a CSV file under 200 MB in place (input.csv in this exchange's " +
+      "folder, where it has one). The command-line tool takes larger files.";
+    expect(picker).toContain("larger than the 200 MB maximum");
+    expect(picker).toContain("The command-line tool takes larger files.");
+    expect(recorded.message).toBe(live.message);
     for (const failure of [live, recorded]) {
       expect(failure.kind).toBe("input");
-      for (const sentence of picker
-        .replace("That file", "Your input file")
-        .split(/(?<=\.) /))
-        expect(failure.message).toContain(sentence);
+      expect(failure.message).toContain("larger than the 200 MB maximum");
+      expect(failure.message).toContain(step);
       expect(failure.message).toContain("nothing left this device");
       expect(failure.message).not.toMatch(/missing|lacks the columns/);
     }
