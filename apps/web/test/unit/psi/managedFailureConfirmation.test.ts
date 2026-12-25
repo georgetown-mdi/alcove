@@ -157,6 +157,10 @@ describe("composeManagedFailureConfirmation", () => {
   test("has the message, the gate's question, and its two answers", () => {
     const confirmation = composeManagedFailureConfirmation(record());
     expect(confirmation.message).toBe(composeConfirmationMessage(record()));
+    expect(confirmation.answerGuidance).toBe(
+      "Wait for your partner's reply. If you can't tell that it is really " +
+        "them, or they ran this exchange from more than one place, answer no.",
+    );
     expect(confirmation.question).toBe(
       "Did your partner confirm that it failed on their side too?",
     );

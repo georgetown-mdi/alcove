@@ -49,17 +49,21 @@ type ConfirmationOutcome = "confirmed-partner-failure" | "suspected-compromise";
 type ConfirmationRoute = "reinvite" | "compromise-response";
 
 /** The composed confirmation the Tier-2 surface renders: the forwardable message the
- * operator copies, the gate's question, and its two answers. */
+ * operator copies, the gate's question with the line above it, and its two
+ * answers. */
 interface ManagedFailureConfirmation {
   /** The pre-filled out-of-band message the operator forwards to the partner, plain
    * text, interpolating only this record's own local fields. */
   message: string;
+  /** The line shown above the question: to wait for the reply, and the replies
+   * the question does not ask about that are still a no. */
+  answerGuidance: string;
   /** The question the two gate options answer. It asks about a failure on the
    * partner's own side, not about a reply. */
   question: string;
   /** The label for the yes answer, which routes to fast re-invite. This option
    * is the one that clears the condition and re-invites on the channel the
-   * message went out on. The three asks behind it are in that message. */
+   * message went out on. */
   confirmedOption: string;
   /** The label for the suspected-compromise gate option, which routes to the
    * compromise response. */
@@ -133,15 +137,18 @@ function laterFailureOfSameKind(
 }
 
 /**
- * Compose the full Tier-2 confirmation for a record: the forwardable message and the
- * gate's question and answers. Those are fixed copy; the message is the
- * record's own (see {@link composeConfirmationMessage}).
+ * Compose the full Tier-2 confirmation for a record: the forwardable message, and
+ * the gate's question, the line above it, and its answers. Those are fixed copy;
+ * the message is the record's own (see {@link composeConfirmationMessage}).
  */
 export function composeManagedFailureConfirmation(
   record: ManagedExchangeRecord,
 ): ManagedFailureConfirmation {
   return {
     message: composeConfirmationMessage(record),
+    answerGuidance:
+      "Wait for your partner's reply. If you can't tell that it is really " +
+      "them, or they ran this exchange from more than one place, answer no.",
     question: "Did your partner confirm that it failed on their side too?",
     confirmedOption: "Yes, they confirmed it",
     suspectedCompromiseOption: "No, or I'm not sure",

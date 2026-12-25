@@ -30,6 +30,7 @@ import {
   ConnectionConfigSchema,
   StoredRecordConnectionConfigSchema,
   isSftpRelayKey,
+  isTurnServerOnlyKey,
 } from "@alcove/connection-settings/connection";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import { StandardizationSchema } from "@alcove/linkage-terms/standardizationSchema";
@@ -407,9 +408,10 @@ export function exchangeFileRefusedAsNewer(error: z.ZodError): boolean {
 }
 
 /**
- * The keys of a {@link parseExchangeSpec} refusal that this build does not read
- * and has no guidance for, as issues naming only those keys: settings of a
- * newer Alcove, or misspelled ones.
+ * The unrecognized keys of a {@link parseExchangeSpec} refusal that may be
+ * settings of a newer Alcove, or misspelled ones, as issues naming only those
+ * keys: every one but those whose refusal tells the operator what to do with
+ * that key.
  */
 export function possiblyNewerSettingIssues(
   issues: ReadonlyArray<z.core.$ZodIssue>,
@@ -421,20 +423,20 @@ export function possiblyNewerSettingIssues(
   });
 }
 
-// A webrtc connection and its relay_registrar word their own unknown-key
-// refusals, which have no hint; only a misplaced sftp relay has guidance.
+// The exceptions: one setting written in two spellings, an sftp relay on a
+// connection that takes none, and a server entry's key on a provider turn entry.
 function keysWithoutGuidance(
   issue: z.core.$ZodIssueUnrecognizedKeys,
 ): Array<string> {
-  if (issue.message.endsWith(NEWER_EXCHANGE_FILE_HINT)) return issue.keys;
-  switch (issue.path.join(".")) {
-    case "connection":
-      return issue.keys.filter((key) => !isSftpRelayKey(camelizeKey(key)));
-    case "connection.relayRegistrar":
-      return issue.keys;
-    default:
-      return [];
-  }
+  const path = issue.path.join(".");
+  const names = issue.keys.map(camelizeKey);
+  return issue.keys.filter((_key, index) => {
+    const name = names[index]!;
+    if (names.indexOf(name) !== names.lastIndexOf(name)) return false;
+    if (path === "connection") return !isSftpRelayKey(name);
+    if (/^connection\.turn\.\d+$/.test(path)) return !isTurnServerOnlyKey(name);
+    return true;
+  });
 }
 
 /**

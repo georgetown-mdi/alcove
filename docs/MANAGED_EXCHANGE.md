@@ -1439,11 +1439,12 @@ your partner over another channel, asking them:
 Their reply feeds a **two-outcome gate**: the page asks "Did your partner confirm
 that it failed on their side too?" "Yes, they confirmed it" proceeds to
 re-invite. "No, or I'm not sure" routes to the [compromise
-response](SECURITY_DESIGN.md#compromise-response). Answer no when you cannot
-tell who replied, your partner saw no failure of their own, something else
-points to interference, or your partner ran the exchange from more than one
-place, which can be an accident but is treated the same way. You make the call,
-with your partner.
+response](SECURITY_DESIGN.md#compromise-response). Above the question, the page
+says to wait for your partner's reply, and to answer no if you cannot tell that
+it is really them or they ran the exchange from more than one place. Also answer
+no when your partner saw no failure of their own or something else points to
+interference. A second run-place can be an accident but is treated the same way.
+You make the call, with your partner.
 
 Answering no turns the exchange's schedule off, and the page says so and shows
 the advice: treat the secret as exposed, stop running the exchange, and do not

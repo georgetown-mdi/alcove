@@ -864,37 +864,132 @@ test("a key no build reads is possibly newer; one written twice is not", () => {
   );
 });
 
-test("a webrtc connection's or registrar's unknown key is possibly newer, but a misplaced sftp relay is not", () => {
-  const webrtc = (connection: Record<string, unknown>) => ({
-    ...minimalSpec,
-    connection: {
-      channel: "webrtc",
-      server: { host: "signal.example.org" },
-      ...connection,
+const webrtcSpec = (connection: Record<string, unknown>) => ({
+  ...minimalSpec,
+  connection: {
+    channel: "webrtc",
+    server: { host: "signal.example.org" },
+    ...connection,
+  },
+});
+
+const providerTurnEntry = {
+  provider: "cloudflare",
+  key_id: "key-1",
+  api_token: "token",
+};
+
+const mintedTurnEntry = { url: "turn:relay.example.org:3478" };
+
+const registrar = {
+  url: "https://registrar.example.org",
+  exchange_id: "agency-a",
+};
+
+test.each<[string, Record<string, unknown>]>([
+  ["connection", webrtcSpec({ zz_probe_key: 1 })],
+  [
+    "connection",
+    {
+      ...minimalSpec,
+      connection: {
+        channel: "sftp",
+        server: { host: "sftp.example.org" },
+        zz_probe_key: 1,
+      },
     },
-  });
-  expect(possiblyNewerKeysOf(webrtc({ zz_probe_key: 1 }))).toEqual([
-    "connection.zz_probe_key",
-  ]);
+  ],
+  [
+    "connection",
+    {
+      ...minimalSpec,
+      connection: {
+        channel: "filedrop",
+        path: "/mnt/share",
+        zz_probe_key: 1,
+      },
+    },
+  ],
+  [
+    "connection.turn.0",
+    webrtcSpec({ turn: [{ ...providerTurnEntry, zz_probe_key: 1 }] }),
+  ],
+  [
+    "connection.invitationRelay",
+    webrtcSpec({
+      invitation_relay: {
+        stun: ["stun:relay.example.org:3478"],
+        zz_probe_key: 1,
+      },
+    }),
+  ],
+  [
+    "connection.relayRegistrar",
+    webrtcSpec({
+      turn: [mintedTurnEntry],
+      relay_registrar: { ...registrar, zz_probe_key: 1 },
+    }),
+  ],
+])("an unknown key in %s is possibly newer", (path, spec) => {
+  expect(possiblyNewerKeysOf(spec)).toEqual([`${path}.zz_probe_key`]);
+});
+
+test("a misplaced sftp relay is not possibly newer", () => {
   for (const key of ["sftp_relay", "sftpRelay"]) {
-    expect(possiblyNewerKeysOf(webrtc({ [key]: "x" }))).toEqual([]);
+    expect(possiblyNewerKeysOf(webrtcSpec({ [key]: "x" }))).toEqual([]);
     expect(
-      possiblyNewerKeysOf(webrtc({ [key]: "x", zz_probe_key: 1 })),
+      possiblyNewerKeysOf(webrtcSpec({ [key]: "x", zz_probe_key: 1 })),
     ).toEqual(["connection.zz_probe_key"]);
   }
-  expect(
-    possiblyNewerKeysOf(
-      webrtc({
-        turn: [{ url: "turn:relay.example.org:3478" }],
-        relay_registrar: {
-          url: "https://registrar.example.org",
-          exchange_id: "agency-a",
-          zz_probe_key: 1,
-        },
-      }),
-    ),
-  ).toEqual(["connection.relayRegistrar.zz_probe_key"]);
 });
+
+test.each([
+  "url",
+  "username",
+  "credential",
+  "credential_type",
+  "credentialType",
+])("%s on a provider turn entry is not possibly newer", (key) => {
+  const turn = (entry: Record<string, unknown>) =>
+    webrtcSpec({ turn: [{ ...providerTurnEntry, ...entry }] });
+  expect(safeParseExchangeSpec(turn({ [key]: "x" })).success).toBe(false);
+  expect(possiblyNewerKeysOf(turn({ [key]: "x" }))).toEqual([]);
+  expect(possiblyNewerKeysOf(turn({ [key]: "x", zz_probe_key: 1 }))).toEqual([
+    "connection.turn.0.zz_probe_key",
+  ]);
+});
+
+test.each<[string, Record<string, unknown>]>([
+  [
+    "the webrtc connection",
+    webrtcSpec({ allowed_relays: [], allowedRelays: [] }),
+  ],
+  [
+    "the relay registrar",
+    webrtcSpec({
+      turn: [mintedTurnEntry],
+      relay_registrar: { ...registrar, exchangeId: "agency-a" },
+    }),
+  ],
+  [
+    "the sftp connection",
+    {
+      ...minimalSpec,
+      connection: {
+        channel: "sftp",
+        server: { host: "sftp.example.org" },
+        provider_options: {},
+        providerOptions: {},
+      },
+    },
+  ],
+])(
+  "a setting written in both spellings in %s is not possibly newer",
+  (_block, spec) => {
+    expect(safeParseExchangeSpec(spec).success).toBe(false);
+    expect(possiblyNewerKeysOf(spec)).toEqual([]);
+  },
+);
 
 test("a block read on its own refuses a key no part of it reads", () => {
   // The CLI reads `linkage_terms`, `standardization`, and `metadata` block by

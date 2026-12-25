@@ -363,6 +363,7 @@ It also asks whether they ran the exchange from more than one place, because an 
 
 The partner's reply feeds a **two-outcome gate**, not a free-form judgment.
 This follows the CLI's approach: the tool reports the failure and structures the confirmation, and the operator, not the tool, makes the desync-versus-attack call out-of-band.
+The question names only a failure on the partner's side, so a line above it says to wait for the reply, and to answer no when the reply cannot be told to be the partner's or reports a second run-place.
 
 The "No, or I'm not sure" answer turns the schedule off, stops a run in the same window that is still waiting for the partner, and shows the advice.
 A run past that point goes on, under the rule every stop follows ([Stopping a waiting run](../spec/MANAGED_EXCHANGE_CUSTODY.md#stopping-a-waiting-run)).

@@ -437,11 +437,18 @@ describe("a standing condition at the next visit", () => {
       .element(page.getByText("A run failed and has not been explained"))
       .toBeInTheDocument();
 
-    const confirmed = page
-      .getByRole("group", {
-        name: "Did your partner confirm that it failed on their side too?",
-      })
-      .getByRole("button", { name: "Yes, they confirmed it" });
+    const gate = page.getByRole("group", {
+      name: "Did your partner confirm that it failed on their side too?",
+    });
+    await expect
+      .element(gate)
+      .toHaveAccessibleDescription(
+        "Wait for your partner's reply. If you can't tell that it is really " +
+          "them, or they ran this exchange from more than one place, answer no.",
+      );
+    const confirmed = gate.getByRole("button", {
+      name: "Yes, they confirmed it",
+    });
     await expect.element(confirmed).toBeInTheDocument();
     await confirmed.click();
 

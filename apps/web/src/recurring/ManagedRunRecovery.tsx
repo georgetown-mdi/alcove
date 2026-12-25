@@ -560,13 +560,15 @@ interface ConfirmationPanelProps {
 
 /** The Tier-2 out-of-band confirmation: the forwardable, pre-filled message the
  * operator copies and sends the partner, then the two-outcome gate. The message,
- * the question, and the answers are the pure model's; this renders them. */
+ * the question and the line above it, and the answers are the pure model's; this
+ * renders them. */
 function ConfirmationPanel({
   record,
   busy,
   onResolve,
 }: ConfirmationPanelProps) {
   const confirmation = composeManagedFailureConfirmation(record);
+  const guidanceId = useId();
   const questionId = useId();
   return (
     <div className={styles.callout}>
@@ -581,12 +583,19 @@ function ConfirmationPanel({
       />
       <p
         className={styles.small}
-        id={questionId}
+        id={guidanceId}
         style={{ marginTop: "0.75rem" }}
       >
+        {confirmation.answerGuidance}
+      </p>
+      <p className={styles.small} id={questionId}>
         {confirmation.question}
       </p>
-      <div role="group" aria-labelledby={questionId}>
+      <div
+        role="group"
+        aria-labelledby={questionId}
+        aria-describedby={guidanceId}
+      >
         <p>
           <Button
             disabled={busy}

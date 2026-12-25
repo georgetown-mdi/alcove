@@ -844,8 +844,14 @@ const TURN_SERVER_ONLY_KEYS: Readonly<Record<string, string>> = {
   credentialType: "credential_type",
 };
 
+/** Whether `key`, camelCase, is one a `turn` server entry sets and a provider
+ * entry is told to remove. */
+export function isTurnServerOnlyKey(key: string): boolean {
+  return Object.hasOwn(TURN_SERVER_ONLY_KEYS, key);
+}
+
 function turnProviderEntryKeysMessage(keys: ReadonlyArray<string>): string {
-  const serverKeys = keys.filter((key) => key in TURN_SERVER_ONLY_KEYS);
+  const serverKeys = keys.filter(isTurnServerOnlyKey);
   if (serverKeys.length > 0)
     return (
       "a turn entry that names a provider takes its url and credential from " +
