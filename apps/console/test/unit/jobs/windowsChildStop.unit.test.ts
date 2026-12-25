@@ -59,6 +59,7 @@ async function runningJob(
 
 const INTERRUPTED = { outcome: "cancelled", exitCode: 130, signal: null };
 const KILLED = { outcome: "failed", exitCode: null, signal: "SIGKILL" };
+const CANCELLED_BY_KILL = { ...KILLED, outcome: "cancelled" };
 
 describe("an exchange child on Windows", () => {
   test("a cancel interrupts it", async () => {
@@ -76,7 +77,7 @@ describe("an exchange child on Windows", () => {
     manager.cancelJob(record);
     await waitFor(() => record.terminal !== null);
     expect(Date.now() - started).toBeGreaterThanOrEqual(350);
-    expect(record.terminal).toEqual(KILLED);
+    expect(record.terminal).toEqual(CANCELLED_BY_KILL);
   });
 
   test("the server's shutdown interrupts it", async () => {

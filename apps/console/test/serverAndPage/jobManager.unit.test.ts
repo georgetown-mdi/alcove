@@ -1006,6 +1006,119 @@ describe("cancellation and deletion", () => {
     expect(record.terminal?.exitCode).toBe(143);
   });
 
+  /** Cancel a stub run once its signal handlers are installed, and return the
+   * run after its exit is reconciled. The stub ignores the first two signals
+   * unless `options` says otherwise. */
+  async function cancelledRun(options: Parameters<typeof makeManager>[0]) {
+    const readyDir = tempDataRoot("cancel-ready");
+    fs.mkdirSync(readyDir, { recursive: true });
+    roots.push(readyDir);
+    const readyFile = path.join(readyDir, "ready");
+    const manager = makeManager({
+      delayMs: 5000,
+      ignoreSigint: true,
+      ignoreSigterm: true,
+      readyFile,
+      ...options,
+    });
+    const id = await manager.createJob(validIntent());
+    const record = manager.getJob(id)!;
+    await waitFor(() => fs.existsSync(readyFile));
+    manager.cancelJob(record);
+    await waitFor(() => record.terminal !== null);
+    return {
+      id,
+      record,
+      last: record.events[record.events.length - 1].event,
+    };
+  }
+  // Long enough that the child ends by itself before the console kills it.
+  const endsByItself = { delayMs: 200, cancelSigkillGraceMs: 4000 };
+
+  test("a cancelled run that has to be killed is cancelled", async () => {
+    const { id, record, last } = await cancelledRun({});
+    expect(record.status).toBe("cancelled");
+    expect(record.terminal).toEqual({
+      outcome: "cancelled",
+      exitCode: null,
+      signal: "SIGKILL",
+    });
+    expect(last).toMatchObject({
+      type: "error",
+      cancelled: true,
+      message: "run cancelled (SIGKILL)",
+    });
+
+    const alert = await alertForRelayedRun(id, record);
+    expect(alert.title).toBe("Exchange cancelled");
+    expect(alert.retry).toBe("offered");
+    expect(alert.reportedCause).toBeUndefined();
+    expect(alert.message).not.toContain("connection");
+  });
+
+  test.each([134, 70, 69])(
+    "a cancelled run that ends with exit %s is cancelled",
+    async (exitCode) => {
+      const { record, last } = await cancelledRun({
+        ...endsByItself,
+        exitCode,
+        stderr: "Aborted\n",
+      });
+      expect(record.status).toBe("cancelled");
+      expect(record.terminal).toEqual({
+        outcome: "cancelled",
+        exitCode,
+        signal: null,
+      });
+      expect(last).toMatchObject({
+        type: "error",
+        cancelled: true,
+        message: `run cancelled (exit ${exitCode})`,
+      });
+      expect(last.internalFault).toBeUndefined();
+    },
+  );
+
+  test("a run that finished before the cancel reached it shows its result", async () => {
+    const reported = await cancelledRun({ events: [RESULT_EVENT] });
+    expect(reported.record.status).toBe("succeeded");
+    expect(reported.last.type).toBe("result");
+
+    const exitedOnly = await cancelledRun({ ...endsByItself, exitCode: 0 });
+    expect(exitedOnly.record.status).toBe("succeeded");
+    expect(exitedOnly.last.type).toBe("result");
+  });
+
+  test("a run that failed before the cancel reached it shows its own failure", async () => {
+    const { record, last } = await cancelledRun({
+      ...endsByItself,
+      events: [ERROR_EVENT],
+      exitCode: 69,
+    });
+    expect(record.status).toBe("failed");
+    expect(record.terminal?.outcome).toBe("failed");
+    expect(last.cancelled).toBeUndefined();
+  });
+
+  test("a cancelled run that lost a local write says so", async () => {
+    const { record, last } = await cancelledRun({
+      ...endsByItself,
+      exitCode: 73,
+    });
+    expect(record.terminal?.outcome).toBe("completedWithPersistenceLoss");
+    expect(record.status).toBe("failed");
+    expect(last.category).toBe("output");
+    expect(last.cancelled).toBeUndefined();
+  });
+
+  test("the same exit with no cancel asked for is a failure", async () => {
+    const manager = makeManager({ exitCode: 134 });
+    const record = manager.getJob(await manager.createJob(validIntent()))!;
+    await waitFor(() => record.terminal !== null);
+    expect(record.status).toBe("failed");
+    expect(record.terminal?.outcome).toBe("failed");
+  });
+
   test("delete removes the record and the workdir", async () => {
     const manager = makeManager({ events: [RESULT_EVENT], exitCode: 0 });
     const id = await manager.createJob(validIntent());
