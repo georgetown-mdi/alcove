@@ -1362,13 +1362,17 @@ days left, below, are published in calls of their own.
     lesser, and with the broker's front on 8443. So the number falls whether
     the renewal failed or a service did not take the new certificate.
   - **A service switched off on purpose is not read:** one whose unit
-    `systemctl is-enabled` reports `disabled` or `masked`
+    `systemctl is-enabled` reports `disabled` or `masked` and that is not
+    running, with `systemctl is-active` reporting `inactive` or `failed`
     (`alcove-relay-front.service`, `alcove-relay-registrar.service`,
     `alcove-broker-tls.service`). So a host with no registrar token, or with
     [the playbook's response 5](PLAYBOOK.md#5-stop-the-relays-keep-the-coordination-service)
-    in force, has the relay's read from the front alone, and the heartbeat goes
-    on. A unit that is stopped but not disabled is read, and so is one
-    `systemctl` gives no such answer for.
+    in force, has the relay's read from the front alone. The heartbeat goes on
+    where the registrar has run before and left its counters file; a host whose
+    registrar never ran sends none (below). A unit stopped but not disabled is
+    read, and so is one disabled but still running, and one `systemctl` gives
+    no such answer for. A certificate that no service left on presents is not
+    published, so its alarm keeps its last state.
   - **No broker.** Where `/etc/alcove-broker/broker.env` is missing or names
     no broker, only the relay's is read.
   - **One that cannot be read,** because its service is down for example,

@@ -216,6 +216,13 @@ The alarm returns to OK at the next day's reading, normally just after 00:00
 UTC. If it does not, the registrar may still serve the old certificate: restart
 it as in step 4.
 
+An OK is not proof of the fix while a service cannot be read, since the reading
+then comes from the others. Where
+`journalctl -u alcove-relay-metrics.service --since -1day` shows
+`could not read a certificate`, bring that service back. The publisher's next
+run that reads every service of that certificate publishes its days left again,
+and the alarm follows that reading.
+
 ## What it costs
 
 Traffic out costs $0.09 a GB.
@@ -377,8 +384,8 @@ unless they say otherwise.
   reported all its counts and the days left on its certificates, so the alarms
   on them may not fire. Expected if the server is off. Switching a service off
   on purpose does not cause it: a certificate is not read from a unit that is
-  disabled or masked, so response 5, which disables the registrar, leaves this
-  alarm OK. A unit only stopped is still read.
+  disabled or masked and is not running, so response 5, which disables and stops
+  the registrar, leaves this alarm OK. A unit only stopped is still read.
   Otherwise the last lines here name the cause:
 
   ```sh
@@ -587,15 +594,6 @@ exchange.
 ## What else goes red while the server is off
 
 These are expected. Do not chase them.
-
-Of the responses, only 5 and 6 switch off a service whose certificate the
-publisher reads. 5 disables the registrar, which turns no certificate or
-heartbeat alarm red. 6, and a shutoff, stop the whole server, the publisher
-with it. No response switches off the relay's front or the coordination
-server's while the server stays on. If you disable or mask one yourself
-(`alcove-relay-front.service`, `alcove-broker-tls.service`), its certificate is
-not read, the heartbeat goes on, and a certificate alarm with nothing left to
-read keeps its last state.
 
 | What | When |
 | --- | --- |

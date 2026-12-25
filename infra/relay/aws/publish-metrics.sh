@@ -24,9 +24,10 @@
 # broker_certificate_days_left are read from a TLS handshake on loopback, not
 # from a file, so a renewal the service did not take shows too. Each is
 # published once a UTC day, in a call before the counts'. A service whose unit
-# systemd has disabled or masked is switched off on purpose and is not read.
-# An address that cannot be read is tried again by the next run and never stops
-# a run; meanwhile the lowest of the others is published, once that day.
+# systemd has disabled or masked, and that is not running, is switched off on
+# purpose and is not read. An address that cannot be read is tried again by the
+# next run and never stops a run; meanwhile the lowest of the others is
+# published, once that day.
 #
 # The first run of each UTC day that reads the registrar's counts, with that
 # day's certificates read, also publishes one heartbeat datapoint, in the same
@@ -154,12 +155,17 @@ days_left() {
 print(int((ssl.cert_time_to_seconds(sys.argv[1]) - time.time()) // 86400))' "${end#notAfter=}" 2>/dev/null || true
 }
 
-# switched_off <unit>: systemd has the unit disabled or masked, so its service
-# was switched off on purpose. Anything else, no answer included, reads as
-# switched on, so a certificate is never passed over on a failed question.
+# switched_off <unit>: systemd has the unit disabled or masked and it is not
+# running, so its service was switched off on purpose. Anything else, no answer
+# included, reads as switched on, so a certificate is never passed over on a
+# failed question.
 switched_off() {
   case "$(bounded 10 systemctl is-enabled "$1" 2>/dev/null || true)" in
-    disabled|masked|masked-runtime) return 0 ;;
+    disabled|masked|masked-runtime) ;;
+    *) return 1 ;;
+  esac
+  case "$(bounded 10 systemctl is-active "$1" 2>/dev/null || true)" in
+    inactive|failed) return 0 ;;
   esac
   return 1
 }

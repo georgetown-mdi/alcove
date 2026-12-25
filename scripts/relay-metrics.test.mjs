@@ -156,23 +156,32 @@ const fixtureHost = ({ region = "us-west-2", websocketName = "" } = {}) => {
   );
   const brokerEnvFile = join(root, "broker.env");
   const certificateAddresses = {};
-  // systemctl answers is-enabled from a file per unit, as a podman host does:
-  // the front generated, and the registrar disabled until it is served.
+  // systemctl answers is-enabled and is-active from files per unit, as a
+  // podman host does: the front generated, and the registrar disabled until it
+  // is served.
   const units = join(root, "units");
   mkdirSync(units);
-  const unitState = (unit, state) => writeFileSync(join(units, unit), state);
-  unitState("alcove-relay-front.service", "generated");
+  const unitState = (unit, state, active = "inactive") => {
+    writeFileSync(join(units, unit), state);
+    writeFileSync(join(units, `${unit}.active`), active);
+  };
+  unitState("alcove-relay-front.service", "generated", "active");
   unitState("alcove-relay-registrar.service", "disabled");
-  unitState("alcove-broker-tls.service", "enabled");
+  unitState("alcove-broker-tls.service", "enabled", "active");
   const systemctl = join(bin, "systemctl");
   writeFileSync(
     systemctl,
     [
       "#!/bin/bash",
-      `[ "$#" = 2 ] && [ "$1" = is-enabled ] || { echo "systemctl stub: unexpected arguments: $*" >&2; exit 2; }`,
-      `state="$(cat '${units}'/"$2" 2>/dev/null)" || state=not-found`,
+      `[ "$#" = 2 ] || { echo "systemctl stub: unexpected arguments: $*" >&2; exit 2; }`,
+      `case "$1" in`,
+      `  is-enabled) file="$2"; good='enabled|generated' ;;`,
+      `  is-active) file="$2.active"; good='active' ;;`,
+      `  *) echo "systemctl stub: unexpected arguments: $*" >&2; exit 2 ;;`,
+      `esac`,
+      `state="$(cat '${units}'/"$file" 2>/dev/null)" || state=not-found`,
       `[ -z "$state" ] || printf '%s\\n' "$state"`,
-      `case "$state" in enabled|generated) ;; *) exit 1 ;; esac`,
+      `[[ "$state" =~ ^($good)$ ]] || exit 1`,
       "",
     ].join("\n"),
   );
@@ -784,13 +793,18 @@ describe("publish-metrics.sh", () => {
       expect(host.run().awsCalls).toEqual([]);
     });
 
-    it.each(["disabled", "masked", "masked-runtime"])(
-      "leave out a registrar that is %s, and the heartbeat follows",
-      (state) => {
+    it.each([
+      ["disabled", "inactive"],
+      ["disabled", "failed"],
+      ["masked", "inactive"],
+      ["masked-runtime", "inactive"],
+    ])(
+      "leave out a registrar that is %s and %s, and the heartbeat follows",
+      (state, active) => {
         const host = fixtureHost();
         host.write(counters(START, {}));
         host.readCertificates({ relay: at(ports.front), registrarPort: 1 });
-        host.unitState("alcove-relay-registrar.service", state);
+        host.unitState("alcove-relay-registrar.service", state, active);
         const run = host.run();
         expect(run.awsCalls).toEqual([
           call(["relay_certificate_days_left", 60]),
@@ -815,6 +829,22 @@ describe("publish-metrics.sh", () => {
       host.useBrokerAddress(at(ports.broker));
       expect(host.run().awsCalls).toEqual([
         call(["broker_certificate_days_left", 40]),
+      ]);
+    });
+
+    it.each([
+      ["is still running", "active"],
+      ["is starting again", "activating"],
+      ["has no running state answered for it", ""],
+    ])("read a disabled registrar that %s", (_, active) => {
+      const host = fixtureHost();
+      host.readCertificates({
+        relay: at(ports.front),
+        registrarPort: ports.olderRegistrar,
+      });
+      host.unitState("alcove-relay-registrar.service", "disabled", active);
+      expect(host.run().awsCalls).toEqual([
+        call(["relay_certificate_days_left", 10]),
       ]);
     });
 
@@ -857,7 +887,11 @@ describe("publish-metrics.sh", () => {
         const enabled = systemctl("enable", "alcove-relay-front.service");
         expect(enabled.status, enabled.stderr).toBe(0);
         const host = fixtureHost();
-        host.useSystemctl([`exec /usr/bin/systemctl '--root=${root}' "$@"`]);
+        // No unit runs in the offline root, so is-active is answered here.
+        host.useSystemctl([
+          `[ "$1" != is-active ] || { echo inactive; exit 3; }`,
+          `exec /usr/bin/systemctl '--root=${root}' "$@"`,
+        ]);
         const readNow = () => {
           host.readCertificates({ relay: at(ports.front), registrarPort: 1 });
           return host.run().stderr;
@@ -876,6 +910,30 @@ describe("publish-metrics.sh", () => {
             "published relay_certificate_days_left",
           );
         }
+      },
+    );
+
+    // The host's own systemd is asked, of a unit it has not started.
+    it.skipIf(
+      !existsSync("/usr/bin/systemctl") || !existsSync("/run/systemd/system"),
+    )(
+      "leave out a disabled registrar where systemd itself reports a unit stopped",
+      () => {
+        const stopped = "emergency.service";
+        const asked = spawnSync("/usr/bin/systemctl", ["is-active", stopped], {
+          encoding: "utf8",
+        });
+        expect(asked.stdout.trim(), asked.stderr).toBe("inactive");
+        const host = fixtureHost();
+        host.useSystemctl([
+          `[ "$2" = alcove-relay-registrar.service ] || { echo enabled; exit 0; }`,
+          `[ "$1" != is-enabled ] || { echo disabled; exit 1; }`,
+          `exec /usr/bin/systemctl "$1" ${stopped}`,
+        ]);
+        host.readCertificates({ relay: at(ports.front), registrarPort: 1 });
+        const stderr = host.run().stderr;
+        expect(stderr).not.toContain("registrar.example.org");
+        expect(stderr).toContain("published relay_certificate_days_left");
       },
     );
 
