@@ -8,7 +8,9 @@ import {
   disclosedColumnNames,
   inferMetadataForEveryColumn,
 } from "@alcove/linkage-terms/metadata";
+import { LinkageTermsUnsatisfiableError } from "@alcove/errors/errors";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { prepareForExchange } from "@alcove/core/exchange";
 import { termsUpdateFor } from "@alcove/core/config/termsUpdate";
 
 import {
@@ -31,6 +33,7 @@ import {
   CONFIGURATION_LOAD_SEALED,
   MOUNTED_CONFIGURATION_UNREAD,
   editedTermsWarning,
+  keysNotSuppliedNotice,
   mountedConfigurationNotices,
   mountedConfigurationOfferable,
   openedPartnerFingerprint,
@@ -1394,51 +1397,158 @@ describe("a loaded configuration reaches the editor once a file is read", () => 
     expect(notice).toContain("metadata, standardization");
     expect(columnRole(applied, "household_id")).toBeUndefined();
   });
+});
 
-  test("matching keys the file cannot supply are named, until a file that supplies them", () => {
-    const withSsn: Metadata = [
-      ...statedColumns(),
-      { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
-    ];
-    const terms = getDefaultLinkageTerms("County Health", withSsn);
-    const [ssnKey] = terms.linkageKeys.filter(({ elements }) =>
-      elements.some(({ field }) => field === "ssn"),
-    );
-    const [suppliedKey] = getDefaultLinkageTerms(
+/** The keys the run gate of `alcove exchange` refuses `document` over on
+ * `csv`, none where it prepares the run. */
+function keysTheRunRefuses(
+  document: DisclosedExchangeDocument,
+  csv: AcquiredCsv,
+): Array<string> {
+  const { linkageTerms, metadata, standardization } = document;
+  try {
+    prepareForExchange(
+      { linkageTerms, metadata, standardization },
       "County Health",
-      statedColumns(),
-    ).linkageKeys;
-    const linkageKeys = [
-      { ...ssnKey, name: "SSN\u202e alone" },
-      { ...suppliedKey, name: "Name and birth date" },
-    ];
-    const applied = withFileRead(
-      loadedInto(
-        INVITER_SCREEN_INITIAL,
-        sftpDocument({
-          metadata: withSsn,
-          linkageTerms: { ...terms, linkageKeys },
-        }),
-      ),
+      csv.rawRows,
+      csv.columns,
+      [],
     );
-    const named = (state: InviterScreenState) =>
-      mountedConfigurationNotices(state.mountedConfiguration).warnings.filter(
-        (text) => text.includes("your input file does not supply"),
-      );
-    expect(named(applied)).toHaveLength(1);
-    expect(named(applied)[0]).toContain("SSN\\u202e alone");
-    expect(named(applied)[0]).not.toContain("Name and birth date");
-    expect(applied.loadedConfiguration?.linkageTerms.linkageKeys).toHaveLength(
-      2,
-    );
+    return [];
+  } catch (err) {
+    if (!(err instanceof LinkageTermsUnsatisfiableError)) throw err;
+    const prefix = /^linkage keys this input cannot produce \(\d+\): /;
+    for (let cause = err.cause; cause instanceof Error; cause = cause.cause)
+      if (prefix.test(cause.message))
+        return cause.message.replace(prefix, "").split(", ");
+    throw err;
+  }
+}
 
-    const columns = [...COLUMNS, "ssn"];
-    const supplied = withFileRead(applied, {
-      ...acquired(),
-      columns,
-      rawRows: acquired().rawRows.map((row) => ({ ...row, ssn: "111223333" })),
+/** The notices naming matching keys the input cannot supply. */
+function matchingKeyNotices(state: InviterScreenState): Array<string> {
+  return mountedConfigurationNotices(
+    state.mountedConfiguration,
+  ).warnings.filter((text) => text.includes("your input file does not supply"));
+}
+
+describe("the matching keys named are those alcove exchange refuses on", () => {
+  const csvOf = (columns: Array<string>): AcquiredCsv => ({
+    ...acquired(),
+    columns,
+    rawRows: [
+      Object.fromEntries(
+        columns.map((column) => [
+          column,
+          column === "ssn" ? "078-05-1120" : "1990-01-02",
+        ]),
+      ),
+    ],
+  });
+  const termsOver = (
+    linkageFields: LinkageTerms["linkageFields"],
+  ): LinkageTerms => ({
+    ...getDefaultLinkageTerms("County Health"),
+    linkageFields: [
+      ...linkageFields,
+      { name: "date_of_birth", type: "date_of_birth" },
+    ],
+    linkageKeys: [
+      ...linkageFields.map(({ name }) => ({
+        name: `${name} + DOB`,
+        elements: [{ field: name }, { field: "date_of_birth" }],
+      })),
+      { name: "DOB alone", elements: [{ field: "date_of_birth" }] },
+    ],
+  });
+  const withSsn: Metadata = [
+    ...statedColumns(),
+    { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
+  ];
+
+  test.each<
+    [string, Partial<DisclosedExchangeDocument>, Array<string>, Array<string>]
+  >([
+    [
+      "a field cleaned from a column of another type",
+      {
+        linkageTerms: termsOver([{ name: "x4", type: "ssn4" }]),
+        standardization: [{ output: "x4", input: "ssn", steps: [] }],
+      },
+      [...COLUMNS, "ssn"],
+      [],
+    ],
+    [
+      "no metadata block and a field cleaned from an unrecognized header",
+      {
+        linkageTerms: termsOver([{ name: "first_name", type: "first_name" }]),
+        standardization: [
+          { output: "first_name", input: "program_code", steps: [] },
+        ],
+      },
+      ["client_id", "dob", "program_code"],
+      [],
+    ],
+    [
+      "an input lacking a column the file's metadata names",
+      {
+        linkageTerms: termsOver([{ name: "ssn", type: "ssn" }]),
+        metadata: withSsn,
+      },
+      COLUMNS,
+      ["ssn + DOB"],
+    ],
+    [
+      "an input lacking a column the file cleans a field from",
+      {
+        linkageTerms: termsOver([{ name: "first_name", type: "first_name" }]),
+        standardization: [{ output: "first_name", input: "given", steps: [] }],
+      },
+      COLUMNS,
+      ["first_name + DOB"],
+    ],
+    [
+      "a common ID key with no common ID column",
+      {
+        linkageTerms: termsOver([{ name: "member", type: "common_id" }]),
+        metadata: statedColumns(),
+      },
+      COLUMNS,
+      ["member + DOB"],
+    ],
+  ])("%s", (_case, overrides, columns, refused) => {
+    const document = sftpDocument(overrides);
+    const csv = csvOf(columns);
+    const applied = withFileRead(
+      loadedInto(INVITER_SCREEN_INITIAL, document),
+      csv,
+    );
+    expect(keysTheRunRefuses(document, csv)).toEqual(refused);
+    expect(matchingKeyNotices(applied)).toEqual(
+      refused.length === 0 ? [] : [keysNotSuppliedNotice(refused)],
+    );
+  });
+
+  test("a key's name is escaped, and the notice ends with a file that supplies it", () => {
+    const terms = termsOver([{ name: "ssn", type: "ssn" }]);
+    const [ssnKey, dobKey] = terms.linkageKeys;
+    const document = sftpDocument({
+      metadata: withSsn,
+      linkageTerms: {
+        ...terms,
+        linkageKeys: [{ ...ssnKey, name: "SSN\u202e alone" }, dobKey],
+      },
     });
-    expect(named(supplied)).toEqual([]);
+    const applied = withFileRead(
+      loadedInto(INVITER_SCREEN_INITIAL, document),
+      csvOf(COLUMNS),
+    );
+    expect(matchingKeyNotices(applied)).toHaveLength(1);
+    expect(matchingKeyNotices(applied)[0]).toContain("SSN\\u202e alone");
+    expect(matchingKeyNotices(applied)[0]).not.toContain("DOB alone");
+
+    const supplied = withFileRead(applied, csvOf([...COLUMNS, "ssn"]));
+    expect(matchingKeyNotices(supplied)).toEqual([]);
   });
 });
 
@@ -1679,7 +1789,6 @@ describe("a configuration that does not say which column holds a common ID", () 
       ]),
     );
     expect(noticesOf(opened).join(" ")).not.toContain("cannot supply");
-    expect(noticesOf(opened).join(" ")).not.toContain("does not supply");
     expect(opened.mountedConfiguration).not.toHaveProperty(
       "notApplied",
       expect.anything(),
@@ -1687,6 +1796,16 @@ describe("a configuration that does not say which column holds a common ID", () 
     expect(
       termsUpdateFileTermsNote(opened.mountedConfiguration),
     ).toBeUndefined();
+  });
+
+  test("names both keys, as alcove exchange refuses them", () => {
+    const loaded = opened.loadedConfiguration;
+    if (loaded === undefined) throw new Error("expected a configuration");
+    const refused = keysTheRunRefuses(sftpDocument(loaded), csv);
+    expect(refused).toEqual(["member", "case"]);
+    expect(matchingKeyNotices(opened)).toEqual([
+      keysNotSuppliedNotice(refused),
+    ]);
   });
 
   test("stops asking for one once its column is chosen", () => {

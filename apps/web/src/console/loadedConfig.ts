@@ -39,6 +39,7 @@ import {
   termsStatingDeclaredPayloadSend,
 } from "@alcove/linkage-terms/metadata";
 import { DEFAULT_LINKAGE_RULE_SET } from "@alcove/standardization/builtInLinkageTerms";
+import { decideLinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
 import { partnerBoundTerms } from "@alcove/core/linkageTermsNegotiation";
 
 import {
@@ -533,9 +534,9 @@ function metadataWithLoadedColumns(
  * draft (`RunDisclosure.commonIdsWithoutColumn`). `notCovered` names the
  * other direction, the file holding columns the document's own set does not
  * state, each of which is held back rather than disclosed. `keysNotSupplied`
- * names each matching key this file's columns cannot supply, which the load
- * turns off on the steps; one lacking only a choice of common ID column is not
- * among them.
+ * names each matching key `alcove exchange` finds this file's columns unable to
+ * supply, graded from the document's own blocks, so the keys the
+ * turned off do not enter into it.
  *
  * The steps are filled from the document alone: one stating no `metadata`
  * takes the roles inferred for the input, not those the draft holds, which an
@@ -587,8 +588,11 @@ export function editorWithLoadedTerms(
       ...(cleaning.notLoaded.length === 0 ? [] : ["standardization"]),
     ],
     notCovered: columns.covered ? [] : ["metadata"],
-    keysNotSupplied: cleaning.editor.draft.keys
-      .filter(({ enabled }) => !enabled)
-      .map(({ key }) => key.name),
+    keysNotSupplied: decideLinkageTermsVerdict(
+      csv.columns,
+      loaded.linkageTerms,
+      loaded.standardization,
+      loaded.metadata,
+    ).unsatisfiableKeys.map(({ name }) => name),
   };
 }
