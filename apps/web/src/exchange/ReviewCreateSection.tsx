@@ -75,7 +75,6 @@ import { RelayCheckPanel } from "@console/RelayCheckPanel";
 import { RunDiagnosticsCard } from "@console/RunDiagnosticsCard";
 import { SftpConnectionCard } from "@console/SftpConnectionCard";
 import { SignalingServerCard } from "@console/SignalingServerCard";
-import { splitDirectoryRetainProblem } from "@console/sftpConnectionChoice";
 import { splitRendezvousRetainProblem } from "@console/filedropRendezvousChoice";
 import styles from "@styles/app.module.css";
 
@@ -578,21 +577,16 @@ export function ReviewCreateSection({
     connectionSettingsEditable &&
     connectionTuningProblems(connectionTuning, tuningCapabilities).length > 0;
   // The rendezvous and the retain-mode toggle are decided in separate places, so
-  // a split rendezvous -- the folders an opened sftp file names, or a console
-  // provisioned with two filedrop mounts -- can outlive the retain choice it
-  // required: hold the create here, where both are known, rather than minting a
-  // partner-facing accept kit for a rendezvous the run would then refuse. An
-  // opened filedrop file's own folder pair is the file's, which the save
-  // refuses to leave without retain mode.
+  // a console provisioned with two filedrop mounts can outlive the retain
+  // choice it required: hold the create here, where both are known, rather than
+  // minting a partner-facing accept kit for a rendezvous the run would then
+  // refuse. Separate folders on SFTP turn retain mode on themselves
+  // (`separateFolders`). An opened filedrop file's own folder pair is the
+  // file's, which the save refuses to leave without retain mode.
   const splitDirectoryProblem =
-    !fileSyncRun || runsOpenedSharedFolders
+    !fileSyncRun || runsOpenedSharedFolders || transport === "sftp"
       ? undefined
-      : transport === "sftp"
-        ? splitDirectoryRetainProblem(
-            shownSftpServer,
-            exchangeFiles.retainFiles,
-          )
-        : splitRendezvousRetainProblem(rendezvous, exchangeFiles.retainFiles);
+      : splitRendezvousRetainProblem(rendezvous, exchangeFiles.retainFiles);
   // A create that begins a live run cannot succeed with no network: this browser
   // listens for the partner from the mint onward, and a console server-job run
   // dials from the console. A save-a-file create connects to nothing -- it

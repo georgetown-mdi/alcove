@@ -1791,7 +1791,7 @@ function AcceptorInvitationScreen({
             {acceptSignaling !== undefined && (
               <AcceptorSignalingServerNotice
                 accepted={acceptSignaling}
-                intoKeptFile={keptConfiguration !== undefined}
+                keptConfiguration={keptConfiguration}
               />
             )}
             {/* An invitation this browser decoded is one off the console. */}

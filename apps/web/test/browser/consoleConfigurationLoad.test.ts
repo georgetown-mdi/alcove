@@ -52,6 +52,10 @@ import {
   PARTNER_FOLDER_LABEL,
 } from "@recurring/managedDetailModel";
 import {
+  RETAIN_FILES_LABEL,
+  SPLIT_PAIR_RETAIN_LOCKED_REASON,
+} from "@console/exchangeFilesModel";
+import {
   TERMS_APPLY_APPLIED_TEXT,
   TERMS_APPLY_INPUT_LABEL,
   TERMS_APPLY_NOT_APPLIED_TEXT,
@@ -68,8 +72,6 @@ import { APPLY_TERMS_LABEL } from "@console/termsChangeRecoveryModel";
 import { CONSOLE_ALGORITHM_GUIDE_URL } from "@exchange/userGuide";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { OPENED_SHARED_FOLDER_EXPOSURE_NOTICE } from "@console/filedropRendezvousChoice";
-import { RETAIN_FILES_LABEL } from "@console/exchangeFilesModel";
-import { SPLIT_DIRECTORY_RETAIN_REQUIREMENT } from "@console/sftpConnectionForm";
 import { TERMS_UPDATE_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
 import { isolatedColumnName } from "@components/ColumnName";
 
@@ -1686,7 +1688,7 @@ describe("the open configuration over the files it is derived across", () => {
     ]);
   });
 
-  test("separate folders on an opened file's connection say they need every file kept, and hold Start until it is", async () => {
+  test("separate folders on an opened file's connection keep every file, locked until it names one folder again", async () => {
     await reviewOpenedRun("sftp", undefined, undefined, {
       document: {
         ...CONFIG_DOCUMENT,
@@ -1699,20 +1701,33 @@ describe("the open configuration over the files it is derived across", () => {
     const own = page.getByRole("textbox", { name: OWN_FOLDER_LABEL });
     await expect
       .element(own)
-      .toHaveAccessibleDescription(SPLIT_DIRECTORY_RETAIN_REQUIREMENT);
+      .toHaveAccessibleDescription(
+        "Alcove then keeps every exchange file on the server.",
+      );
     await page.getByRole("textbox", { name: PARTNER_FOLDER_LABEL }).fill("/in");
     await own.fill("/out");
     await page.getByRole("button", { name: "Use this connection" }).click();
 
+    await openDisclosure(/How files are handled/);
+    const retain = page.getByRole("checkbox", { name: RETAIN_FILES_LABEL });
+    const lockedReason = page.getByText(SPLIT_PAIR_RETAIN_LOCKED_REASON);
+    await expect.element(retain).toBeChecked();
+    await expect.element(retain).toBeDisabled();
+    await expect.element(lockedReason).toBeInTheDocument();
+
+    await page.getByRole("button", { name: "Undo connection changes" }).click();
+    await expect.element(retain).not.toBeChecked();
+    await expect.element(retain).toBeEnabled();
+    expect(lockedReason.query()).toBeNull();
+
+    await page.getByRole("button", { name: "Edit connection" }).click();
+    await page.getByRole("button", { name: "Use separate folders" }).click();
+    await page.getByRole("textbox", { name: PARTNER_FOLDER_LABEL }).fill("/in");
+    await own.fill("/out");
+    await page.getByRole("button", { name: "Use this connection" }).click();
     const start = page.getByRole("button", {
       name: START_OPENED_EXCHANGE_LABEL,
     });
-    await expect.element(start).toBeDisabled();
-    await openDisclosure(/How files are handled/);
-    const retain = page.getByRole("checkbox", { name: RETAIN_FILES_LABEL });
-    await expect.element(retain).not.toBeChecked();
-    await retain.click();
-    await expect.element(start).toBeEnabled();
     await start.click();
     await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
     expect(savedBodies[0]).toMatchObject({
@@ -2334,7 +2349,7 @@ describe("an opened configuration over an input no built-in key covers", () => {
     await expect.element(start()).toBeEnabled();
   });
 
-  test("an sftp file with separate folders runs as written, and is held once its files are not kept", async () => {
+  test("an sftp file with separate folders runs as written, with keeping its files locked on", async () => {
     const { server } = DOCUMENTS.sftp;
     await openOverUncoveredInput("sftp", {
       document: {
@@ -2350,12 +2365,10 @@ describe("an opened configuration over an input no built-in key covers", () => {
       name: RETAIN_FILES_LABEL,
     });
     await expect.element(retain).toBeChecked();
-    await retain.click();
+    await expect.element(retain).toBeDisabled();
     await expect
-      .element(page.getByText(SPLIT_DIRECTORY_RETAIN_REQUIREMENT).first())
+      .element(page.getByText(SPLIT_PAIR_RETAIN_LOCKED_REASON))
       .toBeInTheDocument();
-    await expect.element(start()).toBeDisabled();
-    await retain.click();
 
     await start().click();
     await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
@@ -3428,6 +3441,35 @@ describe("the review step of an opened configuration's run", () => {
         ),
       )
       .toBeInTheDocument();
+  });
+
+  test("a preview the CLI warned about shows the warning above Apply, with its list", async () => {
+    await goToReview();
+    previewTermsRoute.answers.set("PASTED-UPDATE", {
+      status: "preview",
+      changes: { otherTerms: [], stated: ["legal agreement: change"] },
+      cliWarning:
+        "the terms update can be applied to alcove.yaml, but every exchange " +
+        "under its terms would be refused",
+    });
+    await userEvent.fill(
+      page.getByLabelText(TERMS_APPLY_INPUT_LABEL),
+      "PASTED-UPDATE",
+    );
+    const warning = page.getByText(
+      "The command line warned while checking the update. The terms update " +
+        "can be applied to alcove.yaml, but every exchange under its terms " +
+        "would be refused.",
+    );
+    await expect.element(warning).toBeInTheDocument();
+    await expect
+      .element(page.getByText("legal agreement: change"))
+      .toBeInTheDocument();
+    await expect.element(applyButton()).toBeEnabled();
+    expect(
+      warning.element().compareDocumentPosition(applyButton().element()) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   test("an apply answered after the configuration was closed shows nothing and opens nothing", async () => {

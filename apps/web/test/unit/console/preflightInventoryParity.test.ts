@@ -16,7 +16,6 @@ import {
   EMPTY_SFTP_FORM,
   KEYBOARD_INTERACTIVE_REQUIRES_PASSWORD,
   PASSPHRASE_REQUIRES_PRIVATE_KEY,
-  SPLIT_DIRECTORY_RETAIN_REQUIREMENT,
   buildAuthoringRequest,
   sftpFormError,
 } from "@console/sftpConnectionForm";
@@ -212,7 +211,6 @@ describe("the credential rules the CLI refuses are refused at the controls", () 
     for (const message of [
       PASSPHRASE_REQUIRES_PRIVATE_KEY,
       KEYBOARD_INTERACTIVE_REQUIRES_PASSWORD,
-      SPLIT_DIRECTORY_RETAIN_REQUIREMENT,
       SPLIT_PAIR_RETAIN_LOCKED_REASON,
     ]) {
       expect(message).not.toContain("--server-");

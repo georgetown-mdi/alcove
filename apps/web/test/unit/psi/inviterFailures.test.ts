@@ -8,6 +8,7 @@ import {
   markStatesItsOwnNextStep,
 } from "@alcove/errors/errors";
 import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/connection/frameSize";
+import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { prepareForExchange } from "@alcove/core/exchange";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
@@ -223,6 +224,29 @@ describe("failureFor", () => {
     expect(failure.message).not.toContain("EACCES");
     expect(failure.reportedCause).toBe(
       "the results file could not be written\ncaused by: EACCES",
+    );
+  });
+
+  test("a completed exchange whose partner's data is unusable is no failed write", () => {
+    const nextStep =
+      "The exchange completed, but your partner's data could not be used, so " +
+      "there is no result. Contact your partner before running again: a new " +
+      "run sends your records again.";
+    const error = new RelayedTerminalError(
+      "the partner's payload names a column its terms do not",
+    );
+    error.exitCode = PARTNER_REFUSED_EXIT_CODE;
+    error.nextStep = nextStep;
+    expect(failureFor("output", error)).toStrictEqual({
+      category: "output",
+      title: "Your partner's data could not be used",
+      message: nextStep,
+      reportedCause: "the partner's payload names a column its terms do not",
+      retry: "withheld",
+    });
+    error.nextStep = undefined;
+    expect(failureFor("output", error).message).toBe(
+      "the partner's payload names a column its terms do not",
     );
   });
 

@@ -30,7 +30,6 @@ export function SplitDirectoryField({
   error,
   required = false,
   fixed = false,
-  description = "Alcove then keeps every exchange file on the server.",
   classNames,
   onChange,
 }: {
@@ -43,9 +42,6 @@ export function SplitDirectoryField({
   /** A started exchange took the value: it is shown without the disclosure,
    * and nothing is shown for a single folder. */
   fixed?: boolean;
-  /** What the field says of keeping exchange files, in a form where choosing
-   * separate folders does not itself turn that on. */
-  description?: string;
   classNames?: TextInputProps["classNames"];
   onChange: (value: string | undefined) => void;
 }) {
@@ -67,7 +63,7 @@ export function SplitDirectoryField({
       <Collapse expanded={open}>
         <TextInput
           label={OWN_FOLDER_LABEL}
-          description={description}
+          description="Alcove then keeps every exchange file on the server."
           classNames={classNames}
           required={required}
           value={value ?? ""}

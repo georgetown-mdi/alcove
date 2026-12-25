@@ -50,7 +50,7 @@ Read each section against what you agreed on:
 - **Matching method**: a list of matched records, or a count only ([A list or only a count](./agree-on-terms.md#a-list-or-only-a-count)).
 - **Result sharing**: "You will receive the matched result" and "Your partner (the inviter) will receive the result", each Yes or No ([Who receives the result](./agree-on-terms.md#who-receives-the-result)).
 - **Matching strategies**: the fields you match on. Keys marked less certain are listed there ([What you match on](./agree-on-terms.md#what-you-match-on)).
-- **How it runs**, in the panel beside the steps, such as "SFTP (command-line tool)": the console runs the command line tool for you, so this is expected. For WebRTC, **How this console connects** names your partner's coordination server.
+- **How it runs**, in the panel beside the steps, such as "SFTP (command-line tool)": the console runs the command line tool for you, so this is expected. For WebRTC, **How this console connects** names your partner's coordination server, or the one the `alcove.yaml` in your working folder names, if that is another.
 
 If the screen says your partner signs receipts, tick **Turn on signed receipts**: the exchange is refused unless you both sign. If you have a signing key already, follow what the screen says about using it.
 If anything differs from what you agreed on, stop and ask your partner for a new invitation. Otherwise choose **Continue: consent & your file**.

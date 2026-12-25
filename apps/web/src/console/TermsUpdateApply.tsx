@@ -18,6 +18,7 @@ import {
   termsApplyWithheldReason,
   termsPreviewAnnouncement,
   termsPreviewStatusLine,
+  termsPreviewWarningNotice,
 } from "./termsUpdateModel";
 import { APPLY_TERMS_LABEL } from "./termsChangeRecoveryModel";
 import { CliWarningAlert } from "./CliWarningAlert";
@@ -34,10 +35,10 @@ import type {
  * operator chooses in the folder that holds `alcove.yaml`, or text they
  * paste beneath it. The console runs `alcove terms apply --dry-run` on the
  * update as it is, the step shows what it would change -- as a run's terms
- * change is shown, as text -- or the CLI's reason where it refused, and Apply
- * runs `alcove terms apply` on the text that check read only once that list is
- * shown. A polite status region says the update is being checked and then leads
- * the list.
+ * change is shown, as text -- and what the CLI warned of it, or the CLI's
+ * reason where it refused, and Apply runs `alcove terms apply` on the text
+ * that check read only once that list is shown. A polite status region says
+ * the update is being checked and then leads the list.
  */
 export function TermsUpdateApply({
   state,
@@ -86,6 +87,10 @@ export function TermsUpdateApply({
     previewOutcome === undefined
       ? undefined
       : termsPreviewStatusLine(previewOutcome);
+  const previewWarning =
+    previewOutcome === undefined
+      ? undefined
+      : termsPreviewWarningNotice(previewOutcome);
   const reopenOffered =
     outcome?.kind === "configuration-changed" ||
     previewOutcome?.kind === "configuration-changed";
@@ -135,6 +140,9 @@ export function TermsUpdateApply({
             </pre>
           )}
         </div>
+      )}
+      {previewWarning !== undefined && (
+        <CliWarningAlert notice={previewWarning} />
       )}
       {previewLine !== undefined && (
         <p

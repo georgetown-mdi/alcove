@@ -11,6 +11,7 @@ import {
 } from "@alcove/console-job-api/termsUpdate";
 
 import {
+  MAX_CLI_MESSAGE_RESPONSE_BYTES,
   MAX_INVITATION_MINT_RESPONSE_BYTES,
   MAX_JOB_STATUS_RESPONSE_BYTES,
   isRecord,
@@ -117,13 +118,20 @@ export async function makeConsoleTermsUpdate(
   return { kind: "error" };
 }
 
-/** A list of the changes a check of `update` printed, and the digest of the
- * line it printed them on, which an apply of that list sends. */
+/** A list of the changes a check of `update` printed, the digest of the line
+ * it printed them on, which an apply of that list sends, and, where it warned,
+ * its warning, raw as `cliMessage` is. */
 export interface TermsListedPreview {
   preview: TermsUpdatePreview;
   update: string;
   previewDigest: string;
+  cliWarning?: string;
 }
+
+/** The cap on an answer that can state a {@link TermsListedPreview}: the list
+ * and the CLI's warning. */
+const MAX_TERMS_LISTING_RESPONSE_BYTES =
+  MAX_TERMS_PREVIEW_RESPONSE_BYTES + MAX_CLI_MESSAGE_RESPONSE_BYTES;
 
 /**
  * How asking the console to apply the text of a terms update a preview
@@ -247,7 +255,7 @@ export async function previewConsoleTermsUpdate(
   if (posted.kind !== "response") return posted;
   const body = await readJsonOrNull(
     posted.response,
-    MAX_TERMS_PREVIEW_RESPONSE_BYTES,
+    MAX_TERMS_LISTING_RESPONSE_BYTES,
   );
   if (!isRecord(body)) return { kind: "error" };
   if (body.status === "preview") {
@@ -271,13 +279,19 @@ function listedPreviewOf(
   body: Record<string, unknown>,
 ): TermsListedPreview | undefined {
   const preview = termsUpdatePreviewOf(body.changes);
-  const { update, previewDigest } = body;
+  const { update, previewDigest, cliWarning } = body;
   return preview === undefined ||
     typeof update !== "string" ||
     update.length > MAX_TERMS_UPDATE_TEXT_LENGTH ||
-    !isTermsPreviewDigest(previewDigest)
+    !isTermsPreviewDigest(previewDigest) ||
+    (cliWarning !== undefined && typeof cliWarning !== "string")
     ? undefined
-    : { preview, update, previewDigest };
+    : {
+        preview,
+        update,
+        previewDigest,
+        ...(cliWarning !== undefined ? { cliWarning } : {}),
+      };
 }
 
 /** Ask the console to run `alcove terms apply` on `request.update`, the text a
@@ -295,7 +309,7 @@ export async function applyConsoleTermsUpdate(
   if (posted.kind !== "response") return posted;
   const body = await readJsonOrNull(
     posted.response,
-    MAX_TERMS_PREVIEW_RESPONSE_BYTES,
+    MAX_TERMS_LISTING_RESPONSE_BYTES,
   );
   if (!isRecord(body)) return { kind: "error" };
   // The file is written, so a warning of another type is dropped rather than

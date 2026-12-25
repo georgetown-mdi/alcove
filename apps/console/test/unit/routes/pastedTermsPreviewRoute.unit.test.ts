@@ -131,6 +131,7 @@ describe("POST /api/jobs/config/preview-terms", () => {
         stated: ["your partner's deduplicate: recorded as false"],
       },
       previewDigest: "a".repeat(64),
+      stderrTail: null,
       update: PASTED,
     });
     const response = await post(JSON.stringify({ update: PASTED }));

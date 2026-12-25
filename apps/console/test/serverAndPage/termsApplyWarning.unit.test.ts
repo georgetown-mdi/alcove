@@ -13,14 +13,21 @@ import { CAPTURED_STDERR_CAP } from "@jobs/capturedCliChild";
 import { JobManager } from "@jobs/jobManager";
 import { termsPreviewDigest } from "@jobs/pastedTermsApply";
 
+import {
+  applyConsoleTermsUpdate,
+  previewConsoleTermsUpdate,
+} from "@psi/jobClient/termsUpdateClient";
+import {
+  termsApplyWarningNotice,
+  termsPreviewWarningNotice,
+} from "@console/termsUpdateModel";
 import { MAX_JOB_STATUS_RESPONSE_BYTES } from "@psi/jobClient/jobApiBody";
-import { applyConsoleTermsUpdate } from "@psi/jobClient/termsUpdateClient";
 import { applyJobTermsProposal } from "@psi/jobClient/termsProposalClient";
-import { termsApplyWarningNotice } from "@console/termsUpdateModel";
 
 import { tempDataRoot } from "@alcove/testkit/scratchDirs";
 
 import { route as PastedApplyRoute } from "../../src/server/routes/config/apply-terms";
+import { route as PastedPreviewRoute } from "../../src/server/routes/config/preview-terms";
 import { route as RunApplyRoute } from "../../src/server/routes/$jobId/apply-terms";
 
 import {
@@ -219,3 +226,64 @@ describe.each(PATHS)(
     });
   },
 );
+
+/** The list a check of an update answered, on either route that checks one. */
+const CHECKS: Array<
+  [
+    string,
+    (
+      stderr: string,
+    ) => Promise<Awaited<ReturnType<typeof previewConsoleTermsUpdate>>>,
+  ]
+> = [
+  [
+    "a preview",
+    async (stderr) => {
+      seedManager({ STUB_APPLY_STDERR: stderr });
+      return previewConsoleTermsUpdate(
+        { kind: "pasted", update: UPDATE },
+        undefined,
+        throughRoute(PastedPreviewRoute, {}).fetch,
+      );
+    },
+  ],
+  [
+    "the check before an apply, whose list changed",
+    async (stderr) => {
+      seedManager({ STUB_APPLY_STDERR: stderr });
+      const outcome = await applyConsoleTermsUpdate(
+        { update: UPDATE, previewDigest: "f".repeat(64) },
+        throughRoute(PastedApplyRoute, {}).fetch,
+      );
+      if (outcome.kind !== "preview-changed")
+        throw new Error(`answered ${outcome.kind}`);
+      return { ...outcome, kind: "preview" };
+    },
+  ],
+];
+
+describe.each(CHECKS)("the warning %s prints", (_, check) => {
+  test("is shown escaped once, without its log prefix", async () => {
+    const outcome = await check(
+      `${WARN_PREFIX}every exchange would be refused: ${PARTNER_VALUE}\n`,
+    );
+    expect(termsPreviewWarningNotice(outcome)).toBe(
+      "The command line warned while checking the update. The CLI wrote on " +
+        `stderr: every exchange would be refused: ${ESCAPED_ONCE}.`,
+    );
+  });
+
+  test("leaves the list shown where it fills the captured stderr", async () => {
+    const outcome = await check(
+      `${WARN_PREFIX}${"\u20ac".repeat(CAPTURED_STDERR_CAP)}\n`,
+    );
+    expect(outcome.kind).toBe("preview");
+    expect(termsPreviewWarningNotice(outcome)).toContain("\\u20ac\\u20ac");
+  });
+
+  test("is absent where the command printed nothing", async () => {
+    const outcome = await check("");
+    expect(outcome.kind).toBe("preview");
+    expect(termsPreviewWarningNotice(outcome)).toBeUndefined();
+  });
+});

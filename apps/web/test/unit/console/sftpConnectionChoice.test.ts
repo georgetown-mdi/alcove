@@ -3,11 +3,8 @@ import { describe, expect, test } from "vitest";
 import {
   sftpConnectionLabel,
   sftpEndpointForConnection,
-  splitDirectoryRetainProblem,
   usesSeparateFolders,
 } from "@console/sftpConnectionChoice";
-import { RETAIN_FILES_LABEL } from "@console/exchangeFilesModel";
-import { SPLIT_DIRECTORY_RETAIN_REQUIREMENT } from "@console/sftpConnectionForm";
 
 describe("sftpEndpointForConnection", () => {
   test("authors the endpoint from the connection's locator fields verbatim", () => {
@@ -83,58 +80,6 @@ describe("usesSeparateFolders", () => {
     ["a connection not read yet", undefined, false],
   ])("a connection naming %s", (_label, connection, separate) => {
     expect(usesSeparateFolders(connection)).toBe(separate);
-  });
-});
-
-describe("splitDirectoryRetainProblem", () => {
-  const split = {
-    host: "sftp.example.gov",
-    inboundPath: "/exchange/in",
-    outboundPath: "/exchange/out",
-  };
-
-  test("blocks separate folders with retain mode off, naming the control", () => {
-    const problem = splitDirectoryRetainProblem(split, false);
-    expect(problem).toBe(SPLIT_DIRECTORY_RETAIN_REQUIREMENT);
-    expect(problem).toContain(RETAIN_FILES_LABEL);
-  });
-
-  test("retain mode back on clears the block", () => {
-    expect(splitDirectoryRetainProblem(split, true)).toBeUndefined();
-  });
-
-  test("a single-directory connection is unaffected by the toggle", () => {
-    for (const retainFiles of [true, false]) {
-      expect(
-        splitDirectoryRetainProblem(
-          { host: "sftp.example.gov", path: "/exchange" },
-          retainFiles,
-        ),
-      ).toBeUndefined();
-      expect(
-        splitDirectoryRetainProblem({ host: "sftp.example.gov" }, retainFiles),
-      ).toBeUndefined();
-    }
-  });
-
-  test("no connection is no block, before the fetch resolves or with none set up", () => {
-    expect(splitDirectoryRetainProblem(null, false)).toBeUndefined();
-    expect(splitDirectoryRetainProblem(undefined, false)).toBeUndefined();
-  });
-
-  test("a half pair is not a split, the same shape the endpoint refuses to emit", () => {
-    expect(
-      splitDirectoryRetainProblem(
-        { host: "sftp.example.gov", inboundPath: "/exchange/in" },
-        false,
-      ),
-    ).toBeUndefined();
-    expect(
-      splitDirectoryRetainProblem(
-        { host: "sftp.example.gov", outboundPath: "/exchange/out" },
-        false,
-      ),
-    ).toBeUndefined();
   });
 });
 

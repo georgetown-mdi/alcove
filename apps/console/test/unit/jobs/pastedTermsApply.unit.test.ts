@@ -362,6 +362,7 @@ describe("the pasted terms preview child", () => {
         stated: ["linkage terms: no change"],
       },
       previewDigest: termsPreviewDigest(NO_CHANGE_LINE),
+      stderrTail: null,
     });
     const recorded = readRecord(record);
     expect(recorded.update).toBe(PASTED);
@@ -621,6 +622,7 @@ describe("applying a pasted terms update to the opened configuration", () => {
       kind: "preview",
       preview: changed.preview,
       previewDigest: changed.previewDigest,
+      stderrTail: null,
       update: PASTED,
     });
     expect(

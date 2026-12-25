@@ -2,8 +2,9 @@
 // run the console's server conducted through the command-line tool. The
 // catalog's sentence states what happened (failureCauseSentence); this map
 // names the console control or step that applies, never the CLI flag the CLI's
-// own remedy names. Total over FailureCauseKind, so a cause the catalog adds
-// fails to compile here until bound.
+// own remedy names, except in a command the operator runs in the working
+// folder. Total over FailureCauseKind, so a cause the catalog adds fails to
+// compile here until bound.
 
 import {
   CLEAN_DIRECTORY_RESTART_REMEDY,
@@ -265,18 +266,17 @@ const CONSOLE_RELAY_KEY_REFUSED_REMEDIES = {
     "enroll in the working folder, or ask whoever runs the relay to register " +
     "its key, then try again.",
   "other-key":
-    "Register this exchange's current key at the relay's registrar, " +
-    "replacing the key it holds, or ask whoever runs the relay to, then try " +
-    "again.",
+    "Register this exchange's current key by running alcove relay enroll " +
+    "--replace-relay-key in the working folder, or ask whoever runs the " +
+    "relay to replace the key it holds, then try again.",
   "other-key-after-rotation":
     "Leave the relay's key in place. If the next run does not reach your " +
     "partner, ask your partner for a new invitation.",
 } as const;
 
 const REPLACE_REGISTRAR_KEY_STEP =
-  "run alcove relay enroll in the working folder with its option to replace " +
-  "the key the registrar holds, enter the relay-owner token when asked, then " +
-  "try again.";
+  "run alcove relay enroll --replace-relay-key in the working folder, enter " +
+  "the relay-owner token when asked, then try again.";
 
 const CONSOLE_RELAY_KEY_NOT_REGISTERED_REMEDIES: Record<
   FailureCauseOfKind<"relay-key-not-registered">["failure"],
