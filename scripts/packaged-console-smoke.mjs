@@ -29,6 +29,11 @@
 // it too, and that a console's start removes what an ended console left and
 // nothing of a running one's.
 //
+// It also has the console make its signing key, and checks where the key is and
+// that this account alone can read it. On Windows, where that is the account's
+// Alcove folder, it then checks that a key left in the working folder is used
+// where it is while the account's folder has none.
+//
 // The console's folders are set through the JOB_ variables, and on Windows its
 // own folder through LOCALAPPDATA, in a folder under the system's temporary
 // folder. What the server printed is shown on a failure only. Exit 0 when every check passes, 1 when one fails, 2 on wrong usage.
@@ -37,12 +42,14 @@ import { spawn, spawnSync } from "node:child_process";
 import {
   closeSync,
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   openSync,
   readFileSync,
   readdirSync,
   realpathSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -354,6 +361,75 @@ async function checkSweepBesideRunningConsole(command) {
   });
 }
 
+/** What the console answers when asked for its signing key's fingerprint, which
+ * makes the key where there is none. */
+async function signingFingerprint(server) {
+  const response = await api(server, "/signing/fingerprint", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ identity: "Smoke Test Agency" }),
+  });
+  return response.json();
+}
+
+function expectSigningKeyAt(answer, folder, name, created) {
+  const { status, identityFileName, identityFolder } = answer;
+  expectEqual(
+    { status, created: answer.created, identityFileName, identityFolder },
+    {
+      status: "ok",
+      created,
+      identityFileName: name,
+      identityFolder: ON_WINDOWS ? folder : undefined,
+    },
+    "what the console says of its signing key",
+  );
+}
+
+async function checkSigningKey(server, folders) {
+  const inWorkingFolder = ".alcove-signing-identity.json";
+  const left = join(folders.work, inWorkingFolder);
+  if (!ON_WINDOWS) {
+    const answer = await signingFingerprint(server);
+    expectSigningKeyAt(answer, folders.work, inWorkingFolder, true);
+    expectReadableByThisAccountAlone(left);
+    return;
+  }
+  const folder = join(folders.local, "alcove");
+  const name = "alcove-signing-identity.json";
+  const file = join(folder, name);
+  const { accountSigningIdentity } = await (
+    await api(server, "/rendezvous")
+  ).json();
+  expectEqual(
+    accountSigningIdentity,
+    {
+      folder,
+      fileName: name,
+      inSharedFolder: false,
+      inSharedFolderUncertain: false,
+    },
+    "where the console says its signing key will be",
+  );
+  const made = await signingFingerprint(server);
+  expectSigningKeyAt(made, folder, name, true);
+  expectReadableByThisAccountAlone(file);
+  expectEqual(existsSync(left), false, "a key in the working folder");
+
+  renameSync(file, left);
+  const content = readFileSync(left, "utf8");
+  const used = await signingFingerprint(server);
+  expectSigningKeyAt(used, folders.work, inWorkingFolder, false);
+  expectEqual(
+    used.fingerprint,
+    made.fingerprint,
+    "the fingerprint of the key left in the working folder",
+  );
+  if (readFileSync(left, "utf8") !== content)
+    throw new Error("the key left in the working folder was changed");
+  expectEqual(existsSync(file), false, "a key in the account's folder");
+}
+
 async function stopServerDuringRun(server, folders, how) {
   await pasteCredential(server, folders);
   await startWaitingRun(server, folders);
@@ -442,6 +518,8 @@ async function main(command) {
       withConsole(command, cancelRun),
     "a pasted password's file is this account's alone and goes with the connection":
       () => withConsole(command, checkPastedCredential),
+    "the signing key is made in its place, this account's alone": () =>
+      withConsole(command, checkSigningKey),
     ...(ON_WINDOWS
       ? {
           "a console's start removes what an ended console left, and nothing of a running one's":

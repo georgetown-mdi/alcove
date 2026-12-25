@@ -29,6 +29,7 @@ import {
   removeSftpCredentialFile,
 } from "./sftpScratch";
 import { JobApiConfigError } from "./gate";
+import { consoleSigningIdentityPaths } from "./signingIdentity";
 import { formatIssues } from "./schemaIssueMessage";
 import { isPathWithin } from "./pathContainment";
 import { resolveMountFile } from "./mountBrowse";
@@ -212,6 +213,7 @@ function validateServerEntry(
     entry,
     ownedRoots.folder,
     ownedRoots,
+    consoleSigningIdentityPaths(ownedRoots.folder),
   );
   if (owned !== undefined)
     throw new JobApiConfigError(

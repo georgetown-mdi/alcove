@@ -51,6 +51,12 @@ createServer(async (request, response) => {
   } else if (route === "DELETE /api/jobs/sftp") {
     if (answers.removesCredential) rmSync(pasted);
     response.end();
+  } else if (route === "POST /api/jobs/signing/fingerprint") {
+    const identityFileName = ".alcove-signing-identity.json";
+    writeFileSync(join(process.env.JOB_DATA_ROOT, identityFileName), "{}", {
+      mode: answers.keyMode,
+    });
+    response.end(JSON.stringify({ status: "ok", created: true, identityFileName }));
   } else if (route === "GET /api/jobs/run") {
     response.end(JSON.stringify({ status: terminal ? answers.status : "running", terminal }));
   } else response.end("{}");
@@ -66,6 +72,7 @@ const GOOD = {
   cleansUp: true,
   cliEvent: true,
   exitCode: 130,
+  keyMode: 0o600,
   removesCredential: true,
   status: "cancelled",
 };
@@ -101,7 +108,7 @@ function smoke(answers = {}) {
 describe("packaged-console-smoke.mjs", () => {
   it("passes when every run cleans up, without the server's output", () => {
     const { status, output } = smoke();
-    expect(output.match(/^ok: /gm)).toHaveLength(4);
+    expect(output.match(/^ok: /gm)).toHaveLength(5);
     expect(output).not.toContain("stub console started");
     expect(status).toBe(0);
   }, 60_000);
@@ -125,7 +132,7 @@ describe("packaged-console-smoke.mjs", () => {
     (answers, reason) => {
       const { status, output } = smoke(answers);
       expect(output).toContain(reason);
-      expect(output.match(/^ok: /gm)).toHaveLength(3);
+      expect(output.match(/^ok: /gm)).toHaveLength(4);
       expect(status).toBe(1);
     },
     60_000,
@@ -138,7 +145,16 @@ describe("packaged-console-smoke.mjs", () => {
         /^FAILED: a pasted password's file .*: the pasted files left is \[".*pasted"\], expected \[\]$/,
       ),
     ]);
-    expect(output.match(/^ok: /gm)).toHaveLength(3);
+    expect(output.match(/^ok: /gm)).toHaveLength(4);
+    expect(status).toBe(1);
+  }, 60_000);
+
+  it("fails the signing key's check alone when others can read the key", () => {
+    const { status, output } = smoke({ keyMode: 0o644 });
+    expect(output.match(/^FAILED: .*/gm)).toEqual([
+      expect.stringMatching(/^FAILED: the signing key .*: the mode of /),
+    ]);
+    expect(output.match(/^ok: /gm)).toHaveLength(4);
     expect(status).toBe(1);
   }, 60_000);
 

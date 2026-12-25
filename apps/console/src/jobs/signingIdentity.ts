@@ -12,10 +12,12 @@ import {
 } from "@alcove/core/records/signingIdentity";
 import { FINGERPRINT_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
+import { locateSigningIdentity } from "@alcove/cli-contract/signing-identity-location";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 import { parseSensitiveJson } from "@alcove/document-schema/sensitiveFile";
 
 import {
+  JOB_FILE_NAMES,
   SIGNING_CERTIFICATE_FILE_NAME,
   SIGNING_IDENTITY_FILE_NAME,
 } from "@alcove/console-job-api/intentSchemas";
@@ -70,10 +72,71 @@ function mountFilePath(dataRoot: string, name: string): string {
 
 /**
  * The signing identity file's absolute path under `dataRoot`, the console's
- * single mounted working directory.
+ * single mounted working directory: the default everywhere but on Windows
+ * ({@link defaultSigningIdentity}).
  */
 export function signingIdentityPath(dataRoot: string): string {
   return mountFilePath(dataRoot, SIGNING_IDENTITY_FILE_NAME);
+}
+
+/** The console's default signing identity ({@link defaultSigningIdentity}). */
+export interface DefaultSigningIdentity {
+  path: string;
+  /** Whether it is in the account's signing folder rather than the working
+   * folder. */
+  inAccountFolder: boolean;
+}
+
+/**
+ * The signing identity this console reads and creates where the operator
+ * picked no location. On Windows, the one the CLI uses for the working
+ * folder's `alcove.yaml` ({@link locateSigningIdentity}): the account's signing
+ * folder, or the working folder's key while that folder has none. Elsewhere,
+ * the working folder's. Read per call, since a key can appear between one
+ * request and the next.
+ */
+export function defaultSigningIdentity(
+  dataRoot: string,
+): DefaultSigningIdentity {
+  if (process.platform === "win32") {
+    const located = locateSigningIdentity({
+      configFile: path.resolve(dataRoot, JOB_FILE_NAMES.config),
+      environment: process.env,
+    });
+    if (located.kind === "located" && located.source === "signingFolder")
+      return { path: path.resolve(located.path), inAccountFolder: true };
+  }
+  return { path: signingIdentityPath(dataRoot), inAccountFolder: false };
+}
+
+/**
+ * Every path the console's own signing identity can be at: the working
+ * folder's, and the account's where that is the default. What refuses or
+ * leaves out the identity covers each.
+ */
+export function consoleSigningIdentityPaths(dataRoot: string): Array<string> {
+  const { path: defaultPath, inAccountFolder } =
+    defaultSigningIdentity(dataRoot);
+  return [
+    signingIdentityPath(dataRoot),
+    ...(inAccountFolder ? [defaultPath] : []),
+  ];
+}
+
+/**
+ * Whether an entry of `folder` is the signing identity in the account's
+ * folder, which a listing to pick a credential from leaves out. Never where
+ * the default is the working folder's, whose fixed name those listings know.
+ */
+export function accountSigningIdentityEntryTest(
+  dataRoot: string,
+  folder: string,
+): (name: string) => boolean {
+  const { path: defaultPath, inAccountFolder } =
+    defaultSigningIdentity(dataRoot);
+  if (!inAccountFolder) return () => false;
+  const identity = realOrLexicalPath(defaultPath);
+  return (name) => realOrLexicalPath(path.join(folder, name)) === identity;
 }
 
 /**
@@ -119,7 +182,7 @@ export function namesSigningIdentity(
 /**
  * Which of the console's own identity locations a configuration's
  * `signing.identity_file` names, as a location the receipts card can hold: the
- * default in the data root, or the secrets-mount path that resolves to the same
+ * default, or the secrets-mount path that resolves to the same
  * file, spelled relative to the mount as the file spells it where it can be,
  * else as its real path is. Undefined for any other path. A relative path is
  * taken from `mounts.dataRoot`, the folder of the configuration the console
@@ -135,7 +198,7 @@ export function consoleSigningIdentityLocation(
   if (
     namesSigningIdentity(
       identityFile,
-      signingIdentityPath(mounts.dataRoot),
+      defaultSigningIdentity(mounts.dataRoot).path,
       mounts.dataRoot,
     )
   )
@@ -285,13 +348,14 @@ export class SigningIdentityLocationError extends Error {
  * The absolute path of the signing identity file this console reads, from the
  * operator's configured location.
  *
- * An absent `location` is the console's default: the fixed name in the mounted
- * data root, which is where the identity is created on demand. A location the
+ * An absent `location` is the console's default
+ * ({@link defaultSigningIdentity}), which is where the identity is created on
+ * demand. A location the
  * operator picked in the secrets browse is resolved server-side against
  * `secretsDir` -- admitted segment by segment, the parent re-confined by
  * realpath -- and the file it names need NOT exist: whether an identity is
  * there is the caller's question to ask and the operator's to answer, since
- * the console creates nothing outside the data root apart from the
+ * the console creates nothing there apart from the
  * file-removed-between-check-and-read exception a read-only mount closes.
  *
  * @throws {SigningIdentityLocationError} when the console has no secrets mount,
@@ -302,7 +366,8 @@ export function resolveSigningIdentityPath(args: {
   secretsDir: string | undefined;
   location: JobSigningIdentityLocation | undefined;
 }): string {
-  if (args.location === undefined) return signingIdentityPath(args.dataRoot);
+  if (args.location === undefined)
+    return defaultSigningIdentity(args.dataRoot).path;
   if (args.secretsDir === undefined)
     throw new SigningIdentityLocationError(
       "identityLocation names the secrets mount, which is not configured on " +

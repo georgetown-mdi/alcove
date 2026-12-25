@@ -162,13 +162,13 @@ import {
 } from "./cliDriver";
 import { changesAnything, editOwnSettings } from "./ownSettingsEdit";
 import {
+  consoleSigningIdentityPaths,
   namesSigningIdentity,
   resolveSigningIdentityPath,
   runSigningFingerprint,
   signingCertificatePath,
   signingIdentityDirectory,
   signingIdentityExists,
-  signingIdentityPath,
   signingIdentityTargetExists,
 } from "./signingIdentity";
 import { relayCheckOffer, runRelayCheck } from "./relayCheck";
@@ -1422,8 +1422,7 @@ export class JobManager {
 
   /**
    * The absolute path of the signing identity a request or an intent names: the
-   * operator's configured location, or the console's default in the mounted data
-   * root when it names none.
+   * operator's configured location, or the console's default when it names none.
    *
    * A configured location resolves through its links
    * ({@link resolveSigningIdentityPath}), so the directory
@@ -1453,11 +1452,11 @@ export class JobManager {
    * key the partner reads. A folder INSIDE that directory and a folder beside
    * it both hold nothing of it.
    *
-   * Two paths are read, not one: the identity this run loads (`identityPath`),
-   * and the console's default in the data root, which a run that configured a
-   * location of its own leaves behind rather than moves. A key at either is a
-   * key the sync copies, and the file is what the partner reads whether or not
-   * this run is the one that loads it.
+   * More than one path is read: the identity this run loads (`identityPath`),
+   * and the console's own ({@link consoleSigningIdentityPaths}), which a run
+   * that configured a location leaves behind rather than moves. A key at any is
+   * a key the sync copies, and the file is what the partner reads whether or
+   * not this run is the one that loads it.
    *
    * A `certificate` run with no identity file publishes none either: the CLI
    * loads this party's identity from the path the console names and refuses the
@@ -1477,7 +1476,7 @@ export class JobManager {
     identityPath: string,
     sharedFolders: ReadonlyArray<string>,
   ): boolean {
-    return [identityPath, signingIdentityPath(this.dataRoot)].some(
+    return [identityPath, ...consoleSigningIdentityPaths(this.dataRoot)].some(
       (candidate) =>
         signingIdentityExists(candidate) &&
         sharedFoldersHoldIdentityDirectory(sharedFolders, candidate),
@@ -1490,17 +1489,17 @@ export class JobManager {
    * run, no identity file is there yet, and one of that run's shared folders
    * holds the directory one would be created in.
    *
-   * Asked of the path the create would land at, which is the console's default
-   * in the data root: a configured location is read and never created
+   * Asked of the path the create would land at, which is the console's
+   * default: a configured location is read and never created
    * ({@link resolveSigningFingerprint}, apart from the file-removed exception
    * it documents), so no other path is ever written.
    *
    * Reading an identity already there is not this case -- the key is on disk
    * whatever this request does -- so only the create is refused, and only while
    * that run occupies the slot. With no run in the slot, or an sftp run in it,
-   * the create proceeds: the console's default is that the key is created on
-   * demand in the mounted working directory, and the create-time refusal is what
-   * stops the run that would publish it.
+   * the create proceeds: the key is created on demand at the console's
+   * default, and the create-time refusal is what stops the run that would
+   * publish it.
    */
   private mintWouldLandInSyncedFolder(identityPath: string): boolean {
     return (
@@ -2116,7 +2115,7 @@ export class JobManager {
         credentials,
         referenceBase,
         { folder: this.dataRoot, secrets: this.jobSecretsDir },
-        [identityPath, signingIdentityPath(this.dataRoot)],
+        [identityPath, ...consoleSigningIdentityPaths(this.dataRoot)],
       ) !== undefined
     )
       throw new JobSftpCredentialConsoleOwnedError();
@@ -2533,7 +2532,7 @@ export class JobManager {
   /**
    * Create-or-reuse this party's signing identity and return its
    * fingerprint, by spawning the CLI's `identity fingerprint` subcommand
-   * against the mounted identity file.
+   * against the identity file.
    *
    * `identityLabel` is the operator's `linkage_terms.identity`, bound into a
    * new identity and ignored (with the CLI's own warning) when one already
@@ -2554,9 +2553,9 @@ export class JobManager {
    * `identityLocation` is the operator's own location, or absent for the
    * console's default. Creation happens at the DEFAULT only: a location the
    * operator picked is one the console reads, so nothing there is answered
-   * `absent` rather than minted. The console writes nowhere but the data root
-   * except through the window below, and the operator's own mount is where they
-   * keep a key they minted themselves, read-only if they chose.
+   * `absent` rather than minted. The console writes nothing at a picked
+   * location except through the window below, and the operator's own mount is
+   * where they keep a key they minted themselves, read-only if they chose.
    *
    * Whether anything is there is asked of what the picked path names at its END
    * ({@link signingIdentityTargetExists}): a link with nothing at its end is a
