@@ -32,6 +32,7 @@ import { fileKeyStore } from "../../src/keyStore";
 // exchange rotates to.
 const PRE_ROTATION = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const ROTATED = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM";
+const OTHER_RUNS = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQ";
 
 const REGISTRAR: RelayRegistrar = {
   url: "https://relay.example.org:8443",
@@ -229,6 +230,7 @@ describe("registerRotatedRelayKey", () => {
       {
         registrar: REGISTRAR,
         preRotationSecret: PRE_ROTATION,
+        rotatedSecret: ROTATED,
         keyStore: fileKeyStore(keyFile),
         maxAgeDays: 30,
       },
@@ -252,13 +254,24 @@ describe("registerRotatedRelayKey", () => {
     expect(loadKeyFile(keyFile)).toEqual({ sharedSecret: ROTATED });
   });
 
-  test("sends nothing when the run did not rotate the secret", async () => {
-    saveKeyFile(keyFile, { sharedSecret: PRE_ROTATION });
+  test.each([
+    ["the secret the run loaded", { sharedSecret: PRE_ROTATION }],
+    [
+      "a secret another run stored",
+      {
+        sharedSecret: OTHER_RUNS,
+        relayRegistrationPendingSince: NOW.toISOString(),
+      },
+    ],
+  ])("sends nothing when the store holds %s", async (_held, stored) => {
+    saveKeyFile(keyFile, stored);
+    const before = fs.readFileSync(keyFile);
     const registrar = fakeRegistrar([]);
     const result = await registerRotatedRelayKey(
       {
         registrar: REGISTRAR,
         preRotationSecret: PRE_ROTATION,
+        rotatedSecret: ROTATED,
         keyStore: fileKeyStore(keyFile),
         maxAgeDays: 30,
       },
@@ -266,6 +279,7 @@ describe("registerRotatedRelayKey", () => {
     );
     expect(result.kind).toBe("not-rotated");
     expect(registrar.requests).toHaveLength(0);
+    expect(fs.readFileSync(keyFile)).toEqual(before);
   });
 
   test("a refusal keeps the rotated secret and the pending record, stores nothing of the old key, and names the recovery", async () => {
@@ -281,6 +295,7 @@ describe("registerRotatedRelayKey", () => {
       {
         registrar: REGISTRAR,
         preRotationSecret: PRE_ROTATION,
+        rotatedSecret: ROTATED,
         keyStore: fileKeyStore(keyFile),
         maxAgeDays: 30,
       },
@@ -314,6 +329,7 @@ describe("registerRotatedRelayKey", () => {
       {
         registrar: REGISTRAR,
         preRotationSecret: PRE_ROTATION,
+        rotatedSecret: ROTATED,
         keyStore: fileKeyStore(keyFile),
         maxAgeDays: 30,
       },
@@ -562,6 +578,7 @@ describe("a registrar that does not answer", () => {
       {
         registrar,
         preRotationSecret: PRE_ROTATION,
+        rotatedSecret: ROTATED,
         keyStore: fileKeyStore(keyFile),
         maxAgeDays: 30,
       },

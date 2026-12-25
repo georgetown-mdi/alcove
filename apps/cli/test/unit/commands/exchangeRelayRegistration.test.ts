@@ -6,6 +6,7 @@ import type { Arguments } from "yargs";
 import YAML from "yaml";
 import { deriveRelayKey } from "@alcove/core/relayCredential";
 import { relayRegistrarAuthorization } from "@alcove/relay-protocol/relayRegistrarProof";
+import { ConnectionError } from "@alcove/errors/errors";
 import type { PreparedExchange } from "@alcove/core/exchange";
 
 import { PERSISTENCE_LOSS_EXIT_CODE } from "@alcove/cli-contract";
@@ -172,9 +173,10 @@ function runHandler(): Promise<void> {
 
 /** A stubbed run that rotates the key file as the key exchange does. */
 function rotateLikeTheKeyExchange(options: RunProtocolOptions): void {
+  options.auth?.onRotatedSecretStoring?.(ROTATED);
   saveKeyFile(keyFile, {
     sharedSecret: ROTATED,
-    ...(options.auth?.relayRegistrationFollows === true && {
+    ...(options.auth?.onRotatedSecretStoring !== undefined && {
       relayRegistrationPendingSince: new Date().toISOString(),
     }),
   });
@@ -244,7 +246,7 @@ test("after the run, the rotated key is registered signed with the pre-rotation 
   saveKeyFile(keyFile, { sharedSecret: PRE_ROTATION });
   const requests = useRegistrar([registrationAnswer()]);
   vi.mocked(runProtocol).mockImplementationOnce(async (options) => {
-    expect(options.auth?.relayRegistrationFollows).toBe(true);
+    expect(options.auth?.onRotatedSecretStoring).toBeDefined();
     rotateLikeTheKeyExchange(options);
     await options.fileSyncRuntime?.onRemoteFollowUp?.();
     return { outcome: "completed" };
@@ -292,11 +294,16 @@ test("a run that fails after rotating still registers the rotated key", async ()
 });
 
 test.each([
-  ["StoredSecretsReplacedError", StoredSecretsReplacedError],
-  ["BrokerIdTakenError", BrokerIdTakenError],
+  ["StoredSecretsReplacedError", () => new StoredSecretsReplacedError(), 64],
+  ["BrokerIdTakenError", () => new BrokerIdTakenError(), 64],
+  [
+    "a plain ConnectionError before its key exchange",
+    () => new ConnectionError("the partner did not arrive", "transport"),
+    69,
+  ],
 ])(
   "a run ending in %s leaves another run's rotation alone",
-  async (_name, refusal) => {
+  async (_name, failure, exitCode) => {
     writeConfig();
     saveKeyFile(keyFile, { sharedSecret: PRE_ROTATION });
     const requests = useRegistrar([registrationAnswer()]);
@@ -307,9 +314,9 @@ test.each([
         relayRegistrationPendingSince: PENDING_SINCE,
       });
       otherRunsKeyFile = fs.readFileSync(keyFile);
-      throw new refusal();
+      throw failure();
     });
-    await expect(runHandler()).rejects.toThrow("exit:64");
+    await expect(runHandler()).rejects.toThrow(`exit:${exitCode}`);
     expect(requests).toHaveLength(0);
     expect(fs.readFileSync(keyFile)).toEqual(otherRunsKeyFile);
     expect(
@@ -334,7 +341,7 @@ test("a run listing the invitation's relay beside its own still retries and regi
     registrationAnswer(30, "2026-02-01T00:00:00Z"),
   ]);
   vi.mocked(runProtocol).mockImplementationOnce(async (options) => {
-    expect(options.auth?.relayRegistrationFollows).toBe(true);
+    expect(options.auth?.onRotatedSecretStoring).toBeDefined();
     rotateLikeTheKeyExchange(options);
     await options.fileSyncRuntime?.onRemoteFollowUp?.();
     return { outcome: "completed" };

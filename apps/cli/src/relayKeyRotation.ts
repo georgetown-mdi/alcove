@@ -118,11 +118,12 @@ export type RotatedRelayKeyResult =
   | { kind: "failed"; error: Error };
 
 /**
- * After a run: when `keyStore` holds a secret other than
- * `preRotationSecret` -- the run rotated it -- register the relay key derived
- * from the rotated secret, signed with the key derived from
- * `preRotationSecret`, which the registrar holds. `preRotationSecret` is the
- * run's in-memory copy; nothing derived from it is written. A confirmed
+ * After a run that rotated the secret to `rotatedSecret`: when `keyStore`
+ * holds exactly that secret, register the relay key derived from it, signed
+ * with the key derived from `preRotationSecret`, which the registrar holds.
+ * Any other stored secret is `not-rotated`: the one the run loaded, where its
+ * save failed, or another run's. `preRotationSecret` is the run's in-memory
+ * copy; nothing derived from it is written. A confirmed
  * registration drops the key file's pending marker; a failed one leaves it
  * for the next run's retry. The rotated secret is never rolled back.
  */
@@ -130,12 +131,14 @@ export async function registerRotatedRelayKey(
   params: {
     registrar: RelayRegistrar;
     preRotationSecret: string;
+    rotatedSecret: string;
     keyStore: KeyStore;
     maxAgeDays: number | null;
   },
   env: RelayRegistrationEnvironment = {},
 ): Promise<RotatedRelayKeyResult> {
-  const { registrar, preRotationSecret, keyStore, maxAgeDays } = params;
+  const { registrar, preRotationSecret, rotatedSecret, keyStore, maxAgeDays } =
+    params;
   const keyStoreKind = keyStore.kind;
   let current: KeyFile | undefined;
   try {
@@ -151,13 +154,12 @@ export async function registerRotatedRelayKey(
       ),
     };
   }
-  if (current === undefined || current.sharedSecret === preRotationSecret)
-    return { kind: "not-rotated" };
+  if (current?.sharedSecret !== rotatedSecret) return { kind: "not-rotated" };
   const outcome = await registerRelayKey(
     {
       registrar,
       signingSecret: preRotationSecret,
-      registeredSecret: current.sharedSecret,
+      registeredSecret: rotatedSecret,
       maxAgeDays,
     },
     env,
@@ -173,7 +175,7 @@ export async function registerRotatedRelayKey(
       ),
     };
   try {
-    await keyStore.clearRelayRegistrationPending(current.sharedSecret);
+    await keyStore.clearRelayRegistrationPending(rotatedSecret);
   } catch (clearError) {
     return { kind: "registered", outcome, clearError, keyStoreKind };
   }

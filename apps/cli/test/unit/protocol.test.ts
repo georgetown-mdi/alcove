@@ -2368,7 +2368,7 @@ test("a result-delivery failure on a relay-registering run does not report a loc
         auth: {
           sharedSecret: TOKEN_A,
           keyStore: fileKeyStore(keyFileA),
-          relayRegistrationFollows: true,
+          onRotatedSecretStoring: () => {},
         },
         prepared: minimalPrepared,
         output: undefined,
@@ -5388,7 +5388,7 @@ test("a run that registers its relay key records the registration as pending in 
       auth: {
         sharedSecret: TOKEN_A,
         keyStore: fileKeyStore(keyFileA),
-        relayRegistrationFollows: true,
+        onRotatedSecretStoring: () => {},
       },
       prepared: minimalPrepared,
       output: path.join(tmpDir, "out-a.csv"),
@@ -5420,6 +5420,111 @@ test("a run that registers its relay key records the registration as pending in 
   expect(rotatedA?.relayRegistrationPendingSince).toBeDefined();
   expect(seenAtOutputComplete).toEqual(rotatedA);
   expect(loadKeyFile(keyFileB)?.relayRegistrationPendingSince).toBeUndefined();
+}, 20_000);
+
+test.each([
+  ["succeeds", false],
+  ["fails after its rename", true],
+])(
+  "the rotated secret is reported before its save, when the save %s",
+  async (_outcome, saveFails) => {
+    const keyFileA = path.join(tmpDir, "a.key");
+    const keyFileB = path.join(tmpDir, "b.key");
+    saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
+    saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
+    // The default implementation waits for the folder to empty, and the failed
+    // side's abort marker can stay in it, unread.
+    vi.mocked(runExchange).mockImplementation((async () => ({
+      associationTable: [[], []],
+      partnerPayload: {},
+      matching: STUB_MATCHING,
+    })) as never);
+    const reports: Array<{ secret: string; storedThen: string | undefined }> =
+      [];
+    const realKeyFileA = fs.realpathSync(keyFileA);
+    const realRename = fs.renameSync;
+    const renameSpy = vi
+      .spyOn(fs, "renameSync")
+      .mockImplementation((...args: Parameters<typeof fs.renameSync>) => {
+        realRename(...args);
+        if (
+          saveFails &&
+          reports.length > 0 &&
+          path.resolve(String(args[1])) === realKeyFileA
+        )
+          throw new Error("EIO: i/o error");
+      });
+    const party = (
+      name: string,
+      keyFilePath: string,
+      onRotatedSecretStoring?: (secret: string) => void,
+    ) =>
+      runProtocol({
+        connection: {
+          channel: "filedrop",
+          path: dropDir,
+          options: TWO_PARTY_OPTIONS,
+        },
+        auth: {
+          sharedSecret: TOKEN_A,
+          keyStore: fileKeyStore(keyFilePath),
+          onRotatedSecretStoring,
+        },
+        prepared: minimalPrepared,
+        output: path.join(tmpDir, `out-${name}.csv`),
+        verbosity: -1,
+        loggerName: `test-${name}`,
+      });
+
+    let resultA: PromiseSettledResult<unknown>;
+    try {
+      [resultA] = await Promise.allSettled([
+        party("a", keyFileA, (secret) => {
+          reports.push({
+            secret,
+            storedThen: loadKeyFile(keyFileA)?.sharedSecret,
+          });
+        }),
+        party("b", keyFileB),
+      ]);
+    } finally {
+      renameSpy.mockRestore();
+    }
+
+    expect(resultA.status).toBe(saveFails ? "rejected" : "fulfilled");
+    const stored = loadKeyFile(keyFileA)?.sharedSecret;
+    expect(stored).not.toBe(TOKEN_A);
+    expect(reports).toEqual([{ secret: stored, storedThen: TOKEN_A }]);
+  },
+  20_000,
+);
+
+test("a run that fails before its key exchange reports no rotated secret", async () => {
+  const keyFileA = path.join(tmpDir, "a.key");
+  saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
+  const onRotatedSecretStoring = vi.fn();
+  await expect(
+    runProtocol({
+      connection: {
+        channel: "filedrop",
+        path: dropDir,
+        options: {
+          ...TWO_PARTY_OPTIONS,
+          peerTimeoutMs: LONE_PARTY_PEER_BUDGET_MS,
+        },
+      },
+      auth: {
+        sharedSecret: TOKEN_A,
+        keyStore: fileKeyStore(keyFileA),
+        onRotatedSecretStoring,
+      },
+      prepared: minimalPrepared,
+      output: path.join(tmpDir, "out-a.csv"),
+      verbosity: -1,
+      loggerName: "test-a",
+    }),
+  ).rejects.toThrow();
+  expect(onRotatedSecretStoring).not.toHaveBeenCalled();
 }, 20_000);
 
 // --- The abort frame on a run with no armed marker -----------------------------

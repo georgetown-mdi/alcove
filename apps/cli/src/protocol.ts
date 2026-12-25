@@ -237,10 +237,12 @@ export interface AuthPersist extends Authentication {
    * already in {@link keyStore}: the online `invite` and `accept` hold no
    * key file before the handshake, so one found there is not theirs. */
   saveKeyFileExclusively?: boolean;
-  /** The caller registers the rotated secret's relay key at a relay registrar
-   * after the run, so the rotation write records that registration as pending
-   * (`relayRegistrationPendingSince`) until the registrar confirms it. */
-  relayRegistrationFollows?: boolean;
+  /** Present where the caller registers the rotated secret's relay key at a
+   * relay registrar after the run, so the rotation write records that
+   * registration as pending (`relayRegistrationPendingSince`) until the
+   * registrar confirms it. Called with the rotated secret just before its
+   * save, which can fail with the secret already stored. */
+  onRotatedSecretStoring?: (rotatedSecret: string) => void;
   /** The caller wrote the key file just before the run, from an invitation,
    * so it cannot be an older copy than the partner's. */
   keyFileWrittenThisRun?: boolean;
@@ -1577,7 +1579,7 @@ async function authenticateRun(params: {
     keyStore: _store,
     keyFileWrittenThisRun: _written,
     saveKeyFileExclusively,
-    relayRegistrationFollows,
+    onRotatedSecretStoring,
     previousSharedSecret,
     previousExpires,
     rotationHistory,
@@ -1723,7 +1725,7 @@ async function authenticateRun(params: {
           invitationVerifier,
         },
       })),
-      ...(relayRegistrationFollows === true && {
+      ...(onRotatedSecretStoring !== undefined && {
         relayRegistrationPendingSince: new Date(rotatedAt).toISOString(),
       }),
     };
@@ -1736,6 +1738,7 @@ async function authenticateRun(params: {
       // standing it then reads leads to a retry, which the previous secret
       // the initiator keeps heals whether or not the write landed.
       run.rotationStoreBegan = true;
+      onRotatedSecretStoring?.(rotatedSecret);
       await keyStore.save(rotatedKeyFile, {
         exclusive: saveKeyFileExclusively === true,
       });
