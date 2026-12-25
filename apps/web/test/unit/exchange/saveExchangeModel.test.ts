@@ -16,13 +16,13 @@ import {
   saveRetainsFiles,
 } from "@exchange/saveExchangeModel";
 import {
-  PRE_RUN_TRUST_FOOTER,
-  settledTrustFooter,
-} from "@exchange/trustFooter";
-import {
   OWN_FOLDER_LABEL,
   PARTNER_FOLDER_LABEL,
 } from "@recurring/managedDetailModel";
+import {
+  PRE_RUN_TRUST_FOOTER,
+  settledTrustFooter,
+} from "@exchange/trustFooter";
 
 import { RETAIN_MODE_OPTIONS } from "@alcove/core/config/invitationFileHandling";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
@@ -154,10 +154,12 @@ describe("save-surface field validation", () => {
         PARTNER_FOLDER_LABEL,
       ],
     ] as const)
-      expect(saveExchangeError("sftp", { ...splitFields, ...folders })).toEqual({
-        field,
-        message: `Enter the ${label.toLowerCase()}.`,
-      });
+      expect(saveExchangeError("sftp", { ...splitFields, ...folders })).toEqual(
+        {
+          field,
+          message: `Enter the ${label.toLowerCase()}.`,
+        },
+      );
   });
 
   test("no message names a control the save page does not have", () => {
