@@ -1545,6 +1545,7 @@ async function openRendezvous(
         signal,
         rendezvousCancelledError,
       );
+      if (Date.now() >= deadline) throw firstRefusal;
       delayMs *= 2;
     }
     for (;;) {

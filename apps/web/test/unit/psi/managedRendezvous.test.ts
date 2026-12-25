@@ -1107,6 +1107,7 @@ describe("beginManagedRendezvous: an acceptor id the server still holds from a d
   const SERVER_HOLD_MS = 90_000;
   const CURRENT = generateSharedSecret();
   const PREVIOUS = generateSharedSecret();
+  const REFUSAL_LATENCY_MS = 100;
 
   afterEach(() => {
     vi.useRealTimers();
@@ -1114,19 +1115,31 @@ describe("beginManagedRendezvous: an acceptor id the server still holds from a d
 
   /** The scripted coordination server: it refuses an id in `heldMs` until that
    * long after the start, and answers a dial of an inviter id in `present`
-   * by opening the channel, of any other as `peer-unavailable`. */
+   * by opening the channel, of any other as `peer-unavailable`. A refusal
+   * takes `refusalLatencyMs` to arrive; `silentRetries` answers only the
+   * first registration under each id. */
   function scriptedServer(
     heldMs: Record<string, number>,
     present: Set<string>,
+    answers: { refusalLatencyMs?: number; silentRetries?: boolean },
   ): {
     flows: ManagedRendezvousFlows;
-    peers: Array<{ id: string; destroy: ReturnType<typeof vi.fn> }>;
+    peers: Array<{
+      id: string;
+      at: number;
+      destroy: ReturnType<typeof vi.fn>;
+    }>;
   } {
     const startedAt = Date.now();
-    const peers: Array<{ id: string; destroy: ReturnType<typeof vi.fn> }> = [];
+    const peers: Array<{
+      id: string;
+      at: number;
+      destroy: ReturnType<typeof vi.fn>;
+    }> = [];
     const peerFactory = (id: string): Peer => {
       const peer = Object.assign(new EventEmitter(), {
         id,
+        at: Date.now(),
         destroy: vi.fn(),
         disconnect: vi.fn(),
         connect: (inviterId: string) => {
@@ -1138,13 +1151,15 @@ describe("beginManagedRendezvous: an acceptor id the server still holds from a d
           return conn;
         },
       });
+      const retry = peers.some((other) => other.id === id);
       peers.push(peer);
       const refused = Date.now() - startedAt < (heldMs[id] ?? 0);
-      queueMicrotask(() =>
-        refused
-          ? peer.emit("error", { type: "unavailable-id" })
-          : peer.emit("open", id),
-      );
+      const refuse = () => peer.emit("error", { type: "unavailable-id" });
+      if (retry && answers.silentRetries === true)
+        return peer as unknown as Peer;
+      if (!refused) queueMicrotask(() => peer.emit("open", id));
+      else if (answers.refusalLatencyMs === undefined) queueMicrotask(refuse);
+      else setTimeout(refuse, answers.refusalLatencyMs);
       return peer as unknown as Peer;
     };
     const flows: ManagedRendezvousFlows = {
@@ -1162,6 +1177,9 @@ describe("beginManagedRendezvous: an acceptor id the server still holds from a d
     present?: Set<string>;
     peerWaitTimeoutMs?: number;
     previousSharedSecret?: string;
+    refusalLatencyMs?: number;
+    silentRetries?: boolean;
+    onPathFailed?: () => void;
   }) {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     stubAppLocation();
@@ -1171,6 +1189,7 @@ describe("beginManagedRendezvous: an acceptor id the server still holds from a d
     const { flows, peers } = scriptedServer(
       Object.fromEntries(heldIds.map((id) => [id, options.heldMs])),
       options.present ?? new Set(),
+      options,
     );
     let outcome: { value: unknown } | { error: unknown } | undefined;
     void begin("acceptor", CURRENT, exchangeFile(), {
@@ -1181,6 +1200,7 @@ describe("beginManagedRendezvous: an acceptor id the server still holds from a d
       ...(options.peerWaitTimeoutMs !== undefined && {
         peerWaitTimeoutMs: options.peerWaitTimeoutMs,
       }),
+      onPathFailed: options.onPathFailed,
     }).then(
       (value) => (outcome = { value }),
       (error: unknown) => (outcome = { error }),
@@ -1264,15 +1284,18 @@ describe("beginManagedRendezvous: an acceptor id the server still holds from a d
   ])(
     "$held still refused at the end of $ends ends the wait as a refused registration",
     async ({ secrets, peerWaitTimeoutMs, endsAtMs }) => {
+      const onPathFailed = vi.fn();
       const { peers, outcome } = await beginHeld({
         held: secrets,
         heldMs: Infinity,
         previousSharedSecret: PREVIOUS,
         peerWaitTimeoutMs,
+        refusalLatencyMs: REFUSAL_LATENCY_MS,
+        onPathFailed,
       });
       await vi.advanceTimersByTimeAsync(endsAtMs - 1_000);
       expect(outcome()).toBeUndefined();
-      await vi.advanceTimersByTimeAsync(1_000);
+      await vi.advanceTimersByTimeAsync(1_000 + 2 * REFUSAL_LATENCY_MS);
 
       const ended = outcome();
       expect(
@@ -1281,8 +1304,65 @@ describe("beginManagedRendezvous: an acceptor id the server still holds from a d
       expect(peers.every((peer) => peer.destroy.mock.calls.length === 1)).toBe(
         true,
       );
+      expect(onPathFailed).not.toHaveBeenCalled();
     },
   );
+
+  test("no registration starts once the wait has passed", async () => {
+    const peerWaitTimeoutMs = 60_000;
+    const { peers, outcome } = await beginHeld({
+      held: [CURRENT, PREVIOUS],
+      heldMs: Infinity,
+      previousSharedSecret: PREVIOUS,
+      peerWaitTimeoutMs,
+      refusalLatencyMs: REFUSAL_LATENCY_MS,
+    });
+    await vi.advanceTimersByTimeAsync(peerWaitTimeoutMs + 1_000);
+    expect(outcome()).toBeDefined();
+    const waitEndsAt = peers[0].at + REFUSAL_LATENCY_MS + peerWaitTimeoutMs;
+    expect(Math.max(...peers.map((peer) => peer.at))).toBeLessThan(waitEndsAt);
+  });
+
+  test("a retry the end of the wait cuts short, unanswered, ends the wait as a refused registration", async () => {
+    const peerWaitTimeoutMs = 10_000;
+    const onPathFailed = vi.fn();
+    const { peers, outcome } = await beginHeld({
+      held: [CURRENT, PREVIOUS],
+      heldMs: Infinity,
+      previousSharedSecret: PREVIOUS,
+      peerWaitTimeoutMs,
+      silentRetries: true,
+      onPathFailed,
+    });
+    await vi.advanceTimersByTimeAsync(peerWaitTimeoutMs);
+    const ended = outcome();
+    expect(
+      failureCauseOf(ended !== undefined && "error" in ended && ended.error),
+    ).toEqual({ kind: "role-taken", at: "coordination-server" });
+    expect(peers.length).toBeGreaterThan(2);
+    expect(onPathFailed).not.toHaveBeenCalled();
+  });
+
+  test("a retry unanswered for its whole registration bound ends the wait as an unconfirmed registration", async () => {
+    const onPathFailed = vi.fn();
+    const { outcome } = await beginHeld({
+      held: [CURRENT, PREVIOUS],
+      heldMs: Infinity,
+      previousSharedSecret: PREVIOUS,
+      silentRetries: true,
+      onPathFailed,
+    });
+    await vi.advanceTimersByTimeAsync(BROKER_REGISTRATION_TIMEOUT_MS + 1_000);
+    const ended = outcome();
+    expect(
+      failureCauseOf(ended !== undefined && "error" in ended && ended.error),
+    ).toMatchObject({
+      kind: "coordination-server-connection-failed",
+      failure: "no-confirmation",
+      timedOutMs: BROKER_REGISTRATION_TIMEOUT_MS,
+    });
+    expect(onPathFailed).toHaveBeenCalledWith("signaling-unreachable");
+  });
 
   test("the wait for a partner ends when it would have, however long the ids were held", async () => {
     const peerWaitTimeoutMs = 5 * 60_000;

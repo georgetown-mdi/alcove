@@ -12,3 +12,4 @@
 - - -> A browser acceptor waiting under two secrets does the same: each try is a new PeerJS peer under the same id, and its wait for the partner is counted from the first refusal, so the retry does not lengthen the wait.
 - - -> A browser run registers once otherwise and has no other retry.
 - - -> A CLI retry of a first registration answered `ID-TAKEN` that fails this way is tried again as a later registration is, since the refusal showed the server reachable; a browser's fails the wait.
+- - -> Where the time left in the rendezvous budget cut a browser's retry short and the server never confirmed it, the wait fails with the refusal, not with the budget's expiry, and the try is no path failure ([Falling back to the WebSocket relay](#falling-back-to-the-websocket-relay)).

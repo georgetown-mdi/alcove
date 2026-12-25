@@ -186,8 +186,9 @@ interface Leg {
 /**
  * Start a rendezvous with scripted transports. Each registration is answered
  * with `OPEN`, except under an id `held` names, refused as `ID-TAKEN` until
- * that long after the start, and under the id `refuseKeyUnder` names, whose
- * API key is refused; the second under the id `dropSecondUnder` names is
+ * that long after the start, the refusal arriving `refusalDelayMs` after its
+ * registration where that is given, and under the id `refuseKeyUnder` names,
+ * whose API key is refused; the second under the id `dropSecondUnder` names is
  * dropped unanswered. Resolves once `expectedRegistrations` sockets are wired.
  */
 async function startRendezvous(options: {
@@ -196,6 +197,7 @@ async function startRendezvous(options: {
   previousSharedSecret?: string;
   rendezvousTimeoutMs?: number;
   held?: Record<string, number>;
+  refusalDelayMs?: number;
   refuseKeyUnder?: string;
   dropSecondUnder?: string;
   expectedRegistrations: number;
@@ -219,9 +221,10 @@ async function startRendezvous(options: {
     if (socket.id === options.refuseKeyUnder) socket.refuseKey();
     else if (socket.id === options.dropSecondUnder && tries === 2)
       socket.drop();
-    else if (Date.now() - startedAt < (options.held?.[socket.id] ?? 0))
-      socket.refuseIdTaken();
-    else socket.register();
+    else if (Date.now() - startedAt >= (options.held?.[socket.id] ?? 0))
+      socket.register();
+    else if (options.refusalDelayMs === undefined) socket.refuseIdTaken();
+    else setTimeout(() => socket.refuseIdTaken(), options.refusalDelayMs);
   };
   const session = openWebRtcPeerSession({
     location: {
@@ -563,6 +566,23 @@ describe("an acceptor id the coordination server still holds from a dropped run"
       expect(sockets.every((socket) => socket.closeCalls > 0)).toBe(true);
     },
   );
+
+  test("a first refusal arriving at the deadline fails with the refusal, not as a partner who never arrived", async () => {
+    holdClock();
+    const { session, sockets } = await startRendezvous({
+      role: "acceptor",
+      sharedSecret: CURRENT,
+      previousSharedSecret: PREVIOUS,
+      rendezvousTimeoutMs: 5_000,
+      held: await heldIds([CURRENT, PREVIOUS], Infinity),
+      refusalDelayMs: 5_000,
+      expectedRegistrations: 2,
+    });
+    await vi.advanceTimersByTimeAsync(6_000);
+
+    await expect(session).rejects.toThrow(ID_TAKEN_MESSAGE);
+    expect(sockets).toHaveLength(2);
+  });
 
   test("a retry the coordination server drops unanswered does not end the wait", async () => {
     holdClock();

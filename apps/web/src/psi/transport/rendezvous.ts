@@ -5,6 +5,7 @@ import {
   markStatesItsOwnNextStep,
 } from "@alcove/errors/errors";
 import {
+  failureCauseOf,
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
@@ -724,12 +725,24 @@ async function dialInviterWithRetry(
   }
 }
 
+/** Is `err` a registration the coordination server did not confirm within its
+ * bound ({@link brokerRegistrationTimedOut})? */
+function isUnconfirmedRegistration(err: unknown): boolean {
+  const cause = failureCauseOf(err);
+  return (
+    cause?.kind === "coordination-server-connection-failed" &&
+    cause.failure === "no-confirmation"
+  );
+}
+
 /**
  * Register through `register`, trying a registration refused because the id is
  * taken again for {@link HELD_ID_RETRY_WINDOW_MS}, or for `totalTimeoutMs`
- * where that is shorter. Any other failure, and a refusal at the end of that
- * time, is thrown as it came. The first refusal starts the total budget, whose
- * end is returned as `deadline`, unset where the first try registered.
+ * where that is shorter. A refusal at the end of that time is thrown as it
+ * came, and so is the last refusal where the total budget ends between tries,
+ * or cuts a try short that the server then never confirms. Any other failure
+ * is thrown as it came. The first refusal starts the total budget, whose end is
+ * returned as `deadline`, unset where the first try registered.
  */
 async function registerPastHeldId(
   register: (timeoutMs: number) => Promise<Peer>,
@@ -742,16 +755,21 @@ async function registerPastHeldId(
   const { registrationTimeoutMs, totalTimeoutMs, signal } = options;
   let refusedAt: number | undefined;
   let deadline: number | undefined;
+  let lastRefusal: unknown;
   let delayMs = HELD_ID_RETRY_FIRST_DELAY_MS;
   for (;;) {
-    const timeoutMs =
-      deadline === undefined
-        ? registrationTimeoutMs
-        : Math.max(1, Math.min(registrationTimeoutMs, deadline - Date.now()));
+    const remainingMs =
+      deadline === undefined ? Infinity : deadline - Date.now();
+    const cutShort = remainingMs < registrationTimeoutMs;
     try {
+      const timeoutMs = cutShort
+        ? Math.max(1, remainingMs)
+        : registrationTimeoutMs;
       return { peer: await register(timeoutMs), deadline };
     } catch (err) {
+      if (cutShort && isUnconfirmedRegistration(err)) throw lastRefusal;
       if (!isIdTaken(err)) throw err;
+      lastRefusal = err;
       const now = Date.now();
       refusedAt ??= now;
       deadline ??= now + totalTimeoutMs;
@@ -762,6 +780,7 @@ async function registerPastHeldId(
       if (now >= retryUntil) throw err;
       log.debug("this side's peer id is still held; registering again shortly");
       await delay(Math.min(delayMs, retryUntil - now), signal);
+      if (Date.now() >= deadline) throw err;
       delayMs = Math.min(2 * delayMs, HELD_ID_RETRY_MAX_DELAY_MS);
     }
   }
