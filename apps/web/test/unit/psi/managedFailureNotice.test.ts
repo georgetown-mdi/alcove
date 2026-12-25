@@ -174,6 +174,14 @@ const TIERS: Record<
   ],
   "partner-stopped-responding": [RUN_AGAIN, []],
   "shard-stalled": [RUN_AGAIN, []],
+  "sftp-connections-refused": [
+    RUN_AGAIN,
+    ["failed"],
+    "The SFTP server is refusing connections from this address for a short " +
+      "time, usually after failed sign-ins: it answered " +
+      '"Not allowed at this time" where it should have identified itself. ' +
+      "Wait a few minutes, then try again.",
+  ],
   transport: [RUN_AGAIN, []],
   missed: [RUN_AGAIN, []],
   expired: [NEEDS_INVITATION, []],

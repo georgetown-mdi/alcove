@@ -392,7 +392,7 @@ A limit: a file name the server lists is used as the server gives it, joined to 
   A one-off exchange's alert, on either seat, takes the title "The SFTP server is refusing connections", states the catalog's sentence for the cause and the browser's remedy, which says that the refused address is the SFTP relay's, and offers Try again.
   A saved exchange a person runs shows the sentence and remedy as its message, unless the exchange has expired, or this run's own outcome was not saved over an earlier failure whose alert comes first.
   A standing condition an earlier run raised shows in its own section beside the alert.
-  The run is recorded as a `"transport"` failure, as a scheduled run's is, so a later visit shows the transport alert.
+  The run is recorded as an `"sftp-connections-refused"` failure, as a scheduled run's is ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md), the `lastRun` row), so the run history, a later visit's alert, and the between-visit notification name the refusal too.
 - **A refused rename.**
   A server that refuses the rename of this party's own file ends the run with the catalog's `rename-refused` cause and the browser's remedy in place of the CLI's, which names a configuration key the web app does not set: ask the server's administrator to let the account rename files in the exchange directory (`webFailureRemedy.ts`).
   A session that ends during the rename fails the rename with the SFTP client's own session-closed message, which core passes through unchanged.

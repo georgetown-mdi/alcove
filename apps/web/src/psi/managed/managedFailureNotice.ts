@@ -11,12 +11,15 @@ import {
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
+  SFTP_CONNECTIONS_REFUSED_REMEDY,
   failureCauseSentence,
 } from "@alcove/failure-causes/failureCause";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
 import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 import { WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT } from "@alcove/core/exchange/signingChecks";
+
+import { webRemedyForCause } from "@exchange/webFailureRemedy";
 
 import { dateTimeLabel } from "../formatting";
 import { turnKeyFailureText } from "../transport/providerTurn";
@@ -506,6 +509,17 @@ function partnerStorageText(
   };
 }
 
+/** The SFTP server is refusing connections for a time, in the words the
+ * one-off exchange states it in. */
+export function sftpConnectionsRefusedText(): ManagedFailureText {
+  const cause = { kind: "sftp-connections-refused" } as const;
+  return {
+    cause: failureCauseSentence(cause),
+    step: webRemedyForCause(cause) ?? "",
+    notification: { step: SFTP_CONNECTIONS_REFUSED_REMEDY },
+  };
+}
+
 const TEMPORARY_PROBLEM =
   "This is usually a temporary connection problem, not a problem with your " +
   "data.";
@@ -777,6 +791,12 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
     notified: "after-failure",
     describe: () => sharedNameText(OWN_LEFTOVER_FILE_STEP),
   },
+  "sftp-connections-refused": {
+    group: "run-again",
+    sent: "unstated",
+    notified: "after-failure",
+    describe: () => sftpConnectionsRefusedText(),
+  },
   // The record holds no wait, so the time is stated only for a WebRTC run,
   // whose wait is fixed: an SFTP run's follows from the two record counts.
   "partner-stopped-responding": {
@@ -906,7 +926,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
 /** A failure of an SFTP run that only its live error names. The record holds the
  * run as another kind, so no scheduled window's end notifies of one. */
 export type ManagedLiveFailureKind =
-  "partner-file-too-old" | "earlier-attempt-file" | "sftp-connections-refused";
+  "partner-file-too-old" | "earlier-attempt-file";
 
 /** The group of every kind of failure, and what its run sent. */
 const LAYOUTS: Readonly<
@@ -918,7 +938,6 @@ const LAYOUTS: Readonly<
   ...KINDS,
   "partner-file-too-old": { group: "run-again", sent: "unstated" },
   "earlier-attempt-file": { group: "fix-here", sent: "unstated" },
-  "sftp-connections-refused": { group: "run-again", sent: "unstated" },
 };
 
 /** A tier's group. */

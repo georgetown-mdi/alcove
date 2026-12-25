@@ -183,6 +183,25 @@ describe("savedExchangeRow", () => {
     expect(row.status).toBe(`${lead} (${dateTimeLabel(new Date(at))})${step}`);
   });
 
+  test("an SFTP server refusing connections names it and the step", () => {
+    const at = "2026-07-10T09:00:00.000Z";
+    const row = savedExchangeRow(
+      record({
+        lastRun: {
+          at,
+          outcome: "failed",
+          failureKind: "sftp-connections-refused",
+        },
+      }),
+      undefined,
+      NOW,
+    );
+    expect(row.status).toBe(
+      "Last run stopped: the SFTP server is refusing connections " +
+        `(${dateTimeLabel(new Date(at))}); wait a few minutes, then try again`,
+    );
+  });
+
   test("a linkage shortfall displays as its own quiet line, not the input file's", () => {
     const row = savedExchangeRow(
       record({

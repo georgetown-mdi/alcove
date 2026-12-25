@@ -1232,26 +1232,43 @@ describe("classifyManagedRunFailure: an SFTP server refusing connections", () =>
     expect(shown(wrapped).kind).toBe("sftp-connections-refused");
   });
 
-  test("records as a transport failure, so a later visit reads that state", () => {
+  test("records its own kind, so a later visit shows the same alert", () => {
     const lastRun = rerunFailureLastRun(
       new BrowserSshConnectionsRefusedError(),
       NOW,
       false,
       false,
     );
-    expect(lastRun).toMatchObject({
+    expect(lastRun).toStrictEqual({
+      at: new Date(NOW).toISOString(),
       outcome: "failed",
-      failureKind: "transport",
+      failureKind: "sftp-connections-refused",
     });
+    const laterVisit = managedRunFailureFromRecord(
+      record({ ...SFTP_RECORD_FIELDS, lastRun }),
+      undefined,
+      NOW,
+    );
+    expect(laterVisit).toEqual(shown(new BrowserSshConnectionsRefusedError()));
+  });
+
+  test("shows the transport alert at a later visit to a record without the kind", () => {
     const laterVisit = withCopy(
-      managedRunFailureFromRecord(
-        record({ ...SFTP_RECORD_FIELDS, lastRun }),
-        undefined,
-        NOW,
-      ),
+      managedRunFailureFromRecord(stored, undefined, NOW),
     );
     expect(laterVisit.kind).toBe("transport");
     expect(laterVisit.message).not.toContain("refusing connections");
+  });
+
+  test("records a transport failure once the data exchange began", () => {
+    expect(
+      rerunFailureLastRun(
+        new BrowserSshConnectionsRefusedError(),
+        NOW,
+        false,
+        true,
+      ),
+    ).toMatchObject({ failureKind: "transport" });
   });
 
   test("gives way to an earlier failure this run's outcome was not saved over", () => {

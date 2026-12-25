@@ -12,6 +12,7 @@ import { encodeInvitation } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
+import { BrowserSshConnectionsRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import {
   ManagedExchangeExpiredError,
   benignRerunOutcome,
@@ -434,6 +435,41 @@ describe("runManagedRerun: a partner who never arrives", () => {
         .mocked(recordManagedExchangeLastRun)
         .mock.calls.map(([, lastRun]) => lastRun),
     ).toEqual([{ at: new Date(at).toISOString(), ...recorded }]);
+  });
+});
+
+describe("runManagedRerun: an SFTP server refusing connections", () => {
+  test("stores that cause for a later visit to name", async () => {
+    stubGrantingWebLocks();
+    const at = Date.parse("2026-07-14T12:00:00.000Z");
+    storedRecord.value = record(SFTP_RECORD_FIELDS);
+    const refused = new BrowserSshConnectionsRefusedError();
+
+    await expect(
+      runManagedRerun(
+        record(SFTP_RECORD_FIELDS),
+        {
+          acquireInput: () => Promise.resolve("rows"),
+          handshake: () => Promise.reject(refused),
+          dataExchange: () => {
+            throw new Error("the data exchange must not run");
+          },
+        },
+        { now: () => at },
+      ),
+    ).rejects.toBe(refused);
+
+    expect(
+      vi
+        .mocked(recordManagedExchangeLastRun)
+        .mock.calls.map(([, lastRun]) => lastRun),
+    ).toEqual([
+      {
+        at: new Date(at).toISOString(),
+        outcome: "failed",
+        failureKind: "sftp-connections-refused",
+      },
+    ]);
   });
 });
 

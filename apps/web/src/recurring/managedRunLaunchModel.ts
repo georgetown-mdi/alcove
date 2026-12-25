@@ -868,10 +868,7 @@ function classifyLaunchState(
     shownTier === "transport" || shownTier === "partner-stopped-responding";
   const cause = failureCauseOf(error);
   if (liveTransport && cause?.kind === "sftp-connections-refused")
-    return failureState(cause.kind, {
-      cause: failureCauseSentence(cause),
-      step: webRemedyForCause(cause) ?? "",
-    });
+    return recorded("sftp-connections-refused");
   const stoppedResponding = liveTransport
     ? partnerStoppedRespondingCopy(error)
     : undefined;

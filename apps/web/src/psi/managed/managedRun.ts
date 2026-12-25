@@ -604,11 +604,14 @@ function ownPartnerCertificateRefusal(error: unknown): string | undefined {
  * `partner-stopped-responding`, and a stalled PSI worker ({@link isShardStalled})
  * records `shard-stalled`. A failure holding the catalog's
  * `message-write-unconfirmed` cause records `message-write-unconfirmed`, on
- * either side of the data exchange boundary. Everything else -- including the
- * four kinds below once the data exchange began -- records `transport`.
+ * either side of the data exchange boundary. A failure holding the catalog's
+ * `sftp-connections-refused` cause before the data exchange began records
+ * `sftp-connections-refused`. Everything else -- including the five kinds
+ * below once the data exchange began -- records `transport`.
  *
- * `terms-shortfall`, `auth`, `missed`, and `shared-name` require
- * `!dataExchangeStarted`: each tells the operator nothing left this device.
+ * `terms-shortfall`, `auth`, `missed`, `shared-name`, and
+ * `sftp-connections-refused` require `!dataExchangeStarted`: each tells the
+ * operator nothing left this device.
  * Every outcome here is `failed` apart from `missed`; `desynced` is stamped
  * elsewhere.
  */
@@ -696,6 +699,11 @@ export function rerunFailureLastRun(
   if (isShardStalled(error)) return failedRun(at, "failed", "shard-stalled");
   if (failureCauseOf(error)?.kind === "message-write-unconfirmed")
     return failedRun(at, "failed", "message-write-unconfirmed");
+  if (
+    failureCauseOf(error)?.kind === "sftp-connections-refused" &&
+    !dataExchangeStarted
+  )
+    return failedRun(at, "failed", "sftp-connections-refused");
   return failedRun(at, "failed", "transport");
 }
 

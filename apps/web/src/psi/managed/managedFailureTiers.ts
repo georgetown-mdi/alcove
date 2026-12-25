@@ -97,6 +97,8 @@ import type { ManagedLocalState } from "./managedLocalStateShape";
  * - `"message-write-unconfirmed"` -- an SFTP run could not confirm that a
  *   message it wrote reached the exchange folder (remove the exchange's files
  *   from it, then both parties start again).
+ * - `"sftp-connections-refused"` -- the SFTP server is refusing connections
+ *   from the SFTP relay's address for a short time (wait, then retry).
  * - `"transport"` -- a connection drop that is not a failed-closed handshake, or a
  *   cancelled run (retry).
  * - `"unexplained"` -- a failed-closed (`auth`) handshake with no benign

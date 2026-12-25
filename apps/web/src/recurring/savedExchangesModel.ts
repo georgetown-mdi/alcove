@@ -276,6 +276,8 @@ function tierStatus(
       return `Last run stopped: your partner stopped responding (${at}); ask your partner to check their run`;
     case "shard-stalled":
       return `Last run stopped: encrypting or matching the data made no progress (${at}); run the exchange again`;
+    case "sftp-connections-refused":
+      return `Last run stopped: the SFTP server is refusing connections (${at}); wait a few minutes, then try again`;
     case "shared-name":
       return `Last run stopped: the exchange folder holds a file with this side's name (${at}); ask your partner to change peer_id in their alcove.yaml`;
     case "message-write-unconfirmed":

@@ -27,6 +27,7 @@ import {
   TERMS_MAY_BE_DISCLOSED,
   tooLargeFailureClause,
 } from "@psi/managed/managedFailureCopy";
+import { sftpConnectionsRefusedText } from "@psi/managed/managedFailureNotice";
 import { dateTimeLabel } from "@psi/formatting";
 import { defaultRelayRefusalReason } from "@psi/transport/defaultRelayRefusal";
 import { recentRunsOf } from "@psi/managed/managedRecordLastRun";
@@ -422,8 +423,9 @@ interface RunHistoryEntry {
   /** The recorded failure kind phrased for display; absent where the entry
    * records none, or has a `failureDetail`. */
   failure?: string;
-  /** What stopped a run on its TURN key, and the step
-   * ({@link turnKeyFailureText}). */
+  /** What stopped a run, and the step: a TURN key failure
+   * ({@link turnKeyFailureText}) or an SFTP server refusing connections
+   * ({@link sftpConnectionsRefusedText}). */
   failureDetail?: string;
   /** The plain, accurate disclosure line for this entry. The run bookkeeping holds
    * no match result, count, or row value (it is closed enums and a timestamp), so
@@ -448,7 +450,10 @@ const OUTCOME_LABELS: Record<ManagedExchangeLastRun["outcome"], string> = {
 /** The display phrase for each recorded failure kind, completing a sentence
  * that starts with the outcome. */
 const FAILURE_KIND_LABELS: Record<
-  Exclude<ManagedExchangeFailureKind, "too-large">,
+  Exclude<
+    ManagedExchangeFailureKind,
+    "too-large" | "sftp-connections-refused"
+  >,
   string
 > = {
   auth: "the handshake could not authenticate your partner",
@@ -488,12 +493,25 @@ const FAILURE_KIND_LABELS: Record<
 /** The failure kind an entry records, phrased for display. */
 function failureLabel(entry: ManagedExchangeLastRun): string | undefined {
   const kind = entry.failureKind;
-  if (kind === undefined) return undefined;
+  if (kind === undefined || kind === "sftp-connections-refused")
+    return undefined;
   if (kind === "input" && entry.oversizedInput === true)
     return OVERSIZED_INPUT_CLAUSE;
   return kind === "too-large"
     ? tooLargeFailureClause(entry)
     : FAILURE_KIND_LABELS[kind];
+}
+
+/** The cause and step of an entry whose failure a label cannot state. */
+function failureDetailOf(entry: ManagedExchangeLastRun): string | undefined {
+  const text =
+    entry.failureKind === "sftp-connections-refused"
+      ? sftpConnectionsRefusedText()
+      : entry.failureKind === "turn-provider-credential" &&
+          entry.turnKeyFailure !== undefined
+        ? turnKeyFailureText(entry.turnKeyFailure, "recorded")
+        : undefined;
+  return text === undefined ? undefined : `${text.cause} ${text.step}`;
 }
 
 /** The disclosure line for a succeeded run. */
@@ -555,6 +573,7 @@ const FAILURE_DISCLOSURE_POSITIONS: Readonly<
   // ../psi/managed/managedRun.ts).
   auth: "nothing-sent",
   "shared-name": "nothing-sent",
+  "sftp-connections-refused": "nothing-sent",
   // As the partner's data channel opens, before any frame of the run on it.
   "partner-channel-not-reliable": "nothing-sent",
   // At the terms exchange, which includes the rotation persist.
@@ -635,20 +654,14 @@ export function runHistoryEntries(
         : entry.outcome === "skipped"
           ? SKIPPED_DISCLOSURE
           : NON_SUCCEEDED_DISCLOSURES[disclosurePosition(entry)];
-    const turnKey =
-      entry.failureKind === "turn-provider-credential" &&
-      entry.turnKeyFailure !== undefined
-        ? turnKeyFailureText(entry.turnKeyFailure, "recorded")
-        : undefined;
-    const failure = turnKey === undefined ? failureLabel(entry) : undefined;
+    const detail = failureDetailOf(entry);
+    const failure = detail === undefined ? failureLabel(entry) : undefined;
     return {
       at: entry.at,
       when: dateTimeLabel(new Date(entry.at)),
       outcome: OUTCOME_LABELS[entry.outcome],
       ...(failure !== undefined ? { failure } : {}),
-      ...(turnKey !== undefined
-        ? { failureDetail: `${turnKey.cause} ${turnKey.step}` }
-        : {}),
+      ...(detail !== undefined ? { failureDetail: detail } : {}),
       disclosure,
       ...(entry.outcome === "succeeded" && entry.healedCutRotation === true
         ? { healNote: recordedHealNote(record) }
