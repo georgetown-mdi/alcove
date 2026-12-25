@@ -173,6 +173,7 @@ The closed set of `source` values. `WARNING_SOURCES` in `packages/cli-contract/s
 | `previousSecretKept` | A completed run could not remove the previous shared secret from its key file or Vault secret once its partner had saved the new one ([SHARED_SECRET_ROTATION.md](SHARED_SECRET_ROTATION.md#the-previous-secret), The drop). The message says that a later run replaces it or, where the Vault secret changed after the run read it, that another copy of the exchange may be running and to stop that copy. Raised once, after the output stage and before the `metrics` event, and only on a run that stored first; a run that ends on an `error` event raises none. The cause of the failed removal goes to the human log alone. The exit code is the run's own. Its text is fixed for each kind of key store and for that changed secret. |
 | `partnerMlDsa87NotChecked` | The partner's signing certificate has an ML-DSA-87 key, and this process cannot verify ML-DSA-87, so the receipt swap checked only the partner's ECDSA signatures and wrote the receipt as received ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#the-v2-signed-receipt), The live step). The message names where `alcove receipt verify` checks the rest. Raised once, after the receipt swap, and only on a signing run. Its text is fixed. |
 | `runFilesInSharedFolder` | One of the run's own files is inside a folder a `filedrop` run shares with its partner, so the partner can read it: the output folder, or the working directory where the run writes its record there, the key file, the signing identity file, or the log file. The message names the file and the folder and says where to move it. Raised once for each such file, before any network contact, and only on a `filedrop` run. |
+| `unfinishedRun` | An earlier run of this exchange may have sent its payload, and no exchange record of it was saved: the note it saves just before sending is still there ([EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#a-run-that-is-killed)). The message names the time that run was about to send and the note's path, and allows for a run that is still going. The run goes on. Raised once, before any network contact, and only on a run that writes a record. |
 
 The console relay passes every value above through unchanged on its own job event stream, where the notices it composes itself take a disjoint set of values ([SERVER_JOB_SUBPROCESS.md](SERVER_JOB_SUBPROCESS.md#warning-sources-on-the-job-stream)).
 
@@ -664,7 +665,7 @@ Each check is bounded by the connection's `server_connect_timeout_ms`, and one t
 A path is resolved before the checks start, with no time limit, as a run resolves it, so a relative path into a mount that does not answer holds the command, as it holds a run.
 
 Where `signing.mode` is `certificate`, the command then loads the signing identity where a run finds it, with the load a run makes before it connects: at `signing.identity_file`, else at the default location, which it first checks as a file as above.
-It and the key file are the files the command reads, and the load is skipped where the check of `signing.identity_file` as a file already found a problem.
+It, the key file, and the note below are the files the command reads, and the load is skipped where the check of `signing.identity_file` as a file already found a problem.
 Where `signing.mode` is not `certificate`, the command looks where a run would look for the signing identity if it signed, does not check that a file there loads, and reports no problem for it.
 The report, and not the line, says whether signed receipts are on or off and where the signing identity is.
 
@@ -677,6 +678,7 @@ A stated limit: a run also refuses a folder holding the key file that it cannot 
 A file that holds no key a run reads, and a key whose shared secret has expired, which a run refuses, are problems.
 A key whose shared secret expires within the window in which a run warns, after it, that the secret expires soon is not a problem, since a run uses it.
 Where a `key_store` is set, a run does not read the key file, and it is not checked.
+Where none is set, the command also looks beside the key file for the note an earlier run left with no exchange record saved, and reports it [apart from the problems](#an-unfinished-run).
 
 The command then reports what a run refuses in the configuration itself: a `webrtc` connection with no `connection.role`, and terms every exchange is refused under, whose legal agreement has expired or under which neither party expects a result.
 
@@ -700,6 +702,18 @@ A fault in Alcove itself ends the command either way.
 | ----- | ---- | ------- |
 | `version` | integer | `1`. The line's schema version. A reader takes only a version it knows. |
 | `problems` | array of objects | One per problem, [below](#a-problem), the shared folders first, then the files under `connection`, `signing`, and `key_store`, in that order, then the signing identity's load, then the key file, then a missing `connection.role`, then the terms, then, with `--relay`, a failed enrollment at the invitation's registrar, the TURN relay, and each WebSocket relay, or, in place of these, that the relays were not asked. Empty where the check found none. |
+| `unfinishedRun` | object | The note an earlier run left, [below](#an-unfinished-run). Absent where there is none. Additive under the same schema version. |
+
+### An unfinished run
+
+An earlier run may have sent its payload, and no exchange record of it was saved: the note it saves just before sending is still there ([EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#a-run-that-is-killed)).
+It is not a problem and does not change the exit code.
+A run that is still going has such a note too.
+
+| Member | Type | Meaning |
+| ------ | ---- | ------- |
+| `path` | string | The absolute path of the note, which is beside the key file. |
+| `startedAt` | string | When that run was about to send, a UTC datetime ending in `Z`. Absent where the note no longer states it. |
 
 ### A problem
 

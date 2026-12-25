@@ -56,6 +56,8 @@ export async function writeExchangeOutputs(params: {
   loggerName: string;
   log: ReturnType<typeof getLogger>;
   eventStream: EventStreamEmitter | undefined;
+  /** Called once the exchange record is on disk. */
+  onRecordWritten: () => void;
   onOutputComplete: FileSyncRuntimeOptions["onOutputComplete"];
   onRemoteFollowUp: FileSyncRuntimeOptions["onRemoteFollowUp"];
 }): Promise<ExchangeOutputs> {
@@ -69,6 +71,7 @@ export async function writeExchangeOutputs(params: {
     loggerName,
     log,
     eventStream,
+    onRecordWritten,
     onOutputComplete,
     onRemoteFollowUp,
   } = params;
@@ -247,11 +250,13 @@ export async function writeExchangeOutputs(params: {
     if (written.kind === "failed") {
       missingArtifacts.push(written.message);
       record = { kind: "notWritten" };
-    } else
+    } else {
+      onRecordWritten();
       record = {
         kind: "written",
         path: pathForSystem(written.paths.recordFilePath),
       };
+    }
   }
 
   // Persist the signed receipt after the self-attested record.

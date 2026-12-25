@@ -13,6 +13,7 @@ import {
   type CheckProblem,
   type CheckRelayCauseKind,
   type CheckRemedy,
+  type CheckUnfinishedRun,
 } from "@alcove/cli-contract";
 import { defaultSigningFolder } from "@alcove/cli-contract/signing-identity-location";
 import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
@@ -125,6 +126,11 @@ import {
   TRUST_THE_NETWORK_CA,
 } from "../outboundAccess";
 import { assertIdentityMatchesAgreedTerms } from "@alcove/party-files/signingIdentityDivergence";
+import {
+  readUnfinishedRunNote,
+  unfinishedRunNoteBesideKeyFile,
+  unfinishedRunNotice,
+} from "../unfinishedRunNote";
 import { settleWithinCeiling } from "../util/ceiling";
 import { renderFailureForOperator, runOrExit } from "../util/exit";
 import { PROCESS_RETURN_BUDGET_MS } from "../util/exitGate";
@@ -994,7 +1000,8 @@ export interface CheckOptions {
  * a file or folder was abandoned on its time limit, and what was learned of
  * the relays where a run uses them and they were to be asked. The common ID
  * columns no linkage key reads are returned beside the problems, not as one,
- * as is what to report of signed receipts.
+ * as is what to report of signed receipts and the note an earlier run left
+ * beside the key file.
  * Each file and folder is checked under the connection's
  * `server_connect_timeout_ms`, the bound a run's folder check has. Nothing is
  * written, and the signing identity is loaded only where the configuration
@@ -1015,6 +1022,7 @@ export async function configurationProblems(
   relays?: RelayFindings;
   unusedCommonIds: string[];
   signedReceipts?: SignedReceipts;
+  unfinishedRun?: CheckUnfinishedRun;
 }> {
   const { spec } = readConfigAsWritten(configFile);
   const timeoutMs =
@@ -1053,6 +1061,12 @@ export async function configurationProblems(
       `The channel is ${spec.connection.channel}, which uses no relay, so --relay has nothing to check.`,
     );
   const key = await keyFileProblem(spec, keyFile, timeoutMs);
+  const unfinishedRun =
+    spec.keyStore !== undefined || key.abandoned
+      ? undefined
+      : readUnfinishedRunNote(
+          unfinishedRunNoteBesideKeyFile(pathForSystem(keyFile)),
+        );
   let relays: RelayFindings | undefined;
   if (key.found !== undefined) problems.push(key.found);
   problems.push(...statedProblems(spec));
@@ -1089,6 +1103,7 @@ export async function configurationProblems(
     ...(relays !== undefined && { relays }),
     unusedCommonIds: commonIdsInNoKey(spec),
     ...(signedReceipts !== undefined && { signedReceipts }),
+    ...(unfinishedRun !== undefined && { unfinishedRun }),
   };
 }
 
@@ -1439,7 +1454,9 @@ const WRITE_UNCHECKED_LINE = "Write access to folders was not checked.";
  * for off the command that turns them on; for a key missing from a named
  * path, how to make one goes under that problem. `given` holds the files the
  * command line named, for the
- * `alcove relay` commands this report words itself. The report ends with the
+ * `alcove relay` commands this report words itself. The note
+ * `unfinishedRun` an earlier run left then gets a line. The report
+ * ends with the
  * note for each of `unusedCommonIds`, and how a key added for one reaches a
  * partner who has the terms, unless a problem found is remedied by a new
  * invitation, which gives the partner the terms.
@@ -1451,6 +1468,7 @@ export function problemsReport(
   given: Partial<RelayCheckFiles> = {},
   unusedCommonIds: readonly string[] = [],
   signedReceipts?: SignedReceipts,
+  unfinishedRun?: CheckUnfinishedRun,
 ): string {
   const file = shownPath(configFile);
   const count =
@@ -1503,6 +1521,8 @@ export function problemsReport(
       `For more on each relay, run ${commandOverGivenFiles("alcove relay check", given)}`,
     );
   lines.push(...signedReceiptsLines(signedReceipts, configFile));
+  if (unfinishedRun !== undefined)
+    lines.push(unfinishedRunNotice(unfinishedRun, "check"));
   lines.push(
     ...unusedCommonIds.map((column) =>
       unusedCommonIdNote(
@@ -1533,14 +1553,17 @@ export function builder(cmd: Argv): Argv {
           "secret that has not expired. Also report a webrtc connection\n" +
           "with no role, and terms every exchange is refused under: an\n" +
           "expired legal agreement, or no result for either party. On\n" +
-          "Windows, write access to folders is not checked. With --relay,\n" +
-          "also ask each relay a run uses whether it answers, as alcove\n" +
-          "relay check does. Each problem is printed with its setting, its\n" +
-          "cause, and what to do, and the command then exits 78. Runs no\n" +
-          "exchange and writes no file. --relay can enroll the exchange's\n" +
-          "relay key at the registrar your partner's invitation names, as\n" +
-          "a run does; without it, the command contacts no host, and\n" +
-          "reads no credential file's contents.",
+          "Windows, write access to folders is not checked. Also say where\n" +
+          "an earlier run left a note that it may have sent data and saved\n" +
+          "no exchange record, which is not a problem. With --relay, also\n" +
+          "ask each relay a run uses whether it answers, as alcove relay\n" +
+          "check does. Each problem is printed with its setting, its cause,\n" +
+          "and what to do, and the command then exits 78. Runs no exchange\n" +
+          "and writes no file.\n" +
+          "--relay can enroll the exchange's relay key at the registrar\n" +
+          "your partner's invitation names, as a run does; without it, the\n" +
+          "command contacts no host, and reads no credential file's\n" +
+          "contents.",
       )
       .epilog(`See ${CHECK_DOC_URL}`)
       .option("config-file", {
@@ -1594,19 +1617,29 @@ export async function handler(argv: Arguments): Promise<void> {
       closeLogging = close;
       const configPath = configFileFlag(argv);
       const keyFile = keyFileFlag(argv);
-      const { problems, abandoned, relays, unusedCommonIds, signedReceipts } =
-        await configurationProblems(configPath, {
-          keyFile,
-          ...(argv["relay"] === true && {
-            relay: {
-              writeStatementLine: (line) =>
-                writePlainLine(redactAndSanitizeForDisplay(line)),
-            },
-          }),
-        });
+      const {
+        problems,
+        abandoned,
+        relays,
+        unusedCommonIds,
+        signedReceipts,
+        unfinishedRun,
+      } = await configurationProblems(configPath, {
+        keyFile,
+        ...(argv["relay"] === true && {
+          relay: {
+            writeStatementLine: (line) =>
+              writePlainLine(redactAndSanitizeForDisplay(line)),
+          },
+        }),
+      });
       if (argv["json"] === true && relays?.refusal !== undefined)
         log.error(renderFailureForOperator(relays.refusal));
-      const output: CheckOutput = { version: CHECK_OUTPUT_VERSION, problems };
+      const output: CheckOutput = {
+        version: CHECK_OUTPUT_VERSION,
+        problems,
+        ...(unfinishedRun !== undefined && { unfinishedRun }),
+      };
       const unchecked =
         process.platform === "win32" ? `${WRITE_UNCHECKED_LINE}\n` : "";
       const written = writeToStdout(
@@ -1624,6 +1657,7 @@ export async function handler(argv: Arguments): Promise<void> {
               },
               unusedCommonIds,
               signedReceipts,
+              unfinishedRun,
             )}\n${unchecked}`,
       );
       // Not process.exit: the report may still be draining to a pipe.

@@ -184,6 +184,10 @@ import {
   type TeardownOutcome,
 } from "./transportTeardown";
 import {
+  ownUnfinishedRunNote,
+  type OwnUnfinishedRunNote,
+} from "./unfinishedRunNote";
+import {
   exitCodeForError,
   fixedNextStep,
   withCommandsToCopyBeneath,
@@ -631,6 +635,7 @@ async function runExchangeStage(params: {
     ((columns: string[]) => Promise<PayloadReceiveFillAnswer>) | undefined;
   onTermsChange: ((change: TermsChange) => Promise<void>) | undefined;
   onTermsExchanged: (() => Promise<void>) | undefined;
+  unfinishedRunNote: OwnUnfinishedRunNote | undefined;
   writeRecord: boolean;
   stageTimer: { open: (id: string) => void; close: () => void };
   psiProgress: PsiProgressDisplay;
@@ -655,6 +660,7 @@ async function runExchangeStage(params: {
     onPayloadReceiveFill,
     onTermsChange,
     onTermsExchanged,
+    unfinishedRunNote,
     writeRecord,
     stageTimer,
     psiProgress,
@@ -695,6 +701,7 @@ async function runExchangeStage(params: {
   // starts.
   let psiWorkerHeapBytes: number | undefined;
   const psiFrameMemoryCheck = inboundFrameMemoryCheck();
+  let partnerIdentity: string | undefined;
   return runExchange(
     // Every authenticated run reaches here with `secure`, the AEAD
     // decorator over mc, since authenticateRun refuses a handshake that
@@ -776,6 +783,9 @@ async function runExchangeStage(params: {
       ...(onPayloadReceiveFill !== undefined ? { onPayloadReceiveFill } : {}),
       ...(onTermsChange !== undefined ? { onTermsChange } : {}),
       ...(onTermsExchanged !== undefined ? { onTermsExchanged } : {}),
+      ...(unfinishedRunNote !== undefined && {
+        beforePayloadSend: () => unfinishedRunNote.save(partnerIdentity),
+      }),
       // Advertise the observed SFTP host key for cross-party
       // reconciliation only when the exchange runs over the
       // authenticated, AEAD-wrapped channel (`secure` set): the value is
@@ -901,6 +911,7 @@ async function runExchangeStage(params: {
       ...(channel === "webrtc" && { checkJoinedSet: joinedSetMemoryCheck() }),
       onProtocolConfirmed: (partnerTerms, resolvedRole, runShape) => {
         run.termsAgreed = true;
+        partnerIdentity = partnerTerms.identity;
         // identity is partner-controlled free text with no consistency
         // check (a mutually-distrusting party sets it), so escape it
         // before it reaches the operator's terminal/logs. A partner that
@@ -2278,7 +2289,9 @@ export interface RunProtocolOptions {
  * fails the exchange but is reported: a `warning` event on the
  * machine-interface stream and `PERSISTENCE_LOSS_EXIT_CODE`, so an
  * unattended run is not treated as a clean success or retried as a
- * transport failure.
+ * transport failure. Such a run also saves a note just before its payload is
+ * sent and removes it once the record is written, or where the run ends owing
+ * none, so one killed in between leaves it (unfinishedRunNote.ts).
  *
  * `saveIntent` holds this party's zero-setup `--save` intent for the
  * exchange's in-band bootstrap (see {@link runExchange}). Omit it on every
@@ -2638,6 +2651,10 @@ export async function runProtocol(
   process.on("SIGTERM", onSigterm);
 
   const nextRunHeals = nextRunCanHeal(auth);
+  const unfinishedRunNote =
+    build.unfinishedRunNotePath === undefined
+      ? undefined
+      : ownUnfinishedRunNote(build.unfinishedRunNotePath, log);
   try {
     const role = await openRunTransport({
       build,
@@ -2737,6 +2754,7 @@ export async function runProtocol(
                 eventStream,
               })
           : undefined,
+      unfinishedRunNote,
       writeRecord,
       stageTimer,
       psiProgress,
@@ -2778,6 +2796,7 @@ export async function runProtocol(
       loggerName,
       log,
       eventStream,
+      onRecordWritten: () => unfinishedRunNote?.remove(),
       onOutputComplete: fileSyncRuntime.onOutputComplete,
       onRemoteFollowUp: fileSyncRuntime.onRemoteFollowUp,
     });
@@ -2959,11 +2978,12 @@ export async function runProtocol(
         );
         if (written.kind === "failed")
           emit((e) => e.warning("terminatedRunRecord", written.message));
+        else unfinishedRunNote?.remove();
       } else if (exchangeRecordOwedButUnbuilt(err)) {
         emit((e) =>
           e.warning("terminatedRunRecord", TERMINATED_RECORD_UNBUILT_WARNING),
         );
-      }
+      } else if (!run.exchangeComplete) unfinishedRunNote?.remove();
     }
 
     // Core tags the rendezvous peer-wait and key-exchange handshake timeouts

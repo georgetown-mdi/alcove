@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import {
   preparePayload,
@@ -908,6 +908,61 @@ test("exchangePayloads: each party receives the other's payload", async () => {
     rowIndices: [1, 3],
     rows: [["B"], ["D"]],
   });
+});
+
+test("exchangePayloads: beforeLocalPayload runs once on each side, before that side's first part", async () => {
+  const [connA, connB] = createMessagePipe();
+  const order: string[] = [];
+  const recordingSends = (
+    conn: typeof connA,
+    role: "initiator" | "responder",
+  ): typeof connA =>
+    Object.assign(Object.create(conn) as typeof connA, {
+      send: (message: Parameters<typeof conn.send>[0]) => {
+        order.push(`${role} sends`);
+        return conn.send(message);
+      },
+      receive: (timeoutMs?: number) => conn.receive(timeoutMs),
+    });
+  const run = (conn: typeof connA, role: "initiator" | "responder") =>
+    exchangePayloads(
+      recordingSends(conn, role),
+      role,
+      { hasData: false },
+      PAYLOAD_ROWS_ADMITTED,
+      undefined,
+      async () => {
+        await Promise.resolve();
+        order.push(`${role} saves`);
+      },
+    );
+  await Promise.all([run(connA, "initiator"), run(connB, "responder")]);
+  expect(order).toEqual([
+    "initiator saves",
+    "initiator sends",
+    "responder saves",
+    "responder sends",
+  ]);
+});
+
+test("exchangePayloads: a throw from beforeLocalPayload sends nothing and reports no hand-off", async () => {
+  const [connA] = createMessagePipe();
+  const send = vi.spyOn(connA, "send");
+  const handedOff = vi.fn();
+  await expect(
+    exchangePayloads(
+      connA,
+      "initiator",
+      { hasData: false },
+      PAYLOAD_ROWS_ADMITTED,
+      handedOff,
+      () => {
+        throw new Error("not now");
+      },
+    ),
+  ).rejects.toThrow("not now");
+  expect(send).not.toHaveBeenCalled();
+  expect(handedOff).not.toHaveBeenCalled();
 });
 
 test("exchangePayloads: empty values, nulls and multi-byte UTF-8 cross unchanged", async () => {

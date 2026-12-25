@@ -65,6 +65,11 @@ import {
   preflightOutputFolder,
   runFilesInSharedFolderWarnings,
 } from "../resultFile";
+import {
+  readUnfinishedRunNote,
+  unfinishedRunNotePath,
+  unfinishedRunNotice,
+} from "../unfinishedRunNote";
 import { normalizeLogFilePath } from "../util/logging";
 import {
   emitTo,
@@ -697,6 +702,9 @@ export async function preflightRun(options: {
 export interface PreparedTransport {
   /** Where the run keeps the rotated secret; set whenever the run authenticates. */
   keyStore?: KeyStore;
+  /** Where the run saves its {@link unfinishedRunNotePath} note; unset where
+   * it writes no record. */
+  unfinishedRunNotePath?: string;
   webRtcDial?: WebRtcDial;
   client?: LocalFSClient | SSH2SFTPClientAdapter;
   fileSync?: FileSyncConnection;
@@ -851,6 +859,20 @@ export async function prepareTransport(
   })) {
     log.warn(warning);
     emit((e) => e.warning("runFilesInSharedFolder", warning));
+  }
+  if (writeRecord) {
+    build.unfinishedRunNotePath = unfinishedRunNotePath({
+      keyStore: checked.keyStore,
+      output,
+      connection,
+      identity: prepared.linkageTerms.identity,
+    });
+    const left = readUnfinishedRunNote(build.unfinishedRunNotePath);
+    if (left !== undefined) {
+      const notice = unfinishedRunNotice(left, "run");
+      log.warn(notice);
+      emit((e) => e.warning("unfinishedRun", notice));
+    }
   }
   if (connection.channel === "webrtc") {
     // The file-sync construction below has no webrtc counterpart: on this
