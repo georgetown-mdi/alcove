@@ -8,6 +8,10 @@
  */
 
 import {
+  OVERSIZED_INPUT_CLAUSE,
+  tooLargeFailureClause,
+} from "@psi/managed/managedFailureCopy";
+import {
   automaticBackupOnMarker,
   deriveManagedBackupState,
 } from "@psi/managed/managedBackupState";
@@ -29,10 +33,6 @@ import {
 } from "@psi/managed/managedRecordPartnerCertificate";
 import { managedExchangeLapsed } from "@psi/managed/managedExpiry";
 import { raisedStandingCondition } from "@psi/managed/managedRecordLastRun";
-import {
-  OVERSIZED_INPUT_CLAUSE,
-  tooLargeFailureClause,
-} from "@psi/managed/managedFailureCopy";
 import { turnKeyFailureText } from "@psi/transport/providerTurn";
 
 import { dateLabel, dateTimeLabel } from "@psi/formatting";
