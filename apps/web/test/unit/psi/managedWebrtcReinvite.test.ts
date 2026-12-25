@@ -4,6 +4,7 @@ import {
   decodeInvitation,
   encodeInvitation,
 } from "@alcove/core/config/invitation";
+import { DEMO_SITE_ORIGIN } from "@alcove/core/config/demoSiteLink";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
@@ -602,9 +603,11 @@ describe("the driver taking an opened webrtc invitation", () => {
   });
 
   test("the signing fingerprint a pasted invitation names is read before any take, and an unreadable one has none", async () => {
+    const record = webrtcRecord("acceptor");
     const { encoded } = await inviterReinvite();
-    expect(await pastedInvitationSigning(encoded)).toEqual({
+    expect(await pastedInvitationSigning(encoded, record)).toEqual({
       stated: undefined,
+      takeable: true,
     });
     const signed = await inviterReinvite({
       record: webrtcRecord(
@@ -613,11 +616,69 @@ describe("the driver taking an opened webrtc invitation", () => {
         { signing: { mode: "certificate" } },
       ),
     });
-    expect(await pastedInvitationSigning(signed.encoded)).toEqual({
+    expect(await pastedInvitationSigning(signed.encoded, record)).toEqual({
       stated: NEW_PIN,
+      takeable: true,
     });
-    expect(await pastedInvitationSigning("not an invitation")).toBeUndefined();
-    expect(await pastedInvitationSigning("")).toBeUndefined();
+    for (const unread of ["not an invitation", ""])
+      expect(await pastedInvitationSigning(unread, record)).toBeUndefined();
+  });
+
+  test("a pasted invitation the take would not use is read as one", async () => {
+    const { encoded, token } = await inviterReinvite();
+    const record = webrtcRecord("acceptor");
+    const takeable = async (
+      over: RunnableManagedExchangeRecord,
+      input = encoded,
+      now = NOW,
+    ) =>
+      (
+        await pastedInvitationSigning(input, over, {
+          decode: decodeInvitation,
+          now: () => now,
+          refuseDemoSiteLinks: () => true,
+        })
+      )?.takeable;
+
+    expect(await takeable(record)).toBe(true);
+    expect(
+      await takeable(
+        webrtcRecord(
+          "acceptor",
+          {},
+          { signing: { mode: "certificate", partnerFingerprint: PARTNER_PIN } },
+        ),
+        (
+          await inviterReinvite({
+            record: webrtcRecord(
+              "inviter",
+              { signingIdentity: { kind: "browser", fingerprint: NEW_PIN } },
+              { signing: { mode: "certificate" } },
+            ),
+          })
+        ).encoded,
+      ),
+    ).toBe(true);
+    expect(
+      await takeable(record, encoded, Date.parse(token.expires ?? "") + 1),
+    ).toBe(false);
+    expect(
+      await takeable(
+        webrtcRecord("acceptor", { sharedSecret: token.sharedSecret }),
+      ),
+    ).toBe(false);
+    expect(
+      await takeable(
+        webrtcRecord(
+          "acceptor",
+          {},
+          { linkageTerms: { ...ACCEPTED_TERMS, algorithm: "psi-c" } },
+        ),
+      ),
+    ).toBe(false);
+    expect(
+      await takeable(record, `${DEMO_SITE_ORIGIN}/accept#${encoded}`),
+    ).toBe(false);
   });
 });
 

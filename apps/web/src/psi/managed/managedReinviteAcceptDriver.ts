@@ -281,20 +281,35 @@ export async function takePartnerReinvite(
 
 /**
  * The signing fingerprint the invitation in `input`, a link or a bare code,
- * names for its inviter, for the page to say what taking it does to the pin
- * before the take: `{ stated }`, with `stated` undefined where it names none,
- * or `undefined` where `input` holds no invitation this page can decode.
- * Nothing is read from or written to the store.
+ * names for its inviter, for the page to say what taking it into `record` does
+ * to the pin and to signing before the take: `stated`, undefined where it
+ * names none, and `takeable`, whether {@link takePartnerReinvite} would take it
+ * or ask for a changed fingerprint. `undefined` where `input` holds no
+ * invitation this page can decode. Nothing is read from or written to the
+ * store.
  */
 export async function pastedInvitationSigning(
   input: string,
-  deps: Pick<PartnerReinviteDriverDeps, "decode"> = defaultDeps,
-): Promise<{ stated: string | undefined } | undefined> {
+  record: RunnableManagedExchangeRecord,
+  deps: Pick<
+    PartnerReinviteDriverDeps,
+    "decode" | "now" | "refuseDemoSiteLinks"
+  > = defaultDeps,
+): Promise<{ stated: string | undefined; takeable: boolean } | undefined> {
   const read = readInvitationText(input);
   if (read.kind === "refused") return undefined;
   try {
     const token = await deps.decode(read.invitation);
-    return { stated: token.inviterSigningFingerprint };
+    const refusedLink =
+      deps.refuseDemoSiteLinks() && isDemoSiteLinkOrigin(read.linkOrigin);
+    const { kind } = readPartnerReinvite(record, token, deps.now());
+    return {
+      stated: token.inviterSigningFingerprint,
+      takeable:
+        !refusedLink &&
+        (kind === "takes" || kind === "signing-change") &&
+        (await usedSecret(record, token.sharedSecret)) === undefined,
+    };
   } catch {
     return undefined;
   }

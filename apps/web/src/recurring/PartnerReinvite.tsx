@@ -16,9 +16,11 @@ import {
   takePartnerReinvite,
 } from "@psi/managed/managedReinviteAcceptDriver";
 import { holdsPartnerSigningPin } from "@psi/managed/managedReinviteAccept";
+import { managedSigningFingerprint } from "@psi/managed/managedExchangeRecord";
 import { readInvitationFile } from "@exchange/invitationFile";
 import { stopWaitingManagedWindowRun } from "@psi/managed/managedWindowRuns";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
+import { useSavedExchangeSigning } from "@exchange/savedExchangeSigning";
 
 import styles from "@styles/app.module.css";
 
@@ -68,7 +70,10 @@ import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchange
  * fingerprint, reach the store, through the driver's write. The write
  * takes the exchange's run lock, so the control waits out a run, and a run of
  * this window still waiting for its partner can be stopped to use the
- * invitation at once. `onChanged` is told once the stored exchange changed.
+ * invitation at once. Where the partner signs and the exchange does not, the
+ * take waits for the signing key it then turns signing on with
+ * ({@link useSavedExchangeSigning}), and for the pasted text to be read, which
+ * says whether it does. `onChanged` is told once the stored exchange changed.
  */
 export function PartnerReinvite({
   record,
@@ -89,29 +94,40 @@ export function PartnerReinvite({
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState(NO_PARTNER_REINVITE_VIEW);
-  const [pasted, setPasted] = useState<
-    { input: string; stated: string | undefined } | undefined
-  >();
+  const [pasted, setPasted] = useState<{
+    input: string;
+    signing: Awaited<ReturnType<typeof pastedInvitationSigning>>;
+  }>();
   useAppShellUpdateHold(input !== "", "edits");
 
   useEffect(() => {
     if (input.trim() === "") return;
     let live = true;
-    void pastedInvitationSigning(input).then((signing) => {
-      if (live && signing !== undefined)
-        setPasted({ input, stated: signing.stated });
+    void pastedInvitationSigning(input, record).then((read) => {
+      if (live) setPasted({ input, signing: read });
     });
     return () => {
       live = false;
     };
-  }, [input]);
+  }, [input, record]);
+  const reading = input.trim() !== "" && pasted?.input !== input;
+  const pastedSigning = pasted?.input === input ? pasted.signing : undefined;
   const keptPinNote =
-    pasted?.input === input
+    pastedSigning !== undefined
       ? partnerReinviteKeepsPinNote(
-          pasted.stated,
+          pastedSigning.stated,
           holdsPartnerSigningPin(record),
         )
       : undefined;
+  const signing = useSavedExchangeSigning({
+    exchangeId: record.id,
+    partyName: record.exchangeFile.linkageTerms.identity ?? "",
+    signs: managedSigningFingerprint(record) !== undefined,
+    partnerFingerprint:
+      view.pending?.stated ??
+      (pastedSigning?.takeable === true ? pastedSigning.stated : undefined),
+  });
+  const takeHeld = reading || signing.held;
 
   const [fileError, setFileError] = useState<string>();
   const [readingFile, setReadingFile] = useState(false);
@@ -131,11 +147,15 @@ export function PartnerReinvite({
   };
 
   const take = async (afterStop: boolean, confirmed?: PendingSigningChange) => {
+    if (takeHeld) return;
     setView(partnerReinviteViewAtTakeStart(view));
     setBusy(true);
     const end = await takePartnerReinviteInView({
       take: (encoded, options) =>
-        takePartnerReinvite(record.id, encoded, options),
+        takePartnerReinvite(record.id, encoded, {
+          ...options,
+          ...signing.takeOptions,
+        }),
       view,
       input,
       afterStop,
@@ -149,6 +169,7 @@ export function PartnerReinvite({
   };
 
   const stopRunAndTake = () => {
+    if (takeHeld) return;
     if (stopWaitingManagedWindowRun(record.id) !== "stopped") {
       onRecheckRunLock();
       return;
@@ -190,10 +211,11 @@ export function PartnerReinvite({
             </Text>
           )}
         </div>
+        {signing.offer}
         <SigningChangeAlert
           pending={view.pending}
           busy={busy}
-          confirmBlocked={runInFlight}
+          confirmBlocked={runInFlight || takeHeld}
           onConfirm={(change) => void take(false, change)}
           onCancel={() => setView(partnerReinviteViewAfterCancel())}
         />
@@ -209,13 +231,13 @@ export function PartnerReinvite({
             variant="default"
             onClick={() => void take(false)}
             loading={busy}
-            disabled={input.trim() === "" || runInFlight}
+            disabled={input.trim() === "" || runInFlight || takeHeld}
           >
             Use this invitation
           </Button>
         </div>
         <ManagedRunHolderNote
-          holder={runHolder}
+          holder={signing.held ? undefined : runHolder}
           text={PARTNER_REINVITE_HELD_BY_RUN_TEXT}
           stopLabel={partnerReinviteStopLabel(view)}
           busy={busy}

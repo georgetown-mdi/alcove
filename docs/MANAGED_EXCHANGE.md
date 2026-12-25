@@ -1589,7 +1589,10 @@ than an invitation's lifetime, that refusal lasts only until the secret the
 invitation set would have expired here. Using the invitation after that
 takes it, replacing the exchange's secret with one the partner no longer
 holds, so the next run fails and the recovery is another re-invite. An expired
-invitation is refused.
+invitation is refused. Where the invitation is from a partner who signs
+receipts and the exchange does not sign, the page says so, and **Use this
+invitation** waits until you tick **Sign a receipt**, as on the accept page
+above; the new secret and the receipt setting are saved together.
 
 On either channel, the exchange also takes the partner's signed-receipt key
 the invitation names. Where that key differs from the one the exchange holds

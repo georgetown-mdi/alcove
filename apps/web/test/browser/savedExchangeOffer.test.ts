@@ -20,6 +20,7 @@ import {
 import {
   PARTNER_REINVITE_KEEPS_PIN_NOTE,
   PARTNER_REINVITE_OPEN_FILE_LABEL,
+  PARTNER_REINVITE_SIGNING_CHANGE_CONFIRM,
 } from "@recurring/partnerReinviteModel";
 import {
   clearManagedExchanges,
@@ -362,9 +363,11 @@ describe("the offer of an invitation from a partner who signs", () => {
 });
 
 describe("the SFTP exchange page's fresh-invitation box", () => {
-  async function renderBox(): Promise<string> {
+  async function renderBox(
+    exchange = sftpExchange("Riverbend over SFTP"),
+  ): Promise<string> {
     const record = runnableManagedExchangeOrRefuse(
-      await createManagedExchange(sftpExchange("Riverbend over SFTP")),
+      await createManagedExchange(exchange),
     );
     app.render(
       createElement(PartnerReinvite, {
@@ -404,6 +407,133 @@ describe("the SFTP exchange page's fresh-invitation box", () => {
 
     await expect.element(page.getByText("Invitation used")).toBeInTheDocument();
     expect((await getManagedExchange(id))?.sharedSecret).toBe(secret);
+  });
+
+  const field = () => page.getByLabelText("Invitation link or text");
+  const use = () => page.getByRole("button", { name: "Use this invitation" });
+  const signs = () => page.getByRole("checkbox", { name: "Sign a receipt" });
+
+  test.each([
+    ["makes a key where there is none", false],
+    ["signs with the key already there", true],
+  ])(
+    "from a partner who signs, a yes %s, and the exchange then signs",
+    async (_name, held) => {
+      const earlier = held
+        ? (await createSigningIdentity("Riverbend Clinic")).identity
+        : undefined;
+      const id = await renderBox();
+      const { encoded, secret } = await reinvitation(
+        SFTP_ENDPOINT,
+        PARTNER_PIN,
+      );
+      await field().fill(encoded);
+      await expect.element(page.getByText(PARTNER_SIGNS)).toBeInTheDocument();
+      await expect.element(use()).toBeDisabled();
+
+      await signs().click();
+      await expect.element(use()).toBeEnabled();
+      await use().click();
+      await expect
+        .element(page.getByText("Invitation used"))
+        .toBeInTheDocument();
+
+      const [listed, ...others] = await listSigningIdentities();
+      expect(others).toEqual([]);
+      const stored = await getManagedExchange(id);
+      if (stored === undefined || listed.kind !== "usable")
+        throw new Error("the exchange or its key is gone");
+      expect(stored.sharedSecret).toBe(secret);
+      expect(stored.exchangeFile.signing).toEqual({
+        mode: "certificate",
+        partnerFingerprint: PARTNER_PIN,
+      });
+      expect(stored.signingIdentity).toEqual({
+        kind: "browser",
+        fingerprint: (earlier ?? listed.identity).fingerprint,
+      });
+      expect(await loadManagedSigner(stored)).toBeDefined();
+    },
+  );
+
+  test("from a partner who signs, a no leaves the invitation unused and makes no key", async () => {
+    const id = await renderBox();
+    const before = await getManagedExchange(id);
+    const { encoded } = await reinvitation(SFTP_ENDPOINT, PARTNER_PIN);
+    await field().fill(encoded);
+    // Not yet read, the invitation is not used either.
+    await expect.element(use()).toBeDisabled();
+    await expect.element(page.getByText(PARTNER_SIGNS)).toBeInTheDocument();
+    await expect.element(use()).toBeDisabled();
+    expect(await getManagedExchange(id)).toEqual(before);
+    expect(await listSigningIdentities()).toEqual([]);
+  });
+
+  test("an exchange that signs already keeps its key and sees no offer", async () => {
+    const exchange: NewManagedExchange = {
+      ...sftpExchange("Riverbend over SFTP"),
+      exchangeFile: composeManagedExchangeFile({
+        connection: { channel: "sftp", server: SFTP_SERVER },
+        linkageTerms: ACCEPTED_TERMS,
+        signing: { mode: "certificate", partnerFingerprint: PARTNER_PIN },
+      }),
+      signingIdentity: { kind: "browser", fingerprint: `${"O".repeat(42)}A` },
+    };
+    const id = await renderBox(exchange);
+    const { encoded, secret } = await reinvitation(SFTP_ENDPOINT, PARTNER_PIN);
+    await field().fill(encoded);
+    await use().click();
+    await expect.element(page.getByText("Invitation used")).toBeInTheDocument();
+    expect(page.getByText(PARTNER_SIGNS).query()).toBeNull();
+    const stored = await getManagedExchange(id);
+    expect(stored?.sharedSecret).toBe(secret);
+    expect(stored?.signingIdentity).toEqual(exchange.signingIdentity);
+  });
+
+  test("the key chosen is kept through the confirmation of a changed fingerprint", async () => {
+    const pinned = `${"Q".repeat(42)}A`;
+    const id = await renderBox({
+      ...sftpExchange("Riverbend over SFTP"),
+      exchangeFile: composeManagedExchangeFile({
+        connection: { channel: "sftp", server: SFTP_SERVER },
+        linkageTerms: ACCEPTED_TERMS,
+        signing: { mode: "none", partnerFingerprint: pinned },
+      }),
+    });
+    const { encoded, secret } = await reinvitation(SFTP_ENDPOINT, PARTNER_PIN);
+    await field().fill(encoded);
+    await signs().click();
+    await use().click();
+    const confirm = page.getByRole("button", {
+      name: PARTNER_REINVITE_SIGNING_CHANGE_CONFIRM,
+    });
+    await expect.element(confirm).toBeEnabled();
+    await expect.element(signs()).toBeChecked();
+    await confirm.click();
+    await expect.element(page.getByText("Invitation used")).toBeInTheDocument();
+    const stored = await getManagedExchange(id);
+    expect(stored?.sharedSecret).toBe(secret);
+    expect(stored?.exchangeFile.signing).toEqual({
+      mode: "certificate",
+      partnerFingerprint: PARTNER_PIN,
+    });
+  });
+
+  test("an invitation it would not take is refused with no offer to sign", async () => {
+    await renderBox();
+    const { encoded } = await reinvitation(WEBRTC_ENDPOINT, PARTNER_PIN);
+    await field().fill(encoded);
+    await use().click();
+    await expect
+      .element(page.getByText("This is a new exchange"))
+      .toBeInTheDocument();
+    expect(page.getByText(PARTNER_SIGNS).query()).toBeNull();
+
+    await field().fill("not an invitation");
+    await use().click();
+    await expect
+      .element(page.getByText("The invitation was not read"))
+      .toBeInTheDocument();
   });
 
   test("refuses an empty file and leaves the field as it was", async () => {
