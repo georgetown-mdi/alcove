@@ -32,11 +32,12 @@
  *     navigation whose fetch fails, for any reason including a network that
  *     blocks only this app's host, gets the cached document whatever its age.
  *   - Build assets are content-hashed, so cache-first returns the exact bytes
- *     their URL names for an entry this worker had from the host. A hit is
- *     checked for its status and content type, not its contents, so an entry
- *     that any other script of this origin wrote to the cache is served too
- *     when those match. A new deployment's document references new URLs, which
- *     miss the cache and are fetched.
+ *     their URL names for an entry stored from the host's own file. A hit is
+ *     checked for its status and content type, not its contents, so it also
+ *     serves an entry that matches on both and that another script of this
+ *     origin wrote to the cache, or that a miss took from a wrong script in
+ *     the browser's HTTP cache. A new deployment's document references new
+ *     URLs, which miss the cache and are fetched.
  *   - A new worker does NOT call skipWaiting() on install. It waits, and takes
  *     over when the last client controlled by the old worker goes away (the next
  *     cold start), or when a client applying it posts SKIP_WAITING_MESSAGE:
@@ -252,8 +253,8 @@ function shellUrl() {
  * no worker at all: the fetch handlers would fail subresources the network
  * delivered, and a navigation would serve the OLD cached document while the
  * network was handing back the NEW one, breaking the network-first invariant
- * above. A storage failure costs the client its offline copy, and requests to
- * the host for its build files on each load.
+ * above. A storage failure costs the client its offline copy, and a full store
+ * also the download, on each load, of the files its page lists.
  */
 async function tryCache(operation) {
   try {
@@ -401,9 +402,10 @@ async function handleNavigation(request) {
  * only once it is stored, so an offline reload immediately after the first load
  * finds the whole graph.
  *
- * A miss is fetched with `no-cache`. The browser's HTTP cache can hold the root
- * document or a harmful script under the file's name for a year, so its copy is
- * used only when the host answers that it is still the file.
+ * A miss takes the browser's HTTP cache's copy where it has one, which is how a
+ * page gets a file a deployment has removed from the host. That cache can also
+ * hold the host's root document under the file's name, so an answer that is not
+ * the file is asked for again with `no-cache`.
  */
 async function handleHashedAsset(request) {
   const cache = await tryCache(() => caches.open(ASSET_CACHE));
@@ -412,7 +414,17 @@ async function handleHashedAsset(request) {
       ? undefined
       : await tryCache(() => storedAsset(cache, request));
   if (cached !== undefined) return cached;
-  const response = await fetch(request, { cache: "no-cache" });
+  const first = await fetch(request);
+  let response = first;
+  if (!isStorableAsset(request.url, first)) {
+    try {
+      response = await fetch(request, { cache: "no-cache" });
+      // Chromium holds the connection of a response whose body is never read.
+      await first.body?.cancel();
+    } catch {
+      // The first answer stands.
+    }
+  }
   if (cache !== undefined && isStorableAsset(request.url, response)) {
     const toStore = response.clone();
     await tryCache(async () => {

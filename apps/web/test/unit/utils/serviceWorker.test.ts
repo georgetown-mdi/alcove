@@ -511,13 +511,55 @@ describe("build assets", () => {
     expect(harness.network.requested.length).toBe(before);
   });
 
-  test("that miss the cache are checked with the host, whatever the HTTP cache holds", async () => {
+  test("that miss the cache are asked for once, taking the HTTP cache's copy", async () => {
     const asset = "/assets/index-DDDD4444.js";
     harness.network.route(asset, () => javascript("// not stored yet"));
 
     await harness.handleFetch(subresourceRequest(asset));
 
-    expect(harness.network.cacheModesFor(asset)).toEqual(["no-cache"]);
+    expect(harness.network.cacheModesFor(asset)).toEqual([undefined]);
+  });
+
+  test.each([
+    ["the root document", () => html("<html>the root</html>")],
+    ["a missing file", () => new Response("gone", { status: 404 })],
+  ])(
+    "answered with %s are asked for again, checked with the host",
+    async (_, wrong) => {
+      const asset = "/assets/index-DDDD4444.js";
+      let answers = 0;
+      harness.network.route(asset, () =>
+        answers++ === 0 ? wrong() : javascript("// the real file"),
+      );
+
+      const response = await harness.handleFetch(subresourceRequest(asset));
+
+      expect(await response?.text()).toBe("// the real file");
+      expect(harness.network.cacheModesFor(asset)).toEqual([
+        undefined,
+        "no-cache",
+      ]);
+      expect(harness.cachedUrls(ASSET_CACHE)).toContain(
+        `${HARNESS_ORIGIN}${asset}`,
+      );
+    },
+  );
+
+  test("keep the first answer when the second request fails", async () => {
+    const asset = "/assets/index-DDDD4444.js";
+    let answers = 0;
+    harness.network.route(asset, () => {
+      if (answers++ > 0) throw new TypeError("Failed to fetch");
+      return html("<html>the first answer</html>");
+    });
+
+    const response = await harness.handleFetch(subresourceRequest(asset));
+
+    expect(await response?.text()).toBe("<html>the first answer</html>");
+    expect(answers).toBe(2);
+    expect(harness.cachedUrls(ASSET_CACHE)).not.toContain(
+      `${HARNESS_ORIGIN}${asset}`,
+    );
   });
 
   test("a new deployment's asset misses the cache and is fetched", async () => {

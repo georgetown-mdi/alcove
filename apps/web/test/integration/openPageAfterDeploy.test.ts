@@ -163,44 +163,49 @@ describe.skipIf(!hasHostedBuild)("a page left open across a deployment", () => {
   );
 
   test(
-    "gets a file it asks for from the host, not the wrong script the HTTP cache has",
+    "starts a worker again from the HTTP cache once the host no longer has its file",
     async () => {
-      const engine = builtAssets.find((path) => path.includes("psi_wasm_web"))!;
-      const real = readFileSync(join(hostedOutput, engine), "utf8");
-      const wrong = "/* not the engine */";
-      const page = await newPage();
-      const askedFor = () =>
-        page.evaluate(async (path) => (await fetch(path)).text(), engine);
-      // A page of this origin that registers no worker.
-      files.set("/blank.html", "<!doctype html>");
-      await page.goto(`${host.origin}/blank.html`);
-      files.set(engine, {
-        body: wrong,
+      const script = "/assets/probe.worker-AAAA1111.js";
+      files.set(script, {
+        body: 'postMessage("started");',
         headers: {
           "Content-Type": "text/javascript",
           "Cache-Control": HASHED_ASSET_CACHE_CONTROL,
         },
       });
-      expect(await askedFor()).toBe(wrong);
-      // The host does not have the file while the app has the others stored.
-      removeFromHost([engine]);
-      assetRequests = [];
+      const page = await newPage();
+      const startWorker = () =>
+        page.evaluate(
+          (path) =>
+            new Promise<string>((resolve) => {
+              const worker = new Worker(path, { type: "module" });
+              const settle = (outcome: string) => {
+                worker.terminate();
+                resolve(outcome);
+              };
+              worker.onmessage = () => settle("started");
+              worker.onerror = () => settle("failed to start");
+            }),
+          script,
+        );
       await page.goto(`${host.origin}/`);
-      await expect
-        .poll(() => storedAssets(page), { timeout: STORE_TIMEOUT_MS })
-        .toEqual(builtAssets.filter((path) => path !== engine));
-      await expect
-        .poll(() => assetRequests, { timeout: STORE_TIMEOUT_MS })
-        .toContain(engine);
-      files.delete(engine);
+      await untilBuildStored(page);
+      expect(await startWorker()).toBe("started");
+      expect(await storedAssets(page)).toContain(script);
+      const dropped = await page.evaluate(
+        async ([name, path]) => (await caches.open(name)).delete(path),
+        [assetCache, script],
+      );
+      expect(dropped).toBe(true);
+      removeFromHost([script]);
       assetRequests = [];
 
-      expect(await askedFor()).toBe(real);
+      expect(await startWorker()).toBe("started");
 
-      expect(assetRequests).toEqual([engine]);
-      expect(await storedAssets(page)).toEqual(builtAssets);
+      expect(assetRequests).toEqual([]);
+      expect(await storedAssets(page)).toContain(script);
     },
-    STORE_TIMEOUT_MS * 2 + LOAD_TIMEOUT_MS,
+    STORE_TIMEOUT_MS + LOAD_TIMEOUT_MS * 2,
   );
 
   test(
