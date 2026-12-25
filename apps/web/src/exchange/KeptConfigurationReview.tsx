@@ -25,7 +25,7 @@ export function ReviewLine({ line }: { line: KeptReviewLine }) {
         typeof segment === "string" ? (
           segment
         ) : (
-          <span key={index} className={styles.mono}>
+          <span key={index} className={`${styles.mono} ${styles.wrapAnywhere}`}>
             {segment.code}
           </span>
         ),

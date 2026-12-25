@@ -330,7 +330,7 @@ export function SignedReceiptCard({
               </Text>
             )}
             {chosen !== undefined && (
-              <Group gap="xs" wrap="nowrap" align="center">
+              <Group gap="xs" align="center">
                 <Text
                   size="sm"
                   className={`${styles.mono} ${styles.wrapAnywhere}`}

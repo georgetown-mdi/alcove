@@ -277,7 +277,7 @@ export function SigningChangeAlert({
         {partnerReinviteSigningChangeRows(pending).map(({ label, value }) => (
           <div key={label}>
             <dt>{label}</dt>
-            <dd>
+            <dd className={styles.wrapAnywhere}>
               <code>{value}</code>
             </dd>
           </div>
