@@ -4,13 +4,14 @@
 // before the next run dials. The signed request and its retries are core's
 // `registerRelayKey`; this module holds the key file and exit-code halves.
 
+import { ConnectionError, UsageError } from "@alcove/errors/errors";
 import {
-  ConnectionError,
-  UsageError,
-  markStatesItsOwnNextStep,
-} from "@alcove/errors/errors";
+  failureCauseSentence,
+  markFailureCause,
+} from "@alcove/failure-causes/failureCause";
 import {
   registerRelayKey,
+  relayKeyNotRegisteredCause,
   relayRegistrationOutcomeDetail,
 } from "@alcove/core/relayRegistrarClient";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -19,6 +20,7 @@ import type { RelayRegistrationEnvironment } from "@alcove/core/relayRegistrarCl
 
 import { AUTHENTICATION_FAILED_EXIT_CODE } from "@alcove/cli-contract";
 
+import { RELAY_REENROLLMENT_STEP } from "./failureRemedy";
 import type { KeyFile } from "./keyFile";
 import type { KeyStore } from "./keyStore";
 import { keyStoreWords, type KeyStoreKind } from "./keyStoreWords";
@@ -33,12 +35,6 @@ import { renderFailureForOperator, withExitCode } from "./util/exit";
 export { registerRelayKey } from "@alcove/core/relayRegistrarClient";
 export type { RelayRegistrationEnvironment } from "@alcove/core/relayRegistrarClient";
 
-/** The step every lost-key outcome names. */
-export const RELAY_REENROLLMENT_STEP =
-  "enroll the exchange again with the relay-owner token: run " +
-  "'alcove relay enroll --replace-relay-key' with this run's --config-file " +
-  "and --key-file, and enter the token when asked";
-
 /**
  * The failure a registration outcome other than `registered` becomes, for the
  * `stage` it was made at:
@@ -46,10 +42,10 @@ export const RELAY_REENROLLMENT_STEP =
  * - `rotation`: the run's own rotation, after the exchange;
  * - `pending`: the retry of an unconfirmed rotation, before the run dials.
  *
- * A refusal is exit 77 with the re-enrollment step, since the key the
- * registrar holds is not one this run has; an unavailable registrar is a
- * `transport` failure (69); a request the registrar will not take is a usage
- * error (64).
+ * A refusal is exit 77, since the key the registrar holds is not one this run
+ * has; an unavailable registrar is a `transport` failure (69); a request the
+ * registrar will not take is a usage error (64). Each holds a catalog cause,
+ * whose remedy states the step, and links the registrar's own answer.
  */
 export function relayRegistrationError(
   registrar: RelayRegistrar,
@@ -58,7 +54,6 @@ export function relayRegistrationError(
   keyStoreKind: KeyStoreKind,
 ): Error {
   const label = relayRegistrarLabel(registrar);
-  const detail = relayRegistrationOutcomeDetail(outcome);
   const what =
     stage === "rotation"
       ? `the exchange's shared secret rotated, and ${label} did not register ` +
@@ -70,42 +65,42 @@ export function relayRegistrationError(
     stage === "pending"
       ? "Nothing was sent to your partner, and the shared secret is unchanged."
       : "The rotated shared secret is kept.";
+  if (outcome.kind === "unavailable" && outcome.unreachable !== undefined) {
+    const next =
+      stage === "pending"
+        ? "Run the exchange again once the registrar answers."
+        : "The next run retries the registration before it dials; if " +
+          `the registrar then refuses it, ${RELAY_REENROLLMENT_STEP}.`;
+    return relayRegistrarUnreachableError(
+      what,
+      outcome.unreachable,
+      `${sent} ${next}`,
+    );
+  }
+  const cause = relayKeyNotRegisteredCause(outcome, stage === "rotation");
+  // The clause before it already states a registration not confirmed.
+  const why =
+    cause.failure === "not-confirmed" ? "" : ` ${failureCauseSentence(cause)}`;
+  const message = `${what}.${why} ${sent}`;
+  const answer = {
+    cause: new Error(relayRegistrationOutcomeDetail(outcome)),
+  };
   switch (outcome.kind) {
     case "refused":
-      return markStatesItsOwnNextStep(
+      return markFailureCause(
         withExitCode(
-          new Error(
-            `${what} (${detail}): the registrar does not hold the key this ` +
-              `run signed with. ${sent} Until the registrar holds this ` +
-              `exchange's current key, the relay refuses this party's runs; ` +
-              `${RELAY_REENROLLMENT_STEP}.`,
-          ),
+          new Error(message, answer),
           AUTHENTICATION_FAILED_EXIT_CODE,
         ),
+        cause,
       );
-    case "unavailable": {
-      const next =
-        stage === "pending"
-          ? "Run the exchange again once the registrar answers."
-          : "The next run retries the registration before it dials; if " +
-            `the registrar then refuses it, ${RELAY_REENROLLMENT_STEP}.`;
-      if (outcome.unreachable !== undefined)
-        return relayRegistrarUnreachableError(
-          what,
-          outcome.unreachable,
-          `${sent} ${next}`,
-        );
-      return new ConnectionError(
-        `${what}: ${detail}. ${sent} ${next}`,
-        "transport",
+    case "unavailable":
+      return markFailureCause(
+        new ConnectionError(message, "transport", answer),
+        cause,
       );
-    }
     case "rejected":
-      return new UsageError(
-        `${what}: it refused the request (${detail}). ${sent} Check ` +
-          "connection.relay_registrar in the configuration; once it is " +
-          `corrected, ${RELAY_REENROLLMENT_STEP}.`,
-      );
+      return markFailureCause(new UsageError(message, answer), cause);
   }
 }
 

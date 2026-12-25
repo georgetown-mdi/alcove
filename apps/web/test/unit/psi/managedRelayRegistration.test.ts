@@ -10,11 +10,14 @@ import { relayRegistrarAuthorization } from "@alcove/relay-protocol/relayRegistr
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
-  MANAGED_RELAY_REENROLLMENT_STEP,
+  ManagedRelayRegistrarStaleError,
+  applyManagedExchangeRelayRegistrar,
+  applyManagedExchangeRelayRegistrationConfirmed,
+} from "@psi/managed/managedRecordRelayRegistration";
+import {
   ManagedRelayRegistrationError,
   enrollManagedRelayRegistrar,
   managedRelayRegistrarForRun,
-  managedRelayReinviteKeyLostMessage,
   registerReinvitedManagedRelayKey,
   registerRotatedManagedRelayKey,
   relayRegistrarExchangeIdProblems,
@@ -22,11 +25,6 @@ import {
   retryPendingManagedRelayRegistration,
   stopManagedRelayRegistration,
 } from "@psi/managed/managedRelayRegistration";
-import {
-  ManagedRelayRegistrarStaleError,
-  applyManagedExchangeRelayRegistrar,
-  applyManagedExchangeRelayRegistrationConfirmed,
-} from "@psi/managed/managedRecordRelayRegistration";
 import {
   benignRerunOutcome,
   rerunFailureLastRun,
@@ -36,11 +34,14 @@ import {
   parseManagedExchangeRecord,
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
+import { MANAGED_RELAY_REENROLLMENT_STEP } from "@psi/managed/managedFailureCopy";
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
 import { applyManagedExchangeReinviteRotation } from "@psi/managed/managedRecordReinvite";
 import { applyManagedExchangeRotation } from "@psi/managed/managedRecordRotation";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { persistManagedExchangeRotation } from "@psi/managed/managedExchangeStore";
+
+import { webFailureMessage } from "@exchange/webFailureRemedy";
 
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 
@@ -518,6 +519,9 @@ describe("the registration after a run rotates", () => {
     expect(result.kind === "failed" ? result.message : "").toContain(
       "The next run retries the registration before it connects",
     );
+    expect(result.kind === "failed" ? result.message : "").not.toContain(
+      "The relay registrar did not confirm this exchange's relay key registration.",
+    );
     expect(store.cleared).toEqual([]);
   });
 });
@@ -583,16 +587,50 @@ describe("the retry before a run connects", () => {
     );
 
     expect(error).toBeInstanceOf(ManagedRelayRegistrationError);
-    const message = (error as Error).message;
-    expect(message).toContain("relay.example.org:8443");
-    expect(message).toContain("Nothing was sent to your partner");
-    expect(message).toContain(MANAGED_RELAY_REENROLLMENT_STEP);
+    expect(webFailureMessage(error)).toBe(
+      "This exchange records a relay key registration that was not " +
+        "confirmed, and the relay registrar at " +
+        "https://relay.example.org:8443 " +
+        `(exchange ${REGISTRAR.exchangeId}) did not confirm it before this ` +
+        "run connected (HTTP 401: proof refused). The relay registrar does " +
+        "not hold the key that signed this exchange's relay key " +
+        "registration. Nothing was sent to your partner, and the shared " +
+        "secret is unchanged. Until the registrar holds this exchange's " +
+        "current key, the relay refuses this exchange's runs; " +
+        `${MANAGED_RELAY_REENROLLMENT_STEP}.`,
+    );
     expect(store.cleared).toEqual([]);
     // Stopped before connecting: no bookkeeping of a run, and its own state.
     expect(rerunFailureLastRun(error, NOW.getTime(), false, false)).toBe(
       undefined,
     );
     expect(benignRerunOutcome(error, false)).toBe("relay-registration");
+  });
+
+  test("a registrar that does not answer in time reads as on the command line", async () => {
+    const timedOut = new Error("timed out");
+    timedOut.name = "TimeoutError";
+    const error = await retryPendingManagedRelayRegistration(
+      record({
+        relayRegistrar: REGISTRAR,
+        relayRegistrationPendingSince: PENDING_SINCE,
+      }),
+      REGISTRAR,
+      {
+        fetch: () => Promise.reject(timedOut),
+        sleep: () => Promise.resolve(),
+      },
+      recordingStore(),
+    ).then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+    const shown = webFailureMessage(error);
+    expect(shown).toContain(
+      "The relay registrar at relay.example.org port 8443 did not answer " +
+        "within 15 seconds.",
+    );
+    expect(shown).toContain("ask whoever runs the relay to check");
   });
 
   /**
@@ -777,8 +815,9 @@ describe("the registration a re-invite makes", () => {
     expect((error as ManagedRelayRegistrationError).outcome.kind).toBe(
       "key-lost",
     );
-    const message = (error as Error).message;
-    expect(message).toBe(managedRelayReinviteKeyLostMessage(REGISTRAR));
+    const message = webFailureMessage(error);
+    expect(message).toContain("re-invite replaced its shared secret");
+    expect(message).toContain("no run can register the current key");
     expect(message).toContain("Nothing was sent to your partner");
     expect(message).toContain(MANAGED_RELAY_REENROLLMENT_STEP);
     expect(rerunFailureLastRun(error, NOW.getTime(), false, false)).toBe(

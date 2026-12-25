@@ -86,6 +86,7 @@ import { meetingPointFromSecret } from "@psi/managed/managedMeetingPoint";
 import { recordedPartnerCertificateTrust } from "@psi/managed/managedRecordPartnerCertificate";
 
 import {
+  RELAY_KEY_NOT_REGISTERED_TITLE,
   webFailureMessage,
   webRemedyForCause,
 } from "@exchange/webFailureRemedy";
@@ -387,14 +388,14 @@ export function recordedRunFailure(
 
 /** The state of a run that stopped before connecting because its relay's
  * registrar did not confirm the registration the record held as pending. The
- * error's own message names the registrar, its answer, and the next step: a
- * retry where the registrar did not answer, owner-token re-enrollment where it
- * refused. */
+ * error's own message names the registrar and its answer, and the remedy for
+ * its cause the next step: a retry where the registrar did not answer,
+ * owner-token re-enrollment where it refused. */
 function relayRegistrationFailure(error: unknown): ManagedRunFailure {
   return {
     kind: "relay-registration",
-    title: "The relay registrar did not confirm this exchange's relay key",
-    message: sanitizeErrorForDisplay(error),
+    title: RELAY_KEY_NOT_REGISTERED_TITLE,
+    message: webFailureMessage(error),
     recovery:
       error instanceof ManagedRelayRegistrationError &&
       error.outcome.kind === "unavailable"

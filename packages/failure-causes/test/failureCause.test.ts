@@ -110,6 +110,17 @@ const SAMPLES: {
       timedOutMs: 15_000,
     },
   ],
+  "relay-key-not-registered": [
+    { kind: "relay-key-not-registered", failure: "other-key" },
+    { kind: "relay-key-not-registered", failure: "request-refused" },
+    { kind: "relay-key-not-registered", failure: "key-not-kept" },
+    { kind: "relay-key-not-registered", failure: "not-confirmed" },
+    {
+      kind: "relay-key-not-registered",
+      failure: "not-confirmed",
+      nextRunRetries: true,
+    },
+  ],
   "partner-stopped-responding": [
     { kind: "partner-stopped-responding", silentMs: 120_000 },
   ],
@@ -380,6 +391,11 @@ const SAMPLES: {
     { kind: "relay-key-refused", state: "not-enrolled" },
     { kind: "relay-key-refused", state: "other-key" },
     { kind: "relay-key-refused", state: "other-key-after-rotation" },
+    {
+      kind: "relay-key-refused",
+      state: "not-enrolled",
+      relaySource: "invitation",
+    },
   ],
   "relay-proof-expired": [
     { kind: "relay-proof-expired" },
@@ -544,6 +560,17 @@ describe("the failure-cause catalog", () => {
       "The relay registrar's host name relay.example.org did not resolve to an address (ENOTFOUND).",
       "The relay registrar at relay.example.org port 8443 closed the connection without answering (ECONNRESET).",
       "The relay registrar at relay.example.org port 8443 did not answer within 15 seconds.",
+    ]);
+    expect(
+      SAMPLES["relay-key-not-registered"].map((cause) =>
+        failureCauseSentence(cause),
+      ),
+    ).toEqual([
+      "The relay registrar does not hold the key that signed this exchange's relay key registration.",
+      "The relay registrar refused the request to register this exchange's relay key.",
+      "The key the relay registrar holds for this exchange is derived from a replaced shared secret, which is not kept, so no run can register the current key.",
+      "The relay registrar did not confirm this exchange's relay key registration.",
+      "The relay registrar did not confirm this exchange's relay key registration.",
     ]);
     expect(failureCauseSentence(SAMPLES["partner-stopped-responding"][0])).toBe(
       "Your partner stopped responding during matching: nothing arrived from them for 2 minutes.",
@@ -1628,8 +1655,28 @@ describe("failureCauseFromUntrusted", () => {
       { kind: "turn-credential-not-minted", failure: "no-connection" },
     ],
     [
+      "a relay key registration failure off the list",
+      { kind: "relay-key-not-registered", failure: "refused" },
+    ],
+    [
+      "a relay key registration whose retry is not true",
+      {
+        kind: "relay-key-not-registered",
+        failure: "not-confirmed",
+        nextRunRetries: false,
+      },
+    ],
+    [
       "a relay key state off the list",
       { kind: "relay-key-refused", state: "revoked" },
+    ],
+    [
+      "a refused relay key whose relay's source is off the list",
+      {
+        kind: "relay-key-refused",
+        state: "other-key",
+        relaySource: "partner",
+      },
     ],
     [
       "a relay clock off the list",

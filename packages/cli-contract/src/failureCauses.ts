@@ -226,6 +226,15 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
     port: cause.port,
     ...relayRegistrarFailureFields(cause),
   }),
+  "relay-key-not-registered": (cause) => ({
+    kind: "relay-key-not-registered",
+    ...(cause.failure === "not-confirmed"
+      ? {
+          failure: cause.failure,
+          ...(cause.nextRunRetries === true ? { nextRunRetries: true } : {}),
+        }
+      : { failure: cause.failure }),
+  }),
   "partner-stopped-responding": ({ silentMs }) => ({
     kind: "partner-stopped-responding",
     silentMs: toStreamCount(silentMs),
@@ -336,7 +345,11 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
     provider: cause.provider,
     ...turnCredentialFailureFields(cause),
   }),
-  "relay-key-refused": ({ state }) => ({ kind: "relay-key-refused", state }),
+  "relay-key-refused": ({ state, relaySource }) => ({
+    kind: "relay-key-refused",
+    state,
+    ...(relaySource !== undefined ? { relaySource } : {}),
+  }),
   "relay-proof-expired": ({ relayClock }) => ({
     kind: "relay-proof-expired",
     ...(relayClock !== undefined ? { relayClock } : {}),

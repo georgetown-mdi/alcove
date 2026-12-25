@@ -40,7 +40,7 @@ import {
   composeManagedDocument,
   webrtcLocatorFromEndpoint,
 } from "@exchange/manageOfferModel";
-import { MANAGED_RELAY_REENROLLMENT_STEP } from "@psi/managed/managedRelayRegistration";
+import { MANAGED_RELAY_REENROLLMENT_STEP } from "@psi/managed/managedFailureCopy";
 import { importManagedExchangeArtifact } from "@psi/managed/managedExchangeArtifact";
 
 import type {

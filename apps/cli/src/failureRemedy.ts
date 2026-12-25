@@ -113,11 +113,6 @@ export interface RemedyContext {
    * for a wait that ran out depends on.
    */
   readonly inactivityRun?: InactivityLimitRun;
-  /**
-   * The relay that refused the exchange's key came from the partner's
-   * invitation, so this side holds no relay-owner token to enroll with.
-   */
-  readonly relayFromInvitation?: boolean;
 }
 
 const DEFAULT_CONTEXT: RemedyContext = { arrivalWait: "exchange" };
@@ -189,6 +184,36 @@ export const INVITATION_RELAY_SETTING_REMEDY =
   "(connection.invitation_relay). Ask them to check it or to send a new " +
   "invitation.";
 
+/** The step that registers this exchange's current relay key whatever key the
+ * registrar holds. */
+export const RELAY_REENROLLMENT_STEP =
+  "enroll the exchange again with the relay-owner token: run " +
+  "'alcove relay enroll --replace-relay-key' with the configuration and key " +
+  "file this run used, and enter the token when asked";
+
+function relayKeyNotRegisteredRemedy(
+  cause: FailureCauseOfKind<"relay-key-not-registered">,
+): string {
+  switch (cause.failure) {
+    case "other-key":
+    case "key-not-kept":
+      return (
+        "Until the registrar holds this exchange's current key, the relay " +
+        `refuses this party's runs; ${RELAY_REENROLLMENT_STEP}.`
+      );
+    case "request-refused":
+      return (
+        "Check connection.relay_registrar in the configuration; once it is " +
+        `corrected, ${RELAY_REENROLLMENT_STEP}.`
+      );
+    case "not-confirmed":
+      return cause.nextRunRetries === true
+        ? "The next run retries the registration before it dials; if the " +
+            `registrar then refuses it, ${RELAY_REENROLLMENT_STEP}.`
+        : "Run the exchange again once the registrar answers.";
+  }
+}
+
 // After a cut rotation the relay may hold the partner's key, which replacing
 // it would refuse (docs/spec/WEBSOCKET_RELAY.md, "A one-sided allocation").
 const RELAY_KEY_REFUSED_REMEDIES = {
@@ -203,6 +228,8 @@ const RELAY_KEY_REFUSED_REMEDIES = {
     "partner for a new invitation.",
 } as const;
 
+// For a relay the partner's invitation named, where this side holds no
+// relay-owner token to enroll with.
 const INVITATION_RELAY_KEY_REFUSED_REMEDIES = {
   "not-enrolled":
     "The relay came from your partner's invitation " +
@@ -419,6 +446,7 @@ export const CLI_FAILURE_REMEDIES: {
         );
     }
   },
+  "relay-key-not-registered": relayKeyNotRegisteredRemedy,
   "partner-stopped-responding": () => PARTNER_STOPPED_RESPONDING_REMEDY,
   "set-over-limit": setOverLimitRemedy,
   "single-pass-over-limit": singlePassOverLimitRemedy,
@@ -477,8 +505,8 @@ export const CLI_FAILURE_REMEDIES: {
         "the API token of the TURN key its key_id names, then run the " +
         "exchange again.",
   "turn-credential-not-minted": turnCredentialNotMintedRemedy,
-  "relay-key-refused": ({ state }, { relayFromInvitation }) =>
-    relayFromInvitation === true && state !== "other-key-after-rotation"
+  "relay-key-refused": ({ state, relaySource }) =>
+    relaySource === "invitation" && state !== "other-key-after-rotation"
       ? INVITATION_RELAY_KEY_REFUSED_REMEDIES[state]
       : RELAY_KEY_REFUSED_REMEDIES[state],
   "relay-proof-expired": relayProofExpiredRemedy,
@@ -627,18 +655,6 @@ export function markInactivityLimitRun<E>(err: E, run: InactivityLimitRun): E {
   return err;
 }
 
-const RELAY_FROM_INVITATION = annotationKey<true>(
-  "relay the partner's invitation named",
-);
-
-/**
- * Record on `err` that the relay it reports came from the partner's
- * invitation ({@link RemedyContext.relayFromInvitation}).
- */
-export function markRelayFromInvitation<E extends object>(err: E): E {
-  return annotate(err, RELAY_FROM_INVITATION, true);
-}
-
 /**
  * The CLI's remedy for the catalog cause `err` holds anywhere in its cause
  * chain, else `undefined`: also for a tagged kind with no row here, since a
@@ -658,7 +674,6 @@ export function failureRemedy(err: unknown): string | undefined {
         termsApplyCommand: annotationOf(err, TERMS_APPLY_COMMAND),
         folderSource: folderSourceOf(err),
         inactivityRun: annotationOf(err, INACTIVITY_LIMIT_RUN),
-        relayFromInvitation: annotationOf(err, RELAY_FROM_INVITATION) === true,
       });
 }
 

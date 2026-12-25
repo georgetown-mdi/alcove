@@ -289,6 +289,41 @@ test.each<[FailureCause, string, string]>([
   },
 );
 
+test("a relay key the registrar does not hold names the exchange's page, or a retry where one can confirm it", () => {
+  const kind = "relay-key-not-registered";
+  for (const failure of ["other-key", "key-not-kept"] as const)
+    expect(webRemedyForCause({ kind, failure })).toBe(
+      "Until the registrar holds this exchange's current key, the relay " +
+        "refuses this exchange's runs; enroll the exchange again with the " +
+        "relay-owner token under Relay registration on this exchange's " +
+        "page, ticking Replace the key the relay holds for this exchange.",
+    );
+  expect(webRemedyForCause({ kind, failure: "request-refused" })).toContain(
+    "Check the registrar address and exchange id under Relay registration",
+  );
+  expect(webRemedyForCause({ kind, failure: "not-confirmed" })).toBe(
+    "Run the exchange again once the registrar answers.",
+  );
+  expect(
+    webRemedyForCause({ kind, failure: "not-confirmed", nextRunRetries: true }),
+  ).toContain("The next run retries the registration before it connects");
+});
+
+test("a relay the partner's invitation named that holds no key asks the partner to enroll it", () => {
+  const notEnrolled = {
+    kind: "relay-key-refused",
+    state: "not-enrolled",
+  } as const;
+  expect(webRemedyForCause({ ...notEnrolled, relaySource: "invitation" })).toBe(
+    "Ask your partner to enroll the exchange at the registrar of the relay " +
+      "their invitation names, or to send a new invitation, then run the " +
+      "exchange again.",
+  );
+  expect(webRemedyForCause({ ...notEnrolled, relaySource: "own" })).toBe(
+    webRemedyForCause(notEnrolled),
+  );
+});
+
 test("a relay key refused after a cut rotation names no step that replaces or removes the key", () => {
   const remedy = webRemedyForCause({
     kind: "relay-key-refused",

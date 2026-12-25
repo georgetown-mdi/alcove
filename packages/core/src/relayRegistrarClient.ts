@@ -126,19 +126,23 @@ export interface OtherRegistrarRequest {
 
 /**
  * The values a registrar request sent that no message repeats: the
- * `Authorization` value and its credential after the scheme, the exchange id
- * in the request path, the relay key the body registers, and the exchange id
- * and relay key of each of `otherRequests`.
+ * `Authorization` value and its credential after the scheme, those of each of
+ * `earlierAuthorizations`, the exchange id in the request path, the relay key
+ * the body registers, and the exchange id and relay key of each of
+ * `otherRequests`.
  */
 function sentValues(request: {
   registrar: RelayRegistrar;
   body: string;
   authorization?: string;
+  earlierAuthorizations?: readonly string[];
   otherRequests?: readonly OtherRegistrarRequest[];
 }): SentValue[] {
   const values: SentValue[] = [];
-  const { authorization } = request;
-  if (authorization !== undefined) {
+  const authorizations = [...(request.earlierAuthorizations ?? [])];
+  if (request.authorization !== undefined)
+    authorizations.push(request.authorization);
+  for (const authorization of authorizations) {
     values.push({ value: authorization, marker: REMOVED_CREDENTIAL_TEXT });
     const space = authorization.indexOf(" ");
     if (space !== -1)
@@ -400,12 +404,15 @@ async function readAnswerBody(
  * classify the answer. Never throws for a network failure or a status: each
  * is an answer kind. Redirects are not followed, so the credential reaches no
  * second host, and no reason repeats the credential, the exchange id, or the
- * relay key the request sent, nor those of `otherRequests`, each replaced by
- * its marker. A 2xx is `registered` only when its body is the registrar's
- * answer to a registration -- a JSON object, within the answer bound, stating
- * `maxAgeDays` and `lapsesAt`; any other 2xx is `unavailable` with a fixed reason, and so is a
- * request `transport.signal` cancelled. With `authorization` unset the request
- * has no `Authorization` header: an enrollment without a token.
+ * relay key the request sent, nor the exchange id and relay key of
+ * `otherRequests`, nor the credential of any of `earlierAuthorizations` (the
+ * `Authorization` values the registration's earlier attempts sent), each
+ * replaced by its marker. A 2xx is `registered` only when its body is the
+ * registrar's answer to a registration -- a JSON object, within the answer
+ * bound, stating `maxAgeDays` and `lapsesAt`; any other 2xx is `unavailable`
+ * with a fixed reason, and so is a request `transport.signal` cancelled. With
+ * `authorization` unset the request has no `Authorization` header: an
+ * enrollment without a token.
  */
 export async function sendRelayRegistration(
   request: {
@@ -413,6 +420,7 @@ export async function sendRelayRegistration(
     method: "POST" | "PUT";
     body: string;
     authorization?: string;
+    earlierAuthorizations?: readonly string[];
     otherRequests?: readonly OtherRegistrarRequest[];
   },
   transport: RelayRegistrarTransport = {},
@@ -547,6 +555,30 @@ export function relayRegistrationOutcomeDetail(
   return status || reason || outcome.kind;
 }
 
+/**
+ * The catalog cause of a registration the registrar did not confirm.
+ * `nextRunRetries` states that the run making it is over and the next one
+ * makes it again.
+ */
+export function relayKeyNotRegisteredCause(
+  outcome: Exclude<RelayRegistrationOutcome, { kind: "registered" }>,
+  nextRunRetries: boolean,
+): FailureCauseOfKind<"relay-key-not-registered"> {
+  const kind = "relay-key-not-registered";
+  switch (outcome.kind) {
+    case "refused":
+      return { kind, failure: "other-key" };
+    case "rejected":
+      return { kind, failure: "request-refused" };
+    case "unavailable":
+      return {
+        kind,
+        failure: "not-confirmed",
+        ...(nextRunRetries && { nextRunRetries }),
+      };
+  }
+}
+
 /** The line a run states once the registrar holds a key it registered. */
 export function relayRegistrationNotice(
   registrar: RelayRegistrar,
@@ -669,6 +701,7 @@ export async function registerRelayKey(
     await deriveRelayKey(registration.registeredSecret),
     maxAgeDays,
   );
+  const earlierAuthorizations: string[] = [];
   let clockOffsetMs = 0;
   let resignedForClock = false;
   let attempt = 0;
@@ -686,9 +719,10 @@ export async function registerRelayKey(
       now: new Date(now().getTime() + clockOffsetMs),
     });
     const answer = await sendRelayRegistration(
-      { registrar, method: "PUT", body, authorization },
+      { registrar, method: "PUT", body, authorization, earlierAuthorizations },
       env,
     );
+    earlierAuthorizations.push(authorization);
     if (answer.kind === "clock-skew") {
       if (resignedForClock)
         return clockSkewRefusal(

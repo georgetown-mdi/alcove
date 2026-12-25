@@ -334,6 +334,7 @@ test("a relay that holds no key for the exchange is dialed again until the budge
   expect(failureCauseOf(refusal)).toEqual({
     kind: "relay-key-refused",
     state: "not-enrolled",
+    relaySource: "own",
   });
   expect(sockets.closeCodes.length).toBeGreaterThan(1);
   expect(new Set(sockets.closeCodes)).toEqual(new Set([4003]));
@@ -430,7 +431,11 @@ test("a start one party defers reaches its partner through the relay, and the pa
   expect(sockets.closeCodes).toEqual([1000, 1000]);
 }, 60_000);
 
-const PROOF_REFUSED = { kind: "relay-key-refused", state: "other-key" };
+const PROOF_REFUSED = {
+  kind: "relay-key-refused",
+  state: "other-key",
+  relaySource: "own",
+};
 
 test("a proof made with a key other than the enrolled one is refused before any frame crosses", async () => {
   const sockets = recordingSockets();

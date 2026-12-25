@@ -56,6 +56,7 @@ import {
   markTermsApplyCommand,
   OLDER_KEY_FILE_NO_SHOW_REMEDY,
   PARTNER_SIGNS_NO_CONFIGURATION_STEP,
+  RELAY_REENROLLMENT_STEP,
   remedyForCause,
   type ArrivalWait,
 } from "../../src/failureRemedy";
@@ -145,6 +146,17 @@ const SAMPLES: {
       port: 8443,
       failure: "no-answer",
       timedOutMs: 15_000,
+    },
+  ],
+  "relay-key-not-registered": [
+    { kind: "relay-key-not-registered", failure: "other-key" },
+    { kind: "relay-key-not-registered", failure: "request-refused" },
+    { kind: "relay-key-not-registered", failure: "key-not-kept" },
+    { kind: "relay-key-not-registered", failure: "not-confirmed" },
+    {
+      kind: "relay-key-not-registered",
+      failure: "not-confirmed",
+      nextRunRetries: true,
     },
   ],
   "partner-stopped-responding": [
@@ -292,6 +304,21 @@ const SAMPLES: {
     { kind: "relay-key-refused", state: "not-enrolled" },
     { kind: "relay-key-refused", state: "other-key" },
     { kind: "relay-key-refused", state: "other-key-after-rotation" },
+    {
+      kind: "relay-key-refused",
+      state: "not-enrolled",
+      relaySource: "invitation",
+    },
+    {
+      kind: "relay-key-refused",
+      state: "other-key",
+      relaySource: "invitation",
+    },
+    {
+      kind: "relay-key-refused",
+      state: "other-key-after-rotation",
+      relaySource: "invitation",
+    },
   ],
   "relay-proof-expired": [
     { kind: "relay-proof-expired" },
@@ -1042,6 +1069,29 @@ test("a TURN credential the provider did not issue names the network, or a later
   );
 });
 
+test("a relay key the registrar does not hold names the enroll command, or a retry where one can confirm it", () => {
+  const [otherKey, requestRefused, keyNotKept, notConfirmed, afterRun] =
+    SAMPLES["relay-key-not-registered"];
+  expect(rendered(otherKey!)).toBe(
+    "The relay registrar does not hold the key that signed this exchange's " +
+      "relay key registration.\n" +
+      "Until the registrar holds this exchange's current key, the relay " +
+      `refuses this party's runs; ${RELAY_REENROLLMENT_STEP}.`,
+  );
+  expect(remedyForCause(keyNotKept!)).toBe(remedyForCause(otherKey!));
+  expect(remedyForCause(requestRefused!)).toBe(
+    "Check connection.relay_registrar in the configuration; once it is " +
+      `corrected, ${RELAY_REENROLLMENT_STEP}.`,
+  );
+  expect(remedyForCause(notConfirmed!)).toBe(
+    "Run the exchange again once the registrar answers.",
+  );
+  expect(remedyForCause(afterRun!)).toBe(
+    "The next run retries the registration before it dials; if the " +
+      `registrar then refuses it, ${RELAY_REENROLLMENT_STEP}.`,
+  );
+});
+
 test("a relay refusing this side's key names the enroll command, and after a cut rotation no step that replaces the key", () => {
   const [notEnrolled, otherKey, afterRotation] = SAMPLES["relay-key-refused"];
   expect(rendered(notEnrolled!)).toBe(
@@ -1053,6 +1103,22 @@ test("a relay refusing this side's key names the enroll command, and after a cut
   expect(remedyForCause(afterRotation!)).not.toMatch(/replace|enroll/);
   expect(remedyForCause(afterRotation!)).toContain(
     "ask your partner for a new invitation",
+  );
+});
+
+test("a refused key at a relay the partner's invitation named asks for the partner's step", () => {
+  const [, , afterRotation, notEnrolled, otherKey, invitedAfterRotation] =
+    SAMPLES["relay-key-refused"];
+  expect(remedyForCause(notEnrolled!)).toContain(
+    "Ask your partner to enroll the exchange at its registrar",
+  );
+  expect(remedyForCause(otherKey!)).toContain(
+    "Ask your partner to have the key it holds for this exchange replaced",
+  );
+  for (const cause of [notEnrolled!, otherKey!])
+    expect(remedyForCause(cause)).not.toContain("alcove relay enroll");
+  expect(remedyForCause(invitedAfterRotation!)).toBe(
+    remedyForCause(afterRotation!),
   );
 });
 

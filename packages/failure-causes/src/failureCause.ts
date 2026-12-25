@@ -222,6 +222,29 @@ export const SHARED_SECRET_EXPIRED_STAGES = [
   "before-next-saved",
 ] as const;
 
+/** Every way a relay key registration ends but one that can be made again. */
+export const RELAY_REGISTRATION_FAILURES = [
+  "other-key",
+  "request-refused",
+  "key-not-kept",
+] as const;
+
+/**
+ * Why the relay registrar does not hold this exchange's current relay key:
+ *
+ * - `other-key`: it refused the registration, since it holds a key other than
+ *   the one that signed it;
+ * - `request-refused`: it refused the request itself;
+ * - `key-not-kept`: the secret whose key it holds was replaced and is not
+ *   kept, so nothing can sign a registration;
+ * - `not-confirmed`: it did not confirm the registration, which can be made
+ *   again. `nextRunRetries` is set where the run is over and the next one
+ *   makes it.
+ */
+export type RelayKeyNotRegisteredFailure =
+  | { readonly failure: (typeof RELAY_REGISTRATION_FAILURES)[number] }
+  | { readonly failure: "not-confirmed"; readonly nextRunRetries?: true };
+
 /**
  * What a shared-secret-unusable cause found: a secret that is not a
  * base64url-encoded 32-byte value, or one whose expiry, `expires` as the key
@@ -565,6 +588,10 @@ export type FailureCause =
       readonly host: string;
       readonly port: number;
     } & RelayRegistrarUnreachableFailure)
+  | ({
+      /** The relay registrar does not hold this exchange's current relay key. */
+      readonly kind: "relay-key-not-registered";
+    } & RelayKeyNotRegisteredFailure)
   | {
       /**
        * A wait of `silentMs` on the partner ran out during matching: the
@@ -699,6 +726,8 @@ export type FailureCause =
       /** A WebSocket relay refused this side's proof under the key it holds. */
       readonly kind: "relay-key-refused";
       readonly state: (typeof RELAY_KEY_STATES)[number];
+      /** Unset as `relay-connection-failed`'s is. */
+      readonly relaySource?: RelaySource;
     }
   | {
       /** A WebSocket relay refused this side's proof as expired. */
@@ -845,6 +874,7 @@ export const FAILURE_CAUSE_KINDS = [
   "partner-never-arrived",
   "folder-missing",
   "relay-registrar-unreachable",
+  "relay-key-not-registered",
   "partner-stopped-responding",
   "set-over-limit",
   "single-pass-over-limit",
@@ -1148,6 +1178,19 @@ const FROM_UNTRUSTED: {
       ? undefined
       : { kind: "relay-registrar-unreachable", host, port, ...failure };
   },
+  "relay-key-not-registered": ({ failure, nextRunRetries }) => {
+    if (failure === "not-confirmed")
+      return isAbsentOrTrue(nextRunRetries)
+        ? {
+            kind: "relay-key-not-registered",
+            failure,
+            ...(nextRunRetries === true ? { nextRunRetries } : {}),
+          }
+        : undefined;
+    return oneOf(RELAY_REGISTRATION_FAILURES, failure)
+      ? { kind: "relay-key-not-registered", failure }
+      : undefined;
+  },
   "partner-stopped-responding": ({ silentMs }) =>
     isWholeNumber(silentMs)
       ? { kind: "partner-stopped-responding", silentMs }
@@ -1287,10 +1330,13 @@ const FROM_UNTRUSTED: {
       ? undefined
       : { kind: "turn-credential-not-minted", provider, ...failure };
   },
-  "relay-key-refused": ({ state }) =>
-    oneOf(RELAY_KEY_STATES, state)
-      ? { kind: "relay-key-refused", state }
-      : undefined,
+  "relay-key-refused": ({ state, relaySource }) => {
+    if (!oneOf(RELAY_KEY_STATES, state)) return undefined;
+    if (relaySource === undefined) return { kind: "relay-key-refused", state };
+    return oneOf(RELAY_SOURCES, relaySource)
+      ? { kind: "relay-key-refused", state, relaySource }
+      : undefined;
+  },
   "relay-proof-expired": ({ relayClock }) => {
     if (relayClock === undefined) return { kind: "relay-proof-expired" };
     return oneOf(RELAY_CLOCKS, relayClock)
@@ -1454,6 +1500,25 @@ function relayRegistrarUnreachableSentence(
     ? `${at} did not answer within ${formatWaitDuration(cause.timedOutMs)}.`
     : `${at} closed the connection without answering (${cause.code}).`;
 }
+
+const RELAY_KEY_NOT_REGISTERED_SENTENCES: Record<
+  RelayKeyNotRegisteredFailure["failure"],
+  string
+> = {
+  "other-key":
+    "The relay registrar does not hold the key that signed this exchange's " +
+    "relay key registration.",
+  "request-refused":
+    "The relay registrar refused the request to register this exchange's " +
+    "relay key.",
+  "key-not-kept":
+    "The key the relay registrar holds for this exchange is derived from a " +
+    "replaced shared secret, which is not kept, so no run can register the " +
+    "current key.",
+  "not-confirmed":
+    "The relay registrar did not confirm this exchange's relay key " +
+    "registration.",
+};
 
 /** The remedy for a relay registrar that did not answer (docs/notes/failure-cause-catalog.md). */
 export function relayRegistrarUnreachableRemedy({
@@ -1882,6 +1947,8 @@ const SENTENCES: {
       ? `The folder ${path} does not exist (ENOENT).`
       : `The path ${path} does not name a folder (ENOTDIR).`,
   "relay-registrar-unreachable": relayRegistrarUnreachableSentence,
+  "relay-key-not-registered": ({ failure }) =>
+    RELAY_KEY_NOT_REGISTERED_SENTENCES[failure],
   "partner-stopped-responding": ({ silentMs }) =>
     "Your partner stopped responding during matching: nothing arrived from " +
     `them for ${formatWaitDuration(silentMs)}.`,

@@ -114,6 +114,17 @@ const SAMPLES: {
       timedOutMs: 15_000,
     },
   ],
+  "relay-key-not-registered": [
+    { kind: "relay-key-not-registered", failure: "other-key" },
+    { kind: "relay-key-not-registered", failure: "request-refused" },
+    { kind: "relay-key-not-registered", failure: "key-not-kept" },
+    { kind: "relay-key-not-registered", failure: "not-confirmed" },
+    {
+      kind: "relay-key-not-registered",
+      failure: "not-confirmed",
+      nextRunRetries: true,
+    },
+  ],
   "partner-stopped-responding": [
     { kind: "partner-stopped-responding", silentMs: 120_000 },
   ],
@@ -271,6 +282,21 @@ const SAMPLES: {
     { kind: "relay-key-refused", state: "not-enrolled" },
     { kind: "relay-key-refused", state: "other-key" },
     { kind: "relay-key-refused", state: "other-key-after-rotation" },
+    {
+      kind: "relay-key-refused",
+      state: "not-enrolled",
+      relaySource: "invitation",
+    },
+    {
+      kind: "relay-key-refused",
+      state: "other-key",
+      relaySource: "invitation",
+    },
+    {
+      kind: "relay-key-refused",
+      state: "other-key-after-rotation",
+      relaySource: "invitation",
+    },
   ],
   "relay-proof-expired": [
     { kind: "relay-proof-expired" },
@@ -1105,6 +1131,27 @@ describe("a console run that failed on a catalog cause", () => {
     );
   });
 
+  test("a refused key at a relay the partner's invitation named asks for the partner's step", () => {
+    const shown = (cause: FailureCause) =>
+      failureFor(
+        "exchange",
+        relayed("the CLI's text", { failureCause: cause, exitCode: 69 }),
+        { channel: "webrtc", seat: "acceptor" },
+      ).message;
+    const [, , afterRotation, notEnrolled, otherKey, invitedAfterRotation] =
+      SAMPLES["relay-key-refused"];
+    expect(shown(notEnrolled)).toBe(
+      "The WebSocket relay holds no key for this exchange. The relay came " +
+        "from your partner's invitation. Ask your partner to enroll the " +
+        "exchange at its registrar, or to send a new invitation, then try " +
+        "again.",
+    );
+    expect(shown(otherKey)).toContain(
+      "Ask your partner to have the key it holds for this exchange replaced",
+    );
+    expect(shown(invitedAfterRotation)).toBe(shown(afterRotation));
+  });
+
   test("the coordination-server and WebSocket relay causes name no setting from the CLI's configuration", () => {
     for (const kind of [
       "coordination-server-connection-failed",
@@ -1683,6 +1730,39 @@ describe("a console run that failed on a catalog cause", () => {
         "allows it.",
     );
     expect(failure.message).not.toContain(CONNECTION_TUNING_HEADING);
+  });
+
+  test("a relay key the registrar did not register names the command in the working folder and shows the registrar's answer", () => {
+    const shown = (cause: FailureCause) =>
+      failureFor(
+        "exchange",
+        relayed(
+          "the CLI's text\ncaused by: HTTP 409: the proof does not verify",
+          { failureCause: cause, exitCode: 77 },
+        ),
+      );
+    const [otherKey, requestRefused, keyNotKept, notConfirmed] =
+      SAMPLES["relay-key-not-registered"];
+    const refused = shown(otherKey);
+    expect(refused.title).toBe(
+      "The relay registrar did not confirm this exchange's relay key",
+    );
+    expect(refused.message).toBe(
+      "The relay registrar does not hold the key that signed this " +
+        "exchange's relay key registration. Until the registrar holds this " +
+        "exchange's current key, the relay refuses your runs: run alcove " +
+        "relay enroll in the working folder with its option to replace the " +
+        "key the registrar holds, enter the relay-owner token when asked, " +
+        "then try again.",
+    );
+    expect(refused.reportedCause).toBe("HTTP 409: the proof does not verify");
+    expect(shown(keyNotKept).message).toContain("run alcove relay enroll");
+    expect(shown(requestRefused).message).toContain(
+      "Check relay_registrar in your working folder's alcove.yaml.",
+    );
+    expect(shown(notConfirmed).message).toContain(
+      "Try again once the registrar answers.",
+    );
   });
 
   test("a registrar name that does not resolve and a registrar that does not answer take the catalog's remedy as is", () => {

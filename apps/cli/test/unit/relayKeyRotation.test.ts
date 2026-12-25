@@ -8,12 +8,13 @@ import { deriveRelayKey } from "@alcove/core/relayCredential";
 import { relayRegistrarAuthorization } from "@alcove/relay-protocol/relayRegistrarProof";
 import type { RelayRegistrar } from "@alcove/connection-settings/connection";
 
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
+import { RELAY_REENROLLMENT_STEP } from "../../src/failureRemedy";
 import { loadKeyFile, saveKeyFile } from "../../src/keyFile";
 import {
   logRotatedRelayKey,
   registerRelayKey,
   registerRotatedRelayKey,
-  RELAY_REENROLLMENT_STEP,
   retryPendingRelayRegistration,
 } from "../../src/relayKeyRotation";
 import {
@@ -290,7 +291,9 @@ describe("registerRotatedRelayKey", () => {
     expect(exitCodeForError(error)).toBe(77);
     expect(error.message).toContain("relay.example.org:8443");
     expect(error.message).toContain("exchange-1");
-    expect(error.message).toContain("alcove relay enroll --replace-relay-key");
+    expect(renderFailureForOperator(error)).toContain(
+      "alcove relay enroll --replace-relay-key",
+    );
     expect(loadKeyFile(keyFile)).toEqual({
       sharedSecret: ROTATED,
       relayRegistrationPendingSince: pendingSince,
@@ -319,7 +322,12 @@ describe("registerRotatedRelayKey", () => {
     const error = (result as { error: Error }).error;
     expect(error).toBeInstanceOf(ConnectionError);
     expect(exitCodeForError(error)).toBe(69);
-    expect(error.message).toContain("The next run retries the registration");
+    expect(renderFailureForOperator(error)).toContain(
+      "The next run retries the registration",
+    );
+    expect(renderFailureForOperator(error)).not.toContain(
+      "The relay registrar did not confirm this exchange's relay key registration.",
+    );
     expect(loadKeyFile(keyFile)?.sharedSecret).toBe(ROTATED);
   });
 });
@@ -377,10 +385,21 @@ describe("retryPendingRelayRegistration", () => {
     expect((failure as Error).message).toContain(
       "the relay registrar at https://relay.example.org:8443 (exchange exchange-1)",
     );
-    expect((failure as Error).message).toContain("Nothing was sent");
-    expect((failure as Error).message).toContain(
-      "alcove relay enroll --replace-relay-key",
+    expect(renderFailureForOperator(failure)).toBe(
+      "the key file records a relay key registration that was not confirmed, " +
+        "and the relay registrar at https://relay.example.org:8443 (exchange " +
+        "exchange-1) did not confirm it before this run dialed. The relay " +
+        "registrar does not hold the key that signed this exchange's relay " +
+        "key registration. Nothing was sent to your partner, and the shared " +
+        "secret is unchanged.\n" +
+        "caused by: HTTP 409: the proof does not verify\n" +
+        "Until the registrar holds this exchange's current key, the relay " +
+        `refuses this party's runs; ${RELAY_REENROLLMENT_STEP}.`,
     );
+    expect(failureCauseOf(failure)).toEqual({
+      kind: "relay-key-not-registered",
+      failure: "other-key",
+    });
     expect(loadKeyFile(keyFile)).toEqual(pending);
   });
 
@@ -436,6 +455,34 @@ describe("retryPendingRelayRegistration", () => {
     expect(exitCodeForError(failure)).toBe(77);
     expect(registrar.held()).toBe(await deriveRelayKey(PRE_ROTATION));
     expect(loadKeyFile(keyFile)).toEqual(pending);
+  });
+
+  test("a registrar refusing the request is exit 64 naming the setting", async () => {
+    saveKeyFile(keyFile, {
+      sharedSecret: ROTATED,
+      relayRegistrationPendingSince: NOW.toISOString(),
+    });
+    const failure = await retryPendingRelayRegistration(
+      {
+        registrar: REGISTRAR,
+        keyStore: fileKeyStore(keyFile),
+        sharedSecret: ROTATED,
+        maxAgeDays: 30,
+      },
+      {
+        fetch: fakeRegistrar([jsonResponse(404, { error: "no such exchange" })])
+          .fetch,
+        sleep: noSleep,
+      },
+    ).catch((err: unknown) => err);
+    expect(exitCodeForError(failure)).toBe(64);
+    expect(failureCauseOf(failure)).toEqual({
+      kind: "relay-key-not-registered",
+      failure: "request-refused",
+    });
+    const shown = renderFailureForOperator(failure);
+    expect(shown).toContain("caused by: HTTP 404: no such exchange");
+    expect(shown).toContain("Check connection.relay_registrar");
   });
 
   test("an unreachable registrar is exit 69 and keeps the pending record", async () => {

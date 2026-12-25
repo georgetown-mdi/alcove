@@ -30,6 +30,7 @@ import {
   COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
   PARTNER_CHANNEL_NOT_RELIABLE_TITLE,
   RELAY_CONNECTION_FAILED_TITLE,
+  RELAY_KEY_NOT_REGISTERED_TITLE,
   RELAY_KEY_REFUSED_TITLE,
   RELAY_PROOF_EXPIRED_TITLE,
   RENAME_REFUSED_TITLE,
@@ -272,6 +273,41 @@ const CONSOLE_RELAY_KEY_REFUSED_REMEDIES = {
     "partner, ask your partner for a new invitation.",
 } as const;
 
+const REPLACE_REGISTRAR_KEY_STEP =
+  "run alcove relay enroll in the working folder with its option to replace " +
+  "the key the registrar holds, enter the relay-owner token when asked, then " +
+  "try again.";
+
+const CONSOLE_RELAY_KEY_NOT_REGISTERED_REMEDIES: Record<
+  FailureCauseOfKind<"relay-key-not-registered">["failure"],
+  string
+> = {
+  "other-key":
+    "Until the registrar holds this exchange's current key, the relay " +
+    `refuses your runs: ${REPLACE_REGISTRAR_KEY_STEP}`,
+  "key-not-kept":
+    "Until the registrar holds this exchange's current key, the relay " +
+    `refuses your runs: ${REPLACE_REGISTRAR_KEY_STEP}`,
+  "request-refused":
+    `Check relay_registrar ${IN_WORKING_FOLDER_CONFIGURATION}. Once it is ` +
+    `corrected, ${REPLACE_REGISTRAR_KEY_STEP}`,
+  "not-confirmed":
+    "Nothing was sent to your partner. Try again once the registrar answers.",
+};
+
+// For a relay the partner's invitation named, where the operator holds no
+// relay-owner token to enroll with.
+const CONSOLE_INVITATION_RELAY_KEY_REFUSED_REMEDIES = {
+  "not-enrolled":
+    "The relay came from your partner's invitation. Ask your partner to " +
+    "enroll the exchange at its registrar, or to send a new invitation, then " +
+    "try again.",
+  "other-key":
+    "The relay came from your partner's invitation. Ask your partner to have " +
+    "the key it holds for this exchange replaced with the current one, or to " +
+    "send a new invitation, then try again.",
+} as const;
+
 const partnerNeverArrived = (
   {
     channel,
@@ -330,6 +366,12 @@ const CONSOLE_FAILURE_REMEDIES: {
   "relay-registrar-unreachable": (cause) => ({
     title: "The relay registrar could not be reached",
     remedy: relayRegistrarUnreachableRemedy(cause),
+  }),
+  // Met only before the run connects: one a completed run could not make is a
+  // warning, which holds no cause.
+  "relay-key-not-registered": ({ failure }) => ({
+    title: RELAY_KEY_NOT_REGISTERED_TITLE,
+    remedy: CONSOLE_RELAY_KEY_NOT_REGISTERED_REMEDIES[failure],
   }),
   "partner-stopped-responding": () => ({
     title: PARTNER_STOPPED_RESPONDING_TITLE,
@@ -469,9 +511,12 @@ const CONSOLE_FAILURE_REMEDIES: {
     title: turnCredentialNotMintedTitle(cause.provider),
     remedy: turnCredentialNotMintedRemedy(cause),
   }),
-  "relay-key-refused": ({ state }) => ({
+  "relay-key-refused": ({ state, relaySource }) => ({
     title: RELAY_KEY_REFUSED_TITLE,
-    remedy: CONSOLE_RELAY_KEY_REFUSED_REMEDIES[state],
+    remedy:
+      relaySource === "invitation" && state !== "other-key-after-rotation"
+        ? CONSOLE_INVITATION_RELAY_KEY_REFUSED_REMEDIES[state]
+        : CONSOLE_RELAY_KEY_REFUSED_REMEDIES[state],
   }),
   "relay-proof-expired": (cause) => ({
     title: RELAY_PROOF_EXPIRED_TITLE,
