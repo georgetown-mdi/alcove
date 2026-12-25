@@ -43,3 +43,21 @@
 - - -> A run that configured a location of its own leaves the other two behind rather than moves them.
 - - -> On Windows a document in the data root is taken only while the account's folder holds no identity.
 - - -> On Windows the default is the account's folder instead, unless the identity is already in the data root ([Where the identity is: the console's option](SERVER_JOB_HANDOFF.md#where-the-identity-is-the-consoles-option)).
+- The card's other word about the signing key -- that it is written into the mounted folder and how to look after it -- is true on every layout and is shown on every layout. -> The card's other word about the signing key -- where it is kept and how to look after it -- is shown on every layout, naming the account's folder where the body has `accountSigningIdentity` and the mounted folder elsewhere.
+- That choice sends nothing where the exchange states no party name, where the configuration run in place names an identity file other than the one the card shows, or where the identity would be created in the working folder and `GET /api/jobs/rendezvous` establishes that the shared folder holds it (`sharesDataRoot` true and `sharesDataRootUncertain` false). -> That choice sends nothing:
+- For a run over the shared folders an opened configuration names, the open's `sharedFolderHoldsWorkingFolder` decides that last case in place of the rendezvous report. -> For a run over the shared folders an opened configuration names, the open's `sharedFolderHoldsWorkingFolder` decides it in place of the report.
+- For a run over any channel but `filedrop`, that case applies only where the report's `hasOwnSharedFolder` is true. -> For a run over any channel but `filedrop`, the report establishes it only where its `hasOwnSharedFolder` is true.
+- Five limits follow, accepted rather than closed -- the first three under the deployment's trust in an authenticated partner under a signed agreement, and the last two as windows the console's own checks leave open: -> Six limits follow, accepted rather than closed -- the first three under the deployment's trust in an authenticated partner under a signed agreement, the next two as windows the console's own checks leave open, and the last as a warning the page does not give:
+- The remedy for all five is keeping the identity outside every folder a partner syncs -- the identity's location is a console option, so that is a pick in the secrets browse rather than a mount change (see [console-signing-identity-custody.md](../notes/console-signing-identity-custody.md)). -> The remedy for all six is keeping the identity outside every folder a partner syncs -- the identity's location is a console option, so that is a pick in the secrets browse rather than a mount change (see [console-signing-identity-custody.md](../notes/console-signing-identity-custody.md)).
+- - -> Where the body has `accountSigningIdentity`, the card does not read `sharesDataRoot` or `sharesDataRootUncertain`: it judges the default key by `inSharedFolder` and `inSharedFolderUncertain`, on the same conditions of channel, raising no shared-folder warning where `inSharedFolder` is false.
+- - -> where the exchange states no party name;
+- - -> where the configuration run in place names an identity file other than the one the card shows;
+- - -> where the identity would be created in a folder the page establishes is shared with the partner.
+- - -> The last is judged by where the identity would be created:
+- - -> **In the working folder:** `GET /api/jobs/rendezvous` establishes that the shared folder holds it (`sharesDataRoot` true and `sharesDataRootUncertain` false).
+- - -> **In the account's folder, where the report has `accountSigningIdentity`:** its `inSharedFolder` true and `inSharedFolderUncertain` false establish it.
+- - -> Neither `sharesDataRoot` nor `sharedFolderHoldsWorkingFolder` decides it there.
+- - -> **No warning where an opened configuration's shared folder holds the account's folder.**
+- - -> On Windows, the open does not say whether a shared folder the opened `alcove.yaml` names holds the account's folder.
+- - -> Where one does, the page gives no warning before it asks for the key, and that request creates the key there where none is yet.
+- - -> The console refuses the run that would share it, which does not take back a copy the operator's sync tool has already made.
