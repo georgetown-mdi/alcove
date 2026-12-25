@@ -294,7 +294,10 @@ that withholds the offer states none of the shared folder's text, since a kept
 configuration can hold the path an earlier invitation wrote: it names the folder
 the configuration goes in, and says that folder is, or is inside, the shared
 folder. On Windows, a folder the invitation writes as a network path is not
-compared, because resolving it would contact a host the partner chose.
+compared, because resolving it would contact a host the partner chose. A
+network path in a kept configuration is compared, whichever invitation wrote
+it: the operator accepted that configuration, and its exchanges open the same
+path.
 
 Stated limit: a shared folder reached at a path these do not name, such as the
 path a container mounts it at, is not recognized. So in every other filedrop

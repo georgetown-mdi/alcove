@@ -601,7 +601,7 @@ export function identityPathRefusal(
     return usageErrorNamingPath(
       messageWithOperatorText`signing identity file ${operatorSuppliedText(
         identityPath,
-      )} exists but is not a regular file (${classification.entry}${through}). Remove or rename it, or name another identity file; nothing was written.`,
+      )} exists but is not a regular file (${classification.entry}${through}). Remove or rename it, or name another identity file; no key was written.`,
     );
   }
   const code = (classification.error as NodeJS.ErrnoException).code;
@@ -612,6 +612,6 @@ export function identityPathRefusal(
   return usageErrorNamingPath(
     messageWithOperatorText`signing identity file ${operatorSuppliedText(
       identityPath,
-    )} is a symbolic link that ${why}. Point the link at the identity file, or name the identity file itself; nothing was written.`,
+    )} is a symbolic link that ${why}. Remove the link, point it at the identity file, or name the identity file itself; no key was written.`,
   );
 }

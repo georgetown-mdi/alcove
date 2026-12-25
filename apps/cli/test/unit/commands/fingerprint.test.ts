@@ -256,8 +256,8 @@ test.skipIf(process.platform === "win32").each([false, true])(
     expect(error).toBeInstanceOf(UsageError);
     expect((error as Error).message).toBe(
       `signing identity file ${linkPath} is a symbolic link that names no ` +
-        "file. Point the link at the identity file, or name the identity " +
-        "file itself; nothing was written.",
+        "file. Remove the link, point it at the identity file, or name the " +
+        "identity file itself; no key was written.",
     );
     expect(tempFilesOpened).toEqual([]);
     expect(entriesBelow(dir)).toEqual(before);
@@ -274,8 +274,8 @@ test.skipIf(process.platform === "win32")(
     expect(error).toBeInstanceOf(UsageError);
     expect((error as Error).message).toBe(
       `signing identity file ${linkPath} is a symbolic link that cannot be ` +
-        "followed (ELOOP). Point the link at the identity file, or name the " +
-        "identity file itself; nothing was written.",
+        "followed (ELOOP). Remove the link, point it at the identity file, or " +
+        "name the identity file itself; no key was written.",
     );
     expect(tempFilesOpened).toEqual([]);
     expect(fs.readdirSync(dir)).toEqual(["id.json"]);
@@ -296,7 +296,7 @@ test.skipIf(process.platform === "win32").each([false, true])(
       expect((error as Error).message).toBe(
         `signing identity file ${linkPath} exists but is not a regular file ` +
           `(directory, through a link to ${fs.realpathSync(folder)}). Remove ` +
-          "or rename it, or name another identity file; nothing was written.",
+          "or rename it, or name another identity file; no key was written.",
       );
     expect(tempFilesOpened).toEqual([]);
     expect(entriesBelow(dir)).toEqual(before);
@@ -317,7 +317,7 @@ test.each([false, true])(
       expect((error as Error).message).toBe(
         `signing identity file ${idPath} exists but is not a regular file ` +
           "(directory). Remove or rename it, or name another identity file; " +
-          "nothing was written.",
+          "no key was written.",
       );
     }
     expect(tempFilesOpened).toEqual([]);
