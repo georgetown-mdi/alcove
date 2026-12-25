@@ -49,7 +49,10 @@ import {
 } from "../../directoryWriteAccess";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
-import { signedReceiptsOffLine } from "../../signedReceiptsOffLine";
+import {
+  signedReceiptsOffCommandLine,
+  signedReceiptsOffLine,
+} from "../../signedReceiptsOffLine";
 import {
   checkStdoutLines,
   pathAsShellWord,
@@ -1753,6 +1756,29 @@ describe.each(["image", "native"] as const)(
       );
     });
 
+    test("with receipts off, ends after the command where the key's path holds a folder", async () => {
+      fs.mkdirSync(inSigningFolder());
+      expect(await lineWithNoProblem(filedropConfig())).toBe(
+        signedReceiptsOffCommandLine(configFile),
+      );
+    });
+
+    test.skipIf(runsAsRoot || process.platform === "win32")(
+      "with receipts off, ends after the command where the key cannot be read",
+      async () => {
+        const file = inSigningFolder();
+        writeIdentity(file);
+        denyReads(file);
+        try {
+          expect(await lineWithNoProblem(filedropConfig())).toBe(
+            signedReceiptsOffCommandLine(configFile),
+          );
+        } finally {
+          restoreReads(file);
+        }
+      },
+    );
+
     test("the command the line gives makes a key where there is none", async () => {
       expect(await lineWithNoProblem(filedropConfig())).toBe(
         signedReceiptsOffLine(configFile),
@@ -1911,6 +1937,7 @@ test("alcove check gives the command with no --config-file for the default confi
   expect(
     problemsReport(DEFAULT_CONFIG_PATH, [], undefined, {}, [], {
       state: "off",
+      key: "absent",
     }),
   ).toContain(
     "To turn them on, run alcove config set signing.mode=certificate.",
@@ -1924,6 +1951,6 @@ test("alcove check passes over a signing.identity_file no run reads that cannot 
   });
   expect((await checkJson()).problems).toEqual([]);
   expect((await check()).stdout.split("\n")[1]).toBe(
-    signedReceiptsOffLine(configFile),
+    signedReceiptsOffCommandLine(configFile),
   );
 });
