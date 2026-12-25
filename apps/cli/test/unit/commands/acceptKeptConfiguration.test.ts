@@ -146,6 +146,8 @@ const PINNED = "A".repeat(43);
 const INVITER_FINGERPRINT = "abcdefghijklmnopqrstuvwxyz0123456789-_ABCDE";
 const OWN_GROUPING_LINE =
   "several of your records may match a single one of your partner's";
+const OFFER_QUESTION =
+  "Turn on signed receipts, making your signing key when you accept?";
 const TAKE_QUESTION =
   "Accept this invitation and replace your stored shared secret?";
 
@@ -226,8 +228,9 @@ function takeToken(overrides: Partial<InvitationToken> = {}): InvitationToken {
 }
 
 /**
- * Run the handler over `files`, answering the question `answer`: offline,
- * given the input file `run` names, or online where it also names the URL.
+ * Run the handler over `files`, answering the question `answer`, and the
+ * offer of a signing key `offerAnswer`: offline, given the input file `run`
+ * names, or online where it also names the URL.
  */
 async function accept(
   files: KeptFiles,
@@ -235,8 +238,11 @@ async function accept(
   answer: "yes" | "no" = "yes",
   run?: { url?: string; input: string },
   flags: Record<string, unknown> = {},
+  offerAnswer: "yes" | "no" = "no",
 ): Promise<{ exitCalls: unknown[][]; stderr: string }> {
-  promptConfirmMock.mockResolvedValue(answer);
+  promptConfirmMock.mockImplementation(async (question) =>
+    question === OFFER_QUESTION ? offerAnswer : answer,
+  );
   const encoded = await encodeInvitation(token);
   const argv = {
     _: [],
@@ -2499,6 +2505,43 @@ describe("alcove accept over a kept configuration and its key file", () => {
       expect(stderr).toContain(SIGN_TOO_LINE);
       expect(stderr).toContain(`${SIGN_TOO_NOTE}${signTooCommands(files)}`);
       expect(stderr).not.toContain("did not run the exchange");
+    });
+
+    test("yes to the offer makes the key at the path the configuration names, turns signing on, and runs", async () => {
+      const identityFile = path.join(dir, "named-identity.json");
+      const files = keptFiles({
+        extra: { signing: { mode: "none", identityFile } },
+      });
+      const { exitCalls, stderr } = await accept(
+        files,
+        signingToken(),
+        "yes",
+        { url: "sftp://sftp.example.org/drop", input: inputFile() },
+        {},
+        "yes",
+      );
+      expect(exitCalls).toEqual([]);
+      expect(promptConfirmMock).toHaveBeenCalledTimes(2);
+      expect(stderr).toContain(`You have no signing key at ${identityFile}.`);
+      expect(stderr).toContain(`Made your signing key at ${identityFile}`);
+      expect(stderr).not.toContain(SIGN_TOO_LINE);
+      expect(fs.existsSync(identityFile)).toBe(true);
+      expect(keptConfig(files)["signing"]).toEqual({
+        mode: "certificate",
+        identity_file: path.basename(identityFile),
+        partner_fingerprint: INVITER_FINGERPRINT,
+      });
+      expect(runExchangeMock).toHaveBeenCalledTimes(1);
+    });
+
+    test("yes to the offer, then declining the take, changes nothing and makes no key", async () => {
+      const identityFile = path.join(dir, "named-identity.json");
+      const files = keptFiles({
+        extra: { signing: { mode: "none", identityFile } },
+      });
+      await accept(files, signingToken(), "no", undefined, {}, "yes");
+      expect(fs.existsSync(identityFile)).toBe(false);
+      expectUnchanged(files);
     });
 
     test("a kept configuration that signs is taken and runs, with no line about signing", async () => {

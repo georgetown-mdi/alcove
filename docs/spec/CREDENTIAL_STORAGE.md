@@ -240,10 +240,14 @@ Stated limit: the link is resolved once, before the write. A link changed
 between that and the rename does not move the write, which lands beside the
 file first resolved.
 
-Two commands make a signing identity: alcove identity fingerprint, and alcove
+Three commands make a signing identity: alcove identity fingerprint, alcove
 config set where it sets signing.mode to certificate and no file is at the
-location the changed configuration resolves to. Both make it with one function,
-under the same refusals. alcove config set never replaces or upgrades an
+location the changed configuration resolves to, and alcove accept where the
+operator takes its offer at a terminal and no file is at the location the
+accepted configuration resolves to. All three make it with one function,
+under the same refusals. alcove accept makes it after the invitation is
+accepted and before it writes the configuration or the key file, and loads one
+put there since it asked. alcove config set never replaces or upgrades an
 identity: it loads one already there, and refuses a file that does not load,
 exiting 64 with the configuration unchanged. It makes the identity after every
 check of the changed configuration and before it writes that configuration, so
@@ -257,7 +261,8 @@ command that makes the identity creates it beside the configuration, except wher
 file is inside a folder the configuration's filedrop connection shares (path,
 inbound_path or outbound_path), where a partner could read its private key and
 sign as this party. There it writes nothing and exits 64, naming /run/signing
-and signing.identity_file, and alcove identity fingerprint refuses a --force
+and signing.identity_file, or --identity-file where alcove accept writes a new
+configuration, and alcove identity fingerprint refuses a --force
 regeneration or an upgrade of an identity already there the same way. It decides this with the test
 alcove exchange warns by, over the folders the configuration file names; a
 folder a later run is given with --outbound-path is not checked. Where it

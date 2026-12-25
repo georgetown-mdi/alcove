@@ -30,7 +30,10 @@ import type {
   ConnectionEndpoint,
   InvitationToken,
 } from "@alcove/core/config/invitation";
-import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
+import {
+  loadSigningIdentity,
+  saveSigningIdentity,
+} from "@alcove/party-files/signingIdentityFile";
 
 vi.mock("../../../src/util/prompt", async () => {
   const actual = await vi.importActual<
@@ -135,7 +138,10 @@ import {
 } from "../../invitationDisplayTestSupport";
 import { captureStdio } from "../../loggingTestSupport";
 import { pathAsShellWord } from "../../platformPaths";
-import { configHomeVariables } from "../../signingEnvironment";
+import {
+  configHomeVariables,
+  expectNoSigningFolder,
+} from "../../signingEnvironment";
 
 const promptConfirmMock = vi.mocked(promptConfirmOrClosed);
 const runOnlineBootstrapMock = vi.mocked(runOnlineBootstrap);
@@ -1675,6 +1681,19 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
   const argvSignTooCommands = (argv: Arguments): string =>
     signTooCommands(argv["config-file"] as string, argv["key-file"] as string);
   const NOT_RUN = "this acceptance did not run the exchange: ";
+  const PARTNER_SIGNS_LINE =
+    "Your partner signs receipts, so the exchange is refused unless you " +
+    "sign them too.";
+  const OFFER_QUESTION =
+    "Turn on signed receipts, making your signing key when you accept?";
+  type Answer = Awaited<ReturnType<typeof promptConfirmOrClosed>>;
+
+  /** Answer the signing offer and the accept question. */
+  function answerQuestions(answers: { offer: Answer; accept?: Answer }): void {
+    promptConfirmMock.mockImplementation(async (question) =>
+      question === OFFER_QUESTION ? answers.offer : (answers.accept ?? "yes"),
+    );
+  }
 
   let isTTY: PropertyDescriptor | undefined;
   beforeEach(() => {
@@ -1763,12 +1782,14 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
   ])(
     "a fresh $form acceptance writes its files with the pin, says so on the confirmation, and stops before the run",
     async ({ form, args }) => {
-      promptConfirmMock.mockResolvedValue("yes");
+      answerQuestions({ offer: "no" });
       const encoded = await encodeInvitation(
         signingToken(form === "webrtc" ? WEBRTC_ENDPOINT : undefined),
       );
       const argv = handlerArgv(args(encoded, writeInput()), {});
       const stderr = await runHandler(argv);
+      expect(promptConfirmMock.mock.calls[0]).toEqual([OFFER_QUESTION]);
+      expectNoSigningFolder(process.env["XDG_CONFIG_HOME"] as string);
       expect(stderr).toContain(SIGN_TOO_LINE);
       expect(stderr.indexOf(SIGN_TOO_LINE)).toBeLessThan(
         stderr.indexOf(NOT_RUN),
@@ -1799,6 +1820,8 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
     });
     const stderr = await runHandler(argv);
     expect(promptConfirmMock).not.toHaveBeenCalled();
+    expect(stderr).not.toContain(PARTNER_SIGNS_LINE);
+    expectNoSigningFolder(process.env["XDG_CONFIG_HOME"] as string);
     expect(stderr).toContain(SIGN_TOO_LINE);
     expect(stderr).toContain(`${NOT_RUN}your partner signs receipts`);
     expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
@@ -1860,6 +1883,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       });
       const stderr = await runHandler(argv);
       expect(stderr).not.toContain(SIGN_TOO_LINE);
+      expect(stderr).not.toContain(PARTNER_SIGNS_LINE);
       expect(stderr).toContain(
         "accepting sets signing.mode to certificate in " +
           `${argv["config-file"] as string}, so your exchanges sign receipts ` +
@@ -1892,6 +1916,190 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       );
       expect(passed.acceptorSigning?.identityFile).toBeUndefined();
     });
+
+    test("at a terminal it signs with it unasked, says the partner signs, and leaves the key as it was", async () => {
+      runOnlineBootstrapMock.mockResolvedValue({
+        outcome: "completed",
+        configWriteError: undefined,
+      });
+      answerQuestions({ offer: "no" });
+      const key = fs.readFileSync(identityPath);
+      const encoded = await encodeInvitation(signingToken(undefined));
+      const stderr = await runHandler(
+        handlerArgv(["sftp://host/drop", encoded, writeInput()], {}),
+      );
+      expect(promptConfirmMock.mock.calls).toEqual([
+        ["Accept this invitation and run the exchange now?"],
+      ]);
+      expect(stderr).toContain(PARTNER_SIGNS_LINE);
+      expect(stderr).toContain(`with the signing identity at ${identityPath} `);
+      const [passed] = runOnlineBootstrapMock.mock.calls[0];
+      expect(passed.acceptorSigning?.persist.identityFilePath).toBe(
+        identityPath,
+      );
+      expect(fs.readFileSync(identityPath)).toEqual(key);
+    });
+  });
+
+  describe("with no signing identity, offered one at a terminal", () => {
+    let configHome: string;
+    let keyPath: string;
+    beforeEach(() => {
+      configHome = fs.mkdtempSync(path.join(dir, "config-home-"));
+      keyPath = path.join(configHome, "alcove", "alcove-signing-identity.json");
+      for (const [name, value] of Object.entries(
+        configHomeVariables(configHome),
+      ))
+        vi.stubEnv(name, value);
+      runOnlineBootstrapMock.mockResolvedValue({
+        outcome: "completed",
+        configWriteError: undefined,
+      });
+    });
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    function expectNothingWritten(argv: Arguments): void {
+      expect(fs.existsSync(argv["config-file"] as string)).toBe(false);
+      expect(fs.existsSync(argv["key-file"] as string)).toBe(false);
+      expectNoSigningFolder(configHome);
+      expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+    }
+
+    test.each([
+      { form: "webrtc", endpoint: WEBRTC_ENDPOINT, url: [] },
+      { form: "URL", endpoint: undefined, url: ["sftp://host/drop"] },
+    ])(
+      "yes: a $form acceptance makes the key once accepted, and the run signs with it",
+      async ({ endpoint, url }) => {
+        const keyAtQuestion: boolean[] = [];
+        promptConfirmMock.mockImplementation(async () => {
+          keyAtQuestion.push(fs.existsSync(keyPath));
+          return "yes";
+        });
+        const encoded = await encodeInvitation(signingToken(endpoint));
+        const stderr = await runHandler(
+          handlerArgv([...url, encoded, writeInput()], {}),
+        );
+        expect(promptConfirmMock.mock.calls).toEqual([
+          [OFFER_QUESTION],
+          [expect.stringContaining("run the exchange now")],
+        ]);
+        expect(keyAtQuestion).toEqual([false, false]);
+        expect(stderr).toContain(PARTNER_SIGNS_LINE);
+        expect(stderr).toContain(
+          `You have no signing key at ${keyPath}. If you have one anywhere ` +
+            "else, copy it there before you answer: a partner who trusts " +
+            "your first key refuses a second.",
+        );
+        expect(stderr).toContain(
+          `Made your signing key at ${keyPath} (in your signing folder).`,
+        );
+        expect(stderr).not.toContain(SIGN_TOO_LINE);
+        const [passed] = runOnlineBootstrapMock.mock.calls[0];
+        expect(passed.acceptorSigning?.persist).toMatchObject({
+          identityFilePath: keyPath,
+          partnerFingerprint: INVITER_SIGNING_FINGERPRINT,
+        });
+        expect(passed.acceptorSigning?.identityFile).toBeUndefined();
+        const made = await loadSigningIdentity(keyPath);
+        expect(made?.certificate.identity).toBe("Agency B");
+      },
+    );
+
+    test("yes: an acceptance that stops writes a configuration that signs, naming no path", async () => {
+      answerQuestions({ offer: "yes" });
+      const encoded = await encodeInvitation(signingToken(WEBRTC_ENDPOINT));
+      const argv = handlerArgv([encoded, writeInput()], { run: false });
+      await runHandler(argv);
+      expect(writtenSpec(argv).signing).toEqual({
+        mode: "certificate",
+        partnerFingerprint: INVITER_SIGNING_FINGERPRINT,
+      });
+      expect(fs.existsSync(keyPath)).toBe(true);
+    });
+
+    test("yes, with a key copied there while the question waits: that key signs, unchanged", async () => {
+      let copied: Buffer | undefined;
+      promptConfirmMock.mockImplementation(async (question) => {
+        if (question === OFFER_QUESTION) {
+          fs.mkdirSync(path.dirname(keyPath), { mode: 0o700 });
+          await writeSigningIdentity("Agency B", keyPath);
+          copied = fs.readFileSync(keyPath);
+        }
+        return "yes";
+      });
+      const encoded = await encodeInvitation(signingToken(WEBRTC_ENDPOINT));
+      const stderr = await runHandler(
+        handlerArgv([encoded, writeInput()], { run: false }),
+      );
+      expect(stderr).toContain(
+        `Your receipts are signed with the signing key already at ${keyPath}`,
+      );
+      expect(fs.readFileSync(keyPath)).toEqual(copied);
+    });
+
+    test("yes, then declining the invitation: no key and no files", async () => {
+      answerQuestions({ offer: "yes", accept: "no" });
+      const encoded = await encodeInvitation(signingToken(WEBRTC_ENDPOINT));
+      const argv = handlerArgv([encoded, writeInput()], {});
+      const stderr = await runHandler(argv);
+      expect(stderr).toContain("invitation declined; no files were written");
+      expectNothingWritten(argv);
+    });
+
+    test("standard input ending at the offer is refused, with no key and no files", async () => {
+      answerQuestions({ offer: "closed" });
+      const encoded = await encodeInvitation(signingToken(WEBRTC_ENDPOINT));
+      const argv = handlerArgv([encoded, writeInput()], {});
+      const { exitCalls, stderr } = await refusedRun(argv);
+      expect(exitCalls).toEqual([[64]]);
+      expect(promptConfirmMock).toHaveBeenCalledTimes(1);
+      expect(stderr).toContain("standard input ended at the question above");
+      expectNothingWritten(argv);
+    });
+
+    test("--identity-file names the key, so nothing is offered", async () => {
+      answerQuestions({ offer: "yes" });
+      const encoded = await encodeInvitation(signingToken(WEBRTC_ENDPOINT));
+      await runHandler(
+        handlerArgv([encoded, writeInput()], {
+          "identity-file": await writeSigningIdentity(),
+        }),
+      );
+      expect(promptConfirmMock).toHaveBeenCalledTimes(1);
+      expect(promptConfirmMock).not.toHaveBeenCalledWith(OFFER_QUESTION);
+      expectNoSigningFolder(configHome);
+    });
+
+    test.each([{ run: true }, { run: false }])(
+      "yes, where the key would go in the shared folder, is refused with nothing written (run: $run)",
+      async ({ run }) => {
+        vi.stubEnv("ALCOVE_SIGNING_DIR", path.join(dir, "run-signing"));
+        answerQuestions({ offer: "yes" });
+        const shared = path.join(fs.realpathSync(dir), "share");
+        fs.mkdirSync(shared);
+        const encoded = await encodeInvitation(signingToken(undefined));
+        const argv = handlerArgv(
+          [pathToFileURL(shared).href, encoded, writeInput()],
+          {
+            run,
+            "config-file": path.join(shared, "alcove.yaml"),
+            "key-file": path.join(shared, ".alcove.key"),
+          },
+        );
+        const { exitCalls, stderr } = await refusedRun(argv);
+        expect(exitCalls).toEqual([[64]]);
+        expect(stderr).toContain(
+          "or name a path outside the shared folder with --identity-file.",
+        );
+        // Open before the refusal, so a run's stream ends with it.
+        expect(openEventStream).toHaveBeenCalledTimes(run ? 1 : 0);
+        expect(fs.readdirSync(shared)).toEqual([]);
+        expectNothingWritten(argv);
+      },
+    );
   });
 
   test("an invitation stating no fingerprint runs as before and names nothing to sign", async () => {

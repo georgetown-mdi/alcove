@@ -162,6 +162,8 @@ import {
   keptConfigurationSigning,
   partnerSigningUnknownLine,
   partnerSignsNote,
+  signingKeyOffer,
+  signingKeyOfferPrompt,
   type AcceptSigning,
   type KeptConfigurationSigning,
 } from "./acceptSigning";
@@ -195,7 +197,7 @@ import {
   refuseSurplusPositionals,
 } from "../util/positionals";
 import { configureLogging } from "../util/logging";
-import { promptConfirmOrClosed } from "../util/prompt";
+import { promptConfirmOrClosed, writePromptLine } from "../util/prompt";
 import {
   checkLinkageSatisfiability,
   columnSettingsLeft,
@@ -362,9 +364,10 @@ function builderWithoutKeyStore(cmd: Argv): Argv {
             "not send a column the invitation requests or a common_id column's\n" +
             "type is not set, or nothing says which column each common_id field\n" +
             "reads: set it in the config, then run 'alcove exchange'.\n" +
-            "It also stops when your partner signs receipts and you have no\n" +
-            "signing key: it prints the commands that turn signed receipts on,\n" +
-            "making the key, and run the exchange.",
+            "If your partner signs receipts and you have no signing key, accept\n" +
+            "offers at a terminal to make one. Without one it also stops: it\n" +
+            "prints the commands that turn signed receipts on, making the key,\n" +
+            "and run the exchange.",
         ),
       // --consent-to-terms records advance consent to this invitation's disclosed
       // terms, skipping the interactive prompt so accept can run unattended. It is
@@ -1465,6 +1468,14 @@ export async function validateAccept(params: {
    */
   askIdentity?: () => Promise<string>;
   /**
+   * Ask the operator whether to turn signed receipts on, making the signing
+   * key at `keyPath`, where the invitation's inviter signs, this party does
+   * not, and no key is found. Asked once the invitation's terms have passed
+   * their checks, and not where `identityFile` names the key. Omitted where
+   * nobody can answer, which signs only with a key already there.
+   */
+  askToSign?: (keyPath: string) => Promise<boolean>;
+  /**
    * The field delimiter this run reads its input by and, where the acceptance
    * runs the exchange itself, writes its result with. Recorded in the
    * configuration this acceptance writes so the recurring exchange it governs
@@ -1502,6 +1513,7 @@ export async function validateAccept(params: {
     log,
     consentToTerms = false,
     askIdentity,
+    askToSign,
     csvDelimiter: csvDelimiterArg,
     run = true,
     ownDeduplicate,
@@ -1602,6 +1614,7 @@ export async function validateAccept(params: {
       identity: myIdentity,
       options,
       log,
+      ...(askToSign !== undefined && { askToSign }),
       ...(identityFile !== undefined && {
         identityFlag: {
           identityFile,
@@ -1751,7 +1764,8 @@ interface CheckedAcceptance {
  * The checks of an acceptance made under the name `identity`, over the
  * configuration `kept` where there is one ({@link openKeptAcceptance}), in
  * this order: the signing identity, then the invitation's own terms, then
- * what a take of it writes. `emit` shows what the signing lines state.
+ * what a take of it writes. `askToSign` is asked after them. `emit` shows
+ * what the signing lines state.
  *
  * @throws {UsageError} for a signing identity or terms refused, telling
  *   `onRefusal` the reason of the terms' refusal alone.
@@ -1765,13 +1779,16 @@ async function checkAcceptance(params: {
   /** `--identity-file`, and whether this acceptance runs signed with the kept
    * configuration's identity (see {@link acceptSigningIdentity}). */
   identityFlag?: { identityFile: string; runsSigned: boolean };
+  /** See {@link validateAccept}. */
+  askToSign?: (keyPath: string) => Promise<boolean>;
   suppliedCsvDelimiter?: string | undefined;
   ownDeduplicate?: boolean;
   checksEndpointBroker?: boolean;
   emit: ConsentSurfaceSink;
   onRefusal?: (reason: InvitationRefusalReason) => void;
 }): Promise<CheckedAcceptance> {
-  const { token, kept, identity, options, log, identityFlag, emit } = params;
+  const { token, kept, identity, options, log, identityFlag, askToSign, emit } =
+    params;
   const { configFile: configPath } = options;
   const keptSettings = kept?.config.signing;
   const signingParams = {
@@ -1780,15 +1797,19 @@ async function checkAcceptance(params: {
     keptSigningMode: keptSettings?.mode,
     keptConfiguration: kept !== undefined,
     keptPartnerPredecessor: keptSettings?.partnerPredecessor,
+    keptConnection: kept?.config.connection,
     termsIdentity: identity,
     configPath,
     emit,
     log,
   };
-  const signing =
+  let signing =
     identityFlag !== undefined
       ? await acceptSigningIdentity({ ...signingParams, ...identityFlag })
-      : await foundAcceptSigningIdentity(signingParams);
+      : await foundAcceptSigningIdentity({
+          ...signingParams,
+          atTerminal: askToSign !== undefined,
+        });
   if (
     token.inviterSigningFingerprint === undefined &&
     keptSettings?.mode === "certificate"
@@ -1831,6 +1852,23 @@ async function checkAcceptance(params: {
           accepted,
         })
       : undefined;
+  const { inviterSigningFingerprint } = token;
+  if (
+    askToSign !== undefined &&
+    identityFlag === undefined &&
+    signing === undefined &&
+    inviterSigningFingerprint !== undefined &&
+    keptSettings?.mode !== "certificate"
+  ) {
+    const offer = signingKeyOffer({
+      ...signingParams,
+      inviterSigningFingerprint,
+    });
+    if (await askToSign(offer.keyPath)) {
+      emit(offer.line);
+      signing = offer.signing;
+    }
+  }
   return { accepted, brokerAuthority, signing, csvDelimiter, keptTake };
 }
 
@@ -3134,6 +3172,23 @@ const ACCEPT_PROVISIONING_COMMAND: OfflineProvisioningCommand = {
 
 // --- Handler -----------------------------------------------------------------
 
+/**
+ * Whether the operator answers yes to `question`, asked before anything is
+ * written.
+ *
+ * @throws {UsageError} where standard input ends unanswered.
+ */
+async function confirmAtPrompt(question: string): Promise<boolean> {
+  const answer = await promptConfirmOrClosed(question);
+  if (answer === "closed")
+    throw new UsageError(
+      "standard input ended at the question above, so it was not " +
+        "answered and no files were written. " +
+        ACCEPT_CONSENT_REMEDY,
+    );
+  return answer === "yes";
+}
+
 export async function handler(argv: Arguments): Promise<void> {
   let closeLogging: (() => void) | undefined;
   try {
@@ -3253,6 +3308,11 @@ export async function handler(argv: Arguments): Promise<void> {
         ...(process.stdin.isTTY === true && !consentToTerms
           ? {
               askIdentity: () => askIdentityAtPrompt(ACCEPT_IDENTITY_QUESTION),
+              askToSign: (keyPath: string) => {
+                const { lines, question } = signingKeyOfferPrompt(keyPath);
+                for (const line of lines) writePromptLine(line);
+                return confirmAtPrompt(question);
+              },
             }
           : {}),
       }).catch((error: unknown) => {
@@ -3403,7 +3463,7 @@ export async function handler(argv: Arguments): Promise<void> {
         // the terms run past a screen, so the locator stated above them has
         // scrolled away by the time the question arrives, and this is the line
         // that has not.
-        const answer = await promptConfirmOrClosed(
+        confirmed = await confirmAtPrompt(
           runsExchangeThrough !== undefined
             ? "Accept this invitation and run the exchange now, through " +
                 `${renderDialedBroker(runsExchangeThrough)}?`
@@ -3421,13 +3481,6 @@ export async function handler(argv: Arguments): Promise<void> {
                   ? "Accept this invitation and run the exchange now?"
                   : "Accept this invitation and write configuration?",
         );
-        if (answer === "closed")
-          throw new UsageError(
-            "standard input ended at the question above, so it was not " +
-              "answered and no files were written. " +
-              ACCEPT_CONSENT_REMEDY,
-          );
-        confirmed = answer === "yes";
       }
       if (!confirmed) {
         // The answer goes back through the surface's own sink rather than the
@@ -3569,6 +3622,7 @@ async function runAcceptedExchange(
       }),
     ]);
   }
+  const signsWith = await signing?.signsWith(ready.connection);
   // A kept configuration takes the pin here, before the run contacts
   // anything, as the offline acceptance's does: the run touches a kept
   // configuration only after the terms exchange saved the rotated key,
@@ -3590,7 +3644,15 @@ async function runAcceptedExchange(
       () => writeSigning(signing, options.configFile),
     );
   const keptKeyStore = ready.keyStore;
-  const acceptorSigning = signing ?? keptSigning?.run;
+  const acceptorSigning =
+    signsWith !== undefined
+      ? {
+          persist: signsWith,
+          ...(signing?.identityFile !== undefined && {
+            identityFile: signing.identityFile,
+          }),
+        }
+      : keptSigning?.run;
   const { outcome, configWriteError } = await runOnlineBootstrap({
     connection: ready.connection,
     dataSpec: ready.reuseExistingConfig
@@ -3746,6 +3808,8 @@ async function takeIntoKeptConfiguration(
   // Opened at the decision to run, as {@link runAcceptedExchange} opens it.
   const keptRunEventStream =
     keptRun !== undefined ? openEventStream(options.eventStream) : undefined;
+  // Ahead of the writes, so a key that cannot be made leaves them unmade.
+  await ready.signing?.signsWith(ready.connection);
   // Widened by the assertion: the write callback assigns it, which
   // control-flow narrowing does not follow.
   let refresh = undefined as KeptRecordsRefresh | undefined;
@@ -3855,6 +3919,8 @@ async function writeAcceptedFiles(
   // Opened at the decision to run, as {@link runAcceptedExchange} opens it.
   const keptRunEventStream =
     keptRun !== undefined ? openEventStream(options.eventStream) : undefined;
+  // Ahead of the writes, so a key that cannot be made leaves them unmade.
+  await signing?.signsWith(ready.connection);
   const spec: ExchangeSpec = {
     connection: ready.connection,
     ...withKeyStoreConfig(ready.dataSpec, keyStoreConfig),

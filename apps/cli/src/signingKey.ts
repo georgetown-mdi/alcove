@@ -25,7 +25,6 @@ import {
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { IdentityRule } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
 import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
@@ -48,6 +47,7 @@ import {
   identityInSharedFolderError,
   identityInUnmountedFolderError,
   locateOwnSigningIdentity,
+  signingIdentitySourceWords,
   unavailableSigningIdentityError,
   unmountedSigningFolderHolding,
   warnOfSigningIdentityLocation,
@@ -58,9 +58,9 @@ import { classifyKeyPath } from "./keyPathClassification";
 import { sharedFolderHolding } from "./resultFile";
 import type { SharedFolderConnection } from "./resultFile";
 
-// How this party's signing identity is made, for the two commands that make
-// one: `alcove identity fingerprint`, and `alcove config set` where it turns
-// signed receipts on.
+// How this party's signing identity is made, for the commands that make one:
+// `alcove identity fingerprint`, and `alcove config set` and `alcove accept`
+// where they turn signed receipts on.
 
 /**
  * Why a new key may not be written at `location`, or undefined where it may:
@@ -93,10 +93,18 @@ export interface SigningKeyForReceipts {
   made: boolean;
 }
 
+/** The settings of a configuration that decide its signing key. */
+interface SigningKeySettings {
+  connection: SharedFolderConnection;
+  linkageTerms: { identity?: string | undefined };
+  signing?: { identityFile?: string | undefined } | undefined;
+}
+
 /**
  * The signing key the configuration `spec`, at `configPath`, signs receipts
  * with, made where the location it resolves to holds none. A key already
- * there is loaded and left as it is.
+ * there is loaded and left as it is. `namedWith` is how the command takes
+ * another path for the key.
  *
  * @throws {UsageError} for a file there that does not load as a key, and
  *   where the key may not or cannot be made, with nothing written.
@@ -104,8 +112,9 @@ export interface SigningKeyForReceipts {
  */
 export async function signingKeyForReceipts(
   configPath: string,
-  spec: ExchangeSpec,
+  spec: SigningKeySettings,
   log: ResolveSigningIdentityInput["log"],
+  namedWith = "signing.identity_file",
 ): Promise<SigningKeyForReceipts> {
   const asWritten = spec.signing?.identityFile;
   const location = locateOwnSigningIdentity({
@@ -122,7 +131,7 @@ export async function signingKeyForReceipts(
     const refusal = signingKeyWriteRefusal(
       location,
       spec.connection,
-      "signing.identity_file",
+      namedWith,
     );
     if (refusal !== undefined) throw refusal;
   }
@@ -153,6 +162,25 @@ export async function signingKeyForReceipts(
     fingerprint: await computeCertificateFingerprint(identity.certificate),
     made: action === "Created",
   };
+}
+
+/** Where `key` is, and how that place was chosen. */
+export function signingKeyPlace({ location }: SigningKeyForReceipts): string {
+  return `${shownPath(location.path)} (${signingIdentitySourceWords(location.source)})`;
+}
+
+/** Tell the operator which key signs once signed receipts are turned on. */
+export function reportSigningKey(
+  key: SigningKeyForReceipts,
+  log: { info: (text: string) => void },
+): void {
+  log.info(
+    key.made
+      ? `Made your signing key at ${signingKeyPlace(key)}.`
+      : `Your receipts are signed with the signing key already at ${signingKeyPlace(key)}.`,
+  );
+  log.info(`Its fingerprint is ${key.fingerprint}.`);
+  log.info("Send your partner the fingerprint, so they can check it.");
 }
 
 /** `identity` where it names a party, else undefined. */
