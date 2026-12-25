@@ -63,6 +63,9 @@ export interface StaticHostOptions {
   /** What is served at a path in place of the output's file there, read on each
    * request, so a test can redeploy by changing the map. */
   readonly files?: ReadonlyMap<string, string | ServedFile>;
+  /** The `_headers` file in force in place of the output's, read on each
+   * request, so a test can redeploy by returning another. */
+  readonly headersFile?: () => string;
   /** Called with the path of each request the host answers with a file. */
   readonly onRequest?: (pathname: string) => void;
 }
@@ -160,7 +163,12 @@ export async function startStaticHost(
     }
     let headers: Map<string, string>;
     try {
-      headers = headersForPath(rules, pathname);
+      headers = headersForPath(
+        options.headersFile === undefined
+          ? rules
+          : parseHeadersFile(options.headersFile()),
+        pathname,
+      );
     } catch (error) {
       response
         .writeHead(500, { "Content-Type": "text/plain; charset=utf-8" })

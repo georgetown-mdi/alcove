@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 
 import { startStaticHost } from "../staticHost/server.js";
 
+import { hostedHeadersFileSource } from "../../hosted/headersFile.js";
 import { serviceWorkerSource } from "../../hosted/serviceWorkerSource.js";
 
 import { hasHostedBuild, hostedOutput } from "./prodServer.js";
@@ -25,14 +26,16 @@ export interface Deployment {
   readonly serve: () => Promise<Served>;
 }
 
-/** Serves the hosted static site with the normal service worker, whichever
- * one the build wrote, so the suites that rely on it pass while the emergency
- * worker is the one deployed (`hosted/deployedServiceWorker.ts`). */
+/** Serves the hosted static site with the normal service worker and
+ * `_headers`, whichever the build wrote, so the suites that rely on them pass
+ * while the emergency worker is the one deployed
+ * (`hosted/deployedServiceWorker.ts`). */
 export function startHostedSite(
   options: StaticHostOptions = {},
 ): Promise<StaticHost> {
   return startStaticHost(hostedOutput, {
     files: new Map([["/serviceWorker.js", serviceWorkerSource()]]),
+    headersFile: () => hostedHeadersFileSource([]),
     ...options,
   });
 }

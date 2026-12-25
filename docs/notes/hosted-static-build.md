@@ -18,6 +18,7 @@ The build writes `_headers` (`hosted/headersFile.ts`), the file Cloudflare Pages
 
 - `/*` gets the four security headers, taken from `securityResponseHeaders` in `packages/page-serving/src/securityHeaders.ts`, the value the console server applies in code. The reason for each header: [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#channel-security).
 - `/assets/*` gets `Cache-Control: public, max-age=31536000, immutable`. Every file under `/assets/` has a content hash in its name.
+- While the emergency worker is deployed, `/*` also gets `Clear-Site-Data: "cache"` ([app-shell-service-worker.md](app-shell-service-worker.md#the-clear-site-data-cache-header)).
 
 The `/assets/*` rule matches by path, so a missing `/assets/` URL gets the root document with 200 and the one-year immutable `Cache-Control` (a harness test pins this). This is accepted: asset URLs contain a content hash, and the service worker neither stores nor serves from its store a response whose content type is not the asset's. The browser's own HTTP cache does keep the root document under that URL. The worker [asks the host again](app-shell-service-worker.md#caching-strategy) when it gets that copy. A page no worker controls goes on getting it if a later deployment, such as a rollback, brings the file name back.
 
@@ -29,7 +30,7 @@ With `_headers`, the headers reach every response, assets included. `/api/*` on 
 
 ## Which service worker it writes
 
-The build copies `public/serviceWorker.js`, and writes the emergency worker over it, or at any other path, for each file `EMERGENCY_WORKER_FILES` in `hosted/deployedServiceWorker.ts` lists; the list is empty in a normal build ([app-shell-service-worker.md](app-shell-service-worker.md#the-emergency-worker)). The integration suites that load the built app are served the normal worker either way, so the deploy gate passes with the emergency one in the build.
+The build copies `public/serviceWorker.js`, and writes the emergency worker over it, or at any other path, for each file `EMERGENCY_WORKER_FILES` in `hosted/deployedServiceWorker.ts` lists; the list is empty in a normal build ([app-shell-service-worker.md](app-shell-service-worker.md#the-emergency-worker)). The integration suites that load the built app are served the normal worker and `_headers` either way, so the deploy gate passes with the emergency ones in the build.
 
 ## Server-only modules
 
@@ -50,6 +51,7 @@ Measured on the Pages emulator (wrangler 4.147.0):
 
 - an unmatched path, `/assets/` paths included, gets the root `index.html` with 200 when the output has no `404.html`;
 - the `_headers` rules under `/*` reach documents, the fallback document and assets;
+- two rules matching one path both apply, so an `/assets/` file gets the `/*` headers beside its `Cache-Control`, and a 304 answer has the `/*` headers too;
 - every file's default `Cache-Control` is `public, max-age=0, must-revalidate`.
 
 Not measured, so the harness follows the Pages documentation: an extensionless path served from `<path>.html` (the emulator run used `<path>/index.html`, which Pages answers with a 308 to the trailing-slash path), a `_headers` rule replacing that default `Cache-Control`, and `_headers` itself not being served. The harness refuses `_headers` syntax outside the subset it reads. The checks the deployed edge has answered are recorded in [DEPLOYMENT.md](../DEPLOYMENT.md#headers-caching-and-the-fallback-document): Pages adds `access-control-allow-origin: *` to every response and `_headers` does not remove it, a missing `/assets/` file answers with the root document, status 200 and the `/assets/*` rule's `Cache-Control`, and a build file has an `ETag` and is answered 304 when a request names it. The extensionless path served from `<path>.html` is not among them. On some files the deployed site's `Cache-Control` differs from the harness's default ([The host configuration file](#the-host-configuration-file)).

@@ -153,6 +153,16 @@ describe("the static host's policy violation reports", () => {
   });
 });
 
+test("serves the _headers file headersFile returns at each request", async () => {
+  write("index.html", "root");
+  write("_headers", "/*\n  X-Test: built\n");
+  let headers = "/*\n  X-Test: first\n";
+  host = await startStaticHost(root, { headersFile: () => headers });
+  expect((await get("/")).headers.get("x-test")).toBe("first");
+  headers = "/*\n  X-Test: second\n";
+  expect((await get("/")).headers.get("x-test")).toBe("second");
+});
+
 describe("the static host's refusals", () => {
   test.each(["_redirects", "404.html"])(
     "refuses an output holding %s",
