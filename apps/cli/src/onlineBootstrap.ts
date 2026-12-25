@@ -539,7 +539,7 @@ export function logOnlineBootstrapOutcome(
   };
   if (isConfigAppearedLate(params.configWriteError)) {
     log.error(
-      `exchange complete and the rotated key was saved${keyPlace}, but ` +
+      `the rotated key was saved${keyPlace}, but ` +
         `${configAppearedLateClauseShown(params.configFile)}. ` +
         `${configAppearedLateAfterExchangeStep(files)}${keepPrivate}`,
     );

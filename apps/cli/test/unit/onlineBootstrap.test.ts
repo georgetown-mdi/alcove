@@ -3298,7 +3298,7 @@ describe("runOnlineBootstrap", () => {
       });
       const summary = String(vi.mocked(log.error).mock.calls[0]?.[0]);
       expect(summary).toBe(
-        `exchange complete and the rotated key was saved to ${params.keyPath}, ` +
+        `the rotated key was saved to ${params.keyPath}, ` +
           `but a file appeared at ${configPath} after the initial conflict ` +
           "check, so the configuration was not written. The exchange " +
           `completed, so keep ${params.keyPath} and do not re-invite. Move ` +
@@ -4450,7 +4450,7 @@ describe("logOnlineBootstrapOutcome", () => {
       configWriteError: markConfigAppearedLate(new Error("a file appeared")),
     });
     expect(vi.mocked(log.error).mock.calls[0][0]).toBe(
-      `exchange complete and the rotated key was saved in ${VAULT_SECRET}, ` +
+      `the rotated key was saved in ${VAULT_SECRET}, ` +
         "but a file appeared at alcove.yaml after the initial conflict " +
         "check, so the configuration was not written. The exchange " +
         `completed, so keep the rotated key in ${VAULT_SECRET} and do not ` +
