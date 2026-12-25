@@ -6,6 +6,7 @@ import {
 } from "@alcove/errors/errors";
 import { InProcessPsiEngine } from "@alcove/core/psi/psiEngine";
 import PSI from "@openmined/psi.js";
+import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/core/psi/psiProgressTimeout";
 import { shardStalledError } from "@alcove/core/psi/shardedPsiEngine";
 
 import {
@@ -987,6 +988,24 @@ describe("the PSI worker pool's shards", () => {
     }
   });
 
+  test("a primary silent past the progress timeout fails a match, which no helper takes a part of", async () => {
+    vi.useFakeTimers();
+    try {
+      const { spawn, workers } = fakeSpawner();
+      const pool = joinerPool(spawn, "identifier-revealing", 2);
+      const outcome = pool.computeAssociationTable(EMPTY_REQUEST).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+      await vi.advanceTimersByTimeAsync(TIMEOUT_MS);
+      expect(await outcome).toEqual(shardStalledError(TIMEOUT_MS));
+      pool.dispose();
+      expect(workers.every((worker) => worker.terminated)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test("a helper that fails mid-round fails the operation at once, and nothing is respawned", async () => {
     const { spawn, workers } = fakeSpawner();
     const pool = joinerPool(spawn, "identifier-revealing", 3);
@@ -1045,6 +1064,53 @@ describe("the PSI worker pool's shards", () => {
       primary.answer(EMPTY_REQUEST);
       await expect(done).resolves.toEqual(EMPTY_REQUEST);
       pool.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("the browser's one-worker PSI engine", () => {
+  test("a hung worker fails the run with the stall once the progress timeout passes, and is terminated", async () => {
+    vi.useFakeTimers();
+    try {
+      const { spawn, workers } = fakeSpawner();
+      const engine = createBrowserPsiEngineFactory(spawn)(
+        "starter",
+        "server",
+        "identifier-revealing",
+      );
+      const outcome = engine.createServerSetup(values(2)).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+      await vi.advanceTimersByTimeAsync(PSI_PROGRESS_TIMEOUT_MS);
+      expect(await outcome).toEqual(shardStalledError(PSI_PROGRESS_TIMEOUT_MS));
+      engine.dispose();
+      expect(workers[0].terminated).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("a slow worker that still reports its count is waited for", async () => {
+    vi.useFakeTimers();
+    try {
+      const { spawn, workers } = fakeSpawner();
+      const engine = createBrowserPsiEngineFactory(spawn)(
+        "starter",
+        "server",
+        "identifier-revealing",
+      );
+      const done = engine.createServerSetup(values(10));
+      const [worker] = workers as [FakeWorker];
+      for (let processed = 1; processed < 10; processed++) {
+        await vi.advanceTimersByTimeAsync(PSI_PROGRESS_TIMEOUT_MS - 1);
+        worker.send({ id: worker.requests[0].id, processed });
+      }
+      worker.answer(EMPTY_REQUEST);
+      await expect(done).resolves.toEqual(EMPTY_REQUEST);
+      engine.dispose();
     } finally {
       vi.useRealTimers();
     }

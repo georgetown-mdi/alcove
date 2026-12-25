@@ -23,12 +23,11 @@ import {
 } from "@alcove/core/failureClass";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/connection/binaryPackBounds";
+import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/core/psi/psiProgressTimeout";
 import { UnfinishedHelloAtEntryError } from "@alcove/errors/errors";
 import { isConsoleBuild } from "@utils/clientConfig";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { shardStalledError } from "@alcove/core/psi/shardedPsiEngine";
-
-import { BROWSER_PSI_SHARD_PROGRESS_TIMEOUT_MS } from "../workers/psiShardPolicy";
 
 import { meetingPointFromSecret } from "./managedMeetingPoint";
 
@@ -535,14 +534,14 @@ export function partnerStopAtMatchingStartCopy(
   };
 }
 
-/** The title over a run whose split encryption stopped on a PSI worker that
+/** The title over a run whose encryption or match stopped on a PSI worker that
  * reported no progress ({@link isShardStalled}), on the one-shot exchange. */
-const SHARD_STALLED_TITLE = "Encrypting the data made no progress";
+const SHARD_STALLED_TITLE = "Encrypting or matching the data made no progress";
 
 /** The message over such a run: the error's own sentence, which names the step
  * and the next one, at the browser's progress timeout. */
 export const SHARD_STALLED_MESSAGE = shardStalledError(
-  BROWSER_PSI_SHARD_PROGRESS_TIMEOUT_MS,
+  PSI_PROGRESS_TIMEOUT_MS,
 ).message;
 
 /** The copy for such a run read off the live error. `undefined` for any other

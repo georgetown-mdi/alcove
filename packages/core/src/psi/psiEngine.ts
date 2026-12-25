@@ -170,9 +170,19 @@ const UTF8 = new TextEncoder();
  * element, no value, no index.
  *
  * A match reports the response elements it has fed to the engine's streaming
- * match, between the pieces it feeds the response in.
+ * match, between the pieces it feeds the response in. A count-only round's
+ * search for its maximum matching repeats the last count reported, 0 where
+ * none was, about once every {@link SEARCH_REPORT_INTERVAL_MS}: the repeat
+ * says that the engine is still working and nothing of the search.
  */
 export type PsiProcessedElementsReporter = (processed: number) => void;
+
+/**
+ * How long a count-only round's search runs between two reports. A working
+ * value: a stop takes effect at a report, and the progress timeout
+ * (psiProgressTimeout.ts) is minutes.
+ */
+export const SEARCH_REPORT_INTERVAL_MS = 1_000;
 
 /** How a caller hands a partner frame's bytes to a {@link PsiEngine}. */
 export interface PsiFrameHandOff {
@@ -464,6 +474,8 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
   // The sink the running processed count goes to, undefined while nothing
   // watches (see observeProcessedElements).
   private onProcessed: PsiProcessedElementsReporter | undefined;
+  // The last count the operation in flight reported, 0 before its first.
+  private lastProcessed = 0;
   private readonly chunkElements: number | undefined;
 
   constructor(
@@ -638,12 +650,28 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
     maskChunk: (range: PsiChunkRange) => T,
   ): Array<T> {
     const results: Array<T> = [];
+    this.lastProcessed = 0;
     for (let index = 0; index < ranges.length; index += 1) {
       const range = ranges[index]!;
       results.push(maskChunk(range));
-      if (index < ranges.length - 1) this.onProcessed?.(range.end);
+      if (index < ranges.length - 1) {
+        this.lastProcessed = range.end;
+        this.onProcessed?.(range.end);
+      }
     }
     return results;
+  }
+
+  // Repeats the last processed count whenever a call comes
+  // SEARCH_REPORT_INTERVAL_MS after the previous report.
+  private stillWorkingReporter(): () => void {
+    let reportedAt = performance.now();
+    return () => {
+      const now = performance.now();
+      if (now - reportedAt < SEARCH_REPORT_INTERVAL_MS) return;
+      reportedAt = now;
+      this.onProcessed?.(this.lastProcessed);
+    };
   }
 
   // Masks `values` under `key` chunk by chunk, handing each chunk's points,
@@ -1203,6 +1231,7 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
           slots,
           pseudonyms,
           requestWidth > 1 || this.heldIndexTableWidth > 1,
+          this.stillWorkingReporter(),
         );
       } finally {
         responsePositions.fill(0);

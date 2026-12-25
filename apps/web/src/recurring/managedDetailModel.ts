@@ -477,7 +477,7 @@ const FAILURE_KIND_LABELS: Record<
     "your partner's data did not follow the exchange protocol",
   "partner-stop-at-matching-start": "your partner's run stopped",
   "partner-stopped-responding": "your partner stopped responding",
-  "shard-stalled": "encrypting the data made no progress",
+  "shard-stalled": "encrypting or matching the data made no progress",
   "shared-name": "the exchange folder holds a file with this side's name",
   "message-write-unconfirmed":
     "a message may or may not have reached your partner",

@@ -68,6 +68,49 @@ export function noteSignalOwnsExit(): void {
   signalOwnsExit = true;
 }
 
+/** What this module asks of the process's worker threads as it ends. */
+export interface WorkerThreadChecks {
+  /** Whether any thread is inside a request, which may be a native call. */
+  busy: () => boolean;
+  /** Whether any is still inside one that already failed as stalled. */
+  stalled: () => boolean;
+}
+
+let workerThreads: WorkerThreadChecks = {
+  busy: () => false,
+  stalled: () => false,
+};
+
+/** Register the worker thread checks, replacing any registered before them. */
+export function noteWorkerThreads(checks: WorkerThreadChecks): void {
+  workerThreads = checks;
+}
+
+/**
+ * End the process with `code`, at once. `process.exit` waits for a worker
+ * thread inside a native call, however long that runs, so while one is busy
+ * the process image is replaced by one that exits with `code`, which ends
+ * every thread. It runs without NODE_OPTIONS, whose preload or debugger wait
+ * could hang it or change `code`. Where the replacement cannot start, or on Windows, which has
+ * none, the process kills itself, which loses `code`.
+ */
+export function endProcess(code: number): never {
+  if (workerThreads.busy()) {
+    try {
+      if (process.platform !== "win32")
+        process.execve?.(
+          process.execPath,
+          [process.execPath, "-e", `process.exit(${code})`],
+          { ...process.env, NODE_OPTIONS: "" },
+        );
+    } catch {
+      // Node's permission model refused it, or the Node file is gone.
+    }
+    process.kill(process.pid, "SIGKILL");
+  }
+  return process.exit(code);
+}
+
 /** The status the run already resolved; anything but a number is 0. */
 function resolvedExitCode(): number {
   return typeof process.exitCode === "number" ? process.exitCode : 0;
@@ -78,7 +121,8 @@ function resolvedExitCode(): number {
  * after `budgetMs`, name the held resource kinds on stderr and exit with the
  * run's own status. The timer is unref'd, so a clean loop exits without it.
  * The holding handle is left alone, so the next leak is reported rather than
- * hidden. A signal handler owning the exit ({@link noteSignalOwnsExit}),
+ * hidden. A stalled worker thread is not named: the run's error already
+ * reported it. A signal handler owning the exit ({@link noteSignalOwnsExit}),
  * before or after arming, stops it.
  */
 export function armProcessReturnGate(
@@ -88,14 +132,15 @@ export function armProcessReturnGate(
   const armedAt = Date.now();
   const deadline = setTimeout(() => {
     if (signalOwnsExit) return;
-    writeStderrLine(
-      processHeldNotice(
-        Date.now() - armedAt,
-        heldResourceKinds(),
-        resolvedExitCode(),
-      ),
-    );
-    process.exit(resolvedExitCode());
+    if (!workerThreads.stalled())
+      writeStderrLine(
+        processHeldNotice(
+          Date.now() - armedAt,
+          heldResourceKinds(),
+          resolvedExitCode(),
+        ),
+      );
+    endProcess(resolvedExitCode());
   }, budgetMs);
   deadline.unref();
 }

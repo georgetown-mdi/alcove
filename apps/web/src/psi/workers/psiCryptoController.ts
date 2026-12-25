@@ -1,3 +1,4 @@
+import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/core/psi/psiProgressTimeout";
 import { WorkerPsiEngine } from "@alcove/core/psi/psiWorkerEngine";
 
 import { attachWorkerFailure, errorFromWorkerEvent } from "./workerEventError";
@@ -188,7 +189,8 @@ export type BrowserPsiEngineFactory = (
  * helpers, so its key leaves it by no message, and return a
  * {@link WorkerPsiEngine} bound to it. `runExchange` disposes the engine on
  * every exchange-end path, and {@link WorkerPsiEngine.dispose} terminates the
- * worker. ./psiWorkerPool.ts runs one engine across several workers.
+ * worker. A worker silent for {@link PSI_PROGRESS_TIMEOUT_MS} fails the run.
+ * ./psiWorkerPool.ts runs one engine across several workers.
  */
 export function createBrowserPsiEngineFactory(
   spawn: SpawnPsiCryptoWorker,
@@ -198,5 +200,6 @@ export function createBrowserPsiEngineFactory(
       createPsiCryptoWorkerHandle(
         spawn({ role, id, mode, shard: "primary", helpers: 0 }),
       ),
+      { progressTimeoutMs: PSI_PROGRESS_TIMEOUT_MS },
     );
 }

@@ -262,6 +262,34 @@ test("an operation over a set the engine splits reports its processed count", as
   expect(reports.at(-1)?.processed).toBeUndefined();
 });
 
+test("a count the engine repeats, or one of 0, is not reported", async () => {
+  const reports: Array<PsiProgress> = [];
+  let tick: (processed: number) => void = () => {};
+  const repeating = {
+    observeProcessedElements: (report: (processed: number) => void) => {
+      tick = report;
+    },
+    createServerSetup: () => {
+      for (const processed of [0, 0, 2, 2, 2, 4, 4]) tick(processed);
+      return Promise.resolve({ setup: new Uint8Array(), permutation: [] });
+    },
+  } as unknown as PsiEngine;
+  const sender = participant("sender", "starter", reports, repeating);
+
+  for (let operation = 0; operation < 2; operation += 1) {
+    reports.length = 0;
+    await sender.createServerSetup(senderValues);
+    expect(
+      reports.map(({ state, processed }) => [state, processed]),
+    ).toStrictEqual([
+      ["started", undefined],
+      ["progress", 2],
+      ["progress", 4],
+      ["finished", undefined],
+    ]);
+  }
+});
+
 test("a reporter that raises mid-operation neither aborts nor repeats it", async () => {
   const reports: Array<PsiProgress> = [];
   const raising = new PSIParticipant(

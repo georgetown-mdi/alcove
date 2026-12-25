@@ -120,12 +120,18 @@ export function* roundCandidatePairSweep(
  * receiver. It is the number of pairs the one-to-one resolution accepts over
  * the same pairs, found by the same searches, and names no pair. Pairs may
  * arrive in any order and may repeat; every rank is a whole number.
+ * `afterStretch` is called after each stretch of the work, and is told nothing
+ * of it.
  */
 export function maximumMatchingSize(
   senderRanks: ArrayLike<number>,
   receiverRanks: ArrayLike<number>,
+  afterStretch?: () => void,
 ): number {
-  return runUnpaced(maximumMatchingSizeSteps(senderRanks, receiverRanks));
+  return runUnpaced(
+    maximumMatchingSizeSteps(senderRanks, receiverRanks),
+    afterStretch,
+  );
 }
 
 function* maximumMatchingSizeSteps(

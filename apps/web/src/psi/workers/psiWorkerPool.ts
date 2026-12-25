@@ -1,14 +1,11 @@
+import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/core/psi/psiProgressTimeout";
 import { WorkerPsiEngine } from "@alcove/core/psi/psiWorkerEngine";
-import { shardStalledError } from "@alcove/core/psi/shardedPsiEngine";
 
-import {
-  BROWSER_PSI_SHARD_PROGRESS_TIMEOUT_MS,
-  browserPsiShardCount,
-} from "./psiShardPolicy";
 import {
   createBrowserPsiEngineFactory,
   createPsiCryptoWorkerHandle,
 } from "./psiCryptoController";
+import { browserPsiShardCount } from "./psiShardPolicy";
 
 import type {
   PsiEngine,
@@ -62,14 +59,11 @@ export interface PsiPoolHelper {
  * setup, up to `progressTimeoutMs`, and tells the primary whether all set
  * up. If so, the primary splits those two operations across the helpers and
  * merges their parts itself, so this thread holds only the merged message; a
- * split fails at once on a helper's fault or on the primary reporting
- * nothing for `progressTimeoutMs`. If not, every helper is stopped and the
- * primary runs them alone.
+ * split fails at once on a helper's fault. If not, every helper is stopped and
+ * the primary runs them alone.
  */
 export class PsiWorkerPoolEngine implements PsiEngine {
   private split: Promise<boolean> | undefined;
-  private onProcessed: PsiProcessedElementsReporter | undefined;
-  private primaryProgressed: (() => void) | undefined;
   private endSetupWait: (() => void) | undefined;
   private disposed = false;
 
@@ -78,15 +72,10 @@ export class PsiWorkerPoolEngine implements PsiEngine {
     private readonly tellPrimary: (message: PsiShardSplitMessage) => void,
     private readonly helpers: ReadonlyArray<PsiPoolHelper>,
     private readonly progressTimeoutMs: number,
-  ) {
-    primary.observeProcessedElements?.((processed) => {
-      this.primaryProgressed?.();
-      this.onProcessed?.(processed);
-    });
-  }
+  ) {}
 
   observeProcessedElements(report: PsiProcessedElementsReporter): void {
-    this.onProcessed = report;
+    this.primary.observeProcessedElements?.(report);
   }
 
   private splitDecided(): Promise<boolean> {
@@ -125,34 +114,11 @@ export class PsiWorkerPoolEngine implements PsiEngine {
     });
   }
 
-  // The primary times each helper's part; this times the primary, which
-  // reports a running count while any part is masked.
+  // The primary times each helper's part, and its own engine here times the
+  // primary, which reports a running count while any part is masked.
   private async splitOnPrimary<T>(run: () => Promise<T>): Promise<T> {
     if (!(await this.splitDecided())) return run();
-    let fail: (error: Error) => void = () => undefined;
-    const stalled = new Promise<never>((_resolve, reject) => {
-      fail = reject;
-    });
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const restart = (): void => {
-      clearTimeout(timer);
-      timer = setTimeout(
-        () => fail(shardStalledError(this.progressTimeoutMs)),
-        this.progressTimeoutMs,
-      );
-    };
-    this.primaryProgressed = restart;
-    restart();
-    try {
-      return await Promise.race([
-        run(),
-        stalled,
-        ...this.helpers.map((helper) => helper.fault),
-      ]);
-    } finally {
-      clearTimeout(timer);
-      this.primaryProgressed = undefined;
-    }
+    return Promise.race([run(), ...this.helpers.map((helper) => helper.fault)]);
   }
 
   createServerSetup(
@@ -268,6 +234,7 @@ export function startPsiWorkerPool(
   });
   const primary = new WorkerPsiEngine(
     createPsiCryptoWorkerHandle(primaryWorker, reportPrimaryFault),
+    { progressTimeoutMs },
   );
   const helpers = helperWorkers.map((worker): PsiPoolHelper => {
     let report: (ready: boolean) => void = () => undefined;
@@ -320,6 +287,6 @@ export function createPooledBrowserPsiEngineFactory(
           id,
           mode,
           shardCount,
-          BROWSER_PSI_SHARD_PROGRESS_TIMEOUT_MS,
+          PSI_PROGRESS_TIMEOUT_MS,
         );
 }

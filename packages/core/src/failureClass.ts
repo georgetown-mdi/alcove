@@ -152,7 +152,7 @@ export function isPartnerStopAtMatchingStart(err: unknown): boolean {
 }
 
 /**
- * Whether `err` is a split PSI operation that stopped on a part reporting no
+ * Whether `err` is a PSI operation that stopped on a worker reporting no
  * progress ({@link ShardStalledError}).
  */
 export function isShardStalled(err: unknown): boolean {

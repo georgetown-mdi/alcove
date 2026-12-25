@@ -506,9 +506,9 @@ const MANAGED_EXCHANGE_FAILURE_KINDS = [
  * matching for as long as the run waits: the partner-silence bound on WebRTC,
  * the wait set from the record counts over SFTP) is a connection failure with
  * a known cause, retried as `"transport"` is, and so is a `"shard-stalled"` stop (a
- * PSI worker of this browser's split encryption reported no progress for its
- * timeout). A `"shared-name"` stop (an SFTP run found a file with this side's
- * own name in the exchange folder, as it started or while it waited) is met
+ * PSI worker of this browser reported no progress for its timeout). A
+ * `"shared-name"` stop (an SFTP run found a file with this side's own name in
+ * the exchange folder, as it started or while it waited) is met
  * before the partner is and recurs until the two sides' names differ. A
  * `"message-write-unconfirmed"` stop (an SFTP run could not confirm a message
  * it wrote to that folder) can be met at any message, and the next run needs

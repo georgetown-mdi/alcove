@@ -338,13 +338,15 @@ export class PermutedCountReplay {
    * `pairsMayRepeat`, as in a round whose widths are both 1, a round pairing a
    * slot or a pseudonym twice is refused as an internal fault naming
    * `engineId`, before any of its pairs counts: the engine refuses a response
-   * that repeats an element before matching it.
+   * that repeats an element before matching it. `afterStretch` is called as
+   * {@link maximumMatchingSize} calls it.
    */
   acceptRound(
     engineId: string,
     slots: ArrayLike<number>,
     pseudonyms: ArrayLike<number>,
     pairsMayRepeat = false,
+    afterStretch?: () => void,
   ): void {
     const leftSlots = this.#leftSlots;
     const leftPseudonyms = this.#leftPseudonyms;
@@ -403,7 +405,11 @@ export class PermutedCountReplay {
       filled += 1;
     }
     try {
-      this.counted += maximumMatchingSize(graphPseudonyms, graphSlots);
+      this.counted += maximumMatchingSize(
+        graphPseudonyms,
+        graphSlots,
+        afterStretch,
+      );
       for (let pair = 0; pair < live; pair += 1) {
         leftSlots[graphSlots[pair]!] = 1;
         leftPseudonyms[graphPseudonyms[pair]!] = 1;

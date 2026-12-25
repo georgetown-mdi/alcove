@@ -1,11 +1,7 @@
 import { describe, expect, test } from "vitest";
 
-import { PSI_CHUNK_MAX_ELEMENTS } from "@alcove/core/psi/psiChunks";
-
 import {
-  BROWSER_PSI_REPORT_GAP_MS_PER_ELEMENT,
   BROWSER_PSI_SHARD_CAP,
-  BROWSER_PSI_SHARD_PROGRESS_TIMEOUT_MS,
   browserPsiShardCount,
   browserRunsOnMacOs,
 } from "../../../src/psi/workers/psiShardPolicy.js";
@@ -86,21 +82,6 @@ describe("the macOS platform check", () => {
     };
     expect(browserRunsOnMacOs(windows)).toBe(false);
     expect(browserRunsOnMacOs({ ...windows, ...reports })).toBe(true);
-  });
-});
-
-describe("the shard progress timeout", () => {
-  test("is four measured gaps over the largest chunk, rounded up to a minute", () => {
-    const fourGapsMs =
-      4 * BROWSER_PSI_REPORT_GAP_MS_PER_ELEMENT * PSI_CHUNK_MAX_ELEMENTS;
-    expect(BROWSER_PSI_SHARD_PROGRESS_TIMEOUT_MS % 60_000).toBe(0);
-    expect(BROWSER_PSI_SHARD_PROGRESS_TIMEOUT_MS).toBeGreaterThanOrEqual(
-      fourGapsMs,
-    );
-    expect(BROWSER_PSI_SHARD_PROGRESS_TIMEOUT_MS - fourGapsMs).toBeLessThan(
-      60_000,
-    );
-    expect(BROWSER_PSI_SHARD_PROGRESS_TIMEOUT_MS).toBe(7 * 60_000);
   });
 });
 

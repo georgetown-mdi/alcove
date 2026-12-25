@@ -89,8 +89,8 @@ import type { ManagedLocalState } from "./managedLocalStateShape";
  *   newest copy, or re-invite).
  * - `"partner-stopped-responding"` -- nothing arrived from the partner during
  *   matching for as long as the run waits (ask the partner, then retry).
- * - `"shard-stalled"` -- a PSI worker of this browser's split encryption
- *   reported no progress for its timeout (retry).
+ * - `"shard-stalled"` -- a PSI worker of this browser reported no
+ *   progress for its timeout (retry).
  * - `"shared-name"` -- an SFTP run found a file with this side's own name in
  *   the exchange folder (the partner changes its name, or this side removes its
  *   leftover file).

@@ -58,10 +58,19 @@ export class EventLoopPacer {
  */
 export type PaceableSteps<T> = Generator<void, T>;
 
-/** Runs `steps` to their result in one stretch. */
-export function runUnpaced<T>(steps: PaceableSteps<T>): T {
+/**
+ * Runs `steps` to their result without yielding, calling `afterStretch` at each
+ * point where a paced run could yield. An error it throws ends the run.
+ */
+export function runUnpaced<T>(
+  steps: PaceableSteps<T>,
+  afterStretch?: () => void,
+): T {
   let step = steps.next();
-  while (!step.done) step = steps.next();
+  while (!step.done) {
+    afterStretch?.();
+    step = steps.next();
+  }
   return step.value;
 }
 
