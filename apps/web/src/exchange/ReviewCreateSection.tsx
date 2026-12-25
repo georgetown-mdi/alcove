@@ -164,6 +164,7 @@ export function ReviewCreateSection({
   openedSftpServer,
   openedSftpEditing,
   openedSharedFolderHoldsWorkingFolder = false,
+  openedSharedFolderHoldsKeyFolder = false,
   openedSignalingServer,
   openedRelayTurnUrls = [],
   openedAllowedRelays,
@@ -241,6 +242,9 @@ export function ReviewCreateSection({
    * holds the working folder, as the console judged it; its run is warned
    * of before Start. */
   openedSharedFolderHoldsWorkingFolder?: boolean;
+  /** Whether one of those folders is or holds the folder of the console's
+   * default signing key, which the receipts card warns of. */
+  openedSharedFolderHoldsKeyFolder?: boolean;
   /** The coordination server address that configuration names, shown in
    * place of the console's own server, which its run does not use. */
   openedSignalingServer?: string;
@@ -920,9 +924,9 @@ export function ReviewCreateSection({
             identity={termsIdentity}
             runSyncsSharedFolder={transport === "filedrop"}
             rendezvous={rendezvous}
-            openedFolderHoldsWorkingFolder={
+            openedFolderHoldsKeyFolder={
               runsOpenedSharedFolders
-                ? openedSharedFolderHoldsWorkingFolder
+                ? openedSharedFolderHoldsKeyFolder
                 : undefined
             }
             maxAgeOffered={connectionSettingsEditable}

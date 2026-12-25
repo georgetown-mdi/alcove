@@ -58,6 +58,9 @@ export type MountedConfigurationAnswer =
       /** A shared folder the filedrop configuration names is or holds the
        * working folder. */
       sharedFolderHoldsWorkingFolder?: true;
+      /** One of those folders is or holds the folder of the console's default
+       * signing key. */
+      sharedFolderHoldsKeyFolder?: true;
       /** The identity file a webrtc configuration run in place signs with. */
       inPlaceSigningIdentity?: InPlaceSigningIdentity;
     }
@@ -200,6 +203,7 @@ export async function fetchMountedConfiguration(
       relayRegistrarNamed,
       keyFileFault,
       sharedFolderHoldsWorkingFolder,
+      sharedFolderHoldsKeyFolder,
     } = body;
     const inPlaceSigningIdentity =
       body.inPlaceSigningIdentity === undefined
@@ -217,6 +221,8 @@ export async function fetchMountedConfiguration(
       (relayRegistrarNamed !== undefined && relayRegistrarNamed !== true) ||
       (sharedFolderHoldsWorkingFolder !== undefined &&
         sharedFolderHoldsWorkingFolder !== true) ||
+      (sharedFolderHoldsKeyFolder !== undefined &&
+        sharedFolderHoldsKeyFolder !== true) ||
       (keyFileFault !== undefined &&
         keyFileFault !== "absent" &&
         keyFileFault !== "invalid" &&
@@ -240,6 +246,9 @@ export async function fetchMountedConfiguration(
       ...(keyFileFault !== undefined ? { keyFileFault } : {}),
       ...(sharedFolderHoldsWorkingFolder === true
         ? { sharedFolderHoldsWorkingFolder: true as const }
+        : {}),
+      ...(sharedFolderHoldsKeyFolder === true
+        ? { sharedFolderHoldsKeyFolder: true as const }
         : {}),
       ...(inPlaceSigningIdentity !== undefined
         ? { inPlaceSigningIdentity }

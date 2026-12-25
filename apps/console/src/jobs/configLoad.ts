@@ -90,8 +90,14 @@ import {
 import {
   consoleSigningIdentityLocation,
   consoleSigningIdentityPaths,
+  defaultSigningIdentity,
+  signingIdentityDirectories,
 } from "./signingIdentity";
-import { jobRendezvousLegs, rendezvousHoldsDirectory } from "./jobRendezvous";
+import {
+  jobRendezvousLegs,
+  rendezvousHoldsAnyDirectory,
+  rendezvousHoldsDirectory,
+} from "./jobRendezvous";
 import { isPathWithin } from "./pathContainment";
 import { resolveWorkdirFile } from "./workdir";
 import { unreadableCredentialFields } from "./credentialReadability";
@@ -197,6 +203,9 @@ export interface LoadedConfigurationResponse {
   /** A shared folder the filedrop file names is or holds the working folder
    * ({@link sharedFolderHoldsWorkingFolder}). The folder's path is not sent. */
   sharedFolderHoldsWorkingFolder?: true;
+  /** One of those folders is or holds the folder a key at the console's default
+   * location is made in ({@link sharedFolderHoldsKeyFolder}). */
+  sharedFolderHoldsKeyFolder?: true;
 }
 
 /**
@@ -958,6 +967,9 @@ export function openMountedConfiguration(
       ...(sharedFolderHoldsWorkingFolder(document, dataRoot)
         ? { sharedFolderHoldsWorkingFolder: true as const }
         : {}),
+      ...(sharedFolderHoldsKeyFolder(document, dataRoot)
+        ? { sharedFolderHoldsKeyFolder: true as const }
+        : {}),
       ...(identityFile !== undefined
         ? {
             inPlaceSigningIdentity: {
@@ -1175,6 +1187,25 @@ export function sharedFolderHoldsWorkingFolder(
   return rendezvousHoldsDirectory(
     sharedFolders.legs.map(([dir]) => dir),
     dataRoot,
+  ).holds;
+}
+
+/**
+ * Whether a shared folder a filedrop `document` names IS or HOLDS the folder of
+ * the console's default signing key ({@link defaultSigningIdentity}), or of the
+ * file a link there names. On Windows that folder can be the account's rather
+ * than the working folder. A hold that cannot be ruled out counts, as in
+ * {@link sharedFolderHoldsWorkingFolder}.
+ */
+function sharedFolderHoldsKeyFolder(
+  document: ExchangeSpec,
+  dataRoot: string,
+): boolean {
+  const sharedFolders = sharedFoldersOf(document);
+  if (sharedFolders === undefined) return false;
+  return rendezvousHoldsAnyDirectory(
+    sharedFolders.legs.map(([dir]) => dir),
+    signingIdentityDirectories(defaultSigningIdentity(dataRoot).path),
   ).holds;
 }
 

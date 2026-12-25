@@ -41,6 +41,7 @@ import {
   WINDOWS_IDENTITY_SHARED_FOLDER_REFUSAL_ADVISORY,
   accountIdentityAtRestNotice,
   accountIdentityLeftoverCaveat,
+  accountIdentityOpenedSharedFolderAdvisory,
   accountIdentityOtherKeyNotice,
   accountIdentitySharedFolderAdvisory,
   accountIdentitySharedFolderUnreadAdvisory,
@@ -1769,14 +1770,33 @@ describe("the receipts card's model", () => {
       );
   });
 
-  test("a default key outside the working folder is judged by its own folder, whatever holds the working folder", () => {
+  test("a default key outside the working folder is shared where a folder an opened file shares holds it, whatever the console's report", () => {
+    const accountSigningIdentity = ACCOUNT_KEY;
+    const faulty = { configured: false, problem: "set twice" };
+    for (const report of [SHARED_RENDEZVOUS, SEPARATE_RENDEZVOUS, faulty]) {
+      const rendezvous = { ...report, accountSigningIdentity };
+      expect(sharedFolderHoldsDefaultKey(rendezvous, true)).toBe(true);
+      expect(
+        receiptsAdvisories(draft({ mode: "certificate" }), rendezvous, true),
+      ).toContainEqual({
+        message: accountIdentityOpenedSharedFolderAdvisory(ACCOUNT_KEY),
+        severity: "warning",
+      });
+    }
+    expect(accountIdentityOpenedSharedFolderAdvisory(ACCOUNT_KEY)).toContain(
+      "Set the shared folder in alcove.yaml to a folder that does not hold " +
+        "it and open the file again, or change where",
+    );
+  });
+
+  test("a default key outside the working folder is otherwise judged by the console's report on its folder", () => {
     for (const report of [
       SHARED_RENDEZVOUS,
       UNCERTAIN_SHARED_RENDEZVOUS,
       SEPARATE_RENDEZVOUS,
       { configured: false },
     ])
-      for (const openedHolds of [undefined, true, false]) {
+      for (const openedHolds of [undefined, false]) {
         const judged = (key: Partial<AccountSigningIdentity>) => {
           const accountSigningIdentity = { ...ACCOUNT_KEY, ...key };
           const rendezvous = { ...report, accountSigningIdentity };

@@ -751,6 +751,8 @@ interface AcceptReadyShared {
    * is written. False when no config existed and a fresh one will be written.
    */
   reuseExistingConfig: boolean;
+  /** The kept configuration's `signing.identity_file`, as it writes it. */
+  keptIdentityFile?: string;
   /**
    * The kept configuration's `allowed_relays`, which governs every later run
    * and marks the invitation's TURN urls on the review; absent when unset.
@@ -1749,6 +1751,9 @@ export async function validateAccept(params: {
       token,
       accepted,
       reuseExistingConfig: keptConfig !== undefined,
+      ...(keptConfig?.signing?.identityFile !== undefined && {
+        keptIdentityFile: keptConfig.signing.identityFile,
+      }),
       ...(keptKeyStore !== undefined && { keyStore: keptKeyStore }),
       ...(keptConfig?.connection.channel === "webrtc" &&
         keptConfig.connection.allowedRelays !== undefined && {
@@ -3799,6 +3804,7 @@ async function runAcceptedExchange(
     writeRecord: options.record,
     eventStream,
     reuseExistingConfig: ready.reuseExistingConfig,
+    keptIdentityFile: ready.keptIdentityFile,
     namesKeptServer,
     writeWithoutRenamingNoticeShown:
       ready.mode === "online" && ready.reuseExistingConfig,

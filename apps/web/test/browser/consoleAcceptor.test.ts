@@ -2267,6 +2267,28 @@ describe("console acceptor of an invitation from a partner who signs", () => {
       },
     );
 
+    test("over a file that exchanges over a shared folder, the button is beside the line to check the folder, and makes the key", async () => {
+      const { folder, options } = workingFolder();
+      stubServerJobAccept({
+        rendezvous: APART,
+        ...options,
+        keptSettings: [
+          { key: "connection.channel", source: "file", value: "filedrop" },
+          ...NAMED,
+        ],
+      });
+      await openHeld(await encodeToken(FILEDROP_ENDPOINT, PARTNER_FINGERPRINT));
+      await says("Check first that this is not a folder you share");
+      await expect.element(turnOn()).toBeInTheDocument();
+      saysNothingOf("signing.mode=certificate");
+      expect(folder.key).toBe(false);
+
+      await turnOn().click();
+      await says(OWN_FINGERPRINT);
+      await says("Accepting turns signed receipts on in your alcove.yaml.");
+      expect(folder.key).toBe(true);
+    });
+
     test("says so and waits while the new review runs, and where it does not complete", async () => {
       const { options } = workingFolder();
       const answers: Array<(response?: Response) => void> = [];

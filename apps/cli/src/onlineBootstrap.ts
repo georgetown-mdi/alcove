@@ -9,6 +9,7 @@ import {
   detectFileConflicts,
   FileExistsError,
 } from "@alcove/party-files/fileUtils";
+import { ownSigningIdentityFiles } from "@alcove/party-files/signingIdentityLocation";
 
 import {
   acceptedSigningBlock,
@@ -126,6 +127,9 @@ interface OnlineBootstrapParams {
   eventStream?: boolean | EventStreamEmitter;
   /** Keep the config at `configPath`, which the caller has reconciled. */
   reuseExistingConfig?: boolean;
+  /** Under `reuseExistingConfig`, the kept config's `signing.identity_file`,
+   * as it writes it. */
+  keptIdentityFile?: string;
   /**
    * Under `reuseExistingConfig`, whether `connection` names the kept config's
    * own SFTP server. Set, a host key confirmed on first use is pinned in that
@@ -406,6 +410,12 @@ export async function runOnlineBootstrap(
     logFile: params.logFile,
     writeRecord: params.writeRecord,
     signing,
+    ...(params.reuseExistingConfig === true && {
+      ownSigningIdentityFiles: ownSigningIdentityFiles({
+        configured: params.keptIdentityFile,
+        configFile: params.configPath,
+      }),
+    }),
     signingWithoutRecordWarned,
     undeclaredColumnsWarned,
     memoryBudgetReported,

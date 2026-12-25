@@ -92,7 +92,10 @@ export type MountedConfigurationState =
    * `keyFileFault` is why the `.alcove.key` beside the file would refuse its
    * run ({@link keyFileNotice}). `sharedFolderHoldsWorkingFolder` is a
    * filedrop file one of whose shared folders is or holds the working folder
-   * ({@link openedSharedFolderHoldsWorkingFolder}). `partnerFingerprint` is the file's
+   * ({@link openedSharedFolderHoldsWorkingFolder}), and
+   * `sharedFolderHoldsKeyFolder` one that is or holds the folder of the
+   * console's default signing key
+   * ({@link openedSharedFolderHoldsKeyFolder}). `partnerFingerprint` is the file's
    * `signing.partner_fingerprint` ({@link openedPartnerFingerprint}).
    * `warnings`, `inlineCredentials` and `consoleOwnedCredentials` are the
    * credential fields {@link credentialWarningNotice},
@@ -112,6 +115,7 @@ export type MountedConfigurationState =
       relayEnrollment?: true;
       keyFileFault?: "absent" | "invalid" | "newer";
       sharedFolderHoldsWorkingFolder?: true;
+      sharedFolderHoldsKeyFolder?: true;
       runsInPlace?: true;
       sftpServer?: DisclosedSftpServer;
       signalingServer?: string;
@@ -240,6 +244,18 @@ export function openedSharedFolderHoldsWorkingFolder(
     state.status === "opened" &&
     state.runsInPlace === true &&
     state.sharedFolderHoldsWorkingFolder === true
+  );
+}
+
+/** {@link openedSharedFolderHoldsWorkingFolder} for the folder of the
+ * console's default signing key, which on Windows can be the account's. */
+export function openedSharedFolderHoldsKeyFolder(
+  state: MountedConfigurationState,
+): boolean {
+  return (
+    state.status === "opened" &&
+    state.runsInPlace === true &&
+    state.sharedFolderHoldsKeyFolder === true
   );
 }
 
@@ -1303,6 +1319,9 @@ export function mountedConfigurationRead(answer: MountedConfigurationAnswer): {
           ...(inPlace ? { runsInPlace: true as const } : {}),
           ...(inPlace && answer.sharedFolderHoldsWorkingFolder === true
             ? { sharedFolderHoldsWorkingFolder: true as const }
+            : {}),
+          ...(inPlace && answer.sharedFolderHoldsKeyFolder === true
+            ? { sharedFolderHoldsKeyFolder: true as const }
             : {}),
           ...(inPlace && answer.document.server !== undefined
             ? { sftpServer: answer.document.server }

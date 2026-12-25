@@ -288,13 +288,14 @@ function keptIdentity(
 }
 
 /**
- * The offer over the kept configuration `kept`. The page makes the key only at
- * the place `alcove accept` then finds it, for the name the file states as
- * `settings` lists it, and only where nothing says that place may be shared.
- * Otherwise `alcove config set` makes it, which reads the file itself: where
- * the file names a key file, states no name the page has read, or exchanges
- * over a shared folder, which the console's report does not describe and which
- * may be the folder the key goes in.
+ * The offer over the kept configuration `kept`. The page makes the key only on
+ * the person's yes, at the place `alcove accept` then finds it, for the name
+ * the file states as `settings` lists it. Where that place may be shared, the
+ * offer says to check it first: the console's report may say so, and it does
+ * not describe the folder a file that exchanges over a shared folder names.
+ * `alcove config set` makes the key where the file names a key file or states
+ * no name the page has read, and while the report that says where the key goes
+ * has not arrived.
  * `keyMade` is whether a yes here already made the key. With one, or where
  * accepting signs with a key `alcove accept` found, there is nothing to offer.
  */
@@ -333,7 +334,7 @@ export function keptConfigurationOffer(
       existingSigningKeyAdvice("copy it there and open this invitation again"),
       ...(mayBeShared ? [CHECK_KEY_FOLDER] : []),
     ],
-    ...(identity !== undefined && !mayBeShared
+    ...(identity !== undefined && !sharedFolderReportAwaited(rendezvous)
       ? { makesKeyFor: identity }
       : {}),
   };

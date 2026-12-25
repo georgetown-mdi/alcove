@@ -974,13 +974,32 @@ function sharedMountRefusal(
 export function accountIdentitySharedFolderAdvisory(
   account: AccountSigningIdentity,
 ): string {
+  return accountIdentityShared(account, ACCOUNT_IDENTITY_SHARED_FOLDER_REMEDY);
+}
+
+/** {@link accountIdentitySharedFolderAdvisory} for a run of an opened
+ * configuration, whose shared folder is set in the file. */
+export function accountIdentityOpenedSharedFolderAdvisory(
+  account: AccountSigningIdentity,
+): string {
+  return accountIdentityShared(
+    account,
+    "Set the shared folder in alcove.yaml to a folder that does not hold it " +
+      `and open the file again, ${ACCOUNT_IDENTITY_PICK_REMEDY}`,
+  );
+}
+
+function accountIdentityShared(
+  account: AccountSigningIdentity,
+  remedy: string,
+): string {
   return (
     "This console shares your signing key with your partner: the shared folder " +
     `holds ${signingKeyFolderShown(account.folder)}, or the key file there is ` +
     "a link to a file in the shared folder. A shared-folder " +
     "exchange is refused while your key is there, and whoever reads the key " +
     "can sign receipts in your name, for every exchange, with every partner. " +
-    ACCOUNT_IDENTITY_SHARED_FOLDER_REMEDY
+    remedy
   );
 }
 
@@ -998,10 +1017,13 @@ export function accountIdentitySharedFolderUnreadAdvisory(
   );
 }
 
+const ACCOUNT_IDENTITY_PICK_REMEDY =
+  "or change where your signing key is kept above and pick a file in your " +
+  "secrets folder, outside every folder your partner syncs.";
+
 const ACCOUNT_IDENTITY_SHARED_FOLDER_REMEDY =
   "Start the console again with JOB_RENDEZVOUS_DIR set to a folder that does " +
-  "not hold it, or change where your signing key is kept above and pick a file " +
-  "in your secrets folder, outside every folder your partner syncs.";
+  `not hold it, ${ACCOUNT_IDENTITY_PICK_REMEDY}`;
 
 /** What the console says where the working folder holds a signing key file
  * other than the default one in the account's folder: which key signs, that the
@@ -1261,21 +1283,22 @@ function consoleSharedFolderCounts(
  * inside one (`shared`), outside them all (`apart`), or not established
  * (`unread`).
  *
- * A key the console reports outside the working folder
- * ({@link AccountSigningIdentity}) is judged by that report. One in the working
- * folder is judged by `openedFolderHoldsWorkingFolder` for a run over the shared
- * folders an opened configuration names, and by the console's report on its own
- * shared folder for any other. The console's shared folder is weighed only where
- * it counts for the run ({@link consoleSharedFolderCounts}).
+ * `openedFolderHoldsKeyFolder` is stated for a run over the shared folders an
+ * opened configuration names: whether one of them holds that folder. True
+ * decides it. False decides it for a key in the working folder; a key the
+ * console reports outside it ({@link AccountSigningIdentity}) is then judged by
+ * that report too, as it is for any other run. The console's shared folder is
+ * weighed only where it counts for the run ({@link consoleSharedFolderCounts}).
  */
 function defaultKeySharing(
   consoleRendezvous: JobRendezvousConfig | undefined,
-  openedFolderHoldsWorkingFolder: boolean | undefined,
+  openedFolderHoldsKeyFolder: boolean | undefined,
   runSyncsSharedFolder: boolean,
 ): "shared" | "apart" | "unread" {
   const account = consoleRendezvous?.accountSigningIdentity;
-  if (account === undefined && openedFolderHoldsWorkingFolder !== undefined)
-    return openedFolderHoldsWorkingFolder ? "shared" : "apart";
+  if (openedFolderHoldsKeyFolder === true) return "shared";
+  if (account === undefined && openedFolderHoldsKeyFolder === false)
+    return "apart";
   if (!consoleSharedFolderCounts(consoleRendezvous, runSyncsSharedFolder))
     return "apart";
   if (account !== undefined) {
@@ -1296,13 +1319,13 @@ function defaultKeySharing(
  */
 export function sharedFolderHoldsDefaultKey(
   consoleRendezvous: JobRendezvousConfig | undefined,
-  openedFolderHoldsWorkingFolder: boolean | undefined,
+  openedFolderHoldsKeyFolder: boolean | undefined,
   runSyncsSharedFolder = true,
 ): boolean {
   return (
     defaultKeySharing(
       consoleRendezvous,
-      openedFolderHoldsWorkingFolder,
+      openedFolderHoldsKeyFolder,
       runSyncsSharedFolder,
     ) === "shared"
   );
@@ -1315,14 +1338,14 @@ export function sharedFolderHoldsDefaultKey(
  */
 export function sharedFolderProblemHidesDefaultKey(
   consoleRendezvous: JobRendezvousConfig | undefined,
-  openedFolderHoldsWorkingFolder: boolean | undefined,
+  openedFolderHoldsKeyFolder: boolean | undefined,
   runSyncsSharedFolder = true,
 ): boolean {
   return (
     consoleRendezvous?.problem !== undefined &&
     defaultKeySharing(
       consoleRendezvous,
-      openedFolderHoldsWorkingFolder,
+      openedFolderHoldsKeyFolder,
       runSyncsSharedFolder,
     ) === "unread"
   );
@@ -1336,14 +1359,14 @@ export function sharedFolderProblemHidesDefaultKey(
  */
 export function defaultKeyFolderMayBeShared(
   consoleRendezvous: JobRendezvousConfig | undefined,
-  openedFolderHoldsWorkingFolder: boolean | undefined,
+  openedFolderHoldsKeyFolder: boolean | undefined,
   runSyncsSharedFolder: boolean,
 ): boolean {
   return [sharedFolderHoldsDefaultKey, sharedFolderProblemHidesDefaultKey].some(
     (withholds) =>
       withholds(
         consoleRendezvous,
-        openedFolderHoldsWorkingFolder,
+        openedFolderHoldsKeyFolder,
         runSyncsSharedFolder,
       ),
   );
@@ -1378,12 +1401,14 @@ export function sharedFolderReportAwaited(
  * default path is raised as a warning of its own on the same layouts the
  * shared-mount warnings cover ({@link IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT}).
  *
- * `openedFolderHoldsWorkingFolder` is stated for a run of an opened
+ * `openedFolderHoldsKeyFolder` is stated for a run of an opened
  * configuration over the shared folders its own file names, which the
  * console's report does not describe. True takes
  * {@link IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY}, false raises no
  * shared-mount warning, and under either a picked location is advised as on a
- * layout the report leaves unread.
+ * layout the report leaves unread. For a default key outside the working
+ * folder, true takes {@link accountIdentityOpenedSharedFolderAdvisory} and
+ * false leaves it to the report.
  *
  * `runSyncsSharedFolder` is false for a run over any channel but `filedrop`.
  * Where the console's shared folder does not count for it
@@ -1392,10 +1417,10 @@ export function sharedFolderReportAwaited(
  *
  * Where the console reports the default key outside the working folder
  * ({@link AccountSigningIdentity}), every advisory names that place, and that
- * report alone decides the shared-folder ones. A different key file in the
- * working folder beside it takes {@link accountIdentityOtherKeyNotice}. On a
- * console running on Windows, an advisory that would name a mount names the
- * setting to start the console with.
+ * report decides the shared-folder ones, not where the working folder is. A
+ * different key file in the working folder beside it takes
+ * {@link accountIdentityOtherKeyNotice}. On a console running on Windows, an
+ * advisory that would name a mount names the setting to start the console with.
  *
  * A draft the run itself would refuse belongs in {@link receiptsProblems},
  * not here.
@@ -1403,16 +1428,16 @@ export function sharedFolderReportAwaited(
 export function receiptsAdvisories(
   draft: ReceiptsDraft,
   consoleRendezvous: JobRendezvousConfig | undefined,
-  openedFolderHoldsWorkingFolder?: boolean,
+  openedFolderHoldsKeyFolder?: boolean,
   runSyncsSharedFolder = true,
 ): Array<ReceiptsAdvisory> {
   if (draft.mode !== "certificate") return [];
   const account = consoleRendezvous?.accountSigningIdentity;
   const sharedFoldersFromFile =
-    account === undefined && openedFolderHoldsWorkingFolder !== undefined;
+    account === undefined && openedFolderHoldsKeyFolder !== undefined;
   const sharing = defaultKeySharing(
     consoleRendezvous,
-    openedFolderHoldsWorkingFolder,
+    openedFolderHoldsKeyFolder,
     runSyncsSharedFolder,
   );
   const leftoverCaveat =
@@ -1468,7 +1493,9 @@ export function receiptsAdvisories(
   const sharedFolderAdvisory = {
     shared:
       account !== undefined
-        ? accountIdentitySharedFolderAdvisory(account)
+        ? openedFolderHoldsKeyFolder === true
+          ? accountIdentityOpenedSharedFolderAdvisory(account)
+          : accountIdentitySharedFolderAdvisory(account)
         : sharedFoldersFromFile
           ? onWindows
             ? WINDOWS_IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY

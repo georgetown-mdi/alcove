@@ -129,13 +129,18 @@ describe("the offer over a kept alcove.yaml", () => {
     expect(offer.lines.join(" ")).not.toMatch(CHECK_FOLDER);
   });
 
-  test("asks to check the folder over a file that exchanges over a shared folder", () => {
-    expect(
-      keptConfigurationOffer(kept, over("filedrop"), APART, true).lines.join(
-        " ",
-      ),
-    ).toMatch(CHECK_FOLDER);
-  });
+  test.each([
+    ["a file that exchanges over a shared folder", over("filedrop"), APART],
+    ["the working folder shared", over("filedrop"), SHARED],
+    ["the working folder maybe shared", settings, UNCERTAIN],
+  ] as const)(
+    "makes the key beside the line to check the folder first over %s",
+    (_state, answer, rendezvous) => {
+      const offer = keptConfigurationOffer(kept, answer, rendezvous, true);
+      expect(offer.lines.join(" ")).toMatch(CHECK_FOLDER);
+      expect(offer.makesKeyFor).toBe("Harbor Clinic");
+    },
+  );
 
   test.each([
     ["no settings answered", kept, { kind: "unavailable" }, APART],
@@ -146,14 +151,7 @@ describe("the offer over a kept alcove.yaml", () => {
       settings,
       APART,
     ],
-    [
-      "a file that exchanges over a shared folder",
-      kept,
-      over("filedrop"),
-      APART,
-    ],
-    ["the working folder shared", kept, settings, SHARED],
-    ["the working folder maybe shared", kept, settings, UNCERTAIN],
+    ["no report on the shared folder yet", kept, over("filedrop"), undefined],
     ["no report on the shared folder", kept, settings, NO_ANSWER],
   ] as const)(
     "leaves the key to alcove config set over %s",

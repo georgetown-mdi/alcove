@@ -34,6 +34,7 @@ import {
   pairsFromResultCsv,
   pairsFromResultText,
   resultFileIn,
+  sharedSecretIn,
   startCli,
 } from "@alcove/testkit/cliParty";
 import {
@@ -754,4 +755,90 @@ describe("the files a console acceptance wrote, through the real alcove", () => 
       CONSOLE_PAIRS,
     );
   });
+});
+
+describe("an unsigned run over a kept alcove.yaml, through the real alcove", () => {
+  test.each([
+    { shares: "is", folder: () => workspace.dataRoot, warned: true },
+    { shares: "is beside", folder: () => workspace.dropDir, warned: false },
+  ])(
+    "links, warned of the signing key where the file's shared folder $shares the key's: $warned",
+    async ({ folder, warned }) => {
+      const alcove = async (cwd: string, ...args: Array<string>) =>
+        expectCliSucceeded(
+          await startCli({ args, cwd, timeoutMs: CLI_DEADLINE_MS }),
+          args[0],
+        );
+      const runsOnSharedFolder = (party: string) =>
+        fillInFileDropConnection({
+          configPath: path.join(party, JOB_FILE_NAMES.config),
+          dropDir: folder(),
+          pollIntervalMs: POLL_INTERVAL_MS,
+          peerTimeoutMs: PEER_TIMEOUT_MS,
+        });
+      await alcove(
+        workspace.dataRoot,
+        "init",
+        "--identity=Inviting Org",
+        pathToFileURL(folder()).href,
+        path.join(workspace.inputs, "input.csv"),
+      );
+      runsOnSharedFolder(workspace.dataRoot);
+      const consoleShared = path.join(workspace.inputs, "console-shared");
+      mkdirSync(consoleShared);
+      const manager = new JobManager({
+        dataRoot: workspace.dataRoot,
+        binaryPath: cliEntry,
+        jobInputDir: workspace.inputs,
+        jobRendezvousDir: consoleShared,
+      });
+      managers.push(manager);
+      expect(
+        await manager.resolveSigningFingerprint({
+          identityLabel: "Inviting Org",
+          exportCertificate: false,
+        }),
+      ).toMatchObject({ kind: "ok", created: true });
+      const { token } = await manager.mintInvitation({
+        channel: "filedrop",
+        side: "inviter",
+        inputFile: { name: "input.csv" },
+        lifetimeSeconds: 3600,
+      });
+      const invitation = path.join(workspace.root, "invitation.txt");
+      writeFileSync(invitation, token);
+      await alcove(
+        workspace.partnerDir,
+        "accept",
+        "--consent-to-terms",
+        "--no-run",
+        `--identity=${PARTNER_IDENTITY}`,
+        `@${invitation}`,
+      );
+      runsOnSharedFolder(workspace.partnerDir);
+
+      const id = await manager.createJob({
+        channel: "filedrop",
+        side: "inviter",
+        linkageTerms: validLinkageTerms(),
+        sharedSecret: sharedSecretIn(workspace.dataRoot),
+        inputFile: { name: "input.csv" },
+      });
+      const partner = startCli({
+        args: ["exchange", "input.csv", "out/"],
+        cwd: workspace.partnerDir,
+        timeoutMs: CLI_DEADLINE_MS,
+      });
+      await awaitJobSucceeded(manager, id, JOB_DEADLINE_MS);
+      expectCliSucceeded(await partner, "exchange");
+      expect(pairsFromResultCsv(manager.getJobView(id)!.outputPath!)).toEqual(
+        CONSOLE_PAIRS,
+      );
+      expect(
+        JSON.stringify(manager.getJob(id)?.events).includes(
+          "This run does not sign with it",
+        ),
+      ).toBe(warned);
+    },
+  );
 });

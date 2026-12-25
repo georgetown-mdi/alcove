@@ -97,28 +97,35 @@ describe("a definitive answer", () => {
     });
   });
 
-  test("a shared folder the console judged to hold the working folder reaches the answer", async () => {
+  const HOLDS = [
+    "sharedFolderHoldsWorkingFolder",
+    "sharedFolderHoldsKeyFolder",
+  ] as const;
+
+  test.each(HOLDS)("%s reaches the answer as judged", async (holds) => {
     const { fetchImpl } = answering(200, {
       configured: true,
       present: true,
       document: { ...DOCUMENT, channel: "filedrop", server: undefined },
       carriedThrough: [],
       warnings: [],
-      sharedFolderHoldsWorkingFolder: true,
+      [holds]: true,
     });
     const answer = await fetchMountedConfiguration(fetchImpl);
     if (answer.kind !== "opened") throw new Error("expected an opened answer");
-    expect(answer.sharedFolderHoldsWorkingFolder).toBe(true);
+    expect(HOLDS.filter((judgment) => answer[judgment] === true)).toEqual([
+      holds,
+    ]);
   });
 
-  test("a shared-folder judgment other than true is not read", async () => {
+  test.each(HOLDS)("%s other than true is not read", async (holds) => {
     const { fetchImpl } = answering(200, {
       configured: true,
       present: true,
       document: { ...DOCUMENT, channel: "filedrop", server: undefined },
       carriedThrough: [],
       warnings: [],
-      sharedFolderHoldsWorkingFolder: "/data",
+      [holds]: "/data",
     });
     expect(await fetchMountedConfiguration(fetchImpl)).toEqual({
       kind: "unavailable",

@@ -1431,7 +1431,7 @@ describe("the open configuration over the files it is derived across", () => {
 
   test("choosing the signed receipt for a shared-folder file whose folder holds the working folder warns, and only the button makes the key", async () => {
     await reviewOpenedRun("filedrop", undefined, undefined, {
-      sharedFolderHoldsWorkingFolder: true,
+      sharedFolderHoldsKeyFolder: true,
     });
     await openDisclosure(/Receipts and record keeping/);
     await userEvent.selectOptions(

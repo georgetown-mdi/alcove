@@ -23,6 +23,7 @@ import {
   SIGNING_IDENTITY_DIVERGENCE_POINTER,
   WINDOWS_IDENTITY_SHARED_FOLDER_REFUSAL_ADVISORY,
   accountIdentityAtRestNotice,
+  accountIdentityOpenedSharedFolderAdvisory,
   accountIdentityOtherKeyNotice,
   accountIdentitySharedFolderAdvisory,
 } from "@psi/receiptsModel";
@@ -263,7 +264,7 @@ function ReceiptsHarness({
   partnerFingerprint,
   runSyncsSharedFolder = true,
   rendezvous = SEPARATE_MOUNT_RENDEZVOUS,
-  openedFolderHoldsWorkingFolder,
+  openedFolderHoldsKeyFolder,
 }: {
   identity: string;
   inPlaceSigningIdentity?: InPlaceSigningIdentityShown;
@@ -272,7 +273,7 @@ function ReceiptsHarness({
   runSyncsSharedFolder?: boolean;
   /** Null is a console that has not reported yet. */
   rendezvous?: JobRendezvousConfig | null;
-  openedFolderHoldsWorkingFolder?: boolean;
+  openedFolderHoldsKeyFolder?: boolean;
 }): ReactElement {
   const [draft, setDraft] = useState<ReceiptsDraft>(initialDraft);
   return createElement(ReceiptsCard, {
@@ -280,7 +281,7 @@ function ReceiptsHarness({
     identity,
     runSyncsSharedFolder,
     rendezvous: rendezvous ?? undefined,
-    openedFolderHoldsWorkingFolder,
+    openedFolderHoldsKeyFolder,
     inPlaceSigningIdentity,
     ...(partnerFingerprint !== undefined ? { partnerFingerprint } : {}),
     onMakingKey: recordMakingKey,
@@ -1394,7 +1395,7 @@ describe("ReceiptsCard: the shared-mount warning", () => {
         identity: IDENTITY,
         inPlaceSigningIdentity: { kind: "written" },
         rendezvous: SEPARATE_MOUNT_RENDEZVOUS,
-        openedFolderHoldsWorkingFolder: true,
+        openedFolderHoldsKeyFolder: true,
       }),
     );
     await openDisclosure(RECEIPTS_CARD);
@@ -1423,7 +1424,7 @@ describe("ReceiptsCard: the shared-mount warning", () => {
         identity: IDENTITY,
         inPlaceSigningIdentity: { kind: "written" },
         rendezvous: SINGLE_MOUNT_RENDEZVOUS,
-        openedFolderHoldsWorkingFolder: false,
+        openedFolderHoldsKeyFolder: false,
       }),
     );
     await openDisclosure(RECEIPTS_CARD);
@@ -1505,8 +1506,7 @@ describe("ReceiptsCard: where the default key is kept", () => {
     expect(shown()).not.toContain("Before you start this run");
   });
 
-  test("asks for a key in the account's folder though an opened file shares the working folder", async () => {
-    const stub = stubSigningApi();
+  function renderOpenedAccountKeyCard(holdsKeyFolder: boolean) {
     app.render(
       createElement(ReceiptsHarness, {
         identity: IDENTITY,
@@ -1515,10 +1515,15 @@ describe("ReceiptsCard: where the default key is kept", () => {
           ...SEPARATE_MOUNT_RENDEZVOUS,
           accountSigningIdentity: ACCOUNT_KEY,
         },
-        openedFolderHoldsWorkingFolder: true,
+        openedFolderHoldsKeyFolder: holdsKeyFolder,
       }),
     );
-    await openDisclosure(RECEIPTS_CARD);
+    return openDisclosure(RECEIPTS_CARD);
+  }
+
+  test("asks for a key in the account's folder where no folder an opened file shares holds it", async () => {
+    const stub = stubSigningApi();
+    await renderOpenedAccountKeyCard(false);
     await chooseCertificateMode();
 
     await expect
@@ -1526,6 +1531,26 @@ describe("ReceiptsCard: where the default key is kept", () => {
       .toMatchTextContent(FINGERPRINT);
     expect(stub.bodies).toHaveLength(1);
     expect(shown()).not.toContain("Before you start this run");
+  });
+
+  test("where a folder an opened file shares holds the account's folder, warns and makes nothing until the button is pressed", async () => {
+    const stub = stubSigningApi();
+    await renderOpenedAccountKeyCard(true);
+    await chooseCertificateMode();
+
+    await expect
+      .element(
+        page.getByText(accountIdentityOpenedSharedFolderAdvisory(ACCOUNT_KEY)),
+      )
+      .toBeInTheDocument();
+    await drainSettledResponse();
+    expect(stub.bodies).toEqual([]);
+
+    await createButton().click();
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toMatchTextContent(FINGERPRINT);
+    expect(stub.bodies).toHaveLength(1);
   });
 
   test("where the account's folder is shared, warns and makes nothing until the button is pressed", async () => {

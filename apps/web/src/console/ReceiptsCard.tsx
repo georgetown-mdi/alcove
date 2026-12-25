@@ -286,7 +286,7 @@ export function ReceiptsCard({
   identity,
   runSyncsSharedFolder,
   rendezvous,
-  openedFolderHoldsWorkingFolder,
+  openedFolderHoldsKeyFolder,
   maxAgeOffered = true,
   inPlaceSigningIdentity,
   partnerFingerprint,
@@ -311,10 +311,9 @@ export function ReceiptsCard({
    * this deployment: see {@link receiptsAdvisories}. */
   rendezvous: JobRendezvousConfig | undefined;
   /** For a run over the shared folders an opened configuration names, whether
-   * one of them is or holds the working folder; undefined where the run uses
-   * the console's own, which `rendezvous` describes. Not read where
-   * `rendezvous` places the default key outside the working folder. */
-  openedFolderHoldsWorkingFolder?: boolean;
+   * one of them is or holds the folder of the default key; undefined where the
+   * run uses the console's own, which `rendezvous` describes. */
+  openedFolderHoldsKeyFolder?: boolean;
   /** Whether the card offers the shared secret's maximum age: only where this
    * console runs the exchange, since only its run composes the setting. An
    * opened configuration the console saves back rather than runs keeps the one
@@ -392,7 +391,7 @@ export function ReceiptsCard({
   const advisories = receiptsAdvisories(
     draft,
     rendezvous,
-    openedFolderHoldsWorkingFolder,
+    openedFolderHoldsKeyFolder,
     runSyncsSharedFolder,
   );
   const warnings = advisories.filter(
@@ -412,7 +411,7 @@ export function ReceiptsCard({
     draft.identityLocation === undefined &&
     defaultKeyFolderMayBeShared(
       rendezvous,
-      openedFolderHoldsWorkingFolder,
+      openedFolderHoldsKeyFolder,
       runSyncsSharedFolder,
     );
   // Only the console's report says where a key at the default location lands.

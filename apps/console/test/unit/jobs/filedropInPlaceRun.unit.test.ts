@@ -383,6 +383,7 @@ describe("opening and saving a shared-folder file", () => {
       );
       const response = manager.openMountedConfiguration();
       expect(response.sharedFolderHoldsWorkingFolder === true).toBe(holds);
+      expect(response.sharedFolderHoldsKeyFolder === true).toBe(holds);
       expect(JSON.stringify(response)).not.toContain(sharedFolder);
     },
   );

@@ -51,7 +51,8 @@ const EDIT_REFUSED_MESSAGE = "Your changes were not saved to alcove.yaml.";
  * each, since a setting's value is what can be the credential. The one path
  * the body states is `inPlaceSigningIdentity`: the identity file a run of
  * the file signs with, as the file spells it. `sharedFolderHoldsWorkingFolder`
- * judges a filedrop file's folders without naming them.
+ * and `sharedFolderHoldsKeyFolder` judge a filedrop file's folders without
+ * naming them.
  *
  * A file the console cannot open is a `400 { error }` naming the settings to fix
  * as the FILE spells them. The static `config` segment cannot be captured as a
