@@ -30,6 +30,7 @@ import type { FolderMissingCode } from "@alcove/failure-causes/failureCause";
 
 import { checkFiledropDirectory } from "./connection/localFSClient";
 import type { RunnableConnectionConfig } from "./connectionFromUrl";
+import { filedropFolders } from "./resultFile";
 import { InputNotFoundError } from "./util/exit";
 
 /**
@@ -443,6 +444,19 @@ export const OWN_SPLIT_FOLDER_ARGUMENTS_TEMPLATE = ownSplitFolderArguments(
  */
 export function isNetworkFolderPath(folderPath: string): boolean {
   return /^[/\\]{2}/.test(folderPath);
+}
+
+/**
+ * The folders a shared-folder `endpoint` names, to compare as paths. On Windows
+ * a network path ({@link isNetworkFolderPath}) is left out: resolving it would
+ * contact a host the partner chose before the operator has agreed to anything.
+ */
+export function endpointFoldersToCompare(
+  endpoint: ConnectionEndpoint | undefined,
+): string[] {
+  return filedropFolders(endpoint).filter(
+    (folder) => process.platform !== "win32" || !isNetworkFolderPath(folder),
+  );
 }
 
 /**

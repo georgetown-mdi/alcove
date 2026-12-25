@@ -68,11 +68,11 @@ import type { SharedFolderConnection } from "../resultFile";
 import { parseSensitiveJson } from "../sensitiveFile";
 import {
   assertBindableIdentity,
-  nothingAt,
   ownerOnlySigningFolder,
   resolveSigningIdentity,
   signingKeyWriteRefusal,
   usageErrorNamingPath,
+  warnOfKeyFolder,
 } from "../signingKey";
 import type { SigningIdentityAction } from "../signingKey";
 import { declarePositionals } from "../util/positionals";
@@ -869,7 +869,7 @@ export async function handler(
       if (
         writeRefusal !== undefined &&
         !upgrade &&
-        (force || nothingAt(identityPath))
+        (force || !fs.existsSync(identityPath))
       )
         throw writeRefusal;
       warnOfSigningIdentityLocation(location, log);
@@ -935,6 +935,8 @@ export async function handler(
         ...(onDisk !== undefined ? { onDisk } : {}),
         ownerOnlyFolder: ownerOnlySigningFolder(location),
       });
+      if (action === "Created")
+        warnOfKeyFolder(location, hints.connection, log);
 
       const fingerprint = await computeCertificateFingerprint(
         identity.certificate,

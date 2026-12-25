@@ -16,6 +16,7 @@ import {
 
 import { configFileWritable } from "../../src/config/persist";
 import { keyFileIsMountPoint } from "../../src/keyFilePreflight";
+import { endpointFoldersToCompare } from "../../src/invitationEndpoint";
 import { classifyKeyPath } from "../../src/keyPathClassification";
 import { sharedFolderHolding } from "../../src/resultFile";
 import { useOlderRealpathSync } from "../olderRealpath";
@@ -148,6 +149,21 @@ describe.skipIf(process.platform === "win32")(
       );
     });
 
+    test("on Windows, leaves out a network path the invitation names", () => {
+      const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+      const compared = (folder: string): string[] =>
+        endpointFoldersToCompare({ channel: "filedrop", path: folder });
+      const network = ["\\\\partner.example\\share", "//partner.example/share"];
+      expect(network.map(compared)).toEqual(network.map((folder) => [folder]));
+      Object.defineProperty(process, "platform", { value: "win32" });
+      try {
+        expect(network.map(compared)).toEqual([[], []]);
+        expect(compared("C:\\exchange")).toEqual(["C:\\exchange"]);
+      } finally {
+        Object.defineProperty(process, "platform", platform);
+      }
+    });
+
     test("finds a file in a shared folder by where the system finds it", () => {
       const connection = { channel: "filedrop", path: linked };
       expect(sharedFolderHolding(connection, through("key"))).toBe(linked);
@@ -157,6 +173,18 @@ describe.skipIf(process.platform === "win32")(
           path.join(linked, "b", "key"),
         ),
       ).toBe(through("b"));
+    });
+
+    test("reads a shared folder written with a backslash as a run opens it", () => {
+      const written = `${path.dirname(linked)}\\${path.basename(linked)}`;
+      const file = path.join(linked, "key");
+      for (const connection of [
+        { channel: "filedrop", path: written },
+        { channel: "filedrop", inboundPath: written },
+        { channel: "filedrop", outboundPath: written },
+        { channel: "filedrop", alsoShared: [written] },
+      ])
+        expect(sharedFolderHolding(connection, file)).toBe(written);
     });
   },
 );

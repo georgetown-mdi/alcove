@@ -13,7 +13,10 @@ import {
   messageWithOperatorText,
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import {
+  redactAndSanitizeForDisplay,
+  sanitizeErrorForDisplay,
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { SigningConfig } from "@alcove/core/config/signing";
 import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
 import type { getLogger } from "@alcove/untrusted-text/logger";
@@ -25,6 +28,7 @@ import {
 } from "@alcove/party-files/configFilePaths";
 import { expandTilde } from "@alcove/party-files/fileUtils";
 import {
+  configurationInSharedFolderError,
   locateOwnSigningIdentity,
   namedIdentityFile,
   resolveNamedFile,
@@ -37,12 +41,25 @@ import {
   shownCommandArgument,
   shownPath,
 } from "@alcove/party-files/commandLine";
-import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
+import {
+  commandsToCopyBeneath,
+  withCommandsToCopy,
+} from "@alcove/errors/commandsToCopy";
 
 import { loadExistingCertificateModeIdentity } from "../certificateModeIdentity";
 import type { ConsentSurfaceSink } from "../invitationDisplay";
 import { defaultKeyFileFor } from "../keyFile";
 import { signingPersistFor, type SigningPersist } from "../protocol";
+import { sharedFolderHolding } from "../resultFile";
+import type { SharedFolderConnection } from "../resultFile";
+import {
+  identityPathRefusal,
+  keyFolderToCheck,
+  reportSigningKey,
+  signingKeyForReceipts,
+  signingKeyWriteRefusal,
+  type KeyWriteRefusalFor,
+} from "../signingKey";
 
 /**
  * What an online acceptance's run signs with, and the identity file a fresh
@@ -65,7 +82,8 @@ export interface KeptConfigurationSigning {
   settings: SigningConfig;
 }
 
-/** This party's signing identity, checked. */
+/** The signing identity an acceptance signs with: one already checked, or one
+ * made once the invitation is accepted. */
 export interface AcceptSigning {
   /**
    * The path as given, which the writers take and rebase to the
@@ -83,9 +101,36 @@ export interface AcceptSigning {
   defaultIdentityFile?: string;
   /** The kept configuration names the file already, and keeps its path. */
   keptByConfiguration: boolean;
-  /** What a run this acceptance makes signs with. */
-  persist: SigningPersist;
+  /** Accepting makes the key where there is none. */
+  makesKey?: true;
+  /**
+   * What a run this acceptance makes signs with. Called once, after the
+   * invitation is accepted and before the configuration is written, since it
+   * makes the key where there is none.
+   */
+  signsWith: () => Promise<SigningPersist>;
 }
+
+/** The signing key an acceptance asks whether to make. */
+export interface OfferedSigningKey {
+  /** Where the key is made. */
+  keyPath: string;
+  /** Said beside the question where that place is, or may be, inside the
+   * shared folder. */
+  sharedFolderLine?: string;
+}
+
+/** Signed receipts an acceptance can turn on by making the signing key, or,
+ * where the key may not be written, the lines saying so. */
+export type SigningKeyOffer =
+  | {
+      notOffered?: undefined;
+      key: OfferedSigningKey;
+      /** The line saying what accepting does once the offer is taken. */
+      line: string;
+      signing: AcceptSigning;
+    }
+  | { notOffered: readonly string[] };
 
 /**
  * Where an acceptance's signing identity file is named: `--identity-file`,
@@ -310,33 +355,23 @@ export async function acceptSigningIdentity(params: {
       `${redactAndSanitizeForDisplay(inviterSigningFingerprint)}, from the ` +
       "invitation.",
   );
+  const persist = await signingPersistFor({
+    identity,
+    identityFilePath: identityPath,
+    partnerFingerprint: inviterSigningFingerprint,
+    partnerPredecessor: params.keptPartnerPredecessor,
+    configPath,
+  });
   return {
     identityFile: writtenIdentityFile,
     savedIdentityFile,
     keptByConfiguration: keptIdentityFile !== undefined,
-    persist: await signingPersistFor({
-      identity,
-      identityFilePath: identityPath,
-      partnerFingerprint: inviterSigningFingerprint,
-      partnerPredecessor: params.keptPartnerPredecessor,
-      configPath,
-    }),
+    signsWith: async () => persist,
   };
 }
 
-/**
- * The signing identity an acceptance with no `--identity-file` signs with,
- * where the invitation states the partner's signing fingerprint and the kept
- * configuration, if any, does not sign yet: the file the kept
- * configuration's `signing.identity_file` names, else the one at the default
- * location. Undefined where the invitation states no fingerprint, the kept
- * configuration signs already, or no file is there, so the acceptance stops
- * with the command that makes one ({@link partnerSignsNote}). Nothing is
- * written for a default location's path.
- *
- * @throws {UsageError} for a malformed, unreadable, or wrongly named file.
- */
-export async function foundAcceptSigningIdentity(params: {
+/** What {@link foundAcceptSigningIdentity} and {@link signingKeyOffer} read. */
+interface UnflaggedSigningParams {
   inviterSigningFingerprint: string | undefined;
   keptIdentityFile: string | undefined;
   keptSigningMode: SigningConfig["mode"] | undefined;
@@ -344,29 +379,46 @@ export async function foundAcceptSigningIdentity(params: {
   keptPartnerPredecessor: SigningConfig["partnerPredecessor"];
   termsIdentity: string;
   configPath: string;
-  emit: ConsentSurfaceSink;
   log: ReturnType<typeof getLogger>;
-}): Promise<AcceptSigning | undefined> {
-  const { inviterSigningFingerprint, keptIdentityFile, configPath } = params;
+}
+
+/** Said at a terminal, before the question whether to accept. */
+const PARTNER_SIGNS =
+  "Your partner signs receipts, so the exchange is refused unless you sign " +
+  "them too.";
+
+/**
+ * The signing identity an acceptance with no `--identity-file` signs with,
+ * where the invitation states the partner's signing fingerprint and the kept
+ * configuration, if any, does not sign yet: the file the kept
+ * configuration's `signing.identity_file` names, else the one at the default
+ * location. Undefined where the invitation states no fingerprint, the kept
+ * configuration signs already, or no file is there. Nothing is written for a
+ * default location's path. `atTerminal` also states that the partner signs.
+ *
+ * @throws {UsageError} for a malformed, unreadable, or wrongly named file.
+ */
+export async function foundAcceptSigningIdentity(
+  params: UnflaggedSigningParams & {
+    atTerminal: boolean;
+    emit: ConsentSurfaceSink;
+  },
+): Promise<AcceptSigning | undefined> {
+  const { inviterSigningFingerprint, configPath } = params;
   if (
     inviterSigningFingerprint === undefined ||
     params.keptSigningMode === "certificate"
   )
     return undefined;
-  const location = acceptIdentityLocation(keptIdentityFile, configPath);
+  const { location, file, written } = unflaggedIdentityFile(params);
   const identity = await loadAcceptSigningIdentity({
-    identityPath: location.path,
-    shownFile: location.path,
-    asWritten: keptIdentityFile,
-    namedBy: keptIdentityFile === undefined ? "default" : "keptConfiguration",
-    termsIdentity: params.termsIdentity,
-    keptConfiguration: params.keptConfiguration,
-    configPath,
+    ...file,
     whenMissing: "findNone",
   });
   if (identity === undefined) return undefined;
   warnOfSigningIdentityLocation(location, params.log);
   const fingerprint = await computeCertificateFingerprint(identity.certificate);
+  if (params.atTerminal) params.emit(PARTNER_SIGNS);
   params.emit(
     "signing: accepting sets signing.mode to certificate in " +
       `${shownPath(configPath)}, so your exchanges sign receipts with the ` +
@@ -376,18 +428,211 @@ export async function foundAcceptSigningIdentity(params: {
       `${redactAndSanitizeForDisplay(inviterSigningFingerprint)}, from the ` +
       "invitation.",
   );
+  const persist = await signingPersistFor({
+    identity,
+    identityFilePath: location.path,
+    partnerFingerprint: inviterSigningFingerprint,
+    partnerPredecessor: params.keptPartnerPredecessor,
+    configPath,
+  });
+  return { ...written, signsWith: async () => persist };
+}
+
+/**
+ * The check {@link signingKeyForReceipts} makes before it writes a key, naming
+ * a step this acceptance takes: a new configuration has no file to set
+ * `signing.identity_file` in, and `--identity-file` takes only a key already
+ * made. No refusal writes out the shared folder.
+ */
+function acceptKeyWriteRefusal(
+  keptConfiguration: boolean,
+  termsIdentity: string,
+): KeyWriteRefusalFor {
+  return (location, connection) => {
+    const refusalNaming = (namedWith: string): UsageError | undefined =>
+      signingKeyWriteRefusal(
+        location,
+        connection,
+        namedWith,
+        (at, _sharedFolder, option) =>
+          configurationInSharedFolderError(at, option),
+      );
+    if (keptConfiguration) return refusalNaming("signing.identity_file");
+    const refusal = refusalNaming(
+      "--identity-file, once the command below, with PATH replaced by that " +
+        "path, has made the key there",
+    );
+    return (
+      refusal &&
+      withCommandsToCopy(refusal, [
+        "alcove identity fingerprint --identity-file PATH --identity " +
+          shownCommandArgument(termsIdentity),
+      ])
+    );
+  };
+}
+
+/**
+ * The line beside an offer to make a key at `location`: that it is inside a
+ * folder of `shared`, or the configuration's folder to check
+ * ({@link keyFolderToCheck}); undefined where neither applies. The shared
+ * folder is not written out: a kept configuration can hold the path an earlier
+ * invitation wrote.
+ */
+function sharedFolderLine(
+  shared: SharedFolderConnection,
+  location: SigningIdentityLocation,
+): string | undefined {
+  const folder = keyFolderToCheck(location, shared);
+  if (folder !== undefined)
+    return (
+      `The key goes in ${shownPath(folder)}. If that is the folder you share ` +
+      "with your partner, answer no: your partner could read the key and " +
+      "sign as you."
+    );
+  if (sharedFolderHolding(shared, location.path) === undefined)
+    return undefined;
+  return (
+    "That place is inside the shared folder, so anyone who can read that " +
+    "folder, your partner included, could read your signing key and sign as " +
+    "you. To make the key elsewhere, answer no, then set " +
+    "signing.identity_file to a path outside the folder."
+  );
+}
+
+/**
+ * What an acceptance for which {@link foundAcceptSigningIdentity} found no
+ * file can offer: the key made at the same location once the invitation is
+ * accepted. A key found in the meantime is the one that signs. Where the key
+ * may not or cannot be written there, no offer, and why.
+ */
+export function signingKeyOffer(
+  params: UnflaggedSigningParams & {
+    inviterSigningFingerprint: string;
+    /** The channel and every folder this acceptance knows to be shared. */
+    shared: SharedFolderConnection;
+  },
+): SigningKeyOffer {
+  const { inviterSigningFingerprint, keptIdentityFile, configPath, log } =
+    params;
+  const { shared } = params;
+  const { location, file, written } = unflaggedIdentityFile(params);
+  const writeRefusal = acceptKeyWriteRefusal(
+    params.keptConfiguration,
+    params.termsIdentity,
+  );
+  const refusal =
+    writeRefusal(location, shared) ?? identityPathRefusal(location.path);
+  if (refusal !== undefined) {
+    const commands = commandsToCopyBeneath(refusal);
+    return {
+      notOffered: [
+        PARTNER_SIGNS,
+        `Signed receipts are not offered: ${sanitizeErrorForDisplay(refusal)}`,
+        ...(commands !== undefined ? [commands] : []),
+      ],
+    };
+  }
+  const line = sharedFolderLine(shared, location);
   return {
-    ...(keptIdentityFile !== undefined
-      ? { identityFile: keptIdentityFile, savedIdentityFile: keptIdentityFile }
-      : { defaultIdentityFile: location.path }),
-    keptByConfiguration: keptIdentityFile !== undefined,
-    persist: await signingPersistFor({
-      identity,
-      identityFilePath: location.path,
-      partnerFingerprint: inviterSigningFingerprint,
-      partnerPredecessor: params.keptPartnerPredecessor,
+    key: {
+      keyPath: location.path,
+      ...(line !== undefined && { sharedFolderLine: line }),
+    },
+    line:
+      "signing: accepting makes your signing key at " +
+      `${shownPath(location.path)} ` +
+      `(${signingIdentitySourceWords(location.source)}) if none is there, ` +
+      `and sets signing.mode to certificate in ${shownPath(configPath)}, so ` +
+      "your exchanges sign receipts with that key. It also pins your " +
+      "partner's signing fingerprint, " +
+      `${redactAndSanitizeForDisplay(inviterSigningFingerprint)}, from the ` +
+      "invitation.",
+    signing: {
+      ...written,
+      makesKey: true,
+      signsWith: async () => {
+        const key = await signingKeyForReceipts(
+          configPath,
+          {
+            connection: shared,
+            linkageTerms: { identity: params.termsIdentity },
+            signing: { identityFile: keptIdentityFile },
+          },
+          log,
+          writeRefusal,
+        );
+        const identityPath = key.location.path;
+        const persist = await signingPersistFor({
+          identity: await loadAcceptSigningIdentity({
+            ...file,
+            identityPath,
+            shownFile: identityPath,
+            whenMissing: "refuse",
+          }),
+          identityFilePath: identityPath,
+          partnerFingerprint: inviterSigningFingerprint,
+          partnerPredecessor: params.keptPartnerPredecessor,
+          configPath,
+        });
+        reportSigningKey(key, log);
+        return persist;
+      },
+    },
+  };
+}
+
+/** What `alcove accept` asks at a terminal about making a key: the lines ahead
+ * of the question, and the question. */
+export function signingKeyOfferPrompt({
+  keyPath,
+  sharedFolderLine,
+}: OfferedSigningKey): {
+  lines: string[];
+  question: string;
+} {
+  return {
+    lines: [
+      PARTNER_SIGNS,
+      `You have no signing key at ${shownPath(keyPath)}. If you have one ` +
+        "anywhere else, copy it there and answer yes to use it: a partner " +
+        "who trusts your first key refuses a second.",
+      ...(sharedFolderLine !== undefined ? [sharedFolderLine] : []),
+    ],
+    question:
+      "Turn on signed receipts, making your signing key when you accept?",
+  };
+}
+
+/** The signing identity file of an acceptance with no `--identity-file`, and
+ * what the configuration records of it. */
+function unflaggedIdentityFile(params: UnflaggedSigningParams): {
+  location: SigningIdentityLocation;
+  file: AcceptIdentityFile;
+  written: Omit<AcceptSigning, "signsWith">;
+} {
+  const { keptIdentityFile, configPath } = params;
+  const location = acceptIdentityLocation(keptIdentityFile, configPath);
+  return {
+    location,
+    file: {
+      identityPath: location.path,
+      shownFile: location.path,
+      asWritten: keptIdentityFile,
+      namedBy: keptIdentityFile === undefined ? "default" : "keptConfiguration",
+      termsIdentity: params.termsIdentity,
+      keptConfiguration: params.keptConfiguration,
       configPath,
-    }),
+    },
+    written: {
+      ...(keptIdentityFile !== undefined
+        ? {
+            identityFile: keptIdentityFile,
+            savedIdentityFile: keptIdentityFile,
+          }
+        : { defaultIdentityFile: location.path }),
+      keptByConfiguration: keptIdentityFile !== undefined,
+    },
   };
 }
 
@@ -551,6 +796,9 @@ export function partnerSignsNote(params: {
   keptConfiguration: boolean;
   /** The configuration names a signing identity file already. */
   namesIdentityFile: boolean;
+  /** The key goes elsewhere than where the acceptance would make it, so the
+   * command names a path. */
+  keyElsewhere: boolean;
 }): string {
   const configuration =
     (params.keptConfiguration
@@ -569,10 +817,15 @@ export function partnerSignsNote(params: {
     "your partner signs receipts and the exchange is refused until you sign " +
     `too, but no signing key of yours was found, so ${configuration} ` +
     "does not sign. " +
-    (params.namesIdentityFile
-      ? "To turn signed receipts on, making the signing key it names, run:\n"
-      : "To turn signed receipts on, making your signing key, run:\n") +
-    `  alcove config set${configFile} signing.mode=certificate\n` +
+    (params.keyElsewhere
+      ? "To turn signed receipts on, making your signing key in another " +
+        "place, replace PATH with that place and run:\n"
+      : params.namesIdentityFile
+        ? "To turn signed receipts on, making the signing key it names, run:\n"
+        : "To turn signed receipts on, making your signing key, run:\n") +
+    `  alcove config set${configFile}` +
+    (params.keyElsewhere ? " signing.identity_file=PATH" : "") +
+    " signing.mode=certificate\n" +
     `  alcove exchange${configFile}${keyFile} INPUT_FILE`
   );
 }

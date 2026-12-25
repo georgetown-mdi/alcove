@@ -256,8 +256,8 @@ test.skipIf(process.platform === "win32").each([false, true])(
     expect(error).toBeInstanceOf(UsageError);
     expect((error as Error).message).toBe(
       `signing identity file ${linkPath} is a symbolic link that names no ` +
-        "file. Point the link at the identity file, or name the identity " +
-        "file itself; nothing was written.",
+        "file. Remove the link, point it at the identity file, or name the " +
+        "identity file itself; no key was written.",
     );
     expect(tempFilesOpened).toEqual([]);
     expect(entriesBelow(dir)).toEqual(before);
@@ -274,8 +274,8 @@ test.skipIf(process.platform === "win32")(
     expect(error).toBeInstanceOf(UsageError);
     expect((error as Error).message).toBe(
       `signing identity file ${linkPath} is a symbolic link that cannot be ` +
-        "followed (ELOOP). Point the link at the identity file, or name the " +
-        "identity file itself; nothing was written.",
+        "followed (ELOOP). Remove the link, point it at the identity file, or " +
+        "name the identity file itself; no key was written.",
     );
     expect(tempFilesOpened).toEqual([]);
     expect(fs.readdirSync(dir)).toEqual(["id.json"]);
@@ -296,7 +296,7 @@ test.skipIf(process.platform === "win32").each([false, true])(
       expect((error as Error).message).toBe(
         `signing identity file ${linkPath} exists but is not a regular file ` +
           `(directory, through a link to ${fs.realpathSync(folder)}). Remove ` +
-          "or rename it, or name another identity file; nothing was written.",
+          "or rename it, or name another identity file; no key was written.",
       );
     expect(tempFilesOpened).toEqual([]);
     expect(entriesBelow(dir)).toEqual(before);
@@ -317,7 +317,7 @@ test.each([false, true])(
       expect((error as Error).message).toBe(
         `signing identity file ${idPath} exists but is not a regular file ` +
           "(directory). Remove or rename it, or name another identity file; " +
-          "nothing was written.",
+          "no key was written.",
       );
     }
     expect(tempFilesOpened).toEqual([]);
@@ -1680,6 +1680,8 @@ test("in the image with nothing mounted, the handler keeps the identity beside t
   expect(again.stderr).not.toContain("Nothing is mounted");
 });
 
+const KEY_FOLDER_LINE = "The key is in ";
+
 /** Write `alcove.yaml` in `dir` naming `sharedFolder` as its file-drop folder. */
 function writeFileDropConfig(sharedFolder: string): void {
   fs.writeFileSync(
@@ -1713,6 +1715,24 @@ test("in the image with nothing mounted, the handler writes no identity beside a
   expect(stderr).not.toContain("Nothing is mounted");
   expect(fs.readdirSync(dir)).toEqual(["alcove.yaml"]);
 });
+
+test.skipIf(process.platform === "win32")(
+  "a link to no file beside a configuration inside the shared folder is refused as no file is",
+  async () => {
+    const shared = fs.realpathSync(dir);
+    writeFileDropConfig(shared);
+    const target = path.join(shared, "absent.json");
+    fs.symlinkSync(target, path.join(shared, ".alcove-signing-identity.json"));
+    const { stdout, stderr, thrown } = await withSigningEnvironment(
+      { ALCOVE_SIGNING_DIR: path.join(dir, "run-signing") },
+      () => runFingerprint({}),
+    );
+    expect((thrown as Error).message).toBe("exit:64");
+    expect(stdout).toBe("");
+    expect(stderr).toContain(`which is inside the shared folder ${shared}, `);
+    expect(fs.existsSync(target)).toBe(false);
+  },
+);
 
 test("in the image with nothing mounted, --force does not regenerate an identity beside a configuration inside the shared folder", async () => {
   const signingFolder = path.join(dir, "run-signing");
@@ -1753,11 +1773,20 @@ test("in the image with nothing mounted, a configuration outside its shared fold
   const shared = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-fp-shared-"));
   try {
     writeFileDropConfig(shared);
-    const { thrown } = await withSigningEnvironment(
-      { ALCOVE_SIGNING_DIR: signingFolder },
-      () => runFingerprint({}),
-    );
+    const run = () =>
+      withSigningEnvironment({ ALCOVE_SIGNING_DIR: signingFolder }, () =>
+        runFingerprint({}),
+      );
+    const { stdout, stderr, thrown } = await run();
     expect(thrown).toBeUndefined();
+    expect(stdout).not.toContain(KEY_FOLDER_LINE);
+    expect(stderr.split(KEY_FOLDER_LINE)).toHaveLength(2);
+    expect(stderr).toContain(
+      `${KEY_FOLDER_LINE}${path.resolve(dir)}. If that is the folder you ` +
+        "share with your partner, your partner can read the key and sign as " +
+        "you.",
+    );
+    expect((await run()).stderr).not.toContain(KEY_FOLDER_LINE);
     expect(
       await loadSigningIdentity(
         path.join(dir, ".alcove-signing-identity.json"),
@@ -1768,6 +1797,34 @@ test("in the image with nothing mounted, a configuration outside its shared fold
     fs.rmSync(shared, { recursive: true, force: true });
   }
 });
+
+test.each([
+  { key: "beside an SFTP configuration", channel: "sftp" },
+  { key: "in the signing folder", channel: "filedrop", mounted: true },
+  { key: "at --identity-file", channel: "filedrop", named: true },
+])(
+  "a key made $key draws no line naming its folder",
+  async ({ channel, mounted = false, named = false }) => {
+    writeFileDropConfig("/mnt/share/drop");
+    const configFile = path.join(dir, "alcove.yaml");
+    fs.writeFileSync(
+      configFile,
+      fs.readFileSync(configFile, "utf8").replace("filedrop", channel),
+    );
+    const signingFolder = path.join(dir, "run-signing");
+    if (mounted) fs.mkdirSync(signingFolder);
+    const { stderr, thrown } = await withSigningEnvironment(
+      { ALCOVE_SIGNING_DIR: signingFolder },
+      () =>
+        runFingerprint(
+          named ? { "identity-file": path.join(dir, "named.json") } : {},
+        ),
+    );
+    expect(thrown).toBeUndefined();
+    expect(stderr).toContain("Created signing identity at");
+    expect(stderr).not.toContain(KEY_FOLDER_LINE);
+  },
+);
 
 describe("a named identity path under the image's signing folder with nothing mounted", () => {
   const refusal = (named: string, folder: string): string =>

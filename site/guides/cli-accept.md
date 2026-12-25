@@ -41,7 +41,7 @@ alcove accept --identity "Riverside County CoC" @invitation.txt input.csv
 
 With the image, on Windows: `docker run -it --rm -v "${PWD}:/work" docker.io/gumdi/alcove:latest accept --identity "Riverside County CoC" "@invitation.txt" input.csv`. The quotes around `@invitation.txt` stop PowerShell reading `@` as its own syntax.
 
-`--identity` is the name your partner sees for you. Alcove prints the terms, about 340 to 380 lines with the built-in keys, then asks:
+`--identity` is the name your partner sees for you. If your partner signs receipts and you have no signing key, Alcove first asks whether to turn signed receipts on: answer `y` to make your key when you accept. If you have a signing key anywhere else, first copy it to the path Alcove names, then answer `y`, and that key is used. Alcove does not ask where that path is beside a configuration in the shared folder: it says so and what to do instead. If it names the folder the key goes in and that is the folder you share with your partner, answer `n`. Alcove prints the terms, about 340 to 380 lines with the built-in keys, then asks:
 
 ```text
 Accept this invitation and write configuration? [y/N]

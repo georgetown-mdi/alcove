@@ -243,10 +243,14 @@ Stated limit: the link is resolved once, before the write. A link changed
 between that and the rename does not move the write, which lands beside the
 file first resolved.
 
-Two commands make a signing identity: alcove identity fingerprint, and alcove
+Three commands make a signing identity: alcove identity fingerprint, alcove
 config set where it sets signing.mode to certificate and no file is at the
-location the changed configuration resolves to. Both make it with one function,
-under the same refusals. alcove config set never replaces or upgrades an
+location the changed configuration resolves to, and alcove accept where the
+operator takes its offer at a terminal and no file is at the location the
+accepted configuration resolves to. All three make it with one function,
+under the same refusals. alcove accept makes it after the invitation is
+accepted and before it writes the configuration or the key file, and loads one
+put there since it asked. alcove config set never replaces or upgrades an
 identity: it loads one already there, and refuses a file that does not load,
 exiting 64 with the configuration unchanged. It makes the identity after every
 check of the changed configuration and before it writes that configuration, so
@@ -259,11 +263,20 @@ party signs with. In the image with nothing mounted at /run/signing, a
 command that makes the identity creates it beside the configuration, except where that
 file is inside a folder the configuration's filedrop connection shares (path,
 inbound_path or outbound_path), where a partner could read its private key and
-sign as this party. There it writes nothing and exits 64, naming /run/signing
-and signing.identity_file, and alcove identity fingerprint refuses a --force
-regeneration or an upgrade of an identity already there the same way. It decides this with the test
-alcove exchange warns by, over the folders the configuration file names; a
-folder a later run is given with --outbound-path is not checked. Where it
+sign as this party. There alcove identity fingerprint and alcove config set
+write nothing and exit 64, naming /run/signing and signing.identity_file, and
+alcove identity fingerprint refuses a --force regeneration or an upgrade of an
+identity already there the same way. alcove accept makes no offer there: it
+says why, naming /run/signing and signing.identity_file, or, for a new
+configuration, /run/signing and --identity-file with the command that makes the
+key first, and goes on as it does with no key. Each decides this with the test
+alcove exchange warns by, which reads each shared folder as a run opens it, a
+backslash as a separator, and a link at the key's path that names no file is no
+exception. alcove accept also makes no offer where the key's path, inside a
+shared folder or not, is a link that names no file, and says why before it shows
+the terms. alcove identity fingerprint and alcove config set decide it over the
+folders the configuration file names; a folder a later run is given with
+--outbound-path is not checked. Where it
 creates the identity there, alcove identity fingerprint says once that a signing folder
 of its own is optional and how to mount one. A run warns that its identity is
 beside the configuration, except in the image with nothing mounted at
@@ -274,12 +287,43 @@ and in the signing folder, the lookup reads both files whole, so one that is
 not a regular file, such as a named pipe, stalls every command that looks for
 the identity.
 
+alcove accept decides whether a place for the key is in a shared folder over
+every folder it knows by path to be shared: those the kept configuration, the
+file URL, --folder-path and --outbound-path name, and the invitation's own, read
+as paths. A pair of folders the acceptance takes from the invitation replaces
+the file URL's folder. alcove accept checks at the offer and again where it
+makes the key, and a key refused there exits 64 with nothing written. The line
+that withholds the offer states none of the shared folder's text, since a kept
+configuration can hold the path an earlier invitation wrote: it names the folder
+the configuration goes in, and says that folder is, or is inside, the shared
+folder. On Windows, a folder the invitation writes as a network path is not
+compared, because resolving it would contact a host the partner chose. A
+network path in a kept configuration is compared, whichever invitation wrote
+it: the operator accepted that configuration, and its exchanges open the same
+path.
+
+Stated limit: a shared folder reached at a path these do not name, such as the
+path a container mounts it at, is not recognized. So in every other filedrop
+exchange a key beside the configuration comes with one line naming the
+configuration's folder, and none of the invitation's text. alcove accept adds it
+to the offer, and says to answer no if that is the folder shared with the
+partner, who could read the key and sign as this party. alcove identity
+fingerprint and alcove config set print it after they make a key where there was
+none.
+
+alcove accept offers a key at the path a kept signing.identity_file names, or in
+the signing folder, inside a folder it knows to be shared too. The offer then
+adds one line saying that the place is inside the shared folder, and that the
+partner could read the key and sign as this party. That line does not state the
+shared folder's text either.
+
 A path named with --identity-file or signing.identity_file is resolved first,
 through the links and the current-folder and parent-folder segments of its
 folders. Every command reads and writes the resolved location. A command that
 makes the identity creates the folders missing on the way to that location. In
 the image with nothing mounted at /run/signing, it refuses a resolved path under
-/run/signing, before it makes a key, exiting 64 and naming both remedies. So
+/run/signing, before it makes a key, exiting 64 and naming both remedies;
+alcove accept makes no offer for such a path and says why. So
 /run/signing/../x is not refused, and /run//signing/x and an alias of
 /run/signing are. An identity written into any other part of the container's
 own filesystem is lost with the container.

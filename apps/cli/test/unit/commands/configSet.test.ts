@@ -838,6 +838,49 @@ describe("signing.mode=certificate", () => {
     expectNoSigningFolderAt(configHome);
   });
 
+  test("names the folder of a key it makes beside a shared-folder configuration, once", async () => {
+    const turnOnUnmounted = () =>
+      withSigningEnvironment(
+        { ALCOVE_SIGNING_DIR: path.join(dir, "run-signing") },
+        () => runSet([MODE]),
+      );
+    seed(FILEDROP);
+    const { exit, stderr } = await turnOnUnmounted();
+    expect(exit).toBe("");
+    expect(stderr).toContain(
+      `The key is in ${path.resolve(dir)}. If that is the folder you share ` +
+        "with your partner, your partner can read the key and sign as you.",
+    );
+    expect(stderr.split("The key is in ")).toHaveLength(2);
+    expect((await turnOnUnmounted()).stderr).not.toContain("The key is in ");
+  });
+
+  test.each([
+    { key: "beside a webrtc configuration", text: WEBRTC, folder: false },
+    { key: "in the signing folder", text: FILEDROP, folder: true },
+    { key: "at signing.identity_file", text: FILEDROP, named: true },
+  ])(
+    "a key made $key draws no line naming its folder",
+    async ({ text, folder = false, named = false }) => {
+      seed(text);
+      const signingFolder = path.join(dir, "run-signing");
+      if (folder) fs.mkdirSync(signingFolder);
+      const { exit, stderr } = await withSigningEnvironment(
+        { ALCOVE_SIGNING_DIR: signingFolder },
+        () =>
+          runSet([
+            MODE,
+            ...(named
+              ? [`signing.identity_file=${path.join(dir, "named.json")}`]
+              : []),
+          ]),
+      );
+      expect(exit).toBe("");
+      expect(stderr).toContain("Made your signing key at ");
+      expect(stderr).not.toContain("The key is in ");
+    },
+  );
+
   test("warns once of a key bound to another name", async () => {
     seed(FILEDROP);
     const other = path.join(dir, "other.json");
@@ -918,6 +961,28 @@ describe("signing.mode=certificate", () => {
       );
       expectNoSigningFolderAt(configHome);
     });
+
+    test.skipIf(process.platform === "win32")(
+      "a link to no file beside a configuration inside the shared folder",
+      async () => {
+        const shared = fs.realpathSync(dir);
+        const target = path.join(shared, "absent.json");
+        fs.symlinkSync(
+          target,
+          path.join(shared, ".alcove-signing-identity.json"),
+        );
+        await expectRefused(
+          FILEDROP.replace("/mnt/share/drop", `'${shared}'`),
+          () =>
+            withSigningEnvironment(
+              { ALCOVE_SIGNING_DIR: path.join(dir, "run-signing") },
+              () => runSet([MODE]),
+            ),
+          `which is inside the shared folder ${shared}, `,
+        );
+        expect(fs.existsSync(target)).toBe(false);
+      },
+    );
 
     test("in the image with nothing mounted, a configuration inside the shared folder", async () => {
       const signingFolder = path.join(dir, "run-signing");

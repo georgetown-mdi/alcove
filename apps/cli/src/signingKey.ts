@@ -25,7 +25,6 @@ import {
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { IdentityRule } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
 import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
@@ -48,6 +47,7 @@ import {
   identityInSharedFolderError,
   identityInUnmountedFolderError,
   locateOwnSigningIdentity,
+  signingIdentitySourceWords,
   unavailableSigningIdentityError,
   unmountedSigningFolderHolding,
   warnOfSigningIdentityLocation,
@@ -58,32 +58,63 @@ import { classifyKeyPath } from "./keyPathClassification";
 import { sharedFolderHolding } from "./resultFile";
 import type { SharedFolderConnection } from "./resultFile";
 
-// How this party's signing identity is made, for the two commands that make
-// one: `alcove identity fingerprint`, and `alcove config set` where it turns
-// signed receipts on.
+// How this party's signing identity is made, for the commands that make one:
+// `alcove identity fingerprint`, and `alcove config set` and `alcove accept`
+// where they turn signed receipts on.
 
 /**
  * Why a new key may not be written at `location`, or undefined where it may:
  * a default location inside a folder `connection` shares with the partner, or
  * a named path under the image's signing folder with nothing mounted at it. A
  * path the operator names is otherwise written where it names. `namedWith` is
- * how the command takes such a path.
+ * how the command takes such a path, and `inSharedFolder` words the shared
+ * folder's refusal.
  */
 export function signingKeyWriteRefusal(
   location: SigningIdentityLocation,
   connection: SharedFolderConnection | undefined,
   namedWith?: string,
+  inSharedFolder = identityInSharedFolderError,
 ): UsageError | undefined {
-  const sharedFolder =
-    location.source === "besideConfiguration" && connection !== undefined
-      ? sharedFolderHolding(connection, location.path)
-      : undefined;
-  if (sharedFolder !== undefined)
-    return identityInSharedFolderError(location, sharedFolder, namedWith);
+  if (location.source === "besideConfiguration" && connection !== undefined) {
+    const sharedFolder = sharedFolderHolding(connection, location.path);
+    if (sharedFolder !== undefined)
+      return inSharedFolder(location, sharedFolder, namedWith);
+  }
   const unmountedFolder = unmountedSigningFolderHolding(location);
   return unmountedFolder === undefined
     ? undefined
     : identityInUnmountedFolderError(location, unmountedFolder, namedWith);
+}
+
+/**
+ * The configuration's folder, where a key at `location` goes in it and
+ * `connection` is over a shared folder. Only the operator can say whether it
+ * is that folder under a path `connection` does not name.
+ */
+export function keyFolderToCheck(
+  location: SigningIdentityLocation,
+  connection: SharedFolderConnection | undefined,
+): string | undefined {
+  return location.source === "besideConfiguration" &&
+    connection?.channel === "filedrop"
+    ? path.resolve(path.dirname(location.path))
+    : undefined;
+}
+
+/** Name the folder a key was just made in, where {@link keyFolderToCheck}
+ * finds one to check. */
+export function warnOfKeyFolder(
+  location: SigningIdentityLocation,
+  connection: SharedFolderConnection | undefined,
+  log: { warn: (message: string) => void },
+): void {
+  const folder = keyFolderToCheck(location, connection);
+  if (folder !== undefined)
+    log.warn(
+      `The key is in ${shownPath(folder)}. If that is the folder you share ` +
+        "with your partner, your partner can read the key and sign as you.",
+    );
 }
 
 /** The key {@link signingKeyForReceipts} found or made. */
@@ -92,6 +123,20 @@ export interface SigningKeyForReceipts {
   fingerprint: string;
   made: boolean;
 }
+
+/** The settings of a configuration that decide its signing key. */
+interface SigningKeySettings {
+  connection: SharedFolderConnection;
+  linkageTerms: { identity?: string | undefined };
+  signing?: { identityFile?: string | undefined } | undefined;
+}
+
+/** Why a key may not be written at `location` for `connection`, if it may not
+ * ({@link signingKeyWriteRefusal}), in the words of the command making it. */
+export type KeyWriteRefusalFor = (
+  location: SigningIdentityLocation,
+  connection: SharedFolderConnection,
+) => UsageError | undefined;
 
 /**
  * The signing key the configuration `spec`, at `configPath`, signs receipts
@@ -104,8 +149,10 @@ export interface SigningKeyForReceipts {
  */
 export async function signingKeyForReceipts(
   configPath: string,
-  spec: ExchangeSpec,
+  spec: SigningKeySettings,
   log: ResolveSigningIdentityInput["log"],
+  writeRefusal: KeyWriteRefusalFor = (location, connection) =>
+    signingKeyWriteRefusal(location, connection, "signing.identity_file"),
 ): Promise<SigningKeyForReceipts> {
   const asWritten = spec.signing?.identityFile;
   const location = locateOwnSigningIdentity({
@@ -118,21 +165,17 @@ export async function signingKeyForReceipts(
   if (location.kind === "unavailable")
     throw unavailableSigningIdentityError(location);
   const name = namingLabel(spec.linkageTerms.identity);
-  if (nothingAt(location.path)) {
-    const refusal = signingKeyWriteRefusal(
-      location,
-      spec.connection,
-      "signing.identity_file",
-    );
+  // False for a link that names no file, which is no key either.
+  if (!fs.existsSync(location.path)) {
+    const refusal = writeRefusal(location, spec.connection);
     if (refusal !== undefined) throw refusal;
+    if (name === undefined)
+      throw usageErrorNamingPath(
+        messageWithOperatorText`Your signing key needs your name, so nothing was written: set linkage_terms.identity in ${operatorSuppliedText(
+          configPath,
+        )} to your name and organization, then run this command again.`,
+      );
   }
-  // A link that names no file is no key either.
-  if (name === undefined && !fs.existsSync(location.path))
-    throw usageErrorNamingPath(
-      messageWithOperatorText`Your signing key needs your name, so nothing was written: set linkage_terms.identity in ${operatorSuppliedText(
-        configPath,
-      )} to your name and organization, then run this command again.`,
-    );
   warnOfSigningIdentityLocation(location, log);
   const { identity, action } = await resolveSigningIdentity({
     identityPath: location.path,
@@ -155,6 +198,25 @@ export async function signingKeyForReceipts(
   };
 }
 
+/** Where `key` is, and how that place was chosen. */
+export function signingKeyPlace({ location }: SigningKeyForReceipts): string {
+  return `${shownPath(location.path)} (${signingIdentitySourceWords(location.source)})`;
+}
+
+/** Tell the operator which key signs once signed receipts are turned on. */
+export function reportSigningKey(
+  key: SigningKeyForReceipts,
+  log: { info: (text: string) => void },
+): void {
+  log.info(
+    key.made
+      ? `Made your signing key at ${signingKeyPlace(key)}.`
+      : `Your receipts are signed with the signing key already at ${signingKeyPlace(key)}.`,
+  );
+  log.info(`Its fingerprint is ${key.fingerprint}.`);
+  log.info("Send your partner the fingerprint, so they can check it.");
+}
+
 /** `identity` where it names a party, else undefined. */
 function namingLabel(identity: string | undefined): string | undefined {
   return unnamedPartyIdentity(identity) === undefined ? identity : undefined;
@@ -171,16 +233,6 @@ export function ownerOnlySigningFolder(
     location.folder?.inImage === false
     ? path.dirname(location.path)
     : undefined;
-}
-
-/** Whether no entry, not even a link, is at `filePath`. */
-export function nothingAt(filePath: string): boolean {
-  try {
-    fs.lstatSync(filePath);
-    return false;
-  } catch {
-    return true;
-  }
 }
 
 /** A usage error whose message names a path the operator supplied. */
@@ -422,7 +474,8 @@ export async function resolveSigningIdentity(
     );
   }
   assertBindableIdentity(identityString);
-  assertIdentityPathCanBeWritten(input.identityPath);
+  const unwritable = identityPathRefusal(input.identityPath);
+  if (unwritable !== undefined) throw unwritable;
   if (unloadable !== undefined)
     input.log.warn(
       `Replacing the signing identity at ${redactAndRenderOperatorSuppliedText(
@@ -526,30 +579,29 @@ function keyWriteFailure(identityPath: string, err: unknown): unknown {
 }
 
 /**
- * Refuse, before a key is generated, an identity path the write cannot
- * replace: a symbolic link that names no file or cannot be followed, or a path
- * (or the file a link at it names) that is not a regular file. An absent path
- * that is not a link passes, as does one this check cannot examine, which the
- * write then reports.
- *
- * @throws {UsageError} naming the path, with nothing written.
+ * Why no key can be written at an identity path: a symbolic link that names no
+ * file or cannot be followed, or a path (or the file a link at it names) that
+ * is not a regular file. Undefined for an absent path that is not a link, and
+ * for one this check cannot examine, which the write then reports.
  */
-function assertIdentityPathCanBeWritten(identityPath: string): void {
+export function identityPathRefusal(
+  identityPath: string,
+): UsageError | undefined {
   const classification = classifyKeyPath(identityPath);
   if (
     classification.kind === "unreadable" ||
     classification.kind === "regular-file"
   )
-    return;
+    return undefined;
   if (classification.kind === "not-regular-file") {
     const through =
       classification.target === identityPath
         ? messageWithOperatorText``
         : messageWithOperatorText`, through a link to ${operatorSuppliedText(classification.target)}`;
-    throw usageErrorNamingPath(
+    return usageErrorNamingPath(
       messageWithOperatorText`signing identity file ${operatorSuppliedText(
         identityPath,
-      )} exists but is not a regular file (${classification.entry}${through}). Remove or rename it, or name another identity file; nothing was written.`,
+      )} exists but is not a regular file (${classification.entry}${through}). Remove or rename it, or name another identity file; no key was written.`,
     );
   }
   const code = (classification.error as NodeJS.ErrnoException).code;
@@ -557,9 +609,9 @@ function assertIdentityPathCanBeWritten(identityPath: string): void {
     code === "ENOENT"
       ? messageWithOperatorText`names no file`
       : messageWithOperatorText`cannot be followed (${code ?? String(classification.error)})`;
-  throw usageErrorNamingPath(
+  return usageErrorNamingPath(
     messageWithOperatorText`signing identity file ${operatorSuppliedText(
       identityPath,
-    )} is a symbolic link that ${why}. Point the link at the identity file, or name the identity file itself; nothing was written.`,
+    )} is a symbolic link that ${why}. Remove the link, point it at the identity file, or name the identity file itself; no key was written.`,
   );
 }

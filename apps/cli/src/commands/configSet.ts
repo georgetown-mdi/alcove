@@ -15,8 +15,6 @@ import {
   type OwnSettingsChange,
 } from "@alcove/party-files/ownSettings";
 import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
-import { shownPath } from "@alcove/party-files/commandLine";
-import { signingIdentitySourceWords } from "@alcove/party-files/signingIdentityLocation";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { FileSyncOptions } from "@alcove/connection-settings/connection";
@@ -40,7 +38,12 @@ import { runOrExit } from "../util/exit";
 import { singleValue } from "../util/flags";
 import { configureLogging, logLevelFlag } from "../util/logging";
 import { declarePositionals } from "../util/positionals";
-import { signingKeyForReceipts } from "../signingKey";
+import {
+  reportSigningKey,
+  signingKeyForReceipts,
+  signingKeyPlace,
+  warnOfKeyFolder,
+} from "../signingKey";
 import { vaultKeyStore } from "../vaultKeyStore";
 import type { SigningKeyForReceipts } from "../signingKey";
 
@@ -269,24 +272,6 @@ function reportKeyStoreChange(
     );
 }
 
-function signingKeyPlace({ location }: SigningKeyForReceipts): string {
-  return `${shownPath(location.path)} (${signingIdentitySourceWords(location.source)})`;
-}
-
-/** Tell the operator which key signs once signed receipts are turned on. */
-function reportSigningKey(
-  key: SigningKeyForReceipts,
-  log: { info: (text: string) => void },
-): void {
-  log.info(
-    key.made
-      ? `Made your signing key at ${signingKeyPlace(key)}.`
-      : `Your receipts are signed with the signing key already at ${signingKeyPlace(key)}.`,
-  );
-  log.info(`Its fingerprint is ${key.fingerprint}.`);
-  log.info("Send your partner the fingerprint, so they can check it.");
-}
-
 export function builder(cmd: Argv): Argv {
   return addLoggingOptions(
     declarePositionals(cmd, {
@@ -355,12 +340,15 @@ export async function handler(argv: Arguments): Promise<void> {
             if (
               requested(SIGNING_MODE) &&
               changed.signing?.mode === "certificate"
-            )
+            ) {
               signingKey = await signingKeyForReceipts(
                 configPath,
                 changed,
                 identityLog,
               );
+              if (signingKey.made)
+                warnOfKeyFolder(signingKey.location, changed.connection, log);
+            }
           },
         });
       } catch (err) {

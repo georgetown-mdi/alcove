@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { pathInFolder } from "@alcove/cli-contract/config-paths";
+import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
 import { UsageError } from "@alcove/errors/errors";
 import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
 import { getLogger } from "@alcove/untrusted-text/logger";
@@ -72,22 +73,37 @@ export interface SharedFolderConnection {
   path?: string;
   inboundPath?: string;
   outboundPath?: string;
+  /** Other folders known to be shared. */
+  alsoShared?: readonly string[];
+}
+
+/** The folders a file-drop `connection` shares; none on any other channel. */
+export function filedropFolders(
+  connection: SharedFolderConnection | undefined,
+): string[] {
+  if (connection?.channel !== "filedrop") return [];
+  return [
+    connection.path,
+    connection.inboundPath,
+    connection.outboundPath,
+    ...(connection.alsoShared ?? []),
+  ].filter((folder) => folder !== undefined);
 }
 
 /**
- * The folder of a file-drop `connection` (`path`, `inbound_path` or
- * `outbound_path`) that `filePath` is the same as or inside, compared after
- * resolving each through the filesystem; `undefined` on any other channel.
+ * The folder of a file-drop `connection` ({@link filedropFolders}) that
+ * `filePath` is the same as or inside, each folder read as a run opens it
+ * ({@link normalizeFiledropPath}) and both paths resolved through the
+ * filesystem; `undefined` on any other channel.
  */
 export function sharedFolderHolding(
   connection: SharedFolderConnection,
   filePath: string,
 ): string | undefined {
-  if (connection.channel !== "filedrop") return undefined;
   const canonical = canonicalPath(filePath);
-  return [connection.path, connection.inboundPath, connection.outboundPath]
-    .filter((folder): folder is string => folder !== undefined)
-    .find((folder) => isSameOrInside(canonical, canonicalPath(folder)));
+  return filedropFolders(connection).find((folder) =>
+    isSameOrInside(canonical, canonicalPath(normalizeFiledropPath(folder))),
+  );
 }
 
 /**
