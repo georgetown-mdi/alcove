@@ -37,6 +37,10 @@ import {
   sftpRelayUrlRefusal,
 } from "@alcove/connection-settings/sftpRelayUrl";
 import {
+  TURN_KEY_REFUSED_STATUSES,
+  TURN_PROVIDERS,
+} from "@alcove/connection-settings/turnProviders";
+import {
   declaresLaterFormatVersion,
   migrateOnRead,
 } from "@alcove/document-schema/formatMigration";
@@ -45,10 +49,6 @@ import { KEY_FILE_FIELD_SCHEMAS } from "@alcove/core/config/keyFile";
 import { MAX_REGISTRAR_RETRY_AFTER_SECONDS } from "@alcove/core/relayRegistrarClient";
 import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/core/rotationHistory";
 import { StoredRecordExchangeSpecSchema } from "@alcove/core/config/exchangeSpec";
-import {
-  TURN_KEY_REFUSED_STATUSES,
-  TURN_PROVIDERS,
-} from "@alcove/connection-settings/turnProviders";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 
 import { z } from "zod";
@@ -77,8 +77,8 @@ import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingC
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type { KeyFile } from "@alcove/core/config/keyFile";
-import type { TurnKeyFailure } from "../transport/providerTurn";
 import type { RotationHistoryEntry } from "@alcove/core/rotationHistory";
+import type { TurnKeyFailure } from "../transport/providerTurn";
 import type { ZodType } from "zod";
 
 /**
