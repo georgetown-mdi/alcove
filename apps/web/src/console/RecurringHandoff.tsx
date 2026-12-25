@@ -7,7 +7,7 @@ import {
   handoffCaveats,
 } from "@psi/managed/recurringHandoff";
 import { accountSigningKeyPlace } from "@psi/receiptsModel";
-import { fetchJobRendezvous } from "@psi/jobClient/workInputClient";
+import { readJobRendezvous } from "@psi/jobClient/workInputClient";
 
 import { CopyableCode } from "@components/CopyableCode";
 import { DisclosureSection } from "@components/DisclosureSection";
@@ -36,6 +36,7 @@ import { LauncherLines } from "./LauncherLines";
 
 import type { ImageRegistry } from "@alcove/printed-run-commands/alcoveImage";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
+import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
 import type { ScheduledRunSource } from "@alcove/printed-run-commands/dockerRunCommand";
 import type { ShownRunLines } from "@recurring/scheduledRunCommand";
 
@@ -70,24 +71,33 @@ export function RecurringHandoff({
   const [handoff, setHandoff] = useState<JobHandoff | null | undefined>(
     undefined,
   );
-  const [defaultKeyPlace, setDefaultKeyPlace] = useState("your working folder");
+  const [defaultKeyPlace, setDefaultKeyPlace] = useState<string>();
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    void fetchRecurringHandoff(jobId).then(async (data) => {
-      const account = data?.usedSigningIdentity
-        ? (await fetchJobRendezvous()).accountSigningIdentity
-        : undefined;
-      if (cancelled) return;
-      if (account !== undefined)
-        setDefaultKeyPlace(accountSigningKeyPlace(account));
-      setHandoff(data);
+    void fetchRecurringHandoff(jobId).then((data) => {
+      if (!cancelled) setHandoff(data);
     });
     return () => {
       cancelled = true;
     };
   }, [jobId]);
+
+  const copiesSigningKey = handoff?.usedSigningIdentity === true;
+  useEffect(() => {
+    if (!copiesSigningKey) return;
+    let cancelled = false;
+    void readJobRendezvous().then((rendezvous) => {
+      if (!cancelled)
+        setDefaultKeyPlace(
+          rendezvous === undefined ? undefined : defaultKeyPlaceIn(rendezvous),
+        );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [jobId, copiesSigningKey]);
 
   // The registry the console's launcher reached, so the lines name an image
   // the scheduling machine's network is known to allow.
@@ -127,6 +137,34 @@ export function RecurringHandoff({
   );
 }
 
+/** Where the console keeps its default signing key, as the copy step's
+ * sentence ends. */
+function defaultKeyPlaceIn({
+  accountSigningIdentity,
+}: JobRendezvousConfig): string {
+  return accountSigningIdentity === undefined
+    ? "in your working folder"
+    : `as ${accountSigningKeyPlace(accountSigningIdentity)}`;
+}
+
+/** Which key the copy step means: the default, with where the console keeps it
+ * once the console has answered, or the file the operator picked. */
+function SigningKeyToCopy({
+  defaultKeyPlace,
+}: {
+  defaultKeyPlace: string | undefined;
+}) {
+  return (
+    <>
+      This run signs its receipt with the signing key at the location you chose
+      on the console: the default one, or the file you picked in your secrets
+      folder.
+      {defaultKeyPlace !== undefined &&
+        ` The console keeps the default one ${defaultKeyPlace}.`}
+    </>
+  );
+}
+
 /** The hand-off's content -- template, schedule snippets, and caveats -- shared by
  * the default expanded panel (under its own heading) and the collapsible
  * disclosure (under the toggle summary). */
@@ -139,8 +177,9 @@ function HandoffBody({
   handoff: JobHandoff;
   jobId: string;
   registry: ImageRegistry;
-  /** Where the console's default signing key is, as the copy step names it. */
-  defaultKeyPlace: string;
+  /** Where the console keeps its default signing key, as the copy step names
+   * it, or undefined while the console has not said. */
+  defaultKeyPlace: string | undefined;
 }) {
   const source: ScheduledRunSource = {
     argv: handoff.template.argv,
@@ -304,7 +343,7 @@ function ConfigSteps({
   usedKeyFile: boolean;
   keyFileBesideConfiguration: boolean;
   usedSigningIdentity: boolean;
-  defaultKeyPlace: string;
+  defaultKeyPlace: string | undefined;
   /** The name of this run's own folder in the console's working directory. */
   runFolder: string;
 }) {
@@ -345,15 +384,13 @@ function ConfigSteps({
             Copy your signing key into that folder
           </p>
           <p className={styles.small}>
-            This run signs its receipt with the signing key at the location you
-            chose on the console: {defaultKeyPlace}, or the file you picked in
-            your secrets folder. Copy that file to the scheduling machine,
-            readable only by you (chmod 600 on Linux/macOS), and set
-            signing.identity_file to where you put it - the path in the
-            configuration above is a placeholder. Copy it; do not run alcove
-            identity fingerprint there to make a new one. That mints a different
-            key with a different fingerprint, and your partner has pinned the
-            old one.
+            <SigningKeyToCopy defaultKeyPlace={defaultKeyPlace} /> Copy that
+            key&apos;s file to the scheduling machine, readable only by you
+            (chmod 600 on Linux/macOS), and set signing.identity_file to where
+            you put it - the path in the configuration above is a placeholder.
+            Copy it; do not run alcove identity fingerprint there to make a new
+            one. That mints a different key with a different fingerprint, and
+            your partner has pinned the old one.
           </p>
         </li>
       )}
@@ -389,7 +426,7 @@ function WorkingFolderSteps({
   lines: ShownRunLines | undefined;
   inputName: string;
   usedSigningIdentity: boolean;
-  defaultKeyPlace: string;
+  defaultKeyPlace: string | undefined;
 }) {
   return (
     <ol className={styles.handoffSteps}>
@@ -416,14 +453,12 @@ function WorkingFolderSteps({
             Copy your signing key to the scheduling machine, outside that folder
           </p>
           <p className={styles.small}>
-            This run signs its receipt with the signing key at the location you
-            chose on the console: {defaultKeyPlace}, or the file you picked in
-            your secrets folder. Copy that file to the scheduling machine,
-            readable only by you (chmod 600 on Linux/macOS). In the Docker
-            command and every Docker schedule line below, replace{" "}
-            {HANDOFF_SIGNING_IDENTITY_PLACEHOLDER} after src= with the real path
-            of that copy, and leave the dst= path as it is. Then set
-            signing.identity_file in alcove.yaml to{" "}
+            <SigningKeyToCopy defaultKeyPlace={defaultKeyPlace} /> Copy that
+            key&apos;s file to the scheduling machine, readable only by you
+            (chmod 600 on Linux/macOS). In the Docker command and every Docker
+            schedule line below, replace {HANDOFF_SIGNING_IDENTITY_PLACEHOLDER}{" "}
+            after src= with the real path of that copy, and leave the dst= path
+            as it is. Then set signing.identity_file in alcove.yaml to{" "}
             {HANDOFF_SIGNING_IDENTITY_PLACEHOLDER}, the path the command mounts
             it at. If you run an installed Alcove instead, set
             signing.identity_file to the real path of the copy. Copy the key; do
