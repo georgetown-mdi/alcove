@@ -1,4 +1,5 @@
-import { Stack, Text } from "@mantine/core";
+import { Alert, Stack, Text } from "@mantine/core";
+import { IconAlertTriangle } from "@tabler/icons-react";
 
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
@@ -71,16 +72,22 @@ export function AcceptorSignalingServerNotice({
             other; it sees your network addresses, not your data.
           </Text>
         ) : (
-          <Text size="sm">
-            This console connects through the coordination server your
-            alcove.yaml names,{" "}
+          <Alert
+            color="warn"
+            icon={<IconAlertTriangle aria-hidden />}
+            title="Your alcove.yaml names another coordination server"
+            classNames={{ body: styles.wrapLongText }}
+          >
+            This console connects through{" "}
             <span className={styles.mono}>
               {sanitizeForDisplay(keptServer)}
             </span>
-            , not the one the invitation names. Both computers must contact the
-            same one to find each other; it sees your network addresses, not
-            your data.
-          </Text>
+            , not through the one the invitation names, {invitationAddress}.
+            Both computers must contact the same one to find each other. If your
+            partner moved to the invitation&apos;s server, change the
+            coordination server in your alcove.yaml, then open this invitation
+            again. The server sees your network addresses, not your data.
+          </Alert>
         )}
         {keptServer === undefined && unencrypted && (
           <Text size="sm" c="dimmed">
@@ -113,11 +120,9 @@ export function AcceptorSignalingServerNotice({
         <Text size="sm" c="dimmed">
           Starting the exchange also sets this console&apos;s coordination
           server to{" "}
-          {keptServer === undefined ? (
-            "this one"
-          ) : (
-            <>the one the invitation names, {invitationAddress}</>
-          )}
+          {keptServer === undefined
+            ? "this one"
+            : "the one the invitation names"}
           , replacing any server or web app address you set for your own
           invitations. To use yours again, choose WebRTC when you next create an
           invitation and set it there.

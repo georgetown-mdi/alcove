@@ -1861,7 +1861,7 @@ describe("console acceptor of an invitation from a partner who signs", () => {
       saysNothingOf("Allowed relays below");
     });
 
-    test("names the coordination server that file keeps, not the invitation's", async () => {
+    test("warns where that file keeps another coordination server than the invitation's", async () => {
       const own = "own.example.org:9000/peers";
       stubServerJobAccept({
         rendezvous: APART,
@@ -1883,13 +1883,20 @@ describe("console acceptor of an invitation from a partner who signs", () => {
       await expect
         .poll(shown)
         .toContain(
-          `through the coordination server your alcove.yaml names, ${own}, not ` +
-            "the one the invitation names.",
+          `This console connects through ${own}, not through the one the ` +
+            "invitation names, wss://127.0.0.1:3000/api/.",
         );
+      expect(shown()).toContain(
+        "Your alcove.yaml names another coordination server",
+      );
+      expect(shown()).toContain(
+        "change the coordination server in your alcove.yaml, then open this " +
+          "invitation again.",
+      );
       expect(shown()).not.toContain("ws://");
       expect(shown()).toContain(
         "sets this console's coordination server to the one the invitation " +
-          "names, wss://127.0.0.1:3000/api/,",
+          "names, replacing",
       );
     });
 
