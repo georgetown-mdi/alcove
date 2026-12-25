@@ -298,8 +298,9 @@ function foldersOf(server: {
  * confirmation lists them. An SFTP connection compares its server, its
  * folder or folder pair (the invitation's pair as this party reads it), and
  * its `sftp_relay`; a WebRTC one its coordination server, by the host, port
- * and path a run dials for each. A shared-folder connection names this
- * party's own paths, so its folders are not compared.
+ * and path a run dials for each, both texts stating that port where the two
+ * differ. A shared-folder connection names this party's own paths, so its
+ * folders are not compared.
  */
 export function keptSettingDifferences(
   kept: ConnectionConfig,
@@ -344,16 +345,22 @@ export function keptSettingDifferences(
     const { server } = kept;
     const own = signalingDefaultsApplied(server);
     const invited = signalingDefaultsApplied(seeded.server);
+    const portsDiffer = own.port !== invited.port;
     if (
       server.host.toLowerCase() !== endpoint.host.toLowerCase() ||
-      own.port !== invited.port ||
+      portsDiffer ||
       registrationPathname(own.path) !== registrationPathname(invited.path)
     )
       differences.push({
         setting: "coordinationServer",
         invitation:
-          hostAndPort(endpoint.host, endpoint.port) + (endpoint.path ?? ""),
-        kept: hostAndPort(server.host, server.port) + (server.path ?? ""),
+          hostAndPort(
+            endpoint.host,
+            portsDiffer ? invited.port : endpoint.port,
+          ) + (endpoint.path ?? ""),
+        kept:
+          hostAndPort(server.host, portsDiffer ? own.port : server.port) +
+          (server.path ?? ""),
       });
   }
   return differences;
