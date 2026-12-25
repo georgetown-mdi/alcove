@@ -771,9 +771,9 @@ export function configAppearedLateClauseShown(configPath: string): string {
 /**
  * The step for an online setup whose configuration step found a file at its
  * configuration path that appeared after the conflict check, and refused to
- * overwrite it. Every message on that path states this step: the refusal
- * itself, the completion summary, and the step of a run that then stops
- * ({@link keyFileSavedConfigNotWrittenRemedy}).
+ * overwrite it. The refusal states it, as does a run that stops before its
+ * exchange completed ({@link keyFileSavedConfigNotWrittenRemedy}); after it,
+ * {@link configAppearedLateAfterExchangeStep} takes its place.
  */
 export function configAppearedLateStep(
   configPath: string,
@@ -913,6 +913,31 @@ export type RunEnding = (
   | { readonly kind: "interrupted" }
 ) & { readonly exchangeComplete?: boolean };
 
+/** That the saved key stays in use, as a clause the caller leads into. */
+function keepKeyClause(
+  state: Pick<OnlineSetupFiles, "keyPath" | "keyStoreKind">,
+): string {
+  const key = redactAndRenderOperatorSuppliedText(
+    operatorSuppliedText(state.keyPath),
+  );
+  const keep =
+    (state.keyStoreKind ?? "file") === "file"
+      ? `keep ${key}`
+      : `keep the rotated key in ${key}`;
+  return `${keep} and do not re-invite`;
+}
+
+/** Recreating the configuration ahead of the next run. */
+function recreateBeforeNextRunClause(configPath: string): string {
+  const config = redactAndRenderOperatorSuppliedText(
+    operatorSuppliedText(configPath),
+  );
+  return (
+    `recreate ${config} to match your connection and linkage settings ` +
+    "before you run 'alcove exchange' again."
+  );
+}
+
 /**
  * What to do about the configuration a completed exchange did not write, as a
  * clause the caller leads into.
@@ -920,19 +945,22 @@ export type RunEnding = (
 export function recreateConfigurationClause(
   state: Pick<OnlineSetupFiles, "configPath" | "keyPath" | "keyStoreKind">,
 ): string {
-  const key = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(state.keyPath),
-  );
+  return `${keepKeyClause(state)}; ${recreateBeforeNextRunClause(state.configPath)}`;
+}
+
+/**
+ * {@link configAppearedLateStep} once the exchange has completed: the key is
+ * kept, and the configuration is recreated ahead of a further run.
+ */
+export function configAppearedLateAfterExchangeStep(
+  state: Pick<OnlineSetupFiles, "configPath" | "keyPath" | "keyStoreKind">,
+): string {
   const config = redactAndRenderOperatorSuppliedText(
     operatorSuppliedText(state.configPath),
   );
-  const keep =
-    (state.keyStoreKind ?? "file") === "file"
-      ? `keep ${key}`
-      : `keep the rotated key in ${key}`;
   return (
-    `${keep} and do not re-invite; recreate ${config} to match your ` +
-    "connection and linkage settings before you run 'alcove exchange' again."
+    `The exchange completed, so ${keepKeyClause(state)}. Move the file at ` +
+    `${config} elsewhere, then ${recreateBeforeNextRunClause(state.configPath)}`
   );
 }
 
@@ -972,7 +1000,8 @@ function filesInPlace(
  * configAppearedLateStep}, the one the refusal itself states.
  *
  * Where the exchange had completed, a setup with no configuration says to keep
- * the key and recreate it ({@link recreateConfigurationClause}), and one with a
+ * the key and recreate it ({@link recreateConfigurationClause}, or {@link
+ * configAppearedLateAfterExchangeStep} with a file at its path), and one with a
  * kept configuration says what a later run uses.
  *
  * `partnerUnsigned` marks an acceptance stopped because the partner does not
@@ -1002,7 +1031,9 @@ export function keyFileSavedConfigNotWrittenRemedy(
     return (
       `${saved}, but ${configAppearedLateClauseShown(state.configPath)}, ` +
       `and then the run ${stopped}. ` +
-      configAppearedLateStepShown(state.configPath)
+      (ending.exchangeComplete === true
+        ? configAppearedLateAfterExchangeStep(state)
+        : configAppearedLateStepShown(state.configPath))
     );
   if (state.state === "configuration-not-written") {
     const happened = state.writeFailed

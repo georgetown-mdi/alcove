@@ -4,6 +4,7 @@ import {
   markStatesItsOwnNextStep,
   OperatorConfigError,
   PeerAbortError,
+  ProtocolRefusalError,
   UsageError,
 } from "@alcove/errors/errors";
 import {
@@ -70,6 +71,7 @@ import {
   nextStepBeneathFailure,
   PARTNER_REFUSED_NEXT_STEP,
   renderFailureForOperator,
+  UNUSABLE_PARTNER_DATA_NEXT_STEP,
   withExitCode,
 } from "../../src/util/exit";
 import { inboundFrameMemoryCheck } from "../../src/psiMemoryBudget";
@@ -1806,6 +1808,71 @@ const COMPLETED_STORES = [
   },
 ] as const;
 
+/** The step for a file at the configuration path once the exchange completed. */
+const completedLateStep = (saved: string, keep: string, stopped: string) =>
+  `${saved}, but a file appeared at /k/alcove.yaml after the initial ` +
+  "conflict check, so the configuration was not written, and then the run " +
+  `${stopped}. The exchange completed, so ${keep} and do not re-invite. Move ` +
+  "the file at /k/alcove.yaml elsewhere, then recreate /k/alcove.yaml to " +
+  "match your connection and linkage settings before you run 'alcove " +
+  "exchange' again.";
+
+const COMPLETED_FAILURES = [
+  {
+    ending: "exit 73",
+    exitCode: 73,
+    failure: () =>
+      markExchangeCompleted(withExitCode(new Error("the disk is full"), 73)),
+    fixed: [],
+  },
+  {
+    ending: "exit 76",
+    exitCode: PARTNER_REFUSED_EXIT_CODE,
+    failure: () =>
+      markExchangeCompleted(
+        new ProtocolRefusalError("duplicate partner row indices"),
+      ),
+    fixed: [
+      "The exchange completed, but your partner's data could not be used, so " +
+        "there is no result. Contact your partner before running again: a " +
+        "new run sends your records again.",
+    ],
+  },
+] as const;
+
+describe.each(COMPLETED_FAILURES)(
+  "beneath $ending after a completed exchange",
+  ({ exitCode, failure, fixed }) => {
+    test("a plain exchange is told nothing of a saved key", () => {
+      expect(exitCodeForError(failure())).toBe(exitCode);
+      expect(nextStepBeneathFailure(failure())).toBe(
+        fixed.length === 0 ? undefined : fixed.join("\n"),
+      );
+    });
+
+    test.each(COMPLETED_STORES)(
+      "an online setup with $store that found a file at its configuration path is told to keep its key",
+      ({ keyStoreKind, keyPath, saved, keep }) => {
+        const err = markKeyFileSavedConfigNotWritten(failure(), {
+          configPath: "/k/alcove.yaml",
+          keyPath,
+          keyStoreKind,
+          state: "configuration-appeared-late",
+        });
+        expect(nextStepBeneathFailure(err)).toBe(
+          [...fixed, completedLateStep(saved, keep, "stopped")].join("\n"),
+        );
+      },
+    );
+  },
+);
+
+test("a partner refusal before the exchange completed keeps the refusal step", () => {
+  const err = new ProtocolRefusalError("duplicate partner row indices");
+  expect(nextStepBeneathFailure(err)).toBe(PARTNER_REFUSED_NEXT_STEP);
+  expect(nextStepBeneathFailure(err)).not.toBe(UNUSABLE_PARTNER_DATA_NEXT_STEP);
+});
+
 describe.each(COMPLETED_ENDINGS)(
   "the step after a completed exchange, on $ending",
   ({ kind, stopped }) => {
@@ -1849,10 +1916,7 @@ describe.each(COMPLETED_ENDINGS)(
                 "configuration /k/alcove.yaml. ") + recreate,
           );
         expect(line({ ...files, state: "configuration-appeared-late" })).toBe(
-          `${saved}, but a file appeared at /k/alcove.yaml after the initial ` +
-            "conflict check, so the configuration was not written, and then " +
-            `the run ${stopped}. ` +
-            configAppearedLateStepShown("/k/alcove.yaml"),
+          completedLateStep(saved, keep, stopped),
         );
         for (const state of [
           { state: "configuration-kept" },

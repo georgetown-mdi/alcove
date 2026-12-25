@@ -2997,7 +2997,10 @@ export async function runProtocol(
     // command boundary shows its fixed step (fixedNextStep), which rules
     // out a retry, so the line states the token state without prescribing
     // one. An authentication failure (exit 77) rules out a retry too, but no
-    // fixed step prints beneath it, so its line states the step.
+    // fixed step prints beneath it, so its line states the step. A failure's
+    // own step does not say that the partner may hold the next secret, so that
+    // line prints beneath it too, except where this side's own save failed,
+    // whose message does.
     const hintAlreadyEmitted = statesItsOwnNextStep(reported);
     const authenticationFailed =
       exitCodeForError(reported) === AUTHENTICATION_FAILED_EXIT_CODE;
@@ -3007,6 +3010,10 @@ export async function runProtocol(
       fixedNextStep(reported) !== undefined;
     run.rotation?.release();
     const standing = rotationStanding(run);
+    const partnerLeadUnstated =
+      standing === "partner-may-lead" &&
+      !run.rotationStoreBegan &&
+      run.signalReceived === undefined;
     // A responder that wrote its marker and then reached the terms exchange,
     // where the run ended with neither side able to have stored, has nothing
     // for the next run to report.
@@ -3030,7 +3037,7 @@ export async function runProtocol(
       markKeyFileSavedConfigNotWritten(reported, setup);
     else if (
       setup === undefined || setup.state === "key-not-saved"
-        ? !hintAlreadyEmitted
+        ? !hintAlreadyEmitted || partnerLeadUnstated
         : run.signalReceived === undefined && !isNoHealSaveFailure(reported)
     ) {
       const rotationLine = keyFileStateStep(

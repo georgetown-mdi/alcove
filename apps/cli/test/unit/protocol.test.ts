@@ -623,6 +623,7 @@ import {
   fixedNextStep,
   INTERNAL_FAULT_NEXT_STEP,
   PARTNER_REFUSED_NEXT_STEP,
+  UNUSABLE_PARTNER_DATA_NEXT_STEP,
   renderFailureForOperator,
   runOrExit,
   withExitCode,
@@ -9372,7 +9373,10 @@ const CUT_STEPS = {
   completedLate: (k: string, c: string, stopped = "stopped") =>
     `The key file ${k} was saved, but a file appeared at ${c} after the ` +
     `initial conflict check, so the configuration was not written, and then ` +
-    `the run ${stopped}. ${configAppearedLateStepShown(c)}`,
+    `the run ${stopped}. The exchange completed, so keep ${k} and do not ` +
+    `re-invite. Move the file at ${c} elsewhere, then recreate ${c} to match ` +
+    `your connection and linkage settings before you run 'alcove exchange' ` +
+    `again.`,
   freshWriteFailedInterrupted: (k: string, c: string) =>
     `The key file ${k} was saved, but writing the configuration ${c} failed ` +
     `(logged above), and then the run was interrupted. Delete ${k} before ` +
@@ -10121,7 +10125,9 @@ const expectNoRetryOrStartOver = (rendered = "") => {
     ...mockState.infos,
     rendered,
   ])
-    expect(line).not.toMatch(/retry|delete |start again|same key file/i);
+    expect(line).not.toMatch(
+      /retry|delete |start again|same key file|(?<!before you |a later )run 'alcove exchange'/i,
+    );
 };
 
 const failToBuildResult = async () => {
@@ -10181,9 +10187,14 @@ test.each(
     expect(linesNaming(keyFileA)).toEqual(
       line === undefined || beneathError ? [] : [line],
     );
-    // The fixed step for a partner refusal (exit 76) is beneath the error on
-    // every run, and says what a retry would meet.
-    expectNoRetryOrStartOver(rendered.replace(PARTNER_REFUSED_NEXT_STEP, ""));
+    expect(rendered.split("\n").includes(UNUSABLE_PARTNER_DATA_NEXT_STEP)).toBe(
+      exitCode === 76,
+    );
+    if (exitCode === 76)
+      expect(buildErrorEvent(initiator.reason, "output")).toMatchObject({
+        category: "output",
+      });
+    expectNoRetryOrStartOver(rendered);
   },
   20_000,
 );

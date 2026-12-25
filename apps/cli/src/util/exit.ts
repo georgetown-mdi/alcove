@@ -81,6 +81,17 @@ export const PARTNER_REFUSED_NEXT_STEP =
   "Contact your partner before running again: the partner or the agreed " +
   "terms refused this exchange, and retrying unchanged will fail the same way.";
 
+/**
+ * The next step beneath a refusal of a run whose exchange had completed, in
+ * place of {@link PARTNER_REFUSED_NEXT_STEP}: the one such refusal is of a
+ * partner payload the result table cannot be built from, after this party's
+ * records were sent.
+ */
+export const UNUSABLE_PARTNER_DATA_NEXT_STEP =
+  "The exchange completed, but your partner's data could not be used, so " +
+  "there is no result. Contact your partner before running again: a new run " +
+  "sends your records again.";
+
 /** How a party in a browser and a party on the command line or a console each
  * update Alcove: this party cannot tell which its partner runs. */
 const HOW_EACH_PARTY_UPDATES =
@@ -111,10 +122,11 @@ export const VERSION_MISMATCH_NEXT_STEP: Readonly<
 /**
  * {@link PARTNER_REFUSED_NEXT_STEP} when core's class for `err`
  * ({@link classifyFailure}) is `partner-refused` or `receipt-not-verified`
- * and nothing in its cause chain states its own next step, or for a refusal
- * over a version mismatch ({@link olderVersionOf}) its
- * {@link VERSION_MISMATCH_NEXT_STEP}; otherwise `undefined`, for the reason
- * {@link internalFaultNextStep} gives.
+ * and nothing in its cause chain states its own next step, or in its place
+ * {@link UNUSABLE_PARTNER_DATA_NEXT_STEP} once the exchange had completed
+ * ({@link isExchangeCompleted}) and {@link VERSION_MISMATCH_NEXT_STEP} for a
+ * refusal over a version mismatch ({@link olderVersionOf}); otherwise
+ * `undefined`, for the reason {@link internalFaultNextStep} gives.
  */
 function partnerRefusalNextStep(err: unknown): string | undefined {
   const failureClass = classifyFailure(err);
@@ -124,6 +136,7 @@ function partnerRefusalNextStep(err: unknown): string | undefined {
   )
     return undefined;
   if (statesItsOwnNextStep(err)) return undefined;
+  if (isExchangeCompleted(err)) return UNUSABLE_PARTNER_DATA_NEXT_STEP;
   const olderVersion = olderVersionOf(err);
   return olderVersion === undefined
     ? PARTNER_REFUSED_NEXT_STEP

@@ -115,7 +115,10 @@ import {
 import { MAX_TIMEOUT_SECONDS } from "../../src/util/flags";
 import { openEventStream } from "../../src/eventStream";
 import { assertFirstRoundFits } from "../../src/firstRoundFits";
-import { configAppearedLateStepShown } from "../../src/failureRemedy";
+import {
+  configAppearedLateStepShown,
+  markConfigAppearedLate,
+} from "../../src/failureRemedy";
 import {
   assertHostKeyTrustCanBeEstablished,
   establishHostKeyTrust,
@@ -3252,7 +3255,7 @@ describe("runOnlineBootstrap", () => {
     }
   });
 
-  test("the refusal of a config that appeared late and the completion summary state the same step for the same file", async () => {
+  test("a config that appeared late is refused with the step to run again, and the completion summary says to keep the key first", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
     const configPath = path.join(dir, "alcove.yaml");
     vi.mocked(runProtocol).mockImplementation((async (
@@ -3297,8 +3300,11 @@ describe("runOnlineBootstrap", () => {
       expect(summary).toBe(
         `exchange complete and the rotated key was saved to ${params.keyPath}, ` +
           `but a file appeared at ${configPath} after the initial conflict ` +
-          `check, so the configuration was not written. ${step} Keep the key ` +
-          "file private.",
+          "check, so the configuration was not written. The exchange " +
+          `completed, so keep ${params.keyPath} and do not re-invite. Move ` +
+          `the file at ${configPath} elsewhere, then recreate ${configPath} ` +
+          "to match your connection and linkage settings before you run " +
+          "'alcove exchange' again. Keep the key file private.",
       );
       for (const message of [refusal, summary])
         expect(message).not.toMatch(/delete/i);
@@ -4427,6 +4433,30 @@ describe("logOnlineBootstrapOutcome", () => {
         "re-invite; recreate alcove.yaml to match your connection and " +
         "linkage settings before you run 'alcove exchange' again. Keep the " +
         "key file private.",
+    );
+  });
+
+  test("a config that appeared late, with the key in Vault, says to keep the key in the secret", () => {
+    const log = {
+      info: vi.fn(),
+      warn: vi.fn(),
+      error: vi.fn(),
+    } as unknown as ReturnType<typeof getLogger>;
+    logOnlineBootstrapOutcome(log, {
+      outcome: "completed",
+      configFile: "alcove.yaml",
+      keyFile: ".alcove.key",
+      keyStore: vaultStoreStub(),
+      configWriteError: markConfigAppearedLate(new Error("a file appeared")),
+    });
+    expect(vi.mocked(log.error).mock.calls[0][0]).toBe(
+      `exchange complete and the rotated key was saved in ${VAULT_SECRET}, ` +
+        "but a file appeared at alcove.yaml after the initial conflict " +
+        "check, so the configuration was not written. The exchange " +
+        `completed, so keep the rotated key in ${VAULT_SECRET} and do not ` +
+        "re-invite. Move the file at alcove.yaml elsewhere, then recreate " +
+        "alcove.yaml to match your connection and linkage settings before " +
+        "you run 'alcove exchange' again.",
     );
   });
 

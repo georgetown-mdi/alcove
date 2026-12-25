@@ -23,10 +23,10 @@ import {
 } from "./config";
 import { outcomeLineWriter } from "./exchangeOutcome";
 import {
+  configAppearedLateAfterExchangeStep,
   configAppearedLateClause,
   configAppearedLateClauseShown,
   configAppearedLateStep,
-  configAppearedLateStepShown,
   isConfigAppearedLate,
   markConfigAppearedLate,
   recreateConfigurationClause,
@@ -532,11 +532,16 @@ export function logOnlineBootstrapOutcome(
   const configFileDisplay = redactAndRenderOperatorSuppliedText(
     operatorSuppliedText(params.configFile),
   );
+  const files = {
+    configPath: params.configFile,
+    keyPath: keyStore.location,
+    keyStoreKind: keyStore.kind,
+  };
   if (isConfigAppearedLate(params.configWriteError)) {
     log.error(
       `exchange complete and the rotated key was saved${keyPlace}, but ` +
         `${configAppearedLateClauseShown(params.configFile)}. ` +
-        `${configAppearedLateStepShown(params.configFile)}${keepPrivate}`,
+        `${configAppearedLateAfterExchangeStep(files)}${keepPrivate}`,
     );
     return;
   }
@@ -544,11 +549,7 @@ export function logOnlineBootstrapOutcome(
     `exchange complete and the rotated key was saved${keyPlace}, ` +
       `but the configuration could not be written to ${configFileDisplay} ` +
       `(its cause was logged when the write failed), so ` +
-      recreateConfigurationClause({
-        configPath: params.configFile,
-        keyPath: keyStore.location,
-        keyStoreKind: keyStore.kind,
-      }) +
+      recreateConfigurationClause(files) +
       keepPrivate,
   );
 }
