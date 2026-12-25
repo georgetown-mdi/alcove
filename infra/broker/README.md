@@ -223,6 +223,12 @@ Let's Encrypt through lego v5, by the challenge `ALCOVE_RELAY_ACME_CHALLENGE` na
 Two overrides exist for a run by hand: `ALCOVE_BROKER_RENEW_DAYS` widens the window (365 forces a renewal) and `ALCOVE_BROKER_LEGO_EXTRA` appends lego flags (`--no-random-sleep`).
 Each forced renewal counts against Let's Encrypt's limit of five duplicate certificates a week.
 
+**A renewal that stops working** emails the owner, on a host whose relay publishes to CloudWatch.
+The relay's publisher reads the certificate this front serves on 8443 once a day, and the alarm `alcove-relay-broker-certificate-expiry` fires once it has under 21 days left, 9 days after the renewals began ([`../relay/README.md`, The alarms](../relay/README.md#the-alarms)).
+What to do is in [the relay playbook](../relay/PLAYBOOK.md#a-certificate-is-not-renewing).
+The publisher finds the broker by `/etc/alcove-broker/broker.env`, so delete that file when the broker is retired, or the publisher's heartbeat alarm fires.
+Without the relay's publisher, a failed renewal shows only in `systemctl --failed`.
+
 ## Exposure
 
 The unit runs as the dedicated system user `alcove-broker` and scores 0.9 SAFE under `systemd-analyze security` (measured on the host on 2026-10-09).

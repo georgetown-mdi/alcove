@@ -1,5 +1,6 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
+  appendFileSync,
   chmodSync,
   existsSync,
   mkdirSync,
@@ -11,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 // The relay's counts publisher (infra/relay/README.md, Monitoring), driven
 // against a fixture host: a counters file in the registrar's format, a
@@ -27,6 +28,11 @@ const BASH = existsSync("/bin/bash") ? "/bin/bash" : "bash";
 const PUBLISH = resolve(repoRoot, "infra/relay/aws/publish-metrics.sh");
 
 const sortedNames = (names) => [...names].sort();
+
+const CERTIFICATE_METRICS = [
+  "relay_certificate_days_left",
+  "broker_certificate_days_left",
+];
 
 // The names the registrar writes, from its own COUNTER_NAMES.
 const COUNTS = (() => {
@@ -140,8 +146,35 @@ const fixtureHost = ({ region = "us-west-2", websocketName = "" } = {}) => {
   mkdirSync(budgetState, { recursive: true });
   const emptyBin = join(root, "empty-bin");
   mkdirSync(emptyBin);
+  // The stubbed day's certificates are already published, so a test of the
+  // counts reads none; readCertificates() takes that back.
+  const certificatesFile = `${stateFile}-certificates`;
+  mkdirSync(dirname(stateFile));
+  writeFileSync(
+    certificatesFile,
+    CERTIFICATE_METRICS.map((name) => `${name}=2026-10-15\n`).join(""),
+  );
+  const registrarToken = join(root, "registrar-token");
+  const brokerEnvFile = join(root, "broker.env");
+  const certificateAddresses = {};
   return {
     stateFile,
+    certificatesFile,
+    readCertificates: ({ relay, registrarPort, broker }) => {
+      rmSync(certificatesFile, { force: true });
+      certificateAddresses.ALCOVE_RELAY_CERTIFICATE_ADDRESS = relay;
+      if (registrarPort !== undefined) {
+        writeFileSync(registrarToken, "");
+        appendFileSync(
+          envFile,
+          `ALCOVE_RELAY_REGISTRAR_NAME=registrar.example.org\nALCOVE_RELAY_REGISTRAR_PORT=${registrarPort}\n`,
+        );
+      }
+      if (broker !== undefined) {
+        writeFileSync(brokerEnvFile, "ALCOVE_BROKER_NAME=signal.example.org\n");
+        certificateAddresses.ALCOVE_BROKER_CERTIFICATE_ADDRESS = broker;
+      }
+    },
     websocketStateFile: `${stateFile}-websocket`,
     write: (text) => writeFileSync(countersFile, text),
     writeWebsocket: (text) => writeFileSync(websocketCountersFile, text),
@@ -175,6 +208,9 @@ const fixtureHost = ({ region = "us-west-2", websocketName = "" } = {}) => {
           ALCOVE_RELAY_WEBSOCKET_COUNTERS_FILE: websocketCountersFile,
           ALCOVE_RELAY_METRICS_STATE_FILE: stateFile,
           ALCOVE_RELAY_BUDGET_ROOT: root,
+          ALCOVE_RELAY_REGISTRAR_TOKEN_FILE: registrarToken,
+          ALCOVE_BROKER_ENV_FILE: brokerEnvFile,
+          ...certificateAddresses,
         },
       });
       const awsCalls = existsSync(calls)
@@ -484,6 +520,258 @@ describe("publish-metrics.sh", () => {
     });
   });
 
+  describe("the days left on the certificates this host serves", () => {
+    const call = (...values) =>
+      "cloudwatch put-metric-data --region us-west-2 --namespace Alcove/Relay --metric-data " +
+      values
+        .map(([name, value]) => `MetricName=${name},Value=${value},Unit=Count`)
+        .join(" ");
+    const heartbeat = call(["publisher_heartbeat", 1]);
+
+    // Serves the certificate made for the server name a client asks for, and
+    // refuses any other name; in a process of its own, since run() blocks this
+    // one. Prints its port.
+    const SERVER = `
+      const { readFileSync } = require("node:fs");
+      const tls = require("node:tls");
+      const contexts = Object.fromEntries(
+        process.argv.slice(1).map((pair) => {
+          const [name, path] = pair.split("=");
+          const pem = readFileSync(path);
+          return [name, tls.createSecureContext({ key: pem, cert: pem })];
+        }),
+      );
+      const server = tls.createServer({
+        SNICallback: (name, done) =>
+          contexts[name] ? done(null, contexts[name]) : done(new Error(name)),
+      });
+      server.on("tlsClientError", () => {});
+      server.on("secureConnection", (socket) => socket.on("error", () => {}));
+      server.listen(0, "127.0.0.1", () => console.log(server.address().port));
+    `;
+    const servers = [];
+    const ports = {};
+    let certificates;
+
+    const serve = (routes) =>
+      new Promise((done, fail) => {
+        const child = spawn(
+          process.execPath,
+          [
+            "-e",
+            SERVER,
+            ...Object.entries(routes).map(
+              ([name, days]) => `${name}=${join(certificates, `${days}.pem`)}`,
+            ),
+          ],
+          { stdio: ["ignore", "pipe", "inherit"] },
+        );
+        servers.push(child);
+        child.on("error", fail);
+        child.on("exit", () => fail(new Error("the TLS server exited")));
+        child.stdout.once("data", (text) => done(Number(text)));
+      });
+
+    beforeAll(async () => {
+      certificates = mkdtempSync(join(tmpdir(), "relay-metrics-tls-"));
+      const openssl = (...args) => {
+        const made = spawnSync("openssl", args, { encoding: "utf8" });
+        expect(made.status, made.stderr).toBe(0);
+        return made.stdout;
+      };
+      const key = join(certificates, "key.pem");
+      const first = join(certificates, "first.pem");
+      openssl(
+        ...["req", "-x509", "-newkey", "rsa:2048", "-nodes"],
+        ...["-subj", "/CN=example.org", "-keyout", key, "-out", first],
+      );
+      // x509 takes a lifetime of 0 days, which req refuses.
+      for (const days of [0, 11, 41, 61]) {
+        writeFileSync(
+          join(certificates, `${days}.pem`),
+          readFileSync(key, "utf8") +
+            openssl("x509", "-in", first, "-signkey", key, "-days", `${days}`),
+        );
+      }
+      ports.front = await serve({ "relay.example.org": 61 });
+      ports.registrar = await serve({ "registrar.example.org": 61 });
+      ports.olderRegistrar = await serve({ "registrar.example.org": 11 });
+      ports.broker = await serve({ "signal.example.org": 41 });
+      ports.expiredBroker = await serve({ "signal.example.org": 0 });
+    });
+
+    afterAll(() => {
+      for (const child of servers) {
+        child.removeAllListeners("exit");
+        child.kill();
+      }
+      rmSync(certificates, { recursive: true, force: true });
+    });
+
+    const at = (port) => `127.0.0.1:${port}`;
+    // Nothing listens on port 1.
+    const NOWHERE = at(1);
+
+    it("are published once a day, both in one call, before the heartbeat", () => {
+      const host = fixtureHost();
+      host.write(counters(START, {}));
+      host.readCertificates({
+        relay: at(ports.front),
+        registrarPort: ports.registrar,
+        broker: at(ports.broker),
+      });
+      const run = host.run();
+      expect(run.status, run.stderr).toBe(0);
+      expect(run.awsCalls).toEqual([
+        call(
+          ["relay_certificate_days_left", 60],
+          ["broker_certificate_days_left", 40],
+        ),
+        heartbeat,
+      ]);
+      expect(run.stderr).toContain(
+        "published relay_certificate_days_left=60 broker_certificate_days_left=40",
+      );
+      expect(host.run().awsCalls).toEqual([]);
+      writeFileSync(
+        host.certificatesFile,
+        readFileSync(host.certificatesFile, "utf8").replaceAll(
+          "2026-10-15",
+          "2026-10-14",
+        ),
+      );
+      expect(host.run().awsCalls).toHaveLength(1);
+    });
+
+    it("are the registrar's where it still serves an older certificate than the front", () => {
+      const host = fixtureHost();
+      host.readCertificates({
+        relay: at(ports.front),
+        registrarPort: ports.olderRegistrar,
+      });
+      expect(host.run().awsCalls).toEqual([
+        call(["relay_certificate_days_left", 10]),
+      ]);
+    });
+
+    it("are below 0 once the certificate has expired", () => {
+      const host = fixtureHost();
+      host.readCertificates({
+        relay: at(ports.front),
+        broker: at(ports.expiredBroker),
+      });
+      expect(host.run().awsCalls).toEqual([
+        call(
+          ["relay_certificate_days_left", 60],
+          ["broker_certificate_days_left", -1],
+        ),
+      ]);
+    });
+
+    it("are the relay's alone on a host with no broker, and the heartbeat follows", () => {
+      const host = fixtureHost();
+      host.write(counters(START, {}));
+      host.readCertificates({ relay: at(ports.front) });
+      const run = host.run();
+      expect(run.awsCalls).toEqual([
+        call(["relay_certificate_days_left", 60]),
+        heartbeat,
+      ]);
+      expect(run.stderr).not.toContain("broker");
+    });
+
+    it("withhold the heartbeat while one cannot be read, and hold up neither the other nor the counts", () => {
+      const host = fixtureHost();
+      host.write(counters(START, {}));
+      host.run();
+      host.heartbeatYesterday();
+      host.write(counters(START, { busy_refusals: 2 }));
+      host.readCertificates({ relay: at(ports.front), broker: NOWHERE });
+      const run = host.run();
+      expect(run.status, run.stderr).toBe(0);
+      expect(run.awsCalls).toEqual([
+        call(["relay_certificate_days_left", 60]),
+        call(["busy_refusals", 2]),
+      ]);
+      expect(run.stderr).toContain(
+        `could not read a certificate for signal.example.org at ${NOWHERE}, so broker_certificate_days_left and the day's heartbeat are not published until a run can`,
+      );
+      // The front is up again: only what was withheld is published.
+      host.readCertificates({
+        relay: at(ports.front),
+        broker: at(ports.broker),
+      });
+      writeFileSync(
+        host.certificatesFile,
+        "relay_certificate_days_left=2026-10-15\n",
+      );
+      expect(host.run().awsCalls).toEqual([
+        call(["broker_certificate_days_left", 40]),
+        heartbeat,
+      ]);
+      expect(host.run().awsCalls).toEqual([]);
+    });
+
+    it("are published again by the next run after a failed publish", () => {
+      const host = fixtureHost();
+      host.readCertificates({ relay: at(ports.front) });
+      host.awsFails(true);
+      const failed = host.run();
+      expect(failed.status).toBe(1);
+      expect(failed.stderr).toContain(
+        "the publish of relay_certificate_days_left=60; the next run publishes it again",
+      );
+      host.awsFails(false);
+      expect(host.run().awsCalls).toEqual([
+        call(["relay_certificate_days_left", 60]),
+      ]);
+    });
+
+    it("are read where the two fronts listen", () => {
+      const script = read("infra/relay/aws/publish-metrics.sh");
+      for (const [variable, template] of [
+        ["ALCOVE_RELAY_CERTIFICATE_ADDRESS", "infra/relay/front.conf.tmpl"],
+        ["ALCOVE_BROKER_CERTIFICATE_ADDRESS", "infra/broker/nginx.conf.tmpl"],
+      ]) {
+        const port = new RegExp(
+          `\\$\\{${variable}:-127\\.0\\.0\\.1:(\\d+)\\}`,
+        ).exec(script)[1];
+        expect(read(template)).toMatch(new RegExp(`^ *listen ${port};$`, "m"));
+      }
+    });
+
+    // A renewal has to have failed for days before the alarm fires, and the
+    // owner needs time left once it has.
+    it("alarm on one datapoint, at least a week after both renewals start and two weeks before expiry", () => {
+      const alarm = read("infra/relay-cloud/alarms.tf").match(
+        /^resource "aws_cloudwatch_metric_alarm" "certificate_expiry" \{\n([\s\S]*?)^\}/m,
+      )[1];
+      const argument = (name) =>
+        new RegExp(`^  ${name}\\s*= (.*)$`, "m").exec(alarm)[1];
+      expect(argument("statistic")).toBe('"Minimum"');
+      expect(argument("evaluation_periods")).toBe("1");
+      expect(argument("datapoints_to_alarm")).toBe("1");
+      expect(argument("comparison_operator")).toBe('"LessThanThreshold"');
+      expect(argument("treat_missing_data")).toBe('"ignore"');
+      const threshold = Number(argument("threshold"));
+      expect(threshold).toBeGreaterThanOrEqual(14);
+      const leads = [
+        /^ {2}''\) RENEW_DAYS=(\d+);/m.exec(
+          read("infra/relay/certs/renew.sh"),
+        )[1],
+        /^DAYS="\$\{ALCOVE_BROKER_RENEW_DAYS:-(\d+)\}"$/m.exec(
+          read("infra/broker/renew.sh"),
+        )[1],
+      ];
+      for (const lead of leads) {
+        expect(Number(lead) - threshold).toBeGreaterThanOrEqual(7);
+      }
+      expect(read("infra/relay/README.md")).toContain(
+        `| fires below ${threshold} |`,
+      );
+    });
+  });
+
   it("publishes exactly the counts the registrar writes", () => {
     expect(COUNTS).toContain("client_cap_refusals");
     expect(COUNTS).toContain("tokenless_ceiling_refusals");
@@ -510,11 +798,12 @@ describe("publish-metrics.sh", () => {
     );
   });
 
-  it("is alarmed on exactly the counts the registrar and the WebSocket relay write and the relays' pause, in the README and the relay root", () => {
+  it("is alarmed on exactly the counts the registrar and the WebSocket relay write and the relays' pause and the certificates' days left, in the README and the relay root", () => {
     const written = sortedNames([
       ...COUNTS,
       ...WEBSOCKET_COUNTS,
       "relays_paused",
+      ...CERTIFICATE_METRICS,
     ]);
     expect(sortedNames(alarmedCounts("infra/relay/README.md"))).toEqual(
       written,

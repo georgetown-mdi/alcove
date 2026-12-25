@@ -1,6 +1,7 @@
 #!/bin/bash
-# Publish the registrar's and the WebSocket relay's counts to CloudWatch, for
-# the relay's alarms (README.md, Monitoring).
+# Publish the registrar's and the WebSocket relay's counts, and the days left on
+# the certificates this host serves, to CloudWatch, for the relay's alarms
+# (README.md, Monitoring).
 #
 #   publish-metrics.sh [--heartbeat]
 #
@@ -19,9 +20,15 @@
 # that lacks one, is passed over with a line naming the file, and the rest are
 # published, so a file an older relay wrote, or none, holds nothing up.
 #
-# The first run of each UTC day that reads the registrar's counts also
-# publishes one heartbeat datapoint, in the same aws call as any rise; another
-# run where no count rose starts no aws process. --heartbeat publishes one
+# relay_certificate_days_left and, where broker.env names a broker,
+# broker_certificate_days_left are read from a TLS handshake on loopback, not
+# from a file, so a renewal the service did not take shows too. Each is
+# published once a UTC day, in a call before the counts'. One that cannot be
+# read is tried again by the next run, and never stops a run.
+#
+# The first run of each UTC day that reads the registrar's counts, with that
+# day's certificates read, also publishes one heartbeat datapoint, in the same
+# aws call as any rise; another run where no count rose starts no aws process. --heartbeat publishes one
 # heartbeat and nothing else, recording nothing: install.sh's test publish.
 #
 # relays_paused is 1 while the relays are paused at the daily traffic budget and
@@ -38,6 +45,13 @@ STATE_FILE="${ALCOVE_RELAY_METRICS_STATE_FILE:-/var/lib/alcove-relay-metrics/pub
 WEBSOCKET_STATE_FILE="$STATE_FILE-websocket"
 PAUSED_STATE_FILE="$STATE_FILE-relays-paused"
 PAUSED_FILE="${ALCOVE_RELAY_BUDGET_ROOT:-}/var/lib/alcove-relay-budget/paused"
+CERTIFICATES_STATE_FILE="$STATE_FILE-certificates"
+REGISTRAR_TOKEN_FILE="${ALCOVE_RELAY_REGISTRAR_TOKEN_FILE:-/etc/alcove-relay/registrar-token}"
+BROKER_ENV_FILE="${ALCOVE_BROKER_ENV_FILE:-/etc/alcove-broker/broker.env}"
+# Where this host's two TLS fronts listen. Loopback, since EC2 does not carry
+# an instance's traffic back to its own Elastic IP (verify.sh).
+RELAY_CERTIFICATE_ADDRESS="${ALCOVE_RELAY_CERTIFICATE_ADDRESS:-127.0.0.1:443}"
+BROKER_CERTIFICATE_ADDRESS="${ALCOVE_BROKER_CERTIFICATE_ADDRESS:-127.0.0.1:8443}"
 # The instance role's PutMetricData permission names this namespace
 # (aws/provision.md, The instance role).
 NAMESPACE=Alcove/Relay
@@ -119,6 +133,79 @@ STARTED_PATTERN='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'
 COUNT_PATTERN='^[0-9]{1,18}$'
 HEARTBEAT_PATTERN='^([0-9]{4}-[0-9]{2}-[0-9]{2})?$'
 TODAY="$(date -u +%F)"
+
+# coreutils timeout, or perl's alarm where there is none, as in verify.sh.
+if command -v timeout >/dev/null 2>&1; then
+  bounded() { timeout "$@"; }
+else
+  bounded() { perl -e 'alarm shift; exec { $ARGV[0] } @ARGV or die "$ARGV[0]: $!\n"' "$@"; }
+fi
+
+# days_left <address> <name>: the whole days until the certificate served at
+# the address for the name expires, below 0 once it has, or nothing where none
+# could be read.
+days_left() {
+  local served end
+  served="$(bounded 10 openssl s_client -connect "$1" -servername "$2" </dev/null 2>/dev/null)" || true
+  end="$(printf '%s\n' "$served" | openssl x509 -noout -enddate 2>/dev/null)" || return 0
+  python3 -I -c 'import ssl, sys, time
+print(int((ssl.cert_time_to_seconds(sys.argv[1]) - time.time()) // 86400))' "${end#notAfter=}" 2>/dev/null || true
+}
+
+CERTIFICATES_READ=1
+CERTIFICATES_LAST=""
+[ ! -f "$CERTIFICATES_STATE_FILE" ] || CERTIFICATES_LAST="$(head -c 4096 "$CERTIFICATES_STATE_FILE")"
+CERTIFICATES_RECORD=()
+CERTIFICATES_DATA=()
+CERTIFICATES_SUMMARY=""
+
+# certificate <metric> <address> <name> [<address> <name>...]: the least days
+# left over every service that presents the certificate, unless it was
+# published today.
+certificate() {
+  local metric="$1" least="" days
+  shift
+  if [ "$(optional_field "$CERTIFICATES_LAST" "$metric" "$HEARTBEAT_PATTERN")" = "$TODAY" ]; then
+    CERTIFICATES_RECORD+=("$metric=$TODAY")
+    return 0
+  fi
+  while [ "$#" -ge 2 ]; do
+    days="$(days_left "$1" "$2")"
+    if [ -z "$days" ]; then
+      note "could not read a certificate for $2 at $1, so $metric and the day's heartbeat are not published until a run can"
+      CERTIFICATES_READ=0
+      return 0
+    fi
+    if [ -z "$least" ] || [ "$days" -lt "$least" ]; then least="$days"; fi
+    shift 2
+  done
+  CERTIFICATES_RECORD+=("$metric=$TODAY")
+  CERTIFICATES_DATA+=("MetricName=$metric,Value=$least,Unit=Count")
+  CERTIFICATES_SUMMARY="$CERTIFICATES_SUMMARY $metric=$least"
+}
+
+# The registrar reads the relay's certificate itself, at its start, so it can
+# serve an older one than the front does.
+RELAY_SERVICES=("$RELAY_CERTIFICATE_ADDRESS" "${ALCOVE_RELAY_REALM:-}")
+if [ -f "$REGISTRAR_TOKEN_FILE" ]; then
+  RELAY_SERVICES+=("127.0.0.1:${ALCOVE_RELAY_REGISTRAR_PORT:-8443}" "${ALCOVE_RELAY_REGISTRAR_NAME:-${ALCOVE_RELAY_REALM:-}}")
+fi
+certificate relay_certificate_days_left "${RELAY_SERVICES[@]}"
+if [ -f "$BROKER_ENV_FILE" ]; then
+  # shellcheck disable=SC1090
+  BROKER_NAME="$(. "$BROKER_ENV_FILE"; printf '%s' "${ALCOVE_BROKER_NAME:-}")"
+  if [ -n "$BROKER_NAME" ]; then
+    certificate broker_certificate_days_left "$BROKER_CERTIFICATE_ADDRESS" "$BROKER_NAME"
+  fi
+fi
+if [ "${#CERTIFICATES_DATA[@]}" -gt 0 ]; then
+  aws cloudwatch put-metric-data --region "$ALCOVE_RELAY_METRICS_REGION" \
+    --namespace "$NAMESPACE" --metric-data "${CERTIFICATES_DATA[@]}" \
+    || die "CloudWatch refused or did not answer the publish of$CERTIFICATES_SUMMARY; the next run publishes it again"
+  mkdir -p "$(dirname "$CERTIFICATES_STATE_FILE")"
+  printf '%s\n' "${CERTIFICATES_RECORD[@]}" > "$CERTIFICATES_STATE_FILE"
+  note "published$CERTIFICATES_SUMMARY to $NAMESPACE in $ALCOVE_RELAY_METRICS_REGION"
+fi
 
 DATA=()
 SUMMARY=""
@@ -256,9 +343,11 @@ elif [ -n "${ALCOVE_RELAY_WEBSOCKET_NAME:-}" ]; then
   note "no $WEBSOCKET_COUNTERS_FILE, so the WebSocket relay has written no counts; none of its counts are published"
 fi
 
-if [ "$REGISTRAR_READ" = 1 ] && [ "$HEARTBEAT" != "$TODAY" ]; then
+HEARTBEAT_NEXT="$HEARTBEAT"
+if [ "$REGISTRAR_READ" = 1 ] && [ "$CERTIFICATES_READ" = 1 ] && [ "$HEARTBEAT" != "$TODAY" ]; then
   DATA+=("$HEARTBEAT_DATUM")
   SUMMARY="$SUMMARY heartbeat"
+  HEARTBEAT_NEXT="$TODAY"
 fi
 
 if [ "${#DATA[@]}" -eq 0 ]; then
@@ -272,7 +361,7 @@ aws cloudwatch put-metric-data --region "$ALCOVE_RELAY_METRICS_REGION" \
   --namespace "$NAMESPACE" --metric-data "${DATA[@]}" \
   || die "CloudWatch refused or did not answer the publish of$SUMMARY; the next run publishes it again"
 if [ "$REGISTRAR_READ" = 1 ]; then
-  HEARTBEAT="$TODAY"
+  HEARTBEAT="$HEARTBEAT_NEXT"
   record
 fi
 if [ -n "$WEBSOCKET_STARTED" ]; then

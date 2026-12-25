@@ -33,6 +33,9 @@ Take the time to look before you act.
      [the relays paused themselves](#the-relays-paused-themselves).
    - The email names `alcove-relay-shutoff-day` or `alcove-relay-shutoff-hour`:
      [the server shut itself off](#the-server-shut-itself-off).
+   - The email names `alcove-relay-certificate-expiry` or
+     `alcove-relay-broker-certificate-expiry`:
+     [a certificate is not renewing](#a-certificate-is-not-renewing).
    - Anything else: [what you see, what it is, what to do](#what-you-see-what-it-is-what-to-do).
 5. **Act, or close it.** If the row says there is nothing to do, write that in
    the log and stop.
@@ -138,6 +141,78 @@ and stops the server.
 **After a flood, to bring back only the coordination service,** turn the server
 on. If `diagnose.sh` says the relays are paused, that is done. If not, run [response 5](#5-stop-the-relays-keep-the-coordination-service) at
 once.
+
+## A certificate is not renewing
+
+The email names one of two alarms:
+
+- **`alcove-relay-certificate-expiry`:** the relay's certificate, which the
+  relays and the registrar present.
+- **`alcove-relay-broker-certificate-expiry`:** the coordination server's.
+
+The certificate being served has under 21 days left. Its renewal runs every day
+from 30 days before the expiry, so either about nine runs in a row have failed,
+or one worked and the service still serves the old certificate. Nothing is
+broken yet. No second email comes, so fix it now. At the expiry, exchanges
+that need the relay fail, or, for the coordination server, no web exchange can
+start.
+
+Run these [as root on the host](#a-root-shell-on-the-host).
+
+1. **Read why.** For the coordination server, the unit is
+   `alcove-broker-cert.service`:
+
+   ```sh
+   journalctl -u alcove-relay-cert.service --since -3days
+   systemctl list-timers alcove-relay-cert.timer alcove-broker-cert.timer
+   ```
+
+2. **Fix the cause.**
+   - **The authority could not validate a name.** It connects to each name on
+     port 443. Check that the name's DNS record holds this server's address
+     with no proxy, and that `alcove-relay-front.service` is running. The
+     coordination server's name is validated through that front too.
+   - **The run ended with no output from the renewal.** Another daily job held
+     the maintenance lock for two hours
+     ([README.md, The daily schedule](README.md#the-daily-schedule)).
+   - **The timer is not listed.** Run the install script again:
+     `infra/relay/install.sh`, or `infra/broker/install.sh`.
+   - **The authority refused for too many certificates.** Wait until the time
+     its message gives. Do not force a renewal.
+   - **The runs succeeded.** The service did not take the new certificate. Go
+     to step 4.
+3. **Renew.** The unit for the coordination server is again
+   `alcove-broker-cert.service`. The command waits for the run to end, and
+   fails if the renewal does:
+
+   ```sh
+   systemctl start alcove-relay-cert.service
+   ```
+
+4. **Check what is served.** For the coordination server, use port 8443 and its
+   name:
+
+   ```sh
+   openssl s_client -connect 127.0.0.1:443 -servername <relay name> </dev/null 2>/dev/null | openssl x509 -noout -enddate
+   ```
+
+   If it is still the old date, restart the service. This cuts the connections
+   through it. For the relay's certificate:
+
+   ```sh
+   systemctl restart alcove-relay-front.service
+   systemctl try-restart alcove-relay-registrar.service
+   ```
+
+   For the coordination server's:
+
+   ```sh
+   systemctl restart alcove-broker-tls.service
+   ```
+
+The alarm returns to OK at the next day's reading, normally just after 00:00
+UTC. If it does not, the registrar may still serve the old certificate: restart
+it as in step 4.
 
 ## What it costs
 
@@ -293,8 +368,12 @@ unless they say otherwise.
 
   Data transfer out is the relay's traffic: use the table. Anything else is not
   the relay.
-- **`alcove-relay-publisher-heartbeat`.** No counts have arrived for two days,
-  so the alarms on those counts cannot fire. Expected if the server is off.
+- **`alcove-relay-certificate-expiry` and
+  `alcove-relay-broker-certificate-expiry`.** See
+  [a certificate is not renewing](#a-certificate-is-not-renewing).
+- **`alcove-relay-publisher-heartbeat`.** For two days the server has not
+  reported all its counts and the days left on its certificates, so the alarms
+  on them may not fire. Expected if the server is off.
   Otherwise the last lines here name the cause:
 
   ```sh
@@ -302,8 +381,10 @@ unless they say otherwise.
   systemctl list-timers alcove-relay-metrics.timer
   ```
 
-  The cause is one of three: CloudWatch refused the counts, a counts file
-  cannot be read, or there is none because the registrar is not running. After
+  The cause is one of four: CloudWatch refused the counts, a counts file
+  cannot be read, there is none because the registrar is not running, or a
+  certificate could not be read because the service at the address the line
+  names does not answer. After
   the fix, run `systemctl start alcove-relay-metrics.service`. The alarm
   returns to OK at the next day's heartbeat.
 
@@ -318,7 +399,8 @@ Least disruptive first. Commands run
   4, 5, and their undo commands.
 - **On AWS, on a throwaway server:** the steps `turn-on.sh` takes. The script
   itself, with `--restore`, has run only against a stand-in for AWS.
-- **Not run:** [resuming the relays early](#resume-the-relays-early), `ip6tables`, the `tcpdump` command, the root shell commands, the
+- **Not run:** [resuming the relays early](#resume-the-relays-early),
+  the steps for [a certificate that is not renewing](#a-certificate-is-not-renewing), `ip6tables`, the `tcpdump` command, the root shell commands, the
   `aws ce` command, `aws ec2 stop-instances` as written in 6, the
   reboot from the EC2 console, and a block across a reboot of the host.
 
