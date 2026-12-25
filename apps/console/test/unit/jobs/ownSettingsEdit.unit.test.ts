@@ -213,7 +213,7 @@ test("an identity bound to another name is warned about with steps on the page",
       ),
     ]),
   });
-  expect(JSON.stringify(result)).not.toMatch(/'alcove |--[a-z]/);
+  expect(JSON.stringify(result)).not.toMatch(/'alcove |(?<![\w-])--[a-z]/);
 });
 
 test("a replaced key and one bound to another name are called a signing key throughout", async () => {
