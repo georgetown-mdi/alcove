@@ -1,9 +1,10 @@
 /**
- * The answer `POST /api/jobs/invitation/file` and
- * `POST /api/jobs/invitation/paste` give for an invitation review
- * ({@link JobManager.reviewInvitation}). Contract:
- * docs/spec/SERVER_JOB_CONFIGURATION.md, "Reading an invitation file" and
- * "Reviewing a pasted invitation".
+ * The answer `POST /api/jobs/invitation/file`,
+ * `POST /api/jobs/invitation/paste` and `POST /api/jobs/invitation/held` give
+ * for an invitation review ({@link JobManager.reviewInvitation},
+ * {@link JobManager.heldInvitation}). Contract:
+ * docs/spec/SERVER_JOB_CONFIGURATION.md, "Reading an invitation file",
+ * "Reviewing a pasted invitation" and "An invitation the console holds".
  */
 
 import { jobEmptyResponse, jobJsonResponse } from "./gate";
@@ -11,7 +12,7 @@ import { ConsoleShuttingDownError } from "./jobErrors";
 import { refusalCliMessage } from "./consoleRelayRewrite";
 
 import type {
-  InvitationReviewSource,
+  JobHeldInvitationLookupResponse,
   JobInvitationFileResponse,
 } from "@alcove/console-job-api/invitationFile";
 import type { JobManager } from "./jobManager";
@@ -20,19 +21,19 @@ import type { JobManager } from "./jobManager";
 const INVITATION_REVIEW_CAUSE_HEAD = "alcove accept";
 
 /**
- * Review `source` and answer it: `200` with the start page's answer, the
- * CLI's refusal with its message among them; `500` (empty body) where the
- * child timed out, failed, or printed nothing this reader takes; `503`
- * (empty body) once the server has begun shutting down.
+ * Answer `review`: `200` with what it found, the CLI's refusal with its
+ * message among them; `500` (empty body) where the child timed out, failed,
+ * or printed nothing this reader takes; `503` (empty body) once the server
+ * has begun shutting down.
  */
 export async function invitationReviewResponse(
-  manager: JobManager,
-  source: InvitationReviewSource,
-  requestSignal: AbortSignal,
+  review: ReturnType<
+    JobManager["reviewInvitation"] | JobManager["heldInvitation"]
+  >,
 ): Promise<Response> {
-  let result: Awaited<ReturnType<JobManager["reviewInvitation"]>>;
+  let result: Awaited<typeof review>;
   try {
-    result = await manager.reviewInvitation(source, requestSignal);
+    result = await review;
   } catch (error) {
     if (error instanceof ConsoleShuttingDownError) return jobEmptyResponse(503);
     return jobEmptyResponse(500);
@@ -52,9 +53,9 @@ export async function invitationReviewResponse(
     case "file-unavailable":
     case "file-unreadable":
     case "file-too-large":
-      return jobJsonResponse({
-        status: result.kind,
-      } satisfies JobInvitationFileResponse);
+    case "not-held":
+      return jobJsonResponse({ status: result.kind } satisfies
+        JobInvitationFileResponse | JobHeldInvitationLookupResponse);
     case "timeout":
     case "failed":
       return jobEmptyResponse(500);

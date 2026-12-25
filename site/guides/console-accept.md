@@ -52,6 +52,7 @@ Read each section against what you agreed on:
 - **Matching strategies**: the fields you match on. Keys marked less certain are listed there ([What you match on](./agree-on-terms.md#what-you-match-on)).
 - **How it runs**, in the panel beside the steps, such as "SFTP (command-line tool)": the console runs the command line tool for you, so this is expected. For WebRTC, **How this console connects** names your partner's coordination server.
 
+If the screen says your partner signs receipts, tick **Turn on signed receipts**: the exchange is refused unless you both sign. If you have a signing key already, follow what the screen says about using it.
 If anything differs from what you agreed on, stop and ask your partner for a new invitation. Otherwise choose **Continue: consent & your file**.
 
 ### 3. Consent & your file

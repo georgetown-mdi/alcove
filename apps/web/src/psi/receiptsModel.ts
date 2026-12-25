@@ -1329,6 +1329,35 @@ export function sharedFolderProblemHidesDefaultKey(
 }
 
 /**
+ * Whether the page makes no key at the default location by itself, because that
+ * place is, or for all the console's report can say may be, in a folder shared
+ * with the partner ({@link sharedFolderHoldsDefaultKey},
+ * {@link sharedFolderProblemHidesDefaultKey}).
+ */
+export function defaultKeyFolderMayBeShared(
+  consoleRendezvous: JobRendezvousConfig | undefined,
+  openedFolderHoldsWorkingFolder: boolean | undefined,
+  runSyncsSharedFolder: boolean,
+): boolean {
+  return [sharedFolderHoldsDefaultKey, sharedFolderProblemHidesDefaultKey].some(
+    (withholds) =>
+      withholds(
+        consoleRendezvous,
+        openedFolderHoldsWorkingFolder,
+        runSyncsSharedFolder,
+      ),
+  );
+}
+
+/** Whether the console's report on its shared folders, which alone says where a
+ * key at the default location lands, has not arrived. */
+export function sharedFolderReportAwaited(
+  consoleRendezvous: JobRendezvousConfig | undefined,
+): boolean {
+  return consoleRendezvous === undefined || consoleRendezvous.noAnswer === true;
+}
+
+/**
  * The non-blocking advisories the draft draws. Warn and guide, never a
  * block: every one is a legitimate run the command line accepts too.
  * Grouped by severity; the order here is the order within a group.

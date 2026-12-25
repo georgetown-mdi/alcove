@@ -57,6 +57,7 @@ import {
 
 import { deploymentProfile, isConsoleBuild } from "@utils/clientConfig";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
+import { useRequestGeneration } from "@utils/requestGeneration";
 import { whenDiagnostic } from "@utils/diagnostics";
 
 import {
@@ -79,6 +80,7 @@ import {
   invitationPartnerFingerprint,
   receiptsHold,
   receiptsIntentFields,
+  receiptsWithField,
   signingIdentityDivergence,
 } from "@psi/receiptsModel";
 import {
@@ -110,6 +112,7 @@ import { AcceptorSftpConnectionCard } from "@console/AcceptorSftpConnectionCard"
 import { AcceptorSignalingServerNotice } from "@console/AcceptorSignalingServerNotice";
 import { ConnectionTuningCard } from "@console/ConnectionTuningCard";
 import { ExchangeFilesCard } from "@console/ExchangeFilesCard";
+import { KeptConfigurationSigning } from "@console/KeptConfigurationSigning";
 import { ReceiptsCard } from "@console/ReceiptsCard";
 import { RunDiagnosticsCard } from "@console/RunDiagnosticsCard";
 import { ServerFilePicker } from "@console/ServerFilePicker";
@@ -121,7 +124,11 @@ import { usesSeparateFolders } from "@console/sftpConnectionChoice";
 
 import styles from "@styles/app.module.css";
 
-import { MAKING_SIGNING_KEY, browserSigningProblem } from "@psi/browserSigning";
+import {
+  MAKING_SIGNING_KEY,
+  PARTNER_SIGNS_RECEIPT_OFF_PROBLEM,
+  browserSigningProblem,
+} from "@psi/browserSigning";
 import { PASTE_INVITATION_FIELD_ID } from "@psi/invitation";
 
 import {
@@ -138,6 +145,7 @@ import {
   invitationDecodeRefusal,
 } from "./invitationDecodeRefusal";
 import { consoleAcceptPageReview } from "./consoleAcceptReview";
+import { heldInvitationFragment } from "./invitationFile";
 
 import { PRE_RUN_TRUST_FOOTER, settledTrustFooter } from "./trustFooter";
 
@@ -170,6 +178,16 @@ import {
 } from "./acceptorScreenModel";
 import { APPLIANCE_FILE_ASSURANCE, FILE_ASSURANCE_LINE } from "./fileAssurance";
 import {
+  BROWSER_OFFER_LINES,
+  KEPT_FILE_ASKING_TEXT,
+  KEPT_FILE_UNANSWERED_TEXT,
+  OFFER_NOT_TAKEN_TEXT,
+  SAVED_EXCHANGE_CHOICE_TEXT,
+  consoleOfferLines,
+  keptConfigurationOffer,
+  offersSignedReceipts,
+} from "./partnerSignsOfferModel";
+import {
   KEPT_CONFIGURATION_CONSENT,
   KEPT_CONFIGURATION_NAME_NOTE,
   KEPT_CONFIGURATION_NAME_STATED,
@@ -178,6 +196,11 @@ import {
   keptIdentityLine,
   keptTermsLines,
 } from "./keptConfigurationReviewModel";
+import {
+  LoadEarlierSigningKey,
+  PartnerSignsOffer,
+  TurnOnSignedReceipts,
+} from "./PartnerSignsOffer";
 import {
   acceptorCleaningAttention,
   acceptorColumnsEditorState,
@@ -240,6 +263,7 @@ import {
 
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
 import type { InvitationDecodeRefusal } from "./invitationDecodeRefusal";
+import type { KeptFileReviewState } from "./keptConfigurationReviewModel";
 
 import type {
   AcceptorColumnsSection,
@@ -394,7 +418,17 @@ function AcceptorInvitationScreen({
   // Whether the invitation was taken into a saved exchange on the review
   // step, which then offers nothing more for it.
   const [takenIntoSaved, setTakenIntoSaved] = useState(false);
+  // Whether a saved exchange is offered for this invitation, which holds back
+  // the signed-receipts offer for a new one until the person chooses.
+  const [savedExchangeOffered, setSavedExchangeOffered] = useState(false);
   const [makingSigningKey, setMakingSigningKey] = useState(false);
+  // The fingerprint of the signing key the review step made for a kept
+  // alcove.yaml, to show. What the file then does about receipts is the CLI's
+  // answer, which `keptFileReview` says the page has, waits for, or lacks.
+  const [keptFileKey, setKeptFileKey] = useState<string>();
+  const [keptFileReview, setKeptFileReview] =
+    useState<KeptFileReviewState>("current");
+  const keptFileReviews = useRequestGeneration();
   const delimiterResolution = resolveCsvDelimiter(delimiterChoice);
   const csvDelimiter = delimiterResolution.ok
     ? delimiterResolution.delimiter
@@ -455,7 +489,8 @@ function AcceptorInvitationScreen({
           const reviewed = await consoleAcceptPageReview(encoded);
           if (reviewed.kind === "refused") {
             if (controller.signal.aborted) return;
-            forgetAcceptedInvitation();
+            // One the console did not check stays for a reload to ask again.
+            if (reviewed.incomplete !== true) forgetAcceptedInvitation();
             dispatch({ type: "decode-refused", refusal: reviewed.refusal });
             return;
           }
@@ -767,6 +802,50 @@ function AcceptorInvitationScreen({
     if (allowedRelayLines.ok && connectionRead.ok) goToStep("consent");
   }
 
+  /** Ask the console to review the invitation again over the kept
+   * alcove.yaml. A page opened from an invitation link asks for the reference
+   * its own review was held under. An answer to an earlier request, or one that
+   * comes once the page shows another invitation, is dropped. */
+  async function reviewKeptFileAgain() {
+    if (decode.status !== "ready" || decode.invitation.source !== "reviewed")
+      return;
+    const request = keptFileReviews.next();
+    setKeptFileReview("asking");
+    const reviewed = await consoleAcceptPageReview(
+      heldInvitationFragment(decode.invitation.invitationReference),
+    );
+    if (!keptFileReviews.isCurrent(request)) return;
+    if (reviewed.kind === "refused" && reviewed.incomplete === true) {
+      setKeptFileReview("unanswered");
+      return;
+    }
+    setKeptFileReview("current");
+    if (reviewed.kind === "ready") {
+      dispatch({
+        type: "invitation-reviewed-again",
+        invitation: reviewed.invitation,
+      });
+      return;
+    }
+    forgetAcceptedInvitation();
+    dispatch({ type: "decode-refused", refusal: reviewed.refusal });
+  }
+
+  /** Set the signed receipt from the review step, as the last step's receipts
+   * setting does. */
+  function turnSignedReceipts(on: boolean) {
+    if (consoleBuild)
+      dispatch({
+        type: "receipts-chosen",
+        draft: receiptsWithField(receipts, "mode", on ? "certificate" : "none"),
+      });
+    else
+      dispatch({
+        type: "browser-signing-chosen",
+        choice: on ? { kind: "on", identity: undefined } : { kind: "off" },
+      });
+  }
+
   // The file-assurance line for the acceptor's own intake: the console reads the
   // file itself, so the acceptor opts into the mounted-directory claim explicitly
   // (as the inviter's YourFileSection does), while the hosted build keeps
@@ -962,6 +1041,31 @@ function AcceptorInvitationScreen({
     step,
   );
   const identityLine = keptIdentityLine(keptFileSettings);
+  // Whether the review step offers signed receipts, and whether that offer is
+  // standing without a yes, which holds Continue there and Start after it, so
+  // an exchange the partner refuses never uses the invitation up.
+  const partnerSigns = ready && offersSignedReceipts(decode.invitation);
+  const signedReceiptsOn =
+    keptConfiguration === undefined &&
+    (consoleBuild
+      ? receipts.mode === "certificate"
+      : browserSigning.kind === "on");
+  const signingNotTaken = partnerSigns && !signedReceiptsOn;
+  // Whether accepting turns signing on in the kept alcove.yaml with the key
+  // the review step made, which the page then says beside its fingerprint.
+  const keptSigningTurnsOn =
+    keptFileKey !== undefined &&
+    keptConfiguration?.setsCertificateSigning !== undefined;
+  const reviewHeldText =
+    keptFileReview === "asking"
+      ? KEPT_FILE_ASKING_TEXT
+      : keptFileReview === "unanswered"
+        ? KEPT_FILE_UNANSWERED_TEXT
+        : signingNotTaken
+          ? savedExchangeOffered
+            ? SAVED_EXCHANGE_CHOICE_TEXT
+            : OFFER_NOT_TAKEN_TEXT
+          : undefined;
   // Whether this accept runs as a server job on the console (a console file-drop)
   // rather than in the browser: the one signal behind the "How it runs" ledger row
   // and the settled footer's "encrypted locally in your browser" claim.
@@ -995,6 +1099,16 @@ function AcceptorInvitationScreen({
   // no folder and handles no exchange files, offers neither the check interval
   // nor the file-handling settings.
   const acceptChannel = ready ? decode.invitation.endpoint.channel : undefined;
+  const keptOffer =
+    keptConfiguration === undefined
+      ? undefined
+      : keptConfigurationOffer(
+          keptConfiguration,
+          keptFileSettings,
+          rendezvous,
+          acceptChannel === "filedrop",
+          keptFileKey !== undefined,
+        );
   const tuningCapabilities =
     acceptChannel === "sftp"
       ? SFTP_CONNECTION_TUNING
@@ -1441,6 +1555,8 @@ function AcceptorInvitationScreen({
     // the committed value, so it starts only while the terms step shows that
     // same value.
     if (deduplicateChangedAfterConsent) return;
+    // And for a signed receipt turned off again under a partner who signs.
+    if (signingNotTaken) return;
     // And for Allowed relays with no commit behind them, as an edit since the
     // review step's Continue leaves them: the field is on the review step,
     // which commits it again.
@@ -1665,6 +1781,7 @@ function AcceptorInvitationScreen({
             {keptConfiguration !== undefined && (
               <KeptConfigurationReview
                 kept={keptConfiguration}
+                state={keptFileReview}
                 terms={keptTermsLines(keptFileSettings)}
               />
             )}
@@ -1672,7 +1789,10 @@ function AcceptorInvitationScreen({
               <RefusedRunsWarning refused={refusedRuns} />
             )}
             {acceptSignaling !== undefined && (
-              <AcceptorSignalingServerNotice accepted={acceptSignaling} />
+              <AcceptorSignalingServerNotice
+                accepted={acceptSignaling}
+                intoKeptFile={keptConfiguration !== undefined}
+              />
             )}
             {/* An invitation this browser decoded is one off the console. */}
             {decode.invitation.source === "decoded" &&
@@ -1682,6 +1802,7 @@ function AcceptorInvitationScreen({
                   encoded={decode.invitation.encoded}
                   token={decode.invitation.token}
                   channel={decode.invitation.endpoint.channel}
+                  onOffered={setSavedExchangeOffered}
                   onTaken={() => setTakenIntoSaved(true)}
                 />
               )}
@@ -1765,6 +1886,59 @@ function AcceptorInvitationScreen({
                   )}
                 </>
               )}
+            {(partnerSigns || keptSigningTurnsOn) &&
+              !savedExchangeOffered &&
+              !takenIntoSaved &&
+              reviewBlock === undefined && (
+                <PartnerSignsOffer
+                  lines={
+                    keptOffer !== undefined
+                      ? keptOffer.lines
+                      : consoleBuild
+                        ? consoleOfferLines(
+                            rendezvous,
+                            acceptChannel === "filedrop",
+                          )
+                        : BROWSER_OFFER_LINES
+                  }
+                >
+                  {keptOffer !== undefined ? (
+                    keptFileSettings !== undefined && (
+                      <KeptConfigurationSigning
+                        makesKeyFor={keptOffer.makesKeyFor}
+                        fingerprint={keptFileKey}
+                        review={keptFileReview}
+                        turnsOn={keptSigningTurnsOn}
+                        onWindows={rendezvous?.onWindows === true}
+                        onKey={(fingerprint) => {
+                          setKeptFileKey(fingerprint);
+                          void reviewKeptFileAgain();
+                        }}
+                        onReviewAgain={() => void reviewKeptFileAgain()}
+                      />
+                    )
+                  ) : (
+                    <TurnOnSignedReceipts
+                      on={signedReceiptsOn}
+                      fixed={launched !== undefined}
+                      onChange={turnSignedReceipts}
+                    />
+                  )}
+                  {!consoleBuild &&
+                    browserSigning.kind === "on" &&
+                    launched === undefined && (
+                      <LoadEarlierSigningKey
+                        chosen={browserSigning.identity}
+                        onLoaded={(identity) =>
+                          dispatch({
+                            type: "browser-signing-chosen",
+                            choice: { kind: "on", identity },
+                          })
+                        }
+                      />
+                    )}
+                </PartnerSignsOffer>
+              )}
             {/* This console cannot run this endpoint's shape, or no acceptance
                 can run these terms: stop here, before consent or intake, with a
                 state naming what the operator can do rather than a doomed
@@ -1785,7 +1959,9 @@ function AcceptorInvitationScreen({
               <div className={styles.workFoot}>
                 <Button
                   onClick={continueFromReview}
-                  disabled={pairRefusal !== undefined}
+                  disabled={
+                    pairRefusal !== undefined || reviewHeldText !== undefined
+                  }
                 >
                   Continue: consent &amp; your file
                 </Button>
@@ -1796,6 +1972,11 @@ function AcceptorInvitationScreen({
                   <Text size="sm" c="dimmed" mt="xs">
                     Resolve the duplicate-matching settings in the terms above
                     to continue.
+                  </Text>
+                )}
+                {reviewHeldText !== undefined && (
+                  <Text size="sm" c="dimmed" mt="xs">
+                    {reviewHeldText}
                   </Text>
                 )}
               </div>
@@ -2240,6 +2421,7 @@ function AcceptorInvitationScreen({
                         partnerFingerprint={invitationPartnerFingerprint(
                           terms?.inviterSigningFingerprint,
                         )}
+                        chosenOnReview={partnerSigns}
                         onMakingKey={setMakingSigningKey}
                         onChange={(draft) =>
                           dispatch({ type: "receipts-chosen", draft })
@@ -2251,6 +2433,7 @@ function AcceptorInvitationScreen({
                   <SignedReceiptCard
                     choice={browserSigning}
                     partyName={committedName}
+                    chosenOnReview={partnerSigns}
                     onMakingKey={setMakingSigningKey}
                     onChoice={(choice) =>
                       dispatch({ type: "browser-signing-chosen", choice })
@@ -2282,15 +2465,18 @@ function AcceptorInvitationScreen({
                 offered?.receipts === false
                   ? undefined
                   : acceptServerJob
-                    ? receiptsHeldOn === "making-key"
-                      ? MAKING_SIGNING_KEY
-                      : signingIdentityDivergence(receipts, committedName)
+                    ? signingNotTaken
+                      ? PARTNER_SIGNS_RECEIPT_OFF_PROBLEM
+                      : receiptsHeldOn === "making-key"
+                        ? MAKING_SIGNING_KEY
+                        : signingIdentityDivergence(receipts, committedName)
                     : consoleBuild
                       ? undefined
                       : browserSigningProblem(
                           browserSigning,
                           committedName,
                           makingSigningKey,
+                          partnerSigns,
                         )
               }
               onMetadataChange={changeMetadata}

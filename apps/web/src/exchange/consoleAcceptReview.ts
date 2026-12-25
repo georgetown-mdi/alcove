@@ -2,11 +2,12 @@
  * The console's accept page opens an invitation from its CLI's review rather
  * than decoding it. Reached from the start page, its fragment names the
  * invitation the console holds from the start page's review, which the page
- * asks for (`POST /api/jobs/invitation/held`), so the CLI does not review it
- * again. Reached by an invitation link, the page posts the encoded
- * invitation, unread, to `POST /api/jobs/invitation/paste`, which runs
- * `alcove accept --review-only` on it once. Either way it shows the terms
- * the CLI's review states, or the CLI's refusal
+ * asks for (`POST /api/jobs/invitation/held`): the CLI reviews it again only
+ * over an `alcove.yaml` kept in the working folder. Reached by an invitation
+ * link, the page posts the encoded invitation, unread, to
+ * `POST /api/jobs/invitation/paste`, which runs `alcove accept --review-only`
+ * on it and holds it under a reference the page can then ask for. Either way
+ * it shows the terms the CLI's review states, or the CLI's refusal
  * (docs/spec/SERVER_JOB_CONFIGURATION.md, An invitation the console holds).
  */
 
@@ -37,10 +38,11 @@ import type { AcceptableInvitation } from "@psi/acceptInvitation";
 import type { InvitationDecodeRefusal } from "./invitationDecodeRefusal";
 
 /** What the console's accept page does with its CLI's review: open the
- * `invitation`, or show the `refusal`. */
+ * `invitation`, or show the `refusal`. `incomplete` marks a review that found
+ * nothing of the invitation, which asking again may. */
 export type ConsoleAcceptReview =
   | { kind: "ready"; invitation: AcceptableInvitation }
-  | { kind: "refused"; refusal: InvitationDecodeRefusal };
+  | { kind: "refused"; refusal: InvitationDecodeRefusal; incomplete?: true };
 
 /** The accept page's refusal for an invitation the console no longer
  * holds. */
@@ -102,13 +104,20 @@ export function consoleAcceptReview(
     case "too-long":
       return refused(INVITATION_PASTE_NOT_READ_TEXT[read.kind]);
     default:
-      return refused(INVITATION_PASTE_NOT_READ_TEXT.error);
+      return {
+        kind: "refused",
+        refusal: {
+          kind: "console",
+          message: INVITATION_PASTE_NOT_READ_TEXT.error,
+        },
+        incomplete: true,
+      };
   }
 }
 
 /** The console's review of the invitation the accept page's `fragment`
- * names: the held one a start-page review answered, or the encoded
- * invitation, reviewed by the CLI. */
+ * names: the one it holds, or the encoded invitation, reviewed by the
+ * CLI. */
 export async function consoleAcceptPageReview(
   fragment: string,
   fetchImpl: typeof fetch = fetch,

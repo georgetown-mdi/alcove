@@ -62,11 +62,9 @@ export type InvitationFileRead =
     }
   | { kind: "error" };
 
-/** What asking the console for an invitation it holds found: the
- * invitation, `not-held` where it holds none under the reference, or
- * `error`. */
-export type HeldInvitationLookup =
-  HeldInvitationRead | { kind: "not-held" } | { kind: "error" };
+/** What asking the console for an invitation it holds found: what a review
+ * of it finds, or `not-held` where it holds none under the reference. */
+export type HeldInvitationLookup = InvitationFileRead | { kind: "not-held" };
 
 const FILE_STATUSES: ReadonlyArray<unknown> = [
   "file-unavailable",
@@ -160,7 +158,15 @@ async function postInvitationReview(
   fetchImpl: typeof fetch,
   bodyTooLarge: boolean,
 ): Promise<InvitationFileRead> {
-  const answer = await postInvitationRoute(url, body, fetchImpl, bodyTooLarge);
+  return reviewReadOf(
+    await postInvitationRoute(url, body, fetchImpl, bodyTooLarge),
+  );
+}
+
+/** What `answer`, a console invitation route's, says a review found. */
+function reviewReadOf(
+  answer: Awaited<ReturnType<typeof postInvitationRoute>>,
+): InvitationFileRead {
   if (answer === "too-long" || answer === "error") return { kind: answer };
   if (answer.status === "read")
     return heldInvitationOf(answer) ?? { kind: "error" };
@@ -221,7 +227,7 @@ export async function readHeldConsoleInvitation(
     fetchImpl,
     false,
   );
-  if (answer === "too-long" || answer === "error") return { kind: "error" };
-  if (answer.status === "not-held") return { kind: "not-held" };
-  return heldInvitationOf(answer) ?? { kind: "error" };
+  return typeof answer === "object" && answer.status === "not-held"
+    ? { kind: "not-held" }
+    : reviewReadOf(answer);
 }

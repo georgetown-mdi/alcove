@@ -36,8 +36,11 @@ import {
   partnerReinviteMatchesRecord,
   readPartnerReinvite,
 } from "./managedReinviteAccept";
+import {
+  managedSigningFingerprint,
+  runnableManagedExchangeOrRefuse,
+} from "./managedExchangeRecord";
 import { registerReinvitedManagedRelayKey } from "./managedRelayRegistration";
-import { runnableManagedExchangeOrRefuse } from "./managedExchangeRecord";
 import { takesPartnerInvitationInPlace } from "./managedRecordReinvite";
 import { withManagedExchangeLock } from "./managedExchangeLock";
 
@@ -162,6 +165,8 @@ async function usedSecret(
  * An invitation stating another partner signing fingerprint than the record
  * holds writes nothing until it is taken again with that change as
  * `confirmedSigningChange`; the secret and the new pin are then one write.
+ * `signingIdentity` is the fingerprint of the browser identity an exchange
+ * that signs nothing signs with from this write on.
  * On a record enrolled at a relay registrar, the fresh secret's relay key is
  * registered under the same lock; the take stands whatever the registrar
  * answers.
@@ -181,9 +186,11 @@ export async function takePartnerReinvite(
   {
     lock = { ifAvailable: true },
     confirmedSigningChange,
+    signingIdentity,
   }: {
     lock?: ManagedExchangeLockOptions;
     confirmedSigningChange?: PartnerSigningChange;
+    signingIdentity?: string;
   } = {},
   deps: PartnerReinviteDriverDeps = defaultDeps,
 ): Promise<PartnerReinviteResult> {
@@ -249,7 +256,10 @@ export async function takePartnerReinvite(
         record.id,
         record.sharedSecret,
         reading.checkedTerms,
-        reading.rotation,
+        {
+          ...reading.rotation,
+          ...(signingIdentity !== undefined ? { signingIdentity } : {}),
+        },
       );
       const written =
         record.relayRegistrar !== undefined
@@ -271,33 +281,51 @@ export async function takePartnerReinvite(
 
 /**
  * The signing fingerprint the invitation in `input`, a link or a bare code,
- * names for its inviter, for the page to say what taking it does to the pin
- * before the take: `{ stated }`, with `stated` undefined where it names none,
- * or `undefined` where `input` holds no invitation this page can decode.
- * Nothing is read from or written to the store.
+ * names for its inviter, for the page to say what taking it into `record` does
+ * to the pin and to signing before the take: `stated`, undefined where it
+ * names none, and `takeable`, whether {@link takePartnerReinvite} would take it
+ * or ask for a changed fingerprint. `undefined` where `input` holds no
+ * invitation this page can decode. Nothing is read from or written to the
+ * store.
  */
 export async function pastedInvitationSigning(
   input: string,
-  deps: Pick<PartnerReinviteDriverDeps, "decode"> = defaultDeps,
-): Promise<{ stated: string | undefined } | undefined> {
+  record: RunnableManagedExchangeRecord,
+  deps: Pick<
+    PartnerReinviteDriverDeps,
+    "decode" | "now" | "refuseDemoSiteLinks"
+  > = defaultDeps,
+): Promise<{ stated: string | undefined; takeable: boolean } | undefined> {
   const read = readInvitationText(input);
   if (read.kind === "refused") return undefined;
   try {
     const token = await deps.decode(read.invitation);
-    return { stated: token.inviterSigningFingerprint };
+    const refusedLink =
+      deps.refuseDemoSiteLinks() && isDemoSiteLinkOrigin(read.linkOrigin);
+    const { kind } = readPartnerReinvite(record, token, deps.now());
+    return {
+      stated: token.inviterSigningFingerprint,
+      takeable:
+        !refusedLink &&
+        (kind === "takes" || kind === "signing-change") &&
+        (await usedSecret(record, token.sharedSecret)) === undefined,
+    };
   } catch {
     return undefined;
   }
 }
 
 /** A saved exchange an opened invitation is offered to: its id, and the
- * label and last run the page names it by, and whether it holds a partner
- * signing pin. */
+ * label and last run the page names it by, whether it holds a partner
+ * signing pin, whether it signs its receipts, and the name its terms give this
+ * party. */
 export interface SavedExchangeForInvitation {
   id: string;
   label: string;
   lastRunAt?: string;
   holdsPartnerPin: boolean;
+  signs: boolean;
+  partyName: string;
 }
 
 /** The dependencies {@link savedExchangesForInvitation} injects. */
@@ -349,6 +377,8 @@ export async function savedExchangesForInvitation(
       id: record.id,
       label: record.label,
       holdsPartnerPin: holdsPartnerSigningPin(record),
+      signs: managedSigningFingerprint(record) !== undefined,
+      partyName: record.exchangeFile.linkageTerms.identity ?? "",
       ...(record.lastRun !== undefined ? { lastRunAt: record.lastRun.at } : {}),
     });
   }

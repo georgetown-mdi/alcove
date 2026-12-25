@@ -6,6 +6,8 @@
  * different identity. Model: docs/notes/web-receipt-signing.md, part 3.
  */
 
+import { PARTNER_SIGNS } from "@alcove/core/consent/partnerSigns";
+
 import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
 
 import type { BrowserSigningIdentity } from "./signingIdentityStore";
@@ -22,8 +24,17 @@ export const BROWSER_SIGNING_OFF: BrowserSigningChoice = { kind: "off" };
 export const NO_SIGNING_IDENTITY_PROBLEM =
   "Choose the key that signs your receipt, or turn the signed receipt off.";
 
+/** {@link NO_SIGNING_IDENTITY_PROBLEM} where the partner signs, so turning the
+ * receipt off is no way on. */
+export const PARTNER_SIGNS_NO_IDENTITY_PROBLEM =
+  "Choose the key that signs your receipt.";
+
 /** Why a signing exchange cannot start yet: its key is being made. */
 export const MAKING_SIGNING_KEY = "Making your signing key.";
+
+/** Why an accept of a signing partner's invitation cannot start: the signed
+ * receipt was turned off again. */
+export const PARTNER_SIGNS_RECEIPT_OFF_PROBLEM = `${PARTNER_SIGNS} To start, turn the signed receipt on above.`;
 
 /** What the signed-receipt setting says when the identities stored in this
  * browser cannot be listed. */
@@ -41,16 +52,23 @@ export function signingNameProblem(identityName: string): string {
  * Why the exchange cannot start with this setting, as one sentence, or
  * `undefined` where it can. `partyName` is the name the exchange's terms
  * state, which the certificate must state exactly. `makingKey` is whether the
- * setting is making a key.
+ * setting is making a key. `partnerSigns` is whether the accepted invitation's
+ * partner signs, which refuses an exchange with the setting off.
  */
 export function browserSigningProblem(
   choice: BrowserSigningChoice,
   partyName: string,
   makingKey = false,
+  partnerSigns = false,
 ): string | undefined {
-  if (choice.kind === "off") return undefined;
-  if (choice.identity === undefined)
-    return makingKey ? MAKING_SIGNING_KEY : NO_SIGNING_IDENTITY_PROBLEM;
+  if (choice.kind === "off")
+    return partnerSigns ? PARTNER_SIGNS_RECEIPT_OFF_PROBLEM : undefined;
+  if (choice.identity === undefined) {
+    if (makingKey) return MAKING_SIGNING_KEY;
+    return partnerSigns
+      ? PARTNER_SIGNS_NO_IDENTITY_PROBLEM
+      : NO_SIGNING_IDENTITY_PROBLEM;
+  }
   if (choice.identity.name !== partyName)
     return signingNameProblem(choice.identity.name);
   return undefined;

@@ -1282,8 +1282,8 @@ describe("POST /api/jobs on the webrtc channel and the working folder's files", 
     await manager.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS });
     const first = await postJob(validWebrtcAcceptanceIntent());
     const { id } = (await first.json()) as { id: string };
-    expect(manager.heldInvitation(TEST_INVITATION_REFERENCE)).toEqual({
-      status: "not-held",
+    expect(await manager.heldInvitation(TEST_INVITATION_REFERENCE)).toEqual({
+      kind: "not-held",
     });
     await manager.deleteJob(id);
     await awaitChildSettled(() => manager.occupiedSlotId() === null, signal);

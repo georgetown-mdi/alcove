@@ -850,8 +850,8 @@ describe("after the handshake", () => {
     const { manager, dataRoot, heldInvitations } = await afterRotatedRun({
       STUB_ARGV_FILE: argvFile,
     });
-    expect(manager.heldInvitation(TEST_INVITATION_REFERENCE)).toEqual({
-      status: "not-held",
+    expect(await manager.heldInvitation(TEST_INVITATION_REFERENCE)).toEqual({
+      kind: "not-held",
     });
 
     const reopened = holdTestInvitation(
@@ -866,7 +866,9 @@ describe("after the handshake", () => {
     expect(argvFlag(argvFile, "--config-file")).toBe(configPathIn(dataRoot));
     expect(argvFlag(argvFile, "--key-file")).toBe(keyPathIn(dataRoot));
     expect(fs.readFileSync(keyPathIn(dataRoot), "utf8")).toBe(ROTATED_KEY);
-    expect(manager.heldInvitation(reopened)).toEqual({ status: "not-held" });
+    expect(await manager.heldInvitation(reopened)).toEqual({
+      kind: "not-held",
+    });
   });
 
   test("the same invitation held as a link inside other text runs over the pair, and another invitation in such a text runs alcove accept over it", async () => {

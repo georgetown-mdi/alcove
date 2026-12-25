@@ -9,6 +9,8 @@ import {
   BROWSER_SIGNING_OFF,
   MAKING_SIGNING_KEY,
   NO_SIGNING_IDENTITY_PROBLEM,
+  PARTNER_SIGNS_NO_IDENTITY_PROBLEM,
+  PARTNER_SIGNS_RECEIPT_OFF_PROBLEM,
   acceptedInvitationPin,
   browserRunSigningOptions,
   browserSigner,
@@ -58,6 +60,28 @@ describe("browserSigningProblem", () => {
     expect(browserSigningProblem(BROWSER_SIGNING_OFF, party, true)).toBe(
       undefined,
     );
+  });
+
+  test("under a partner who signs, a receipt turned off cannot start, and no hold says to turn it off", () => {
+    const party = "County Health Dept";
+    const noKey = { kind: "on", identity: undefined } as const;
+    expect(browserSigningProblem(BROWSER_SIGNING_OFF, party, false, true)).toBe(
+      PARTNER_SIGNS_RECEIPT_OFF_PROBLEM,
+    );
+    expect(browserSigningProblem(noKey, party, false, true)).toBe(
+      PARTNER_SIGNS_NO_IDENTITY_PROBLEM,
+    );
+    expect(browserSigningProblem(noKey, party, true, true)).toBe(
+      MAKING_SIGNING_KEY,
+    );
+    expect(
+      browserSigningProblem(
+        { kind: "on", identity: IDENTITY },
+        party,
+        false,
+        true,
+      ),
+    ).toBe(undefined);
   });
 
   test("a party name the identity does not sign as says a new identity is needed, in one sentence", () => {

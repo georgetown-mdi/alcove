@@ -148,11 +148,10 @@ export type JobInvitationReviewResponse =
 export type JobInvitationFileResponse =
   JobInvitationReviewResponse | { status: WorkingFolderFileStatus };
 
-/** An invitation the console reviewed and holds, as a review answers it and
- * `POST /api/jobs/invitation/held` answers it again: over an `alcove.yaml`
- * kept in the working folder, with what the CLI's review states accepting
- * would write into it, `keptConfiguration`, and, where every exchange would
- * then be refused, why, `refusedRuns`. */
+/** An invitation the console reviewed and holds, as a review answers it:
+ * over an `alcove.yaml` kept in the working folder, with what the CLI's review
+ * states accepting would write into it, `keptConfiguration`, and, where every
+ * exchange would then be refused, why, `refusedRuns`. */
 export interface JobHeldInvitationResponse {
   status: "read";
   invitationReference: string;
@@ -162,7 +161,9 @@ export interface JobHeldInvitationResponse {
   refusedRuns?: ReviewedRefusedRuns;
 }
 
-/** The `200` answer of `POST /api/jobs/invitation/held`: the invitation, or
- * `not-held` where the console holds none under the reference. */
+/** The `200` answer of `POST /api/jobs/invitation/held`: the invitation as
+ * its review answered it, or, where that review was over a kept
+ * `alcove.yaml`, as a new one does, a refusal among them; or `not-held` where
+ * the console holds none under the reference. */
 export type JobHeldInvitationLookupResponse =
-  JobHeldInvitationResponse | { status: "not-held" };
+  JobInvitationReviewResponse | { status: "not-held" };

@@ -334,6 +334,8 @@ export type AcceptorScreenAction =
       heldSignalingServer?: SignalingServerProjection | null;
       sampleOffered?: boolean;
     }
+  /** The console's CLI reviewed the invitation on the page again. */
+  | { type: "invitation-reviewed-again"; invitation: AcceptableInvitation }
   /** The work column shows a step and, on the columns step, its sub-section. The
    * browser's own history push is the screen's. */
   | {
@@ -591,6 +593,11 @@ export function acceptorScreenReducer(
         rendezvous: action.rendezvous,
         heldSignalingServer: action.heldSignalingServer ?? null,
         sampleOffered: action.sampleOffered === true,
+        decode: { status: "ready", invitation: action.invitation },
+      };
+    case "invitation-reviewed-again":
+      return {
+        ...state,
         decode: { status: "ready", invitation: action.invitation },
       };
     case "step-shown":

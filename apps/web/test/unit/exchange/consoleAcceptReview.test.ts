@@ -148,6 +148,7 @@ describe("consoleAcceptReview", () => {
         kind: "console",
         message: INVITATION_PASTE_NOT_READ_TEXT.error,
       },
+      incomplete: true,
     });
   });
 });
@@ -175,7 +176,7 @@ describe("consoleAcceptPageReview", () => {
     review: REVIEWED_INVITATION,
   };
 
-  test("a fragment naming a held invitation asks for it, and the CLI does not review it again", async () => {
+  test("a fragment naming a held invitation asks for it by its reference", async () => {
     const { requests, fetchImpl } = consoleAnswering(READ_ANSWER);
     const outcome = await consoleAcceptPageReview(
       heldInvitationFragment(REFERENCE),

@@ -129,6 +129,15 @@ The console's page sends the request when the operator chooses the signed receip
 
 These conditions are judged when the choice's request would be sent, after any wait behind an earlier request.
 
+On the accept page, an invitation that states `inviterSigningFingerprint` is offered signed receipts on the review step. A yes there is the same choice of the signed receipt: its request is sent when the last step shows the receipts settings, under the conditions above, and never from the review step.
+
+Where the console's working folder keeps an `alcove.yaml`, the page shows no receipts settings, and the offer is made where neither that file nor what accepting changes in it signs. The page then has a button that sends the request from the review step, with the file's own `linkage_terms.identity` as the party name; `alcove accept` finds the identity it creates and turns the file's signing on. The page shows the `alcove config set signing.mode=certificate` command in place of the button:
+
+- where the file names an identity file of its own;
+- where the page has read no usable `linkage_terms.identity` from the file;
+- where the file exchanges over a shared folder (`connection.channel` is `filedrop`);
+- where the conditions above would withhold the request, or the page warns that the identity's folder may be shared.
+
 Whether the page establishes that the folder is shared is judged by where the identity would be created:
 
 - **In the working folder:** `GET /api/jobs/rendezvous` establishes that the shared folder holds it (`sharesDataRoot` true and `sharesDataRootUncertain` false). For a run over the shared folders an opened configuration names, the open's `sharedFolderHoldsWorkingFolder` decides it in place of the report.

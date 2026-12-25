@@ -53,6 +53,7 @@ import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { ExchangeDataSpec, PreparedExchange } from "@alcove/core/exchange";
+import { partnerSignsWhereYouDoNot } from "@alcove/core/consent/partnerSigns";
 import { detectFileConflicts } from "@alcove/party-files/fileUtils";
 import { assertPathsSavable } from "@alcove/party-files/configFilePaths";
 import { ownSetting, ownSettingEdit } from "@alcove/party-files/ownSettings";
@@ -74,7 +75,6 @@ import {
   exchangeRunConfigWrites,
   invitationRelayWrites,
   partnerPinReplacement,
-  partnerSignsWhereYouDoNot,
   persistExpectedPartnerDeduplicate,
   persistAcceptedPartnerFingerprint,
   persistInvitationRelay,

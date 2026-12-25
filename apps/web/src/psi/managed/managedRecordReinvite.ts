@@ -11,11 +11,13 @@ import {
   MANAGED_SFTP_CHANNEL,
   NO_STANDING_CONDITION,
   managedSftpRunTarget,
+  managedSigningFingerprint,
   parseManagedExchangeRecord,
   runnableManagedExchange,
   runnableManagedExchangeOrRefuse,
 } from "./managedExchangeRecord";
 import { signalingServerLocator } from "./managedRecordConnection";
+import { signingWithIdentity } from "./managedRecordLocalEdits";
 import { withRotatedSecret } from "./managedRecordRotation";
 
 import type {
@@ -46,6 +48,9 @@ export interface ManagedExchangeAcceptedReinviteRotation extends ManagedExchange
    * the invitation stores them: present on a webrtc exchange, absent on an
    * sftp one. */
   webrtcEndpoint?: WebRTCEndpoint;
+  /** The fingerprint of the browser identity an exchange that signs nothing
+   * signs with from here on. An exchange that signs keeps its own. */
+  signingIdentity?: string;
 }
 
 /** A re-invite's rotation: the {@link ManagedExchangeRotation} fields plus, on
@@ -201,6 +206,9 @@ function connectionAfterTake(
  * the write stores. On webrtc the connection also takes the invitation's
  * coordination server and relay ({@link connectionAfterTake}).
  *
+ * A rotation naming a `signingIdentity` first turns signing on with it where
+ * the record signs nothing, keeping a pin the document holds.
+ *
  * The partner signing pin: a rotation that replaces nothing stores its
  * `partnerSigningFingerprint` where the document signs in certificate mode
  * and holds no pin, and a document that signs nothing stores none, as a saved
@@ -236,7 +244,15 @@ export function applyManagedExchangeAcceptedReinvite(
     record.exchangeFile.connection,
     rotation.webrtcEndpoint,
   );
-  const { signing } = record.exchangeFile;
+  const signed: RunnableManagedExchangeRecord =
+    rotation.signingIdentity === undefined ||
+    managedSigningFingerprint(record) !== undefined
+      ? record
+      : {
+          ...record,
+          ...signingWithIdentity(record.exchangeFile, rotation.signingIdentity),
+        };
+  const { signing } = signed.exchangeFile;
   const stated = rotation.partnerSigningFingerprint;
   const replaced = rotation.replacesPartnerSigningFingerprint;
   const held = signing?.partnerFingerprint;
@@ -261,8 +277,8 @@ export function applyManagedExchangeAcceptedReinvite(
         "taking an invitation replaces only once the change is confirmed",
     );
   const next: RunnableManagedExchangeRecord = {
-    ...record,
-    exchangeFile: { ...record.exchangeFile, connection },
+    ...signed,
+    exchangeFile: { ...signed.exchangeFile, connection },
   };
   if (
     stated !== undefined &&

@@ -47,11 +47,15 @@ const FIRST = {
   id: "first",
   label: "Riverbend quarterly",
   holdsPartnerPin: true,
+  signs: true,
+  partyName: "Riverbend Clinic",
 };
 const SECOND = {
   id: "second",
   label: "",
   holdsPartnerPin: false,
+  signs: false,
+  partyName: "Riverbend Clinic",
   lastRunAt: "2026-07-01T09:00:00.000Z",
 };
 const CHANGE = {
@@ -170,6 +174,8 @@ describe("the note before the take of an invitation naming no signing fingerprin
         id: "none-mode",
         label: "",
         holdsPartnerPin: holdsPartnerSigningPin(record),
+        signs: false,
+        partyName: "Riverbend Clinic",
       },
     ]);
     if (state.kind !== "offered") throw new Error(state.kind);

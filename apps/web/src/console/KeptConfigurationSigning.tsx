@@ -1,0 +1,137 @@
+import { Box, Button, Text } from "@mantine/core";
+import { useState } from "react";
+
+import {
+  buildImageReference,
+  workingFolderCommand,
+} from "@alcove/printed-run-commands/dockerRunCommand";
+import { alcoveVersion } from "@utils/clientConfig";
+import { resolveSigningFingerprint } from "@psi/jobClient/signingIdentityClient";
+import styles from "@styles/app.module.css";
+import { useRequestGeneration } from "@utils/requestGeneration";
+
+import { TURN_ON_SIGNED_RECEIPTS_LABEL } from "../exchange/partnerSignsOfferModel";
+
+import { IdentityCommandLines } from "./IdentityCommandLines";
+
+import type { IdentityCommand } from "@psi/receiptsModel";
+import type { KeptFileReviewState } from "@exchange/keptConfigurationReviewModel";
+
+const TURN_ON_ARGS = ["config", "set", "signing.mode=certificate"];
+
+/** `alcove config set signing.mode=certificate` over the working folder's
+ * `alcove.yaml`, for the installed Alcove on Windows or from the image. */
+function turnOnCommand(onWindows: boolean): IdentityCommand {
+  return onWindows
+    ? { installedCommand: ["alcove", ...TURN_ON_ARGS].join(" ") }
+    : workingFolderCommand(TURN_ON_ARGS, {
+        image: buildImageReference(alcoveVersion()),
+      });
+}
+
+/**
+ * The yes to signed receipts over an `alcove.yaml` kept in the console's
+ * working folder, which the page's own receipts settings do not reach. The
+ * console makes the signing key for `makesKeyFor`, the name that file states,
+ * and `alcove accept` finds the key and turns the file's signing on. Where
+ * there is no such name, or no key came of it, the command that does both.
+ * Whether accepting turns signing on is the CLI's answer (`turnsOn`), which
+ * the page asks for again (`review`) once the key is made. A key made after
+ * this has unmounted, as for a newer invitation, is not reported to `onKey`.
+ */
+export function KeptConfigurationSigning({
+  makesKeyFor,
+  fingerprint,
+  review,
+  turnsOn,
+  onWindows,
+  onKey,
+  onReviewAgain,
+}: {
+  makesKeyFor: string | undefined;
+  /** The fingerprint of the key a yes made. */
+  fingerprint: string | undefined;
+  review: KeptFileReviewState;
+  turnsOn: boolean;
+  onWindows: boolean;
+  onKey: (fingerprint: string) => void;
+  onReviewAgain: () => void;
+}) {
+  const [making, setMaking] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const keyRequests = useRequestGeneration();
+
+  async function make(name: string): Promise<void> {
+    const request = keyRequests.next();
+    setMaking(true);
+    setFailed(false);
+    const outcome = await resolveSigningFingerprint(name);
+    if (!keyRequests.isCurrent(request)) return;
+    setMaking(false);
+    if (outcome.kind === "ok" && (outcome.boundIdentity ?? name) === name)
+      onKey(outcome.fingerprint);
+    else setFailed(true);
+  }
+
+  if (review === "asking")
+    return (
+      <Text size="sm" role="status">
+        Your signing key is ready. The console is checking your alcove.yaml
+        again.
+      </Text>
+    );
+  if (review === "unanswered")
+    return (
+      <>
+        <Text size="sm" c="error" role="alert">
+          Your signing key is ready, but the console could not check your
+          alcove.yaml again.
+        </Text>
+        <Button variant="default" onClick={onReviewAgain}>
+          Check again
+        </Button>
+      </>
+    );
+  if (turnsOn)
+    return (
+      <Text size="sm" role="status" className={styles.wrapAnywhere}>
+        Your signing key is ready. Accepting turns signed receipts on in your
+        alcove.yaml. Send your partner your fingerprint, so they can check that
+        the key is yours: <span className={styles.mono}>{fingerprint}</span>
+      </Text>
+    );
+  const notTurnedOn = failed || fingerprint !== undefined;
+  return (
+    <>
+      {makesKeyFor !== undefined && (
+        <Button
+          variant="default"
+          loading={making}
+          onClick={() => void make(makesKeyFor)}
+        >
+          {TURN_ON_SIGNED_RECEIPTS_LABEL}
+        </Button>
+      )}
+      {notTurnedOn && (
+        <Text size="sm" c="error" role="alert">
+          The console could not turn signed receipts on. The command below does,
+          or says why it cannot.
+        </Text>
+      )}
+      {(notTurnedOn || makesKeyFor === undefined) && (
+        <>
+          <Text size="sm">
+            To turn signed receipts on, run this command, then open this
+            invitation again. It makes your signing key if there is none.
+          </Text>
+          <Box w="100%">
+            <IdentityCommandLines
+              command={turnOnCommand(onWindows)}
+              ariaLabel="command turning on signed receipts"
+            />
+          </Box>
+        </>
+      )}
+    </>
+  );
+}

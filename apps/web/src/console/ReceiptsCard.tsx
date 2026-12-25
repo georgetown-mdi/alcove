@@ -38,6 +38,7 @@ import {
   certificateNotExportedNotice,
   defaultCommandBelow,
   defaultFingerprintCommand,
+  defaultKeyFolderMayBeShared,
   fingerprintCommand,
   fingerprintRequestProblem,
   identityRegenerationNotice,
@@ -50,8 +51,7 @@ import {
   receiptsSummary,
   receiptsWithField,
   receiptsWithResolvedIdentity,
-  sharedFolderHoldsDefaultKey,
-  sharedFolderProblemHidesDefaultKey,
+  sharedFolderReportAwaited,
   signingIdentityDivergence,
   signingKeyFolderShown,
   upgradeIdentityCommand,
@@ -274,11 +274,12 @@ interface RunningRequest {
  * draft that arrives with the mode on sends nothing until that button is
  * pressed, and neither does a choice where the exchange has no party name, the
  * file run in place names a signing key of its own, or the key would be made in
- * a folder shared with the partner ({@link sharedFolderHoldsDefaultKey}) or one
- * the console cannot tell is not, its shared folders being set wrongly
- * ({@link sharedFolderProblemHidesDefaultKey}); a choice for the default
- * location made before the console has reported its shared folders is held
- * until it does.
+ * a folder shared with the partner or one the console cannot tell is not, its
+ * shared folders being set wrongly ({@link defaultKeyFolderMayBeShared}); a
+ * choice for the default location made before the console has reported its
+ * shared folders is held until it does. A yes to the accept page's offer of
+ * signed receipts (`chosenOnReview`) is that choice too, sent when the card is
+ * shown, by the same rules.
  */
 export function ReceiptsCard({
   draft,
@@ -289,6 +290,7 @@ export function ReceiptsCard({
   maxAgeOffered = true,
   inPlaceSigningIdentity,
   partnerFingerprint,
+  chosenOnReview = false,
   onMakingKey,
   onChange,
 }: {
@@ -327,12 +329,19 @@ export function ReceiptsCard({
    * from its source: the accepted invitation, or the opened configuration
    * while the run is of that file. Absent is a first contact. */
   partnerFingerprint?: ReceiptsPartnerFingerprint;
+  /** The operator turned the signed receipt on at the accept page's review,
+   * before this card was shown. */
+  chosenOnReview?: boolean;
   /** Told whether a request that makes the missing key is running. */
   onMakingKey?: (making: boolean) => void;
   onChange: (draft: ReceiptsDraft) => void;
 }) {
   const requestProblemId = useId();
-  const [open, setOpen] = useState(false);
+  const keyOwedToReview =
+    chosenOnReview &&
+    draft.mode === "certificate" &&
+    draft.ownFingerprint === undefined;
+  const [open, setOpen] = useState(keyOwedToReview);
   const [resolving, setResolving] = useState(false);
   const [failure, setFailure] = useState<FingerprintFailure>();
   const [locationPickerOpen, setLocationPickerOpen] = useState(false);
@@ -401,18 +410,15 @@ export function ReceiptsCard({
   const fileNamesAnotherKey = inPlaceSigningIdentity?.kind === "file";
   const keyFolderMayBeShared =
     draft.identityLocation === undefined &&
-    [sharedFolderHoldsDefaultKey, sharedFolderProblemHidesDefaultKey].some(
-      (withholds) =>
-        withholds(
-          rendezvous,
-          openedFolderHoldsWorkingFolder,
-          runSyncsSharedFolder,
-        ),
+    defaultKeyFolderMayBeShared(
+      rendezvous,
+      openedFolderHoldsWorkingFolder,
+      runSyncsSharedFolder,
     );
   // Only the console's report says where a key at the default location lands.
   const reportAwaited =
     draft.identityLocation === undefined &&
-    (rendezvous === undefined || rendezvous.noAnswer === true);
+    sharedFolderReportAwaited(rendezvous);
   // Read by a choice's request after it waits behind an earlier one.
   const choiceWithheldRef = useRef(false);
   choiceWithheldRef.current =
@@ -447,6 +453,12 @@ export function ReceiptsCard({
     setUpgradedStatement(undefined);
     setCertificateNotExported(false);
   }, [draft.mode, identityLocationKey, fingerprintRequests]);
+
+  // An effect, so that StrictMode's second mount sends the choice again after
+  // the first mount's request is disowned.
+  useEffect(() => {
+    if (keyOwedToReview) signedReceiptJustChosen.current = true;
+  }, []);
 
   // Declared after the effect that ends the previous visit's request, which
   // would otherwise disown this one.

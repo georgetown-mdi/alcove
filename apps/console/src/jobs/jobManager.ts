@@ -206,7 +206,7 @@ import type {
 
 import type {
   InvitationReviewSource,
-  JobHeldInvitationLookupResponse,
+  JobHeldInvitationResponse,
 } from "@alcove/console-job-api/invitationFile";
 import type {
   JobTermsApplyRequest,
@@ -3432,7 +3432,6 @@ export class JobManager {
     source: InvitationReviewSource,
     requestSignal?: AbortSignal,
   ): Promise<InvitationReviewAnswer | { kind: WorkingFolderFileStatus }> {
-    if (this.shuttingDown) throw new ConsoleShuttingDownError();
     const read =
       source.kind === "pasted"
         ? { kind: "text" as const, contents: source.invitation }
@@ -3443,6 +3442,22 @@ export class JobManager {
           );
     if (read.kind !== "text") return read;
     const text = read.contents;
+    return this.reviewInvitationText(
+      text,
+      (reviewed) =>
+        this.heldInvitations.hold({ invitationText: text, ...reviewed }),
+      requestSignal,
+    );
+  }
+
+  /** Review `text` over the working folder as it is, answering the reference
+   * `hold` gives a reviewed text. */
+  private async reviewInvitationText(
+    text: string,
+    hold: Parameters<typeof invitationReviewAnswer>[1],
+    requestSignal: AbortSignal | undefined,
+  ): Promise<InvitationReviewAnswer> {
+    if (this.shuttingDown) throw new ConsoleShuttingDownError();
     const keptFiles = workingFolderExchangeFilesLeft(this.dataRoot).includes(
       JOB_FILE_NAMES.config,
     )
@@ -3457,29 +3472,49 @@ export class JobManager {
         stop: withRequestSignal(shutdownStop, requestSignal),
       }),
     );
-    return invitationReviewAnswer(result, (reviewed) =>
-      this.heldInvitations.hold({ invitationText: text, ...reviewed }),
-    );
+    return invitationReviewAnswer(result, hold);
   }
 
-  /** The invitation a review held under `invitationReference`, as the review
-   * answered it, or `not-held` where the console holds none under it. */
-  heldInvitation(invitationReference: string): JobHeldInvitationLookupResponse {
+  /**
+   * The invitation a review held under `invitationReference`, or `not-held`
+   * where the console holds none under it. One reviewed over an `alcove.yaml`
+   * kept in the working folder is reviewed again as {@link reviewInvitation}
+   * does, so the answer states the folder as it is, and stays held under the
+   * same reference whatever that review finds. Any other is answered as its
+   * review was.
+   *
+   * @throws {ConsoleShuttingDownError} where it is reviewed again after
+   *   {@link shutdown}.
+   */
+  async heldInvitation(
+    invitationReference: string,
+    requestSignal?: AbortSignal,
+  ): Promise<InvitationReviewAnswer | { kind: "not-held" }> {
     const held = this.heldInvitations.get(invitationReference);
-    return held === undefined
-      ? { status: "not-held" }
-      : {
-          status: "read",
-          invitationReference,
-          demoSiteLink: held.demoSiteLink,
-          review: held.review,
-          ...(held.keptConfiguration !== undefined
-            ? { keptConfiguration: held.keptConfiguration }
-            : {}),
-          ...(held.refusedRuns !== undefined
-            ? { refusedRuns: held.refusedRuns }
-            : {}),
-        };
+    if (held === undefined) return { kind: "not-held" };
+    if (held.keptConfiguration !== undefined) {
+      const reviewed = await this.reviewInvitationText(
+        held.invitationText,
+        () => invitationReference,
+        requestSignal,
+      );
+      // An exchange may have started from it while the review ran.
+      return this.heldInvitations.get(invitationReference) === undefined
+        ? { kind: "not-held" }
+        : reviewed;
+    }
+    return {
+      kind: "answer",
+      answer: {
+        status: "read",
+        invitationReference,
+        demoSiteLink: held.demoSiteLink,
+        review: held.review,
+        ...(held.refusedRuns !== undefined
+          ? { refusedRuns: held.refusedRuns }
+          : {}),
+      } satisfies JobHeldInvitationResponse,
+    };
   }
 
   /** Whether a run is starting, or the slot's run has a child that has not

@@ -94,7 +94,7 @@ export interface ManagedExchangeLocalEdits {
  * against the pin, and receipts signed before a move stay anchored; a `none`
  * block with neither to keep is left out.
  */
-function signingWithIdentity(
+export function signingWithIdentity(
   exchangeFile: ExchangeSpec,
   fingerprint: string | null,
 ): Pick<ManagedExchangeRecord, "exchangeFile" | "signingIdentity"> {

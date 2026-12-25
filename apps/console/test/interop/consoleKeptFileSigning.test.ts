@@ -1,0 +1,201 @@
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import path from "node:path";
+import { tmpdir } from "node:os";
+
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import {
+  cliEntry,
+  expectCliSucceeded,
+  invitationFrom,
+  sharedSecretIn,
+  startCli,
+} from "@alcove/testkit/cliParty";
+import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
+
+import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
+import { JobManager } from "@jobs/jobManager";
+
+/**
+ * What the real `alcove accept` states of signing over an `alcove.yaml` kept
+ * in the console's working folder, each time the console asks for a held
+ * invitation from a partner who signs, and what accepting it then writes.
+ */
+
+const CSV =
+  "ssn,first_name,last_name,date_of_birth\n" +
+  "111223333,bob,smith,1990-01-02\n";
+const PARTNER_IDENTITY = "Agency A, a@agency-a.example";
+const CONSOLE_IDENTITY = "Agency B, b@agency-b.example";
+
+let root: string;
+let partnerDir: string;
+let dataRoot: string;
+let manager: JobManager;
+let invitation: string;
+
+/** Run the real `alcove` in `cwd` as an operator there does. */
+async function alcove(cwd: string, ...args: Array<string>) {
+  const run = await startCli({ args, cwd, timeoutMs: 60_000 });
+  expectCliSucceeded(run, args.join(" "));
+  return run;
+}
+
+/** The `signing.mode` of the working folder's `alcove.yaml`. */
+function keptMode(): unknown {
+  const config = parseSensitiveYaml(
+    readFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), "utf8"),
+    "kept configuration",
+  ) as { signing?: { mode?: unknown } };
+  return config.signing?.mode ?? "none";
+}
+
+/** What an answer states of the kept file's signing, and its reference. */
+function signingIn(
+  answer: Awaited<
+    ReturnType<JobManager["heldInvitation" | "reviewInvitation"]>
+  >,
+): { reference: string; mode: string; turnedOnWith: string | undefined } {
+  if (answer.kind !== "answer" || answer.answer.status !== "read")
+    throw new Error(`the CLI took no review: ${JSON.stringify(answer)}`);
+  const kept = answer.answer.keptConfiguration as
+    | {
+        signing: { mode: string };
+        setsCertificateSigning?: { identityFile: string };
+      }
+    | undefined;
+  if (kept === undefined) throw new Error("no kept configuration was stated");
+  return {
+    reference: answer.answer.invitationReference,
+    mode: kept.signing.mode,
+    turnedOnWith: kept.setsCertificateSigning?.identityFile,
+  };
+}
+
+/** Accept `text` in the working folder on the command line. */
+async function accept(text: string, ...flags: Array<string>): Promise<void> {
+  const invitationFile = path.join(root, "invitation.txt");
+  writeFileSync(invitationFile, text);
+  await alcove(
+    dataRoot,
+    "accept",
+    "--consent-to-terms",
+    "--no-run",
+    ...flags,
+    `@${invitationFile}`,
+  );
+}
+
+/** Take the invitation into the kept files, whose stored secret it
+ * replaces. */
+async function acceptIntoKeptFiles(): Promise<void> {
+  const before = sharedSecretIn(dataRoot);
+  await accept(invitation);
+  expect(sharedSecretIn(dataRoot)).not.toBe(before);
+}
+
+beforeEach(async () => {
+  root = mkdtempSync(path.join(tmpdir(), "alcove-console-kept-"));
+  partnerDir = path.join(root, "partner");
+  dataRoot = path.join(root, "console");
+  const configHome = path.join(root, "config");
+  for (const dir of [partnerDir, dataRoot, configHome]) mkdirSync(dir);
+  vi.stubEnv("XDG_CONFIG_HOME", configHome);
+  vi.stubEnv("ALCOVE_SIGNING_DIR", "");
+  manager = new JobManager({ dataRoot, binaryPath: cliEntry });
+  writeFileSync(path.join(partnerDir, "input.csv"), CSV);
+
+  await alcove(
+    partnerDir,
+    "init",
+    "--identity",
+    PARTNER_IDENTITY,
+    "sftp://partner.sftp.test/drop",
+    "input.csv",
+  );
+  // The files the working folder keeps are those an earlier invitation left,
+  // made before the partner signed.
+  const earlier = invitationFrom(await alcove(partnerDir, "invite"));
+  await accept(earlier, "--identity", CONSOLE_IDENTITY);
+  rmSync(path.join(partnerDir, JOB_FILE_NAMES.key));
+
+  const partnerKey = path.join(partnerDir, "signing.json");
+  await alcove(
+    partnerDir,
+    "identity",
+    "fingerprint",
+    `--identity=${PARTNER_IDENTITY}`,
+    `--identity-file=${partnerKey}`,
+  );
+  await alcove(
+    partnerDir,
+    "config",
+    "set",
+    `signing.identity_file=${partnerKey}`,
+    "signing.mode=certificate",
+  );
+  invitation = invitationFrom(await alcove(partnerDir, "invite"));
+});
+
+afterEach(async () => {
+  await manager.shutdown();
+  vi.unstubAllEnvs();
+  rmSync(root, { recursive: true, force: true });
+});
+
+const review = async () =>
+  signingIn(await manager.reviewInvitation({ kind: "pasted", invitation }));
+
+test("with no signing key it says nothing of signing, and accepting leaves the file unsigned", async () => {
+  const { reference, ...signing } = await review();
+  expect(signing).toEqual({ mode: "none", turnedOnWith: undefined });
+  expect(signingIn(await manager.heldInvitation(reference))).toEqual({
+    reference,
+    ...signing,
+  });
+  await acceptIntoKeptFiles();
+  expect(keptMode()).toBe("none");
+});
+
+test("once the console has made the key, it says accepting turns signing on, and accepting does", async () => {
+  const { reference } = await review();
+  expect(
+    await manager.resolveSigningFingerprint({
+      identityLabel: CONSOLE_IDENTITY,
+      exportCertificate: false,
+    }),
+  ).toMatchObject({ kind: "ok", created: true });
+
+  const held = signingIn(await manager.heldInvitation(reference));
+  expect(held).toEqual({
+    reference,
+    mode: "none",
+    turnedOnWith: expect.stringMatching(/signing-identity\.json$/),
+  });
+  await acceptIntoKeptFiles();
+  expect(keptMode()).toBe("certificate");
+});
+
+test("once the operator has turned signing on, it says the file signs, and accepting leaves it on", async () => {
+  const { reference } = await review();
+  await alcove(
+    dataRoot,
+    "identity",
+    "fingerprint",
+    `--identity=${CONSOLE_IDENTITY}`,
+  );
+  await alcove(dataRoot, "config", "set", "signing.mode=certificate");
+  expect(signingIn(await manager.heldInvitation(reference))).toEqual({
+    reference,
+    mode: "certificate",
+    turnedOnWith: undefined,
+  });
+  await acceptIntoKeptFiles();
+  expect(keptMode()).toBe("certificate");
+});

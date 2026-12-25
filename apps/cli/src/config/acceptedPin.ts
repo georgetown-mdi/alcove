@@ -70,25 +70,6 @@ export function acceptedSigningBlock(
 }
 
 /**
- * Whether accepting an invitation stating `inviterSigningFingerprint` leaves
- * this party unsigned under a partner that signs: an invitation states a
- * fingerprint only where its inviter signs receipts, and a signing party
- * refuses a partner that presents no certificate, so the exchange is refused
- * on both sides until this party signs too. `keptSigningMode` is the signing
- * mode of the configuration an acceptance keeps, `undefined` where it keeps
- * none or the kept one has no `signing` block; a configuration an acceptance
- * writes is {@link acceptedSigningBlock}, which does not sign.
- */
-export function partnerSignsWhereYouDoNot(
-  inviterSigningFingerprint: string | undefined,
-  keptSigningMode: SigningConfig["mode"] | undefined,
-): boolean {
-  return (
-    inviterSigningFingerprint !== undefined && keptSigningMode !== "certificate"
-  );
-}
-
-/**
  * Write the fingerprint an accepted invitation states into
  * `signing.partner_fingerprint` of the existing configuration at
  * `configPath`, replacing any pin on file: accepting a new invitation is how

@@ -28,6 +28,7 @@ import {
   OPEN_SAVED_EXCHANGE_LABEL,
   SAVED_EXCHANGE_OFFER_TITLE,
   USE_FOR_SAVED_EXCHANGE_LABEL,
+  chosenMatch,
   savedExchangeDescription,
   savedExchangeName,
   savedExchangeOfferChangeCancelled,
@@ -40,6 +41,7 @@ import {
   savedExchangeTakenTitle,
 } from "./savedExchangeOfferModel";
 import { forgetAcceptedInvitation } from "./acceptedInvitation";
+import { useSavedExchangeSigning } from "./savedExchangeSigning";
 
 import type {
   SavedExchangeOfferChannel,
@@ -57,17 +59,20 @@ import type { PendingSigningChange } from "@recurring/partnerReinviteModel";
  * ({@link takePartnerReinvite}), with its
  * confirmation of a changed signing fingerprint. Once taken, the page
  * forgets the invitation and `onTaken` tells the accept screen to stop
- * offering the accept flow for it.
+ * offering the accept flow for it. `onOffered` tells it whether an exchange is
+ * offered.
  */
 export function SavedExchangeOffer({
   encoded,
   token,
   channel,
+  onOffered,
   onTaken,
 }: {
   encoded: string;
   token: InvitationToken;
   channel: SavedExchangeOfferChannel;
+  onOffered: (offered: boolean) => void;
   onTaken: () => void;
 }) {
   const navigate = useNavigate();
@@ -84,6 +89,10 @@ export function SavedExchangeOffer({
       live = false;
     };
   }, [token]);
+  const isOffered = state.kind === "offered";
+  useEffect(() => {
+    onOffered(isOffered);
+  }, [isOffered, onOffered]);
 
   if (state.kind === "reading" || state.kind === "none") return null;
 
@@ -125,7 +134,8 @@ export function SavedExchangeOffer({
 
 /** The offer while it is offered, which reads the run lock of the chosen
  * exchange: a run of it can hold the lock the take needs, in this window or
- * another. */
+ * another. Where the partner signs and the chosen exchange does not, the take
+ * waits for the signing key it then turns signing on with. */
 function OfferedSavedExchanges({
   offered,
   encoded,
@@ -147,12 +157,24 @@ function OfferedSavedExchanges({
     recheckLock,
     lockRefused: reportLockRefused,
   } = useManagedRunInFlight(offered.chosenId, false);
+  const chosen = chosenMatch(offered);
+  const signing = useSavedExchangeSigning({
+    exchangeId: offered.chosenId,
+    partyName: chosen?.partyName ?? "",
+    signs: chosen?.signs === true,
+    partnerFingerprint:
+      chosen === undefined ? undefined : token.inviterSigningFingerprint,
+  });
 
   const take = async (afterStop: boolean, confirmed?: PendingSigningChange) => {
+    if (signing.held) return;
     setState(savedExchangeOfferTakeStarted(offered));
     const end = await takePartnerReinviteInView({
       take: (invitation, options) =>
-        takePartnerReinvite(offered.chosenId, invitation, options),
+        takePartnerReinvite(offered.chosenId, invitation, {
+          ...options,
+          ...signing.takeOptions,
+        }),
       view: offered.view,
       input: encoded,
       afterStop,
@@ -164,7 +186,7 @@ function OfferedSavedExchanges({
     );
     if (end.lockRefused) reportLockRefused();
     if (next.kind === "taken") {
-      forgetAcceptedInvitation();
+      forgetAcceptedInvitation(encoded);
       onTaken();
     }
     setState(next);
@@ -189,9 +211,10 @@ function OfferedSavedExchanges({
           <Radio.Group
             label="Saved exchange"
             value={offered.chosenId}
-            onChange={(chosenId) =>
-              setState(savedExchangeOfferChosen(offered, chosenId))
-            }
+            onChange={(chosenId) => {
+              signing.reset();
+              setState(savedExchangeOfferChosen(offered, chosenId));
+            }}
           >
             {offered.matches.map((match) => (
               <Radio
@@ -205,10 +228,11 @@ function OfferedSavedExchanges({
             ))}
           </Radio.Group>
         )}
+        {signing.offer}
         <SigningChangeAlert
           pending={offered.view.pending}
           busy={offered.busy}
-          confirmBlocked={inFlight}
+          confirmBlocked={inFlight || signing.held}
           onConfirm={(change) => void take(false, change)}
           onCancel={() => setState(savedExchangeOfferChangeCancelled(offered))}
         />
@@ -220,7 +244,9 @@ function OfferedSavedExchanges({
           <Button
             onClick={() => void take(false)}
             loading={offered.busy}
-            disabled={offered.view.pending !== undefined || inFlight}
+            disabled={
+              offered.view.pending !== undefined || inFlight || signing.held
+            }
           >
             {USE_FOR_SAVED_EXCHANGE_LABEL}
           </Button>
@@ -233,7 +259,7 @@ function OfferedSavedExchanges({
           </Button>
         </Group>
         <ManagedRunHolderNote
-          holder={holder}
+          holder={signing.held ? undefined : holder}
           text={PARTNER_REINVITE_HELD_BY_RUN_TEXT}
           stopLabel={partnerReinviteStopLabel(offered.view)}
           busy={offered.busy}

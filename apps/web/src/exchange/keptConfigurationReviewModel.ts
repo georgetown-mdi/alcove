@@ -33,6 +33,12 @@ export interface KeptConfigurationReview {
   governing: ReadonlyArray<KeptReviewLine>;
 }
 
+/** Whether the CLI's review on the page is of the kept `alcove.yaml` as it
+ * is: `current`; `asking` while the console reviews the invitation again,
+ * after the page made a signing key; or `unanswered` where that review did
+ * not complete. */
+export type KeptFileReviewState = "current" | "asking" | "unanswered";
+
 /** The CLI's account of the kept `alcove.yaml` an accepted `invitation`
  * would be taken into, or undefined where the working folder keeps none
  * and the page's own choices apply. */
@@ -101,8 +107,9 @@ export const KEPT_CONFIGURATION_INTRO =
   "Your working folder already holds an alcove.yaml. Accepting takes this " +
   "invitation into that file, and every run over it uses the file's own " +
   "settings, so this page does not offer choices for your name, duplicate " +
-  "matching, columns, allowed relays, file handling, or receipts and " +
-  "record keeping.";
+  "matching, columns, allowed relays, file handling, or record keeping. It " +
+  "offers signed receipts only where your partner signs them and your " +
+  "alcove.yaml does not.";
 
 /** What the consent step shows in place of the name field. */
 export const KEPT_CONFIGURATION_NAME_NOTE =
@@ -291,29 +298,36 @@ function columnsLine(kept: ReviewedKeptConfiguration): KeptReviewLine {
   ];
 }
 
-function signingLine(kept: ReviewedKeptConfiguration): KeptReviewLine {
-  switch (kept.signing.mode) {
-    case "certificate":
-      return kept.signing.identityFile === undefined
-        ? ["Receipts: a signed receipt both parties and an auditor can check."]
-        : [
-            "Receipts: a signed receipt both parties and an auditor can " +
-              "check, signed with the signing key file ",
-            { code: kept.signing.identityFile },
-            ".",
-          ];
-    default:
-      return ["Receipts: none, only the ordinary unsigned record."];
-  }
+/** What the file does about receipts once the invitation is accepted. */
+function signingLine(
+  kept: ReviewedKeptConfiguration,
+  state: KeptFileReviewState,
+): KeptReviewLine {
+  if (state !== "current")
+    return ["Receipts: not checked since your signing key was made."];
+  const signs =
+    kept.setsCertificateSigning ??
+    (kept.signing.mode === "certificate" ? kept.signing : undefined);
+  if (signs === undefined)
+    return ["Receipts: none, only the ordinary unsigned record."];
+  return signs.identityFile === undefined
+    ? ["Receipts: a signed receipt both parties and an auditor can check."]
+    : [
+        "Receipts: a signed receipt both parties and an auditor can " +
+          "check, signed with the signing key file ",
+        { code: signs.identityFile },
+        ".",
+      ];
 }
 
 function governingLines(
   kept: ReviewedKeptConfiguration,
+  state: KeptFileReviewState,
 ): Array<KeptReviewLine> {
   return [
     ...allowedRelayLines(kept),
     columnsLine(kept),
-    signingLine(kept),
+    signingLine(kept, state),
     ...kept.keptSettings.map(
       ({ setting, invitation, kept: own }): KeptReviewLine => [
         `${KEPT_SETTING_LABELS[setting]}: the file keeps `,
@@ -327,9 +341,10 @@ function governingLines(
 }
 
 /** The account the page shows of `kept`, line for line as the CLI stated
- * it. */
+ * it, except what it stated of receipts where `state` is not `current`. */
 export function keptConfigurationReview(
   kept: ReviewedKeptConfiguration,
+  state: KeptFileReviewState = "current",
 ): KeptConfigurationReview {
-  return { changes: changeLines(kept), governing: governingLines(kept) };
+  return { changes: changeLines(kept), governing: governingLines(kept, state) };
 }

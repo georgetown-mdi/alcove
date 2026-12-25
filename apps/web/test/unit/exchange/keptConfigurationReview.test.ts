@@ -143,6 +143,31 @@ describe("the accept page over a kept alcove.yaml", () => {
     );
   });
 
+  test("states signed receipts where accepting turns them on in a file that does not sign", () => {
+    const review = keptConfigurationReview({
+      ...KEPT,
+      signing: { mode: "none" },
+      setsCertificateSigning: { identityFile: "/data/key.json" },
+    });
+    expect(review.changes.map(read)).toContain(
+      "Signed receipts are turned on, with the signing key file [/data/key.json].",
+    );
+    expect(review.governing.map(read)).toContain(
+      "Receipts: a signed receipt both parties and an auditor can check, " +
+        "signed with the signing key file [/data/key.json].",
+    );
+  });
+
+  test.each(["asking", "unanswered"] as const)(
+    "states nothing of receipts as checked while a new review is %s",
+    (state) => {
+      const governing = keptConfigurationReview(KEPT, state).governing;
+      expect(
+        governing.map(read).filter((line) => line.startsWith("Receipts:")),
+      ).toEqual(["Receipts: not checked since your signing key was made."]);
+    },
+  );
+
   test("withholds every control the kept file overrides", () => {
     expect(acceptorOfferedControls(opened(KEPT))).toEqual({
       name: false,
