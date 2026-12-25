@@ -181,6 +181,46 @@ describe("mapToPrs", () => {
     ]);
   });
 
+  it("gives an agent that runs git in a main checkout with an underscore and a space no PR from a branch checked out there", () => {
+    const tree = "/work/my_repo x";
+    const linked = `${tree}/.claude/worktrees/agent-afixture3`;
+    const sessions = [
+      session(
+        "s1",
+        { main: 0, subagents: 5, workflow: 0, total: 5 },
+        {
+          projectDir: "-work-my-repo-x",
+          worktreeBranches: {
+            [tree]: { "add-report": 1 },
+            [linked]: { "fix-parser": 1 },
+          },
+        },
+      ),
+      session(
+        "s2",
+        { main: 0, subagents: 0, workflow: 0, total: 0 },
+        { projectDir: "-work-my-repo-x--claude-worktrees-agent-afixture3" },
+      ),
+    ];
+    const agents = [
+      agent("s1", "agent-reader", 3, {
+        kind: "subagent",
+        branches: ["main"],
+        namedWorktrees: { [tree]: 9 },
+      }),
+      agent("s1", "agent-implementer", 2, {
+        kind: "subagent",
+        branches: ["main"],
+        namedWorktrees: { [tree]: 9, [linked]: 1 },
+      }),
+    ];
+    mapToPrs(sessions, agents, PRS, RANGE);
+    expect(agents.map((a) => [a.id, a.pr])).toEqual([
+      ["agent-reader", null],
+      ["agent-implementer", 2101],
+    ]);
+  });
+
   it("splits a main-recorded agent evenly over the PRs its words name equally often", () => {
     const sessions = [
       session("s1", { main: 0, subagents: 4, workflow: 0, total: 4 }),

@@ -123,10 +123,10 @@ export function mapToPrs(sessions, agents, allPrs, prRange) {
     agentsBySession.get(k).push(a);
   }
   const startDirs = new Set(sessions.map((s) => s.store + "\0" + s.projectDir));
-  // Claude Code names a project directory by its path, `/` and `.` as `-`.
+  // Claude Code names a project directory by its path, non-alphanumerics as `-`.
   const isMainCheckout = (store, tree) =>
     !tree.includes("/worktrees/") &&
-    startDirs.has(store + "\0" + tree.replace(/[/.]/g, "-"));
+    startDirs.has(store + "\0" + tree.replace(/[^A-Za-z0-9]/g, "-"));
   const treeBranches = new Map();
   for (const s of sessions) {
     for (const [tree, branches] of Object.entries(s.worktreeBranches || {})) {

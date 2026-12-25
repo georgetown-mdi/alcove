@@ -146,8 +146,9 @@ when it delivers value, stepping back on a repeat hotspot). A fix review runs wh
 the budget.
 
 When you ask the owner to raise a spent budget, state the default recommendations
-below with the ask. The size thresholds are measured -- the quartiles of branch diff
-size over the rounds of 2026-12-12 to 2026-12-25 -- and re-fit at each retro, so quote
+below with the ask. The size thresholds are measured -- quartiles of branch diff size
+over the rounds of 2026-10-09 to 2026-10-23 for the lower and of 2026-12-12 to
+2026-12-25 for the upper -- and re-fit at each retro, so quote
 them as measured, not as constants. All are advisory: nothing enforces them, and the
 owner's word settles the round.
 
