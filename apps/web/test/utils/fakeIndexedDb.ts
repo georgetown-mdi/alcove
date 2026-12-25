@@ -210,7 +210,7 @@ export function createFakeIndexedDb(): FakeIndexedDb {
         );
       const sortedKeys = () => [...data.keys()].sort();
       return {
-        get: (key: string) => issue(name, "get", (d) => d.get(key)),
+        get: (key: string) => issue(name, "get", (d) => d.get(String(key))),
         getAll: () =>
           issue(name, "getAll", (d) =>
             [...d.keys()].sort().map((key) => d.get(key)),
@@ -235,7 +235,7 @@ export function createFakeIndexedDb(): FakeIndexedDb {
         },
         delete: (key: string) =>
           issue(name, "delete", (d) => {
-            d.delete(key);
+            d.delete(String(key));
           }),
         clear: () =>
           issue(name, "clear", (d) => {

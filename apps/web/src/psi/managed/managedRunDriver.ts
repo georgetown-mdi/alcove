@@ -60,17 +60,23 @@ import {
   partnerCertificateMoveRecordedRunNotice,
   partnerCertificateMoveUnrecordedRunNotice,
   partnerCertificatePinnedRunNotice,
+  runMayHaveSentNotice,
   undeclaredColumnsRunNotice,
 } from "../runWarnings";
 import { buildRunOutputs } from "../runOutputs";
 import { signedRunReceipt } from "../signedRunReceipt";
 
+import {
+  dropMayHaveSentRun,
+  noteMayHaveSentRun,
+  noteUnfiledDisclosureRun,
+  readUnfiledDisclosures,
+} from "../unfiledDisclosureStore";
 import { CLOSE_OUTCOME_WARNINGS } from "../exchangeLifecycle";
 import { appendDisclosureRecordToStore } from "../disclosureAccountingStore";
 import { authenticateExchange } from "../authenticateExchange";
 import { browserPsiEngineFactory } from "../workers/psiCryptoWorkerClient";
 import { loadWebPsiEngine } from "../webPsiEngine";
-import { noteUnfiledDisclosureRun } from "../unfiledDisclosureStore";
 import { openPeerRunConnection } from "../transport/runConnection";
 import { openRunConnectionWithRelayFallback } from "../transport/relayFallback";
 import { waitForIncomingConnection } from "../transport/waitForConnection";
@@ -295,7 +301,9 @@ export interface ManagedRunDriverConfig {
    * instead ({@link ./managedRun.ts}, `rerunFailureLastRun`). Absent, both flows
    * keep their default budget. */
   peerWaitTimeoutMs?: number;
-  /** A non-fatal, operator-relevant notice raised mid-run, from eight sources:
+  /** A non-fatal, operator-relevant notice raised mid-run, from nine sources:
+   * an earlier run that left its note that it may have
+   * sent ({@link runMayHaveSentNotice});
    * the deduplicating cardinality and the pair-table projection the agreed terms
    * resolved to ({@link describeResolvedRunShape}); the receive list the run
    * filled from the partner's declared columns ({@link payloadReceiveFilledNotice}); a file
@@ -440,6 +448,7 @@ export function runManagedExchangeInBrowser(
       // acquired rows ride the same single parse the column guard ran on, so the
       // input is read and parsed exactly once per run.
       acquireInput: async (current) => {
+        await reportRunsThatMayHaveSent(current);
         const acquired = await acquireValidatedManagedInput(
           current.exchangeFile,
           source,
@@ -624,6 +633,14 @@ export function runManagedExchangeInBrowser(
           }),
         });
         let abortMarkerLive = true;
+        // The instant of the entry this run leaves before it sends, until the
+        // run's own record or outcome settles it.
+        let mayHaveSentAt: string | undefined;
+        const takeMayHaveSentAt = (): string | undefined => {
+          const at = mayHaveSentAt;
+          mayHaveSentAt = undefined;
+          return at;
+        };
         try {
           const result = await runExchange(
             carried.mc,
@@ -734,22 +751,31 @@ export function runManagedExchangeInBrowser(
                   termsTakenOnRef.current = true;
                 },
               ),
+              beforePayloadSend: async () => {
+                mayHaveSentAt = new Date().toISOString();
+                await noteRunMayHaveSent(record.id, mayHaveSentAt);
+              },
             },
           );
           abortMarkerLive = false;
-          if (previousSecretKept.current)
-            emitRunNotice(PREVIOUS_SECRET_KEPT_RUN_NOTICE);
-          // Terms agreed on with the partner leave nothing a kept proposal could
-          // still take on. Best-effort: a proposal left behind is one the
-          // operator can still decline.
-          await declineManagedTermsProposal(record.id).catch(() => undefined);
           // The disclosure has happened, so its record is appended BEFORE the
           // outputs are built and reported: nobody takes an unattended run's
           // completion download, an attended run's tab can close on it, and a
           // local step throwing past this point must not cost a completed run
           // its entry. Awaited, unlike the teardown below: a local write of
           // bounded duration, not a wait the partner's peer picks.
-          await appendDisclosure(record.id, result, onWarning);
+          await appendDisclosure(
+            record.id,
+            result,
+            takeMayHaveSentAt(),
+            onWarning,
+          );
+          if (previousSecretKept.current)
+            emitRunNotice(PREVIOUS_SECRET_KEPT_RUN_NOTICE);
+          // Terms agreed on with the partner leave nothing a kept proposal could
+          // still take on. Best-effort: a proposal left behind is one the
+          // operator can still decline.
+          await declineManagedTermsProposal(record.id).catch(() => undefined);
           const receipt =
             result.signedReceipt === undefined
               ? undefined
@@ -779,7 +805,12 @@ export function runManagedExchangeInBrowser(
             !causeChainSome(error, (link) => link instanceof PeerAbortError)
           )
             await abortMarker.write();
-          await fileTerminatedDisclosure(record.id, error, onWarning);
+          await fileTerminatedDisclosure(
+            record.id,
+            error,
+            takeMayHaveSentAt(),
+            onWarning,
+          );
           // Core refuses a change it cannot continue under even once the
           // stored exchange took it on; that run's account is the new terms.
           throw termsTakenOnRef.current &&
@@ -808,6 +839,26 @@ export function runManagedExchangeInBrowser(
   ).finally(() => {
     signal.removeEventListener("abort", cutRunOnCancel);
   });
+
+  /** Tell the operator, before any contact, of each earlier run whose note
+   * that it may have sent still stands, until a run that completed or failed is
+   * recorded after it; the exchange's page goes on showing it. A missed window
+   * does not count, since it can be stamped with no run made. This run holds
+   * the lock, so none of them is still going in this browser. */
+  async function reportRunsThatMayHaveSent(
+    current: RunnableManagedExchangeRecord,
+  ): Promise<void> {
+    const noted = await readUnfiledDisclosures(current.id);
+    if (noted.kind !== "unfiled") return;
+    const { lastRun } = current;
+    const lastRunAt =
+      lastRun?.outcome === "succeeded" || lastRun?.outcome === "failed"
+        ? Date.parse(lastRun.at)
+        : Number.NaN;
+    for (const { at, mayHaveSent } of noted.disclosures)
+      if (mayHaveSent === true && !(Date.parse(at) <= lastRunAt))
+        emitRunNotice(runMayHaveSentNotice(at));
+  }
 
   /** A webrtc run's steps before it dials, returning the secret it also looks
    * for the partner under. A registration the registrar did not confirm is
@@ -983,6 +1034,46 @@ export const STOPPED_DISCLOSURE_RECORD_UNBUILT_WARNING =
   "This run sent your columns and then stopped, and no record of it could be built, so this exchange's accounting of disclosures has no entry for it. Note this run's time and partner if you keep an account of disclosures.";
 
 /**
+ * Note that this run may have sent, just before it sends its payload, so a tab
+ * closed before the run files its record leaves that for the next visit and the
+ * next run (docs/spec/EXCHANGE_RECORD.md, "A run that is killed"). A note that
+ * cannot be saved is logged, and the run goes on.
+ */
+async function noteRunMayHaveSent(id: string, at: string): Promise<void> {
+  try {
+    await noteMayHaveSentRun(id, at);
+  } catch (error) {
+    log.warn(
+      `managed exchange ${id}: the note that this run is about to send data ` +
+        `could not be saved (${sanitizeErrorForDisplay(error)}). The run goes ` +
+        "on. If its tab is closed before it ends, nothing here says that data " +
+        "may have gone out.",
+    );
+  }
+}
+
+/** Drop the entry {@link noteRunMayHaveSent} left, for a run that filed its
+ * record or ended owing none. It is a write of its own, after the filing, so a
+ * note that cannot be written never costs the run its record. A failure is
+ * logged, so it does not replace the run's outcome. */
+async function dropRunMayHaveSent(
+  id: string,
+  at: string | undefined,
+): Promise<void> {
+  if (at === undefined) return;
+  try {
+    await dropMayHaveSentRun(id, at);
+  } catch (error) {
+    log.warn(
+      `managed exchange ${id}: the note that this run was about to send data ` +
+        `could not be removed (${sanitizeErrorForDisplay(error)}). If it was ` +
+        "saved, the exchange's page goes on showing this run as one that may " +
+        "have sent data.",
+    );
+  }
+}
+
+/**
  * Note the disclosure this run made and could not file, so the exchange's own
  * page reports the shortfall at the next visit. The notices above reach whoever
  * is present; an unattended run has nobody, and this is what it leaves instead
@@ -994,6 +1085,9 @@ export const STOPPED_DISCLOSURE_RECORD_UNBUILT_WARNING =
  * write of bounded duration, and the run must not report its outputs before the
  * shortfall is durable.
  *
+ * It replaces the entry the run left at `mayHaveSentAt` before it sent, which
+ * stands where this one could not be stored.
+ *
  * Never throws, so it cannot cost the run an outcome the disclosure has already
  * made moot. Where the fact reached neither the store nor the fallback flag, the
  * diagnostic log is the only place left to state it.
@@ -1001,11 +1095,13 @@ export const STOPPED_DISCLOSURE_RECORD_UNBUILT_WARNING =
 async function noteUnfiledDisclosure(
   id: string,
   record: ExchangeRecord | undefined,
+  mayHaveSentAt: string | undefined,
 ): Promise<void> {
   const noted = await noteUnfiledDisclosureRun(
     id,
     record,
     new Date().toISOString(),
+    mayHaveSentAt,
   );
   if (noted === "nowhere")
     log.error(
@@ -1031,14 +1127,15 @@ async function noteUnfiledDisclosure(
 async function appendDisclosure(
   id: string,
   result: Pick<ExchangeResult, "audit" | "recordOwedButUnbuilt">,
+  mayHaveSentAt: string | undefined,
   onWarning: ((message: string) => void) | undefined,
 ): Promise<void> {
   const { audit } = result;
   if (audit === undefined) {
     if (result.recordOwedButUnbuilt) {
       onWarning?.(DISCLOSURE_RECORD_UNBUILT_WARNING);
-      await noteUnfiledDisclosure(id, undefined);
-    }
+      await noteUnfiledDisclosure(id, undefined, mayHaveSentAt);
+    } else await dropRunMayHaveSent(id, mayHaveSentAt);
     return;
   }
   try {
@@ -1046,8 +1143,10 @@ async function appendDisclosure(
   } catch (error) {
     log.error("managed re-run: filing the disclosure record failed:", error);
     onWarning?.(DISCLOSURE_NOT_FILED_WARNING);
-    await noteUnfiledDisclosure(id, audit.record);
+    await noteUnfiledDisclosure(id, audit.record, mayHaveSentAt);
+    return;
   }
+  await dropRunMayHaveSent(id, mayHaveSentAt);
 }
 
 /**
@@ -1083,11 +1182,13 @@ async function appendDisclosure(
  * a throwing accessor -- an error whose own chain raises while core walks it --
  * cannot replace the run's failure. That throw takes the log alone and no notice:
  * what it leaves unknown is whether a record was owed at all, which either notice
- * would assert.
+ * would assert; the entry the run left before it sent stands, since it asserts
+ * neither.
  */
 async function fileTerminatedDisclosure(
   id: string,
   error: unknown,
+  mayHaveSentAt: string | undefined,
   onWarning: ((message: string) => void) | undefined,
 ): Promise<void> {
   let audit: BuiltExchangeRecord | undefined;
@@ -1106,8 +1207,8 @@ async function fileTerminatedDisclosure(
   if (audit === undefined) {
     if (owedButUnbuilt) {
       onWarning?.(STOPPED_DISCLOSURE_RECORD_UNBUILT_WARNING);
-      await noteUnfiledDisclosure(id, undefined);
-    }
+      await noteUnfiledDisclosure(id, undefined, mayHaveSentAt);
+    } else await dropRunMayHaveSent(id, mayHaveSentAt);
     return;
   }
   try {
@@ -1118,8 +1219,10 @@ async function fileTerminatedDisclosure(
       failure,
     );
     onWarning?.(STOPPED_DISCLOSURE_NOT_FILED_WARNING);
-    await noteUnfiledDisclosure(id, audit.record);
+    await noteUnfiledDisclosure(id, audit.record, mayHaveSentAt);
+    return;
   }
+  await dropRunMayHaveSent(id, mayHaveSentAt);
 }
 
 /** `carried`'s next-secret inputs, removed from it: the rotation the data

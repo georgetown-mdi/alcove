@@ -49,6 +49,7 @@ import {
   partnerCertificateMoveRecordedRunNotice,
   partnerCertificateMoveUnrecordedRunNotice,
   partnerCertificatePinnedRunNotice,
+  runMayHaveSentNotice,
   undeclaredColumnsRunNotice,
 } from "../../../src/psi/runWarnings.js";
 import {
@@ -68,6 +69,12 @@ import {
   classifyManagedRunFailure,
   managedRunRetryable,
 } from "../../../src/recurring/managedRunLaunchModel.js";
+import {
+  dropMayHaveSentRun,
+  noteMayHaveSentRun,
+  noteUnfiledDisclosureRun,
+  readUnfiledDisclosures,
+} from "../../../src/psi/unfiledDisclosureStore.js";
 import {
   managedRelayRegistrarForRun,
   registerRotatedManagedRelayKey,
@@ -89,7 +96,6 @@ import { buildRunOutputs } from "../../../src/psi/runOutputs.js";
 import { defaultRelayNotEnrolledNotice } from "../../../src/psi/transport/defaultRelayRefusal.js";
 import { disclosureRecord } from "../../utils/disclosureFixtures.js";
 import { getSigningIdentity } from "../../../src/psi/signingIdentityStore.js";
-import { noteUnfiledDisclosureRun } from "../../../src/psi/unfiledDisclosureStore.js";
 import { openManagedSftpRunConnection } from "../../../src/psi/managed/managedSftpRun.js";
 import { openPeerMessageConnection } from "../../../src/psi/transport/peerMessageConnection.js";
 import { parkWebSocketRelayConnection } from "../../../src/psi/transport/websocketRelayConnection.js";
@@ -295,7 +301,10 @@ vi.mock("../../../src/psi/disclosureAccountingStore.js", () => ({
   appendDisclosureRecordToStore: vi.fn(() => Promise.resolve()),
 }));
 vi.mock("../../../src/psi/unfiledDisclosureStore.js", () => ({
+  dropMayHaveSentRun: vi.fn(() => Promise.resolve()),
+  noteMayHaveSentRun: vi.fn(() => Promise.resolve()),
   noteUnfiledDisclosureRun: vi.fn(() => Promise.resolve("noted")),
+  readUnfiledDisclosures: vi.fn(() => Promise.resolve({ kind: "none" })),
 }));
 vi.mock(
   "../../../src/psi/managed/managedExchangeStore.js",
@@ -406,6 +415,9 @@ vi.mock("@alcove/core/exchange/failureRecords", async (importOriginal) => {
 const mockedAuthenticate = vi.mocked(authenticateExchange);
 const mockedAppendDisclosure = vi.mocked(appendDisclosureRecordToStore);
 const mockedNoteUnfiled = vi.mocked(noteUnfiledDisclosureRun);
+const mockedNoteMayHaveSent = vi.mocked(noteMayHaveSentRun);
+const mockedDropMayHaveSent = vi.mocked(dropMayHaveSentRun);
+const mockedReadUnfiled = vi.mocked(readUnfiledDisclosures);
 const mockedBuildRunOutputs = vi.mocked(buildRunOutputs);
 const mockedRendezvous = vi.mocked(beginManagedRendezvous);
 const mockedRecordFromFailure = vi.mocked(exchangeRecordFromFailure);
@@ -2516,7 +2528,7 @@ describe("filing the run's disclosure", () => {
     await runDriver(new AbortController().signal);
 
     expect(mockedNoteUnfiled.mock.calls).toEqual([
-      [RECORD.id, record, expect.any(String)],
+      [RECORD.id, record, expect.any(String), undefined],
     ]);
     logged.mockRestore();
   });
@@ -2550,7 +2562,7 @@ describe("filing the run's disclosure", () => {
     await runDriver(new AbortController().signal);
 
     expect(mockedNoteUnfiled.mock.calls).toEqual([
-      [RECORD.id, undefined, expect.any(String)],
+      [RECORD.id, undefined, expect.any(String), undefined],
     ]);
   });
 
@@ -2826,7 +2838,7 @@ describe("filing a stopped run's disclosure", () => {
     );
 
     expect(mockedNoteUnfiled.mock.calls).toEqual([
-      [RECORD.id, audit.record, expect.any(String)],
+      [RECORD.id, audit.record, expect.any(String), undefined],
     ]);
     logged.mockRestore();
   });
@@ -2846,7 +2858,7 @@ describe("filing a stopped run's disclosure", () => {
     );
 
     expect(mockedNoteUnfiled.mock.calls).toEqual([
-      [RECORD.id, undefined, expect.any(String)],
+      [RECORD.id, undefined, expect.any(String), undefined],
     ]);
   });
 
@@ -2883,6 +2895,298 @@ describe("filing a stopped run's disclosure", () => {
     // disclosure went unfiled, which this run cannot show happened.
     expect(mockedNoteUnfiled).not.toHaveBeenCalled();
     logged.mockRestore();
+  });
+});
+
+describe("the note a run leaves before it sends", () => {
+  /** A `runExchange` that reaches the payload send, then ends as `outcome`. */
+  const sendingThen =
+    (outcome: () => Promise<ReturnType<typeof minimalExchangeResult>>) =>
+    async (
+      ...args: Parameters<typeof runExchange>
+    ): Promise<ReturnType<typeof minimalExchangeResult>> => {
+      await args[3].beforePayloadSend?.();
+      return outcome();
+    };
+
+  async function auditOf(outcome: "completed" | "receipt-swap-terminated") {
+    return {
+      record: await disclosureRecord({ outcome }),
+      keys: {
+        version: "alcove-exchange-keys/v1",
+        salts: {
+          localPayloadSent: "local-payload-salt",
+          partnerPayloadReceived: "partner-payload-salt",
+        },
+      },
+      agreedTerms: disclosureAgreedTerms,
+    } as BuiltExchangeRecord;
+  }
+
+  function openConnection() {
+    const { mc } = makeParkedCloseMc();
+    mockedOpen.mockResolvedValue(mc);
+    acquireResources();
+  }
+
+  /** The instant the run noted, checked to be this exchange's one note. */
+  function notedAt(): string {
+    expect(mockedNoteMayHaveSent.mock.calls).toEqual([
+      [RECORD.id, expect.any(String)],
+    ]);
+    return mockedNoteMayHaveSent.mock.calls[0][1];
+  }
+
+  test("is stored before the payload send goes ahead", async () => {
+    openConnection();
+    let stored: (() => void) | undefined;
+    mockedNoteMayHaveSent.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        stored = resolve;
+      }),
+    );
+    let sent = false;
+    mockedRunExchange.mockImplementationOnce(
+      sendingThen(() => {
+        sent = true;
+        return Promise.resolve(minimalExchangeResult({}));
+      }),
+    );
+
+    const running = runDriver(new AbortController().signal);
+    await vi.waitFor(() => expect(mockedNoteMayHaveSent).toHaveBeenCalled());
+    await tick();
+    expect(sent).toBe(false);
+
+    stored?.();
+    await running;
+    expect(sent).toBe(true);
+  });
+
+  test("is replaced by the completed run's record", async () => {
+    openConnection();
+    const audit = await auditOf("completed");
+    mockedRunExchange.mockImplementationOnce(
+      sendingThen(() => Promise.resolve(minimalExchangeResult({ audit }))),
+    );
+
+    await runDriver(new AbortController().signal);
+
+    expect(mockedAppendDisclosure.mock.calls).toEqual([
+      [RECORD.id, audit.record],
+    ]);
+    expect(mockedDropMayHaveSent.mock.calls).toEqual([[RECORD.id, notedAt()]]);
+    expect(mockedAppendDisclosure.mock.invocationCallOrder[0]).toBeLessThan(
+      mockedDropMayHaveSent.mock.invocationCallOrder[0],
+    );
+  });
+
+  test("is replaced by the stopped run's record", async () => {
+    openConnection();
+    const audit = await auditOf("receipt-swap-terminated");
+    mockedRunExchange.mockImplementationOnce(
+      sendingThen(() => Promise.reject(new Error("data channel closed"))),
+    );
+    mockedRecordFromFailure.mockReturnValueOnce(audit);
+
+    await expect(runDriver(new AbortController().signal)).rejects.toThrow(
+      "data channel closed",
+    );
+
+    expect(mockedAppendDisclosure.mock.calls).toEqual([
+      [RECORD.id, audit.record],
+    ]);
+    expect(mockedDropMayHaveSent.mock.calls).toEqual([[RECORD.id, notedAt()]]);
+    expect(mockedAppendDisclosure.mock.invocationCallOrder[0]).toBeLessThan(
+      mockedDropMayHaveSent.mock.invocationCallOrder[0],
+    );
+  });
+
+  test("that cannot be removed leaves a completed run's record filed, with no not-filed notice", async () => {
+    openConnection();
+    const audit = await auditOf("completed");
+    mockedRunExchange.mockImplementationOnce(
+      sendingThen(() => Promise.resolve(minimalExchangeResult({ audit }))),
+    );
+    mockedDropMayHaveSent.mockRejectedValueOnce(new Error("quota exceeded"));
+    const warned = vi.spyOn(log, "warn").mockImplementation(() => {});
+    const onWarning = vi.fn();
+
+    const result = await runDriver(new AbortController().signal, onWarning);
+
+    expect(result.exchange).toEqual({ ...OUTPUTS, keyExchangeSuite: 3 });
+    expect(mockedAppendDisclosure.mock.calls).toEqual([
+      [RECORD.id, audit.record],
+    ]);
+    expect(onWarning).not.toHaveBeenCalledWith(DISCLOSURE_NOT_FILED_WARNING);
+    expect(mockedNoteUnfiled).not.toHaveBeenCalled();
+    expect(warned.mock.calls.map(([message]) => String(message))).toEqual([
+      expect.stringContaining("could not be removed"),
+    ]);
+    warned.mockRestore();
+  });
+
+  test("that cannot be removed leaves a stopped run's record filed, with no not-filed notice", async () => {
+    openConnection();
+    const audit = await auditOf("receipt-swap-terminated");
+    mockedRunExchange.mockImplementationOnce(
+      sendingThen(() => Promise.reject(new Error("data channel closed"))),
+    );
+    mockedRecordFromFailure.mockReturnValueOnce(audit);
+    mockedDropMayHaveSent.mockRejectedValueOnce(new Error("quota exceeded"));
+    const warned = vi.spyOn(log, "warn").mockImplementation(() => {});
+    const onWarning = vi.fn();
+
+    await expect(
+      runDriver(new AbortController().signal, onWarning),
+    ).rejects.toThrow("data channel closed");
+
+    expect(mockedAppendDisclosure.mock.calls).toEqual([
+      [RECORD.id, audit.record],
+    ]);
+    expect(onWarning).not.toHaveBeenCalledWith(
+      STOPPED_DISCLOSURE_NOT_FILED_WARNING,
+    );
+    expect(mockedNoteUnfiled).not.toHaveBeenCalled();
+    warned.mockRestore();
+  });
+
+  test("is replaced by the unfiled entry where the record cannot be filed", async () => {
+    openConnection();
+    const audit = await auditOf("completed");
+    mockedRunExchange.mockImplementationOnce(
+      sendingThen(() => Promise.resolve(minimalExchangeResult({ audit }))),
+    );
+    mockedAppendDisclosure.mockRejectedValueOnce(new Error("quota exceeded"));
+    const logged = vi.spyOn(log, "error").mockImplementation(() => {});
+
+    await runDriver(new AbortController().signal);
+
+    expect(mockedNoteUnfiled.mock.calls).toEqual([
+      [RECORD.id, audit.record, expect.any(String), notedAt()],
+    ]);
+    logged.mockRestore();
+  });
+
+  test("is replaced by the record where a notice callback throws after the exchange", async () => {
+    openConnection();
+    const audit = await auditOf("completed");
+    const withFailedRemoval = runExchangeWithFailedRemoval(() =>
+      minimalExchangeResult({ audit }),
+    );
+    mockedRunExchange.mockImplementationOnce(
+      sendingThen(() => withFailedRemoval(...mockedRunExchange.mock.calls[0])),
+    );
+    const onWarning = (message: string) => {
+      if (message === PREVIOUS_SECRET_KEPT_RUN_NOTICE)
+        throw new Error("the notice surface failed");
+    };
+
+    await expect(
+      runDriver(new AbortController().signal, onWarning),
+    ).rejects.toThrow("the notice surface failed");
+
+    expect(mockedAppendDisclosure.mock.calls).toEqual([
+      [RECORD.id, audit.record],
+    ]);
+    expect(mockedDropMayHaveSent.mock.calls).toEqual([[RECORD.id, notedAt()]]);
+  });
+
+  test("is dropped where the run ends owing no record", async () => {
+    openConnection();
+    mockedRunExchange.mockImplementationOnce(
+      sendingThen(() => Promise.reject(new Error("the send was refused"))),
+    );
+
+    await expect(runDriver(new AbortController().signal)).rejects.toThrow(
+      "the send was refused",
+    );
+
+    expect(mockedDropMayHaveSent.mock.calls).toEqual([[RECORD.id, notedAt()]]);
+  });
+
+  test("is settled once where a step after the filing fails", async () => {
+    openConnection();
+    const audit = await auditOf("completed");
+    mockedRunExchange.mockImplementationOnce(
+      sendingThen(() => Promise.resolve(minimalExchangeResult({ audit }))),
+    );
+    mockedAppendDisclosure.mockRejectedValueOnce(new Error("quota exceeded"));
+    mockedNoteUnfiled.mockResolvedValueOnce("nowhere");
+    mockedBuildRunOutputs.mockImplementationOnce(() => {
+      throw new Error("results blob failed");
+    });
+    const logged = vi.spyOn(log, "error").mockImplementation(() => {});
+
+    await expect(runDriver(new AbortController().signal)).rejects.toThrow(
+      "results blob failed",
+    );
+
+    // The record is stored nowhere, so the entry is all that stands for it.
+    expect(mockedDropMayHaveSent).not.toHaveBeenCalled();
+    logged.mockRestore();
+  });
+
+  test("that cannot be stored or dropped is logged, and the run keeps its outcome", async () => {
+    openConnection();
+    mockedNoteMayHaveSent.mockRejectedValueOnce(new Error("quota exceeded"));
+    mockedDropMayHaveSent.mockRejectedValueOnce(new Error("quota exceeded"));
+    mockedRunExchange.mockImplementationOnce(
+      sendingThen(() => Promise.resolve(minimalExchangeResult({}))),
+    );
+    const warned = vi.spyOn(log, "warn").mockImplementation(() => {});
+
+    const result = await runDriver(new AbortController().signal);
+
+    expect(result.exchange).toEqual({ ...OUTPUTS, keyExchangeSuite: 3 });
+    expect(warned.mock.calls.map(([message]) => String(message))).toEqual([
+      expect.stringContaining("could not be saved"),
+      expect.stringContaining("could not be removed"),
+    ]);
+    warned.mockRestore();
+  });
+});
+
+describe("an earlier run that may have sent", () => {
+  const AT = "2026-07-01T09:00:01.000Z";
+  const NOTED = {
+    kind: "unfiled",
+    disclosures: [
+      { at: "2026-06-01T09:00:00.000Z" },
+      { at: AT, mayHaveSent: true },
+    ],
+  } as const;
+
+  async function noticesOf(
+    lastRun: RunnableManagedExchangeRecord["lastRun"],
+  ): Promise<Array<string>> {
+    const { mc } = makeParkedCloseMc();
+    mockedOpen.mockResolvedValue(mc);
+    acquireResources();
+    mockedReadUnfiled.mockResolvedValueOnce(NOTED);
+    const onWarning = vi.fn();
+    const record = {
+      ...RECORD,
+      ...(lastRun !== undefined && { lastRun }),
+    };
+    await runDriver(new AbortController().signal, onWarning, record);
+    return onWarning.mock.calls.map(([message]) => String(message));
+  }
+
+  test("is reported by the next run, with its time", async () => {
+    expect(await noticesOf(undefined)).toEqual([runMayHaveSentNotice(AT)]);
+  });
+
+  test("is still reported after a window stamped as missed", async () => {
+    expect(
+      await noticesOf({ at: "2026-07-02T09:00:00.000Z", outcome: "missed" }),
+    ).toEqual([runMayHaveSentNotice(AT)]);
+  });
+
+  test("is not repeated once a later run is recorded", async () => {
+    expect(
+      await noticesOf({ at: "2026-07-02T09:00:00.000Z", outcome: "succeeded" }),
+    ).toEqual([]);
   });
 });
 

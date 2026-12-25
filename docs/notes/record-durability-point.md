@@ -53,6 +53,10 @@ A field in the key file, beside the mark a rotation in flight leaves, was built 
 It moved the key file's format version, so an earlier build would refuse a file holding it, and a run with no key file needed a second mechanism anyway.
 One small text file serves every kind of run, and a person can read it where there is no next run to report it.
 
+A tab that closes is the web application's killed process, and a test that closes one there found nothing in the browser: no record, no note, no run history, and no rotation mark, since the rotation is saved before the payload goes.
+A recurring exchange's run therefore saves the same claim before it sends, as an entry of the note its accounting already had for runs with no record.
+A field on the managed record, like the rotation-in-flight mark, was weighed and not built: it holds one run, so a second killed run would replace the first, and a scheduled run that succeeded would clear it before anybody had seen it.
+
 ## What a terminated run's record must not be
 
 A record of a terminated run readable as a completed run's would be worse than no record at all -- it would put a disclosure in the log under a claim its writer never made. Three shapes were weighed for the distinction.

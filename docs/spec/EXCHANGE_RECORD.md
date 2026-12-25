@@ -85,7 +85,16 @@ The note states that data may have been sent, never that it was: the process can
 
 A run that writes no record (`--no-record`) saves no note, and neither reports nor removes one.
 A record written just before the process is killed can leave the note beside it.
-The web application saves no note.
+
+**In the web application.** A closed tab, a crashed or discarded page, or a browser that is ended stops a run the same way.
+A recurring exchange's run saves the same statement in the browser, as an entry of the note its page reads ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#a-run-whose-record-was-not-filed)).
+
+- **When it is saved.** At the same point, on both legs, in a write requested through to disk before the send. An entry that cannot be saved is logged to the browser console, and the run goes on.
+- **What it holds.** The time the run was about to send, and that it may have sent. It holds no matched data, no payload value, no count, no secret, and no partner name.
+- **When it is removed.** Right after the run's record is filed, in the write that notes a record that was owed and could not be filed or built, and where the run ends with no record owed. It is kept where the write that removes it fails, where the page cannot tell whether a record was owed, and where the tab closes between filing the record and removing the entry; so an entry can stand beside a filed record. A run removes only its own entry.
+- **Who reports it.** The exchange's page lists every such run, with its time, for as long as the browser holds the exchange, and allows for a run that is still going in another tab. The exchange's next run says so before it contacts the partner, and so does each run after it until one that completed or failed is recorded. A scheduled run says it to the browser console alone, so the page is where a person meets it. The entry blocks no run.
+
+A one-off exchange in a tab saves no such statement: once the tab is gone, nothing in the browser says that the run took place.
 
 ## Record fields
 

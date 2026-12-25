@@ -2217,7 +2217,7 @@ describe("managed exchange detail accounting of disclosures", () => {
 
     await expect
       .element(
-        page.getByText("Each run that sent your columns files a record here", {
+        page.getByText("A run cut off, as by a closed tab, may leave none", {
           exact: false,
         }),
       )
@@ -3043,9 +3043,12 @@ describe("why an accounting or its note could not be read", () => {
     await expect.element(page.getByText(refusal.message)).toBeInTheDocument();
     await expect
       .element(
-        page.getByText("the accounting below is missing at least one entry", {
-          exact: false,
-        }),
+        page.getByText(
+          "the accounting below may be missing at least one entry",
+          {
+            exact: false,
+          },
+        ),
       )
       .toBeInTheDocument();
     for (const value of [
@@ -3121,7 +3124,9 @@ describe("why an accounting or its note could not be read", () => {
     renderReads({ kind: "none" }, { kind: "stale-page" });
 
     await expect
-      .element(page.getByText("its record was not saved", { exact: false }))
+      .element(
+        page.getByText("its record may not have been saved", { exact: false }),
+      )
       .toBeInTheDocument();
     await expect
       .element(
@@ -3138,9 +3143,12 @@ describe("why an accounting or its note could not be read", () => {
 
     await expect
       .element(
-        page.getByText("the accounting below is missing at least one entry", {
-          exact: false,
-        }),
+        page.getByText(
+          "the accounting below may be missing at least one entry",
+          {
+            exact: false,
+          },
+        ),
       )
       .toBeInTheDocument();
     expect(
@@ -3978,6 +3986,34 @@ describe("a run whose record never reached the accounting", () => {
     ).toBeNull();
   });
 
+  test("a run that may have sent is stated apart, asks nothing, and is not counted as a disclosure", async () => {
+    const accounting = appendDisclosureRecord(
+      undefined,
+      await disclosureRecord(),
+    );
+    const at = "2026-08-01T09:00:00.000Z";
+    renderUnfiled(
+      { kind: "unfiled", disclosures: [{ at, mayHaveSent: true }] },
+      { accountingRead: { kind: "accounting", accounting } },
+    );
+
+    const title = page.getByText("A run may have sent your columns");
+    await expect.element(title).toBeInTheDocument();
+    expect(alertStatus(title.element())).toBe("warn");
+    await expect
+      .element(page.getByText(dateTimeLabel(new Date(at)), { exact: true }))
+      .toBeInTheDocument();
+    expect(page.getByText("missing from this accounting").query()).toBeNull();
+    expect(page.getByText("has no entry here").query()).toBeNull();
+    const alert = title.element().closest('[role="status"], [role="alert"]');
+    expect(alert).not.toBeNull();
+    expect(alert?.textContent).toContain(
+      "The accounting below may have no entry for this run.",
+    );
+    expect(alert?.textContent).toContain("check that it has this run.");
+    expect(alert?.querySelectorAll("button")).toHaveLength(0);
+  });
+
   test("a run whose record this build cannot read is not told none is kept", async () => {
     renderUnfiled({
       kind: "unfiled",
@@ -4031,9 +4067,12 @@ describe("a run whose record never reached the accounting", () => {
 
     await expect
       .element(
-        page.getByText("the accounting below is missing at least one entry", {
-          exact: false,
-        }),
+        page.getByText(
+          "the accounting below may be missing at least one entry",
+          {
+            exact: false,
+          },
+        ),
       )
       .toBeInTheDocument();
     expect(

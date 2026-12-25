@@ -77,7 +77,9 @@ import {
   recordParkedResultsRefusal,
 } from "@psi/parkedResultsStore";
 import {
+  dropMayHaveSentRun,
   fileUnfiledDisclosures,
+  noteMayHaveSentRun,
   noteUnfiledDisclosureRun,
   readUnfiledDisclosures,
 } from "@psi/unfiledDisclosureStore";
@@ -91,6 +93,7 @@ import {
 } from "@psi/managed/managedReinviteAcceptDriver";
 import { ManagedRelayRegistrarStaleError } from "@psi/managed/managedRecordRelayRegistration";
 import { dateTimeLabel } from "@psi/formatting";
+import { unfiledDisclosureKey } from "@psi/unfiledDisclosure";
 
 import {
   PARTNER_REINVITE_TERMS_CHANGED,
@@ -491,6 +494,16 @@ const FAILING_SITES: ReadonlyArray<FailingSite> = [
     refused: on(DISCLOSURES, "get"),
     act: (record) => fileUnfiledDisclosures(record.id),
   },
+  {
+    name: "noteMayHaveSentRun",
+    refused: on(DISCLOSURES, "put"),
+    act: (record) => noteMayHaveSentRun(record.id, AT),
+  },
+  {
+    name: "dropMayHaveSentRun",
+    refused: on(DISCLOSURES, "get"),
+    act: (record) => dropMayHaveSentRun(record.id, AT),
+  },
 ];
 
 describe("a failed request rejects with that request's error", () => {
@@ -580,11 +593,13 @@ describe("every transaction asks the durability its mode needs and closes", () =
     await noteUnfiledDisclosureRun(record.id, await disclosureRecord(), AT);
     await readUnfiledDisclosures(record.id);
     await fileUnfiledDisclosures(record.id);
+    await noteMayHaveSentRun(record.id, AT);
+    await dropMayHaveSentRun(record.id, AT);
     await deleteManagedExchange(record.id);
     await clearManagedExchanges();
 
-    // One transaction for each of the thirty-nine calls above.
-    expect(fake.transactions).toHaveLength(39);
+    // One transaction for each of the forty-one calls above.
+    expect(fake.transactions).toHaveLength(41);
     for (const { mode, options, outcome, storeNames } of fake.transactions) {
       expect(outcome, storeNames.join()).toBe("complete");
       expect(options, `${mode} over ${storeNames.join()}`).toEqual(
@@ -739,6 +754,52 @@ describe("a throw inside a transaction aborts it", () => {
     expect(
       fake.stored(MANAGED_EXCHANGE_DB_NAME, DISCLOSURES, record.id),
     ).toBeUndefined();
+  });
+});
+
+describe("dropping the entry a run left before it sent", () => {
+  const OTHER_AT = "2026-02-07T14:00:00.000Z";
+  const quota = new DOMException("the disk is full", "QuotaExceededError");
+
+  const storedNote = (id: string) =>
+    fake.stored(
+      MANAGED_EXCHANGE_DB_NAME,
+      DISCLOSURES,
+      String(unfiledDisclosureKey(id)),
+    );
+
+  test("that fails leaves the record filed and the note as it was", async () => {
+    const { id } = await createRunnable();
+    const filed = await disclosureRecord();
+    await noteMayHaveSentRun(id, OTHER_AT);
+    await noteMayHaveSentRun(id, AT);
+    const before = storedNote(id);
+    await appendDisclosureRecordToStore(id, filed);
+    fake.failRequests(on(DISCLOSURES, "put"), quota);
+
+    await expect(dropMayHaveSentRun(id, AT)).rejects.toBe(quota);
+
+    await expect(readDisclosureAccounting(id)).resolves.toMatchObject({
+      kind: "accounting",
+      accounting: { entries: [filed] },
+    });
+    expect(storedNote(id)).toEqual(before);
+    expect(fake.openConnections()).toBe(0);
+  });
+
+  test("writes nothing where the note holds no entry of this run", async () => {
+    const { id } = await createRunnable();
+    await noteMayHaveSentRun(id, OTHER_AT);
+    const written: Array<string> = [];
+    fake.failRequests(({ operation }) => {
+      if (operation === "put" || operation === "delete")
+        written.push(operation);
+      return false;
+    }, quota);
+
+    await dropMayHaveSentRun(id, AT);
+
+    expect(written).toEqual([]);
   });
 });
 

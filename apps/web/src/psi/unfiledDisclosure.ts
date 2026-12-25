@@ -2,7 +2,10 @@
  * The note a run leaves when its disclosure record never reached the exchange's
  * accounting of disclosures: the pure half of {@link ./unfiledDisclosureStore.ts}.
  * The append is best-effort, so a scheduled run with nobody present leaves this
- * note for the next visit. It sits in the disclosure store under a key of its
+ * note for the next visit. A run also notes, just before it sends its payload,
+ * that it may have sent, and drops that entry once its record is filed, so a
+ * run whose tab closed in between leaves it
+ * (docs/spec/EXCHANGE_RECORD.md, "A run that is killed"). The note sits in the disclosure store under a key of its
  * own, and keeps one retained exchange record per unfiled run where the run
  * built one (docs/spec/MANAGED_EXCHANGE_RECORD.md, "A run whose record was not
  * filed").
@@ -23,7 +26,7 @@ import type { ZodType } from "zod";
 /** The format version this build writes for a stored note; a reader migrates an
  * earlier version {@link UNFILED_DISCLOSURE_MIGRATIONS} leads from and refuses
  * any other value. */
-export const UNFILED_DISCLOSURE_VERSION = "alcove-unfiled-disclosure/v3";
+export const UNFILED_DISCLOSURE_VERSION = "alcove-unfiled-disclosure/v4";
 
 /**
  * The note's migrations, run in memory at every read. It is audit state: it
@@ -34,7 +37,9 @@ export const UNFILED_DISCLOSURE_VERSION = "alcove-unfiled-disclosure/v3";
  *
  * The step from v2 moves the version alone: a v2 note was written before the
  * exchange-record reset at release 0.9.0, so its retained records are ones this
- * build refuses, and the note reads as runs whose records cannot be filed.
+ * build refuses, and the note reads as runs whose records cannot be filed. The
+ * step from v3 moves the version alone too: v4 adds an entry's `mayHaveSent`,
+ * which no v3 entry holds.
  */
 export const UNFILED_DISCLOSURE_MIGRATIONS: FormatMigrations<string> =
   Object.freeze({
@@ -45,6 +50,11 @@ export const UNFILED_DISCLOSURE_MIGRATIONS: FormatMigrations<string> =
       Object.freeze({
         from: "alcove-unfiled-disclosure/v2",
         to: "alcove-unfiled-disclosure/v3",
+        migrate: (document: Record<string, unknown>) => document,
+      }),
+      Object.freeze({
+        from: "alcove-unfiled-disclosure/v3",
+        to: "alcove-unfiled-disclosure/v4",
         migrate: (document: Record<string, unknown>) => document,
       }),
     ]),
@@ -72,11 +82,14 @@ export function unfiledDisclosureKey(id: string): [string, string] {
  * refuses keeps its stored bytes ({@link unfiledDisclosuresOf}).
  */
 export interface StoredUnfiledDisclosure {
-  /** ISO-8601 instant the shortfall was noted, during the run. */
+  /** ISO-8601 instant the entry was noted, during the run. */
   at: string;
   /** The run's own exchange record, retained so the append can be retried;
    * absent where the run built none. */
   record?: unknown;
+  /** Set on the entry a run notes just before it sends its payload: the run
+   * may have sent, and the entry does not say that it did. Holds no record. */
+  mayHaveSent?: true;
 }
 
 /** One exchange's unfiled runs, oldest first. */
@@ -89,9 +102,14 @@ const storedSchema: ZodType<StoredUnfiledDisclosures> = z
   .object({
     version: z.literal(UNFILED_DISCLOSURE_VERSION),
     entries: z.array(
-      z
-        .object({ at: z.iso.datetime(), record: z.unknown().optional() })
-        .strict(),
+      z.union([
+        z
+          .object({ at: z.iso.datetime(), record: z.unknown().optional() })
+          .strict(),
+        z
+          .object({ at: z.iso.datetime(), mayHaveSent: z.literal(true) })
+          .strict(),
+      ]),
     ),
   })
   .strict();
@@ -129,7 +147,8 @@ function bindingNonceOf(record: unknown): string | undefined {
 }
 
 /** Whether `entry` is already noted, matched on its record's binding nonce or,
- * with no record, on its instant. */
+ * with no record, on its instant and on whether it says only that the run may
+ * have sent. */
 function alreadyNoted(
   entries: ReadonlyArray<StoredUnfiledDisclosure>,
   entry: StoredUnfiledDisclosure,
@@ -137,7 +156,10 @@ function alreadyNoted(
   const nonce = bindingNonceOf(entry.record);
   if (nonce === undefined)
     return entries.some(
-      (noted) => noted.at === entry.at && noted.record === undefined,
+      (noted) =>
+        noted.at === entry.at &&
+        noted.record === undefined &&
+        noted.mayHaveSent === entry.mayHaveSent,
     );
   return entries.some((noted) => bindingNonceOf(noted.record) === nonce);
 }
@@ -145,7 +167,8 @@ function alreadyNoted(
 /**
  * Note one unfiled run, in run order; a missing note starts one. Noting the
  * same run twice is a no-op (docs/spec/EXCHANGE_RECORD.md, "Record fields"), so
- * the entry count is the number of runs the accounting is short.
+ * the count of entries not marked `mayHaveSent` is the number of runs known to
+ * be missing from the accounting.
  */
 export function noteUnfiledDisclosure(
   current: StoredUnfiledDisclosures | undefined,
@@ -160,6 +183,22 @@ export function noteUnfiledDisclosure(
   };
 }
 
+/**
+ * The note without the entry a run left at `at` saying that it may have sent,
+ * every other entry as stored, or `undefined` when nothing is left, so the
+ * store removes the key.
+ */
+export function withoutMayHaveSentRun(
+  stored: StoredUnfiledDisclosures,
+  at: string,
+): StoredUnfiledDisclosures | undefined {
+  const entries = stored.entries.filter(
+    (entry) => entry.mayHaveSent !== true || entry.at !== at,
+  );
+  if (entries.length === 0) return undefined;
+  return { version: UNFILED_DISCLOSURE_VERSION, entries };
+}
+
 /** One unfiled run as the next visit reads it. */
 export interface UnfiledDisclosure {
   /** The record's own `createdAt` where one was retained and admitted,
@@ -171,6 +210,11 @@ export interface UnfiledDisclosure {
   /** Set where a record for this run is stored and this build's record format
    * refuses it, so the UI does not claim nothing was kept. */
   unreadableRecordRetained?: true;
+  /** Set where the run may have sent and left its entry: it did not finish, or
+   * could not clear it. The entry settles neither whether the run sent nor
+   * whether its record was saved: a surface never states it as a run that
+   * disclosed. */
+  mayHaveSent?: true;
 }
 
 /**
@@ -184,6 +228,7 @@ export function unfiledDisclosuresOf(
   stored: StoredUnfiledDisclosures,
 ): Array<UnfiledDisclosure> {
   return stored.entries.map((entry) => {
+    if (entry.mayHaveSent === true) return { at: entry.at, mayHaveSent: true };
     if (entry.record === undefined) return { at: entry.at };
     try {
       const record = parseExchangeRecord(entry.record);
