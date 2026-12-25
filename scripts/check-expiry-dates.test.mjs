@@ -32,7 +32,8 @@ function checkEntry(script, expiresOn) {
 // A tree holding a run-checks.mjs with `checks` as CHECKS, a settings.json
 // registering one hook whose file has `hookExpiry` as its date line, or none,
 // and a ledger-dispositions script whose cap-raise date line is
-// `capRaiseExpiry`, or none for null, beside a fix-review date line that passes.
+// `capRaiseExpiry`, or none for null, beside a fix-review date line and a
+// close-session script that pass.
 function fixtureTree({ checks, hookExpiry, capRaiseExpiry = "2026-12-31" }) {
   const root = mkdtempSync(resolve(tmpdir(), "check-expiry-dates-"));
   trees.push(root);
@@ -49,6 +50,10 @@ function fixtureTree({ checks, hookExpiry, capRaiseExpiry = "2026-12-31" }) {
       'export const FIX_REVIEW_CHECK_EXPIRES_ON = "2026-12-31";',
       "",
     ].join("\n"),
+  );
+  writeFileSync(
+    resolve(root, ".claude/scripts/close-session.mjs"),
+    'export const OWED_BRIEFS_CHECK_EXPIRES_ON = "2026-12-31";\n',
   );
   writeFileSync(
     resolve(root, "scripts/run-checks.mjs"),
@@ -253,7 +258,7 @@ describe("the date rules", () => {
 });
 
 describe("this repository", () => {
-  it("dates every run-checks entry, every registered hook and the cap-raise check", async () => {
+  it("dates every run-checks entry, every registered hook and the checks dated in their files", async () => {
     const entries = await datedEntries(repoRoot);
     expect(
       entries.some((entry) => entry.name.startsWith(".claude/hooks/")),
@@ -264,6 +269,9 @@ describe("this repository", () => {
     expect(
       entries.some((entry) => entry.name.endsWith(" fixReviewCheck")),
     ).toBe(true);
+    expect(entries.some((entry) => entry.name.endsWith(" owedBriefs"))).toBe(
+      true,
+    );
     expect(expiryViolations(entries, "2026-01-01")).toEqual([]);
   });
 });

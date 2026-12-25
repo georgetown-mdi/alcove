@@ -71,12 +71,12 @@ It is the session's last step: the board alone holds the state afterwards.
    its verbatim text with its consequences, a revised ruling with its
    revision, each body written under the `edit-issue.mjs --body-file`
    whole-body rule in `.claude/pm/ruleset.md`, Filing and updating items. A
-   shortlist action line the session did not take -- a handoff brief not
-   written, a Decision item not filed -- is written on its item as a dated
-   line, "Brief owed since <date>: write or schedule." or "Decision item
-   owed since <date>: write, schedule or drop.", keeping the date of such a
-   line already there, and listed in the report as a docket entry for the next
-   session.
+   shortlist decision line the session did not take is written on its item as a
+   dated line, "Decision item owed since <date>: write, schedule or drop.",
+   keeping the date of such a line already there, and listed in the report as a
+   docket entry for the next session. A handoff brief not yet written is written
+   here, its path put on the item in place of any "Brief owed since" line and
+   its launch line in the report.
 6. Do the relevant housekeeping: retire each finished worktree and each local
    branch the ruleset lets go, named or `worktree-agent-*`, as its Worktrees
    and checkouts section allows, and stop each watcher or background process
@@ -84,8 +84,11 @@ It is the session's last step: the board alone holds the state afterwards.
    without waking the session, in the file `.claude/scripts/watch-prs.mjs`'s
    header names (`scratch/watch-prs.logged`), take the `merged` step of the
    ruleset's Review flow for each `merged` line, and delete the file.
-7. Make the continuation brief's first line `Closed out <date -I>: the board
-   alone holds the state.`, so the next `/orchestrate` starts from the board.
+7. Run `node .claude/scripts/close-session.mjs <the continuation brief>`, which
+   makes its first line `Closed out <date -I>: the board alone holds the
+   state.`, so the next `/orchestrate` starts from the board. It refuses while
+   an item the session handled has a "Brief owed since" line: write that brief
+   as step 5 says, then run it again.
    The session log and the pending file stay as they are.
 8. Report in a few lines what was filed and updated. For each run still under
    way, print one sentence the owner can give a new session to watch it and
