@@ -978,7 +978,7 @@ describe("signing.mode=certificate", () => {
               { ALCOVE_SIGNING_DIR: path.join(dir, "run-signing") },
               () => runSet([MODE]),
             ),
-          `which is inside the shared folder ${shared}, `,
+          `beside your configuration, in ${shared}. That folder is, or is inside, the shared folder, `,
         );
         expect(fs.existsSync(target)).toBe(false);
       },

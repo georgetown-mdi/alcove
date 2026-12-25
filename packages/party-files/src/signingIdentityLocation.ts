@@ -199,27 +199,10 @@ export function unavailableSigningIdentityError(
 
 /**
  * The refusal to write a signing key to the identity file beside the
- * configuration where that file is inside `sharedFolder`, a folder the
- * exchange shares with the partner. `namedWith` is how the command that
- * makes the key takes another path.
- */
-export function identityInSharedFolderError(
-  location: SigningIdentityLocation,
-  sharedFolder: string,
-  namedWith = NAMED_WITH_EITHER,
-): UsageError {
-  const message = messageWithOperatorText`your signing identity would be written beside your configuration, at ${operatorSuppliedText(
-    location.path,
-  )}, which is inside the shared folder ${operatorSuppliedText(
-    sharedFolder,
-  )}, ${outsideSharedFolderRemedy(location, namedWith)}`;
-  return keepOperatorSuppliedText(new UsageError(message.text), message);
-}
-
-/**
- * {@link identityInSharedFolderError} stating the configuration's own folder
- * and not the shared folder's text, which a partner's invitation may have
- * written, in this acceptance or an earlier one.
+ * configuration where that file is inside a folder the exchange shares with
+ * the partner. It states the configuration's own folder and not the shared
+ * folder's text, which a partner's invitation may have written. `namedWith`
+ * is how the command that makes the key takes another path.
  */
 export function configurationInSharedFolderError(
   location: SigningIdentityLocation,

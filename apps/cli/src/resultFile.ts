@@ -12,7 +12,10 @@ import {
   messageWithOperatorText,
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import {
+  redactAndRenderOperatorSuppliedText,
+  redactAndSanitizeForDisplay,
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { pathForSystem } from "@alcove/party-files/realPath";
 
 /** Basename stem of the result file a run names itself. */
@@ -134,6 +137,8 @@ export function runFilesInSharedFolderWarnings(params: {
     sharedFolderHolding(connection, filePath);
   const shown = (text: string): string =>
     redactAndRenderOperatorSuppliedText(operatorSuppliedText(text));
+  // An invitation may have written the shared folder's path.
+  const shownFolder = redactAndSanitizeForDisplay;
   const warnings: string[] = [];
   const runFolderShared =
     output !== undefined || writeRecord
@@ -143,11 +148,11 @@ export function runFilesInSharedFolderWarnings(params: {
     warnings.push(
       output !== undefined
         ? `the output folder ${shown(output)} is inside the shared folder ` +
-            `${shown(runFolderShared)}, so anyone who can read that folder, ` +
+            `${shownFolder(runFolderShared)}, so anyone who can read that folder, ` +
             "your partner included, can read the result, the exchange " +
             "record, and its keys. Name an output folder outside it."
         : `the working directory is inside the shared folder ` +
-            `${shown(runFolderShared)}, so anyone who can read that folder, ` +
+            `${shownFolder(runFolderShared)}, so anyone who can read that folder, ` +
             "your partner included, can read the exchange record and its " +
             "keys written there. Run from a folder outside it, or name an " +
             "output folder outside it.",
@@ -157,7 +162,7 @@ export function runFilesInSharedFolderWarnings(params: {
   if (keyFilePath !== undefined && keyFileShared !== undefined)
     warnings.push(
       `the key file ${shown(keyFilePath)} is inside the shared folder ` +
-        `${shown(keyFileShared)}, so anyone who can read that folder, your ` +
+        `${shownFolder(keyFileShared)}, so anyone who can read that folder, your ` +
         "partner included, can read the shared secret it holds. Move it " +
         "outside the folder and pass its new path with --key-file.",
     );
@@ -168,7 +173,7 @@ export function runFilesInSharedFolderWarnings(params: {
   if (signingIdentityFilePath !== undefined && identityFileShared !== undefined)
     warnings.push(
       `the signing identity file ${shown(signingIdentityFilePath)} is ` +
-        `inside the shared folder ${shown(identityFileShared)}, so anyone ` +
+        `inside the shared folder ${shownFolder(identityFileShared)}, so anyone ` +
         "who can read that folder, your partner included, can read the " +
         "private key that signs your receipts. Move it outside the folder " +
         "and set signing.identity_file to its new path.",
@@ -178,7 +183,7 @@ export function runFilesInSharedFolderWarnings(params: {
   if (logFilePath !== undefined && logFileShared !== undefined)
     warnings.push(
       `the log file ${shown(logFilePath)} is inside the shared folder ` +
-        `${shown(logFileShared)}, so anyone who can read that folder, your ` +
+        `${shownFolder(logFileShared)}, so anyone who can read that folder, your ` +
         "partner included, can read what this run logs. Name a log file " +
         "outside it with --log-file.",
     );
