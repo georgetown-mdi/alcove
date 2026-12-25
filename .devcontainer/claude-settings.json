@@ -4,15 +4,15 @@
   },
   "model": "opus",
   "modelSettings": {
-    "claude-opus-5-5": {
-      "effortLevel": "xhigh"
+    "claude-opus-5-6": {
+      "effortLevel": "high"
     }
   },
   "statusLine": {
     "type": "command",
     "command": "node /workspace/.claude/statusline.mjs"
   },
-  "effortLevel": "xhigh",
+  "effortLevel": "high",
   "cleanupPeriodDays": 60,
   "awaySummaryEnabled": false,
   "remoteControlAtStartup": false,

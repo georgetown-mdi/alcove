@@ -23,7 +23,7 @@
 
 set -euo pipefail
 
-DEFAULT_MODEL="claude-sonnet-5-5"
+DEFAULT_MODEL="sonnet"
 DEFAULT_EFFORT="high"
 # The most owner actions a brief may list. A working value, chosen arbitrarily
 # until the owner sets one, and raised when he asks. The check counts only the
@@ -44,7 +44,7 @@ and ends when the brief's result file is written.
   -h, --help   print this help
 
 The session runs on the model the brief's Model line names in backticks, or
-claude-sonnet-5-5 when the brief has no Model line, at the effort the brief's
+sonnet when the brief has no Model line, at the effort the brief's
 Effort line names in backticks (low, medium, high, xhigh or max), or high when
 the brief has no Effort line. Run it on the machine with the checkout the dev
 container mounts at /workspace.
