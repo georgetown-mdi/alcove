@@ -1,4 +1,9 @@
 import {
+  JobApiConfigError,
+  jobEmptyResponse,
+  jobJsonResponse,
+} from "@jobs/gate";
+import {
   MAX_CONFIG_HAND_BACK_BODY_BYTES,
   gateJobRoute,
   readJobRequestBody,
@@ -7,11 +12,6 @@ import {
   jobConfigurationHandBackSchema,
   jobConfigurationSettingsSaveSchema,
 } from "@alcove/console-job-api/intentSchemas";
-import {
-  JobApiConfigError,
-  jobEmptyResponse,
-  jobJsonResponse,
-} from "@jobs/gate";
 import { ConfigurationLoadRefusedError } from "@jobs/configLoad";
 import { ConsoleShuttingDownError } from "@jobs/jobErrors";
 import { SigningIdentityLocationError } from "@jobs/signingIdentity";
