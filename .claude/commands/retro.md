@@ -108,7 +108,7 @@ The retro's output is what the owner rules on its improvement areas, not a list 
    An issue revising a ruling he gave in his own words opens with the ruling as he gave it and what its number did, by what mechanism.
    Never open one with AskUserQuestion.
 4. Record his words verbatim in `D/STATE.md`.
-   File what he rules through one `project-manager` spawn per area, its scope that area's rulings, each item with an epic and order and the number it predicts and the window it is read in; the PM consult writes a ruling on an existing item to that item at once.
+   File what he rules through one `project-manager` spawn per area, its scope that area's rulings, each item with an order, an epic where one clearly fits, and the number it predicts and the window it is read in; the PM consult writes a ruling on an existing item to that item at once.
    Append each filed item to `D/filed.txt`, one `<board>/<itemId>` a line, which the next retro's landings step reads.
 
 ## Step 6 -- Close

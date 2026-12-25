@@ -56,13 +56,13 @@ board, the item URL, a one-line summary, and any unresolved points you logged.
 Unanswered questions do **not** block a capture -- a full-tier draft holds them
 in its **Open questions** section (an accurate draft with open choices is fine)
 and a light-tier draft states them in its summary sentence. Also run the
-ruleset's epic/order step: set both fields autonomously when an existing epic
-clearly fits, and note the parenting in your report; when the fit is unclear,
-leave them unset and say so.
+ruleset's epic/order step: set the order, and the epic when one of the
+ruleset's list clearly fits, and note both in your report; an epic is optional,
+so when none clearly fits leave it unset.
 
 **HELD** -- the task should be tracked, but `.claude/pm/ruleset.md`, Filing and
 updating items, holds the filing until the follow-ups pass. File nothing. Return
-the draft -- board, title, epic and order proposal, and body, in the ruleset
+the draft -- board, title, order, any epic that fits, and body, in the ruleset
 template -- for the caller to list as a potential follow-up.
 
 **APPENDED** -- the concern belongs on the board, but a standing sweep item

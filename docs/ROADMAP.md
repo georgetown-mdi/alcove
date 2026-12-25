@@ -10,7 +10,7 @@ Targeting is aspirational; the maintainers do not commit to a release date for a
 
 ## Version 0.9.0
 
-0.9.0 is the feature-complete release: all the work planned for any release goes into it.
+0.9.0 is all of the work that AI agents do on Alcove.
 
 Shipped in a published beta, 0.9.0-beta.2 or earlier:
 
@@ -36,7 +36,11 @@ Still to build, the user-facing work it waits on:
 
 ## Version 1.0.0
 
-1.0.0 is 0.9.0 after a review by hand. The differences between them are what that review changes, mostly interface text, and a second screen-reader pass over the screens the review changed.
+1.0.0 comes from the human review of 0.9.0. The differences between them are what that review changes, mostly interface text, and a second screen-reader pass over the screens the review changed.
+
+## Version 2.0.0
+
+2.0.0 is the expansion to other cryptographic algorithms.
 
 ## Possible later work
 

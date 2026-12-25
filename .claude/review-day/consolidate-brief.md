@@ -12,7 +12,7 @@ Read the findings and verdict files only where a triage leaves a question open.
 
 Rules, cited not paraphrased:
 
-- `.claude/pm/ruleset.md`, Task template (the size band), Project routing (boards 9 and 10), and Filing and updating items;
+- `.claude/pm/ruleset.md`, Task template, Project routing (boards 9 and 10), and Filing and updating items;
 - `.claude/commands/assess-review.md`, Step 3;
 - `.claude/orchestration/ruleset.md`, Review flow, and Decisions, briefs and reporting;
 - `CLAUDE.md`, Applications, and `CLAUDE.md`, Boards and PM;
@@ -23,11 +23,11 @@ Rules, cited not paraphrased:
 ## Do
 
 1. Fix queue.
-   Merge the workflows' batches by files touched and mechanism, so no two items edit the same lines, each within the PM ruleset's size band, never mixing a security fix with other work.
+   Merge the workflows' batches by files touched and mechanism, so no two items edit the same lines, split as the PM ruleset's task template says, never mixing a security fix with other work.
    Dedupe across the workflows, and once more against every earlier day's `$R/scratch/review-days/*/FINAL/filed.md` and `ledger.jsonl`: a finding an earlier day filed and the board has not delivered (`node $R/.claude/scripts/fetch-issues.mjs <board> <id>`, sandbox off; no `Delivered by:` line and no merged PR whose Implements line names the item, found as `implementedByMergedPr` in `$R/.claude/scripts/review-day-slices.mjs` does, with `gh pr list --repo georgetown-mdi/alcove --state merged --search "<itemId> in:body" --json number,body --limit 50`, sandbox off) becomes an append to that item.
    Keep every triage's sequencing note (in-flight branches, same-file conflicts).
    Order: security items first, then behaviour-changing defects, then outward claims and copy, then simplification.
-   One draft per final item in `$D/FINAL/items/<name>.md` per the task template, naming its board, size, files, acceptance criteria with the failing test where behaviour changes, review tier, and what it waits on.
+   One draft per final item in `$D/FINAL/items/<name>.md` per the task template, naming its board, files, acceptance criteria with the failing test where behaviour changes, review tier, and what it waits on.
    A security item's body may state the mechanism and records whether the flaw is on `origin/main` and in a tag; its proposed PR and commit wording describes the fix.
 2. The four sorts.
    Check every triage's sort of each line that adds, removes or changes a control, accepts a stated limit, or proposes a wording or a structural change, against the four sorts of `.claude/review-day/triage-brief.md`, Do step 3 (Fix, Not built, PR review, Owner call), and decide any line two triages sorted differently.
