@@ -123,6 +123,25 @@ describe("the ok body is re-validated field by field", () => {
     });
   });
 
+  test("the key's folder crosses as the path it is, and a malformed one is an error", async () => {
+    const identityFolder = "C:\\Users\\dana\\AppData\\Local\\alcove";
+    expect(
+      await resolveSigningFingerprint(
+        "Agency A",
+        {},
+        answering(okBody({ identityFolder })),
+      ),
+    ).toMatchObject({ kind: "ok", identityFolder });
+    for (const malformed of ["", 7, null])
+      expect(
+        await resolveSigningFingerprint(
+          "Agency A",
+          {},
+          answering(okBody({ identityFolder: malformed })),
+        ),
+      ).toEqual({ kind: "error" });
+  });
+
   test("an absent certificate name stays absent rather than becoming a key", async () => {
     const outcome = await resolveSigningFingerprint(
       "Agency A",

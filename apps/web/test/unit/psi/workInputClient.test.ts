@@ -673,6 +673,70 @@ describe("fetchJobRendezvous", () => {
       });
   });
 
+  describe("where the default signing key is outside the working folder", () => {
+    const KEY = {
+      folder: "C:\\Users\\dana\\AppData\\Local\\alcove",
+      fileName: "alcove-signing-identity.json",
+      inSharedFolder: false,
+      inSharedFolderUncertain: false,
+    };
+    const read = (body: Record<string, unknown>) =>
+      fetchJobRendezvous(() => Promise.resolve(jsonResponse(body)), 1, noDelay);
+
+    test.each([
+      ["a configured body", { configured: true, locator: "study-a" }],
+      ["a body with no shared folder", { configured: false }],
+      ["a body stating a problem", { configured: false, problem: "Set it." }],
+      ["a configured body naming no locator", { configured: true }],
+      [
+        "a split body naming no outbound locator",
+        { configured: true, locator: "study-a", split: true },
+      ],
+    ])("keeps it on %s", async (_name, body) => {
+      const answer = await read({ ...body, accountSigningIdentity: KEY });
+      expect(answer.accountSigningIdentity).toEqual(KEY);
+      const { accountSigningIdentity: _key, ...rest } = answer;
+      expect(await read(body)).toEqual(rest);
+    });
+
+    test("reads a sharing answer it cannot confirm as shared and uncertain", async () => {
+      for (const [stated, inSharedFolder, inSharedFolderUncertain] of [
+        [{ inSharedFolder: true, inSharedFolderUncertain: false }, true, false],
+        [{ inSharedFolder: true, inSharedFolderUncertain: true }, true, true],
+        [{ inSharedFolder: true }, true, true],
+        [{ inSharedFolder: "no", inSharedFolderUncertain: false }, true, true],
+        [{}, true, true],
+        [{ inSharedFolder: false }, false, false],
+      ] as const)
+        expect(
+          (
+            await read({
+              configured: false,
+              accountSigningIdentity: {
+                folder: KEY.folder,
+                fileName: KEY.fileName,
+                ...stated,
+              },
+            })
+          ).accountSigningIdentity,
+        ).toEqual({ ...KEY, inSharedFolder, inSharedFolderUncertain });
+    });
+
+    test("drops one that names no folder or no file", async () => {
+      for (const malformed of [
+        null,
+        KEY.folder,
+        { ...KEY, folder: "" },
+        { ...KEY, folder: 7 },
+        { ...KEY, fileName: undefined },
+        { ...KEY, fileName: "alcove\\key.json" },
+      ])
+        expect(
+          await read({ configured: false, accountSigningIdentity: malformed }),
+        ).toEqual({ configured: false });
+    });
+  });
+
   test("treats a configured body naming no locator as unavailable", async () => {
     const fetchImpl = vi.fn(() =>
       Promise.resolve(jsonResponse({ configured: true })),

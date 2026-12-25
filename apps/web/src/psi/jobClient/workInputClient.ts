@@ -7,6 +7,7 @@ import {
   readBoundedJson,
   readJsonOrNull,
 } from "./jobApiBody";
+import { isPlainFileName } from "./signingIdentityClient";
 
 import type {
   JobInputListing,
@@ -124,6 +125,10 @@ function profileErrorReasonOf(body: unknown): JobInputProfileUnavailableReason {
  * the console, so one is synced whatever exchange runs, rather than its working
  * folder standing in for one. Absent where the body does not answer.
  *
+ * `accountSigningIdentity` is where this party's default signing key is, or will
+ * be made, where that is outside the working folder. Absent, it is the working
+ * folder.
+ *
  * `problem` is why the console cannot run a filedrop exchange as provisioned,
  * in the operator's own terms; it accompanies `configured: false`, so the
  * unavailable state holds its own remedy. */
@@ -137,7 +142,41 @@ export interface JobRendezvousConfig {
   sharesDataRoot?: boolean;
   sharesDataRootUncertain?: boolean;
   hasOwnSharedFolder?: boolean;
+  accountSigningIdentity?: AccountSigningIdentity;
   problem?: string;
+}
+
+/** This party's default signing key in a folder of the account's own, as on a
+ * native Windows console: the folder's path, the key file's name, and whether a
+ * shared folder of the console holds that folder, with the two booleans
+ * {@link JobRendezvousConfig} gives the working folder. */
+export interface AccountSigningIdentity {
+  folder: string;
+  fileName: string;
+  inSharedFolder: boolean;
+  inSharedFolderUncertain: boolean;
+}
+
+/** The body's `accountSigningIdentity` as a field to spread, or nothing where it
+ * names no file. Anything but an explicit `false` reads as shared, and as
+ * uncertain unless the body established it, as `sharesDataRoot` does. */
+function accountSigningIdentityField(
+  value: unknown,
+): Pick<JobRendezvousConfig, "accountSigningIdentity"> {
+  if (!isRecord(value)) return {};
+  const { folder, fileName, inSharedFolder, inSharedFolderUncertain } = value;
+  if (typeof folder !== "string" || folder.length === 0) return {};
+  if (!isPlainFileName(fileName)) return {};
+  return {
+    accountSigningIdentity: {
+      folder,
+      fileName,
+      inSharedFolder: inSharedFolder !== false,
+      inSharedFolderUncertain:
+        inSharedFolder !== false &&
+        !(inSharedFolder === true && inSharedFolderUncertain === false),
+    },
+  };
 }
 
 function isStringArray(value: unknown): value is Array<string> {
@@ -421,21 +460,22 @@ async function probeJobRendezvous(
       MAX_JOB_STATUS_RESPONSE_BYTES,
     );
     if (!isRecord(body) || typeof body.configured !== "boolean") return null;
+    const account = accountSigningIdentityField(body.accountSigningIdentity);
     if (!body.configured) {
       const problem = body.problem;
       // An unavailable mount the console gave a reason for keeps it, so the seat
       // that reports the state names the variable to set rather than the generic
       // "nothing is mounted".
       return typeof problem === "string" && problem.length > 0
-        ? { configured: false, problem }
-        : { configured: false };
+        ? { configured: false, ...account, problem }
+        : { configured: false, ...account };
     }
     const locator = body.locator;
     // A configured mount the body names no locator for cannot mint an invitation,
     // so it is treated as unavailable rather than as a filedrop card that refuses
     // at create time.
     if (typeof locator !== "string" || locator.length === 0)
-      return { configured: false };
+      return { configured: false, ...account };
     const folderName = body.folderName;
     const split = body.split === true;
     const outboundLocator =
@@ -446,7 +486,8 @@ async function probeJobRendezvous(
     // A split console whose body names no outbound locator could mint only half
     // a pair, which core refuses at the mint; degrade to unavailable rather than
     // offering a card that fails there.
-    if (split && outboundLocator === undefined) return { configured: false };
+    if (split && outboundLocator === undefined)
+      return { configured: false, ...account };
     const outboundFolderName = body.outboundFolderName;
     // Anything but an explicit `false` is treated as the shared layout: a body that
     // does not answer leaves the identity-location warning raised rather than
@@ -472,6 +513,7 @@ async function probeJobRendezvous(
       ...(typeof body.hasOwnSharedFolder === "boolean"
         ? { hasOwnSharedFolder: body.hasOwnSharedFolder }
         : {}),
+      ...account,
       // A malformed name degrades to "the console cannot name the folder", which
       // is the direction the accept kit is safe to fail in.
       ...(typeof folderName === "string" && folderName.length > 0

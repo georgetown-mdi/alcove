@@ -36,6 +36,10 @@ import {
   RETENTION_NOTE_PROBLEM,
   SIGNING_IDENTITY_DIVERGENCE_POINTER,
   UNNAMED_PARTY_PROBLEM,
+  accountIdentityAtRestNotice,
+  accountIdentityLeftoverCaveat,
+  accountIdentitySharedFolderAdvisory,
+  accountIdentitySharedFolderUnreadAdvisory,
   fingerprintCommand,
   fingerprintRequestProblem,
   identityLocationLabel,
@@ -52,7 +56,7 @@ import {
   receiptsSummary,
   receiptsWithField,
   receiptsWithResolvedIdentity,
-  sharedFolderHoldsWorkingFolder,
+  sharedFolderHoldsDefaultKey,
   signingIdentityDivergence,
 } from "@psi/receiptsModel";
 import {
@@ -101,12 +105,15 @@ import {
 } from "../utils/jobFixtures";
 
 import type {
+  AccountSigningIdentity,
+  JobRendezvousConfig,
+} from "@psi/jobClient/workInputClient";
+import type {
   ReceiptsDraft,
   ReceiptsPartnerFingerprint,
 } from "@psi/receiptsModel";
 import type { CertificateBody } from "@alcove/core/records/signingIdentity";
 import type { ComposedJobSigningChoice } from "@alcove/console-job-api/intentSchemas";
-import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
 import type { WorkingFolderCommandLines } from "@alcove/printed-run-commands/dockerRunCommand";
@@ -177,6 +184,15 @@ const SEPARATE_RENDEZVOUS: JobRendezvousConfig = {
   ...SHARED_RENDEZVOUS,
   sharesDataRoot: false,
   sharesDataRootUncertain: false,
+};
+
+/** The default key in the account's own folder, as a native Windows console
+ * reports it, in no shared folder. */
+const ACCOUNT_KEY: AccountSigningIdentity = {
+  folder: "C:\\Users\\dana\\AppData\\Local\\alcove",
+  fileName: "alcove-signing-identity.json",
+  inSharedFolder: false,
+  inSharedFolderUncertain: false,
 };
 
 const { scratchDir, cleanup: removeScratchDirs } = trackScratchDirs();
@@ -1588,8 +1604,8 @@ describe("the receipts card's model", () => {
     expect(fingerprintRequestProblem("Agency A")).toBeUndefined();
   });
 
-  test("only a report that establishes the shared layout says the shared folder holds the working folder", () => {
-    expect(sharedFolderHoldsWorkingFolder(SHARED_RENDEZVOUS, undefined)).toBe(
+  test("only a report that establishes the shared layout says the shared folder holds the default key", () => {
+    expect(sharedFolderHoldsDefaultKey(SHARED_RENDEZVOUS, undefined)).toBe(
       true,
     );
     for (const rendezvous of [
@@ -1598,7 +1614,7 @@ describe("the receipts card's model", () => {
       { configured: false },
       undefined,
     ])
-      expect(sharedFolderHoldsWorkingFolder(rendezvous, undefined)).toBe(false);
+      expect(sharedFolderHoldsDefaultKey(rendezvous, undefined)).toBe(false);
   });
 
   test("a run over an opened file's shared folders is judged on those, whatever the console's own", () => {
@@ -1609,7 +1625,7 @@ describe("the receipts card's model", () => {
       undefined,
     ])
       for (const holds of [true, false])
-        expect(sharedFolderHoldsWorkingFolder(rendezvous, holds)).toBe(holds);
+        expect(sharedFolderHoldsDefaultKey(rendezvous, holds)).toBe(holds);
   });
 
   test("a run over any channel but filedrop is warned of nothing where the console has no shared folder of its own", () => {
@@ -1627,7 +1643,7 @@ describe("the receipts card's model", () => {
       { configured: false },
       undefined,
     ]) {
-      expect(sharedFolderHoldsWorkingFolder(rendezvous, undefined, false)).toBe(
+      expect(sharedFolderHoldsDefaultKey(rendezvous, undefined, false)).toBe(
         false,
       );
       for (const receipts of [signing, located])
@@ -1663,7 +1679,7 @@ describe("the receipts card's model", () => {
       [SEPARATE_RENDEZVOUS, false, []],
     ] as const) {
       const rendezvous = { ...report, hasOwnSharedFolder: true };
-      expect(sharedFolderHoldsWorkingFolder(rendezvous, undefined, false)).toBe(
+      expect(sharedFolderHoldsDefaultKey(rendezvous, undefined, false)).toBe(
         holds,
       );
       const advised = [signing, located].map((receipts) =>
@@ -1681,6 +1697,112 @@ describe("the receipts card's model", () => {
           .map(({ message }) => message),
       ).toEqual(warnings);
     }
+  });
+
+  test("a default key outside the working folder is judged by its own folder, whatever holds the working folder", () => {
+    for (const report of [
+      SHARED_RENDEZVOUS,
+      UNCERTAIN_SHARED_RENDEZVOUS,
+      SEPARATE_RENDEZVOUS,
+      { configured: false },
+    ])
+      for (const openedHolds of [undefined, true, false]) {
+        const judged = (key: Partial<AccountSigningIdentity>) => {
+          const accountSigningIdentity = { ...ACCOUNT_KEY, ...key };
+          const rendezvous = { ...report, accountSigningIdentity };
+          return {
+            holds: sharedFolderHoldsDefaultKey(rendezvous, openedHolds),
+            advised: receiptsAdvisories(
+              draft({ mode: "certificate" }),
+              rendezvous,
+              openedHolds,
+            ),
+          };
+        };
+        const notices = [
+          {
+            message: accountIdentityAtRestNotice(ACCOUNT_KEY),
+            severity: "info",
+          },
+          { message: RECEIPT_LOCATION_NOTICE, severity: "info" },
+        ];
+        expect(judged({})).toEqual({ holds: false, advised: notices });
+        expect(judged({ inSharedFolder: true })).toEqual({
+          holds: true,
+          advised: [
+            {
+              message: accountIdentitySharedFolderAdvisory(ACCOUNT_KEY),
+              severity: "warning",
+            },
+            ...notices,
+          ],
+        });
+        expect(
+          judged({ inSharedFolder: true, inSharedFolderUncertain: true }),
+        ).toEqual({
+          holds: false,
+          advised: [
+            {
+              message: accountIdentitySharedFolderUnreadAdvisory(ACCOUNT_KEY),
+              severity: "warning",
+            },
+            ...notices,
+          ],
+        });
+      }
+  });
+
+  test("a default key's folder shared over a channel the run does not use counts only where the console has a shared folder of its own", () => {
+    const rendezvous = {
+      ...SEPARATE_RENDEZVOUS,
+      accountSigningIdentity: { ...ACCOUNT_KEY, inSharedFolder: true },
+    };
+    for (const hasOwnSharedFolder of [true, false])
+      expect(
+        sharedFolderHoldsDefaultKey(
+          { ...rendezvous, hasOwnSharedFolder },
+          undefined,
+          false,
+        ),
+      ).toBe(hasOwnSharedFolder);
+  });
+
+  test("with a location picked, a key left in the account's folder is named there, as a warning only where that folder may be shared", () => {
+    const located = draft({
+      mode: "certificate",
+      identityLocation: { mount: "secrets", subPath: ["identity.json"] },
+    });
+    const caveat = accountIdentityLeftoverCaveat(ACCOUNT_KEY);
+    const advised = (inSharedFolder: boolean) =>
+      receiptsAdvisories(located, {
+        ...SHARED_RENDEZVOUS,
+        accountSigningIdentity: { ...ACCOUNT_KEY, inSharedFolder },
+      });
+    expect(advised(true)[0]).toEqual({ message: caveat, severity: "warning" });
+    expect(advised(false).map(({ severity }) => severity)).toEqual([
+      "info",
+      "info",
+    ]);
+    expect(advised(false)[0].message).toContain(caveat);
+    expect(caveat).toContain(
+      `stays as ${ACCOUNT_KEY.fileName} in ${ACCOUNT_KEY.folder}, and a shared-folder exchange is refused`,
+    );
+    expect(IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT).toContain(
+      "stays in your working folder, and a shared-folder exchange is refused",
+    );
+  });
+
+  test("the default location names the key's own file and folder where the console reports them", () => {
+    expect(identityLocationLabel(undefined, ACCOUNT_KEY)).toBe(
+      "alcove-signing-identity.json in C:\\Users\\dana\\AppData\\Local\\alcove (default)",
+    );
+    expect(identityLocationLabel(undefined)).toBe(
+      IDENTITY_DEFAULT_LOCATION_LABEL,
+    );
+    const picked = { mount: "secrets" as const, subPath: ["identity.json"] };
+    expect(identityLocationLabel(picked, ACCOUNT_KEY)).toBe(
+      identityLocationLabel(picked),
+    );
   });
 
   test("a key being made holds the run on itself only where its absence is the one problem", () => {

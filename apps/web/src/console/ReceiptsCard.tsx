@@ -49,7 +49,7 @@ import {
   receiptsSummary,
   receiptsWithField,
   receiptsWithResolvedIdentity,
-  sharedFolderHoldsWorkingFolder,
+  sharedFolderHoldsDefaultKey,
   signingIdentityDivergence,
   upgradeIdentityCommand,
 } from "@psi/receiptsModel";
@@ -248,7 +248,7 @@ interface RunningRequest {
  * draft that arrives with the mode on sends nothing until that button is
  * pressed, and neither does a choice where the exchange has no party name, the
  * file run in place names a signing key of its own, or the key would be made in
- * a folder shared with the partner ({@link sharedFolderHoldsWorkingFolder}).
+ * a folder shared with the partner ({@link sharedFolderHoldsDefaultKey}).
  */
 export function ReceiptsCard({
   draft,
@@ -366,7 +366,7 @@ export function ReceiptsCard({
   const fileNamesAnotherKey = inPlaceSigningIdentity?.kind === "file";
   const makesKeyInSharedFolder =
     draft.identityLocation === undefined &&
-    sharedFolderHoldsWorkingFolder(
+    sharedFolderHoldsDefaultKey(
       rendezvous,
       openedFolderHoldsWorkingFolder,
       runSyncsSharedFolder,
