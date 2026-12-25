@@ -166,7 +166,6 @@ import {
   signingKeyOfferPrompt,
   type AcceptSigning,
   type KeptConfigurationSigning,
-  type NewConnection,
   type OfferedSigningKey,
 } from "./acceptSigning";
 import { invitedKeyContents, saveKeyFile, type KeyFile } from "../keyFile";
@@ -254,6 +253,7 @@ import {
   connectionFromEndpoint,
   endpointDirectoriesOf,
   endpointFoldersRefusal,
+  endpointFoldersToCompare,
   isFiledropFolderName,
   retainModeFlagsOverridden,
   withEndpointSftpRelay,
@@ -263,6 +263,8 @@ import {
   logOnlineBootstrapOutcome,
   runOnlineBootstrap,
 } from "../onlineBootstrap";
+import { filedropFolders } from "../resultFile";
+import type { SharedFolderConnection } from "../resultFile";
 import {
   assertBootstrapUrlPasswordStorable,
   BOOTSTRAP_CREDENTIAL_FLAGS,
@@ -1334,24 +1336,34 @@ function withOwnFolders(
 }
 
 /**
- * The connection a new configuration written from `token`'s endpoint takes,
- * as far as the folders it shares go: this party's folder paths placed in a
- * shared-folder one, else the invitation's own.
+ * The channel of the exchange an acceptance is for, and every folder it knows
+ * by path to be shared: the kept configuration's, the URL's, those the flags
+ * name, and the invitation's own.
  */
-function offlineNewConnection(
-  token: InvitationToken,
-  folderPath: string | undefined,
-  outboundPath: string | undefined,
-): NewConnection {
-  const { connection, seeded } = connectionFromEndpoint(
-    token.connectionEndpoint,
-  );
-  return seeded && connection.channel === "filedrop"
-    ? {
-        connection: withOwnFolders(connection, folderPath, outboundPath),
-        foldersFromInvitation: folderPath === undefined,
-      }
-    : { connection, foldersFromInvitation: false };
+function acceptSharedFolders(params: {
+  token: InvitationToken;
+  keptConnection: ConnectionConfig | undefined;
+  online: EndpointSplitMerge | undefined;
+  flagFolders: ReadonlyArray<string | undefined>;
+}): SharedFolderConnection {
+  const { keptConnection, online } = params;
+  const endpoint = params.token.connectionEndpoint;
+  const { channel } =
+    keptConnection ??
+    online?.connection ??
+    connectionFromEndpoint(endpoint).connection;
+  return {
+    channel,
+    alsoShared: [
+      ...filedropFolders(keptConnection),
+      // A pair the URL takes from the invitation is the invitation's text.
+      ...(online?.endpointDirectories === undefined
+        ? filedropFolders(online?.connection)
+        : []),
+      ...params.flagFolders.filter((folder) => folder !== undefined),
+    ],
+    invitationFolders: endpointFoldersToCompare(endpoint),
+  };
 }
 
 /**
@@ -1656,13 +1668,12 @@ export async function validateAccept(params: {
     ...(askToSign !== undefined && {
       signingOffer: {
         ask: askToSign,
-        newConnection: () =>
-          online !== undefined
-            ? {
-                connection: online.connection,
-                foldersFromInvitation: online.endpointDirectories !== undefined,
-              }
-            : offlineNewConnection(token, folderPath, options.outboundPath),
+        shared: acceptSharedFolders({
+          token,
+          keptConnection: keptConfig?.connection,
+          online,
+          flagFolders: [folderPath, options.outboundPath],
+        }),
       },
     }),
     ...(identityFile !== undefined && {
@@ -1841,10 +1852,10 @@ async function checkAcceptance(params: {
    * configuration's identity (see {@link acceptSigningIdentity}). */
   identityFlag?: { identityFile: string; runsSigned: boolean };
   /** Where a signing key can be offered: the question (see
-   * {@link validateAccept}), and the connection a new configuration takes. */
+   * {@link validateAccept}), and what is known to be shared. */
   signingOffer?: {
     ask: (offered: OfferedSigningKey) => Promise<boolean>;
-    newConnection: () => NewConnection;
+    shared: SharedFolderConnection;
   };
   suppliedCsvDelimiter?: string | undefined;
   ownDeduplicate?: boolean;
@@ -1870,7 +1881,6 @@ async function checkAcceptance(params: {
     keptSigningMode: keptSettings?.mode,
     keptConfiguration: kept !== undefined,
     keptPartnerPredecessor: keptSettings?.partnerPredecessor,
-    keptConnection: kept?.config.connection,
     termsIdentity: identity,
     configPath,
     emit,
@@ -1937,7 +1947,7 @@ async function checkAcceptance(params: {
     const offer = signingKeyOffer({
       ...signingParams,
       inviterSigningFingerprint,
-      newConnection: signingOffer.newConnection,
+      shared: signingOffer.shared,
     });
     if (offer.notOffered !== undefined) {
       for (const line of offer.notOffered) emit(line);
@@ -1945,10 +1955,7 @@ async function checkAcceptance(params: {
     } else if (await signingOffer.ask(offer.key)) {
       emit(offer.line);
       signing = offer.signing;
-    } else if (
-      offer.key.sharedFolderWarning !== undefined ||
-      offer.key.folderToCheck !== undefined
-    ) {
+    } else if (offer.key.sharedFolderLine !== undefined) {
       signingKeyElsewhere = true;
     }
   }
@@ -3715,7 +3722,7 @@ async function runAcceptedExchange(
       }),
     ]);
   }
-  const signsWith = await signing?.signsWith(ready.connection);
+  const signsWith = await signing?.signsWith();
   // A kept configuration takes the pin here, before the run contacts
   // anything, as the offline acceptance's does: the run touches a kept
   // configuration only after the terms exchange saved the rotated key,
@@ -3922,7 +3929,7 @@ async function takeIntoKeptConfiguration(
     options.configFile,
     take.retainModeSettings,
   );
-  await ready.signing?.signsWith(ready.connection);
+  await ready.signing?.signsWith();
   // Widened by the assertion: the write callback assigns it, which
   // control-flow narrowing does not follow.
   let refresh = undefined as KeptRecordsRefresh | undefined;
@@ -4038,7 +4045,7 @@ async function writeAcceptedFiles(
     assertKeptRecordsUnanchored(ready, options.configFile);
   }
   // Ahead of the writes, so a key that cannot be made leaves them unmade.
-  await signing?.signsWith(ready.connection);
+  await signing?.signsWith();
   const spec: ExchangeSpec = {
     connection: ready.connection,
     ...withKeyStoreConfig(ready.dataSpec, keyStoreConfig),

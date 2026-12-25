@@ -853,7 +853,7 @@ volumes:
 On any platform:
 
 - **Make the host directory durable, and back it up.** Losing the file means creating a new identity with a new fingerprint, which every partner who pinned the old one refuses until they trust the new one on their side, from their refusal of it.
-- **Never put it in a directory the partner writes into.** In a shared-folder exchange the shared folder is exactly that, and a signing identity there hands the partner the private key that signs for you with every partner. On the command line nothing checks this; the console checks its own mounts and refuses such a run (see [CONSOLE.md](CONSOLE.md#signing-a-receipt-and-noting-where-the-result-is-filed)).
+- **Never put it in a directory the partner writes into.** In a shared-folder exchange the shared folder is exactly that, and a signing identity there hands the partner the private key that signs for you with every partner. On the command line, the commands that make the identity refuse to make it beside a configuration inside a folder they know by path to be shared, and in any other shared-folder exchange name the configuration's folder where the identity goes in it, for you to check ([CLI.md](CLI.md#where-the-signing-identity-lives)); a run only warns. The console checks its own mounts and refuses such a run (see [CONSOLE.md](CONSOLE.md#signing-a-receipt-and-noting-where-the-result-is-filed)).
 
 ### Kubernetes and OpenShift
 

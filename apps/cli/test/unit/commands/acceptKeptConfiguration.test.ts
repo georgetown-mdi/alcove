@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
@@ -2632,6 +2633,75 @@ describe("alcove accept over a kept configuration and its key file", () => {
         vi.stubEnv(name, value);
       return configHome;
     }
+
+    /** Take an invitation into a kept file-drop configuration and its key, and
+     * run with `--outbound-path` naming `outbound`, answering yes. */
+    async function acceptWritingTo(outbound: string) {
+      const shared = path.join(fs.realpathSync(dir), "a");
+      fs.mkdirSync(shared);
+      return accept(
+        keptFiles({
+          extra: { connection: { channel: "filedrop", path: shared } },
+        }),
+        signingToken({
+          connectionEndpoint: { channel: "filedrop", path: "a" },
+        }),
+        "yes",
+        { url: pathToFileURL(shared).href, input: inputFile() },
+        { "outbound-path": outbound, "retain-files": true },
+        "yes",
+      );
+    }
+
+    test("a key beside the kept configuration, inside the folder --outbound-path names, is not offered", async () => {
+      vi.stubEnv("ALCOVE_SIGNING_DIR", path.join(dir, "run-signing"));
+      const outbound = fs.realpathSync(dir);
+      const { exitCalls, stderr } = await acceptWritingTo(outbound);
+      expect(exitCalls).toEqual([]);
+      expect(promptConfirmMock).not.toHaveBeenCalledWith(OFFER_QUESTION);
+      expect(stderr).toContain(
+        `which is inside the shared folder ${outbound}, where your partner`,
+      );
+      expect(fs.readdirSync(dir)).not.toContain(
+        ".alcove-signing-identity.json",
+      );
+    });
+
+    test("a signing folder inside the folder --outbound-path names is offered over a kept configuration with the line saying so", async () => {
+      const configHome = fs.realpathSync(ownConfigHome());
+      const { exitCalls, stderr } = await acceptWritingTo(configHome);
+      expect(exitCalls).toEqual([]);
+      expect(promptConfirmMock).toHaveBeenCalledWith(OFFER_QUESTION);
+      expect(stderr).toContain(
+        `That place is inside the shared folder ${configHome}, so anyone`,
+      );
+      expect(stderr).toContain("Made your signing key at ");
+      expect(runExchangeMock).toHaveBeenCalledTimes(1);
+    });
+
+    test("a kept configuration inside the folder the invitation names, sharing another, is not offered a key", async () => {
+      vi.stubEnv("ALCOVE_SIGNING_DIR", path.join(dir, "run-signing"));
+      const own = fs.realpathSync(dir);
+      const shared = path.join(own, "other");
+      fs.mkdirSync(shared);
+      const { exitCalls, stderr } = await accept(
+        keptFiles({
+          extra: { connection: { channel: "filedrop", path: shared } },
+        }),
+        signingToken({
+          connectionEndpoint: { channel: "filedrop", path: own },
+        }),
+        "yes",
+        undefined,
+        {},
+        "yes",
+      );
+      expect(exitCalls).toEqual([]);
+      expect(promptConfirmMock).not.toHaveBeenCalledWith(OFFER_QUESTION);
+      expect(stderr).toContain(
+        "That folder is, or is inside, the folder the invitation shares, ",
+      );
+    });
 
     test("the take summary says accepting makes the key at the default location", async () => {
       const configHome = ownConfigHome();

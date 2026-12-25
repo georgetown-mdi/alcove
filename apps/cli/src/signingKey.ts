@@ -55,12 +55,8 @@ import {
 } from "@alcove/party-files/signingIdentityLocation";
 import type { SigningIdentityLocation } from "@alcove/party-files/signingIdentityLocation";
 
-import {
-  hasInvitationFolderName,
-  invitationFolderHolds,
-} from "./invitationEndpoint";
 import { classifyKeyPath } from "./keyPathClassification";
-import { sharedFolderHolding } from "./resultFile";
+import { invitationFolderHolds, sharedFolderHolding } from "./resultFile";
 import type { SharedFolderConnection } from "./resultFile";
 
 // How this party's signing identity is made, for the commands that make one:
@@ -72,34 +68,54 @@ import type { SharedFolderConnection } from "./resultFile";
  * a default location inside a folder `connection` shares with the partner, or
  * a named path under the image's signing folder with nothing mounted at it. A
  * path the operator names is otherwise written where it names. `namedWith` is
- * how the command takes such a path. With `foldersFromInvitation`, the folders
- * of `connection` are a partner's text: a configuration in a folder that goes
- * by the name of one ({@link hasInvitationFolderName}) is taken to be in it,
- * and the refusal states none of that text.
+ * how the command takes such a path.
  */
 export function signingKeyWriteRefusal(
   location: SigningIdentityLocation,
   connection: SharedFolderConnection | undefined,
   namedWith?: string,
-  foldersFromInvitation = false,
 ): UsageError | undefined {
   if (location.source === "besideConfiguration" && connection !== undefined) {
-    if (foldersFromInvitation) {
-      if (
-        invitationFolderHolds(connection, location.path) ||
-        hasInvitationFolderName(connection, path.dirname(location.path))
-      )
-        return identityInInvitationFolderError(location, namedWith);
-    } else {
-      const sharedFolder = sharedFolderHolding(connection, location.path);
-      if (sharedFolder !== undefined)
-        return identityInSharedFolderError(location, sharedFolder, namedWith);
-    }
+    const sharedFolder = sharedFolderHolding(connection, location.path);
+    if (sharedFolder !== undefined)
+      return identityInSharedFolderError(location, sharedFolder, namedWith);
+    if (invitationFolderHolds(connection, location.path))
+      return identityInInvitationFolderError(location, namedWith);
   }
   const unmountedFolder = unmountedSigningFolderHolding(location);
   return unmountedFolder === undefined
     ? undefined
     : identityInUnmountedFolderError(location, unmountedFolder, namedWith);
+}
+
+/**
+ * The configuration's folder, where a key at `location` goes in it and
+ * `connection` is over a shared folder. Only the operator can say whether it
+ * is that folder under a path `connection` does not name.
+ */
+export function keyFolderToCheck(
+  location: SigningIdentityLocation,
+  connection: SharedFolderConnection | undefined,
+): string | undefined {
+  return location.source === "besideConfiguration" &&
+    connection?.channel === "filedrop"
+    ? path.resolve(path.dirname(location.path))
+    : undefined;
+}
+
+/** Name the folder a key was just made in, where {@link keyFolderToCheck}
+ * finds one to check. */
+export function warnOfKeyFolder(
+  location: SigningIdentityLocation,
+  connection: SharedFolderConnection | undefined,
+  log: { warn: (message: string) => void },
+): void {
+  const folder = keyFolderToCheck(location, connection);
+  if (folder !== undefined)
+    log.warn(
+      `The key is in ${shownPath(folder)}. If that is the folder you share ` +
+        "with your partner, your partner can read the key and sign as you.",
+    );
 }
 
 /** The key {@link signingKeyForReceipts} found or made. */
@@ -150,17 +166,17 @@ export async function signingKeyForReceipts(
   if (location.kind === "unavailable")
     throw unavailableSigningIdentityError(location);
   const name = namingLabel(spec.linkageTerms.identity);
-  if (nothingAt(location.path)) {
+  // False for a link that names no file, which is no key either.
+  if (!fs.existsSync(location.path)) {
     const refusal = writeRefusal(location, spec.connection);
     if (refusal !== undefined) throw refusal;
+    if (name === undefined)
+      throw usageErrorNamingPath(
+        messageWithOperatorText`Your signing key needs your name, so nothing was written: set linkage_terms.identity in ${operatorSuppliedText(
+          configPath,
+        )} to your name and organization, then run this command again.`,
+      );
   }
-  // A link that names no file is no key either.
-  if (name === undefined && !fs.existsSync(location.path))
-    throw usageErrorNamingPath(
-      messageWithOperatorText`Your signing key needs your name, so nothing was written: set linkage_terms.identity in ${operatorSuppliedText(
-        configPath,
-      )} to your name and organization, then run this command again.`,
-    );
   warnOfSigningIdentityLocation(location, log);
   const { identity, action } = await resolveSigningIdentity({
     identityPath: location.path,
@@ -218,16 +234,6 @@ export function ownerOnlySigningFolder(
     location.folder?.inImage === false
     ? path.dirname(location.path)
     : undefined;
-}
-
-/** Whether no entry, not even a link, is at `filePath`. */
-export function nothingAt(filePath: string): boolean {
-  try {
-    fs.lstatSync(filePath);
-    return false;
-  } catch {
-    return true;
-  }
 }
 
 /** A usage error whose message names a path the operator supplied. */

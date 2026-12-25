@@ -25,6 +25,7 @@ import {
   DISPLAY_TRUNCATION_MARKER,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type {
   ConnectionEndpoint,
@@ -2276,89 +2277,93 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       expect(stderr).toContain(inInvitationFolder(own, signingFolder));
     });
 
-    test.each([
-      { where: "the folder itself", named: "exchange", inside: [] },
-      { where: "a folder in it", named: "exchange", inside: ["agency-b"] },
-      {
-        where: "the partner's own full path",
-        named: "C:\\Users\\a\\exchange\\",
-        inside: [],
-      },
-    ])(
-      "a configuration in a folder with the name the invitation gives is not offered a key ($where)",
-      async ({ named, inside }) => {
-        const signingFolder = path.join(dir, "run-signing");
-        vi.stubEnv("ALCOVE_SIGNING_DIR", signingFolder);
+    const keyGoesIn = (folder: string): string =>
+      `The key goes in ${folder}. If that is the folder you share with your ` +
+      "partner, answer no: your partner could read the key and sign as you.\n";
+
+    /** The files of an acceptance kept in `folder`. */
+    const filesIn = (folder: string): Record<string, unknown> => ({
+      "config-file": path.join(folder, "alcove.yaml"),
+      "key-file": path.join(folder, ".alcove.key"),
+    });
+
+    test.each(["exchange", "C:\\Users\\a\\exchange\\"])(
+      "a configuration in a folder with the invitation's folder name at another path is offered a key, with the line naming it (%s)",
+      async (named) => {
+        vi.stubEnv("ALCOVE_SIGNING_DIR", path.join(dir, "run-signing"));
         answerQuestions({ offer: "yes" });
-        const { shared } = sharedFolder();
-        const own = path.join(shared, "exchange", ...inside);
-        fs.mkdirSync(own, { recursive: true });
+        const own = path.join(sharedFolder().shared, "exchange");
+        fs.mkdirSync(own);
         const encoded = await encodeInvitation(
           signingToken({ channel: "filedrop", path: named }),
         );
         const stderr = await runHandler(
+          handlerArgv([encoded, writeInput()], filesIn(own)),
+        );
+        expect(stderr).toContain(keyGoesIn(own));
+        expect(
+          fs.existsSync(path.join(own, ".alcove-signing-identity.json")),
+        ).toBe(true);
+      },
+    );
+
+    test("a second invitation, over the configuration the first one wrote, is offered with the line too", async () => {
+      vi.stubEnv("ALCOVE_SIGNING_DIR", path.join(dir, "run-signing"));
+      answerQuestions({ offer: "no" });
+      const own = path.join(sharedFolder().shared, "exchange");
+      fs.mkdirSync(own);
+      for (const accepted of ["first", "second"]) {
+        const encoded = await encodeInvitation({
+          ...signingToken({
+            channel: "filedrop",
+            path: "/Users/partner/exchange",
+          }),
+          sharedSecret: generateSharedSecret(),
+        });
+        const stderr = await runHandler(
+          handlerArgv([encoded, writeInput()], filesIn(own)),
+        );
+        expect(stderr, accepted).toContain(keyGoesIn(own));
+        expect(stderr, accepted).toContain(
+          " signing.identity_file=PATH signing.mode=certificate\n",
+        );
+      }
+      expect(fs.readdirSync(own).sort()).toEqual([
+        ".alcove.key",
+        "alcove.yaml",
+      ]);
+    });
+
+    test.skipIf(process.platform === "win32").each([
+      { named: "--folder-path", folderPath: true },
+      { named: "the invitation", folderPath: false },
+    ])(
+      "a link to no file at the key's path, in the folder $named names, does not bring the offer back",
+      async ({ folderPath }) => {
+        vi.stubEnv("ALCOVE_SIGNING_DIR", path.join(dir, "run-signing"));
+        answerQuestions({ offer: "yes" });
+        const { shared, files } = sharedFolder();
+        fs.symlinkSync(
+          path.join(dir, "absent.json"),
+          path.join(shared, ".alcove-signing-identity.json"),
+        );
+        const encoded = await encodeInvitation(
+          signingToken({
+            channel: "filedrop",
+            path: folderPath ? "exchange" : shared,
+          }),
+        );
+        const stderr = await runHandler(
           handlerArgv([encoded, writeInput()], {
-            "config-file": path.join(own, "alcove.yaml"),
-            "key-file": path.join(own, ".alcove.key"),
+            ...files,
+            ...(folderPath && { "folder-path": shared }),
           }),
         );
         expect(promptConfirmMock).not.toHaveBeenCalledWith(OFFER_QUESTION);
-        expect(stderr).toContain(inInvitationFolder(own, signingFolder));
-        expect(fs.readdirSync(own).sort()).toEqual([
-          ".alcove.key",
-          "alcove.yaml",
-        ]);
+        expect(stderr).toContain("Signed receipts are not offered: ");
+        expect(stderr).not.toContain("copy it there and answer yes");
       },
     );
-
-    test.each(["exchange-b", "Exchange"])(
-      "a configuration in a folder the file system tells apart from the invitation's is offered a key (%s)",
-      async (local) => {
-        vi.stubEnv("ALCOVE_SIGNING_DIR", path.join(dir, "run-signing"));
-        answerQuestions({ offer: "yes" });
-        const { shared } = sharedFolder();
-        const own = path.join(shared, local);
-        fs.mkdirSync(own);
-        const sameFolder = fs.existsSync(path.join(shared, "exchange"));
-        const encoded = await encodeInvitation(
-          signingToken({ channel: "filedrop", path: "exchange" }),
-        );
-        await runHandler(
-          handlerArgv([encoded, writeInput()], {
-            "config-file": path.join(own, "alcove.yaml"),
-            "key-file": path.join(own, ".alcove.key"),
-          }),
-        );
-        expect(
-          fs.existsSync(path.join(own, ".alcove-signing-identity.json")),
-        ).toBe(!sameFolder);
-      },
-    );
-
-    test("a key that would go in a folder with the invitation's name only after the accept question is refused", async () => {
-      const mounted = fs.mkdtempSync(path.join(dir, "mounted-"));
-      vi.stubEnv("ALCOVE_SIGNING_DIR", mounted);
-      promptConfirmMock.mockImplementation(async (question) => {
-        if (question !== OFFER_QUESTION) fs.rmdirSync(mounted);
-        return "yes";
-      });
-      const { shared } = sharedFolder();
-      const own = path.join(shared, "exchange");
-      fs.mkdirSync(own);
-      const encoded = await encodeInvitation(
-        signingToken({ channel: "filedrop", path: "exchange" }),
-      );
-      const { exitCalls, stderr } = await refusedRun(
-        handlerArgv([encoded, writeInput()], {
-          "config-file": path.join(own, "alcove.yaml"),
-          "key-file": path.join(own, ".alcove.key"),
-        }),
-      );
-      expect(exitCalls).toEqual([[64]]);
-      expect(promptConfirmMock).toHaveBeenCalledTimes(2);
-      expect(stderr).toContain(`beside your configuration, in ${own}. That`);
-      expect(fs.readdirSync(own)).toEqual([]);
-    });
 
     test("a key beside the configuration, where the invitation alone names the shared folder, is offered with a line naming the configuration's folder", async () => {
       vi.stubEnv("ALCOVE_SIGNING_DIR", path.join(dir, "run-signing"));
@@ -2380,10 +2385,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       );
       expect(promptConfirmMock.mock.calls[0]).toEqual([OFFER_QUESTION]);
       expect(stderr).toContain(
-        "trusts your first key refuses a second.\n" +
-          `The key goes in ${work}. If that is the folder you share with ` +
-          "your partner, answer no: your partner could read the key and sign " +
-          "as you.\n",
+        `trusts your first key refuses a second.\n${keyGoesIn(work)}`,
       );
       expect(stderr).not.toContain("\u202e");
       expect(stderr).not.toContain("That place is inside");
@@ -2395,16 +2397,9 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
 
     test.each([
       {
-        where: "--folder-path names the shared folder",
-        endpoint: { channel: "filedrop", path: "exchange" } as const,
-        beside: true,
-        folderPath: true,
-      },
-      {
         where: "the key goes in the signing folder",
         endpoint: { channel: "filedrop", path: "exchange" } as const,
         beside: false,
-        folderPath: false,
       },
       {
         where: "the invitation's folders are on an SFTP server",
@@ -2416,11 +2411,10 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
         } as const,
         url: ["sftp://host"],
         beside: true,
-        folderPath: false,
       },
     ])(
       "an offer has no line naming the configuration's folder where $where",
-      async ({ endpoint, url = [], beside, folderPath }) => {
+      async ({ endpoint, url = [], beside }) => {
         if (beside)
           vi.stubEnv("ALCOVE_SIGNING_DIR", path.join(dir, "run-signing"));
         answerQuestions({ offer: "no" });
@@ -2430,12 +2424,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
           ...(endpoint.channel === "sftp" && { inviterRetainsFiles: true }),
         });
         const stderr = await runHandler(
-          handlerArgv([...url, encoded, writeInput()], {
-            ...files,
-            ...(folderPath && {
-              "folder-path": fs.mkdtempSync(path.join(dir, "exchange-")),
-            }),
-          }),
+          handlerArgv([...url, encoded, writeInput()], files),
         );
         expect(promptConfirmMock.mock.calls[0]).toEqual([OFFER_QUESTION]);
         expect(stderr).toContain(
@@ -2492,9 +2481,15 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
         shown: "The key goes in ",
         keyBesideConfiguration: true,
       },
+      {
+        line: "naming the folder the key goes in, with --folder-path another",
+        shown: "The key goes in ",
+        keyBesideConfiguration: true,
+        ownFolder: true,
+      },
     ])(
       "no, after the line $line: every step printed names another place for the key",
-      async ({ shown, keyBesideConfiguration }) => {
+      async ({ shown, keyBesideConfiguration, ownFolder = false }) => {
         if (keyBesideConfiguration)
           vi.stubEnv("ALCOVE_SIGNING_DIR", path.join(dir, "run-signing"));
         answerQuestions({ offer: "no" });
@@ -2507,8 +2502,10 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
           [encoded, writeInput()],
           keyBesideConfiguration
             ? {
-                "config-file": path.join(work, "alcove.yaml"),
-                "key-file": path.join(work, ".alcove.key"),
+                ...filesIn(work),
+                ...(ownFolder && {
+                  "folder-path": fs.mkdtempSync(path.join(dir, "exchange-")),
+                }),
               }
             : { "folder-path": configHome },
         );

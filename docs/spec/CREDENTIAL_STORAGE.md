@@ -267,8 +267,10 @@ identity already there the same way. alcove accept makes no offer there: it
 says why, naming /run/signing and signing.identity_file, or, for a new
 configuration, /run/signing and --identity-file with the command that makes the
 key first, and goes on as it does with no key. Each decides this with the test
-alcove exchange warns by, over the folders the configuration file names; a
-folder a later run is given with --outbound-path is not checked. Where it
+alcove exchange warns by, and a link at the key's path that names no file is no
+exception. alcove identity fingerprint and alcove config set decide it over the
+folders the configuration file names; a folder a later run is given with
+--outbound-path is not checked. Where it
 creates the identity there, alcove identity fingerprint says once that a signing folder
 of its own is optional and how to mount one. A run warns that its identity is
 beside the configuration, except in the image with nothing mounted at
@@ -279,35 +281,31 @@ and in the signing folder, the lookup reads both files whole, so one that is
 not a regular file, such as a named pipe, stalls every command that looks for
 the identity.
 
-A new configuration takes its shared folder from the invitation where alcove
-accept is given no --folder-path, or where its file URL takes the invitation's
-pair of folders. That folder is the partner's text, so:
+alcove accept decides whether a place for the key is in a shared folder over
+every folder it knows by path to be shared: those the kept configuration, the
+file URL, --folder-path and --outbound-path name, and the invitation's own, read
+as paths. A pair of folders the acceptance takes from the invitation replaces
+the file URL's folder. alcove accept checks at the offer and again where it
+makes the key, and a key refused there exits 64 with nothing written. Where only the invitation names the folder, the line that
+withholds the offer states none of its text: it names the folder the
+configuration goes in, and says that folder is, or is inside, the folder the
+invitation shares. On Windows, a folder the invitation writes as a network path
+is not compared, because resolving it would contact a host the partner chose.
 
-- The line that withholds the offer states none of it. The line names the folder
-  the configuration goes in, and says that folder is, or is inside, the folder
-  the invitation shares.
-- alcove accept also makes no offer for a key beside the configuration where the
-  configuration's folder, or one above it, has the last name in the invitation's
-  folder, compared as the file system compares names. It checks at the offer and
-  again where it makes the key, and a key refused there exits 64 with nothing
-  written.
-- On Windows, a folder the invitation writes as a network path is compared by
-  that name alone, because resolving it would contact a host the partner chose.
-
-Stated limit: a synced folder with another local name, such as the folder a
-container mounts it at, cannot be told apart from a folder that is not shared,
-so alcove accept offers to make the key there. An offer of a key beside the
-configuration, where the shared folder comes from the invitation, adds one line
-naming the configuration's folder. The line says to answer no if that is the
-folder shared with the partner, who could read the key and sign as this party,
-and states none of the invitation's text.
+Stated limit: a shared folder reached at a path these do not name, such as the
+path a container mounts it at, is not recognized. So in every other filedrop
+exchange a key beside the configuration comes with one line naming the
+configuration's folder, and none of the invitation's text. alcove accept adds it
+to the offer, and says to answer no if that is the folder shared with the
+partner, who could read the key and sign as this party. alcove identity
+fingerprint and alcove config set print it after they make a key where there was
+none.
 
 alcove accept offers a key at the path a kept signing.identity_file names, or in
-the signing folder, inside the shared folder too. The offer then adds one line
-saying that the place is inside the shared folder, and that the partner could
-read the key and sign as this party. Where the folder comes from the invitation,
-that line states none of its text, and only a place inside the folder at the
-invitation's own path is found, not one matched by name.
+the signing folder, inside a folder it knows to be shared too. The offer then
+adds one line saying that the place is inside the shared folder, and that the
+partner could read the key and sign as this party. Where only the invitation
+names the folder, that line states none of its text.
 
 A path named with --identity-file or signing.identity_file is resolved first,
 through the links and the current-folder and parent-folder segments of its

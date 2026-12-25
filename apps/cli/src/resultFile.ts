@@ -72,22 +72,54 @@ export interface SharedFolderConnection {
   path?: string;
   inboundPath?: string;
   outboundPath?: string;
+  /** Other folders the operator named as shared. */
+  alsoShared?: readonly string[];
+  /** Folders the partner's invitation shares, whose text no message repeats. */
+  invitationFolders?: readonly string[];
+}
+
+/** The folders a file-drop `connection` shares, the invitation's left out; none
+ * on any other channel. */
+export function filedropFolders(
+  connection: SharedFolderConnection | undefined,
+): string[] {
+  if (connection?.channel !== "filedrop") return [];
+  return [
+    connection.path,
+    connection.inboundPath,
+    connection.outboundPath,
+    ...(connection.alsoShared ?? []),
+  ].filter((folder) => folder !== undefined);
 }
 
 /**
- * The folder of a file-drop `connection` (`path`, `inbound_path` or
- * `outbound_path`) that `filePath` is the same as or inside, compared after
- * resolving each through the filesystem; `undefined` on any other channel.
+ * The folder of a file-drop `connection` ({@link filedropFolders}) that
+ * `filePath` is the same as or inside, compared after resolving each through
+ * the filesystem; `undefined` on any other channel.
  */
 export function sharedFolderHolding(
   connection: SharedFolderConnection,
   filePath: string,
 ): string | undefined {
-  if (connection.channel !== "filedrop") return undefined;
   const canonical = canonicalPath(filePath);
-  return [connection.path, connection.inboundPath, connection.outboundPath]
-    .filter((folder): folder is string => folder !== undefined)
-    .find((folder) => isSameOrInside(canonical, canonicalPath(folder)));
+  return filedropFolders(connection).find((folder) =>
+    isSameOrInside(canonical, canonicalPath(folder)),
+  );
+}
+
+/** Whether `filePath` is inside a folder the invitation shares, compared as
+ * {@link sharedFolderHolding} compares. */
+export function invitationFolderHolds(
+  { channel, invitationFolders }: SharedFolderConnection,
+  filePath: string,
+): boolean {
+  return (
+    invitationFolders !== undefined &&
+    sharedFolderHolding(
+      { channel, alsoShared: invitationFolders },
+      filePath,
+    ) !== undefined
+  );
 }
 
 /**

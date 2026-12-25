@@ -42,6 +42,7 @@ import {
   reportSigningKey,
   signingKeyForReceipts,
   signingKeyPlace,
+  warnOfKeyFolder,
 } from "../signingKey";
 import { vaultKeyStore } from "../vaultKeyStore";
 import type { SigningKeyForReceipts } from "../signingKey";
@@ -339,12 +340,15 @@ export async function handler(argv: Arguments): Promise<void> {
             if (
               requested(SIGNING_MODE) &&
               changed.signing?.mode === "certificate"
-            )
+            ) {
               signingKey = await signingKeyForReceipts(
                 configPath,
                 changed,
                 identityLog,
               );
+              if (signingKey.made)
+                warnOfKeyFolder(signingKey.location, changed.connection, log);
+            }
           },
         });
       } catch (err) {

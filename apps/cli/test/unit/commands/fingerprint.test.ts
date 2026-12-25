@@ -1680,6 +1680,8 @@ test("in the image with nothing mounted, the handler keeps the identity beside t
   expect(again.stderr).not.toContain("Nothing is mounted");
 });
 
+const KEY_FOLDER_LINE = "The key is in ";
+
 /** Write `alcove.yaml` in `dir` naming `sharedFolder` as its file-drop folder. */
 function writeFileDropConfig(sharedFolder: string): void {
   fs.writeFileSync(
@@ -1753,11 +1755,20 @@ test("in the image with nothing mounted, a configuration outside its shared fold
   const shared = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-fp-shared-"));
   try {
     writeFileDropConfig(shared);
-    const { thrown } = await withSigningEnvironment(
-      { ALCOVE_SIGNING_DIR: signingFolder },
-      () => runFingerprint({}),
-    );
+    const run = () =>
+      withSigningEnvironment({ ALCOVE_SIGNING_DIR: signingFolder }, () =>
+        runFingerprint({}),
+      );
+    const { stdout, stderr, thrown } = await run();
     expect(thrown).toBeUndefined();
+    expect(stdout).not.toContain(KEY_FOLDER_LINE);
+    expect(stderr.split(KEY_FOLDER_LINE)).toHaveLength(2);
+    expect(stderr).toContain(
+      `${KEY_FOLDER_LINE}${path.resolve(dir)}. If that is the folder you ` +
+        "share with your partner, your partner can read the key and sign as " +
+        "you.",
+    );
+    expect((await run()).stderr).not.toContain(KEY_FOLDER_LINE);
     expect(
       await loadSigningIdentity(
         path.join(dir, ".alcove-signing-identity.json"),
@@ -1768,6 +1779,34 @@ test("in the image with nothing mounted, a configuration outside its shared fold
     fs.rmSync(shared, { recursive: true, force: true });
   }
 });
+
+test.each([
+  { key: "beside an SFTP configuration", channel: "sftp" },
+  { key: "in the signing folder", channel: "filedrop", mounted: true },
+  { key: "at --identity-file", channel: "filedrop", named: true },
+])(
+  "a key made $key draws no line naming its folder",
+  async ({ channel, mounted = false, named = false }) => {
+    writeFileDropConfig("/mnt/share/drop");
+    const configFile = path.join(dir, "alcove.yaml");
+    fs.writeFileSync(
+      configFile,
+      fs.readFileSync(configFile, "utf8").replace("filedrop", channel),
+    );
+    const signingFolder = path.join(dir, "run-signing");
+    if (mounted) fs.mkdirSync(signingFolder);
+    const { stderr, thrown } = await withSigningEnvironment(
+      { ALCOVE_SIGNING_DIR: signingFolder },
+      () =>
+        runFingerprint(
+          named ? { "identity-file": path.join(dir, "named.json") } : {},
+        ),
+    );
+    expect(thrown).toBeUndefined();
+    expect(stderr).toContain("Created signing identity at");
+    expect(stderr).not.toContain(KEY_FOLDER_LINE);
+  },
+);
 
 describe("a named identity path under the image's signing folder with nothing mounted", () => {
   const refusal = (named: string, folder: string): string =>
