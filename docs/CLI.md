@@ -1156,7 +1156,7 @@ connection:
 - A run mints only for the TURN entry it uses: the first one [`allowed_relays`](#using-only-the-relays-you-choose) keeps, where an entry naming Cloudflare counts as `turn.cloudflare.com`. An entry naming Cloudflare after another kept entry, or after a first one naming Cloudflare, is not minted.
 - The run uses Cloudflare's `turns:` urls on `turn.cloudflare.com`, port 443 first, with a credential valid for one hour, and states when it expires. A connection attempt that would outlast it gets a new one.
 - Cloudflare learns this machine's network address from the request, as it does from the relay.
-- If Cloudflare refuses, the run stops before anything is dialed and names the HTTP status: 401 or 403, check the token; 404, check `key_id`.
+- If Cloudflare refuses, the run stops before anything is dialed and names the HTTP status: 401 or 403, check the token and `key_id`; 404, check `key_id`.
 - An invitation you create leaves the entry out, since your partner cannot mint under your account.
 - A run against Cloudflare's live API is not yet recorded for this form. The fields and limits: [`connection.turn`](EXCHANGE_REFERENCE.md#connectionturn).
 
