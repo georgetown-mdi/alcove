@@ -228,6 +228,7 @@ import {
   acceptedHostedSftpConnection,
   hostedSftpStartHeld,
 } from "./hostedSftpConnection";
+import { heldKeysAfterReceipts, readHeldSigningKeys } from "./heldSigningKeys";
 import { useConfirmedHostKeyMemory } from "./hostedSftpRun";
 import { useHostKeyConfirmation } from "./HostKeyConfirmDialog";
 
@@ -240,7 +241,6 @@ import { ExchangeRelayCheck } from "./ExchangeRelayCheck";
 import { SignedReceiptCard } from "./SignedReceiptCard";
 import { WorkShell } from "./WorkShell";
 import { createdFromSampleInThisBrowser } from "./sampleInvitationRecord";
-import { readHeldSigningKeys } from "./heldSigningKeys";
 import { samplePartnerFile } from "./sampleData";
 
 import { Ledger } from "./Ledger";
@@ -821,6 +821,7 @@ function AcceptorInvitationScreen({
   function continueFromReview() {
     dispatch({ type: "review-continued" });
     if (!allowedRelayLines.ok || !connectionRead.ok) return;
+    if (signingNotTaken && keyFilePicked) turnSignedReceipts(true);
     if (signingNotTaken && heldKeys.kind === "browser")
       dispatch({
         type: "browser-signing-chosen",
@@ -832,12 +833,14 @@ function AcceptorInvitationScreen({
               : undefined,
         },
       });
-    if (signingNotTaken && heldKeys.kind === "console") {
+    // Filled in with signing already on too, or the last step would ask the
+    // console to make or read the key.
+    if (!keyFilePicked && heldKeys.kind === "console") {
       const signed = receiptsWithField(receipts, "mode", "certificate");
       dispatch({
         type: "receipts-chosen",
         draft:
-          receipts.identityLocation !== undefined
+          signed.ownFingerprint !== undefined
             ? signed
             : receiptsWithResolvedIdentity(
                 signed,
@@ -1098,6 +1101,9 @@ function AcceptorInvitationScreen({
       ? receipts.mode === "certificate"
       : browserSigning.kind === "on");
   const signingNotTaken = partnerSigns && !signedReceiptsOn;
+  // A file picked in the console's receipts settings signs whether or not a key
+  // is at the default place.
+  const keyFilePicked = receipts.identityLocation !== undefined;
   // Whether accepting turns signing on in the kept alcove.yaml with a key the
   // CLI found, which the page then says beside its fingerprint.
   const keptSigningTurnsOn =
@@ -1110,7 +1116,7 @@ function AcceptorInvitationScreen({
         : signingNotTaken
           ? savedExchangeOffered
             ? SAVED_EXCHANGE_CHOICE_TEXT
-            : heldKeys.kind === "none"
+            : heldKeys.kind === "none" && !keyFilePicked
               ? OFFER_NOT_TAKEN_TEXT
               : undefined
           : undefined;
@@ -1157,27 +1163,23 @@ function AcceptorInvitationScreen({
           acceptChannel === "filedrop",
           keptFileKey !== undefined,
         );
-  const heldKeyNotice =
-    heldKeys.kind === "browser"
+  const heldKeyNotice = keyFilePicked
+    ? consolePickedKeyNotice(receipts.ownFingerprint, receipts.boundIdentity)
+    : heldKeys.kind === "browser"
       ? browserHeldKeyNotice(
           browserSigning.kind === "on" && browserSigning.identity !== undefined
             ? [browserSigning.identity]
             : heldKeys.identities,
         )
       : heldKeys.kind === "console"
-        ? receipts.identityLocation !== undefined
-          ? consolePickedKeyNotice(
-              receipts.ownFingerprint,
-              receipts.boundIdentity,
-            )
-          : consoleHeldKeyNotice(
-              {
-                name: heldKeys.key.boundIdentity,
-                fingerprint: heldKeys.key.fingerprint,
-              },
-              rendezvous,
-              acceptChannel === "filedrop",
-            )
+        ? consoleHeldKeyNotice(
+            {
+              name: heldKeys.key.boundIdentity,
+              fingerprint: heldKeys.key.fingerprint,
+            },
+            rendezvous,
+            acceptChannel === "filedrop",
+          )
         : undefined;
   const tuningCapabilities =
     acceptChannel === "sftp"
@@ -2499,9 +2501,12 @@ function AcceptorInvitationScreen({
                         )}
                         chosenOnReview={partnerSigns}
                         onMakingKey={setMakingSigningKey}
-                        onChange={(draft) =>
-                          dispatch({ type: "receipts-chosen", draft })
-                        }
+                        onChange={(draft) => {
+                          setHeldKeys((held) =>
+                            heldKeysAfterReceipts(held, draft),
+                          );
+                          dispatch({ type: "receipts-chosen", draft });
+                        }}
                       />
                     )}
                   </>

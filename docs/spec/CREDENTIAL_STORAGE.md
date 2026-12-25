@@ -250,7 +250,10 @@ operator takes its offer at a terminal and no file is at the location the
 accepted configuration resolves to. All three make it with one function,
 under the same refusals. alcove accept makes it after the invitation is
 accepted and before it writes the configuration or the key file, and loads one
-put there since it asked. alcove config set never replaces or upgrades an
+put there since it asked. Stated limit: it compares the path of the place it
+asked about with the path that place has then, so a folder unmounted while the
+question waits, whose path stays the same, is not noticed, and the key is made
+at that path on the disk beneath. alcove config set never replaces or upgrades an
 identity: it loads one already there, and refuses a file that does not load,
 exiting 64 with the configuration unchanged. It makes the identity after every
 check of the changed configuration and before it writes that configuration, so
