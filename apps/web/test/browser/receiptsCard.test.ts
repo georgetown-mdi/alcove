@@ -20,6 +20,8 @@ import {
   RETENTION_NOTE_NOTICE,
   RETENTION_NOTE_PLACEHOLDER,
   SIGNING_IDENTITY_DIVERGENCE_POINTER,
+  accountIdentityAtRestNotice,
+  accountIdentitySharedFolderAdvisory,
 } from "@psi/receiptsModel";
 import {
   IN_PLACE_IDENTITY_FILE_NOTICE,
@@ -32,11 +34,14 @@ import { disclosureToggle, openDisclosure } from "./collapsePanels";
 import { expectWorkingFolderCommandPerShell } from "./workingFolderCommandBlocks";
 
 import type {
+  AccountSigningIdentity,
+  JobRendezvousConfig,
+} from "@psi/jobClient/workInputClient";
+import type {
   ReceiptsDraft,
   ReceiptsPartnerFingerprint,
 } from "@psi/receiptsModel";
 import type { InPlaceSigningIdentityShown } from "@console/mountedConfiguration";
-import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
 import type { ReactElement } from "react";
 
 // The console's receipts card against a stubbed signing endpoint. What
@@ -203,6 +208,16 @@ const SINGLE_MOUNT_RENDEZVOUS: JobRendezvousConfig = {
   folderName: "alcove",
   sharesDataRoot: true,
   sharesDataRootUncertain: false,
+};
+
+/** The folder a native Windows console keeps its key in, and the file. */
+const ACCOUNT_FOLDER = "C:\\Users\\dana\\AppData\\Local\\alcove";
+const ACCOUNT_FILE = "alcove-signing-identity.json";
+const ACCOUNT_KEY: AccountSigningIdentity = {
+  folder: ACCOUNT_FOLDER,
+  fileName: ACCOUNT_FILE,
+  inSharedFolder: false,
+  inSharedFolderUncertain: false,
 };
 
 function recordMakingKey(making: boolean): void {
@@ -1123,6 +1138,195 @@ describe("ReceiptsCard: the shared-mount warning", () => {
       IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY,
     ])
       expect(page.getByText(warning).query()).toBeNull();
+  });
+});
+
+describe("ReceiptsCard: where the default key is kept", () => {
+  const shown = () => app.container.textContent;
+
+  test("names the working folder where the console reports no other place", async () => {
+    stubSigningApi();
+    await renderCard();
+    await expect
+      .element(modeSelect())
+      .toHaveAccessibleDescription(
+        "Each party signs with a key of its own. Choosing the signed receipt makes yours in your working folder if there is none there.",
+      );
+    await chooseCertificateMode();
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toMatchTextContent(FINGERPRINT);
+
+    for (const sentence of [
+      "By default the console creates it in your working folder. Point it at a file in your secrets folder instead to keep the key out of the folder this exchange works in. Either way the configuration you take to the command line names the same file.",
+      "In use:Your working folder (default)",
+      "Your signing key was made (.alcove-signing-identity.json in your folder).",
+      "Your signing key is written into your working folder, beside this exchange's other files, because it has to outlive the run and be a file you still have afterwards. Treat that folder like the results themselves: keep it readable only by you, and do not put it on shared storage. To keep it somewhere else, change where your signing key is kept above and pick a file in your secrets folder.",
+    ])
+      expect(shown()).toContain(sentence);
+  });
+
+  test("names the account's folder and file, and asks for the key though the working folder is shared", async () => {
+    const stub = stubSigningApi({
+      responses: [
+        {
+          body: okBody({
+            identityFileName: ACCOUNT_FILE,
+            identityFolder: ACCOUNT_FOLDER,
+          }),
+        },
+      ],
+    });
+    await renderCard(IDENTITY, undefined, undefined, undefined, {
+      ...SINGLE_MOUNT_RENDEZVOUS,
+      accountSigningIdentity: ACCOUNT_KEY,
+    });
+    await expect
+      .element(modeSelect())
+      .toHaveAccessibleDescription(
+        `Each party signs with a key of its own. Choosing the signed receipt makes yours in ${ACCOUNT_FOLDER} if there is none there.`,
+      );
+    await chooseCertificateMode();
+
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toMatchTextContent(FINGERPRINT);
+    expect(stub.bodies).toHaveLength(1);
+    for (const sentence of [
+      `By default the console keeps it as ${ACCOUNT_FILE} in ${ACCOUNT_FOLDER}. To keep it somewhere else, pick a file in your secrets folder. Either way`,
+      `In use:${ACCOUNT_FILE} in ${ACCOUNT_FOLDER} (default)`,
+      `Your signing key was made (${ACCOUNT_FILE} in ${ACCOUNT_FOLDER}).`,
+      accountIdentityAtRestNotice(ACCOUNT_KEY),
+    ])
+      expect(shown()).toContain(sentence);
+    expect(shown()).not.toContain("Before you start this run");
+  });
+
+  test("asks for a key in the account's folder though an opened file shares the working folder", async () => {
+    const stub = stubSigningApi();
+    app.render(
+      createElement(ReceiptsHarness, {
+        identity: IDENTITY,
+        inPlaceSigningIdentity: { kind: "written" },
+        rendezvous: {
+          ...SEPARATE_MOUNT_RENDEZVOUS,
+          accountSigningIdentity: ACCOUNT_KEY,
+        },
+        openedFolderHoldsWorkingFolder: true,
+      }),
+    );
+    await openDisclosure(RECEIPTS_CARD);
+    await chooseCertificateMode();
+
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toMatchTextContent(FINGERPRINT);
+    expect(stub.bodies).toHaveLength(1);
+    expect(shown()).not.toContain("Before you start this run");
+  });
+
+  test("where the account's folder is shared, warns and makes nothing until the button is pressed", async () => {
+    const stub = stubSigningApi();
+    const key = { ...ACCOUNT_KEY, inSharedFolder: true };
+    await renderCard(IDENTITY, undefined, undefined, undefined, {
+      ...SEPARATE_MOUNT_RENDEZVOUS,
+      accountSigningIdentity: key,
+    });
+    await expect
+      .element(modeSelect())
+      .toHaveAccessibleDescription("Each party signs with a key of its own.");
+    await chooseCertificateMode();
+
+    await expect
+      .element(page.getByText(accountIdentitySharedFolderAdvisory(key)))
+      .toBeInTheDocument();
+    await drainSettledResponse();
+    expect(stub.bodies).toEqual([]);
+
+    await createButton().click();
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toMatchTextContent(FINGERPRINT);
+    expect(stub.bodies).toHaveLength(1);
+  });
+
+  test("names the folder of a key left in the working folder, as the console answers it", async () => {
+    const folder = "C:\\Users\\dana\\exchange";
+    stubSigningApi({
+      responses: [{ body: okBody({ created: false, identityFolder: folder }) }],
+    });
+    await renderCard();
+    await chooseCertificateMode();
+    await expect
+      .element(page.getByText("Your signing key was"))
+      .toMatchTextContent(
+        `Your signing key was already set up (${IDENTITY_FILE} in ${folder}).`,
+      );
+  });
+
+  test("a failed request names the account's folder", async () => {
+    stubSigningApi({
+      responses: [
+        { body: { status: "refused" } },
+        { body: { status: "syncing" } },
+      ],
+    });
+    await renderCard(IDENTITY, undefined, undefined, undefined, {
+      ...SEPARATE_MOUNT_RENDEZVOUS,
+      accountSigningIdentity: ACCOUNT_KEY,
+    });
+    await chooseCertificateMode();
+    await expect
+      .element(
+        page.getByText(
+          `Your signing key could not be created or read in ${ACCOUNT_FOLDER}. Check that the folder is writable, that any signing key already in it is intact, and that any alcove.yaml in your working folder is valid YAML. If your working folder is also the one your partner syncs into,`,
+        ),
+      )
+      .toBeInTheDocument();
+
+    await createButton().click();
+    await expect
+      .element(
+        page.getByText(
+          `it syncs the folder your signing key would be written into, ${ACCOUNT_FOLDER}. Wait for that exchange to finish, discard it, then create your key. Or start the console again with JOB_RENDEZVOUS_DIR set to a folder that does not hold it.`,
+        ),
+      )
+      .toBeInTheDocument();
+  });
+
+  test("with a file picked, names that file and offers the default back", async () => {
+    stubSigningApi({
+      responses: [{ body: okBody({ identityFileName: PICKED_IDENTITY }) }],
+      secretsConfigured: false,
+    });
+    await renderCard(
+      IDENTITY,
+      undefined,
+      {
+        ...SIGNED_DRAFT,
+        identityLocation: { mount: "secrets", subPath: [PICKED_IDENTITY] },
+      },
+      undefined,
+      { ...SEPARATE_MOUNT_RENDEZVOUS, accountSigningIdentity: ACCOUNT_KEY },
+    );
+    await page.getByRole("button", { name: "Show my fingerprint" }).click();
+    await expect
+      .element(page.getByText("Your signing key was"))
+      .toMatchTextContent(`(${PICKED_IDENTITY} in your secrets folder).`);
+    expect(shown()).toContain(`In use:secrets / ${PICKED_IDENTITY}`);
+
+    await page.getByRole("button", { name: "Use the default" }).click();
+    expect(latestDraft.identityLocation).toBeUndefined();
+    await page
+      .getByRole("button", { name: "Choose a file from the secrets folder" })
+      .click();
+    await expect
+      .element(
+        page.getByText(
+          `This console has no separate secrets folder to browse, so your signing key stays in ${ACCOUNT_FOLDER}. To keep it somewhere else,`,
+        ),
+      )
+      .toBeInTheDocument();
   });
 });
 

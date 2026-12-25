@@ -6,6 +6,8 @@ import {
   fetchRecurringHandoff,
   handoffCaveats,
 } from "@psi/managed/recurringHandoff";
+import { accountSigningKeyPlace } from "@psi/receiptsModel";
+import { fetchJobRendezvous } from "@psi/jobClient/workInputClient";
 
 import { CopyableCode } from "@components/CopyableCode";
 import { DisclosureSection } from "@components/DisclosureSection";
@@ -68,12 +70,19 @@ export function RecurringHandoff({
   const [handoff, setHandoff] = useState<JobHandoff | null | undefined>(
     undefined,
   );
+  const [defaultKeyPlace, setDefaultKeyPlace] = useState("your working folder");
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    void fetchRecurringHandoff(jobId).then((data) => {
-      if (!cancelled) setHandoff(data);
+    void fetchRecurringHandoff(jobId).then(async (data) => {
+      const account = data?.usedSigningIdentity
+        ? (await fetchJobRendezvous()).accountSigningIdentity
+        : undefined;
+      if (cancelled) return;
+      if (account !== undefined)
+        setDefaultKeyPlace(accountSigningKeyPlace(account));
+      setHandoff(data);
     });
     return () => {
       cancelled = true;
@@ -92,6 +101,7 @@ export function RecurringHandoff({
       handoff={handoff}
       jobId={jobId}
       registry={consoleImage.registry}
+      defaultKeyPlace={defaultKeyPlace}
     />
   );
 
@@ -124,10 +134,13 @@ function HandoffBody({
   handoff,
   jobId,
   registry,
+  defaultKeyPlace,
 }: {
   handoff: JobHandoff;
   jobId: string;
   registry: ImageRegistry;
+  /** Where the console's default signing key is, as the copy step names it. */
+  defaultKeyPlace: string;
 }) {
   const source: ScheduledRunSource = {
     argv: handoff.template.argv,
@@ -171,6 +184,7 @@ function HandoffBody({
           usedKeyFile={handoff.usedKeyFile}
           keyFileBesideConfiguration={handoff.keyFileBesideConfiguration}
           usedSigningIdentity={handoff.usedSigningIdentity}
+          defaultKeyPlace={defaultKeyPlace}
           runFolder={jobId}
         />
       ) : handoff.template.kind === "workingFolder" ? (
@@ -178,6 +192,7 @@ function HandoffBody({
           lines={shown}
           inputName={inputName}
           usedSigningIdentity={handoff.usedSigningIdentity}
+          defaultKeyPlace={defaultKeyPlace}
         />
       ) : (
         <CommandSteps lines={shown} inputName={inputName} />
@@ -280,6 +295,7 @@ function ConfigSteps({
   usedKeyFile,
   keyFileBesideConfiguration,
   usedSigningIdentity,
+  defaultKeyPlace,
   runFolder,
 }: {
   yaml: string;
@@ -288,6 +304,7 @@ function ConfigSteps({
   usedKeyFile: boolean;
   keyFileBesideConfiguration: boolean;
   usedSigningIdentity: boolean;
+  defaultKeyPlace: string;
   /** The name of this run's own folder in the console's working directory. */
   runFolder: string;
 }) {
@@ -329,7 +346,7 @@ function ConfigSteps({
           </p>
           <p className={styles.small}>
             This run signs its receipt with the signing key at the location you
-            chose on the console: your working folder, or the file you picked in
+            chose on the console: {defaultKeyPlace}, or the file you picked in
             your secrets folder. Copy that file to the scheduling machine,
             readable only by you (chmod 600 on Linux/macOS), and set
             signing.identity_file to where you put it - the path in the
@@ -367,10 +384,12 @@ function WorkingFolderSteps({
   lines,
   inputName,
   usedSigningIdentity,
+  defaultKeyPlace,
 }: {
   lines: ShownRunLines | undefined;
   inputName: string;
   usedSigningIdentity: boolean;
+  defaultKeyPlace: string;
 }) {
   return (
     <ol className={styles.handoffSteps}>
@@ -398,7 +417,7 @@ function WorkingFolderSteps({
           </p>
           <p className={styles.small}>
             This run signs its receipt with the signing key at the location you
-            chose on the console: your working folder, or the file you picked in
+            chose on the console: {defaultKeyPlace}, or the file you picked in
             your secrets folder. Copy that file to the scheduling machine,
             readable only by you (chmod 600 on Linux/macOS). In the Docker
             command and every Docker schedule line below, replace{" "}

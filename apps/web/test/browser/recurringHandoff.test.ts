@@ -98,8 +98,12 @@ const SIGNED_CONFIG_HANDOFF = {
 } satisfies JobHandoff;
 
 /** Stub the same-origin hand-off endpoint at the global fetch boundary. A null body
- * makes it 404 (the unavailable case). */
-function stubHandoff(body: unknown | null): void {
+ * makes it 404 (the unavailable case). `rendezvous` is the console's report,
+ * which says where a default signing key outside the working folder is. */
+function stubHandoff(
+  body: unknown | null,
+  rendezvous: unknown = { configured: false },
+): void {
   const realFetch = window.fetch.bind(window);
   vi.stubGlobal(
     "fetch",
@@ -115,6 +119,13 @@ function stubHandoff(body: unknown | null): void {
           }),
         );
       }
+      if (url === "/api/jobs/rendezvous")
+        return Promise.resolve(
+          new Response(JSON.stringify(rendezvous), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+        );
       return realFetch(input, init);
     },
   );
@@ -251,6 +262,40 @@ describe("RecurringHandoff panel", () => {
     expect(text()).toContain("Register-ScheduledTask");
     // An unsigned run is told nothing about copying a signing identity.
     expect(text()).not.toContain("Copy your signing key");
+  });
+
+  test("the step copying a signing key names where the console keeps the default one", async () => {
+    const workingFolderHandoff = {
+      ...SIGNED_CONFIG_HANDOFF,
+      template: {
+        kind: "workingFolder",
+        argv: ["alcove", "exchange", "input.csv", "./"],
+      },
+    } satisfies JobHandoff;
+    const accountSigningIdentity = {
+      folder: "C:\\Users\\dana\\AppData\\Local\\alcove",
+      fileName: "alcove-signing-identity.json",
+      inSharedFolder: false,
+      inSharedFolderUncertain: false,
+    };
+    for (const handoff of [SIGNED_CONFIG_HANDOFF, workingFolderHandoff])
+      for (const [rendezvous, place] of [
+        [{ configured: false }, "your working folder"],
+        [
+          { configured: false, accountSigningIdentity },
+          `${accountSigningIdentity.fileName} in ${accountSigningIdentity.folder}`,
+        ],
+      ] as const) {
+        stubHandoff(handoff, rendezvous);
+        app.render(createElement(RecurringHandoff, { jobId: JOB_ID }));
+        await expect
+          .element(page.getByText("This run signs its receipt"))
+          .toMatchTextContent(
+            `with the signing key at the location you chose on the console: ${place}, or the file you picked in your secrets folder.`,
+          );
+        app.unmount();
+        vi.unstubAllGlobals();
+      }
   });
 
   test("a WebRTC run's hand-off has the working folder's alcove.yaml and .alcove.key copied, and shows no configuration of its own", async () => {

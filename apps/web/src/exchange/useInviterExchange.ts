@@ -80,6 +80,7 @@ import type {
   JobRunStatus,
   ServerJobExchangeTransport,
 } from "@psi/jobClient/serverJobExchangeDriver";
+import type { AccountSigningIdentity } from "@psi/jobClient/workInputClient";
 import type { ExchangeDriver } from "@psi/exchangeDriver";
 import type { ExchangeRun } from "./exchangeRun";
 
@@ -167,6 +168,7 @@ export function useInviterExchange({
   signer,
   loadedEnforcementRecords,
   mountedConfigurationOpened,
+  accountSigningIdentity,
   hostedSftp,
 }: {
   invitation: InviterRunBasis | undefined;
@@ -200,6 +202,9 @@ export function useInviterExchange({
   /** The signing identity a browser run signs its receipt with; absent, it
    * signs none. Unused on a server-job run. */
   signer?: SigningKeyHandle;
+  /** The console's default signing key, where that is outside the working
+   * folder: what a refusal over a shared key names. */
+  accountSigningIdentity?: AccountSigningIdentity;
   /** The enforcement records a configuration opened from the mount stated,
    * forwarded to the intent unchanged; unused on the browser path, which
    * composes no configuration. */
@@ -599,6 +604,7 @@ export function useInviterExchange({
           seat: "inviter",
           identityLocationPicked:
             receipts?.signing?.identityLocation !== undefined,
+          accountSigningIdentity,
           singleColumnInput: minted.columns.length === 1,
           thisSideNamed: options?.peerId !== undefined,
           sweepExchangeFiles: runDiagnostics?.sweepExchangeFiles === true,

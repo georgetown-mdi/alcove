@@ -99,6 +99,52 @@ describe("the job-create refusal copy", () => {
     expect(unpicked.message).not.toContain("the location you picked");
   });
 
+  test("the signing-identity copy names both files a console with the key outside the working folder refuses over", () => {
+    const copy = (identityLocationPicked: boolean, outside: boolean) =>
+      failureFor(
+        "config",
+        new JobApiRequestError(
+          400,
+          "refused",
+          undefined,
+          "signing-identity-in-rendezvous",
+        ),
+        {
+          inputSource: WORK_FILE,
+          channel: "filedrop",
+          identityLocationPicked,
+          ...(outside && {
+            accountSigningIdentity: {
+              folder: "C:\\Users\\dana\\AppData\\Local\\alcove",
+              fileName: "alcove-signing-identity.json",
+              inSharedFolder: false,
+              inSharedFolderUncertain: false,
+            },
+          }),
+        },
+      ).message;
+    const files =
+      "alcove-signing-identity.json in C:\\Users\\dana\\AppData\\Local\\alcove, " +
+      "or .alcove-signing-identity.json in your working folder, is in a folder " +
+      "the exchange shares with your partner,";
+    expect(copy(false, true)).toContain(
+      `The console did not start this exchange: ${files}`,
+    );
+    expect(copy(true, true)).toContain(
+      "The console did not start this exchange: a file at the location you " +
+        `picked for your signing key, or ${files}`,
+    );
+    expect(copy(false, false)).toContain(
+      "The console did not start this exchange: a file at your signing key's " +
+        "path is in a folder the exchange shares with your partner,",
+    );
+    expect(copy(true, false)).toContain(
+      "a file at the location you picked for your signing key, or at its " +
+        "default path in your working folder, is in a folder the exchange " +
+        "shares with your partner,",
+    );
+  });
+
   test("a WebRTC inviter's working-folder refusals say what to move before trying again", () => {
     const copy = (reason: JobCreateRefusalReason) =>
       failureFor(

@@ -7,7 +7,9 @@ import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   PICKED_IDENTITY_CREATE_COMMAND,
   SIGNING_IDENTITY_LOCATION_HEADING,
+  accountSigningKeyPlace,
   identityLocationLabel,
+  signingKeyFolderShown,
 } from "@psi/receiptsModel";
 import { SIGNING_IDENTITY_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
 
@@ -17,6 +19,7 @@ import { IN_PLACE_IDENTITY_FILE_NOTICE } from "./mountedConfiguration";
 import { SecretsFilePicker } from "./SecretsFilePicker";
 import { WorkingFolderCommandLines } from "./WorkingFolderCommandLines";
 
+import type { AccountSigningIdentity } from "@psi/jobClient/workInputClient";
 import type { JobSigningIdentityLocation } from "@alcove/console-job-api/intentSchemas";
 
 /**
@@ -29,7 +32,8 @@ import type { JobSigningIdentityLocation } from "@alcove/console-job-api/intentS
  * the server resolves it against its own `JOB_SECRETS_DIR`, so no
  * container-absolute path is shown here or sent from here. The default is
  * described in the operator's own words rather than spelled as a path, for the
- * same reason.
+ * same reason, except where it is outside the working folder (`account`): that
+ * is a folder of the operator's own machine, shown as its path.
  *
  * A picked location is one the console READS. It creates the identity only at
  * its default location, which is why the operator's own folder may be mounted
@@ -37,6 +41,7 @@ import type { JobSigningIdentityLocation } from "@alcove/console-job-api/intentS
  */
 export function SigningIdentityLocationField({
   location,
+  account,
   fileIdentity,
   pickerOpen,
   onPickerOpen,
@@ -44,6 +49,8 @@ export function SigningIdentityLocationField({
   onChange,
 }: {
   location: JobSigningIdentityLocation | undefined;
+  /** Where the default key is, where that is outside the working folder. */
+  account: AccountSigningIdentity | undefined;
   /** The identity file an opened configuration run in place signs with, as
    * the file spells it, where that is not `location`: shown as the one in use
    * in its place. */
@@ -67,19 +74,20 @@ export function SigningIdentityLocationField({
       <Text size="sm" fw={600}>
         {SIGNING_IDENTITY_LOCATION_HEADING}
       </Text>
-      <Text size="xs" c="dimmed">
-        By default the console creates it in your working folder. Point it at a
-        file in your secrets folder instead to keep the key out of the folder
-        this exchange works in. Either way the configuration you take to the
-        command line names the same file.
+      <Text size="xs" c="dimmed" className={styles.wrapLongText}>
+        {account === undefined
+          ? "By default the console creates it in your working folder. Point it at a file in your secrets folder instead to keep the key out of the folder this exchange works in."
+          : `By default the console keeps it as ${accountSigningKeyPlace(account)}. To keep it somewhere else, pick a file in your secrets folder.`}{" "}
+        Either way the configuration you take to the command line names the same
+        file.
       </Text>
 
-      <Group gap="xs" align="center">
+      <Group gap="xs" align="center" className={styles.wrapLongText}>
         <Text size="sm">In use:</Text>
         <span className={styles.mono} data-testid="signing-identity-location">
           {fileIdentity !== undefined
             ? sanitizeForDisplay(fileIdentity)
-            : identityLocationLabel(location)}
+            : identityLocationLabel(location, account)}
         </span>
         {location !== undefined && (
           <Button
@@ -87,7 +95,7 @@ export function SigningIdentityLocationField({
             variant="subtle"
             onClick={() => onChange(undefined)}
           >
-            Use your folder
+            {account === undefined ? "Use your folder" : "Use the default"}
           </Button>
         )}
       </Group>
@@ -105,11 +113,14 @@ export function SigningIdentityLocationField({
               unconfiguredNotice={
                 <>
                   This console has no separate secrets folder to browse, so your
-                  signing key stays in your folder. To keep it somewhere else,
-                  mount a separate folder as JOB_SECRETS_DIR, create your
-                  signing key file there with the command below for your system,
-                  with NAME your name and FILE the file&apos;s name, and start
-                  the console again.
+                  signing key stays in{" "}
+                  {account === undefined
+                    ? "your folder"
+                    : signingKeyFolderShown(account.folder)}
+                  . To keep it somewhere else, mount a separate folder as
+                  JOB_SECRETS_DIR, create your signing key file there with the
+                  command below for your system, with NAME your name and FILE
+                  the file&apos;s name, and start the console again.
                   <WorkingFolderCommandLines
                     command={PICKED_IDENTITY_CREATE_COMMAND}
                     ariaLabel="command creating your signing key"
