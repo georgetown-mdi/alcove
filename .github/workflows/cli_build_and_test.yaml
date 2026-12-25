@@ -185,15 +185,16 @@ jobs:
           # that the CLI's WebSocket transport will dial. Its suite stands up
           # its relays on loopback ephemeral ports and spawns its runner in a
           # fresh mkdtemp directory. It runs on this gate because the gate runs
-          # on every pull request and every push to staging, and the relay
-          # checks each proof with core's code, which this gate's scope covers.
+          # on every pull request and every push to staging or main, and the
+          # relay checks each proof with core's code, which this gate's scope
+          # covers.
           - suite: websocket relay
             command: npm run test:unit -w packages/websocket-relay
           # The PeerJS broker (packages/peerjs-broker): its realm, queues,
           # reaper and socket bounds, its options and its runner. Its suite
           # stands up its servers on loopback ephemeral ports. It runs on this
           # gate for the reason the relay's does: the gate runs on every pull
-          # request and every push to staging.
+          # request and every push to staging or main.
           - suite: peerjs broker
             command: npm run test:unit -w packages/peerjs-broker
           # What the broker and the two relays share
