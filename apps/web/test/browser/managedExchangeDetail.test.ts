@@ -3124,7 +3124,9 @@ describe("why an accounting or its note could not be read", () => {
     renderReads({ kind: "none" }, { kind: "stale-page" });
 
     await expect
-      .element(page.getByText("its record was not saved", { exact: false }))
+      .element(
+        page.getByText("its record may not have been saved", { exact: false }),
+      )
       .toBeInTheDocument();
     await expect
       .element(
@@ -3995,9 +3997,7 @@ describe("a run whose record never reached the accounting", () => {
       { accountingRead: { kind: "accounting", accounting } },
     );
 
-    const title = page.getByText(
-      "A run that did not finish may have sent your columns",
-    );
+    const title = page.getByText("A run may have sent your columns");
     await expect.element(title).toBeInTheDocument();
     expect(alertStatus(title.element())).toBe("warn");
     await expect

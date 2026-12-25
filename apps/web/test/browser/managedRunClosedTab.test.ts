@@ -301,9 +301,7 @@ test(
 
     app.render(createElement(ManagedRunSurface, { id: record.id }));
     await expect
-      .element(
-        page.getByText("A run that did not finish may have sent your columns"),
-      )
+      .element(page.getByText("A run may have sent your columns"))
       .toBeInTheDocument();
     await expect
       .element(page.getByText(dateTimeLabel(new Date(at)), { exact: true }))

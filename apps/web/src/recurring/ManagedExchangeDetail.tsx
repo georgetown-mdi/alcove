@@ -1547,8 +1547,8 @@ function UnfiledDisclosureNotice({
         >
           <p>
             A run of this exchange disclosed your columns, or may have, and its
-            record was not saved, so the accounting below may be missing at
-            least one entry.
+            record may not have been saved, so the accounting below may be
+            missing at least one entry.
           </p>
           {read.migrationFailure !== undefined && (
             <p>{sanitizeErrorForDisplay(read.migrationFailure)}</p>
@@ -1563,9 +1563,9 @@ function UnfiledDisclosureNotice({
         >
           <p>
             A run of this exchange disclosed your columns, or may have, and its
-            record was not saved, so the accounting below may be missing at
-            least one entry. Reload this page to see which run (a run under way
-            ends).
+            record may not have been saved, so the accounting below may be
+            missing at least one entry. Reload this page to see which run (a run
+            under way ends).
           </p>
         </Alert>
       )}
@@ -1625,8 +1625,8 @@ function MayHaveSentAlert({
       color="warn"
       title={
         runs.length === 1
-          ? "A run that did not finish may have sent your columns"
-          : "Some runs that did not finish may have sent your columns"
+          ? "A run may have sent your columns"
+          : "Some runs may have sent your columns"
       }
       mt="sm"
     >

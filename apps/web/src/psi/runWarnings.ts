@@ -288,10 +288,9 @@ export const PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE =
  */
 export function runMayHaveSentNotice(at: string): string {
   return (
-    "An earlier run of this exchange did not finish, or could not clear its " +
-    "note. It may have sent your columns to your partner at " +
-    `${dateTimeLabel(new Date(at))}, and its record may not have been saved. ` +
-    "If you keep an account of disclosures, check that it has that run. This " +
-    "run goes on."
+    "An earlier run of this exchange may have sent your columns to your " +
+    `partner at ${dateTimeLabel(new Date(at))}, and its record may not have ` +
+    "been saved. If you keep an account of disclosures, check that it has " +
+    "that run. This run goes on."
   );
 }
