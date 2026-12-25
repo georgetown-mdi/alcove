@@ -206,7 +206,8 @@ const WEB_FAILURE_REMEDIES: {
   // Raised by a saved exchange's run, whose key is set on its own page.
   "turn-key-refused": ({ status }) =>
     status === 404
-      ? `Check the "${TURN_PROVIDER_KEY_ID_LABEL}" ${PROVIDER_SETTING}.`
+      ? "The key may have been deleted. " +
+        `Check the "${TURN_PROVIDER_KEY_ID_LABEL}" ${PROVIDER_SETTING}.`
       : `Check the "${TURN_PROVIDER_KEY_ID_LABEL}" and the ` +
         `"${TURN_PROVIDER_TOKEN_LABEL}" ${PROVIDER_SETTING}.`,
   "turn-credential-not-minted": turnCredentialNotMintedRemedy,

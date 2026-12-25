@@ -679,7 +679,10 @@ describe("a run that could not mint from its provider key", () => {
       'Check the "Cloudflare TURN key id" and the "Cloudflare TURN key API ' +
         'token" under',
     ],
-    [404, 'Check the "Cloudflare TURN key id" under'],
+    [
+      404,
+      'The key may have been deleted. Check the "Cloudflare TURN key id" under',
+    ],
   ])(
     "refused with HTTP %i records its own kind and names the fields to check",
     (status, step) => {
@@ -785,8 +788,9 @@ describe("a run that could not mint from its provider key", () => {
       reason: 404,
       detail:
         "Cloudflare refused the TURN key id or its API token: it answered " +
-        'HTTP 404. Check the "Cloudflare TURN key id" under Connection ' +
-        "settings on this exchange's page, then run it again.",
+        "HTTP 404. The key may have been deleted. Check the " +
+        '"Cloudflare TURN key id" under Connection settings on this ' +
+        "exchange's page, then run it again.",
     },
   ])(
     "the run history of a mint $name states what happened and the step",
