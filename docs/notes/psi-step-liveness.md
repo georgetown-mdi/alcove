@@ -22,9 +22,9 @@ The normative rows are in [WEBRTC_TRANSPORT.md, The wait through a partner's PSI
 - **Sends must not overlap.**
   `EncryptedMessageConnection` supports one `send()` at a time, since two would race its per-direction sequence counter, which is the AES-GCM nonce.
   A timer-driven send needs a queue in front of it.
-- **The local stall check covers split operations only.**
-  `BROWSER_PSI_SHARD_PROGRESS_TIMEOUT_MS` (7 min) fails a pool worker that stops reporting.
-  The one-worker browser path and the CLI have no such check.
+- **The local stall check covered split operations only.**
+  A 7-minute progress timeout failed a pool worker that stopped reporting.
+  The one-worker browser path and the CLI had no such check at that commit; both take it since ([PROTOCOL.md](../spec/PROTOCOL.md), "The progress timeout").
 
 ## Measurements
 
@@ -101,7 +101,7 @@ What the figures decide:
   On the receiving side: its own hold, 12 s on the CLI.
   That is 114 s; 120 s is four intervals, the tolerance the relay applies to its own pings.
 - **What bounds a step.**
-  Nothing on the waiting side bounds a step's length: it ends when it completes, after 120 s of silence, on the computing party's own stall check (split operations only), or on an interrupt.
+  Nothing on the waiting side bounds a step's length: it ends when it completes, after 120 s of silence, on the computing party's own stall check, 7 minutes with no progress from its PSI worker, or on an interrupt.
 - **Both are working values.**
   The figures wanted, each in a real browser on the x86-64 host: the gap between still-working frames sent from a hidden tab through a step of an hour or more, the browser main thread's longest hold at the ceiling, and whether Chrome freezes a tab with an open data channel.
   If the hidden-tab gap exceeds 90 s, the timer moves into a worker, whose timers the page's throttling does not reach.
@@ -167,9 +167,3 @@ Its claims to verify:
   The frame is not padded, so it is one of four lengths: from a sender that states a progress figure, the length shows whether its crypto operation is in flight and when the figure reaches 10 and 100 ([LINKAGE_MESSAGES.md](../spec/LINKAGE_MESSAGES.md#the-still-working-frame), "The still-working frame").
 - **The resource bounds hold.**
   Queued still-working frames are drained each interval, every existing receive bound stands, and the partner cannot choose the interval or the bound.
-
-## Not in this plan
-
-Each is a separate proposal for the maintainer to scope or defer:
-
-- The local stall check (`BROWSER_PSI_SHARD_PROGRESS_TIMEOUT_MS`) on the one-worker browser path and the CLI, which would end a run whose worker hangs without an error while its page keeps sending.

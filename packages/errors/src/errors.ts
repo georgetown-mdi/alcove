@@ -531,8 +531,8 @@ export class InternalConsistencyError extends Error {
 }
 
 /**
- * The failure of a split PSI operation one of whose parts reported no progress
- * for its timeout (`shardStalledError`, `psi/shardedPsiEngine.ts`). Classified
+ * The failure of a PSI operation whose worker reported no progress for its
+ * timeout (`shardStalledError`, `psi/shardedPsiEngine.ts`). Classified
  * as any unrecognized error is, so a run stopped on it is retried; its class
  * is what lets a front end name the cause ({@link isShardStalled}).
  */

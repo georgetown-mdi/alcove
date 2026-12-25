@@ -52,6 +52,8 @@ import {
   type PsiEngine,
   type PsiEngineMode,
 } from "../../src/psi/psiEngine.ts";
+import { WorkerPsiEngine } from "../../src/psi/psiWorkerEngine.ts";
+import { shardStalledError } from "../../src/psi/shardedPsiEngine.ts";
 import { psiElementBounds } from "../../src/internal/psi/singlePassSizing.ts";
 import type { StandardizedKeyIterable } from "@alcove/standardization/standardization";
 import type { PsiOperation, PsiProgress } from "../../src/psi/participant.ts";
@@ -1395,6 +1397,43 @@ describe("a whole exchange", () => {
       ),
     ).not.toHaveLength(0);
     expect(shownToB).toStrictEqual([percent, undefined]);
+  });
+
+  test("a party whose PSI worker hangs ends its run with the stall and sends no still-working frame after it", async () => {
+    const psiLibrary = await PSI();
+    const progressTimeoutMs = 10 * STILL_WORKING_INTERVAL_MS;
+    const hungEngine = () =>
+      new WorkerPsiEngine(
+        { postMessage: () => {}, setHandlers: () => {}, terminate: () => {} },
+        { progressTimeoutMs },
+      );
+    const rows = [{ first_name: "ann" }];
+    const [a, b] = createMessagePipe({ stillWorkingFrames: true });
+    const sentByA: Array<unknown> = [];
+
+    vi.useFakeTimers();
+    const { state: partner } = settledOf(
+      runExchange(b, "responder", prepared("Party B", rows), { psiLibrary }),
+    );
+    const { state } = settledOf(
+      runExchange(
+        recordingSends(a, sentByA),
+        "initiator",
+        prepared("Party A", rows),
+        { psiLibrary, psiEngineFactory: hungEngine },
+      ),
+    );
+    for (let i = 0; i < 1000 && !state.settled; i++)
+      await vi.advanceTimersByTimeAsync(1000);
+
+    expect(state.error).toEqual(shardStalledError(progressTimeoutMs));
+    const sent = sentByA.length;
+    expect(sentByA.filter(isStillWorkingFrame).length).toBeGreaterThan(5);
+    await vi.advanceTimersByTimeAsync(PARTNER_SILENCE_BOUND_MS);
+    expect(sentByA).toHaveLength(sent);
+    expect(failureCauseOf(partner.error)?.kind).toBe(
+      "partner-stopped-responding",
+    );
   });
 });
 

@@ -68,6 +68,36 @@ export function noteSignalOwnsExit(): void {
   signalOwnsExit = true;
 }
 
+let threadBlocksExit: () => boolean = () => false;
+
+/**
+ * Register the check {@link endProcess} makes for a thread that does not end
+ * when asked, replacing any registered before it.
+ */
+export function noteThreadThatMayBlockExit(blocks: () => boolean): void {
+  threadBlocksExit = blocks;
+}
+
+/**
+ * End the process with `code`. `process.exit` waits for every worker thread,
+ * so with one stuck in a native call it never returns; the process image is
+ * then replaced by one that exits with `code`, which ends every thread.
+ * Windows has no such replacement: the process kills itself there, which loses
+ * `code`.
+ */
+export function endProcess(code: number): never {
+  if (threadBlocksExit()) {
+    if (process.platform !== "win32" && process.execve !== undefined)
+      process.execve(process.execPath, [
+        process.execPath,
+        "-e",
+        `process.exitCode = ${code}`,
+      ]);
+    process.kill(process.pid, "SIGKILL");
+  }
+  return process.exit(code);
+}
+
 /** The status the run already resolved; anything but a number is 0. */
 function resolvedExitCode(): number {
   return typeof process.exitCode === "number" ? process.exitCode : 0;
@@ -95,7 +125,7 @@ export function armProcessReturnGate(
         resolvedExitCode(),
       ),
     );
-    process.exit(resolvedExitCode());
+    endProcess(resolvedExitCode());
   }, budgetMs);
   deadline.unref();
 }

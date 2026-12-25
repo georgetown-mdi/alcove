@@ -182,7 +182,7 @@ import {
   withCommandsToCopyBeneath,
   withExitCode,
 } from "./util/exit";
-import { noteSignalOwnsExit } from "./util/exitGate";
+import { endProcess, noteSignalOwnsExit } from "./util/exitGate";
 import { runBeforeEachLogLine } from "./util/logging";
 import { logRuntimeEnv } from "./util/runtimeEnv";
 import {
@@ -2537,7 +2537,7 @@ export async function runProtocol(
   const psiWorkerExitWait: PsiWorkerExitWaitOptions = {
     announce: (line) => log.info(line),
     exitAtOnce: (signal) =>
-      process.exit(
+      endProcess(
         signal === "SIGINT" ? INTERRUPTED_EXIT_CODE : TERMINATED_EXIT_CODE,
       ),
   };
@@ -2596,7 +2596,7 @@ export async function runProtocol(
       // Exiting while the PSI worker is inside a native masking call aborts
       // the process instead of exiting at exitCode.
       await stopPsiWorkersBeforeExit(psiWorkerExitWait);
-      process.exit(exitCode);
+      endProcess(exitCode);
     }
   }
   // 128 + the signal number (130, 143): the conventional exit codes for a

@@ -12,6 +12,7 @@ import {
 import { describe, expect, test, vi } from "vitest";
 import { LOCAL_FAULT_ABORT_REASON } from "@alcove/connection/partnerAbortFrame";
 import { OLDER_PARTNER_AT_MATCHING_MESSAGE } from "@alcove/core/exchange/stillWorking";
+import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/core/psi/psiProgressTimeout";
 import { shardStalledError } from "@alcove/core/psi/shardedPsiEngine";
 
 import {
@@ -19,7 +20,6 @@ import {
   managedRunFailureFromRecord,
   managedRunRetryable,
 } from "@recurring/managedRunLaunchModel";
-import { BROWSER_PSI_SHARD_PROGRESS_TIMEOUT_MS } from "@psi/workers/psiShardPolicy";
 import { PARTNER_STOPPED_RESPONDING_TITLE } from "@psi/managed/managedFailureCopy";
 import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
 import { failureFor } from "@exchange/runFailure";
@@ -95,21 +95,21 @@ const STOP_AT_MATCHING_START_MESSAGE =
   "Your partner's run stopped. Make sure you both run the current version " +
   "of Alcove, then run the exchange again.";
 
-/** A split operation's stall as the worker pool raises it, bare and behind
+/** A silent PSI worker's stall as its engine raises it, bare and behind
  * the transport wrap the message bridge adds. */
 function stalledErrors(): Array<Error> {
-  const bare = shardStalledError(BROWSER_PSI_SHARD_PROGRESS_TIMEOUT_MS);
+  const bare = shardStalledError(PSI_PROGRESS_TIMEOUT_MS);
   return [
     bare,
     new ConnectionError("receive failed", "transport", { cause: bare }),
   ];
 }
 
-const STALLED_TITLE = "Encrypting the data made no progress";
+const STALLED_TITLE = "Encrypting or matching the data made no progress";
 
 const STALLED_MESSAGE =
-  "Encrypting the data made no progress for 7 minutes. Run the exchange " +
-  "again.";
+  "Encrypting or matching the data made no progress for 7 minutes. Run the " +
+  "exchange again.";
 
 const DIFFERENT_VERSIONS_TITLE =
   "You and your partner run different versions of Alcove";
@@ -357,7 +357,7 @@ describe("a partner whose run stopped as matching started", () => {
   });
 });
 
-describe("a split operation whose PSI worker reported no progress", () => {
+describe("a PSI worker that reported no progress", () => {
   test.each(["inviter", "acceptor"] as const)(
     "the %s seat's alert names the stall with the error's own sentence, and offers a retry",
     (seat) => {
@@ -404,11 +404,11 @@ describe("a split operation whose PSI worker reported no progress", () => {
       });
       expect(managedRunRetryable(failure!)).toBe(true);
       expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
-        /^Last run stopped: encrypting the data made no progress \(.+\); run the exchange again$/,
+        /^Last run stopped: encrypting or matching the data made no progress \(.+\); run the exchange again$/,
       );
       expect(runHistoryEntries(stored)[0]).toMatchObject({
         outcome: "Failed",
-        failure: "encrypting the data made no progress",
+        failure: "encrypting or matching the data made no progress",
       });
     }
   });

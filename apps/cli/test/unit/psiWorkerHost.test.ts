@@ -6,11 +6,13 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { type InboundFrameMemoryCheck } from "@alcove/core/connection/fileSyncMessageLoop";
 import { INBOUND_FRAME_MEMORY_MULTIPLES } from "@alcove/connection/inboundFrameMemory";
 import { type PsiEngineMode } from "@alcove/core/psi/psiEngine";
+import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/core/psi/psiProgressTimeout";
 import {
   WorkerPsiEngine,
   type PsiWorkerRequest,
   type PsiWorkerResponse,
 } from "@alcove/core/psi/psiWorkerEngine";
+import { shardStalledError } from "@alcove/core/psi/shardedPsiEngine";
 
 import {
   PSI_WORKER_EXIT_WAIT_NOTICE,
@@ -21,6 +23,7 @@ import {
   stopPsiWorkersBeforeExit,
   trackWorkerPsiEngine,
 } from "../../src/psiWorkerHost";
+import { exitCodeForError } from "../../src/util/exit";
 
 // createWorkerThreadHandle is the single definition of the host-side worker wiring
 // (psiWorkerHost.ts). Production, the integration test, and these tests all wrap a
@@ -293,6 +296,49 @@ describe("a signal exit while a PSI worker request is in flight", () => {
     expect(fake.terminateCalls).toBe(1);
     fake.emit("exit", 1);
     await stopping;
+  });
+});
+
+describe("a PSI worker silent past the progress timeout", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("fails the run with the stall and exit code 69, and the exit does not wait for the worker", async () => {
+    vi.useFakeTimers();
+    const fake = new FakeWorker();
+    const engine = trackWorkerPsiEngine(fake);
+    const outcome = engine.createClientRequest(["x"]).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    await vi.advanceTimersByTimeAsync(PSI_PROGRESS_TIMEOUT_MS);
+    const error = await outcome;
+    expect(error).toEqual(shardStalledError(PSI_PROGRESS_TIMEOUT_MS));
+    expect(exitCodeForError(error)).toBe(69);
+
+    const announce = vi.fn();
+    await stopPsiWorkersBeforeExit({ announce, exitAtOnce: vi.fn() });
+    expect(announce).not.toHaveBeenCalled();
+    // A worker inside a native call is still never terminated in it.
+    expect(fake.terminateCalls).toBe(0);
+    fake.emit("exit", 0);
+  });
+
+  test("a slow worker that still reports its count is waited for", async () => {
+    vi.useFakeTimers();
+    const fake = new FakeWorker();
+    const engine = trackWorkerPsiEngine(fake);
+    const done = engine.createClientRequest(["x"]);
+    const { id } = fake.posted[0]!;
+    for (let processed = 1; processed <= 10; processed++) {
+      await vi.advanceTimersByTimeAsync(PSI_PROGRESS_TIMEOUT_MS - 1);
+      fake.emit("message", { id, processed });
+    }
+    const result = new Uint8Array(1);
+    fake.emit("message", { id, ok: true, result });
+    await expect(done).resolves.toEqual(result);
+    fake.emit("exit", 0);
   });
 });
 

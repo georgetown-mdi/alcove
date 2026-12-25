@@ -522,7 +522,7 @@ describe("the shard progress timeout", () => {
       await vi.advanceTimersByTimeAsync(1);
       expect(await outcome).toEqual(
         new ShardStalledError(
-          "Encrypting the data made no progress for 1 minute. Run the exchange again.",
+          "Encrypting or matching the data made no progress for 1 minute. Run the exchange again.",
         ),
       );
       expect(vi.getTimerCount()).toBe(0);
@@ -628,7 +628,7 @@ describe("the shard progress timeout", () => {
 
   test("the message states a timeout that is not whole minutes in seconds", () => {
     expect(shardStalledError(90_000).message).toBe(
-      "Encrypting the data made no progress for 90 seconds. Run the exchange again.",
+      "Encrypting or matching the data made no progress for 90 seconds. Run the exchange again.",
     );
   });
 });

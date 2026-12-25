@@ -1494,8 +1494,8 @@ function connectionContent(
         ? reportedCauseFields(sanitizeErrorForDisplay(error.cause))
         : {}),
     };
-  // A PSI worker of a split operation reported no progress: a fault on this
-  // device, which the connection copy below would misname.
+  // A PSI worker reported no progress: a fault on this device, which the
+  // connection copy below would misname.
   const stalled = shardStalledCopy(error);
   if (stalled !== undefined) return { category, ...stalled };
   // A failure whose own message states the cause and the next step -- relayed

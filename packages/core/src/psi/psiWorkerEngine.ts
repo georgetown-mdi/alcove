@@ -16,6 +16,7 @@ import {
   type PsiFrameHandOff,
   type PsiProcessedElementsReporter,
 } from "./psiEngine.ts";
+import { shardStalledError } from "./shardedPsiEngine.ts";
 import type { PSIParticipant } from "./participant.ts";
 import type { OlderVersionSide } from "@alcove/errors/errors";
 
@@ -172,6 +173,21 @@ export interface PsiWorkerHandle {
 
 const DISPOSED_MESSAGE = "PSI worker engine is disposed";
 
+// A silent worker is failed after this many equal checks in a row, not on one
+// timer: a computer that sleeps suspends the worker too, and on waking uses
+// up one check rather than the whole timeout.
+const PROGRESS_CHECKS = 10;
+
+/** Settings for a {@link WorkerPsiEngine}. */
+export interface WorkerPsiEngineOptions {
+  /**
+   * How long a call may go without a processed-count tick or its reply before
+   * the engine fails with a {@link ShardStalledError}, in milliseconds. Left
+   * out, a call is waited for however long it runs.
+   */
+  readonly progressTimeoutMs?: number;
+}
+
 // The buffer to move with `bytes` where the caller gave it up; a shared
 // buffer cannot move, so it is copied.
 function transferList(
@@ -197,7 +213,8 @@ function transferList(
  * terminal so every later call fails fast with the crash cause instead of
  * posting to a dead worker; {@link dispose} rejects anything pending and
  * terminates the worker so a ref'd worker handle can never hold the process
- * open at teardown.
+ * open at teardown. A worker silent past
+ * {@link WorkerPsiEngineOptions.progressTimeoutMs} is terminal the same way.
  */
 export class WorkerPsiEngine implements PsiEngine {
   private readonly handle: PsiWorkerHandle;
@@ -209,13 +226,16 @@ export class WorkerPsiEngine implements PsiEngine {
   private disposed = false;
   private terminalError: Error | undefined;
   private onProcessed: PsiProcessedElementsReporter | undefined;
+  private readonly progressTimeoutMs: number | undefined;
+  private progressCheck: ReturnType<typeof setTimeout> | undefined;
   private readonly stopFlag: Int32Array | undefined =
     typeof SharedArrayBuffer === "function"
       ? new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT))
       : undefined;
 
-  constructor(handle: PsiWorkerHandle) {
+  constructor(handle: PsiWorkerHandle, options: WorkerPsiEngineOptions = {}) {
     this.handle = handle;
+    this.progressTimeoutMs = options.progressTimeoutMs;
     handle.setHandlers({
       onMessage: (response) => this.onResponse(response),
       onError: (error) => this.failAll(error),
@@ -226,6 +246,30 @@ export class WorkerPsiEngine implements PsiEngine {
     this.onProcessed = report;
   }
 
+  /** Whether the worker was silent past the progress timeout. */
+  get stalled(): boolean {
+    return this.terminalError instanceof ShardStalledError;
+  }
+
+  private watchProgress(): void {
+    this.stopWatchingProgress();
+    const timeoutMs = this.progressTimeoutMs;
+    if (timeoutMs === undefined) return;
+    let silentChecks = 0;
+    const check = (): void => {
+      silentChecks += 1;
+      if (silentChecks === PROGRESS_CHECKS)
+        this.failAll(shardStalledError(timeoutMs));
+      else this.progressCheck = setTimeout(check, timeoutMs / PROGRESS_CHECKS);
+    };
+    this.progressCheck = setTimeout(check, timeoutMs / PROGRESS_CHECKS);
+  }
+
+  private stopWatchingProgress(): void {
+    clearTimeout(this.progressCheck);
+    this.progressCheck = undefined;
+  }
+
   private onResponse(response: PsiWorkerResponse): void {
     const entry = this.pending.get(response.id);
     // A reply with no pending entry (a late reply after dispose, or a duplicate)
@@ -234,10 +278,12 @@ export class WorkerPsiEngine implements PsiEngine {
     // A progress tick leaves the call outstanding: it reports how far the
     // operation has got, not that it settled.
     if (!("ok" in response)) {
+      this.watchProgress();
       this.onProcessed?.(response.processed);
       return;
     }
     this.pending.delete(response.id);
+    this.stopWatchingProgress();
     if (response.ok) entry.resolve(response.result);
     else entry.reject(rebuildWorkerFailure(response));
   }
@@ -252,6 +298,7 @@ export class WorkerPsiEngine implements PsiEngine {
         ? error
         : new Error(String(error), { cause: error });
     this.terminalError ??= err;
+    this.stopWatchingProgress();
     for (const entry of this.pending.values()) entry.reject(err);
     this.pending.clear();
   }
@@ -281,6 +328,8 @@ export class WorkerPsiEngine implements PsiEngine {
         reject,
       });
       this.handle.postMessage({ id, body, stopFlag: this.stopFlag }, transfer);
+      // A handle that answers within the post has left nothing to watch.
+      if (this.pending.has(id)) this.watchProgress();
     });
   }
 

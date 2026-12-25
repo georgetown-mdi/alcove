@@ -10,16 +10,19 @@ import {
   type PsiEngineMode,
   type PsiFrameHandOff,
 } from "@alcove/core/psi/psiEngine";
+import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/core/psi/psiProgressTimeout";
 import {
   WorkerPsiEngine,
   type PsiWorkerHandle,
   type PsiWorkerRequest,
   type PsiWorkerResponse,
+  type WorkerPsiEngineOptions,
 } from "@alcove/core/psi/psiWorkerEngine";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import type { CliPsiWorkerInit } from "./psiBackend";
 import { raisePsiWorkerHeapLimit, type PsiBackend } from "./psiMemoryBudget";
+import { noteThreadThatMayBlockExit } from "./util/exitGate";
 
 // The host side of the CLI's PSI worker: it spawns the
 // worker_threads worker that runs the masking off the event-loop-owning thread and
@@ -100,8 +103,12 @@ class MemoryCheckedWorkerPsiEngine extends WorkerPsiEngine {
   readonly #checkFrame: InboundFrameMemoryCheck;
   readonly #mode: PsiEngineMode;
 
-  constructor(handle: PsiWorkerHandle, { check, mode }: PsiFrameMemoryGuard) {
-    super(handle);
+  constructor(
+    handle: PsiWorkerHandle,
+    { check, mode }: PsiFrameMemoryGuard,
+    options: WorkerPsiEngineOptions,
+  ) {
+    super(handle, options);
     this.#checkFrame = check;
     this.#mode = mode;
   }
@@ -301,11 +308,19 @@ export function createWorkerThreadHandle(
   };
 }
 
+interface LiveWorker {
+  exited: Promise<void>;
+  requestInFlight: () => boolean;
+}
+
 // Every PSI worker this process has spawned that has not exited.
-const liveWorkers = new Map<
-  WorkerPsiEngine,
-  { exited: Promise<void>; requestInFlight: () => boolean }
->();
+const liveWorkers = new Map<WorkerPsiEngine, LiveWorker>();
+
+// A worker silent past the progress timeout and still inside its request: it
+// may never reply, so nothing waits for it.
+function stuck(engine: WorkerPsiEngine, worker: LiveWorker): boolean {
+  return engine.stalled && worker.requestInFlight();
+}
 
 /**
  * The seed a PSI worker starts with.
@@ -351,18 +366,25 @@ interface PsiFrameMemoryGuard {
 /**
  * Wrap `worker` as a {@link WorkerPsiEngine} that
  * {@link stopPsiWorkersBeforeExit} waits for until the worker exits, and that
- * weighs each partner frame with `frameMemory` when one is given.
+ * weighs each partner frame with `frameMemory` when one is given. A worker
+ * silent for `progressTimeoutMs` fails the run, and {@link endProcess} then
+ * exits without waiting for it.
  * @internal
  */
 export function trackWorkerPsiEngine(
   worker: TrackedWorkerThreadLike,
   frameMemory?: PsiFrameMemoryGuard,
+  progressTimeoutMs: number = PSI_PROGRESS_TIMEOUT_MS,
 ): WorkerPsiEngine {
   const handle = createWorkerThreadHandle(worker);
+  const options: WorkerPsiEngineOptions = { progressTimeoutMs };
   const engine =
     frameMemory === undefined
-      ? new WorkerPsiEngine(handle)
-      : new MemoryCheckedWorkerPsiEngine(handle, frameMemory);
+      ? new WorkerPsiEngine(handle, options)
+      : new MemoryCheckedWorkerPsiEngine(handle, frameMemory, options);
+  noteThreadThatMayBlockExit(() =>
+    [...liveWorkers].some(([live, state]) => stuck(live, state)),
+  );
   liveWorkers.set(engine, {
     exited: new Promise<void>((resolve) =>
       worker.once("exit", () => {
@@ -409,8 +431,8 @@ export function offerExitAtOnceWhilePsiWorkersStop(
   options: PsiWorkerExitWaitOptions,
 ): void {
   if (exitAtOnceListeners !== undefined) return;
-  const inFlight = [...liveWorkers.values()].some((worker) =>
-    worker.requestInFlight(),
+  const inFlight = [...liveWorkers].some(
+    ([engine, worker]) => worker.requestInFlight() && !stuck(engine, worker),
   );
   if (!inFlight) return;
   options.announce(PSI_WORKER_EXIT_WAIT_NOTICE);
@@ -432,20 +454,21 @@ export function offerExitAtOnceWhilePsiWorkersStop(
  * otherwise tear a worker down inside a native call and abort the process.
  * An operation in flight stops at its next boundary: at most one masking
  * chunk during encryption, one response piece during the match -- for a
- * match whose response is one piece, the whole match. When it has
- * to wait, a repeated signal ends the wait as
- * {@link offerExitAtOnceWhilePsiWorkersStop} describes. Never rejects.
+ * match whose response is one piece, the whole match. A worker silent past
+ * the progress timeout is not waited for. When it has to wait, a repeated
+ * signal ends the wait as {@link offerExitAtOnceWhilePsiWorkersStop}
+ * describes. Never rejects.
  */
 export async function stopPsiWorkersBeforeExit(
   options: PsiWorkerExitWaitOptions,
 ): Promise<void> {
   offerExitAtOnceWhilePsiWorkersStop(options);
-  const exits = [...liveWorkers].map(([engine, { exited }]) => {
+  const exits = [...liveWorkers].map(([engine, worker]) => {
     // The caller exits once this settles, so a dispose that throws must not
     // reject it; there is then no stop to wait for.
     try {
       engine.dispose();
-      return exited;
+      return stuck(engine, worker) ? Promise.resolve() : worker.exited;
     } catch {
       return Promise.resolve();
     }

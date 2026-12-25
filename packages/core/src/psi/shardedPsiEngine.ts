@@ -72,8 +72,8 @@ export interface ShardedPsiEngineOptions {
 }
 
 /**
- * The failure of a split operation one of whose shards reported nothing for
- * `timeoutMs`.
+ * The failure of a PSI operation whose worker, or one of whose shards,
+ * reported nothing for `timeoutMs`.
  */
 export function shardStalledError(timeoutMs: number): ShardStalledError {
   const minutes = timeoutMs / 60_000;
@@ -81,7 +81,7 @@ export function shardStalledError(timeoutMs: number): ShardStalledError {
     ? `${String(minutes)} minute${minutes === 1 ? "" : "s"}`
     : `${String(Math.ceil(timeoutMs / 1000))} seconds`;
   return new ShardStalledError(
-    `Encrypting the data made no progress for ${span}. Run the exchange again.`,
+    `Encrypting or matching the data made no progress for ${span}. Run the exchange again.`,
   );
 }
 

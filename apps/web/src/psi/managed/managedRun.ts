@@ -601,7 +601,7 @@ function ownPartnerCertificateRefusal(error: unknown): string | undefined {
  * ({@link isTrustBoundaryFailure} of {@link classifyFailure}) before the data
  * exchange began records `auth`. A failure holding the
  * catalog's `partner-stopped-responding` cause records
- * `partner-stopped-responding`, and a stalled split ({@link isShardStalled})
+ * `partner-stopped-responding`, and a stalled PSI worker ({@link isShardStalled})
  * records `shard-stalled`. A failure holding the catalog's
  * `message-write-unconfirmed` cause records `message-write-unconfirmed`, on
  * either side of the data exchange boundary. Everything else -- including the
