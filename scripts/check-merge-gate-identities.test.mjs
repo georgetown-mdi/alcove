@@ -859,9 +859,19 @@ describe("the real repository tree", () => {
         cancels: evaluate(concurrency["cancel-in-progress"], github),
       });
       const push = (branch, run_id) =>
-        run({ ref: `refs/heads/${branch}`, head_ref: "", run_id });
-      const pullRequest = (run_id) =>
-        run({ ref: "refs/pull/7/merge", head_ref: "topic", run_id });
+        run({
+          event_name: "push",
+          ref: `refs/heads/${branch}`,
+          head_ref: "",
+          run_id,
+        });
+      const pullRequest = (run_id, branch = "topic") =>
+        run({
+          event_name: "pull_request",
+          ref: "refs/pull/7/merge",
+          head_ref: branch,
+          run_id,
+        });
 
       expect(on.push).toEqual({ branches: ["main", "staging"] });
       expect(push("main", 1).cancels).toBe("false");
@@ -870,6 +880,15 @@ describe("the real repository tree", () => {
       expect(push("staging", 1).group).not.toBe(push("main", 1).group);
       expect(pullRequest(1).cancels).toBe("true");
       expect(pullRequest(1).group).toBe(pullRequest(2).group);
+      const onMain = (event_name) =>
+        run({ event_name, ref: "refs/heads/main", head_ref: "", run_id: 2 });
+      const groupsOnMain = ["push", "schedule", "workflow_dispatch"].map(
+        (event_name) => onMain(event_name).group,
+      );
+      expect(new Set(groupsOnMain).size).toBe(3);
+      expect(pullRequest(1, "refs/heads/main").group).not.toBe(
+        push("main", 1).group,
+      );
     },
   );
 

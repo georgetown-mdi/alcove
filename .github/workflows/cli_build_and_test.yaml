@@ -59,7 +59,7 @@ on:
 # github.workflow, which in a called run is the caller's name. A release's
 # tests get a group no other run can share.
 concurrency:
-  group: cli-build-and-test-${{ inputs.release && format('run-{0}', github.run_id) || format('ref-{0}', github.head_ref || github.ref) }}
+  group: cli-build-and-test-${{ github.event_name }}-${{ inputs.release && format('run-{0}', github.run_id) || format('ref-{0}', github.head_ref || github.ref) }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # Least privilege: this build/test gate only needs to read the repo.
