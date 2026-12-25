@@ -159,9 +159,11 @@ export const fixtureHost = () => {
     .map((dir) => join(dir, "python3"))
     .find(existsSync);
   const pythonStub = join(root, "python3");
+  // verify.sh's UDP probes ask port 3478, where nothing here listens: they
+  // are answered at once, as unanswered, rather than after their retries.
   writeFileSync(
     pythonStub,
-    `#!/bin/bash\nprintf '%s\\n' "$*" >> '${argvLog}'\nexec ${realPython} "$@"\n`,
+    `#!/bin/bash\nprintf '%s\\n' "$*" >> '${argvLog}'\n[ "\${3:-}" != --udp ] || exit 3\nexec ${realPython} "$@"\n`,
   );
   chmodSync(pythonStub, 0o755);
   const ipHelper = join(root, "external-ip");

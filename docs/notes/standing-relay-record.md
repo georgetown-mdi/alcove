@@ -35,6 +35,7 @@ See [docs/notes/README.md](README.md)._
 - Its tests under `scripts/` drive `render-front.sh` and hold the template to coturn's listener, not nginx.
 - The registrar's tests drive its PROXY header reader with a header written by the test.
 - `stun-binding.py`'s tests drive it against a STUN answer written by the test, not by nginx or coturn.
+- `verify.sh`'s two UDP 3478 requests have not run against coturn.
 
 ## The OS update
 
