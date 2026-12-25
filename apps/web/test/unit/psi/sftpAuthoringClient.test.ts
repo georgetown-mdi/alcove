@@ -131,6 +131,21 @@ describe("the probe body's peer answer is re-validated client-side", () => {
     });
   });
 
+  test("a server refusing connections is read as that", async () => {
+    const result = await probeSftpHostKey(
+      "sftp.example.org",
+      undefined,
+      probeAnswering({
+        status: "unreachable",
+        peerAnswer: "connectionsRefused",
+      }),
+    );
+    expect(result).toEqual({
+      kind: "unreachable",
+      peerAnswer: { kind: "connectionsRefused" },
+    });
+  });
+
   test("a shape outside the closed vocabulary degrades to the bare category", async () => {
     const result = await probeSftpHostKey(
       "sftp.example.org",

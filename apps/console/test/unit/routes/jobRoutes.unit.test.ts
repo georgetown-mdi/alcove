@@ -2742,6 +2742,18 @@ describe("POST /api/jobs/sftp/probe reads a host key without authoring", () => {
     });
   });
 
+  test("a server refusing connections is reported as that", async () => {
+    seedManagerWithProbe({
+      STUB_EXIT_CODE: "69",
+      STUB_PROBE_STDOUT: JSON.stringify({ diagnosis: "connections_refused" }),
+    });
+    const response = await postProbe({ host: "sftp.example.org" });
+    expect(await response.json()).toEqual({
+      status: "unreachable",
+      peerAnswer: "connectionsRefused",
+    });
+  });
+
   test("a body with a credential-shaped field is a 400 (strict, no such field)", async () => {
     seedManagerWithProbe({ STUB_PROBE_STDOUT: okProbeLine() });
     const response = await postProbe({

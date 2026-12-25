@@ -12,6 +12,7 @@
 import {
   RoundCapacityError,
   UnfinishedHelloAtEntryError,
+  causeChainSome,
   isSetTooLargeError,
 } from "@alcove/errors/errors";
 import {
@@ -25,7 +26,6 @@ import {
   failureCauseOf,
   failureCauseSentence,
 } from "@alcove/failure-causes/failureCause";
-import { causeChainSome } from "@alcove/errors/errors";
 import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 import { partnerCertificateCondition } from "@alcove/core/records/signingIdentity";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -533,9 +533,10 @@ export type ManagedRunCausePlacement = "attributed" | "withheld";
  * refusal, and the error states the terms that differ or the reason the partner
  * gave, which no copy names. The shared-name state shows it for the files it
  * names. The unconfirmed-write state shows the server's own error beneath the
- * catalog's sentence ({@link withShownCause}), which no copy names. The partner-protocol-refusal state shows it as the
- * one-shot exchange's alert does too: the error names what in the partner's
- * data was refused, for the partner to act on.
+ * catalog's sentence ({@link withShownCause}), which no copy names. The
+ * partner-protocol-refusal state shows it as the one-shot exchange's alert does
+ * too: the error names what in the partner's data was refused, for the partner
+ * to act on.
  */
 const MANAGED_RUN_CAUSE_PLACEMENT: Record<
   ManagedRunFailure["kind"],
@@ -556,6 +557,7 @@ const MANAGED_RUN_CAUSE_PLACEMENT: Record<
   "saved-address-refused": "withheld",
   "partner-file-too-old": "withheld",
   "earlier-attempt-file": "withheld",
+  "sftp-connections-refused": "withheld",
   "message-write-unconfirmed": "attributed",
   "shared-name": "attributed",
   "partner-set-too-large": "withheld",
@@ -855,6 +857,12 @@ function classifyLaunchState(
       : tier;
   const liveTransport =
     shownTier === "transport" || shownTier === "partner-stopped-responding";
+  const cause = failureCauseOf(error);
+  if (liveTransport && cause?.kind === "sftp-connections-refused")
+    return failureState(cause.kind, {
+      cause: failureCauseSentence(cause),
+      step: webRemedyForCause(cause) ?? "",
+    });
   const stoppedResponding = liveTransport
     ? partnerStoppedRespondingCopy(error)
     : undefined;

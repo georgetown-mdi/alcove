@@ -1,10 +1,16 @@
 import { describe, expect, test, vi } from "vitest";
 
 import {
+  SFTP_CONNECTIONS_REFUSED_LINE,
+  failureCauseOf,
+} from "@alcove/failure-causes/failureCause";
+
+import {
   BROWSER_SSH_KEY_EXCHANGES,
   createBrowserSshConfiguration,
 } from "@psi/transport/browserSsh/sshSessionConfiguration";
 import {
+  BrowserSshConnectionsRefusedError,
   BrowserSshNoCommonAlgorithmError,
   BrowserSshRelayClosedError,
 } from "@psi/transport/browserSsh/browserSshErrors";
@@ -220,6 +226,46 @@ describe("negotiation failure", () => {
     expect(failure).toBeInstanceOf(BrowserSshRelayClosedError);
     expect(failure).toMatchObject({ code: 4001 });
     expect(onHostKey).not.toHaveBeenCalled();
+  });
+});
+
+describe("a line in place of the server's identification", () => {
+  /** A relay socket whose target answers `line` and closes, which the relay
+   * reports as `code`. */
+  function answering(line: string, code: number): FakeRelaySocket {
+    const socket = new FakeRelaySocket();
+    let answered = false;
+    socket.onSend = () => {
+      if (answered) return;
+      answered = true;
+      queueMicrotask(() => {
+        socket.receive(Buffer.from(line, "ascii"));
+        socket.remoteClose(code);
+      });
+    };
+    return socket;
+  }
+
+  test.each([1000, 4000])(
+    "reports the refusal line as the server refusing connections (relay close %d)",
+    async (code) => {
+      const { failure, onHostKey } = await connectTo(
+        answering(SFTP_CONNECTIONS_REFUSED_LINE, code),
+      );
+      expect(failure).toBeInstanceOf(BrowserSshConnectionsRefusedError);
+      expect(failureCauseOf(failure)).toEqual({
+        kind: "sftp-connections-refused",
+      });
+      expect(onHostKey).not.toHaveBeenCalled();
+    },
+  );
+
+  test("reports another line as the relay's close", async () => {
+    const { failure } = await connectTo(
+      answering("Exceeded MaxStartups\r\n", 4000),
+    );
+    expect(failure).toBeInstanceOf(BrowserSshRelayClosedError);
+    expect(failureCauseOf(failure)).toBeUndefined();
   });
 });
 

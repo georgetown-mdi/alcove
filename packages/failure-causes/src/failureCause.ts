@@ -1980,9 +1980,9 @@ const SENTENCES: {
   "sftp-server-not-ssh": sftpServerNotSshSentence,
   "sftp-connections-refused": () =>
     "The SFTP server is refusing connections from this address for a short " +
-    `time: it answered "${SFTP_CONNECTIONS_REFUSED_LINE.trimEnd()}" where ` +
-    "it should have identified itself. An SSH server usually does this " +
-    "after failed sign-ins.",
+    "time, usually after failed sign-ins: it answered " +
+    `"${SFTP_CONNECTIONS_REFUSED_LINE.trimEnd()}" where it should have ` +
+    "identified itself.",
   "sftp-key-exchange-unsupported": ({ missing }) =>
     "The SFTP server accepts no key exchange this device can perform: its " +
     `crypto provider offers no ${sshKeyExchangePrimitiveNames(missing)}.`,

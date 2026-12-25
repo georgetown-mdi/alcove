@@ -1,5 +1,9 @@
 import { expect, test } from "vitest";
-import { failureCauseSentence } from "@alcove/failure-causes/failureCause";
+import {
+  SFTP_CONNECTIONS_REFUSED_LINE,
+  SFTP_CONNECTIONS_REFUSED_REMEDY,
+  failureCauseSentence,
+} from "@alcove/failure-causes/failureCause";
 
 import {
   probeDiagnosisJsonLine,
@@ -105,6 +109,36 @@ test(
       expect(peer.accepted().silent).toBe(1);
     } finally {
       process.stdin.isTTY = wasTTY;
+      await peer.stop();
+    }
+  },
+  TEST_TIMEOUT_MS,
+);
+
+test(
+  "doctor host-key states a server's refusal of the connection, as a line and as --json",
+  async () => {
+    const peer = await countingPeer((socket) =>
+      socket.end(SFTP_CONNECTIONS_REFUSED_LINE),
+    );
+    try {
+      const raised = await probeHostKeyLines({
+        sftpUrl: `sftp://${peer.host}:${peer.port}`,
+        connectTimeoutSeconds: 10,
+        json: true,
+        verbosity: -1,
+      }).then(
+        () => undefined,
+        (err: unknown) => err,
+      );
+      expect(displayLinks(raised)).toContain(
+        failureCauseSentence({ kind: "sftp-connections-refused" }),
+      );
+      expect(failureRemedy(raised)).toBe(SFTP_CONNECTIONS_REFUSED_REMEDY);
+      expect(
+        probeDiagnosisJsonLine(peerIdentificationDiagnosisOf(raised)!),
+      ).toBe('{"diagnosis":"connections_refused"}');
+    } finally {
       await peer.stop();
     }
   },

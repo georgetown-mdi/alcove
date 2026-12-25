@@ -3,6 +3,8 @@ import net from "node:net";
 import { afterEach, describe, expect, test } from "vitest";
 
 import {
+  SFTP_CONNECTIONS_REFUSED_LINE,
+  SFTP_CONNECTIONS_REFUSED_REMEDY,
   failureCauseOf,
   failureCauseSentence,
 } from "@alcove/failure-causes/failureCause";
@@ -323,6 +325,59 @@ describe("the excerpt is redacted before it is clipped", () => {
     expect(text).toContain(REDACTION);
     expect(text).not.toContain(KEY_BODY);
     expect(text).not.toContain("BEGIN");
+  });
+});
+
+describe("OpenSSH's line refusing the connection", () => {
+  const answeredWith = async (answer: string): Promise<PeerAnswer> => {
+    const endpoint = await peerAnswering((socket) => socket.end(answer));
+    return observePeerAnswer(endpoint, BUDGET_MS);
+  };
+
+  test("is read as the server refusing connections", async () => {
+    expect(await answeredWith(SFTP_CONNECTIONS_REFUSED_LINE)).toEqual({
+      kind: "connections-refused",
+    });
+  });
+
+  test.each([
+    ["another refusal", "Exceeded MaxStartups\r\n"],
+    ["the line without its ending", "Not allowed at this time"],
+    ["the line with a bare newline", "Not allowed at this time\n"],
+    ["more bytes after the line", `${SFTP_CONNECTIONS_REFUSED_LINE}x`],
+    ["bytes ahead of the line", `x${SFTP_CONNECTIONS_REFUSED_LINE}`],
+  ])("is not read into %s", async (_name, answer) => {
+    expect(await answeredWith(answer)).toMatchObject({
+      kind: "non-ssh",
+      shape: "unrecognized",
+    });
+  });
+
+  test("leaves a server that identifies itself after it an SSH server", async () => {
+    expect(
+      await answeredWith(
+        `${SFTP_CONNECTIONS_REFUSED_LINE}SSH-2.0-OpenSSH_9.8\r\n`,
+      ),
+    ).toEqual({ kind: "identified" });
+  });
+
+  test("gives the diagnostic its own cause, with the remedy to wait", () => {
+    const explained = explainPeerIdentificationFailure(
+      new Error("Connection lost before handshake"),
+      { kind: "connections-refused" },
+      { host: "sftp.example.test", port: 22 },
+    );
+    const cause = { kind: "sftp-connections-refused" } as const;
+    expect(failureCauseOf(explained)).toEqual(cause);
+    expect(peerIdentificationDiagnosisOf(explained)).toEqual({
+      kind: "connections-refused",
+    });
+    expect((explained as Error).message).toBe(failureCauseSentence(cause));
+    expect(failureRemedy(explained)).toBe(SFTP_CONNECTIONS_REFUSED_REMEDY);
+    const text = rendered(explained);
+    expect(text).toContain("sftp.example.test:22");
+    expect(text).toContain("Connection lost before handshake");
+    expect(text).not.toContain("first bytes the peer sent");
   });
 });
 

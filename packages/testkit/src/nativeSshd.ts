@@ -430,6 +430,22 @@ async function sshdSupportsPerSourcePenalties(
   }
 }
 
+/** Whether this machine's sshd accepts PerSourcePenalties, so it can refuse
+ * an address after failed sign-ins. */
+export async function nativeSshdSourcePenaltiesSupported(): Promise<boolean> {
+  const sshd = resolveSshd();
+  const workDir = await fsp.mkdtemp(
+    path.join(os.tmpdir(), "alcove-sftp-sshd-probe-"),
+  );
+  try {
+    const hostKeyPath = path.join(workDir, "ssh_host_ed25519_key");
+    await keygen(hostKeyPath);
+    return await sshdSupportsPerSourcePenalties(sshd, hostKeyPath, workDir);
+  } finally {
+    await fsp.rm(workDir, { recursive: true, force: true });
+  }
+}
+
 interface NativeAttempt {
   child: ChildProcess;
   stderr: { value: string };
