@@ -3961,7 +3961,8 @@ export class JobManager {
    * after the CLI's own cleanup and no orphaned CLI outlives it. Resolves at
    * once when none is running. A repeated call while a child is stopping
    * signals nothing further. From the first call on, every spawn is refused
-   * with {@link ConsoleShuttingDownError}.
+   * with {@link ConsoleShuttingDownError}, as is authoring the SFTP connection
+   * or supplying its credential.
    */
   shutdown(): Promise<void> {
     this.shuttingDown = true;

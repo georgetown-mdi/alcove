@@ -240,7 +240,10 @@ export class AcceptanceChoicesRefusedError extends Error {
   }
 }
 
-/** Thrown when a spawn is requested after {@link JobManager.shutdown}; a 503. */
+/**
+ * Thrown when a spawn is requested, an SFTP connection authored or a credential
+ * supplied after {@link JobManager.shutdown}; a 503.
+ */
 export class ConsoleShuttingDownError extends Error {
   constructor() {
     super("the console is shutting down");
