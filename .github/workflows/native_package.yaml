@@ -17,9 +17,10 @@ name: Native Package
 # A last job downloads that MSI on a fresh Windows runner, installs it silently
 # for the current user, and runs a shared-folder, an SFTP and a WebRTC exchange
 # between two processes of it: scripts/packaged-exchange-smoke.mjs. It starts
-# the console from it, cancels a run and stops the server with a run waiting:
-# scripts/packaged-console-smoke.mjs. It then uninstalls it, and installs and uninstalls it once per machine:
-# native/windows/installer/smoke.ps1.
+# the console from it, on folders and a port it is given and on those it picks
+# itself, cancels a run and stops the server with a run waiting:
+# scripts/packaged-console-smoke.mjs. It then uninstalls it, and installs and
+# uninstalls it once per machine: native/windows/installer/smoke.ps1.
 #
 # Not a required check, as native_launcher.yaml is not, so it runs only on
 # pull requests that change the packaging or what the staging reads, nightly,
