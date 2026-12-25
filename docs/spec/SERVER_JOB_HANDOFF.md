@@ -138,7 +138,7 @@ Where the console's working folder keeps an `alcove.yaml`, the page shows no rec
 - where the page has read no usable `linkage_terms.identity` from the file;
 - where the console has not answered `GET /api/jobs/rendezvous`, a read that failed included.
 
-Where the file exchanges over a shared folder (`connection.channel` is `filedrop`), or the report leaves it open that the identity's folder is shared, the page says beside the button to check first that the folder is not one shared with the partner. The operator's press is what creates the identity there.
+Where the page establishes that the identity's folder is shared with the partner, as below, it says so beside the button in place of the line to check the folder, and on a `filedrop` exchange it also says that the exchange is refused while the identity is there and how to start the console with a shared folder that does not hold it. Otherwise, where the file exchanges over a shared folder (`connection.channel` is `filedrop`), or the report leaves it open that the identity's folder is shared, the page says beside the button to check first that the folder is not one shared with the partner. The operator's press is what creates the identity there.
 
 Whether the page establishes that the folder is shared is judged by where the identity would be created:
 

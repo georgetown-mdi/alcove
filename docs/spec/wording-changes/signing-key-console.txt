@@ -22,7 +22,8 @@
 - - -> Outside the projection, `sharedFolderHoldsWorkingFolder` states only whether one of them is or holds the data root, and `sharedFolderHoldsKeyFolder` whether one is or holds the folder of the default signing identity.
 - - -> For a run over the shared folders an opened configuration names, the open's `sharedFolderHoldsKeyFolder` raises the warning whatever this report says.
 - - -> where the console has not answered `GET /api/jobs/rendezvous`, a read that failed included.
-- - -> Where the file exchanges over a shared folder (`connection.channel` is `filedrop`), or the report leaves it open that the identity's folder is shared, the page says beside the button to check first that the folder is not one shared with the partner.
+- - -> Where the page establishes that the identity's folder is shared with the partner, as below, it says so beside the button in place of the line to check the folder, and on a `filedrop` exchange it also says that the exchange is refused while the identity is there and how to start the console with a shared folder that does not hold it.
+- - -> Otherwise, where the file exchanges over a shared folder (`connection.channel` is `filedrop`), or the report leaves it open that the identity's folder is shared, the page says beside the button to check first that the folder is not one shared with the partner.
 - - -> The operator's press is what creates the identity there.
 - - -> For a run over the shared folders an opened configuration names, the open's `sharedFolderHoldsKeyFolder` establishes it too.
 - - -> `sharesDataRoot` does not decide it there.

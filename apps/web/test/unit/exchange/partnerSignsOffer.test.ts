@@ -131,7 +131,6 @@ describe("the offer over a kept alcove.yaml", () => {
 
   test.each([
     ["a file that exchanges over a shared folder", over("filedrop"), APART],
-    ["the working folder shared", over("filedrop"), SHARED],
     ["the working folder maybe shared", settings, UNCERTAIN],
   ] as const)(
     "makes the key beside the line to check the folder first over %s",
@@ -141,6 +140,57 @@ describe("the offer over a kept alcove.yaml", () => {
       expect(offer.makesKeyFor).toBe("Harbor Clinic");
     },
   );
+
+  test.each([
+    ["the working folder", SHARED, /mount of its own at \/rendezvous/],
+    [
+      "the working folder on Windows",
+      { ...SHARED, onWindows: true },
+      /JOB_RENDEZVOUS_DIR set to a folder that does not hold your key, input/,
+    ],
+    [
+      "the account's folder",
+      {
+        ...APART,
+        onWindows: true,
+        accountSigningIdentity: {
+          folder: "C:\\Users\\sam\\AppData\\Local\\alcove",
+          fileName: "alcove-signing-identity.json",
+          inSharedFolder: true,
+          inSharedFolderUncertain: false,
+          alsoInWorkingFolder: false,
+        },
+      },
+      /JOB_RENDEZVOUS_DIR set to a folder that does not hold it, then/,
+    ],
+  ] as const)(
+    "says a shared-folder run is refused while the key is in %s, which is shared",
+    (_state, rendezvous, remedy) => {
+      const offer = keptConfigurationOffer(
+        kept,
+        over("filedrop"),
+        rendezvous,
+        true,
+      );
+      const text = offer.lines.join(" ");
+      expect(text).toContain("is shared with your partner");
+      expect(text).toContain("refused while your key is there");
+      expect(text).toMatch(remedy);
+      expect(text).not.toMatch(CHECK_FOLDER);
+      expect(offer.makesKeyFor).toBe("Harbor Clinic");
+    },
+  );
+
+  test("says only that the folder is shared over another channel", () => {
+    const offer = keptConfigurationOffer(kept, over("sftp"), SHARED, false);
+    const text = offer.lines.join(" ");
+    expect(text).toContain("is shared with your partner");
+    expect(text).not.toMatch(
+      /refused while your key|Start the console|mount of its own/,
+    );
+    expect(text).not.toMatch(CHECK_FOLDER);
+    expect(offer.makesKeyFor).toBe("Harbor Clinic");
+  });
 
   test.each([
     ["no settings answered", kept, { kind: "unavailable" }, APART],

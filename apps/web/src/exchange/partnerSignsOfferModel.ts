@@ -15,6 +15,7 @@ import {
 import {
   RECEIPTS_DEFAULT,
   accountSigningKeyPlace,
+  consoleSharedFolderRemedy,
   defaultKeyFolderMayBeShared,
   receiptsAdvisories,
   sharedFolderHoldsDefaultKey,
@@ -130,6 +131,22 @@ export function savedExchangeHeldKeyNotice(
 const CHECK_KEY_FOLDER =
   "Check first that this is not a folder you share with your partner: your " +
   "partner could read the key and sign as you.";
+
+/** The kept file's offer over a key folder the console established is shared.
+ * The console refuses the run for it on a shared-folder exchange only. */
+function keptKeyFolderShared(
+  rendezvous: JobRendezvousConfig | undefined,
+  runSyncsSharedFolder: boolean,
+): string {
+  const shared =
+    "The folder your signing key goes in is shared with your partner, who " +
+    "could read the key and sign as you.";
+  return runSyncsSharedFolder
+    ? `${shared} A shared-folder exchange is refused while your key is ` +
+        `there. ${consoleSharedFolderRemedy(rendezvous)}, then open this ` +
+        "invitation again."
+    : shared;
+}
 
 /** Whether `invitation` is offered signed receipts: its partner signs, and
  * neither an `alcove.yaml` kept in the console's working folder nor what
@@ -290,9 +307,10 @@ function keptIdentity(
 /**
  * The offer over the kept configuration `kept`. The page makes the key only on
  * the person's yes, at the place `alcove accept` then finds it, for the name
- * the file states as `settings` lists it. Where that place may be shared, the
- * offer says to check it first: the console's report may say so, and it does
- * not describe the folder a file that exchanges over a shared folder names.
+ * the file states as `settings` lists it. Where the console established that
+ * the place is shared, the offer says so. Otherwise, where it may be, the offer
+ * says to check it first: the console's report may say so, and it does not
+ * describe the folder a file that exchanges over a shared folder names.
  * `alcove config set` makes the key where the file names a key file or states
  * no name the page has read, and while the report that says where the key goes
  * has not arrived.
@@ -318,7 +336,7 @@ export function keptConfigurationOffer(
         ),
       ],
     };
-  const { place, withheld, warned } = consoleKeyPlace(
+  const { place, shared, withheld, warned } = consoleKeyPlace(
     rendezvous,
     runSyncsSharedFolder,
   );
@@ -332,7 +350,11 @@ export function keptConfigurationOffer(
       PARTNER_SIGNS,
       `You have no signing key file ${place}.`,
       existingSigningKeyAdvice("copy it there and open this invitation again"),
-      ...(mayBeShared ? [CHECK_KEY_FOLDER] : []),
+      ...(shared
+        ? [keptKeyFolderShared(rendezvous, runSyncsSharedFolder)]
+        : mayBeShared
+          ? [CHECK_KEY_FOLDER]
+          : []),
     ],
     ...(identity !== undefined && !sharedFolderReportAwaited(rendezvous)
       ? { makesKeyFor: identity }

@@ -2222,8 +2222,17 @@ describe("the receipts card's model", () => {
 
   test("the warning for an opened file's shared folder sends the operator to the file, not to a mount", () => {
     expect(IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY).toMatch(
-      /Set the shared folder in alcove\.yaml to a folder outside your working folder/,
+      /Set the shared folder in alcove\.yaml to a folder that does not hold your signing key/,
     );
+    for (const opened of [
+      IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY,
+      WINDOWS_IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY,
+      accountIdentityOpenedSharedFolderAdvisory(ACCOUNT_KEY),
+    ]) {
+      expect(opened).toContain("alcove.yaml names holds, or may hold, ");
+      expect(opened).toContain("refuses the exchange where it finds your");
+      expect(opened).not.toContain("This console shares");
+    }
     expect(IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY).not.toContain(
       "/rendezvous",
     );
