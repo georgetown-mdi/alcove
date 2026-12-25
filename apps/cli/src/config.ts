@@ -51,6 +51,7 @@ export {
   configFileWritable,
   exchangeRunConfigWrites,
   invitationRelayWrites,
+  payloadColumnsNotRecorded,
   persistExpectedPartnerDeduplicate,
   persistFilledPayloadReceive,
   persistHostKeyFingerprint,

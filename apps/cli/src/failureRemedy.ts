@@ -732,12 +732,40 @@ export function markHostKeyTrustForRunOnly<E extends object>(err: E): E {
 
 /**
  * The configuration an online `alcove invite` or `alcove accept` sets up: its
- * path, and whether the run keeps one already there (an accept that reconciled
- * it) rather than writing its own.
+ * path, whether the run keeps one already there (an accept that reconciled
+ * it) rather than writing its own, and whether the run accepts an invitation
+ * rather than making one.
  */
 export interface OnlineSetupConfiguration {
   readonly configPath: string;
   readonly kept: boolean;
+  readonly accepting: boolean;
+}
+
+/** `message` as a log line shows it. */
+function shownText(message: MessageWithOperatorText): string {
+  return message.spans
+    .map((span) =>
+      span.operatorSupplied
+        ? redactAndRenderOperatorSuppliedText(operatorSuppliedText(span.text))
+        : span.text,
+    )
+    .join("");
+}
+
+/**
+ * What happened where a file appeared at the configuration path after the
+ * conflict check, for the messages {@link configAppearedLateStep} ends.
+ */
+export function configAppearedLateClause(
+  configPath: string,
+): MessageWithOperatorText {
+  return messageWithOperatorText`a file appeared at ${operatorSuppliedText(configPath)} after the initial conflict check, so the configuration was not written`;
+}
+
+/** {@link configAppearedLateClause} as a log line shows it. */
+export function configAppearedLateClauseShown(configPath: string): string {
+  return shownText(configAppearedLateClause(configPath));
 }
 
 /**
@@ -756,13 +784,7 @@ export function configAppearedLateStep(
 
 /** {@link configAppearedLateStep} as a log line shows it. */
 export function configAppearedLateStepShown(configPath: string): string {
-  return configAppearedLateStep(configPath)
-    .spans.map((span) =>
-      span.operatorSupplied
-        ? redactAndRenderOperatorSuppliedText(operatorSuppliedText(span.text))
-        : span.text,
-    )
-    .join("");
+  return shownText(configAppearedLateStep(configPath));
 }
 
 const CONFIG_APPEARED_LATE = annotationKey<true>(
@@ -816,27 +838,63 @@ export function configLeftWithoutKeyStep(configPath: string): string {
   );
 }
 
-/**
- * An online invite or accept that saved its rotated key at `keyPath` and
- * then ended without writing a configuration, so the configuration is the one
- * it kept, or none.
- */
-export interface KeyFileSavedConfigNotWritten extends OnlineSetupConfiguration {
+/** Where an online setup that saved its rotated key has its two files. */
+interface OnlineSetupFiles {
+  readonly configPath: string;
   /** The key file's path, or the location of a store of another kind. */
   readonly keyPath: string;
   /** The store the key was saved in; the key file when absent. */
   readonly keyStoreKind?: KeyStoreKind;
-  /**
-   * The configuration step ran and failed to write the configuration, which
-   * only a setup that keeps none writes; false where the run ended before that
-   * step or the configuration is kept.
-   */
-  readonly configWriteFailed: boolean;
-  /**
-   * That failure was a file that appeared at the configuration path
-   * ({@link isConfigAppearedLate}).
-   */
-  readonly configAppearedLate?: boolean;
+}
+
+/**
+ * An online invite or accept that saved its rotated key and ended with its
+ * configuration step not completed:
+ * - `configuration-not-written`: it has no configuration, because the step
+ *   failed (`writeFailed`) or the run ended before it.
+ * - `configuration-appeared-late`: the step refused a file that appeared at
+ *   the configuration path ({@link isConfigAppearedLate}).
+ * - `configuration-kept`: it has the configuration that was there before it,
+ *   which the step did not refresh.
+ */
+export type KeyFileSavedConfigNotWritten = OnlineSetupFiles &
+  (
+    | {
+        readonly state: "configuration-not-written";
+        readonly writeFailed: boolean;
+      }
+    | { readonly state: "configuration-appeared-late" }
+    | { readonly state: "configuration-kept" }
+  );
+
+/**
+ * What an online invite or accept left when it ended:
+ * - `key-not-saved`: no rotated key; `kept` is whether a configuration was
+ *   there before it.
+ * - one of {@link KeyFileSavedConfigNotWritten}.
+ * - `configuration-in-place`: the rotated key and a configuration, written or
+ *   kept.
+ * - `partner-ended`: the same, on a run the partner's abort ended; `accepting`
+ *   is {@link OnlineSetupConfiguration.accepting}.
+ */
+export type OnlineSetupState =
+  | { readonly state: "key-not-saved"; readonly kept: boolean }
+  | KeyFileSavedConfigNotWritten
+  | (OnlineSetupFiles &
+      (
+        | { readonly state: "configuration-in-place" }
+        | { readonly state: "partner-ended"; readonly accepting: boolean }
+      ));
+
+/** Whether `setup` saved its key and did not complete its configuration step. */
+export function configurationStepIncomplete(
+  setup: OnlineSetupState,
+): setup is KeyFileSavedConfigNotWritten {
+  return (
+    setup.state === "configuration-not-written" ||
+    setup.state === "configuration-appeared-late" ||
+    setup.state === "configuration-kept"
+  );
 }
 
 /**
@@ -886,15 +944,14 @@ export function keyFileSavedConfigNotWrittenRemedy(
     kind === "file"
       ? `The key file ${key} was saved`
       : `The rotated key was saved in ${key}`;
-  if (!state.kept && state.configAppearedLate === true)
+  if (state.state === "configuration-appeared-late")
     return (
-      `${saved}, but a file appeared at ${config} ` +
-      `after the initial conflict check, so the configuration was not ` +
-      `written, and then the run ${stopped}. ` +
+      `${saved}, but ${configAppearedLateClauseShown(state.configPath)}, ` +
+      `and then the run ${stopped}. ` +
       configAppearedLateStepShown(state.configPath)
     );
-  if (!state.kept) {
-    const happened = state.configWriteFailed
+  if (state.state === "configuration-not-written") {
+    const happened = state.writeFailed
       ? `${saved}, but writing the configuration ${config} failed (logged above), and then the run ${stopped}.`
       : `${saved}, but the run ${stopped} before it wrote the configuration ${config}.`;
     const deleteKey = `Delete ${key} before you start again.`;
@@ -920,6 +977,52 @@ export function keyFileSavedConfigNotWrittenRemedy(
     "partner for a new invitation and accept it with 'alcove accept', " +
     `which replaces ${key} in place.`
   );
+}
+
+/**
+ * The line for an online setup that ended with its configuration and rotated
+ * key both in place. A failure that states its own step, or that a retry
+ * cannot cure, gets no retry beneath it, only what a later run uses.
+ *
+ * Where the partner's abort ended the run, the line states both ways on. A
+ * check that refuses on one side only (the acceptor's deduplicate check, the
+ * receiving side's payload-fill confirmation) leaves the partner a key file
+ * and no configuration to retry from, and the partner's run states which step
+ * it needs.
+ */
+function configurationInPlaceStep(
+  state: Exclude<
+    OnlineSetupState,
+    { state: "key-not-saved" } | KeyFileSavedConfigNotWritten
+  >,
+  ending: RunEnding,
+): string {
+  const location = redactAndRenderOperatorSuppliedText(
+    operatorSuppliedText(state.keyPath),
+  );
+  const config = redactAndRenderOperatorSuppliedText(
+    operatorSuppliedText(state.configPath),
+  );
+  const [place, saved] =
+    (state.keyStoreKind ?? "file") === "file"
+      ? [`at ${location}`, "are on disk"]
+      : [`in ${location}`, "are saved"];
+  const both = `configuration at ${config} and the rotated key ${place} ${saved}`;
+  if (state.state === "partner-ended") {
+    const startOver = state.accepting
+      ? `run 'alcove accept' on the new invitation your partner sends, ` +
+        `which replaces the key ${place} in place`
+      : `delete ${location}, then run 'alcove invite' without a URL to ` +
+        `make a new invitation from ${config}`;
+    return (
+      `Your partner ended the exchange after the terms were exchanged. The ` +
+      `${both}. If your partner's run says to start again from a new ` +
+      `invitation, ${startOver}. Otherwise, retry with 'alcove exchange'.`
+    );
+  }
+  return ending.kind === "failed" && ending.errorStatesItsStep
+    ? `the ${both}, so a later run of this exchange uses 'alcove exchange'.`
+    : `the ${both}; retry with 'alcove exchange' to recover without re-inviting.`;
 }
 
 /**
@@ -974,22 +1077,17 @@ export type RotationStanding =
 export interface RunKeyFileState {
   readonly standing: RotationStanding;
   /**
-   * The run is an online `alcove invite` or `alcove accept`, and whether its
-   * configuration was on disk before it; absent on any other run.
+   * What an online `alcove invite` or `alcove accept` left; absent on any
+   * other run. Once its key is saved, the step for it replaces every other.
    */
-  readonly onlineSetup?: Pick<OnlineSetupConfiguration, "kept">;
+  readonly onlineSetup?: OnlineSetupState;
   /** The store the run keeps its key in, which the line names. */
   readonly keyStoreKind: KeyStoreKind;
-  /**
-   * The online setup saved its key file and wrote no configuration, whose step
-   * ({@link keyFileSavedConfigNotWrittenRemedy}) replaces every other.
-   */
-  readonly keyFileSavedConfigNotWritten?: KeyFileSavedConfigNotWritten;
 }
 
 const authenticationFailedStep = (
   kind: KeyStoreKind,
-  onlineSetup: RunKeyFileState["onlineSetup"],
+  onlineSetup: Pick<OnlineSetupConfiguration, "kept"> | undefined,
 ): string =>
   `Authentication failed, and a retry with this ${keyStoreWords(kind).noun} ` +
   `fails the same way. ${onlineSetup === undefined ? newInvitationRemedy(kind, "holds-key") : onlineSetupRemedy(kind, onlineSetup.kept)} If the SFTP server's host key is not the ` +
@@ -1008,11 +1106,11 @@ export function keyFileStateStep(
   state: RunKeyFileState,
   ending: RunEnding,
 ): string | undefined {
-  if (state.keyFileSavedConfigNotWritten !== undefined)
-    return keyFileSavedConfigNotWrittenRemedy(
-      state.keyFileSavedConfigNotWritten,
-      ending,
-    );
+  const setup = state.onlineSetup;
+  if (setup !== undefined && setup.state !== "key-not-saved")
+    return configurationStepIncomplete(setup)
+      ? keyFileSavedConfigNotWrittenRemedy(setup, ending)
+      : configurationInPlaceStep(setup, ending);
   const interrupted = ending.kind === "interrupted";
   const retryRuledOut = ending.kind === "failed" && ending.errorStatesItsStep;
   const { noun } = keyStoreWords(state.keyStoreKind);
@@ -1026,15 +1124,11 @@ export function keyFileStateStep(
   switch (state.standing) {
     case "unchanged":
       return ending.kind === "failed" && ending.authenticationFailed === true
-        ? authenticationFailedStep(state.keyStoreKind, state.onlineSetup)
+        ? authenticationFailedStep(state.keyStoreKind, setup)
         : undefined;
     case "partner-may-lead":
-      if (state.onlineSetup !== undefined)
-        return keyFileNotSavedRemedy(
-          ending,
-          state.keyStoreKind,
-          state.onlineSetup.kept,
-        );
+      if (setup !== undefined)
+        return keyFileNotSavedRemedy(ending, state.keyStoreKind, setup.kept);
       return retryRuledOut
         ? `${behind}, so the next run may need a new invitation from your ` +
             "partner."

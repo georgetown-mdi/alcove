@@ -167,7 +167,11 @@ function expectNoGenericRecoveryAdvisory(errors: readonly string[]): void {
 }
 
 /** The configuration a fresh online setup passes with its hook. */
-const FRESH_ONLINE_SETUP = { configPath: "alcove.yaml", kept: false } as const;
+const FRESH_ONLINE_SETUP = {
+  configPath: "alcove.yaml",
+  kept: false,
+  accepting: false,
+} as const;
 
 /** An online setup writing no configuration of its own, whose step is `writeConfig`. */
 const freshOnlineSetup = (writeConfig: () => void | Promise<void>) => ({
@@ -570,8 +574,10 @@ import type { PartnerPayload } from "@alcove/core/payloadExchange";
 import type { AssociationTable } from "@alcove/core/psi/associationTable";
 import {
   isNoHealSaveFailure,
+  markNoHealSaveFailure,
   runProtocol,
   type AuthPersist,
+  type RunProtocolOptions,
   type RunProtocolResult,
   type SigningPersist,
 } from "../../src/protocol";
@@ -612,6 +618,7 @@ import {
   PARTNER_REFUSED_NEXT_STEP,
   renderFailureForOperator,
   runOrExit,
+  withExitCode,
 } from "../../src/util/exit";
 import { loadKeyFile, saveKeyFile } from "../../src/keyFile";
 import type { KeyStore } from "../../src/keyStore";
@@ -632,6 +639,7 @@ import {
   markConfigAppearedLate,
   markTermsApplyCommand,
 } from "../../src/failureRemedy";
+import { runOnlineBootstrap } from "../../src/onlineBootstrap";
 import { captureProcessExit, recordProcessExit } from "../exitCapture";
 import { fileKeyStore } from "../../src/keyStore";
 
@@ -9300,9 +9308,10 @@ test("a run refused at the terms exchange runs neither side's configuration step
 // before the run stopped, and a responder online setup that stopped before
 // its own save.
 
-const onlineSetupIn = (kept: boolean) => ({
+const onlineSetupIn = (kept: boolean, accepting = kept) => ({
   configPath: path.join(tmpDir, "alcove.yaml"),
   kept,
+  accepting,
 });
 
 const KEPT_NEXT_RUN = (k: string, c: string) =>
@@ -9375,7 +9384,8 @@ const droppedConnection = () =>
  * Start responder B, then initiator A, each over its own key file. The side
  * named by `onlineSide` is an online setup whose configuration step is
  * `writeConfig`, by default one that throws, as a failed configuration write
- * does; the other is a configured run.
+ * does; the other is a configured run. `extra.run` holds further options for
+ * the online side's run.
  */
 async function startCutPair(
   kept: boolean,
@@ -9383,12 +9393,13 @@ async function startCutPair(
   writeConfig: () => void = () => {
     throw new Error("the configuration step ran");
   },
+  extra: { accepting?: boolean; run?: Partial<RunProtocolOptions> } = {},
 ) {
   const keyFileA = path.join(tmpDir, "a.key");
   const keyFileB = path.join(tmpDir, "b.key");
   saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
   saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
-  const onlineSetup = onlineSetupIn(kept);
+  const onlineSetup = onlineSetupIn(kept, extra.accepting);
   const run = (keyFilePath: string, loggerName: string, online: boolean) =>
     runProtocol({
       connection: {
@@ -9404,6 +9415,7 @@ async function startCutPair(
       ...(online
         ? {
             onlineSetup: { ...onlineSetup, writeConfig },
+            ...extra.run,
           }
         : {}),
     });
@@ -9751,6 +9763,464 @@ test("an online setup a signal reaches as its terms exchange finishes runs no co
     await Promise.allSettled([pA, pB]);
   }
 }, 20_000);
+
+// --- An online setup with its key and configuration both in place
+//
+// Initiator A is the online setup, whose configuration step succeeds before
+// the exchange stops. Responder B is a configured run, which states a
+// responder's rotation line of its own.
+
+/** The line A logs with both files in place, for key `k`, configuration `c`. */
+const IN_PLACE_LINES = {
+  retry: (k: string, c: string) =>
+    `the configuration at ${c} and the rotated key at ${k} are on disk; ` +
+    "retry with 'alcove exchange' to recover without re-inviting.",
+  laterRun: (k: string, c: string) =>
+    `the configuration at ${c} and the rotated key at ${k} are on disk, so ` +
+    "a later run of this exchange uses 'alcove exchange'.",
+  partnerEndedInviter: (k: string, c: string) =>
+    "Your partner ended the exchange after the terms were exchanged. The " +
+    `configuration at ${c} and the rotated key at ${k} are on disk. If your ` +
+    "partner's run says to start again from a new invitation, delete " +
+    `${k}, then run 'alcove invite' without a URL to make a new invitation ` +
+    `from ${c}. Otherwise, retry with 'alcove exchange'.`,
+  partnerEndedAcceptor: (k: string, c: string) =>
+    "Your partner ended the exchange after the terms were exchanged. The " +
+    `configuration at ${c} and the rotated key at ${k} are on disk. If your ` +
+    "partner's run says to start again from a new invitation, run 'alcove " +
+    "accept' on the new invitation your partner sends, which replaces the " +
+    `key at ${k} in place. Otherwise, retry with 'alcove exchange'.`,
+};
+
+/** The general rotation line an initiator that is no online setup logs. */
+const INITIATOR_RETRY_PHRASE = "if authentication fails on retry";
+
+test.each([
+  {
+    cell: "fresh configuration, a failure a retry can cure",
+    setup: { kept: false, accepting: false },
+    failure: droppedConnection,
+    line: IN_PLACE_LINES.retry,
+  },
+  {
+    cell: "kept configuration, a failure a retry can cure",
+    setup: { kept: true, accepting: true },
+    failure: droppedConnection,
+    line: IN_PLACE_LINES.retry,
+  },
+  {
+    cell: "a failure that states its own step",
+    setup: { kept: false, accepting: false },
+    failure: ownStepFailure,
+    line: IN_PLACE_LINES.laterRun,
+  },
+  {
+    cell: "an internal fault (exit 70)",
+    setup: { kept: false, accepting: false },
+    failure: () => new InternalConsistencyError("internal error: a check"),
+    line: IN_PLACE_LINES.laterRun,
+  },
+  {
+    cell: "a partner refusal (exit 76)",
+    setup: { kept: false, accepting: false },
+    failure: () => new ProtocolRefusalError("the partner sent a bad frame"),
+    line: IN_PLACE_LINES.laterRun,
+  },
+  {
+    cell: "an authentication failure (exit 77)",
+    setup: { kept: false, accepting: false },
+    failure: () => withExitCode(new Error("not authenticated"), 77),
+    line: IN_PLACE_LINES.laterRun,
+  },
+  {
+    cell: "the partner's abort, an inviter",
+    setup: { kept: false, accepting: false },
+    failure: () => new PeerAbortError(),
+    line: IN_PLACE_LINES.partnerEndedInviter,
+  },
+  {
+    cell: "the partner's abort behind a transport wrap, an inviter",
+    setup: { kept: false, accepting: false },
+    failure: () =>
+      new ConnectionError("receive failed", "transport", {
+        cause: new PeerAbortError(),
+      }),
+    line: IN_PLACE_LINES.partnerEndedInviter,
+  },
+  {
+    cell: "the partner's abort, an acceptor",
+    setup: { kept: false, accepting: true },
+    failure: () => new PeerAbortError(),
+    line: IN_PLACE_LINES.partnerEndedAcceptor,
+  },
+  {
+    cell: "the partner's abort behind a transport wrap, an acceptor",
+    setup: { kept: false, accepting: true },
+    failure: () =>
+      new ConnectionError("receive failed", "transport", {
+        cause: new PeerAbortError(),
+      }),
+    line: IN_PLACE_LINES.partnerEndedAcceptor,
+  },
+  {
+    cell: "the partner's abort, an acceptor keeping its configuration",
+    setup: { kept: true, accepting: true },
+    failure: () => new PeerAbortError(),
+    line: IN_PLACE_LINES.partnerEndedAcceptor,
+  },
+  {
+    cell: "an initiator told its partner could not save the rotated secret",
+    setup: { kept: false, accepting: false },
+    failure: () =>
+      markNoHealSaveFailure(
+        withExitCode(
+          new Error("Your partner could not save the new shared secret."),
+          77,
+        ),
+      ),
+    line: undefined,
+  },
+  {
+    cell: "a responder whose own save of the rotated secret failed",
+    setup: { kept: false, accepting: true },
+    failure: () =>
+      markNoHealSaveFailure(
+        withExitCode(
+          new Error("the next shared secret could not be saved"),
+          77,
+        ),
+      ),
+    line: undefined,
+  },
+])(
+  "an online setup with its key and configuration both in place, then failed, $cell: one line states what a later run uses, and the error gains no step",
+  async ({ setup, failure, line }) => {
+    driveStoringTermsExchange();
+    vi.mocked(runExchange).mockImplementation((() =>
+      Promise.reject(failure())) as never);
+    mockFd3Open();
+    try {
+      const { pA, pB, keyFileA, configPath } = await startCutPair(
+        setup.kept,
+        "initiator",
+        () => {},
+        {
+          accepting: setup.accepting,
+          run: { fileSyncRuntime: { eventStream: true } },
+        },
+      );
+      const [initiator] = await Promise.allSettled([pA, pB]);
+
+      expect(initiator.status).toBe("rejected");
+      if (initiator.status !== "rejected") return;
+      expect(initiator.reason).toBeInstanceOf(failure().constructor);
+      expect(exitCodeForError(initiator.reason)).toBe(
+        exitCodeForError(failure()),
+      );
+      expect(linesNaming(keyFileA)).toEqual(
+        line === undefined ? [] : [line(keyFileA, configPath)],
+      );
+      expect(
+        mockState.errors.some((m) => m.includes(INITIATOR_RETRY_PHRASE)),
+      ).toBe(false);
+      const { type, category, message, nextStep, recoveryHint } =
+        takeFd3Lines().at(-1)!;
+      const bare = buildErrorEvent(failure(), "run");
+      expect({ type, category, message, nextStep, recoveryHint }).toEqual({
+        type: "error",
+        category: bare.category,
+        message: bare.message,
+        nextStep: bare.nextStep,
+        recoveryHint: bare.recoveryHint,
+      });
+    } finally {
+      vi.mocked(fs.fstatSync).mockRestore();
+    }
+  },
+  20_000,
+);
+
+test("an online setup with its key and configuration both in place, then interrupted, states the retry line once", async () => {
+  const exitSpy = recordProcessExit();
+  const pending: Array<(err: Error) => void> = [];
+  let bothWaiting!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    bothWaiting = resolve;
+  });
+  driveStoringTermsExchange();
+  vi.mocked(runExchange).mockImplementation(
+    (() =>
+      new Promise<never>((_, reject) => {
+        pending.push(reject);
+        if (pending.length === 2) bothWaiting();
+      })) as never,
+  );
+  const { pA, pB, keyFileA, configPath } = await startCutPair(
+    false,
+    "initiator",
+    () => {},
+  );
+  try {
+    await waiting;
+    process.emit("SIGINT");
+    await awaitSignalExits(exitSpy, 130, 2);
+    for (const reject of pending) reject(droppedConnection());
+    const [initiator] = await Promise.allSettled([pA, pB]);
+
+    expect(initiator).toEqual({
+      status: "fulfilled",
+      value: { outcome: "interrupted", configWriteError: undefined },
+    });
+    const line = IN_PLACE_LINES.retry(keyFileA, configPath);
+    expect(mockState.warnings).toContain(line);
+    expect(linesNaming(keyFileA)).toEqual([line]);
+  } finally {
+    exitSpy.mockRestore();
+    for (const reject of pending) reject(new Error("test cleanup"));
+    await Promise.allSettled([pA, pB]);
+  }
+}, 20_000);
+
+test.each([
+  { cell: "its configuration written", writeFails: false },
+  { cell: "its configuration step failed", writeFails: true },
+])(
+  "an online setup whose exchange completed and whose result was not written (exit 73), $cell, is not told to run it again",
+  async ({ writeFails }) => {
+    driveStoringTermsExchange();
+    vi.mocked(runExchange).mockImplementation(runExchangeWithAudit as never);
+    const folder = path.join(tmpDir, "out-a");
+    fs.mkdirSync(resultFilePath(folder, sampleRecord.createdAt), {
+      recursive: true,
+    });
+    const { pA, pB, keyFileA, configPath } = await startCutPair(
+      false,
+      "initiator",
+      () => {
+        if (writeFails) throw new Error("the configuration step ran");
+      },
+      { run: { output: folder } },
+    );
+    const [initiator] = await Promise.allSettled([pA, pB]);
+
+    expect(initiator.status).toBe("rejected");
+    if (initiator.status !== "rejected") return;
+    expect(exitCodeForError(initiator.reason)).toBe(73);
+    const rendered = renderFailureForOperator(initiator.reason);
+    if (writeFails) {
+      expect(linesNaming(keyFileA)).toEqual([]);
+      expect(
+        rendered.endsWith(
+          `\n${CUT_STEPS.freshWriteFailedOwnStep(keyFileA, configPath)}`,
+        ),
+      ).toBe(true);
+    } else {
+      expect(linesNaming(keyFileA)).toEqual([
+        IN_PLACE_LINES.laterRun(keyFileA, configPath),
+      ]);
+      expect(rendered).not.toContain(configPath);
+    }
+  },
+  20_000,
+);
+
+/** Drive the terms exchange, then hand A's receive-list recorder a fill. */
+function fillReceiveListOnA(): void {
+  driveStoringTermsExchange();
+  vi.mocked(runExchange).mockImplementation((async (...args: unknown[]) => {
+    const { onPayloadReceiveFilled } = args[3] as {
+      onPayloadReceiveFilled?: (columns: string[]) => Promise<void>;
+    };
+    await onPayloadReceiveFilled?.(["dob"]);
+    throw droppedConnection();
+  }) as never);
+}
+
+test.each([
+  {
+    cell: "whose configuration step failed",
+    failure: () => new Error("EACCES"),
+    step: CUT_STEPS.freshWriteFailed,
+  },
+  {
+    cell: "that found a file at its configuration path",
+    failure: () => markConfigAppearedLate(new Error("a file appeared")),
+    step: (k: string, c: string) =>
+      `The key file ${k} was saved, but a file appeared at ${c} after the ` +
+      "initial conflict check, so the configuration was not written, and " +
+      `then the run stopped. ${configAppearedLateStepShown(c)}`,
+  },
+])(
+  "an online setup $cell stops at a receive-list fill, recording nothing, with the setup's step alone",
+  async ({ failure, step }) => {
+    fillReceiveListOnA();
+    const recorded = vi.fn();
+    const { pA, pB, keyFileA, configPath } = await startCutPair(
+      false,
+      "initiator",
+      () => {
+        throw failure();
+      },
+      { run: { recordPayloadReceiveFill: recorded } },
+    );
+    const [initiator] = await Promise.allSettled([pA, pB]);
+
+    expect(initiator.status).toBe("rejected");
+    if (initiator.status !== "rejected") return;
+    const { reason } = initiator;
+    expect(recorded).not.toHaveBeenCalled();
+    expect(exitCodeForError(reason)).toBe(64);
+    const cause = { kind: "payload-columns-not-recorded" } as const;
+    expect(renderFailureForOperator(reason)).toBe(
+      `${sanitizeErrorForDisplay(reason)}\n${step(keyFileA, configPath)}`,
+    );
+    expect(sanitizeErrorForDisplay(reason)).toContain(
+      failureCauseSentence(cause),
+    );
+    expect(sanitizeErrorForDisplay(reason)).toContain(
+      `${configPath} was not written`,
+    );
+    expect(buildErrorEvent(reason, "run")).toMatchObject({
+      category: "config",
+      cause,
+      nextStep: step(keyFileA, configPath),
+    });
+  },
+  20_000,
+);
+
+test.each([
+  { cell: "wrote its configuration", kept: false, writeFails: false },
+  { cell: "kept its configuration", kept: true, writeFails: false },
+  {
+    cell: "kept its configuration and failed to refresh it",
+    kept: true,
+    writeFails: true,
+  },
+])(
+  "an online setup that $cell records a receive-list fill",
+  async ({ kept, writeFails }) => {
+    fillReceiveListOnA();
+    const recorded = vi.fn();
+    const { pA, pB } = await startCutPair(
+      kept,
+      "initiator",
+      () => {
+        if (writeFails) throw new Error("the configuration step ran");
+      },
+      { run: { recordPayloadReceiveFill: recorded } },
+    );
+    await Promise.allSettled([pA, pB]);
+
+    expect(recorded.mock.calls).toEqual([[["dob"]]]);
+  },
+  20_000,
+);
+
+test("an online invite whose exchange fails after it wrote its configuration names one retry, alcove exchange", async () => {
+  const configPath = path.join(tmpDir, "alcove.yaml");
+  const keyPath = path.join(tmpDir, ".alcove.key");
+  const keyFileB = path.join(tmpDir, "b.key");
+  saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
+  const connection = {
+    channel: "filedrop" as const,
+    path: dropDir,
+    options: TWO_PARTY_OPTIONS,
+  };
+  driveStoringTermsExchange();
+  // B stays in the exchange until A's lines are read, so each is A's.
+  let failB: (err: Error) => void = () => {};
+  const waitingOnB = new Promise<never>((_, reject) => {
+    failB = reject;
+  });
+  vi.mocked(runExchange).mockImplementation((async (...args: unknown[]) => {
+    const { linkageTerms } = args[2] as PreparedExchange;
+    if (linkageTerms.identity === "B") return waitingOnB;
+    throw droppedConnection();
+  }) as never);
+  const pB = runProtocol({
+    connection,
+    auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFileB) },
+    prepared: minimalPreparedExchange({
+      linkageTerms: getDefaultLinkageTerms("B"),
+    }),
+    output: undefined,
+    verbosity: -1,
+    loggerName: "test-b",
+  });
+  try {
+    await waitForFirstPartyHello(dropDir);
+    const linkageTerms = getDefaultLinkageTerms("A");
+    const failure: unknown = await runOnlineBootstrap({
+      connection,
+      dataSpec: { linkageTerms },
+      prepared: minimalPreparedExchange({ linkageTerms }),
+      sharedSecret: TOKEN_A,
+      expires: undefined,
+      keyPath,
+      configPath,
+      output: undefined,
+      verbosity: -1,
+      loggerName: "test-a",
+      writePlainLine: () => {},
+    }).then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+
+    expect(failure).toBeInstanceOf(ConnectionError);
+    expect(fs.existsSync(configPath)).toBe(true);
+    expect(loadKeyFile(keyPath)?.sharedSecret).not.toBe(TOKEN_A);
+    const shown = [
+      ...mockState.warnings,
+      ...mockState.errors,
+      renderFailureForOperator(failure),
+    ];
+    expect(shown.filter((m) => /retry/i.test(m))).toEqual([
+      IN_PLACE_LINES.retry(keyPath, configPath),
+    ]);
+    expect(renderFailureForOperator(failure)).toBe(
+      "the exchange directory went away",
+    );
+  } finally {
+    failB(new Error("test cleanup"));
+    await Promise.allSettled([pB]);
+  }
+}, 20_000);
+
+test.each([
+  { setup: "fresh", kept: false },
+  { setup: "kept", kept: true },
+])(
+  "an online setup, $setup configuration, whose handshake failed before any save names neither file and no 'alcove exchange'",
+  async ({ kept }) => {
+    const declined = () =>
+      Promise.reject(new Error("partner declined the invitation"));
+    driveTermsExchange({ initiator: declined, responder: declined });
+    const { pA, pB, keyFileA, configPath } = await startCutPair(
+      kept,
+      "initiator",
+    );
+    const [initiator] = await Promise.allSettled([pA, pB]);
+
+    expect(initiator.status).toBe("rejected");
+    if (initiator.status !== "rejected") return;
+    const shown = [
+      ...mockState.warnings,
+      ...mockState.errors,
+      renderFailureForOperator(initiator.reason),
+    ];
+    expect(
+      shown.filter(
+        (m) =>
+          m.includes("alcove exchange") ||
+          m.includes(keyFileA) ||
+          m.includes(configPath),
+      ),
+    ).toEqual([]);
+  },
+  20_000,
+);
 
 // The responder of an online setup saves no key file until it reads proceed,
 // and the online commands refuse one already there, so one that stopped first

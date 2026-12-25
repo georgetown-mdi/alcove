@@ -379,33 +379,26 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
   },
   {
     file: "apps/cli/src/config/persist.ts",
-    anchor: "persistFilledPayloadReceive",
+    anchor: "payloadColumnsNotRecorded",
     raises: "OperatorConfigError",
     interpolates: [
       "failureCauseSentence(cause)",
       "{ cause: keepOperatorSuppliedText(new Error(reason.text), reason), }",
     ],
     provenance:
-      "the catalog's fixed sentence, over a cause link holding failedAt's " +
-      "text: `configPath` is the operator's own path, as above. `err` is the failure " +
-      "of this party's own read, parse, edit or atomic replace of that file, " +
-      "and failedAt states it after the path: for a failed write the " +
-      "fault, which names the path and the file a link names, both marked " +
-      "as the operator's; for a failed read the errno code alone; otherwise " +
-      "the message of a Node filesystem error over the local path, the " +
-      "sensitive-parse chokepoint's account of the operator's own document, " +
-      "or one of the fixed refusals the edit raises. The partner's column " +
-      "names are written into the document, never into the message.",
-  },
-  {
-    file: "apps/cli/src/onlineBootstrap.ts",
-    anchor: "runOnlineBootstrap",
-    raises: "OperatorConfigError",
-    interpolates: ["params.configPath"],
-    provenance:
-      "`params.configPath` is the path the operator passed to `alcove invite` " +
-      "or `alcove accept` (--config-file, else the default). The rest is fixed " +
-      "prose; the partner's column names are never quoted.",
+      "the catalog's fixed sentence, over a cause link holding the caller's " +
+      "`reason`. persistFilledPayloadReceive passes failedAt's text: " +
+      "`configPath` is the operator's own path, as above, and `err` is the " +
+      "failure of this party's own read, parse, edit or atomic replace of " +
+      "that file, which failedAt states after the path: for a failed write " +
+      "the fault, which names the path and the file a link names, both " +
+      "marked as the operator's; for a failed read the errno code alone; " +
+      "otherwise the message of a Node filesystem error over the local path, " +
+      "the sensitive-parse chokepoint's account of the operator's own " +
+      "document, or one of the fixed refusals the edit raises. runProtocol " +
+      "passes the path an online setup's operator gave (--config-file, else " +
+      "the default) and fixed prose. The partner's column names are written " +
+      "into the document, never into the message.",
   },
   {
     file: "apps/cli/src/config/persist.ts",

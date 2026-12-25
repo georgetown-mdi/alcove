@@ -26,6 +26,7 @@ import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  type MessageWithOperatorText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
@@ -486,15 +487,26 @@ export function persistFilledPayloadReceive(
       { writes: [field] },
     );
   } catch (err) {
-    const reason = messageWithOperatorText`${failedAt(configPath, err)}`;
-    const cause = { kind: "payload-columns-not-recorded" } as const;
-    throw markFailureCause(
-      new OperatorConfigError(failureCauseSentence(cause), {
-        cause: keepOperatorSuppliedText(new Error(reason.text), reason),
-      }),
-      cause,
+    throw payloadColumnsNotRecorded(
+      messageWithOperatorText`${failedAt(configPath, err)}`,
     );
   }
+}
+
+/**
+ * The catalog's `payload-columns-not-recorded` failure over `reason`, which
+ * names the configuration file and why the columns are not in it.
+ */
+export function payloadColumnsNotRecorded(
+  reason: MessageWithOperatorText,
+): OperatorConfigError {
+  const cause = { kind: "payload-columns-not-recorded" } as const;
+  return markFailureCause(
+    new OperatorConfigError(failureCauseSentence(cause), {
+      cause: keepOperatorSuppliedText(new Error(reason.text), reason),
+    }),
+    cause,
+  );
 }
 
 /**

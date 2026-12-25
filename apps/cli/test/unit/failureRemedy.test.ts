@@ -48,6 +48,7 @@ import {
   failureRemedy,
   keyFileNotSavedRemedy,
   keyFileSavedConfigNotWrittenRemedy,
+  keyFileStateStep,
   markArrivalWait,
   markHostKeyTrustForRunOnly,
   markInactivityLimitRun,
@@ -59,7 +60,9 @@ import {
   RELAY_REENROLLMENT_STEP,
   remedyForCause,
   type ArrivalWait,
+  type OnlineSetupState,
 } from "../../src/failureRemedy";
+import type { KeyStoreKind } from "../../src/keyStore";
 import {
   exitCodeForError,
   nextStepBeneathFailure,
@@ -704,8 +707,8 @@ test("a partner's stop over this party not signing, on an online setup that kept
     {
       keyPath: "/k/.alcove.key",
       configPath: "/k/alcove.yaml",
-      kept: false,
-      configWriteFailed: false,
+      state: "configuration-not-written",
+      writeFailed: false,
     },
   );
   const step = nextStepBeneathFailure(err);
@@ -747,8 +750,7 @@ test("an acceptance into a kept configuration stopped by a partner that does not
     {
       keyPath: "/k/.alcove.key",
       configPath: "/k/alcove.yaml",
-      kept: true,
-      configWriteFailed: false,
+      state: "configuration-kept",
     },
   );
   expect(renderFailureForOperator(err)).toBe(
@@ -774,8 +776,7 @@ test("the kept-setup step for a partner that does not sign names a key held in V
       keyPath: VAULT_SECRET,
       keyStoreKind: "vault",
       configPath: "/k/alcove.yaml",
-      kept: true,
-      configWriteFailed: false,
+      state: "configuration-kept",
     },
   );
   expect(nextStepBeneathFailure(err)).toContain(
@@ -1367,8 +1368,8 @@ test("declined payload columns on an online setup state their remedy above the s
     {
       keyPath: "/k/.alcove.key",
       configPath: "/k/alcove.yaml",
-      kept: false,
-      configWriteFailed: false,
+      state: "configuration-not-written",
+      writeFailed: false,
     },
   );
   expect(nextStepBeneathFailure(err)).toBe(
@@ -1377,8 +1378,8 @@ test("declined payload columns on an online setup state their remedy above the s
         {
           keyPath: "/k/.alcove.key",
           configPath: "/k/alcove.yaml",
-          kept: false,
-          configWriteFailed: false,
+          state: "configuration-not-written",
+          writeFailed: false,
         },
         { kind: "failed", errorStatesItsStep: true },
       ),
@@ -1475,9 +1476,8 @@ test("the kept-setup step says only what applies to a partner that does not sign
   const state = {
     keyPath: "/k/.alcove.key",
     configPath: "/k/alcove.yaml",
-    kept: true,
-    configWriteFailed: false,
-  };
+    state: "configuration-kept",
+  } as const;
   const ending = { kind: "failed", errorStatesItsStep: false } as const;
   const plain = keyFileSavedConfigNotWrittenRemedy(state, ending);
   const unsigned = keyFileSavedConfigNotWrittenRemedy(state, ending, {
@@ -1508,9 +1508,9 @@ test("the step for a key file saved before its configuration escapes both paths"
   const state = {
     keyPath: "/keys/\x1b[31mEVIL\n.alcove.key",
     configPath: "/conf/\x1b[31mEVIL\nalcove.yaml",
-    kept: false,
-    configWriteFailed: false,
-  };
+    state: "configuration-not-written",
+    writeFailed: false,
+  } as const;
   for (const ending of [
     { kind: "failed", errorStatesItsStep: false },
     { kind: "interrupted" },
@@ -1526,10 +1526,8 @@ test("the step for a key file saved where a file appeared at the configuration p
   const state = {
     keyPath: "/k/.alcove.key",
     configPath: "/k/alcove.yaml",
-    kept: false,
-    configWriteFailed: true,
-    configAppearedLate: true,
-  };
+    state: "configuration-appeared-late",
+  } as const;
   for (const ending of [
     { kind: "failed", errorStatesItsStep: false },
     { kind: "failed", errorStatesItsStep: true },
@@ -1551,8 +1549,8 @@ test("the step for a key file saved before its configuration takes a catalog rem
     {
       keyPath: "/k/.alcove.key",
       configPath: "/k/alcove.yaml",
-      kept: false,
-      configWriteFailed: false,
+      state: "configuration-not-written",
+      writeFailed: false,
     },
   );
   const rendered = renderFailureForOperator(err);
@@ -1575,8 +1573,7 @@ test("the step for a rotated key saved in Vault names the secret, not a key file
       keyPath: VAULT_SECRET,
       keyStoreKind: "vault",
       configPath: "/k/alcove.yaml",
-      kept: true,
-      configWriteFailed: false,
+      state: "configuration-kept",
     },
     { kind: "interrupted" },
   );
@@ -1592,8 +1589,8 @@ test("the step for a Vault secret the run is told to delete, with no configurati
       keyPath: VAULT_SECRET,
       keyStoreKind: "vault",
       configPath: "/k/alcove.yaml",
-      kept: false,
-      configWriteFailed: false,
+      state: "configuration-not-written",
+      writeFailed: false,
     },
     { kind: "failed", errorStatesItsStep: false },
   );
@@ -1603,6 +1600,107 @@ test("the step for a Vault secret the run is told to delete, with no configurati
   expect(step).toContain("'alcove accept' and the same Vault flags");
   expect(step).not.toContain("alcove exchange");
 });
+
+const RETRY_ENDING = { kind: "failed", errorStatesItsStep: false } as const;
+
+/** The line a failed online setup in `onlineSetup` logs. */
+const setupLine = (
+  onlineSetup: OnlineSetupState,
+  keyStoreKind: KeyStoreKind = "file",
+) =>
+  keyFileStateStep(
+    { standing: "both-stored", onlineSetup, keyStoreKind },
+    RETRY_ENDING,
+  );
+
+test("the line for an online setup with its key in Vault and its configuration in place names the secret", () => {
+  expect(
+    setupLine(
+      {
+        state: "configuration-in-place",
+        keyPath: VAULT_SECRET,
+        keyStoreKind: "vault",
+        configPath: "/k/alcove.yaml",
+      },
+      "vault",
+    ),
+  ).toBe(
+    `the configuration at /k/alcove.yaml and the rotated key in ` +
+      `${VAULT_SECRET} are saved; retry with 'alcove exchange' to recover ` +
+      `without re-inviting.`,
+  );
+});
+
+test.each([
+  {
+    side: "an inviter",
+    accepting: false,
+    startOver:
+      `delete ${VAULT_SECRET}, then run 'alcove invite' without a URL to ` +
+      "make a new invitation from /k/alcove.yaml.",
+  },
+  {
+    side: "an acceptor",
+    accepting: true,
+    startOver:
+      "run 'alcove accept' on the new invitation your partner sends, which " +
+      `replaces the key in ${VAULT_SECRET} in place.`,
+  },
+])(
+  "the line for $side with its key in Vault whose partner ended the run names the secret",
+  ({ accepting, startOver }) => {
+    expect(
+      setupLine(
+        {
+          state: "partner-ended",
+          accepting,
+          keyPath: VAULT_SECRET,
+          keyStoreKind: "vault",
+          configPath: "/k/alcove.yaml",
+        },
+        "vault",
+      ),
+    ).toBe(
+      "Your partner ended the exchange after the terms were exchanged. The " +
+        `configuration at /k/alcove.yaml and the rotated key in ` +
+        `${VAULT_SECRET} are saved. If your partner's run says to start ` +
+        `again from a new invitation, ${startOver} Otherwise, retry with ` +
+        "'alcove exchange'.",
+    );
+  },
+);
+
+test.each([
+  { state: "configuration-in-place" },
+  { state: "partner-ended", accepting: false },
+  { state: "partner-ended", accepting: true },
+] as const)(
+  "the line for both files in place ($state, accepting: $accepting) shows backslashed paths as typed",
+  (state) => {
+    const keyPath = "C:\\alcove\\.alcove.key";
+    const configPath = "C:\\alcove\\alcove.yaml";
+    const line = setupLine({ ...state, keyPath, configPath });
+    expect(line).toContain(keyPath);
+    expect(line).toContain(configPath);
+    expect(line).not.toContain("\\\\");
+  },
+);
+
+test.each([false, true])(
+  "an online setup (configuration kept: %s) that failed before anything was saved states no line",
+  (kept) => {
+    expect(
+      keyFileStateStep(
+        {
+          standing: "unchanged",
+          onlineSetup: { state: "key-not-saved", kept },
+          keyStoreKind: "file",
+        },
+        RETRY_ENDING,
+      ),
+    ).toBeUndefined();
+  },
+);
 
 test("the step for an online setup that stopped before saving in Vault re-invites through the secret from a kept configuration", () => {
   const step = keyFileNotSavedRemedy({ kind: "interrupted" }, "vault");
@@ -1655,9 +1753,9 @@ test("a partner message over the memory states the catalog's sentence with the r
   const setup = {
     keyPath: "/k/.alcove.key",
     configPath: "/k/alcove.yaml",
-    kept: false,
-    configWriteFailed: false,
-  };
+    state: "configuration-not-written",
+    writeFailed: false,
+  } as const;
   expect(
     nextStepBeneathFailure(markKeyFileSavedConfigNotWritten(err, setup)),
   ).toBe(

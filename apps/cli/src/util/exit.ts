@@ -191,7 +191,8 @@ function nextStepForRun(err: unknown): string | undefined {
   const fixed = fixedNextStep(err);
   const setup = keyFileSavedConfigNotWrittenOf(err);
   if (setup === undefined) return fixed ?? failureRemedy(err);
-  if (setup.kept && partnerCertificateCondition(err) === "absent")
+  const kept = setup.state === "configuration-kept";
+  if (kept && partnerCertificateCondition(err) === "absent")
     return keyFileSavedConfigNotWrittenRemedy(
       setup,
       { kind: "failed", errorStatesItsStep: false },
@@ -199,15 +200,18 @@ function nextStepForRun(err: unknown): string | undefined {
     );
   const cause = failureCauseOf(err);
   const signingChoices =
-    !setup.kept &&
+    !kept &&
     cause?.kind === "partner-refused-certificate" &&
     cause.certificate === "absent";
   // The partner's abort states no step of its own here: the setup step names
-  // the new invitation beneath the signing choices.
+  // the new invitation beneath the signing choices. A result lost after the
+  // exchange completed (exit 73) rules out running it again.
   const setupStep = keyFileSavedConfigNotWrittenRemedy(setup, {
     kind: "failed",
     errorStatesItsStep:
-      fixed !== undefined || (!signingChoices && statesItsOwnNextStep(err)),
+      fixed !== undefined ||
+      annotatedExitCode(err) === PERSISTENCE_LOSS_EXIT_CODE ||
+      (!signingChoices && statesItsOwnNextStep(err)),
   });
   const before =
     fixed ??

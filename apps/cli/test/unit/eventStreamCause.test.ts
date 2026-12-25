@@ -134,8 +134,7 @@ test("an online setup's failure after its key-file save ends its message with th
     {
       keyPath: "/k/.alcove.key",
       configPath: "/k/alcove.yaml",
-      kept: true,
-      configWriteFailed: false,
+      state: "configuration-kept",
     },
   );
   const event = buildErrorEvent(err, "run");
