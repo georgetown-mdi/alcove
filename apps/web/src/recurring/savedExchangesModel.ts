@@ -30,6 +30,7 @@ import {
 import { managedExchangeLapsed } from "@psi/managed/managedExpiry";
 import { raisedStandingCondition } from "@psi/managed/managedRecordLastRun";
 import { tooLargeFailureClause } from "@psi/managed/managedFailureCopy";
+import { turnKeyFailureText } from "@psi/transport/providerTurn";
 
 import { dateLabel, dateTimeLabel } from "@psi/formatting";
 
@@ -58,6 +59,7 @@ import type {
 } from "@psi/managed/managedFailureTiers";
 import type { ManagedFolderBackupLocation } from "@psi/managed/managedBackupState";
 import type { ManagedLocalState } from "@psi/managed/managedLocalState";
+import type { TurnKeyFailure } from "@psi/transport/providerTurn";
 
 /** This party's side, as the run list names it: the operator recognizes who
  * sent the invitation more readily than the wire roles. Shared with the
@@ -202,6 +204,7 @@ function tierStatus(
   signs: boolean,
   trust: ReturnType<typeof recordedPartnerCertificateTrust>,
   replacedOn: string | undefined,
+  turnKeyFailure: TurnKeyFailure | undefined,
 ): string {
   switch (tier) {
     case "expired":
@@ -242,8 +245,12 @@ function tierStatus(
       return `Last run stopped: your partner's run did not sign (${at}); ask your partner to sign again, or turn off this exchange's receipt`;
     case "signing-identity-missing":
       return `Last run stopped: this browser could not sign with the exchange's signing key (${at}); load its file under Signing keys`;
-    case "turn-provider-credential":
-      return `Last run stopped: the exchange's TURN key could not be used (${at}); check its key id and API token under Connection settings`;
+    case "turn-provider-credential": {
+      if (turnKeyFailure === undefined)
+        return `Last run stopped: the exchange's TURN key could not be used (${at}); check its key id and API token under Connection settings`;
+      const { row } = turnKeyFailureText(turnKeyFailure, "recorded");
+      return `Last run stopped: ${row.problem} (${at}); ${row.step}`;
+    }
     case "partner-protocol-refusal":
       return `Last run stopped: your partner's data did not follow the exchange protocol (${at}); check your Alcove versions with your partner`;
     case "partner-stop-at-matching-start":
@@ -396,6 +403,7 @@ function lastRunStatus(
     managedSigningFingerprint(record) !== undefined,
     recordedPartnerCertificateTrust(record),
     replacedOn,
+    record.lastRun?.turnKeyFailure,
   );
 }
 

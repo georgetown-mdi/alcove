@@ -16,7 +16,6 @@ import {
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   failureCauseOf,
-  failureCauseSentence,
   relayConnectionFailedRemedy,
   relayProofExpiredRemedy,
   relayRegistrarUnreachableRemedy,
@@ -35,22 +34,16 @@ import {
   PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY,
   RECURRING_CERTIFICATE_REMEDY,
 } from "@psi/managed/managedFailureCopy";
-import {
-  PROVIDER_SETTING,
-  TURN_PROVIDER_KEY_ID_LABEL,
-  TURN_PROVIDER_TOKEN_LABEL,
-  providerTurnTokenMissingText,
-} from "@psi/transport/providerTurn";
 import { FINAL_MESSAGE_UNCONFIRMED_WEB_REMEDY } from "@psi/runWarnings";
 import { RETAIN_FILES_LABEL } from "@console/exchangeFilesModel";
 import { WEBSOCKET_RELAY_URL_SETTING } from "@psi/transport/ownRelaySetting";
+import { turnKeyFailureText } from "@psi/transport/providerTurn";
 
 import type {
   FailureCause,
   FailureCauseKind,
   FailureCauseOfKind,
 } from "@alcove/failure-causes/failureCause";
-import type { TurnKeyFailure } from "@psi/transport/providerTurn";
 
 /** The title over a run whose partner's messages arrived faster than this
  * side read them; shared by the one-shot exchange and the console. */
@@ -204,12 +197,8 @@ const WEB_FAILURE_REMEDIES: {
   "coordination-certificate-unverified": undefined,
   "partner-left-before-start": () => PARTNER_LEFT_BEFORE_START_REMEDY,
   // Raised by a saved exchange's run, whose key is set on its own page.
-  "turn-key-refused": ({ status }) =>
-    status === 404
-      ? "The key may have been deleted. " +
-        `Check the "${TURN_PROVIDER_KEY_ID_LABEL}" ${PROVIDER_SETTING}.`
-      : `Check the "${TURN_PROVIDER_KEY_ID_LABEL}" and the ` +
-        `"${TURN_PROVIDER_TOKEN_LABEL}" ${PROVIDER_SETTING}.`,
+  "turn-key-refused": ({ provider, status }) =>
+    turnKeyFailureText({ provider, reason: status }, "live").step,
   "turn-credential-not-minted": turnCredentialNotMintedRemedy,
   "relay-key-refused": ({ state }) => WEB_RELAY_KEY_REFUSED_REMEDIES[state],
   "relay-proof-expired": relayProofExpiredRemedy,
@@ -331,24 +320,6 @@ export function webRemedyForCause(cause: FailureCause): string | undefined {
         ((c: FailureCause) => string) | undefined)
     : undefined;
   return remedy?.(cause);
-}
-
-/** What a run a TURN key stopped states, and its step: a saved exchange's
- * run alert and its run history both read it. */
-export function turnKeyFailureText({ provider, reason }: TurnKeyFailure): {
-  cause: string;
-  step: string;
-} {
-  if (reason === "no-token") return providerTurnTokenMissingText(provider);
-  const cause = {
-    kind: "turn-key-refused",
-    provider,
-    status: reason,
-  } as const;
-  return {
-    cause: failureCauseSentence(cause),
-    step: webRemedyForCause(cause) ?? "",
-  };
 }
 
 /**

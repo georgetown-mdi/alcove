@@ -30,7 +30,7 @@ import { dateTimeLabel } from "@psi/formatting";
 import { defaultRelayRefusalReason } from "@psi/transport/defaultRelayRefusal";
 import { recentRunsOf } from "@psi/managed/managedRecordLastRun";
 import { recordedHealNote } from "@psi/managed/managedHealNote";
-import { turnKeyFailureText } from "@exchange/webFailureRemedy";
+import { turnKeyFailureText } from "@psi/transport/providerTurn";
 
 import {
   SCHEDULE_INPUT_RESELECTION_NOTE,
@@ -421,8 +421,8 @@ interface RunHistoryEntry {
   /** The recorded failure kind phrased for display; absent where the entry
    * records none, or has a `failureDetail`. */
   failure?: string;
-  /** What stopped a run on its TURN key, and the step, as the run's alert
-   * states them ({@link turnKeyFailureText}). */
+  /** What stopped a run on its TURN key, and the step
+   * ({@link turnKeyFailureText}). */
   failureDetail?: string;
   /** The plain, accurate disclosure line for this entry. The run bookkeeping holds
    * no match result, count, or row value (it is closed enums and a timestamp), so
@@ -635,7 +635,7 @@ export function runHistoryEntries(
     const turnKey =
       entry.failureKind === "turn-provider-credential" &&
       entry.turnKeyFailure !== undefined
-        ? turnKeyFailureText(entry.turnKeyFailure)
+        ? turnKeyFailureText(entry.turnKeyFailure, "recorded")
         : undefined;
     const failure = turnKey === undefined ? failureLabel(entry) : undefined;
     return {
