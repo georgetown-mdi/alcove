@@ -1006,8 +1006,9 @@ export function mountedExchangeDocument(
 }
 
 /**
- * Whether the mount still holds, byte for byte, the configuration opened from
- * `openedSource`. A file removed, unreadable, or changed in any byte is not.
+ * Whether the mounted configuration, read as UTF-8, is still the text
+ * `openedSource`. A file removed or unreadable is not. A change among bytes
+ * that are not UTF-8 is not noticed.
  */
 export function mountedConfigurationUnchanged(
   dataRoot: string,
