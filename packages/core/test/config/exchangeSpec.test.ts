@@ -5,7 +5,7 @@ import {
   EXCHANGE_FILE_VERSION_POLICY,
   NEWER_EXCHANGE_FILE_HINT,
   exchangeFileRefusedAsNewer,
-  isPossiblyNewerSettingIssue,
+  possiblyNewerSettingIssues,
   parseExchangeSpec,
   safeParseExchangeSpec,
 } from "../../src/config/exchangeSpec.ts";
@@ -839,14 +839,61 @@ test("only a version above this build's is refused as a newer file", () => {
   }
 });
 
+function possiblyNewerKeysOf(spec: unknown): Array<string> {
+  const { error } = safeParseExchangeSpec(spec);
+  return possiblyNewerSettingIssues(error?.issues ?? []).flatMap((issue) =>
+    issue.code === "unrecognized_keys"
+      ? issue.keys.map((key) => [...issue.path, key].join("."))
+      : [],
+  );
+}
+
 test("a key no build reads is possibly newer; one written twice is not", () => {
-  const issuesOf = (spec: unknown) =>
-    safeParseExchangeSpec(spec).error?.issues.map(isPossiblyNewerSettingIssue);
-  expect(issuesOf({ ...minimalSpec, zz_probe_key: "held" })).toEqual([true]);
   expect(
-    issuesOf({ ...minimalSpec, csv_delimiter: ",", csvDelimiter: ";" }),
-  ).toEqual([false]);
-  expect(issuesOf({ ...minimalSpec, csv_delimiter: ";;" })).toEqual([false]);
+    possiblyNewerKeysOf({ ...minimalSpec, zz_probe_key: "held" }),
+  ).toEqual(["zz_probe_key"]);
+  expect(
+    possiblyNewerKeysOf({
+      ...minimalSpec,
+      csv_delimiter: ",",
+      csvDelimiter: ";",
+    }),
+  ).toEqual([]);
+  expect(
+    possiblyNewerKeysOf({ ...minimalSpec, csv_delimiter: ";;" }),
+  ).toEqual([]);
+});
+
+test("a webrtc connection's or registrar's unknown key is possibly newer, but a misplaced sftp relay is not", () => {
+  const webrtc = (connection: Record<string, unknown>) => ({
+    ...minimalSpec,
+    connection: {
+      channel: "webrtc",
+      server: { host: "signal.example.org" },
+      ...connection,
+    },
+  });
+  expect(possiblyNewerKeysOf(webrtc({ zz_probe_key: 1 }))).toEqual([
+    "connection.zz_probe_key",
+  ]);
+  for (const key of ["sftp_relay", "sftpRelay"]) {
+    expect(possiblyNewerKeysOf(webrtc({ [key]: "x" }))).toEqual([]);
+    expect(
+      possiblyNewerKeysOf(webrtc({ [key]: "x", zz_probe_key: 1 })),
+    ).toEqual(["connection.zz_probe_key"]);
+  }
+  expect(
+    possiblyNewerKeysOf(
+      webrtc({
+        turn: [{ url: "turn:relay.example.org:3478" }],
+        relay_registrar: {
+          url: "https://registrar.example.org",
+          exchange_id: "agency-a",
+          zz_probe_key: 1,
+        },
+      }),
+    ),
+  ).toEqual(["connection.relayRegistrar.zz_probe_key"]);
 });
 
 test("a block read on its own refuses a key no part of it reads", () => {

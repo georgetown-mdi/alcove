@@ -19,6 +19,7 @@ import {
   OWN_FOLDER_LABEL,
   PARTNER_FOLDER_LABEL,
 } from "@recurring/managedDetailModel";
+import { BARE_HOST_REQUIREMENT } from "@console/sftpConnectionForm";
 import {
   PRE_RUN_TRUST_FOOTER,
   settledTrustFooter,
@@ -124,6 +125,33 @@ describe("save-surface field validation", () => {
       saveExchangeError("sftp", { ...EMPTY_SAVE_FIELDS, host: "sftp.example" }),
     ).toBeUndefined();
     expect(saveExchangeError("sftp", sftpFields)).toBeUndefined();
+  });
+
+  test("an SFTP host holding a login or a URL is refused, so neither goes into the invitation", () => {
+    for (const host of [
+      "dana:hunter2@sftp.example.gov",
+      "sftp://dana:hunter2@sftp.example.gov/ex",
+      "dana@sftp.example.gov",
+    ])
+      expect(saveExchangeError("sftp", { ...sftpFields, host })).toEqual({
+        field: "host",
+        message: BARE_HOST_REQUIREMENT,
+      });
+    for (const host of [
+      "sftp.example.gov",
+      " sftp.example.gov ",
+      "2001:db8::1",
+      "[2001:db8::1]",
+    ])
+      expect(
+        saveExchangeError("sftp", { ...sftpFields, host }),
+      ).toBeUndefined();
+    expect(
+      saveExchangeError("filedrop", {
+        ...filedropFields,
+        host: "dana@sftp.example.gov",
+      }),
+    ).toBeUndefined();
   });
 
   test("separate SFTP folders are both required and differ", () => {

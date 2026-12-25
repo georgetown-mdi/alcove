@@ -1213,7 +1213,8 @@ What the import accepts:
 - **A file Alcove itself would load**, or a refusal naming the fields to fix. A
   file from a newer version of Alcove is refused as one, and a setting this app
   does not recognize as possibly from one; reload the page and import the file
-  again.
+  again. A cleaning step this app does not know is imported, and a run is refused
+  on it.
 - **A connection this app can hold.** A webrtc connection may hold a rendezvous
   address and its `allowed_relays`; a TURN credential or a PeerJS server key
   is refused by field name. A filedrop or sftp
@@ -1439,7 +1440,9 @@ Their reply feeds a **two-outcome gate**. "The partner confirmed a real failure
 on their side" proceeds to re-invite. "I suspect a compromise" routes to the
 [compromise response](SECURITY_DESIGN.md#compromise-response). Choose it when
 you cannot identify your partner, when your partner reports no failure of their
-own, or when something else points to interference. You make the call, with your
+own, when your partner ran the exchange from more than one place, or when
+something else points to interference. Running it from more than one place can
+be an accident, but it is treated the same way. You make the call, with your
 partner.
 
 The answer turns the exchange's schedule off, and the page says so and shows the

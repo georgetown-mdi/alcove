@@ -9,3 +9,4 @@
 - The answer that something does not add up -> The suspected-compromise answer
 - The two-outcome gate's "something does not add up" reply (see [Telling a desync from an attack](../MANAGED_EXCHANGE.md#telling-a-desync-from-an-attack)) turns the exchange's schedule off: one write removes the record's `schedule`, and nothing else of the answer is stored. -> The two-outcome gate's "I suspect a compromise" reply (see [Telling a desync from an attack](../MANAGED_EXCHANGE.md#telling-a-desync-from-an-attack)) turns the exchange's schedule off: one write removes the record's `schedule`, and nothing else of the answer is stored.
 - - -> The [suspected-compromise answer](MANAGED_EXCHANGE_RECORD.md#the-suspected-compromise-answer) makes the same stop with no operation to queue.
+- - -> The waiting run is stopped all the same, and a scheduled attempt it stopped is then followed by another while its window is open, since the schedule is still on.

@@ -86,8 +86,8 @@ import {
 } from "@alcove/core/config/exchangeDocumentRefusal";
 import {
   exchangeFileRefusedAsNewer,
-  isPossiblyNewerSettingIssue,
   parseExchangeSpec,
+  possiblyNewerSettingIssues,
 } from "@alcove/core/config/exchangeSpec";
 import {
   isTurnProviderEntry,
@@ -227,7 +227,7 @@ function schemaRefusal(
   if (fields.length === 0)
     return new ManagedConfigurationRefusedError(unallocatedServerHostRemedy);
   const possiblyNewer = refusedDocumentFields(
-    new ZodError(error.issues.filter(isPossiblyNewerSettingIssue)),
+    new ZodError(possiblyNewerSettingIssues(error.issues)),
     document,
   );
   const toFix = fields.filter((field) => !possiblyNewer.includes(field));

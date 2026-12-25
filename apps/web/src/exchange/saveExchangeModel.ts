@@ -1,6 +1,8 @@
 import { RETAIN_MODE_OPTIONS } from "@alcove/core/config/invitationFileHandling";
+import { isBareSftpHost } from "@alcove/connection-settings/sftpUrl";
 
 import { PRE_RUN_TRUST_FOOTER, settledTrustFooter } from "./trustFooter";
+import { BARE_HOST_REQUIREMENT } from "@console/sftpConnectionForm";
 import { hostedSftpFolderErrors } from "./hostedSftpConnection";
 
 import type {
@@ -191,10 +193,11 @@ interface SaveExchangeError {
 /**
  * Validate the authored fields for the chosen transport, returning the first
  * blocking error or `undefined` when the fields are savable. SFTP requires a
- * non-empty host; a remote directory is optional (the CLI defaults it) unless
- * there are two, which are both required and then checked as the SFTP step
- * checks them. A blank one has this page's own message, as the step's names a
- * control the page does not have.
+ * host that is a server address alone, since the invitation holds it as
+ * written; a remote directory is optional (the CLI defaults it) unless there
+ * are two, which are both required and then checked as the SFTP step checks
+ * them. A blank one has this page's own message, as the step's names a control
+ * the page does not have.
  * Filedrop requires an absolute shared directory (an exchange with no host has
  * only the directory to locate it).
  */
@@ -203,8 +206,11 @@ export function saveExchangeError(
   fields: SaveExchangeFields,
 ): SaveExchangeError | undefined {
   if (transport === "sftp") {
-    if (fields.host.trim() === "")
+    const host = fields.host.trim();
+    if (host === "")
       return { field: "host", message: "Enter the SFTP server host." };
+    if (!isBareSftpHost(host))
+      return { field: "host", message: BARE_HOST_REQUIREMENT };
     if (fields.outboundDirectory !== undefined) {
       if (fields.remoteDirectory.trim() === "")
         return {

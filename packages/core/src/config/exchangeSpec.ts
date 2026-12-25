@@ -29,6 +29,7 @@ import {
   AuthenticationSchema,
   ConnectionConfigSchema,
   StoredRecordConnectionConfigSchema,
+  isSftpRelayKey,
 } from "@alcove/connection-settings/connection";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import { StandardizationSchema } from "@alcove/linkage-terms/standardizationSchema";
@@ -406,15 +407,34 @@ export function exchangeFileRefusedAsNewer(error: z.ZodError): boolean {
 }
 
 /**
- * Whether one issue of a {@link parseExchangeSpec} refusal is of a key this
- * build does not read and has no guidance for: a setting of a newer Alcove, or
- * a misspelled one.
+ * The keys of a {@link parseExchangeSpec} refusal that this build does not read
+ * and has no guidance for, as issues naming only those keys: settings of a
+ * newer Alcove, or misspelled ones.
  */
-export function isPossiblyNewerSettingIssue(issue: z.core.$ZodIssue): boolean {
-  return (
-    issue.code === "unrecognized_keys" &&
-    issue.message.endsWith(NEWER_EXCHANGE_FILE_HINT)
-  );
+export function possiblyNewerSettingIssues(
+  issues: ReadonlyArray<z.core.$ZodIssue>,
+): Array<z.core.$ZodIssue> {
+  return issues.flatMap((issue) => {
+    if (issue.code !== "unrecognized_keys") return [];
+    const keys = keysWithoutGuidance(issue);
+    return keys.length > 0 ? [{ ...issue, keys }] : [];
+  });
+}
+
+// A webrtc connection and its relay_registrar word their own unknown-key
+// refusals, which have no hint; only a misplaced sftp relay has guidance.
+function keysWithoutGuidance(
+  issue: z.core.$ZodIssueUnrecognizedKeys,
+): Array<string> {
+  if (issue.message.endsWith(NEWER_EXCHANGE_FILE_HINT)) return issue.keys;
+  switch (issue.path.join(".")) {
+    case "connection":
+      return issue.keys.filter((key) => !isSftpRelayKey(camelizeKey(key)));
+    case "connection.relayRegistrar":
+      return issue.keys;
+    default:
+      return [];
+  }
 }
 
 /**

@@ -15,6 +15,8 @@ import {
 } from "@alcove/document-schema/camelizeKeys";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
+import { buildKeyStrings } from "@alcove/standardization/standardization";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 
 import { stringify as stringifyYaml } from "yaml";
@@ -43,6 +45,7 @@ import {
 } from "@psi/managed/managedCronExport";
 import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import { managedImportFileKind } from "@psi/managed/managedExchangeImport";
+import { prepareManagedRerunExchange } from "@psi/managed/managedPreparedExchange";
 
 import {
   encodeManagedExchangeArtifact,
@@ -785,6 +788,126 @@ describe("refusing what this app cannot hold", () => {
       ),
     );
   });
+
+  test.each([
+    ["the webrtc connection", "connection.zz_probe", { zzProbe: 1 }],
+    [
+      "relay_registrar",
+      "connection.relay_registrar.zz_probe",
+      {
+        turn: [{ url: "turn:relay.example.org:3478" }],
+        relayRegistrar: {
+          url: "https://registrar.example.org",
+          exchangeId: "agency-a",
+          zzProbe: 1,
+        },
+      },
+    ],
+  ])(
+    "an unknown key in %s is refused as one in an sftp connection is",
+    (_block, field, lines) => {
+      const webrtc = commandLineDocument();
+      const sftp = documentOn(sftpLocator);
+      const inSftp = refusal(
+        configText({
+          ...sftp,
+          connection: { ...sftp.connection, zzProbe: 1 },
+        }),
+      );
+
+      expect(inSftp).toContain("possibly from a newer version");
+      expect(
+        refusal(
+          configText({
+            ...webrtc,
+            connection: { ...webrtc.connection, ...lines },
+          }),
+        ),
+      ).toBe(inSftp.replace("connection.zz_probe", field));
+    },
+  );
+
+  test("a misplaced sftp_relay stays a setting to fix, beside a key that is possibly newer", () => {
+    const document = commandLineDocument();
+    const message = refusal(
+      configText({
+        ...document,
+        connection: {
+          ...document.connection,
+          sftpRelay: "wss://relay.example.org",
+          zzProbe: 1,
+        },
+      }),
+    );
+
+    expect(message).toBe(
+      "This file is not a valid Alcove configuration. Fix this setting in " +
+        "the file and import it again: connection.sftp_relay. This " +
+        "configuration has a setting this app does not recognize, possibly " +
+        "from a newer version of Alcove: connection.zz_probe. Reload this " +
+        "page and import it again. If it is refused again, check the " +
+        "spelling of that setting in the file.",
+    );
+  });
+
+  test.each(["standardization", "a linkage key"])(
+    "an unknown cleaning step in %s is imported, and a run is refused on it",
+    (where) => {
+      const columns = ["first_name", "last_name", "date_of_birth"];
+      const row = {
+        first_name: "Ada",
+        last_name: "Lovelace",
+        date_of_birth: "12/10/1815",
+      };
+      // The keys these columns can produce, so nothing else refuses the run.
+      const terms = getDefaultLinkageTerms(
+        "County Health Dept",
+        inferMetadata(columns, []),
+      );
+      const transform = [{ function: "zz_newer_step" }];
+      const overrides =
+        where === "standardization"
+          ? {
+              linkageTerms: terms,
+              standardization: [
+                { output: "first_name", input: "first_name", steps: transform },
+              ],
+            }
+          : {
+              linkageTerms: {
+                ...terms,
+                linkageKeys: terms.linkageKeys.map((key) => ({
+                  ...key,
+                  elements: key.elements.map((element) => ({
+                    ...element,
+                    transform,
+                  })),
+                })),
+              },
+            };
+      const record = readManagedCommandLineConfiguration(
+        configText(commandLineDocument(overrides)),
+      );
+
+      // A linkage key's step is compiled where the run builds the key.
+      expect(() => {
+        const prepared = prepareManagedRerunExchange(
+          record.exchangeFile,
+          [row],
+          columns,
+        );
+        buildKeyStrings(
+          prepared.linkageTerms.linkageKeys[0],
+          prepared.dataset,
+          0,
+        );
+      }).toThrow(
+        where === "standardization"
+          ? /unknown standardization function/
+          : /cannot run on this version of Alcove/,
+      );
+    },
+  );
 
   test("a key outside the schema under a nested block is refused, not trimmed", () => {
     // The blocks below the top level strip an unrecognized key on parse, so an

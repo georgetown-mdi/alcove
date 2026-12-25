@@ -2287,7 +2287,9 @@ function unknownWebRtcKeysMessage(keys: ReadonlyArray<string>): string {
   return parts.join("; ");
 }
 
-function isSftpRelayKey(key: string): boolean {
+/** Whether `key` is the sftp relay setting, which a connection on another
+ * channel is told to remove. */
+export function isSftpRelayKey(key: string): boolean {
   return key === "sftp_relay" || key === "sftpRelay";
 }
 

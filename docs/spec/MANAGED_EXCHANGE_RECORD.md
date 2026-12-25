@@ -1290,7 +1290,9 @@ confirmation or clears the condition, or the page is left.
   the partner, and turning the schedule on again are each the operator's own
   act, taken with the advice shown.
 - **A failed write is stated.** The page then says the schedule is still on and
-  where to turn it off.
+  where to turn it off. The waiting run is stopped all the same, and a scheduled
+  attempt it stopped is then followed by another while its window is open, since
+  the schedule is still on.
 - **A waiting run of the same window is stopped**, attended or scheduled, by the
   stop a re-invite uses ([Stopping a waiting
   run](MANAGED_EXCHANGE_CUSTODY.md#stopping-a-waiting-run)). The page states the
