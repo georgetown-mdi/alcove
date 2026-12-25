@@ -11,6 +11,8 @@ import type { PreparedExchange } from "@alcove/core/exchange";
 import { PERSISTENCE_LOSS_EXIT_CODE } from "@alcove/cli-contract";
 
 import { handler } from "../../../src/commands/exchange";
+import { BrokerIdTakenError } from "../../../src/connection/webrtc/brokerClient";
+import { StoredSecretsReplacedError } from "../../../src/connection/webrtc/weriftPeer";
 import { loadKeyFile, saveKeyFile } from "../../../src/keyFile";
 import { runProtocol, type RunProtocolOptions } from "../../../src/protocol";
 import { captureProcessExit } from "../../exitCapture";
@@ -28,7 +30,10 @@ import {
 // the run makes afterwards. relayRegistrar.test.ts covers the requests
 // themselves.
 
-const logged = vi.hoisted(() => ({ errors: [] as string[] }));
+const logged = vi.hoisted(() => ({
+  errors: [] as string[],
+  lines: [] as string[],
+}));
 
 vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   const actual =
@@ -36,11 +41,14 @@ vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   return {
     ...actual,
     getLogger: () => ({
-      info: () => {},
+      info: (msg: string) => logged.lines.push(msg),
       debug: () => {},
       trace: () => {},
-      warn: () => {},
-      error: (msg: string) => logged.errors.push(msg),
+      warn: (msg: string) => logged.lines.push(msg),
+      error: (msg: string) => {
+        logged.errors.push(msg);
+        logged.lines.push(msg);
+      },
     }),
   };
 });
@@ -132,6 +140,7 @@ beforeEach(() => {
   input = path.join(dir, "in.csv");
   fs.writeFileSync(input, "ssn\n123456789\n");
   logged.errors.length = 0;
+  logged.lines.length = 0;
   vi.mocked(runProtocol).mockReset();
   exitSpy = captureProcessExit();
   process.exitCode = undefined;
@@ -281,6 +290,33 @@ test("a run that fails after rotating still registers the rotated key", async ()
   await expectSignedWithPreRotationKey(requests[0]!);
   expect(loadKeyFile(keyFile)).toEqual({ sharedSecret: ROTATED });
 });
+
+test.each([
+  ["StoredSecretsReplacedError", StoredSecretsReplacedError],
+  ["BrokerIdTakenError", BrokerIdTakenError],
+])(
+  "a run ending in %s leaves another run's rotation alone",
+  async (_name, refusal) => {
+    writeConfig();
+    saveKeyFile(keyFile, { sharedSecret: PRE_ROTATION });
+    const requests = useRegistrar([registrationAnswer()]);
+    let otherRunsKeyFile: Buffer | undefined;
+    vi.mocked(runProtocol).mockImplementationOnce(async () => {
+      saveKeyFile(keyFile, {
+        sharedSecret: ROTATED,
+        relayRegistrationPendingSince: PENDING_SINCE,
+      });
+      otherRunsKeyFile = fs.readFileSync(keyFile);
+      throw new refusal();
+    });
+    await expect(runHandler()).rejects.toThrow("exit:64");
+    expect(requests).toHaveLength(0);
+    expect(fs.readFileSync(keyFile)).toEqual(otherRunsKeyFile);
+    expect(
+      logged.lines.filter((line) => /rotat|relay key/i.test(line)),
+    ).toEqual([]);
+  },
+);
 
 test("a run listing the invitation's relay beside its own still retries and registers at its own registrar", async () => {
   writeConfig({

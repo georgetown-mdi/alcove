@@ -115,6 +115,7 @@ import {
   type SigningPersist,
 } from "../protocol";
 import { preflightRun } from "../run/prepare";
+import { BrokerIdTakenError } from "../connection/webrtc/brokerClient";
 import type { SigningConfig } from "@alcove/core/config/signing";
 import { expandTilde } from "@alcove/party-files/fileUtils";
 import {
@@ -1113,8 +1114,13 @@ export async function runExchangeFromConfiguration(
 
   // A run that failed after its key exchange rotated the shared secret still
   // registers the rotated key while the pre-rotation key is in memory; its
-  // exit code stays the exchange's own.
-  if (exchangeError !== undefined) await registerRotatedKey();
+  // exit code stays the exchange's own. A run refused as ID-TAKEN reached no
+  // key exchange, so a rotated secret in its store is another run's.
+  if (
+    exchangeError !== undefined &&
+    !(exchangeError instanceof BrokerIdTakenError)
+  )
+    await registerRotatedKey();
 
   // Emit the token-expiry advisory when the token was expiring soon at load and
   // the exchange did not refresh it (a successful rotation stamps a fresh,
