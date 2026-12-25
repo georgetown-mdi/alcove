@@ -133,12 +133,24 @@ export const CHECK_RELAY_CAUSE_KINDS = [
 export type CheckRelayCauseKind = (typeof CHECK_RELAY_CAUSE_KINDS)[number];
 
 /**
+ * Why a run refuses what the configuration itself states: a `webrtc`
+ * connection has no `role` (`connectionRoleMissing`), or the linkage terms are
+ * ones every exchange is refused under (`termsRefused`).
+ */
+export const CHECK_CONFIGURATION_CAUSE_KINDS = [
+  "connectionRoleMissing",
+  "termsRefused",
+] as const;
+
+/**
  * Every cause kind: {@link CHECK_PATH_CAUSE_KINDS}, then
+ * {@link CHECK_CONFIGURATION_CAUSE_KINDS}, then
  * {@link CHECK_RELAY_CAUSE_KINDS}, then `relaysNotAsked`, where
  * `alcove relay check` refuses the configuration, so no relay was asked.
  */
 export const CHECK_CAUSE_KINDS = [
   ...CHECK_PATH_CAUSE_KINDS,
+  ...CHECK_CONFIGURATION_CAUSE_KINDS,
   ...CHECK_RELAY_CAUSE_KINDS,
   "relaysNotAsked",
 ] as const;
@@ -152,11 +164,15 @@ export type CheckCauseKind = (typeof CHECK_CAUSE_KINDS)[number];
  * {@link CHECK_RELAY_CAUSE_KINDS} with the `url` of the relay or registrar it
  * asked, and in `partnerRunsRelay` whether the partner's invitation names that
  * url, so the partner is the one to ask where the remedy asks anyone. Or no
- * relay was asked (`relaysNotAsked`), with no member beside its kind.
+ * relay was asked (`relaysNotAsked`) or the connection has no `role`
+ * (`connectionRoleMissing`), with no member beside its kind. Or every exchange
+ * is refused under the terms (`termsRefused`), with the `reason` a run states.
  */
 export type CheckCause =
   | { kind: CheckPathCauseKind; path: string }
   | { kind: CheckRelayCauseKind; url: string; partnerRunsRelay: boolean }
+  | { kind: "connectionRoleMissing" }
+  | { kind: "termsRefused"; reason: string }
   | { kind: "relaysNotAsked" };
 
 /**

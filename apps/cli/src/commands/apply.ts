@@ -64,6 +64,7 @@ import { keyFilePathOf, type KeyStore } from "../keyStore";
 import { keyStoreWords } from "../keyStoreWords";
 import { partnerCommandBlock } from "../partnerCommandLines";
 import { resolveTermsUpdateIdentity } from "../partyIdentity";
+import { ownTermsRefusedWarning } from "../refusedRuns";
 import {
   readPartnershipConfig,
   readStoredPartnershipSecret,
@@ -556,6 +557,12 @@ export async function handler(argv: Arguments): Promise<void> {
       const write = termsUpdateWrite(accepted);
 
       const changes = updateChanges(existing, update, accepted);
+      const refused = ownTermsRefusedWarning(
+        accepted.linkageTerms,
+        `the terms update was applied to ${redactAndRenderOperatorSuppliedText(
+          operatorSuppliedText(configPath),
+        )}`,
+      );
       if (dryRun) {
         process.stdout.write(`${dryRunLine(changes)}\n`);
         return;
@@ -568,9 +575,13 @@ export async function handler(argv: Arguments): Promise<void> {
             "already recorded for your partner, so it was applied to " +
             `${redactAndRenderOperatorSuppliedText(
               operatorSuppliedText(configPath),
-            )} without asking. Your next 'alcove exchange' with this ` +
-            "partner runs on the same terms.",
+            )} without asking.` +
+            (refused === undefined
+              ? " Your next 'alcove exchange' with this partner runs on " +
+                "the same terms."
+              : ""),
         );
+        if (refused !== undefined) log.warn(refused);
         return;
       }
 
@@ -621,10 +632,13 @@ export async function handler(argv: Arguments): Promise<void> {
           operatorSuppliedText(configPath),
         )}: its linkage terms and the records that follow from them were ` +
           "rewritten, and its connection block and the " +
-          `${keyStoreWords(keyStore.kind).noun} were not changed. Your ` +
-          "next 'alcove exchange' with this partner runs on " +
-          "the new terms.",
+          `${keyStoreWords(keyStore.kind).noun} were not changed.` +
+          (refused === undefined
+            ? " Your next 'alcove exchange' with this partner runs on the " +
+              "new terms."
+            : ""),
       );
+      if (refused !== undefined) log.warn(refused);
     });
   } finally {
     closeLogging?.();

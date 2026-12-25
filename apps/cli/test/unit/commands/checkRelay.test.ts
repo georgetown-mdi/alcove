@@ -350,7 +350,7 @@ describe("alcove check --relay", () => {
   });
 
   describe("on a configuration alcove relay check refuses", () => {
-    const NO_ROLE = "this webrtc connection has no `role`";
+    const NO_RELAY = "this configuration lists no relay";
 
     /** A signing identity file that is not there, a problem of its own. */
     function writeWithMissingIdentity(connection: object): void {
@@ -384,7 +384,7 @@ describe("alcove check --relay", () => {
     });
 
     test("reports the refusal beside the problems found, contacting no host", async () => {
-      writeWithMissingIdentity(OWN_RELAYS);
+      writeWithMissingIdentity({ role: "inviter" });
       const json = await check("--relay", "--json");
       expect(json.exit).toBe("");
       expect(json.exitCode).toBe(CHECK_PROBLEMS_EXIT_CODE);
@@ -394,14 +394,14 @@ describe("alcove check --relay", () => {
         "connection",
       ]);
       expect(problems[1]).toEqual(relaysNotAsked());
-      expect(json.stdout).not.toContain(NO_ROLE);
-      expect(json.stderr).toContain(NO_ROLE);
+      expect(json.stdout).not.toContain(NO_RELAY);
+      expect(json.stderr).toContain(NO_RELAY);
 
       const report = await check("--relay");
       expect(report.exitCode).toBe(CHECK_PROBLEMS_EXIT_CODE);
       expect(report.stdout).toContain("2 problems found.");
       expect(report.stdout).toContain(
-        `  connection: The relays were not checked: ${NO_ROLE}`,
+        `  connection: The relays were not checked: ${NO_RELAY}`,
       );
       expect(report.stdout).toContain(
         "    To fix, follow that message, then run alcove relay check ",
@@ -447,11 +447,11 @@ describe("alcove check --relay", () => {
     });
 
     test("is refused with exit 64 where no other problem was found", async () => {
-      writeWebrtc({ ...OWN_RELAYS, role: undefined });
+      writeWebrtc({});
       const { exit, stdout, stderr } = await check("--relay");
       expect(exit).toBe("exit:64");
       expect(stdout).toBe("");
-      expect(stderr).toContain(NO_ROLE);
+      expect(stderr).toContain(NO_RELAY);
     });
   });
 
@@ -1358,5 +1358,57 @@ describe("alcove check --relay", () => {
     expect(stdout).toBe("");
     expect(stderr).toContain("this configuration lists no relay");
     expect(gatherRelayCandidate).not.toHaveBeenCalled();
+  });
+});
+
+describe("alcove check, a webrtc connection with no role", () => {
+  const PROBLEM: CheckProblem = {
+    setting: "connection.role",
+    cause: { kind: "connectionRoleMissing" },
+    remedy: { kind: "changeSetting", setting: "connection.role" },
+  };
+  const NOT_CHECKED =
+    "The relays were not checked, since connection.role is not set.";
+
+  beforeEach(() => {
+    saveKeyFile(keyFile, { sharedSecret: SECRET });
+    writeWebrtc({ ...OWN_RELAYS, role: undefined });
+  });
+
+  test.each([
+    { flags: [], said: false },
+    { flags: ["--relay"], said: true },
+  ])(
+    "with flags $flags reports it once, exits 78, and contacts no host",
+    async ({ flags, said }) => {
+      const json = await check(...flags, "--json");
+      expect(json.exit).toBe("");
+      expect(json.exitCode).toBe(CHECK_PROBLEMS_EXIT_CODE);
+      expect((JSON.parse(json.stdout) as CheckOutput).problems).toEqual([
+        PROBLEM,
+      ]);
+      expect(json.stderr.includes(NOT_CHECKED)).toBe(said);
+
+      const report = await check(...flags);
+      expect(report.exit).toBe("");
+      expect(report.exitCode).toBe(CHECK_PROBLEMS_EXIT_CODE);
+      expect(report.stdout).toBe(
+        checkStdoutLines(
+          `Checked config file ${configFile}: 1 problem found.`,
+          "  connection.role: this webrtc connection has no `role`: each party registers with the coordination server under the id its own role derives, and dials the id the other's does.",
+          "    To fix, set `role: inviter` or `role: acceptor` on the connection block.",
+        ).join("\n"),
+      );
+      expect(report.stderr.includes(NOT_CHECKED)).toBe(said);
+      expect(gatherRelayCandidate).not.toHaveBeenCalled();
+      expect(askWebSocketRelay).not.toHaveBeenCalled();
+      expect(fetchSpy).not.toHaveBeenCalled();
+    },
+  );
+
+  test("still asks a TURN relay, which takes no role", async () => {
+    writeWebrtc({ turn: OWN_RELAYS.turn, role: undefined });
+    expect(await relayProblems()).toEqual([PROBLEM]);
+    expect(gatherRelayCandidate).toHaveBeenCalledTimes(1);
   });
 });

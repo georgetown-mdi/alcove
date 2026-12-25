@@ -34,6 +34,7 @@ import {
 import { declarePositionals } from "../util/positionals";
 import { partnerCommandBlock } from "../partnerCommandLines";
 import { resolveTermsUpdateIdentity } from "../partyIdentity";
+import { ownTermsRefusedWarning } from "../refusedRuns";
 import {
   readPartnershipTermsSource,
   readStoredPartnershipSecret,
@@ -198,6 +199,11 @@ export async function handler(argv: Arguments): Promise<void> {
           `linkage_terms.payload.send in ${shownConfig} was not set, so it was ` +
             "written with the columns your metadata discloses.",
         );
+      const refused = ownTermsRefusedWarning(
+        terms,
+        `the terms update was made from the configuration at ${shownConfig}`,
+      );
+      if (refused !== undefined) log.warn(refused);
     });
   } finally {
     closeLogging?.();

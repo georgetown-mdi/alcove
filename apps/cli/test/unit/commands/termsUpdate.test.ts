@@ -1581,3 +1581,79 @@ test("the term an edited configuration fails on is not named by private key mate
   });
   expect(term).toBe("[redacted private key]");
 });
+
+const NEXT_EXCHANGE = "Your next 'alcove exchange' with this partner runs on";
+
+test("alcove terms update and apply of working terms say what the next exchange runs on", async () => {
+  editAgencyA();
+  const { printed, stderr } = await runUpdateWithStderr();
+  const first = await runApply(printed, partnership.b, {
+    "consent-to-terms": true,
+  });
+  expect(first.stderr).toContain(`${NEXT_EXCHANGE} the new terms.`);
+  const again = await runApply(printed);
+  expect(again.stderr).toContain(`${NEXT_EXCHANGE} the same terms.`);
+  for (const written of [stderr, first.stderr, again.stderr])
+    expect(written).not.toContain("would be refused");
+});
+
+describe.each([
+  {
+    reason: "legal agreement expired on 2000-01-01",
+    setting: "linkage_terms.legal_agreement.expiration_date",
+    change: {
+      legalAgreement: { reference: "DSA-1", expirationDate: "2000-01-01" },
+    },
+  },
+  {
+    reason: "neither you nor your partner expects output",
+    setting: "linkage_terms.output",
+    change: { output: { expectsOutput: false, shareWithPartner: false } },
+  },
+])(
+  "terms every exchange is refused under: $reason",
+  ({ reason, setting, change }) => {
+    const refused =
+      `but every exchange under its terms would be refused: ${reason}. ` +
+      `Agree with your partner on a correction to ${setting}: one of you ` +
+      "changes it and runs 'alcove terms update', and the other applies " +
+      "that with 'alcove terms apply'.";
+
+    beforeEach(() => {
+      const spec = readSpec(partnership.a.config);
+      saveConfig(partnership.a.config, {
+        ...spec,
+        linkageTerms: { ...spec.linkageTerms, ...change },
+      });
+    });
+
+    test("alcove terms update warns and still prints the update", async () => {
+      const { printed, stderr } = await runUpdateWithStderr({
+        "log-level": "warn",
+      });
+
+      const update = await decodeTermsUpdate(printed, partnership.secret);
+      expect(update.linkageTerms).toMatchObject(change);
+      expect(stderr).toContain(
+        "the terms update was made from the configuration at " +
+          `${partnership.a.config}, ${refused}`,
+      );
+    });
+
+    test("alcove terms apply warns, still writes, and promises no next exchange", async () => {
+      const printed = await runUpdate();
+      const warning =
+        "the terms update was applied to " +
+        `${partnership.b.config}, ${refused}`;
+
+      const first = await runApply(printed, partnership.b, {
+        "consent-to-terms": true,
+      });
+      expect(first.exit).toBeUndefined();
+      expect(readSpec(partnership.b.config).linkageTerms).toMatchObject(change);
+      expect(first.stderr).toContain("applied the terms update to");
+      expect(first.stderr).toContain(warning);
+      expect(first.stderr).not.toContain(NEXT_EXCHANGE);
+    });
+  },
+);

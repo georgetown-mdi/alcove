@@ -24,6 +24,7 @@ import { saveConfig } from "../../../src/config";
 import { saveKeyFile } from "../../../src/keyFile";
 import type { CommonBootstrapOptions } from "../../../src/optionDefinitions";
 import { captureProcessExit } from "../../exitCapture";
+import { captureStdio } from "../../loggingTestSupport";
 
 // A create-mode server.provision block through the offline `alcove invite`
 // from a configuration: the call runs before the mint, the returned address
@@ -684,4 +685,101 @@ test("handler: a returned path of / is accepted and written into connection.serv
   const written = YAML.parse(fs.readFileSync(configPath, "utf8"));
   expect(written.connection.server.path).toBe("/");
   expect(fs.existsSync(path.join(dir, ".alcove.key"))).toBe(true);
+});
+
+/** Give the configuration at `configPath` these terms, and keep its key in
+ * Vault, so that the key store and the provisioning endpoint would both be
+ * contacted. */
+function changeTermsAndKeepKeyInVault(
+  configPath: string,
+  change: Record<string, unknown>,
+): void {
+  const document = YAML.parse(fs.readFileSync(configPath, "utf8")) as {
+    linkage_terms: object;
+  };
+  fs.writeFileSync(
+    path.join(path.dirname(configPath), "sa-token"),
+    "eyJfake-service-account-token\n",
+  );
+  fs.writeFileSync(
+    configPath,
+    YAML.stringify({
+      ...document,
+      linkage_terms: { ...document.linkage_terms, ...change },
+      key_store: {
+        backend: "vault",
+        address: "https://vault.example.org:8200",
+        path: "alcove/agency-a",
+        auth: {
+          method: "kubernetes",
+          role: "alcove-agency-a",
+          service_account_token: "@sa-token",
+        },
+      },
+    }),
+  );
+}
+
+test.each([
+  {
+    reason: "legal agreement expired on 2000-01-01",
+    setting: "linkage_terms.legal_agreement.expiration_date",
+    change: {
+      legal_agreement: { reference: "DSA-1", expiration_date: "2000-01-01" },
+    },
+  },
+  {
+    reason: "neither you nor your partner expects output",
+    setting: "linkage_terms.output",
+    change: { output: { expects_output: false, share_with_partner: false } },
+  },
+])(
+  "handler: terms every run refuses exit 64 before any call or file: $reason",
+  async ({ reason, setting, change }) => {
+    const dir = scratch();
+    const configPath = writeConfig(dir, sftpCreate);
+    changeTermsAndKeepKeyInVault(configPath, change);
+    const before = fs.readFileSync(configPath, "utf8");
+    const fetch = stubFetch("{}");
+    const printed = vi.spyOn(console, "log").mockImplementation(() => {});
+    const exitSpy = captureProcessExit();
+    const stdio = captureStdio();
+    try {
+      await expect(
+        inviteHandler({ ...inviteArgv(dir), "log-level": "error" }),
+      ).rejects.toThrow("exit:64");
+      expect(printed).not.toHaveBeenCalled();
+    } finally {
+      stdio.restore();
+      exitSpy.mockRestore();
+      printed.mockRestore();
+    }
+    expect(stdio.stderrWrites.join("")).toContain(
+      `no invitation was made from the configuration at ${configPath}: ` +
+        `every exchange under its terms would be refused: ${reason}. ` +
+        `Agree with your partner on a correction to ${setting}, then set ` +
+        "the exchange up from a new invitation.",
+    );
+    expect(fetch).not.toHaveBeenCalled();
+    expect(fs.existsSync(path.join(dir, ".alcove.key"))).toBe(false);
+    expect(fs.readFileSync(configPath, "utf8")).toBe(before);
+  },
+);
+
+test("working terms with an agreement that has not expired reach the key store", async () => {
+  const dir = scratch();
+  const configPath = writeConfig(dir, sftpCreate);
+  changeTermsAndKeepKeyInVault(configPath, {
+    legal_agreement: { reference: "DSA-1", expiration_date: "2999-01-01" },
+  });
+  const fetch = stubFetch("{}");
+  await expect(
+    validateInvite({
+      resolved: { mode: "offline" },
+      options: optionsIn(dir),
+      acceptTimeout: 900,
+      log: quietLog(),
+    }),
+  ).rejects.toThrow();
+  expect(fetch).toHaveBeenCalled();
 });
