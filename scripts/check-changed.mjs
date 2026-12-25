@@ -21,7 +21,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { availableParallelism } from "node:os";
-import { dirname, posix, resolve } from "node:path";
+import { posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import ts from "typescript";
@@ -49,6 +49,7 @@ import {
   WEB_RULE_PACKAGES,
   libraryPackageDirs,
 } from "./lib/libraryPackages.mjs";
+import { compilerOptions, moduleResolver } from "./lib/moduleResolution.mjs";
 import { loadVitestConfig, projectGlobs } from "./lib/vitestConfigs.mjs";
 import {
   CHECKS,
@@ -118,6 +119,8 @@ export const CHECK_INPUTS = {
     ).internalFaultThrowsInputs(root),
   "check:internal-imports": async (root) =>
     (await import("./check-internal-imports.mjs")).internalImportsInputs(root),
+  "check:shared-cli-tests": async (root) =>
+    (await import("./check-shared-cli-tests.mjs")).sharedCliTestsInputs(root),
   "check:web-config-native-load": async (root) =>
     (
       await import("./check-web-config-native-load.mjs")
@@ -218,7 +221,6 @@ const RELATIVE_PATH = /["'`]((?:\.{1,2}\/)+[^"'`\s]+)["'`]/g;
 
 const extension = (path) => posix.extname(path);
 const hasExtension = (path, list) => list.includes(extension(path));
-const slashed = (path) => path.split("\\").join("/").replace(/\/$/, "");
 const under = (path, dir) => dir === "." || path.startsWith(`${dir}/`);
 
 /**
@@ -313,28 +315,6 @@ export function relativeImports(from, text) {
     .map((specifier) => fromDirectoryOf(from, specifier));
 }
 
-/**
- * A function placing a specifier written in `from`, a path relative to `root`,
- * where TypeScript resolves it under the compiler `options`: the file's path
- * relative to `root`, or undefined. `root` holds no symlink.
- */
-export function moduleResolver(root, options, host = ts.sys) {
-  const base = slashed(root);
-  const cache = ts.createModuleResolutionCache(base, (name) => name, options);
-  return (specifier, from) => {
-    const { resolvedModule } = ts.resolveModuleName(
-      specifier,
-      posix.join(base, from),
-      options,
-      host,
-      cache,
-    );
-    return (
-      resolvedModule && posix.relative(base, resolvedModule.resolvedFileName)
-    );
-  };
-}
-
 // A file system host that looks each path up once: the tests' imports ask for
 // the same directories over and over.
 function lookUpOnce() {
@@ -350,15 +330,6 @@ function lookUpOnce() {
     fileExists: once(ts.sys.fileExists),
     directoryExists: once(ts.sys.directoryExists),
   };
-}
-
-// The compiler options of `dir`'s tsconfig.json, merged as tsc merges them.
-function compilerOptions(root, dir) {
-  const file = resolve(root, dir, "tsconfig.json");
-  const { config = {} } = ts.readConfigFile(file, ts.sys.readFile);
-  // Only the options are read, so no `include` glob is expanded.
-  const host = { ...ts.sys, readDirectory: () => [] };
-  return ts.parseJsonConfigFileContent(config, host, dirname(file)).options;
 }
 
 /**
