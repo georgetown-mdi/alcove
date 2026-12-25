@@ -32,11 +32,11 @@
  *     navigation whose fetch fails, for any reason including a network that
  *     blocks only this app's host, gets the cached document whatever its age.
  *   - Build assets are content-hashed, so cache-first returns the exact bytes
- *     their URL names for an entry this worker fetched itself. A hit is checked
- *     for its status and content type, not its contents, so an entry that any
- *     other script of this origin wrote to the cache is served too when those
- *     match. A new deployment's document references new URLs, which miss the
- *     cache and are fetched.
+ *     their URL names for an entry this worker had from the host. A hit is
+ *     checked for its status and content type, not its contents, so an entry
+ *     that any other script of this origin wrote to the cache is served too
+ *     when those match. A new deployment's document references new URLs, which
+ *     miss the cache and are fetched.
  *   - A new worker does NOT call skipWaiting() on install. It waits, and takes
  *     over when the last client controlled by the old worker goes away (the next
  *     cold start), or when a client applying it posts SKIP_WAITING_MESSAGE:
@@ -252,7 +252,8 @@ function shellUrl() {
  * no worker at all: the fetch handlers would fail subresources the network
  * delivered, and a navigation would serve the OLD cached document while the
  * network was handing back the NEW one, breaking the network-first invariant
- * above. A storage failure costs the client its offline copy, and nothing else.
+ * above. A storage failure costs the client its offline copy, and a download of
+ * each build file on each load.
  */
 async function tryCache(operation) {
   try {
@@ -399,6 +400,9 @@ async function handleNavigation(request) {
  * write is deliberately awaited rather than deferred -- the response is returned
  * only once it is stored, so an offline reload immediately after the first load
  * finds the whole graph.
+ *
+ * A miss is fetched past the browser's HTTP cache, which can hold the root
+ * document or a harmful script under the file's name for a year.
  */
 async function handleHashedAsset(request) {
   const cache = await tryCache(() => caches.open(ASSET_CACHE));
@@ -407,7 +411,7 @@ async function handleHashedAsset(request) {
       ? undefined
       : await tryCache(() => storedAsset(cache, request));
   if (cached !== undefined) return cached;
-  const response = await fetch(request);
+  const response = await fetch(request, { cache: "no-store" });
   if (cache !== undefined && isStorableAsset(request.url, response)) {
     const toStore = response.clone();
     await tryCache(async () => {

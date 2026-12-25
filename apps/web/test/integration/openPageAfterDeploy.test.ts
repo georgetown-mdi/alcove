@@ -163,6 +163,47 @@ describe.skipIf(!hasHostedBuild)("a page left open across a deployment", () => {
   );
 
   test(
+    "gets a file it asks for from the host, not the wrong script the HTTP cache has",
+    async () => {
+      const engine = builtAssets.find((path) => path.includes("psi_wasm_web"))!;
+      const real = readFileSync(join(hostedOutput, engine), "utf8");
+      const wrong = "/* not the engine */";
+      const page = await newPage();
+      const askedFor = () =>
+        page.evaluate(async (path) => (await fetch(path)).text(), engine);
+      // A page of this origin that registers no worker.
+      files.set("/blank.html", "<!doctype html>");
+      await page.goto(`${host.origin}/blank.html`);
+      files.set(engine, {
+        body: wrong,
+        headers: {
+          "Content-Type": "text/javascript",
+          "Cache-Control": HASHED_ASSET_CACHE_CONTROL,
+        },
+      });
+      expect(await askedFor()).toBe(wrong);
+      // The host does not have the file while the app has the others stored.
+      removeFromHost([engine]);
+      assetRequests = [];
+      await page.goto(`${host.origin}/`);
+      await expect
+        .poll(() => storedAssets(page), { timeout: STORE_TIMEOUT_MS })
+        .toEqual(builtAssets.filter((path) => path !== engine));
+      await expect
+        .poll(() => assetRequests, { timeout: STORE_TIMEOUT_MS })
+        .toContain(engine);
+      files.delete(engine);
+      assetRequests = [];
+
+      expect(await askedFor()).toBe(real);
+
+      expect(assetRequests).toEqual([engine]);
+      expect(await storedAssets(page)).toEqual(builtAssets);
+    },
+    STORE_TIMEOUT_MS * 2 + LOAD_TIMEOUT_MS,
+  );
+
+  test(
     "completes an exchange with the files it stored",
     async () => {
       const inviter = await newPage({
