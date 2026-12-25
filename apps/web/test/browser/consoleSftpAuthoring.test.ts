@@ -645,6 +645,37 @@ describe("console SFTP connection authoring", () => {
     }
   });
 
+  test.each([true, false])(
+    "pasting warns of a container that takes the secret with it only where it does: %s",
+    async (endsWithContainer) => {
+      stubJobApi({
+        sftp: {
+          configured: false,
+          ...(endsWithContainer
+            ? { pastedCredentialEndsWithContainer: true }
+            : {}),
+        },
+      });
+      app.render(createElement(InviterScreen));
+      await reachReviewCreate();
+      await openAndFillForm();
+      const warning = page.getByText(
+        "choose a credential file in a mounted folder instead",
+      );
+      expect(warning.query()).toBeNull();
+      await page
+        .getByRole("button", { name: "Or paste the value instead" })
+        .click();
+      await expect.element(page.getByLabelText("Paste value")).toBeVisible();
+      if (endsWithContainer) await expect.element(warning).toBeVisible();
+      else expect(warning.query()).toBeNull();
+      // It is a warning: the value is still taken.
+      await userEvent.fill(page.getByLabelText("Paste value"), "pasted");
+      await page.getByRole("button", { name: "Save connection" }).click();
+      await expect.element(page.getByText("Ready to try")).toBeInTheDocument();
+    },
+  );
+
   test("a collapsed paste keeps an armed value visible with a Clear control", async () => {
     stubJobApi();
     app.render(createElement(InviterScreen));

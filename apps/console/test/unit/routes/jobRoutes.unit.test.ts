@@ -1974,6 +1974,28 @@ describe("GET /api/jobs/sftp", () => {
     });
   });
 
+  test.each([
+    [
+      "container",
+      { configured: false, pastedCredentialEndsWithContainer: true },
+    ],
+    ["mount", { configured: false }],
+    ["account", { configured: false }],
+  ] as const)(
+    "says a pasted credential goes with the container only where it does: %s",
+    async (place, body) => {
+      enableJobApi();
+      vi.spyOn(JobManager.prototype, "pastedCredentialPlace").mockReturnValue(
+        place,
+      );
+      const response = (await handlersOf(SftpRoute).GET({
+        request: jobRequest("http://localhost/api/jobs/sftp"),
+        params: {},
+      })) as Response;
+      expect(await response.json()).toEqual(body);
+    },
+  );
+
   test("the projection has only {host, port, path} and no @ ref or fingerprint", async () => {
     enableJobApiWithSftpServer();
     const response = (await handlersOf(SftpRoute).GET({

@@ -169,7 +169,9 @@
 //                     stored beside it, the take also writes its records
 //                     into it. The branch refuses a --key-file already
 //                     there with no --config-file with exit 64, and honors
-//                     STUB_IGNORE_SIGTERM and STUB_PID_FILE.
+//                     STUB_IGNORE_SIGTERM and STUB_PID_FILE. The text
+//                     "@stub-server-password" in the configuration is
+//                     replaced by the --server-password value given.
 //   STUB_ACCEPT_PARTNER_DEDUPLICATE, STUB_ACCEPT_TAKE_PIN
 //                     What a take into a kept configuration writes there:
 //                     `expected_partner_deduplicate` where the file has none
@@ -514,7 +516,14 @@ function runAcceptStub() {
   );
   if (exitCode === 0) {
     if (!configKept && configFile !== undefined)
-      writeAcceptFile(configFile, process.env.STUB_ACCEPT_CONFIG, "wx");
+      writeAcceptFile(
+        configFile,
+        process.env.STUB_ACCEPT_CONFIG?.replace(
+          "@stub-server-password",
+          () => flagValue(process.argv, "--server-password") ?? "",
+        ),
+        "wx",
+      );
     if (configKept && keyStoredBeside(configFile, keyFile))
       takeRecordsInto(configFile);
     if (keyFile !== undefined && !namesKeyStore(configFile))

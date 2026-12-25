@@ -6,6 +6,10 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 import { JobApiConfigError } from "@jobs/gate";
 import { JobManager } from "@jobs/jobManager";
+import {
+  setupSftpCredentialScratchDir,
+  sweepPastedCredentials,
+} from "@jobs/sftpScratch";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
@@ -47,6 +51,11 @@ interface Opened {
   manager: JobManager;
   text: () => string;
   server: () => Record<string, unknown>;
+}
+
+/** The pasted credentials in `folder`, without the records beside them. */
+function credentialsIn(folder: string): Array<string> {
+  return fs.readdirSync(folder).filter((name) => !name.includes("."));
 }
 
 /** An opened sftp `alcove.yaml` signing in with a password file in the secrets
@@ -224,11 +233,11 @@ describe("changing the SFTP connection of an opened configuration", () => {
         server: { credential: { kind: "raw", value, credType: "password" } },
       });
     expect((await paste("pasted-one")).kind).toBe("saved");
-    const [first] = fs.readdirSync(pasted);
+    const [first] = credentialsIn(pasted);
     expect(server().password).toBe(`@${path.join(pasted, first)}`);
     expect(text()).not.toContain("pasted-one");
     expect((await paste("pasted-two")).kind).toBe("saved");
-    const [second, ...others] = fs.readdirSync(pasted);
+    const [second, ...others] = credentialsIn(pasted);
     expect(others).toEqual([]);
     expect(fs.readFileSync(path.join(pasted, second), "utf8")).toBe(
       "pasted-two",
@@ -244,6 +253,55 @@ describe("changing the SFTP connection of an opened configuration", () => {
     });
     expect(fs.readdirSync(pasted)).toEqual([]);
     expect(fs.existsSync(path.join(secrets, "password.txt"))).toBe(true);
+  });
+
+  test("after a restart the saved credential is read, and saving another deletes it", async () => {
+    const { manager, root, pasted, server } = opened();
+    await manager.saveOpenedConfigurationSettings({
+      server: {
+        credential: { kind: "raw", value: "pasted-one", credType: "password" },
+      },
+    });
+    const [first] = credentialsIn(pasted);
+    await manager.shutdown();
+    sweepPastedCredentials(pasted, root);
+
+    setupSftpCredentialScratchDir(pasted, root, []);
+    const restarted = new JobManager({
+      dataRoot: root,
+      binaryPath: STUB_CLI_PATH,
+      credentialScratchDir: pasted,
+      childEnv: {},
+    });
+    managers.push(restarted);
+    expect(restarted.openMountedConfiguration()).not.toHaveProperty(
+      "unreadableCredentials",
+    );
+    expect(server().password).toBe(`@${path.join(pasted, first)}`);
+    await restarted.saveOpenedConfigurationSettings({
+      server: {
+        credential: { kind: "raw", value: "pasted-two", credType: "password" },
+      },
+    });
+    const left = credentialsIn(pasted);
+    expect(left).toHaveLength(1);
+    expect(left).not.toContain(first);
+  });
+
+  test("a credential pasted for a run alone is deleted at the console's stop", async () => {
+    const { manager, root, pasted } = opened(
+      () => 'password: "@/no/such/file"',
+    );
+    manager.supplyServerCredential({
+      setting: "connection.server.password",
+      credential: { kind: "raw", value: "pasted-one" },
+    });
+    // Another release leaves what the console still holds.
+    manager.clearAuthoredSftpServer();
+    expect(fs.readdirSync(pasted)).toHaveLength(1);
+    await manager.shutdown();
+    sweepPastedCredentials(pasted, root);
+    expect(fs.readdirSync(pasted)).toEqual([]);
   });
 
   test("a refused save leaves the file and no pasted credential", async () => {
@@ -341,7 +399,7 @@ describe("changing the SFTP connection of an opened configuration", () => {
   test("a file removed during the edit leaves no pasted credential", async () => {
     const { manager, root, pasted } = opened();
     const saving = manager.saveOpenedConfigurationSettings(signedPaste);
-    expect(fs.readdirSync(pasted)).toHaveLength(1);
+    expect(credentialsIn(pasted)).toHaveLength(1);
     fs.rmSync(path.join(root, "alcove.yaml"));
     expect(await saving).toMatchObject(changedRefusal);
     expect(fs.readdirSync(pasted)).toEqual([]);
@@ -354,7 +412,7 @@ describe("changing the SFTP connection of an opened configuration", () => {
         credential: { kind: "raw", value: "pasted-one", credType: "password" },
       },
     });
-    const [held] = fs.readdirSync(pasted);
+    const [held] = credentialsIn(pasted);
     const link = path.join(secrets, "linked.txt");
     fs.symlinkSync(path.join(pasted, held), link);
     fs.writeFileSync(
@@ -365,7 +423,7 @@ describe("changing the SFTP connection of an opened configuration", () => {
     expect(
       await manager.saveOpenedConfigurationSettings({ csvDelimiter: ";" }),
     ).toMatchObject({ kind: "saved" });
-    expect(fs.readdirSync(pasted)).toEqual([held]);
+    expect(credentialsIn(pasted)).toEqual([held]);
   });
 
   test.each(["/secrets/pw", "\\secrets\\pw"])(

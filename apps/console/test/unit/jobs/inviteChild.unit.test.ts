@@ -866,6 +866,20 @@ describe("an sftp inviter's run", () => {
     expect(fs.existsSync(pastedPath)).toBe(false);
   });
 
+  test("a mint that fails leaves the pasted credential to its connection alone", async () => {
+    const { manager, pastedPath } = await pastedCredentialManager({
+      STUB_EXIT_CODE: "64",
+    });
+    await expect(
+      manager.mintInvitation(sftpInvitationRequest()),
+    ).rejects.toThrow();
+    expect(fs.readdirSync(path.dirname(pastedPath))).toEqual([
+      path.basename(pastedPath),
+    ]);
+    manager.clearAuthoredSftpServer();
+    expect(fs.existsSync(pastedPath)).toBe(false);
+  });
+
   test("deletes the pasted credential on a re-author when no pair names it", async () => {
     const { manager, pastedPath } = await pastedCredentialManager();
     authorSftp(manager);

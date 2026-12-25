@@ -13,11 +13,20 @@ import {
 
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
+import { pastedCredentialEndsWithContainer } from "@psi/jobClient/sftpAuthoringClient";
+
 import styles from "@styles/app.module.css";
 
 import { SecretsFilePicker } from "./SecretsFilePicker";
 
 import type { SftpCredentialSource } from "./sftpConnectionForm";
+
+/** Shown where a value is pasted on a console whose container takes the
+ * credential's file with it. */
+const PASTE_ENDS_WITH_CONTAINER_WARNING =
+  "This console loses a pasted secret when its container is removed, so for " +
+  "an exchange you will run again, choose a credential file in a mounted " +
+  "folder instead.";
 
 /**
  * Where an SFTP credential comes from: the picked file (or the secrets
@@ -53,6 +62,18 @@ export function CredentialSourceField({
   // the file-reference path is visually primary. Password auth discloses the
   // password in full to a redirected host, so references stay encouraged.
   const [pasteOpen, setPasteOpen] = useState(source?.kind === "raw");
+
+  const [endsWithContainer, setEndsWithContainer] = useState(false);
+  useEffect(() => {
+    if (!pasteOpen) return;
+    let current = true;
+    void pastedCredentialEndsWithContainer().then((ends) => {
+      if (current) setEndsWithContainer(ends);
+    });
+    return () => {
+      current = false;
+    };
+  }, [pasteOpen]);
 
   // Opening the paste fallback with nothing else chosen makes it the active source
   // (an empty raw value), so an empty Save shows the paste-specific message on
@@ -184,6 +205,11 @@ export function CredentialSourceField({
           )}
         </Group>
         <Collapse expanded={pasteOpen}>
+          {endsWithContainer && (
+            <Text size="sm" mt="xs" role="status">
+              {PASTE_ENDS_WITH_CONTAINER_WARNING}
+            </Text>
+          )}
           <PasswordInput
             label="Paste value"
             description="Discouraged. A pasted secret is written to a file on this console to run the exchange. Prefer a file reference above."

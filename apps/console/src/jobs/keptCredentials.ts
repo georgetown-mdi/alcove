@@ -1,0 +1,170 @@
+/**
+ * Which pasted credentials an `alcove.yaml` names, and the record beside each
+ * one of the files that do, so that a start in another folder does not delete
+ * a credential in use. Contract: docs/spec/SERVER_JOB_CONNECTIONS.md, "Keeping
+ * a pasted credential".
+ */
+
+import fs from "node:fs";
+import path from "node:path";
+
+import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
+import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
+import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
+
+import {
+  credentialReferencePath,
+  realpathOrResolved,
+} from "./consoleOwnedFiles";
+import { MAX_CONFIGURATION_FILE_BYTES } from "./configLoad";
+import { readBoundedMountedFile } from "./boundedMountedFile";
+
+/** A credential's file name, the UUID the console gave it. */
+const CREDENTIAL_NAME = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+/**
+ * A record's file name: the credential's, then the folder holding the
+ * `alcove.yaml` ({@link folderId}). Its content is that file's path and
+ * nothing else.
+ */
+const RECORD_NAME = /^([0-9a-f-]{36})\.(\d+-\d+)$/;
+
+/**
+ * What tells one folder from another at the same path, as two folders mounted
+ * in turn at `/work` are: its file number and when it was made. A folder that
+ * cannot be read gets an id no folder has.
+ */
+function folderId(folder: string): string {
+  try {
+    const { ino, birthtimeNs } = fs.statSync(folder, { bigint: true });
+    return `${ino}-${birthtimeNs}`;
+  } catch {
+    return "0-0";
+  }
+}
+
+function configurationPath(dataRoot: string): string {
+  return path.resolve(dataRoot, JOB_FILE_NAMES.config);
+}
+
+function recordPath(credential: string, dataRoot: string): string {
+  return `${credential}.${folderId(path.resolve(dataRoot))}`;
+}
+
+/**
+ * Whether the `alcove.yaml` at `configPath` names `credential` in its server
+ * block, links followed: `unknown` where the file cannot be read as a
+ * configuration, `absent` where no file is there.
+ */
+function namesCredential(
+  configPath: string,
+  credential: string,
+): "yes" | "no" | "absent" | "unknown" {
+  const read = readBoundedMountedFile(configPath, MAX_CONFIGURATION_FILE_BYTES);
+  if (read.outcome === "absent") return "absent";
+  if (read.outcome !== "read") return "unknown";
+  let document: unknown;
+  try {
+    document = parseSensitiveYaml(read.source, "exchange configuration");
+  } catch {
+    return "unknown";
+  }
+  const connection = isMapping(document) ? document.connection : undefined;
+  if (!isMapping(connection)) return "unknown";
+  if (!isMapping(connection.server)) return "no";
+  const target = realpathOrResolved(credential);
+  return Object.values(connection.server).some((value) => {
+    if (typeof value !== "string") return false;
+    const named = credentialReferencePath(value, path.dirname(configPath));
+    return named !== undefined && realpathOrResolved(named) === target;
+  })
+    ? "yes"
+    : "no";
+}
+
+function isMapping(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Record that the `alcove.yaml` in `dataRoot` names `credential`, readable by
+ * this account alone. Returns whether no record said so before.
+ */
+export function recordNaming(credential: string, dataRoot: string): boolean {
+  const record = recordPath(credential, dataRoot);
+  const recorded = recordedConfiguration(record);
+  const configPath = configurationPath(dataRoot);
+  if (recorded !== configPath) writeFileOwnerOnly(record, configPath);
+  return recorded === undefined;
+}
+
+/** The path `record` holds, or undefined where it cannot be read. */
+function recordedConfiguration(record: string): string | undefined {
+  try {
+    return fs.readFileSync(record, "utf8");
+  } catch {
+    return undefined;
+  }
+}
+
+/** Drop the record that the `alcove.yaml` in `dataRoot` names `credential`
+ * once a write that was to name it has ended without doing so. With no file
+ * there, only a record this write made (`recordedHere`) is dropped: an earlier
+ * one can be of a file the operator has since moved. */
+export function endNaming(
+  credential: string,
+  dataRoot: string,
+  recordedHere: boolean,
+): void {
+  const names = namesCredential(configurationPath(dataRoot), credential);
+  if (names === "no" || (names === "absent" && recordedHere))
+    fs.rmSync(recordPath(credential, dataRoot), { force: true });
+}
+
+/** Whether the `alcove.yaml` that `record` is of may still name `credential`:
+ * all but a file read in the same folder that does not. */
+function mayStillName(record: string, credential: string): boolean {
+  const configPath = recordedConfiguration(record);
+  if (configPath === undefined) return true;
+  const folder = RECORD_NAME.exec(path.basename(record))?.[2];
+  return (
+    folderId(path.dirname(configPath)) !== folder ||
+    namesCredential(configPath, credential) !== "no"
+  );
+}
+
+function recordsOf(credential: string): Array<string> {
+  const folder = path.dirname(credential);
+  return fs
+    .readdirSync(folder)
+    .filter((name) => RECORD_NAME.exec(name)?.[1] === path.basename(credential))
+    .map((name) => path.join(folder, name));
+}
+
+/**
+ * Whether a sweep keeps the file at `entryPath` in the folder of pasted
+ * credentials: a credential among `held` or that an `alcove.yaml` may name, or
+ * a record of one. A credential the `alcove.yaml` in `dataRoot` names is
+ * recorded first, so a file copied into another folder counts from the time a
+ * console runs there. Anything else is what an interrupted write left.
+ */
+export function isKeptCredentialEntry(
+  entryPath: string,
+  dataRoot: string,
+  held: ReadonlyArray<string>,
+): boolean {
+  const name = path.basename(entryPath);
+  const recorded = RECORD_NAME.exec(name)?.[1];
+  if (recorded !== undefined) {
+    const credential = path.join(path.dirname(entryPath), recorded);
+    return (
+      fs.existsSync(credential) &&
+      (held.includes(credential) || mayStillName(entryPath, credential))
+    );
+  }
+  if (!CREDENTIAL_NAME.test(name)) return false;
+  if (held.includes(entryPath)) return true;
+  if (namesCredential(configurationPath(dataRoot), entryPath) === "yes")
+    recordNaming(entryPath, dataRoot);
+  return recordsOf(entryPath).some((record) => mayStillName(record, entryPath));
+}

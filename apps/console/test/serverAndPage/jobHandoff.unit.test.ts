@@ -1089,10 +1089,22 @@ describe("handoffCaveats (the panel's before-you-schedule list)", () => {
 
   test("a pasted credential is saved to a file the credential path points at", () => {
     expect(handoffCaveats(handoffWith("sftp", true))).toContain(
-      "The SFTP credential you pasted into the console is not saved as a " +
-        "file. Save it to a file on the scheduling machine and point the " +
-        "credential path at that file.",
+      "A scheduled run cannot read the file the console wrote your pasted " +
+        "SFTP credential to. Save the credential to a file on the " +
+        "scheduling machine and point the credential path at that file.",
     );
+  });
+
+  test("a pasted credential the console keeps is not to be saved again here", () => {
+    const caveats = handoffCaveats({
+      ...handoffWith("sftp", true),
+      credentialKept: true,
+    }).join(" ");
+    expect(caveats).toContain(
+      "An installed Alcove reads that file when your account runs it on this " +
+        "computer.",
+    );
+    expect(caveats).not.toContain("A scheduled run cannot read");
   });
 
   test("the list leads with a missing signing setting and ends on the pin", () => {

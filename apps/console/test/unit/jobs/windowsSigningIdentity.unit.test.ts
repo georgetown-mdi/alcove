@@ -341,7 +341,6 @@ describe("what covers the account's signing identity on Windows", () => {
       {
         rendezvousLegs: () => [],
         openedDocument: () => undefined,
-        heldPairCredentialPath: () => undefined,
       },
     );
     expect(() =>

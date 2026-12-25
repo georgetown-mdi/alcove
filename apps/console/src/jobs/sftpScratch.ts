@@ -11,6 +11,7 @@ import {
 } from "./jobEnv";
 import { WORKDIR_MODE, createOwnerOnlyFile } from "./workdir";
 import { JobApiConfigError } from "./gate";
+import { isKeptCredentialEntry } from "./keptCredentials";
 import { isPathWithin } from "./pathContainment";
 import { isProcessRunning } from "./processRunning";
 
@@ -20,14 +21,11 @@ import { isProcessRunning } from "./processRunning";
  * `JOB_RENDEZVOUS_DIR`, and needs no extra operator mount, so a raw paste
  * works with only the data root mounted. A pasted secret lives at rest only
  * here, as a server-owned 0600 file the CLI child reads as an `@path`, for as
- * long as the authored connection holds it: clearing or replacing the
- * connection deletes it, and it outlasts every run and every deleted exchange
- * in between. The directory is owner-only (0700) and swept clean
- * at server start, so a credential orphaned by a restart never lingers --
- * unlike a workdir, an SSH credential must not inherit the "lingers until
- * deleted" behavior. `/run` is the conventional runtime-state location; a
- * tmpfs keeps secrets off disk: docs/spec/SERVER_JOB_CONNECTIONS.md,
- * "A tmpfs for the scratch directory".
+ * long as an `alcove.yaml` names it or this console holds it for a connection
+ * or a run ({@link sweepPastedCredentials}). The directory is owner-only
+ * (0700). `/run` is the conventional runtime-state location; a tmpfs keeps
+ * secrets off disk: docs/spec/SERVER_JOB_CONNECTIONS.md, "A tmpfs for the
+ * scratch directory".
  */
 export const SFTP_CREDENTIAL_SCRATCH_DIR = "/run/alcove/sftp-credentials";
 
@@ -55,10 +53,11 @@ export function resolveSftpCredentialScratchDir(
  * Prepare the pasted-credential scratch directory at server start, fail-closed:
  * assert it resolves strictly OUTSIDE every operator mount -- the data root,
  * every rendezvous mount, the secrets mount, and the work-input directory,
- * each in both nesting directions -- create it owner-only, and SWEEP any
- * credential a prior run orphaned. A scratch dir coinciding with, nesting
- * under, or containing any of those mounts would expose a pasted secret or be
- * destroyed by the boot sweep, so it refuses the boot. Containment is checked
+ * each in both nesting directions -- create it owner-only, and remove every
+ * credential no `alcove.yaml` names ({@link sweepPastedCredentials}). A
+ * scratch dir coinciding with, nesting under, or containing any of those
+ * mounts would expose a pasted secret or be destroyed by the boot sweep, so it
+ * refuses the boot. Containment is checked
  * on the realpath twice: BEFORE any directory is created or re-moded (so a
  * symlinked scratch path cannot cause a side effect before the refusal), and
  * again after creation and before the destructive sweep (so a symlink swapped
@@ -67,8 +66,7 @@ export function resolveSftpCredentialScratchDir(
  * JobApiConfigError} that refuses startup, matching the console's posture.
  *
  * On Windows several consoles of one account share the directory, so each keeps
- * its credentials in a subdirectory of its own ({@link ownScratchDir}), and the
- * sweep leaves a running console's ({@link belongsToRunningConsole}). The
+ * its credentials in a subdirectory of its own ({@link ownScratchDir}). The
  * directory returned is the shared one: a file anywhere under it is a pasted
  * credential, whichever console wrote it.
  */
@@ -96,16 +94,9 @@ export function setupSftpCredentialScratchDir(
   }
   assertScratchOutside(realpathIfPresent(resolved), exclusions);
   try {
-    sweepScratchDir(resolved);
+    sweepPastedCredentials(resolved, dataRoot);
   } catch (error) {
     throw scratchFsError(resolved, "swept", error);
-  }
-  if (process.platform !== "win32") return resolved;
-  const own = ownScratchDir(resolved);
-  try {
-    fs.mkdirSync(own);
-  } catch (error) {
-    throw scratchFsError(own, "created", error);
   }
   return resolved;
 }
@@ -119,29 +110,20 @@ function ownScratchDir(scratchDir: string): string {
 }
 
 /**
- * Remove this console's own subdirectory of the scratch directory
- * ({@link ownScratchDir}) and every credential in it, as the server stops.
- * Elsewhere than on Windows it does nothing: the container takes the directory
- * with it.
- */
-export function removeOwnSftpCredentialScratchDir(scratchDir: string): void {
-  if (process.platform !== "win32") return;
-  fs.rmSync(ownScratchDir(scratchDir), { recursive: true, force: true });
-}
-
-/**
  * Materialize a pasted credential value to a server-owned file under
  * `scratchDir` ({@link ownScratchDir}) with a server-generated name, readable
  * by this account alone, returning its absolute path. The value is written and
  * then dropped: the caller holds it only between request parse and this write.
  * A failed write removes what it wrote ({@link createOwnerOnlyFile}), and the
- * boot sweep is the safety check for any residue.
+ * next sweep is the safety check for any residue.
  */
 export function materializeSftpCredential(
   scratchDir: string,
   value: string,
 ): string {
-  const filePath = path.join(ownScratchDir(scratchDir), crypto.randomUUID());
+  const folder = ownScratchDir(scratchDir);
+  fs.mkdirSync(folder, { recursive: true, mode: WORKDIR_MODE });
+  const filePath = path.join(folder, crypto.randomUUID());
   createOwnerOnlyFile(filePath, value);
   return filePath;
 }
@@ -302,18 +284,76 @@ function belongsToRunningConsole(name: string): boolean {
   return pid !== process.pid && isProcessRunning(pid);
 }
 
-/** Remove every entry directly under the scratch directory except a running
- * console's own ({@link belongsToRunningConsole}). A missing or
- * unreadable directory is a no-op -- the create step is the one that must
- * succeed. */
-function sweepScratchDir(dir: string): void {
-  let names: Array<string>;
-  try {
-    names = fs.readdirSync(dir);
-  } catch {
-    return;
+/**
+ * Remove from the scratch directory every pasted credential that no
+ * `alcove.yaml` may still name ({@link isKeptCredentialEntry}) and that is not
+ * one of `held`, the files this console uses now, with the subdirectories this
+ * empties. A running console's own ({@link belongsToRunningConsole}) is left
+ * alone. It runs at the server's start, at its stop, and wherever the console
+ * lets go of a credential. A missing or unreadable directory is a no-op.
+ */
+export function sweepPastedCredentials(
+  scratchDir: string,
+  dataRoot: string,
+  held: ReadonlyArray<string> = [],
+): void {
+  for (const entry of entriesOf(scratchDir)) {
+    const entryPath = path.join(scratchDir, entry.name);
+    if (entry.isDirectory()) {
+      if (belongsToRunningConsole(entry.name)) continue;
+      sweepPastedCredentials(entryPath, dataRoot, held);
+      if (fs.readdirSync(entryPath).length === 0) fs.rmdirSync(entryPath);
+    } else if (!isKeptCredentialEntry(entryPath, dataRoot, held))
+      fs.rmSync(entryPath, { force: true });
   }
-  for (const name of names)
-    if (!belongsToRunningConsole(name))
-      fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+}
+
+function entriesOf(dir: string): Array<fs.Dirent> {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * How long a file in the scratch directory can last: `account` on a native
+ * install, where it is the account's own folder; `mount` in a container whose
+ * directory is on a mount of its own; `container` where it goes with the
+ * container, on the container's own filesystem or in memory. An unreadable
+ * mount table (`mountTable`, the text of `/proc/self/mountinfo`) is
+ * `container`, the answer that warns.
+ */
+export function pastedCredentialPlace(
+  scratchDir: string,
+  mountTable: () => string = () =>
+    fs.readFileSync("/proc/self/mountinfo", "utf8"),
+): "account" | "mount" | "container" {
+  if (process.platform !== "linux") return "account";
+  let lines: Array<string>;
+  try {
+    lines = mountTable().split("\n");
+  } catch {
+    return "container";
+  }
+  const target = intendedRealpath(path.resolve(scratchDir));
+  let holding = { point: "/", type: "" };
+  for (const line of lines) {
+    const [mount, filesystem] = line.split(" - ");
+    const point = mount
+      .split(" ")
+      .at(4)
+      ?.replace(/\\([0-7]{3})/g, (_match, octal: string) =>
+        String.fromCharCode(parseInt(octal, 8)),
+      );
+    if (
+      point !== undefined &&
+      point.length >= holding.point.length &&
+      isPathWithin(point, target, "at-or-under")
+    )
+      holding = { point, type: filesystem?.split(" ")[0] ?? "" };
+  }
+  return holding.point === "/" || ["tmpfs", "ramfs"].includes(holding.type)
+    ? "container"
+    : "mount";
 }

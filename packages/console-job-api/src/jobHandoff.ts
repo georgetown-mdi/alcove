@@ -26,6 +26,12 @@ export interface JobHandoff {
   /** Whether the SFTP credential was pasted rather than a file the operator owns. */
   credentialPasted: boolean;
   /**
+   * Whether the console keeps a pasted credential in the file `alcove.yaml`
+   * names, where an installed Alcove run by the same account on the same
+   * computer reads it. Absent where it does not.
+   */
+  credentialKept?: boolean;
+  /**
    * Whether the run signed under a long-lived identity (`certificate` mode).
    * The scheduled run must load the same key file: a fresh `alcove identity
    * fingerprint` creates a key the partner's pin rejects.

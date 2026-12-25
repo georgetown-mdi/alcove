@@ -58,6 +58,7 @@ export function parseHandoff(body: unknown): JobHandoff | null {
     usedKeyFile,
     keyFileBesideConfiguration,
     credentialPasted,
+    credentialKept,
     usedSigningIdentity,
     signingSettingsToSet,
     bindPaths,
@@ -70,6 +71,8 @@ export function parseHandoff(body: unknown): JobHandoff | null {
   if (typeof usedKeyFile !== "boolean") return null;
   if (typeof keyFileBesideConfiguration !== "boolean") return null;
   if (typeof credentialPasted !== "boolean") return null;
+  if (credentialKept !== undefined && typeof credentialKept !== "boolean")
+    return null;
   if (typeof usedSigningIdentity !== "boolean") return null;
   const parsedSigningSettings = parseSigningSettings(signingSettingsToSet);
   if (parsedSigningSettings === null) return null;
@@ -85,6 +88,7 @@ export function parseHandoff(body: unknown): JobHandoff | null {
     usedKeyFile,
     keyFileBesideConfiguration,
     credentialPasted,
+    ...(credentialKept === true ? { credentialKept } : {}),
     usedSigningIdentity,
     ...(parsedSigningSettings.length > 0
       ? { signingSettingsToSet: parsedSigningSettings }
@@ -199,7 +203,7 @@ const { sharedFolder, outboundSharedFolder } = CONSOLE_MOUNT_POINTS;
  * pasted credential, and the host-key pin.
  */
 export function handoffCaveats(handoff: JobHandoff): Array<string> {
-  const { channel, credentialPasted } = handoff;
+  const { channel, credentialPasted, credentialKept } = handoff;
   const caveats: Array<string> = [];
   if (handoff.signingSettingsToSet !== undefined)
     caveats.push(unsetSigningSettingsCaveat(handoff.signingSettingsToSet));
@@ -212,7 +216,16 @@ export function handoffCaveats(handoff: JobHandoff): Array<string> {
       "runs the schedule."
     : "For an installed Alcove, set it to the shared folder on the machine " +
       "that runs the schedule.";
-  if (channel === "sftp" && workingFolder)
+  if (credentialKept === true)
+    caveats.push(
+      "The connection details and host-key fingerprint are in alcove.yaml, " +
+        "which also names the file the console keeps your pasted SFTP " +
+        "credential in. An installed Alcove reads that file when your " +
+        "account runs it on this computer. For a container or another " +
+        "machine, save the credential to a file there and set the " +
+        "credential path to that file.",
+    );
+  else if (channel === "sftp" && workingFolder)
     caveats.push(
       "The connection details and host-key fingerprint are in alcove.yaml, " +
         "but its credential path is this console's - set it to the " +
@@ -253,11 +266,11 @@ export function handoffCaveats(handoff: JobHandoff): Array<string> {
         : "The shared folder path is a placeholder. Set it to the shared " +
             "folder on the machine that runs the schedule.",
     );
-  if (credentialPasted)
+  if (credentialPasted && credentialKept !== true)
     caveats.push(
-      "The SFTP credential you pasted into the console is not saved as " +
-        "a file. Save it to a file on the scheduling machine and point " +
-        "the credential path at that file.",
+      "A scheduled run cannot read the file the console wrote your pasted " +
+        "SFTP credential to. Save the credential to a file on the " +
+        "scheduling machine and point the credential path at that file.",
     );
   if (channel === "sftp")
     caveats.push(

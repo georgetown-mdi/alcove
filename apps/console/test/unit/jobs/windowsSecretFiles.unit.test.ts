@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -13,9 +14,9 @@ import {
 import { createWorkdir, generateJobId, writeJobFile } from "@jobs/workdir";
 import {
   materializeSftpCredential,
-  removeOwnSftpCredentialScratchDir,
   resolveSftpCredentialScratchDir,
   setupSftpCredentialScratchDir,
+  sweepPastedCredentials,
 } from "@jobs/sftpScratch";
 import { AuthoredResources } from "@jobs/authoredResources";
 import { JOB_SFTP_CREDENTIAL_DIR_ENV } from "@jobs/jobEnv";
@@ -111,11 +112,37 @@ describe("the credential folder on Windows", () => {
       setupSftpCredentialScratchDir(shared, path.join(base, "data-root"), []),
     ).toBe(shared);
 
-    expect(fs.readdirSync(path.join(shared, String(process.pid)))).toEqual([]);
-    expect(fs.readdirSync(shared).sort()).toEqual(
-      [String(process.ppid), String(process.pid)].sort(),
-    );
+    expect(fs.readdirSync(shared)).toEqual([String(process.ppid)]);
     expect(fs.readFileSync(running, "utf8")).toBe("secret");
+  });
+
+  test("a credential alcove.yaml names outlasts the console that wrote it", () => {
+    const base = scratchDir("windows-kept");
+    const shared = path.join(base, "sftp-credentials");
+    const dataRoot = path.join(base, "data-root");
+    fs.mkdirSync(dataRoot);
+    const [kept, unnamed] = [randomUUID(), randomUUID()].map((name) =>
+      path.join(shared, String(endedPid()), name),
+    );
+    for (const file of [kept, unnamed]) {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, "secret");
+    }
+    fs.writeFileSync(
+      path.join(dataRoot, "alcove.yaml"),
+      `connection:\n  channel: sftp\n  server:\n    password: "@${kept}"\n`,
+    );
+
+    setupSftpCredentialScratchDir(shared, dataRoot, []);
+    sweepPastedCredentials(shared, dataRoot);
+
+    expect(fs.readFileSync(kept, "utf8")).toBe("secret");
+    expect(fs.existsSync(unnamed)).toBe(false);
+    // The record beside it is this account's alone too.
+    const runs = icaclsRuns();
+    expect(runs).toHaveLength(1);
+    expect(runs[0].file.startsWith(`${kept}.`)).toBe(true);
+    expectNarrowedWhileEmpty(runs[0]);
   });
 
   test("a console of another account counts as running", () => {
@@ -179,7 +206,6 @@ describe("the credential folder on Windows", () => {
       { dataRoot, jobSecretsDir: undefined, credentialScratchDir: shared },
       {
         rendezvousLegs: () => [],
-        heldPairCredentialPath: () => undefined,
         openedDocument: () => undefined,
       },
     );
@@ -204,14 +230,13 @@ describe("the credential folder on Windows", () => {
     ).toThrow("belongs to the console");
   });
 
-  test("the server's close removes this console's credentials alone", async () => {
+  test("the server's close removes this console's unnamed credentials alone", async () => {
     const base = scratchDir("windows-close");
     const shared = path.join(base, "sftp-credentials");
-    bootSftpCredentialScratchDir({
-      VITE_DEPLOYMENT_PROFILE: "console",
-      JOB_DATA_ROOT: path.join(base, "data-root"),
-      [JOB_SFTP_CREDENTIAL_DIR_ENV]: shared,
-    });
+    vi.stubEnv("VITE_DEPLOYMENT_PROFILE", "console");
+    vi.stubEnv("JOB_DATA_ROOT", path.join(base, "data-root"));
+    vi.stubEnv(JOB_SFTP_CREDENTIAL_DIR_ENV, shared);
+    bootSftpCredentialScratchDir();
     materializeSftpCredential(
       globalThis.jobSftpCredentialScratchDir!,
       "hunter2",
@@ -225,13 +250,6 @@ describe("the credential folder on Windows", () => {
 
     expect(fs.readdirSync(shared)).toEqual([path.basename(other)]);
   });
-});
-
-test("elsewhere the close leaves the folder to the container", () => {
-  stubPlatform("linux");
-  const directory = scratchDir("container-close");
-  removeOwnSftpCredentialScratchDir(directory);
-  expect(fs.existsSync(directory)).toBe(true);
 });
 
 test("a run's files have their access lists narrowed before they are written", async () => {

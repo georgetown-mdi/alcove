@@ -160,12 +160,14 @@ function workingFolderHandoff(
   intent: JobExchangeIntent,
   {
     credentialPasted,
+    pastedCredentialsKept,
     filedropSplit,
     credentials,
     keyStoreNamed,
     document,
   }: {
     credentialPasted: boolean;
+    pastedCredentialsKept: boolean;
     filedropSplit: boolean;
     credentials: Partial<Record<CredentialFileField, string>>;
     keyStoreNamed: boolean;
@@ -195,6 +197,9 @@ function workingFolderHandoff(
     usedKeyFile: !namesKeyStore,
     keyFileBesideConfiguration: !namesKeyStore,
     credentialPasted: intent.channel === "sftp" && credentialPasted,
+    ...(intent.channel === "sftp" && credentialPasted && pastedCredentialsKept
+      ? { credentialKept: true }
+      : {}),
     usedSigningIdentity,
     bindPaths: uniqueAbsoluteBindPaths([
       ...connectionPaths,
@@ -384,6 +389,11 @@ interface JobHandoffRunFacts {
    */
   credentialPasted: boolean;
   /**
+   * Whether the file of a pasted credential `alcove.yaml` names is one an
+   * installed Alcove run by the same account reads. Absent is false.
+   */
+  pastedCredentialsKept?: boolean;
+  /**
    * Whether this console provisions the inbound/outbound rendezvous pair. Read
    * only on the filedrop channel, whose template it decides between the single
    * shared directory and the two-directory form.
@@ -420,6 +430,7 @@ export function buildJobHandoff(
   serverEntry: JobSftpServerEntry | undefined,
   {
     credentialPasted,
+    pastedCredentialsKept = false,
     filedropSplit,
     keyStoreNamed = false,
     workingFolder,
@@ -440,6 +451,7 @@ export function buildJobHandoff(
   if (intent.channel === "webrtc" || workingFolder !== undefined)
     return workingFolderHandoff(intent, {
       credentialPasted,
+      pastedCredentialsKept,
       filedropSplit,
       credentials: workingFolder?.credentials ?? {},
       keyStoreNamed,

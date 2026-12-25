@@ -29,7 +29,9 @@ import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConne
  *   username, credential reference, or fingerprint; `credentialWarnings` names
  *   any credential field that resolves inside the data root or rendezvous
  *   mount (field and directory only); `zeroSetupRefusal` is the token a
- *   zero-setup create would refuse the connection with. The console web build
+ *   zero-setup create would refuse the connection with. Either form adds
+ *   `pastedCredentialEndsWithContainer: true` where a pasted credential's file
+ *   goes with the container. The console web build
  *   gates the run-SFTP-here behavior and authors an invitation endpoint from
  *   this locator.
  * - `PUT` authors the connection from a file-reference credential body. A
@@ -48,11 +50,14 @@ export const route = defineJobRoute({
       const gate = gateJobRoute(request);
       if (gate.kind === "response") return gate.response;
       const connection = gate.manager.sftpProjection();
-      return jobJsonResponse(
-        connection === null
+      return jobJsonResponse({
+        ...(connection === null
           ? { configured: false }
-          : { configured: true, ...connection },
-      );
+          : { configured: true, ...connection }),
+        ...(gate.manager.pastedCredentialPlace() === "container"
+          ? { pastedCredentialEndsWithContainer: true }
+          : {}),
+      });
     },
     PUT: async ({ request }) => {
       const gate = gateJobRoute(request);

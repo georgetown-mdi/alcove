@@ -516,7 +516,7 @@ docker run --rm -p 127.0.0.1:3000:3000 \
   docker.io/gumdi/alcove:latest serve
 ```
 
-The path must sit outside every folder you mounted -- the data root, the input directory, the shared folders, and the secrets directory -- or the console refuses to start. It is container-internal and goes with the container. The variable is required once you name an account: a console that cannot create the directory refuses to start, naming this variable.
+The path must sit outside every folder you mounted -- the data root, the input directory, the shared folders, and the secrets directory -- or the console refuses to start. It is container-internal and goes with the container, a pasted credential in it included, unless you mount a volume there ([CONSOLE.md](CONSOLE.md#authoring-the-sftp-connection)). The variable is required once you name an account: a console that cannot create the directory refuses to start, naming this variable.
 
 **The console launcher does this for you.** On macOS and Linux, the `start-alcove.sh` published with each release runs the container as the account that started it, passes `JOB_SFTP_CREDENTIAL_DIR`, and runs the container's `alcove doctor mount` checks over every folder it is about to mount, as that account, before the console starts. The data root and the shared folder have to pass the write checks; the input folder has to be readable, and the launcher binds it read-only. Under `sudo` it runs the container as the account `sudo` came from; from a root login with no account to name, it passes no `--user`.
 

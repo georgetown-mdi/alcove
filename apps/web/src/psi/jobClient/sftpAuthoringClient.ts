@@ -231,6 +231,25 @@ export async function deleteSftpConnection(
   }
 }
 
+/** Whether the console says a pasted credential's file goes with its container
+ * (`GET /api/jobs/sftp`). False where it does not answer: the warning this
+ * decides is advisory. */
+export async function pastedCredentialEndsWithContainer(
+  fetchImpl: typeof fetch = fetch,
+): Promise<boolean> {
+  try {
+    const response = await fetchImpl("/api/jobs/sftp", { method: "GET" });
+    if (!response.ok) return false;
+    const body = await readJsonOrNull(
+      response,
+      MAX_SFTP_CONNECTION_RESPONSE_BYTES,
+    );
+    return isRecord(body) && body.pastedCredentialEndsWithContainer === true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The outcome of a `POST /api/jobs/sftp/probe` host-key read:
  * - `ok`: the console read a host key; holds the observed fingerprint and key
