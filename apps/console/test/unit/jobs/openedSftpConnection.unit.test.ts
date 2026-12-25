@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 import { JobApiConfigError } from "@jobs/gate";
@@ -14,6 +14,7 @@ import {
   VALID_SHARED_SECRET,
   validLinkageTerms,
 } from "../../utils/jobFixtures";
+import { stubPlatform } from "../../utils/stubPlatform";
 
 const { scratchDir, cleanup: removeScratchDirs } = trackScratchDirs();
 const managers: Array<JobManager> = [];
@@ -21,6 +22,7 @@ const managers: Array<JobManager> = [];
 afterEach(() => {
   for (const manager of managers.splice(0)) manager.shutdown();
   removeScratchDirs();
+  vi.restoreAllMocks();
 });
 
 const FINGERPRINT = `SHA256:${"A".repeat(43)}`;
@@ -272,6 +274,100 @@ describe("changing the SFTP connection of an opened configuration", () => {
       ).rejects.toThrow(JobApiConfigError);
     expect(text()).toBe(before);
   });
+
+  // A signed save of a file naming no identity file reads one, which is where
+  // the save yields, so a change made once the call returns lands during it.
+  const signedPaste = {
+    signingMode: "certificate",
+    server: {
+      credential: { kind: "raw", value: "pasted-one", credType: "password" },
+    },
+  } as const;
+  const changedRefusal = {
+    kind: "refused",
+    reason: "configuration-changed",
+  };
+
+  test("a file changed during the edit is refused and left as it was changed", async () => {
+    const { manager, root, pasted, text } = opened();
+    const changed = text().replace("sftp.example.org", "edited.example.org");
+    const saving = manager.saveOpenedConfigurationSettings(signedPaste);
+    fs.writeFileSync(path.join(root, "alcove.yaml"), changed);
+    expect(await saving).toMatchObject(changedRefusal);
+    expect(text()).toBe(changed);
+    expect(fs.readdirSync(pasted)).toEqual([]);
+  });
+
+  test("a file removed during the edit leaves no pasted credential", async () => {
+    const { manager, root, pasted } = opened();
+    const saving = manager.saveOpenedConfigurationSettings(signedPaste);
+    expect(fs.readdirSync(pasted)).toHaveLength(1);
+    fs.rmSync(path.join(root, "alcove.yaml"));
+    expect(await saving).toMatchObject(changedRefusal);
+    expect(fs.readdirSync(pasted)).toEqual([]);
+  });
+
+  test("a pasted credential the file names through a link is kept", async () => {
+    const { manager, root, secrets, pasted, text } = opened();
+    await manager.saveOpenedConfigurationSettings({
+      server: {
+        credential: { kind: "raw", value: "pasted-one", credType: "password" },
+      },
+    });
+    const [held] = fs.readdirSync(pasted);
+    const link = path.join(secrets, "linked.txt");
+    fs.symlinkSync(path.join(pasted, held), link);
+    fs.writeFileSync(
+      path.join(root, "alcove.yaml"),
+      text().replace(path.join(pasted, held), link),
+    );
+    manager.openMountedConfiguration();
+    expect(
+      await manager.saveOpenedConfigurationSettings({ csvDelimiter: ";" }),
+    ).toMatchObject({ kind: "saved" });
+    expect(fs.readdirSync(pasted)).toEqual([held]);
+  });
+
+  test.each(["/secrets/pw", "\\secrets\\pw"])(
+    "on Windows the typed path %s is refused without being repeated",
+    async (typed) => {
+      const { manager, text } = opened();
+      const before = text();
+      stubPlatform("win32");
+      const reference = `@${typed}`;
+      for (const [server, setting] of [
+        [
+          {
+            credential: { kind: "ref", ref: reference, credType: "password" },
+          },
+          "connection.server.password",
+        ],
+        [
+          {
+            credential: {
+              kind: "ref",
+              ref: reference,
+              credType: "private_key",
+            },
+          },
+          "connection.server.private_key",
+        ],
+        [
+          { privateKeyPassphrase: reference },
+          "connection.server.private_key_passphrase",
+        ],
+      ] as const)
+        await expect(
+          manager.saveOpenedConfigurationSettings({ server }),
+        ).rejects.toThrow(
+          new JobApiConfigError(
+            `${setting} must reference a path that starts with a drive ` +
+              "letter or \\\\server\\share after the @",
+          ),
+        );
+      expect(text()).toBe(before);
+    },
+  );
 
   test("a changed server drops the credential chosen for the one before", async () => {
     const { manager } = opened(() => 'password: "@/nowhere/password.txt"');

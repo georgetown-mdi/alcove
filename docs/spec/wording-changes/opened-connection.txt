@@ -33,3 +33,6 @@
 - - -> [A save that changes the connection](#changing-the-sftp-connection) drops the one held for each credential field it writes or removes, each pasted file deleted.
 - - -> It also stands in for one credential line, so a save that writes or removes `password`, `private_key`, or `private_key_passphrase` drops the one held for that field, and `connection` does not list it in `suppliedCredentials`.
 - - -> One pasted to change an opened configuration's connection is kept while that `alcove.yaml` names it ([Changing the SFTP connection](SERVER_JOB_CONFIGURATION.md#changing-the-sftp-connection)).
+- - -> The comparison is of the file's text read as UTF-8, so a change among bytes that are not UTF-8 is not noticed.
+- - -> On Windows a typed path from the root of the current drive, such as `\folder\file`, is refused too.
+- - -> The names are matched by path, following the links of the file the reference names, so a hard link to one of these files, or the file that one of them is itself a link to, is not recognized unless it holds a signing identity document.

@@ -265,6 +265,9 @@ export async function changeOwnSettings(params: {
   words?: EditWords;
   /** Where a saved path that is not portable is warned of. */
   log?: { warn: (message: string) => void };
+  /** Run after the identity file is read and just before the configuration file
+   * is, with nothing yielding between. Where it throws, the file is unchanged. */
+  beforeRead?: () => void;
   /** Run on the changed configuration once every check of the change passes and
    * before the file is written. Where it throws, the file is unchanged. */
   beforeWrite?: (changed: ExchangeSpec) => Promise<void>;
@@ -296,6 +299,7 @@ export async function changeOwnSettings(params: {
   };
   const persist = (write: boolean): OwnSettingsWrite =>
     persistOwnSettings(configPath, editsFor, blocks, { log, words, write });
+  params.beforeRead?.();
   if (beforeWrite !== undefined) await beforeWrite(persist(false).spec);
   return { ...persist(true), givenIdentity };
 }

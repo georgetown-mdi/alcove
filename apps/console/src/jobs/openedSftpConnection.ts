@@ -5,12 +5,22 @@
  * docs/spec/SERVER_JOB_CONFIGURATION.md, "Changing the SFTP connection".
  */
 
-import { CREDENTIAL_FILE_FIELDS } from "@alcove/printed-run-commands/connectionPathFields";
+import {
+  CREDENTIAL_FILE_FIELDS,
+  CREDENTIAL_FILE_FIELD_SPELLINGS,
+  credentialFileReference,
+} from "@alcove/printed-run-commands/connectionPathFields";
+import { unusablePathForm } from "@alcove/cli-contract/config-paths";
 
-import { credentialReferencePath } from "./consoleOwnedFiles";
+import {
+  credentialReferencePath,
+  realpathOrResolved,
+} from "./consoleOwnedFiles";
+import { JobApiConfigError } from "./gate";
 import { mountedInPlaceConfiguration } from "./configLoad";
 import { validateSuppliedCredential } from "./sftpServer";
 
+import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { LoadedConfigurationResponse } from "./configLoad";
 import type { OpenedSftpServerChange } from "@alcove/console-job-api/sftpConnection";
@@ -33,6 +43,20 @@ type SftpServer = Extract<
   { channel: "sftp" }
 >["server"];
 
+/** Refuse a typed reference Windows would read from the current drive's root,
+ * which the edit cannot write, in words that hold no path. */
+function refuseCurrentDrivePath(
+  field: CredentialFileField,
+  typed: string,
+): void {
+  const reference = credentialFileReference(typed);
+  if (reference !== undefined && unusablePathForm(reference) === "rootRelative")
+    throw new JobApiConfigError(
+      `${CREDENTIAL_FILE_FIELD_SPELLINGS[field].yamlPath} must reference a ` +
+        "path that starts with a drive letter or \\\\server\\share after the @",
+    );
+}
+
 /**
  * The edit of `stated`, the file's `connection.server`, that makes `change`.
  * A credential given replaces the file's primary one, whichever method it
@@ -54,6 +78,7 @@ export function openedServerEdit(
   // The passphrase is a file reference, so it is checked before a pasted
   // credential is written to a file.
   if (privateKeyPassphrase !== undefined) {
+    refuseCurrentDrivePath("privateKeyPassphrase", privateKeyPassphrase);
     const checked = validateSuppliedCredential(
       "privateKeyPassphrase",
       { kind: "ref", ref: privateKeyPassphrase },
@@ -68,6 +93,7 @@ export function openedServerEdit(
       credType === "password"
         ? (["password", "privateKey"] as const)
         : (["privateKey", "password"] as const);
+    if (source.kind === "ref") refuseCurrentDrivePath(field, source.ref);
     const checked = validateSuppliedCredential(field, source, places);
     server[field] = checked.reference;
     server[replaced] = null;
@@ -95,21 +121,32 @@ export function openedServerEdit(
 export class OpenedPastedCredentials {
   private readonly paths = new Set<string>();
 
-  /** Hold `written`, then remove from the held files, and return, each one the
-   * `alcove.yaml` in `dataRoot` does not name: none where that file is no sftp
-   * configuration the console can read. */
-  releasedBy(dataRoot: string, written: ReadonlyArray<string>): Array<string> {
-    for (const filePath of written) this.paths.add(filePath);
+  /** Hold `made`, the files one save made, then remove from the held files, and
+   * return, each one the `alcove.yaml` in `dataRoot` does not name, links
+   * followed. Where that file is no sftp configuration the console can read,
+   * only `made` is released, and only where the save did not end `saved`. */
+  releasedBy(
+    dataRoot: string,
+    made: ReadonlyArray<string>,
+    saved: boolean,
+  ): Array<string> {
+    for (const filePath of made) this.paths.add(filePath);
     if (this.paths.size === 0) return [];
     const mounted = mountedInPlaceConfiguration(dataRoot, "sftp");
-    if (mounted === undefined) return [];
-    const named = CREDENTIAL_FILE_FIELDS.map((field) =>
-      credentialReferencePath(mounted.serverCredentials[field], dataRoot),
-    );
-    const released = [...this.paths].filter(
-      (filePath) =>
-        !named.includes(credentialReferencePath(`@${filePath}`, dataRoot)),
-    );
+    let released: Array<string>;
+    if (mounted === undefined) released = saved ? [] : [...made];
+    else {
+      const named = CREDENTIAL_FILE_FIELDS.flatMap((field) => {
+        const filePath = credentialReferencePath(
+          mounted.serverCredentials[field],
+          dataRoot,
+        );
+        return filePath === undefined ? [] : [realpathOrResolved(filePath)];
+      });
+      released = [...this.paths].filter(
+        (filePath) => !named.includes(realpathOrResolved(filePath)),
+      );
+    }
     for (const filePath of released) this.paths.delete(filePath);
     return released;
   }

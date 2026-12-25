@@ -257,11 +257,13 @@ export type OwnSettingsEditResult =
 /**
  * Write `edit` into the configuration file at `configPath`. The file is read,
  * checked and replaced without yielding, so no other edit of this process
- * falls between.
+ * falls between. `beforeRead` runs just before that read, with nothing yielding
+ * between them: where it throws, the edit is refused and the file unchanged.
  */
 export async function editOwnSettings(
   configPath: string,
   { settings, server = {}, terms, identityFile }: OwnSettingsEdit,
+  beforeRead?: () => void,
 ): Promise<OwnSettingsEditResult> {
   const warnings: Array<string> = [];
   const log = { warn: (message: string) => void warnings.push(message) };
@@ -278,6 +280,7 @@ export async function editOwnSettings(
       ...(terms !== undefined ? { blocks: termsBlocks(terms) } : {}),
       words: CONSOLE_EDIT_WORDS,
       log,
+      beforeRead,
     });
     await warnOfIdentityChange(configPath, change, log, CONSOLE_EDIT_WORDS);
   } catch (error) {

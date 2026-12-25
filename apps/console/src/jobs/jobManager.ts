@@ -3067,7 +3067,8 @@ export class JobManager {
    * signs with, also writes the path `identityLocation` resolves to, as
    * {@link handBackOpenedConfiguration} does. A change to an sftp file's
    * connection is part of the same edit ({@link openedServerEdit}); a pasted
-   * credential's file is deleted once `alcove.yaml` does not name it.
+   * credential's file is deleted once `alcove.yaml` does not name it
+   * ({@link OpenedPastedCredentials.releasedBy}).
    *
    * @throws {ConsoleShuttingDownError} after {@link shutdown}.
    * @throws {SigningIdentityLocationError} when that location does not resolve
@@ -3131,8 +3132,10 @@ export class JobManager {
         },
       };
     };
+    let saved = false;
     try {
       const result = await this.saveOpenedConfiguration(compose);
+      saved = result.kind === "saved";
       return result.kind === "saved" && serverEdit !== undefined
         ? {
             ...result,
@@ -3143,6 +3146,7 @@ export class JobManager {
       for (const filePath of this.openedPastedCredentials.releasedBy(
         this.dataRoot,
         serverEdit?.materializedPaths ?? [],
+        saved,
       ))
         this.authoredResources.releasePastedCredential(filePath);
     }
@@ -3151,7 +3155,8 @@ export class JobManager {
   /**
    * One save of the opened configuration ({@link editOwnSettings}), with what
    * `compose` asks of the opened document, once nothing else holds the file
-   * and the file is still the bytes this console opened or last saved.
+   * and the file is still the bytes this console opened or last saved, checked
+   * again as the edit reads it.
    */
   private async saveOpenedConfiguration(
     compose: (document: ExchangeSpec) => OpenedConfigurationSave,
@@ -3167,29 +3172,31 @@ export class JobManager {
     if (holder !== undefined)
       return WORKING_FOLDER_FLIGHT_REFUSALS[holder].saveRefusal;
     const opened = this.openedConfiguration;
+    const changedSinceOpened: ConfigurationSettingsSaveResult = {
+      kind: "refused",
+      message: CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
+      reason: CONFIGURATION_CHANGED_SAVE_REFUSAL,
+    };
     if (
       opened === undefined ||
       !mountedConfigurationUnchanged(this.dataRoot, opened.source)
     )
-      return {
-        kind: "refused",
-        message: CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
-        reason: CONFIGURATION_CHANGED_SAVE_REFUSAL,
-      };
+      return changedSinceOpened;
     const save = compose(
       opened.document ?? mountedConfigurationDocument(opened.source),
     );
     if (save.kind === "refused") return save;
     if (!changesAnything(save.edit)) return { kind: "unchanged" };
     const configPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.config);
-    if (configPath === null)
-      return {
-        kind: "refused",
-        message: CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
-        reason: CONFIGURATION_CHANGED_SAVE_REFUSAL,
-      };
+    if (configPath === null) return changedSinceOpened;
     return this.runSingleFlight("configSave", async () => {
-      const result = await editOwnSettings(configPath, save.edit);
+      let changedDuringEdit = false;
+      const result = await editOwnSettings(configPath, save.edit, () => {
+        if (mountedConfigurationUnchanged(this.dataRoot, opened.source)) return;
+        changedDuringEdit = true;
+        throw new Error("alcove.yaml changed since it was opened");
+      });
+      if (changedDuringEdit) return changedSinceOpened;
       if (result.kind === "refused")
         return { kind: "edit-refused", detail: result.reason };
       if (mountedConfigurationUnchanged(this.dataRoot, opened.source))
