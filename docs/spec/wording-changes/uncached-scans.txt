@@ -1,2 +1,0 @@
-- - -> A commit pin fixes an action's code, not what the action downloads when it runs.
-- - -> The release's image scan fetches its scanner and vulnerability database in each run.

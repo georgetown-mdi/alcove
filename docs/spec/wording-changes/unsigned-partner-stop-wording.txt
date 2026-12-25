@@ -1,2 +1,0 @@
-- - -> The shared secret is rotated at that terms exchange, before the refusal, so the invitation is spent; the way forward is in [Signing at acceptance](../CLI.md#signing-at-acceptance).
-- - -> A party whose run kept no configuration is told only to ask its partner to stop signing receipts, not how to set up a signed first run, because an online invite carries no signing setup for the accepting party, and an acceptance that writes a new configuration signs only when the invitation states the inviter's fingerprint.

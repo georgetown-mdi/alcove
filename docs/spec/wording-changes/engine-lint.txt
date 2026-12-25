@@ -1,2 +1,0 @@
-- The root lint, format and Markdown link checks skip `engine/`, which has its own prettier, eslint and clang-format configurations. -> The root format and Markdown link checks skip `engine/`, which has its own prettier and clang-format configurations.
-- - -> The root lint covers the engine's TypeScript (`eslint.config.mjs`).
