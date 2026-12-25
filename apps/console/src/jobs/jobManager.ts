@@ -1190,9 +1190,10 @@ export class JobManager {
     this.refuseAfterShutdown();
     // Claim the slot with no await between the null check and the assignment --
     // every check in between is synchronous -- so two concurrent POSTs cannot
-    // both observe a free slot. The busy check runs first, so an occupied
-    // console answers with the occupying exchange's id, which the caller
-    // re-attaches to, whatever else this create would be refused for.
+    // both observe a free slot. Only the shutdown refusal comes before the busy
+    // check, so a console that is not stopping answers an occupied slot with the
+    // occupying exchange's id, which the caller re-attaches to, whatever else
+    // this create would be refused for.
     if (this.slot !== null) throw new ExchangeBusyError(this.slotId()!);
     this.refuseWhileWorkingFolderFilesHeld();
 
@@ -2280,8 +2281,12 @@ export class JobManager {
     rawBody: unknown,
   ): Promise<SignalingServerProjection> {
     this.refuseAfterShutdown();
-    const projection =
-      await this.authoredResources.authorSignalingServer(rawBody);
+    const projection = await this.authoredResources
+      .authorSignalingServer(rawBody)
+      .catch((error: unknown) => {
+        this.refuseAfterShutdown();
+        throw error;
+      });
     this.refuseAfterShutdown();
     return projection;
   }
@@ -3329,10 +3334,10 @@ export class JobManager {
         update,
       };
       const checked = await runPastedTermsPreview(childArgs);
+      this.refuseAfterShutdown();
       if (!mountedConfigurationUnchanged(this.dataRoot, opened.source))
         return { kind: "configuration-changed" };
       if (checked.kind !== "preview") return checked;
-      if (stop.signal.aborted) return { kind: "failed" };
       if (checked.previewDigest !== previewDigest)
         return {
           kind: "preview-changed",

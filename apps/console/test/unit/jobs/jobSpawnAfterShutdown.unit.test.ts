@@ -10,14 +10,18 @@ import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { ConsoleShuttingDownError } from "@jobs/jobErrors";
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
+import { termsPreviewDigest } from "@jobs/pastedTermsApply";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+import { waitFor } from "@alcove/testkit/waitFor";
 
 import {
   STUB_CLI_PATH,
   TEST_HOST_KEY_FINGERPRINT,
   TEST_SIGNALING_ADDRESS,
+  VALID_SHARED_SECRET,
   validIntent,
+  validLinkageTerms,
 } from "../../utils/jobFixtures";
 
 import type * as WorkdirModule from "@jobs/workdir";
@@ -177,8 +181,7 @@ describe("spawns and pasted credentials are refused once shutdown has started", 
 
 const ID = "00000000-0000-4000-8000-000000000000";
 
-/** Every public method that answers from, or writes, what a manager holds.
- * `subscribe` takes a record only `getJob` hands out. */
+/** Public methods that answer from, or write, what a manager holds. */
 const HELD_STATE_CALLS: ReadonlyArray<[string, (jobs: JobManager) => unknown]> =
   [
     ["createJob", (jobs) => jobs.createJob(validIntent())],
@@ -255,6 +258,11 @@ describe("a manager that has begun its shutdown", () => {
         jobs.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS }),
     ],
     [
+      "a coordination server whose address read fails",
+      (jobs: JobManager) =>
+        jobs.authorSignalingServer({ address: "http://127.0.0.1:1/" }),
+    ],
+    [
       "a job folder being read",
       (jobs: JobManager) => jobs.describeJobFolder(ID),
     ],
@@ -275,5 +283,48 @@ describe("a manager that has begun its shutdown", () => {
 
     await expect(answer).rejects.toBeInstanceOf(ConsoleShuttingDownError);
     await stopped;
+  });
+
+  test("refuses a terms apply whose preview is running, and starts no apply child", async () => {
+    const dataRoot = scratchDir("mid-shutdown-root");
+    fs.writeFileSync(
+      path.join(dataRoot, JOB_FILE_NAMES.config),
+      stringifyYaml(
+        snakeizeKeys({
+          connection: { channel: "filedrop", path: "/srv/exchange" },
+          linkageTerms: validLinkageTerms(),
+        }),
+      ),
+    );
+    fs.writeFileSync(
+      path.join(dataRoot, ".alcove.key"),
+      JSON.stringify({ sharedSecret: VALID_SHARED_SECRET }),
+      { mode: 0o600 },
+    );
+    const log = path.join(scratchDir("mid-shutdown-log"), "apply.log");
+    const jobs = new JobManager({
+      dataRoot,
+      binaryPath: STUB_CLI_PATH,
+      childEnv: { STUB_APPLY_DELAY_MS: "10000", STUB_APPLY_LOG_FILE: log },
+    });
+    jobs.openMountedConfiguration();
+
+    const answer = jobs.applyTermsUpdate({
+      update: "x",
+      previewDigest: termsPreviewDigest(
+        `${JSON.stringify({ version: 1, otherTerms: [], stated: ["linkage terms: no change"] })}\n`,
+      ),
+    });
+    await waitFor(() => fs.existsSync(log), {
+      timeoutMs: 5000,
+      message: "the apply's preview did not start",
+    });
+    const stopped = jobs.shutdown();
+
+    await expect(answer).rejects.toBeInstanceOf(ConsoleShuttingDownError);
+    await stopped;
+    const children = fs.readFileSync(log, "utf8").trim().split("\n");
+    expect(children).toHaveLength(1);
+    expect(children[0]).toContain("--dry-run");
   });
 });
