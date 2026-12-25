@@ -37,7 +37,7 @@ export interface RefusedRuns {
 
 /** The sentence saying every exchange is refused, with core's `reasons`. */
 export const everyExchangeRefused = (
-  under: "this invitation" | "its terms",
+  under: "this invitation" | "its terms" | "these terms",
   reasons: ReadonlyArray<string>,
 ) =>
   messageWithOperatorText`every exchange under ${under} would be refused: ${reasons.join("; ")}.`;
@@ -136,9 +136,9 @@ export function refuseOwnTermsEveryRunRefuses(
 }
 
 /**
- * The log line of a command that wrote or sent `terms` every run refuses,
- * `done` saying what it did with the configuration, its values already
- * escaped. Undefined where a run could take the terms.
+ * The log line of a command over `terms` every run refuses, `done` saying
+ * what it did or can do with the configuration, its values already escaped.
+ * Undefined where a run could take the terms.
  */
 export function ownTermsRefusedWarning(
   terms: LinkageTerms,

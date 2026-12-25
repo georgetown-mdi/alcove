@@ -559,10 +559,11 @@ export async function handler(argv: Arguments): Promise<void> {
       const changes = updateChanges(existing, update, accepted);
       const refused = ownTermsRefusedWarning(
         accepted.linkageTerms,
-        `the terms update was applied to ${redactAndRenderOperatorSuppliedText(
+        `the terms update can be applied to ${redactAndRenderOperatorSuppliedText(
           operatorSuppliedText(configPath),
         )}`,
       );
+      if (refused !== undefined) log.warn(refused);
       if (dryRun) {
         process.stdout.write(`${dryRunLine(changes)}\n`);
         return;
@@ -581,7 +582,6 @@ export async function handler(argv: Arguments): Promise<void> {
                 "the same terms."
               : ""),
         );
-        if (refused !== undefined) log.warn(refused);
         return;
       }
 
@@ -638,7 +638,6 @@ export async function handler(argv: Arguments): Promise<void> {
               "new terms."
             : ""),
       );
-      if (refused !== undefined) log.warn(refused);
     });
   } finally {
     closeLogging?.();

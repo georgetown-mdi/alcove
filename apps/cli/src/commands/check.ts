@@ -82,6 +82,7 @@ import type {
   WebSocketRelayAnswer,
   WebSocketRelayAsking,
 } from "../doctor/websocketRelay";
+import { sentenceStart } from "../keyStoreWords";
 import {
   addLoggingOptions,
   configFileFlag,
@@ -1035,8 +1036,9 @@ const CAUSE_TEXT: Readonly<Record<CheckCauseKind, (shown: string) => string>> =
       "verify on this host.",
     relayUnexpectedAnswer: (shown) =>
       `${shown} did not answer as an Alcove WebSocket relay does.`,
-    connectionRoleMissing: () => WEBRTC_ROLE_MISSING,
-    termsRefused: (shown) => everyExchangeRefused("its terms", [shown]).text,
+    connectionRoleMissing: () => sentenceStart(WEBRTC_ROLE_MISSING),
+    termsRefused: (shown) =>
+      sentenceStart(everyExchangeRefused("these terms", [shown]).text),
     relaysNotAsked: (shown) => `The relays were not checked: ${shown}`,
   };
 

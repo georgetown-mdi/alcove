@@ -937,7 +937,7 @@ In each case stdout holds only the update. With `--json`, stdout holds one JSON 
 
 It refuses (exit 64) when there is no configuration or key file at the paths, when the configuration has no `linkage_terms.identity`, or when the shared secret in the key file has expired. An expired secret cannot authenticate an update; re-establish the partnership as in [Out-of-sync tokens](#out-of-sync-tokens) instead. Because making the update writes `linkage_terms.payload.send` where it is unset or names other columns, the command also refuses, naming the line, where that write meets a YAML anchor, alias, or merge key ([Configuration](#configuration)), and neither prints nor saves an update.
 
-Until your partner applies the update, an exchange between you meets the difference as a [change to your terms](#when-your-partners-terms-change): your partner's run asks at a terminal and refuses unattended.
+Until your partner applies the update, an exchange between you meets the difference as a [change to your terms](#when-your-partners-terms-change): your partner's run asks at a terminal and refuses unattended. Where every exchange under your terms would be refused, no exchange runs until the terms are corrected.
 
 ### Applying an update
 
@@ -947,6 +947,8 @@ Until your partner applies the update, an exchange between you meets the differe
 - **Partnership.** The update was made under a different shared secret: for another partnership, or before an exchange between you replaced the secret. Ask your partner to make the update again with `alcove terms update`, or `alcove update` on Alcove 0.9.0-beta.1. Where an exchange that met your partner's changed terms already wrote them beside the configuration ([When your partner's terms change](#when-your-partners-terms-change)), the refusal also names that file and the `alcove terms apply` command for it.
 - **MAC.** The content was changed after the update was made.
 - **Own update.** The update was made from your own configuration.
+
+Where every exchange under the terms an update leaves you with would be refused, `terms apply` warns on stderr, naming the setting to correct, before it asks and under `--dry-run`. The update can still be applied.
 
 An update that passes is a consent event, shown as an [offline acceptance](#offline-acceptance) shows an invitation:
 

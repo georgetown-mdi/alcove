@@ -1395,7 +1395,7 @@ describe("alcove check, a webrtc connection with no role", () => {
       expect(report.stdout).toBe(
         checkStdoutLines(
           `Checked config file ${configFile}: 1 problem found.`,
-          "  connection.role: this webrtc connection has no `role`: each party registers with the coordination server under the id its own role derives, and dials the id the other's does.",
+          "  connection.role: This webrtc connection has no `role`: without it, a run cannot tell which side of the exchange this is.",
           "    To fix, set `role: inviter` or `role: acceptor` on the connection block.",
         ).join("\n"),
       );

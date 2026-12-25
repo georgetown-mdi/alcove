@@ -1527,7 +1527,7 @@ describe.each([
 ])(
   "alcove check, terms every exchange is refused under: $reason",
   ({ reason, setting, change }) => {
-    const problemLine = `  ${setting}: every exchange under its terms would be refused: ${reason}.`;
+    const problemLine = `  ${setting}: Every exchange under these terms would be refused: ${reason}.`;
 
     beforeEach(() => {
       writeConfig({
