@@ -34,9 +34,16 @@
 // Alcove folder, it then checks that a key left in the working folder is used
 // where it is while the account's folder has none.
 //
-// The console's folders are set through the JOB_ variables, and on Windows its
-// own folder through LOCALAPPDATA, in a folder under the system's temporary
-// folder. What the server printed is shown on a failure only. Exit 0 when every check passes, 1 when one fails, 2 on wrong usage.
+// On Windows it also starts the console as a person does, with no folder or port
+// set: with port 3000 taken, twice on one folder, on another folder, and from
+// the home folder with the folder used last there and gone. No browser opens:
+// native/windows/launcher/record-browser.mjs records the address instead.
+//
+// In the other checks the console's folders are set through the JOB_ variables.
+// On Windows its own folder is set through LOCALAPPDATA. All are in a folder
+// under the system's temporary folder. What the server printed is shown on a
+// failure only. Exit 0 when every check passes, 1 when one fails, 2 on wrong
+// usage.
 
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -57,7 +64,7 @@ import {
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ON_WINDOWS = process.platform === "win32";
@@ -110,15 +117,65 @@ function freePort() {
   });
 }
 
-/**
- * Start the console on `folders`, and return its address, what it printed, and
- * `stop(how)`, which resolves with its exit code.
- */
-async function startConsole(command, folders) {
-  const port = await freePort();
-  const [output, errors] = ["server.out", "server.err"].map((name) =>
-    join(folders.root, name),
+/** The addresses the consoles of `folders` opened the browser at, in order. */
+function openedAddresses({ opened }) {
+  if (!existsSync(opened)) return [];
+  return readFileSync(opened, "utf8")
+    .trimEnd()
+    .split("\n")
+    .map((line) => {
+      const { exists, args } = JSON.parse(line);
+      expectEqual(
+        [exists, args.length, args[0]],
+        [true, 2, "url.dll,FileProtocolHandler"],
+        "how the browser is opened",
+      );
+      return args[1];
+    });
+}
+
+/** The variables of a Windows start that no check sets otherwise. */
+function windowsVariables({ local, opened }) {
+  const recorder = join(
+    REPO_ROOT,
+    "native/windows/launcher/record-browser.mjs",
   );
+  return {
+    LOCALAPPDATA: local,
+    NODE_OPTIONS: `--import=${pathToFileURL(recorder).href}`,
+    SMOKE_OPENED: opened,
+  };
+}
+
+/** The variables that set a start's port and folders, on `folders`. */
+async function configuredStart(folders) {
+  return {
+    PORT: String(await freePort()),
+    JOB_DATA_ROOT: folders.work,
+    JOB_RENDEZVOUS_DIR: folders.shared,
+    ...(ON_WINDOWS
+      ? {}
+      : {
+          VITE_DEPLOYMENT_PROFILE: "console",
+          JOB_SFTP_CREDENTIAL_DIR: folders.credentials,
+        }),
+  };
+}
+
+let starts = 0;
+
+/**
+ * Start the console in the folder `cwd` with the variables `variables` added,
+ * and return its address, what it printed, and `stop(how)`, which resolves with
+ * its exit code. Where `variables` sets no PORT, the address is the one the
+ * console opens the browser at.
+ */
+async function startConsole(command, folders, variables, cwd = folders.root) {
+  starts += 1;
+  const [output, errors] = ["out", "err"].map((name) =>
+    join(folders.root, `server-${starts}.${name}`),
+  );
+  const openedBefore = openedAddresses(folders).length;
   const [program, ...args] = ON_WINDOWS
     ? [
         "pwsh",
@@ -139,17 +196,12 @@ async function startConsole(command, folders) {
     ? ["inherit", "inherit"]
     : [openSync(output, "w"), openSync(errors, "w")];
   const child = spawn(program, args, {
-    cwd: folders.root,
+    cwd,
     stdio: ["pipe", ...files],
     env: {
       ...process.env,
-      VITE_DEPLOYMENT_PROFILE: "console",
-      PORT: String(port),
-      JOB_DATA_ROOT: folders.work,
-      JOB_RENDEZVOUS_DIR: folders.shared,
-      ...(ON_WINDOWS
-        ? { LOCALAPPDATA: folders.local }
-        : { JOB_SFTP_CREDENTIAL_DIR: folders.credentials }),
+      ...(ON_WINDOWS ? windowsVariables(folders) : {}),
+      ...variables,
     },
   });
   if (!ON_WINDOWS) files.forEach(closeSync);
@@ -160,8 +212,17 @@ async function startConsole(command, folders) {
     await until("the server's exit", () => exitCode !== undefined);
     return exitCode;
   };
+  let address =
+    variables.PORT === undefined
+      ? undefined
+      : `http://127.0.0.1:${variables.PORT}`;
   const server = {
-    url: `http://127.0.0.1:${port}/api/jobs`,
+    get address() {
+      return address;
+    },
+    get url() {
+      return `${address}/api/jobs`;
+    },
     printed: () =>
       [output, errors]
         .map((path) => {
@@ -188,6 +249,8 @@ async function startConsole(command, folders) {
     await until("the server's first answer", async () => {
       if (exitCode !== undefined)
         throw new Error(`the server exited ${exitCode} before it answered`);
+      address ??= openedAddresses(folders)[openedBefore];
+      if (address === undefined) return false;
       return fetch(`${server.url}/slot`).then(
         ({ ok }) => ok,
         () => false,
@@ -455,6 +518,112 @@ async function stopServerDuringRun(server, folders, how) {
     );
 }
 
+function recordedConsoles({ local }) {
+  return readdirSync(join(local, "alcove", "consoles"));
+}
+
+/** Hold port 3000, or leave it to the program that has it, and return what
+ * lets it go. */
+function takeDefaultPort() {
+  return new Promise((done, fail) => {
+    const holder = createServer();
+    holder.once("error", (error) =>
+      error.code === "EADDRINUSE" || error.code === "EACCES"
+        ? done(() => {})
+        : fail(error),
+    );
+    holder.listen(3000, "127.0.0.1", () =>
+      done(() => new Promise((closed) => holder.close(closed))),
+    );
+  });
+}
+
+function expectPrinted(printed, text) {
+  if (!printed.includes(text))
+    throw new Error(`the window does not say "${text}": ${printed}`);
+}
+
+async function checkFolderPortAndRecord(command) {
+  await withFolders(async (folders) => {
+    const home = join(folders.root, "Home");
+    const [first, second] = ["First exchange", "Second exchange"].map((name) =>
+      join(folders.root, name),
+    );
+    for (const folder of [home, first, second]) mkdirSync(folder);
+    const variables = {
+      USERPROFILE: home,
+      ...Object.fromEntries(
+        [
+          "PORT",
+          "HOST",
+          "JOB_DATA_ROOT",
+          "JOB_RENDEZVOUS_DIR",
+          "VITE_DEPLOYMENT_PROFILE",
+        ].map((name) => [name, undefined]),
+      ),
+    };
+    const running = [];
+    const start = async (cwd) => {
+      const server = await startConsole(command, folders, variables, cwd);
+      running.push(server);
+      return server;
+    };
+    const stopAll = async () => {
+      for (const server of running.splice(0))
+        expectEqual(await server.stop("ctrl-c"), 0, "the exit code");
+      expectEqual(recordedConsoles(folders), [], "the consoles recorded");
+    };
+    const releasePort = await takeDefaultPort();
+    try {
+      const one = await start(first);
+      expectPrinted(one.printed(), `Working folder: ${first}`);
+      expectPrinted(one.printed(), "Port 3000 is in use");
+
+      const [program, ...args] = command;
+      const again = spawnSync(program, args, {
+        cwd: first,
+        encoding: "utf8",
+        env: { ...process.env, ...windowsVariables(folders), ...variables },
+        timeout: WAIT_MS,
+      });
+      expectEqual(again.status, 0, "the second start's exit code");
+      expectPrinted(again.stdout, "A console is already running");
+      expectEqual(
+        openedAddresses(folders),
+        [one.address, one.address],
+        "the addresses opened by two starts on one folder",
+      );
+      expectEqual(recordedConsoles(folders).length, 1, "the consoles recorded");
+
+      const two = await start(second);
+      expectPrinted(two.printed(), `Working folder: ${second}`);
+      expectEqual(two.address === one.address, false, "one address for two");
+      await api(one, "/slot");
+      expectEqual(recordedConsoles(folders).length, 2, "the consoles recorded");
+      await stopAll();
+      await releasePort();
+
+      const resumed = await start(home);
+      expectPrinted(resumed.printed(), `Working folder: ${second}`);
+      await stopAll();
+
+      rmSync(second, { recursive: true });
+      const fallback = join(home, "Alcove");
+      const replaced = await start(home);
+      expectPrinted(replaced.printed(), `${second}, is not there`);
+      expectPrinted(replaced.printed(), `Working folder: ${fallback}`);
+      expectEqual(existsSync(fallback), true, "the default folder is there");
+      await stopAll();
+    } catch (error) {
+      const printed = running.map((server) => server.printed()).join("\n");
+      throw new Error(`${error.message}\n${printed}`, { cause: error });
+    } finally {
+      for (const server of running) await server.end();
+      await releasePort();
+    }
+  });
+}
+
 function checkVariablesAddedByNode() {
   const { stdout } = spawnSync(
     process.execPath,
@@ -468,9 +637,9 @@ function checkVariablesAddedByNode() {
   expectEqual(unlisted, [], "what Node adds beyond the variables listed");
 }
 
-/** Run `drive` against a console started on new folders, and end it. On
- * Windows the console's own folder is in `accountFolder`, where given. */
-async function withConsole(command, drive, accountFolder) {
+/** Run `drive` on new folders, and remove them. On Windows the console's own
+ * folder is in `accountFolder`, where given. */
+async function withFolders(drive, accountFolder) {
   // The native call expands the 8.3 short name a Windows TEMP path can hold.
   const root = realpathSync.native(
     mkdtempSync(join(tmpdir(), "alcove packaged console ")),
@@ -479,31 +648,46 @@ async function withConsole(command, drive, accountFolder) {
   const folders = {
     root,
     local,
+    opened: join(root, "opened.jsonl"),
     work: join(root, "Shared folder", WORKING_FOLDER),
     shared: join(root, "Shared folder"),
     credentials: ON_WINDOWS
       ? join(local, "alcove", "sftp-credentials")
       : join(root, "credentials"),
   };
-  let server;
   try {
     mkdirSync(folders.work, { recursive: true });
     mkdirSync(folders.local, { recursive: true });
     if (ON_WINDOWS) shareWithAllUsers(folders.local);
-    copyFileSync(
-      join(REPO_ROOT, "test_data", "fake_data_1.csv"),
-      join(folders.work, "input.csv"),
-    );
-    server = await startConsole(command, folders);
-    await drive(server, folders);
-  } catch (error) {
-    throw new Error(`${error.message}\n${server?.printed() ?? ""}`, {
-      cause: error,
-    });
+    await drive(folders);
   } finally {
-    await server?.end();
     rmSync(root, { recursive: true, force: true, maxRetries: 5 });
   }
+}
+
+/** Run `drive` against a console started on new folders, and end it. */
+function withConsole(command, drive, accountFolder) {
+  return withFolders(async (folders) => {
+    let server;
+    try {
+      copyFileSync(
+        join(REPO_ROOT, "test_data", "fake_data_1.csv"),
+        join(folders.work, "input.csv"),
+      );
+      server = await startConsole(
+        command,
+        folders,
+        await configuredStart(folders),
+      );
+      await drive(server, folders);
+    } catch (error) {
+      throw new Error(`${error.message}\n${server?.printed() ?? ""}`, {
+        cause: error,
+      });
+    } finally {
+      await server?.end();
+    }
+  }, accountFolder);
 }
 
 async function main(command) {
@@ -525,6 +709,8 @@ async function main(command) {
       ? {
           "a console's start removes what an ended console left, and nothing of a running one's":
             () => checkSweepBesideRunningConsole(command),
+          "a start picks its folder and port, and shows the console already on its folder":
+            () => checkFolderPortAndRecord(command),
         }
       : {}),
     ...Object.fromEntries(
