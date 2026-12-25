@@ -241,15 +241,20 @@ jobs:
         run: |
           $env:Path += ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
           node scripts\packaged-console-smoke.mjs alcove serve
+      # Longer than smoke.ps1's own limit on msiexec, which prints the log.
       - name: Uninstall the MSI
+        timeout-minutes: 5
         shell: pwsh
         run: native\windows\installer\smoke.ps1 uninstall "$env:RUNNER_TEMP\download\alcove-windows-x64.msi"
-      - name: Install per machine, run the CLI and uninstall
+      - name: Install per machine and run the CLI
+        timeout-minutes: 5
         shell: pwsh
         run: |
-          $msi = "$env:RUNNER_TEMP\download\alcove-windows-x64.msi"
-          native\windows\installer\smoke.ps1 install $msi -PerMachine
+          native\windows\installer\smoke.ps1 install "$env:RUNNER_TEMP\download\alcove-windows-x64.msi" -PerMachine
           $usage = alcove --help
           if ($LASTEXITCODE -ne 0) { throw "alcove --help exited with code $LASTEXITCODE." }
           $usage | Select-Object -First 2
-          native\windows\installer\smoke.ps1 uninstall $msi -PerMachine
+      - name: Uninstall per machine
+        timeout-minutes: 5
+        shell: pwsh
+        run: native\windows\installer\smoke.ps1 uninstall "$env:RUNNER_TEMP\download\alcove-windows-x64.msi" -PerMachine

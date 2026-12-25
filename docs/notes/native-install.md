@@ -391,7 +391,7 @@ It:
 - once the console is native, starts `alcove serve`, drives the job API, runs one exchange between a console-started CLI and a terminal `alcove`, starts a second console on another folder, and changes folder through the paste box.
 
 All but the last is built.
-`native/windows/installer/smoke.ps1` does each install and uninstall with its checks.
+`native/windows/installer/smoke.ps1` does each install and uninstall with its checks, under a time limit, and prints the lines of the `msiexec` log that name the cause when one fails.
 `scripts/packaged-exchange-smoke.mjs` drives the three exchanges. In each, one party invites and the other accepts, each fills in its connection, and the matched rows in both result files are compared with the ten records the two `test_data/` files share.
 The parties run in folders outside the checkout, and the SFTP and coordination servers run from the checkout, on loopback.
 

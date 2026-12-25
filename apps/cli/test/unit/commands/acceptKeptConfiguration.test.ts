@@ -2728,7 +2728,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       );
       expect(stderr).toContain(
         "signing.mode: set to certificate, signing with your signing " +
-          `identity at ${pathAsDisplayed(path.join(configHome, "alcove", "alcove-signing-identity.json"))}; ` +
+          `identity at ${path.join(configHome, "alcove", "alcove-signing-identity.json")}; ` +
           "accepting makes your signing key there",
       );
       expectUnchanged(files);
@@ -3451,7 +3451,7 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
       });
       expect(exitCalls, stderr).toEqual([]);
       const warning =
-        `the configuration at ${pathAsDisplayed(files.configFile)} and this ` +
+        `the configuration at ${files.configFile} and this ` +
         "invitation do not agree on who gets the result, so every exchange " +
         "from this file would be refused. Before you run 'alcove exchange', " +
         "change each setting below in the file to the value required:\n" +
@@ -3480,7 +3480,7 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
       });
       expect(exitCalls).toEqual([[64]]);
       expect(stderr).toContain(
-        `the configuration file at ${pathAsDisplayed(files.configFile)} disagrees with the ` +
+        `the configuration file at ${files.configFile} disagrees with the ` +
           "invitation. They do not agree on who gets the result, so every " +
           "exchange from this file would be refused.",
       );
