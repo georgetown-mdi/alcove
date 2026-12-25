@@ -97,12 +97,14 @@ vi.mock("../../src/recordFile", async (importActual) => {
 
 import { prepareForExchange } from "@alcove/core/exchange";
 import { ConnectionError, PeerAbortError } from "@alcove/errors/errors";
+import { getLogger } from "@alcove/untrusted-text/logger";
 
 import type { EventStreamEmitter } from "../../src/eventStream";
 import { loadKeyFile, saveKeyFile } from "../../src/keyFile";
 import { fileKeyStore, type KeyStore } from "../../src/keyStore";
 import { runProtocol } from "../../src/protocol";
 import {
+  ownUnfinishedRunNote,
   readUnfinishedRunNote,
   unfinishedRunNoteBesideKeyFile,
   unfinishedRunNotePath,
@@ -445,6 +447,55 @@ describe("a note an earlier run left", () => {
       "started sending your data to your partner, and no",
     );
   });
+
+  test("is not reported where a folder is at its path", () => {
+    fs.mkdirSync(quickNoteA);
+    expect(readUnfinishedRunNote(quickNoteA)).toBeUndefined();
+  });
+
+  test.skipIf(process.getuid?.() === 0 || process.platform === "win32")(
+    "is not reported for a folder without permission that holds none",
+    () => {
+      fs.chmodSync(outA, 0o000);
+      try {
+        expect(readUnfinishedRunNote(quickNoteA)).toBeUndefined();
+      } finally {
+        fs.chmodSync(outA, 0o700);
+      }
+    },
+  );
+
+  test.skipIf(process.getuid?.() === 0 || process.platform === "win32")(
+    "is reported where its file cannot be read",
+    () => {
+      fs.writeFileSync(quickNoteA, unfinishedRunNoteText(EARLIER, "B"));
+      fs.chmodSync(quickNoteA, 0o000);
+      expect(readUnfinishedRunNote(quickNoteA)).toEqual({ path: quickNoteA });
+    },
+  );
+});
+
+test("the first of two runs of one exchange to end leaves the second's note", () => {
+  const log = getLogger("test-a");
+  const first = ownUnfinishedRunNote(quickNoteA, log);
+  const second = ownUnfinishedRunNote(quickNoteA, log);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date(EARLIER));
+    first.save("B");
+    vi.setSystemTime(new Date("2026-01-02T03:05:00.000Z"));
+    second.save("B");
+  } finally {
+    vi.useRealTimers();
+  }
+  const secondText = fs.readFileSync(quickNoteA, "utf8");
+
+  first.remove();
+  expect(fs.readFileSync(quickNoteA, "utf8")).toBe(secondText);
+
+  second.remove();
+  expect(fs.existsSync(quickNoteA)).toBe(false);
+  expect(mockState.warnings).toEqual([]);
 });
 
 describe("the note's name", () => {

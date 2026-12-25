@@ -27,13 +27,6 @@ const STARTED_LINE = new RegExp(
   "m",
 );
 
-// What reading the note's path fails with where no file is there.
-const NO_NOTE_CODES: ReadonlySet<string> = new Set([
-  "ENOENT",
-  "ENOTDIR",
-  "EISDIR",
-]);
-
 /** The note of the runs that keep their key in the file at `keyFilePath`. */
 export function unfinishedRunNoteBesideKeyFile(keyFilePath: string): string {
   return `${keyFilePath}.unfinished-run.txt`;
@@ -96,22 +89,23 @@ export function unfinishedRunNoteText(
   startedAt: string,
   partnerIdentity: string | undefined,
 ): string {
-  return `A run of Alcove may have sent your data to your partner and not finished.
+  return `A run of Alcove may have sent your data to your partner, and its exchange record was not saved.
 
 ${STARTED_LABEL}${startedAt}
 Partner, by the name they gave: ${redactAndDisplayPartyIdentity(partnerIdentity)}
 
 A run saves this file just before it starts sending, and removes it once its
 exchange record is saved. If no run is going, the run that saved this file
-stopped before then. Some, all, or none of your data may have reached your
-partner.
+stopped before then, or finished and could not save its record. Some, all, or
+none of your data may have reached your partner.
 
 What to do:
 - If that run is still going, leave this file in place.
 - If not, and you keep an account of what you disclose, add that run to it.
   Your partner can tell you whether they received anything.
-- You can run the exchange again. You can delete this file once you have
-  read it.
+- You can run the exchange again, unless that run ended with exit code 73:
+  that exchange finished, and your partner has your data. You can delete this
+  file once you have read it.
 `;
 }
 
@@ -122,6 +116,16 @@ export interface UnfinishedRunNote {
   startedAt?: string;
 }
 
+// False too where the folder cannot be searched, so that nothing says a note
+// is there.
+function isFileThere(notePath: string): boolean {
+  try {
+    return !fs.statSync(notePath).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 /** The note at `notePath`, or `undefined` where there is none. */
 export function readUnfinishedRunNote(
   notePath: string,
@@ -129,10 +133,8 @@ export function readUnfinishedRunNote(
   let text: string;
   try {
     text = fs.readFileSync(notePath, "utf8");
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
-    if (code !== undefined && NO_NOTE_CODES.has(code)) return undefined;
-    return { path: notePath };
+  } catch {
+    return isFileThere(notePath) ? { path: notePath } : undefined;
   }
   const startedAt = STARTED_LINE.exec(text)?.[1];
   return { path: notePath, ...(startedAt !== undefined && { startedAt }) };
@@ -152,10 +154,10 @@ export function unfinishedRunNotice(
   );
   return (
     `An earlier run started sending your data to your partner${at}, and no ` +
-    "exchange record of it was saved, so data may have gone out in a run " +
-    "that did not finish. If that run is still going, it saves its record " +
-    "when it ends. If not, and you keep an account of what you disclose, add " +
-    `that run to it. Its note is at ${location}, ` +
+    "exchange record of it was saved, so data may have gone out that no " +
+    "record shows. If that run is still going, it saves its record when it " +
+    "ends. If not, and you keep an account of what you disclose, add that " +
+    `run to it. Its note is at ${location}, ` +
     (reader === "run"
       ? "and this run's own note replaces it when this run starts sending."
       : "and the next run reports it and then replaces it.")
@@ -166,7 +168,7 @@ export function unfinishedRunNotice(
 export interface OwnUnfinishedRunNote {
   /** Save the note. A failure warns, and the run goes on. */
   save(partnerIdentity: string | undefined): void;
-  /** Remove the note this run saved, and no other. A failure warns. */
+  /** Remove the note if it still holds what this run saved. A failure warns. */
   remove(): void;
 }
 
@@ -178,15 +180,16 @@ export function ownUnfinishedRunNote(
   const location = redactAndRenderOperatorSuppliedText(
     operatorSuppliedText(notePath),
   );
-  let saved = false;
+  let savedText: string | undefined;
   return {
     save(partnerIdentity) {
       try {
-        writeFileOwnerOnly(
-          notePath,
-          unfinishedRunNoteText(new Date().toISOString(), partnerIdentity),
+        const text = unfinishedRunNoteText(
+          new Date().toISOString(),
+          partnerIdentity,
         );
-        saved = true;
+        writeFileOwnerOnly(notePath, text);
+        savedText = text;
       } catch (err) {
         log.warn(
           `the note that this run is about to send data could not be saved ` +
@@ -197,15 +200,18 @@ export function ownUnfinishedRunNote(
       }
     },
     remove() {
-      if (!saved) return;
+      if (savedText === undefined) return;
       try {
-        fs.rmSync(notePath, { force: true });
-        saved = false;
+        // Another run of this exchange saves its own note under this name.
+        if (fs.readFileSync(notePath, "utf8") === savedText)
+          fs.rmSync(notePath, { force: true });
+        savedText = undefined;
       } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
         log.warn(
           `this run's note at ${location} could not be removed ` +
             `(${sanitizeErrorForDisplay(err)}). Delete it: this run ended, ` +
-            "and the note would be reported as a run that did not finish.",
+            "and the next run would report that its record was not saved.",
         );
       }
     },

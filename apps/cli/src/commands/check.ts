@@ -1000,8 +1000,8 @@ export interface CheckOptions {
  * a file or folder was abandoned on its time limit, and what was learned of
  * the relays where a run uses them and they were to be asked. The common ID
  * columns no linkage key reads are returned beside the problems, not as one,
- * as is what to report of signed receipts and the note a run that did not
- * finish left beside the key file.
+ * as is what to report of signed receipts and the note an earlier run left
+ * beside the key file.
  * Each file and folder is checked under the connection's
  * `server_connect_timeout_ms`, the bound a run's folder check has. Nothing is
  * written, and the signing identity is loaded only where the configuration
@@ -1455,7 +1455,7 @@ const WRITE_UNCHECKED_LINE = "Write access to folders was not checked.";
  * path, how to make one goes under that problem. `given` holds the files the
  * command line named, for the
  * `alcove relay` commands this report words itself. The note
- * `unfinishedRun` of a run that did not finish then gets a line. The report
+ * `unfinishedRun` an earlier run left then gets a line. The report
  * ends with the
  * note for each of `unusedCommonIds`, and how a key added for one reaches a
  * partner who has the terms, unless a problem found is remedied by a new
@@ -1554,11 +1554,12 @@ export function builder(cmd: Argv): Argv {
           "with no role, and terms every exchange is refused under: an\n" +
           "expired legal agreement, or no result for either party. On\n" +
           "Windows, write access to folders is not checked. Also say where\n" +
-          "an earlier run left a note because it did not finish, which is\n" +
-          "not a problem. With --relay, also ask each relay a run uses\n" +
-          "whether it answers, as alcove relay check does. Each problem is\n" +
-          "printed with its setting, its cause, and what to do, and the\n" +
-          "command then exits 78. Runs no exchange and writes no file.\n" +
+          "an earlier run left a note that it may have sent data and saved\n" +
+          "no exchange record, which is not a problem. With --relay, also\n" +
+          "ask each relay a run uses whether it answers, as alcove relay\n" +
+          "check does. Each problem is printed with its setting, its cause,\n" +
+          "and what to do, and the command then exits 78. Runs no exchange\n" +
+          "and writes no file.\n" +
           "--relay can enroll the exchange's relay key at the registrar\n" +
           "your partner's invitation names, as a run does; without it, the\n" +
           "command contacts no host, and reads no credential file's\n" +

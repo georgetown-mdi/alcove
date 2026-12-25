@@ -2001,10 +2001,10 @@ Two conditions on the path are refused on the first attempt, naming the path wit
 
 ### Exits 134 and 137: the run was killed
 
-A run that is killed, or loses power, writes no exchange record, even where it had already sent your data. Just before it starts sending, a run saves a short note, and removes it once its exchange record is saved, so a note left behind means that data may have gone out in a run that did not finish. It names the time that run started sending and the partner.
+A run that is killed, or loses power, writes no exchange record, even where it had already sent your data. Just before it starts sending, a run saves a short note, and removes it once its exchange record is saved, so a note left behind means that data may have gone out that no record shows. A run that completes but cannot save its record (exit 73) leaves the note too. The note names the time that run started sending and the partner.
 
 - **Where it is.** Beside the key file, as `.alcove.key.unfinished-run.txt` for a key file named `.alcove.key`. A quick exchange, or a run whose `key_store` keeps the key, leaves it in `OUTPUT_FOLDER`, or in the working directory without one, as `alcove-unfinished-run-<id>.txt`.
-- **What to do.** Check that the run is not still going. If you keep an account of what you disclose, add that run to it. Then run the exchange again.
+- **What to do.** Check that the run is not still going. If you keep an account of what you disclose, add that run to it. Then run the exchange again, unless that run ended with exit code 73 ([Exit 73](#exit-73-the-exchange-completed-a-local-write-did-not)).
 - **What reports it.** The next run warns of it once and goes on, on the terminal and as an [`unfinishedRun`](spec/CLI_EVENTS.md#warning-sources) event, and [`alcove check`](#checking-a-configuration-before-a-run) names one beside the key file. You need not delete it.
 
 A run with `--no-record` leaves no note. What the note holds: [EXCHANGE_RECORD.md](spec/EXCHANGE_RECORD.md#a-run-that-is-killed).

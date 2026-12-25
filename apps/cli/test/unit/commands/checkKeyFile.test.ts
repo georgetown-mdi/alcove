@@ -115,7 +115,7 @@ describe("alcove check, the key file", () => {
     expect(await problems()).toEqual([]);
   });
 
-  test("reports the note a run that did not finish left, as a line and not a problem", async () => {
+  test("reports the note an earlier run left, as a line and not a problem", async () => {
     writeConfig();
     saveKeyFile(keyFile, { sharedSecret: SECRET });
     const notePath = unfinishedRunNoteBesideKeyFile(keyFile);
@@ -135,12 +135,34 @@ describe("alcove check, the key file", () => {
     expect(report.stdout.split("\n")).toContain(
       `An earlier run started sending your data to your partner at ${startedAt}, ` +
         "and no exchange record of it was saved, so data may have gone out " +
-        "in a run that did not finish. If that run is still going, it saves " +
-        "its record when it ends. If not, and you keep an account of what " +
-        "you disclose, add that run to it. Its note is at " +
+        "that no record shows. If that run is still going, it saves its " +
+        "record when it ends. If not, and you keep an account of what you " +
+        "disclose, add that run to it. Its note is at " +
         `${notePath}, and the next run reports it and then replaces it.`,
     );
   });
+
+  test.skipIf(runsAsRoot || process.platform === "win32")(
+    "says nothing of a note where the key file's folder cannot be read",
+    async () => {
+      const locked = path.join(dir, "locked");
+      fs.mkdirSync(locked);
+      writeConfig();
+      fs.chmodSync(locked, 0o000);
+      try {
+        const { stdout } = await check(
+          "--json",
+          "--key-file",
+          path.join(locked, ".alcove.key"),
+        );
+        const output = JSON.parse(stdout) as CheckOutput;
+        expect(output.problems).not.toEqual([]);
+        expect(output.unfinishedRun).toBeUndefined();
+      } finally {
+        fs.chmodSync(locked, 0o700);
+      }
+    },
+  );
 
   test("says nothing of a note where a key_store keeps the key", async () => {
     fs.writeFileSync(path.join(dir, "token"), "jwt");
