@@ -1,15 +1,11 @@
-import { WRITE_WITHOUT_RENAMING_KEY } from "@alcove/connection-settings/connection";
 import {
   describeUndeclaredColumns,
   identifierTypedColumnNames,
   termsStatingDeclaredPayloadSend,
 } from "@alcove/linkage-terms/metadata";
 import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import type { InactivityLimitSource } from "@alcove/connection/messageConnection";
 import type { PreparedExchange } from "@alcove/core/exchange";
 import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
-
-import { lengthenInactivityWait } from "../connection/timeoutGuidance";
 
 /**
  * The info line a signing run logs where its identity has no ML-DSA-87 key
@@ -20,49 +16,6 @@ export const SIGNING_IDENTITY_WITHOUT_ML_DSA_87_NOTICE =
   "Your signing identity has no ML-DSA-87 key, so this run signs its " +
   "receipt with ECDSA only. To add one, run 'alcove identity fingerprint " +
   "--upgrade' on the same identity file.";
-
-/**
- * Guidance appended to the file-sync peer-silence timeout when no abort marker
- * names the failure; it hedges, since this side cannot know the cause:
- * docs/spec/FILE_SYNC.md#sender-side-peer-silence-attribution. `limit` is
- * where the error says its limit came from, `fileSyncAtDefault` that the run
- * sets no limit of its own, and `setInConfiguration` that its configuration
- * sets it.
- */
-export const peerSilenceGuidance = (
-  limit: InactivityLimitSource,
-  fileSyncAtDefault = false,
-  setInConfiguration = false,
-): string =>
-  "The peer completed the rendezvous but has sent nothing since. The likely " +
-  "cause is on the peer's side: its process may have exited, or its exchange " +
-  "directory may have become unwritable (for example a read-only or full " +
-  "filesystem, or revoked permissions). A peer that cannot write its " +
-  "next message also cannot record why, so this side cannot name the cause. " +
-  "Check the peer's own logs for the underlying error. If the peer is instead " +
-  "still working on a large dataset, " +
-  `${lengthenInactivityWait(limit, fileSyncAtDefault, setInConfiguration)}.`;
-
-/**
- * Guidance replacing {@link peerSilenceGuidance} when the peer hello was
- * already in the folder at entry and no live peer has confirmed it since. Such
- * a hello may be left over from an interrupted run here, so the text hedges and
- * prescribes a re-run before removal. Kept short with the filename last: it
- * shares one cause-chain link, which the display truncates.
- */
-export const entryHelloResidueGuidance = (helloName: string): string =>
-  "No partner was confirmed; the hello found at start may be left over. " +
-  "Re-run; remove only if it persists: " +
-  helloName;
-
-/**
- * The remedy a refused rename of this party's own temporary file ends on,
- * after core's "The server may not allow renames.": the flag and the
- * configuration key that turn on writing without renaming.
- */
-export const RENAME_REFUSED_GUIDANCE =
-  "If it does not, run again with --write-without-renaming (or set " +
-  `${WRITE_WITHOUT_RENAMING_KEY}: true in the connection options).`;
 
 /**
  * The notice a run writing without renaming logs before it connects, naming

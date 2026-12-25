@@ -48,15 +48,6 @@ import type { SFTPConnectionConfig } from "@alcove/connection-settings/connectio
 const log = getLogger("sftpRunConnection");
 
 /**
- * The remedy a refused rename of this party's own file ends on, after "The
- * server may not allow renames." A browser run always renames, so the remedy
- * is the server's, not a setting.
- */
-export const BROWSER_RENAME_REFUSED_GUIDANCE =
-  "If it does not, ask the server's administrator to let this account " +
-  "rename files in the exchange directory, then try again.";
-
-/**
  * Where a browser SFTP connection dials, and the key or the password it signs
  * in with.
  */
@@ -154,7 +145,6 @@ export async function openSftpRunConnection(
   const fileSync = new FileSyncConnection(transport, {
     maxJsonMessageBytes: KEX_MESSAGE_MAX_BYTES,
     hostKeyMismatchGuidance: BROWSER_HOST_KEY_MISMATCH_GUIDANCE,
-    renameRefusedGuidance: BROWSER_RENAME_REFUSED_GUIDANCE,
     ...(meetLonePartnerOfAnyAge !== undefined && { meetLonePartnerOfAnyAge }),
     ...(onPartnerFileTooOld !== undefined && {
       onPartnerHelloTooOld: onPartnerFileTooOld,

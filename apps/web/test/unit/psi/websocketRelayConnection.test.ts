@@ -878,7 +878,7 @@ describe("the inbound path", () => {
     const { socket, mc } = await openStarted({ inactivityTimeoutMs: 30 });
     await expect(mc.receive()).rejects.toMatchObject({
       kind: "transport",
-      message: expect.stringMatching(/no message arrived within 30 ms/),
+      message: expect.stringMatching(/No message arrived from your partner/),
     });
     expect(socket.closedWith).toBe(4000);
   });

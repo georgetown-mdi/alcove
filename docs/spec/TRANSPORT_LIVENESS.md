@@ -82,7 +82,7 @@ Every terminal path (`fail`/`finish`/`close`) *rejects* an outstanding send -- n
 This is critical, since a terminal transition (an inbound-overflow `fail`, a peer half-close via `finish`, or a signal-driven `close`) can race an in-flight hand-off, and a hand-off orphaned in exactly that window would, if the guard were only cancelled, leave the awaited `send()` hanging forever -- the same silent stall, relocated.
 Rejecting it there (as the terminal error, or a cancelled `closed` on a deliberate close, the send-side twin of the parked-receive rejection) makes the "terminates rather than orphans" guarantee hold in the racing case too, and keeps the same "never hold a healthy process open at teardown" property the `.unref()`'d timers have.
 That guarantee is reached here by settling every guard rather than by `unref`, because this one timer must, uniquely, hold the loop open just long enough to reject the orphaned write, then release it.
-Its message has no `inactivityHint`: that receive-side guidance ("the peer... has sent nothing since") misdescribes a stalled outbound write.
+It does not take the `inactivity-limit-reached` cause: that cause's remedy ("the peer... has sent nothing since") misdescribes a stalled outbound write.
 
 ## Connect-probe bound
 

@@ -168,10 +168,9 @@ export function withCommandsToCopyBeneath(
  * stopped before its configuration ({@link keyFileSavedConfigNotWrittenOf}),
  * the step for that state follows a fixed step, or takes the catalog remedy's
  * place, since that remedy's "run again" is refused on the key file, except
- * for the remedy for a terms change or payload columns the operator did not
- * take ({@link remedyAboveSetupStep}), which it follows; on a
- * setup that kept no configuration, a partner that stopped the run because it
- * signs and this party does not puts
+ * for the kinds {@link remedyAboveSetupStep} names, whose remedy it follows;
+ * on a setup that kept no configuration, a partner that stopped the run
+ * because it signs and this party does not puts
  * {@link PARTNER_SIGNS_NO_CONFIGURATION_STEP} above the setup step. An
  * acceptance into a kept configuration that stopped because the partner does
  * not sign takes the setup step with its `partnerUnsigned` option. A

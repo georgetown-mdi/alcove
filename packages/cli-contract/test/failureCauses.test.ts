@@ -402,6 +402,37 @@ describe("the stream field", () => {
     });
   });
 
+  it("round trips a wait that ran out and a refused rename through a stream line and the validator", () => {
+    for (const cause of [
+      { kind: "key-exchange-timed-out", atInactivityLimit: true },
+      { kind: "key-exchange-timed-out", unconfirmedHello: true },
+      { kind: "inactivity-limit-reached", wait: "message", waitedMs: 30_000 },
+      {
+        kind: "inactivity-limit-reached",
+        wait: "file-operation",
+        waitedMs: 3_600_000,
+        limit: "setting",
+        replacesMatchingWait: true,
+      },
+      {
+        kind: "inactivity-limit-reached",
+        wait: "delivery",
+        waitedMs: 28_800_000,
+        limit: "record-counts",
+        unconfirmedHello: true,
+      },
+      { kind: "rename-refused" },
+    ] as const satisfies ReadonlyArray<FailureCause>) {
+      const line = JSON.stringify({
+        v: 1,
+        type: "error",
+        cause: failureCauseStreamField(cause),
+      });
+      const read = (parseBoundedJson(line) as { cause: unknown }).cause;
+      expect(failureCauseFromUntrusted(read)).toEqual(cause);
+    }
+  });
+
   it("round trips a terms change and declined payload columns through a stream line and the validator", () => {
     for (const cause of [
       { kind: "terms-change-not-taken", reason: "unattended" },

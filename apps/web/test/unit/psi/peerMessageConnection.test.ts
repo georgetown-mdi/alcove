@@ -809,9 +809,11 @@ describe("the wait through a partner's PSI step", () => {
     const received = mc.receive().catch((e: unknown) => e);
     await vi.advanceTimersByTimeAsync(HOUR_MS);
 
-    expect(((await received) as ConnectionError).message).toContain(
-      `no message arrived within ${HOUR_MS} ms`,
-    );
+    expect(failureCauseOf(await received)).toEqual({
+      kind: "inactivity-limit-reached",
+      wait: "message",
+      waitedMs: HOUR_MS,
+    });
   });
 
   test("a partner silent past the silence bound ends the run as stopped responding", async () => {

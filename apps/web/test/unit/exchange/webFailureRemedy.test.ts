@@ -433,6 +433,7 @@ test("the SFTP host-key, server and file causes take the remedy this app can act
     },
     { kind: "payload-columns-declined", configuration: "none" },
     { kind: "payload-columns-not-recorded" },
+    { kind: "inactivity-limit-reached", wait: "message", waitedMs: 3_600_000 },
     {
       kind: "memory-shortfall",
       check: "partner-message",

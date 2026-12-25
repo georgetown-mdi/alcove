@@ -14,7 +14,6 @@ import {
 import { PEERJS_CHUNK_MTU } from "@alcove/connection/webrtcOutboundBound";
 import { ConnectionError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
-import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE,
   FINAL_FRAME_UNCONFIRMED_WAIT_EXPIRED_MESSAGE,
@@ -24,6 +23,8 @@ import {
 } from "../../../src/connection/webrtc/webrtcMessageConnection";
 import { webRtcDialFrom } from "../../../src/run/prepare";
 
+import { failureRemedy } from "../../../src/failureRemedy";
+import { renderFailureForOperator } from "../../../src/util/exit";
 import type { WebRtcPeerSession } from "../../../src/connection/webrtc/weriftPeer";
 import type { RTCDataChannel } from "werift";
 
@@ -419,11 +420,12 @@ test("a set inactivity_timeout_ms bounds a parked receive", async () => {
     });
     const received = connection.receive().catch((e: unknown) => e);
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(((await received) as ConnectionError).message).toBe(
-      "no message arrived within 10000 ms (the limit inactivity_timeout_ms " +
-        "sets); the partner appears to have gone silent. If the partner or " +
-        "server is only slow, run again with a longer --inactivity-timeout, " +
-        "or raise that limit under connection.options in the configuration",
+    expect(renderFailureForOperator(await received)).toBe(
+      "No message arrived from your partner within 10 seconds, so they " +
+        "appear to have gone silent.\n" +
+        "If the partner or server is only slow, run again with a longer " +
+        "--inactivity-timeout, or raise inactivity_timeout_ms under " +
+        "connection.options in the configuration.",
     );
   } finally {
     vi.useRealTimers();
@@ -621,7 +623,7 @@ test("a present partner going silent fails at inactivity_timeout_ms while the ar
     await vi.advanceTimersByTimeAsync(1);
     await parked;
     expect(failure?.kind).toBe("transport");
-    expect(failure?.message).toContain(`${silenceMs}`);
+    expect(failureCauseOf(failure)).toMatchObject({ waitedMs: silenceMs });
   } finally {
     vi.useRealTimers();
   }
@@ -637,31 +639,9 @@ test("a set limit that ends a wait during matching is raised, not removed", asyn
     connection.setPartnerStepWait?.(60_000);
     const parked = connection.receive().catch((err: unknown) => err);
     await vi.advanceTimersByTimeAsync(1_000);
-    const message = sanitizeErrorForDisplay(await parked);
-    expect(message).toContain("raise that limit under connection.options");
+    const message = failureRemedy(await parked);
+    expect(message).toContain("raise inactivity_timeout_ms under");
     expect(message).not.toContain("remove");
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
-test("a silent partner's failure names inactivity_timeout_ms", async () => {
-  vi.useFakeTimers();
-  try {
-    const { session } = harness();
-    const connection = webRtcMessageConnection(session, {
-      inactivityTimeoutMs: 1_000,
-    });
-    let failure: unknown;
-    const parked = connection.receive().catch((err: unknown) => {
-      failure = err;
-    });
-    await vi.advanceTimersByTimeAsync(1_000);
-    await parked;
-    const message = sanitizeErrorForDisplay(failure);
-    expect(message).toContain("(the limit inactivity_timeout_ms sets)");
-    expect(message).toContain("raise that limit under connection.options");
-    expect(message.split("inactivity_timeout_ms")).toHaveLength(2);
   } finally {
     vi.useRealTimers();
   }

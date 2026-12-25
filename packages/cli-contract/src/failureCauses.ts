@@ -268,7 +268,26 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
         }
       : { kind: "message-write-unconfirmed", failure: cause.failure },
   "shared-name-at-entry": () => ({ kind: "shared-name-at-entry" }),
-  "key-exchange-timed-out": () => ({ kind: "key-exchange-timed-out" }),
+  "key-exchange-timed-out": ({ atInactivityLimit, unconfirmedHello }) => ({
+    kind: "key-exchange-timed-out",
+    ...(atInactivityLimit === true ? { atInactivityLimit } : {}),
+    ...(unconfirmedHello === true ? { unconfirmedHello } : {}),
+  }),
+  "inactivity-limit-reached": ({
+    wait,
+    waitedMs,
+    limit,
+    replacesMatchingWait,
+    unconfirmedHello,
+  }) => ({
+    kind: "inactivity-limit-reached",
+    wait,
+    waitedMs: toStreamCount(waitedMs),
+    ...(limit !== undefined ? { limit } : {}),
+    ...(replacesMatchingWait === true ? { replacesMatchingWait } : {}),
+    ...(unconfirmedHello === true ? { unconfirmedHello } : {}),
+  }),
+  "rename-refused": () => ({ kind: "rename-refused" }),
   "unread-messages-over-limit": (cause) =>
     cause.limit === "bytes"
       ? {

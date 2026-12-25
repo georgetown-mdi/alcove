@@ -106,6 +106,7 @@ import {
   keyFileWriteFailure,
   markArrivalWait,
   markKeyFileSavedConfigNotWritten,
+  markInactivityLimitRun,
   markKeyStoreKind,
   missingReceiptWarning,
   remedyAboveSetupStep,
@@ -2843,6 +2844,12 @@ export async function runProtocol(
         auth.keyFileWrittenThisRun !== true,
     });
     if (auth !== null) markKeyStoreKind(err, auth.keyStore.kind, onlineSetup);
+    markInactivityLimitRun(err, {
+      fileSync: connection.channel !== "webrtc",
+      atDefault: connection.options?.inactivityTimeoutMs === undefined,
+      setInConfiguration:
+        fileSyncRuntime.inactivityTimeoutSetInConfiguration === true,
+    });
     // Only the online invite and accept pass an online setup.
     markTermsRefusalRun(
       err,

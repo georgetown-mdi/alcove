@@ -11,7 +11,6 @@ import {
 import {
   DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
   DEFAULT_MAX_RECONNECT_ATTEMPTS,
-  INACTIVITY_TIMEOUT_KEY,
 } from "@alcove/connection-settings/connection";
 import {
   DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
@@ -50,7 +49,11 @@ import {
 import { MAX_FRAME_SIZE_BYTES } from "@alcove/connection/frameSize";
 import { joinFileSyncPath } from "../internal/connection/fileSyncPath.ts";
 import { renameOwnTemp } from "../internal/connection/fileSyncWrite.ts";
-import type { InactivityLimitSource } from "@alcove/connection/messageConnection";
+import {
+  failureCauseSentence,
+  markFailureCause,
+  type FailureCauseOfKind,
+} from "@alcove/failure-causes/failureCause";
 import type { PresentedHostKey } from "../utils/sshHostKey.ts";
 import { AbortMarkerSubsystem } from "../internal/connection/abortMarker.ts";
 import { SftpSession } from "../internal/connection/sftpSession.ts";
@@ -87,6 +90,11 @@ export function normalizeFiledropPath(rawPath: string): string {
   return /^[A-Za-z]:$/.test(stripped) ? stripped + "/" : stripped || "/";
 }
 
+type InactivityLimitFacts = Pick<
+  FailureCauseOfKind<"inactivity-limit-reached">,
+  "limit" | "replacesMatchingWait"
+>;
+
 // The terminal error for a transport await that outran the peer-inactivity
 // budget: a UsageError, so the poll loop stops and the CLI exits 64. A path
 // can be partner-chosen, so each gets its own cause link and cannot forge the
@@ -97,21 +105,24 @@ const transportBudgetExceededError = (
   operation: string,
   budgetMs: number,
   targets: readonly string[] = [],
-  guidance?: string,
-  setting?: string,
-): TransportOperationStalledError =>
-  new TransportOperationStalledError(
-    `a file operation got no answer within ${budgetMs} ms` +
-      (setting === undefined ? "" : ` (the limit ${setting} sets)`) +
-      `, so the exchange stopped waiting for it` +
-      (guidance === undefined ? "" : `. ${guidance}`),
-    {
+  limitFacts: InactivityLimitFacts = {},
+): TransportOperationStalledError => {
+  const cause: FailureCauseOfKind<"inactivity-limit-reached"> = {
+    kind: "inactivity-limit-reached",
+    wait: "file-operation",
+    waitedMs: budgetMs,
+    ...limitFacts,
+  };
+  return markFailureCause(
+    new TransportOperationStalledError(failureCauseSentence(cause), {
       details: [
         `stalled operation: ${redactPrivateKeyMaterial(operation)}`,
         ...targets.map((target) => redactPrivateKeyMaterial(target)),
       ],
-    },
+    }),
+    cause,
   );
+};
 
 // Races `op` against `budgetMs`, rejecting with `makeError()` if the budget
 // elapses first; the losing operation is abandoned, not cancelled. The timer is
@@ -211,17 +222,13 @@ interface Options {
   // See DEFAULT_JOINER_RECOVERY_MS. Not in the public config; tests lower it to
   // reach the abort path without a real-time wait.
   joinerRecoveryMs: number;
-  // A sentence appended to a timeout failure naming the setting that bounds
-  // it, told where the limit came from. Unset leaves the message bare, and a
-  // wait that runs out through a partner's PSI step takes the
-  // `partner-stopped-responding` cause.
-  inactivityTimeoutGuidance?: (limit: InactivityLimitSource) => string;
+  // Whether the operator can set the inactivity limit, so a timeout failure's
+  // cause states where the limit came from. Off, a wait that runs out through
+  // a partner's PSI step takes the `partner-stopped-responding` cause.
+  inactivityTimeoutSettable?: boolean;
   // Write every exchange file straight to its final name, never through a
   // temp and a rename. See FileSyncOptions.writeWithoutRenaming.
   writeWithoutRenaming: boolean;
-  // The remedy sentence a refused rename of this party's own temp ends on.
-  // Unset names the configuration key (DEFAULT_RENAME_REFUSED_GUIDANCE).
-  renameRefusedGuidance?: string;
   // The recovery step an SFTP host-key mismatch refusal states. Unset names
   // the configuration edit and an interactive re-run
   // (DEFAULT_HOST_KEY_MISMATCH_GUIDANCE).
@@ -710,11 +717,27 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
     const budgetMs = this.inactivityBudgetMs();
     const stepMs = this.partnerStepWaitMs;
     const throughStep = stepMs !== undefined;
+    const unset = this.config?.options?.inactivityTimeoutMs === undefined;
     if (!throughStep || stepMs <= budgetMs)
-      return { ms: budgetMs, limit: "setting", throughStep };
-    return this.config?.options?.inactivityTimeoutMs === undefined
-      ? { ms: stepMs, limit: "record counts", throughStep }
-      : { ms: budgetMs, limit: "setting under record counts", throughStep };
+      return { ms: budgetMs, limit: "setting", atDefault: unset, throughStep };
+    return {
+      ...(unset
+        ? { ms: stepMs, limit: "record-counts" }
+        : { ms: budgetMs, limit: "setting-under-record-counts" }),
+      atDefault: false,
+      throughStep,
+    };
+  }
+
+  // What a file operation's timeout states of the limit that ended it.
+  private inactivityLimitFacts(): InactivityLimitFacts {
+    if (this.options.inactivityTimeoutSettable !== true) return {};
+    return {
+      limit: "setting",
+      ...(this.config?.options?.inactivityTimeoutMs === undefined
+        ? { replacesMatchingWait: true }
+        : {}),
+    };
   }
 
   // Races every data-plane await against a fresh peer-inactivity budget: the
@@ -736,8 +759,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
           operation,
           ms,
           targets,
-          this.options.inactivityTimeoutGuidance?.("setting"),
-          INACTIVITY_TIMEOUT_KEY,
+          this.inactivityLimitFacts(),
         ),
       );
     };
@@ -1317,13 +1339,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
         flags: "w",
         encoding: null,
       });
-      await renameOwnTemp(
-        this.client,
-        tempPath,
-        finalPath,
-        name,
-        this.options.renameRefusedGuidance,
-      );
+      await renameOwnTemp(this.client, tempPath, finalPath, name);
     } catch (err) {
       await this.client.safeDelete(tempPath);
       throw err instanceof Error ? err : new Error(errorMessage(err));

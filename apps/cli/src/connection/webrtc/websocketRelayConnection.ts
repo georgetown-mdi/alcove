@@ -25,7 +25,6 @@ import {
 } from "@alcove/relay-protocol/websocketRelayCloseCodes";
 
 import { INVITATION_RELAY_SETTING_REMEDY } from "../../failureRemedy";
-import { inactivityTimeoutGuidance } from "../timeoutGuidance";
 import { framedTransport, sendCutError } from "./framedTransport";
 import {
   DEFAULT_CLOSE_FLUSH_TIMEOUT_MS,
@@ -946,7 +945,6 @@ function relayMessageConnection(
     {
       inactivityTimeoutMs:
         options.inactivityTimeoutMs ?? DEFAULT_WEBRTC_INACTIVITY_TIMEOUT_MS,
-      inactivityHint: inactivityTimeoutGuidance,
       inactivityTimeoutSetting: INACTIVITY_TIMEOUT_KEY,
     },
   );

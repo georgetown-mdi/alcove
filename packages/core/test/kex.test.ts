@@ -1119,6 +1119,25 @@ test("the handshake times out if the peer never responds", async () => {
   expect(failureCauseOf(err)).toEqual({ kind: "key-exchange-timed-out" });
 });
 
+test("a handshake timeout states the inactivity limit that ended it and an unconfirmed hello", async () => {
+  const eventConn: PassthroughConnection & {
+    unconfirmedEntryPeerHello?: string;
+  } = new PassthroughConnection();
+  eventConn.unconfirmedEntryPeerHello = "party-b-hello-48.json";
+  const conn = fromEventConnection(eventConn, {
+    inactivityTimeoutMs: 20,
+    inactivityTimeoutSetting: "inactivity_timeout_ms",
+  });
+  const err = await runKex(conn, "responder", PSK_A, false).catch(
+    (e: unknown) => e,
+  );
+  expect(failureCauseOf(err)).toEqual({
+    kind: "key-exchange-timed-out",
+    atInactivityLimit: true,
+    unconfirmedHello: true,
+  });
+});
+
 test("a transport refusal during the handshake is reported as itself, not as a timeout", async () => {
   // The file-sync poll loop refusing a partner message mid-handshake: the
   // bridge fails the connection at once with the refusal as its cause, and no

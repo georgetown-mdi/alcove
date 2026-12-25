@@ -307,11 +307,13 @@ test("each chunk of a frame that arrives restarts the partner-silence bound", as
 
 test("a set inactivity_timeout_ms bounds a parked receive", async () => {
   const { connection } = await startedConnection({ inactivityTimeoutMs: 30 });
-  await expect(connection.receive()).rejects.toThrow(
-    "no message arrived within 30 ms (the limit inactivity_timeout_ms sets); " +
-      "the partner appears to have gone silent. If the partner or server is " +
-      "only slow, run again with a longer --inactivity-timeout, or raise " +
-      "that limit under connection.options in the configuration",
+  const failure = await connection.receive().catch((e: unknown) => e);
+  expect(renderFailureForOperator(failure)).toBe(
+    "No message arrived from your partner within 0.03 seconds, so they " +
+      "appear to have gone silent.\n" +
+      "If the partner or server is only slow, run again with a longer " +
+      "--inactivity-timeout, or raise inactivity_timeout_ms under " +
+      "connection.options in the configuration.",
   );
 });
 

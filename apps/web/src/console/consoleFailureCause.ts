@@ -31,6 +31,7 @@ import {
   RELAY_CONNECTION_FAILED_TITLE,
   RELAY_KEY_REFUSED_TITLE,
   RELAY_PROOF_EXPIRED_TITLE,
+  RENAME_REFUSED_TITLE,
   SFTP_LOCK_FILE_NOT_CREATED_TITLE,
   UNREAD_MESSAGES_OVER_LIMIT_TITLE,
   ownRelayTakesNoMessage,
@@ -55,6 +56,7 @@ import { SIGNING_IDENTITY_LOCATION_HEADING } from "@psi/receiptsModel";
 import {
   CONNECTION_TUNING_HEADING,
   IGNORE_FILES_OLDER_THAN_LABEL,
+  INACTIVITY_TIMEOUT_LABEL,
   PEER_TIMEOUT_LABEL,
 } from "./connectionTuningModel";
 import {
@@ -62,6 +64,7 @@ import {
   LOCKLESS_RENDEZVOUS_LABEL,
   PEER_ID_LABEL,
   RETAIN_FILES_LABEL,
+  WRITE_WITHOUT_RENAMING_LABEL,
 } from "./exchangeFilesModel";
 import { RUN_SIGNED, consoleStartOverStep } from "./partnerCertificateRefusal";
 import { moveOutOfWorkingFolderStep } from "./consoleInvitationModel";
@@ -70,6 +73,7 @@ import type {
   FailureCause,
   FailureCauseKind,
   FailureCauseOfKind,
+  InactivityWait,
 } from "@alcove/failure-causes/failureCause";
 
 import type { ExchangeSeat } from "@exchange/exchangeRun";
@@ -108,6 +112,62 @@ const BOTH_SWEPT_LINE =
   "If your partner also cleared leftover files when starting, one of you " +
   "may have removed the other's files. Both of you turn off " +
   `"${SWEEP_CONTROL_LABEL}" before the next run.`;
+
+const HANDSHAKE_TIMEOUT_TITLE = "Your partner did not answer";
+
+const INACTIVITY_LIMIT_TITLES = {
+  message: "Your partner went silent",
+  delivery: "Your partner stopped taking messages",
+  "file-operation": "A file operation got no answer",
+} as const;
+
+// A wait no setting bounds, with no `limit`, is not lengthened by one, so its
+// step names none.
+const inactivityRemedy = ({
+  wait,
+  limit,
+  replacesMatchingWait,
+  unconfirmedHello,
+}: Omit<
+  FailureCauseOfKind<"inactivity-limit-reached">,
+  "kind" | "wait" | "waitedMs"
+> & {
+  readonly wait: InactivityWait | "key-exchange";
+}): string => {
+  if (unconfirmedHello === true)
+    return (
+      "Try again, and remove the hello file found at start from the shared " +
+      "folder only if this happens again."
+    );
+  if (limit === undefined)
+    return "Ask your partner whether their run stopped, then try again.";
+  const setting = `"${INACTIVITY_TIMEOUT_LABEL}" under ${CONNECTION_TUNING_HEADING}`;
+  const lengthen =
+    limit === "setting-under-record-counts"
+      ? `clear ${setting}, or set it to a longer wait`
+      : `set ${setting} to a longer wait`;
+  const lengthenAndRetry =
+    `${lengthen}, then try again` +
+    (replacesMatchingWait === true
+      ? ". The value applies during matching too, so set it at least as long " +
+        "as matching takes."
+      : ".");
+  switch (wait) {
+    case "message":
+      return (
+        "Ask your partner to check their run for an error. If they are still " +
+        `working on a large dataset, ${lengthenAndRetry}`
+      );
+    case "key-exchange":
+      return (
+        "Ask your partner whether their run stopped. If your partner or the " +
+        `server is only slow, ${lengthenAndRetry}`
+      );
+    case "delivery":
+    case "file-operation":
+      return `If your partner or the server is only slow, ${lengthenAndRetry}`;
+  }
+};
 
 /** The step the generic filedrop failure message ends with. */
 export const SHARED_FOLDER_SYNC_STEP =
@@ -332,9 +392,26 @@ const CONSOLE_FAILURE_REMEDIES: {
     title: SHARED_NAME_TITLE,
     remedy: SHARED_NAME_AT_ENTRY_REMEDY,
   }),
-  // The swept case is consoleSweptHandshakeTimeout's; any other run takes the
-  // generic failure copy with the CLI's report.
-  "key-exchange-timed-out": undefined,
+  // A swept run's is consoleSweptHandshakeTimeout's.
+  "key-exchange-timed-out": ({ atInactivityLimit, unconfirmedHello }) => ({
+    title: HANDSHAKE_TIMEOUT_TITLE,
+    remedy: inactivityRemedy({
+      wait: "key-exchange",
+      ...(atInactivityLimit === true ? { limit: "setting" } : {}),
+      ...(unconfirmedHello === true ? { unconfirmedHello } : {}),
+    }),
+  }),
+  "inactivity-limit-reached": (cause) => ({
+    title: INACTIVITY_LIMIT_TITLES[cause.wait],
+    remedy: inactivityRemedy(cause),
+  }),
+  "rename-refused": () => ({
+    title: RENAME_REFUSED_TITLE,
+    remedy:
+      "If the server does not allow renames, turn on " +
+      `"${WRITE_WITHOUT_RENAMING_LABEL}" under "${EXCHANGE_FILES_HEADING}", ` +
+      "then try again.",
+  }),
   "unread-messages-over-limit": () => ({
     title: UNREAD_MESSAGES_OVER_LIMIT_TITLE,
     remedy: UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
@@ -527,7 +604,7 @@ export function consoleSweptHandshakeTimeout(
       ? "Otherwise, check that the shared folder is in place and syncing, then try again."
       : `Otherwise this is usually ${TEMPORARY_CONNECTION_PROBLEM}, so try again.`;
   return {
-    title: "Your partner did not answer",
+    title: HANDSHAKE_TIMEOUT_TITLE,
     message: `Your partner did not answer in time. ${BOTH_SWEPT_LINE} ${step}`,
   };
 }

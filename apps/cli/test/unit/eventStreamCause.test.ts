@@ -325,6 +325,13 @@ test("every emitted cause passes the allowlist a consumer checks it against", ()
     { kind: "shared-name-at-entry" },
     { kind: "key-exchange-timed-out" },
     {
+      kind: "inactivity-limit-reached",
+      wait: "message",
+      waitedMs: 120_000,
+      limit: "setting",
+    },
+    { kind: "rename-refused" },
+    {
       kind: "unread-messages-over-limit",
       limit: "bytes",
       limitBytes: 1_879_048_192,

@@ -21,6 +21,7 @@ import {
   PEER_ID_LABEL,
   RETAIN_FILES_LABEL,
   RETAIN_MODE_BILATERAL_NOTICE,
+  WRITE_WITHOUT_RENAMING_LABEL,
   WRITE_WITHOUT_RENAMING_NOTICE,
   exchangeFilesProblems,
   withRequiredRetain,
@@ -208,7 +209,7 @@ export function ExchangeFilesCard({
               onChange={(event) =>
                 set("writeWithoutRenaming", event.currentTarget.checked)
               }
-              label="Write files without renaming them"
+              label={WRITE_WITHOUT_RENAMING_LABEL}
               description={
                 "Write each exchange file directly under its final name instead " +
                 "of writing a temporary file and renaming it. Use it when the " +

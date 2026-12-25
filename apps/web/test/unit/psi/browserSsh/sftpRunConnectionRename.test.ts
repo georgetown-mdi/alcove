@@ -1,15 +1,14 @@
 import { describe, expect, test, vi } from "vitest";
 
 import { WRITE_WITHOUT_RENAMING_KEY } from "@alcove/connection-settings/connection";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
-import {
-  BROWSER_RENAME_REFUSED_GUIDANCE,
-  openSftpRunConnection,
-} from "@psi/transport/sftpRunConnection";
 import {
   SftpFailureError,
   SftpSessionClosedError,
 } from "@psi/transport/browserSsh/sftp/sftpErrors";
+import { failureFor } from "@exchange/runFailure";
+import { openSftpRunConnection } from "@psi/transport/sftpRunConnection";
 
 import type { FileTransportClient } from "@alcove/core/connection/fileSyncConnection";
 
@@ -76,9 +75,16 @@ describe("a browser SFTP run whose hello rename fails", () => {
       new SftpFailureError("", { name: "rename", path: "/hello.json" }),
     );
     expect(failure).toBeInstanceOf(Error);
-    const messages = messagesThrough(failure);
-    expect(messages).toContain("could not be renamed into place");
-    expect(messages).toContain(BROWSER_RENAME_REFUSED_GUIDANCE);
-    expect(messages).not.toContain(WRITE_WITHOUT_RENAMING_KEY);
+    expect(failureCauseOf(failure)).toEqual({ kind: "rename-refused" });
+    const content = failureFor("exchange", failure, { channel: "sftp" });
+    expect(content.title).toBe("An exchange file could not be renamed");
+    expect(content.message).toBe(
+      "A file this side wrote under a temporary name could not be renamed " +
+        "into place, so the server may not allow renames. If the server does " +
+        "not allow renames, ask its administrator to let this account rename " +
+        "files in the exchange directory, then try again.",
+    );
+    expect(content.reportedCause).toMatch(/^the rename to .* failed /);
+    expect(messagesThrough(failure)).not.toContain(WRITE_WITHOUT_RENAMING_KEY);
   });
 });

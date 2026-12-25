@@ -3,11 +3,17 @@ import { ConnectionError, asConnectionError } from "@alcove/errors/errors";
 import { MAX_WEBRTC_FRAME_BYTES } from "./binaryPackBounds.ts";
 import { binaryByteLength } from "./binaryValue.ts";
 import {
+  failureCauseSentence,
   formatWaitDuration,
+  markFailureCause,
   partnerStoppedRespondingError,
   unreadMessagesOverLimitError,
 } from "@alcove/failure-causes/failureCause";
 import { MAX_TIMER_MS } from "@alcove/connection-settings/promise";
+import type {
+  FailureCauseOfKind,
+  InactivityLimit,
+} from "@alcove/failure-causes/failureCause";
 
 /**
  * Pull-based transport abstraction. A consumer drives the conversation by
@@ -166,7 +172,7 @@ export interface MessageConnection {
    * cleared (`undefined`). A parked {@link receive} and a send's hand-off wait
    * `waitMs` in place of the connection's own default inactivity budget where
    * that is shorter; a budget the operator set is used as given. A connection
-   * with no guidance of its own reports a wait that runs out as the
+   * whose operator can set no budget reports a wait that runs out as the
    * `partner-stopped-responding` cause. An exchange over file-sync sets it to
    * `partnerStepWaitMs`. See docs/spec/FILE_SYNC.md ("The wait through a
    * partner's PSI step").
@@ -230,36 +236,24 @@ export type ForwardedConnectionMember = {
 }[OptionalConnectionMember];
 
 /**
- * Where the limit a timed-out wait reports came from, as told to a function
- * `inactivityHint`: the operator setting the connection names, whether set or
- * at its default (`"setting"`), that setting where it is set and ended a wait
- * the record counts would have made longer
- * (`"setting under record counts"`), the wait an exchange set from the two
- * parties' record counts (`"record counts"`), or none, so the message names no
- * setting (`"unnamed"`).
- */
-export type InactivityLimitSource =
-  "setting" | "setting under record counts" | "record counts" | "unnamed";
-
-/**
  * The clause a timed-out wait of `ms` states its limit in, after the time
  * waited; empty for a limit no source is named for.
  */
 export function inactivityLimitClause(
-  source: InactivityLimitSource,
+  limit: InactivityLimit | undefined,
   ms: number,
   setting: string,
 ): string {
-  switch (source) {
+  switch (limit) {
     case "setting":
-    case "setting under record counts":
+    case "setting-under-record-counts":
       return ` (the limit ${setting} sets)`;
-    case "record counts":
+    case "record-counts":
       return (
         ` (${formatWaitDuration(ms)}, the wait set from the two parties' ` +
         "record counts)"
       );
-    case "unnamed":
+    case undefined:
       return "";
   }
 }
@@ -362,6 +356,8 @@ interface TransportHooks extends Pick<
    * here.
    */
   start?: () => void;
+  /** {@link Connection.unconfirmedEntryPeerHello}, read when a wait runs out. */
+  unconfirmedEntryPeerHello?: () => string | undefined;
 }
 
 type TransportConnect = (controls: TransportControls) => TransportHooks;
@@ -530,17 +526,6 @@ export class QueuedMessageConnection
   private partnerStepWaitMs: number | undefined;
   private partnerSilenceBoundMs: number | undefined;
   private partnerSilenceTimer: ReturnType<typeof setTimeout> | undefined;
-  // Transport-supplied clause appended to the peer-silence inactivity error.
-  // Kept here (rather than baked into the message) so this generic layer
-  // stays transport-agnostic: a caller that knows the transport supplies
-  // guidance about likely causes (the file-sync CLI names probable
-  // receiver-side faults), while a caller that supplies none -- e.g. the WebRTC
-  // transport -- gets the bare diagnostic unchanged. A function form is resolved
-  // when the deadline FIRES, so guidance may depend on facts the transport
-  // establishes after construction (the file-sync CLI decides between two
-  // attributions on what the rendezvous observed).
-  private readonly inactivityHint:
-    string | ((limit: InactivityLimitSource) => string) | undefined;
   private readonly inactivityTimeoutSetting: string | undefined;
   private readonly hooks: TransportHooks;
   // Single source of truth for the terminal lifecycle; undefined means open.
@@ -571,7 +556,6 @@ export class QueuedMessageConnection
       byteCapacity?: number;
       inactivityTimeoutMs?: number;
       inactivityTimeoutIsDefault?: boolean;
-      inactivityHint?: string | ((limit: InactivityLimitSource) => string);
       inactivityTimeoutSetting?: string;
     },
   ) {
@@ -582,7 +566,6 @@ export class QueuedMessageConnection
     this.inactivityTimeoutMs = options?.inactivityTimeoutMs;
     this.inactivityTimeoutIsDefault =
       options?.inactivityTimeoutIsDefault ?? false;
-    this.inactivityHint = options?.inactivityHint;
     this.inactivityTimeoutSetting = options?.inactivityTimeoutSetting;
     this.terminal = new Promise((resolve) => {
       this.settleTerminal = resolve;
@@ -627,31 +610,7 @@ export class QueuedMessageConnection
         this.fail(stopped);
         return;
       }
-      // Resolve the transport's guidance here, at the moment of failure, so a
-      // function form sees the transport's final state rather than its state at
-      // construction. Guarded because this runs in a timer callback with no
-      // caller to catch it: a hint that throws must cost the operator its
-      // sentence, not the fail() below -- an escaping exception would leave the
-      // parked receive() unresolved for the life of the process, turning a
-      // decorative sentence into a hang at the last-resort failure boundary.
-      const source = this.inactivityLimitSource(ms);
-      let hint: string | undefined;
-      try {
-        hint =
-          typeof this.inactivityHint === "function"
-            ? this.inactivityHint(source)
-            : this.inactivityHint;
-      } catch {
-        hint = undefined;
-      }
-      const deadline = new ConnectionError(
-        `no message arrived within ${ms} ms${this.inactivityLimitClause(source, ms)}; the ` +
-          "partner appears to have gone silent" +
-          // Append the transport's guidance, if any, as a trailing sentence;
-          // a caller that supplies none gets the bare diagnostic unchanged.
-          (hint !== undefined ? `. ${hint}` : ""),
-        "transport",
-      );
+      const deadline = this.noMessageArrived(ms);
       receiveDeadlineFailures.add(deadline);
       this.fail(deadline);
     }, ms);
@@ -666,38 +625,67 @@ export class QueuedMessageConnection
       : Math.max(own, this.partnerStepWaitMs);
   }
 
+  // The failure of a parked receive that ran out after `ms`. The transport is
+  // asked for an unconfirmed hello here rather than at construction, since only
+  // the rendezvous settles it.
+  private noMessageArrived(ms: number): ConnectionError {
+    const limit = this.inactivityLimit(ms);
+    const hello = this.hooks.unconfirmedEntryPeerHello?.();
+    const cause: FailureCauseOfKind<"inactivity-limit-reached"> = {
+      kind: "inactivity-limit-reached",
+      wait: "message",
+      waitedMs: ms,
+      ...(limit !== undefined ? { limit } : {}),
+      ...(limit === "setting" && this.inactivityTimeoutIsDefault
+        ? { replacesMatchingWait: true }
+        : {}),
+      ...(hello !== undefined ? { unconfirmedHello: true } : {}),
+    };
+    return markFailureCause(
+      new ConnectionError(
+        failureCauseSentence(cause),
+        "transport",
+        hello === undefined
+          ? undefined
+          : { cause: new Error(`hello file found at start: ${hello}`) },
+      ),
+      cause,
+    );
+  }
+
   // The failure of a wait that ran the connection's whole budget while the
-  // partner may be in a PSI step. A connection with an inactivityHint keeps its
-  // own message, whose guidance the cause's fixed sentence would drop.
+  // partner may be in a PSI step. A connection whose operator can set that
+  // budget states the limit reached instead, which its remedy changes.
   private partnerStoppedInStep(ms: number): ConnectionError | undefined {
     return this.partnerStepWaitMs === undefined ||
-      this.inactivityHint !== undefined ||
+      this.inactivityTimeoutSetting !== undefined ||
       ms !== this.inactivityBudgetMs()
       ? undefined
       : partnerStoppedRespondingError(ms);
   }
 
-  // Names a source only for a wait the connection's own limit set, not a
+  // Names a limit only for a wait the connection's own limit set, not a
   // shorter per-call override, and only where the operator can set that limit.
-  private inactivityLimitSource(ms: number): InactivityLimitSource {
+  private inactivityLimit(ms: number): InactivityLimit | undefined {
     if (
       this.inactivityTimeoutSetting === undefined ||
       ms !== this.inactivityBudgetMs()
     )
-      return "unnamed";
-    if (ms !== this.inactivityTimeoutMs) return "record counts";
+      return undefined;
+    if (ms !== this.inactivityTimeoutMs) return "record-counts";
     return this.partnerStepWaitMs !== undefined && this.partnerStepWaitMs > ms
-      ? "setting under record counts"
+      ? "setting-under-record-counts"
       : "setting";
   }
 
-  private inactivityLimitClause(
-    source: InactivityLimitSource,
-    ms: number,
-  ): string {
+  private inactivityLimitClause(ms: number): string {
     return this.inactivityTimeoutSetting === undefined
       ? ""
-      : inactivityLimitClause(source, ms, this.inactivityTimeoutSetting);
+      : inactivityLimitClause(
+          this.inactivityLimit(ms),
+          ms,
+          this.inactivityTimeoutSetting,
+        );
   }
 
   private armPartnerSilence(): void {
@@ -747,9 +735,7 @@ export class QueuedMessageConnection
   // path (fail/finish/close, via failSends) also rejects any still-outstanding
   // send -- not merely clears its timer -- so an orphaned hand-off cannot leave
   // the awaited send() hanging and no timer survives to keep a healthy process
-  // alive at teardown. No inactivityHint is appended: that guidance describes
-  // the receive-side peer-silence case, which does not fit a stalled outbound
-  // write.
+  // alive at teardown.
   private sendWithLiveness(data: unknown): Promise<void> {
     const handoff = Promise.resolve(this.hooks.send(data));
     const ms = this.inactivityBudgetMs();
@@ -765,7 +751,7 @@ export class QueuedMessageConnection
             this.partnerStoppedInStep(ms) ??
               new ConnectionError(
                 `an outgoing message was not accepted for sending within ` +
-                  `${ms} ms${this.inactivityLimitClause(this.inactivityLimitSource(ms), ms)}; the ` +
+                  `${ms} ms${this.inactivityLimitClause(ms)}; the ` +
                   "connection to the partner appears to have been lost",
                 "transport",
               ),
@@ -1114,26 +1100,17 @@ export class QueuedMessageConnection
  * A parked {@link MessageConnection.receive} is bounded by an inactivity
  * deadline (default {@link DEFAULT_INACTIVITY_TIMEOUT_MS}, overridable via
  * `inactivityTimeoutMs`): if the peer sends nothing within the window the
- * connection fails as a `transport` error rather than hanging the exchange.
- *
- * `inactivityHint` is an optional transport-specific clause appended to that
- * peer-silence error. The bridge is transport-agnostic, so it has no
- * guidance of its own; a caller that knows the transport (e.g. the file-sync
- * CLI naming likely receiver-side causes) supplies one, and a caller that omits
- * it gets the bare diagnostic. Supply a FUNCTION when the guidance depends on
- * something the transport only learns after this bridge is built -- it is
- * resolved when the deadline fires, not here, and a function that throws costs
- * only its own sentence: the peer-silence failure still lands. The function is
- * told which limit the message names ({@link InactivityLimitSource}), so its
- * guidance can refer to that limit rather than name the setting a second time.
+ * connection fails as a `transport` error, tagged with the
+ * `inactivity-limit-reached` cause, rather than hanging the exchange.
  *
  * `inactivityTimeoutIsDefault` states that `inactivityTimeoutMs` is a default
  * and not the operator's, which lets the exchange wait longer through a
  * partner's PSI step ({@link MessageConnection.setPartnerStepWait}).
  *
  * `inactivityTimeoutSetting` is the name the operator sets the inactivity
- * deadline by (a config key), quoted in the receive and send timeout messages
- * when the connection's own limit set the wait.
+ * deadline by (a config key), quoted in the send timeout message when the
+ * connection's own limit set the wait. The receive timeout's cause states that
+ * limit only where this is given.
  */
 export function fromEventConnection(
   conn: Connection,
@@ -1142,7 +1119,6 @@ export function fromEventConnection(
     byteCapacity?: number;
     inactivityTimeoutMs?: number;
     inactivityTimeoutIsDefault?: boolean;
-    inactivityHint?: string | ((limit: InactivityLimitSource) => string);
     inactivityTimeoutSetting?: string;
   },
 ): MessageConnection {
@@ -1175,6 +1151,7 @@ export function fromEventConnection(
       >;
       return {
         ...forwarded,
+        unconfirmedEntryPeerHello: () => conn.unconfirmedEntryPeerHello,
         send: (data) => conn.send(data),
         close: () => {
           conn.removeListener("data", onData);
@@ -1194,7 +1171,6 @@ export function fromEventConnection(
       inactivityTimeoutMs:
         options?.inactivityTimeoutMs ?? DEFAULT_INACTIVITY_TIMEOUT_MS,
       inactivityTimeoutIsDefault: options?.inactivityTimeoutIsDefault,
-      inactivityHint: options?.inactivityHint,
       inactivityTimeoutSetting: options?.inactivityTimeoutSetting,
     },
   );

@@ -21,10 +21,7 @@ import {
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { MAX_TIMER_MS } from "@alcove/connection-settings/promise";
 
-import type {
-  InactivityLimitSource,
-  TransportControls,
-} from "@alcove/connection/messageConnection";
+import type { TransportControls } from "@alcove/connection/messageConnection";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -118,7 +115,6 @@ function makeQueued(options: {
   inactivityTimeoutMs?: number;
   inactivityTimeoutIsDefault?: boolean;
   inactivityTimeoutSetting?: string;
-  inactivityHint?: (limit: InactivityLimitSource) => string;
 }): {
   conn: QueuedMessageConnection;
   controls: TransportControls;
@@ -175,69 +171,49 @@ describe("a connection told its partner may be in a PSI step", () => {
     );
   });
 
-  test("a connection with guidance of its own names the record counts and tells the guidance so", async () => {
+  test("a connection whose operator can set the limit states where it came from", async () => {
     vi.useFakeTimers();
-    const sources: InactivityLimitSource[] = [];
-    const { conn } = makeQueued({
-      ...ON_DEFAULT,
-      ...NAMED,
-      inactivityHint: (limit) => {
-        sources.push(limit);
-        return "hint";
-      },
-    });
+    const { conn } = makeQueued({ ...ON_DEFAULT, ...NAMED });
     conn.setPartnerStepWait(8 * HOUR_MS);
     const received = conn.receive().catch((e: unknown) => e);
     await vi.advanceTimersByTimeAsync(8 * HOUR_MS);
     const failure = await received;
-    expect(failureCauseOf(failure)).toBeUndefined();
-    expect((failure as Error).message).toBe(
-      `no message arrived within ${8 * HOUR_MS} ms (8 hours, the wait set ` +
-        "from the two parties' record counts); the partner appears to have " +
-        "gone silent. hint",
-    );
-    expect(sources).toEqual(["record counts"]);
-  });
-
-  test("a wait no longer than the default still names the setting", async () => {
-    vi.useFakeTimers();
-    const sources: InactivityLimitSource[] = [];
-    const { conn } = makeQueued({
-      ...ON_DEFAULT,
-      ...NAMED,
-      inactivityHint: (limit) => {
-        sources.push(limit);
-        return "hint";
-      },
+    expect(failureCauseOf(failure)).toEqual({
+      kind: "inactivity-limit-reached",
+      wait: "message",
+      waitedMs: 8 * HOUR_MS,
+      limit: "record-counts",
     });
-    conn.setPartnerStepWait(HOUR_MS);
-    const received = conn.receive().catch((e: unknown) => e);
-    await vi.advanceTimersByTimeAsync(HOUR_MS);
-    expect(((await received) as Error).message).toContain(
-      "(the limit inactivity_timeout_ms sets)",
+    expect((failure as Error).message).toBe(
+      "No message arrived from your partner within 8 hours, the wait set " +
+        "from the two parties' record counts, so they appear to have gone " +
+        "silent.",
     );
-    expect(sources).toEqual(["setting"]);
   });
 
   test.each([
-    [2 * MINUTE_MS, "setting under record counts"],
-    [8 * HOUR_MS, "setting"],
-    [12 * HOUR_MS, "setting"],
+    [undefined, HOUR_MS, "setting"],
+    [2 * MINUTE_MS, 8 * HOUR_MS, "setting-under-record-counts"],
+    [8 * HOUR_MS, 8 * HOUR_MS, "setting"],
+    [12 * HOUR_MS, 8 * HOUR_MS, "setting"],
   ] as const)(
-    "a set budget of %i ms tells the guidance the limit is the %s",
-    async (inactivityTimeoutMs, source) => {
+    "a set budget of %s ms against a step wait of %i ms states the limit as %s",
+    async (setMs, stepMs, limit) => {
       vi.useFakeTimers();
       const { conn } = makeQueued({
+        ...(setMs === undefined ? ON_DEFAULT : { inactivityTimeoutMs: setMs }),
         ...NAMED,
-        inactivityTimeoutMs,
-        inactivityHint: (limit) => `guidance for ${limit}`,
       });
-      conn.setPartnerStepWait(8 * HOUR_MS);
+      conn.setPartnerStepWait(stepMs);
       const received = conn.receive().catch((e: unknown) => e);
-      await vi.advanceTimersByTimeAsync(inactivityTimeoutMs);
-      const { message } = (await received) as Error;
-      expect(message).toContain("(the limit inactivity_timeout_ms sets)");
-      expect(message.endsWith(`guidance for ${source}`)).toBe(true);
+      await vi.advanceTimersByTimeAsync(setMs ?? HOUR_MS);
+      expect(failureCauseOf(await received)).toEqual({
+        kind: "inactivity-limit-reached",
+        wait: "message",
+        waitedMs: setMs ?? HOUR_MS,
+        limit,
+        ...(setMs === undefined ? { replacesMatchingWait: true } : {}),
+      });
     },
   );
 
@@ -268,10 +244,11 @@ describe("a connection told its partner may be in a PSI step", () => {
     const received = conn.receive(MINUTE_MS).catch((e: unknown) => e);
     await vi.advanceTimersByTimeAsync(MINUTE_MS);
     const failure = await received;
-    expect(failureCauseOf(failure)).toBeUndefined();
-    expect((failure as Error).message).toContain(
-      `no message arrived within ${MINUTE_MS} ms`,
-    );
+    expect(failureCauseOf(failure)).toEqual({
+      kind: "inactivity-limit-reached",
+      wait: "message",
+      waitedMs: MINUTE_MS,
+    });
   });
 
   test("a send's hand-off is bounded by the same wait", async () => {
@@ -299,10 +276,11 @@ describe("a connection told its partner may be in a PSI step", () => {
     const received = conn.receive().catch((e: unknown) => e);
     conn.setPartnerStepWait(undefined);
     await vi.advanceTimersByTimeAsync(HOUR_MS);
-    expect(((await received) as Error).message).toBe(
-      `no message arrived within ${HOUR_MS} ms; the partner appears to have ` +
-        "gone silent",
-    );
+    expect(failureCauseOf(await received)).toEqual({
+      kind: "inactivity-limit-reached",
+      wait: "message",
+      waitedMs: HOUR_MS,
+    });
     expect(setPartnerStepWait.mock.calls).toEqual([[8 * HOUR_MS], [undefined]]);
   });
 
