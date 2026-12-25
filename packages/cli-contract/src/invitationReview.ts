@@ -227,8 +227,8 @@ export interface ReviewedKeptConfiguration {
     identityFile?: string;
   };
   /** The signing identity file accepting turns certificate signing on
-   * with, and its fingerprint, where the invitation states the partner's fingerprint, the
-   * configuration does not sign, and an identity is found. */
+   * with, and its fingerprint, where the invitation states the partner's
+   * fingerprint, the configuration does not sign, and an identity is found. */
   setsCertificateSigning?: { identityFile: string; fingerprint: string };
 }
 
