@@ -100,7 +100,7 @@ If any validation step after the write rejects the entry (a bad host or fingerpr
 
 ### Keeping a pasted credential
 
-A pasted credential's file is kept while an `alcove.yaml` names it, and otherwise only while this console uses it. One sweep of the scratch directory applies this rule (`sweepPastedCredentials` in `apps/console/src/jobs/sftpScratch.ts`). It runs at server startup, as the server shuts down once every CLI child has exited, and whenever the console lets go of a credential: the authored connection is cleared or replaced, a credential supplied for a run is dropped, and a mint, an acceptance, a retry, or a settings save ends. An abrupt end runs none, and the next start's sweep follows it.
+A pasted credential's file is kept while an `alcove.yaml` names it, and otherwise only while this console uses it. One sweep of the scratch directory applies this rule (`sweepPastedCredentials` in `apps/console/src/jobs/sftpScratch.ts`). It runs at server startup, as the server shuts down once every CLI child has exited, at [a change of the working folder](SERVER_JOB_API.md#changing-the-working-folder), which is such a stop and start, and whenever the console lets go of a credential: the authored connection is cleared or replaced, a credential supplied for a run is dropped, and a mint, an acceptance, a retry, or a settings save ends. An abrupt end runs none, and the next start's sweep follows it.
 
 The sweep keeps:
 

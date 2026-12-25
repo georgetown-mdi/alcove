@@ -38,7 +38,7 @@
 // On Windows it also starts the console as a person does, with no folder or port
 // set: with port 3000 taken, twice on one folder, on another folder, from the
 // home folder, the install folder and Windows' own with the folder used last
-// there, and from the home folder with it gone. No browser opens:
+// there, and from the home folder with it gone and then back. No browser opens:
 // native/windows/launcher/record-browser.mjs records the address instead.
 //
 // In the other checks the console's folders are set through the JOB_ variables.
@@ -665,6 +665,10 @@ async function checkFolderPortAndRecord(command) {
       expectPrinted(replaced.printed(), `${second}, is not there`);
       expectPrinted(replaced.printed(), `Working folder: ${fallback}`);
       expectEqual(existsSync(fallback), true, "the default folder is there");
+      await stopAll();
+      mkdirSync(second);
+      const back = await start(home);
+      expectPrinted(back.printed(), `Working folder: ${second}`);
       await stopAll();
     } catch (error) {
       const printed = running.map((server) => server.printed()).join("\n");

@@ -39,6 +39,8 @@ import { route as TermsUpdateRoute } from "./routes/config/terms-update";
 import { route as TrustPartnerCertificateRoute } from "./routes/$jobId/trust-partner-certificate";
 import { route as VerifyRoute } from "./routes/verify";
 import { route as WebrtcRoute } from "./routes/webrtc";
+import { route as WorkingFolderDialogRoute } from "./routes/working-folder/dialog";
+import { route as WorkingFolderRoute } from "./routes/working-folder/index";
 
 import { JOB_ROUTE_METHODS } from "./jobRoute";
 
@@ -58,6 +60,8 @@ export const jobRoutes: ReadonlyArray<JobRouteDefinition> = [
   RendezvousRoute,
   ImageRoute,
   ConsoleIdRoute,
+  WorkingFolderRoute,
+  WorkingFolderDialogRoute,
   SlotRoute,
   InputsRoute,
   CoverageRoute,

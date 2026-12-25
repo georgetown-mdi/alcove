@@ -22,7 +22,8 @@ Pass `serve` as the first argument to run the console instead of the headless CL
 
 On a native Windows install, run `alcove serve` in the folder you want to work in, or open **Alcove console** from the Start menu:
 
-- **The folder.** From the Start menu, and from a terminal in your home folder, at a drive's root, or in Windows' own folder or Alcove's install folder, the console works in the folder you used last. The first time, that is `Alcove` in your home folder, which it makes. The window names the folder, and says so when the one you used last is gone. `JOB_DATA_ROOT`, where you set it, is used instead.
+- **The folder.** From the Start menu, and from a terminal in your home folder, at a drive's root, or in Windows' own folder or Alcove's install folder, the console works in the folder you used last. The first time, that is `Alcove` in your home folder, which it makes. The window names the folder. When the one you used last is not there, as on a drive that is not connected, the console works in `Alcove` in your home folder for that start; the window and the start page say so, and the next start looks for your folder again. `JOB_DATA_ROOT`, where you set it, is used instead.
+- **Changing the folder.** On the start page, choose **Change folder**. Choose **Browse** to pick the folder in Windows' own dialog, or paste its full path, then choose **Use this folder**. The console moves to that folder at the same address, and later starts use it. An exchange still running is stopped, as when you stop the console, and nothing in either folder is moved or deleted.
 - **The port.** Where port 3000 is in use the console takes a free one, unless you set `PORT`. Your browser opens at its address, which the window also shows.
 - **A second start.** On a folder with a running console it opens that console. On another folder it starts a second one.
 - **A start that fails.** A window that opened for the console, as from the Start menu, stays open until you press Enter, so you can read why.
@@ -562,7 +563,7 @@ The public web app's verify page checks the files in the browser tab instead. Co
 
 ## Restarting cancels and forgets the exchange
 
-Job state is memory-only, so restarting the server cancels an exchange still running -- rerun it; the protocol cannot resume mid-run -- and forgets it. Its folder stays on disk. Nothing is deleted without you choosing it:
+Job state is memory-only, so restarting the server, or changing its folder on a native Windows install, cancels an exchange still running -- rerun it; the protocol cannot resume mid-run -- and forgets it. Its folder stays on disk. Nothing is deleted without you choosing it:
 
 - Reopening the console from the browser that started the exchange shows the folder left behind, by name, with **Keep folder** and **Discard folder**.
 - **Keep folder** leaves it for you to copy files out of, and the console stops offering it.

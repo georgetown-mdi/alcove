@@ -470,6 +470,23 @@ function inviterScreen(): Promise<ReactNode> {
  * The states only input reaches are the console keyboard journeys'. */
 export const CONSOLE_CARD_STATES: ReadonlyArray<ConsoleState> = [
   {
+    route: "/",
+    state: "the folder used last is not there",
+    heading: /./,
+    jobApi: {
+      routes: {
+        "GET /api/jobs/working-folder": {
+          body: {
+            folder: "C:\\Users\\analyst\\Alcove",
+            missingFolder: "E:\\Exchanges\\County",
+          },
+        },
+      },
+    },
+    settled: "The folder you used last is not there",
+    node: () => Promise.resolve(createElement(Lobby)),
+  },
+  {
     route: "/exchange",
     state: "the working folder holds no usable files",
     heading: "Your file",

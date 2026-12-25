@@ -5,8 +5,11 @@ import { homedir } from "node:os";
 import { once } from "node:events";
 import { spawn } from "node:child_process";
 
+import {
+  redactAndRenderOperatorSuppliedText,
+  sanitizeErrorForDisplay,
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { windowsAccountFolder } from "@alcove/cli-contract/signing-identity-location";
 
 import {
@@ -19,7 +22,12 @@ import {
   jobDirectory,
   startedByNativeLauncher,
 } from "@jobs/jobEnv";
+import {
+  overlapsScratchDir,
+  resolveSftpCredentialScratchDir,
+} from "@jobs/sftpScratch";
 import { isPathWithin } from "@jobs/pathContainment";
+import { restartJobApi } from "@jobs/index";
 
 import {
   consolesFolder,
@@ -32,8 +40,17 @@ import {
   writeLastFolder,
   writeOwnConsole,
 } from "./nativeRecord";
+import {
+  openFolderDialog,
+  setNativeWorkingFolder,
+} from "./nativeWorkingFolder";
 import { startConsoleServer } from "./start";
 
+import type {
+  WorkingFolderChange,
+  WorkingFolderChoice,
+  WorkingFolderReport,
+} from "@alcove/console-job-api/workingFolder";
 import type { AddressInfo } from "node:net";
 import type { JobRouteDefinition } from "./jobRoute";
 import type { RecordedConsole } from "./nativeRecord";
@@ -53,6 +70,11 @@ export interface NativeMachine {
   windowsFolder: string;
   /** Show `address` in the default browser. */
   openBrowser: (address: string) => Promise<void>;
+  /** Have the operator pick a folder in a dialog opened at `startFolder`. */
+  chooseFolder: (
+    startFolder: string,
+    signal: AbortSignal,
+  ) => Promise<WorkingFolderChoice>;
 }
 
 function windowsFolder(): string {
@@ -60,14 +82,21 @@ function windowsFolder(): string {
 }
 
 function thisMachine(): NativeMachine {
+  // This process runs <install>\node\node.exe.
+  const installFolder = path.dirname(path.dirname(process.execPath));
   return {
     accountFolder: windowsAccountFolder(),
     currentFolder: process.cwd(),
     homeFolder: homedir(),
-    // This process runs <install>\node\node.exe.
-    installFolder: path.dirname(path.dirname(process.execPath)),
+    installFolder,
     windowsFolder: windowsFolder(),
     openBrowser,
+    chooseFolder: (startFolder, signal) =>
+      openFolderDialog(
+        path.join(installFolder, "alcove.exe"),
+        startFolder,
+        signal,
+      ),
   };
 }
 
@@ -170,21 +199,21 @@ function isUnchosenFolder(machine: NativeMachine): boolean {
 
 /** The current folder, or where that is an {@link isUnchosenFolder} the one
  * used last, or `Alcove` in the home folder, made where it is missing. */
-function chooseWorkingFolder(machine: NativeMachine): string {
+function chooseWorkingFolder(machine: NativeMachine): WorkingFolderReport {
   const { accountFolder, currentFolder, homeFolder } = machine;
-  if (!isUnchosenFolder(machine)) return currentFolder;
+  if (!isUnchosenFolder(machine)) return { folder: currentFolder };
   const last = readOrSay(
     lastFolderFile(accountFolder),
     "does not know the folder you used last",
     () => readLastFolder(accountFolder),
   );
-  if (last !== undefined && isFolder(last)) return last;
+  if (last !== undefined && isFolder(last)) return { folder: last };
   const folder = path.join(homeFolder, DEFAULT_FOLDER_NAME);
   if (last !== undefined)
     say(
       `The folder you used last, ${shown(last)}, is not there, so this ` +
-        `console uses ${shown(folder)}. To use another folder, run alcove ` +
-        "serve in it.",
+        `console uses ${shown(folder)}. The next start looks for it again. ` +
+        "To use another folder, choose Change folder on the console's page.",
     );
   try {
     fs.mkdirSync(folder, { recursive: true });
@@ -194,19 +223,23 @@ function chooseWorkingFolder(machine: NativeMachine): string {
         "folder for the exchange, and run alcove serve in it",
     );
   }
-  return folder;
+  return last === undefined ? { folder } : { folder, missingFolder: last };
 }
 
-/** The console the record names that is running on `folder`, if any. */
+/** The console the record names that is running on `folder`, if any. A console
+ * that is itself running passes `ownIsRunning`, and is not the one found. */
 async function runningConsoleOn(
   folder: string,
   accountFolder: string,
+  ownIsRunning = false,
 ): Promise<RecordedConsole | undefined> {
   const consequence = "may not find a console running in this folder";
   const consoles =
     readOrSay(consolesFolder(accountFolder), consequence, () =>
-      readConsoles(accountFolder, (file, error) =>
-        sayUnusable(file, consequence, error),
+      readConsoles(
+        accountFolder,
+        (file, error) => sayUnusable(file, consequence, error),
+        ownIsRunning,
       ),
     ) ?? [];
   const key = folderKey(folder);
@@ -229,12 +262,83 @@ async function showConsole(
   await openInBrowser(address).catch(() => undefined);
 }
 
+/** The path in `text`, without the white space and the quotation marks that
+ * Windows' "Copy as path" puts around one. */
+function pastedPath(text: string): string {
+  return text.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, "").replace(/^"(.*)"$/, "$1");
+}
+
+/**
+ * Let the operator change the folder of the console `entry` records, which
+ * started on `start`, from its page. A change stops the job API as Ctrl+C in
+ * the window does, a running exchange included, and starts it on the new
+ * folder. The server keeps its address and its id. Changes run one at a time.
+ */
+function offerFolderChange(
+  start: WorkingFolderReport,
+  entry: Omit<RecordedConsole, "folder">,
+  { accountFolder, chooseFolder }: NativeMachine,
+): void {
+  let current = start;
+
+  const remember = (folder: string): void => {
+    current = { folder };
+    writeOrSay(accountFolder, () => {
+      writeOwnConsole(accountFolder, { ...entry, folder });
+      writeLastFolder(accountFolder, folder);
+    });
+  };
+
+  const change = async (text: string): Promise<WorkingFolderChange> => {
+    const pasted = pastedPath(text);
+    if (!path.isAbsolute(pasted))
+      return { status: "refused", reason: "not-a-full-path" };
+    const folder = path.resolve(pasted);
+    if (!isFolder(folder)) return { status: "refused", reason: "not-a-folder" };
+    if (folderKey(folder) === folderKey(current.folder)) {
+      remember(current.folder);
+      return { status: "changed" };
+    }
+    if (
+      overlapsScratchDir(resolveSftpCredentialScratchDir(process.env), folder)
+    )
+      return { status: "refused", reason: "holds-credential-folder" };
+    const running = await runningConsoleOn(folder, accountFolder, true);
+    if (running !== undefined)
+      return { status: "console-running", address: running.address };
+    try {
+      await restartJobApi(folder);
+    } catch (error) {
+      say(
+        `Alcove could not change to ${shown(folder)}, so this console still ` +
+          `uses ${shown(current.folder)}: ${sanitizeErrorForDisplay(error)}`,
+      );
+      return { status: "refused", reason: "not-usable" };
+    }
+    remember(folder);
+    say(`Working folder: ${shown(folder)}`);
+    return { status: "changed" };
+  };
+
+  let last: Promise<unknown> = Promise.resolve();
+  setNativeWorkingFolder({
+    report: () => current,
+    change: (folder) => {
+      const next = last.then(() => change(folder));
+      last = next.catch(() => undefined);
+      return next;
+    },
+    choose: (signal) => chooseFolder(current.folder, signal),
+  });
+}
+
 /**
  * Start the console as the native Windows install does. Choose the working
  * folder, `JOB_DATA_ROOT` where it is set, else {@link chooseWorkingFolder}'s.
  * Where a console this account started is running on it, show that one and
  * start none. Otherwise start one, on a free port where `PORT` is unset and
- * the default port is taken, record it, and show it.
+ * the default port is taken, record it, and show it. A start that found the
+ * folder used last missing leaves it recorded as that, for the next start.
  */
 async function startNativeConsole(
   options: Parameters<typeof startConsole>[0],
@@ -243,17 +347,22 @@ async function startNativeConsole(
   const { accountFolder } = machine;
   process.env[DEPLOYMENT_PROFILE_ENV] = CONSOLE_PROFILE;
   const configured = jobDirectory(process.env, "dataRoot");
-  const folder =
+  const start: WorkingFolderReport =
     configured === undefined
       ? chooseWorkingFolder(machine)
-      : path.resolve(configured);
+      : { folder: path.resolve(configured) };
+  const { folder } = start;
+  const recordFolder = (): void => {
+    if (start.missingFolder === undefined)
+      writeLastFolder(accountFolder, folder);
+  };
   if (configured === undefined) process.env[JOB_DATA_ROOT_ENV] = folder;
   say(`Working folder: ${shown(folder)}`);
 
   const running = await runningConsoleOn(folder, accountFolder);
   if (running !== undefined) {
     say("A console is already running in this folder.");
-    writeOrSay(accountFolder, () => writeLastFolder(accountFolder, folder));
+    writeOrSay(accountFolder, recordFolder);
     await showConsole(running.address, machine.openBrowser);
     return;
   }
@@ -276,8 +385,9 @@ async function startNativeConsole(
   hooks.hook("close", () => Promise.resolve(removeOwnConsole(accountFolder)));
   writeOrSay(accountFolder, () => {
     writeOwnConsole(accountFolder, { id, folder, address });
-    writeLastFolder(accountFolder, folder);
+    recordFolder();
   });
+  offerFolderChange(start, { id, address }, machine);
   await showConsole(address, machine.openBrowser);
   say(
     "Keep this window open while you use the console. To stop the console, " +

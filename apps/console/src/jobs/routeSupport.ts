@@ -8,6 +8,7 @@ import {
   TERMS_PREVIEW_DIGEST_LENGTH,
 } from "@alcove/console-job-api/termsUpdate";
 import { MAX_INPUT_CSV_LENGTH } from "@alcove/console-job-api/intentSchemas";
+import { MAX_WORKING_FOLDER_LENGTH } from "@alcove/console-job-api/workingFolder";
 
 import {
   JOB_ALLOWED_HOSTS_ENV,
@@ -330,6 +331,14 @@ export const MAX_CONFIG_HAND_BACK_BODY_BYTES = 32 * 1024 ** 2;
  */
 export const MAX_TERMS_APPLY_BODY_BYTES =
   6 * MAX_TERMS_UPDATE_TEXT_LENGTH + TERMS_PREVIEW_DIGEST_LENGTH + 1024;
+
+/**
+ * The byte cap on a `PUT /api/jobs/working-folder` body: a path of
+ * {@link MAX_WORKING_FOLDER_LENGTH} code units, at six JSON bytes a code unit,
+ * and 1 KiB for the object around it.
+ */
+export const MAX_WORKING_FOLDER_BODY_BYTES =
+  6 * MAX_WORKING_FOLDER_LENGTH + 1024;
 
 /**
  * The outcome of reading a job request body under a byte cap:

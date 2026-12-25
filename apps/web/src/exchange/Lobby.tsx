@@ -31,6 +31,7 @@ import { addSampleInputs } from "@psi/jobClient/workInputClient";
 import { AppPage } from "@components/AppPage";
 import { HOSTED_WEB_APP_ADDRESS } from "@console/signalingServerModel";
 import { INVITATION_FILE_CHOOSER_TEXT } from "@console/invitationFileChooserText";
+import { WorkingFolderCard } from "@console/WorkingFolderCard";
 import { WorkingFolderFileChooser } from "@console/WorkingFolderFileChooser";
 import { loadSavedExchanges } from "@recurring/savedExchangesLoad";
 import { sampleInputsFailure } from "@console/ConsoleSampleData";
@@ -202,6 +203,9 @@ export function Lobby() {
       >
         <h1>{HOME_HEADLINE}</h1>
         <p className={styles.tagline}>{HOME_TAGLINE}</p>
+        {isConsoleBuild() && (
+          <WorkingFolderCard onChanged={() => window.location.assign("/")} />
+        )}
         <VisuallyHidden component="h2">
           Start a private data exchange
         </VisuallyHidden>

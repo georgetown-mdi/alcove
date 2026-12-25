@@ -4,7 +4,9 @@
 #   pwsh -NoProfile -File native\windows\launcher\build.ps1
 #
 # /MT links the C runtime statically, so the launcher needs no Visual C++
-# redistributable on the machine it is installed on.
+# redistributable on the machine it is installed on. The libraries the folder
+# dialog needs load only when it is shown: a process that has user32.dll gets no
+# console event as Windows logs off or shuts down.
 
 $ErrorActionPreference = 'Stop'
 
@@ -26,7 +28,7 @@ New-Item -ItemType Directory -Force -Path $output | Out-Null
 
 Push-Location $output
 try {
-    & cl.exe /nologo /W4 /WX /O2 /MT /guard:cf /utf-8 /DUNICODE /D_UNICODE $source /Fealcove.exe /link /SUBSYSTEM:CONSOLE /GUARD:CF /DYNAMICBASE /NXCOMPAT /CETCOMPAT
+    & cl.exe /nologo /W4 /WX /O2 /MT /guard:cf /utf-8 /DUNICODE /D_UNICODE $source /Fealcove.exe /link /SUBSYSTEM:CONSOLE /GUARD:CF /DYNAMICBASE /NXCOMPAT /CETCOMPAT /DELAYLOAD:ole32.dll /DELAYLOAD:shell32.dll /DELAYLOAD:user32.dll ole32.lib shell32.lib user32.lib uuid.lib delayimp.lib
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 finally {

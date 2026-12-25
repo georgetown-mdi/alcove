@@ -3,12 +3,18 @@
 // bundle and any other argument vector runs the CLI bundle with --expose-gc,
 // both under the image's heap ceiling, which goes into NODE_OPTIONS ahead of
 // any the caller has. It finds node.exe and the app tree relative to its own
-// path, in the install layout docs/notes/native-install.md states.
+// path, in the install layout docs/notes/native-install.md states. `alcove
+// --choose-folder <folder>`, which the console server runs, shows Windows'
+// folder dialog instead of running either (ChooseFolder).
 
 #define WIN32_LEAN_AND_MEAN
 #include <stdlib.h>
 #include <wchar.h>
 #include <windows.h>
+#include <objbase.h>
+#pragma warning(push, 3)
+#include <shobjidl.h>
+#pragma warning(pop)
 
 // apps/cli/test/unit/psiMemoryBudget.test.ts holds this equal to the value
 // docker-entrypoint.sh sets.
@@ -18,6 +24,9 @@ static const wchar_t kNodeRelativePath[] = L"\\node\\node.exe";
 static const wchar_t kCliRelativePath[] = L"\\app\\apps\\cli\\dist\\index.js";
 static const wchar_t kServerRelativePath[] =
     L"\\app\\apps\\console\\dist\\console-server\\main.mjs";
+
+// apps/console/src/server/nativeWorkingFolder.ts passes this option.
+static const wchar_t kChooseFolderOption[] = L"--choose-folder";
 
 // The launcher's own exit codes, as docs/CLI.md, Exit codes, defines them:
 // invalid caller input (do not retry unchanged), an availability failure
@@ -44,6 +53,22 @@ typedef struct {
   size_t capacity;
 } WideBuffer;
 
+// Writes text to handle as UTF-8, with WideCharToMultiByte's flags.
+static BOOL WriteUtf8(HANDLE handle, const wchar_t *text, DWORD flags) {
+  int length = (int)wcslen(text);
+  int bytes =
+      WideCharToMultiByte(CP_UTF8, flags, text, length, NULL, 0, NULL, NULL);
+  if (bytes <= 0) return FALSE;
+  char *utf8 = (char *)malloc((size_t)bytes);
+  if (utf8 == NULL) return FALSE;
+  WideCharToMultiByte(CP_UTF8, flags, text, length, utf8, bytes, NULL, NULL);
+  DWORD written = 0;
+  BOOL succeeded = WriteFile(handle, utf8, (DWORD)bytes, &written, NULL) &&
+                   written == (DWORD)bytes;
+  free(utf8);
+  return succeeded;
+}
+
 static void WriteError(const wchar_t *message) {
   HANDLE error_handle = GetStdHandle(STD_ERROR_HANDLE);
   if (error_handle == NULL || error_handle == INVALID_HANDLE_VALUE) return;
@@ -54,15 +79,7 @@ static void WriteError(const wchar_t *message) {
     WriteConsoleW(error_handle, message, length, &written, NULL);
     return;
   }
-  int bytes = WideCharToMultiByte(CP_UTF8, 0, message, (int)length, NULL, 0,
-                                  NULL, NULL);
-  if (bytes <= 0) return;
-  char *utf8 = (char *)malloc((size_t)bytes);
-  if (utf8 == NULL) return;
-  WideCharToMultiByte(CP_UTF8, 0, message, (int)length, utf8, bytes, NULL,
-                      NULL);
-  WriteFile(error_handle, utf8, (DWORD)bytes, &written, NULL);
-  free(utf8);
+  WriteUtf8(error_handle, message, 0);
 }
 
 // Whether this process runs `alcove serve` in a console window of its own,
@@ -336,7 +353,63 @@ static const wchar_t *StartFailureRemedy(DWORD error) {
   }
 }
 
+static void RequireDialog(HRESULT result) {
+  if (SUCCEEDED(result)) return;
+  FailWithSystemError(
+      kUnavailableExitCode, L"could not show the folder dialog", (DWORD)result,
+      L"Paste the folder's path on the console's page instead.");
+}
+
+// Shows Windows' folder dialog, opened at start_folder where that is a folder,
+// and writes the path picked to standard output as UTF-8, or nothing where the
+// dialog is cancelled. This process was started from a browser's request, so
+// Windows does not give its windows the foreground. The dialog's owner is
+// therefore an unseen window that stays above others, at the screen's center.
+static int ChooseFolder(const wchar_t *start_folder) {
+  RequireDialog(CoInitializeEx(
+      NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE));
+  IFileOpenDialog *dialog = NULL;
+  RequireDialog(CoCreateInstance(&CLSID_FileOpenDialog, NULL,
+                                 CLSCTX_INPROC_SERVER, &IID_IFileOpenDialog,
+                                 (void **)&dialog));
+  FILEOPENDIALOGOPTIONS options = 0;
+  RequireDialog(dialog->lpVtbl->GetOptions(dialog, &options));
+  RequireDialog(dialog->lpVtbl->SetOptions(
+      dialog, options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM));
+  dialog->lpVtbl->SetTitle(dialog, L"Choose the folder Alcove works in");
+  IShellItem *start = NULL;
+  if (SUCCEEDED(SHCreateItemFromParsingName(start_folder, NULL, &IID_IShellItem,
+                                            (void **)&start))) {
+    dialog->lpVtbl->SetFolder(dialog, start);
+    start->lpVtbl->Release(start);
+  }
+
+  HWND owner = CreateWindowExW(
+      WS_EX_TOPMOST | WS_EX_TOOLWINDOW, L"STATIC", NULL, WS_POPUP,
+      GetSystemMetrics(SM_CXSCREEN) / 2, GetSystemMetrics(SM_CYSCREEN) / 2, 0,
+      0, NULL, NULL, NULL, NULL);
+  HRESULT shown = dialog->lpVtbl->Show(dialog, owner);
+  if (shown == HRESULT_FROM_WIN32(ERROR_CANCELLED)) return 0;
+  RequireDialog(shown);
+
+  IShellItem *picked = NULL;
+  RequireDialog(dialog->lpVtbl->GetResult(dialog, &picked));
+  wchar_t *path = NULL;
+  RequireDialog(picked->lpVtbl->GetDisplayName(picked, SIGDN_FILESYSPATH,
+                                               &path));
+  if (!WriteUtf8(GetStdHandle(STD_OUTPUT_HANDLE), path, WC_ERR_INVALID_CHARS)) {
+    FailWithSystemError(
+        kUnavailableExitCode, L"could not pass on the folder picked",
+        GetLastError(),
+        L"Paste the folder's path on the console's page instead.");
+  }
+  return 0;
+}
+
 int wmain(int argc, wchar_t **argv) {
+  if (argc == 3 && wcscmp(argv[1], kChooseFolderOption) == 0) {
+    return ChooseFolder(argv[2]);
+  }
   const int serves_console = argc > 1 && wcscmp(argv[1], L"serve") == 0;
   closes_its_window = serves_console && HasWindowOfItsOwn();
 
