@@ -463,16 +463,17 @@ describe("the gate the confirmation clearance presents", () => {
     );
   });
 
-  test("its confirming label states the attestation, not that a reply arrived", () => {
-    // The click this label sits on clears the condition and puts a fresh secret on
-    // the out-of-band channel, so the label has to name what the operator is
-    // attesting to: a real failure on the partner's own side.
+  test("its question states the attestation, not that a reply arrived", () => {
+    // The yes answer clears the condition and puts a fresh secret on the
+    // out-of-band channel, so the question has to name what the operator is
+    // attesting to: a failure on the partner's own side.
     const confirmation = composeManagedFailureConfirmation(record());
-    expect(confirmation.confirmedOption).toBe(
-      "Partner confirmed their own failure",
+    expect(confirmation.question).toBe(
+      "Did your partner confirm that it failed on their side too?",
     );
+    expect(confirmation.confirmedOption).toBe("Yes, they confirmed it");
     expect(confirmation.suspectedCompromiseOption).toBe(
-      "I suspect a compromise",
+      "No, or I'm not sure",
     );
   });
 });

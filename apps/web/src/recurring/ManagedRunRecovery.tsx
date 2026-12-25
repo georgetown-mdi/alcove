@@ -1,5 +1,5 @@
 import { Alert, Button, CopyButton } from "@mantine/core";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { alertRoleFor } from "@theme";
 
@@ -559,14 +559,15 @@ interface ConfirmationPanelProps {
 }
 
 /** The Tier-2 out-of-band confirmation: the forwardable, pre-filled message the
- * operator copies and sends the partner, then the two-outcome gate. The message and
- * the gate labels are the pure model's; this renders them. */
+ * operator copies and sends the partner, then the two-outcome gate. The message,
+ * the question, and the answers are the pure model's; this renders them. */
 function ConfirmationPanel({
   record,
   busy,
   onResolve,
 }: ConfirmationPanelProps) {
   const confirmation = composeManagedFailureConfirmation(record);
+  const questionId = useId();
   return (
     <div className={styles.callout}>
       <p className={styles.calloutLead}>Confirm with your partner first.</p>
@@ -578,25 +579,31 @@ function ConfirmationPanel({
         label="Message to your partner"
         value={confirmation.message}
       />
-      <p className={styles.small} style={{ marginTop: "0.75rem" }}>
-        When they reply:
+      <p
+        className={styles.small}
+        id={questionId}
+        style={{ marginTop: "0.75rem" }}
+      >
+        {confirmation.question}
       </p>
-      <p>
-        <Button
-          disabled={busy}
-          onClick={() => onResolve("confirmed-partner-failure")}
-        >
-          {confirmation.confirmedOption}
-        </Button>{" "}
-        <Button
-          color="error"
-          variant="light"
-          disabled={busy}
-          onClick={() => onResolve("suspected-compromise")}
-        >
-          {confirmation.suspectedCompromiseOption}
-        </Button>
-      </p>
+      <div role="group" aria-labelledby={questionId}>
+        <p>
+          <Button
+            disabled={busy}
+            onClick={() => onResolve("confirmed-partner-failure")}
+          >
+            {confirmation.confirmedOption}
+          </Button>{" "}
+          <Button
+            color="error"
+            variant="light"
+            disabled={busy}
+            onClick={() => onResolve("suspected-compromise")}
+          >
+            {confirmation.suspectedCompromiseOption}
+          </Button>
+        </p>
+      </div>
     </div>
   );
 }

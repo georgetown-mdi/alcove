@@ -437,9 +437,11 @@ describe("a standing condition at the next visit", () => {
       .element(page.getByText("A run failed and has not been explained"))
       .toBeInTheDocument();
 
-    const confirmed = page.getByRole("button", {
-      name: "Partner confirmed their own failure",
-    });
+    const confirmed = page
+      .getByRole("group", {
+        name: "Did your partner confirm that it failed on their side too?",
+      })
+      .getByRole("button", { name: "Yes, they confirmed it" });
     await expect.element(confirmed).toBeInTheDocument();
     await confirmed.click();
 
@@ -538,9 +540,9 @@ describe("the suspected-compromise answer", () => {
   }
 
   const suspectCompromise = () =>
-    page.getByRole("button", { name: "I suspect a compromise" });
+    page.getByRole("button", { name: "No, or I'm not sure" });
   const confirmed = () =>
-    page.getByRole("button", { name: "Partner confirmed their own failure" });
+    page.getByRole("button", { name: "Yes, they confirmed it" });
   const scheduleBox = () =>
     page.getByRole("checkbox", {
       name: "Run this exchange on an agreed schedule",
@@ -885,10 +887,10 @@ describe("a clear-and-acknowledge write still in flight", () => {
 
     app.render(createElement(ManagedRunSurface, { id: created.id }));
     const confirmed = page.getByRole("button", {
-      name: "Partner confirmed their own failure",
+      name: "Yes, they confirmed it",
     });
     const suspectCompromise = page.getByRole("button", {
-      name: "I suspect a compromise",
+      name: "No, or I'm not sure",
     });
     await expect.element(confirmed).toBeEnabled();
     await expect.element(suspectCompromise).toBeEnabled();
@@ -964,7 +966,7 @@ describe("a clear-and-acknowledge write that rejects", () => {
 
     app.render(createElement(ManagedRunSurface, { id: created.id }));
     const confirmed = page.getByRole("button", {
-      name: "Partner confirmed their own failure",
+      name: "Yes, they confirmed it",
     });
     await expect.element(confirmed).toBeInTheDocument();
     await confirmed.click();

@@ -36,11 +36,10 @@ import {
 
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
 
-/** The two outcomes the operator picks after the partner replies -- the two-outcome
- * gate, not a free-form judgment. `"confirmed-partner-failure"` is "the partner
- * confirmed a real failure on their side"; `"suspected-compromise"` is the
- * operator suspecting one (an unconfirmed identity, no partner-side failure, or a
- * reported second run-place). */
+/** The two answers to whether the partner confirmed the failure on their side --
+ * the two-outcome gate, not a free-form judgment. `"confirmed-partner-failure"`
+ * is yes; `"suspected-compromise"` is no or not sure (an unconfirmed identity, no
+ * partner-side failure, or a reported second run-place). */
 type ConfirmationOutcome = "confirmed-partner-failure" | "suspected-compromise";
 
 /** Where the gate routes each outcome: a confirmed partner-side failure proceeds to
@@ -50,15 +49,16 @@ type ConfirmationOutcome = "confirmed-partner-failure" | "suspected-compromise";
 type ConfirmationRoute = "reinvite" | "compromise-response";
 
 /** The composed confirmation the Tier-2 surface renders: the forwardable message the
- * operator copies, and the gate's two labeled outcomes. */
+ * operator copies, the gate's question, and its two answers. */
 interface ManagedFailureConfirmation {
   /** The pre-filled out-of-band message the operator forwards to the partner, plain
    * text, interpolating only this record's own local fields. */
   message: string;
-  /** The label for the "the partner confirmed a real failure on their side" gate
-   * option, which routes to fast re-invite. It names the attestation the operator
-   * is making -- a failure on the partner's own side, not a reply -- since this
-   * option is the one that clears the condition and re-invites on the channel the
+  /** The question the two gate options answer. It asks about a failure on the
+   * partner's own side, not about a reply. */
+  question: string;
+  /** The label for the yes answer, which routes to fast re-invite. This option
+   * is the one that clears the condition and re-invites on the channel the
    * message went out on. The three asks behind it are in that message. */
   confirmedOption: string;
   /** The label for the suspected-compromise gate option, which routes to the
@@ -134,7 +134,7 @@ function laterFailureOfSameKind(
 
 /**
  * Compose the full Tier-2 confirmation for a record: the forwardable message and the
- * gate's two labeled outcomes. The option labels are fixed copy; the message is the
+ * gate's question and answers. Those are fixed copy; the message is the
  * record's own (see {@link composeConfirmationMessage}).
  */
 export function composeManagedFailureConfirmation(
@@ -142,8 +142,9 @@ export function composeManagedFailureConfirmation(
 ): ManagedFailureConfirmation {
   return {
     message: composeConfirmationMessage(record),
-    confirmedOption: "Partner confirmed their own failure",
-    suspectedCompromiseOption: "I suspect a compromise",
+    question: "Did your partner confirm that it failed on their side too?",
+    confirmedOption: "Yes, they confirmed it",
+    suspectedCompromiseOption: "No, or I'm not sure",
   };
 }
 

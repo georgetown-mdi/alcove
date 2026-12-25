@@ -452,7 +452,7 @@ notification](#the-between-visit-notification)).
 Repeated misses do not pause the schedule. Three things stop the attempts:
 turning the schedule off under **Local settings**; removing the exchange (see
 [Removing a managed exchange](#removing-a-managed-exchange)); and answering
-"I suspect a compromise" at a failure check, which turns the schedule off (see
+"No, or I'm not sure" at a failure check, which turns the schedule off (see
 [Telling a desync from an attack](#telling-a-desync-from-an-attack)).
 
 ### Where a scheduled run's results go
@@ -1436,19 +1436,19 @@ your partner over another channel, asking them:
   profile, another device, a restored backup; see [Running from one
   device](#running-from-one-device)).
 
-Their reply feeds a **two-outcome gate**. "The partner confirmed a real failure
-on their side" proceeds to re-invite. "I suspect a compromise" routes to the
-[compromise response](SECURITY_DESIGN.md#compromise-response). Choose it when
-you cannot identify your partner, when your partner reports no failure of their
-own, when your partner ran the exchange from more than one place, or when
-something else points to interference. Running it from more than one place can
-be an accident, but it is treated the same way. You make the call, with your
-partner.
+Their reply feeds a **two-outcome gate**: the page asks "Did your partner confirm
+that it failed on their side too?" "Yes, they confirmed it" proceeds to
+re-invite. "No, or I'm not sure" routes to the [compromise
+response](SECURITY_DESIGN.md#compromise-response). Answer no when you cannot
+tell who replied, your partner saw no failure of their own, something else
+points to interference, or your partner ran the exchange from more than one
+place, which can be an accident but is treated the same way. You make the call,
+with your partner.
 
-The answer turns the exchange's schedule off, and the page says so and shows the
-advice: treat the secret as exposed, stop running the exchange, and do not send
-a new invitation the way you sent the last one. Nothing else changes. You can
-still run the exchange by hand, create an invitation, use one your partner
+Answering no turns the exchange's schedule off, and the page says so and shows
+the advice: treat the secret as exposed, stop running the exchange, and do not
+send a new invitation the way you sent the last one. Nothing else changes. You
+can still run the exchange by hand, create an invitation, use one your partner
 sends, or turn the schedule on again under **Local settings**, and the failure
 check stays until you clear it. If this device could not save the change, the
 page says the schedule is still on.

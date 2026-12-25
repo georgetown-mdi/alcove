@@ -154,13 +154,14 @@ describe("the instants composeConfirmationMessage names", () => {
 });
 
 describe("composeManagedFailureConfirmation", () => {
-  test("has the message and the two labeled gate options", () => {
+  test("has the message, the gate's question, and its two answers", () => {
     const confirmation = composeManagedFailureConfirmation(record());
     expect(confirmation.message).toBe(composeConfirmationMessage(record()));
-    expect(confirmation.confirmedOption).toMatch(/confirmed/i);
-    expect(confirmation.suspectedCompromiseOption).toBe(
-      "I suspect a compromise",
+    expect(confirmation.question).toBe(
+      "Did your partner confirm that it failed on their side too?",
     );
+    expect(confirmation.confirmedOption).toBe("Yes, they confirmed it");
+    expect(confirmation.suspectedCompromiseOption).toBe("No, or I'm not sure");
   });
 });
 

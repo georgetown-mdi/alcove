@@ -134,7 +134,7 @@ If it read as noise the operator learned to ignore, endless quiet retries would 
 So the miss surface is **moment-anchored and escalating**: one informational note per miss at its window, and the actionable coordination state only once the pattern is real.
 A standing warning the operator clicks through would defeat it (the backup surfaces follow the same discipline; see [Moment-anchored backup surfaces](#moment-anchored-backup-surfaces)).
 
-One thing does stop the attempts, and it is not a heuristic: the operator's own "I suspect a compromise" answer at a failure check turns the schedule off.
+One thing does stop the attempts, and it is not a heuristic: the operator's own "No, or I'm not sure" answer at a failure check turns the schedule off.
 
 Deleting the exchange stops all attempts.
 A pause control and in-place schedule editing arrive with the scheduling surface.
@@ -364,7 +364,7 @@ It also asks whether they ran the exchange from more than one place, because an 
 The partner's reply feeds a **two-outcome gate**, not a free-form judgment.
 This follows the CLI's approach: the tool reports the failure and structures the confirmation, and the operator, not the tool, makes the desync-versus-attack call out-of-band.
 
-The suspected-compromise answer turns the schedule off, stops a run in the same window that is still waiting for the partner, and shows the advice.
+The "No, or I'm not sure" answer turns the schedule off, stops a run in the same window that is still waiting for the partner, and shows the advice.
 A run past that point goes on, under the rule every stop follows ([Stopping a waiting run](../spec/MANAGED_EXCHANGE_CUSTODY.md#stopping-a-waiting-run)).
 A scheduled run would be started by a machine with nobody watching, putting the flagged secret back on the flagged channel, while a run by hand, an invitation, and the schedule itself are each the operator's own act, taken with the advice in front of them.
 No invitation is refused: the [compromise response](../SECURITY_DESIGN.md#compromise-response) ends in a re-invite over a channel known to be safe, and only the operator knows which channel that is.
