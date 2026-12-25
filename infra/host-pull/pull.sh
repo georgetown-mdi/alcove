@@ -167,8 +167,8 @@ download() {
 }
 
 # Every push-triggered workflow run on the tip completed as success, or was
-# cancelled beside a successful run of its workflow and branch; runs of
-# other events do not gate (README.md, What a run does).
+# cancelled beside a successful run of its workflow and branch; runs on staging
+# and runs of other events do not gate (README.md, What a run does).
 require_green() {
   local page=1 file verdict
   local pages=()
@@ -188,7 +188,7 @@ require_green() {
   case "$verdict" in
     "green "*) log "CI passed on $TIP: ${verdict#green }" ;;
     "pending "*) finish skipped 0 "CI has not finished on $TIP: ${verdict#pending }" ;;
-    none) finish skipped 0 "no push run has reported on $TIP yet" ;;
+    none) finish skipped 0 "no push run outside staging has reported on $TIP yet" ;;
     "red "*) finish refused 1 "CI did not pass on $TIP: ${verdict#red }" ;;
     *) finish failed 1 "the workflow runs of $TIP were not read: ${verdict#unread }" ;;
   esac

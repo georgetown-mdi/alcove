@@ -17,23 +17,23 @@ name: PSI Engine
 # carrying a path filter under on.pull_request.
 #
 # It also runs every job on each push to staging, so a conflict between two
-# pull requests that were each green on their own shows on the merged tip, and
-# weekly, so a toolchain or runner-image regression shows without a change.
+# pull requests that were each green on their own shows on the merged tip; on
+# each push to main, whose runs the relay host reads before it takes the commit
+# (infra/host-pull/README.md); and weekly, so a toolchain or runner-image
+# regression shows without a change.
 #
 # Only a run on staging saves a cache, and staging and the pull requests into it
-# restore what it saved. The weekly run on main cannot restore those and saves
-# none: its copies would take the space of caches that are read, and a build
-# from nothing is the one that shows a toolchain regression. The compiled
-# outputs have a cache of their own rather than setup-bazel's disk cache, for
-# two reasons:
+# restore what it saved. A run on main cannot restore those and saves none: its
+# copies would take the space of caches that are read, and a build from nothing
+# is the one that shows a toolchain regression. The compiled outputs have a
+# cache of their own rather than setup-bazel's disk cache, for three reasons:
 #
 #   - setup-bazel's key leaves the C++ sources out, so an entry saved once is
-#     never replaced after a source change; and
+#     never replaced after a source change;
 #   - setup-bazel hashes its key again after the job, over the tree `npm ci`
-#     wrote, and an npm package that ships a Bazel BUILD file changes it.
-#
-# The save follows the last Bazel build, before the tests, so a run whose tests
-# fail has saved what it built.
+#     wrote, and an npm package that ships a Bazel BUILD file changes it;
+#   - setup-bazel saves when the job ends, which a newer push to staging often
+#     cancels. Here the save follows the last Bazel build, before the tests.
 #
 # The builds take --incompatible_strict_action_env. Without it Bazel puts the
 # runner's PATH into every compile's cache key, and PATH names the exact Node
@@ -43,17 +43,16 @@ on:
   pull_request:
     branches: [main, staging]
   push:
-    branches: [staging]
+    branches: [main, staging]
   schedule:
     - cron: "53 5 * * 1"
   workflow_dispatch:
 
-# A newer commit on a pull request cancels its older run. Any other run has a
-# group of its own, so no push to staging cancels another's run: the relay host
-# refuses a commit with a cancelled push run (infra/host-pull/README.md).
+# Cancel a superseded run when a newer commit lands on the same PR/branch,
+# except on main, where a run in progress is never cancelled.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref && format('ref-{0}', github.head_ref) || format('run-{0}', github.run_id) }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read

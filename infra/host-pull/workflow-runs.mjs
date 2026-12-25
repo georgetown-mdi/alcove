@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Reads the pages of GitHub's push-triggered workflow runs for a commit
 // (`GET /repos/<owner>/<repo>/actions/runs?head_sha=<sha>&event=push&per_page=100&page=<n>`)
-// and prints one line for pull.sh:
+// and prints one line for pull.sh. The commit's runs on the staging branch do
+// not count: a newer push there can cancel them, and main's push runs the same
+// tests again. A run with no branch name counts. Of the runs that count:
 //
 //   green <counts>       every run completed with conclusion success, or was
 //                        cancelled beside a successful run of the same
@@ -9,7 +11,7 @@
 //   pending <names>      at least one run has not completed, and none failed
 //   red <names>          at least one run completed with any other conclusion,
 //                        or was cancelled with no such successful run
-//   none                 the commit has no push-triggered run
+//   none                 no run counts
 //   more                 the pages hold fewer runs than total_count; read the next
 //   unread <reason>      the pages are not an answer this can decide on
 //
@@ -22,6 +24,7 @@
 import { readFileSync } from "node:fs";
 
 const NAMES_SHOWN = 5;
+const UNCOUNTED_BRANCH = "staging";
 
 const printable = (text) =>
   String(text)
@@ -31,7 +34,7 @@ const printable = (text) =>
 // A cancelled run passes only beside a successful run of the same workflow
 // file, keyed by its numeric workflow_id: `name` is the run-name, which a
 // workflow sets per run and two files can share. The branch must match too, so
-// a staging run never stands in for a main run whose jobs can differ.
+// a run on another branch never stands in for a main run whose jobs can differ.
 const hasWorkflowKey = (run) =>
   Number.isInteger(run.workflow_id) &&
   typeof run.head_branch === "string" &&
@@ -77,8 +80,10 @@ function verdict(sha, bodies) {
       ? "more"
       : `unread the commit has ${total} push runs and the pages hold ${runs.size}`;
   }
-  if (runs.size === 0) return "none";
-  const all = [...runs.values()];
+  const all = [...runs.values()].filter(
+    (run) => run.head_branch !== UNCOUNTED_BRANCH,
+  );
+  if (all.length === 0) return "none";
   const unfinished = all.filter((run) => run.status !== "completed");
   const succeeded = all.filter(
     (run) => run.status === "completed" && run.conclusion === "success",

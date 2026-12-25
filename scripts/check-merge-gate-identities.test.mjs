@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import {
   GATING_WORKFLOWS,
@@ -23,7 +24,7 @@ import {
   readRequiredContexts,
   workflowJobIndex,
 } from "./check-merge-gate-identities.mjs";
-import { parseWorkflow } from "./lib/workflows.mjs";
+import { parseWorkflow, workflowDocument } from "./lib/workflows.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..");
@@ -838,6 +839,39 @@ describe("the real repository tree", () => {
     expect(index.literal.size).toBeGreaterThan(0);
     expect(pathFilterViolations(repoRoot, GATING_WORKFLOWS)).toEqual([]);
   });
+
+  // The relay host reads a promoted commit's runs on main, not those on staging
+  // (infra/host-pull/README.md, What a run does).
+  it.each(GATING_WORKFLOWS.filter((f) => !PUSH_EXEMPT_WORKFLOWS.includes(f)))(
+    "runs %s on a push to main, where no run in progress is cancelled",
+    (file) => {
+      const { on, concurrency } = workflowDocument(repoRoot, file);
+      const evaluate = (template, github) =>
+        String(template).replace(/\$\{\{(.*?)\}\}/g, (_, code) =>
+          runInNewContext(code, {
+            github: { workflow: "Gate", ...github },
+            inputs: {},
+            format: (text, value) => text.replace("{0}", value),
+          }),
+        );
+      const run = (github) => ({
+        group: evaluate(concurrency.group, github),
+        cancels: evaluate(concurrency["cancel-in-progress"], github),
+      });
+      const push = (branch, run_id) =>
+        run({ ref: `refs/heads/${branch}`, head_ref: "", run_id });
+      const pullRequest = (run_id) =>
+        run({ ref: "refs/pull/7/merge", head_ref: "topic", run_id });
+
+      expect(on.push).toEqual({ branches: ["main", "staging"] });
+      expect(push("main", 1).cancels).toBe("false");
+      expect(push("staging", 1).cancels).toBe("true");
+      expect(push("staging", 1).group).toBe(push("staging", 2).group);
+      expect(push("staging", 1).group).not.toBe(push("main", 1).group);
+      expect(pullRequest(1).cancels).toBe("true");
+      expect(pullRequest(1).group).toBe(pullRequest(2).group);
+    },
+  );
 
   it("exits 0 from the CLI entry point, stating the skip without a token", () => {
     const env = { ...process.env, GITHUB_ACTIONS: "true" };

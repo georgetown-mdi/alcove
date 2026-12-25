@@ -514,13 +514,13 @@ describe.each(Object.keys(CALLS))(
       expect(pullRequestRun("topic", 1)).not.toBe(pullRequestRun("other", 1));
     });
 
-    // A push to staging reaches the CLI workflow itself, and the web workflow
-    // as the deploy's call.
-    it("is not shared by two pushes to staging", () => {
+    // A push to staging reaches the CLI workflow itself; the web workflow runs
+    // there as the deploy's call, whose runs must not cancel one another.
+    it("treats two pushes to staging as before", () => {
       const [first, second] = [1, 2].map((run_id) =>
         concurrencyGroup(document, { ...STAGING_PUSH, head_ref: "", run_id }),
       );
-      expect(first).not.toBe(second);
+      expect(first === second).toBe(id === "cli");
     });
   },
 );

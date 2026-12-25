@@ -140,15 +140,25 @@ describeOnScriptHost("pull.sh", () => {
       [
         ...GREEN,
         workflowRun("Native Addon (Alpine/musl)", {
-          head_branch: "staging",
           status: "in_progress",
           conclusion: null,
         }),
       ],
       "CI has not finished on",
-      "Native Addon (Alpine/musl) (staging)",
+      "Native Addon (Alpine/musl) (main)",
     ],
-    ["no push run has started", NOT_GATING, "no push run has reported", ""],
+    [
+      "no push run has started",
+      NOT_GATING,
+      "no push run outside staging has reported",
+      "",
+    ],
+    [
+      "staging alone has push runs",
+      [workflowRun("CodeQL", { head_branch: "staging" })],
+      "no push run outside staging has reported",
+      "",
+    ],
   ])("skips the day when %s", (_, runs, reason, name) => {
     const h = host();
     h.runs(runs);
@@ -166,14 +176,19 @@ describeOnScriptHost("pull.sh", () => {
       ...GREEN,
       ...NOT_GATING,
       workflowRun("CLI Build and Test", { conclusion: "failure" }),
-      workflowRun("Static Checks", { conclusion: "cancelled" }),
-      workflowRun("CodeQL", { head_branch: "staging", conclusion: "neutral" }),
+      workflowRun("PSI Engine", { conclusion: "cancelled" }),
+      workflowRun("CodeQL", { conclusion: "neutral" }),
+      workflowRun("Deploy the Project Site", {
+        head_branch: "staging",
+        conclusion: "failure",
+      }),
       workflowRun("Image Smoke", { status: "queued", conclusion: null }),
     ]);
     const r = outcome(h, "refused", 1);
     expect(r.record.reason).toContain(
-      "CLI Build and Test (main), Static Checks (main), CodeQL (staging)",
+      "CLI Build and Test (main), PSI Engine (main), CodeQL (main)",
     );
+    expect(r.record.reason).not.toContain("staging");
     expect(r.record.reason).not.toContain("Image Smoke");
     expect(r.record.reason).not.toContain("Nightly");
     expect(downloads(r.calls)).toEqual([]);
@@ -929,9 +944,57 @@ describe("workflow-runs.mjs", () => {
         workflowRun("CodeQL", { conclusion: "cancelled" }),
         workflowRun("Deploy the Project Site", { conclusion: "cancelled" }),
         workflowRun("Deploy the Project Site"),
-        workflowRun("Static Checks", { head_branch: "staging" }),
       ]),
-    ).toBe(`green 3 succeeded, 3 ${PAIRED}`);
+    ).toBe(`green 2 succeeded, 3 ${PAIRED}`);
+  });
+
+  const STAGING_RUNS = [
+    ["cancelled", { conclusion: "cancelled" }],
+    ["failed", { conclusion: "failure" }],
+    ["successful", {}],
+    ["unfinished", { status: "in_progress", conclusion: null }],
+  ].map(([state, fields]) => [
+    state,
+    workflowRun("Static Checks", { head_branch: "staging", ...fields }),
+  ]);
+
+  it.each(STAGING_RUNS)("does not count a %s run on staging", (_, run) => {
+    expect(verdict([run, workflowRun("Static Checks")])).toBe(
+      "green 1 succeeded",
+    );
+    expect(verdict([run])).toBe("none");
+    expect(verdict([run], [run])).toBe("none");
+  });
+
+  it("does not let a run on staging stand in for one on main", () => {
+    expect(
+      verdict([
+        workflowRun("CodeQL", { head_branch: "staging" }),
+        workflowRun("CodeQL", { conclusion: "failure" }),
+      ]),
+    ).toBe("red CodeQL (main)");
+  });
+
+  it.each([
+    null,
+    undefined,
+    "",
+    7,
+    "Staging",
+    "staging-2",
+    "refs/heads/staging",
+  ])("counts a run whose branch reads %j", (head_branch) => {
+    const run = (fields) => workflowRun("CodeQL", { head_branch, ...fields });
+    const main = workflowRun("Static Checks");
+    expect(verdict([main, run({ conclusion: "failure" })])).toMatch(
+      /^red CodeQL/,
+    );
+    expect(verdict([main, run({ conclusion: "cancelled" })])).toMatch(
+      /^red CodeQL/,
+    );
+    expect(
+      verdict([main, run({ status: "queued", conclusion: null })]),
+    ).toMatch(/^pending CodeQL/);
   });
 
   it("pairs a cancelled run with its successful twin on another page", () => {
@@ -959,6 +1022,10 @@ describe("workflow-runs.mjs", () => {
     ],
     [
       "a successful run of its workflow on another branch",
+      [workflowRun("Image Smoke", { head_branch: "release/1.0" })],
+    ],
+    [
+      "a successful run of its workflow on staging",
       [workflowRun("Image Smoke", { head_branch: "staging" })],
     ],
     [

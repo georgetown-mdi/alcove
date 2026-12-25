@@ -7,7 +7,8 @@ name: Static Checks
 # violation, or prettier drift can land in any workspace -- so this workflow is
 # intentionally NOT path-filtered. It also runs on every push to staging, so a
 # conflict between two pull requests that were each green on their own shows on
-# the merged tip.
+# the merged tip; and on every push to main, whose runs the relay host reads
+# before it takes the commit (infra/host-pull/README.md).
 #
 # `npm run typecheck` checks the library packages as one program
 # (tsconfig.all-libraries.json) and every other workspace under a noEmit
@@ -33,14 +34,13 @@ on:
   pull_request:
     branches: [main, staging]
   push:
-    branches: [staging]
+    branches: [main, staging]
 
-# A newer commit on a pull request cancels its older run. Any other run has a
-# group of its own, so no push to staging cancels another's run: the relay host
-# refuses a commit with a cancelled push run (infra/host-pull/README.md).
+# Cancel a superseded run when a newer commit lands on the same PR/branch,
+# except on main, where a run in progress is never cancelled.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref && format('ref-{0}', github.head_ref) || format('run-{0}', github.run_id) }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # Least privilege: these checks only need to read the repo.
 permissions:
