@@ -191,6 +191,13 @@ export function ownUnfinishedRunNote(
         savedText = text;
         writeFileOwnerOnly(notePath, text);
       } catch (err) {
+        // A note that cannot be read back may be an earlier run's.
+        try {
+          if (fs.readFileSync(notePath, "utf8") !== savedText)
+            savedText = undefined;
+        } catch {
+          savedText = undefined;
+        }
         log.warn(
           `the note that this run is about to send data could not be saved ` +
             `to ${location} (${sanitizeErrorForDisplay(err)}). The run goes ` +
@@ -207,7 +214,7 @@ export function ownUnfinishedRunNote(
           fs.rmSync(notePath, { force: true });
         savedText = undefined;
       } catch (err) {
-        // A failed save can leave a folder, or nothing, at this path.
+        // Nothing, or a folder, at this path leaves no note to delete.
         if (!isFileThere(notePath)) return;
         log.warn(
           `this run's note at ${location} could not be removed ` +

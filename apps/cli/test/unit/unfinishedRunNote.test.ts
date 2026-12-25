@@ -20,6 +20,7 @@ const mockState = vi.hoisted(() => ({
   recordWriteFails: false,
   recordUnbuilt: false,
   writeThrowsInPlace: false,
+  writeRefused: false,
   beforeFirstPart: undefined as ((role: string) => void) | undefined,
   beforeReceive: undefined as ((role: string) => void) | undefined,
 }));
@@ -27,6 +28,7 @@ const mockState = vi.hoisted(() => ({
 vi.mock("@alcove/party-files/fileUtils", async (importActual) => {
   const actual = await importActual<typeof FileUtils>();
   const writeFileOwnerOnly: typeof actual.writeFileOwnerOnly = (...args) => {
+    if (mockState.writeRefused) throw new Error("the write was refused");
     actual.writeFileOwnerOnly(...args);
     if (mockState.writeThrowsInPlace) throw new Error("the write failed");
   };
@@ -171,6 +173,7 @@ beforeEach(() => {
   mockState.recordWriteFails = false;
   mockState.recordUnbuilt = false;
   mockState.writeThrowsInPlace = false;
+  mockState.writeRefused = false;
   mockState.beforeFirstPart = undefined;
   mockState.beforeReceive = undefined;
 });
@@ -521,6 +524,31 @@ test("a note whose write fails with the file in place is still removed", () => {
   note.remove();
 
   expect(fs.existsSync(quickNoteA)).toBe(false);
+  expect(mockState.warnings).toEqual([
+    expect.stringContaining("could not be saved"),
+  ]);
+});
+
+test("an earlier note that cannot be read is left after a refused write", () => {
+  const earlier = unfinishedRunNoteText(EARLIER, "B");
+  fs.writeFileSync(quickNoteA, earlier);
+  mockState.writeRefused = true;
+  const readFileSync = fs.readFileSync;
+  const unreadable = vi
+    .spyOn(fs, "readFileSync")
+    .mockImplementation((file, options) => {
+      if (file === quickNoteA) throw new Error("the read failed");
+      return readFileSync(file, options);
+    });
+  try {
+    const note = ownUnfinishedRunNote(quickNoteA, getLogger("test-a"));
+    note.save("B");
+    note.remove();
+  } finally {
+    unreadable.mockRestore();
+  }
+
+  expect(fs.readFileSync(quickNoteA, "utf8")).toBe(earlier);
   expect(mockState.warnings).toEqual([
     expect.stringContaining("could not be saved"),
   ]);
