@@ -1,6 +1,7 @@
 #!/bin/bash
-# Publish the registrar's and the WebSocket relay's counts to CloudWatch, for
-# the relay's alarms (README.md, Monitoring).
+# Publish the registrar's and the WebSocket relay's counts, and the days left on
+# the certificates this host serves, to CloudWatch, for the relay's alarms
+# (README.md, Monitoring).
 #
 #   publish-metrics.sh [--heartbeat]
 #
@@ -19,10 +20,20 @@
 # that lacks one, is passed over with a line naming the file, and the rest are
 # published, so a file an older relay wrote, or none, holds nothing up.
 #
-# The first run of each UTC day that reads the registrar's counts also
-# publishes one heartbeat datapoint, in the same aws call as any rise; another
-# run where no count rose starts no aws process. --heartbeat publishes one
-# heartbeat and nothing else, recording nothing: install.sh's test publish.
+# relay_certificate_days_left and, where broker.env names a broker,
+# broker_certificate_days_left are read from a TLS handshake on loopback, not
+# from a file, so a renewal the service did not take shows too. Each is
+# published once a UTC day, in a call before the counts'. A service whose unit
+# systemd has disabled or masked, and that is not running, is switched off on
+# purpose and is not read. An address that cannot be read is tried again by the
+# next run and never stops a run; meanwhile the lowest of the others is
+# published, once that day.
+#
+# The first run of each UTC day that reads the registrar's counts, with that
+# day's certificates read, also publishes one heartbeat datapoint, in the same
+# aws call as any rise. A run with nothing left to publish starts no aws
+# process. --heartbeat publishes one heartbeat and nothing else, recording
+# nothing: install.sh's test publish.
 #
 # relays_paused is 1 while the relays are paused at the daily traffic budget and
 # 0 once they are not (README.md, The traffic budget). It is published in a call
@@ -38,6 +49,12 @@ STATE_FILE="${ALCOVE_RELAY_METRICS_STATE_FILE:-/var/lib/alcove-relay-metrics/pub
 WEBSOCKET_STATE_FILE="$STATE_FILE-websocket"
 PAUSED_STATE_FILE="$STATE_FILE-relays-paused"
 PAUSED_FILE="${ALCOVE_RELAY_BUDGET_ROOT:-}/var/lib/alcove-relay-budget/paused"
+CERTIFICATES_STATE_FILE="$STATE_FILE-certificates"
+BROKER_ENV_FILE="${ALCOVE_BROKER_ENV_FILE:-/etc/alcove-broker/broker.env}"
+# Where this host's two TLS fronts listen. Loopback, since EC2 does not carry
+# an instance's traffic back to its own Elastic IP (verify.sh).
+RELAY_CERTIFICATE_ADDRESS="${ALCOVE_RELAY_CERTIFICATE_ADDRESS:-127.0.0.1:443}"
+BROKER_CERTIFICATE_ADDRESS="${ALCOVE_BROKER_CERTIFICATE_ADDRESS:-127.0.0.1:8443}"
 # The instance role's PutMetricData permission names this namespace
 # (aws/provision.md, The instance role).
 NAMESPACE=Alcove/Relay
@@ -119,6 +136,107 @@ STARTED_PATTERN='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'
 COUNT_PATTERN='^[0-9]{1,18}$'
 HEARTBEAT_PATTERN='^([0-9]{4}-[0-9]{2}-[0-9]{2})?$'
 TODAY="$(date -u +%F)"
+
+# coreutils timeout, or perl's alarm where there is none, as in verify.sh.
+if command -v timeout >/dev/null 2>&1; then
+  bounded() { timeout "$@"; }
+else
+  bounded() { perl -e 'alarm shift; exec { $ARGV[0] } @ARGV or die "$ARGV[0]: $!\n"' "$@"; }
+fi
+
+# days_left <address> <name>: the whole days until the certificate served at
+# the address for the name expires, below 0 once it has, or nothing where none
+# could be read.
+days_left() {
+  local served end
+  served="$(bounded 10 openssl s_client -connect "$1" -servername "$2" </dev/null 2>/dev/null)" || true
+  end="$(printf '%s\n' "$served" | openssl x509 -noout -enddate 2>/dev/null)" || return 0
+  python3 -I -c 'import ssl, sys, time
+print(int((ssl.cert_time_to_seconds(sys.argv[1]) - time.time()) // 86400))' "${end#notAfter=}" 2>/dev/null || true
+}
+
+# switched_off <unit>: systemd has the unit disabled or masked and it is not
+# running, so its service was switched off on purpose. Anything else, no answer
+# included, reads as switched on, so a certificate is never passed over on a
+# failed question.
+switched_off() {
+  case "$(bounded 10 systemctl is-enabled "$1" 2>/dev/null || true)" in
+    disabled|masked|masked-runtime) ;;
+    *) return 1 ;;
+  esac
+  case "$(bounded 10 systemctl is-active "$1" 2>/dev/null || true)" in
+    inactive|failed) return 0 ;;
+  esac
+  return 1
+}
+
+CERTIFICATES_READ=1
+CERTIFICATES_LAST=""
+[ ! -f "$CERTIFICATES_STATE_FILE" ] || CERTIFICATES_LAST="$(head -c 4096 "$CERTIFICATES_STATE_FILE")"
+CERTIFICATES_RECORD=()
+CERTIFICATES_DATA=()
+CERTIFICATES_SUMMARY=""
+
+# certificate <metric> <unit> <address> <name> [<unit> <address> <name>...]:
+# the least days left over the services that present the certificate and are
+# not switched off, unless it was published today. Where one cannot be read,
+# the least of the others is published once that day, recorded apart so later
+# runs still try.
+certificate() {
+  local metric="$1" least="" unread=0 record="$1" days
+  shift
+  if [ "$(optional_field "$CERTIFICATES_LAST" "$metric" "$HEARTBEAT_PATTERN")" = "$TODAY" ]; then
+    CERTIFICATES_RECORD+=("$metric=$TODAY")
+    return 0
+  fi
+  while [ "$#" -ge 3 ]; do
+    if ! switched_off "$1"; then
+      days="$(days_left "$2" "$3")"
+      if [ -z "$days" ]; then
+        note "could not read a certificate for $3 at $2, so the day's heartbeat is not published until a run can"
+        unread=1
+        CERTIFICATES_READ=0
+      elif [ -z "$least" ] || [ "$days" -lt "$least" ]; then
+        least="$days"
+      fi
+    fi
+    shift 3
+  done
+  if [ "$unread" = 1 ]; then
+    record="${metric}_partial"
+    if [ "$(optional_field "$CERTIFICATES_LAST" "$record" "$HEARTBEAT_PATTERN")" = "$TODAY" ]; then
+      CERTIFICATES_RECORD+=("$record=$TODAY")
+      return 0
+    fi
+  fi
+  [ -n "$least" ] || return 0
+  CERTIFICATES_RECORD+=("$record=$TODAY")
+  CERTIFICATES_DATA+=("MetricName=$metric,Value=$least,Unit=Count")
+  CERTIFICATES_SUMMARY="$CERTIFICATES_SUMMARY $metric=$least"
+}
+
+# The registrar reads the relay's certificate itself, at its start, so it can
+# serve an older one than the front does.
+certificate relay_certificate_days_left \
+  alcove-relay-front.service "$RELAY_CERTIFICATE_ADDRESS" "${ALCOVE_RELAY_REALM:-}" \
+  alcove-relay-registrar.service "127.0.0.1:${ALCOVE_RELAY_REGISTRAR_PORT:-8443}" \
+  "${ALCOVE_RELAY_REGISTRAR_NAME:-${ALCOVE_RELAY_REALM:-}}"
+if [ -f "$BROKER_ENV_FILE" ]; then
+  # shellcheck disable=SC1090
+  BROKER_NAME="$(. "$BROKER_ENV_FILE"; printf '%s' "${ALCOVE_BROKER_NAME:-}")"
+  if [ -n "$BROKER_NAME" ]; then
+    certificate broker_certificate_days_left \
+      alcove-broker-tls.service "$BROKER_CERTIFICATE_ADDRESS" "$BROKER_NAME"
+  fi
+fi
+if [ "${#CERTIFICATES_DATA[@]}" -gt 0 ]; then
+  aws cloudwatch put-metric-data --region "$ALCOVE_RELAY_METRICS_REGION" \
+    --namespace "$NAMESPACE" --metric-data "${CERTIFICATES_DATA[@]}" \
+    || die "CloudWatch refused or did not answer the publish of$CERTIFICATES_SUMMARY; the next run publishes it again"
+  mkdir -p "$(dirname "$CERTIFICATES_STATE_FILE")"
+  printf '%s\n' "${CERTIFICATES_RECORD[@]}" > "$CERTIFICATES_STATE_FILE"
+  note "published$CERTIFICATES_SUMMARY to $NAMESPACE in $ALCOVE_RELAY_METRICS_REGION"
+fi
 
 DATA=()
 SUMMARY=""
@@ -256,9 +374,11 @@ elif [ -n "${ALCOVE_RELAY_WEBSOCKET_NAME:-}" ]; then
   note "no $WEBSOCKET_COUNTERS_FILE, so the WebSocket relay has written no counts; none of its counts are published"
 fi
 
-if [ "$REGISTRAR_READ" = 1 ] && [ "$HEARTBEAT" != "$TODAY" ]; then
+HEARTBEAT_NEXT="$HEARTBEAT"
+if [ "$REGISTRAR_READ" = 1 ] && [ "$CERTIFICATES_READ" = 1 ] && [ "$HEARTBEAT" != "$TODAY" ]; then
   DATA+=("$HEARTBEAT_DATUM")
   SUMMARY="$SUMMARY heartbeat"
+  HEARTBEAT_NEXT="$TODAY"
 fi
 
 if [ "${#DATA[@]}" -eq 0 ]; then
@@ -272,7 +392,7 @@ aws cloudwatch put-metric-data --region "$ALCOVE_RELAY_METRICS_REGION" \
   --namespace "$NAMESPACE" --metric-data "${DATA[@]}" \
   || die "CloudWatch refused or did not answer the publish of$SUMMARY; the next run publishes it again"
 if [ "$REGISTRAR_READ" = 1 ]; then
-  HEARTBEAT="$TODAY"
+  HEARTBEAT="$HEARTBEAT_NEXT"
   record
 fi
 if [ -n "$WEBSOCKET_STARTED" ]; then

@@ -114,7 +114,7 @@ resource "aws_cloudwatch_metric_alarm" "relay_count" {
 # stopped, told apart from a quiet relay.
 resource "aws_cloudwatch_metric_alarm" "publisher_heartbeat" {
   alarm_name          = "alcove-relay-publisher-heartbeat"
-  alarm_description   = "The relay server has not reported its counts for two days, so the alarms on those counts cannot fire. ${local.playbook}"
+  alarm_description   = "The relay server has not reported all its counts and the days left on its certificates for two days, so the alarms on them may not fire. ${local.playbook}"
   namespace           = "Alcove/Relay"
   metric_name         = "publisher_heartbeat"
   statistic           = "Sum"
@@ -144,6 +144,39 @@ resource "aws_cloudwatch_metric_alarm" "relays_paused" {
   treat_missing_data  = "ignore"
   alarm_actions       = [aws_sns_topic.alarms.arn]
   ok_actions          = [aws_sns_topic.alarms.arn]
+}
+
+# The publisher reads each certificate as served, once a day, so one datapoint
+# decides and missing data leaves the alarm as it was. A certificate it cannot
+# read withholds the heartbeat, whose alarm then fires. The threshold is under
+# the 30 days before expiry at which both renewals start, and is derived in
+# infra/relay/README.md, The alarms.
+resource "aws_cloudwatch_metric_alarm" "certificate_expiry" {
+  for_each = {
+    "alcove-relay-certificate-expiry" = {
+      namespace = "Alcove/Relay"
+      metric    = "relay_certificate_days_left"
+      meaning   = "The relay's certificate has under 21 days left, so its daily renewal is failing or the relay did not take the new certificate. When it expires, exchanges that need the relay fail."
+    }
+    "alcove-relay-broker-certificate-expiry" = {
+      namespace = "Alcove/Relay"
+      metric    = "broker_certificate_days_left"
+      meaning   = "The coordination server's certificate has under 21 days left, so its daily renewal is failing or the server did not take the new certificate. When it expires, no new exchange that uses the project's coordination service can start, including every browser-to-browser exchange in the hosted web application."
+    }
+  }
+
+  alarm_name          = each.key
+  alarm_description   = "${each.value.meaning} ${local.playbook}"
+  namespace           = each.value.namespace
+  metric_name         = each.value.metric
+  statistic           = "Minimum"
+  period              = 60
+  evaluation_periods  = 1
+  datapoints_to_alarm = 1
+  comparison_operator = "LessThanThreshold"
+  threshold           = 21
+  treat_missing_data  = "ignore"
+  alarm_actions       = [aws_sns_topic.alarms.arn]
 }
 
 # Each stops the server. An alarm acts only as it enters ALARM, so a server

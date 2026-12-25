@@ -232,7 +232,7 @@ change.
 | `relay.env.example` | The host's one configuration file, copied to `/etc/alcove-relay/relay.env` |
 | `certs/` | ACME renewal by TLS-ALPN-01 or DNS-01: the timer and its unit, `renew.sh`, the deploy hook, and the example of `acme.env` |
 | `aws/` | The AWS-specific half: instance provisioning, the IMDSv2 external-address helper, the registrar's counts publisher, and the demo box's stop/start scripts |
-| `aws/publish-metrics.sh`, `aws/alcove-relay-metrics.service`, `.timer` | Publishes the registrar's and the WebSocket relay's counts to CloudWatch every 5 minutes outside the host's busy hours, where `relay.env` names a region. See [Monitoring](#monitoring) |
+| `aws/publish-metrics.sh`, `aws/alcove-relay-metrics.service`, `.timer` | Publishes the registrar's and the WebSocket relay's counts, and once a day the days left on the relay's and the broker's certificates, to CloudWatch, on a timer every 5 minutes outside the host's busy hours, where `relay.env` names a region. See [Monitoring](#monitoring) |
 | `PLAYBOOK.md` | What to do when an alarm email or an AWS abuse notice arrives: how to tell what is happening, what it costs, and each response with its undo |
 | `aws/diagnose.sh` | Prints the relay's alarms, traffic and cost, and what its host sees, run from the owner's machine. It changes nothing. [The playbook](PLAYBOOK.md) says what its answers mean |
 | `aws/turn-on.sh` | Starts the server after a shutoff alarm stopped it, run from the owner's machine. See [The alarms](#the-alarms), Starting the server after a shutoff |
@@ -1204,6 +1204,16 @@ certificate or key it deploys differs from the copy already in
 the ACME client renews nothing and the front keeps running -- and the timer
 runs in [the daily schedule](#the-daily-schedule) for the day it does renew.
 
+**A renewal that stops working** emails the owner. On a host that publishes to
+CloudWatch, [an alarm](#the-alarms) fires once the certificate being served, the
+relay's or the broker's, has under 21 days left. Both renewals start at 30
+days, so by then about nine daily runs have failed, or a service did not take
+the new certificate. What to do is in
+[the playbook](PLAYBOOK.md#a-certificate-is-not-renewing). A host with no
+`ALCOVE_RELAY_METRICS_REGION` sends no email: there, a failed renewal shows in
+`systemctl --failed`, and `verify.sh` fails once the relay's certificate is
+within 7 days of its expiry.
+
 ## OS updates
 
 On Amazon Linux 2023, `install.sh` installs `alcove-relay-os-update.timer`,
@@ -1293,7 +1303,8 @@ CloudWatch alarms email the owner when the relay's traffic, the account's
 spend, the registrar's enrollments without a token, its refusals, or the
 WebSocket relay's refusals at its caps rise past a threshold
 derived below, when the relays pause at [the traffic
-budget](#the-traffic-budget) and when they start again, and when the publisher
+budget](#the-traffic-budget) and when they start again, when the relay's or
+the broker's certificate nears its expiry unrenewed, and when the publisher
 of those counts stops publishing. The
 relay's alarms and their topic are declared in
 [`infra/relay-cloud`](../relay-cloud/README.md)'s `alarms.tf` and created by
@@ -1308,7 +1319,8 @@ counts), and the one the WebSocket relay writes
 ([The WebSocket relay](#the-websocket-relay), What it counts), and publishes
 how much each count rose since its last publish, as a metric of the same
 name in the namespace `Alcove/Relay`, with `aws cloudwatch put-metric-data`
-under the instance role, in one call a run.
+under the instance role, in one call a run. The pause and the certificates'
+days left, below, are published in calls of their own.
 
 - **The WebSocket relay's file never stops a run.** A count that file
   lacks, or holds in a form other than a whole number, is not published, and
@@ -1341,30 +1353,61 @@ under the instance role, in one call a run.
   publisher at each change, in the jobs' hours too. Where that publish fails,
   the timer's next run repeats it; one that fails between 08:00 and 11:00 UTC
   waits until 11:00.
+- **The certificates.** `relay_certificate_days_left` and
+  `broker_certificate_days_left` are the whole days until the certificate
+  expires, below 0 once it has, published once each UTC day by the first run
+  that reads them.
+  - **Read as served.** The run makes a TLS handshake on loopback: with the
+    443 front and the registrar for the relay's certificate, taking the
+    lesser, and with the broker's front on 8443. So the number falls whether
+    the renewal failed or a service did not take the new certificate.
+  - **A service switched off on purpose is not read:** one whose unit
+    `systemctl is-enabled` reports `disabled` or `masked` and that is not
+    running, with `systemctl is-active` reporting `inactive` or `failed`
+    (`alcove-relay-front.service`, `alcove-relay-registrar.service`,
+    `alcove-broker-tls.service`). So a host with no registrar token, or with
+    [the playbook's response 5](PLAYBOOK.md#5-stop-the-relays-keep-the-coordination-service)
+    in force, has the relay's read from the front alone. The heartbeat goes on
+    where the registrar has run before and left its counters file; a host whose
+    registrar never ran sends none (below). A unit stopped but not disabled is
+    read, and so is one disabled but still running, and one `systemctl` gives
+    no such answer for. A certificate that no service left on presents is not
+    published, so its alarm keeps its last state.
+  - **No broker.** Where `/etc/alcove-broker/broker.env` is missing or names
+    no broker, only the relay's is read.
+  - **One that cannot be read,** because its service is down for example,
+    gets a line naming it, and that day's heartbeat waits for it. Each later
+    run tries again. Meanwhile the lowest of the other readings of that
+    certificate is published, once that day; it can be higher than what the
+    unread service would have answered. The counts are published all the same.
 - **The heartbeat.** The first run of each UTC day that reads the
-  registrar's counters file also publishes `publisher_heartbeat`, value 1, in
+  registrar's counters file, once that day's certificates are read, also
+  publishes `publisher_heartbeat`, value 1, in
   the same call as any rise, so [an alarm](#the-alarms) can tell a publisher
-  that fails from a quiet relay. A run that fails, or finds no registrar
-  counters file, sends none; one that finds none still publishes the
-  WebSocket relay's rises.
+  that fails from a quiet relay. A run that fails, finds no registrar
+  counters file, or could not read a certificate sends none; the last two
+  still publish what they did read.
 - **At install.** Where it enables the timer, `install.sh` first runs
   `publish-metrics.sh --heartbeat`, one test publish of a heartbeat, and stops
   naming the cause where there is no `aws` command or CloudWatch refuses it.
 - **What it costs.** A run where no count rose, past the day's first, reads
-  one small file and starts no `aws` process. A run that publishes starts one
+  a few small files and starts no `aws` process. A run that publishes starts one
   for a few seconds, niced, idle-class for I/O, and stopped after 2 minutes;
   its peak memory on the project's host is not yet measured.
 - **What it keeps.** The registrar's counts it last published and the UTC
   day of the last heartbeat, in `/var/lib/alcove-relay-metrics/published`,
-  the WebSocket relay's in `published-websocket` beside it, and the last
-  `relays_paused` in `published-relays-paused`. The first
+  the WebSocket relay's in `published-websocket` beside it, the last
+  `relays_paused` in `published-relays-paused`, and the day each
+  certificate's days left were last published, in full or without an unread
+  service, in `published-certificates`.
+  The first
   run that reads a counters file records its counts and publishes none of
   them; a changed `started` in a counters file counts that file's counts
   from 0; a failed publish keeps both old records, so the next run publishes
   the rise, and the heartbeat, again. A run writes one line to `journalctl
   -u alcove-relay-metrics.service` when it publishes, records the first
-  counts, fails, finds no counters file, or passes over a count of the
-  WebSocket relay's file, and none on a run where nothing was published.
+  counts, fails, finds no counters file, cannot read a certificate, or passes
+  over a count of the WebSocket relay's file, and none on a run where nothing was published.
 
 ### The alarms
 
@@ -1376,8 +1419,9 @@ the thresholds that depend on the account and the host from its variables
 ([infra/relay-cloud/README.md, Variables](../relay-cloud/README.md#variables)).
 The billing alarm and `alcove-billing-alarms` are made by hand in the
 management account. For every
-alarm in the table but `alcove-relay-relays-paused`, missing data is not
-breaching: the publisher sends nothing on a quiet run.
+alarm in the table but `alcove-relay-relays-paused` and the two certificate
+alarms, missing data is not breaching: the publisher sends nothing on a quiet
+run.
 
 | alarm | metric, statistic and period | fires when it exceeds |
 | --- | --- | --- |
@@ -1388,6 +1432,7 @@ breaching: the publisher sends nothing on a quiet run.
 | `alcove-relay-busy-refusals` | `Alcove/Relay` `busy_refusals`, sum over 1 hour | 0 |
 | `alcove-relay-websocket-pairing-cap-refusals`, `alcove-relay-websocket-upgrade-cap-refusals` | `Alcove/Relay` `websocket_pairing_cap_refusals` and `websocket_upgrade_cap_refusals` in turn, sum over 1 hour | 0 |
 | `alcove-relay-relays-paused`, which also notifies when it ends | `Alcove/Relay` `relays_paused`, maximum over 1 minute; missing data leaves the alarm as it was | 0 |
+| `alcove-relay-certificate-expiry`, `alcove-relay-broker-certificate-expiry` | `Alcove/Relay` `relay_certificate_days_left` and `broker_certificate_days_left` in turn, minimum over 1 minute; missing data leaves the alarm as it was | fires below 21 |
 | `alcove-relay-shutoff-day`, which also stops the server | `AWS/EC2` `NetworkOut` of the relay instance, sum over 1 day | 11,000,000,000 bytes |
 | `alcove-relay-shutoff-hour`, which also stops the server | `AWS/EC2` `NetworkOut` of the relay instance, sum over 1 hour | 11,000,000,000 bytes |
 
@@ -1418,6 +1463,18 @@ How each threshold is derived:
   the alarm as it was, and the 0 at the end returns it to OK, which sends the
   second notice. A host replaced during a pause never sends that 0:
   [the playbook](PLAYBOOK.md#by-alarm) has the command that does.
+- **Certificates.** Both renewals run daily and start 30 days before expiry
+  (`RENEW_DAYS` in `certs/renew.sh`, `ALCOVE_BROKER_RENEW_DAYS` in the
+  broker's), so a certificate still served with under 21 days left has missed
+  about nine renewals in a row. One or two failures, such as an outage at the
+  authority, send nothing, and the owner has about three weeks to act. 21 is
+  an arbitrary working value between the two. A failed renewal unit has no
+  alarm of its own, since the days left show it in time.
+  - **One email.** The alarm sends one email as it fires, and no other while
+    the days run down. It returns to OK at the next day's reading.
+  - **Missing data** leaves it as it was, because the publisher sends one
+    datapoint a day. A publisher that stops, or cannot read a certificate,
+    sends no heartbeat, so the heartbeat alarm below fires instead.
 - **Enrollments.** At `ALCOVE_RELAY_TOTAL_QUOTA` allocations, two to an
   exchange, each held about 600 s, the relay at full use starts
   `ALCOVE_RELAY_TOTAL_QUOTA` x 3 exchanges an hour, each enrolled once
@@ -1435,7 +1492,8 @@ How each threshold is derived:
   quota.
 - **Heartbeat.** A working publisher puts one heartbeat in each UTC day,
   whatever the relay's traffic, at the day's first run, normally 00:00 UTC,
-  or 11:00 or later where the runs before the skipped hours failed. Two days
+  or 11:00 or later where the runs before the skipped hours failed or could
+  not read a certificate. Two days
   rather than one, so the day in progress, before its first run, is not taken
   for a publisher that fails. It fires within about three days of the
   publisher's last success.
