@@ -1789,7 +1789,10 @@ function AcceptorInvitationScreen({
               <RefusedRunsWarning refused={refusedRuns} />
             )}
             {acceptSignaling !== undefined && (
-              <AcceptorSignalingServerNotice accepted={acceptSignaling} />
+              <AcceptorSignalingServerNotice
+                accepted={acceptSignaling}
+                intoKeptFile={keptConfiguration !== undefined}
+              />
             )}
             {/* An invitation this browser decoded is one off the console. */}
             {decode.invitation.source === "decoded" &&

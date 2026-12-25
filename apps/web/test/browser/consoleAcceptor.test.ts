@@ -330,6 +330,16 @@ describe("console acceptor of a webrtc invitation", () => {
       .toBeInTheDocument();
     await expect
       .element(
+        page.getByText(
+          "the console writes alcove.yaml and .alcove.key into your working " +
+            "folder, as alcove accept does, and runs alcove exchange on them. " +
+            "It does not start if either file is already there.",
+          { exact: false },
+        ),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(
         page.getByText("replacing any server or web app address you set", {
           exact: false,
         }),
@@ -1829,6 +1839,25 @@ describe("console acceptor of an invitation from a partner who signs", () => {
         heldInvitationAnswer(token).invitationReference,
       );
     }
+
+    test("says the exchange takes the invitation into that file, and names the file's own allowed relays", async () => {
+      stubServerJobAccept({ rendezvous: APART, keptConfiguration: () => KEPT });
+      await openHeld(
+        await encodeToken({
+          ...WEBRTC_ENDPOINT,
+          relay: { turn: ["turn:relay.example.org:3478"] },
+        }),
+      );
+      await says(
+        "the console takes this invitation into the alcove.yaml in your " +
+          "working folder, as alcove accept does, and runs alcove exchange on it.",
+      );
+      await says(
+        "unless the allowed relays in your alcove.yaml leave out its TURN servers.",
+      );
+      saysNothingOf("It does not start if either file is already there");
+      saysNothingOf("Allowed relays below");
+    });
 
     test("with no key the accept stays shut, after a reload too", async () => {
       const { folder, options } = workingFolder();
