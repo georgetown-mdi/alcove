@@ -2933,7 +2933,9 @@ function reconcileBlockRoom(sources: {
 }): number {
   return (
     COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH -
-    renderedDisplayCost(reconcileConflictMessage({ ...sources, diffs: [] }))
+    renderedDisplayCost(
+      reconcileConflictMessage({ ...sources, diffs: [] }).text,
+    )
   );
 }
 
@@ -4190,6 +4192,27 @@ describe("reconcileConflictError", () => {
     // is composed, so the breaks the operator reads are the block's alone.
     expect(lines[2]).toContain(controlCharacterMarker(0x0a));
     expect(lines[2].startsWith("  - connection.server.host: ")).toBe(true);
+  });
+
+  test("a Windows configuration path is shown as given, and a value's backslash escaped", () => {
+    const configPath = "C:\\exchange\\agency b\\alcove.yaml";
+    const rendered = renderedAcceptReconcileError(
+      [
+        {
+          field: "connection.path",
+          existing: reconcileDiffValue("C:\\drop\u202e"),
+          incoming: reconcileDiffValue("C:\\share"),
+        },
+      ],
+      { ...ACCEPT_RECONCILE_SOURCES, configPath },
+    );
+    const lines = rendered.split("\n");
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain(`the configuration file at ${configPath} `);
+    expect(lines[1]).toBe(
+      '  - connection.path: existing "C:\\\\drop\\u202e" vs required ' +
+        '"C:\\\\share"',
+    );
   });
 
   test("the fit spends a break at what a break renders as", () => {
@@ -5485,7 +5508,7 @@ test("no token of the reconcile refusal's copy is bare-shaped", () => {
         ...connectionConflicts(),
       ],
     }),
-  ];
+  ].map((message) => message.text);
   // The shapes each message was built to drive, so a message that stopped
   // reaching its own copy fails here rather than shrinking the vocabulary.
   expect(messages[0]).toContain("(unset)");

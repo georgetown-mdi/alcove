@@ -46,7 +46,9 @@ Redacting per span narrows the fail-closed dangling rule the way a composition s
 On the LOG, console and prompt route the call site takes `redactAndRenderOperatorSuppliedText`, the operator-origin sibling of `redactAndSanitizeForDisplay`; the log prefixer's own per-argument strip is unchanged and runs over both renderings alike.
 Both entry points take the MARK rather than a string, so on either route the claim "the operator chose these bytes" is a value the composition site builds and a plain string or a `PartnerOriginText` is a compile error at the sink; a value that reaches one unmarked regardless is escaped rather than rendered as given.
 Two limits are measured rather than assumed.
-The mark is a registered symbol property, so no value a partner sends can ask for the treatment -- no parse produces a symbol key -- and it is read only where its spans join back to the link's own message, so a mark describing other text costs a doubled backslash rather than a wrong rendering; a link that also kept its own line breaks renders through that form instead, which escapes every span.
+The mark is a registered symbol property, so no value a partner sends can ask for the treatment -- no parse produces a symbol key -- and it is read only where its spans join back to the link's own message, so a mark describing other text costs a doubled backslash rather than a wrong rendering.
+A link that also kept its own line breaks renders its spans the same way and keeps the breaks of the escaped ones, while a break inside an operator's span becomes its marker.
+Where the kept lines are not the message itself, or the message holds a private-key marker, every line of that link is escaped instead.
 And a boundary holding a chain as rendered TEXT has no mark to read: `sanitizeErrorChainLinks` escapes each line of a link, so an operator's path relayed to the console arrives there with its separators doubled.
 `packages/untrusted-text/test/operatorSuppliedText.test.ts` pins the rendered output of a message carrying an operator path beside a partner-chosen fragment, and `packages/untrusted-text/test/logger.test.ts` pins the two on one log line.
 

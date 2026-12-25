@@ -934,6 +934,55 @@ describe("parseCommonBootstrapArgs", () => {
     },
   );
 
+  test.each([
+    ["a space", "wake token"],
+    ["a line break", "wake\ntoken"],
+    ["a non-ASCII character", "wake-tok\u00e9n"],
+  ])(
+    "a --server-provision-bearer file holding %s is refused at parsing without its value",
+    (_what, token) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-provision-"));
+      try {
+        const tokenFile = path.join(dir, "provision.txt");
+        fs.writeFileSync(tokenFile, token);
+        const error = parseError({
+          "server-provision-bearer": `@${tokenFile}`,
+        });
+        expect(error).toBeInstanceOf(UsageError);
+        expect(error.message).toContain("--server-provision-bearer");
+        expect(String(error.stack)).not.toContain(token);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
+  test("a --server-provision-username holding a colon is refused at parsing without its value", () => {
+    const error = parseError({
+      "server-provision-username": "opera:tor",
+      "server-provision-password": "wake-password",
+    });
+    expect(error).toBeInstanceOf(UsageError);
+    expect(error.message).toContain("--server-provision-username");
+    expect(String(error.stack)).not.toContain("opera:tor");
+    expect(String(error.stack)).not.toContain("wake-password");
+  });
+
+  /** What parsing these credential flags beside `--server-provision` throws. */
+  function parseError(credential: Record<string, string>): Error {
+    try {
+      parseCommonBootstrapArgs({
+        _: [],
+        $0: "alcove",
+        "server-provision": "https://wake.example.org/start",
+        ...credential,
+      } as unknown as Arguments);
+    } catch (error) {
+      return error as Error;
+    }
+    throw new Error("expected the credential to be refused");
+  }
+
   test("an unrecognized log-level is a usage error", () => {
     // Routed through runOrExit by the handlers, so a UsageError exits 64 via the
     // consistent error path rather than yargs's noisier top-level catch.
@@ -3077,6 +3126,26 @@ describe("runOnlineBootstrap", () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  test.each([true, undefined])(
+    "hands the run whether to meet a lone partner of any age: %s",
+    async (meetLonePartnerOfAnyAge) => {
+      vi.mocked(runProtocol).mockImplementation((async () => ({})) as never);
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
+      try {
+        await runOnlineBootstrap({
+          ...onlineBootstrapParams(path.join(dir, "alcove.yaml")),
+          meetLonePartnerOfAnyAge,
+        }).catch(() => undefined);
+        expect(
+          vi.mocked(runProtocol).mock.lastCall?.[0].fileSyncRuntime
+            ?.meetLonePartnerOfAnyAge,
+        ).toBe(meetLonePartnerOfAnyAge);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 
   test("saves into the store it is given rather than the key file", async () => {
     vi.mocked(runProtocol).mockImplementation((async () => ({})) as never);

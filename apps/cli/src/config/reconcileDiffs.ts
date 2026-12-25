@@ -17,6 +17,12 @@ import {
   CanonicalEncodingError,
 } from "@alcove/document-schema/canonical";
 import {
+  keepOperatorSuppliedText,
+  messageWithOperatorText,
+  operatorSuppliedText,
+  type MessageWithOperatorText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
+import {
   keepFirstPartyLineBreaks,
   redactPrivateKeyMaterial,
   renderedDisplayCostKeepingLineBreaks,
@@ -883,7 +889,7 @@ export function reconcileConflictMessage(params: {
   diffs: ReconcileDiff[];
   /** First-party steps in place of resolving the differences and retrying. */
   remedy?: string;
-}): string {
+}): MessageWithOperatorText {
   const { against, retryWith, diffs } = params;
   const configPath = clipToRenderedCost(
     replaceControlCharactersForDisplay(
@@ -895,20 +901,19 @@ export function reconcileConflictMessage(params: {
     params.remedy ??
     `Resolve the differences below (or pass --config-file to write elsewhere), ` +
       `then retry with ${retryWith}.`;
-  const head =
-    `the configuration file at ${configPath} disagrees with ${against}. ` +
-    `${remedy} The differences:\n`;
-  return (
-    head +
-    formatReconcileDiffs(
-      diffs,
-      Math.max(
-        0,
-        COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH -
-          renderedDisplayCostKeepingLineBreaks(head),
-      ),
-    )
+  const head = messageWithOperatorText`the configuration file at ${operatorSuppliedText(
+    configPath,
+  )} disagrees with ${against}. ${remedy} The differences:\n`;
+  // The path is priced escaped, at or above what it renders as.
+  const differences = formatReconcileDiffs(
+    diffs,
+    Math.max(
+      0,
+      COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH -
+        renderedDisplayCostKeepingLineBreaks(head.text),
+    ),
   );
+  return messageWithOperatorText`${head}${differences}`;
 }
 
 /**
@@ -916,7 +921,9 @@ export function reconcileConflictMessage(params: {
  * the invitation, as the error the command throws: the message of
  * {@link reconcileConflictMessage}, marked so the display boundary shows the
  * conflict list and the recovery step on the lines the block is built from
- * ({@link keepFirstPartyLineBreaks}).
+ * ({@link keepFirstPartyLineBreaks}) and the configuration path as the
+ * operator gave it. Every compared value stays escaped, since the file may
+ * hold text an earlier invitation wrote.
  *
  * Composing the message and marking it happen together here, so the one
  * composition writing those breaks has no route to an operator that eats
@@ -936,5 +943,8 @@ export function reconcileConflictError(params: {
   remedy?: string;
 }): UsageError {
   const message = reconcileConflictMessage(params);
-  return keepFirstPartyLineBreaks(new UsageError(message), message.split("\n"));
+  return keepFirstPartyLineBreaks(
+    keepOperatorSuppliedText(new UsageError(message.text), message),
+    message.text.split("\n"),
+  );
 }

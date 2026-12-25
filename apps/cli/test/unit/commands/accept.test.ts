@@ -62,7 +62,10 @@ import {
   PRINTABLE_ASCII,
   RLO,
 } from "@alcove/core/testing/consent/displayEscapingFixtures";
-import type { ConnectionConfig } from "@alcove/connection-settings/connection";
+import type {
+  ConnectionConfig,
+  FileSyncOptions,
+} from "@alcove/connection-settings/connection";
 import type {
   ConnectionEndpoint,
   InvitationToken,
@@ -6654,6 +6657,73 @@ describe("handler: online accept-reuse forwards the acceptance record", () => {
   });
 });
 
+// --- handler: a partner that waited longer than the peer timeout ---------------
+
+describe("handler: an online acceptance and a lone partner file of any age", () => {
+  test.each<[string, boolean, FileSyncOptions, Record<string, unknown>]>([
+    ["with no configuration meets it", true, {}, { "retain-files": true }],
+    [
+      "with --ignore-files-older-than applies the age",
+      false,
+      {},
+      { "retain-files": true, "ignore-files-older-than": "2h" },
+    ],
+    ["over a kept configuration meets it", true, { retainFiles: true }, {}],
+    [
+      "over a kept configuration that sets the age applies it",
+      false,
+      { retainFiles: true, ignoreFilesOlderThanMs: 7_200_000 },
+      {},
+    ],
+  ])("an acceptance %s", async (_name, meets, kept, flags) => {
+    const { dir, input, configFile, keyFile } = offlineAcceptFixture();
+    const runOnlineBootstrapMock = vi.mocked(runOnlineBootstrap);
+    runOnlineBootstrapMock.mockResolvedValue({
+      outcome: "completed",
+      configWriteError: undefined,
+    });
+    const exit = captureProcessExit();
+    try {
+      if (kept.retainFiles === true)
+        writeExistingConfig(configFile, {
+          connection: {
+            channel: "filedrop",
+            path: platformAbsolutePath("/mnt/share"),
+            options: {
+              ...kept,
+              locklessRendezvous: true,
+              timestampInFilename: true,
+            },
+          },
+        });
+      await acceptHandler({
+        _: [],
+        $0: "alcove",
+        identity: "Agency B",
+        args: [
+          platformFileUrl("/mnt/share").href,
+          await encodeInvitation(sampleToken(FUTURE())),
+          input,
+        ],
+        "consent-to-terms": true,
+        "config-file": configFile,
+        "key-file": keyFile,
+        "log-level": "silent",
+        record: false,
+        ...flags,
+      } as unknown as Arguments);
+      expect(exit).not.toHaveBeenCalled();
+      const passed = runOnlineBootstrapMock.mock.calls[0][0];
+      expect(passed.reuseExistingConfig).toBe(kept.retainFiles === true);
+      expect(passed.meetLonePartnerOfAnyAge).toBe(meets);
+    } finally {
+      exit.mockRestore();
+      runOnlineBootstrapMock.mockReset();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 // --- handler: offline accept-reuse ---------------------------------------------
 
 /**
@@ -7853,12 +7923,13 @@ describe("--server-provision on an acceptance", () => {
     } as unknown as Arguments;
   }
 
-  test.each(["missing", "empty"])(
+  test.each(["missing", "empty", "unsendable"])(
     "handler: a %s bearer file on an online acceptance exits 64 before anything is shown or written",
     async (kind) => {
       const fixture = offlineAcceptFixture();
       const tokenFile = path.join(fixture.dir, "wake.token");
       if (kind === "empty") fs.writeFileSync(tokenFile, "");
+      if (kind === "unsendable") fs.writeFileSync(tokenFile, "wake token");
       const runOnlineBootstrapMock = vi.mocked(runOnlineBootstrap);
       runOnlineBootstrapMock.mockResolvedValue({
         outcome: "completed",
