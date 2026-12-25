@@ -563,7 +563,14 @@ export async function handler(argv: Arguments): Promise<void> {
           operatorSuppliedText(configPath),
         )}`,
       );
-      if (refused !== undefined) log.warn(refused);
+      // On the prompt stream where a question follows, so neither --log-file nor
+      // --log-level takes the warning off the terminal it is answered at.
+      if (refused !== undefined)
+        consentSurfaceSink({
+          log,
+          toPromptStream: !dryRun && !changes.none && !consentToTerms,
+          level: "warn",
+        })(refused);
       if (dryRun) {
         process.stdout.write(`${dryRunLine(changes)}\n`);
         return;

@@ -948,7 +948,7 @@ Until your partner applies the update, an exchange between you meets the differe
 - **MAC.** The content was changed after the update was made.
 - **Own update.** The update was made from your own configuration.
 
-Where every exchange under the terms an update leaves you with would be refused, `terms apply` warns on stderr, naming the setting to correct, before it asks and under `--dry-run`. The update can still be applied.
+Where every exchange under the terms an update leaves you with would be refused, because the legal agreement has expired or neither party expects a result, `terms apply` warns on stderr, naming the setting to correct, before it asks and under `--dry-run`. The update can still be applied.
 
 An update that passes is a consent event, shown as an [offline acceptance](#offline-acceptance) shows an invitation:
 
@@ -974,7 +974,7 @@ It holds the change step 1 lists, a part that does not change left out, and the 
 
 Confirming rewrites the configuration in one write. `linkage_terms` becomes the update's terms under your own identity, with the output direction mirrored as an acceptance mirrors it. Your own `deduplicate` is kept, the columns you receive become the ones the update says your partner sends, and `expected_partner_deduplicate` takes the `deduplicate` the update states for your partner. The connection block and every other key keep their values and order, unchanged lines are kept as [Configuration](#configuration) describes, and the key file is not touched. Your next `alcove exchange` runs on the new terms.
 
-An update whose terms every run refuses, because the legal agreement has expired or neither party expects a result, is applied all the same. In place of saying what your next `alcove exchange` runs on, the command then warns on stderr that every exchange under those terms would be refused and names the setting to correct.
+After applying an update whose terms every run refuses, the command does not say what your next `alcove exchange` runs on.
 
 ## Recurring exchange
 

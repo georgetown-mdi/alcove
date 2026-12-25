@@ -1665,6 +1665,11 @@ describe.each([
       );
       expect(fs.readFileSync(partnership.b.config, "utf8")).toBe(before);
 
+      const quiet = await runApply(printed, partnership.b, {
+        "log-level": "error",
+      });
+      expect(warnings(quiet.stderr)).toBe(1);
+
       promptConfirmMock.mockResolvedValue("yes");
       const applied = await runApply(printed);
       expect(applied.exit).toBeUndefined();
