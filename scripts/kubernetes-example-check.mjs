@@ -10,7 +10,7 @@
 // the key claim (runChartPass), and read the mode the CLI reports for a
 // signing identity mounted from a Secret, directly and as the chart mounts it
 // (measureSigningIdentityMode). Those are four passes, each in a namespace of
-// its own, run PASSES_AT_ONCE at a time on the one cluster, their output lines
+// its own, run at the same time on the one cluster, their output lines
 // named for the namespace. Run by image_smoke.yaml against the image it built,
 // once per Kubernetes version its matrix names; a local run is described in
 // docs/TESTING.md.
@@ -56,8 +56,6 @@ const RELEASE = "alcove";
 const EXPECTED_RESULT_LINES = 11;
 const SIGNING_SECRET = "alcove-signing-identity";
 const IDENTITY_FILE = "alcove-signing-identity.json";
-/** How many of the passes run at the same time. */
-export const PASSES_AT_ONCE = 4;
 
 /**
  * The YAML of every fenced `yaml` block in one `###` section of the doc, the
@@ -515,16 +513,14 @@ async function diagnose(kubectl, namespace) {
 }
 
 /**
- * Runs every pass, `atOnce` at a time. A pass that fails prints its error and
+ * Runs every pass at the same time. A pass that fails prints its error and
  * its own namespace's diagnostics while the others run on; once all have
  * ended, throws naming each pass that failed.
  */
-export async function runPasses(kubectl, passes, atOnce = PASSES_AT_ONCE) {
-  const queue = [...passes];
+export async function runPasses(kubectl, passes) {
   const failed = new Set();
-  const worker = async () => {
-    while (queue.length > 0) {
-      const { namespace, describe, run: runOne } = queue.shift();
+  await Promise.all(
+    passes.map(async ({ namespace, describe, run: runOne }) => {
       const started = Date.now();
       const elapsed = () => `${Math.round((Date.now() - started) / 1000)} s`;
       say(namespace, `=== started: ${describe} ===`);
@@ -541,9 +537,8 @@ export async function runPasses(kubectl, passes, atOnce = PASSES_AT_ONCE) {
         }
         say(namespace, `=== failed after ${elapsed()} ===`);
       }
-    }
-  };
-  await Promise.all(Array.from({ length: atOnce }, worker));
+    }),
+  );
   if (failed.size > 0) {
     const names = passes
       .map(({ namespace }) => namespace)

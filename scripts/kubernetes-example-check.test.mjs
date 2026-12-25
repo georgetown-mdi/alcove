@@ -21,7 +21,6 @@ import {
   imageValues,
   jsonDocuments,
   nodeImageVersion,
-  PASSES_AT_ONCE,
   readBackFailures,
   run,
   runPasses,
@@ -659,10 +658,7 @@ describe("runPasses", () => {
     ]);
   });
 
-  it.each([
-    [undefined, PASSES_AT_ONCE],
-    [2, 2],
-  ])("with a limit of %s runs %i passes at a time", async (limit, most) => {
+  it("runs all the passes it is given at the same time", async () => {
     captured(process.stdout);
     let running = 0;
     let seen = 0;
@@ -675,8 +671,8 @@ describe("runPasses", () => {
         running--;
       },
     }));
-    await runPasses(fakeKubectl().kubectl, passes, limit);
-    expect(seen).toBe(most);
+    await runPasses(fakeKubectl().kubectl, passes);
+    expect(seen).toBe(6);
   });
 });
 
