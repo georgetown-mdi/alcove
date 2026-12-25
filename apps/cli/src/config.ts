@@ -68,7 +68,6 @@ export type {
 export {
   acceptedSigningBlock,
   partnerPinReplacement,
-  partnerSignsWhereYouDoNot,
   persistAcceptedPartnerFingerprint,
 } from "./config/acceptedPin";
 export type {

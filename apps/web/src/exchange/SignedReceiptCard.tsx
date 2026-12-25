@@ -1,37 +1,35 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
-  Alert,
   Button,
   Checkbox,
   CopyButton,
-  FileButton,
   Group,
   NativeSelect,
   Stack,
   Text,
 } from "@mantine/core";
 
-import { alertRoleFor } from "@theme";
-
 import {
   IDENTITY_LIST_FAILED_MESSAGE,
   browserSigningProblem,
 } from "@psi/browserSigning";
 import {
-  MAX_SIGNING_IDENTITY_FILE_BYTES,
-  OVERSIZE_IDENTITY_FILE_MESSAGE,
   REPLACED_OPTION_SUFFIX,
   createSigningIdentity,
   fingerprintStart,
   listSigningIdentities,
-  loadSigningIdentityFile,
   replacedFingerprints,
   signingIdentityFailureMessage,
 } from "@psi/signingIdentityStore";
 import styles from "@styles/app.module.css";
 import { useRequestGeneration } from "@utils/requestGeneration";
 
+import {
+  LoadSigningKeyButton,
+  SigningKeyRefusal,
+  loadSigningKeyFile,
+} from "../components/LoadSigningKey";
 import {
   NewIdentityFileOffer,
   SaveCertificateButton,
@@ -73,13 +71,16 @@ function summaryOf(choice: BrowserSigningChoice): string {
  * Choosing an identity sets the exchange's party name to the one its
  * certificate states, through `onChoice`. A new identity is named `partyName`,
  * and its file is offered until the receipt is turned off, Done, another make
- * or load, or the card unmounting.
+ * or load, or the card unmounting. A receipt turned on at the accept page's
+ * review (`chosenOnReview`) with no key chosen there gets one the same way when
+ * the card is shown, and the card opens to show it.
  */
 export function SignedReceiptCard({
   choice,
   partyName,
   partyNameFixed = false,
   fixed = false,
+  chosenOnReview = false,
   onMakingKey,
   onChoice,
 }: {
@@ -92,11 +93,16 @@ export function SignedReceiptCard({
   /** The identity is fixed on what a minted invitation states: shown, with no
    * change offered. */
   fixed?: boolean;
+  /** The receipt was turned on at the accept page's review, before this card
+   * was shown. */
+  chosenOnReview?: boolean;
   /** Told whether an identity is being made. */
   onMakingKey?: (making: boolean) => void;
   onChoice: (choice: BrowserSigningChoice) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const keyOwedToReview =
+    chosenOnReview && choice.kind === "on" && choice.identity === undefined;
+  const [open, setOpen] = useState(keyOwedToReview);
   const [identities, setIdentities] = useState<Array<BrowserSigningIdentity>>(
     [],
   );
@@ -109,7 +115,6 @@ export function SignedReceiptCard({
   const [busy, setBusy] = useState(false);
   const offer = useRef<SigningIdentityFileOffer | undefined>(undefined);
   const unmounted = useRef(false);
-  const resetFileChoice = useRef<() => void>(null);
   const fixedRef = useRef(fixed);
   fixedRef.current = fixed;
   const partyNameRef = useRef(partyName);
@@ -158,6 +163,10 @@ export function SignedReceiptCard({
     onMakingKey?.(making);
     return () => onMakingKey?.(false);
   }, [making, onMakingKey]);
+
+  useEffect(() => {
+    if (keyOwedToReview) turnedOn();
+  }, []);
 
   function replaceOffer(next: SigningIdentityFileOffer | undefined) {
     offer.current?.discard();
@@ -216,27 +225,25 @@ export function SignedReceiptCard({
       await make(request);
   }
 
+  function turnedOn() {
+    const request = requests.next();
+    run(() => chooseOrMake(request));
+  }
+
   async function read(file: File, request: number): Promise<void> {
-    try {
-      const { identity } = await loadSigningIdentityFile(await file.text());
-      if (applies(request)) {
+    const loaded = await loadSigningKeyFile(file);
+    if (applies(request)) {
+      if (loaded.kind === "refused") setRefusal(loaded.message);
+      else {
         replaceOffer(undefined);
         setMade(undefined);
-        choose(identity);
+        choose(loaded.identity);
       }
-    } catch (error) {
-      if (applies(request)) setRefusal(signingIdentityFailureMessage(error));
     }
     await readListing();
   }
 
-  function load(file: File | null) {
-    if (file === null) return;
-    resetFileChoice.current?.();
-    if (file.size > MAX_SIGNING_IDENTITY_FILE_BYTES) {
-      setRefusal(OVERSIZE_IDENTITY_FILE_MESSAGE);
-      return;
-    }
+  function load(file: File) {
     const request = requests.next();
     run(() => read(file, request));
   }
@@ -273,8 +280,7 @@ export function SignedReceiptCard({
           onChange={(event) => {
             if (event.currentTarget.checked) {
               onChoice({ kind: "on", identity: undefined });
-              const request = requests.next();
-              run(() => chooseOrMake(request));
+              turnedOn();
               return;
             }
             replaceOffer(undefined);
@@ -371,18 +377,7 @@ export function SignedReceiptCard({
                 >
                   {`Make a new signing key for "${partyName}"`}
                 </Button>
-                <FileButton
-                  accept="application/json,.json"
-                  onChange={load}
-                  resetRef={resetFileChoice}
-                  disabled={busy}
-                >
-                  {(props) => (
-                    <Button variant="default" disabled={busy} {...props}>
-                      Load a signing key from a file
-                    </Button>
-                  )}
-                </FileButton>
+                <LoadSigningKeyButton disabled={busy} onFile={load} />
               </Group>
             )}
             {made !== undefined && (
@@ -396,15 +391,7 @@ export function SignedReceiptCard({
                 }}
               />
             )}
-            {refusal !== undefined && (
-              <Alert
-                color="error"
-                role={alertRoleFor("error")}
-                title="The signing key was not added"
-              >
-                {refusal}
-              </Alert>
-            )}
+            {refusal !== undefined && <SigningKeyRefusal message={refusal} />}
           </>
         )}
       </Stack>

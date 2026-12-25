@@ -9,6 +9,10 @@ import {
   computeCertificateFingerprint,
 } from "@alcove/core/records/signingIdentity";
 import {
+  existingSigningKeyAdvice,
+  PARTNER_SIGNS,
+} from "@alcove/core/consent/partnerSigns";
+import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
@@ -381,11 +385,6 @@ interface UnflaggedSigningParams {
   log: ReturnType<typeof getLogger>;
 }
 
-/** Said at a terminal, before the question whether to accept. */
-const PARTNER_SIGNS =
-  "Your partner signs receipts, so the exchange is refused unless you sign " +
-  "them too.";
-
 /**
  * The signing identity an acceptance with no `--identity-file` signs with,
  * where the invitation states the partner's signing fingerprint and the kept
@@ -587,9 +586,8 @@ export function signingKeyOfferPrompt({
   return {
     lines: [
       PARTNER_SIGNS,
-      `You have no signing key at ${shownPath(keyPath)}. If you have one ` +
-        "anywhere else, copy it there and answer yes to use it: a partner " +
-        "who trusts your first key refuses a second.",
+      `You have no signing key at ${shownPath(keyPath)}. ` +
+        existingSigningKeyAdvice("copy it there and answer yes to use it"),
       ...(sharedFolderLine !== undefined ? [sharedFolderLine] : []),
     ],
     question:

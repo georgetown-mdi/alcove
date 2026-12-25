@@ -330,6 +330,16 @@ describe("a signed exchange through the web app's screens and a signing CLI", ()
       .element(page.getByText(`Invitation from ${CLI_IDENTITY}`))
       .toBeInTheDocument();
     await userEvent.click(
+      page.getByRole("checkbox", { name: "Turn on signed receipts" }),
+    );
+    await userEvent.upload(
+      page.elementLocator(fileInput('input[type="file"][accept*=".json"]')),
+      new File([made.text], "alcove-signing-identity.json"),
+    );
+    await expect
+      .element(page.getByText(`You sign as "${BROWSER_IDENTITY}".`))
+      .toBeInTheDocument();
+    await userEvent.click(
       page.getByRole("button", { name: "Continue: consent & your file" }),
     );
     await userEvent.upload(page.elementLocator(fileInput()), browserFile());
@@ -346,11 +356,7 @@ describe("a signed exchange through the web app's screens and a signing CLI", ()
       .element(page.getByRole("heading", { name: "Confirm your columns" }))
       .toBeInTheDocument();
 
-    await turnSigningOn();
-    await userEvent.upload(
-      page.elementLocator(fileInput('input[type="file"][accept*=".json"]')),
-      new File([made.text], "alcove-signing-identity.json"),
-    );
+    await userEvent.click(signedReceiptHeader());
     await expect
       .element(page.getByLabelText("Your fingerprint", { exact: true }))
       .toHaveTextContent(made.fingerprint);

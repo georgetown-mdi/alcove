@@ -50,10 +50,14 @@ import {
   UNDESCRIBABLE_RECORD_LEAD,
 } from "@exchange/RecordDownload";
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
+import { CONFIG_SHOW_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { COORDINATION_SERVER_CHANGED_REFUSAL } from "@alcove/console-job-api/jobCreateRefusal";
 import { DISCARD_KEEPS_EXCHANGE_FILES } from "@exchange/discardFolder";
 import { IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY } from "@psi/receiptsModel";
 import { INVITATION_REFERENCE_PATTERN } from "@alcove/console-job-api/invitationFile";
+import { OFFER_NOT_TAKEN_TEXT } from "@exchange/partnerSignsOfferModel";
+import { PARTNER_SIGNS } from "@alcove/core/consent/partnerSigns";
+import { PARTNER_SIGNS_RECEIPT_OFF_PROBLEM } from "@psi/browserSigning";
 import { SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT } from "@console/filedropRendezvousChoice";
 
 import {
@@ -67,6 +71,10 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
 import { openDisclosure } from "./collapsePanels";
 
+import type {
+  ConfigShowOutput,
+  ReviewedKeptConfiguration,
+} from "@alcove/cli-contract";
 import type {
   ConnectionEndpoint,
   InvitationToken,
@@ -119,13 +127,19 @@ const inviterTerms: LinkageTerms = {
   ],
 };
 
-async function encodeToken(endpoint: ConnectionEndpoint): Promise<string> {
+async function encodeToken(
+  endpoint: ConnectionEndpoint,
+  inviterSigningFingerprint?: string,
+): Promise<string> {
   const token: InvitationToken = {
     version: "1",
     linkageTerms: inviterTerms,
     sharedSecret: generateSharedSecret(),
     expires: new Date(Date.now() + 3600 * 1000).toISOString(),
     connectionEndpoint: endpoint,
+    ...(inviterSigningFingerprint !== undefined
+      ? { inviterSigningFingerprint }
+      : {}),
     // Core's mint requires the retain declaration beside an endpoint whose shape
     // puts every connection built from it in retain mode, and refuses one beside
     // a webrtc endpoint. Read which is which from core's own predicate rather
@@ -1114,7 +1128,17 @@ const ACCEPT_PROFILE = {
   ],
 };
 
+const OWN_FINGERPRINT = "B".repeat(42) + "A";
+
 interface AcceptStubOptions {
+  /** The CLI's account of an `alcove.yaml` kept in the working folder, added
+   * to its review of the invitation; none is kept when unset. */
+  keptConfiguration?: ReviewedKeptConfiguration;
+  /** The settings `GET /api/jobs/config/show` lists; a 404 when unset. */
+  keptSettings?: ConfigShowOutput["settings"];
+  /** The body `POST /api/jobs/signing/fingerprint` serves, in place of a key
+   * just made. */
+  fingerprint?: unknown;
   /** The body `GET /api/jobs/inputs/profile` serves. Defaults to
    * {@link ACCEPT_PROFILE}. */
   profile?: unknown;
@@ -1227,7 +1251,14 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
       if (!url.startsWith("/api/jobs")) return realFetch(input, init);
       // The accept page's review of its invitation, answered uncaptured.
       if (isInvitationReviewUrl(url))
-        return invitationReviewAnswer(url, init?.body);
+        return options.keptConfiguration === undefined
+          ? invitationReviewAnswer(url, init?.body)
+          : invitationReviewAnswer(url, init?.body).then(async (answer) =>
+              jsonResponse({
+                ...((await answer.json()) as object),
+                keptConfiguration: options.keptConfiguration,
+              }),
+            );
       captured.push({ url, method: init?.method ?? "GET", body: init?.body });
       if (url === "/api/jobs/rendezvous")
         return Promise.resolve(
@@ -1246,14 +1277,24 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
         return Promise.resolve(jsonResponse(options.profile ?? ACCEPT_PROFILE));
       if (url === "/api/jobs/inputs/coverage")
         return Promise.resolve(jsonResponse({ rates: [] }));
-      if (url === "/api/jobs/signing/fingerprint")
+      if (url === "/api/jobs/config/show" && options.keptSettings !== undefined)
         return Promise.resolve(
           jsonResponse({
-            status: "ok",
-            fingerprint: "B".repeat(42) + "A",
-            created: true,
-            identityFileName: ".alcove-signing-identity.json",
+            present: true,
+            version: CONFIG_SHOW_OUTPUT_VERSION,
+            settings: options.keptSettings,
           }),
+        );
+      if (url === "/api/jobs/signing/fingerprint")
+        return Promise.resolve(
+          jsonResponse(
+            options.fingerprint ?? {
+              status: "ok",
+              fingerprint: OWN_FINGERPRINT,
+              created: true,
+              identityFileName: ".alcove-signing-identity.json",
+            },
+          ),
         );
       if (url === "/api/jobs/webrtc") {
         if ((init?.method ?? "GET") === "GET")
@@ -1561,6 +1602,203 @@ describe("console acceptor signed receipt where the shared folder holds the work
       expect(keyRequests()).toHaveLength(1);
     },
   );
+});
+
+describe("console acceptor of an invitation from a partner who signs", () => {
+  const PARTNER_FINGERPRINT = `${"P".repeat(42)}A`;
+  /** A working folder apart from the console's shared folder. */
+  const APART = {
+    configured: true,
+    locator: "rendezvous-folder",
+    sharesDataRoot: false,
+    hasOwnSharedFolder: true,
+  };
+
+  const yes = () =>
+    page.getByRole("checkbox", { name: "Turn on signed receipts" });
+  const next = () =>
+    page.getByRole("button", { name: "Continue: consent & your file" });
+  const start = () => page.getByRole("button", { name: "Start exchange" });
+
+  async function openInvitation(
+    options: AcceptStubOptions = {},
+    endpoint: ConnectionEndpoint = WEBRTC_ENDPOINT,
+  ) {
+    const api = stubServerJobAccept({ rendezvous: APART, ...options });
+    window.location.hash = await encodeToken(endpoint, PARTNER_FINGERPRINT);
+    app.render(createElement(AcceptorScreen));
+    await expect.element(next()).toBeInTheDocument();
+    const requestsTo = (path: string) =>
+      api.captured.filter(
+        ({ url, method }) => url === path && method === "POST",
+      );
+    return {
+      keyRequests: () => requestsTo("/api/jobs/signing/fingerprint"),
+      creates: () => requestsTo("/api/jobs"),
+    };
+  }
+
+  test.each([
+    { key: "no key there", created: true },
+    { key: "a key already there", created: false },
+  ])("yes with $key gives a run that signs", async ({ created }) => {
+    const { keyRequests, creates } = await openInvitation({
+      fingerprint: {
+        status: "ok",
+        fingerprint: OWN_FINGERPRINT,
+        created,
+        identityFileName: ".alcove-signing-identity.json",
+        boundIdentity: "Sam Alvarez",
+      },
+    });
+    await expect.element(page.getByText(PARTNER_SIGNS)).toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText("copy it there before you accept", { exact: false }),
+      )
+      .toBeInTheDocument();
+    await yes().click();
+    expect(keyRequests()).toEqual([]);
+
+    await reachAcceptColumns();
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toHaveTextContent(OWN_FINGERPRINT);
+    expect(keyRequests()).toHaveLength(1);
+    expect(JSON.parse(String(keyRequests()[0].body))).toEqual({
+      identity: "Sam Alvarez",
+    });
+
+    await start().click();
+    await expect.poll(() => creates()).toHaveLength(1);
+    expect(JSON.parse(String(creates()[0].body))).toMatchObject({
+      signing: { mode: "certificate" },
+    });
+  });
+
+  test("no holds the accept at the review, with nothing asked of the console", async () => {
+    const { keyRequests, creates } = await openInvitation();
+    await expect.element(next()).toBeDisabled();
+    await expect
+      .element(page.getByText(OFFER_NOT_TAKEN_TEXT))
+      .toBeInTheDocument();
+    expect(keyRequests()).toEqual([]);
+    expect(creates()).toEqual([]);
+  });
+
+  test("turning the receipt off again holds Start", async () => {
+    await openInvitation();
+    await yes().click();
+    await reachAcceptColumns();
+    await expect.element(start()).toBeEnabled();
+    await userEvent.selectOptions(
+      page.getByLabelText("What this exchange produces"),
+      "none",
+    );
+    await expect.element(start()).toBeDisabled();
+    await expect
+      .element(page.getByText(PARTNER_SIGNS_RECEIPT_OFF_PROBLEM))
+      .toBeInTheDocument();
+  });
+
+  test("where the shared folder holds the working folder, yes makes no key and only the button does", async () => {
+    const { keyRequests } = await openInvitation(
+      {
+        rendezvous: {
+          ...APART,
+          sharesDataRoot: true,
+          sharesDataRootUncertain: false,
+        },
+      },
+      FILEDROP_ENDPOINT,
+    );
+    expect(
+      page.getByText("copy it there", { exact: false }).query(),
+    ).toBeNull();
+    await yes().click();
+    await reachAcceptColumns();
+    await expect
+      .element(page.getByText(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY))
+      .toBeInTheDocument();
+    await flushPendingUpdates();
+    expect(keyRequests()).toEqual([]);
+    await expect.element(start()).toBeDisabled();
+
+    await page
+      .getByRole("button", { name: "Create or show my fingerprint" })
+      .click();
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toBeInTheDocument();
+    expect(keyRequests()).toHaveLength(1);
+  });
+
+  describe("over a kept alcove.yaml", () => {
+    const KEPT: ReviewedKeptConfiguration = {
+      secret: "stored",
+      partnerPinWritten: PARTNER_FINGERPRINT,
+      keptSettings: [],
+      signing: { mode: "none" },
+    };
+    const NAMED: ConfigShowOutput["settings"] = [
+      {
+        key: "linkage_terms.identity",
+        source: "file",
+        value: "Harbor Clinic",
+      },
+    ];
+    const turnOn = () =>
+      page.getByRole("button", { name: "Turn on signed receipts" });
+
+    test("yes makes the key for the name the file states, then lets the accept go on", async () => {
+      const { keyRequests } = await openInvitation({
+        keptConfiguration: KEPT,
+        keptSettings: NAMED,
+      });
+      await expect.element(next()).toBeDisabled();
+      await turnOn().click();
+      await expect
+        .element(page.getByText(OWN_FINGERPRINT, { exact: false }))
+        .toBeInTheDocument();
+      expect(JSON.parse(String(keyRequests()[0].body))).toEqual({
+        identity: "Harbor Clinic",
+      });
+      await expect.element(next()).toBeEnabled();
+    });
+
+    test("a request that gives no key shows the command and still holds the accept", async () => {
+      await openInvitation({
+        keptConfiguration: KEPT,
+        keptSettings: NAMED,
+        fingerprint: { status: "refused" },
+      });
+      await turnOn().click();
+      await expect
+        .element(
+          page.getByText("signing.mode=certificate", { exact: false }).first(),
+        )
+        .toBeInTheDocument();
+      await expect.element(next()).toBeDisabled();
+    });
+
+    test.each([
+      {
+        signs: "the file signs already",
+        kept: { signing: { mode: "certificate" } },
+      },
+      {
+        signs: "accepting turns signing on with a key it found",
+        kept: { setsCertificateSigning: { identityFile: "key.json" } },
+      },
+    ] as const)("says nothing where $signs", async ({ kept }) => {
+      await openInvitation({
+        keptConfiguration: { ...KEPT, ...kept },
+        keptSettings: NAMED,
+      });
+      await expect.element(next()).toBeEnabled();
+      expect(page.getByText(PARTNER_SIGNS).query()).toBeNull();
+    });
+  });
 });
 
 describe("console acceptor refused over a signing key outside the working folder", () => {

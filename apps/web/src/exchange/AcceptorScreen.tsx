@@ -79,6 +79,7 @@ import {
   invitationPartnerFingerprint,
   receiptsHold,
   receiptsIntentFields,
+  receiptsWithField,
   signingIdentityDivergence,
 } from "@psi/receiptsModel";
 import {
@@ -110,6 +111,7 @@ import { AcceptorSftpConnectionCard } from "@console/AcceptorSftpConnectionCard"
 import { AcceptorSignalingServerNotice } from "@console/AcceptorSignalingServerNotice";
 import { ConnectionTuningCard } from "@console/ConnectionTuningCard";
 import { ExchangeFilesCard } from "@console/ExchangeFilesCard";
+import { KeptConfigurationSigning } from "@console/KeptConfigurationSigning";
 import { ReceiptsCard } from "@console/ReceiptsCard";
 import { RunDiagnosticsCard } from "@console/RunDiagnosticsCard";
 import { ServerFilePicker } from "@console/ServerFilePicker";
@@ -121,7 +123,11 @@ import { usesSeparateFolders } from "@console/sftpConnectionChoice";
 
 import styles from "@styles/app.module.css";
 
-import { MAKING_SIGNING_KEY, browserSigningProblem } from "@psi/browserSigning";
+import {
+  MAKING_SIGNING_KEY,
+  PARTNER_SIGNS_RECEIPT_OFF_PROBLEM,
+  browserSigningProblem,
+} from "@psi/browserSigning";
 import { PASTE_INVITATION_FIELD_ID } from "@psi/invitation";
 
 import {
@@ -170,6 +176,13 @@ import {
 } from "./acceptorScreenModel";
 import { APPLIANCE_FILE_ASSURANCE, FILE_ASSURANCE_LINE } from "./fileAssurance";
 import {
+  BROWSER_OFFER_LINES,
+  OFFER_NOT_TAKEN_TEXT,
+  consoleOfferLines,
+  keptConfigurationOffer,
+  offersSignedReceipts,
+} from "./partnerSignsOfferModel";
+import {
   KEPT_CONFIGURATION_CONSENT,
   KEPT_CONFIGURATION_NAME_NOTE,
   KEPT_CONFIGURATION_NAME_STATED,
@@ -178,6 +191,11 @@ import {
   keptIdentityLine,
   keptTermsLines,
 } from "./keptConfigurationReviewModel";
+import {
+  LoadEarlierSigningKey,
+  PartnerSignsOffer,
+  TurnOnSignedReceipts,
+} from "./PartnerSignsOffer";
 import {
   acceptorCleaningAttention,
   acceptorColumnsEditorState,
@@ -395,6 +413,9 @@ function AcceptorInvitationScreen({
   // step, which then offers nothing more for it.
   const [takenIntoSaved, setTakenIntoSaved] = useState(false);
   const [makingSigningKey, setMakingSigningKey] = useState(false);
+  // The fingerprint of the signing key a yes to the review step's offer made
+  // for a kept alcove.yaml.
+  const [keptFileKey, setKeptFileKey] = useState<string>();
   const delimiterResolution = resolveCsvDelimiter(delimiterChoice);
   const csvDelimiter = delimiterResolution.ok
     ? delimiterResolution.delimiter
@@ -767,6 +788,21 @@ function AcceptorInvitationScreen({
     if (allowedRelayLines.ok && connectionRead.ok) goToStep("consent");
   }
 
+  /** Set the signed receipt from the review step, as the last step's receipts
+   * setting does. */
+  function turnSignedReceipts(on: boolean) {
+    if (consoleBuild)
+      dispatch({
+        type: "receipts-chosen",
+        draft: receiptsWithField(receipts, "mode", on ? "certificate" : "none"),
+      });
+    else
+      dispatch({
+        type: "browser-signing-chosen",
+        choice: on ? { kind: "on", identity: undefined } : { kind: "off" },
+      });
+  }
+
   // The file-assurance line for the acceptor's own intake: the console reads the
   // file itself, so the acceptor opts into the mounted-directory claim explicitly
   // (as the inviter's YourFileSection does), while the hosted build keeps
@@ -962,6 +998,17 @@ function AcceptorInvitationScreen({
     step,
   );
   const identityLine = keptIdentityLine(keptFileSettings);
+  // Whether the review step offers signed receipts, and whether that offer is
+  // standing without a yes, which holds Continue there and Start after it, so
+  // an exchange the partner refuses never uses the invitation up.
+  const partnerSigns = ready && offersSignedReceipts(decode.invitation);
+  const signedReceiptsOn =
+    keptConfiguration !== undefined
+      ? keptFileKey !== undefined
+      : consoleBuild
+        ? receipts.mode === "certificate"
+        : browserSigning.kind === "on";
+  const signingNotTaken = partnerSigns && !signedReceiptsOn;
   // Whether this accept runs as a server job on the console (a console file-drop)
   // rather than in the browser: the one signal behind the "How it runs" ledger row
   // and the settled footer's "encrypted locally in your browser" claim.
@@ -995,6 +1042,15 @@ function AcceptorInvitationScreen({
   // no folder and handles no exchange files, offers neither the check interval
   // nor the file-handling settings.
   const acceptChannel = ready ? decode.invitation.endpoint.channel : undefined;
+  const keptOffer =
+    keptConfiguration === undefined
+      ? undefined
+      : keptConfigurationOffer(
+          keptConfiguration,
+          keptFileSettings,
+          rendezvous,
+          acceptChannel === "filedrop",
+        );
   const tuningCapabilities =
     acceptChannel === "sftp"
       ? SFTP_CONNECTION_TUNING
@@ -1441,6 +1497,8 @@ function AcceptorInvitationScreen({
     // the committed value, so it starts only while the terms step shows that
     // same value.
     if (deduplicateChangedAfterConsent) return;
+    // And for a signed receipt turned off again under a partner who signs.
+    if (signingNotTaken) return;
     // And for Allowed relays with no commit behind them, as an edit since the
     // review step's Continue leaves them: the field is on the review step,
     // which commits it again.
@@ -1765,6 +1823,50 @@ function AcceptorInvitationScreen({
                   )}
                 </>
               )}
+            {partnerSigns && !takenIntoSaved && reviewBlock === undefined && (
+              <PartnerSignsOffer
+                lines={
+                  keptOffer !== undefined
+                    ? keptOffer.lines
+                    : consoleBuild
+                      ? consoleOfferLines(
+                          rendezvous,
+                          acceptChannel === "filedrop",
+                        )
+                      : BROWSER_OFFER_LINES
+                }
+              >
+                {keptOffer !== undefined ? (
+                  keptFileSettings !== undefined && (
+                    <KeptConfigurationSigning
+                      makesKeyFor={keptOffer.makesKeyFor}
+                      fingerprint={keptFileKey}
+                      onWindows={rendezvous?.onWindows === true}
+                      onKey={setKeptFileKey}
+                    />
+                  )
+                ) : (
+                  <TurnOnSignedReceipts
+                    on={signedReceiptsOn}
+                    fixed={launched !== undefined}
+                    onChange={turnSignedReceipts}
+                  />
+                )}
+                {!consoleBuild &&
+                  browserSigning.kind === "on" &&
+                  launched === undefined && (
+                    <LoadEarlierSigningKey
+                      chosen={browserSigning.identity}
+                      onLoaded={(identity) =>
+                        dispatch({
+                          type: "browser-signing-chosen",
+                          choice: { kind: "on", identity },
+                        })
+                      }
+                    />
+                  )}
+              </PartnerSignsOffer>
+            )}
             {/* This console cannot run this endpoint's shape, or no acceptance
                 can run these terms: stop here, before consent or intake, with a
                 state naming what the operator can do rather than a doomed
@@ -1785,7 +1887,7 @@ function AcceptorInvitationScreen({
               <div className={styles.workFoot}>
                 <Button
                   onClick={continueFromReview}
-                  disabled={pairRefusal !== undefined}
+                  disabled={pairRefusal !== undefined || signingNotTaken}
                 >
                   Continue: consent &amp; your file
                 </Button>
@@ -1796,6 +1898,11 @@ function AcceptorInvitationScreen({
                   <Text size="sm" c="dimmed" mt="xs">
                     Resolve the duplicate-matching settings in the terms above
                     to continue.
+                  </Text>
+                )}
+                {signingNotTaken && (
+                  <Text size="sm" c="dimmed" mt="xs">
+                    {OFFER_NOT_TAKEN_TEXT}
                   </Text>
                 )}
               </div>
@@ -2240,6 +2347,7 @@ function AcceptorInvitationScreen({
                         partnerFingerprint={invitationPartnerFingerprint(
                           terms?.inviterSigningFingerprint,
                         )}
+                        chosenOnReview={partnerSigns}
                         onMakingKey={setMakingSigningKey}
                         onChange={(draft) =>
                           dispatch({ type: "receipts-chosen", draft })
@@ -2251,6 +2359,7 @@ function AcceptorInvitationScreen({
                   <SignedReceiptCard
                     choice={browserSigning}
                     partyName={committedName}
+                    chosenOnReview={partnerSigns}
                     onMakingKey={setMakingSigningKey}
                     onChoice={(choice) =>
                       dispatch({ type: "browser-signing-chosen", choice })
@@ -2282,15 +2391,18 @@ function AcceptorInvitationScreen({
                 offered?.receipts === false
                   ? undefined
                   : acceptServerJob
-                    ? receiptsHeldOn === "making-key"
-                      ? MAKING_SIGNING_KEY
-                      : signingIdentityDivergence(receipts, committedName)
+                    ? signingNotTaken
+                      ? PARTNER_SIGNS_RECEIPT_OFF_PROBLEM
+                      : receiptsHeldOn === "making-key"
+                        ? MAKING_SIGNING_KEY
+                        : signingIdentityDivergence(receipts, committedName)
                     : consoleBuild
                       ? undefined
                       : browserSigningProblem(
                           browserSigning,
                           committedName,
                           makingSigningKey,
+                          partnerSigns,
                         )
               }
               onMetadataChange={changeMetadata}
