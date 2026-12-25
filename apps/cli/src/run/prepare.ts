@@ -734,6 +734,7 @@ export async function prepareTransport(
     saveIntent: boolean | undefined;
     onlineSetup: OnlineSetup | undefined;
     signing: SigningPersist | null;
+    ownSigningIdentityFiles: readonly string[] | undefined;
     writeRecord: boolean;
     signingWithoutRecordWarned: boolean;
     undeclaredColumnsWarned: boolean;
@@ -753,6 +754,7 @@ export async function prepareTransport(
     saveIntent,
     onlineSetup,
     signing,
+    ownSigningIdentityFiles,
     writeRecord,
     signingWithoutRecordWarned,
     undeclaredColumnsWarned,
@@ -860,6 +862,7 @@ export async function prepareTransport(
     writeRecord,
     keyFilePath: keyFilePathOf(checked.keyStore),
     signingIdentityFilePath: signing?.identityFilePath,
+    ownSigningIdentityFiles,
     logFilePath:
       logFile === undefined ? undefined : normalizeLogFilePath(logFile),
   })) {

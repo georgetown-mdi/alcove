@@ -188,6 +188,7 @@ import {
   openedPartnerFingerprint,
   openedRelayTurnUrls,
   openedSftpServer,
+  openedSharedFolderHoldsKeyFolder,
   openedSharedFolderHoldsWorkingFolder,
   openedSignalingServer,
   openedUnreadableCredentials,
@@ -3087,6 +3088,9 @@ export function InviterScreen() {
                     }
                   : {})}
                 openedSharedFolderHoldsWorkingFolder={openedSharedFolderHoldsWorkingFolder(
+                  mountedConfiguration,
+                )}
+                openedSharedFolderHoldsKeyFolder={openedSharedFolderHoldsKeyFolder(
                   mountedConfiguration,
                 )}
                 openedSignalingServer={openedSignalingServer(

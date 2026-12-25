@@ -282,6 +282,62 @@ describe("runFilesInSharedFolderWarnings", () => {
     ]);
   });
 
+  test.each([
+    { shares: "holds", folder: () => dir, warned: true },
+    { shares: "is", folder: () => path.join(dir, "keys"), warned: true },
+    { shares: "is beside", folder: () => sharedFolder(), warned: false },
+  ])(
+    "a run that signs with no key is warned of one where the shared folder $shares its folder: $warned",
+    ({ folder, warned }) => {
+      const shared = folder();
+      const key = path.join(dir, "keys", "identity.json");
+      fs.mkdirSync(path.dirname(key), { recursive: true });
+      fs.writeFileSync(key, "PRIVATE");
+      expect(
+        runFilesInSharedFolderWarnings({
+          connection: { channel: "filedrop", path: shared },
+          output: undefined,
+          writeRecord: false,
+          keyFilePath: undefined,
+          ownSigningIdentityFiles: [key],
+        }),
+      ).toEqual(
+        warned
+          ? [
+              `the signing identity file ${key} is inside the shared folder ` +
+                `${redactAndSanitizeForDisplay(shared)}. This run does not ` +
+                "sign with it, but anyone who can read that folder, your " +
+                "partner included, can read its private key and sign as you. " +
+                "Move it outside the folder, or remove it if you do not use " +
+                "it. If you sign with it, set signing.identity_file to its " +
+                "new path.",
+            ]
+          : [],
+      );
+    },
+  );
+
+  test("a signing run is warned once of the key it signs with, and of each other key", () => {
+    const shared = sharedFolder();
+    const signsWith = path.join(shared, "identity.json");
+    const other = path.join(shared, "other.json");
+    const link = path.join(dir, "link");
+    for (const key of [signsWith, other]) fs.writeFileSync(key, "PRIVATE");
+    fs.symlinkSync(shared, link, "junction");
+    const warnings = runFilesInSharedFolderWarnings({
+      connection: { channel: "filedrop", path: shared },
+      output: undefined,
+      writeRecord: false,
+      keyFilePath: undefined,
+      signingIdentityFilePath: signsWith,
+      ownSigningIdentityFiles: [path.join(link, "identity.json"), other],
+    });
+    expect(warnings).toHaveLength(2);
+    expect(warnings[0]).toContain("the private key that signs your receipts");
+    expect(warnings[1]).toContain(`${other} is inside`);
+    expect(warnings[1]).toContain("This run does not sign with it");
+  });
+
   test("a log file inside a split-directory outbound folder is named", () => {
     const outbound = sharedFolder();
     const logFilePath = path.join(outbound, "alcove.log");

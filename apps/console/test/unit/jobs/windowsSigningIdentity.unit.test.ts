@@ -209,7 +209,7 @@ describe("what covers the account's signing identity on Windows", () => {
     },
   );
 
-  test("a run of an opened configuration sharing the account's folder is refused once the key is made", async () => {
+  test("a run of an opened configuration sharing the account's folder is reported before the key is made, and refused once it is", async () => {
     const elsewhere = scratchDir("windows-shared");
     const openShared = (sharedFolder: string): void => {
       fs.writeFileSync(
@@ -233,10 +233,26 @@ describe("what covers the account's signing identity on Windows", () => {
     const { sharedSecret: _omitted, ...intent } = validIntent();
     const openedRun = { ...intent, mountedConfigurationOpened: true };
 
-    openShared(configHome);
-    expect(openMountedConfiguration(dataRoot).response).not.toHaveProperty(
-      "sharedFolderHoldsWorkingFolder",
-    );
+    const holds = (sharedFolder: string) => {
+      openShared(sharedFolder);
+      const { response } = openMountedConfiguration(dataRoot);
+      expect(JSON.stringify(response)).not.toContain(sharedFolder);
+      return {
+        keyFolder: response.sharedFolderHoldsKeyFolder === true,
+        workingFolder: response.sharedFolderHoldsWorkingFolder === true,
+      };
+    };
+    const keyFolder = path.dirname(accountKey);
+    expect(holds(elsewhere)).toEqual({
+      keyFolder: false,
+      workingFolder: false,
+    });
+    expect(holds(dataRoot)).toEqual({ keyFolder: false, workingFolder: true });
+    fs.mkdirSync(keyFolder, { recursive: true });
+    const link = path.join(scratchDir("windows-link"), "shared");
+    fs.symlinkSync(keyFolder, link);
+    for (const holder of [keyFolder, link, configHome])
+      expect(holds(holder)).toEqual({ keyFolder: true, workingFolder: false });
     await expect(
       manager.resolveSigningFingerprint({
         identityLabel: "Agency A",

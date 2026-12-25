@@ -129,12 +129,67 @@ describe("the offer over a kept alcove.yaml", () => {
     expect(offer.lines.join(" ")).not.toMatch(CHECK_FOLDER);
   });
 
-  test("asks to check the folder over a file that exchanges over a shared folder", () => {
-    expect(
-      keptConfigurationOffer(kept, over("filedrop"), APART, true).lines.join(
-        " ",
-      ),
-    ).toMatch(CHECK_FOLDER);
+  test.each([
+    ["a file that exchanges over a shared folder", over("filedrop"), APART],
+    ["the working folder maybe shared", settings, UNCERTAIN],
+  ] as const)(
+    "makes the key beside the line to check the folder first over %s",
+    (_state, answer, rendezvous) => {
+      const offer = keptConfigurationOffer(kept, answer, rendezvous, true);
+      expect(offer.lines.join(" ")).toMatch(CHECK_FOLDER);
+      expect(offer.makesKeyFor).toBe("Harbor Clinic");
+    },
+  );
+
+  test.each([
+    ["the working folder", SHARED, /mount of its own at \/rendezvous/],
+    [
+      "the working folder on Windows",
+      { ...SHARED, onWindows: true },
+      /JOB_RENDEZVOUS_DIR set to a folder that does not hold your key, input/,
+    ],
+    [
+      "the account's folder",
+      {
+        ...APART,
+        onWindows: true,
+        accountSigningIdentity: {
+          folder: "C:\\Users\\sam\\AppData\\Local\\alcove",
+          fileName: "alcove-signing-identity.json",
+          inSharedFolder: true,
+          inSharedFolderUncertain: false,
+          alsoInWorkingFolder: false,
+        },
+      },
+      /JOB_RENDEZVOUS_DIR set to a folder that does not hold it, then/,
+    ],
+  ] as const)(
+    "says a shared-folder run is refused while the key is in %s, which is shared",
+    (_state, rendezvous, remedy) => {
+      const offer = keptConfigurationOffer(
+        kept,
+        over("filedrop"),
+        rendezvous,
+        true,
+      );
+      const text = offer.lines.join(" ");
+      expect(text).toContain("is shared with your partner");
+      expect(text).toContain("refused while your key is there");
+      expect(text).toMatch(remedy);
+      expect(text).not.toMatch(CHECK_FOLDER);
+      expect(offer.makesKeyFor).toBe("Harbor Clinic");
+    },
+  );
+
+  test("says only that the folder is shared over another channel", () => {
+    const offer = keptConfigurationOffer(kept, over("sftp"), SHARED, false);
+    const text = offer.lines.join(" ");
+    expect(text).toContain("is shared with your partner");
+    expect(text).not.toMatch(
+      /refused while your key|Start the console|mount of its own/,
+    );
+    expect(text).not.toMatch(CHECK_FOLDER);
+    expect(offer.makesKeyFor).toBe("Harbor Clinic");
   });
 
   test.each([
@@ -146,14 +201,7 @@ describe("the offer over a kept alcove.yaml", () => {
       settings,
       APART,
     ],
-    [
-      "a file that exchanges over a shared folder",
-      kept,
-      over("filedrop"),
-      APART,
-    ],
-    ["the working folder shared", kept, settings, SHARED],
-    ["the working folder maybe shared", kept, settings, UNCERTAIN],
+    ["no report on the shared folder yet", kept, over("filedrop"), undefined],
     ["no report on the shared folder", kept, settings, NO_ANSWER],
   ] as const)(
     "leaves the key to alcove config set over %s",

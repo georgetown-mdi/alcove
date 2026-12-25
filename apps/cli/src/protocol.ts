@@ -2194,6 +2194,12 @@ export interface RunProtocolOptions {
   /** The signed-receipt inputs; omit or pass `null` to skip signing. */
   signing?: SigningPersist | null;
   /**
+   * The signing identity files this party has, whether or not this run signs,
+   * for the warning about one in a shared folder. Omit it on a run with no
+   * configuration.
+   */
+  ownSigningIdentityFiles?: readonly string[];
+  /**
    * Records the `payload.receive` a run fills from the partner's declared
    * send set, where the terms leave it unset (`onPayloadReceiveFilled` in
    * `@alcove/core`): the caller writes it into the configuration the run
@@ -2372,6 +2378,7 @@ export async function runProtocol(
     onlineSetup,
     fileSyncRuntime = {},
     signing = null,
+    ownSigningIdentityFiles,
     recordPayloadReceiveFill,
     payloadReceiveFillNotice,
     onPayloadReceiveFill,
@@ -2455,6 +2462,7 @@ export async function runProtocol(
       saveIntent,
       onlineSetup,
       signing,
+      ownSigningIdentityFiles,
       writeRecord,
       signingWithoutRecordWarned,
       undeclaredColumnsWarned,

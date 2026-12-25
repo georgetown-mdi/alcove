@@ -64,6 +64,7 @@ import {
   safeParseExchangeSpec,
 } from "@alcove/core/config/exchangeSpec";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
 import { selectRunRelay } from "@alcove/core/relayCredential";
 import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 
@@ -90,8 +91,14 @@ import {
 import {
   consoleSigningIdentityLocation,
   consoleSigningIdentityPaths,
+  defaultSigningIdentity,
+  signingIdentityDirectories,
 } from "./signingIdentity";
-import { jobRendezvousLegs, rendezvousHoldsDirectory } from "./jobRendezvous";
+import {
+  jobRendezvousLegs,
+  rendezvousHoldsAnyDirectory,
+  rendezvousHoldsDirectory,
+} from "./jobRendezvous";
 import { isPathWithin } from "./pathContainment";
 import { resolveWorkdirFile } from "./workdir";
 import { unreadableCredentialFields } from "./credentialReadability";
@@ -197,6 +204,9 @@ export interface LoadedConfigurationResponse {
   /** A shared folder the filedrop file names is or holds the working folder
    * ({@link sharedFolderHoldsWorkingFolder}). The folder's path is not sent. */
   sharedFolderHoldsWorkingFolder?: true;
+  /** One of those folders is or holds the folder a key at the console's default
+   * location is made in ({@link sharedFolderHoldsKeyFolder}). */
+  sharedFolderHoldsKeyFolder?: true;
 }
 
 /**
@@ -958,6 +968,9 @@ export function openMountedConfiguration(
       ...(sharedFolderHoldsWorkingFolder(document, dataRoot)
         ? { sharedFolderHoldsWorkingFolder: true as const }
         : {}),
+      ...(sharedFolderHoldsKeyFolder(document, dataRoot)
+        ? { sharedFolderHoldsKeyFolder: true as const }
+        : {}),
       ...(identityFile !== undefined
         ? {
             inPlaceSigningIdentity: {
@@ -1142,15 +1155,20 @@ export interface RunSharedFolders {
   peerId?: string;
 }
 
-/** {@link RunSharedFolders} of a filedrop document, as the file states
- * them; undefined for any other channel. */
+/** {@link RunSharedFolders} of a filedrop document, each folder as
+ * `alcove exchange` opens the path the file states
+ * ({@link normalizeFiledropPath}); undefined for any other channel. */
 function sharedFoldersOf(document: ExchangeSpec): RunSharedFolders | undefined {
   const { connection } = document;
   if (connection.channel !== "filedrop") return undefined;
-  const legs =
+  const written =
     connection.path !== undefined
       ? jobRendezvousLegs(connection.path, undefined)
       : jobRendezvousLegs(connection.inboundPath, connection.outboundPath);
+  const legs = written.map(([dir, leg]): [string, RendezvousLeg] => [
+    normalizeFiledropPath(dir),
+    leg,
+  ]);
   const peerId = connection.options?.peerId;
   return {
     legs,
@@ -1175,6 +1193,25 @@ export function sharedFolderHoldsWorkingFolder(
   return rendezvousHoldsDirectory(
     sharedFolders.legs.map(([dir]) => dir),
     dataRoot,
+  ).holds;
+}
+
+/**
+ * Whether a shared folder a filedrop `document` names IS or HOLDS the folder of
+ * the console's default signing key ({@link defaultSigningIdentity}), or of the
+ * file a link there names. On Windows that folder can be the account's rather
+ * than the working folder. A hold that cannot be ruled out counts, as in
+ * {@link sharedFolderHoldsWorkingFolder}.
+ */
+function sharedFolderHoldsKeyFolder(
+  document: ExchangeSpec,
+  dataRoot: string,
+): boolean {
+  const sharedFolders = sharedFoldersOf(document);
+  if (sharedFolders === undefined) return false;
+  return rendezvousHoldsAnyDirectory(
+    sharedFolders.legs.map(([dir]) => dir),
+    signingIdentityDirectories(defaultSigningIdentity(dataRoot).path),
   ).holds;
 }
 

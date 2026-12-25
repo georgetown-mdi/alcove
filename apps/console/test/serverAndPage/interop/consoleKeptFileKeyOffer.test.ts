@@ -143,7 +143,7 @@ async function offerOverKeptFile(
 
 const CHECK_FOLDER = /not a folder you share with your partner/;
 
-test("a kept file whose shared folder is the working folder is left to alcove config set", async () => {
+test("a kept file whose shared folder is the working folder is offered the key beside the line to check the folder", async () => {
   const { offer } = await offerOverKeptFile(
     pathToFileURL(scratchDir("kept-offer-drop")).href,
     (workingFolder) =>
@@ -154,7 +154,7 @@ test("a kept file whose shared folder is the working folder is left to alcove co
         peerTimeoutMs: 60_000,
       }),
   );
-  expect(offer.makesKeyFor).toBeUndefined();
+  expect(offer.makesKeyFor).toBe(CONSOLE_IDENTITY);
   expect(offer.lines.join(" ")).toMatch(CHECK_FOLDER);
 });
 

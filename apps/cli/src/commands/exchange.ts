@@ -119,6 +119,7 @@ import type { SigningConfig } from "@alcove/core/config/signing";
 import { expandTilde } from "@alcove/party-files/fileUtils";
 import {
   locateOwnSigningIdentity,
+  ownSigningIdentityFiles,
   signingWithLine,
   warnOfSigningIdentityLocation,
 } from "@alcove/party-files/signingIdentityLocation";
@@ -1088,6 +1089,10 @@ export async function runExchangeFromConfiguration(
         }),
       },
       signing,
+      ownSigningIdentityFiles: ownSigningIdentityFiles({
+        configured: exchangeDataSpec.signing?.identityFile,
+        configFile: options.configFile,
+      }),
       recordPayloadReceiveFill: (columns) =>
         persistFilledPayloadReceive(options.configFile, columns),
       payloadReceiveFillNotice: (columns) =>

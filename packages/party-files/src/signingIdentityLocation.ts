@@ -1,10 +1,16 @@
-import { statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import path from "node:path";
 
 import {
+  configFileFolder,
+  resolveWrittenPath,
+} from "@alcove/cli-contract/config-paths";
+import {
+  BESIDE_CONFIGURATION_IDENTITY_FILE_NAME,
   defaultSigningFolder,
   locateSigningIdentity,
   SIGNING_IDENTITY_FILE_NAME,
+  signingFolderIdentityPath,
 } from "@alcove/cli-contract/signing-identity-location";
 import type {
   SigningIdentityLocation as ContractSigningIdentityLocation,
@@ -108,6 +114,31 @@ export function locateOwnSigningIdentity(params: {
   return resolved === located.path
     ? located
     : { ...located, path: resolved, namedAs: located.path };
+}
+
+/**
+ * The signing identity files this party has for a run of the configuration at
+ * `configFile`, whether or not the run signs: the one `signing.identity_file`
+ * names (`configured`, as written or resolved), the one in the signing folder,
+ * and the one beside the configuration. A place with nothing there is left
+ * out. Found by path alone, with no file opened.
+ */
+export function ownSigningIdentityFiles(params: {
+  configured?: string | undefined;
+  configFile: string;
+}): string[] {
+  const { configured, configFile } = params;
+  const folder = configFileFolder(configFile);
+  const places = [
+    ...(configured === undefined
+      ? []
+      : [
+          resolveNamedFile(expandTilde(resolveWrittenPath(folder, configured))),
+        ]),
+    signingFolderIdentityPath(defaultSigningFolder()),
+    path.join(folder, BESIDE_CONFIGURATION_IDENTITY_FILE_NAME),
+  ];
+  return [...new Set(places)].filter((place) => existsSync(place));
 }
 
 /** The line a signing run logs before it connects, naming the file. */

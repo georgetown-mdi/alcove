@@ -113,7 +113,8 @@ export function sharedFolderHolding(
  * The warnings a file-drop run gets for each of its own files placed inside a
  * folder the channel shares ({@link sharedFolderHolding}): the output folder,
  * or the working directory when the run writes its record there, the key
- * file, the signing identity file, and the log file. Empty on any other
+ * file, the signing identity file the run signs with, each other one this
+ * party has (`ownSigningIdentityFiles`), and the log file. Empty on any other
  * channel or placement.
  */
 export function runFilesInSharedFolderWarnings(params: {
@@ -122,6 +123,7 @@ export function runFilesInSharedFolderWarnings(params: {
   writeRecord: boolean;
   keyFilePath: string | undefined;
   signingIdentityFilePath?: string;
+  ownSigningIdentityFiles?: readonly string[];
   logFilePath?: string;
 }): string[] {
   const {
@@ -130,6 +132,7 @@ export function runFilesInSharedFolderWarnings(params: {
     writeRecord,
     keyFilePath,
     signingIdentityFilePath,
+    ownSigningIdentityFiles = [],
     logFilePath,
   } = params;
   if (connection.channel !== "filedrop") return [];
@@ -178,6 +181,25 @@ export function runFilesInSharedFolderWarnings(params: {
         "private key that signs your receipts. Move it outside the folder " +
         "and set signing.identity_file to its new path.",
     );
+  const warnedOf = new Set(
+    signingIdentityFilePath === undefined
+      ? []
+      : [canonicalPath(signingIdentityFilePath)],
+  );
+  for (const identityFile of ownSigningIdentityFiles) {
+    const canonical = canonicalPath(identityFile);
+    const shared = holding(identityFile);
+    if (shared === undefined || warnedOf.has(canonical)) continue;
+    warnedOf.add(canonical);
+    warnings.push(
+      `the signing identity file ${shown(identityFile)} is inside the shared ` +
+        `folder ${shownFolder(shared)}. This run does not sign with it, but ` +
+        "anyone who can read that folder, your partner included, can read its " +
+        "private key and sign as you. Move it outside the folder, or remove " +
+        "it if you do not use it. If you sign with it, set " +
+        "signing.identity_file to its new path.",
+    );
+  }
   const logFileShared =
     logFilePath !== undefined ? holding(logFilePath) : undefined;
   if (logFilePath !== undefined && logFileShared !== undefined)
