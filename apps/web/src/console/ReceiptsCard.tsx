@@ -51,6 +51,7 @@ import {
   receiptsWithField,
   receiptsWithResolvedIdentity,
   sharedFolderHoldsDefaultKey,
+  sharedFolderProblemHidesDefaultKey,
   signingIdentityDivergence,
   signingKeyFolderShown,
   upgradeIdentityCommand,
@@ -273,7 +274,11 @@ interface RunningRequest {
  * draft that arrives with the mode on sends nothing until that button is
  * pressed, and neither does a choice where the exchange has no party name, the
  * file run in place names a signing key of its own, or the key would be made in
- * a folder shared with the partner ({@link sharedFolderHoldsDefaultKey}).
+ * a folder shared with the partner ({@link sharedFolderHoldsDefaultKey}) or one
+ * the console cannot tell is not, its shared folders being set wrongly
+ * ({@link sharedFolderProblemHidesDefaultKey}); a choice for the default
+ * location made before the console has reported its shared folders is held
+ * until it does.
  */
 export function ReceiptsCard({
   draft,
@@ -354,6 +359,7 @@ export function ReceiptsCard({
   draftRef.current = draft;
   // Set by the operator's own choice of the signed receipt and read once the
   // draft states that mode, so a draft that arrives with it on asks nothing.
+  // It stays set while the report that choice needs is awaited.
   const signedReceiptJustChosen = useRef(false);
   // Superseded by every new request and by every change of mode or identity
   // location, so a fingerprint that resolves after the operator left
@@ -393,13 +399,24 @@ export function ReceiptsCard({
   );
   const cadenceNote = maxAgeCadenceNote(draft);
   const fileNamesAnotherKey = inPlaceSigningIdentity?.kind === "file";
-  const makesKeyInSharedFolder =
+  const keyFolderMayBeShared =
     draft.identityLocation === undefined &&
-    sharedFolderHoldsDefaultKey(
-      rendezvous,
-      openedFolderHoldsWorkingFolder,
-      runSyncsSharedFolder,
+    [sharedFolderHoldsDefaultKey, sharedFolderProblemHidesDefaultKey].some(
+      (withholds) =>
+        withholds(
+          rendezvous,
+          openedFolderHoldsWorkingFolder,
+          runSyncsSharedFolder,
+        ),
     );
+  // Only the console's report says where a key at the default location lands.
+  const reportAwaited =
+    draft.identityLocation === undefined &&
+    (rendezvous === undefined || rendezvous.noAnswer === true);
+  // Read by a choice's request after it waits behind an earlier one.
+  const choiceWithheldRef = useRef(false);
+  choiceWithheldRef.current =
+    requestProblem !== undefined || fileNamesAnotherKey || keyFolderMayBeShared;
   const makingKey =
     resolving &&
     draft.identityLocation === undefined &&
@@ -436,14 +453,10 @@ export function ReceiptsCard({
   useEffect(() => {
     if (!signedReceiptJustChosen.current || draft.mode !== "certificate")
       return;
+    if (reportAwaited) return;
     signedReceiptJustChosen.current = false;
-    if (
-      requestProblem !== undefined ||
-      fileNamesAnotherKey ||
-      makesKeyInSharedFolder
-    )
-      return;
-    void resolveFingerprint();
+    if (choiceWithheldRef.current) return;
+    void resolveFingerprint(true);
   });
 
   useEffect(() => {
@@ -511,7 +524,9 @@ export function ReceiptsCard({
       );
   }
 
-  async function resolveFingerprint(): Promise<void> {
+  /** `onChoice` marks the request that choosing the signed receipt sends,
+   * which is dropped after a wait where the card by then withholds it. */
+  async function resolveFingerprint(onChoice = false): Promise<void> {
     const request = fingerprintRequests.next();
     setResolving(true);
     setFailure(undefined);
@@ -525,6 +540,10 @@ export function ReceiptsCard({
     else {
       await earlier?.answer;
       if (!fingerprintRequests.isCurrent(request)) return;
+      if (onChoice && choiceWithheldRef.current) {
+        setResolving(false);
+        return;
+      }
       outcome = await send(
         () =>
           resolveSigningFingerprint(identity, {
@@ -571,7 +590,7 @@ export function ReceiptsCard({
           label="What this exchange produces"
           description={
             draft.identityLocation === undefined
-              ? makesKeyInSharedFolder || fileNamesAnotherKey
+              ? keyFolderMayBeShared || fileNamesAnotherKey || reportAwaited
                 ? "Each party signs with a key of its own."
                 : `Each party signs with a key of its own. Choosing the signed receipt makes yours in ${
                     account === undefined
@@ -635,7 +654,10 @@ export function ReceiptsCard({
                   aria-describedby={
                     requestProblem === undefined ? undefined : requestProblemId
                   }
-                  onClick={() => void resolveFingerprint()}
+                  onClick={() => {
+                    signedReceiptJustChosen.current = false;
+                    void resolveFingerprint();
+                  }}
                 >
                   {draft.ownFingerprint !== undefined
                     ? exportCertificate

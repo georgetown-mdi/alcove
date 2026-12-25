@@ -12,6 +12,7 @@ import { PERSISTENCE_LOSS_EXIT_CODE } from "@alcove/cli-contract";
 import {
   JOB_CLI_BINARY_ENV,
   classifyExit,
+  exitAfterCancel,
   outputFolderArgument,
   resolveCliBinaryPath,
   spawnExchangeJob,
@@ -95,6 +96,30 @@ describe("classifyExit maps CLI exit codes to terminal states", () => {
       signal: "SIGKILL",
     });
   });
+});
+
+describe("exitAfterCancel reads a cancelled run's exit", () => {
+  test.each([
+    [134, null],
+    [70, null],
+    [1, null],
+    [null, "SIGKILL"],
+    [null, "SIGABRT"],
+  ] as const)("exit %s, signal %s -> cancelled", (exitCode, signal) => {
+    expect(exitAfterCancel(classifyExit(exitCode, signal))).toEqual({
+      outcome: "cancelled",
+      exitCode,
+      signal,
+    });
+  });
+
+  test.each([0, PERSISTENCE_LOSS_EXIT_CODE, 130, 143])(
+    "exit %s is unchanged",
+    (exitCode) => {
+      const state = classifyExit(exitCode, null);
+      expect(exitAfterCancel(state)).toEqual(state);
+    },
+  );
 });
 
 describe("validateAndSanitizeEvent enforces the v1 vocabulary and sanitizes", () => {

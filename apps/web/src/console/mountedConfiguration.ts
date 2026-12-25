@@ -44,7 +44,8 @@ import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
  * answer here.
  *
  * Every notice names settings only, as the file spells them, but for a common ID
- * field with no column chosen, which is named for the operator to find it. A
+ * field with no column chosen and a matching key the input file cannot supply,
+ * each named for the operator to find it. A
  * setting's value can be a credential, which is why the server names rather than
  * sends the two lists ({@link ../jobs/configLoad}), and nothing here reverses
  * that.
@@ -76,7 +77,8 @@ export type MountedConfigurationState =
    * offers while it is open. `notApplied` names the settings the operator's own input file could
    * not supply and `notCovered` the settings whose own column set does not
    * reach every column that file has, both settled once the held terms reach
-   * it. `runsInPlace` is a file the console runs in place
+   * it, as is `keysNotSupplied`, the matching keys that file's columns cannot
+   * supply ({@link keysNotSuppliedNotice}). `runsInPlace` is a file the console runs in place
    * ({@link OPENED_EXCHANGE_RUNS_IN_PLACE}), `sftpServer` the SFTP server an
    * sftp one names, `signalingServer` the
    * coordination server address a webrtc one names, `relayTurnUrls` the TURN urls
@@ -119,6 +121,7 @@ export type MountedConfigurationState =
       inPlaceSigningIdentity?: InPlaceSigningIdentity;
       notApplied?: Array<string>;
       notCovered?: Array<string>;
+      keysNotSupplied?: Array<string>;
       partnerFingerprint?: string;
     }
   /** The console refused the file, in the words the read answered with. */
@@ -1101,6 +1104,29 @@ export function termsNotAppliedNotice(
 }
 
 /**
+ * What the operator is told about the matching keys of an opened configuration
+ * their own input file cannot supply, or undefined where it supplies them all.
+ * A run needs every key, so `alcove exchange` refuses the file as it stands;
+ * the start is not held. A key's name can be the partner's, so each is escaped
+ * here.
+ */
+export function keysNotSuppliedNotice(
+  names: ReadonlyArray<string>,
+): string | undefined {
+  if (names.length === 0) return undefined;
+  return (
+    (names.length === 1
+      ? "This matching key in alcove.yaml needs columns "
+      : "These matching keys in alcove.yaml need columns ") +
+    "your input file does not supply: " +
+    `${nameList(names.map((name) => sanitizeForDisplay(name)))}. Running ` +
+    "alcove.yaml as it is stops before it connects to your partner. Choose " +
+    "an input file whose columns supply every key, or agree on new terms " +
+    "with your partner."
+  );
+}
+
+/**
  * What the operator is told about the columns their input file has that a
  * loaded document's own column set does not state: the console holds each one
  * back, as the command line running that configuration would, and the columns
@@ -1151,8 +1177,8 @@ export function mountedConfigurationOfferable(
 export interface MountedConfigurationNotices {
   /** What the operator acts on: a credential naming a file the console
    * wrote, one kept in the working folder or written in alcove.yaml, a relay
-   * url the open left out, the relay enrollment step, and a common ID whose
-   * column is still to choose. */
+   * url the open left out, the relay enrollment step, a common ID whose
+   * column is still to choose, and the matching keys the input cannot supply. */
   warnings: Array<string>;
   /** What the steps below keep or hold back from the file: settings with no
    * control, settings the input cannot supply, and columns the file omits. */
@@ -1180,6 +1206,7 @@ export function mountedConfigurationNotices(
           ? RELAY_OWNER_ENROLLMENT_NOTICE
           : undefined,
       ...(run?.commonIdsWithoutColumn ?? []).map(commonIdColumnNotStated),
+      keysNotSuppliedNotice(state.keysNotSupplied ?? []),
     ]),
     information: present([
       carriedThroughNotice(carriedThroughStated(state.carriedThrough, run)),
@@ -1196,20 +1223,24 @@ export function termsPlacedInPart(state: MountedConfigurationState): boolean {
 }
 
 /** The opened state with the settings the operator's input file could not
- * supply, and those whose columns do not reach every column it has, named on it
- * as the file spells them beside the same control. Both are read off the file
+ * supply, those whose columns do not reach every column it has, and the
+ * matching keys it cannot supply, named on it
+ * as the file spells them beside the same control. All are read off the file
  * the terms reached last, so a state that names none clears what an earlier one
  * named; a state that is not an opened configuration is left as it is. */
 export function withTermsNotApplied(
   state: MountedConfigurationState,
   names: ReadonlyArray<string>,
   notCovered: ReadonlyArray<string> = [],
+  keysNotSupplied: ReadonlyArray<string> = [],
 ): MountedConfigurationState {
   if (state.status !== "opened") return state;
   return {
     ...state,
     notApplied: names.length === 0 ? undefined : [...names],
     notCovered: notCovered.length === 0 ? undefined : [...notCovered],
+    keysNotSupplied:
+      keysNotSupplied.length === 0 ? undefined : [...keysNotSupplied],
   };
 }
 

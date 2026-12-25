@@ -112,7 +112,9 @@ export function buildSynthesizedWarningEvent(
  * - `succeeded`: exit 0.
  * - `failed`: an organic failure (exit 64/69/70/76/77/1), with the code recorded.
  * - `cancelled`: an interrupt (exit 130 for SIGINT, 143 for SIGTERM), the
- *   legitimate "no terminal event + signal exit" case.
+ *   legitimate "no terminal event + signal exit" case, or any failed exit of a
+ *   run the operator cancelled before it reported its end
+ *   ({@link exitAfterCancel}).
  * - `completedWithPersistenceLoss`: {@link PERSISTENCE_LOSS_EXIT_CODE}. The
  *   exchange completed and a local write did not, so the run must not be
  *   repeated -- re-running would re-send this party's data for an exchange that
@@ -1168,4 +1170,16 @@ export function classifyExit(
   if (signal === "SIGTERM")
     return { outcome: "cancelled", exitCode: null, signal };
   return { outcome: "failed", exitCode, signal };
+}
+
+/**
+ * The terminal state of a run the operator cancelled and that emitted no
+ * terminal event: a crash or the SIGKILL that ends the escalation is
+ * `cancelled`, with its exit code and signal kept. An exit stating that the
+ * exchange completed, with or without a lost local write, is unchanged.
+ */
+export function exitAfterCancel(state: JobTerminalState): JobTerminalState {
+  return state.outcome === "failed"
+    ? { ...state, outcome: "cancelled" }
+    : state;
 }

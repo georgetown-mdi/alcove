@@ -8,7 +8,11 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
-import { APPLY_TERMS_LABEL } from "@console/termsChangeRecoveryModel";
+import {
+  APPLY_TERMS_LABEL,
+  TERMS_APPLIED_TEXT,
+  TERMS_APPLIED_WARNED_TEXT,
+} from "@console/termsChangeRecoveryModel";
 import { TermsChangeRecovery } from "@console/TermsChangeRecovery";
 
 import { createAppMount } from "./renderApp";
@@ -23,20 +27,77 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** The console's apply endpoint, answering that the apply did not complete,
- * an outcome whose copy names the command-line apply. */
-function stubApplyError(): void {
+/** The console's apply endpoint, answering `body`. */
+function stubApply(body: object): void {
   vi.stubGlobal("fetch", (input: RequestInfo | URL): Promise<Response> => {
     if (String(input) !== `/api/jobs/${JOB_ID}/apply-terms`)
       return Promise.reject(new Error(`unexpected request ${String(input)}`));
     return Promise.resolve(
-      new Response(JSON.stringify({ status: "error" }), {
+      new Response(JSON.stringify(body), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       }),
     );
   });
 }
+
+/** The console's apply endpoint, answering that the apply did not complete,
+ * an outcome whose copy names the command-line apply. */
+function stubApplyError(): void {
+  stubApply({ status: "error" });
+}
+
+/** Render the recovery over a proposal the console can apply, and apply it. */
+async function applyProposal(): Promise<void> {
+  app.render(
+    createElement(TermsChangeRecovery, {
+      termsChange: {
+        proposalWritten: true,
+        delta: {
+          received: undefined,
+          sent: undefined,
+          partnerDeduplicate: undefined,
+          otherTerms: ["legal agreement"],
+        },
+      },
+      jobId: JOB_ID,
+      canApply: true,
+      onApplied: () => undefined,
+      onReviewApplied: () => undefined,
+    }),
+  );
+  await page.getByRole("button", { name: APPLY_TERMS_LABEL }).click();
+}
+
+describe("TermsChangeRecovery: an applied change", () => {
+  test("shows the CLI's warning, and no instruction to start again", async () => {
+    stubApply({ status: "applied", cliWarning: "every run will be refused" });
+    await applyProposal();
+
+    await expect
+      .element(page.getByText(TERMS_APPLIED_WARNED_TEXT))
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText(
+          "The command line warned while applying the update. Every run will " +
+            "be refused.",
+        ),
+      )
+      .toBeInTheDocument();
+    expect(app.container.textContent).not.toContain(TERMS_APPLIED_TEXT);
+  });
+
+  test("shows no warning where the CLI gave none", async () => {
+    stubApply({ status: "applied" });
+    await applyProposal();
+
+    await expect
+      .element(page.getByText(TERMS_APPLIED_TEXT))
+      .toBeInTheDocument();
+    expect(app.container.textContent).not.toContain("The command line warned");
+  });
+});
 
 describe("TermsChangeRecovery: applying the change from the command line", () => {
   test("names the apply as a run with a terminal, for each shell", async () => {

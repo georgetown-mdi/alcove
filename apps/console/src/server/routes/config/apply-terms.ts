@@ -16,7 +16,7 @@ import { defineJobRoute } from "../../jobRoute";
 
 import type { JobTermsApplyResponse } from "@alcove/console-job-api/termsUpdate";
 
-/** The cause link's head for the CLI's reason. */
+/** The cause link's head for the CLI's reason or warning. */
 const TERMS_APPLY_CAUSE_HEAD = "alcove terms apply";
 
 /**
@@ -67,7 +67,16 @@ export const route = defineJobRoute({
             { reason: TERMS_UPDATE_EXCHANGE_RUNNING_REASON },
             409,
           );
-        case "applied":
+        case "applied": {
+          const cliWarning = refusalCliMessage(
+            TERMS_APPLY_CAUSE_HEAD,
+            result.stderrTail,
+          );
+          return jobJsonResponse({
+            status: "applied",
+            ...(cliWarning !== null ? { cliWarning } : {}),
+          } satisfies JobTermsApplyResponse);
+        }
         case "configuration-changed":
         case "timeout":
           return jobJsonResponse({

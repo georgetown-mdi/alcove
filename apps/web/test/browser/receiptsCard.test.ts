@@ -14,6 +14,7 @@ import {
   IDENTITY_LABEL_REQUIRED_REASON,
   IDENTITY_MISSING_PROBLEM,
   IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY,
+  IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY,
   IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY,
   RECEIPTS_DEFAULT,
   RECEIPT_LOCATION_NOTICE,
@@ -215,6 +216,13 @@ const SINGLE_MOUNT_RENDEZVOUS: JobRendezvousConfig = {
   sharesDataRootUncertain: false,
 };
 
+/** A console whose two shared folders are set wrongly, which reports nothing
+ * about what they hold. */
+const PROBLEM_RENDEZVOUS: JobRendezvousConfig = {
+  configured: false,
+  problem: "The two shared folders are the same folder.",
+};
+
 /** The folder a native Windows console keeps its key in, and the file. */
 const ACCOUNT_FOLDER = "C:\\Users\\dana\\AppData\\Local\\alcove";
 const ACCOUNT_FILE = "alcove-signing-identity.json";
@@ -262,7 +270,8 @@ function ReceiptsHarness({
   initialDraft?: ReceiptsDraft;
   partnerFingerprint?: ReceiptsPartnerFingerprint;
   runSyncsSharedFolder?: boolean;
-  rendezvous?: JobRendezvousConfig;
+  /** Null is a console that has not reported yet. */
+  rendezvous?: JobRendezvousConfig | null;
   openedFolderHoldsWorkingFolder?: boolean;
 }): ReactElement {
   const [draft, setDraft] = useState<ReceiptsDraft>(initialDraft);
@@ -270,7 +279,7 @@ function ReceiptsHarness({
     draft,
     identity,
     runSyncsSharedFolder,
-    rendezvous,
+    rendezvous: rendezvous ?? undefined,
     openedFolderHoldsWorkingFolder,
     inPlaceSigningIdentity,
     ...(partnerFingerprint !== undefined ? { partnerFingerprint } : {}),
@@ -337,6 +346,7 @@ async function renderCard(
   initialDraft?: ReceiptsDraft,
   partnerFingerprint?: ReceiptsPartnerFingerprint,
   rendezvous?: JobRendezvousConfig,
+  runSyncsSharedFolder?: boolean,
 ): Promise<void> {
   app.render(
     createElement(ReceiptsHarness, {
@@ -345,6 +355,7 @@ async function renderCard(
       ...(initialDraft !== undefined ? { initialDraft } : {}),
       ...(partnerFingerprint !== undefined ? { partnerFingerprint } : {}),
       ...(rendezvous !== undefined ? { rendezvous } : {}),
+      ...(runSyncsSharedFolder !== undefined ? { runSyncsSharedFolder } : {}),
     }),
   );
   // The card starts collapsed on both screens, so the test opens it the way an
@@ -798,6 +809,55 @@ describe("ReceiptsCard: choosing the signed receipt", () => {
     expect(stub.bodies).toHaveLength(1);
   });
 
+  test.each([
+    ["a shared-folder run", true],
+    ["a run over another channel", false],
+  ])(
+    "while the two shared folders are set wrongly, %s warns and makes nothing until the button is pressed",
+    async (_run, runSyncsSharedFolder) => {
+      const stub = stubSigningApi();
+      await renderCard(
+        IDENTITY,
+        undefined,
+        undefined,
+        undefined,
+        PROBLEM_RENDEZVOUS,
+        runSyncsSharedFolder,
+      );
+      await expect
+        .element(modeSelect())
+        .toHaveAccessibleDescription("Each party signs with a key of its own.");
+      await chooseCertificateMode();
+
+      await expect
+        .element(page.getByText(IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY))
+        .toBeInTheDocument();
+      await drainSettledResponse();
+      expect(stub.bodies).toEqual([]);
+
+      await createButton().click();
+      await expect
+        .element(page.getByLabelText("Your signing key fingerprint"))
+        .toMatchTextContent(FINGERPRINT);
+      expect(stub.bodies).toHaveLength(1);
+    },
+  );
+
+  test("while the two shared folders are set wrongly, still makes a key the console places outside them", async () => {
+    const stub = stubSigningApi();
+    await renderCard(IDENTITY, undefined, undefined, undefined, {
+      ...PROBLEM_RENDEZVOUS,
+      onWindows: true,
+      accountSigningIdentity: ACCOUNT_KEY,
+    });
+    await chooseCertificateMode();
+
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toMatchTextContent(FINGERPRINT);
+    expect(stub.bodies).toHaveLength(1);
+  });
+
   test("where the shared folder is the working folder, still reads a key file picked elsewhere", async () => {
     const stub = stubSigningApi();
     const identityLocation = {
@@ -960,6 +1020,232 @@ describe("ReceiptsCard: choosing the signed receipt", () => {
       .element(page.getByLabelText("Your signing key fingerprint"))
       .toMatchTextContent(FINGERPRINT);
     expect(stub.bodies).toHaveLength(2);
+  });
+});
+
+describe("ReceiptsCard: choosing the signed receipt before the console's report", () => {
+  const PICKED_LOCATION = {
+    mount: "secrets" as const,
+    subPath: [PICKED_IDENTITY],
+  };
+
+  type Props = Omit<Parameters<typeof ReceiptsHarness>[0], "identity">;
+
+  /** A later call hands the same card new values, as the screen does. */
+  function renderHarness(props: Props): void {
+    app.render(
+      createElement(ReceiptsHarness, { identity: IDENTITY, ...props }),
+    );
+  }
+
+  async function openCard(props: Props): Promise<void> {
+    renderHarness(props);
+    await openDisclosure(RECEIPTS_CARD);
+    await expect.element(modeSelect()).toBeInTheDocument();
+  }
+
+  test("sends nothing, promises no key, and a report with a problem leaves the button to make it", async () => {
+    const stub = stubSigningApi();
+    await openCard({ rendezvous: null });
+    await expect
+      .element(modeSelect())
+      .toHaveAccessibleDescription("Each party signs with a key of its own.");
+    await chooseCertificateMode();
+    await drainSettledResponse();
+    expect(stub.bodies).toEqual([]);
+
+    renderHarness({ rendezvous: PROBLEM_RENDEZVOUS });
+    await expect
+      .element(page.getByText(IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY))
+      .toBeInTheDocument();
+    await drainSettledResponse();
+    expect(stub.bodies).toEqual([]);
+
+    await createButton().click();
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toMatchTextContent(FINGERPRINT);
+    expect(stub.bodies).toHaveLength(1);
+  });
+
+  test("sends one request once an ordinary report arrives", async () => {
+    const stub = stubSigningApi();
+    await openCard({ rendezvous: null });
+    await chooseCertificateMode();
+    await drainSettledResponse();
+    expect(stub.bodies).toEqual([]);
+
+    renderHarness({ rendezvous: SEPARATE_MOUNT_RENDEZVOUS });
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toMatchTextContent(FINGERPRINT);
+    await userEvent.fill(retentionNote(), NOTE);
+    await drainSettledResponse();
+    expect(stub.bodies).toHaveLength(1);
+  });
+
+  test("where the console gave no answer, sends nothing until the button is pressed", async () => {
+    const stub = stubSigningApi();
+    await openCard({ rendezvous: { configured: false, noAnswer: true } });
+    await expect
+      .element(modeSelect())
+      .toHaveAccessibleDescription("Each party signs with a key of its own.");
+    await chooseCertificateMode();
+    await drainSettledResponse();
+    expect(stub.bodies).toEqual([]);
+
+    await createButton().click();
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toMatchTextContent(FINGERPRINT);
+    expect(stub.bodies).toHaveLength(1);
+  });
+
+  test("sends no second request where the button was pressed before the report arrived", async () => {
+    const stub = stubSigningApi();
+    await openCard({ rendezvous: null });
+    await chooseCertificateMode();
+    await createButton().click();
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toMatchTextContent(FINGERPRINT);
+
+    renderHarness({ rendezvous: SEPARATE_MOUNT_RENDEZVOUS });
+    await drainSettledResponse();
+    expect(stub.bodies).toHaveLength(1);
+  });
+
+  test("sends nothing where the signed receipt was left before the report arrived", async () => {
+    const stub = stubSigningApi();
+    await openCard({ rendezvous: null });
+    await chooseCertificateMode();
+    await userEvent.selectOptions(modeSelect(), "none");
+
+    renderHarness({ rendezvous: SEPARATE_MOUNT_RENDEZVOUS });
+    await drainSettledResponse();
+    expect(stub.bodies).toEqual([]);
+  });
+
+  test("reads a key file picked while the choice is held, and only once", async () => {
+    const stub = stubSigningApi({
+      secretsEntries: [{ name: PICKED_IDENTITY, kind: "file" }],
+    });
+    await openCard({ rendezvous: null });
+    await chooseCertificateMode();
+    await pickIdentityLocation(PICKED_IDENTITY);
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toMatchTextContent(FINGERPRINT);
+
+    renderHarness({ rendezvous: SEPARATE_MOUNT_RENDEZVOUS });
+    await drainSettledResponse();
+    expect(stub.bodies.map((body) => JSON.parse(body) as unknown)).toEqual([
+      { identity: IDENTITY, identityLocation: PICKED_LOCATION },
+    ]);
+  });
+
+  test("at a location picked earlier needs no report", async () => {
+    const stub = stubSigningApi();
+    await openCard({
+      rendezvous: null,
+      initialDraft: {
+        ...RECEIPTS_DEFAULT,
+        identityLocation: PICKED_LOCATION,
+      },
+    });
+    await chooseCertificateMode();
+
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toMatchTextContent(FINGERPRINT);
+    expect(stub.bodies).toHaveLength(1);
+  });
+
+  /** Ask for a key at a picked location, hold that request, then go back to
+   * the default location. */
+  async function holdRequestAtPickedLocation(first: Props): Promise<{
+    bodies: Array<string>;
+    answer: () => void;
+  }> {
+    const gate = createGate();
+    const stub = stubSigningApi({ gates: [gate.promise] });
+    await openCard({
+      ...first,
+      initialDraft: {
+        ...RECEIPTS_DEFAULT,
+        identityLocation: PICKED_LOCATION,
+      },
+    });
+    await chooseCertificateMode();
+    await vi.waitFor(() => expect(stub.bodies).toHaveLength(1));
+    await page.getByRole("button", { name: "Use your folder" }).click();
+    return { bodies: stub.bodies, answer: gate.settle };
+  }
+
+  test.each<[string, Props, Props]>([
+    [
+      "a first report with a problem",
+      { rendezvous: null },
+      { rendezvous: PROBLEM_RENDEZVOUS },
+    ],
+    [
+      "a first report of a shared folder",
+      { rendezvous: null },
+      { rendezvous: SINGLE_MOUNT_RENDEZVOUS },
+    ],
+    [
+      "a report that now has a problem",
+      { rendezvous: SEPARATE_MOUNT_RENDEZVOUS },
+      { rendezvous: PROBLEM_RENDEZVOUS },
+    ],
+    [
+      "a report that now says the folder is shared",
+      { rendezvous: SEPARATE_MOUNT_RENDEZVOUS },
+      { rendezvous: SINGLE_MOUNT_RENDEZVOUS },
+    ],
+    [
+      "a change to a run that syncs the shared folder",
+      { rendezvous: SINGLE_MOUNT_RENDEZVOUS, runSyncsSharedFolder: false },
+      { rendezvous: SINGLE_MOUNT_RENDEZVOUS, runSyncsSharedFolder: true },
+    ],
+  ])(
+    "a choice behind an earlier request sends nothing after %s",
+    async (_name, first, later) => {
+      const request = await holdRequestAtPickedLocation(first);
+      await userEvent.selectOptions(modeSelect(), "none");
+      await chooseCertificateMode();
+      await drainSettledResponse();
+      renderHarness(later);
+      await drainSettledResponse();
+      request.answer();
+      await drainSettledResponse();
+
+      await expect.element(createButton()).toBeEnabled();
+      await expect
+        .element(createButton())
+        .not.toHaveAttribute("data-loading", "true");
+      expect(request.bodies).toHaveLength(1);
+      // The missing key is the one alert: no failure is shown.
+      expect(page.getByRole("alert").elements()).toHaveLength(1);
+      expect(app.container.textContent).toContain(IDENTITY_MISSING_PROBLEM);
+      expect(makingKey).toBe(false);
+    },
+  );
+
+  test("a press behind an earlier request is sent though the folder is shared", async () => {
+    const request = await holdRequestAtPickedLocation({
+      rendezvous: SINGLE_MOUNT_RENDEZVOUS,
+    });
+    await createButton().click();
+    await drainSettledResponse();
+    expect(request.bodies).toHaveLength(1);
+    request.answer();
+
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toMatchTextContent(FINGERPRINT);
+    expect(request.bodies).toHaveLength(2);
+    expect(JSON.parse(request.bodies[1])).toEqual({ identity: IDENTITY });
   });
 });
 

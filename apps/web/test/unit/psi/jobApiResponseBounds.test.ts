@@ -191,7 +191,7 @@ describe("a status body over its cap fails the reader safely", () => {
       fetchJobRendezvous(answering(OVER_STATUS_CAP), 2, () =>
         Promise.resolve(),
       ),
-    ).resolves.toEqual({ configured: false });
+    ).resolves.toEqual({ configured: false, noAnswer: true });
   });
 
   test("the console image is the unreported default, not the registry and digest the body names", async () => {

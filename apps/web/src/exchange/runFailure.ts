@@ -1045,7 +1045,8 @@ function browserRunRefusalContent(
 }
 
 /** A console run's terminal failure that the relayed event states as data: a
- * terms change, a catalog cause, the older version, or the exit code. */
+ * cancel, a terms change, a catalog cause, the older version, or the exit
+ * code. */
 function relayedTerminalContent(
   category: ExchangeErrorCategory,
   error: unknown,
@@ -1057,6 +1058,14 @@ function relayedTerminalContent(
     retainFiles,
   }: ResolvedFailureContext,
 ): FailureContent | undefined {
+  if (error instanceof RelayedTerminalError && error.cancelled)
+    return {
+      category,
+      title: "Exchange cancelled",
+      message:
+        "This exchange was cancelled before it finished. Run it again when " +
+        "you are ready.",
+    };
   // A run the partner's changed linkage terms stopped before any key moved.
   // The console's own account (the relay replaced the CLI's, which names
   // container paths), with the change beside it. Classified `config` whatever

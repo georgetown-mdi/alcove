@@ -10,13 +10,16 @@ import {
   APPLY_TERMS_LABEL,
   REVIEW_APPLIED_TERMS_LABEL,
   TERMS_APPLIED_TEXT,
+  TERMS_APPLIED_WARNED_TEXT,
   termsApplyOutcomeMessage,
 } from "./termsChangeRecoveryModel";
+import { CliWarningAlert } from "./CliWarningAlert";
 import { WorkingFolderCommandLines } from "./WorkingFolderCommandLines";
+import { termsApplyWarningNotice } from "./termsUpdateModel";
 
 import type { RelayedTermsChange } from "@psi/jobClient/serverJobExchangeDriver";
 import type { TermsApplyOutcomeMessage } from "./termsChangeRecoveryModel";
-import type { TermsProposalApplyOutcome } from "@psi/jobClient/termsProposalClient";
+import type { TermsProposalApplyFailure } from "@psi/jobClient/termsProposalClient";
 
 /** Why an apply wrote nothing, announced, and the command it names after the
  * announced sentence, so the region reads the sentence alone. */
@@ -39,11 +42,8 @@ function ApplyFailure({ outcome }: { outcome: TermsApplyOutcomeMessage }) {
 type ApplyState =
   | { status: "idle" }
   | { status: "applying" }
-  | { status: "applied" }
-  | {
-      status: "failed";
-      outcome: Exclude<TermsProposalApplyOutcome, "applied">;
-    };
+  | { status: "applied"; warningNotice: string | undefined }
+  | { status: "failed"; outcome: TermsProposalApplyFailure };
 
 /**
  * The run step's account of a partner terms change a console run stopped on:
@@ -80,10 +80,13 @@ export function TermsChangeRecovery({
     if (jobId === undefined) return;
     setState({ status: "applying" });
     const outcome = await applyJobTermsProposal(jobId);
-    if (outcome === "applied") {
-      setState({ status: "applied" });
+    if (outcome.kind === "applied") {
+      setState({
+        status: "applied",
+        warningNotice: termsApplyWarningNotice(outcome),
+      });
       onApplied();
-    } else setState({ status: "failed", outcome });
+    } else setState({ status: "failed", outcome: outcome.kind });
   }
 
   return (
@@ -111,8 +114,13 @@ export function TermsChangeRecovery({
       {state.status === "applied" && (
         <>
           <Text size="sm" mt="xs" role="status">
-            {TERMS_APPLIED_TEXT}
+            {state.warningNotice === undefined
+              ? TERMS_APPLIED_TEXT
+              : TERMS_APPLIED_WARNED_TEXT}
           </Text>
+          {state.warningNotice !== undefined && (
+            <CliWarningAlert notice={state.warningNotice} />
+          )}
           <Group mt="sm">
             <Button className={styles.wrapLabel} onClick={onReviewApplied}>
               {REVIEW_APPLIED_TERMS_LABEL}

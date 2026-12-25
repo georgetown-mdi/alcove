@@ -457,6 +457,9 @@ export class RelayedTerminalError extends Error {
   /** On a refusal of a partner certificate other than the pin, the pin and
    * the presented fingerprint, where the event states two canonical ones. */
   partnerCertificate: DivergentPartnerCertificate | undefined = undefined;
+  /** Whether the run ended because it was cancelled, which the console states
+   * on the terminal event it makes for one. */
+  cancelled = false;
 
   constructor(
     message: string,
@@ -1460,6 +1463,7 @@ export function relayedTerminalErrorOf(
     };
   if (Number.isSafeInteger(event.exitCode))
     error.exitCode = event.exitCode as number;
+  error.cancelled = event.cancelled === true;
   return error;
 }
 

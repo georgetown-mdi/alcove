@@ -41,12 +41,12 @@ const PASTED_UPDATE_FILE_NAME = "update";
 
 /**
  * How the child ended: `applied` when it exited 0, having written the
- * configuration; `refused` when it exited non-zero, with what it wrote
- * on stderr; `timeout` when the watchdog killed it; `failed` when the update
+ * configuration, with what it warned of on stderr; `refused` when it exited
+ * non-zero, with what it wrote on stderr; `timeout` when the watchdog killed it; `failed` when the update
  * could not be written for it, it could not be spawned, or a signal ended it.
  */
 export type PastedTermsApplyChildResult =
-  | { kind: "applied" }
+  | { kind: "applied"; stderrTail: PartnerOriginText | null }
   | { kind: "refused"; stderrTail: PartnerOriginText | null }
   | { kind: "timeout" }
   | { kind: "failed" };
@@ -183,7 +183,10 @@ async function runOnPastedUpdate<TResult>(
     paths: PastedTermsApplyArgs & { updatePath: string },
   ) => Array<string>,
   stdoutCap: number | undefined,
-  exitedZero: (stdout: string | undefined) => TResult,
+  exitedZero: (
+    stdout: string | undefined,
+    stderrTail: PartnerOriginText | null,
+  ) => TResult,
 ): Promise<
   | TResult
   | { kind: "refused"; stderrTail: PartnerOriginText | null }
@@ -214,7 +217,8 @@ async function runOnPastedUpdate<TResult>(
     if (outcome.kind === "timedOut") return { kind: "timeout" };
     if (outcome.kind !== "exited" || outcome.code === null)
       return { kind: "failed" };
-    if (outcome.code === 0) return exitedZero(outcome.stdout);
+    if (outcome.code === 0)
+      return exitedZero(outcome.stdout, outcome.stderrTail ?? null);
     return { kind: "refused", stderrTail: outcome.stderrTail ?? null };
   } catch {
     return { kind: "failed" };
@@ -230,9 +234,12 @@ async function runOnPastedUpdate<TResult>(
 export async function runPastedTermsApply(
   args: PastedTermsChildArgs,
 ): Promise<PastedTermsApplyChildResult> {
-  return runOnPastedUpdate(args, pastedTermsApplyArgv, undefined, () => ({
-    kind: "applied" as const,
-  }));
+  return runOnPastedUpdate(
+    args,
+    pastedTermsApplyArgv,
+    undefined,
+    (_stdout, stderrTail) => ({ kind: "applied" as const, stderrTail }),
+  );
 }
 
 /**

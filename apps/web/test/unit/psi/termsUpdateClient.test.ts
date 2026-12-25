@@ -196,6 +196,16 @@ describe("applyConsoleTermsUpdate", () => {
       { kind: "applied" },
     ],
     [
+      "an applied update the CLI warned about",
+      answering({ status: "applied", cliWarning: "every run is refused" }),
+      { kind: "applied", cliWarning: "every run is refused" },
+    ],
+    [
+      "an applied update with a warning that is no string",
+      answering({ status: "applied", cliWarning: 7 }),
+      { kind: "applied" },
+    ],
+    [
       "a changed list, with its digest",
       answering({
         status: "preview-changed",

@@ -142,6 +142,11 @@ interface StubOptions {
   /** What `PUT /api/jobs/sftp` answers; unset, the connection in `sftp`. */
   sftpSet?: unknown;
   rendezvous?: unknown;
+  /** When set, `GET /api/jobs/rendezvous` answers a 503. */
+  rendezvousFails?: boolean;
+  /** Withholds the `GET /api/jobs/rendezvous` answer until
+   * `releaseRendezvous()`. */
+  holdRendezvous?: boolean;
   /** The coordination server `GET /api/jobs/webrtc` reports until a `PUT`
    * answers `webrtcSet`, which it reports from then on; unset, none is set. */
   webrtc?: unknown;
@@ -231,6 +236,7 @@ function stubJobApi(options: StubOptions = {}): {
   releaseStatus: () => void;
   releaseDeletes: () => void;
   releaseWebrtc: () => void;
+  releaseRendezvous: () => void;
 } {
   const captured: Array<CapturedRequest> = [];
   const encoder = new TextEncoder();
@@ -243,6 +249,10 @@ function stubJobApi(options: StubOptions = {}): {
     releaseProbe = resolve;
   });
   let firstProbeHeld = false;
+  let releaseRendezvous: (() => void) | undefined;
+  const rendezvousGate = new Promise<void>((resolve) => {
+    releaseRendezvous = resolve;
+  });
   // The gate every held status GET (holdStatus) awaits, so a test can stand the
   // seat in the window where its record ask has been put and not yet answered.
   let releaseStatus: (() => void) | undefined;
@@ -334,10 +344,15 @@ function stubJobApi(options: StubOptions = {}): {
               options.sftp ?? { configured: false },
           ),
         );
-      if (url === "/api/jobs/rendezvous")
-        return Promise.resolve(
-          jsonResponse(options.rendezvous ?? { configured: false }),
-        );
+      if (url === "/api/jobs/rendezvous") {
+        if (options.rendezvousFails === true)
+          return Promise.resolve(new Response(null, { status: 503 }));
+        const answer = (): Response =>
+          jsonResponse(options.rendezvous ?? { configured: false });
+        return options.holdRendezvous === true
+          ? rendezvousGate.then(answer)
+          : Promise.resolve(answer());
+      }
       if (url === "/api/jobs/webrtc") {
         if (
           (init?.method ?? "GET") === "PUT" &&
@@ -516,6 +531,7 @@ function stubJobApi(options: StubOptions = {}): {
     releaseStatus: () => releaseStatus?.(),
     releaseDeletes: () => releaseDeletes?.(),
     releaseWebrtc: () => releaseWebrtc?.(),
+    releaseRendezvous: () => releaseRendezvous?.(),
   };
 }
 
@@ -1105,6 +1121,43 @@ describe("console inviter signed receipt where the shared folder holds the worki
       expect(keyRequests(captured)).toHaveLength(1);
     },
   );
+
+  test("a choice made before the report sends one request once it arrives", async () => {
+    const api = stubJobApi({ ...ONE_FOLDER_CONSOLE, holdRendezvous: true });
+    await chooseSignedReceipt("Over SFTP, run here");
+    await flushPendingUpdates();
+    expect(keyRequests(api.captured)).toEqual([]);
+
+    api.releaseRendezvous();
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toBeInTheDocument();
+    expect(keyRequests(api.captured)).toHaveLength(1);
+  });
+
+  test("where the report cannot be read, only the button makes the key", async () => {
+    const { captured } = stubJobApi({
+      ...ONE_FOLDER_CONSOLE,
+      rendezvousFails: true,
+    });
+    await chooseSignedReceipt("Over SFTP, run here");
+    await vi.waitFor(() =>
+      expect(
+        captured.filter(({ url }) => url === "/api/jobs/rendezvous"),
+      ).toHaveLength(3),
+    );
+    await flushPendingUpdates();
+    await flushPendingUpdates();
+    expect(keyRequests(captured)).toEqual([]);
+
+    await page
+      .getByRole("button", { name: "Create or show my fingerprint" })
+      .click();
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toBeInTheDocument();
+    expect(keyRequests(captured)).toHaveLength(1);
+  });
 
   test("Over a shared folder: the choice warns, and only the button makes the key", async () => {
     const { captured } = stubJobApi(ONE_FOLDER_CONSOLE);

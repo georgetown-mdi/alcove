@@ -189,7 +189,7 @@ describe("the pasted terms apply child", () => {
       tempRoot,
       childEnv: { STUB_APPLY_RECORD_FILE: record },
     });
-    expect(result).toEqual({ kind: "applied" });
+    expect(result).toEqual({ kind: "applied", stderrTail: null });
     const updateFile = updateFileOf(readRecord(record));
     expect(path.dirname(path.dirname(updateFile))).toBe(tempRoot);
     expect(fs.readdirSync(tempRoot)).toEqual([]);
@@ -546,6 +546,7 @@ describe("applying a pasted terms update to the opened configuration", () => {
     manager.openMountedConfiguration();
     expect(await manager.applyTermsUpdate(PASTED_REQUEST)).toEqual({
       kind: "applied",
+      stderrTail: null,
     });
     const applied = readRecord(record);
     expect(applied.update).toBe(PASTED);
@@ -579,7 +580,7 @@ describe("applying a pasted terms update to the opened configuration", () => {
         update: previewed.update,
         previewDigest: previewed.previewDigest,
       }),
-    ).toEqual({ kind: "applied" });
+    ).toEqual({ kind: "applied", stderrTail: null });
     expect(childrenLogged(log)).toEqual(["dry-run", "dry-run", "consent"]);
   });
 
@@ -627,7 +628,7 @@ describe("applying a pasted terms update to the opened configuration", () => {
         update: changed.update,
         previewDigest: changed.previewDigest,
       }),
-    ).toEqual({ kind: "applied" });
+    ).toEqual({ kind: "applied", stderrTail: null });
     expect(childrenLogged(log)).toEqual([
       "dry-run",
       "dry-run",
@@ -878,6 +879,7 @@ describe("a terms update file the operator chose in the working folder", () => {
         }),
       ).toEqual({
         kind: "applied",
+        stderrTail: null,
       });
       const applied = readRecord(record);
       expect(applied.argv).toContain("--consent-to-terms");

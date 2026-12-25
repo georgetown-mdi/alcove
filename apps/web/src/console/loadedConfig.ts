@@ -39,6 +39,7 @@ import {
   termsStatingDeclaredPayloadSend,
 } from "@alcove/linkage-terms/metadata";
 import { DEFAULT_LINKAGE_RULE_SET } from "@alcove/standardization/builtInLinkageTerms";
+import { decideLinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
 import { partnerBoundTerms } from "@alcove/core/linkageTermsNegotiation";
 
 import {
@@ -532,7 +533,10 @@ function metadataWithLoadedColumns(
  * column is still to choose is no such setting: the notice reads it from the
  * draft (`RunDisclosure.commonIdsWithoutColumn`). `notCovered` names the
  * other direction, the file holding columns the document's own set does not
- * state, each of which is held back rather than disclosed.
+ * state, each of which is held back rather than disclosed. `keysNotSupplied`
+ * names each matching key `alcove exchange` finds this file's columns unable to
+ * supply, graded from the document's own blocks and not from the keys the
+ * steps turn off.
  *
  * The steps are filled from the document alone: one stating no `metadata`
  * takes the roles inferred for the input, not those the draft holds, which an
@@ -552,8 +556,10 @@ export function editorWithLoadedTerms(
   editor: InviterEditor;
   notApplied: Array<string>;
   notCovered: Array<string>;
+  keysNotSupplied: Array<string>;
 } {
-  if (editor.sealed === true) return { editor, notApplied: [], notCovered: [] };
+  if (editor.sealed === true)
+    return { editor, notApplied: [], notCovered: [], keysNotSupplied: [] };
   const columns = metadataWithLoadedColumns(
     editor.seed.metadata,
     loaded.metadata,
@@ -582,5 +588,11 @@ export function editorWithLoadedTerms(
       ...(cleaning.notLoaded.length === 0 ? [] : ["standardization"]),
     ],
     notCovered: columns.covered ? [] : ["metadata"],
+    keysNotSupplied: decideLinkageTermsVerdict(
+      csv.columns,
+      loaded.linkageTerms,
+      loaded.standardization,
+      loaded.metadata,
+    ).unsatisfiableKeys.map(({ name }) => name),
   };
 }

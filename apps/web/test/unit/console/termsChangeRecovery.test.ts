@@ -126,29 +126,45 @@ describe("applying the proposal from the run step", () => {
   test("reads each answer the console gives", async () => {
     expect(
       await applyJobTermsProposal("id", respond(200, { status: "applied" })),
-    ).toBe("applied");
+    ).toEqual({ kind: "applied" });
+    expect(
+      await applyJobTermsProposal(
+        "id",
+        respond(200, { status: "applied", cliWarning: "every run is refused" }),
+      ),
+    ).toEqual({ kind: "applied", cliWarning: "every run is refused" });
+    expect(
+      await applyJobTermsProposal(
+        "id",
+        respond(200, { status: "applied", cliWarning: 7 }),
+      ),
+    ).toEqual({ kind: "applied" });
     expect(
       await applyJobTermsProposal(
         "id",
         respond(200, { status: "configuration-changed" }),
       ),
-    ).toBe("configuration-changed");
+    ).toEqual({ kind: "configuration-changed" });
     expect(
       await applyJobTermsProposal(
         "id",
         respond(200, { status: "proposal-changed" }),
       ),
-    ).toBe("proposal-changed");
-    expect(await applyJobTermsProposal("id", respond(404))).toBe("unavailable");
-    expect(await applyJobTermsProposal("id", respond(409))).toBe("busy");
+    ).toEqual({ kind: "proposal-changed" });
+    expect(await applyJobTermsProposal("id", respond(404))).toEqual({
+      kind: "unavailable",
+    });
+    expect(await applyJobTermsProposal("id", respond(409))).toEqual({
+      kind: "busy",
+    });
     expect(
       await applyJobTermsProposal("id", respond(200, { status: "timeout" })),
-    ).toBe("error");
+    ).toEqual({ kind: "error" });
     expect(
       await applyJobTermsProposal("id", () =>
         Promise.reject(new Error("offline")),
       ),
-    ).toBe("error");
+    ).toEqual({ kind: "error" });
   });
 
   test("says what happened and what to do where nothing was applied", () => {

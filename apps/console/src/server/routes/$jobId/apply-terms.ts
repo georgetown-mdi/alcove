@@ -1,8 +1,12 @@
 import { gateJobRoute, validateJobIdParam } from "@jobs/routeSupport";
 import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
 import { ConsoleShuttingDownError } from "@jobs/jobErrors";
+import { refusalCliMessage } from "@jobs/consoleRelayRewrite";
 
 import { defineJobRoute } from "../../jobRoute";
+
+/** The cause link's head for the CLI's warning. */
+const TERMS_APPLY_CAUSE_HEAD = "alcove terms apply";
 
 /**
  * `POST /api/jobs/:jobId/apply-terms` -- apply the partner's changed linkage
@@ -16,7 +20,8 @@ import { defineJobRoute } from "../../jobRoute";
  * an invitation mint runs, or the run's child has not exited; `503` once the
  * console is shutting down. A completed attempt is `200 { "status" }`:
  * `applied`, `refused`, `timeout`, `error`, `configuration-changed`,
- * or `proposal-changed`.
+ * or `proposal-changed`. An `applied` answer has `cliWarning` where the CLI
+ * warned: its labelled stderr tail, raw apart from control characters.
  */
 export const route = defineJobRoute({
   path: "/api/jobs/$jobId/apply-terms",
@@ -37,7 +42,16 @@ export const route = defineJobRoute({
       }
       if (result.kind === "unavailable") return jobEmptyResponse(404);
       if (result.kind === "busy") return jobEmptyResponse(409);
-      return jobJsonResponse({ status: result.kind });
+      if (result.kind !== "applied")
+        return jobJsonResponse({ status: result.kind });
+      const cliWarning = refusalCliMessage(
+        TERMS_APPLY_CAUSE_HEAD,
+        result.stderrTail,
+      );
+      return jobJsonResponse({
+        status: result.kind,
+        ...(cliWarning !== null ? { cliWarning } : {}),
+      });
     },
   },
 });

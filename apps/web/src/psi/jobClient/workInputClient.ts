@@ -135,7 +135,10 @@ function profileErrorReasonOf(body: unknown): JobInputProfileUnavailableReason {
  *
  * `problem` is why the console cannot run a filedrop exchange as provisioned,
  * in the operator's own terms; it accompanies `configured: false`, so the
- * unavailable state holds its own remedy. */
+ * unavailable state holds its own remedy.
+ *
+ * `noAnswer` marks the stand-in {@link fetchJobRendezvous} gives where the
+ * console gave no answer; no report from the console has it. */
 export interface JobRendezvousConfig {
   configured: boolean;
   split?: boolean;
@@ -149,6 +152,7 @@ export interface JobRendezvousConfig {
   onWindows?: true;
   accountSigningIdentity?: AccountSigningIdentity;
   problem?: string;
+  noAnswer?: true;
 }
 
 /** This party's default signing key in a folder of the account's own, as on a
@@ -572,13 +576,15 @@ export async function readJobRendezvous(
 
 /**
  * {@link readJobRendezvous}, failing safe toward "unavailable": no answer is
- * `{ configured: false }`, so filedrop is offered only when the console confirms
- * a mount.
+ * `{ configured: false, noAnswer: true }`, so filedrop is offered only when the
+ * console confirms a mount.
  */
 export async function fetchJobRendezvous(
   ...args: Parameters<typeof readJobRendezvous>
 ): Promise<JobRendezvousConfig> {
-  return (await readJobRendezvous(...args)) ?? { configured: false };
+  return (
+    (await readJobRendezvous(...args)) ?? { configured: false, noAnswer: true }
+  );
 }
 
 /** Validate a coverage response body's `rates` into the coverage array, or null

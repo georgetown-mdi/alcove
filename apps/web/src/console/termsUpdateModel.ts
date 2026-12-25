@@ -30,6 +30,7 @@ import type {
   TermsUpdateOutcome,
 } from "@psi/jobClient/termsUpdateClient";
 import type { SecretsEntriesResult } from "@psi/jobClient/sftpAuthoringClient";
+import type { TermsProposalApplyOutcome } from "@psi/jobClient/termsProposalClient";
 import type { WorkingFolderFileChooserText } from "./workingFolderFileChooserModel";
 
 /** Where making a terms update from the opened configuration stands. */
@@ -202,6 +203,20 @@ export function termsUpdateWarningNotice(
 ): string | undefined {
   return outcome.kind === "made" && outcome.cliWarning !== undefined
     ? `${TERMS_UPDATE_WARNED_LEAD} ${cliMessageSentence(outcome.cliWarning)}`
+    : undefined;
+}
+
+const TERMS_APPLY_WARNED_LEAD =
+  "The command line warned while applying the update.";
+
+/** The notice beside an applied change the CLI warned about, for a pasted
+ * update or a run's proposal, its own warning escaped here; undefined where
+ * it gave none. */
+export function termsApplyWarningNotice(
+  outcome: TermsApplyOutcome | TermsProposalApplyOutcome,
+): string | undefined {
+  return outcome.kind === "applied" && outcome.cliWarning !== undefined
+    ? `${TERMS_APPLY_WARNED_LEAD} ${cliMessageSentence(outcome.cliWarning)}`
     : undefined;
 }
 

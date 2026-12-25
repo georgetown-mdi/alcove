@@ -123,14 +123,18 @@ The console's page sends the request when the operator chooses the signed receip
 
 - where the exchange states no party name;
 - where the configuration run in place names an identity file other than the one the card shows;
-- where the identity would be created in a folder the page establishes is shared with the partner.
+- where the identity would be created in a folder the page establishes is shared with the partner;
+- where the console's report has a [`problem`](SERVER_JOB_CONNECTIONS.md#the-filedrop-rendezvous-report), its two shared folders being set wrongly, and the page cannot tell whether one of them holds the folder the identity would be created in. It can tell for a run over the shared folders an opened configuration names, and for an identity in the account's folder unless `inSharedFolderUncertain` is true;
+- where the identity would be created at the default location and the console has not answered `GET /api/jobs/rendezvous`, a read that failed included. The choice is sent once a report arrives that withholds nothing.
 
-The last is judged by where the identity would be created:
+These conditions are judged when the choice's request would be sent, after any wait behind an earlier request.
+
+Whether the page establishes that the folder is shared is judged by where the identity would be created:
 
 - **In the working folder:** `GET /api/jobs/rendezvous` establishes that the shared folder holds it (`sharesDataRoot` true and `sharesDataRootUncertain` false). For a run over the shared folders an opened configuration names, the open's `sharedFolderHoldsWorkingFolder` decides it in place of the report.
 - **In the account's folder, where the report has `accountSigningIdentity`:** its `inSharedFolder` true and `inSharedFolderUncertain` false establish it. Neither `sharesDataRoot` nor `sharedFolderHoldsWorkingFolder` decides it there.
 
-For a run over any channel but `filedrop`, the report establishes it only where its `hasOwnSharedFolder` is true. A choice made while an earlier request for the same location is unanswered takes that request's answer and sends none of its own. A configuration that opens with `mode: "certificate"` sends nothing until the button is pressed.
+For a run over any channel but `filedrop`, the report establishes it only where its `hasOwnSharedFolder` is true or it has a `problem`. A choice made while an earlier request for the same location is unanswered takes that request's answer and sends none of its own. A configuration that opens with `mode: "certificate"` sends nothing until the button is pressed.
 
 ### Where the identity is: the console's option
 

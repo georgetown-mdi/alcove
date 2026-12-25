@@ -1730,7 +1730,10 @@ describe("a run of the webrtc configuration the operator opened", () => {
       true,
     );
     const before = fs.readFileSync(configPathIn(dataRoot), "utf8");
-    expect(await manager.applyTermsProposal(id)).toEqual({ kind: "applied" });
+    expect(await manager.applyTermsProposal(id)).toEqual({
+      kind: "applied",
+      stderrTail: null,
+    });
     expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).not.toBe(before);
   });
 
@@ -1761,7 +1764,7 @@ describe("a run of the webrtc configuration the operator opened", () => {
       kind: "refused",
       message: CONFIGURATION_TERMS_APPLY_MESSAGE,
     });
-    expect(await applying).toEqual({ kind: "applied" });
+    expect(await applying).toEqual({ kind: "applied", stderrTail: null });
     const applied = fs.readFileSync(configPathIn(dataRoot), "utf8");
     expect(applied).toContain("# applied by the stub");
     expect(applied).not.toContain("csv_delimiter");

@@ -62,6 +62,7 @@ import type { CliRun } from "@alcove/testkit/cliParty";
 import type { JobFiledropExchangeIntent } from "@alcove/console-job-api/intentSchemas";
 import type { JobRecord } from "@jobs/jobManager";
 import type { JobTermsApplyRequest } from "@alcove/console-job-api/termsUpdate";
+import type { TermsProposalApplyOutcome } from "@psi/jobClient/termsProposalClient";
 
 /**
  * The whole of "use the GUI for the settings and the CLI for the work", driven
@@ -607,7 +608,7 @@ function proposalPath(): string {
 async function applyThroughConsoleRoute(
   manager: JobManager,
   jobId: string,
-): Promise<string> {
+): Promise<TermsProposalApplyOutcome> {
   vi.stubEnv("VITE_DEPLOYMENT_PROFILE", "console");
   vi.stubEnv("JOB_DATA_ROOT", workspace.mount);
   (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
@@ -655,7 +656,9 @@ describe("a partner's terms change, met by a console run of the opened configura
     expectTermsChangeRefusal(refused);
 
     const beforeApply = readFileSync(workspace.mountedConfig, "utf8");
-    expect(await applyThroughConsoleRoute(manager, refused.id)).toBe("applied");
+    expect(await applyThroughConsoleRoute(manager, refused.id)).toEqual({
+      kind: "applied",
+    });
     expect(refused.termsProposal).toBe("applied");
     expect(readFileSync(workspace.mountedConfig, "utf8")).not.toBe(beforeApply);
     const applied = mountedDocumentOf(workspace.mount);

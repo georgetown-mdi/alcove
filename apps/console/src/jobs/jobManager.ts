@@ -157,6 +157,7 @@ import {
 } from "./openedSftpConnection";
 import {
   buildSynthesizedWarningEvent,
+  exitAfterCancel,
   resolveCliBinaryPath,
   spawnExchangeJob,
   spawnZeroSetupJob,
@@ -671,6 +672,8 @@ export interface JobRecord {
   handle: CliDriverHandle | null;
   /** Registered SSE listeners, notified as events are appended. */
   listeners: Set<(entry: BufferedEvent) => void>;
+  /** Whether {@link JobManager.cancelJob} signaled the running child. */
+  cancelRequested: boolean;
   /** A cancellation escalation timer chain, cleared on exit. */
   cancelTimers: Array<NodeJS.Timeout>;
   /** The recurring-run hand-off (the portable, secret-free template plus its
@@ -2744,6 +2747,7 @@ export class JobManager {
       terminal: null,
       handle: null,
       listeners: new Set(),
+      cancelRequested: false,
       cancelTimers: [],
       handoff,
       termsProposalBasis:
@@ -3800,7 +3804,9 @@ export class JobManager {
    * `internalFault`, which withholds its retry, anything else -> a stream-broke
    * `exchange`-category error.
    *
-   * The exit decides the outcome; the terminal event's type decides the
+   * The exit decides the outcome, read as a cancelled run's where the operator
+   * cancelled a run that had emitted no terminal event
+   * ({@link exitAfterCancel}); the terminal event's type decides the
    * status the result route gates on. A persistence loss with the CLI's own
    * `result` terminal is therefore `succeeded` and serves its result, with
    * the loss named on `terminal.outcome`; with no terminal event at all the
@@ -3825,9 +3831,13 @@ export class JobManager {
    */
   private reconcileTerminal(
     record: JobRecord,
-    state: JobTerminalState,
+    exit: JobTerminalState,
     diagnostics: CliRunDiagnostics,
   ): void {
+    const state =
+      record.cancelRequested && !record.terminalEmitted
+        ? exitAfterCancel(exit)
+        : exit;
     record.terminal = state;
     if (record.workingFolderPair !== null) {
       record.workingFolderPair.latest = workingFolderExchangeFileDigests(
@@ -3856,10 +3866,7 @@ export class JobManager {
           v: 1,
           type: "error",
           category: "exchange",
-          message:
-            state.exitCode === 130 || state.signal === "SIGINT"
-              ? "run cancelled (SIGINT)"
-              : "run cancelled (SIGTERM)",
+          message: `run cancelled (${cancelledExitLabel(state)})`,
           cancelled: true,
         });
       else if (state.outcome === "succeeded")
@@ -3976,6 +3983,7 @@ export class JobManager {
   cancelJob(record: JobRecord): void {
     if (record.terminal !== null || record.handle === null) return;
     if (!record.handle.isRunning()) return;
+    record.cancelRequested = true;
     record.handle.signal("SIGINT");
     const toSigterm = setTimeout(() => {
       if (record.handle?.isRunning()) record.handle.signal("SIGTERM");
@@ -4097,6 +4105,13 @@ export class JobManager {
     toSigkill.unref();
     return exited;
   }
+}
+
+/** How a cancelled run's process ended, as its terminal event names it. */
+function cancelledExitLabel(state: JobTerminalState): string {
+  if (state.exitCode === 130) return "SIGINT";
+  if (state.exitCode === 143) return "SIGTERM";
+  return state.signal ?? `exit ${state.exitCode}`;
 }
 
 /**

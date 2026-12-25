@@ -1240,7 +1240,8 @@ interface ReceiptsAdvisory {
  * it is warned of and not made on the choice. A `filedrop` run
  * (`runSyncsSharedFolder`) always counts it. A run over any other channel counts
  * it only where the report says one was set or mounted (`hasOwnSharedFolder`),
- * since the operator syncs that folder whatever exchange runs; a working folder
+ * since the operator syncs that folder whatever exchange runs, or states a
+ * `problem`, which only a console with a shared folder set does; a working folder
  * standing in for a shared folder is not known to be synced by anyone then, and
  * neither is a folder the report does not answer for.
  */
@@ -1248,7 +1249,11 @@ function consoleSharedFolderCounts(
   consoleRendezvous: JobRendezvousConfig | undefined,
   runSyncsSharedFolder: boolean,
 ): boolean {
-  return runSyncsSharedFolder || consoleRendezvous?.hasOwnSharedFolder === true;
+  return (
+    runSyncsSharedFolder ||
+    consoleRendezvous?.hasOwnSharedFolder === true ||
+    consoleRendezvous?.problem !== undefined
+  );
 }
 
 /**
@@ -1300,6 +1305,26 @@ export function sharedFolderHoldsDefaultKey(
       openedFolderHoldsWorkingFolder,
       runSyncsSharedFolder,
     ) === "shared"
+  );
+}
+
+/**
+ * Whether the console's shared folders are set wrongly, so its report cannot
+ * say whether one of them holds the folder a key made at the default location
+ * lands in ({@link defaultKeySharing}).
+ */
+export function sharedFolderProblemHidesDefaultKey(
+  consoleRendezvous: JobRendezvousConfig | undefined,
+  openedFolderHoldsWorkingFolder: boolean | undefined,
+  runSyncsSharedFolder = true,
+): boolean {
+  return (
+    consoleRendezvous?.problem !== undefined &&
+    defaultKeySharing(
+      consoleRendezvous,
+      openedFolderHoldsWorkingFolder,
+      runSyncsSharedFolder,
+    ) === "unread"
   );
 }
 
