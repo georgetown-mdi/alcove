@@ -14,6 +14,7 @@ import {
   IDENTITY_LABEL_REQUIRED_REASON,
   IDENTITY_MISSING_PROBLEM,
   IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY,
+  IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY,
   IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY,
   RECEIPTS_DEFAULT,
   RECEIPT_LOCATION_NOTICE,
@@ -215,6 +216,13 @@ const SINGLE_MOUNT_RENDEZVOUS: JobRendezvousConfig = {
   sharesDataRootUncertain: false,
 };
 
+/** A console whose two shared folders are set wrongly, which reports nothing
+ * about what they hold. */
+const PROBLEM_RENDEZVOUS: JobRendezvousConfig = {
+  configured: false,
+  problem: "The two shared folders are the same folder.",
+};
+
 /** The folder a native Windows console keeps its key in, and the file. */
 const ACCOUNT_FOLDER = "C:\\Users\\dana\\AppData\\Local\\alcove";
 const ACCOUNT_FILE = "alcove-signing-identity.json";
@@ -337,6 +345,7 @@ async function renderCard(
   initialDraft?: ReceiptsDraft,
   partnerFingerprint?: ReceiptsPartnerFingerprint,
   rendezvous?: JobRendezvousConfig,
+  runSyncsSharedFolder?: boolean,
 ): Promise<void> {
   app.render(
     createElement(ReceiptsHarness, {
@@ -345,6 +354,7 @@ async function renderCard(
       ...(initialDraft !== undefined ? { initialDraft } : {}),
       ...(partnerFingerprint !== undefined ? { partnerFingerprint } : {}),
       ...(rendezvous !== undefined ? { rendezvous } : {}),
+      ...(runSyncsSharedFolder !== undefined ? { runSyncsSharedFolder } : {}),
     }),
   );
   // The card starts collapsed on both screens, so the test opens it the way an
@@ -792,6 +802,55 @@ describe("ReceiptsCard: choosing the signed receipt", () => {
     expect(app.container.textContent).toContain(IDENTITY_MISSING_PROBLEM);
 
     await createButton().click();
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toMatchTextContent(FINGERPRINT);
+    expect(stub.bodies).toHaveLength(1);
+  });
+
+  test.each([
+    ["a shared-folder run", true],
+    ["a run over another channel", false],
+  ])(
+    "while the two shared folders are set wrongly, %s warns and makes nothing until the button is pressed",
+    async (_run, runSyncsSharedFolder) => {
+      const stub = stubSigningApi();
+      await renderCard(
+        IDENTITY,
+        undefined,
+        undefined,
+        undefined,
+        PROBLEM_RENDEZVOUS,
+        runSyncsSharedFolder,
+      );
+      await expect
+        .element(modeSelect())
+        .toHaveAccessibleDescription("Each party signs with a key of its own.");
+      await chooseCertificateMode();
+
+      await expect
+        .element(page.getByText(IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY))
+        .toBeInTheDocument();
+      await drainSettledResponse();
+      expect(stub.bodies).toEqual([]);
+
+      await createButton().click();
+      await expect
+        .element(page.getByLabelText("Your signing key fingerprint"))
+        .toMatchTextContent(FINGERPRINT);
+      expect(stub.bodies).toHaveLength(1);
+    },
+  );
+
+  test("while the two shared folders are set wrongly, still makes a key the console places outside them", async () => {
+    const stub = stubSigningApi();
+    await renderCard(IDENTITY, undefined, undefined, undefined, {
+      ...PROBLEM_RENDEZVOUS,
+      onWindows: true,
+      accountSigningIdentity: ACCOUNT_KEY,
+    });
+    await chooseCertificateMode();
+
     await expect
       .element(page.getByLabelText("Your signing key fingerprint"))
       .toMatchTextContent(FINGERPRINT);

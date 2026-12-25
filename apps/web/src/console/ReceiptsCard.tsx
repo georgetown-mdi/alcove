@@ -51,6 +51,7 @@ import {
   receiptsWithField,
   receiptsWithResolvedIdentity,
   sharedFolderHoldsDefaultKey,
+  sharedFolderProblemHidesDefaultKey,
   signingIdentityDivergence,
   signingKeyFolderShown,
   upgradeIdentityCommand,
@@ -273,7 +274,9 @@ interface RunningRequest {
  * draft that arrives with the mode on sends nothing until that button is
  * pressed, and neither does a choice where the exchange has no party name, the
  * file run in place names a signing key of its own, or the key would be made in
- * a folder shared with the partner ({@link sharedFolderHoldsDefaultKey}).
+ * a folder shared with the partner ({@link sharedFolderHoldsDefaultKey}) or one
+ * the console cannot tell is not, its shared folders being set wrongly
+ * ({@link sharedFolderProblemHidesDefaultKey}).
  */
 export function ReceiptsCard({
   draft,
@@ -393,12 +396,15 @@ export function ReceiptsCard({
   );
   const cadenceNote = maxAgeCadenceNote(draft);
   const fileNamesAnotherKey = inPlaceSigningIdentity?.kind === "file";
-  const makesKeyInSharedFolder =
+  const keyFolderMayBeShared =
     draft.identityLocation === undefined &&
-    sharedFolderHoldsDefaultKey(
-      rendezvous,
-      openedFolderHoldsWorkingFolder,
-      runSyncsSharedFolder,
+    [sharedFolderHoldsDefaultKey, sharedFolderProblemHidesDefaultKey].some(
+      (withholds) =>
+        withholds(
+          rendezvous,
+          openedFolderHoldsWorkingFolder,
+          runSyncsSharedFolder,
+        ),
     );
   const makingKey =
     resolving &&
@@ -440,7 +446,7 @@ export function ReceiptsCard({
     if (
       requestProblem !== undefined ||
       fileNamesAnotherKey ||
-      makesKeyInSharedFolder
+      keyFolderMayBeShared
     )
       return;
     void resolveFingerprint();
@@ -571,7 +577,7 @@ export function ReceiptsCard({
           label="What this exchange produces"
           description={
             draft.identityLocation === undefined
-              ? makesKeyInSharedFolder || fileNamesAnotherKey
+              ? keyFolderMayBeShared || fileNamesAnotherKey
                 ? "Each party signs with a key of its own."
                 : `Each party signs with a key of its own. Choosing the signed receipt makes yours in ${
                     account === undefined

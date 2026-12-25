@@ -63,6 +63,7 @@ import {
   receiptsWithField,
   receiptsWithResolvedIdentity,
   sharedFolderHoldsDefaultKey,
+  sharedFolderProblemHidesDefaultKey,
   signingIdentityDivergence,
   upgradeIdentityCommand,
 } from "@psi/receiptsModel";
@@ -1705,6 +1706,67 @@ describe("the receipts card's model", () => {
           .map(({ message }) => message),
       ).toEqual(warnings);
     }
+  });
+
+  test("shared folders set wrongly leave the default key's sharing unknown, on every channel", () => {
+    const faulty: JobRendezvousConfig = {
+      configured: false,
+      problem: "the two shared folders are one folder",
+    };
+    for (const runSyncs of [true, false]) {
+      expect(
+        sharedFolderProblemHidesDefaultKey(faulty, undefined, runSyncs),
+      ).toBe(true);
+      expect(sharedFolderHoldsDefaultKey(faulty, undefined, runSyncs)).toBe(
+        false,
+      );
+      expect(
+        receiptsAdvisories(
+          draft({ mode: "certificate" }),
+          faulty,
+          undefined,
+          runSyncs,
+        )
+          .filter(({ severity }) => severity === "warning")
+          .map(({ message }) => message),
+      ).toEqual([IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY]);
+
+      // An opened file's own folders, and an account key's own folder, are
+      // judged apart from the faulty pair.
+      for (const holds of [true, false])
+        expect(
+          sharedFolderProblemHidesDefaultKey(faulty, holds, runSyncs),
+        ).toBe(false);
+      for (const [inSharedFolder, inSharedFolderUncertain, hidden] of [
+        [false, false, false],
+        [true, false, false],
+        [true, true, true],
+      ] as const)
+        expect(
+          sharedFolderProblemHidesDefaultKey(
+            {
+              ...faulty,
+              accountSigningIdentity: {
+                ...ACCOUNT_KEY,
+                inSharedFolder,
+                inSharedFolderUncertain,
+              },
+            },
+            undefined,
+            runSyncs,
+          ),
+        ).toBe(hidden);
+    }
+    for (const rendezvous of [
+      SHARED_RENDEZVOUS,
+      UNCERTAIN_SHARED_RENDEZVOUS,
+      SEPARATE_RENDEZVOUS,
+      { configured: false },
+      undefined,
+    ])
+      expect(sharedFolderProblemHidesDefaultKey(rendezvous, undefined)).toBe(
+        false,
+      );
   });
 
   test("a default key outside the working folder is judged by its own folder, whatever holds the working folder", () => {
