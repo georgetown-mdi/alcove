@@ -794,7 +794,7 @@ describe("the fingerprint driver", () => {
       "fingerprint",
       "--json",
       "--identity-file=/data/.alcove-signing-identity.json",
-      "--identity=-Agency A, contact@example.org",
+      '--identity="-Agency A, contact@example.org"',
       "--export-certificate=/data/alcove-certificate.json",
     ]);
     expect(argv).not.toContain("--force");

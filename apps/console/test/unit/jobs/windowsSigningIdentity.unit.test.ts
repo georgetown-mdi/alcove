@@ -23,8 +23,16 @@ import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 import {
   STUB_CLI_PATH,
   TEST_HOST_KEY_FINGERPRINT,
+  TEST_INVITE_INPUT_NAME,
   VALID_SHARED_SECRET,
+  acceptStubEnv,
+  inviteInputDir,
+  inviteStubEnv,
+  testHeldInvitations,
+  validFiledropAcceptanceIntent,
   validIntent,
+  validLinkageTerms,
+  validWebrtcInvitationRequest,
 } from "../../utils/jobFixtures";
 import { stubIcacls } from "../../utils/stubIcacls";
 import { stubPlatform } from "../../utils/stubPlatform";
@@ -87,6 +95,27 @@ function makeManager(
   });
   managers.push(manager);
   return manager;
+}
+
+/** The linkage terms of {@link validIntent}, as JSON flow lines. */
+function linkageTermsLines(): Array<string> {
+  return Object.entries(snakeKeys(validIntent().linkageTerms)).map(
+    ([key, value]) => `  ${key}: ${JSON.stringify(value)}`,
+  );
+}
+
+function snakeKeys(value: unknown): Record<string, unknown> {
+  const convert = (item: unknown): unknown => {
+    if (Array.isArray(item)) return item.map(convert);
+    if (typeof item !== "object" || item === null) return item;
+    return Object.fromEntries(
+      Object.entries(item).map(([key, inner]) => [
+        key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`),
+        convert(inner),
+      ]),
+    );
+  };
+  return convert(value) as Record<string, unknown>;
 }
 
 describe("the default signing identity on Windows", () => {
@@ -299,27 +328,6 @@ describe("what covers the account's signing identity on Windows", () => {
     );
   }
 
-  /** The linkage terms of {@link validIntent}, as JSON flow lines. */
-  function linkageTermsLines(): Array<string> {
-    return Object.entries(snakeKeys(validIntent().linkageTerms)).map(
-      ([key, value]) => `  ${key}: ${JSON.stringify(value)}`,
-    );
-  }
-
-  function snakeKeys(value: unknown): Record<string, unknown> {
-    const convert = (item: unknown): unknown => {
-      if (Array.isArray(item)) return item.map(convert);
-      if (typeof item !== "object" || item === null) return item;
-      return Object.fromEntries(
-        Object.entries(item).map(([key, inner]) => [
-          key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`),
-          convert(inner),
-        ]),
-      );
-    };
-    return convert(value) as Record<string, unknown>;
-  }
-
   test("an opened configuration naming it as a credential is told so, and it is refused as the replacement", () => {
     putKey(accountKey);
     writeSftpConfiguration(accountKey);
@@ -352,5 +360,149 @@ describe("what covers the account's signing identity on Windows", () => {
     ]);
     stubPlatform("linux");
     expect([...manager.referencedCredentialPaths()]).toEqual([]);
+  });
+});
+
+// The two places the default key is, one per code path, under the console's
+// own checks whichever platform runs the test.
+describe("a run over an alcove.yaml kept in the working folder", () => {
+  type Started = "invitation" | "acceptance";
+
+  /** Start a filedrop run over a kept alcove.yaml naming `folders`, on a
+   * console whose own shared folder is another, and leave it running. */
+  async function keptFileRun(
+    started: Started,
+    folders: Record<string, string>,
+  ): Promise<JobManager> {
+    fs.writeFileSync(
+      path.join(dataRoot, "alcove.yaml"),
+      [
+        "connection:",
+        "  channel: filedrop",
+        ...Object.entries(folders).map(
+          ([key, folder]) => `  ${key}: ${JSON.stringify(folder)}`,
+        ),
+        // A pair of folders is valid in retain mode alone.
+        ...("path" in folders
+          ? []
+          : [
+              "  options: { retain_files: true, lockless_rendezvous: true, " +
+                "timestamp_in_filename: true }",
+            ]),
+        "linkage_terms:",
+        ...linkageTermsLines(),
+        "",
+      ].join("\n"),
+    );
+    const manager = new JobManager({
+      dataRoot,
+      binaryPath: STUB_CLI_PATH,
+      jobRendezvousDir: scratchDir("console-shared"),
+      jobInputDir: inviteInputDir(scratchDir),
+      heldInvitations: testHeldInvitations(),
+      childEnv: {
+        ...(await inviteStubEnv()),
+        ...acceptStubEnv(),
+        STUB_FD3_EVENTS: JSON.stringify([]),
+        STUB_DELAY_MS: "1000",
+      },
+    });
+    managers.push(manager);
+    if (started === "acceptance") {
+      await manager.createJob(validFiledropAcceptanceIntent());
+      return manager;
+    }
+    const { signalingServer: _server, ...request } =
+      validWebrtcInvitationRequest();
+    await manager.mintInvitation({ ...request, channel: "filedrop" });
+    await manager.createJob({
+      channel: "filedrop",
+      side: "inviter",
+      linkageTerms: validLinkageTerms(),
+      sharedSecret: VALID_SHARED_SECRET,
+      inputFile: { name: TEST_INVITE_INPUT_NAME },
+    });
+    return manager;
+  }
+
+  const fingerprintOn = (manager: JobManager) =>
+    manager.resolveSigningFingerprint({
+      identityLabel: "Agency A",
+      exportCertificate: false,
+    });
+
+  const PLACES = [
+    {
+      platform: "win32",
+      keyPlace: () => accountKey,
+      holding: () => configHome,
+      apart: () => dataRoot,
+    },
+    {
+      platform: "linux",
+      keyPlace: () => folderKey,
+      holding: () => dataRoot,
+      apart: () => configHome,
+    },
+  ] as const;
+
+  const LAYOUTS = [
+    {
+      layout: "path",
+      started: "invitation",
+      folders: (holder: string) => ({ path: holder }),
+    },
+    {
+      layout: "path",
+      started: "acceptance",
+      folders: (holder: string) => ({ path: holder }),
+    },
+    {
+      layout: "outbound_path",
+      started: "invitation",
+      folders: (holder: string) => ({
+        inbound_path: scratchDir("kept-in"),
+        outbound_path: holder,
+      }),
+    },
+    {
+      layout: "inboundPath",
+      started: "acceptance",
+      folders: (holder: string) => ({
+        inboundPath: holder,
+        outboundPath: scratchDir("kept-out"),
+      }),
+    },
+  ] as const;
+
+  describe.each(PLACES)("on $platform", (place) => {
+    beforeEach(() => {
+      stubPlatform(place.platform);
+    });
+
+    test.each(LAYOUTS)(
+      "no key is made in the folder its $layout names, after an $started",
+      async ({ started, folders }) => {
+        const manager = await keptFileRun(started, folders(place.holding()));
+        await expect(fingerprintOn(manager)).resolves.toEqual({
+          kind: "syncing",
+        });
+        expect(fs.existsSync(place.keyPlace())).toBe(false);
+
+        putKey(place.keyPlace());
+        await expect(fingerprintOn(manager)).resolves.toMatchObject({
+          kind: "ok",
+          created: false,
+        });
+      },
+    );
+
+    test("a key is made where the folder it names does not hold it", async () => {
+      const manager = await keptFileRun("invitation", { path: place.apart() });
+      await expect(fingerprintOn(manager)).resolves.toMatchObject({
+        kind: "ok",
+        created: true,
+      });
+    });
   });
 });

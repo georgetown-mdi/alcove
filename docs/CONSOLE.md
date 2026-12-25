@@ -472,7 +472,7 @@ Treat the folder your key is in as you treat the results: readable only by you, 
 - Moving your key is enough only where it was never in a folder your partner syncs. You can then move it to the secrets directory and pick it there under **Where your signing key is kept**. Do not pick a file you do not recognise as your own.
 - A key that has been in a folder your partner syncs may already have been copied, wherever you move it. Once the place your key is kept is in no folder your partner syncs, make a new key with the command under **About your signing key**, and send your partners its new fingerprint. Each of them must trust it on their side.
 - The check reads the mount paths, their resolved real paths, and folder identity, and one fixed file name in each place your key can be. A layout bound in again under another name, or a copy of the key under another name, is not seen; the console says beside the signing control what the check covers. A separate mount is what removes the risk.
-- An exchange over an `alcove.yaml` you kept in your folder runs as on the command line, which warns rather than refuses where that file's signing key is in the shared folder; the console shows the command's warning with the run.
+- An exchange over an `alcove.yaml` you kept in your folder runs as on the command line, which warns rather than refuses where the run signs with a key in the shared folder; the console shows the command's warning with the run.
 
 ## Graduating to a scheduled run
 

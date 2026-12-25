@@ -83,6 +83,7 @@ import {
   workingFolderNamesKeyStore,
   workingFolderRetainFiles,
   workingFolderServerCredentials,
+  workingFolderSharedFolders,
 } from "./workingFolderExchangeFiles";
 import {
   acceptConnectionArgv,
@@ -731,14 +732,14 @@ export type PartnerCertificateTrustResult =
  * occupied until the child's exit is observed (see {@link JobManager.maybeFreeSlot}).
  *
  * `channel` is the occupying run's transport, and `sharedFolders` the folders
- * a filedrop run syncs, held in both phases because a filedrop run makes those
+ * a filedrop run syncs ({@link JobManager.syncedFolders}), held in both phases
+ * because a filedrop run makes those
  * folders an exchange's own working folders for its duration, which bears on
  * what else may be written there ({@link JobManager.resolveSigningFingerprint}).
  */
 type ExchangeSlot = {
   channel: JobCreateIntent["channel"];
-  /** The shared folders a filedrop run reads and writes ({@link RunSharedFolders});
-   * empty on any other channel. */
+  /** The shared folders a filedrop run syncs; empty on any other channel. */
   sharedFolders: ReadonlyArray<string>;
 } & (
   | { phase: "starting"; id: string }
@@ -1282,7 +1283,13 @@ export class JobManager {
       phase: "starting",
       id,
       channel: intent.channel,
-      sharedFolders: sharedFolderPaths,
+      // An acceptance with no pair yet runs over an alcove.yaml already in the
+      // working folder, where there is one.
+      sharedFolders: this.syncedFolders(
+        sharedFolders,
+        overKeptFiles ||
+          (isAcceptanceIntent(intent) && pairToRunOver === undefined),
+      ),
     };
 
     let workdir: string | null = null;
@@ -1421,6 +1428,23 @@ export class JobManager {
   }
 
   /**
+   * The folders a run syncs: those of `sharedFolders`, and, for a filedrop run
+   * over an `alcove.yaml` kept in the working folder (`overKeptFile`), the ones
+   * that file names, which the console's mounts need not be. Empty for a run
+   * with no `sharedFolders`, on any other channel.
+   */
+  private syncedFolders(
+    sharedFolders: RunSharedFolders | undefined,
+    overKeptFile: boolean,
+  ): Array<string> {
+    if (sharedFolders === undefined) return [];
+    const dirs = sharedFolders.legs.map(([dir]) => dir);
+    return overKeptFile
+      ? [...dirs, ...workingFolderSharedFolders(this.dataRoot)]
+      : dirs;
+  }
+
+  /**
    * The absolute path of the signing identity a request or an intent names: the
    * operator's configured location, or the console's default when it names none.
    *
@@ -1447,7 +1471,8 @@ export class JobManager {
    * Whether a filedrop run would publish this party's signing identity: an
    * identity file is at one of the paths below, and one of the run's shared
    * folders (`sharedFolders`: the console's mounts, or the folders a file run
-   * in place names) IS or HOLDS a directory it sits in
+   * in place names; never those a kept `alcove.yaml` names, which the CLI
+   * warns about) IS or HOLDS a directory it sits in
    * ({@link signingIdentityDirectories}) -- the layout in which a key there is a
    * key the partner reads. A folder INSIDE that directory and a folder beside
    * it both hold nothing of it.
@@ -1486,7 +1511,7 @@ export class JobManager {
   /**
    * Whether creating the identity now would write the private key into a folder
    * a live filedrop exchange is syncing to the partner: the slot holds a filedrop
-   * run, no identity file is there yet, and one of that run's shared folders
+   * run, no identity file is there yet, and one of the folders that run syncs
    * holds the directory one would be created in.
    *
    * Asked of the path the create would land at, which is the console's
@@ -2545,8 +2570,8 @@ export class JobManager {
    * racing the same file.
    *
    * Creating the identity is answered `syncing` -- no child runs -- while a
-   * filedrop exchange occupies the exchange slot and its rendezvous holds the
-   * directory the key would be written into
+   * filedrop exchange occupies the exchange slot and a folder it syncs holds
+   * the directory the key would be written into
    * ({@link mintWouldLandInSyncedFolder}); the run's own create-time refusal
    * cannot see a key that did not exist when it started.
    *
@@ -2734,7 +2759,10 @@ export class JobManager {
       record,
       deleted: false,
       channel: intent.channel,
-      sharedFolders: (sharedFolders?.legs ?? []).map(([dir]) => dir),
+      sharedFolders: this.syncedFolders(
+        sharedFolders,
+        workingFolderPair?.overKeptFiles === true,
+      ),
     };
 
     // One value for the preflight's recovery copy and for what the child is told

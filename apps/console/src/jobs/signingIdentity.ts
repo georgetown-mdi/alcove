@@ -30,7 +30,7 @@ import {
   resolveWorkdirFile,
 } from "./workdir";
 import { linkTargetOrAsNamed, resolveMountPath } from "./mountBrowse";
-import { runCapturedCliChild } from "./capturedCliChild";
+import { identityFlag, runCapturedCliChild } from "./capturedCliChild";
 
 import type { InPlaceSigningIdentity } from "@alcove/console-job-api/disclosedConfiguration";
 import type { JobSigningIdentityLocation } from "@alcove/console-job-api/intentSchemas";
@@ -568,7 +568,9 @@ export type FingerprintAction =
  * result is the contract line, plus two server-composed absolute paths and
  * the operator's identity label, or `--upgrade` in its place. Each
  * value-bearing flag is a single `--flag=value` token so a `-`-leading label
- * cannot be misparsed by yargs as its own flag.
+ * cannot be misparsed by yargs as its own flag; the label is quoted
+ * ({@link identityFlag}) so none reads as absent for the working folder's
+ * `alcove.yaml` to supply.
  *
  * No `--config-file`: the CLI falls back to `./alcove.yaml` relative to
  * the child's cwd, bounded by the pinned `cwd` ({@link runSigningFingerprint}).
@@ -589,7 +591,7 @@ export function fingerprintArgv(
     "fingerprint",
     "--json",
     `--identity-file=${args.identityPath}`,
-    args.upgrade === true ? "--upgrade" : `--identity=${args.identityLabel}`,
+    args.upgrade === true ? "--upgrade" : identityFlag(args.identityLabel),
     ...(args.exportPath !== undefined
       ? [`--export-certificate=${args.exportPath}`]
       : []),

@@ -98,6 +98,15 @@ export interface CapturedChildStop {
 }
 
 /**
+ * The `--identity` token the CLI reads back as `label` exactly: its argument
+ * parser takes one pair of matching quotes off a value, so the label goes
+ * inside a pair of its own.
+ */
+export function identityFlag(label: string): string {
+  return `--identity="${label}"`;
+}
+
+/**
  * Spawn `node argv` for a one-shot CLI child, capture its stdout under
  * `stdoutCap` or {@link CAPTURED_STDOUT_CAP}, and settle on the child's
  * `close`: once it has exited and its stdio has closed, whether it ended on its own, the watchdog

@@ -1159,7 +1159,7 @@ describe("alcove accept", () => {
       "--no-run",
       `--config-file=${configPathIn(dataRoot)}`,
       `--key-file=${keyPathIn(dataRoot)}`,
-      "--identity=Accepting Org",
+      '--identity="Accepting Org"',
       "--csv-delimiter=;",
       `@${accepted.invitationPath}`,
       fs.realpathSync(path.join(inputs, TEST_INVITE_INPUT_NAME)),

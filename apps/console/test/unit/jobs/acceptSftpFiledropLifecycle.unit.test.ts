@@ -263,7 +263,7 @@ function recordedAccept(record: string): {
     argv,
     invitation,
     connectionArgv: argv.slice(
-      argv.indexOf("--identity=Accepting Org") + 1,
+      argv.indexOf('--identity="Accepting Org"') + 1,
       argv.findIndex((token) => token.startsWith("@")),
     ),
   };
@@ -424,7 +424,7 @@ describe("an SFTP acceptance", () => {
       "--no-run",
       `--config-file=${path.join(dataRoot, JOB_FILE_NAMES.config)}`,
       `--key-file=${path.join(dataRoot, JOB_FILE_NAMES.key)}`,
-      "--identity=Accepting Org",
+      '--identity="Accepting Org"',
       "--csv-delimiter=;",
       "--keep-url-folder",
       "--server-username=linkage",
