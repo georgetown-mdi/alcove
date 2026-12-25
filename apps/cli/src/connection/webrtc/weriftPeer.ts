@@ -197,17 +197,18 @@ export const FINAL_ATTEMPT_STRETCH = 1.5;
 const ATTEMPT_OFFER_QUIET_MS = 30_000;
 
 /**
- * How long a re-registration answered `ID-TAKEN` is retried. The broker holds
+ * How long a registration answered `ID-TAKEN` is retried: any after a wait's
+ * first, and the first too in a wait under two secrets. The broker holds
  * the id of a socket that vanished without closing until its 90 s liveness
- * timeout passes, so an attempt that follows one whose network dropped is
- * refused for up to that long; this is that timeout with margin.
+ * timeout passes, so one that follows a dropped network is refused for up to
+ * that long; this is that timeout with margin.
  */
 const ID_TAKEN_RETRY_WINDOW_MS = 120_000;
 
-/** The first wait before a refused or failed re-registration is tried again; each later wait doubles, up to the maximum below. */
+/** The first wait before a refused or failed registration is tried again; each later wait doubles, up to the maximum below. */
 export const ID_TAKEN_RETRY_FIRST_DELAY_MS = 500;
 
-/** The longest wait between two tries of a refused or failed re-registration. */
+/** The longest wait between two tries of a refused or failed registration. */
 export const ID_TAKEN_RETRY_MAX_DELAY_MS = 10_000;
 
 /**
@@ -1212,6 +1213,10 @@ function candidateFrom(payload: unknown): Record<string, unknown> | undefined {
   return candidate as Record<string, unknown>;
 }
 
+const ID_STILL_HELD_NOTICE =
+  "the coordination server still holds this party's peer id from an earlier " +
+  "connection; registering again shortly";
+
 /** What a rendezvous whose signal aborted rejects with, at every phase. */
 function rendezvousCancelledError(): ConnectionError {
   return new ConnectionError("the WebRTC rendezvous was cancelled", "closed");
@@ -1321,7 +1326,9 @@ export async function openWebRtcPeerSession(
  * first to open is the session and ends the other. A rendezvous that ends with
  * no partner leaves the outcome to the other, which ends at the same deadline
  * unless a partner it met keeps it going; any other failure ends both, as it
- * would end a single rendezvous. Both build from one configured list, so the
+ * would end a single rendezvous. A first registration answered `ID-TAKEN` is
+ * tried again: a party holds a previous secret after a run that was cut, whose
+ * ids the broker may still hold. Both build from one configured list, so the
  * first logs the lines {@link buildPeerConfiguration} gives for it, once for
  * the run, and the second logs none.
  */
@@ -1353,7 +1360,10 @@ async function openUnderBothSecrets(
               : AbortSignal.any([options.signal, ended.signal]),
           onRegistered,
         },
-        index === 0 ? log : SILENT_PEER_CONFIGURATION_NOTICES,
+        {
+          notices: index === 0 ? log : SILENT_PEER_CONFIGURATION_NOTICES,
+          retryHeldFirstId: true,
+        },
       ).then(
         (session) => ({ session }),
         (error: unknown) => ({ error }),
@@ -1386,11 +1396,16 @@ async function openUnderBothSecrets(
 /**
  * {@link openWebRtcPeerSession} under the one secret `options` names. The
  * first attempt logs its configuration's lines to `notices`; later attempts
- * log none.
+ * log none. `retryHeldFirstId` tries a first registration answered `ID-TAKEN`
+ * again as a later one is, instead of failing at once; one refused to the end
+ * fails with that first refusal.
  */
 async function openRendezvous(
   options: WebRtcPeerOptions,
-  notices: PeerConfigurationNotices = log,
+  {
+    notices = log,
+    retryHeldFirstId = false,
+  }: { notices?: PeerConfigurationNotices; retryHeldFirstId?: boolean } = {},
 ): Promise<WebRtcPeerSession> {
   const {
     location,
@@ -1499,6 +1514,7 @@ async function openRendezvous(
         socketFactory,
         certificateProbe,
       });
+    let firstRefusal: BrokerIdTakenError | undefined;
     if (!reregistration) {
       try {
         return await connect();
@@ -1508,17 +1524,29 @@ async function openRendezvous(
           err instanceof BrokerSocketDroppedError
         )
           onPathFailed?.("signaling-unreachable");
-        throw err;
+        if (!retryHeldFirstId || !(err instanceof BrokerIdTakenError))
+          throw err;
+        firstRefusal = err;
       }
     }
-    // A re-registration follows one that succeeded in this run, so a refusal
-    // or an unreachable signaling server is waited out within the rendezvous
-    // deadline rather than read as the misconfiguration it is on a first
-    // registration. The broker holds the id of a socket that vanished without
-    // closing until its liveness timeout, so `ID-TAKEN` gets its own window.
+    // The signaling server has answered this run once already, so a refusal
+    // or an unreachable server is waited out within the rendezvous deadline
+    // rather than read as the misconfiguration it is on a first registration.
+    // The broker holds the id of a socket that vanished without closing until
+    // its liveness timeout, so `ID-TAKEN` gets its own window.
     let refusedSince: number | undefined;
     let unreachableReported = false;
     let delayMs = ID_TAKEN_RETRY_FIRST_DELAY_MS;
+    if (firstRefusal !== undefined) {
+      refusedSince = Date.now();
+      log.debug(ID_STILL_HELD_NOTICE);
+      await waitUnlessCancelled(
+        Math.min(delayMs, Math.max(0, deadline - refusedSince)),
+        signal,
+        rendezvousCancelledError,
+      );
+      delayMs *= 2;
+    }
     for (;;) {
       // A retry's open wait ends with the rendezvous deadline, not past it.
       const openTimeoutMs = Math.min(
@@ -1544,18 +1572,16 @@ async function openRendezvous(
         )
           throw arrivalTimeout();
         const now = Date.now();
-        if (now >= deadline) throw idTaken ? arrivalTimeout() : err;
+        if (now >= deadline)
+          throw idTaken ? (firstRefusal ?? arrivalTimeout()) : err;
         let waitMs = Math.min(delayMs, deadline - now);
         if (idTaken) {
           refusedSince ??= now;
           const windowLeftMs = refusedSince + idTakenRetryWindowMs - now;
           if (windowLeftMs <= 0)
-            throw idTakenAfterRetryError(idTakenRetryWindowMs);
+            throw firstRefusal ?? idTakenAfterRetryError(idTakenRetryWindowMs);
           waitMs = Math.min(waitMs, windowLeftMs);
-          log.debug(
-            "the coordination server still holds this party's peer id from the " +
-              "previous connection attempt; registering again shortly",
-          );
+          log.debug(ID_STILL_HELD_NOTICE);
         } else if (!unreachableReported) {
           unreachableReported = true;
           log.info(
@@ -1568,7 +1594,8 @@ async function openRendezvous(
           log.debug(retryNotice(err, "registering again shortly"));
         }
         await waitUnlessCancelled(waitMs, signal, rendezvousCancelledError);
-        if (Date.now() >= deadline) throw idTaken ? arrivalTimeout() : err;
+        if (Date.now() >= deadline)
+          throw idTaken ? (firstRefusal ?? arrivalTimeout()) : err;
         delayMs = Math.min(2 * delayMs, ID_TAKEN_RETRY_MAX_DELAY_MS);
       }
     }

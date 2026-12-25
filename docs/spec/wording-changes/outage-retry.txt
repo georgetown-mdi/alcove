@@ -1,0 +1,14 @@
+- The rendezvous budget is checked only as an attempt starts, and a registration after the first waits for `OPEN` no longer than the time left in it. -> The rendezvous budget is checked only as an attempt starts, and a registration after the first, or a retry of a first one, waits for `OPEN` no longer than the time left in it.
+- A first registration answered `ID-TAKEN` fails at once, as above. -> A first registration answered `ID-TAKEN` fails at once, as above, unless the run waits under two secrets.
+- ID-taken retry window | 2 min | How long a CLI registration after the first that is answered `ID-TAKEN` is tried again; above the broker's 90 s liveness timeout for a socket that vanished without closing -> ID-taken retry window | 2 min | How long a CLI registration after the first, or any registration of a CLI or browser acceptor waiting under two secrets, that is answered `ID-TAKEN` is tried again; above the broker's 90 s liveness timeout for a socket that vanished without closing
+- - -> **An id still held from a dropped run.**
+- - -> An acceptor that holds a previous secret most often follows a run that was cut, so the coordination server may still hold either acceptor id.
+- - -> A registration refused for that reason, a first one included, is tried again beside the wait under the other secret, which goes on ([Re-registering the same id](WEBRTC_TRANSPORT.md#connection-attempts)).
+- - -> Both ids are tried because the partner may be on either secret, and because a dropped run that itself held a previous secret had registered both.
+- - -> Stated limit: a second run of the same side, which is refused the same way, ends only once the retry window or its wait for the partner does, not at once, and goes on under the secrets it loaded if the first run ends before then.
+- - -> **Two secrets, and an id still held.**
+- - -> An acceptor waiting under its current and its previous secret ([KEY_EXCHANGE.md](KEY_EXCHANGE.md#webrtc-rendezvous-peer-id-derivation), While the acceptor holds a previous secret) tries a first registration answered `ID-TAKEN` again too, under either secret, on the schedule and for the window a later one gets.
+- - -> Still refused when the window or the rendezvous budget ends, whichever is first, the wait fails with the refusal a first registration gets.
+- - -> A browser acceptor waiting under two secrets does the same: each try is a new PeerJS peer under the same id, and its wait for the partner is counted from the first refusal, so the retry does not lengthen the wait.
+- - -> A browser run registers once otherwise and has no other retry.
+- - -> A CLI retry of a first registration answered `ID-TAKEN` that fails this way is tried again as a later registration is, since the refusal showed the server reachable; a browser's fails the wait.

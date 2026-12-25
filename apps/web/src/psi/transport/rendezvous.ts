@@ -89,6 +89,20 @@ const DEFAULT_DIAL_ATTEMPT_TIMEOUT_MS = 30_000;
  */
 export const BROKER_REGISTRATION_TIMEOUT_MS = 30_000;
 
+/**
+ * How long an acceptor's registration refused because its id is taken is
+ * tried again, where the caller asks for it. The coordination server holds the
+ * id of a socket that vanished without closing until its liveness timeout;
+ * this is that timeout with margin (`test/unit/psi/signalingReaping.test.ts`).
+ */
+export const HELD_ID_RETRY_WINDOW_MS = 120_000;
+
+/** The first wait before a refused registration is tried again; each later
+ * wait doubles, up to {@link HELD_ID_RETRY_MAX_DELAY_MS}. */
+const HELD_ID_RETRY_FIRST_DELAY_MS = 500;
+
+const HELD_ID_RETRY_MAX_DELAY_MS = 10_000;
+
 /** The failure of a registration that ran past a `timeoutMs` bound. */
 function brokerRegistrationTimedOut(timeoutMs: number): ConnectionError {
   const cause: FailureCause = {
@@ -525,6 +539,15 @@ function isPeerUnavailable(err: unknown): boolean {
   );
 }
 
+/** Is `err` PeerJS's error for an id the coordination server already holds? */
+function isIdTaken(err: unknown): boolean {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    (err as { type?: unknown }).type === "unavailable-id"
+  );
+}
+
 /** Normalize a PeerJS error (often a bare `{ type }` object, not an Error). */
 function asError(err: unknown): Error {
   return err instanceof Error ? err : new Error(String(err));
@@ -702,6 +725,49 @@ async function dialInviterWithRetry(
 }
 
 /**
+ * Register through `register`, trying a registration refused because the id is
+ * taken again for {@link HELD_ID_RETRY_WINDOW_MS}, or for `totalTimeoutMs`
+ * where that is shorter. Any other failure, and a refusal at the end of that
+ * time, is thrown as it came. The first refusal starts the total budget, whose
+ * end is returned as `deadline`, unset where the first try registered.
+ */
+async function registerPastHeldId(
+  register: (timeoutMs: number) => Promise<Peer>,
+  options: {
+    registrationTimeoutMs: number;
+    totalTimeoutMs: number;
+    signal?: AbortSignal;
+  },
+): Promise<{ peer: Peer; deadline: number | undefined }> {
+  const { registrationTimeoutMs, totalTimeoutMs, signal } = options;
+  let refusedAt: number | undefined;
+  let deadline: number | undefined;
+  let delayMs = HELD_ID_RETRY_FIRST_DELAY_MS;
+  for (;;) {
+    const timeoutMs =
+      deadline === undefined
+        ? registrationTimeoutMs
+        : Math.max(1, Math.min(registrationTimeoutMs, deadline - Date.now()));
+    try {
+      return { peer: await register(timeoutMs), deadline };
+    } catch (err) {
+      if (!isIdTaken(err)) throw err;
+      const now = Date.now();
+      refusedAt ??= now;
+      deadline ??= now + totalTimeoutMs;
+      const retryUntil = Math.min(
+        refusedAt + HELD_ID_RETRY_WINDOW_MS,
+        deadline,
+      );
+      if (now >= retryUntil) throw err;
+      log.debug("this side's peer id is still held; registering again shortly");
+      await delay(Math.min(delayMs, retryUntil - now), signal);
+      delayMs = Math.min(2 * delayMs, HELD_ID_RETRY_MAX_DELAY_MS);
+    }
+  }
+}
+
+/**
  * Connect to the inviter's signaling server (read off the invitation
  * `endpoint`), register under the acceptor's derived id, and dial the inviter's
  * derived id, resolving `[peer, conn]` once the channel is open. If the inviter
@@ -723,7 +789,11 @@ async function dialInviterWithRetry(
  *                      `relaySecret` is the secret the relay credential is
  *                      minted from where it is not `sharedSecret`: a managed
  *                      run's current secret, while it also dials under its
- *                      previous one.
+ *                      previous one; `retryHeldId` tries a registration
+ *                      refused because the id is taken again for
+ *                      {@link HELD_ID_RETRY_WINDOW_MS}, the dial's total
+ *                      budget running from the first refusal, and one still
+ *                      refused then fails as it does without the option.
  */
 export async function dialAsAcceptor(
   sharedSecret: string,
@@ -739,6 +809,7 @@ export async function dialAsAcceptor(
     retryDelayMs?: number;
     openTimeoutMs?: number;
     totalTimeoutMs?: number;
+    retryHeldId?: boolean;
     onPathFailed?: (failure: WebRtcPathFailure) => void;
   },
 ): Promise<[Peer, DataConnection]> {
@@ -765,24 +836,41 @@ export async function dialAsAcceptor(
     log.info(`dialing the inviter at ${loc.host}:${loc.port}`),
   );
   log.debug(`derived peer ids: inviter ${inviterId}, acceptor ${acceptorId}`);
-  const peer = makePeer(
-    acceptorId,
-    buildPeerOptions(loc, [inviterId, acceptorId], iceServers),
-  );
-  // The acceptor dials, so it takes no inbound connection at all.
-  guardInboundConnections(peer, undefined);
-  recordRelaysLeftOut(
-    peer,
-    options?.relaysLeftOut ?? [],
-    options?.defaultRelayOff === true,
-  );
-  try {
+  const register = async (timeoutMs: number): Promise<Peer> => {
+    const registering = makePeer(
+      acceptorId,
+      buildPeerOptions(loc, [inviterId, acceptorId], iceServers),
+    );
+    // The acceptor dials, so it takes no inbound connection at all.
+    guardInboundConnections(registering, undefined);
+    recordRelaysLeftOut(
+      registering,
+      options?.relaysLeftOut ?? [],
+      options?.defaultRelayOff === true,
+    );
     try {
-      await waitForPeerOpen(peer, {
-        signal,
-        timeoutMs:
-          options?.registrationTimeoutMs ?? BROKER_REGISTRATION_TIMEOUT_MS,
-      });
+      await waitForPeerOpen(registering, { signal, timeoutMs });
+    } catch (err) {
+      registering.destroy();
+      throw err;
+    }
+    return registering;
+  };
+  const registrationTimeoutMs =
+    options?.registrationTimeoutMs ?? BROKER_REGISTRATION_TIMEOUT_MS;
+  const totalTimeoutMs =
+    options?.totalTimeoutMs ?? DEFAULT_PEER_WAIT_TIMEOUT_MS;
+  let peer: Peer | undefined;
+  try {
+    let deadline: number | undefined;
+    try {
+      if (options?.retryHeldId === true)
+        ({ peer, deadline } = await registerPastHeldId(register, {
+          registrationTimeoutMs,
+          totalTimeoutMs,
+          signal,
+        }));
+      else peer = await register(registrationTimeoutMs);
     } catch (err) {
       if (signalingUnreachable(err))
         options?.onPathFailed?.("signaling-unreachable");
@@ -791,13 +879,14 @@ export async function dialAsAcceptor(
     const conn = await dialInviterWithRetry(peer, inviterId, {
       retryDelayMs: options?.retryDelayMs ?? DEFAULT_DIAL_RETRY_DELAY_MS,
       openTimeoutMs: options?.openTimeoutMs ?? DEFAULT_DIAL_ATTEMPT_TIMEOUT_MS,
-      totalTimeoutMs: options?.totalTimeoutMs ?? DEFAULT_PEER_WAIT_TIMEOUT_MS,
+      totalTimeoutMs:
+        deadline === undefined ? totalTimeoutMs : deadline - Date.now(),
       signal,
       onPathFailed: options?.onPathFailed,
     });
     return [peer, conn];
   } catch (err) {
-    peer.destroy();
+    peer?.destroy();
     // PeerJS embeds a derived id in some emitted errors (e.g. a failed
     // negotiation to the dialed id); strip the ids before the error escapes to
     // the app's error sinks.

@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import {
+  HELD_ID_RETRY_WINDOW_MS,
+  PEER_PING_INTERVAL_MS,
+} from "@psi/transport/rendezvous";
 import { CheckBrokenConnections } from "@alcove/peerjs-broker/services/checkBrokenConnections/index";
 import { Client } from "@alcove/peerjs-broker/models/client";
-import { PEER_PING_INTERVAL_MS } from "@psi/transport/rendezvous";
 import { Realm } from "@alcove/peerjs-broker/models/realm";
 import defaultConfig from "@alcove/peerjs-broker/config/index";
 
@@ -64,6 +67,14 @@ describe("liveness-timeout config invariant", () => {
   test("unconfirmed_timeout stays at least 4x the heartbeat cadence", () => {
     expect(defaultConfig.unconfirmed_timeout).toBeGreaterThanOrEqual(
       4 * PEER_PING_INTERVAL_MS,
+    );
+  });
+
+  // The broker frees a vanished socket's id at the first check past
+  // alive_timeout, and a refused registration is next tried up to 10 s later.
+  test("the retry of a held id outlasts alive_timeout by at least two waits", () => {
+    expect(HELD_ID_RETRY_WINDOW_MS).toBeGreaterThanOrEqual(
+      defaultConfig.alive_timeout + 20_000,
     );
   });
 });

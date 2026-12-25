@@ -478,9 +478,14 @@ export async function beginManagedRendezvous(
     });
     return { side: "inviter", peer };
   }
-  const dial = (secret: string, dialSignal: AbortSignal | undefined) =>
+  const dial = (
+    secret: string,
+    dialSignal: AbortSignal | undefined,
+    retryHeldId = false,
+  ) =>
     flows.dialAsAcceptor(secret, endpoint, {
       signal: dialSignal,
+      retryHeldId,
       ...relayPlan,
       relaySecret: sharedSecret,
       ...registrationBound,
@@ -493,7 +498,11 @@ export async function beginManagedRendezvous(
   const [peer, conn] =
     previous === undefined || previous === sharedSecret
       ? await dial(sharedSecret, signal)
-      : await dialUnderBothSecrets(dial, [sharedSecret, previous], signal);
+      : await dialUnderBothSecrets(
+          (secret, dialSignal) => dial(secret, dialSignal, true),
+          [sharedSecret, previous],
+          signal,
+        );
   return { side: "acceptor", peer, conn };
 }
 
@@ -504,7 +513,9 @@ export async function beginManagedRendezvous(
  * from the acceptor id of the secret it holds. The first channel to open is
  * the run's, and the other dial is stopped and its peer destroyed. A dial that
  * ends with no partner leaves the outcome to the other, which ends at the same
- * deadline unless it met the partner; any other failure ends both.
+ * deadline unless it met the partner; any other failure ends both. `dial`
+ * tries an id the coordination server holds again: a party holds a previous
+ * secret after a run that was cut, whose ids the server may still hold.
  */
 async function dialUnderBothSecrets(
   dial: (

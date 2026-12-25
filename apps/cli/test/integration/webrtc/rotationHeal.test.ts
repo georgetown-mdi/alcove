@@ -14,6 +14,7 @@ import {
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { prepareForExchange } from "@alcove/core/exchange";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import { loadKeyFile, saveKeyFile } from "../../../src/keyFile";
@@ -196,6 +197,35 @@ function keyFileOf(role: Role): KeyFile {
   return loadKeyFile(path.join(work, `${role}.key`))!;
 }
 
+/**
+ * Register at the broker under the acceptor id `secret` derives, as a dropped
+ * run's socket still is, and return what frees it, in place of the broker's
+ * liveness timeout.
+ */
+async function holdAcceptorId(secret: string): Promise<() => void> {
+  const id = await deriveRendezvousPeerId(secret, "acceptor");
+  const query = new URLSearchParams({
+    key: broker.key,
+    id,
+    token: "dropped-run",
+    version: "1.5.5",
+  });
+  const mount = broker.path.replace(/\/+$/, "");
+  const socket = new WebSocket(
+    `ws://127.0.0.1:${broker.port}${mount}/peerjs?${query.toString()}`,
+  );
+  await new Promise<void>((resolve, reject) => {
+    socket.addEventListener("message", ({ data }) => {
+      if (String(data).includes('"OPEN"')) resolve();
+      else reject(new Error(`the broker answered ${String(data)}`));
+    });
+    socket.addEventListener("error", () =>
+      reject(new Error("the broker refused the socket")),
+    );
+  });
+  return () => socket.close();
+}
+
 test("the run after a cut meets the inviter left on the secret before it, completes, and both report the heal", async () => {
   const before = generateSharedSecret();
   const retired = [{ verifier: await deriveHistoryVerifier(before) }];
@@ -248,6 +278,34 @@ test("an acceptor still holding the secret before one both saved meets its partn
   expect(acceptor.sharedSecret).not.toBe(current);
   expect(acceptor.previousSharedSecret).toBeUndefined();
 }, 180_000);
+
+test.each(["current", "previous"] as const)(
+  "an acceptor whose ids the broker still holds from a dropped run completes with an inviter on its %s secret once they are freed",
+  async (partnerOn) => {
+    const current = generateSharedSecret();
+    const previous = generateSharedSecret();
+    const releases = await Promise.all([current, previous].map(holdAcceptorId));
+    const freed = setTimeout(() => {
+      for (const release of releases) release();
+    }, 3_000);
+
+    try {
+      const { settled } = await runBoth({
+        acceptor: { sharedSecret: current, previousSharedSecret: previous },
+        inviter: { sharedSecret: partnerOn === "current" ? current : previous },
+      });
+      expect(settled.inviter.status).toBe("fulfilled");
+      expect(settled.acceptor.status).toBe("fulfilled");
+      expect(keyFileOf("acceptor").sharedSecret).toBe(
+        keyFileOf("inviter").sharedSecret,
+      );
+    } finally {
+      clearTimeout(freed);
+      for (const release of releases) release();
+    }
+  },
+  180_000,
+);
 
 test.skipIf(process.getuid?.() === 0)(
   "an acceptor that could not remove the secret before finishes its run with a notice and no abort, and its next run removes it",

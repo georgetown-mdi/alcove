@@ -4,12 +4,15 @@ import { default as EventEmitter } from "eventemitter3";
 
 import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
 import { enrollRelayKeyWithinWait } from "@alcove/core/relayRegistrarClient";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
   BROKER_REGISTRATION_TIMEOUT_MS,
+  HELD_ID_RETRY_WINDOW_MS,
   buildIceServers,
+  dialAsAcceptor,
 } from "@psi/transport/rendezvous";
 import {
   ManagedSignalingEndpointRefusedError,
@@ -1097,5 +1100,213 @@ describe("beginManagedRendezvous: an acceptor holding a previous secret", () => 
     });
     expect(inviterCalls.map((call) => call.secret)).toEqual([current]);
     expect(acceptorCalls).toHaveLength(0);
+  });
+});
+
+describe("beginManagedRendezvous: an acceptor id the server still holds from a dropped run", () => {
+  const SERVER_HOLD_MS = 90_000;
+  const CURRENT = generateSharedSecret();
+  const PREVIOUS = generateSharedSecret();
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** The scripted coordination server: it refuses an id in `heldMs` until that
+   * long after the start, and answers a dial of an inviter id in `present`
+   * by opening the channel, of any other as `peer-unavailable`. */
+  function scriptedServer(
+    heldMs: Record<string, number>,
+    present: Set<string>,
+  ): {
+    flows: ManagedRendezvousFlows;
+    peers: Array<{ id: string; destroy: ReturnType<typeof vi.fn> }>;
+  } {
+    const startedAt = Date.now();
+    const peers: Array<{ id: string; destroy: ReturnType<typeof vi.fn> }> = [];
+    const peerFactory = (id: string): Peer => {
+      const peer = Object.assign(new EventEmitter(), {
+        id,
+        destroy: vi.fn(),
+        disconnect: vi.fn(),
+        connect: (inviterId: string) => {
+          const conn = Object.assign(new EventEmitter(), { close: vi.fn() });
+          queueMicrotask(() => {
+            if (present.has(inviterId)) conn.emit("open");
+            else peer.emit("error", { type: "peer-unavailable" });
+          });
+          return conn;
+        },
+      });
+      peers.push(peer);
+      const refused = Date.now() - startedAt < (heldMs[id] ?? 0);
+      queueMicrotask(() =>
+        refused
+          ? peer.emit("error", { type: "unavailable-id" })
+          : peer.emit("open", id),
+      );
+      return peer as unknown as Peer;
+    };
+    const flows: ManagedRendezvousFlows = {
+      listenAsInviter: () => Promise.reject(new Error("not the inviter")),
+      dialAsAcceptor: (secret, endpoint, options) =>
+        dialAsAcceptor(secret, endpoint, { ...options, peerFactory }),
+    };
+    return { flows, peers };
+  }
+
+  /** Begin a run as the acceptor on a clock the test advances. */
+  async function beginHeld(options: {
+    held: ReadonlyArray<string>;
+    heldMs: number;
+    present?: Set<string>;
+    peerWaitTimeoutMs?: number;
+    previousSharedSecret?: string;
+  }) {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    stubAppLocation();
+    const heldIds = await Promise.all(
+      options.held.map((secret) => deriveRendezvousPeerId(secret, "acceptor")),
+    );
+    const { flows, peers } = scriptedServer(
+      Object.fromEntries(heldIds.map((id) => [id, options.heldMs])),
+      options.present ?? new Set(),
+    );
+    let outcome: { value: unknown } | { error: unknown } | undefined;
+    void begin("acceptor", CURRENT, exchangeFile(), {
+      flows,
+      ...(options.previousSharedSecret !== undefined && {
+        previousSharedSecret: options.previousSharedSecret,
+      }),
+      ...(options.peerWaitTimeoutMs !== undefined && {
+        peerWaitTimeoutMs: options.peerWaitTimeoutMs,
+      }),
+    }).then(
+      (value) => (outcome = { value }),
+      (error: unknown) => (outcome = { error }),
+    );
+    const legs = options.previousSharedSecret === undefined ? 1 : 2;
+    await vi.waitFor(() =>
+      expect(new Set(peers.map((peer) => peer.id)).size).toBe(legs),
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    return { peers, outcome: () => outcome };
+  }
+
+  const heldCases = [
+    { held: "the previous secret's id", secrets: [PREVIOUS] },
+    { held: "each secret's id", secrets: [CURRENT, PREVIOUS] },
+  ];
+
+  test.each(
+    heldCases.flatMap((held) => [
+      { ...held, partner: "current", partnerSecret: CURRENT },
+      { ...held, partner: "previous", partnerSecret: PREVIOUS },
+    ]),
+  )(
+    "with $held held, the wait goes on and meets a partner on the $partner secret",
+    async ({ secrets, partnerSecret }) => {
+      const present = new Set<string>();
+      const { peers, outcome } = await beginHeld({
+        held: secrets,
+        heldMs: SERVER_HOLD_MS,
+        present,
+        previousSharedSecret: PREVIOUS,
+      });
+      await vi.advanceTimersByTimeAsync(HELD_ID_RETRY_WINDOW_MS + 1_000);
+      expect(outcome()).toBeUndefined();
+
+      present.add(await deriveRendezvousPeerId(partnerSecret, "inviter"));
+      await vi.advanceTimersByTimeAsync(2_000);
+      const acceptorId = await deriveRendezvousPeerId(
+        partnerSecret,
+        "acceptor",
+      );
+      expect(outcome()).toMatchObject({
+        value: { side: "acceptor", peer: { id: acceptorId } },
+      });
+      const kept = peers.filter((peer) => peer.destroy.mock.calls.length === 0);
+      expect(kept.map((peer) => peer.id)).toEqual([acceptorId]);
+    },
+  );
+
+  test("a partner on the current secret is met while the previous secret's id is still held", async () => {
+    const present = new Set<string>();
+    const { peers, outcome } = await beginHeld({
+      held: [PREVIOUS],
+      heldMs: SERVER_HOLD_MS,
+      present,
+      previousSharedSecret: PREVIOUS,
+    });
+    present.add(await deriveRendezvousPeerId(CURRENT, "inviter"));
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(outcome()).toMatchObject({ value: { side: "acceptor" } });
+
+    const registered = peers.length;
+    await vi.advanceTimersByTimeAsync(SERVER_HOLD_MS);
+    expect(peers).toHaveLength(registered);
+  });
+
+  test.each([
+    ...heldCases.map((held) => ({
+      ...held,
+      ends: "the retry window",
+      peerWaitTimeoutMs: undefined,
+      endsAtMs: HELD_ID_RETRY_WINDOW_MS,
+    })),
+    {
+      held: "each secret's id",
+      secrets: [CURRENT, PREVIOUS],
+      ends: "a shorter wait",
+      peerWaitTimeoutMs: 60_000,
+      endsAtMs: 60_000,
+    },
+  ])(
+    "$held still refused at the end of $ends ends the wait as a refused registration",
+    async ({ secrets, peerWaitTimeoutMs, endsAtMs }) => {
+      const { peers, outcome } = await beginHeld({
+        held: secrets,
+        heldMs: Infinity,
+        previousSharedSecret: PREVIOUS,
+        peerWaitTimeoutMs,
+      });
+      await vi.advanceTimersByTimeAsync(endsAtMs - 1_000);
+      expect(outcome()).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      const ended = outcome();
+      expect(
+        failureCauseOf(ended !== undefined && "error" in ended && ended.error),
+      ).toEqual({ kind: "role-taken", at: "coordination-server" });
+      expect(peers.every((peer) => peer.destroy.mock.calls.length === 1)).toBe(
+        true,
+      );
+    },
+  );
+
+  test("the wait for a partner ends when it would have, however long the ids were held", async () => {
+    const peerWaitTimeoutMs = 5 * 60_000;
+    const { outcome } = await beginHeld({
+      held: [CURRENT, PREVIOUS],
+      heldMs: SERVER_HOLD_MS,
+      previousSharedSecret: PREVIOUS,
+      peerWaitTimeoutMs,
+    });
+    await vi.advanceTimersByTimeAsync(peerWaitTimeoutMs - 5_000);
+    expect(outcome()).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(outcome()).toMatchObject({ error: { name: "PartnerNoShowError" } });
+  });
+
+  test("a run holding no previous secret is refused at once", async () => {
+    const { peers, outcome } = await beginHeld({
+      held: [CURRENT],
+      heldMs: SERVER_HOLD_MS,
+    });
+    const ended = outcome();
+    expect(
+      failureCauseOf(ended !== undefined && "error" in ended && ended.error),
+    ).toEqual({ kind: "role-taken", at: "coordination-server" });
+    expect(peers).toHaveLength(1);
   });
 });
