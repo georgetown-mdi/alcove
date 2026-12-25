@@ -188,8 +188,9 @@ export async function resetDisclosureAccounting(id: string): Promise<void> {
  * `mayHaveSentAt` is the instant of the entry the run left before it sent
  * ({@link ./unfiledDisclosureStore.ts}, `noteMayHaveSentRun`). The record
  * replaces that entry in the same transaction, so a tab closed at any point
- * leaves one or the other. A note this build cannot read holds no entry of this
- * run and never stops the append.
+ * leaves one or the other. Where that transaction fails, the record is filed
+ * alone in a second one and the entry stays. A note this build cannot read
+ * holds no entry of this run and is left as stored.
  *
  * @throws {FormatMigrationError} if the stored accounting's migration fails.
  * @throws {ZodError} if the record or the stored accounting is invalid; the
@@ -200,7 +201,25 @@ export async function appendDisclosureRecordToStore(
   record: ExchangeRecord,
   mayHaveSentAt?: string,
 ): Promise<void> {
-  await runTransaction(
+  if (mayHaveSentAt !== undefined) {
+    try {
+      await appendInOneTransaction(id, record, mayHaveSentAt);
+      return;
+    } catch {
+      // Filed alone below: the note's half must not cost the run its record.
+    }
+  }
+  await appendInOneTransaction(id, record);
+}
+
+/** One transaction appending `record` to the accounting and, where
+ * `mayHaveSentAt` is given, removing that entry from the note. */
+function appendInOneTransaction(
+  id: string,
+  record: ExchangeRecord,
+  mayHaveSentAt?: string,
+): Promise<void> {
+  return runTransaction(
     MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME,
     "readwrite",
     ({ store, readEach }) => {
@@ -220,6 +239,7 @@ export async function appendDisclosureRecordToStore(
           const noted = readableNote(raw);
           if (noted === undefined) return;
           const left = withoutMayHaveSentRun(noted, mayHaveSentAt);
+          if (left?.entries.length === noted.entries.length) return;
           if (left === undefined) disclosures.delete(key);
           else disclosures.put(left, key);
         });

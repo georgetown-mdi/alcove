@@ -88,7 +88,7 @@ export interface StoredUnfiledDisclosure {
    * absent where the run built none. */
   record?: unknown;
   /** Set on the entry a run notes just before it sends its payload: the run
-   * may have sent, and nothing says that it did. Holds no record. */
+   * may have sent, and the entry does not say that it did. Holds no record. */
   mayHaveSent?: true;
 }
 

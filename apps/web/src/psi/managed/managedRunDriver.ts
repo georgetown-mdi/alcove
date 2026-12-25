@@ -752,12 +752,6 @@ export function runManagedExchangeInBrowser(
             },
           );
           abortMarkerLive = false;
-          if (previousSecretKept.current)
-            emitRunNotice(PREVIOUS_SECRET_KEPT_RUN_NOTICE);
-          // Terms agreed on with the partner leave nothing a kept proposal could
-          // still take on. Best-effort: a proposal left behind is one the
-          // operator can still decline.
-          await declineManagedTermsProposal(record.id).catch(() => undefined);
           // The disclosure has happened, so its record is appended BEFORE the
           // outputs are built and reported: nobody takes an unattended run's
           // completion download, an attended run's tab can close on it, and a
@@ -770,6 +764,12 @@ export function runManagedExchangeInBrowser(
             takeMayHaveSentAt(),
             onWarning,
           );
+          if (previousSecretKept.current)
+            emitRunNotice(PREVIOUS_SECRET_KEPT_RUN_NOTICE);
+          // Terms agreed on with the partner leave nothing a kept proposal could
+          // still take on. Best-effort: a proposal left behind is one the
+          // operator can still decline.
+          await declineManagedTermsProposal(record.id).catch(() => undefined);
           const receipt =
             result.signedReceipt === undefined
               ? undefined

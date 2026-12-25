@@ -83,6 +83,7 @@ import {
   noteUnfiledDisclosureRun,
   readUnfiledDisclosures,
 } from "@psi/unfiledDisclosureStore";
+import { unfiledDisclosureKey } from "@psi/unfiledDisclosure";
 import {
   managedRelayUrlHold,
   runnableManagedExchangeOrRefuse,
@@ -753,6 +754,75 @@ describe("a throw inside a transaction aborts it", () => {
     expect(
       fake.stored(MANAGED_EXCHANGE_DB_NAME, DISCLOSURES, record.id),
     ).toBeUndefined();
+  });
+});
+
+describe("removing a run's entry never costs the run its record", () => {
+  const OTHER_AT = "2026-02-07T14:00:00.000Z";
+  const quota = new DOMException("the disk is full", "QuotaExceededError");
+
+  const noteKey = (id: string) => String(unfiledDisclosureKey(id));
+  const storedNote = (id: string) =>
+    fake.stored(MANAGED_EXCHANGE_DB_NAME, DISCLOSURES, noteKey(id));
+
+  test("a note whose write fails leaves the record filed and the note as it was", async () => {
+    const { id } = await createRunnable();
+    const filed = await disclosureRecord();
+    await noteMayHaveSentRun(id, OTHER_AT);
+    await noteMayHaveSentRun(id, AT);
+    const before = storedNote(id);
+    fake.failRequests(
+      ({ key, operation }) => key === noteKey(id) && operation === "put",
+      quota,
+    );
+
+    await appendDisclosureRecordToStore(id, filed, AT);
+
+    await expect(readDisclosureAccounting(id)).resolves.toMatchObject({
+      kind: "accounting",
+      accounting: { entries: [filed] },
+    });
+    expect(storedNote(id)).toEqual(before);
+    expect(fake.openConnections()).toBe(0);
+  });
+
+  test("throws where the record cannot be filed alone either", async () => {
+    const { id } = await createRunnable();
+    await noteMayHaveSentRun(id, AT);
+    const before = storedNote(id);
+    const opened = fake.transactions.length;
+    fake.failRequests(on(DISCLOSURES, "put"), quota);
+
+    await expect(
+      appendDisclosureRecordToStore(id, await disclosureRecord(), AT),
+    ).rejects.toBe(quota);
+
+    // A failed request rejects the call before the abort it causes lands.
+    await vi.waitFor(() =>
+      expect(fake.transactions.slice(opened).map((t) => t.outcome)).toEqual([
+        "abort",
+        "abort",
+      ]),
+    );
+    expect(
+      fake.stored(MANAGED_EXCHANGE_DB_NAME, DISCLOSURES, id),
+    ).toBeUndefined();
+    expect(storedNote(id)).toEqual(before);
+    expect(fake.openConnections()).toBe(0);
+  });
+
+  test("a note holding no entry of this run is not written", async () => {
+    const { id } = await createRunnable();
+    await noteMayHaveSentRun(id, OTHER_AT);
+    const written: Array<string | undefined> = [];
+    fake.failRequests(({ key, operation }) => {
+      if (operation === "put" || operation === "delete") written.push(key);
+      return false;
+    }, quota);
+
+    await appendDisclosureRecordToStore(id, await disclosureRecord(), AT);
+
+    expect(written).toEqual([id]);
   });
 });
 

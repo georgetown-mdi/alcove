@@ -2976,6 +2976,30 @@ describe("the note a run leaves before it sends", () => {
     logged.mockRestore();
   });
 
+  test("is replaced by the record where a notice callback throws after the exchange", async () => {
+    openConnection();
+    const audit = await auditOf("completed");
+    const withFailedRemoval = runExchangeWithFailedRemoval(() =>
+      minimalExchangeResult({ audit }),
+    );
+    mockedRunExchange.mockImplementationOnce(
+      sendingThen(() => withFailedRemoval(...mockedRunExchange.mock.calls[0])),
+    );
+    const onWarning = (message: string) => {
+      if (message === PREVIOUS_SECRET_KEPT_RUN_NOTICE)
+        throw new Error("the notice surface failed");
+    };
+
+    await expect(
+      runDriver(new AbortController().signal, onWarning),
+    ).rejects.toThrow("the notice surface failed");
+
+    expect(mockedAppendDisclosure.mock.calls).toEqual([
+      [RECORD.id, audit.record, notedAt()],
+    ]);
+    expect(mockedDropMayHaveSent).not.toHaveBeenCalled();
+  });
+
   test("is dropped where the run ends owing no record", async () => {
     openConnection();
     mockedRunExchange.mockImplementationOnce(

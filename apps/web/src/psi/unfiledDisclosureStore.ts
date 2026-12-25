@@ -11,9 +11,11 @@
  * takes them. Two more keep the entry a run notes just before it sends: note
  * that it may have sent, and drop that entry where the run owes no record; a
  * run that files its record, or notes that it could not, drops the entry in
- * that same transaction. The filing is the append the run would have made -- the
- * accounting's own pure append, idempotent on the record's binding nonce -- so a
- * retry that reaches the store twice cannot inflate the count of disclosures.
+ * that same transaction (where the filing's transaction fails, the record is
+ * filed alone and the entry stays). The filing is the append the run would have
+ * made -- the accounting's own pure append, idempotent on the record's binding
+ * nonce -- so a retry that reaches the store twice cannot inflate the count of
+ * disclosures.
  *
  * The note and the accounting are written in ONE transaction wherever both move,
  * so an entry cannot be dropped from the note without landing in the accounting.

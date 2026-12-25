@@ -1654,8 +1654,8 @@ under a key of its own: the array key of the record `id` and the fixed part
 `unfiled`, beside the accounting that same id keys on its own. An array key
 equals no string key, so a note collides with no exchange's accounting whatever
 the id holds. A run also keeps an entry there from just before it sends its
-payload until its record is filed, so a run whose tab closes in between leaves
-one saying that it may have sent
+payload until the write that files its record removes it, so a run whose tab
+closes in between leaves one saying that it may have sent
 ([EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#a-run-that-is-killed)).
 
 **Why it is neither a row nor a record field.** An accounting entry is a
@@ -1705,7 +1705,7 @@ stored that this build cannot read refuses the write rather than being replaced:
 those bytes are the only thing standing for the runs they name, so the new run's
 fact takes the fallback below instead.
 
-**The entry a run leaves before it sends.** Written with `mayHaveSent`, in a strict-durability transaction that completes before the first part of the payload is given to the transport. The append that files the run's record removes it in the same transaction, and so does the write of the entry above that takes its place, so once the entry is stored, the store always holds one statement about the run or the other. A run that ends owing no record removes it. A write refused here is logged and takes no fallback: the flag states a disclosure, and nothing has been sent yet.
+**The entry a run leaves before it sends.** Written with `mayHaveSent`, in a strict-durability transaction that completes before the first part of the payload is given to the transport. The append that files the run's record removes it in the same transaction, and so does the write of the entry above that takes its place, so once the entry is stored, the store always holds at least one statement about the run. Where the append's transaction fails, the record is filed alone and the entry stays. A run that ends owing no record removes it. A write refused here is logged and takes no fallback: the flag states a disclosure, and nothing has been sent yet.
 
 **What it holds at rest, and retention.** A retained record is one exchange
 record's own cleartext content -- the same names, categories, references, and
