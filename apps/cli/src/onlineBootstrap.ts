@@ -29,6 +29,7 @@ import {
   configAppearedLateStepShown,
   isConfigAppearedLate,
   markConfigAppearedLate,
+  recreateConfigurationClause,
 } from "./failureRemedy";
 import type { ResolvedDataSpec } from "./dataSpec";
 import { fileKeyStore, type KeyStore } from "./keyStore";
@@ -542,9 +543,12 @@ export function logOnlineBootstrapOutcome(
   log.error(
     `exchange complete and the rotated key was saved${keyPlace}, ` +
       `but the configuration could not be written to ${configFileDisplay} ` +
-      `(its cause was logged when the write failed). The rotated key is saved, ` +
-      `so you do not need to re-invite: recreate ${configFileDisplay} to ` +
-      `match your connection and linkage settings before running a recurring ` +
-      `'alcove exchange'.${keepPrivate}`,
+      `(its cause was logged when the write failed), so ` +
+      recreateConfigurationClause({
+        configPath: params.configFile,
+        keyPath: keyStore.location,
+        keyStoreKind: keyStore.kind,
+      }) +
+      keepPrivate,
   );
 }

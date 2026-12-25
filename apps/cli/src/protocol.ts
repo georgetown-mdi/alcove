@@ -110,6 +110,7 @@ import {
   keyFileStateStep,
   keyFileWriteFailure,
   markArrivalWait,
+  markExchangeCompleted,
   markKeyFileSavedConfigNotWritten,
   markInactivityLimitRun,
   markKeyStoreKind,
@@ -2305,9 +2306,11 @@ export interface RunProtocolOptions {
  * may have saved the next secret, states `keyFileNotSavedRemedy`, and one that
  * stopped with its key and configuration both in place logs that a later run
  * uses `alcove exchange`. All come from {@link keyFileStateStep} on an
- * interrupt. A run whose configuration was not written stops where it would
- * record a `payload.receive` fill, before any data moves. Omit
- * it on the no-auth path and from every other caller; passing it with
+ * interrupt. Once the exchange has completed, none says to retry or start
+ * over, and a run with no online setup states no line. A run whose
+ * configuration was not written stops where it would record a
+ * `payload.receive` fill, before any data moves. Omit it on the no-auth path
+ * and from every other caller; passing it with
  * `auth: null` is rejected up front, since an unauthenticated exchange has no
  * acceptance step.
  *
@@ -2540,7 +2543,7 @@ export async function runProtocol(
         onlineSetup: onlineSetupState(run, build.keyStore, onlineSetup),
         keyStoreKind: auth?.keyStore.kind ?? "file",
       },
-      { kind: "interrupted" },
+      { kind: "interrupted", exchangeComplete: run.exchangeComplete },
     );
     if (step !== undefined) log.warn(step);
   }
@@ -3022,6 +3025,7 @@ export async function runProtocol(
     // here even beneath an error that states its own step, since it names the
     // command a later run uses, except where the signal handler stated it or
     // the two sides hold different secrets.
+    if (run.exchangeComplete) markExchangeCompleted(reported);
     if (setup !== undefined && configurationStepIncomplete(setup))
       markKeyFileSavedConfigNotWritten(reported, setup);
     else if (
@@ -3037,10 +3041,9 @@ export async function runProtocol(
         },
         {
           kind: "failed",
-          // A completed exchange is not run again to replace a lost result.
-          errorStatesItsStep:
-            retryRuledOut || (setup !== undefined && run.exchangeComplete),
+          errorStatesItsStep: retryRuledOut,
           authenticationFailed: run.authStarted && authenticationFailed,
+          exchangeComplete: run.exchangeComplete,
         },
       );
       if (rotationLine !== undefined) log.error(rotationLine);

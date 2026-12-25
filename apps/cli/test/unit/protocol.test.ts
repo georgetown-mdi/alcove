@@ -3,7 +3,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { vi, test, expect, beforeEach, afterEach } from "vitest";
+import {
+  vi,
+  test,
+  expect,
+  beforeEach,
+  afterEach,
+  onTestFinished,
+} from "vitest";
 import YAML from "yaml";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { PreparedExchange } from "@alcove/core/exchange";
@@ -9351,6 +9358,21 @@ const CUT_STEPS = {
     `The key file ${k} was saved, but writing the configuration ${c} failed ` +
     `(logged above), and then the run stopped. Delete ${k} before you start ` +
     `again.`,
+  completedWriteFailed: (k: string, c: string) =>
+    `The key file ${k} was saved, but writing the configuration ${c} failed ` +
+    `(logged above), and then the run stopped. The exchange completed, so ` +
+    `keep ${k} and do not re-invite; recreate ${c} to match your connection ` +
+    `and linkage settings before you run 'alcove exchange' again.`,
+  completedWriteFailedInterrupted: (k: string, c: string) =>
+    `The key file ${k} was saved, but writing the configuration ${c} failed ` +
+    `(logged above), and then the run was interrupted. The exchange ` +
+    `completed, so keep ${k} and do not re-invite; recreate ${c} to match ` +
+    `your connection and linkage settings before you run 'alcove exchange' ` +
+    `again.`,
+  completedLate: (k: string, c: string, stopped = "stopped") =>
+    `The key file ${k} was saved, but a file appeared at ${c} after the ` +
+    `initial conflict check, so the configuration was not written, and then ` +
+    `the run ${stopped}. ${configAppearedLateStepShown(c)}`,
   freshWriteFailedInterrupted: (k: string, c: string) =>
     `The key file ${k} was saved, but writing the configuration ${c} failed ` +
     `(logged above), and then the run was interrupted. Delete ${k} before ` +
@@ -9385,15 +9407,20 @@ const droppedConnection = () =>
  * named by `onlineSide` is an online setup whose configuration step is
  * `writeConfig`, by default one that throws, as a failed configuration write
  * does; the other is a configured run. `extra.run` holds further options for
- * the online side's run.
+ * the online side's run, and `extra.partnerRun` for a configured one;
+ * `onlineSide` "neither" makes both sides configured runs.
  */
 async function startCutPair(
   kept: boolean,
-  onlineSide: HandshakeRole = "initiator",
+  onlineSide: HandshakeRole | "neither" = "initiator",
   writeConfig: () => void = () => {
     throw new Error("the configuration step ran");
   },
-  extra: { accepting?: boolean; run?: Partial<RunProtocolOptions> } = {},
+  extra: {
+    accepting?: boolean;
+    run?: Partial<RunProtocolOptions>;
+    partnerRun?: Partial<RunProtocolOptions>;
+  } = {},
 ) {
   const keyFileA = path.join(tmpDir, "a.key");
   const keyFileB = path.join(tmpDir, "b.key");
@@ -9417,7 +9444,7 @@ async function startCutPair(
             onlineSetup: { ...onlineSetup, writeConfig },
             ...extra.run,
           }
-        : {}),
+        : extra.partnerRun),
     });
   const pB = run(keyFileB, "test-b", onlineSide === "responder");
   await waitForFirstPartyHello(dropDir);
@@ -10009,16 +10036,202 @@ test.each([
     const rendered = renderFailureForOperator(initiator.reason);
     if (writeFails) {
       expect(linesNaming(keyFileA)).toEqual([]);
-      expect(
-        rendered.endsWith(
-          `\n${CUT_STEPS.freshWriteFailedOwnStep(keyFileA, configPath)}`,
-        ),
-      ).toBe(true);
+      expect(rendered).toBe(
+        `${sanitizeErrorForDisplay(initiator.reason)}\n` +
+          CUT_STEPS.completedWriteFailed(keyFileA, configPath),
+      );
     } else {
       expect(linesNaming(keyFileA)).toEqual([
         IN_PLACE_LINES.laterRun(keyFileA, configPath),
       ]);
       expect(rendered).not.toContain(configPath);
+    }
+  },
+  20_000,
+);
+
+// --- A run whose exchange completed
+//
+// Each state an online setup can end in, and a run with none, ended after the
+// exchange: by a result that could not be written (exit 73), by a result that
+// could not be built from the partner's payload (exit 76), and by a signal.
+// None is told to retry, to delete its key file, or to start again.
+
+const throwingWrite = () => {
+  throw new Error("the configuration step ran");
+};
+const lateFile = () => {
+  throw markConfigAppearedLate(new Error("a file appeared"));
+};
+
+const COMPLETED_STATES = [
+  {
+    state: "no configuration written",
+    online: "initiator",
+    kept: false,
+    writeConfig: throwingWrite,
+    failed: CUT_STEPS.completedWriteFailed,
+    interrupted: CUT_STEPS.completedWriteFailedInterrupted,
+    beneathError: true,
+  },
+  {
+    state: "a file that appeared at the configuration path",
+    online: "initiator",
+    kept: false,
+    writeConfig: lateFile,
+    failed: CUT_STEPS.completedLate,
+    interrupted: (k: string, c: string) =>
+      CUT_STEPS.completedLate(k, c, "was interrupted"),
+    beneathError: true,
+  },
+  {
+    state: "a kept configuration the step did not refresh",
+    online: "initiator",
+    kept: true,
+    writeConfig: throwingWrite,
+    failed: IN_PLACE_LINES.laterRun,
+    interrupted: IN_PLACE_LINES.laterRun,
+    beneathError: true,
+  },
+  {
+    state: "its configuration in place",
+    online: "initiator",
+    kept: false,
+    writeConfig: () => {},
+    failed: IN_PLACE_LINES.laterRun,
+    interrupted: IN_PLACE_LINES.laterRun,
+    beneathError: false,
+  },
+  {
+    state: "no online setup",
+    online: "neither",
+    kept: false,
+    writeConfig: () => {},
+    failed: undefined,
+    interrupted: undefined,
+    beneathError: false,
+  },
+] as const;
+
+/** Every line either party logged, and `rendered`, holds no retry step. */
+const expectNoRetryOrStartOver = (rendered = "") => {
+  for (const line of [
+    ...mockState.warnings,
+    ...mockState.errors,
+    ...mockState.infos,
+    rendered,
+  ])
+    expect(line).not.toMatch(/retry|delete |start again|same key file/i);
+};
+
+const failToBuildResult = async () => {
+  const { buildOutputTableRows: coreBuildOutputTable } = await vi.importActual<
+    typeof import("@alcove/core/payloadExchange")
+  >("@alcove/core/payloadExchange");
+  vi.mocked(buildOutputTableRows).mockImplementation(() =>
+    coreBuildOutputTable([[0], [7]], [], [], {
+      columns: ["dob"],
+      rowIndices: [5],
+      rows: [["1990-01-02"]],
+    }),
+  );
+};
+
+test.each(
+  COMPLETED_STATES.flatMap((row) =>
+    [73, 76].map((exitCode) => ({ ...row, exitCode })),
+  ),
+)(
+  "a run whose exchange completed and then failed (exit $exitCode), $state: it is not told to retry or start over",
+  async ({ online, kept, writeConfig, failed, beneathError, exitCode }) => {
+    driveStoringTermsExchange();
+    vi.mocked(runExchange).mockImplementation(runExchangeWithAudit as never);
+    const folders = ["out-a", "out-b"].map((name) => path.join(tmpDir, name));
+    if (exitCode === 73)
+      for (const folder of folders)
+        fs.mkdirSync(resultFilePath(folder, sampleRecord.createdAt), {
+          recursive: true,
+        });
+    else await failToBuildResult();
+    onTestFinished(() => {
+      vi.mocked(buildOutputTableRows).mockReturnValue({
+        headers: [],
+        rowCount: 0,
+        rows: [],
+      });
+    });
+    const { pA, pB, keyFileA, configPath } = await startCutPair(
+      kept,
+      online,
+      writeConfig,
+      {
+        run: { output: folders[0] },
+        ...(online === "neither" && { partnerRun: { output: folders[0] } }),
+      },
+    );
+    const [initiator] = await Promise.allSettled([pA, pB]);
+
+    expect(initiator.status).toBe("rejected");
+    if (initiator.status !== "rejected") return;
+    expect(exitCodeForError(initiator.reason)).toBe(exitCode);
+    const rendered = renderFailureForOperator(initiator.reason);
+    const line = failed?.(keyFileA, configPath);
+    if (beneathError) expect(rendered.endsWith(`\n${line}`)).toBe(true);
+    else expect(rendered).not.toContain(keyFileA);
+    expect(linesNaming(keyFileA)).toEqual(
+      line === undefined || beneathError ? [] : [line],
+    );
+    // The fixed step for a partner refusal (exit 76) is beneath the error on
+    // every run, and says what a retry would meet.
+    expectNoRetryOrStartOver(rendered.replace(PARTNER_REFUSED_NEXT_STEP, ""));
+  },
+  20_000,
+);
+
+test.each(COMPLETED_STATES)(
+  "a run whose exchange completed and was then interrupted, $state: it is not told to retry or start over",
+  async ({ online, kept, writeConfig, interrupted }) => {
+    const exitSpy = recordProcessExit();
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let atOutput = 0;
+    let bothAtOutput!: () => void;
+    const reachedOutput = new Promise<void>((resolve) => {
+      bothAtOutput = resolve;
+    });
+    const holdAfterResult = {
+      fileSyncRuntime: {
+        onOutputComplete: async () => {
+          atOutput += 1;
+          if (atOutput === 2) bothAtOutput();
+          await released;
+          return { persisted: true };
+        },
+      },
+    };
+    driveStoringTermsExchange();
+    const { pA, pB, keyFileA, configPath } = await startCutPair(
+      kept,
+      online,
+      writeConfig,
+      { run: holdAfterResult, partnerRun: holdAfterResult },
+    );
+    try {
+      await reachedOutput;
+      process.emit("SIGINT");
+      await awaitSignalExits(exitSpy, 130, 2);
+      release();
+      await Promise.allSettled([pA, pB]);
+
+      const line = interrupted?.(keyFileA, configPath);
+      expect(linesNaming(keyFileA)).toEqual(line === undefined ? [] : [line]);
+      expectNoRetryOrStartOver();
+    } finally {
+      exitSpy.mockRestore();
+      release();
+      await Promise.allSettled([pA, pB]);
     }
   },
   20_000,

@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { authenticateConnection } from "@alcove/core/auth";
 import {
   markStatesItsOwnNextStep,
@@ -50,6 +50,7 @@ import {
   keyFileSavedConfigNotWrittenRemedy,
   keyFileStateStep,
   markArrivalWait,
+  markExchangeCompleted,
   markHostKeyTrustForRunOnly,
   markInactivityLimitRun,
   markKeyFileSavedConfigNotWritten,
@@ -61,6 +62,7 @@ import {
   remedyForCause,
   type ArrivalWait,
   type OnlineSetupState,
+  type RunEnding,
 } from "../../src/failureRemedy";
 import type { KeyStoreKind } from "../../src/keyStore";
 import {
@@ -68,6 +70,7 @@ import {
   nextStepBeneathFailure,
   PARTNER_REFUSED_NEXT_STEP,
   renderFailureForOperator,
+  withExitCode,
 } from "../../src/util/exit";
 import { inboundFrameMemoryCheck } from "../../src/psiMemoryBudget";
 const MEMORY_SHORTFALLS = [
@@ -1774,3 +1777,136 @@ test("a last message the partner did not confirm asks to check with the partner,
         "of you relies on their copy.",
     );
 });
+
+const COMPLETED_ENDINGS = [
+  { ending: "a failure", kind: "failed", stopped: "stopped" },
+  { ending: "an interrupt", kind: "interrupted", stopped: "was interrupted" },
+] as const;
+
+const COMPLETED_STORES = [
+  {
+    store: "a key file",
+    keyStoreKind: "file",
+    keyPath: "/k/.alcove.key",
+    saved: "The key file /k/.alcove.key was saved",
+    keep: "keep /k/.alcove.key",
+    onDisk:
+      "the configuration at /k/alcove.yaml and the rotated key at " +
+      "/k/.alcove.key are on disk",
+  },
+  {
+    store: "Vault",
+    keyStoreKind: "vault",
+    keyPath: VAULT_SECRET,
+    saved: `The rotated key was saved in ${VAULT_SECRET}`,
+    keep: `keep the rotated key in ${VAULT_SECRET}`,
+    onDisk:
+      "the configuration at /k/alcove.yaml and the rotated key in " +
+      `${VAULT_SECRET} are saved`,
+  },
+] as const;
+
+describe.each(COMPLETED_ENDINGS)(
+  "the step after a completed exchange, on $ending",
+  ({ kind, stopped }) => {
+    const ending: RunEnding = {
+      kind,
+      errorStatesItsStep: false,
+      exchangeComplete: true,
+    };
+
+    test.each(COMPLETED_STORES)(
+      "with $store, says to keep the key or what a later run uses",
+      ({ keyStoreKind, keyPath, saved, keep, onDisk }) => {
+        const files = {
+          configPath: "/k/alcove.yaml",
+          keyPath,
+          keyStoreKind,
+        } as const;
+        const line = (onlineSetup: OnlineSetupState) =>
+          keyFileStateStep(
+            { standing: "both-stored", onlineSetup, keyStoreKind },
+            ending,
+          );
+        const recreate =
+          `The exchange completed, so ${keep} and do not re-invite; ` +
+          "recreate /k/alcove.yaml to match your connection and linkage " +
+          "settings before you run 'alcove exchange' again.";
+        const laterRun = `${onDisk}, so a later run of this exchange uses 'alcove exchange'.`;
+
+        for (const writeFailed of [true, false])
+          expect(
+            line({
+              ...files,
+              state: "configuration-not-written",
+              writeFailed,
+            }),
+          ).toBe(
+            (writeFailed
+              ? `${saved}, but writing the configuration /k/alcove.yaml ` +
+                `failed (logged above), and then the run ${stopped}. `
+              : `${saved}, but the run ${stopped} before it wrote the ` +
+                "configuration /k/alcove.yaml. ") + recreate,
+          );
+        expect(
+          line({ ...files, state: "configuration-appeared-late" }),
+        ).toBe(
+          `${saved}, but a file appeared at /k/alcove.yaml after the initial ` +
+            "conflict check, so the configuration was not written, and then " +
+            `the run ${stopped}. ` +
+            configAppearedLateStepShown("/k/alcove.yaml"),
+        );
+        for (const state of [
+          { state: "configuration-kept" },
+          { state: "configuration-in-place" },
+          { state: "partner-ended", accepting: false },
+          { state: "partner-ended", accepting: true },
+        ] as const)
+          expect(line({ ...files, ...state })).toBe(laterRun);
+      },
+    );
+
+    test.each([
+      "unchanged",
+      "partner-may-lead",
+      "partner-may-lag",
+      "both-stored",
+    ] as const)(
+      "with no online setup or no saved key, standing %s has no line",
+      (standing) => {
+        for (const onlineSetup of [
+          undefined,
+          { state: "key-not-saved", kept: false } as const,
+        ])
+          for (const keyStoreKind of ["file", "vault"] as const)
+            expect(
+              keyFileStateStep(
+                { standing, onlineSetup, keyStoreKind },
+                ending,
+              ),
+            ).toBeUndefined();
+      },
+    );
+  },
+);
+
+test.each([
+  { cell: "exit 73", mark: (err: Error) => withExitCode(err, 73) },
+  { cell: "marked as completed", mark: markExchangeCompleted<Error> },
+])(
+  "beneath a failure after a completed exchange ($cell), a setup with no configuration is told to keep its key",
+  ({ mark }) => {
+    const err = mark(
+      markKeyFileSavedConfigNotWritten(new Error("the disk is full"), {
+        keyPath: "/k/.alcove.key",
+        configPath: "/k/alcove.yaml",
+        state: "configuration-not-written",
+        writeFailed: true,
+      }),
+    );
+    expect(nextStepBeneathFailure(err)).toContain(
+      "The exchange completed, so keep /k/.alcove.key and do not re-invite;",
+    );
+    expect(nextStepBeneathFailure(err)).not.toContain("Delete");
+  },
+);

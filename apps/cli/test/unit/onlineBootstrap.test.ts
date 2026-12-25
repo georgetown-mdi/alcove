@@ -4420,6 +4420,14 @@ describe("logOnlineBootstrapOutcome", () => {
     expect(msg).toContain("rotated key was saved to .alcove.key");
     expect(msg).toContain("could not be written to alcove.yaml");
     expect(msg).not.toContain("saved config to");
+    expect(msg).toBe(
+      "exchange complete and the rotated key was saved to .alcove.key, but " +
+        "the configuration could not be written to alcove.yaml (its cause " +
+        "was logged when the write failed), so keep .alcove.key and do not " +
+        "re-invite; recreate alcove.yaml to match your connection and " +
+        "linkage settings before you run 'alcove exchange' again. Keep the " +
+        "key file private.",
+    );
   });
 
   test("a reused config reports the existing config and the rotated key", () => {

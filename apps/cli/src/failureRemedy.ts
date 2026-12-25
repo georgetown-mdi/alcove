@@ -901,14 +901,64 @@ export function configurationStepIncomplete(
  * How a run ended: on a failure, whose message or fixed next step states a step
  * of its own or not, or on a signal. `authenticationFailed` marks a failure
  * that began the key exchange and failed to authenticate (exit 77).
+ * `exchangeComplete` marks a run whose exchange had completed, which no step
+ * tells the person to retry or start over.
  */
-export type RunEnding =
+export type RunEnding = (
   | {
       readonly kind: "failed";
       readonly errorStatesItsStep: boolean;
       readonly authenticationFailed?: boolean;
     }
-  | { readonly kind: "interrupted" };
+  | { readonly kind: "interrupted" }
+) & { readonly exchangeComplete?: boolean };
+
+/**
+ * What to do about the configuration a completed exchange did not write, as a
+ * clause the caller leads into.
+ */
+export function recreateConfigurationClause(
+  state: Pick<OnlineSetupFiles, "configPath" | "keyPath" | "keyStoreKind">,
+): string {
+  const key = redactAndRenderOperatorSuppliedText(
+    operatorSuppliedText(state.keyPath),
+  );
+  const config = redactAndRenderOperatorSuppliedText(
+    operatorSuppliedText(state.configPath),
+  );
+  const keep =
+    (state.keyStoreKind ?? "file") === "file"
+      ? `keep ${key}`
+      : `keep the rotated key in ${key}`;
+  return (
+    `${keep} and do not re-invite; recreate ${config} to match your ` +
+    "connection and linkage settings before you run 'alcove exchange' again."
+  );
+}
+
+/** What a later run uses where the key and a configuration are both saved. */
+function laterRunLine(
+  state: Pick<OnlineSetupFiles, "configPath" | "keyPath" | "keyStoreKind">,
+): string {
+  return `the ${filesInPlace(state)}, so a later run of this exchange uses 'alcove exchange'.`;
+}
+
+/** The sentence part saying where a setup's configuration and key are. */
+function filesInPlace(
+  state: Pick<OnlineSetupFiles, "configPath" | "keyPath" | "keyStoreKind">,
+): string {
+  const location = redactAndRenderOperatorSuppliedText(
+    operatorSuppliedText(state.keyPath),
+  );
+  const config = redactAndRenderOperatorSuppliedText(
+    operatorSuppliedText(state.configPath),
+  );
+  const [place, saved] =
+    (state.keyStoreKind ?? "file") === "file"
+      ? [`at ${location}`, "are on disk"]
+      : [`in ${location}`, "are saved"];
+  return `configuration at ${config} and the rotated key ${place} ${saved}`;
+}
 
 /**
  * The step for `state` on a run that ended as `ending`. With no configuration
@@ -920,6 +970,10 @@ export type RunEnding =
  * states its own step keeps it, and gets only the key file's part. Where a file
  * appeared at the configuration path, the step is {@link
  * configAppearedLateStep}, the one the refusal itself states.
+ *
+ * Where the exchange had completed, a setup with no configuration says to keep
+ * the key and recreate it ({@link recreateConfigurationClause}), and one with a
+ * kept configuration says what a later run uses.
  *
  * `partnerUnsigned` marks an acceptance stopped because the partner does not
  * sign: the kept branch then says only to have the partner sign or set
@@ -954,11 +1008,14 @@ export function keyFileSavedConfigNotWrittenRemedy(
     const happened = state.writeFailed
       ? `${saved}, but writing the configuration ${config} failed (logged above), and then the run ${stopped}.`
       : `${saved}, but the run ${stopped} before it wrote the configuration ${config}.`;
+    if (ending.exchangeComplete === true)
+      return `${happened} The exchange completed, so ${recreateConfigurationClause(state)}`;
     const deleteKey = `Delete ${key} before you start again.`;
     return errorStep
       ? `${happened} ${deleteKey}`
       : `${happened} ${deleteKey} ${newSetupRemedy(kind)}`;
   }
+  if (ending.exchangeComplete === true) return laterRunLine(state);
   const happened = `${saved} and the configuration ${config} kept before the run ${stopped}.`;
   if (errorStep)
     return `${happened} If you accept a new invitation, 'alcove accept' replaces ${key} in place.`;
@@ -981,8 +1038,8 @@ export function keyFileSavedConfigNotWrittenRemedy(
 
 /**
  * The line for an online setup that ended with its configuration and rotated
- * key both in place. A failure that states its own step, or that a retry
- * cannot cure, gets no retry beneath it, only what a later run uses.
+ * key both in place. A completed exchange, and a failure that states its own
+ * step or that a retry cannot cure, get no retry, only what a later run uses.
  *
  * Where the partner's abort ended the run, the line states both ways on. A
  * check that refuses on one side only (the acceptor's deduplicate check, the
@@ -997,17 +1054,18 @@ function configurationInPlaceStep(
   >,
   ending: RunEnding,
 ): string {
+  if (ending.exchangeComplete === true) return laterRunLine(state);
   const location = redactAndRenderOperatorSuppliedText(
     operatorSuppliedText(state.keyPath),
   );
   const config = redactAndRenderOperatorSuppliedText(
     operatorSuppliedText(state.configPath),
   );
-  const [place, saved] =
+  const place =
     (state.keyStoreKind ?? "file") === "file"
-      ? [`at ${location}`, "are on disk"]
-      : [`in ${location}`, "are saved"];
-  const both = `configuration at ${config} and the rotated key ${place} ${saved}`;
+      ? `at ${location}`
+      : `in ${location}`;
+  const both = filesInPlace(state);
   if (state.state === "partner-ended") {
     const startOver = state.accepting
       ? `run 'alcove accept' on the new invitation your partner sends, ` +
@@ -1021,7 +1079,7 @@ function configurationInPlaceStep(
     );
   }
   return ending.kind === "failed" && ending.errorStatesItsStep
-    ? `the ${both}, so a later run of this exchange uses 'alcove exchange'.`
+    ? laterRunLine(state)
     : `the ${both}; retry with 'alcove exchange' to recover without re-inviting.`;
 }
 
@@ -1100,7 +1158,7 @@ const authenticationFailedStep = (
  * rotated nobody leaves the existing secret valid on both sides. The failure
  * site and the signal handler both state it through here. Where the failure
  * states its own step, the line states the secret's state without prescribing
- * one.
+ * one. A completed exchange has a line only for what an online setup saved.
  */
 export function keyFileStateStep(
   state: RunKeyFileState,
@@ -1111,6 +1169,7 @@ export function keyFileStateStep(
     return configurationStepIncomplete(setup)
       ? keyFileSavedConfigNotWrittenRemedy(setup, ending)
       : configurationInPlaceStep(setup, ending);
+  if (ending.exchangeComplete === true) return undefined;
   const interrupted = ending.kind === "interrupted";
   const retryRuledOut = ending.kind === "failed" && ending.errorStatesItsStep;
   const { noun } = keyStoreWords(state.keyStoreKind);
@@ -1374,6 +1433,23 @@ const KEY_FILE_SAVED_CONFIG_NOT_WRITTEN =
   annotationKey<KeyFileSavedConfigNotWritten>(
     "key file saved, configuration not written",
   );
+
+const EXCHANGE_COMPLETED = annotationKey<true>("exchange completed");
+
+/**
+ * Mark `err` as ending a run whose exchange had completed. An error that is not
+ * an object is returned unchanged.
+ */
+export function markExchangeCompleted<E>(err: E): E {
+  if (typeof err === "object" && err !== null)
+    annotate(err, EXCHANGE_COMPLETED, true);
+  return err;
+}
+
+/** Whether {@link markExchangeCompleted} marked `err` or a link of its chain. */
+export function isExchangeCompleted(err: unknown): boolean {
+  return annotationOf(err, EXCHANGE_COMPLETED) === true;
+}
 
 /**
  * Record `state` on `err`, so the command boundary that renders it states
