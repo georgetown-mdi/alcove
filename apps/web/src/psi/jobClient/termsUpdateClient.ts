@@ -130,7 +130,8 @@ export interface TermsListedPreview {
  * listed to the opened configuration ended
  * (`POST /api/jobs/config/apply-terms`, docs/spec/SERVER_JOB_CONFIGURATION.md,
  * Applying a pasted terms update):
- * - `applied`: `alcove terms apply` wrote the partner's terms to `alcove.yaml`.
+ * - `applied`: `alcove terms apply` wrote the partner's terms to `alcove.yaml`;
+ *   `cliWarning`, where it warned, is its warning, raw as `cliMessage` is.
  * - `preview-changed`: the console checked the update again just before
  *   applying it and the check listed other changes than the preview sent, so
  *   nothing was applied; `preview` is the new list, of the same `update`,
@@ -141,7 +142,7 @@ export interface TermsListedPreview {
  *   {@link TermsUpdateOutcome}.
  */
 export type TermsApplyOutcome =
-  | { kind: "applied" }
+  | { kind: "applied"; cliWarning?: string }
   | ({ kind: "preview-changed" } & TermsListedPreview)
   | { kind: "refused"; cliMessage: string | null }
   | {
@@ -297,7 +298,12 @@ export async function applyConsoleTermsUpdate(
     MAX_TERMS_PREVIEW_RESPONSE_BYTES,
   );
   if (!isRecord(body)) return { kind: "error" };
-  if (body.status === "applied") return { kind: "applied" };
+  // The file is written, so a warning of another type is dropped rather than
+  // answered as `error`, which says nothing was written.
+  if (body.status === "applied")
+    return typeof body.cliWarning === "string"
+      ? { kind: "applied", cliWarning: body.cliWarning }
+      : { kind: "applied" };
   if (body.status === "preview-changed") {
     const listed = listedPreviewOf(body);
     return listed === undefined || listed.update !== request.update

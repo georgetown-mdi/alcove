@@ -12,11 +12,12 @@ import { resolveWorkdirFile } from "./workdir";
 import { runCapturedCliChild } from "./capturedCliChild";
 
 import type { CapturedChildStop } from "./capturedCliChild";
+import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 
 /**
  * How applying a run's terms proposal to the mounted configuration ended:
  * - `applied`: `alcove terms apply` exited 0, having rewritten the mounted
- *   `alcove.yaml`.
+ *   `alcove.yaml`; `stderrTail` is what it warned of.
  * - `refused`: it exited 64 and changed nothing -- the proposal failed the
  *   partnership check against the key file beside the configuration, or the
  *   configuration would not load with it.
@@ -24,7 +25,7 @@ import type { CapturedChildStop } from "./capturedCliChild";
  * - `error`: anything else.
  */
 export type TermsProposalApplyResult =
-  | { kind: "applied" }
+  | { kind: "applied"; stderrTail: PartnerOriginText | null }
   | { kind: "refused" }
   | { kind: "timeout" }
   | { kind: "error" };
@@ -40,7 +41,7 @@ const APPLY_SIGKILL_GRACE_MS = 5_000;
 
 /**
  * The argv an apply drives: a fixed template plus three server-composed
- * absolute paths. Each flag is a single `--flag=value` token so a path cannot
+ * absolute paths. The log level keeps stderr to warnings and the refusal. Each flag is a single `--flag=value` token so a path cannot
  * be misparsed as a flag of its own, and the update is the `@path` form the
  * CLI reads the file through. `--consent-to-terms` is the operator's Apply on
  * the console, which showed the change against the run's configuration.
@@ -57,6 +58,7 @@ export function termsApplyArgv(args: {
     args.binaryPath,
     "terms",
     "apply",
+    "--log-level=warn",
     "--consent-to-terms",
     `--config-file=${args.configPath}`,
     `--key-file=${args.keyPath}`,
@@ -93,7 +95,8 @@ export function termsProposalDigest(workdir: string): string | null {
  * mounted data root, against the configuration and key file there, through
  * the shared spawn boundary ({@link runCapturedCliChild}). The operator
  * consented on the console, so the CLI runs with `--consent-to-terms`, asks
- * nothing, and its exit code alone states the outcome. The CLI writes the
+ * nothing, and its exit code alone states the outcome; its stderr is kept for
+ * the warnings of an apply that exited 0. The CLI writes the
  * configuration; this driver writes nothing. The child's cwd is the data
  * root, the directory a command-line apply of the same files runs in.
  */
@@ -123,11 +126,13 @@ export async function runTermsProposalApply(args: {
     ...(args.childEnv !== undefined ? { childEnv: args.childEnv } : {}),
     sigtermMs: args.sigtermMs ?? APPLY_SIGTERM_MS,
     sigkillGraceMs: args.sigkillGraceMs ?? APPLY_SIGKILL_GRACE_MS,
+    keepStderr: true,
     ...(args.stop !== undefined ? { stop: args.stop } : {}),
   });
   if (outcome.kind === "timedOut") return { kind: "timeout" };
   if (outcome.kind === "spawnFailed") return { kind: "error" };
-  if (outcome.code === 0) return { kind: "applied" };
+  if (outcome.code === 0)
+    return { kind: "applied", stderrTail: outcome.stderrTail ?? null };
   if (outcome.code === 64) return { kind: "refused" };
   return { kind: "error" };
 }

@@ -3408,6 +3408,28 @@ describe("the review step of an opened configuration's run", () => {
       .toHaveValue("");
   });
 
+  test("an applied update the CLI warned about shows the warning once the file is opened again", async () => {
+    await goToReview();
+    applyTermsRoute.answers.push({
+      status: "applied",
+      cliWarning: "every run will be refused",
+    });
+    const reads = configReads.length;
+    await applyPasted("PASTED-UPDATE");
+    await expect.poll(() => configReads.length).toBe(reads + 1);
+    await expect
+      .element(page.getByText(TERMS_APPLY_APPLIED_TEXT))
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText(
+          "The command line warned while applying the update. Every run will " +
+            "be refused.",
+        ),
+      )
+      .toBeInTheDocument();
+  });
+
   test("an apply answered after the configuration was closed shows nothing and opens nothing", async () => {
     await goToReview();
     const release = holdApplyTerms();

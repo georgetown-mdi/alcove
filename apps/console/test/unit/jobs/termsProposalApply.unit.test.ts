@@ -135,7 +135,10 @@ describe("applying the terms proposal a run of the opened configuration stopped 
     expect(fs.existsSync(proposalPathIn(root))).toBe(true);
 
     const before = fs.readFileSync(path.join(root, "alcove.yaml"), "utf8");
-    expect(await manager.applyTermsProposal(id)).toEqual({ kind: "applied" });
+    expect(await manager.applyTermsProposal(id)).toEqual({
+      kind: "applied",
+      stderrTail: null,
+    });
     expect(fs.readFileSync(answerFile, "utf8")).toBe("");
     expect(fs.readFileSync(path.join(root, "alcove.yaml"), "utf8")).not.toBe(
       before,
@@ -159,6 +162,7 @@ describe("applying the terms proposal a run of the opened configuration stopped 
       "/app/cli.js",
       "terms",
       "apply",
+      "--log-level=warn",
       "--consent-to-terms",
       "--config-file=/data/alcove.yaml",
       "--key-file=/data/.alcove.key",
@@ -292,7 +296,10 @@ describe("applying the terms proposal a run of the opened configuration stopped 
     await settledRun(manager, id);
     const proposalPath = proposalPathIn(root);
     fs.writeFileSync(proposalPath, fs.readFileSync(proposalPath));
-    expect(await manager.applyTermsProposal(id)).toEqual({ kind: "applied" });
+    expect(await manager.applyTermsProposal(id)).toEqual({
+      kind: "applied",
+      stderrTail: null,
+    });
   });
 
   test.each([
@@ -309,7 +316,10 @@ describe("applying the terms proposal a run of the opened configuration stopped 
       const id = await manager.createJob(openedIntent());
       const record = await settledRun(manager, id);
       const before = fs.readFileSync(path.join(root, "alcove.yaml"), "utf8");
-      expect(await manager.applyTermsProposal(id)).toEqual({ kind });
+      expect(await manager.applyTermsProposal(id)).toEqual({
+        kind,
+        ...(kind === "applied" ? { stderrTail: null } : {}),
+      });
       expect(fs.readFileSync(path.join(root, "alcove.yaml"), "utf8")).toBe(
         before,
       );

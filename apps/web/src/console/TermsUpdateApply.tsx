@@ -14,11 +14,13 @@ import {
   TERMS_UPDATE_SOURCE_OR,
   termsApplyOffered,
   termsApplyStatusLine,
+  termsApplyWarningNotice,
   termsApplyWithheldReason,
   termsPreviewAnnouncement,
   termsPreviewStatusLine,
 } from "./termsUpdateModel";
 import { APPLY_TERMS_LABEL } from "./termsChangeRecoveryModel";
+import { CliWarningAlert } from "./CliWarningAlert";
 import { REOPEN_CONFIGURATION_LABEL } from "./mountedConfiguration";
 import { WorkingFolderFileChooser } from "./WorkingFolderFileChooser";
 
@@ -76,6 +78,8 @@ export function TermsUpdateApply({
   const outcome = state.status === "done" ? state.outcome : undefined;
   const statusLine =
     outcome === undefined ? undefined : termsApplyStatusLine(outcome);
+  const warningNotice =
+    outcome === undefined ? undefined : termsApplyWarningNotice(outcome);
   const previewOutcome =
     preview.status === "done" ? preview.outcome : undefined;
   const previewLine =
@@ -173,6 +177,9 @@ export function TermsUpdateApply({
       >
         {statusLine ?? ""}
       </p>
+      {warningNotice !== undefined && (
+        <CliWarningAlert notice={warningNotice} />
+      )}
       {reopenOffered && (
         <Button variant="default" onClick={onReopen}>
           {REOPEN_CONFIGURATION_LABEL}

@@ -22,6 +22,8 @@ export const MAX_JOB_STATUS_RESPONSE_BYTES = 16 * 1024;
  * The cap on a refusal holding the CLI's message (`cliMessage`), which the
  * console server bounds at `CAPTURED_STDERR_CAP` code units
  * (`apps/console/src/jobs/capturedCliChild.ts`).
+ * `POST /api/jobs/:jobId/apply-terms` answers under it: an applied change can
+ * hold the CLI's warning (`cliWarning`) under the same bound.
  */
 export const MAX_CLI_MESSAGE_RESPONSE_BYTES = 128 * 1024;
 

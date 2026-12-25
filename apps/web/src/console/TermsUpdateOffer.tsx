@@ -1,5 +1,4 @@
-import { Alert, Button, Text } from "@mantine/core";
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { Button, Text } from "@mantine/core";
 
 import {
   MAKE_TERMS_UPDATE_LABEL,
@@ -15,6 +14,7 @@ import {
   termsUpdateStatusLine,
   termsUpdateWarningNotice,
 } from "./termsUpdateModel";
+import { CliWarningAlert } from "./CliWarningAlert";
 import { REOPEN_CONFIGURATION_LABEL } from "./mountedConfiguration";
 
 import type { ConsoleTermsUpdateState } from "./termsUpdateModel";
@@ -87,16 +87,7 @@ export function TermsUpdateOffer({
         />
       )}
       {warningNotice !== undefined && (
-        <Alert
-          color="warn"
-          role="presentation"
-          classNames={{ body: styles.wrapLongText }}
-          icon={<IconAlertTriangle aria-hidden />}
-        >
-          <Text size="sm" style={{ whiteSpace: "pre-line" }}>
-            {warningNotice}
-          </Text>
-        </Alert>
+        <CliWarningAlert notice={warningNotice} />
       )}
     </>
   );

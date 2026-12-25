@@ -12,6 +12,7 @@ import {
   shownTermsPreview,
   termsApplyOffered,
   termsApplyStatusLine,
+  termsApplyWarningNotice,
   termsApplyUpdate,
   termsApplyWithheldReason,
   termsPreviewAnnouncement,
@@ -202,6 +203,25 @@ describe("what applying a pasted update says", () => {
     expect(termsApplyStatusLine({ kind: "applied" })).toBe(
       TERMS_APPLY_APPLIED_TEXT,
     );
+  });
+
+  test("an apply the CLI warned about shows its warning, escaped, beside the line", () => {
+    const outcome = {
+      kind: "applied",
+      cliWarning: "every run will be refused\u0007",
+    } as const;
+    expect(termsApplyStatusLine(outcome)).toBe(TERMS_APPLY_APPLIED_TEXT);
+    expect(termsApplyWarningNotice(outcome)).toBe(
+      "The command line warned while applying the update. Every run will be " +
+        "refused\\x07.",
+    );
+  });
+
+  test("only an apply the CLI warned about shows a warning notice", () => {
+    expect(termsApplyWarningNotice({ kind: "applied" })).toBeUndefined();
+    expect(
+      termsApplyWarningNotice({ kind: "refused", cliMessage: "expired" }),
+    ).toBeUndefined();
   });
 
   test("a refusal shows the CLI's own reason, escaped, after the console's words", () => {

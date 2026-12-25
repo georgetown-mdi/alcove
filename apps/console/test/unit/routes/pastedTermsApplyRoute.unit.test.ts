@@ -106,7 +106,7 @@ describe("POST /api/jobs/config/apply-terms", () => {
     const manager = seedManager();
     const apply = vi
       .spyOn(manager, "applyTermsUpdate")
-      .mockResolvedValue({ kind: "applied" });
+      .mockResolvedValue({ kind: "applied", stderrTail: null });
     const response = await post(APPLY_BODY);
     expect(response.status).toBe(200);
     expect(await response.json()).toStrictEqual({ status: "applied" });
@@ -238,6 +238,15 @@ describe("POST /api/jobs/config/apply-terms", () => {
       { kind: "configuration-changed" },
       200,
       { status: "configuration-changed" },
+    ],
+    [{ kind: "applied", stderrTail: null }, 200, { status: "applied" }],
+    [
+      { kind: "applied", stderrTail: partnerOriginText("warned here") },
+      200,
+      {
+        status: "applied",
+        cliWarning: expect.stringContaining("warned here"),
+      },
     ],
     [{ kind: "timeout" }, 200, { status: "timeout" }],
     [{ kind: "failed" }, 200, { status: "error" }],

@@ -5,7 +5,7 @@ import {
 import { TERMS_PROPOSAL_FILE_NAME } from "@alcove/console-job-api/intentSchemas";
 import { alcoveVersion } from "@utils/clientConfig";
 
-import type { TermsProposalApplyOutcome } from "@psi/jobClient/termsProposalClient";
+import type { TermsProposalApplyFailure } from "@psi/jobClient/termsProposalClient";
 import type { WorkingFolderCommandLines } from "@alcove/printed-run-commands/dockerRunCommand";
 
 /** The label of the control that applies the partner's changed terms. */
@@ -18,6 +18,13 @@ export const REVIEW_APPLIED_TERMS_LABEL = "Review updated terms";
 export const TERMS_APPLIED_TEXT =
   "Your partner's terms were written to the alcove.yaml in your working " +
   "folder. Review the updated terms, then start the exchange again.";
+
+/** {@link TERMS_APPLIED_TEXT} where the apply warned: the warning can say the
+ * next run will be refused. */
+export const TERMS_APPLIED_WARNED_TEXT =
+  "Your partner's terms were written to the alcove.yaml in your working " +
+  "folder. Review the updated terms and read the warning below before you " +
+  "start the exchange again.";
 
 /** Where a run's proposal is: in the run's own folder, `jobId`, or beside the
  * alcove.yaml in the working folder, for a run that used that file. */
@@ -56,7 +63,7 @@ export interface TermsApplyOutcomeMessage {
  * write the file, by outcome. Each states what happened and what to do.
  */
 export function termsApplyOutcomeMessage(
-  outcome: Exclude<TermsProposalApplyOutcome, "applied">,
+  outcome: TermsProposalApplyFailure,
   proposal: TermsProposalLocation,
 ): TermsApplyOutcomeMessage {
   switch (outcome) {

@@ -172,7 +172,9 @@ export type TermsUpdateFileStatus = WorkingFolderFileStatus;
 
 /**
  * The `200` answer of `POST /api/jobs/config/apply-terms`:
- * - `applied`: `alcove terms apply` exited 0, having written `alcove.yaml`.
+ * - `applied`: `alcove terms apply` exited 0, having written `alcove.yaml`;
+ *   `cliWarning`, where it warned, is its labelled stderr tail, raw as
+ *   `cliMessage` is.
  * - `preview-changed`: the check just before the apply listed other changes
  *   than the preview whose digest the body sent, so nothing was applied;
  *   `changes`, `update` and `previewDigest` are that check's, as a `preview`
@@ -184,7 +186,7 @@ export type TermsUpdateFileStatus = WorkingFolderFileStatus;
  *   {@link JobTermsUpdateResponse}.
  */
 export type JobTermsApplyResponse =
-  | { status: "applied" }
+  | { status: "applied"; cliWarning?: string }
   | ({ status: "preview-changed" } & JobTermsListedPreview)
   | { status: "refused"; cliMessage: string | null }
   | { status: "configuration-changed" | "timeout" | "error" };
