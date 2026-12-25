@@ -24,6 +24,10 @@ import { validateSuppliedCredential } from "@jobs/sftpServer";
 
 import { createCloseHooks } from "../../../src/server/shutdown";
 
+import {
+  loggedWarnings,
+  refuseRecordWrite,
+} from "../../utils/credentialWarnings";
 import { stubIcacls } from "../../utils/stubIcacls";
 import { stubPlatform } from "../../utils/stubPlatform";
 
@@ -239,6 +243,33 @@ describe("the credential folder on Windows", () => {
     expect(left.filter((name) => !files.includes(name))).toEqual([
       expect.stringMatching(new RegExp(`^${named}\\.\\d+-\\d+$`)),
     ]);
+  });
+
+  test("a running console's credential whose record fails is one to keep", () => {
+    const warnings = loggedWarnings();
+    const base = scratchDir("windows-running-unnoted");
+    const shared = path.join(base, "sftp-credentials");
+    const dataRoot = path.join(base, "data-root");
+    const name = randomUUID();
+    const credential = path.join(shared, String(process.ppid), name);
+    fs.mkdirSync(dataRoot);
+    fs.mkdirSync(path.dirname(credential), { recursive: true });
+    fs.writeFileSync(credential, "secret");
+    fs.writeFileSync(
+      path.join(dataRoot, "alcove.yaml"),
+      `connection:\n  channel: sftp\n  server:\n    password: "@${credential}"\n`,
+    );
+    refuseRecordWrite(credential);
+
+    setupSftpCredentialScratchDir(shared, dataRoot, []);
+    sweepPastedCredentials(shared, dataRoot);
+
+    expect(fs.readdirSync(path.dirname(credential))).toEqual([name]);
+    const line =
+      `Could not note that ${name} in the console's credential folder is in ` +
+      "use (ENOSPC). Keep the file: alcove.yaml names it. The console tries " +
+      "again later.";
+    expect(warnings()).toEqual([line, line]);
   });
 
   test("the folder shared by every console must be outside the working folder", () => {

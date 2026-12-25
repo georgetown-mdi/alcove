@@ -5,10 +5,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { endNaming, recordNaming } from "@jobs/keptCredentials";
 import {
-  getDiagnosticSink,
-  setDiagnosticSink,
-} from "@alcove/untrusted-text/logger";
-import {
   materializeSftpCredential,
   pastedCredentialPlace,
   setupSftpCredentialScratchDir,
@@ -16,6 +12,10 @@ import {
 } from "@jobs/sftpScratch";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
+import {
+  loggedWarnings,
+  refuseRecordWrite,
+} from "../../utils/credentialWarnings";
 import { stubPlatform } from "../../utils/stubPlatform";
 
 const { scratchDir, cleanup } = trackScratchDirs();
@@ -23,7 +23,6 @@ const { scratchDir, cleanup } = trackScratchDirs();
 let base: string;
 let scratch: string;
 let work: string;
-let restoreSink: (() => void) | undefined;
 
 beforeEach(() => {
   base = scratchDir("kept-credentials");
@@ -35,8 +34,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
-  restoreSink?.();
-  restoreSink = undefined;
   cleanup();
 });
 
@@ -147,6 +144,20 @@ describe("a start", () => {
     expect(fs.existsSync(credential)).toBe(true);
   });
 
+  test("on the credential folder at another path keeps one and its record", () => {
+    const credential = savedCredential();
+    const before = fs.readdirSync(scratch).sort();
+    expect(before).toEqual([
+      path.basename(credential),
+      expect.stringContaining(`${path.basename(credential)}.`),
+    ]);
+    const moved = path.join(base, "moved");
+    fs.renameSync(scratch, moved);
+    setupSftpCredentialScratchDir(moved, work, []);
+    sweepPastedCredentials(moved, work);
+    expect(fs.readdirSync(moved).sort()).toEqual(before);
+  });
+
   test("on a copy of the folder keeps one the first folder stops naming", () => {
     const credential = savedCredential();
     const copy = path.join(base, "copy");
@@ -233,17 +244,6 @@ function refuseDelete(entry: string): void {
   });
 }
 
-/** The warnings the console logged, one string each. */
-function loggedWarnings(): () => Array<string> {
-  const lines: Array<string> = [];
-  const previous = getDiagnosticSink();
-  setDiagnosticSink((method, _prefix, args) => {
-    if (method === "warn") lines.push(args.map(String).join(" "));
-  });
-  restoreSink = () => setDiagnosticSink(previous);
-  return () => lines;
-}
-
 describe("an entry a sweep cannot handle", () => {
   test("refuses the start where it is a credential that cannot be deleted", () => {
     const credential = materializeSftpCredential(scratch, "pasted-secret");
@@ -270,6 +270,21 @@ describe("an entry a sweep cannot handle", () => {
         "credential folder (EPERM). The console tries again later; to " +
         "remove it now, delete it yourself.",
     ]);
+  });
+
+  test("is a warning to keep a named credential whose record fails", () => {
+    const warnings = loggedWarnings();
+    const credential = materializeSftpCredential(scratch, "pasted-secret");
+    writeConfiguration(work, configurationNaming(credential));
+    refuseRecordWrite(credential);
+    start();
+    sweepPastedCredentials(scratch, work);
+    expect(fs.readdirSync(scratch)).toEqual([path.basename(credential)]);
+    const line =
+      `Could not note that ${path.basename(credential)} in the console's ` +
+      "credential folder is in use (ENOSPC). Keep the file: alcove.yaml " +
+      "names it. The console tries again later.";
+    expect(warnings()).toEqual([line, line]);
   });
 
   test("is logged where it is a record a write cannot drop", () => {

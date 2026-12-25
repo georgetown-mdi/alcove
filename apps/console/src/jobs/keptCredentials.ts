@@ -22,16 +22,30 @@ import { readBoundedMountedFile } from "./boundedMountedFile";
 
 const log = getLogger("job-api");
 
+/** The errno of `error`, alone: its message holds a path. */
+function errnoOf(error: unknown): string {
+  return error instanceof Error && "code" in error
+    ? String(error.code)
+    : "unknown";
+}
+
 /** Warn that `name`, an entry of the folder of pasted credentials, could not
- * be checked or deleted. The errno alone is taken from `error`, whose message
- * holds a path. */
+ * be checked or deleted. */
 export function warnCredentialEntryLeft(name: string, error: unknown): void {
-  const code =
-    error instanceof Error && "code" in error ? String(error.code) : "unknown";
   log.warn(
     `Could not check or delete ${name} in the console's credential folder ` +
-      `(${code}). The console tries again later; to remove it now, delete ` +
-      "it yourself.",
+      `(${errnoOf(error)}). The console tries again later; to remove it now, ` +
+      "delete it yourself.",
+  );
+}
+
+/** Warn that no record could be written for `name`, a credential an
+ * `alcove.yaml` names. */
+function warnCredentialUseNotNoted(name: string, error: unknown): void {
+  log.warn(
+    `Could not note that ${name} in the console's credential folder is in use ` +
+      `(${errnoOf(error)}). Keep the file: alcove.yaml names it. The console ` +
+      "tries again later.",
   );
 }
 
@@ -70,8 +84,10 @@ function recordPath(credential: string, dataRoot: string): string {
 
 /**
  * Whether the `alcove.yaml` at `configPath` names `credential` in its server
- * block, links followed: `unknown` where the file cannot be read as a
- * configuration, `absent` where no file is there.
+ * block, by a path that leads to it, links followed, or that ends in its file
+ * name: a credential folder mounted at another path changes every path but not
+ * the name. `unknown` where the file cannot be read as a configuration,
+ * `absent` where no file is there.
  */
 function namesCredential(
   configPath: string,
@@ -89,11 +105,15 @@ function namesCredential(
   const connection = isMapping(document) ? document.connection : undefined;
   if (!isMapping(connection)) return "unknown";
   if (!isMapping(connection.server)) return "no";
+  const name = path.basename(credential);
   const target = realpathOrResolved(credential);
   return Object.values(connection.server).some((value) => {
     if (typeof value !== "string") return false;
     const named = credentialReferencePath(value, path.dirname(configPath));
-    return named !== undefined && realpathOrResolved(named) === target;
+    return (
+      named !== undefined &&
+      (path.basename(named) === name || realpathOrResolved(named) === target)
+    );
   })
     ? "yes"
     : "no";
@@ -167,13 +187,18 @@ function recordsOf(credential: string): Array<string> {
  * Record the file at `entryPath` in the folder of pasted credentials where it
  * is a credential the `alcove.yaml` in `dataRoot` names, so that a file copied
  * into another folder counts from the time a console runs there. Returns
- * whether it is one.
+ * whether it is one, a record that cannot be written being logged alone.
  */
 export function recordIfNamed(entryPath: string, dataRoot: string): boolean {
-  if (!CREDENTIAL_NAME.test(path.basename(entryPath))) return false;
+  const name = path.basename(entryPath);
+  if (!CREDENTIAL_NAME.test(name)) return false;
   if (namesCredential(configurationPath(dataRoot), entryPath) !== "yes")
     return false;
-  recordNaming(entryPath, dataRoot);
+  try {
+    recordNaming(entryPath, dataRoot);
+  } catch (error) {
+    warnCredentialUseNotNoted(name, error);
+  }
   return true;
 }
 

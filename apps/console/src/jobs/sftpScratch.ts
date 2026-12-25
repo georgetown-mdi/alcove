@@ -312,8 +312,9 @@ function recordRunningConsoleDir(folder: string, dataRoot: string): void {
  * empties. A directory no console made there, such as a volume's `lost+found`,
  * is left alone, and in another running console's nothing is deleted
  * ({@link consoleDirOwner}). It runs at the server's start, at its stop, and
- * wherever the console lets go of a credential. A missing or unreadable directory is a no-op. It never throws:
- * an entry it cannot handle is logged and left for the next sweep.
+ * wherever the console lets go of a credential. A missing or unreadable
+ * directory is a no-op. It never throws: an entry it cannot handle is logged
+ * and left for the next sweep.
  */
 export function sweepPastedCredentials(
   scratchDir: string,
