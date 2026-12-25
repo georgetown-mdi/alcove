@@ -429,8 +429,8 @@ function AcceptorInvitationScreen({
   // the signed-receipts offer for a new one until the person chooses.
   const [savedExchangeOffered, setSavedExchangeOffered] = useState(false);
   const [makingSigningKey, setMakingSigningKey] = useState(false);
-  // The signing keys this side had when an invitation from a partner who signs
-  // was opened, which the review step names in place of the offer.
+  // The signing keys the review step names in place of the offer to a partner
+  // who signs.
   const [heldKeys, setHeldKeys] = useState<HeldSigningKeys>({ kind: "none" });
   // The fingerprint of the signing key the review step made for a kept
   // alcove.yaml, to show. What the file then does about receipts is the CLI's

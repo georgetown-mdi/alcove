@@ -7,8 +7,8 @@ import { fetchHeldSigningKey } from "@psi/jobClient/signingIdentityClient";
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { ReceiptsDraft } from "@psi/receiptsModel";
 
-/** The signing keys this side already has when an invitation is opened: those
- * in this browser, or the console's at its default place. */
+/** The signing keys this side already has: those in this browser, or the
+ * console's at its default place. */
 export type HeldSigningKeys =
   | { kind: "none" }
   | { kind: "browser"; identities: ReadonlyArray<BrowserSigningIdentity> }

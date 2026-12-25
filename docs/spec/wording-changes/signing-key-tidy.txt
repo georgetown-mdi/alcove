@@ -6,3 +6,4 @@
 - - -> Where accepting turns signing on, the step names the fingerprint the review's `setsCertificateSigning` states.
 - - -> Where a file is picked for the identity on the last step, the step names that file's identity instead, and going on keeps the picked file.
 - - -> Stated limit: it compares the path of the place it asked about with the path that place has then, so a folder unmounted while the question waits, whose path stays the same, is not noticed, and the key is made at that path on the disk beneath.
+- - -> An upgrade still running when the operator leaves the last step is not read by the page: the review step and the last step then name the fingerprint from before it, until the invitation is opened again.
