@@ -176,13 +176,41 @@ Step 4 routes a rebase and a base sync differently, so the verifier checks
 which one it has rather than trusting the caller:
 
 - each base must be an ancestor of its own head;
-- the post-rebase base must descend from the pre-rebase one;
+- the post-rebase base must descend from the pre-rebase one, or hold all its
+  changes, as it does once a stacked branch's parent is squash-merged (below);
 - the attested head must NOT be an ancestor of the new head.
 
 The last is the discriminator. A base sync leaves a merge commit whose first
 parent is the attested head, so the attested head is an ancestor of it; a
 rebase re-authors the branch's commits and leaves it none. A head the verifier
 refuses on shape takes the rules Step 4 already states.
+
+### A parent that was squash-merged
+
+A branch stacked on another is reviewed on its parent's head. The parent then
+lands on staging as one squash commit, so its own commits never do, and the
+branch is rebased onto a base that does not descend from the one it was
+reviewed on. The branch's own diff is still a comparable object at both ends:
+from the parent's old head to the reviewed head, and from the new base to the
+rebased head. The pre-rebase base to name is therefore the parent's old head,
+which the verifier treats as a second parent of the new base.
+
+It does so only when the new base holds everything the old one did. It merges
+the old base into the new one with `git merge-tree` and refuses when the merged
+tree differs from the new base at any path but markdown and the spec
+wording-change lists. Without that check, a pre-rebase base naming one of the
+branch's own commits, which the rebase then dropped, would hold: neither end's
+diff contains the dropped commit.
+
+| What happened to the stacked branch | Verdict |
+| --- | --- |
+| The parent landed as it was, or with a change away from its own lines and the branch's hunks | Holds |
+| The merge added a change inside a branch hunk or its context | Violates |
+| A conflict resolution changed a branch hunk or a line of the parent's | Violates |
+| The merge rewrote or left out a line of the parent's, or staging has rewritten one since | Refused on shape; takes a round |
+
+The last row costs a round where the branch may be unchanged: a superseded line
+and a dropped one look the same in the merge.
 
 ## Why it is a script rather than a reading
 
