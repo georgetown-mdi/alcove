@@ -40,6 +40,19 @@ Two smaller questions came with it, both settled the same way the section above 
 
 The window at the far edge is the transport's, and it stays open: a send resolves on the local hand-off, so a frame the transport took may never reach the partner if the channel then closes on an error ([COMMUNICATION.md](../COMMUNICATION.md#message-delivery-and-teardown)). The record is written for the hand-off on both legs rather than for a delivery no party can observe, which is the conservative direction for an accounting -- over-reporting a disclosure whose frame never arrived, never omitting one that did. The specification states that limit where it fixes the point ([EXCHANGE_RECORD.md](../spec/EXCHANGE_RECORD.md#when-a-record-is-owed)).
 
+## The killed process
+
+The rule above is about a run that ends by itself: it builds the record on its way out.
+A process that is killed has no way out, so a run ended by `SIGKILL`, a memory limit, or a loss of power after its send wrote nothing, and a test that kills a real CLI process there showed it.
+
+Building the record before the send instead was not an option.
+A record states an outcome and commits to the partner's payload, and before the send neither has a value, so a file written then would attest something that had not happened.
+What is saved is a separate note that claims less: that data may have gone out, and when ([EXCHANGE_RECORD.md](../spec/EXCHANGE_RECORD.md#a-run-that-is-killed)).
+
+A field in the key file, beside the mark a rotation in flight leaves, was built and dropped.
+It moved the key file's format version, so an earlier build would refuse a file holding it, and a run with no key file needed a second mechanism anyway.
+One small text file serves every kind of run, and a person can read it where there is no next run to report it.
+
 ## What a terminated run's record must not be
 
 A record of a terminated run readable as a completed run's would be worse than no record at all -- it would put a disclosure in the log under a claim its writer never made. Three shapes were weighed for the distinction.

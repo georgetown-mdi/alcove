@@ -15,6 +15,10 @@ import { buildCli } from "../../../src/cliParser";
 import { configurationProblems } from "../../../src/commands/check";
 import { loadConfig } from "../../../src/config/exchangeConfig";
 import { saveKeyFile } from "../../../src/keyFile";
+import {
+  unfinishedRunNoteBesideKeyFile,
+  unfinishedRunNoteText,
+} from "../../../src/unfinishedRunNote";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
 import { denyReads, restoreReads } from "../../readAccess";
@@ -109,6 +113,56 @@ describe("alcove check, the key file", () => {
     writeConfig();
     saveKeyFile(keyFile, { sharedSecret: SECRET });
     expect(await problems()).toEqual([]);
+  });
+
+  test("reports the note a run that did not finish left, as a line and not a problem", async () => {
+    writeConfig();
+    saveKeyFile(keyFile, { sharedSecret: SECRET });
+    const notePath = unfinishedRunNoteBesideKeyFile(keyFile);
+    const startedAt = "2026-01-02T03:04:05.000Z";
+    fs.writeFileSync(notePath, unfinishedRunNoteText(startedAt, "Partner"));
+
+    const json = await check("--json");
+    expect(json.exitCode).toBeUndefined();
+    expect(JSON.parse(json.stdout)).toEqual({
+      version: 1,
+      problems: [],
+      unfinishedRun: { path: notePath, startedAt },
+    });
+    const report = await check();
+    expect(report.exitCode).toBeUndefined();
+    expect(report.stdout).toContain("no problems found.");
+    expect(report.stdout.split("\n")).toContain(
+      `An earlier run started sending your data to your partner at ${startedAt}, ` +
+        "and no exchange record of it was saved, so data may have gone out " +
+        "in a run that did not finish. If that run is still going, it saves " +
+        "its record when it ends. If not, and you keep an account of what " +
+        "you disclose, add that run to it. Its note is at " +
+        `${notePath}, and the next run reports it and then replaces it.`,
+    );
+  });
+
+  test("says nothing of a note where a key_store keeps the key", async () => {
+    fs.writeFileSync(path.join(dir, "token"), "jwt");
+    writeConfig({
+      key_store: {
+        backend: "vault",
+        address: "https://vault.example.org:8200",
+        path: "alcove/agency-b",
+        auth: {
+          method: "kubernetes",
+          role: "alcove",
+          service_account_token: "@./token",
+        },
+      },
+    });
+    fs.writeFileSync(
+      unfinishedRunNoteBesideKeyFile(keyFile),
+      unfinishedRunNoteText("2026-01-02T03:04:05.000Z", undefined),
+    );
+    expect((await configurationProblems(configFile)).unfinishedRun).toBe(
+      undefined,
+    );
   });
 
   test("reports a missing key file whose folder is there, with a new invitation", async () => {

@@ -36,6 +36,7 @@ export const WARNING_SOURCES = [
   "previousSecretKept",
   "partnerMlDsa87NotChecked",
   "runFilesInSharedFolder",
+  "unfinishedRun",
 ] as const;
 
 /** One {@link WARNING_SOURCES} value; see that list. */

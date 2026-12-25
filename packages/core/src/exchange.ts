@@ -1474,6 +1474,14 @@ export interface RunExchangeOptions {
    */
   onTermsExchanged?: () => void | Promise<void>;
   /**
+   * Called once and awaited just before the first part of this party's payload
+   * is sent, so a caller can save a note that a disclosure is about to happen:
+   * a process killed after it leaves the note and no exchange record
+   * (docs/spec/EXCHANGE_RECORD.md, A run that is killed). A throw ends the run
+   * with no part of the payload sent and no record owed.
+   */
+  beforePayloadSend?: () => void | Promise<void>;
+  /**
    * The 32-byte session key from the authenticated key exchange, needed to derive
    * the per-exchange replay binder that the signed receipt commits to. Present only
    * on the authenticated path (the CLI discards it otherwise; the web has no key
@@ -2298,6 +2306,7 @@ export async function runExchange(
           partnerPayloadReceived = true;
         }
       },
+      options.beforePayloadSend,
     );
     partnerPayloadReceived = true;
     if (receivesNoPayload) assertNoPayloadReceived(partnerPayload);

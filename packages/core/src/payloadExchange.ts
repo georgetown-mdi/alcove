@@ -583,6 +583,9 @@ export function toCommittedPayload(
  * way. A caller that owes a record of what it disclosed opens that obligation
  * there (docs/spec/EXCHANGE_RECORD.md, When a record is owed).
  *
+ * `beforeLocalPayload` is awaited just before this party's first part is sent;
+ * a rejection from it ends the step with nothing of the payload sent.
+ *
  * The responder holds the partner's payload before its own send, and an
  * indeterminate rejection discards this function's return value, so its report
  * hands over what it received; the initiator, which sends first, has received
@@ -594,8 +597,10 @@ export async function exchangePayloads(
   localPayload: PayloadWireMessage,
   maxPartnerRows: number,
   onLocalPayloadSent?: (partnerPayload?: PartnerPayload) => void,
+  beforeLocalPayload?: () => void | Promise<void>,
 ): Promise<PartnerPayload> {
   if (handshakeRole === "initiator") {
+    await beforeLocalPayload?.();
     await sendPayloadReportingHandOff(conn, localPayload, onLocalPayloadSent);
     return receivePayload(conn, maxPartnerRows);
   }
@@ -612,6 +617,7 @@ export async function exchangePayloads(
   // before teardown (WebRTC). See the send/close contract in
   // packages/connection/src/internal/transportConnection.ts / messageConnection.ts and
   // docs/COMMUNICATION.md. Do not "fix" this by assuming send has delivered.
+  await beforeLocalPayload?.();
   await sendPayloadReportingHandOff(conn, localPayload, (): void => {
     onLocalPayloadSent?.(partnerPayload);
   });

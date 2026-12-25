@@ -185,8 +185,23 @@ export interface CheckProblem {
   remedy: CheckRemedy;
 }
 
-/** The object `alcove check --json` prints as one JSON line. */
+/**
+ * A note an earlier run left beside the key file, where that run started
+ * sending its payload and no exchange record of it was saved: the absolute
+ * `path` of the note, and in `startedAt` when that run started sending, a UTC
+ * datetime, absent where the note no longer states it.
+ */
+export interface CheckUnfinishedRun {
+  path: string;
+  startedAt?: string;
+}
+
+/**
+ * The object `alcove check --json` prints as one JSON line. `unfinishedRun` is
+ * present only where such a note is there, and is not a problem.
+ */
 export interface CheckOutput {
   version: typeof CHECK_OUTPUT_VERSION;
   problems: CheckProblem[];
+  unfinishedRun?: CheckUnfinishedRun;
 }

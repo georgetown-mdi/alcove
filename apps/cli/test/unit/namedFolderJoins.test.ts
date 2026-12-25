@@ -123,6 +123,7 @@ describe.skipIf(process.platform === "win32")(
         loggerName: "named-folder-joins-test",
         log: silentLog,
         eventStream: undefined,
+        onRecordWritten: () => {},
         onOutputComplete: undefined,
         onRemoteFollowUp: undefined,
       });

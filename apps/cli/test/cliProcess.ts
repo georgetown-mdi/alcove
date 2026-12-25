@@ -48,6 +48,11 @@ export interface RunningCli {
   firstStdoutLine: (timeoutMs: number) => Promise<string>;
   /** Kill the process and wait for it. Idempotent, and safe after it exited. */
   stop: () => Promise<FinishedCli>;
+  /**
+   * End the process with SIGKILL, which it cannot handle, and wait for it. The
+   * process is the CLI itself only with `eventStream`; see {@link startCli}.
+   */
+  kill: () => Promise<FinishedCli>;
 }
 
 /**
@@ -195,6 +200,10 @@ export function startCli(params: {
       }),
     stop: () => {
       void stopChild(child);
+      return finished;
+    },
+    kill: () => {
+      child.kill("SIGKILL");
       return finished;
     },
   };

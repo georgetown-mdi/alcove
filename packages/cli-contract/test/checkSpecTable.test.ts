@@ -16,6 +16,7 @@ import {
   type CheckProblem,
   type CheckRelayCauseKind,
   type CheckRemedy,
+  type CheckUnfinishedRun,
 } from "../src/checkOutput.ts";
 import { expectSpecTableLists, specTableRows } from "../src/testSupport.ts";
 
@@ -26,6 +27,12 @@ const SPEC_PATH = fileURLToPath(
 const OUTPUT_FIELDS: Record<keyof CheckOutput, true> = {
   version: true,
   problems: true,
+  unfinishedRun: true,
+};
+
+const UNFINISHED_RUN_MEMBERS: Record<keyof CheckUnfinishedRun, true> = {
+  path: true,
+  startedAt: true,
 };
 
 const PROBLEM_MEMBERS: Record<keyof CheckProblem, true> = {
@@ -101,6 +108,14 @@ describe("the CLI_EVENTS.md configuration check tables", () => {
       SPEC_PATH,
       "## The configuration check line",
       Object.keys(OUTPUT_FIELDS),
+    );
+  });
+
+  it("lists exactly the members CheckUnfinishedRun declares", () => {
+    expectSpecTableLists(
+      SPEC_PATH,
+      "### An unfinished run",
+      Object.keys(UNFINISHED_RUN_MEMBERS),
     );
   });
 
