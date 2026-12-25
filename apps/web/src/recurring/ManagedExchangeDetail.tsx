@@ -1094,7 +1094,7 @@ function RunHistory({ record }: { record: ManagedExchangeRecord }) {
       )}
       {entries.length === 0 ? (
         <p className={styles.small}>
-          This exchange has not run yet. Its runs will appear here.
+          No finished run yet. Finished runs will appear here.
         </p>
       ) : (
         <>
