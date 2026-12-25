@@ -855,7 +855,6 @@ describe("a recorded TURN key failure after the run", () => {
     return {
       atNextVisit: managedRunFailureFromRecord(record, undefined, AT)?.message,
       notification: notification?.body,
-      tag: notification?.tag,
       row: savedExchangeRow(record, undefined, AT).status.replace(
         /\(.+\)/,
         "(at)",
@@ -911,7 +910,6 @@ describe("a recorded TURN key failure after the run", () => {
 
       expect(shown.atNextVisit).toBe(atNextVisit);
       expect(shown.notification).toBe(`Riverbend quarterly: ${notification}`);
-      expect(shown.tag).toContain(`turn-key-${reason}`);
       expect(shown.row).toBe(row);
     },
   );

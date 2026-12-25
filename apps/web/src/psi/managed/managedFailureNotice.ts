@@ -549,8 +549,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
           recorded,
           "recorded",
         );
-        const tag = `turn-key-${recorded.reason}`;
-        return { cause, step, notification, tag };
+        return { cause, step, notification };
       }
       const provider = ownRelay?.provider?.provider;
       const name =

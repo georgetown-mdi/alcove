@@ -83,10 +83,9 @@ command line keeps the key id but not the token, so its first run stops and
 asks you to enter the token under Connection settings. When a run stops on
 the key, the exchange's page and the recurring exchanges list say why and what
 to check: no token saved in this browser, or Cloudflare refusing the key with
-HTTP 401 or 403 (a wrong token) or 404 (a key id that names no key on your
-account, mistyped or deleted). The command-line
-export reads the token from `cloudflare-api-token.txt` in the folder it runs
-in, which you create.
+HTTP 401 or 403 (a wrong token or key id) or 404 (a key id that names no key on
+your account, mistyped or deleted). The command-line export reads the token
+from `cloudflare-api-token.txt` in the folder it runs in, which you create.
 
 ### The relays a saved exchange may use
 
