@@ -366,7 +366,10 @@ describe("saving an opened configuration's settings", () => {
     const root = mountedRoot();
     const manager = managerFor(root);
     manager.openMountedConfiguration();
-    vi.spyOn(manager, "openMountedConfiguration").mockImplementation(() => {
+    vi.spyOn(
+      manager as unknown as { openAndKeepConfiguration: () => unknown },
+      "openAndKeepConfiguration",
+    ).mockImplementation(() => {
       throw new ConfigurationLoadRefusedError("Fix it, then open it again.");
     });
     const result = await manager.saveOpenedConfigurationSettings({
@@ -380,6 +383,17 @@ describe("saving an opened configuration's settings", () => {
     expect(savedDocument(root).connection).toMatchObject({
       options: { poll_interval_ms: 100 },
     });
+  });
+
+  test("a save writing when the shutdown begins answers saved", async () => {
+    const root = mountedRoot();
+    const manager = managerFor(root);
+    manager.openMountedConfiguration();
+    const saving = manager.saveOpenedConfigurationSettings({
+      pollIntervalMs: 100,
+    });
+    await manager.shutdown();
+    await expect(saving).resolves.toMatchObject({ kind: "saved" });
   });
 
   test("is refused while a run of the opened configuration is in progress", async () => {

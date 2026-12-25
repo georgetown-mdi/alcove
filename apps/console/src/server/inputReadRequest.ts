@@ -5,6 +5,7 @@ import {
   useJobInputDir,
 } from "@jobs/workInputs";
 import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
+import { ConsoleShuttingDownError } from "@jobs/jobErrors";
 import { jobCsvDelimiterSchema } from "@alcove/console-job-api/intentSchemas";
 
 /**
@@ -49,6 +50,7 @@ export async function answerInputRead(
   try {
     return jobJsonResponse(await read(resolvedDir, name, delimiter?.data));
   } catch (error) {
+    if (error instanceof ConsoleShuttingDownError) return jobEmptyResponse(503);
     if (error instanceof JobInputNotFoundError) return jobEmptyResponse(404);
     if (error instanceof JobInputProfileError)
       return jobJsonResponse({ error: error.code }, 400);

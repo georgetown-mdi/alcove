@@ -50,7 +50,9 @@ export const route = defineJobRoute({
       if (gate.kind === "response") return gate.response;
       try {
         return jobJsonResponse(offerEnvelope(gate.manager.relayCheckOffer()));
-      } catch {
+      } catch (error) {
+        if (error instanceof ConsoleShuttingDownError)
+          return jobEmptyResponse(503);
         return jobEmptyResponse(500);
       }
     },

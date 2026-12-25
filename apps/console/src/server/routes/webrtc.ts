@@ -1,4 +1,8 @@
 import {
+  ConsoleShuttingDownError,
+  SignalingServerAuthoringSupersededError,
+} from "@jobs/jobErrors";
+import {
   JobApiConfigError,
   jobEmptyResponse,
   jobJsonResponse,
@@ -8,7 +12,6 @@ import {
   gateJobRoute,
   readJobRequestBody,
 } from "@jobs/routeSupport";
-import { SignalingServerAuthoringSupersededError } from "@jobs/jobErrors";
 import { SignalingServerUnreachableError } from "@jobs/signalingServer";
 
 import { defineJobRoute } from "../jobRoute";
@@ -30,6 +33,8 @@ import type { SignalingServerProjection } from "@alcove/console-job-api/signalin
  *   what to do; a later `PUT` or `DELETE` taking effect during that read
  *   makes it a `409`.
  * - `DELETE` forgets it (idempotent `204`).
+ *
+ * Each is a `503` once the console is shutting down.
  *
  * `POST /api/jobs` gains no connection field: a webrtc job dials only the
  * server authored here.
@@ -62,6 +67,8 @@ export const route = defineJobRoute({
       try {
         server = await gate.manager.authorSignalingServer(body.value);
       } catch (error) {
+        if (error instanceof ConsoleShuttingDownError)
+          return jobEmptyResponse(503);
         if (error instanceof JobApiConfigError)
           return jobJsonResponse({ error: error.message }, 400);
         if (error instanceof SignalingServerUnreachableError)

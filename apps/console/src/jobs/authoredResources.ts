@@ -62,6 +62,8 @@ export interface AuthoredResourcesHost {
   rendezvousLegs: () => Array<[string, RendezvousLeg]>;
   /** The configuration the operator last opened. */
   openedDocument: () => ExchangeSpec | undefined;
+  /** Whether the manager's shutdown has completed. */
+  shutdownCompleted: () => boolean;
 }
 
 /**
@@ -373,9 +375,12 @@ export class AuthoredResources {
 
   /** Delete every pasted credential that no `alcove.yaml` names and that
    * neither the authored connection, a run of the opened configuration, nor a
-   * write in progress holds. A new one is held before this runs. */
+   * write in progress holds. A new one is held before this runs. Nothing is
+   * deleted once the manager's shutdown has completed: the folder may then
+   * hold the credentials of the manager started after it. */
   releasePastedCredentials(): void {
     if (this.credentialScratchDir === undefined) return;
+    if (this.host.shutdownCompleted()) return;
     sweepPastedCredentials(
       this.credentialScratchDir,
       this.dataRoot,

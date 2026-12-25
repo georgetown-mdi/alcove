@@ -16,6 +16,7 @@ import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 import {
   STUB_CLI_PATH,
   TEST_HOST_KEY_FINGERPRINT,
+  TEST_SIGNALING_ADDRESS,
   validIntent,
 } from "../../utils/jobFixtures";
 
@@ -59,7 +60,7 @@ function manager(argvFile: string): { manager: JobManager; dataRoot: string } {
 }
 
 describe("spawns and pasted credentials are refused once shutdown has started", () => {
-  test("a create after shutdown is refused with nothing on disk and the slot free", async () => {
+  test("a create after shutdown is refused with nothing on disk", async () => {
     const argvFile = path.join(scratchDir("spawn-refusal-argv"), "argv");
     const { manager: jobs, dataRoot } = manager(argvFile);
     await jobs.shutdown();
@@ -67,7 +68,6 @@ describe("spawns and pasted credentials are refused once shutdown has started", 
     await expect(jobs.createJob(validIntent())).rejects.toBeInstanceOf(
       ConsoleShuttingDownError,
     );
-    expect(jobs.occupiedSlotId()).toBeNull();
     expect(fs.readdirSync(dataRoot)).toEqual([]);
     expect(fs.existsSync(argvFile)).toBe(false);
   });
@@ -80,7 +80,6 @@ describe("spawns and pasted credentials are refused once shutdown has started", 
     await jobs.shutdown();
 
     await expect(created).rejects.toBeInstanceOf(ConsoleShuttingDownError);
-    expect(jobs.occupiedSlotId()).toBeNull();
     expect(fs.readdirSync(dataRoot)).toEqual([]);
     expect(fs.existsSync(argvFile)).toBe(false);
   });
@@ -94,7 +93,6 @@ describe("spawns and pasted credentials are refused once shutdown has started", 
     await jobs.shutdown();
 
     await expect(created).rejects.toBeInstanceOf(ConsoleShuttingDownError);
-    expect(jobs.occupiedSlotId()).toBeNull();
   });
 
   test("the host-key probe, the signing fingerprint and the terms apply are refused", async () => {
@@ -174,5 +172,108 @@ describe("spawns and pasted credentials are refused once shutdown has started", 
       }),
     ).toThrow(ConsoleShuttingDownError);
     expect(fs.readdirSync(credentialScratchDir)).toEqual([]);
+  });
+});
+
+const ID = "00000000-0000-4000-8000-000000000000";
+
+/** Every public method that answers from, or writes, what a manager holds.
+ * `subscribe` takes a record only `getJob` hands out. */
+const HELD_STATE_CALLS: ReadonlyArray<[string, (jobs: JobManager) => unknown]> =
+  [
+    ["createJob", (jobs) => jobs.createJob(validIntent())],
+    ["mintInvitation", (jobs) => jobs.mintInvitation({} as never)],
+    ["getJob", (jobs) => jobs.getJob(ID)],
+    ["getJobView", (jobs) => jobs.getJobView(ID)],
+    ["getJobHandoff", (jobs) => jobs.getJobHandoff(ID)],
+    ["describeJobFolder", (jobs) => jobs.describeJobFolder(ID)],
+    ["occupiedSlotId", (jobs) => jobs.occupiedSlotId()],
+    ["cancelJob", (jobs) => jobs.cancelJob({} as never)],
+    ["deleteJob", (jobs) => jobs.deleteJob(ID)],
+    ["authorSftpServer", (jobs) => jobs.authorSftpServer({})],
+    ["clearAuthoredSftpServer", (jobs) => jobs.clearAuthoredSftpServer()],
+    ["sftpProjection", (jobs) => jobs.sftpProjection()],
+    ["authorSignalingServer", (jobs) => jobs.authorSignalingServer({})],
+    [
+      "clearAuthoredSignalingServer",
+      (jobs) => jobs.clearAuthoredSignalingServer(),
+    ],
+    ["signalingServerProjection", (jobs) => jobs.signalingServerProjection()],
+    ["supplyServerCredential", (jobs) => jobs.supplyServerCredential({})],
+    [
+      "clearSuppliedServerCredentials",
+      (jobs) => jobs.clearSuppliedServerCredentials(),
+    ],
+    ["referencedCredentialPaths", (jobs) => jobs.referencedCredentialPaths()],
+    ["relayCheckOffer", (jobs) => jobs.relayCheckOffer()],
+    ["checkRelay", (jobs) => jobs.checkRelay({ configurationDigest: "" })],
+    ["verifyReceipt", (jobs) => jobs.verifyReceipt({} as never)],
+    [
+      "showWorkingFolderConfiguration",
+      (jobs) => jobs.showWorkingFolderConfiguration(),
+    ],
+    ["openMountedConfiguration", (jobs) => jobs.openMountedConfiguration()],
+    [
+      "handBackOpenedConfiguration",
+      (jobs) => jobs.handBackOpenedConfiguration({} as never),
+    ],
+    [
+      "saveOpenedConfigurationSettings",
+      (jobs) => jobs.saveOpenedConfigurationSettings({}),
+    ],
+    ["makeTermsUpdate", (jobs) => jobs.makeTermsUpdate()],
+    ["applyTermsUpdate", (jobs) => jobs.applyTermsUpdate({} as never)],
+    ["previewTermsUpdate", (jobs) => jobs.previewTermsUpdate({} as never)],
+    [
+      "reviewInvitation",
+      (jobs) => jobs.reviewInvitation({ kind: "pasted", invitation: "x" }),
+    ],
+    ["heldInvitation", (jobs) => jobs.heldInvitation(ID)],
+    [
+      "trustPresentedPartnerCertificate",
+      (jobs) => jobs.trustPresentedPartnerCertificate(ID),
+    ],
+  ];
+
+describe("a manager that has begun its shutdown", () => {
+  test.each(HELD_STATE_CALLS)("refuses %s", async (_name, call) => {
+    const jobs = new JobManager({
+      dataRoot: scratchDir("after-shutdown-root"),
+      binaryPath: STUB_CLI_PATH,
+    });
+    await jobs.shutdown();
+
+    await expect(
+      Promise.resolve().then(() => call(jobs)),
+    ).rejects.toBeInstanceOf(ConsoleShuttingDownError);
+  });
+
+  test.each([
+    [
+      "a coordination server being read",
+      (jobs: JobManager) =>
+        jobs.authorSignalingServer({ address: TEST_SIGNALING_ADDRESS }),
+    ],
+    [
+      "a job folder being read",
+      (jobs: JobManager) => jobs.describeJobFolder(ID),
+    ],
+    [
+      "an invitation being reviewed",
+      (jobs: JobManager) =>
+        jobs.reviewInvitation({ kind: "pasted", invitation: "x" }),
+    ],
+  ])("refuses %s when the shutdown begins", async (_name, call) => {
+    const jobs = new JobManager({
+      dataRoot: scratchDir("mid-shutdown-root"),
+      binaryPath: STUB_CLI_PATH,
+      childEnv: { STUB_DELAY_MS: "10000" },
+    });
+
+    const answer = call(jobs);
+    const stopped = jobs.shutdown();
+
+    await expect(answer).rejects.toBeInstanceOf(ConsoleShuttingDownError);
+    await stopped;
   });
 });
