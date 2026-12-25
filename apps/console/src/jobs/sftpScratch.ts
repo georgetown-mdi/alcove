@@ -12,6 +12,7 @@ import {
 import { WORKDIR_MODE, createOwnerOnlyFile } from "./workdir";
 import {
   isKeptCredentialEntry,
+  recordIfNamed,
   warnCredentialEntryLeft,
 } from "./keptCredentials";
 import { JobApiConfigError } from "./gate";
@@ -279,15 +280,29 @@ function realpathIfPresent(dir: string): string {
 }
 
 /**
- * Whether `name`, a directory in the scratch directory, is one a console made
- * there that no other running console uses. Only Windows makes any, each named
- * by a process id. An id Windows has since given to another program counts as
- * running, so what a console left under it waits for a later sweep.
+ * Whose directory `name`, a directory in the scratch directory, is: another
+ * running console's, one to sweep (this console's or an ended one's), or none a
+ * console made. Only Windows makes any, each named by a process id. An id
+ * Windows has since given to another program counts as running, so what a
+ * console left under it waits for a later sweep.
  */
-function isSweptConsoleDir(name: string): boolean {
-  if (process.platform !== "win32" || !/^[1-9]\d*$/.test(name)) return false;
+function consoleDirOwner(name: string): "running" | "swept" | "none" {
+  if (process.platform !== "win32" || !/^[1-9]\d*$/.test(name)) return "none";
   const pid = Number(name);
-  return pid === process.pid || !isProcessRunning(pid);
+  return pid === process.pid || !isProcessRunning(pid) ? "swept" : "running";
+}
+
+/** Record each credential in `folder`, another running console's, that the
+ * `alcove.yaml` in `dataRoot` names. It deletes nothing there. */
+function recordRunningConsoleDir(folder: string, dataRoot: string): void {
+  for (const entry of entriesOf(folder)) {
+    try {
+      if (!entry.isDirectory())
+        recordIfNamed(path.join(folder, entry.name), dataRoot);
+    } catch (error) {
+      warnCredentialEntryLeft(entry.name, error);
+    }
+  }
 }
 
 /**
@@ -295,9 +310,9 @@ function isSweptConsoleDir(name: string): boolean {
  * `alcove.yaml` may still name ({@link isKeptCredentialEntry}) and that is not
  * one of `held`, the files this console uses now, with the subdirectories this
  * empties. A directory no console made there, such as a volume's `lost+found`,
- * and a running console's own are left alone ({@link isSweptConsoleDir}). It
- * runs at the server's start, at its stop, and wherever the console lets go of
- * a credential. A missing or unreadable directory is a no-op. It never throws:
+ * is left alone, and in another running console's nothing is deleted
+ * ({@link consoleDirOwner}). It runs at the server's start, at its stop, and
+ * wherever the console lets go of a credential. A missing or unreadable directory is a no-op. It never throws:
  * an entry it cannot handle is logged and left for the next sweep.
  */
 export function sweepPastedCredentials(
@@ -324,7 +339,10 @@ function sweepFolder(
       if (!entry.isDirectory()) {
         if (!isKeptCredentialEntry(entryPath, dataRoot, held))
           fs.rmSync(entryPath, { force: true });
-      } else if (ownsDirectories && isSweptConsoleDir(entry.name)) {
+      } else if (ownsDirectories) {
+        const owner = consoleDirOwner(entry.name);
+        if (owner === "running") recordRunningConsoleDir(entryPath, dataRoot);
+        if (owner !== "swept") continue;
         sweepFolder(entryPath, dataRoot, held, unhandled, false);
         if (fs.readdirSync(entryPath).length === 0) fs.rmdirSync(entryPath);
       }

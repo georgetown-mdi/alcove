@@ -53,7 +53,8 @@ const RECORD_NAME = /^([0-9a-f-]{36})\.(\d+-\d+)$/;
 function folderId(folder: string): string {
   try {
     const { ino, birthtimeNs } = fs.statSync(folder, { bigint: true });
-    return `${ino}-${birthtimeNs}`;
+    // Node reads both as signed, and RECORD_NAME holds digits alone.
+    return `${BigInt.asUintN(64, ino)}-${BigInt.asUintN(64, birthtimeNs)}`;
   } catch {
     return "0-0";
   }
@@ -163,11 +164,24 @@ function recordsOf(credential: string): Array<string> {
 }
 
 /**
+ * Record the file at `entryPath` in the folder of pasted credentials where it
+ * is a credential the `alcove.yaml` in `dataRoot` names, so that a file copied
+ * into another folder counts from the time a console runs there. Returns
+ * whether it is one.
+ */
+export function recordIfNamed(entryPath: string, dataRoot: string): boolean {
+  if (!CREDENTIAL_NAME.test(path.basename(entryPath))) return false;
+  if (namesCredential(configurationPath(dataRoot), entryPath) !== "yes")
+    return false;
+  recordNaming(entryPath, dataRoot);
+  return true;
+}
+
+/**
  * Whether a sweep keeps the file at `entryPath` in the folder of pasted
  * credentials: a credential among `held` or that an `alcove.yaml` may name, or
  * a record of one. A credential the `alcove.yaml` in `dataRoot` names is
- * recorded first, so a file copied into another folder counts from the time a
- * console runs there. Anything else is what an interrupted write left.
+ * recorded and kept. Anything else is what an interrupted write left.
  */
 export function isKeptCredentialEntry(
   entryPath: string,
@@ -185,7 +199,6 @@ export function isKeptCredentialEntry(
   }
   if (!CREDENTIAL_NAME.test(name)) return false;
   if (held.includes(entryPath)) return true;
-  if (namesCredential(configurationPath(dataRoot), entryPath) === "yes")
-    recordNaming(entryPath, dataRoot);
+  if (recordIfNamed(entryPath, dataRoot)) return true;
   return recordsOf(entryPath).some((record) => mayStillName(record, entryPath));
 }

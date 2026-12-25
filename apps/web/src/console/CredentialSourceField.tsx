@@ -212,7 +212,7 @@ export function CredentialSourceField({
           )}
           <PasswordInput
             label="Paste value"
-            description="Discouraged. A pasted secret is written to a file on this console to run the exchange. Prefer a file reference above."
+            description="Discouraged. A pasted secret is written to a file on this console, which keeps it for as long as alcove.yaml names it. Prefer a file reference above."
             classNames={{ input: styles.mono }}
             // Not current-password: the value is the remote server's password
             // or a private key, never one the browser saved for this console.

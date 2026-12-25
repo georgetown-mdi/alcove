@@ -159,7 +159,48 @@ describe("a start", () => {
     start();
     expect(fs.readdirSync(scratch)).toEqual([]);
   });
+
+  // Node gives a bigint stat field as signed, so one with its top bit set
+  // reads negative.
+  test.each([
+    ["an inode of 2^63 or more", { ino: BigInt.asIntN(64, 2n ** 63n + 5n) }],
+    ["a creation time before 1970", { birthtimeNs: -5n }],
+  ])("recognizes the record of a folder with %s", (_name, fields) => {
+    stubFolderStat(work, fields);
+    const credential = savedCredential();
+    const other = path.join(base, "other");
+    fs.mkdirSync(other);
+    start(other);
+    expect(fs.existsSync(credential)).toBe(true);
+  });
+
+  test("keeps one its alcove.yaml names where no record is recognized", () => {
+    const credential = savedCredential();
+    const readdirSync = fs.readdirSync;
+    vi.spyOn(fs, "readdirSync").mockImplementation(((target, options) =>
+      options === undefined
+        ? readdirSync(target).filter(
+            (name) => name === path.basename(credential),
+          )
+        : readdirSync(target, options)) as typeof fs.readdirSync);
+    start();
+    expect(fs.existsSync(credential)).toBe(true);
+  });
 });
+
+/** Answer a bigint stat of `folder` with `fields` in place of its own. */
+function stubFolderStat(
+  folder: string,
+  fields: { ino?: bigint; birthtimeNs?: bigint },
+): void {
+  const statSync = fs.statSync;
+  vi.spyOn(fs, "statSync").mockImplementation(((target, options) => {
+    const stats = statSync(target, options);
+    return target === folder && options?.bigint === true
+      ? Object.assign(stats as object, fields)
+      : stats;
+  }) as typeof fs.statSync);
+}
 
 describe("a write that ends without naming the credential", () => {
   test("drops the record it made where no file is there", () => {
