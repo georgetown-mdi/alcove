@@ -618,7 +618,8 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
       await andLook(() => tab.goto(`${host.origin}/quick`));
       expect(await goBack()).toBe(true);
 
-      await takeOverOn(() => open("/quick"), 2);
+      // With the header, the page would be gone without the worker's message.
+      await takeOverOn(() => open("/quick"), 2, normalHeaders);
       await expectClean(tab);
 
       expect(await goBack()).toBe(false);

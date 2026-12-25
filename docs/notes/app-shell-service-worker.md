@@ -121,7 +121,7 @@ What shaped it:
 - **The normal worker returns under a new storage name.** Its install keeps an entry it finds already stored, so a copy left under the old name would be served.
 - **The host sends `Clear-Site-Data: "cache"` with everything while it is deployed** ([below](#the-clear-site-data-cache-header)).
 
-Measured in Chromium, headless, through Playwright, against the built app, on 2026-12-23. The cases marked "tested" are in `apps/web/test/integration/emergencyServiceWorker.test.ts`; the others were run once. Playwright switches the back/forward cache off, so the two rows about it were measured with it switched on, in full Chromium, and the other rows without it. The suite deploys the emergency build's `_headers` with the worker, except in its two cases about the worker's own fetches past the HTTP cache.
+Measured in Chromium, headless, through Playwright, against the built app, on 2026-12-23. The cases marked "tested" are in `apps/web/test/integration/emergencyServiceWorker.test.ts`; the others were run once. Playwright switches the back/forward cache off, so the two rows about it were measured with it switched on, in full Chromium, and the other rows without it. The suite deploys the emergency build's `_headers` with the worker, except in its cases about the worker's own fetches past the HTTP cache, about files left over without the header, and about the message to a page kept for Back.
 
 | The script | What happened |
 | ---------- | ------------- |
@@ -200,6 +200,7 @@ Measured on 2026-12-25 in Firefox 162.0.2 and Safari 27.2 on macOS 27.2.1, with 
 
 - A record in IndexedDB and one in `localStorage` were still there after every `"cache"` run.
 - Safari did not act on the header for a stored file, wherever it came, an ordinary request with no emergency worker included. That may be because the test used plain HTTP; HTTPS is not measured.
+- Only these versions are measured. caniuse lists `"cache"` in Firefox 63 to 93 and from 138, so a Firefox between those would ignore it. Browsers on phones and tablets are not measured.
 - With no emergency worker, Firefox's run without the header did not finish its Back step, so what the header alone does to a page Firefox keeps is not measured.
 
 #### With the header on every response
