@@ -204,6 +204,34 @@ describe.skipIf(!hasHostedBuild)("a page left open across a deployment", () => {
   );
 
   test(
+    "gets a file right on its next request after the host answered it with the root document",
+    async () => {
+      const engine = builtAssets.find((path) => path.includes("psi_wasm_web"))!;
+      const page = await newPage();
+      const askedFor = () =>
+        page.evaluate(async (path) => {
+          const response = await fetch(path);
+          await response.text();
+          return response.headers.get("Content-Type");
+        }, engine);
+      removeFromHost([engine]);
+      await page.goto(`${host.origin}/`);
+      await expect
+        .poll(() => storedAssets(page), { timeout: STORE_TIMEOUT_MS })
+        .toEqual(builtAssets.filter((path) => path !== engine));
+      expect(await askedFor()).toContain("text/html");
+      files.delete(engine);
+      assetRequests = [];
+
+      expect(await askedFor()).toContain("javascript");
+
+      expect(assetRequests).toEqual([engine]);
+      expect(await storedAssets(page)).toEqual(builtAssets);
+    },
+    STORE_TIMEOUT_MS * 2 + LOAD_TIMEOUT_MS,
+  );
+
+  test(
     "completes an exchange with the files it stored",
     async () => {
       const inviter = await newPage({

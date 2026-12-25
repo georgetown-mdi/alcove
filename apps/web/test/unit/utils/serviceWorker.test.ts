@@ -511,13 +511,13 @@ describe("build assets", () => {
     expect(harness.network.requested.length).toBe(before);
   });
 
-  test("that miss the cache are asked for past the HTTP cache", async () => {
+  test("that miss the cache are checked with the host, whatever the HTTP cache holds", async () => {
     const asset = "/assets/index-DDDD4444.js";
     harness.network.route(asset, () => javascript("// not stored yet"));
 
     await harness.handleFetch(subresourceRequest(asset));
 
-    expect(harness.network.cacheModesFor(asset)).toEqual(["no-store"]);
+    expect(harness.network.cacheModesFor(asset)).toEqual(["no-cache"]);
   });
 
   test("a new deployment's asset misses the cache and is fetched", async () => {

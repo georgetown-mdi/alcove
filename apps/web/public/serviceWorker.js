@@ -252,8 +252,8 @@ function shellUrl() {
  * no worker at all: the fetch handlers would fail subresources the network
  * delivered, and a navigation would serve the OLD cached document while the
  * network was handing back the NEW one, breaking the network-first invariant
- * above. A storage failure costs the client its offline copy, and a download of
- * each build file on each load.
+ * above. A storage failure costs the client its offline copy, and requests to
+ * the host for its build files on each load.
  */
 async function tryCache(operation) {
   try {
@@ -401,8 +401,9 @@ async function handleNavigation(request) {
  * only once it is stored, so an offline reload immediately after the first load
  * finds the whole graph.
  *
- * A miss is fetched past the browser's HTTP cache, which can hold the root
- * document or a harmful script under the file's name for a year.
+ * A miss is fetched with `no-cache`. The browser's HTTP cache can hold the root
+ * document or a harmful script under the file's name for a year, so its copy is
+ * used only when the host answers that it is still the file.
  */
 async function handleHashedAsset(request) {
   const cache = await tryCache(() => caches.open(ASSET_CACHE));
@@ -411,7 +412,7 @@ async function handleHashedAsset(request) {
       ? undefined
       : await tryCache(() => storedAsset(cache, request));
   if (cached !== undefined) return cached;
-  const response = await fetch(request, { cache: "no-store" });
+  const response = await fetch(request, { cache: "no-cache" });
   if (cache !== undefined && isStorableAsset(request.url, response)) {
     const toStore = response.clone();
     await tryCache(async () => {

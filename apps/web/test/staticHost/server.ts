@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
 import { createServer } from "node:http";
@@ -189,6 +190,16 @@ export async function startStaticHost(
     if (typeof served === "object")
       for (const [name, value] of Object.entries(served.headers))
         response.setHeader(name, value);
+    // As Pages does, no ETag on a document, the fallback one included.
+    if (!String(response.getHeader("Content-Type")).startsWith("text/html")) {
+      const etag = `"${createHash("sha256").update(body).digest("hex")}"`;
+      response.setHeader("ETag", etag);
+      if (request.headers["if-none-match"] === etag) {
+        response.removeHeader("Content-Length");
+        response.writeHead(304).end();
+        return;
+      }
+    }
     response.writeHead(200);
     response.end(request.method === "HEAD" ? undefined : body);
   });

@@ -42,6 +42,7 @@ The integration suites serve the build through `test/staticHost/`, which emulate
 - serves a path naming a file as that file, `_headers` excepted, and an extensionless path as `<path>.html`;
 - serves any other path as the root `index.html` with status 200;
 - adds the `_headers` rules matching the request path to every response, over Pages' default revalidating `Cache-Control`;
+- sends an `ETag` with every file but a document, and answers 304 to a request naming the current one, as the deployed edge does;
 - refuses to start on an output holding `_redirects` or `404.html`, which change that fallback on Pages, and on `_headers` syntax outside the subset it reads;
 - when a suite asks it to collect policy violation reports, which Pages does not do, adds a `report-uri` naming its own report endpoint to each `Content-Security-Policy` it sends and keeps what the browser posts there.
 
@@ -51,6 +52,6 @@ Measured on the Pages emulator (wrangler 4.147.0):
 - the `_headers` rules under `/*` reach documents, the fallback document and assets;
 - every file's default `Cache-Control` is `public, max-age=0, must-revalidate`.
 
-Not measured, so the harness follows the Pages documentation: an extensionless path served from `<path>.html` (the emulator run used `<path>/index.html`, which Pages answers with a 308 to the trailing-slash path), a `_headers` rule replacing that default `Cache-Control`, and `_headers` itself not being served. The harness refuses `_headers` syntax outside the subset it reads. The checks the deployed edge has answered are recorded in [DEPLOYMENT.md](../DEPLOYMENT.md#headers-caching-and-the-fallback-document): Pages adds `access-control-allow-origin: *` to every response and `_headers` does not remove it, and a missing `/assets/` file answers with the root document, status 200 and the `/assets/*` rule's `Cache-Control`. The extensionless path served from `<path>.html` is not among them.
+Not measured, so the harness follows the Pages documentation: an extensionless path served from `<path>.html` (the emulator run used `<path>/index.html`, which Pages answers with a 308 to the trailing-slash path), a `_headers` rule replacing that default `Cache-Control`, and `_headers` itself not being served. The harness refuses `_headers` syntax outside the subset it reads. The checks the deployed edge has answered are recorded in [DEPLOYMENT.md](../DEPLOYMENT.md#headers-caching-and-the-fallback-document): Pages adds `access-control-allow-origin: *` to every response and `_headers` does not remove it, a missing `/assets/` file answers with the root document, status 200 and the `/assets/*` rule's `Cache-Control`, and a build file has an `ETag` and is answered 304 when a request names it. The extensionless path served from `<path>.html` is not among them.
 
 `csvWorkerProd` fails on any browser message naming a failed import of peerjs's `PeerErrorType`.
