@@ -16,6 +16,17 @@ import {
 } from "../../utils/jobFixtures";
 import { stubPlatform } from "../../utils/stubPlatform";
 
+// The account's signing folder is the POSIX one under a stubbed Windows
+// platform, so a Linux machine can hold the key.
+vi.mock(
+  "@alcove/cli-contract/signing-identity-location",
+  async (importOriginal) => {
+    const { posixSigningFolder } =
+      await import("../../utils/posixSigningFolder");
+    return posixSigningFolder(await importOriginal());
+  },
+);
+
 const { scratchDir, cleanup: removeScratchDirs } = trackScratchDirs();
 const managers: Array<JobManager> = [];
 
@@ -23,6 +34,7 @@ afterEach(() => {
   for (const manager of managers.splice(0)) manager.shutdown();
   removeScratchDirs();
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 const FINGERPRINT = `SHA256:${"A".repeat(43)}`;
@@ -273,6 +285,34 @@ describe("changing the SFTP connection of an opened configuration", () => {
         }),
       ).rejects.toThrow(JobApiConfigError);
     expect(text()).toBe(before);
+  });
+
+  test("on Windows the account's signing key is refused as the credential", async () => {
+    const { manager, secrets, pasted, text } = opened();
+    const before = text();
+    // In the secrets folder and named from it: a typed POSIX path is refused
+    // for its form under Windows, before the file it names is looked at.
+    const subPath = ["alcove", "alcove-signing-identity.json"];
+    const accountKey = path.join(secrets, ...subPath);
+    fs.mkdirSync(path.dirname(accountKey));
+    fs.writeFileSync(accountKey, "PRIVATE");
+    vi.stubEnv("XDG_CONFIG_HOME", secrets);
+    vi.stubEnv("ALCOVE_SIGNING_DIR", "");
+    stubPlatform("win32");
+    await expect(
+      manager.saveOpenedConfigurationSettings({
+        server: {
+          credential: {
+            kind: "mountRef",
+            mount: "secrets",
+            subPath,
+            credType: "password",
+          },
+        },
+      }),
+    ).rejects.toThrow("your signing key");
+    expect(text()).toBe(before);
+    expect(fs.readdirSync(pasted)).toEqual([]);
   });
 
   // A signed save of a file naming no identity file reads one, which is where
