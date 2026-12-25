@@ -42,6 +42,7 @@ import {
   FINAL_FRAME_UNCONFIRMED_WAIT_EXPIRED_WARNING,
 } from "../../../src/psi/exchangeLifecycle.js";
 import {
+  HELD_ID_RUN_NOTICE,
   PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
   SAVED_UNDECLARED_COLUMNS_REMEDY,
   SAVED_WITHOUT_COLUMN_CHOICE_REMEDY,
@@ -2043,6 +2044,7 @@ describe("the peer-wait bound", () => {
     expect(rendezvousOptions().acquisition).toEqual({
       signal: expect.any(AbortSignal),
       relayPlan: { relaysLeftOut: [], websocketRelays: [] },
+      onIdHeld: expect.any(Function),
     });
     expect(rendezvousOptions().inboundWait).toEqual({
       signal: expect.any(AbortSignal),
@@ -2068,12 +2070,49 @@ describe("the peer-wait bound", () => {
     expect(rendezvousOptions().acquisition).toEqual({
       signal: expect.any(AbortSignal),
       relayPlan: { relaysLeftOut: [], websocketRelays: [] },
+      onIdHeld: expect.any(Function),
       peerWaitTimeoutMs: 90_000,
     });
     expect(rendezvousOptions().inboundWait).toEqual({
       signal: expect.any(AbortSignal),
       timeoutMs: 90_000,
     });
+  });
+
+  test("a held id is stated as a run notice, and its retry is taken from the inviter's wait", async () => {
+    const { mc } = makeParkedCloseMc();
+    mockedOpen.mockResolvedValue(mc);
+    acquireResources("inviter");
+    const acquired = await mockedRendezvous(
+      recordForSide("inviter"),
+      {} as never,
+    );
+    mockedRendezvous.mockClear();
+    const heldMs = 40_000;
+    let clock: { mockRestore: () => void } | undefined;
+    mockedRendezvous.mockImplementationOnce((_record, options) => {
+      const refusedAt = Date.now();
+      clock = vi.spyOn(Date, "now").mockReturnValue(refusedAt);
+      options.onIdHeld?.();
+      clock.mockRestore();
+      clock = vi.spyOn(Date, "now").mockReturnValue(refusedAt + heldMs);
+      return Promise.resolve(acquired);
+    });
+    const notices: Array<string> = [];
+
+    try {
+      await runDriver(
+        new AbortController().signal,
+        (message) => notices.push(message),
+        recordForSide("inviter"),
+        90_000,
+      );
+    } finally {
+      clock?.mockRestore();
+    }
+
+    expect(notices).toEqual([HELD_ID_RUN_NOTICE]);
+    expect(rendezvousOptions().inboundWait?.timeoutMs).toBe(90_000 - heldMs);
   });
 });
 

@@ -39,7 +39,10 @@ import { whenDiagnostic } from "@utils/diagnostics";
 
 import { selectExchangeDriver } from "@psi/exchangeDriverSelection";
 
-import { undeclaredColumnsRunNotice } from "@psi/runWarnings";
+import {
+  HELD_ID_RUN_NOTICE,
+  undeclaredColumnsRunNotice,
+} from "@psi/runWarnings";
 
 import { buildRunOutputs, recordDownloadUrls } from "@psi/runOutputs";
 import { invitationUsable } from "@psi/formatting";
@@ -589,7 +592,12 @@ export function useAcceptorExchange({
             const [peer, conn] = await dialAsAcceptor(
               token.sharedSecret,
               endpoint,
-              { signal: webRtcSignal, ...relayPlan, onPathFailed },
+              {
+                signal: webRtcSignal,
+                ...relayPlan,
+                onIdHeld: () => onRunNotice(HELD_ID_RUN_NOTICE),
+                onPathFailed,
+              },
             );
             return openOneShotPeerConnection(peer, conn, {
               signal: webRtcSignal,

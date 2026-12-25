@@ -567,6 +567,7 @@ const MANAGED_RUN_CAUSE_PLACEMENT: Record<
   "partner-file-too-old": "withheld",
   "earlier-attempt-file": "withheld",
   "sftp-connections-refused": "withheld",
+  "role-taken": "withheld",
   "message-write-unconfirmed": "attributed",
   "shared-name": "attributed",
   "partner-set-too-large": "withheld",
@@ -871,6 +872,11 @@ function classifyLaunchState(
   const cause = failureCauseOf(error);
   if (liveTransport && cause?.kind === "sftp-connections-refused")
     return recorded("sftp-connections-refused");
+  if (liveTransport && cause?.kind === "role-taken")
+    return failureState(cause.kind, {
+      cause: failureCauseSentence(cause),
+      step: webRemedyForCause(cause) ?? "",
+    });
   const stoppedResponding = liveTransport
     ? partnerStoppedRespondingCopy(error)
     : undefined;

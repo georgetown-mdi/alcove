@@ -7,6 +7,7 @@ import {
 import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
 
 import {
+  HELD_ID_RUN_NOTICE,
   PARTNER_FILE_TOO_OLD_RUN_NOTICE,
   SAVED_UNDECLARED_COLUMNS_REMEDY,
   SAVED_WITHOUT_COLUMN_CHOICE_REMEDY,
@@ -170,6 +171,15 @@ describe("runWarningsToShow", () => {
 
   test("drops only the waiting notice once the run no longer waits", () => {
     expect(runWarningsToShow(warnings, false)).toEqual(["another notice"]);
+  });
+
+  test("the notice of a held id shows until the run goes on", () => {
+    expect(HELD_ID_RUN_NOTICE).toBe(
+      "Your last connection may not have cleared yet. Trying again for up to 2 minutes. If this exchange is open in another window, close that window.",
+    );
+    const raised = ["another notice", HELD_ID_RUN_NOTICE];
+    expect(runWarningsToShow(raised, true)).toEqual(raised);
+    expect(runWarningsToShow(raised, false)).toEqual(["another notice"]);
   });
 });
 

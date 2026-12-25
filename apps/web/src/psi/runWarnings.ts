@@ -50,16 +50,27 @@ export const PARTNER_FILE_TOO_OLD_RUN_NOTICE =
   "run, so this run is waiting for a new one. Ask your partner to start their " +
   "run again.";
 
-/** The run warnings a page shows. {@link PARTNER_FILE_TOO_OLD_RUN_NOTICE} says
- * the run is waiting for the partner, so it shows only while `waiting`: before
- * the partner is met, on a run that has not failed. */
+/** What a WebRTC run states, once, when the coordination server first refuses
+ * its registration because it still holds this side's id. */
+export const HELD_ID_RUN_NOTICE =
+  "Your last connection may not have cleared yet. Trying again for up to 2 " +
+  "minutes. If this exchange is open in another window, close that window.";
+
+/** The notices that say what a run is doing before it meets the partner. */
+const NOTICES_OF_THE_WAIT: ReadonlyArray<string> = [
+  PARTNER_FILE_TOO_OLD_RUN_NOTICE,
+  HELD_ID_RUN_NOTICE,
+];
+
+/** The run warnings a page shows. The {@link NOTICES_OF_THE_WAIT} show only
+ * while `waiting`: before the partner is met, on a run that has not failed. */
 export function runWarningsToShow(
   warnings: ReadonlyArray<string>,
   waiting: boolean,
 ): ReadonlyArray<string> {
   return waiting
     ? warnings
-    : warnings.filter((warning) => warning !== PARTNER_FILE_TOO_OLD_RUN_NOTICE);
+    : warnings.filter((warning) => !NOTICES_OF_THE_WAIT.includes(warning));
 }
 
 /** How to send an undeclared column of a one-off run. */

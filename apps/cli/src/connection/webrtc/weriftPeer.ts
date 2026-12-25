@@ -197,19 +197,28 @@ export const FINAL_ATTEMPT_STRETCH = 1.5;
 const ATTEMPT_OFFER_QUIET_MS = 30_000;
 
 /**
- * How long a registration answered `ID-TAKEN` is retried: any after a wait's
- * first, and the first too in a wait under two secrets. The broker holds
+ * How long a registration answered `ID-TAKEN` is retried. The broker holds
  * the id of a socket that vanished without closing until its 90 s liveness
  * timeout passes, so one that follows a dropped network is refused for up to
- * that long; this is that timeout with margin.
+ * that long; this is that timeout with margin. {@link ID_HELD_NOTICE} states
+ * it.
+ *
+ * @internal
  */
-const ID_TAKEN_RETRY_WINDOW_MS = 120_000;
+export const ID_TAKEN_RETRY_WINDOW_MS = 120_000;
 
 /** The first wait before a refused or failed registration is tried again; each later wait doubles, up to the maximum below. */
 export const ID_TAKEN_RETRY_FIRST_DELAY_MS = 500;
 
 /** The longest wait between two tries of a refused or failed registration. */
 export const ID_TAKEN_RETRY_MAX_DELAY_MS = 10_000;
+
+/** What a run says once, when its first registration is refused as `ID-TAKEN`. */
+export const ID_HELD_NOTICE =
+  "The coordination server still holds a connection for this side of the " +
+  "exchange, probably from a run that was cut off. Trying again for up to 2 " +
+  "minutes. If another run of this exchange is going, or your partner set " +
+  "the same connection.role, stop this run and fix that first.";
 
 /**
  * Ceiling on the data channel opening once both descriptions are exchanged.
@@ -440,14 +449,19 @@ export interface WebRtcPeerOptions {
   /** The store holding {@link previousSharedSecret}; the key file when absent. */
   previousSecretKeptIn?: KeyStoreKind;
   /**
-   * Whether the run's key store still holds {@link sharedSecret} and
-   * {@link previousSharedSecret}. Read only in a wait under both secrets that
+   * Whether the run's key store still holds what it did when the run loaded
+   * {@link sharedSecret} and {@link previousSharedSecret}. Read only in a run
    * the coordination server refused as `ID-TAKEN`: another run may have held
    * the id, and replaced the secrets since this one loaded them.
    */
   loadedSecretsStored?: () => Promise<boolean>;
-  /** Called each time a wait under both secrets is refused as `ID-TAKEN`. */
+  /** Called each time a registration is refused as `ID-TAKEN`. */
   onIdTaken?: () => void;
+  /**
+   * Called once, with {@link ID_HELD_NOTICE}, when a first registration is
+   * refused as `ID-TAKEN` and is to be tried again.
+   */
+  onIdHeld?: (notice: string) => void;
   /** ICE servers, already resolved. Empty or absent selects werift's default. */
   iceServers?: Array<RTCIceServer>;
   /**
@@ -1245,12 +1259,35 @@ export async function assertLoadedSecretsStored(
     throw new StoredSecretsReplacedError();
 }
 
-/** How each rendezvous of a wait under two secrets treats an `ID-TAKEN`. */
-interface HeldIdRetry {
-  /** Record a refusal, which either rendezvous may have met. */
-  refused(): void;
-  /** {@link assertLoadedSecretsStored} once either was refused, else nothing. */
+/** What a run's `ID-TAKEN` refusals lead to, shared by its rendezvous where it
+ * waits under two secrets. */
+interface HeldIdRefusals {
+  /** Record the refusal of a first registration, or of a later one. */
+  refused(registration: "first" | "later"): void;
+  /** {@link assertLoadedSecretsStored} once any was refused, else nothing. */
   assertSecretsStored(): Promise<void>;
+}
+
+function heldIdRefusals(
+  options: Pick<
+    WebRtcPeerOptions,
+    "loadedSecretsStored" | "onIdTaken" | "onIdHeld"
+  >,
+): HeldIdRefusals {
+  let idTaken = false;
+  let noticeGiven = false;
+  return {
+    refused: (registration) => {
+      idTaken = true;
+      options.onIdTaken?.();
+      if (registration === "later" || noticeGiven) return;
+      noticeGiven = true;
+      options.onIdHeld?.(ID_HELD_NOTICE);
+    },
+    assertSecretsStored: async () => {
+      if (idTaken) await assertLoadedSecretsStored(options);
+    },
+  };
 }
 
 /** What a rendezvous whose signal aborted rejects with, at every phase. */
@@ -1338,6 +1375,13 @@ function partnerChannelNotReliableError(): ConnectionError {
  * connection and the broker socket -- so a failed rendezvous leaves no
  * registered id and no half-open connection behind.
  *
+ * A first registration answered `ID-TAKEN` is tried again for
+ * {@link ID_TAKEN_RETRY_WINDOW_MS}: the broker may still hold the id of a run
+ * that was cut. Another run of this side is refused the same way, and may
+ * rotate the secret, so once a registration is refused the run offers to or
+ * answers a partner, and takes its channel, only while the key store holds the
+ * secrets the run loaded.
+ *
  * An acceptor given a previous secret ({@link WebRtcPeerOptions.previousSharedSecret})
  * waits under both secrets at once ({@link openUnderBothSecrets}).
  */
@@ -1350,7 +1394,7 @@ export async function openWebRtcPeerSession(
     previousSharedSecret === undefined ||
     previousSharedSecret === sharedSecret
   )
-    return openRendezvous(options);
+    return openRendezvous(options, { heldId: heldIdRefusals(options) });
   return openUnderBothSecrets(options, previousSharedSecret);
 }
 
@@ -1362,11 +1406,8 @@ export async function openWebRtcPeerSession(
  * first to open is the session and ends the other. A rendezvous that ends with
  * no partner leaves the outcome to the other, which ends at the same deadline
  * unless a partner it met keeps it going; any other failure ends both, as it
- * would end a single rendezvous. A first registration answered `ID-TAKEN` is
- * tried again: a party holds a previous secret after a run that was cut, whose
- * ids the broker may still hold. Once either is refused, each offers to a
- * partner and takes its channel only while the key store holds the secrets the
- * run loaded. Both build from one configured list, so the first logs the lines
+ * would end a single rendezvous. A refusal of either as `ID-TAKEN` is the
+ * run's, so each then checks the key store. Both build from one configured list, so the first logs the lines
  * {@link buildPeerConfiguration} gives for it, once for the run, and the second
  * logs none.
  */
@@ -1385,16 +1426,7 @@ async function openUnderBothSecrets(
     registered = true;
     options.onRegistered?.();
   };
-  let idTaken = false;
-  const heldId: HeldIdRetry = {
-    refused: () => {
-      idTaken = true;
-      options.onIdTaken?.();
-    },
-    assertSecretsStored: async () => {
-      if (idTaken) await assertLoadedSecretsStored(options);
-    },
-  };
+  const heldId = heldIdRefusals(options);
   const legs = [options.sharedSecret, previousSharedSecret].map(
     (secret, index) => {
       const ended = new AbortController();
@@ -1444,16 +1476,15 @@ async function openUnderBothSecrets(
 /**
  * {@link openWebRtcPeerSession} under the one secret `options` names. The
  * first attempt logs its configuration's lines to `notices`; later attempts
- * log none. `heldId` tries a first registration answered `ID-TAKEN` again as a
- * later one is, instead of failing at once; one refused to the end fails with
- * that first refusal.
+ * log none. A first registration answered `ID-TAKEN` to the end of its retry
+ * fails with that first refusal.
  */
 async function openRendezvous(
   options: WebRtcPeerOptions,
   {
     notices = log,
     heldId,
-  }: { notices?: PeerConfigurationNotices; heldId?: HeldIdRetry } = {},
+  }: { notices?: PeerConfigurationNotices; heldId: HeldIdRefusals },
 ): Promise<WebRtcPeerSession> {
   const {
     location,
@@ -1572,17 +1603,16 @@ async function openRendezvous(
           err instanceof BrokerSocketDroppedError
         )
           onPathFailed?.("signaling-unreachable");
-        if (heldId === undefined || !(err instanceof BrokerIdTakenError))
-          throw err;
-        heldId.refused();
+        if (!(err instanceof BrokerIdTakenError)) throw err;
+        heldId.refused("first");
         firstRefusal = err;
       }
     }
     // The signaling server has answered this run once already, so a refusal
     // or an unreachable server is waited out within the rendezvous deadline
-    // rather than read as the misconfiguration it is on a first registration.
-    // The broker holds the id of a socket that vanished without closing until
-    // its liveness timeout, so `ID-TAKEN` gets its own window.
+    // rather than failing at once, as an unreachable server does on a first
+    // registration. The broker holds the id of a socket that vanished without
+    // closing until its liveness timeout, so `ID-TAKEN` gets its own window.
     let refusedSince: number | undefined;
     let unreachableReported = false;
     let delayMs = ID_TAKEN_RETRY_FIRST_DELAY_MS;
@@ -1611,7 +1641,7 @@ async function openRendezvous(
           err instanceof BrokerUnreachableError ||
           err instanceof BrokerSocketDroppedError;
         if (!idTaken && !unreachable) throw err;
-        if (idTaken) heldId?.refused();
+        if (idTaken) heldId.refused("later");
         if (unreachable) onPathFailed?.("signaling-unreachable");
         // The deadline cut this open short, so the wait for the partner ran
         // out, not the open's own bound the clipped number would report.
@@ -1697,7 +1727,7 @@ async function openRendezvous(
     };
     try {
       broker = await register(negotiation, attempt > 0);
-      await heldId?.assertSecretsStored();
+      await heldId.assertSecretsStored();
       if (signal?.aborted) throw rendezvousCancelledError();
       if (attempt === 0) reportRegistered();
       const remainingMs = deadline - Date.now();
@@ -1714,7 +1744,7 @@ async function openRendezvous(
       const channel = result.opened;
       assertSctpDrainSupported(peer);
       await logSelectedCandidatePair(peer, signal);
-      await heldId?.assertSecretsStored();
+      await heldId.assertSecretsStored();
       // Take the state hook back off the negotiation, whose interest in it
       // ended when the channel opened.
       // Reaching `failed` or `closed` is the partner lost: docs/spec/WEBRTC_TRANSPORT.md#the-clean-close.

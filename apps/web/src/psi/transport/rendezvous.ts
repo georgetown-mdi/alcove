@@ -91,10 +91,10 @@ const DEFAULT_DIAL_ATTEMPT_TIMEOUT_MS = 30_000;
 export const BROKER_REGISTRATION_TIMEOUT_MS = 30_000;
 
 /**
- * How long an acceptor's registration refused because its id is taken is
- * tried again, where the caller asks for it. The coordination server holds the
- * id of a socket that vanished without closing until its liveness timeout;
- * this is that timeout with margin (`test/unit/psi/signalingReaping.test.ts`).
+ * How long a registration refused because its id is taken is tried again. The
+ * coordination server holds the id of a socket that vanished without closing
+ * until its liveness timeout; this is that timeout with margin
+ * (`test/unit/psi/signalingReaping.test.ts`).
  */
 export const HELD_ID_RETRY_WINDOW_MS = 120_000;
 
@@ -443,13 +443,80 @@ function throwIfAbortedBeforeBrokerContact(signal?: AbortSignal): void {
     throw new Error("connecting to the coordination server was aborted");
 }
 
+/** What both sides' registrations take beside the secret and the endpoint. */
+interface RegistrationOptions {
+  signal?: AbortSignal;
+  relay?: RelayLocator;
+  relaysLeftOut?: ReadonlyArray<string>;
+  defaultRelayOff?: boolean;
+  peerFactory?: PeerFactory;
+  registrationTimeoutMs?: number;
+  totalTimeoutMs?: number;
+  onIdHeld?: () => void;
+  onPathFailed?: (failure: WebRtcPathFailure) => void;
+}
+
+/**
+ * Register a {@link Peer} under `ownId` at `loc`, trying an id the coordination
+ * server still holds again ({@link registerPastHeldId}). Each try that fails
+ * destroys its peer, and the failure is thrown as {@link registrationFailure}
+ * states it; the caller redacts the ids. `takesConnectionsFrom` is the one
+ * remote id the peer takes a connection from, none when undefined.
+ */
+async function registerPeer(
+  loc: SignalingLocation,
+  ids: {
+    ownId: string;
+    partnerId: string;
+    takesConnectionsFrom: string | undefined;
+  },
+  iceServers: Array<RTCIceServer>,
+  options: RegistrationOptions | undefined,
+): Promise<{ peer: Peer; deadline: number | undefined }> {
+  const makePeer = options?.peerFactory ?? defaultPeerFactory;
+  const signal = options?.signal;
+  const register = async (timeoutMs: number): Promise<Peer> => {
+    const peer = makePeer(
+      ids.ownId,
+      buildPeerOptions(loc, [ids.ownId, ids.partnerId], iceServers),
+    );
+    guardInboundConnections(peer, ids.takesConnectionsFrom);
+    recordRelaysLeftOut(
+      peer,
+      options?.relaysLeftOut ?? [],
+      options?.defaultRelayOff === true,
+    );
+    try {
+      await waitForPeerOpen(peer, { signal, timeoutMs });
+    } catch (err) {
+      peer.destroy();
+      throw err;
+    }
+    return peer;
+  };
+  try {
+    return await registerPastHeldId(register, {
+      registrationTimeoutMs:
+        options?.registrationTimeoutMs ?? BROKER_REGISTRATION_TIMEOUT_MS,
+      totalTimeoutMs: options?.totalTimeoutMs ?? DEFAULT_PEER_WAIT_TIMEOUT_MS,
+      signal,
+      onIdHeld: options?.onIdHeld,
+    });
+  } catch (err) {
+    if (signalingUnreachable(err))
+      options?.onPathFailed?.("signaling-unreachable");
+    throw registrationFailure(err);
+  }
+}
+
 /**
  * Connect to the signaling server and listen on the inviter's derived id,
  * resolving the registered {@link Peer}. The caller then awaits the inbound
  * connection (see {@link waitForIncomingConnection}). The Peer is returned
  * only on success: a pre-open failure destroys it (freeing the broker id)
  * before rejecting, rather than leaking a registered peer the caller never
- * receives.
+ * receives. A registration refused because the id is taken is tried again for
+ * {@link HELD_ID_RETRY_WINDOW_MS}, and one still refused then fails.
  *
  * @param sharedSecret  The invitation's shared secret; the inviter id is derived
  *                      from it.
@@ -464,24 +531,17 @@ function throwIfAbortedBeforeBrokerContact(signal?: AbortSignal): void {
  *                      {@link Peer} constructor for testing;
  *                      `registrationTimeoutMs` overrides
  *                      {@link BROKER_REGISTRATION_TIMEOUT_MS};
- *                      `onPathFailed` takes a registration the coordination
- *                      server did not answer as a path failure.
+ *                      `totalTimeoutMs` ends the retry of a taken id sooner,
+ *                      counted from the first refusal; `onIdHeld` is called
+ *                      once, at that refusal; `onPathFailed` takes a
+ *                      registration the coordination server did not answer as a
+ *                      path failure.
  */
 export async function listenAsInviter(
   sharedSecret: string,
   endpoint: WebRTCEndpoint,
-  options?: {
-    signal?: AbortSignal;
-    relay?: RelayLocator;
-    relaysLeftOut?: ReadonlyArray<string>;
-    defaultRelayOff?: boolean;
-    peerFactory?: PeerFactory;
-    registrationTimeoutMs?: number;
-    onPathFailed?: (failure: WebRtcPathFailure) => void;
-  },
+  options?: RegistrationOptions,
 ): Promise<Peer> {
-  const makePeer = options?.peerFactory ?? defaultPeerFactory;
-  const signal = options?.signal;
   // Derive both ids: the inviter listens on its own, but the acceptor's id is
   // the remote id PeerJS interpolates into its warnings, so the redacting log
   // function must know it too (see buildPeerOptions).
@@ -491,38 +551,30 @@ export async function listenAsInviter(
     buildIceServers(options?.relay, sharedSecret, new Date()),
   ]);
   const loc = inviterSignalingLocation(endpoint);
-  throwIfAbortedBeforeBrokerContact(signal);
+  throwIfAbortedBeforeBrokerContact(options?.signal);
   // The derived id is a rendezvous address that correlates exchanges, so keep it
   // out of default (info) logs; show it only at debug for connection triage.
   log.info(`listening as inviter at ${loc.host}:${loc.port}`);
   log.debug(`derived inviter peer id ${inviterId}`);
-  const peer = makePeer(
-    inviterId,
-    buildPeerOptions(loc, [inviterId, acceptorId], iceServers),
-  );
-  // The acceptor of the secret this peer listens under is the one remote id
-  // a run takes a connection from.
-  guardInboundConnections(peer, acceptorId);
-  recordRelaysLeftOut(
-    peer,
-    options?.relaysLeftOut ?? [],
-    options?.defaultRelayOff === true,
-  );
   try {
-    await waitForPeerOpen(peer, {
-      signal,
-      timeoutMs:
-        options?.registrationTimeoutMs ?? BROKER_REGISTRATION_TIMEOUT_MS,
-    });
+    // The acceptor of the secret this peer listens under is the one remote id
+    // a run takes a connection from.
+    const { peer } = await registerPeer(
+      loc,
+      {
+        ownId: inviterId,
+        partnerId: acceptorId,
+        takesConnectionsFrom: acceptorId,
+      },
+      iceServers,
+      options,
+    );
+    return peer;
   } catch (err) {
-    if (signalingUnreachable(err))
-      options?.onPathFailed?.("signaling-unreachable");
-    peer.destroy();
     // PeerJS embeds a derived id in some emitted errors (e.g. `ID "<id>" is
     // taken`); strip the ids before the error escapes to the app's error sinks.
-    throw redactErrorIds(registrationFailure(err), [inviterId, acceptorId]);
+    throw redactErrorIds(err, [inviterId, acceptorId]);
   }
-  return peer;
 }
 
 /** The result of one dial attempt: an opened channel, or a recoverable
@@ -554,11 +606,16 @@ function asError(err: unknown): Error {
   return err instanceof Error ? err : new Error(String(err));
 }
 
-/** Resolve after `ms`, or reject promptly if `signal` aborts first. */
-function delay(ms: number, signal?: AbortSignal): Promise<void> {
+/** Resolve after `ms`, or reject promptly with `abortMessage` if `signal`
+ * aborts first. */
+function delay(
+  ms: number,
+  abortMessage: string,
+  signal?: AbortSignal,
+): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     if (signal?.aborted) {
-      reject(new Error("dialing the inviter was aborted"));
+      reject(new Error(abortMessage));
       return;
     }
     const timer = setTimeout(() => {
@@ -567,7 +624,7 @@ function delay(ms: number, signal?: AbortSignal): Promise<void> {
     }, ms);
     const onAbort = () => {
       clearTimeout(timer);
-      reject(new Error("dialing the inviter was aborted"));
+      reject(new Error(abortMessage));
     };
     signal?.addEventListener("abort", onAbort, { once: true });
   });
@@ -718,7 +775,7 @@ async function dialInviterWithRetry(
           new Date(deadline),
         );
       log.info("inviter not yet listening; retrying");
-      await delay(retryDelayMs, signal);
+      await delay(retryDelayMs, "dialing the inviter was aborted", signal);
     }
   } finally {
     peer.off("error", onPeerError);
@@ -741,8 +798,9 @@ function isUnconfirmedRegistration(err: unknown): boolean {
  * where that is shorter. A refusal at the end of that time is thrown as it
  * came, and so is the last refusal where the total budget ends between tries,
  * or cuts a try short that the server then never confirms. Any other failure
- * is thrown as it came. The first refusal starts the total budget, whose end is
- * returned as `deadline`, unset where the first try registered.
+ * is thrown as it came. The first refusal calls `onIdHeld` and starts the total
+ * budget, whose end is returned as `deadline`, unset where the first try
+ * registered.
  */
 async function registerPastHeldId(
   register: (timeoutMs: number) => Promise<Peer>,
@@ -750,9 +808,10 @@ async function registerPastHeldId(
     registrationTimeoutMs: number;
     totalTimeoutMs: number;
     signal?: AbortSignal;
+    onIdHeld?: () => void;
   },
 ): Promise<{ peer: Peer; deadline: number | undefined }> {
-  const { registrationTimeoutMs, totalTimeoutMs, signal } = options;
+  const { registrationTimeoutMs, totalTimeoutMs, signal, onIdHeld } = options;
   let refusedAt: number | undefined;
   let deadline: number | undefined;
   let lastRefusal: unknown;
@@ -770,6 +829,7 @@ async function registerPastHeldId(
       if (cutShort && isUnconfirmedRegistration(err)) throw lastRefusal;
       if (!isIdTaken(err)) throw err;
       lastRefusal = err;
+      if (refusedAt === undefined) onIdHeld?.();
       const now = Date.now();
       refusedAt ??= now;
       deadline ??= now + totalTimeoutMs;
@@ -779,7 +839,11 @@ async function registerPastHeldId(
       );
       if (now >= retryUntil) throw err;
       log.debug("this side's peer id is still held; registering again shortly");
-      await delay(Math.min(delayMs, retryUntil - now), signal);
+      await delay(
+        Math.min(delayMs, retryUntil - now),
+        "connecting to the coordination server was aborted",
+        signal,
+      );
       if (Date.now() >= deadline) throw err;
       delayMs = Math.min(2 * delayMs, HELD_ID_RETRY_MAX_DELAY_MS);
     }
@@ -792,7 +856,9 @@ async function registerPastHeldId(
  * derived id, resolving `[peer, conn]` once the channel is open. If the inviter
  * is not listening yet the dial retries (see {@link dialInviterWithRetry}); any
  * pre-resolve failure destroys the peer (freeing the broker id) before rejecting,
- * rather than leaking a registered peer the caller never receives.
+ * rather than leaking a registered peer the caller never receives. A taken id is
+ * tried again as {@link listenAsInviter} tries it, and the dial's total budget
+ * then runs from the first refusal.
  *
  * @param sharedSecret  The invitation's shared secret; both derived ids come
  *                      from it.
@@ -802,37 +868,24 @@ async function registerPastHeldId(
  *                      {@link listenAsInviter} takes them; `peerFactory`
  *                      injects the {@link Peer} constructor for testing; the
  *                      `*Ms` overrides tune the registration bound and the
- *                      retry timing; `onPathFailed` takes an unanswered
+ *                      retry timing; `onIdHeld` is as {@link listenAsInviter}
+ *                      takes it; `onPathFailed` takes an unanswered
  *                      registration, a lost coordination server, a channel
  *                      error and a spent channel-open bound as path failures;
  *                      `relaySecret` is the secret the relay credential is
  *                      minted from where it is not `sharedSecret`: a managed
  *                      run's current secret, while it also dials under its
- *                      previous one; `retryHeldId` tries a registration
- *                      refused because the id is taken again for
- *                      {@link HELD_ID_RETRY_WINDOW_MS}, the dial's total
- *                      budget running from the first refusal, and one still
- *                      refused then fails as it does without the option.
+ *                      previous one.
  */
 export async function dialAsAcceptor(
   sharedSecret: string,
   endpoint: WebRTCEndpoint,
-  options?: {
-    signal?: AbortSignal;
-    relay?: RelayLocator;
+  options?: RegistrationOptions & {
     relaySecret?: string;
-    relaysLeftOut?: ReadonlyArray<string>;
-    defaultRelayOff?: boolean;
-    peerFactory?: PeerFactory;
-    registrationTimeoutMs?: number;
     retryDelayMs?: number;
     openTimeoutMs?: number;
-    totalTimeoutMs?: number;
-    retryHeldId?: boolean;
-    onPathFailed?: (failure: WebRtcPathFailure) => void;
   },
 ): Promise<[Peer, DataConnection]> {
-  const makePeer = options?.peerFactory ?? defaultPeerFactory;
   const signal = options?.signal;
   const [inviterId, acceptorId, iceServers] = await Promise.all([
     deriveRendezvousPeerId(sharedSecret, "inviter"),
@@ -855,46 +908,23 @@ export async function dialAsAcceptor(
     log.info(`dialing the inviter at ${loc.host}:${loc.port}`),
   );
   log.debug(`derived peer ids: inviter ${inviterId}, acceptor ${acceptorId}`);
-  const register = async (timeoutMs: number): Promise<Peer> => {
-    const registering = makePeer(
-      acceptorId,
-      buildPeerOptions(loc, [inviterId, acceptorId], iceServers),
-    );
-    // The acceptor dials, so it takes no inbound connection at all.
-    guardInboundConnections(registering, undefined);
-    recordRelaysLeftOut(
-      registering,
-      options?.relaysLeftOut ?? [],
-      options?.defaultRelayOff === true,
-    );
-    try {
-      await waitForPeerOpen(registering, { signal, timeoutMs });
-    } catch (err) {
-      registering.destroy();
-      throw err;
-    }
-    return registering;
-  };
-  const registrationTimeoutMs =
-    options?.registrationTimeoutMs ?? BROKER_REGISTRATION_TIMEOUT_MS;
   const totalTimeoutMs =
     options?.totalTimeoutMs ?? DEFAULT_PEER_WAIT_TIMEOUT_MS;
   let peer: Peer | undefined;
   try {
-    let deadline: number | undefined;
-    try {
-      if (options?.retryHeldId === true)
-        ({ peer, deadline } = await registerPastHeldId(register, {
-          registrationTimeoutMs,
-          totalTimeoutMs,
-          signal,
-        }));
-      else peer = await register(registrationTimeoutMs);
-    } catch (err) {
-      if (signalingUnreachable(err))
-        options?.onPathFailed?.("signaling-unreachable");
-      throw registrationFailure(err);
-    }
+    // The acceptor dials, so it takes no inbound connection at all.
+    const registered = await registerPeer(
+      loc,
+      {
+        ownId: acceptorId,
+        partnerId: inviterId,
+        takesConnectionsFrom: undefined,
+      },
+      iceServers,
+      options,
+    );
+    peer = registered.peer;
+    const { deadline } = registered;
     const conn = await dialInviterWithRetry(peer, inviterId, {
       retryDelayMs: options?.retryDelayMs ?? DEFAULT_DIAL_RETRY_DELAY_MS,
       openTimeoutMs: options?.openTimeoutMs ?? DEFAULT_DIAL_ATTEMPT_TIMEOUT_MS,

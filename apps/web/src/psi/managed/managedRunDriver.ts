@@ -53,6 +53,7 @@ import { runExchange } from "@alcove/core/exchange";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
+  HELD_ID_RUN_NOTICE,
   PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
   SAVED_UNDECLARED_COLUMNS_REMEDY,
   SAVED_WITHOUT_COLUMN_CHOICE_REMEDY,
@@ -859,9 +860,14 @@ export function runManagedExchangeInBrowser(
       onCloseOutcome: emitCloseWarning,
       onRunNotice: emitRunNotice,
       openWebRtc: async ({ signal: webRtcSignal, onPathFailed }) => {
+        let heldSince: number | undefined;
         const acquisition = await beginManagedRendezvous(current, {
           relayPlan,
           signal: webRtcSignal,
+          onIdHeld: () => {
+            heldSince = Date.now();
+            emitRunNotice(HELD_ID_RUN_NOTICE);
+          },
           onPathFailed,
           ...previousOption,
           ...(peerWaitTimeoutMs !== undefined ? { peerWaitTimeoutMs } : {}),
@@ -871,11 +877,12 @@ export function runManagedExchangeInBrowser(
         try {
           if (acquisition.side === "inviter") {
             peer = acquisition.peer;
+            const heldMs = heldSince === undefined ? 0 : Date.now() - heldSince;
             conn = await waitForIncomingConnection(peer, {
               signal: webRtcSignal,
               onPathFailed,
               ...(peerWaitTimeoutMs !== undefined
-                ? { timeoutMs: peerWaitTimeoutMs }
+                ? { timeoutMs: Math.max(1, peerWaitTimeoutMs - heldMs) }
                 : {}),
             });
           } else {

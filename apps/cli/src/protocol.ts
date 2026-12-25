@@ -1121,6 +1121,10 @@ async function openRunTransport(params: {
         ...build.webRtcDial.options,
         signal: interrupted.signal,
         onRegistered: onSignalingRegistered,
+        onIdHeld: (notice) => {
+          log.warn(notice);
+          emit((e) => e.warning("coordinationIdHeld", notice));
+        },
       },
       (
         await webSocketRelayDialsFor(

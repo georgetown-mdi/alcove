@@ -275,6 +275,8 @@ const { BROKER_ADDRESS_REFUSED, ID_TAKEN_MESSAGE } =
 const { exitCodeForError } = await import("../../../src/util/exit");
 const {
   FINAL_ATTEMPT_STRETCH,
+  ID_HELD_NOTICE,
+  ID_TAKEN_RETRY_WINDOW_MS,
   WEBRTC_ATTEMPT_MS,
   WEBRTC_BROKER_HOST_REFUSED,
   WEBRTC_BROKER_PATH_REFUSED,
@@ -286,7 +288,7 @@ const { failureRemedy, OLDER_KEY_FILE_NO_SHOW_REMEDY } =
   await import("../../../src/failureRemedy");
 const { ConnectionError, UsageError, RoundSetLimitError } =
   await import("@alcove/errors/errors");
-const { markFailureCause } =
+const { formatWaitDuration, markFailureCause } =
   await import("@alcove/failure-causes/failureCause");
 const { NEW_INVITATION_REMEDY } = await import("@alcove/core/auth");
 const { DISPLAY_TRUNCATION_MARKER } =
@@ -1045,6 +1047,95 @@ test("a signal cancels a rendezvous that is still in flight", async () => {
   expect(toreDown).toBe(true);
   expect(mockState.handshakes).toHaveLength(0);
 });
+
+test("a run whose id is still held says so in one warning, on the log and the event stream", async () => {
+  const keyFilePath = path.join(tmpDir, "held.key");
+  saveKeyFile(keyFilePath, { sharedSecret: SECRET });
+  vi.mocked(openWebRtcMessageConnection).mockImplementationOnce(
+    async (options) => {
+      options.onIdHeld?.(ID_HELD_NOTICE);
+      throw new ConnectionError(ID_TAKEN_MESSAGE, "usage");
+    },
+  );
+  const warnings: Array<[string, string]> = [];
+  const eventStream = new Proxy({} as EventStreamEmitter, {
+    get: (_target, name) =>
+      name === "warning"
+        ? (source: string, message: string) => warnings.push([source, message])
+        : () => {},
+  });
+  await expect(
+    runProtocol({
+      connection: webrtcConnection("inviter"),
+      auth: { sharedSecret: SECRET, keyStore: fileKeyStore(keyFilePath) },
+      prepared: minimalPrepared,
+      output: path.join(tmpDir, "held.csv"),
+      verbosity: -1,
+      loggerName: "test",
+      fileSyncRuntime: { eventStream },
+    }),
+  ).rejects.toThrow(ID_TAKEN_MESSAGE);
+  expect(
+    mockState.warnLines.filter((line) => line.includes(ID_HELD_NOTICE)),
+  ).toHaveLength(1);
+  expect(warnings).toEqual([["coordinationIdHeld", ID_HELD_NOTICE]]);
+});
+
+test("the notice of a held id states the retry window and what else it can mean", () => {
+  expect(ID_HELD_NOTICE).toBe(
+    "The coordination server still holds a connection for this side of the " +
+      "exchange, probably from a run that was cut off. Trying again for up " +
+      "to 2 minutes. If another run of this exchange is going, or your " +
+      "partner set the same connection.role, stop this run and fix that " +
+      "first.",
+  );
+  expect(ID_HELD_NOTICE).toContain(
+    `for up to ${formatWaitDuration(ID_TAKEN_RETRY_WINDOW_MS)}.`,
+  );
+});
+
+test.each([
+  {
+    run: "from a saved key",
+    exclusive: false,
+    before: { sharedSecret: SECRET },
+  },
+  {
+    run: "on an invitation's secret, with no key saved yet",
+    exclusive: true,
+    before: undefined,
+  },
+])(
+  "a run $run tells its key store as loaded from one another run saved to",
+  async ({ exclusive, before }) => {
+    const keyFilePath = path.join(tmpDir, "stored.key");
+    if (before !== undefined) saveKeyFile(keyFilePath, before);
+    const stored: Array<boolean | undefined> = [];
+    vi.mocked(openWebRtcMessageConnection).mockImplementationOnce(
+      async (options) => {
+        stored.push(await options.loadedSecretsStored?.());
+        saveKeyFile(keyFilePath, { sharedSecret: generateSharedSecret() });
+        stored.push(await options.loadedSecretsStored?.());
+        throw new ConnectionError("the partner did not arrive", "transport");
+      },
+    );
+    await expect(
+      runProtocol({
+        connection: webrtcConnection("inviter"),
+        auth: {
+          sharedSecret: SECRET,
+          keyStore: fileKeyStore(keyFilePath),
+          ...(exclusive && { saveKeyFileExclusively: true }),
+        },
+        prepared: minimalPrepared,
+        output: path.join(tmpDir, "stored.csv"),
+        verbosity: -1,
+        loggerName: "test",
+      }),
+    ).rejects.toThrow("the partner did not arrive");
+    expect(stored).toEqual([true, false]);
+  },
+);
 
 // --- the refusals -----------------------------------------------------------
 

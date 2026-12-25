@@ -618,7 +618,11 @@ describe("a registration a PeerJS error ends", () => {
   ): Promise<unknown> {
     stubWindow();
     const fake = new FakePeer();
-    const options = { peerFactory: captureFactory(fake).factory };
+    // No budget to try a taken id again in.
+    const options = {
+      peerFactory: captureFactory(fake).factory,
+      totalTimeoutMs: 0,
+    };
     const settled =
       role === "inviter"
         ? listenAsInviter(generateSharedSecret(), endpoint, options)
@@ -719,6 +723,7 @@ describe("the path failures a relay fallback starts on", () => {
       const failures: Array<string> = [];
       const rejection = listenAsInviter(generateSharedSecret(), endpoint, {
         peerFactory: captureFactory(fake).factory,
+        totalTimeoutMs: 0,
         onPathFailed: (failure) => failures.push(failure),
       }).catch(() => undefined);
       await vi.waitFor(() =>

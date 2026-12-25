@@ -1103,11 +1103,22 @@ connection:
     - stun:stun.example.org:3478
 ```
 
-- **`role` is required** and the two parties must differ: one `inviter`, one `acceptor`. Each registers with the coordination server under the id its role derives from the shared secret and dials the id the other's derives, so neither needs the other's address. `alcove invite` and `alcove accept` stamp it; a configuration missing it is a usage error (exit 64) before anything is dialed, and one where both parties set the same value fails at the coordination server with an error naming that as the likely cause.
+- **`role` is required** and the two parties must differ: one `inviter`, one `acceptor`. Each registers with the coordination server under the id its role derives from the shared secret and dials the id the other's derives, so neither needs the other's address. `alcove invite` and `alcove accept` stamp it; a configuration missing it is a usage error (exit 64) before anything is dialed, and one where both parties set the same value is refused at the coordination server ([A connection the coordination server still holds](#a-connection-the-coordination-server-still-holds)).
 - **`server.secure` defaults to `true`** (a `wss:` socket). Set `secure: false` only for a coordination server you reach without a network in between, such as one on the same machine. The port defaults to 443 or 80 to match, the path to `/`, and the API key to `peerjs`. A connection that resolves to a plain `ws:` socket logs a line at info level on every run and proceeds, naming what plaintext signaling discloses -- the derived rendezvous ids, both parties' session descriptions, and the candidate addresses they gather -- and how to reconcile it. That disclosure is rendezvous metadata, never exchange content: the two parties authenticate each other over the data channel, which is encrypted end to end either way.
 - **Where the connection comes from.** Accepting an invitation seeds the whole block -- coordination server and `role` both -- from the invitation itself, so `alcove accept` writes a ready configuration and, given an input file, [runs the exchange on it in the same invocation](#accepting-and-running-a-webrtc-exchange). That holds for an invitation created by the web application and for one created by [`alcove invite` over a `ws://`/`wss://` URL](#inviting-over-webrtc). Otherwise author it by hand: a `ws://` or `wss://` URL is refused (exit 64) on `alcove accept` and on the [quick exchange](#quick-exchange), which take their end of the rendezvous from an invitation they were given, not from a URL.
 
 Nothing about the exchange itself changes: the same authentication handshake, the same linkage, the same result file and exchange record, and the same application-layer encryption the file-based channels apply, which both parties request on every WebRTC exchange -- the coordination server sees that a session exists, never its content.
+
+#### A connection the coordination server still holds
+
+The coordination server takes one connection for each side of an exchange. When a computer or its network drops without closing its connection, the server keeps that connection for up to 90 seconds, and refuses a run started in that time. The run says so once, as a warning, and tries again for up to 2 minutes, so a scheduled run started just after an outage goes on by itself. Ctrl-C stops the wait.
+
+Two other causes look the same to the server:
+
+- **Another run of this exchange is going on this side.** Stop one of the two. If the other run finishes and saves a new shared secret while this one waits, this run stops and changes nothing; run it again.
+- **Your partner set the same `connection.role`.** Change `connection.role` on one side.
+
+A run still refused after 2 minutes exits 64, naming these causes.
 
 #### STUN, and what it discloses
 

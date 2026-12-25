@@ -276,12 +276,20 @@ function rendezvousPreviousSecret(
   )?.sharedSecret;
 }
 
-/** Whether `keyStore` still holds the secrets the run loaded into `auth`. */
+/**
+ * Whether `keyStore` still holds the secrets the run loaded into `auth`, or
+ * still holds none where the run's secret is an invitation's and its key is
+ * first saved after the key exchange.
+ */
 async function holdsLoadedSecrets(
   keyStore: KeyStore,
-  auth: Pick<AuthPersist, "sharedSecret" | "previousSharedSecret">,
+  auth: Pick<
+    AuthPersist,
+    "sharedSecret" | "previousSharedSecret" | "saveKeyFileExclusively"
+  >,
 ): Promise<boolean> {
   const stored = await keyStore.load({ warnOnPermissive: false });
+  if (auth.saveKeyFileExclusively === true) return stored === undefined;
   return (
     stored?.sharedSecret === auth.sharedSecret &&
     stored.previousSharedSecret === auth.previousSharedSecret
@@ -518,9 +526,7 @@ async function checkRunLocalInputs(params: {
     previousSharedSecret,
   );
   const webRtcDial =
-    dialed.options.previousSharedSecret === undefined ||
-    auth === null ||
-    keyStore === undefined
+    auth === null || keyStore === undefined
       ? dialed
       : {
           ...dialed,
