@@ -5,12 +5,12 @@ import { describe, expect, test } from "vitest";
 
 import { securityResponseHeaders } from "@alcove/page-serving/securityHeaders";
 
-import { EMERGENCY_WORKER_FILES } from "../../hosted/deployedServiceWorker";
 import {
   HASHED_ASSET_CACHE_CONTROL,
   hostedHeadersFileSource,
 } from "../../hosted/headersFile";
 import { headersForPath, parseHeadersFile } from "../staticHost/headersFile";
+import { EMERGENCY_WORKER_FILES } from "../../hosted/deployedServiceWorker";
 
 import { hostedBuildAvailable } from "./hostedBuildGate";
 
@@ -40,10 +40,7 @@ describe("the hosted _headers file", () => {
     });
   });
 
-  test.each([
-    { deployed: ["serviceWorker.js"] },
-    { deployed: ["saved/w.js"] },
-  ])(
+  test.each([{ deployed: ["serviceWorker.js"] }, { deployed: ["saved/w.js"] }])(
     "asks every path to clear the HTTP cache alone while $deployed is the emergency worker",
     ({ deployed }) => {
       const emergency = parseHeadersFile(hostedHeadersFileSource(deployed));
