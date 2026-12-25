@@ -35,6 +35,7 @@ import { loadCSVFileOffMainThread } from "../workers/csvParseController";
 
 import {
   ManagedInputError,
+  ManagedInputFileTooLargeError,
   assessManagedInputColumns,
 } from "./managedInputGuard";
 
@@ -350,15 +351,11 @@ async function openManagedInput(
   }
   // The intake cap every attended file selection applies, held here for the
   // file the working folder or a re-selection hands the run.
-  if (file.size > MAX_CSV_FILE_BYTES) {
-    const maxMb = MAX_CSV_FILE_BYTES / 1024 ** 2;
+  if (file.size > MAX_CSV_FILE_BYTES)
     throw new ManagedInputError({
       reason: "acquire",
-      cause: new Error(
-        `The input file is larger than the ${maxMb} MB maximum. Choose a CSV file under ${maxMb} MB.`,
-      ),
+      cause: new ManagedInputFileTooLargeError(MAX_CSV_FILE_BYTES),
     });
-  }
   return file;
 }
 
@@ -389,9 +386,9 @@ export async function readManagedInputColumns(
  * benign {@link ManagedInputError} `"acquire"` rejection on any failure BEFORE
  * the column guard or any connection: no file under the conventioned name
  * ({@link ManagedInputFileMissingError}), a gone or refused read permission, a
- * file over the intake cap (`MAX_CSV_FILE_BYTES`), or an unreadable file. The
- * `File` is read at THIS run start and never retained across runs. On the folder
- * path, permission is secured first.
+ * file over the intake cap ({@link ManagedInputFileTooLargeError}), or an
+ * unreadable file. The `File` is read at this run start and never retained
+ * across runs. On the folder path, permission is secured first.
  *
  * `csvDelimiter` is the field-delimiter choice the record stored for this
  * input; omit it to read by a comma, which is what a record storing none is read

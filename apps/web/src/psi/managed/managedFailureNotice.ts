@@ -13,6 +13,7 @@ import {
   PARTNER_STOPPED_RESPONDING_REMEDY,
   failureCauseSentence,
 } from "@alcove/failure-causes/failureCause";
+import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
 import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 import { WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT } from "@alcove/core/exchange/signingChecks";
@@ -200,6 +201,20 @@ export function termsShortfallText(singleColumn: boolean): ManagedFailureText {
             "again.",
         },
       };
+}
+
+/** The input file is over the size the app reads, in the words the file picker
+ * refuses one with (`fileRejectionMessage` in `components/csvIntake.ts`). */
+export function oversizedInputText(): ManagedFailureText {
+  const maxMb = MAX_CSV_FILE_BYTES / 1024 ** 2;
+  return {
+    cause: `Your input file is larger than the ${maxMb} MB maximum.`,
+    step:
+      `Choose a CSV file under ${maxMb} MB. The command-line tool takes ` +
+      "larger files.",
+    sent: "nothing-left",
+    tag: "oversized",
+  };
 }
 
 /** This side found a file with its own name in the exchange folder.
@@ -499,14 +514,18 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
     group: "fix-here",
     sent: "unstated",
     notified: "after-failure",
-    describe: () => ({
-      cause:
-        "The input file is missing, unreadable, or lacks the columns this " +
-        "exchange needs.",
-      step:
-        `Put a file with those columns in place (${MANAGED_INPUT_FILE_NAME} ` +
-        "in this exchange's folder, where it has one).",
-    }),
+    describe: ({ lastRun }) =>
+      lastRun?.oversizedInput === true
+        ? oversizedInputText()
+        : {
+            cause:
+              "The input file is missing, unreadable, or lacks the columns " +
+              "this exchange needs.",
+            step:
+              "Put a file with those columns in place " +
+              `(${MANAGED_INPUT_FILE_NAME} in this exchange's folder, where ` +
+              "it has one).",
+          },
   },
   "terms-shortfall": {
     group: "fix-here",

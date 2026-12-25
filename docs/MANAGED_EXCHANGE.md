@@ -706,6 +706,11 @@ each run and drop the next extract in before the next window, so the folder
 holds input only around the run (see
 [SECURITY_DESIGN.md](SECURITY_DESIGN.md#metadata-at-rest-presence-and-shape)).
 
+**A file over the size limit.** The app reads an input file of up to 200 MB, on
+every path. A larger one fails the run before any connection is attempted, and
+the run, the notification, and the next visit name the limit. Use a file under
+200 MB, or run the exchange with the command line app, which takes larger files.
+
 **A file that cannot satisfy the terms.** On every path the app rejects an input
 file that cannot satisfy the standing terms: every agreed linkage key must be
 satisfiable, and no key's cleaning may drop every record. This catches the wrong

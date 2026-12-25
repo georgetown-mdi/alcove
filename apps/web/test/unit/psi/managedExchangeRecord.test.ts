@@ -973,6 +973,27 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
     expect(safeParseManagedExchangeRecord(written).success).toBe(false);
   });
 
+  test.each([{ oversizedInput: true as const }, {}])(
+    "reads an input failure holding %o as stored, at the current version and at v10",
+    (reading) => {
+      const lastRun: ManagedExchangeLastRun = {
+        at: "2026-07-14T09:00:00.000Z",
+        outcome: "failed",
+        failureKind: "input",
+        ...reading,
+      };
+      const record = buildManagedExchangeRecord(newExchange({ lastRun }));
+      expect(record.schemaVersion).toBe("alcove-managed-exchange/v11");
+      for (const schemaVersion of [
+        record.schemaVersion,
+        "alcove-managed-exchange/v10",
+      ])
+        expect(
+          parseManagedExchangeRecord({ ...record, schemaVersion }).lastRun,
+        ).toStrictEqual(lastRun);
+    },
+  );
+
   test("reads back a failed save marked that the next run can reach the partner", () => {
     const lastRun: ManagedExchangeLastRun = {
       at: "2026-07-14T09:00:00.000Z",

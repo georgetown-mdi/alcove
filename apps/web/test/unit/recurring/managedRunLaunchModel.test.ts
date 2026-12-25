@@ -34,6 +34,11 @@ import {
 import { managedStandingConditionView } from "@recurring/managedStandingConditionModel";
 
 import {
+  ManagedInputError,
+  ManagedInputFileTooLargeError,
+  managedInputLastRun,
+} from "@psi/managed/managedInputGuard";
+import {
   RotationPersistError,
   missedRun,
   storageFailureRun,
@@ -43,10 +48,10 @@ import {
   withPeerRelaysLeftOut,
 } from "@psi/transport/iceGathering";
 import { BrowserSshConnectionsRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
+import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { ManagedExchangeExpiredError } from "@psi/managed/managedExpiry";
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
 import { ManagedExchangeNotRunnableError } from "@psi/managed/managedExchangeRun";
-import { ManagedInputError } from "@psi/managed/managedInputGuard";
 import { ManagedRelayRegistrationError } from "@psi/managed/managedRelayRegistration";
 import { ManagedRunStoppedError } from "@psi/managed/managedWindowRuns";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
@@ -54,6 +59,7 @@ import { NO_STANDING_CONDITION } from "@psi/managed/managedExchangeRecord";
 import { PartnerNoShowError } from "@psi/transport/waitForConnection";
 import { RUN_SUCCEEDED_SINCE_SAME_SECRET } from "@psi/managed/managedFailureCopy";
 import { applyManagedExchangeLastRun } from "@psi/managed/managedRecordLastRun";
+import { fileRejectionMessage } from "@components/csvIntake";
 import { rerunFailureLastRun } from "@psi/managed/managedRun";
 
 import {
@@ -302,6 +308,73 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
     );
     expect(failure.message).toContain("stopped before connecting");
     expect(failure.message).toContain("nothing left this device");
+  });
+
+  test("an input over the size limit says what the file picker says, live and at the next visit", () => {
+    const rejection = {
+      reason: "acquire",
+      cause: new ManagedInputFileTooLargeError(MAX_CSV_FILE_BYTES),
+    } as const;
+    const live = classifyAgainstOneRecord(
+      new ManagedInputError(rejection),
+      record(),
+      undefined,
+      NOW,
+      false,
+    );
+    const recorded = managedRunTierFailure(
+      "input",
+      record({ lastRun: managedInputLastRun(rejection, NOW) }),
+      undefined,
+    );
+    if (!("message" in recorded))
+      throw new Error("expected the input alert state");
+    const picker = fileRejectionMessage(
+      [
+        {
+          file: new File([], "cohort.csv"),
+          errors: [{ code: "file-too-large", message: "" }],
+        },
+      ],
+      {
+        maxMb: MAX_CSV_FILE_BYTES / 1024 ** 2,
+        noun: "csv",
+        log: { warn: () => undefined },
+      },
+    );
+    for (const failure of [live, recorded]) {
+      expect(failure.kind).toBe("input");
+      for (const sentence of picker
+        .replace("That file", "Your input file")
+        .split(/(?<=\.) /))
+        expect(failure.message).toContain(sentence);
+      expect(failure.message).toContain("nothing left this device");
+      expect(failure.message).not.toMatch(/missing|lacks the columns/);
+    }
+  });
+
+  test.each([
+    [
+      "a missing file",
+      new ManagedInputFileMissingError(MANAGED_INPUT_FILE_NAME, "Riverbend"),
+    ],
+    ["a refused permission", new HandlePermissionError("denied", "read")],
+    ["an unreadable file", new Error("Unexpected quote in field")],
+  ])("%s keeps the fixed copy at the next visit", (_name, cause) => {
+    const recorded = managedRunTierFailure(
+      "input",
+      record({
+        lastRun: managedInputLastRun({ reason: "acquire", cause }, NOW),
+      }),
+      undefined,
+    );
+    if (!("message" in recorded))
+      throw new Error("expected the input alert state");
+    expect(recorded.message).toContain(
+      "The input file is missing, unreadable, or lacks the columns this " +
+        "exchange needs.",
+    );
+    expect(recorded.message).not.toContain("maximum");
   });
 
   test("a refused folder permission says the site was not allowed to edit the folder, and a parse failure keeps the fixed copy", () => {

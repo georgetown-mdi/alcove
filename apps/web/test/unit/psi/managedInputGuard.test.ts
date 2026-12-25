@@ -10,6 +10,7 @@ import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import {
   ManagedInputError,
+  ManagedInputFileTooLargeError,
   assessManagedInputColumns,
   managedInputFailureKind,
   managedInputLastRun,
@@ -277,6 +278,27 @@ describe("managedInputLastRun: the bookkeeping a rejection records", () => {
     );
     expect(lastRun.failureKind).toBe("input");
     expect(lastRun).not.toHaveProperty("singleColumnInput");
+    expect(lastRun).not.toHaveProperty("oversizedInput");
+  });
+
+  test("stamps an acquire rejection over the size limit, in an entry the record validator admits", () => {
+    const lastRun = managedInputLastRun(
+      {
+        reason: "acquire",
+        cause: new ManagedInputFileTooLargeError(1024 ** 2),
+      },
+      at,
+    );
+    expect(lastRun).toStrictEqual({
+      at: "2026-07-14T09:00:00.000Z",
+      outcome: "failed",
+      failureKind: "input",
+      oversizedInput: true,
+    });
+    expect(lastRunSchema.parse(lastRun)).toStrictEqual(lastRun);
+    expect(() =>
+      lastRunSchema.parse({ ...lastRun, oversizedInput: false }),
+    ).toThrow();
   });
 
   test("the stamped entry is one the record validator admits", () => {
