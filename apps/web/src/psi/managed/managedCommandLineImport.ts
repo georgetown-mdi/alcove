@@ -85,6 +85,11 @@ import {
   relayUrlRefusalSentences,
 } from "@alcove/core/config/exchangeDocumentRefusal";
 import {
+  exchangeFileRefusedAsNewer,
+  isPossiblyNewerSettingIssue,
+  parseExchangeSpec,
+} from "@alcove/core/config/exchangeSpec";
+import {
   isTurnProviderEntry,
   turnServerEntries,
 } from "@alcove/connection-settings/connection";
@@ -94,7 +99,6 @@ import {
 } from "@alcove/document-schema/sensitiveFile";
 import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/core/rotationHistory";
 import { isBareSftpHost } from "@alcove/connection-settings/sftpUrl";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { providerTurnEntryToMint } from "@alcove/core/turnProvider";
 
 import {
@@ -192,12 +196,18 @@ export class ManagedConfigurationRefusedError extends Error {
  * fix. Only field names ({@link refusedDocumentFields}) and the schema's own
  * values for them ({@link allowedValueSentences}) are named -- never a Zod issue
  * message, which a built-in Zod code can compose out of the offending value, but
- * the relay url rule's refusal ({@link relayUrlRefusalSentences}).
+ * the relay url rule's refusal ({@link relayUrlRefusalSentences}). A file from a
+ * newer Alcove has no line to fix, so it is answered with a page reload.
  */
 function schemaRefusal(
   error: ZodError,
   document: unknown,
 ): ManagedConfigurationRefusedError {
+  if (exchangeFileRefusedAsNewer(error))
+    return new ManagedConfigurationRefusedError(
+      "This configuration was made by a newer version of Alcove than this " +
+        "page. Reload this page and import it again.",
+    );
   const fields = refusedDocumentFields(error, document);
   const awaitingServerAddress = refusesUnallocatedServerHost(error);
   if (awaitingServerAddress) {
@@ -216,17 +226,42 @@ function schemaRefusal(
     "alcove invite has written the address.";
   if (fields.length === 0)
     return new ManagedConfigurationRefusedError(unallocatedServerHostRemedy);
+  const possiblyNewer = refusedDocumentFields(
+    new ZodError(error.issues.filter(isPossiblyNewerSettingIssue)),
+    document,
+  );
+  const toFix = fields.filter((field) => !possiblyNewer.includes(field));
   return new ManagedConfigurationRefusedError(
     [
-      "This file is not a valid Alcove configuration. " +
-        (fields.length === 1 ? "Fix this setting" : "Fix these settings") +
-        " in the file and import it again: " +
-        namedFieldList(fields) +
-        ".",
+      ...(toFix.length > 0
+        ? [
+            "This file is not a valid Alcove configuration. " +
+              (toFix.length === 1 ? "Fix this setting" : "Fix these settings") +
+              " in the file and import it again: " +
+              namedFieldList(toFix) +
+              ".",
+          ]
+        : []),
       ...allowedValueSentences(error),
       ...relayUrlRefusalSentences(error),
+      ...(possiblyNewer.length > 0
+        ? [possiblyNewerSettingsSentence(possiblyNewer)]
+        : []),
       ...(awaitingServerAddress ? [unallocatedServerHostRemedy] : []),
     ].join(" "),
+  );
+}
+
+/** What a refusal says of settings this build does not read, which a newer
+ * Alcove may have written or the operator may have misspelled. */
+function possiblyNewerSettingsSentence(fields: ReadonlyArray<string>): string {
+  const one = fields.length === 1;
+  return (
+    `This configuration has ${one ? "a setting" : "settings"} this app does ` +
+    "not recognize, possibly from a newer version of Alcove: " +
+    namedFieldList(fields) +
+    ". Reload this page and import it again. If it is refused again, check " +
+    `the spelling of ${one ? "that setting" : "those settings"} in the file.`
   );
 }
 

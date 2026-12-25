@@ -1210,7 +1210,10 @@ Importing a configuration changes nothing on the other machine.
 
 What the import accepts:
 
-- **A file Alcove itself would load**, or a refusal naming the fields to fix.
+- **A file Alcove itself would load**, or a refusal naming the fields to fix. A
+  file from a newer version of Alcove is refused as one, and a setting this app
+  does not recognize as possibly from one; reload the page and import the file
+  again.
 - **A connection this app can hold.** A webrtc connection may hold a rendezvous
   address and its `allowed_relays`; a TURN credential or a PeerJS server key
   is refused by field name. A filedrop or sftp

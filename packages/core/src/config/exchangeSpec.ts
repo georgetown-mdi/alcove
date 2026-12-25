@@ -391,6 +391,32 @@ function exchangeFileVersionIssues(
   );
 }
 
+// Matched by identity in exchangeFileRefusedAsNewer; its toJSON keeps it out of
+// the ZodError's message, which the CLI prints.
+const NEWER_FORMAT_VERSION = Object.freeze({ toJSON: () => undefined });
+
+/**
+ * Whether a {@link parseExchangeSpec} refusal is of a file declaring a
+ * `format_version` above the newest this build reads.
+ */
+export function exchangeFileRefusedAsNewer(error: z.ZodError): boolean {
+  return error.issues.some(
+    (issue) => issue.code === "custom" && issue.params === NEWER_FORMAT_VERSION,
+  );
+}
+
+/**
+ * Whether one issue of a {@link parseExchangeSpec} refusal is of a key this
+ * build does not read and has no guidance for: a setting of a newer Alcove, or
+ * a misspelled one.
+ */
+export function isPossiblyNewerSettingIssue(issue: z.core.$ZodIssue): boolean {
+  return (
+    issue.code === "unrecognized_keys" &&
+    issue.message.endsWith(NEWER_EXCHANGE_FILE_HINT)
+  );
+}
+
 /**
  * The refusal of a document declaring a `format_version` above the policy's,
  * read from the raw document so it leads every other refusal.
@@ -411,6 +437,7 @@ function newerExchangeFileIssue(
   return {
     code: "custom",
     path: [key],
+    params: NEWER_FORMAT_VERSION,
     message: newerFormatVersionMessage(
       "The exchange file",
       declared as number,

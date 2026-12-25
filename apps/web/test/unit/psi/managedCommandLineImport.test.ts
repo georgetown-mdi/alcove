@@ -1,13 +1,14 @@
 import { describe, expect, test } from "vitest";
 
 import {
-  assembleExchangeSpec,
-  connectionFromLocator,
-} from "@alcove/core/config/exchangeFile";
-import {
+  EXCHANGE_FILE_VERSION_POLICY,
   atLowestExchangeFileVersion,
   parseExchangeSpec,
 } from "@alcove/core/config/exchangeSpec";
+import {
+  assembleExchangeSpec,
+  connectionFromLocator,
+} from "@alcove/core/config/exchangeFile";
 import {
   snakeizeKey,
   snakeizeKeys,
@@ -661,13 +662,79 @@ describe("refusing what this app cannot hold", () => {
     );
   });
 
-  test("a key outside the schema is named, not mistaken for another file", () => {
+  test("a key outside the schema is named as possibly from a newer version", () => {
     const message = refusal(
       configText(commandLineDocument({ surprise_field: "hand-edited line" })),
     );
 
-    expect(message).toContain("surprise_field");
-    expect(message).toContain("import it again");
+    expect(message).toBe(
+      "This configuration has a setting this app does not recognize, possibly " +
+        "from a newer version of Alcove: surprise_field. Reload this page and " +
+        "import it again. If it is refused again, check the spelling of that " +
+        "setting in the file.",
+    );
+  });
+
+  test("several keys outside the schema are named together", () => {
+    expect(
+      refusal(
+        configText(
+          commandLineDocument({ surprise_field: 1, another_field: 2 }),
+        ),
+      ),
+    ).toBe(
+      "This configuration has settings this app does not recognize, possibly " +
+        "from a newer version of Alcove: surprise_field, another_field. " +
+        "Reload this page and import it again. If it is refused again, check " +
+        "the spelling of those settings in the file.",
+    );
+  });
+
+  test("a key outside the schema beside an invalid setting gets its own remedy", () => {
+    expect(
+      refusal(
+        configText(
+          commandLineDocument({ csvDelimiter: ";;", surprise_field: 1 }),
+        ),
+      ),
+    ).toBe(
+      "This file is not a valid Alcove configuration. Fix this setting in " +
+        "the file and import it again: csv_delimiter. This configuration has " +
+        "a setting this app does not recognize, possibly from a newer version " +
+        "of Alcove: surprise_field. Reload this page and import it again. If " +
+        "it is refused again, check the spelling of that setting in the file.",
+    );
+  });
+
+  test("a newer format version is refused as a newer file, by both imports", () => {
+    const source = stringifyYaml({
+      ...(snakeizeKeys(commandLineDocument()) as Record<string, unknown>),
+      format_version: EXCHANGE_FILE_VERSION_POLICY.current + 1,
+      surprise_field: "from a newer version",
+    });
+    const message = refusal(source);
+
+    expect(message).toBe(
+      "This configuration was made by a newer version of Alcove than this " +
+        "page. Reload this page and import it again.",
+    );
+    expect(() =>
+      readManagedCommandLinePair(
+        source,
+        JSON.stringify({ sharedSecret: generateSharedSecret() }),
+      ),
+    ).toThrow(message);
+  });
+
+  test("a format version that is not a version is a setting to fix", () => {
+    expect(
+      refusal(
+        stringifyYaml({
+          ...(snakeizeKeys(commandLineDocument()) as Record<string, unknown>),
+          format_version: "newest",
+        }),
+      ),
+    ).toContain("Fix this setting in the file");
   });
 
   test("a key outside the schema under a block is named with its block", () => {
@@ -747,6 +814,7 @@ describe("refusing what this app cannot hold", () => {
       }),
     );
 
+    expect(message).toContain("Fix these settings in the file");
     expect(message).toContain("retention_disposition");
     expect(message).toContain("retentionDisposition");
     expect(message).not.toContain("partner_program");

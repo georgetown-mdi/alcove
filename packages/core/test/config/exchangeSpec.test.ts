@@ -2,7 +2,10 @@ import { ZodError } from "zod";
 import { expect, test } from "vitest";
 
 import {
+  EXCHANGE_FILE_VERSION_POLICY,
   NEWER_EXCHANGE_FILE_HINT,
+  exchangeFileRefusedAsNewer,
+  isPossiblyNewerSettingIssue,
   parseExchangeSpec,
   safeParseExchangeSpec,
 } from "../../src/config/exchangeSpec.ts";
@@ -811,6 +814,39 @@ test("a strict block names its unrecognized key as the file spells it too", () =
     );
     expect(() => parseExchangeSpec(spec)).toThrow("zz_probe_key");
   }
+});
+
+test("only a version above this build's is refused as a newer file", () => {
+  const newer = safeParseExchangeSpec({
+    ...minimalSpec,
+    format_version: EXCHANGE_FILE_VERSION_POLICY.current + 1,
+  });
+  expect(newer.success).toBe(false);
+  expect(exchangeFileRefusedAsNewer(newer.error!)).toBe(true);
+  const printed = JSON.parse(newer.error!.message) as Array<object>;
+  expect(printed.map((issue) => Object.keys(issue).sort())).toEqual([
+    ["code", "message", "path"],
+  ]);
+
+  for (const refused of [
+    { ...minimalSpec, format_version: 0 },
+    { ...minimalSpec, format_version: "newest" },
+    { ...minimalSpec, zz_probe_key: "held" },
+  ]) {
+    const result = safeParseExchangeSpec(refused);
+    expect(result.success).toBe(false);
+    expect(exchangeFileRefusedAsNewer(result.error!)).toBe(false);
+  }
+});
+
+test("a key no build reads is possibly newer; one written twice is not", () => {
+  const issuesOf = (spec: unknown) =>
+    safeParseExchangeSpec(spec).error?.issues.map(isPossiblyNewerSettingIssue);
+  expect(issuesOf({ ...minimalSpec, zz_probe_key: "held" })).toEqual([true]);
+  expect(
+    issuesOf({ ...minimalSpec, csv_delimiter: ",", csvDelimiter: ";" }),
+  ).toEqual([false]);
+  expect(issuesOf({ ...minimalSpec, csv_delimiter: ";;" })).toEqual([false]);
 });
 
 test("a block read on its own refuses a key no part of it reads", () => {
