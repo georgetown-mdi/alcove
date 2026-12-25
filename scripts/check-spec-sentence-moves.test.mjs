@@ -311,6 +311,20 @@ describe("the comparison", () => {
     ]);
   });
 
+  it("names only the file whose own copy of a sentence went or came", () => {
+    const both = "It MUST reject.\n";
+    const one = new Map([
+      ["A.md", ""],
+      ["B.md", both],
+    ]);
+    const two = new Map([
+      ["A.md", both],
+      ["B.md", both],
+    ]);
+    expect([...compareSpecFiles(two, one).dropped[0].files]).toEqual(["A.md"]);
+    expect([...compareSpecFiles(one, two).added[0].files]).toEqual(["A.md"]);
+  });
+
   it("rewords as many copies of a sentence as the other side holds", () => {
     const old = "The receiver MUST reject the frame.";
     const text = "The receiver SHOULD reject the frame.";

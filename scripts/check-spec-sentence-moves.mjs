@@ -193,10 +193,10 @@ function countUnits(files) {
         ...unit,
         compared,
         count: 0,
-        files: new Set(),
+        files: new Map(),
       };
       entry.count += 1;
-      entry.files.add(file);
+      entry.files.set(file, (entry.files.get(file) ?? 0) + 1);
       counts.set(key, entry);
     }
   }
@@ -206,8 +206,15 @@ function countUnits(files) {
 function surplus(from, against) {
   const left = [];
   for (const [key, entry] of from) {
-    const extra = entry.count - (against.get(key)?.count ?? 0);
-    if (extra > 0) left.push({ ...entry, count: extra });
+    const other = against.get(key);
+    const extra = entry.count - (other?.count ?? 0);
+    if (extra <= 0) continue;
+    const files = new Set(
+      [...entry.files]
+        .filter(([file, count]) => count > (other?.files.get(file) ?? 0))
+        .map(([file]) => file),
+    );
+    left.push({ ...entry, count: extra, files });
   }
   return left;
 }
