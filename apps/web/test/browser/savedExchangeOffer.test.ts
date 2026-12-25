@@ -35,9 +35,9 @@ import {
   listSigningIdentities,
 } from "@psi/signingIdentityStore";
 import { ACCEPTED_INVITATION_STORAGE_KEY } from "@exchange/acceptedInvitation";
-import { ManagedReceiptSetting } from "@recurring/ManagedReceiptSetting";
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { INVITATION_FILE_EMPTY } from "@exchange/invitationFile";
+import { ManagedReceiptSetting } from "@recurring/ManagedReceiptSetting";
 import { PARTNER_SIGNS } from "@alcove/core/consent/partnerSigns";
 import { PartnerReinvite } from "@recurring/PartnerReinvite";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
@@ -46,8 +46,8 @@ import { loadManagedSigner } from "@psi/managed/managedSigningIdentity";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
-import { openDisclosure } from "./collapsePanels";
 import { acceptorTerms } from "./acceptFixtures";
+import { openDisclosure } from "./collapsePanels";
 
 import type {
   InvitationToken,
