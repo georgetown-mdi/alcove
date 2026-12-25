@@ -10,7 +10,7 @@
  * keeps on this side of the API throughout
  * (docs/spec/SERVER_JOB_CONFIGURATION.md, What it discloses).
  *
- * The refusals, each naming the setting as the FILE spells it
+ * The refusals, each naming any setting to fix as the FILE spells it
  * (core's `exchangeDocumentRefusal.ts`):
  *
  * - a document the shared exchange-file schema rejects, an unread key included
@@ -480,14 +480,6 @@ function parsedYaml(source: string): unknown {
   }
 }
 
-/** The start of a sentence naming the settings to fix, up to its end mark. */
-function fixSettings(fields: ReadonlyArray<string>): string {
-  return (
-    (fields.length === 1 ? "Fix this setting" : "Fix these settings") +
-    ` in the file, then open it again: ${namedFieldList(fields)}`
-  );
-}
-
 /** The document the shared exchange-file schema reads out of the mounted file,
  * refused in the console's own words: the operator edits this file by hand, so
  * a setting it rejects is a line they can fix. What a newer Alcove may have
@@ -522,11 +514,21 @@ function parsedDocument(raw: unknown): ExchangeSpec {
     [
       "The alcove.yaml in your working folder is not a valid Alcove " +
         "configuration.",
-      ...(toFix.length > 0 ? [`${fixSettings(toFix)}.`] : []),
+      ...(toFix.length > 0
+        ? [
+            (toFix.length === 1 ? "Fix this setting" : "Fix these settings") +
+              ` in the file, then open it again: ${namedFieldList(toFix)}.`,
+          ]
+        : []),
       ...allowedValueSentences(parsed.error),
       ...relayUrlRefusalSentences(parsed.error),
       ...(possiblyNewer.length > 0
-        ? [`${fixSettings(possiblyNewer)}${NEWER_EXCHANGE_FILE_HINT}.`]
+        ? [
+            "This console does not recognize " +
+              (possiblyNewer.length === 1 ? "this setting" : "these settings") +
+              `: ${namedFieldList(possiblyNewer)}${NEWER_EXCHANGE_FILE_HINT}. ` +
+              "If it is not, correct it in the file, then open it again.",
+          ]
         : []),
       ...(awaitingServerAddress ? [unallocatedServerHostRemedy] : []),
     ].join(" "),

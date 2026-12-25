@@ -258,7 +258,7 @@ A `filedrop` document's projection holds its `channel` and its tuning `options`,
 
 ### What it refuses
 
-A `400 { "error": "..." }`, in each case naming the settings to fix as the file spells them:
+A `400 { "error": "..." }`, naming any setting to fix as the file spells it:
 
 - a document the shared exchange-file schema rejects, a key no schema block reads included -- the refusal the portable-configuration rule rests on. For such a key the error adds the command line's sentence on a newer Alcove, and a `format_version` above the newest the console reads is refused in the command line's words, naming the two versions and no setting ([The format version](EXCHANGE_FILE.md#the-format-version));
 - a `connection` on a channel outside the console's allowlist of `sftp`, `filedrop`, and `webrtc`, so a channel a later schema version adds is refused until it is named;

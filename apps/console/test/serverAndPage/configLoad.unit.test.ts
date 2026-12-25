@@ -218,15 +218,15 @@ describe("what the load discloses", () => {
     const { connection } = savedSftpDocument();
     expect(refusal(savedSftpDocument({ surprise_field: 1 }))).toBe(
       "The alcove.yaml in your working folder is not a valid Alcove " +
-        "configuration. Fix this setting in the file, then open it again: " +
+        "configuration. This console does not recognize this setting: " +
         "surprise_field. If the spelling is intended, the file was made by a " +
         "newer version of Alcove than this one; use that version or a newer " +
-        "one.",
+        "one. If it is not, correct it in the file, then open it again.",
     );
     expect(
       refusal(savedSftpDocument({ surprise_field: 1, another_field: 1 })),
     ).toMatch(
-      /Fix these settings .*: surprise_field, another_field\. If the spelling is intended/,
+      /does not recognize these settings: surprise_field, another_field\. If the spelling is intended/,
     );
     expect(
       refusal(
@@ -246,9 +246,10 @@ describe("what the load discloses", () => {
       "The alcove.yaml in your working folder is not a valid Alcove " +
         "configuration. Fix this setting in the file, then open it again: " +
         "include_own_columns. Set include_own_columns to disclosed or all. " +
-        "Fix this setting in the file, then open it again: surprise_field. " +
+        "This console does not recognize this setting: surprise_field. " +
         "If the spelling is intended, the file was made by a newer version " +
-        "of Alcove than this one; use that version or a newer one.",
+        "of Alcove than this one; use that version or a newer one. " +
+        "If it is not, correct it in the file, then open it again.",
     );
   });
 
