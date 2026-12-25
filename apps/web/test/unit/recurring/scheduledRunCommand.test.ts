@@ -14,6 +14,8 @@ import {
   PASTED_TEXT_ESCAPING_NOTE,
   PODMAN_CRON_LINGERING_COMMAND,
   PODMAN_CRON_LINGERING_NOTE,
+  TASK_SCHEDULER_ADDED_MOUNT,
+  WINDOWS_COMMAND_ADDED_MOUNT,
   bindPathsCaveat,
   dockerCronLine,
   dockerRunCommand,
@@ -85,6 +87,31 @@ function shownLines(source: ScheduledRunSource) {
   if (lines.kind !== "shown")
     throw new Error(`the lines were withheld: ${lines.notice}`);
   return lines;
+}
+
+/** The file the mount an operator adds names. Its space splits the mount into
+ * two arguments where the quotes are left out. */
+const ADDED_FILE = "C:\\alcove secrets\\sftp-password.txt";
+const ADDED_PATH = "/secrets/sftp-password.txt";
+
+/** `line` with `mount`, as `bindPathsCaveat` prints it, added before `image`. */
+function withAddedMount(line: string, mount: string, image: string): string {
+  const filled = mount.replace("FILE", ADDED_FILE).replace("PATH", ADDED_PATH);
+  return line.replace(` ${image} `, ` ${filled} ${image} `);
+}
+
+/** `tokens` with the added mount's two arguments before `image`. */
+function withAddedMountTokens(
+  tokens: ReadonlyArray<string>,
+  image: string,
+): Array<string> {
+  const at = tokens.indexOf(image);
+  return [
+    ...tokens.slice(0, at),
+    "--mount",
+    `type=bind,src=${ADDED_FILE},dst=${ADDED_PATH}`,
+    ...tokens.slice(at),
+  ];
 }
 
 /** The source with `path` as its one bind path. */
@@ -245,9 +272,10 @@ describe("the console hand-off's command lines", () => {
         "container, so Alcove finds each where this hand-off names it. When " +
         "you set one of these paths, set it the same way in the Docker " +
         "commands. The Windows command and the Task Scheduler line do not " +
-        "mount these paths: for each, add " +
-        "--mount type=bind,src=FILE,dst=PATH before the image name, with " +
-        "FILE the folder or file on your machine and PATH its path inside " +
+        "mount these paths: for each, add before the image name " +
+        '--mount "type=bind,src=FILE,dst=PATH" in the Windows command, and ' +
+        '--mount ""type=bind,src=FILE,dst=PATH"" in the Task Scheduler ' +
+        "line, with FILE the folder or file on your machine and PATH its path inside " +
         "the container (/path/to/your/signing-identity.json).",
     );
     expect(bindPathsCaveat(PAIR_SOURCE.bindPaths)).toBe(
@@ -658,6 +686,8 @@ describe("the Task Scheduler lines the Windows CI suite registers", () => {
   const FIXTURES: ReadonlyArray<{
     args: ReadonlyArray<string>;
     bindPaths?: ScheduledRunSource["bindPaths"];
+    /** Whether the line has the mount the caveat has an operator add. */
+    addedMount?: true;
     intervalDays?: number;
     trigger: string;
   }> = [
@@ -665,6 +695,11 @@ describe("the Task Scheduler lines the Windows CI suite registers", () => {
     {
       args: ["--log-file=exchange.log"],
       bindPaths: PAIR_SOURCE.bindPaths,
+      trigger: "interval=1 time=02:00 weekday=- start=-",
+    },
+    {
+      args: ["--log-file=exchange.log"],
+      addedMount: true,
       trigger: "interval=1 time=02:00 weekday=- start=-",
     },
     {
@@ -699,6 +734,7 @@ describe("the Task Scheduler lines the Windows CI suite registers", () => {
   function entry({
     args,
     bindPaths = [],
+    addedMount,
     intervalDays,
     trigger,
   }: (typeof FIXTURES)[number]): string {
@@ -715,11 +751,16 @@ describe("the Task Scheduler lines the Windows CI suite registers", () => {
       dockerRunArgv(source, "docker", WINDOWS_FOLDER, {
         bindPathSource: (path) => windowsBindPathHostSource(path, bindPaths),
       }) ?? [];
+    const line = dockerTaskSchedulerLine(source, schedule) ?? "";
     return [
       "shell: PowerShell",
       `trigger: ${trigger}`,
-      dockerTaskSchedulerLine(source, schedule) ?? "",
-      ...tokens.slice(1).map((token) => `  [${token}]`),
+      addedMount === true
+        ? withAddedMount(line, TASK_SCHEDULER_ADDED_MOUNT, IMAGE)
+        : line,
+      ...(addedMount === true ? withAddedMountTokens(tokens, IMAGE) : tokens)
+        .slice(1)
+        .map((token) => `  [${token}]`),
     ].join("\n");
   }
 
@@ -742,6 +783,8 @@ describe("the Windows run commands the Windows CI suite runs", () => {
   const FIXTURES: ReadonlyArray<{
     args: ReadonlyArray<string>;
     bindPaths?: ScheduledRunSource["bindPaths"];
+    /** Whether the line has the mount the caveat has an operator add. */
+    addedMount?: true;
     image?: string;
   }> = [
     { args: ["--log-file=exchange.log"] },
@@ -749,6 +792,7 @@ describe("the Windows run commands the Windows CI suite runs", () => {
       args: ["--log-file=exchange.log"],
       bindPaths: PAIR_SOURCE.bindPaths,
     },
+    { args: ["--log-file=exchange.log"], addedMount: true },
     // A token Windows PowerShell 5.1 quotes for docker, ending in a backslash.
     { args: ["--identity=Agency A\\", "--log-file=C:\\exchange.log\\"] },
     {
@@ -769,6 +813,7 @@ describe("the Windows run commands the Windows CI suite runs", () => {
   function entry({
     args,
     bindPaths = [],
+    addedMount,
     image = IMAGE,
   }: (typeof FIXTURES)[number]): string {
     const source: ScheduledRunSource = {
@@ -780,9 +825,14 @@ describe("the Windows run commands the Windows CI suite runs", () => {
       dockerRunArgv(source, "docker", WINDOWS_FOLDER, {
         bindPathSource: (path) => windowsBindPathHostSource(path, bindPaths),
       }) ?? [];
+    const line = dockerWindowsRunCommand(source) ?? "";
     return [
-      dockerWindowsRunCommand(source) ?? "",
-      ...tokens.slice(1).map((token) => `  [${token}]`),
+      addedMount === true
+        ? withAddedMount(line, WINDOWS_COMMAND_ADDED_MOUNT, image)
+        : line,
+      ...(addedMount === true ? withAddedMountTokens(tokens, image) : tokens)
+        .slice(1)
+        .map((token) => `  [${token}]`),
     ].join("\n");
   }
 

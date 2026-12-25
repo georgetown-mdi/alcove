@@ -309,6 +309,23 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
     expect(tagFor(RUN_AT)).toBe(tagFor("2026-07-15T09:00:00.000Z"));
   });
 
+  test("an input over the size limit names the limit and the command-line tool, and notifies apart from a missing file", () => {
+    const oversized = noticeFor({ ...failed("input"), oversizedInput: true });
+    expect(oversized?.body).toContain(
+      "Your input file is larger than the 200 MB maximum. Put a CSV file " +
+        "under 200 MB in place (input.csv in this exchange's folder, where it " +
+        "has one). The command-line tool takes larger files.",
+    );
+    expect(oversized?.body).not.toContain("missing, unreadable");
+    const other = noticeFor(failed("input"));
+    expect(other?.body).toContain(
+      "The input file is missing, unreadable, or lacks the columns this " +
+        "exchange needs.",
+    );
+    expect(other?.body).not.toContain("200 MB");
+    expect(oversized?.tag).not.toBe(other?.tag);
+  });
+
   test("a shortfall names the separator only where the file was read as one column", () => {
     const oneColumn = noticeFor({
       ...failed("terms-shortfall"),

@@ -37,6 +37,19 @@ type ManagedInputRejection =
       singleColumn: boolean;
     };
 
+/** Raised where the input file is over the size the app reads, before any of
+ * it is read. Set as the `cause` of a {@link ManagedInputError} `"acquire"`
+ * rejection. */
+export class ManagedInputFileTooLargeError extends Error {
+  constructor(maxBytes: number) {
+    super(
+      "managed exchange input file is larger than the " +
+        `${maxBytes / 1024 ** 2} MB maximum`,
+    );
+    this.name = "ManagedInputFileTooLargeError";
+  }
+}
+
 /**
  * Raised when the run-start input cannot back the standing terms, before any
  * connection. Its `message` is fixed, non-sensitive text; the
@@ -73,15 +86,20 @@ export function managedInputFailureKind(
 
 /**
  * The `lastRun` bookkeeping a rejection records, including the one-column
- * reading: a later visit has only the record, and without it would send the
- * operator to renegotiate terms over a delimiter problem.
+ * reading and a file over the size limit: a later visit has only the record,
+ * and without them would send the operator to renegotiate terms over a
+ * delimiter problem, or to look for a file that is there.
  */
 export function managedInputLastRun(
   rejection: ManagedInputRejection,
   at: number,
 ): ManagedExchangeLastRun {
   const lastRun = failedRun(at, "failed", managedInputFailureKind(rejection));
-  return rejection.reason === "columns" && rejection.singleColumn
+  if (rejection.reason === "acquire")
+    return rejection.cause instanceof ManagedInputFileTooLargeError
+      ? { ...lastRun, oversizedInput: true }
+      : lastRun;
+  return rejection.singleColumn
     ? { ...lastRun, singleColumnInput: true }
     : lastRun;
 }

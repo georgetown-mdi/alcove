@@ -886,6 +886,33 @@ describe("runHistoryEntries lists the runs the record keeps", () => {
     ]);
   });
 
+  test("names the size limit on the input failure that was over it, and not on one with no size marker", () => {
+    const recentRuns: Array<ManagedExchangeLastRun> = [
+      {
+        at: "2026-07-02T09:00:00.000Z",
+        outcome: "failed",
+        failureKind: "input",
+        oversizedInput: true,
+      },
+      {
+        at: "2026-07-01T09:00:00.000Z",
+        outcome: "failed",
+        failureKind: "input",
+      },
+    ];
+    const entries = runHistoryEntries(
+      parseManagedExchangeRecord({
+        ...record("inviter"),
+        lastRun: recentRuns[0],
+        recentRuns,
+      }),
+    );
+    expect(entries.map((entry) => entry.failure)).toEqual([
+      "your input file is larger than the 200 MB maximum",
+      "your input file could not be used",
+    ]);
+  });
+
   test("gives a TURN key failure stored without its reason one line for all of them", () => {
     const lastRun: ManagedExchangeLastRun = {
       at: "2026-07-01T09:00:00.000Z",

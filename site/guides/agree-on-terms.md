@@ -119,7 +119,7 @@ More detail: [What the coordination server, relays and SFTP server can observe](
 | | Web app | Console | Command line |
 | --- | --- | --- | --- |
 | The invitation lasts | 1 hour by default; up to 1 year | 1 hour by default; up to 1 year | 1 hour by default; up to 365 days |
-| Each side waits for the other | 10 minutes, then **Keep waiting** to wait again | 1 hour over SFTP or a shared folder; 10 minutes over WebRTC | 1 hour over SFTP or a shared folder; 10 minutes over WebRTC |
+| Each side waits for the other | 1 hour over SFTP; 10 minutes over WebRTC. Either ends sooner if the invitation expires first. Then **Keep waiting** to wait again, while the invitation is valid | 1 hour over SFTP or a shared folder; 10 minutes over WebRTC | 1 hour over SFTP or a shared folder; 10 minutes over WebRTC |
 
 The web app and console offer 1 hour, 6 hours, 1 day, 7 days, 30 days and 1 year. The invitation's lifetime is how long your partner has to accept it and run the first exchange.
 
@@ -140,7 +140,7 @@ A run's length grows with the number of keys, since each key is one round betwee
 | A list or only a count | **Matching & sharing**: **Matching method** | **Matching & sharing**: **Matching method** | `linkage_terms.algorithm`: `psi` or `psi-c` |
 | Linkage strategy | Customize > **Matching keys**, then **Linkage strategy** | **Change** beside **Matching keys**, then **Linkage strategy** | `linkage_terms.linkage_strategy`: `cascade` or `single-pass` |
 | Invitation lifetime | **Review & create**: **Invitation duration** | **Review & create**: **Invitation duration** | `alcove invite --expires-in`, such as `--expires-in 2d` |
-| Wait for the other side | Fixed at 10 minutes | **Connection tuning**: **How long to wait for your partner** | `--peer-timeout`, or `connection.options.peer_timeout_ms` |
+| Wait for the other side | Fixed at 1 hour over SFTP and 10 minutes over WebRTC | **Connection tuning**: **How long to wait for your partner** | `--peer-timeout`, or `connection.options.peer_timeout_ms` |
 
 On the command line, `alcove init` writes `alcove.yaml` with every key above, and `alcove invite` takes its terms from that file. The accepting party's `alcove accept` writes its own `alcove.yaml`, whose `metadata` sets its columns.
 

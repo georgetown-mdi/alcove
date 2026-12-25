@@ -25,8 +25,8 @@ import type { PsiProgressReporter } from "../psi/participant.ts";
 
 /**
  * How long a party in its PSI phase lets pass since it last sent a frame
- * before it sends a still-working frame. A working value not yet measured in
- * a real browser.
+ * before it sends a still-working frame. A working value measured only in part
+ * in a real browser.
  */
 export const STILL_WORKING_INTERVAL_MS = 30_000;
 

@@ -60,10 +60,16 @@ Then set the paths for your platform:
 
 == Windows
 
-The Windows commands do not mount a password or key file. For a password file at `C:\alcove\secrets\sftp-password.txt`, set `password: "@/secrets/sftp-password.txt"` in `alcove.yaml`, and add this before the image name in each Windows command:
+The Windows commands do not mount a password or key file. For a password file at `C:\alcove\secrets\sftp-password.txt`, set `password: "@/secrets/sftp-password.txt"` in `alcove.yaml`, and add this before the image name in the **Windows (in PowerShell)** command:
 
 ```text
---mount type=bind,src=C:\alcove\secrets\sftp-password.txt,dst=/secrets/sftp-password.txt,readonly
+--mount "type=bind,src=C:\alcove\secrets\sftp-password.txt,dst=/secrets/sftp-password.txt,readonly"
+```
+
+In the Windows Task Scheduler command, add it before the image name with each quotation mark doubled:
+
+```text
+--mount ""type=bind,src=C:\alcove\secrets\sftp-password.txt,dst=/secrets/sftp-password.txt,readonly""
 ```
 
 For WebRTC, add no mount.

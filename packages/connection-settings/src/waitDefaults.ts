@@ -1,7 +1,8 @@
 /**
  * How long a parked receive waits with nothing arriving from a partner that
- * has sent a still-working frame before the run ends. A working value not yet
- * measured in a real browser.
+ * has sent a still-working frame before the run ends. A working value measured
+ * only in part in a real browser: docs/spec/WEBRTC_TRANSPORT.md, "The wait
+ * through a partner's PSI step".
  */
 export const PARTNER_SILENCE_BOUND_MS = 120_000;
 

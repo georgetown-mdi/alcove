@@ -1,7 +1,10 @@
 import { describe, expect, test, vi } from "vitest";
 
+import {
+  ManagedInputError,
+  ManagedInputFileTooLargeError,
+} from "@psi/managed/managedInputGuard";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
-import { ManagedInputError } from "@psi/managed/managedInputGuard";
 import { acquireManagedInput } from "@psi/managed/managedInputHandle";
 
 import type { HandlePermissionQuery } from "@psi/managed/managedInputHandle";
@@ -54,7 +57,10 @@ describe("a managed run's input over the intake cap", () => {
 
     await expect(read).rejects.toBeInstanceOf(ManagedInputError);
     await expect(read).rejects.toMatchObject({
-      rejection: { reason: "acquire" },
+      rejection: {
+        reason: "acquire",
+        cause: expect.any(ManagedInputFileTooLargeError),
+      },
     });
     expect(parse).not.toHaveBeenCalled();
   });
@@ -66,7 +72,10 @@ describe("a managed run's input over the intake cap", () => {
         kind: "file",
         file: fileOfSize(MAX_CSV_FILE_BYTES + 1),
       }),
-    ).rejects.toBeInstanceOf(ManagedInputError);
+    ).rejects.toMatchObject({
+      name: "ManagedInputError",
+      rejection: { cause: expect.any(ManagedInputFileTooLargeError) },
+    });
     expect(parse).not.toHaveBeenCalled();
   });
 

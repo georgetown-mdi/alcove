@@ -67,6 +67,7 @@ import {
   managedFailureGroup,
   managedFailureNotice,
   managedFailureText,
+  oversizedInputText,
   partnerRefusedCertificateText,
   refusedPartnerCertificateText,
   sentence,
@@ -76,6 +77,7 @@ import {
   storageText,
   termsShortfallText,
 } from "@psi/managed/managedFailureNotice";
+import { ManagedInputFileTooLargeError } from "@psi/managed/managedInputGuard";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
 import { ManagedSigningIdentityMissingError } from "@psi/managed/managedSigningIdentity";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
@@ -292,6 +294,8 @@ function liveInputText(error: unknown): ManagedFailureText | undefined {
           step: "Run it yourself, or choose the folder again.",
           sent: "nothing-left",
         };
+  if (cause instanceof ManagedInputFileTooLargeError)
+    return oversizedInputText();
   if (!(cause instanceof ManagedInputFileMissingError)) return undefined;
   const { fileName, folderName } = cause;
   return {

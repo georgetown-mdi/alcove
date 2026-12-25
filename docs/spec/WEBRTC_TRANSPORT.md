@@ -1121,8 +1121,8 @@ condition holds.
 | Unreported offer re-send | 30 s | How long the CLI acceptor waits after sending its offer for an answer or an `EXPIRE` before sending it again; far above the broker's 5 to 6 s report of an undelivered frame, so the copy it replaces is no longer held |
 | Channel open | 30 s | The data channel opening once both descriptions are exchanged; reaching it means the peer is present but no candidate pair worked. On a run that lists WebSocket relays, its first expiry, on any attempt of a CLI run, also sends this side's start there ([Falling back to the WebSocket relay](#falling-back-to-the-websocket-relay)). An arbitrary working value: no time for a channel to open was measured on either runtime |
 | Parked receive | 1 h | Peer silence on an open channel, each frame that arrives restarting it; through the PSI phase the partner's still-working frames restart it ([The wait through a partner's PSI step](#the-wait-through-a-partners-psi-step)) |
-| Partner silence | 2 min (`PARTNER_SILENCE_BOUND_MS`) | A parked receive with nothing arriving, each part of a frame restarting it, from the partner's first still-working frame to the end of this party's PSI phase. A working value not yet measured in a real browser |
-| Still-working interval | 30 s (`STILL_WORKING_INTERVAL_MS`) | The longest this party goes without sending through its PSI phase. A working value not yet measured in a real browser |
+| Partner silence | 2 min (`PARTNER_SILENCE_BOUND_MS`) | A parked receive with nothing arriving, each part of a frame restarting it, from the partner's first still-working frame to the end of this party's PSI phase. A working value measured only in part in a real browser ([The wait through a partner's PSI step](#the-wait-through-a-partners-psi-step)) |
+| Still-working interval | 30 s (`STILL_WORKING_INTERVAL_MS`) | The longest this party goes without sending through its PSI phase. A working value measured only in part in a real browser ([The wait through a partner's PSI step](#the-wait-through-a-partners-psi-step)) |
 | Partner progress gap | 15 s (`PARTNER_PROGRESS_MIN_GAP_MS`) | The least time between two deliveries of the partner's progress figure to the application, whatever rate the partner sends at. A working value: half the interval, so a partner sending one frame per interval is never held back |
 | Close drain | 5 min | The clean close's wait above -- the CLI's acknowledgement drain, the web's wait for the peer's close -- sized from the largest admissible frame and the measured send rate |
 | Sentinel hand-off | 2 s | Getting the close sentinel itself onto the wire |
@@ -1248,11 +1248,19 @@ ends the run when they stop.
 - **Through the WebSocket relay.** A still-working frame is a message to the
   relay, so the PSI phase never comes near the relay's idle bound
   ([WEBSOCKET_RELAY.md](WEBSOCKET_RELAY.md#quotas)).
-- **Working values.** Neither the interval nor the bound is measured in a real
-  browser: a hidden tab's timers, the browser main thread's longest hold, and
-  whether Chrome freezes a tab with an open data channel are open. The bound
-  allows the interval, a 12 s CLI hold on each side, and up to 60 s of
-  hidden-tab timer delay.
+- **Working values.** The interval and the bound are measured only in part in a
+  real browser, by one run on 2026-11-09 at 2^23 elements a side with one tab
+  hidden in Chromium
+  ([psi-step-liveness.md](../notes/psi-step-liveness.md#the-interval-and-the-bound)).
+  - Measured: the hidden tab's still-working frames reached the partner 30.0 to
+    31.0 s apart, and the largest gap between any two arriving frames was
+    50.6 s. No freeze or discard of the tab showed while frames arrived. The
+    tab crashed at 5,645 s, near the end of its second operation.
+  - Not measured: the gap between frames as the tab sent them, and the browser
+    main thread's longest hold.
+
+  The bound allows the interval, a 12 s CLI hold on each side, and up to 60 s
+  of hidden-tab timer delay.
 
 What ends the wait on a partner that has gone is whichever comes first:
 

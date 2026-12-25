@@ -541,6 +541,13 @@ export interface ManagedExchangeLastRun {
    * between-visit notice state the delimiter remedy where it is set and the
    * agreed-keys copy where it is absent. */
   singleColumnInput?: true;
+  /** Present only on an `"input"` failure whose input file was over the size
+   * the app reads. Where it is set, the saved-exchanges list, the run history,
+   * and the between-visit notification name that limit. Where it is absent,
+   * the list and the history say only that the input file could not be used,
+   * and the notification says it is missing, unreadable, or lacks the
+   * columns. */
+  oversizedInput?: true;
   /** Present only on a `"too-large"` failure: which bound the set was over.
    * The next visit's summary and the between-visit notice name that bound and
    * its figure, and name no bound where it is absent. */
@@ -902,14 +909,15 @@ export function parseStoredInstant(value: string): number {
  * the value. An artifact holding a value
  * this reader does not know is refused whole rather than read with the value
  * dropped -- the reader-rejects-unknown rule. `singleColumnInput`,
- * `setUncounted`, `refusedInRound`, `healedCutRotation`, and `nextRunHeals` are
- * admitted only as `true`, so none can hold a reading its absence already
- * states. */
+ * `oversizedInput`, `setUncounted`, `refusedInRound`, `healedCutRotation`, and
+ * `nextRunHeals` are admitted only as `true`, so none can hold a reading its
+ * absence already states. */
 export const lastRunSchema: ZodType<ManagedExchangeLastRun> = z.object({
   at: z.iso.datetime(),
   outcome: z.enum(MANAGED_EXCHANGE_RUN_OUTCOMES),
   failureKind: z.enum(MANAGED_EXCHANGE_FAILURE_KINDS).optional(),
   singleColumnInput: z.literal(true).optional(),
+  oversizedInput: z.literal(true).optional(),
   tooLargeBound: z.enum(TOO_LARGE_BOUNDS).optional(),
   setUncounted: z.literal(true).optional(),
   refusedInRound: z.literal(true).optional(),

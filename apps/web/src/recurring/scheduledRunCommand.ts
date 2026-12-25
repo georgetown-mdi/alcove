@@ -425,6 +425,14 @@ function joinedWithAnd(items: ReadonlyArray<string>): string {
     : (items[0] ?? "");
 }
 
+/** @internal */
+export const WINDOWS_COMMAND_ADDED_MOUNT =
+  '--mount "type=bind,src=FILE,dst=PATH"';
+
+/** @internal */
+export const TASK_SCHEDULER_ADDED_MOUNT =
+  '--mount ""type=bind,src=FILE,dst=PATH""';
+
 /**
  * The caveat for the paths outside the exchange folder the Docker lines mount,
  * a shared folder at its fixed mount point and any other path at itself, the
@@ -455,8 +463,9 @@ export function bindPathsCaveat(
         "path inside the container, so Alcove finds each where this hand-off " +
         "names it. When you set one of these paths, set it the same way in " +
         "the Docker commands. The Windows command and the Task Scheduler " +
-        "line do not mount these paths: for each, add " +
-        "--mount type=bind,src=FILE,dst=PATH before the image name, with " +
+        "line do not mount these paths: for each, add before the image name " +
+        `${WINDOWS_COMMAND_ADDED_MOUNT} in the Windows command, and ` +
+        `${TASK_SCHEDULER_ADDED_MOUNT} in the Task Scheduler line, with ` +
         "FILE the folder or file on your machine and PATH its path inside " +
         `the container (${paths}).`,
     );
