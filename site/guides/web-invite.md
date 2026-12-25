@@ -124,7 +124,7 @@ If you agreed to name your data sharing agreement in the invitation, choose **Le
 | **Use separate folders** | Asks for two folders: **Folder your partner writes to** and **Folder you write to**. **Keep every exchange file** is then always on | Your server gives each of you a folder of your own to write to |
 | **Keep every exchange file**, under **How files are handled** | Leaves the exchange's files on the server | You need a permanent record of the exchange |
 
-The invitation states both, so your partner sets neither.
+The invitation states both, so your partner sets neither. An exchange file you save for the command line keeps both.
 
 Check each line under **Exchange proposal**, then choose **Create invitation**.
 

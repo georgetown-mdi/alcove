@@ -64,6 +64,24 @@ export type HostedSftpConnectionErrors = Partial<
   Record<keyof HostedSftpConnectionValues, string>
 >;
 
+/** The errors the folders `values` name hold: none for one shared folder,
+ * and for separate ones, a pair the connection schema refuses. */
+export function hostedSftpFolderErrors(
+  values: Pick<HostedSftpConnectionValues, "path" | "outboundPath">,
+): Pick<HostedSftpConnectionErrors, "path" | "outboundPath"> {
+  const errors: HostedSftpConnectionErrors = {};
+  const path = values.path.trim();
+  const outboundPath = values.outboundPath?.trim();
+  if (outboundPath === undefined) return errors;
+  const splitError = splitDirectoryError(path, outboundPath);
+  if (splitError !== undefined)
+    errors[splitError.field === "remoteDirectory" ? "path" : "outboundPath"] =
+      splitError.message;
+  if (outboundPath === "" && path === "")
+    errors.path = SPLIT_DIRECTORY_BOTH_HALVES_REQUIREMENT;
+  return errors;
+}
+
 /** The errors `values` hold; empty when the connection can be built. */
 export function hostedSftpConnectionErrors(
   values: HostedSftpConnectionValues,
@@ -75,16 +93,7 @@ export function hostedSftpConnectionErrors(
   const port = values.port.trim();
   if (port !== "" && !(DECIMAL_DIGITS.test(port) && isSftpPort(Number(port))))
     errors.port = "Enter a port number between 1 and 65535.";
-  const outboundPath = values.outboundPath?.trim();
-  const splitError =
-    outboundPath === undefined
-      ? undefined
-      : splitDirectoryError(values.path.trim(), outboundPath);
-  if (splitError !== undefined)
-    errors[splitError.field === "remoteDirectory" ? "path" : "outboundPath"] =
-      splitError.message;
-  if (outboundPath === "" && values.path.trim() === "")
-    errors.path = SPLIT_DIRECTORY_BOTH_HALVES_REQUIREMENT;
+  Object.assign(errors, hostedSftpFolderErrors(values));
   if (values.username.trim() === "")
     errors.username = "Enter the username for the SFTP account.";
   if (hostKeyFingerprintEntries(values.hostKeyFingerprint).length > 0) {

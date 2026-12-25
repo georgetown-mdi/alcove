@@ -254,10 +254,8 @@ async function reachReviewCreate() {
   await reachSharedReviewCreate({ console: false });
 }
 
-/** What the save surface adds where the file leaves out a second folder or the
- * choice to keep the exchange files. */
-const FILE_CHOICES_LEFT_OUT =
-  "It uses one shared folder and deletes each exchange file once it is read.";
+/** What the save surface adds where the file keeps every exchange file. */
+const FILES_KEPT = "It keeps every exchange file on the server";
 
 // A hosted build runs SFTP in this tab unless the operator saves a file for
 // their own command-line tool, which reaches the save surface.
@@ -3208,9 +3206,7 @@ describe("inviter screen", () => {
         ),
       )
       .toBeInTheDocument();
-    expect(
-      page.getByText(FILE_CHOICES_LEFT_OUT, { exact: false }).query(),
-    ).toBeNull();
+    expect(page.getByText(FILES_KEPT, { exact: false }).query()).toBeNull();
     expect(ledger.textContent).toContain(
       'The fields you match on are encrypted before they leave your machine. Your partner gets only what is listed under "You will send", and only for records you both hold.',
     );
@@ -4115,7 +4111,7 @@ describe("a hosted SFTP invite run in this tab", () => {
 
   test.each([
     [
-      "a second folder",
+      "separate folders",
       async () => {
         await page
           .getByRole("button", { name: "Use separate folders" })
@@ -4125,22 +4121,76 @@ describe("a hosted SFTP invite run in this tab", () => {
           "/exchanges/to-partner",
         );
       },
+      {
+        inboundPath: "/exchanges/from-partner",
+        outboundPath: "/exchanges/to-partner",
+      },
+      [
+        "inbound_path: /exchanges/from-partner",
+        "outbound_path: /exchanges/to-partner",
+      ],
     ],
-    ["keeping every file", () => keep().click()],
+    [
+      "keeping every file",
+      () => keep().click(),
+      { path: "/exchanges/from-partner" },
+      ["path: /exchanges/from-partner"],
+    ],
   ])(
-    "the exchange file's page says the file leaves out %s chosen for this browser",
-    async (_label, choose) => {
-      await fillHostedSftpCard();
-      await choose();
-      await page
-        .getByRole("button", {
-          name: "Run it in my own command-line tool instead",
-        })
-        .click();
-      await page.getByRole("button", { name: "Create invitation" }).click();
-      await expect
-        .element(page.getByText(FILE_CHOICES_LEFT_OUT, { exact: false }))
-        .toBeInTheDocument();
+    "the exchange file and its invitation state %s chosen for this browser",
+    async (_label, choose, folders, folderLines) => {
+      const downloads = captureDownloads();
+      try {
+        await fillHostedSftpCard();
+        await choose();
+        await page
+          .getByRole("button", {
+            name: "Run it in my own command-line tool instead",
+          })
+          .click();
+        await page.getByRole("button", { name: "Create invitation" }).click();
+        await expect
+          .element(page.getByText(FILES_KEPT, { exact: false }))
+          .toBeInTheDocument();
+        await userEvent.fill(
+          page.getByLabelText("SFTP server host"),
+          "sftp.riverbend.example.gov",
+        );
+        await page.getByRole("button", { name: "Save exchange file" }).click();
+        await expect
+          .element(page.getByText("Saved to your downloads"))
+          .toBeInTheDocument();
+        await downloads.settled();
+        const yaml = downloads.captured.find((entry) =>
+          entry.fileName.endsWith(".yaml"),
+        )?.text;
+        for (const line of [
+          ...folderLines,
+          "retain_files: true",
+          "lockless_rendezvous: true",
+          "timestamp_in_filename: true",
+        ])
+          expect(yaml).toContain(line);
+
+        await page
+          .getByRole("button", { name: "Show full invitation" })
+          .click();
+        const token = await decodeInvitation(
+          (
+            document.querySelector(
+              `.${styles.revealArea}`,
+            ) as HTMLTextAreaElement
+          ).value,
+        );
+        expect(token.inviterRetainsFiles).toBe(true);
+        expect(token.connectionEndpoint).toEqual({
+          channel: "sftp",
+          host: "sftp.riverbend.example.gov",
+          ...folders,
+        });
+      } finally {
+        downloads.restore();
+      }
     },
   );
 
