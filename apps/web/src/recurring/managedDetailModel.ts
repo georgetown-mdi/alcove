@@ -30,6 +30,7 @@ import { dateTimeLabel } from "@psi/formatting";
 import { defaultRelayRefusalReason } from "@psi/transport/defaultRelayRefusal";
 import { recentRunsOf } from "@psi/managed/managedRecordLastRun";
 import { recordedHealNote } from "@psi/managed/managedHealNote";
+import { turnKeyFailureText } from "@psi/transport/providerTurn";
 
 import {
   SCHEDULE_INPUT_RESELECTION_NOTE,
@@ -418,8 +419,11 @@ interface RunHistoryEntry {
   /** The outcome phrased for display, e.g. "Succeeded", "Partner did not arrive". */
   outcome: string;
   /** The recorded failure kind phrased for display; absent where the entry
-   * records none. */
+   * records none, or has a `failureDetail`. */
   failure?: string;
+  /** What stopped a run on its TURN key, and the step
+   * ({@link turnKeyFailureText}). */
+  failureDetail?: string;
   /** The plain, accurate disclosure line for this entry. The run bookkeeping holds
    * no match result, count, or row value (it is closed enums and a timestamp), so
    * this states what the record can accurately say, not a fabricated disclosure. */
@@ -628,12 +632,20 @@ export function runHistoryEntries(
         : entry.outcome === "skipped"
           ? SKIPPED_DISCLOSURE
           : NON_SUCCEEDED_DISCLOSURES[disclosurePosition(entry)];
-    const failure = failureLabel(entry);
+    const turnKey =
+      entry.failureKind === "turn-provider-credential" &&
+      entry.turnKeyFailure !== undefined
+        ? turnKeyFailureText(entry.turnKeyFailure, "recorded")
+        : undefined;
+    const failure = turnKey === undefined ? failureLabel(entry) : undefined;
     return {
       at: entry.at,
       when: dateTimeLabel(new Date(entry.at)),
       outcome: OUTCOME_LABELS[entry.outcome],
       ...(failure !== undefined ? { failure } : {}),
+      ...(turnKey !== undefined
+        ? { failureDetail: `${turnKey.cause} ${turnKey.step}` }
+        : {}),
       disclosure,
       ...(entry.outcome === "succeeded" && entry.healedCutRotation === true
         ? { healNote: recordedHealNote(record) }

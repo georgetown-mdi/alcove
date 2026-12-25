@@ -909,7 +909,7 @@ connection:
 - **Waiting for the partner.** A connection attempt that would outlast the credential starts with a newly minted one. Once the partner connects the credential is not renewed.
 - **What is never written.** The token and the minted credential are never written to the configuration, the key file, the event stream, the log, or an error message.
 - **Refused.** An entry naming a provider sets no `url`, `username`, `credential` or `credential_type`; each is refused beside it. A `provider` other than `cloudflare` is refused too.
-- **When Cloudflare refuses.** The run stops before anything is dialed, naming Cloudflare and the HTTP status it answered: 401 or 403 means the token is not the TURN key's, and 404 means the key id names no key on the account.
+- **When Cloudflare refuses.** The run stops before anything is dialed, naming Cloudflare and the HTTP status it answered: 401 or 403 means Cloudflare refused the token or the key id, and 404 means the key id names no key on the account, as after the key is deleted.
 - **Not in your invitation.** Your partner cannot mint under your account, so an invitation you create leaves this entry out.
 - **Limits.** A run against Cloudflare's live API is not yet recorded for this form, and the web app does not mint. The request, the credential's lifetime and the urls kept: [RELAY_CREDENTIALS.md](spec/RELAY_CREDENTIALS.md#provider-minted-credentials).
 

@@ -37,6 +37,10 @@ import {
   sftpRelayUrlRefusal,
 } from "@alcove/connection-settings/sftpRelayUrl";
 import {
+  TURN_KEY_REFUSED_STATUSES,
+  TURN_PROVIDERS,
+} from "@alcove/connection-settings/turnProviders";
+import {
   declaresLaterFormatVersion,
   migrateOnRead,
 } from "@alcove/document-schema/formatMigration";
@@ -74,6 +78,7 @@ import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type { KeyFile } from "@alcove/core/config/keyFile";
 import type { RotationHistoryEntry } from "@alcove/core/rotationHistory";
+import type { TurnKeyFailure } from "../transport/providerTurn";
 import type { ZodType } from "zod";
 
 /**
@@ -564,6 +569,10 @@ export interface ManagedExchangeLastRun {
    * it at later visits; where it is absent they say the next run may reach
    * the partner. */
   nextRunHeals?: true;
+  /** Present on a `"turn-provider-credential"` failure: which provider's TURN
+   * key stopped the run, and why. Every later report of the run states it; an
+   * entry stored without it gets wording covering every reason. */
+  turnKeyFailure?: TurnKeyFailure;
   /** Present only on a `"refused-partner-certificate"` failure where the
    * partner presented a certificate other than the pin: the pin the run
    * checked and the fingerprint presented, both digests this browser holds or
@@ -906,6 +915,12 @@ export const lastRunSchema: ZodType<ManagedExchangeLastRun> = z.object({
   refusedInRound: z.literal(true).optional(),
   healedCutRotation: z.literal(true).optional(),
   nextRunHeals: z.literal(true).optional(),
+  turnKeyFailure: z
+    .strictObject({
+      provider: z.enum(TURN_PROVIDERS),
+      reason: z.literal(["no-token", ...TURN_KEY_REFUSED_STATUSES]),
+    })
+    .optional(),
   partnerCertificate: z
     .strictObject({
       pinned: z.string().regex(FINGERPRINT_REGEX),

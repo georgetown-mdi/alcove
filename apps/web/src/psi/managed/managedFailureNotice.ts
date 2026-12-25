@@ -18,6 +18,7 @@ import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 import { WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT } from "@alcove/core/exchange/signingChecks";
 
 import { dateTimeLabel } from "../formatting";
+import { turnKeyFailureText } from "../transport/providerTurn";
 
 import {
   CLEAR_EXCHANGE_FOLDER_STEP,
@@ -541,7 +542,15 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
     group: "fix-here",
     sent: "nothing-sent",
     notified: "after-failure",
-    describe: ({ ownRelay }) => {
+    describe: ({ ownRelay, lastRun }) => {
+      const recorded = lastRun?.turnKeyFailure;
+      if (recorded !== undefined) {
+        const { cause, step, notification } = turnKeyFailureText(
+          recorded,
+          "recorded",
+        );
+        return { cause, step, notification };
+      }
       const provider = ownRelay?.provider?.provider;
       const name =
         provider === undefined

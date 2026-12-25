@@ -15,6 +15,7 @@ import {
   turnProviderMintFailureCause,
 } from "@alcove/core/turnProvider";
 import {
+  failureCauseOf,
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
@@ -26,10 +27,11 @@ import type {
   TurnProviderTransport,
 } from "@alcove/core/turnProvider";
 import type { OwnRelayProvider } from "./ownRelaySetting";
+import type { TURN_KEY_REFUSED_STATUSES } from "@alcove/connection-settings/turnProviders";
 
 /** Where an exchange's provider TURN key is set, as a failure names it. */
-export const PROVIDER_SETTING =
-  "under Connection settings on this exchange's page, then run it again";
+const PROVIDER_PAGE = "under Connection settings on this exchange's page";
+const PROVIDER_SETTING = `${PROVIDER_PAGE}, then run it again`;
 
 /** The Connection settings field holding an exchange's provider TURN key id. */
 export const TURN_PROVIDER_KEY_ID_LABEL = "Cloudflare TURN key id";
@@ -95,15 +97,85 @@ export class ProviderTurnMintError extends Error {
   }
 }
 
-/** What a run with no token saved to mint with states, and its step. */
-export function providerTurnTokenMissingText(
-  provider: OwnRelayProvider["provider"],
-): { cause: string; step: string } {
+/**
+ * Why a TURN key stops every run until its setting changes: this browser holds
+ * no API token for it, or the status with which the provider refused the token
+ * or key id. It holds neither of the two.
+ */
+export interface TurnKeyFailure {
+  provider: OwnRelayProvider["provider"];
+  reason: "no-token" | (typeof TURN_KEY_REFUSED_STATUSES)[number];
+}
+
+/** The {@link TurnKeyFailure} of a run's mint, or `undefined` where running
+ * again can succeed. */
+export function turnKeyFailureOf(
+  error: ProviderTurnMintError,
+): TurnKeyFailure | undefined {
+  const { provider } = error;
+  if (error.failure === "no-token") return { provider, reason: "no-token" };
+  const cause = failureCauseOf(error);
+  return cause?.kind === "turn-key-refused"
+    ? { provider, reason: cause.status }
+    : undefined;
+}
+
+/** A {@link TurnKeyFailure} as each place that reports it states it. */
+export interface TurnKeyFailureText {
+  cause: string;
+  step: string;
+  notification: { step: string };
+  /** The saved-exchanges list's shorter wording. */
+  row: { problem: string; step: string };
+}
+
+/**
+ * The wording of a run a TURN key stopped. `run` is `"live"` for the alert
+ * over the run that just stopped, and `"recorded"` for a run read back from
+ * the record, which may no longer describe what this browser holds.
+ */
+export function turnKeyFailureText(
+  { provider, reason }: TurnKeyFailure,
+  run: "live" | "recorded",
+): TurnKeyFailureText {
+  const name = TURN_PROVIDER_NAMES[provider];
+  if (reason === "no-token")
+    return {
+      cause:
+        `This browser ${run === "live" ? "has" : "had"} no API token saved ` +
+        `for this exchange's ${name} TURN key.`,
+      step: `Enter it ${PROVIDER_SETTING}.`,
+      notification: { step: `Open this app and enter it ${PROVIDER_PAGE}.` },
+      row: {
+        problem: `no API token was saved for the exchange's ${name} TURN key`,
+        step: "enter it under Connection settings",
+      },
+    };
+  const deleted = reason === 404;
+  const lead = deleted ? "The key may have been deleted. " : "";
+  const fields = deleted
+    ? `the "${TURN_PROVIDER_KEY_ID_LABEL}"`
+    : `the "${TURN_PROVIDER_KEY_ID_LABEL}" and the ` +
+      `"${TURN_PROVIDER_TOKEN_LABEL}"`;
   return {
-    cause:
-      "This browser has no API token saved for this exchange's " +
-      `${TURN_PROVIDER_NAMES[provider]} TURN key.`,
-    step: `Enter it ${PROVIDER_SETTING}.`,
+    cause: failureCauseSentence({
+      kind: "turn-key-refused",
+      provider,
+      status: reason,
+    }),
+    step: `${lead}Check ${fields} ${PROVIDER_SETTING}.`,
+    notification: {
+      step: `${lead}Open this app and check ${fields} ${PROVIDER_PAGE}.`,
+    },
+    row: deleted
+      ? {
+          problem: `${name} refused the exchange's TURN key, which may have been deleted`,
+          step: "check its key id under Connection settings",
+        }
+      : {
+          problem: `${name} refused the exchange's TURN key id or API token`,
+          step: "check both under Connection settings",
+        },
   };
 }
 
@@ -121,7 +193,10 @@ export function providerTurnMintError(
   timeoutMs?: number,
 ): ProviderTurnMintError {
   if (outcome.kind === "no-token") {
-    const { cause: missing, step } = providerTurnTokenMissingText(provider);
+    const { cause: missing, step } = turnKeyFailureText(
+      { provider, reason: "no-token" },
+      "live",
+    );
     return new ProviderTurnMintError(
       provider,
       `${missing} ${step}`,

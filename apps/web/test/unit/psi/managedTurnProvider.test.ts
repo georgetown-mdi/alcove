@@ -17,6 +17,8 @@ import {
   clearManagedExchanges,
   createManagedExchange,
   deleteManagedExchange,
+  getManagedExchange,
+  recordManagedExchangeLastRun,
   replaceManagedExchangeFromImport,
   updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
@@ -47,6 +49,7 @@ import {
   importManagedCommandLinePair,
   importManagedExchangeFile,
 } from "@psi/managed/managedExchangeImport";
+import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
 import { buildIceServers } from "@psi/transport/rendezvous";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 import { getManagedTurnProviderToken } from "@psi/managed/managedTurnProviderToken";
@@ -68,6 +71,7 @@ import type { ManagedRendezvousFlows } from "@psi/managed/managedRendezvous";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { OwnRelayProvider } from "@psi/transport/ownRelaySetting";
 import type Peer from "peerjs";
+import type { TurnKeyFailure } from "@psi/transport/providerTurn";
 
 const TOKEN = "turn-key-api-token-for-tests-0123456789";
 const KEY_ID = "0123456789abcdef0123456789abcdef";
@@ -658,10 +662,10 @@ describe("a run that could not mint from its provider key", () => {
       kind: "turn-provider-credential",
       title: FIX_HERE_TITLE,
       message:
-        "This browser had no API token saved for this exchange's TURN key, " +
-        `or Cloudflare refused the key id or API token. ${NOTHING_SENT} ` +
-        "Later runs stop the same way until this is fixed. Check both under " +
-        "Connection settings on this exchange's page, then run it again.",
+        "This browser had no API token saved for this exchange's Cloudflare " +
+        `TURN key. ${NOTHING_SENT} Later runs stop the same way until this is ` +
+        "fixed. Enter it under Connection settings on this exchange's page, " +
+        "then run it again.",
       recovery: "none",
     });
   });
@@ -677,7 +681,10 @@ describe("a run that could not mint from its provider key", () => {
       'Check the "Cloudflare TURN key id" and the "Cloudflare TURN key API ' +
         'token" under',
     ],
-    [404, 'Check the "Cloudflare TURN key id" under'],
+    [
+      404,
+      'The key may have been deleted. Check the "Cloudflare TURN key id" under',
+    ],
   ])(
     "refused with HTTP %i records its own kind and names the fields to check",
     (status, step) => {
@@ -737,27 +744,193 @@ describe("a run that could not mint from its provider key", () => {
     expect(atNextVisit?.kind).toBe("transport");
   });
 
-  test("the saved-exchanges list and the run history name the key and the setting", () => {
-    const lastRun = rerunFailureLastRun(
-      providerTurnMintError("cloudflare", { kind: "no-token" }),
-      AT,
-      false,
-      false,
-    );
-    const record = managedRecordFixture({
-      ownRelay: { turn: [], stun: [], provider: PROVIDER },
-      ...(lastRun !== undefined && { lastRun }),
-    });
+  const CHECK_BOTH =
+    'Check the "Cloudflare TURN key id" and the "Cloudflare TURN key API ' +
+    "token\" under Connection settings on this exchange's page, then run it " +
+    "again.";
 
-    expect(savedExchangeRow(record, undefined, AT).status).toMatch(
-      /^Last run stopped: the exchange's TURN key could not be used \(.+\); check its key id and API token under Connection settings$/,
-    );
-    expect(runHistoryEntries(record)[0]).toMatchObject({
-      failure:
-        "the TURN key's API token was not saved in this browser or was refused",
-      disclosure:
-        "Nothing was disclosed - the run stopped before any data was exchanged.",
+  test.each([
+    {
+      name: "with no token saved",
+      status: undefined,
+      reason: "no-token",
+      detail:
+        "This browser had no API token saved for this exchange's Cloudflare " +
+        "TURN key. Enter it under Connection settings on this exchange's " +
+        "page, then run it again.",
+    },
+    {
+      name: "whose token or key id is refused",
+      status: 401,
+      reason: 401,
+      detail:
+        "Cloudflare refused the TURN key id or its API token: it answered " +
+        `HTTP 401. ${CHECK_BOTH}`,
+    },
+    {
+      name: "whose key is deleted",
+      status: 404,
+      reason: 404,
+      detail:
+        "Cloudflare refused the TURN key id or its API token: it answered " +
+        "HTTP 404. The key may have been deleted. Check the " +
+        '"Cloudflare TURN key id" under Connection settings on this ' +
+        "exchange's page, then run it again.",
+    },
+  ])(
+    "the run history of a mint $name states what happened and the step",
+    async ({ status, reason, detail }) => {
+      const saved =
+        status === undefined
+          ? await createManagedExchange(
+              webrtcExchange({ turn: [], stun: [], provider: PROVIDER }),
+            )
+          : await savedWithToken();
+      const api = stubbedApi(status, { errors: [{ message: TOKEN }] });
+      const error = await managedRunRelayPlan(
+        runnableManagedExchangeOrRefuse(saved),
+        { providerTurn: { transport: { fetch: api.fetch } } },
+      ).then(
+        () => undefined,
+        (caught: unknown) => caught,
+      );
+      const lastRun = rerunFailureLastRun(error, AT, false, false);
+      if (lastRun === undefined) throw new Error("the run recorded nothing");
+
+      await recordManagedExchangeLastRun(saved.id, lastRun, AT);
+      const stored = await getManagedExchange(saved.id);
+      if (stored === undefined) throw new Error("the record is gone");
+      const [entry] = runHistoryEntries(stored);
+
+      expect(stored.lastRun?.turnKeyFailure).toEqual({
+        provider: "cloudflare",
+        reason,
+      });
+      expect(entry).toMatchObject({
+        outcome: "Failed",
+        failureDetail: detail,
+        disclosure:
+          "Nothing was disclosed - the run stopped before any data was exchanged.",
+      });
+      expect(entry.failure).toBeUndefined();
+      for (const value of [stored.lastRun, stored.recentRuns, entry]) {
+        expect(JSON.stringify(value)).not.toContain(TOKEN);
+        expect(JSON.stringify(value)).not.toContain(KEY_ID);
+      }
+    },
+  );
+});
+
+describe("a recorded TURN key failure after the run", () => {
+  const AT = Date.parse("2026-12-10T12:00:00.000Z");
+  const PAGE = "under Connection settings on this exchange's page";
+  const SENT_AND_LATER =
+    "The run stopped before anything was sent to your partner. Later runs " +
+    "stop the same way until this is fixed.";
+  const LATER = "Later runs stop the same way until this is fixed.";
+  const BOTH_FIELDS =
+    'the "Cloudflare TURN key id" and the "Cloudflare TURN key API token"';
+  const REFUSED =
+    "Cloudflare refused the TURN key id or its API token: it answered HTTP";
+  const DELETED = "The key may have been deleted. ";
+
+  function reported(turnKeyFailure?: TurnKeyFailure) {
+    const record = managedRecordFixture({
+      label: "Riverbend quarterly",
+      ownRelay: { turn: [], stun: [], provider: PROVIDER },
+      lastRun: {
+        at: new Date(AT).toISOString(),
+        outcome: "failed",
+        failureKind: "turn-provider-credential",
+        ...(turnKeyFailure !== undefined && { turnKeyFailure }),
+      },
     });
+    const notification = betweenVisitNotice({
+      record,
+      local: undefined,
+      caughtUpMisses: 0,
+      disposition: "failed",
+      now: AT,
+    });
+    return {
+      atNextVisit: managedRunFailureFromRecord(record, undefined, AT)?.message,
+      notification: notification?.body,
+      row: savedExchangeRow(record, undefined, AT).status.replace(
+        /\(.+\)/,
+        "(at)",
+      ),
+    };
+  }
+
+  const refusedBoth = (status: 401 | 403) => ({
+    reason: status,
+    atNextVisit:
+      `${REFUSED} ${status}. ${SENT_AND_LATER} Check ${BOTH_FIELDS} ${PAGE}, ` +
+      "then run it again.",
+    notification:
+      `${REFUSED} ${status}. Open this app and check ${BOTH_FIELDS} ${PAGE}. ` +
+      LATER,
+    row:
+      "Last run stopped: Cloudflare refused the exchange's TURN key id or " +
+      "API token (at); check both under Connection settings",
+  });
+
+  test.each([
+    {
+      reason: "no-token" as const,
+      atNextVisit:
+        "This browser had no API token saved for this exchange's Cloudflare " +
+        `TURN key. ${SENT_AND_LATER} Enter it ${PAGE}, then run it again.`,
+      notification:
+        "This browser had no API token saved for this exchange's Cloudflare " +
+        `TURN key. Open this app and enter it ${PAGE}. ${LATER}`,
+      row:
+        "Last run stopped: no API token was saved for the exchange's " +
+        "Cloudflare TURN key (at); enter it under Connection settings",
+    },
+    refusedBoth(401),
+    refusedBoth(403),
+    {
+      reason: 404 as const,
+      atNextVisit:
+        `${REFUSED} 404. ${SENT_AND_LATER} ${DELETED}Check the "Cloudflare ` +
+        `TURN key id" ${PAGE}, then run it again.`,
+      notification:
+        `${REFUSED} 404. ${DELETED}Open this app and check the "Cloudflare ` +
+        `TURN key id" ${PAGE}. ${LATER}`,
+      row:
+        "Last run stopped: Cloudflare refused the exchange's TURN key, which " +
+        "may have been deleted (at); check its key id under Connection " +
+        "settings",
+    },
+  ])(
+    "for $reason is stated at the next visit, in the notification and in the list",
+    ({ reason, atNextVisit, notification, row }) => {
+      const shown = reported({ provider: "cloudflare", reason });
+
+      expect(shown.atNextVisit).toBe(atNextVisit);
+      expect(shown.notification).toBe(`Riverbend quarterly: ${notification}`);
+      expect(shown.row).toBe(row);
+    },
+  );
+
+  test("without its reason keeps the wording covering every reason", () => {
+    const shown = reported();
+
+    expect(shown.atNextVisit).toBe(
+      "This browser had no API token saved for this exchange's TURN key, or " +
+        `Cloudflare refused the key id or API token. ${SENT_AND_LATER} Check ` +
+        `both ${PAGE}, then run it again.`,
+    );
+    expect(shown.notification).toBe(
+      "Riverbend quarterly: This browser had no API token saved for this " +
+        "exchange's TURN key, or Cloudflare refused the key id or API token. " +
+        `Open this app and check both ${PAGE}. ${LATER}`,
+    );
+    expect(shown.row).toBe(
+      "Last run stopped: the exchange's TURN key could not be used (at); " +
+        "check its key id and API token under Connection settings",
+    );
   });
 });
 

@@ -52,7 +52,8 @@ test("the TURN provider causes name the saved exchange's own fields, and share t
       status: 404,
     }),
   ).toBe(
-    'Check the "Cloudflare TURN key id" under Connection settings on this ' +
+    "The key may have been deleted. Check the " +
+      '"Cloudflare TURN key id" under Connection settings on this ' +
       "exchange's page, then run it again.",
   );
   const unreachable = {

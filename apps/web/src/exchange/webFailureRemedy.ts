@@ -34,14 +34,10 @@ import {
   PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY,
   RECURRING_CERTIFICATE_REMEDY,
 } from "@psi/managed/managedFailureCopy";
-import {
-  PROVIDER_SETTING,
-  TURN_PROVIDER_KEY_ID_LABEL,
-  TURN_PROVIDER_TOKEN_LABEL,
-} from "@psi/transport/providerTurn";
 import { FINAL_MESSAGE_UNCONFIRMED_WEB_REMEDY } from "@psi/runWarnings";
 import { RETAIN_FILES_LABEL } from "@console/exchangeFilesModel";
 import { WEBSOCKET_RELAY_URL_SETTING } from "@psi/transport/ownRelaySetting";
+import { turnKeyFailureText } from "@psi/transport/providerTurn";
 
 import type {
   FailureCause,
@@ -201,11 +197,8 @@ const WEB_FAILURE_REMEDIES: {
   "coordination-certificate-unverified": undefined,
   "partner-left-before-start": () => PARTNER_LEFT_BEFORE_START_REMEDY,
   // Raised by a saved exchange's run, whose key is set on its own page.
-  "turn-key-refused": ({ status }) =>
-    status === 404
-      ? `Check the "${TURN_PROVIDER_KEY_ID_LABEL}" ${PROVIDER_SETTING}.`
-      : `Check the "${TURN_PROVIDER_KEY_ID_LABEL}" and the ` +
-        `"${TURN_PROVIDER_TOKEN_LABEL}" ${PROVIDER_SETTING}.`,
+  "turn-key-refused": ({ provider, status }) =>
+    turnKeyFailureText({ provider, reason: status }, "live").step,
   "turn-credential-not-minted": turnCredentialNotMintedRemedy,
   "relay-key-refused": ({ state }) => WEB_RELAY_KEY_REFUSED_REMEDIES[state],
   "relay-proof-expired": relayProofExpiredRemedy,

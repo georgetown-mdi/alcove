@@ -1109,6 +1109,9 @@ function RunHistory({ record }: { record: ManagedExchangeRecord }) {
                     ? `: ${entry.failure}`
                     : ""} - {entry.when}
                 </span>
+                {entry.failureDetail !== undefined && (
+                  <span className={styles.dlNote}>{entry.failureDetail}</span>
+                )}
                 <span>{entry.disclosure}</span>
                 {entry.healNote !== undefined && (
                   <span className={styles.dlNote}>{entry.healNote}</span>

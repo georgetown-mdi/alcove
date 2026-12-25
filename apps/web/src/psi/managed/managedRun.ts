@@ -51,7 +51,10 @@ import {
   PartnerSecretNotSavedError,
   withPartnerSecretNotSaved,
 } from "../partnerSecretNotSaved";
-import { ProviderTurnMintError } from "../transport/providerTurn";
+import {
+  ProviderTurnMintError,
+  turnKeyFailureOf,
+} from "../transport/providerTurn";
 import { hasRecoveryHint } from "../authenticateExchange";
 import { isPartnerNoShow } from "../transport/waitForConnection";
 
@@ -545,9 +548,10 @@ function ownPartnerCertificateRefusal(error: unknown): string | undefined {
  *   `signing-identity-missing` -- the run stopped before connecting, and it
  *   stops the same way until the identity is loaded here.
  * - {@link ProviderTurnMintError} for no saved token or a refused token or
- *   key id: records `turn-provider-credential` -- the run stopped before
- *   connecting, and it stops the same way until the setting changes. Any
- *   other mint failure falls through to `transport`.
+ *   key id: records `turn-provider-credential` with its
+ *   {@link turnKeyFailureOf} -- the run stopped before connecting, and it
+ *   stops the same way until the setting changes. Any other mint failure
+ *   falls through to `transport`.
  *
  * Everything else is this run's to stamp. Read before the `aborted` check,
  * since it is a deterministic local state an abort cannot produce:
@@ -629,8 +633,13 @@ export function rerunFailureLastRun(
     return failedRun(at, "failed", "custody-unreadable");
   if (error instanceof ManagedSigningIdentityMissingError)
     return failedRun(at, "failed", "signing-identity-missing");
-  if (error instanceof ProviderTurnMintError && !error.retryable)
-    return failedRun(at, "failed", "turn-provider-credential");
+  if (error instanceof ProviderTurnMintError && !error.retryable) {
+    const turnKeyFailure = turnKeyFailureOf(error);
+    return {
+      ...failedRun(at, "failed", "turn-provider-credential"),
+      ...(turnKeyFailure !== undefined && { turnKeyFailure }),
+    };
+  }
   if (error instanceof LinkageTermsUnsatisfiableError && !dataExchangeStarted)
     return failedRun(at, "failed", "terms-shortfall");
   if (isPartnerNoShow(error) && !dataExchangeStarted) return missedRun(at);
