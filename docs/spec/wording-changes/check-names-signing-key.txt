@@ -1,0 +1,2 @@
+- - -> Where `signing.mode` is not `certificate`, the command looks where a run would look for the signing identity if it signed, does not check that a file there loads, and reports no problem for it.
+- - -> The report, and not the line, says whether signed receipts are on or off and where the signing identity is.

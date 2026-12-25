@@ -7,6 +7,7 @@ import YAML from "yaml";
 import { CHECK_PROBLEMS_EXIT_CODE } from "@alcove/cli-contract";
 
 import { buildCli } from "../../../src/cliParser";
+import { saveKeyFile } from "../../../src/keyFile";
 import { armProcessReturnGate } from "../../../src/util/exitGate";
 import { sharedFolderAsOpened } from "../../platformPaths";
 
@@ -159,3 +160,34 @@ test.each([[[]], [["--json"]]])(
     ]);
   },
 );
+
+test("a signing key that never answers with receipts off ends a clean check with exit 0", async () => {
+  const shared = path.join(dir, "shared");
+  fs.mkdirSync(shared);
+  saveKeyFile(path.join(dir, ".alcove.key"), {
+    sharedSecret: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM",
+  });
+  const configFile = path.join(dir, "alcove.yaml");
+  fs.writeFileSync(
+    configFile,
+    YAML.stringify({
+      connection: {
+        channel: "filedrop",
+        path: shared,
+        options: { server_connect_timeout_ms: 500 },
+      },
+      linkage_terms: LINKAGE_TERMS,
+      signing: {
+        mode: "none",
+        identity_file: path.join(dir, "never-answers", "identity.json"),
+      },
+    }),
+  );
+  const { events, stdout } = await runAsEntryPoint([
+    "check",
+    "--config-file",
+    configFile,
+  ]);
+  expect(stdout).toContain("no problems found");
+  expect(events).toEqual(["stdout drained", "exit 0"]);
+});

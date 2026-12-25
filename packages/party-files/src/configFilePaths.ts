@@ -537,6 +537,22 @@ export function assertSavablePathForm(
 }
 
 /**
+ * {@link resolveConfigFilePath} with no working-directory warning, for a
+ * setting the run does not read.
+ *
+ * @throws {UsageError} as {@link assertUsablePathForm} does.
+ */
+export function resolveUnreadConfigFilePath(
+  configFile: string,
+  setting: string,
+  written: string,
+  shown: string = written,
+): string {
+  assertUsablePathForm(configFile, setting, written, shown);
+  return resolveWrittenPath(configFileFolder(configFile), written);
+}
+
+/**
  * The absolute path the local path `written` at `setting` of the
  * configuration file `configFile` names: a relative one against the folder
  * holding the file. A path in a form that cannot name the file it means here
@@ -550,12 +566,19 @@ export function resolveConfigFilePath(
   written: string,
   shown: string = written,
 ): string {
-  assertUsablePathForm(configFile, setting, written, shown);
-  const folder = configFileFolder(configFile);
-  const conflict = workingDirectoryConflict(folder, written);
+  const resolved = resolveUnreadConfigFilePath(
+    configFile,
+    setting,
+    written,
+    shown,
+  );
+  const conflict = workingDirectoryConflict(
+    configFileFolder(configFile),
+    written,
+  );
   if (conflict !== undefined)
     warnOfConflict(configFile, setting, shown, conflict);
-  return resolveWrittenPath(folder, written);
+  return resolved;
 }
 
 /**
