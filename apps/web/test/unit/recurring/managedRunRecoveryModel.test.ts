@@ -95,9 +95,9 @@ describe("the confirmation gate", () => {
   });
 });
 
-describe("the answer that something does not add up", () => {
+describe("the suspected-compromise answer", () => {
   const answered = fold([
-    { type: "compromise-answered", answer: "writing" },
+    { type: "compromise-answered", answer: "writing", run: undefined },
     { type: "compromise-answered", answer: "written" },
   ]);
 
@@ -120,7 +120,9 @@ describe("the answer that something does not add up", () => {
   });
 
   test("is dropped by taking the partner's invitation, and only a late failed write brings it back", () => {
-    const writing = fold([{ type: "compromise-answered", answer: "writing" }]);
+    const writing = fold([
+      { type: "compromise-answered", answer: "writing", run: undefined },
+    ]);
     for (const held of [writing, answered]) {
       const taken = fold([{ type: "invitation-taken" }], held);
       expect(taken.compromiseAnswer).toBe("none");
@@ -133,6 +135,28 @@ describe("the answer that something does not add up", () => {
           .compromiseAnswer,
       ).toBe("failed");
     }
+  });
+
+  test("holds what became of the window's run until the answer is dropped", () => {
+    const stopped = fold([
+      { type: "compromise-answered", answer: "writing", run: "stopped" },
+      { type: "compromise-answered", answer: "failed" },
+    ]);
+    expect(stopped.compromiseRun).toBe("stopped");
+    // Answered again after the failed write, with the run gone.
+    expect(
+      fold(
+        [{ type: "compromise-answered", answer: "writing", run: undefined }],
+        stopped,
+      ).compromiseRun,
+    ).toBe("stopped");
+    for (const action of [
+      { type: "run-started" },
+      { type: "confirmation-granted", runNumber: 1 },
+      { type: "standing-cleared" },
+      { type: "invitation-taken" },
+    ] satisfies ReadonlyArray<ManagedRecoveryAction>)
+      expect(fold([action], stopped).compromiseRun).toBeUndefined();
   });
 
   test("stays beside an invitation created after it", () => {

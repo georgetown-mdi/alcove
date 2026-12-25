@@ -29,6 +29,8 @@ import {
   AuthenticationSchema,
   ConnectionConfigSchema,
   StoredRecordConnectionConfigSchema,
+  isSftpRelayKey,
+  isTurnServerOnlyKey,
 } from "@alcove/connection-settings/connection";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import { StandardizationSchema } from "@alcove/linkage-terms/standardizationSchema";
@@ -391,6 +393,52 @@ function exchangeFileVersionIssues(
   );
 }
 
+// Matched by identity in exchangeFileRefusedAsNewer; its toJSON keeps it out of
+// the ZodError's message, which the CLI prints.
+const NEWER_FORMAT_VERSION = Object.freeze({ toJSON: () => undefined });
+
+/**
+ * Whether a {@link parseExchangeSpec} refusal is of a file declaring a
+ * `format_version` above the newest this build reads.
+ */
+export function exchangeFileRefusedAsNewer(error: z.ZodError): boolean {
+  return error.issues.some(
+    (issue) => issue.code === "custom" && issue.params === NEWER_FORMAT_VERSION,
+  );
+}
+
+/**
+ * The unrecognized keys of a {@link parseExchangeSpec} refusal that may be
+ * settings of a newer Alcove, or misspelled ones, as issues naming only those
+ * keys: every one but those whose refusal tells the operator what to do with
+ * that key.
+ */
+export function possiblyNewerSettingIssues(
+  issues: ReadonlyArray<z.core.$ZodIssue>,
+): Array<z.core.$ZodIssue> {
+  return issues.flatMap((issue) => {
+    if (issue.code !== "unrecognized_keys") return [];
+    const keys = keysWithoutGuidance(issue);
+    return keys.length > 0 ? [{ ...issue, keys }] : [];
+  });
+}
+
+// The exceptions: one setting written in two spellings, an sftp relay on a
+// connection that takes none, and a server entry's key on a provider turn entry.
+function keysWithoutGuidance(
+  issue: z.core.$ZodIssueUnrecognizedKeys,
+): Array<string> {
+  const path = issue.path.join(".");
+  const names = issue.keys.map(camelizeKey);
+  return issue.keys.filter((_key, index) => {
+    const name = names[index]!;
+    if (names.indexOf(name) !== names.lastIndexOf(name)) return false;
+    if (path === "connection") return !isSftpRelayKey(name);
+    if (/^connection\.turn\.\d+$/.test(path)) return !isTurnServerOnlyKey(name);
+    return true;
+  });
+}
+
 /**
  * The refusal of a document declaring a `format_version` above the policy's,
  * read from the raw document so it leads every other refusal.
@@ -411,6 +459,7 @@ function newerExchangeFileIssue(
   return {
     code: "custom",
     path: [key],
+    params: NEWER_FORMAT_VERSION,
     message: newerFormatVersionMessage(
       "The exchange file",
       declared as number,

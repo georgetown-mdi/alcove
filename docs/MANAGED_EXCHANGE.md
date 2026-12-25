@@ -452,8 +452,8 @@ notification](#the-between-visit-notification)).
 Repeated misses do not pause the schedule. Three things stop the attempts:
 turning the schedule off under **Local settings**; removing the exchange (see
 [Removing a managed exchange](#removing-a-managed-exchange)); and answering
-"something does not add up" at a failure check, which turns the schedule off
-(see [Telling a desync from an attack](#telling-a-desync-from-an-attack)).
+"No, or I'm not sure" at a failure check, which turns the schedule off (see
+[Telling a desync from an attack](#telling-a-desync-from-an-attack)).
 
 ### Where a scheduled run's results go
 
@@ -1210,7 +1210,11 @@ Importing a configuration changes nothing on the other machine.
 
 What the import accepts:
 
-- **A file Alcove itself would load**, or a refusal naming the fields to fix.
+- **A file Alcove itself would load**, or a refusal naming the fields to fix. A
+  file from a newer version of Alcove is refused as one, and a setting this app
+  does not recognize as possibly from one; reload the page and import the file
+  again. A cleaning step this app does not know is imported, and a run is refused
+  on it.
 - **A connection this app can hold.** A webrtc connection may hold a rendezvous
   address and its `allowed_relays`; a TURN credential or a PeerJS server key
   is refused by field name. A filedrop or sftp
@@ -1432,20 +1436,28 @@ your partner over another channel, asking them:
   profile, another device, a restored backup; see [Running from one
   device](#running-from-one-device)).
 
-Their reply feeds a **two-outcome gate**. "The partner confirmed a real failure
-on their side" proceeds to re-invite. "Something does not add up" is treated as
-compromise and routes to the [compromise
-response](SECURITY_DESIGN.md#compromise-response). You make the call, with your
-partner.
+Their reply feeds a **two-outcome gate**: the page asks "Did your partner confirm
+that it failed on their side too?" "Yes, they confirmed it" proceeds to
+re-invite. "No, or I'm not sure" routes to the [compromise
+response](SECURITY_DESIGN.md#compromise-response). Above the question, the page
+says to wait for your partner's reply, and to answer no if you cannot tell that
+it is really them or they ran the exchange from more than one place. Running from
+more than one place can be an accident, but is treated the same way. Also answer
+no when your partner saw no failure of their own or something else points to
+interference. You make the call, with your partner.
 
-The answer turns the exchange's schedule off, and the page says so and shows the
-advice: treat the secret as exposed, stop running the exchange, and do not send
-a new invitation the way you sent the last one. Nothing else changes. You can
-still run the exchange by hand, create an invitation, use one your partner
+Answering no turns the exchange's schedule off, and the page says so and shows
+the advice: treat the secret as exposed, stop running the exchange, and do not
+send a new invitation the way you sent the last one. Nothing else changes. You
+can still run the exchange by hand, create an invitation, use one your partner
 sends, or turn the schedule on again under **Local settings**, and the failure
 check stays until you clear it. If this device could not save the change, the
-page says the schedule is still on. A run already under way when you answer is
-not stopped.
+page says the schedule is still on.
+
+A run in the same window that is still waiting for your partner is stopped with
+the answer, and the page says so. A run that has already met your partner goes
+on, and the page says that instead. A run in another window or tab, or in the
+installed app, is not stopped.
 
 Versions 0.9.0-beta.1 and 0.9.0-beta.2 instead put the exchange on hold: they
 skipped its scheduled runs and refused invitations until you cleared the answer.

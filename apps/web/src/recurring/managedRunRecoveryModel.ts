@@ -11,7 +11,7 @@ import type { ManagedStandingConditionView } from "./managedStandingConditionMod
 
 /**
  * The managed run surface's failure recovery: the confirmation gate a live failure
- * asks, the answer that something does not add up, the standing condition's
+ * asks, the suspected-compromise answer, the standing condition's
  * clearance, and the re-invite mint. No rendering and no I/O -- the surface makes
  * each store write and reports its outcome here as an action.
  *
@@ -108,11 +108,15 @@ function reinviteFailureAlert(
   };
 }
 
-/** The operator's answer that something does not add up, by the write that turns
+/** The operator's suspected-compromise answer, by the write that turns
  * the schedule off for it; `"none"` where none was given, or where a run, the
  * partner's confirmation or the partner's new invitation has since dropped
  * it. */
 export type ManagedCompromiseAnswer = "none" | "writing" | "written" | "failed";
+
+/** What the answer did to this window's run of the exchange, as its stop
+ * reported it; `undefined` where this window held none. */
+export type ManagedCompromiseRun = "stopped" | "exchanging" | undefined;
 
 /** The standing condition's clear request. */
 export type ManagedStandingClear =
@@ -125,6 +129,8 @@ export interface ManagedRecoveryState {
   confirmationGrantedFor: number | undefined;
   /** Given at either gate; it shows the advice and withholds nothing. */
   compromiseAnswer: ManagedCompromiseAnswer;
+  /** Held in this page only, and dropped with the answer. */
+  compromiseRun: ManagedCompromiseRun;
   /** Kept apart from the live failure's gate: both can show at once, and clearing
    * one must not move the other. */
   standing: {
@@ -146,6 +152,7 @@ export interface ManagedRecoveryState {
 export const MANAGED_RECOVERY_INITIAL: ManagedRecoveryState = {
   confirmationGrantedFor: undefined,
   compromiseAnswer: "none",
+  compromiseRun: undefined,
   standing: { settled: false, clear: { kind: "idle" } },
   reinvite: { site: undefined, request: { kind: "idle" }, composed: undefined },
 };
@@ -157,8 +164,10 @@ export type ManagedRecoveryAction =
   | { type: "confirmation-granted"; runNumber: number | undefined }
   | {
       type: "compromise-answered";
-      answer: Exclude<ManagedCompromiseAnswer, "none">;
+      answer: "writing";
+      run: ManagedCompromiseRun;
     }
+  | { type: "compromise-answered"; answer: "written" | "failed" }
   | { type: "standing-clear-started" }
   | { type: "standing-cleared" }
   | { type: "standing-clear-failed" }
@@ -187,6 +196,7 @@ export function managedRecoveryReducer(
         ...state,
         confirmationGrantedFor: undefined,
         compromiseAnswer: "none",
+        compromiseRun: undefined,
         reinvite: {
           ...state.reinvite,
           composed: undefined,
@@ -201,13 +211,20 @@ export function managedRecoveryReducer(
         ...state,
         confirmationGrantedFor: action.runNumber,
         compromiseAnswer: "none",
+        compromiseRun: undefined,
       };
     case "compromise-answered":
+      if (action.answer === "writing")
+        return {
+          ...state,
+          compromiseAnswer: "writing",
+          compromiseRun: action.run ?? state.compromiseRun,
+        };
       return action.answer === "written" && state.compromiseAnswer === "none"
         ? state
         : { ...state, compromiseAnswer: action.answer };
     case "invitation-taken":
-      return { ...state, compromiseAnswer: "none" };
+      return { ...state, compromiseAnswer: "none", compromiseRun: undefined };
     case "standing-clear-started":
       return {
         ...state,
@@ -217,6 +234,7 @@ export function managedRecoveryReducer(
       return {
         ...state,
         compromiseAnswer: "none",
+        compromiseRun: undefined,
         standing: { settled: true, clear: { kind: "idle" } },
       };
     case "standing-clear-failed":

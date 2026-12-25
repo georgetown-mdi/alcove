@@ -9,13 +9,25 @@ import {
   liveRunLedgerFooter,
   runCommand,
   saveCapabilityCopy,
+  saveClosingCopy,
   saveExchangeError,
+  saveFieldsFromSftpStep,
   saveLeadCopy,
+  saveRetainsFiles,
 } from "@exchange/saveExchangeModel";
+import {
+  OWN_FOLDER_LABEL,
+  PARTNER_FOLDER_LABEL,
+} from "@recurring/managedDetailModel";
 import {
   PRE_RUN_TRUST_FOOTER,
   settledTrustFooter,
 } from "@exchange/trustFooter";
+import { BARE_HOST_REQUIREMENT } from "@console/sftpConnectionForm";
+
+import { RETAIN_MODE_OPTIONS } from "@alcove/core/config/invitationFileHandling";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { mintExchangeFile } from "@alcove/core/config/exchangeFile";
 
 import type { GeneratedInvitation } from "@psi/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -62,6 +74,47 @@ const filedropFields: SaveExchangeFields = {
   sharedDirectory: "/exchanges/alcove",
 };
 
+/** Separate folders, which the SFTP step's own fields named. */
+const splitFields: SaveExchangeFields = {
+  ...EMPTY_SAVE_FIELDS,
+  host: "sftp.riverbend.example.gov",
+  remoteDirectory: "/exchanges/from-partner",
+  outboundDirectory: "/exchanges/to-partner",
+};
+
+describe("the SFTP step's choices on the save surface", () => {
+  test("its folders and file handling replace the save fields' own, and the host stays", () => {
+    expect(
+      saveFieldsFromSftpStep(
+        sftpFields,
+        {
+          path: "/exchanges/from-partner",
+          outboundPath: "/exchanges/to-partner",
+        },
+        true,
+      ),
+    ).toEqual({ ...splitFields, retainFiles: true });
+    expect(
+      saveFieldsFromSftpStep(
+        { ...splitFields, retainFiles: true },
+        { path: "/exchanges/alcove", outboundPath: undefined },
+        false,
+      ),
+    ).toEqual(sftpFields);
+  });
+
+  test("the files are kept where chosen or where the folders are separate, over SFTP only", () => {
+    expect(saveRetainsFiles("sftp", sftpFields)).toBe(false);
+    expect(saveRetainsFiles("sftp", { ...sftpFields, retainFiles: true })).toBe(
+      true,
+    );
+    expect(saveRetainsFiles("sftp", splitFields)).toBe(true);
+    expect(
+      saveRetainsFiles("filedrop", { ...splitFields, retainFiles: true }),
+    ).toBe(false);
+  });
+});
+
 describe("save-surface field validation", () => {
   test("SFTP requires a non-empty host; directory is optional", () => {
     expect(saveExchangeError("sftp", EMPTY_SAVE_FIELDS)?.field).toBe("host");
@@ -72,6 +125,90 @@ describe("save-surface field validation", () => {
       saveExchangeError("sftp", { ...EMPTY_SAVE_FIELDS, host: "sftp.example" }),
     ).toBeUndefined();
     expect(saveExchangeError("sftp", sftpFields)).toBeUndefined();
+  });
+
+  test("an SFTP host holding a login or a URL is refused, so neither goes into the invitation", () => {
+    for (const host of [
+      "dana:hunter2@sftp.example.gov",
+      "sftp://dana:hunter2@sftp.example.gov/ex",
+      "dana@sftp.example.gov",
+    ])
+      expect(saveExchangeError("sftp", { ...sftpFields, host })).toEqual({
+        field: "host",
+        message: BARE_HOST_REQUIREMENT,
+      });
+    for (const host of [
+      "sftp.example.gov",
+      " sftp.example.gov ",
+      "2001:db8::1",
+      "[2001:db8::1]",
+    ])
+      expect(
+        saveExchangeError("sftp", { ...sftpFields, host }),
+      ).toBeUndefined();
+    expect(
+      saveExchangeError("filedrop", {
+        ...filedropFields,
+        host: "dana@sftp.example.gov",
+      }),
+    ).toBeUndefined();
+  });
+
+  test("separate SFTP folders are both required and differ", () => {
+    expect(saveExchangeError("sftp", splitFields)).toBeUndefined();
+    for (const [folders, field] of [
+      [{ remoteDirectory: "" }, "remoteDirectory"],
+      [{ outboundDirectory: "" }, "outboundDirectory"],
+      [{ remoteDirectory: "", outboundDirectory: "" }, "remoteDirectory"],
+    ] as const)
+      expect(
+        saveExchangeError("sftp", { ...splitFields, ...folders })?.field,
+      ).toBe(field);
+    expect(
+      saveExchangeError("sftp", {
+        ...splitFields,
+        outboundDirectory: splitFields.remoteDirectory,
+      }),
+    ).toBeDefined();
+  });
+
+  test("a blank SFTP folder is asked for by its label on the page", () => {
+    for (const [folders, field, label] of [
+      [{ remoteDirectory: "  " }, "remoteDirectory", PARTNER_FOLDER_LABEL],
+      [{ outboundDirectory: "  " }, "outboundDirectory", OWN_FOLDER_LABEL],
+      [
+        { remoteDirectory: "", outboundDirectory: "" },
+        "remoteDirectory",
+        PARTNER_FOLDER_LABEL,
+      ],
+    ] as const)
+      expect(saveExchangeError("sftp", { ...splitFields, ...folders })).toEqual(
+        {
+          field,
+          message: `Enter the ${label.toLowerCase()}.`,
+        },
+      );
+  });
+
+  test("no message names a control the save page does not have", () => {
+    const folders = ["", "  ", ".", "a", "/a", "/a/", "/b", "C:\\a"];
+    const messages = new Set<string>();
+    for (const transport of ["sftp", "filedrop"] as const)
+      for (const host of ["", "sftp.example"])
+        for (const directory of folders)
+          for (const outboundDirectory of [undefined, ...folders]) {
+            const error = saveExchangeError(transport, {
+              ...EMPTY_SAVE_FIELDS,
+              host,
+              remoteDirectory: directory,
+              outboundDirectory,
+              sharedDirectory: directory,
+            });
+            if (error !== undefined) messages.add(error.message);
+          }
+    expect(messages).toContain("Choose two different folders.");
+    for (const message of messages)
+      expect(message).not.toContain("Use one folder");
   });
 
   test("filedrop requires an absolute shared directory", () => {
@@ -118,15 +255,21 @@ describe("copy is transport-specific", () => {
     );
   });
 
-  test("the SFTP file says it holds no second folder and keeps no files, where either was set", () => {
-    const leftOut =
-      " It uses one shared folder and deletes each exchange file once it is " +
-      "read.";
+  test("an SFTP file that keeps every exchange file says so", () => {
     expect(saveCapabilityCopy("sftp", true)).toBe(
-      saveCapabilityCopy("sftp", false) + leftOut,
+      saveCapabilityCopy("sftp", false) +
+        " It keeps every exchange file on the server, and so does your " +
+        "partner's side.",
     );
     expect(saveCapabilityCopy("filedrop", true)).toBe(
       saveCapabilityCopy("filedrop", false),
+    );
+  });
+
+  test("the closing copy names each folder the file uses", () => {
+    expect(saveClosingCopy(sftpFields, "sftp")).toContain("/exchanges/alcove");
+    expect(saveClosingCopy(splitFields, "sftp")).toContain(
+      "/exchanges/from-partner and /exchanges/to-partner",
     );
   });
 
@@ -212,14 +355,65 @@ describe("endpoint and config derive from one locator", () => {
     ).toEqual({ channel: "sftp", host: "sftp.riverbend.example.gov" });
   });
 
+  test("separate folders are in the request and the config, and the retain options in the config alone", () => {
+    const folders = {
+      channel: "sftp",
+      host: "sftp.riverbend.example.gov",
+      inboundPath: "/exchanges/from-partner",
+      outboundPath: "/exchanges/to-partner",
+    };
+    expect(endpointRequestFor("sftp", splitFields)).toEqual(folders);
+    expect(
+      exchangeFileInputFor("sftp", splitFields, invitationStub()).connection,
+    ).toEqual({ ...folders, options: RETAIN_MODE_OPTIONS });
+  });
+
+  test("kept files in one folder are in the config alone", () => {
+    const fields = { ...sftpFields, retainFiles: true };
+    expect(endpointRequestFor("sftp", fields)).toEqual(
+      endpointRequestFor("sftp", sftpFields),
+    );
+    expect(
+      exchangeFileInputFor("sftp", fields, invitationStub()).connection,
+    ).toEqual({
+      ...endpointRequestFor("sftp", sftpFields),
+      options: RETAIN_MODE_OPTIONS,
+    });
+  });
+
+  test("the minted file states the folders and the kept files", () => {
+    const yaml = mintExchangeFile(
+      exchangeFileInputFor(
+        "sftp",
+        splitFields,
+        invitationStub({
+          linkageTerms: getDefaultLinkageTerms("Dana"),
+          metadata: undefined,
+        }),
+      ),
+    );
+    for (const line of [
+      "inbound_path: /exchanges/from-partner",
+      "outbound_path: /exchanges/to-partner",
+      "retain_files: true",
+      "lockless_rendezvous: true",
+      "timestamp_in_filename: true",
+    ])
+      expect(yaml).toContain(line);
+  });
+
   test("filedrop request and config hold the shared directory only", () => {
     expect(endpointRequestFor("filedrop", filedropFields)).toEqual({
       channel: "filedrop",
       path: "/exchanges/alcove",
     });
-    expect(
-      exchangeFileInputFor("filedrop", filedropFields, invitationStub())
-        .connection,
-    ).toEqual({ channel: "filedrop", path: "/exchanges/alcove" });
+    // The SFTP step's choices, left from a switch of transport, are not its.
+    for (const fields of [
+      filedropFields,
+      { ...filedropFields, retainFiles: true, outboundDirectory: "/other" },
+    ])
+      expect(
+        exchangeFileInputFor("filedrop", fields, invitationStub()).connection,
+      ).toEqual({ channel: "filedrop", path: "/exchanges/alcove" });
   });
 });

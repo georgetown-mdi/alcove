@@ -2,7 +2,10 @@ import { ZodError } from "zod";
 import { expect, test } from "vitest";
 
 import {
+  EXCHANGE_FILE_VERSION_POLICY,
   NEWER_EXCHANGE_FILE_HINT,
+  exchangeFileRefusedAsNewer,
+  possiblyNewerSettingIssues,
   parseExchangeSpec,
   safeParseExchangeSpec,
 } from "../../src/config/exchangeSpec.ts";
@@ -812,6 +815,181 @@ test("a strict block names its unrecognized key as the file spells it too", () =
     expect(() => parseExchangeSpec(spec)).toThrow("zz_probe_key");
   }
 });
+
+test("only a version above this build's is refused as a newer file", () => {
+  const newer = safeParseExchangeSpec({
+    ...minimalSpec,
+    format_version: EXCHANGE_FILE_VERSION_POLICY.current + 1,
+  });
+  expect(newer.success).toBe(false);
+  expect(exchangeFileRefusedAsNewer(newer.error!)).toBe(true);
+  const printed = JSON.parse(newer.error!.message) as Array<object>;
+  expect(printed.map((issue) => Object.keys(issue).sort())).toEqual([
+    ["code", "message", "path"],
+  ]);
+
+  for (const refused of [
+    { ...minimalSpec, format_version: 0 },
+    { ...minimalSpec, format_version: "newest" },
+    { ...minimalSpec, zz_probe_key: "held" },
+  ]) {
+    const result = safeParseExchangeSpec(refused);
+    expect(result.success).toBe(false);
+    expect(exchangeFileRefusedAsNewer(result.error!)).toBe(false);
+  }
+});
+
+function possiblyNewerKeysOf(spec: unknown): Array<string> {
+  const { error } = safeParseExchangeSpec(spec);
+  return possiblyNewerSettingIssues(error?.issues ?? []).flatMap((issue) =>
+    issue.code === "unrecognized_keys"
+      ? issue.keys.map((key) => [...issue.path, key].join("."))
+      : [],
+  );
+}
+
+test("a key no build reads is possibly newer; one written twice is not", () => {
+  expect(possiblyNewerKeysOf({ ...minimalSpec, zz_probe_key: "held" })).toEqual(
+    ["zz_probe_key"],
+  );
+  expect(
+    possiblyNewerKeysOf({
+      ...minimalSpec,
+      csv_delimiter: ",",
+      csvDelimiter: ";",
+    }),
+  ).toEqual([]);
+  expect(possiblyNewerKeysOf({ ...minimalSpec, csv_delimiter: ";;" })).toEqual(
+    [],
+  );
+});
+
+const webrtcSpec = (connection: Record<string, unknown>) => ({
+  ...minimalSpec,
+  connection: {
+    channel: "webrtc",
+    server: { host: "signal.example.org" },
+    ...connection,
+  },
+});
+
+const providerTurnEntry = {
+  provider: "cloudflare",
+  key_id: "key-1",
+  api_token: "token",
+};
+
+const mintedTurnEntry = { url: "turn:relay.example.org:3478" };
+
+const registrar = {
+  url: "https://registrar.example.org",
+  exchange_id: "agency-a",
+};
+
+test.each<[string, Record<string, unknown>]>([
+  ["connection", webrtcSpec({ zz_probe_key: 1 })],
+  [
+    "connection",
+    {
+      ...minimalSpec,
+      connection: {
+        channel: "sftp",
+        server: { host: "sftp.example.org" },
+        zz_probe_key: 1,
+      },
+    },
+  ],
+  [
+    "connection",
+    {
+      ...minimalSpec,
+      connection: {
+        channel: "filedrop",
+        path: "/mnt/share",
+        zz_probe_key: 1,
+      },
+    },
+  ],
+  [
+    "connection.turn.0",
+    webrtcSpec({ turn: [{ ...providerTurnEntry, zz_probe_key: 1 }] }),
+  ],
+  [
+    "connection.invitationRelay",
+    webrtcSpec({
+      invitation_relay: {
+        stun: ["stun:relay.example.org:3478"],
+        zz_probe_key: 1,
+      },
+    }),
+  ],
+  [
+    "connection.relayRegistrar",
+    webrtcSpec({
+      turn: [mintedTurnEntry],
+      relay_registrar: { ...registrar, zz_probe_key: 1 },
+    }),
+  ],
+])("an unknown key in %s is possibly newer", (path, spec) => {
+  expect(possiblyNewerKeysOf(spec)).toEqual([`${path}.zz_probe_key`]);
+});
+
+test("a misplaced sftp relay is not possibly newer", () => {
+  for (const key of ["sftp_relay", "sftpRelay"]) {
+    expect(possiblyNewerKeysOf(webrtcSpec({ [key]: "x" }))).toEqual([]);
+    expect(
+      possiblyNewerKeysOf(webrtcSpec({ [key]: "x", zz_probe_key: 1 })),
+    ).toEqual(["connection.zz_probe_key"]);
+  }
+});
+
+test.each([
+  "url",
+  "username",
+  "credential",
+  "credential_type",
+  "credentialType",
+])("%s on a provider turn entry is not possibly newer", (key) => {
+  const turn = (entry: Record<string, unknown>) =>
+    webrtcSpec({ turn: [{ ...providerTurnEntry, ...entry }] });
+  expect(safeParseExchangeSpec(turn({ [key]: "x" })).success).toBe(false);
+  expect(possiblyNewerKeysOf(turn({ [key]: "x" }))).toEqual([]);
+  expect(possiblyNewerKeysOf(turn({ [key]: "x", zz_probe_key: 1 }))).toEqual([
+    "connection.turn.0.zz_probe_key",
+  ]);
+});
+
+test.each<[string, Record<string, unknown>]>([
+  [
+    "the webrtc connection",
+    webrtcSpec({ allowed_relays: [], allowedRelays: [] }),
+  ],
+  [
+    "the relay registrar",
+    webrtcSpec({
+      turn: [mintedTurnEntry],
+      relay_registrar: { ...registrar, exchangeId: "agency-a" },
+    }),
+  ],
+  [
+    "the sftp connection",
+    {
+      ...minimalSpec,
+      connection: {
+        channel: "sftp",
+        server: { host: "sftp.example.org" },
+        provider_options: {},
+        providerOptions: {},
+      },
+    },
+  ],
+])(
+  "a setting written in both spellings in %s is not possibly newer",
+  (_block, spec) => {
+    expect(safeParseExchangeSpec(spec).success).toBe(false);
+    expect(possiblyNewerKeysOf(spec)).toEqual([]);
+  },
+);
 
 test("a block read on its own refuses a key no part of it reads", () => {
   // The CLI reads `linkage_terms`, `standardization`, and `metadata` block by

@@ -36,34 +36,38 @@ import {
 
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
 
-/** The two outcomes the operator picks after the partner replies -- the two-outcome
- * gate, not a free-form judgment. `"confirmed-partner-failure"` is "the partner
- * confirmed a real failure on their side"; `"does-not-add-up"` is "something does not
- * add up" (an unconfirmed identity, no partner-side failure, or a reported second
- * run-place). */
-type ConfirmationOutcome = "confirmed-partner-failure" | "does-not-add-up";
+/** The two answers to whether the partner confirmed the failure on their side --
+ * the two-outcome gate, not a free-form judgment. `"confirmed-partner-failure"`
+ * is yes; `"suspected-compromise"` is no or not sure (an unconfirmed identity, no
+ * partner-side failure, or a reported second run-place). */
+type ConfirmationOutcome = "confirmed-partner-failure" | "suspected-compromise";
 
 /** Where the gate routes each outcome: a confirmed partner-side failure proceeds to
- * fast re-invite; anything that does not add up is treated as compromise and routed to
- * the fixed compromise response (turn the schedule off and show the advice), NOT a
- * quiet re-invite. */
+ * fast re-invite; a suspected compromise is routed to the fixed compromise
+ * response (turn the schedule off, stop a run waiting for the partner, and show
+ * the advice), NOT a quiet re-invite. */
 type ConfirmationRoute = "reinvite" | "compromise-response";
 
 /** The composed confirmation the Tier-2 surface renders: the forwardable message the
- * operator copies, and the gate's two labeled outcomes. */
+ * operator copies, the gate's question with the line above it, and its two
+ * answers. */
 interface ManagedFailureConfirmation {
   /** The pre-filled out-of-band message the operator forwards to the partner, plain
    * text, interpolating only this record's own local fields. */
   message: string;
-  /** The label for the "the partner confirmed a real failure on their side" gate
-   * option, which routes to fast re-invite. It names the attestation the operator
-   * is making -- a failure on the partner's own side, not a reply -- since this
-   * option is the one that clears the condition and re-invites on the channel the
-   * message went out on. The three asks behind it are in that message. */
+  /** The line shown above the question: to wait for the reply, and the replies
+   * the question does not ask about that are still a no. */
+  answerGuidance: string;
+  /** The question the two gate options answer. It asks about a failure on the
+   * partner's own side, not about a reply. */
+  question: string;
+  /** The label for the yes answer, which routes to fast re-invite. This option
+   * is the one that clears the condition and re-invites on the channel the
+   * message went out on. */
   confirmedOption: string;
-  /** The label for the "something does not add up" gate option, which routes to the
+  /** The label for the suspected-compromise gate option, which routes to the
    * compromise response. */
-  doesNotAddUpOption: string;
+  suspectedCompromiseOption: string;
 }
 
 /**
@@ -133,25 +137,29 @@ function laterFailureOfSameKind(
 }
 
 /**
- * Compose the full Tier-2 confirmation for a record: the forwardable message and the
- * gate's two labeled outcomes. The option labels are fixed copy; the message is the
- * record's own (see {@link composeConfirmationMessage}).
+ * Compose the full Tier-2 confirmation for a record: the forwardable message, and
+ * the gate's question, the line above it, and its answers. Those are fixed copy;
+ * the message is the record's own (see {@link composeConfirmationMessage}).
  */
 export function composeManagedFailureConfirmation(
   record: ManagedExchangeRecord,
 ): ManagedFailureConfirmation {
   return {
     message: composeConfirmationMessage(record),
-    confirmedOption: "Partner confirmed their own failure",
-    doesNotAddUpOption: "Something does not add up",
+    answerGuidance:
+      "Wait for your partner's reply. If you can't tell that it is really " +
+      "them, or they ran this exchange from more than one place, answer no.",
+    question: "Did your partner confirm that it failed on their side too?",
+    confirmedOption: "Yes, they confirmed it",
+    suspectedCompromiseOption: "No, or I'm not sure",
   };
 }
 
 /**
  * Route the partner's reply through the two-outcome gate: a confirmed real
- * partner-side failure proceeds to fast re-invite; anything that does not add up is
- * treated as compromise and routed to the compromise response. There is no third
- * "maybe" outcome: an unconfirmed reply always routes as compromise.
+ * partner-side failure proceeds to fast re-invite; a suspected compromise is
+ * routed to the compromise response. There is no third "maybe" outcome: an
+ * unconfirmed reply always routes as compromise.
  */
 export function routeConfirmationReply(
   outcome: ConfirmationOutcome,
@@ -161,7 +169,7 @@ export function routeConfirmationReply(
     : "compromise-response";
 }
 
-/** The compromise-response copy the "something does not add up" leg shows: it names
+/** The compromise-response copy the suspected-compromise leg shows: it names
  * the fixed compromise response -- treat the exchange's secret as exposed, stop
  * running the exchange, do not re-invite the way the last invitation went -- and
  * points at the operator's usual security process. It invents no new security
@@ -175,8 +183,18 @@ export const COMPROMISE_RESPONSE_MESSAGE =
   "a new invitation the way you sent the last one: it could reach whoever is " +
   "interfering.";
 
+/** What the advice adds where the answer stopped this window's run. */
+export const COMPROMISE_RUN_STOPPED_NOTE =
+  "The run that was waiting for your partner was stopped, and nothing was " +
+  "exchanged.";
+
+/** What the advice adds while a run no stop reaches is still under way. */
+export const COMPROMISE_RUN_GOES_ON_NOTE =
+  "A run in this window has already met your partner, so it was not stopped " +
+  "and goes on.";
+
 /** What the page states of an exchange with no schedule, once the operator
- * answers that something does not add up and while an unexplained failure
+ * gives the suspected-compromise answer and while an unexplained failure
  * stands. */
 export const SCHEDULE_OFF_NOTE =
   "This exchange's schedule is off. Scheduled runs start only if you turn it " +

@@ -1,11 +1,13 @@
 import { Alert, Button, CopyButton } from "@mantine/core";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { alertRoleFor } from "@theme";
 
 import {
   COMPROMISE_RESPONSE_MESSAGE,
   COMPROMISE_RESPONSE_TITLE,
+  COMPROMISE_RUN_GOES_ON_NOTE,
+  COMPROMISE_RUN_STOPPED_NOTE,
   SCHEDULE_OFF_NOTE,
   SCHEDULE_STILL_ON_REASON,
   SCHEDULE_STILL_ON_TITLE,
@@ -46,6 +48,7 @@ import type { Ref } from "react";
 
 import type {
   ManagedCompromiseAnswer,
+  ManagedCompromiseRun,
   ManagedReinviteFailureAlert,
 } from "./managedRunRecoveryModel";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
@@ -144,14 +147,18 @@ function ClearFailureAlert() {
   );
 }
 
-/** What the page shows once the operator answers that something does not add up:
- * the advice, and that the schedule is off, or still on where the write that
- * turns it off failed. It withholds nothing. */
+/** What the page shows once the operator gives the suspected-compromise answer:
+ * the advice, what became of this window's run, and that the schedule is off, or
+ * still on where the write that turns it off failed. It withholds nothing. */
 export function CompromiseAdvice({
   answer,
+  run,
+  runHolder,
   scheduleOn,
 }: {
   answer: Exclude<ManagedCompromiseAnswer, "none">;
+  run: ManagedCompromiseRun;
+  runHolder: ManagedRunHolder | undefined;
   scheduleOn: boolean;
 }) {
   return (
@@ -173,6 +180,10 @@ export function CompromiseAdvice({
         mb="md"
       >
         <p>{COMPROMISE_RESPONSE_MESSAGE}</p>
+        {run === "stopped" && <p>{COMPROMISE_RUN_STOPPED_NOTE}</p>}
+        {run === "exchanging" && runHolder === "here-exchanging" && (
+          <p>{COMPROMISE_RUN_GOES_ON_NOTE}</p>
+        )}
         {!scheduleOn && <p>{SCHEDULE_OFF_NOTE}</p>}
       </Alert>
     </>
@@ -213,8 +224,8 @@ interface StandingConditionSectionProps {
  *
  * The copy and which clearance applies are the pure model's
  * ({@link managedStandingConditionView}); this renders them. The unexplained tier
- * goes through the same two-outcome gate the live Tier-2 failure uses, so a reply
- * that does not add up turns the schedule off here exactly as it does there, and
+ * goes through the same two-outcome gate the live Tier-2 failure uses, so a
+ * suspected compromise turns the schedule off here exactly as it does there, and
  * clears nothing. Every other tier's explanation the record already holds, so it
  * gets the re-invite recovery and a short acknowledgement instead of an attack
  * checklist (docs/MANAGED_EXCHANGE.md, "Telling a desync from an attack").
@@ -548,14 +559,17 @@ interface ConfirmationPanelProps {
 }
 
 /** The Tier-2 out-of-band confirmation: the forwardable, pre-filled message the
- * operator copies and sends the partner, then the two-outcome gate. The message and
- * the gate labels are the pure model's; this renders them. */
+ * operator copies and sends the partner, then the two-outcome gate. The message,
+ * the question and the line above it, and the answers are the pure model's; this
+ * renders them. */
 function ConfirmationPanel({
   record,
   busy,
   onResolve,
 }: ConfirmationPanelProps) {
   const confirmation = composeManagedFailureConfirmation(record);
+  const guidanceId = useId();
+  const questionId = useId();
   return (
     <div className={styles.callout}>
       <p className={styles.calloutLead}>Confirm with your partner first.</p>
@@ -567,25 +581,38 @@ function ConfirmationPanel({
         label="Message to your partner"
         value={confirmation.message}
       />
-      <p className={styles.small} style={{ marginTop: "0.75rem" }}>
-        When they reply:
+      <p
+        className={styles.small}
+        id={guidanceId}
+        style={{ marginTop: "0.75rem" }}
+      >
+        {confirmation.answerGuidance}
       </p>
-      <p>
-        <Button
-          disabled={busy}
-          onClick={() => onResolve("confirmed-partner-failure")}
-        >
-          {confirmation.confirmedOption}
-        </Button>{" "}
-        <Button
-          color="error"
-          variant="light"
-          disabled={busy}
-          onClick={() => onResolve("does-not-add-up")}
-        >
-          {confirmation.doesNotAddUpOption}
-        </Button>
+      <p className={styles.small} id={questionId}>
+        {confirmation.question}
       </p>
+      <div
+        role="group"
+        aria-labelledby={questionId}
+        aria-describedby={guidanceId}
+      >
+        <p>
+          <Button
+            disabled={busy}
+            onClick={() => onResolve("confirmed-partner-failure")}
+          >
+            {confirmation.confirmedOption}
+          </Button>{" "}
+          <Button
+            color="error"
+            variant="light"
+            disabled={busy}
+            onClick={() => onResolve("suspected-compromise")}
+          >
+            {confirmation.suspectedCompromiseOption}
+          </Button>
+        </p>
+      </div>
     </div>
   );
 }

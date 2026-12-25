@@ -1,4 +1,10 @@
+import { RETAIN_MODE_OPTIONS } from "@alcove/core/config/invitationFileHandling";
+import { isBareSftpHost } from "@alcove/connection-settings/sftpUrl";
+
+import { BARE_HOST_REQUIREMENT } from "@console/sftpConnectionForm";
+
 import { PRE_RUN_TRUST_FOOTER, settledTrustFooter } from "./trustFooter";
+import { hostedSftpFolderErrors } from "./hostedSftpConnection";
 
 import type {
   ConnectionEndpointRequest,
@@ -8,6 +14,7 @@ import type {
   ExchangeFileConnection,
   ExchangeFileInput,
 } from "@alcove/core/config/exchangeFile";
+import type { HostedSftpConnectionValues } from "./hostedSftpConnection";
 import type { PartnerResult } from "./trustFooter";
 import type { Transport } from "@psi/transportChooser";
 
@@ -31,16 +38,22 @@ export type CliTransport = Extract<Transport, "sftp" | "filedrop">;
 
 /**
  * The fields the operator authors on the save surface. SFTP needs a host and a
- * remote directory; a shared-directory exchange needs only the directory both
- * parties can reach. Both are held here so the surface's single form model
- * holds whichever the transport uses; the validators read only the fields
- * their transport requires.
+ * remote directory, or two; a shared-directory exchange needs only the
+ * directory both parties can reach. Both are held here so the surface's single
+ * form model holds whichever the transport uses; the validators read only the
+ * fields their transport requires.
  */
 export interface SaveExchangeFields {
   /** SFTP server host (SFTP only). */
   host: string;
-  /** Remote directory on the SFTP server (SFTP only). */
+  /** Remote directory on the SFTP server (SFTP only). With an
+   * {@link outboundDirectory} it is the one the partner writes to. */
   remoteDirectory: string;
+  /** The remote directory this party writes to (SFTP only); undefined unless
+   * the SFTP step uses separate folders. */
+  outboundDirectory: string | undefined;
+  /** Whether the SFTP step keeps every exchange file (SFTP only). */
+  retainFiles: boolean;
   /** Shared directory both parties reach (filedrop only). */
   sharedDirectory: string;
 }
@@ -50,8 +63,37 @@ export interface SaveExchangeFields {
 export const EMPTY_SAVE_FIELDS: SaveExchangeFields = {
   host: "",
   remoteDirectory: "",
+  outboundDirectory: undefined,
+  retainFiles: false,
   sharedDirectory: "",
 };
+
+/** `fields` with the folders and the file handling the SFTP step holds for a
+ * run in the browser, which the saved file and its invitation then state. */
+export function saveFieldsFromSftpStep(
+  fields: SaveExchangeFields,
+  values: Pick<HostedSftpConnectionValues, "path" | "outboundPath">,
+  retainFiles: boolean,
+): SaveExchangeFields {
+  return {
+    ...fields,
+    remoteDirectory: values.path,
+    outboundDirectory: values.outboundPath,
+    retainFiles,
+  };
+}
+
+/** Whether the saved file keeps every exchange file: chosen on the SFTP step,
+ * or required by its separate folders. */
+export function saveRetainsFiles(
+  transport: CliTransport,
+  fields: SaveExchangeFields,
+): boolean {
+  return (
+    transport === "sftp" &&
+    (fields.retainFiles || fields.outboundDirectory !== undefined)
+  );
+}
 
 /** The lead paragraph naming the chosen transport; the terms are identical to a
  * browser exchange, only the transport differs. */
@@ -94,20 +136,20 @@ export function liveRunLedgerFooter(
 
 /** The explicit channel-capability statement: the file runs in the
  * command-line tool. A hosted browser runs SFTP itself, so an SFTP file is the
- * operator's choice rather than the browser's limit; the file holds no second
- * folder and no choice to keep the files, which `fileChoicesLeftOut` states
- * where the operator had set either for the browser run. */
+ * operator's choice rather than the browser's limit. An SFTP file that keeps
+ * every exchange file says so, since the SFTP step's control for it is not
+ * shown here. */
 export function saveCapabilityCopy(
   transport: CliTransport,
-  fileChoicesLeftOut: boolean,
+  retainsFiles: boolean,
 ): string {
   if (transport === "sftp")
     return (
       "This file runs the SFTP exchange in the Alcove command-line tool, " +
       "not in this browser." +
-      (fileChoicesLeftOut
-        ? " It uses one shared folder and deletes each exchange file once it " +
-          "is read."
+      (retainsFiles
+        ? " It keeps every exchange file on the server, and so does your " +
+          "partner's side."
         : "")
     );
   return (
@@ -127,7 +169,11 @@ export function saveClosingCopy(
       ? "on the machine that reaches your SFTP server"
       : "on a machine that reaches the shared folder";
   const through =
-    transport === "sftp" ? fields.remoteDirectory : fields.sharedDirectory;
+    transport === "filedrop"
+      ? fields.sharedDirectory
+      : fields.outboundDirectory === undefined
+        ? fields.remoteDirectory
+        : `${fields.remoteDirectory} and ${fields.outboundDirectory}`;
   // The SFTP remote directory is optional; fall back to a generic phrase when
   // it is blank so the sentence still reads (a filedrop directory is required).
   const throughClause = through.trim() === "" ? "the shared location" : through;
@@ -141,14 +187,18 @@ export function saveClosingCopy(
 
 /** One invalid field on the save surface: the field key and the message. */
 interface SaveExchangeError {
-  field: "host" | "remoteDirectory" | "sharedDirectory";
+  field: "host" | "remoteDirectory" | "outboundDirectory" | "sharedDirectory";
   message: string;
 }
 
 /**
  * Validate the authored fields for the chosen transport, returning the first
  * blocking error or `undefined` when the fields are savable. SFTP requires a
- * non-empty host; a remote directory is optional (the CLI defaults it).
+ * host that is a server address alone, since the invitation holds it as
+ * written; a remote directory is optional (the CLI defaults it) unless there
+ * are two, which are both required and then checked as the SFTP step checks
+ * them. A blank one has this page's own message, as the step's names a control
+ * the page does not have.
  * Filedrop requires an absolute shared directory (an exchange with no host has
  * only the directory to locate it).
  */
@@ -157,8 +207,31 @@ export function saveExchangeError(
   fields: SaveExchangeFields,
 ): SaveExchangeError | undefined {
   if (transport === "sftp") {
-    if (fields.host.trim() === "")
+    const host = fields.host.trim();
+    if (host === "")
       return { field: "host", message: "Enter the SFTP server host." };
+    if (!isBareSftpHost(host))
+      return { field: "host", message: BARE_HOST_REQUIREMENT };
+    if (fields.outboundDirectory !== undefined) {
+      if (fields.remoteDirectory.trim() === "")
+        return {
+          field: "remoteDirectory",
+          message: "Enter the folder your partner writes to.",
+        };
+      if (fields.outboundDirectory.trim() === "")
+        return {
+          field: "outboundDirectory",
+          message: "Enter the folder you write to.",
+        };
+    }
+    const folders = hostedSftpFolderErrors({
+      path: fields.remoteDirectory,
+      outboundPath: fields.outboundDirectory,
+    });
+    if (folders.path !== undefined)
+      return { field: "remoteDirectory", message: folders.path };
+    if (folders.outboundPath !== undefined)
+      return { field: "outboundDirectory", message: folders.outboundPath };
     return undefined;
   }
   const dir = fields.sharedDirectory.trim();
@@ -209,10 +282,15 @@ export function endpointRequestFor(
 ): ConnectionEndpointRequest & ExchangeFileConnection {
   if (transport === "sftp") {
     const path = fields.remoteDirectory.trim();
+    const outboundPath = fields.outboundDirectory?.trim();
     return {
       channel: "sftp",
       host: fields.host.trim(),
-      ...(path === "" ? {} : { path }),
+      ...(outboundPath !== undefined
+        ? { inboundPath: path, outboundPath }
+        : path === ""
+          ? {}
+          : { path }),
     };
   }
   return { channel: "filedrop", path: fields.sharedDirectory.trim() };
@@ -221,9 +299,11 @@ export function endpointRequestFor(
 /**
  * Assemble the exchange-file input from the minted invitation and the authored
  * locator. The connection holds the SAME host/path {@link endpointRequestFor}
- * put in the token; the linkage terms, metadata, standardization, and disclosed
- * payload columns are read off the invitation the code was minted from, so the
- * config and the token agree by derivation rather than by a parallel rebuild.
+ * put in the token, with the retain-mode options where
+ * {@link saveRetainsFiles}; the linkage terms, metadata, standardization, and
+ * disclosed payload columns are read off the invitation the code was minted
+ * from, so the config and the token agree by derivation rather than by a
+ * parallel rebuild.
  */
 export function exchangeFileInputFor(
   transport: CliTransport,
@@ -232,10 +312,12 @@ export function exchangeFileInputFor(
 ): ExchangeFileInput {
   // The file's connection IS the endpoint request -- one derivation, so the
   // code and the config cannot point at different rendezvous.
-  const connection: ExchangeFileConnection = endpointRequestFor(
-    transport,
-    fields,
-  );
+  const connection: ExchangeFileConnection = {
+    ...endpointRequestFor(transport, fields),
+    ...(saveRetainsFiles(transport, fields)
+      ? { options: RETAIN_MODE_OPTIONS }
+      : {}),
+  };
   return {
     connection,
     linkageTerms: invitation.linkageTerms,

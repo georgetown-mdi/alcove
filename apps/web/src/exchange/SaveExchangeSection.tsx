@@ -3,6 +3,8 @@ import { IconAlertCircle } from "@tabler/icons-react";
 
 import { dateTimeLabel } from "@psi/formatting";
 
+import { OWN_FOLDER_LABEL } from "@recurring/managedDetailModel";
+import { firstFolderLabel } from "@console/SplitDirectoryField";
 import styles from "@styles/app.module.css";
 
 import {
@@ -12,6 +14,7 @@ import {
   saveClosingCopy,
   saveExchangeError,
   saveLeadCopy,
+  saveRetainsFiles,
 } from "./saveExchangeModel";
 import { CopyRow } from "./RunSurface";
 import { InvitationFileDownload } from "./InvitationFileDownload";
@@ -45,7 +48,6 @@ export function SaveExchangeSection({
   saved,
   saving,
   alert,
-  fileChoicesLeftOut,
   onFields,
   onSave,
   onBack,
@@ -55,9 +57,6 @@ export function SaveExchangeSection({
   saved: SavedExchange | undefined;
   saving: boolean;
   alert: AlertContent | undefined;
-  /** Whether the operator had named a second folder or chosen to keep the
-   * exchange files for the run in the browser, which the file does not hold. */
-  fileChoicesLeftOut: boolean;
   onFields: (fields: SaveExchangeFields) => void;
   onSave: () => void;
   onBack: () => void;
@@ -86,9 +85,14 @@ export function SaveExchangeSection({
             mt="md"
           />
           <TextInput
-            label="Folder"
+            label={firstFolderLabel(fields.outboundDirectory !== undefined)}
+            required={fields.outboundDirectory !== undefined}
             classNames={{ input: styles.mono }}
             value={fields.remoteDirectory}
+            error={
+              error?.field === "remoteDirectory" ? error.message : undefined
+            }
+            errorProps={{ role: "alert" }}
             onChange={(event) =>
               onFields({
                 ...fields,
@@ -97,6 +101,25 @@ export function SaveExchangeSection({
             }
             mt="md"
           />
+          {fields.outboundDirectory !== undefined && (
+            <TextInput
+              label={OWN_FOLDER_LABEL}
+              required
+              classNames={{ input: styles.mono }}
+              value={fields.outboundDirectory}
+              error={
+                error?.field === "outboundDirectory" ? error.message : undefined
+              }
+              errorProps={{ role: "alert" }}
+              onChange={(event) =>
+                onFields({
+                  ...fields,
+                  outboundDirectory: event.currentTarget.value,
+                })
+              }
+              mt="md"
+            />
+          )}
         </>
       ) : (
         <TextInput
@@ -118,7 +141,7 @@ export function SaveExchangeSection({
       </Alert>
 
       <p className={`${styles.small} ${styles.sub}`}>
-        {saveCapabilityCopy(transport, fileChoicesLeftOut)}
+        {saveCapabilityCopy(transport, saveRetainsFiles(transport, fields))}
       </p>
 
       {saved !== undefined && (

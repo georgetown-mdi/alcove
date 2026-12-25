@@ -1,19 +1,22 @@
 import { describe, expect, test } from "vitest";
 
 import {
-  assembleExchangeSpec,
-  connectionFromLocator,
-} from "@alcove/core/config/exchangeFile";
-import {
+  EXCHANGE_FILE_VERSION_POLICY,
   atLowestExchangeFileVersion,
   parseExchangeSpec,
 } from "@alcove/core/config/exchangeSpec";
 import {
+  assembleExchangeSpec,
+  connectionFromLocator,
+} from "@alcove/core/config/exchangeFile";
+import {
   snakeizeKey,
   snakeizeKeys,
 } from "@alcove/document-schema/camelizeKeys";
+import { buildKeyStrings } from "@alcove/standardization/standardization";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 
 import { stringify as stringifyYaml } from "yaml";
@@ -42,6 +45,7 @@ import {
 } from "@psi/managed/managedCronExport";
 import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import { managedImportFileKind } from "@psi/managed/managedExchangeImport";
+import { prepareManagedRerunExchange } from "@psi/managed/managedPreparedExchange";
 
 import {
   encodeManagedExchangeArtifact,
@@ -661,13 +665,79 @@ describe("refusing what this app cannot hold", () => {
     );
   });
 
-  test("a key outside the schema is named, not mistaken for another file", () => {
+  test("a key outside the schema is named as possibly from a newer version", () => {
     const message = refusal(
       configText(commandLineDocument({ surprise_field: "hand-edited line" })),
     );
 
-    expect(message).toContain("surprise_field");
-    expect(message).toContain("import it again");
+    expect(message).toBe(
+      "This configuration has a setting this app does not recognize, possibly " +
+        "from a newer version of Alcove: surprise_field. Reload this page and " +
+        "import it again. If it is refused again, check the spelling of that " +
+        "setting in the file.",
+    );
+  });
+
+  test("several keys outside the schema are named together", () => {
+    expect(
+      refusal(
+        configText(
+          commandLineDocument({ surprise_field: 1, another_field: 2 }),
+        ),
+      ),
+    ).toBe(
+      "This configuration has settings this app does not recognize, possibly " +
+        "from a newer version of Alcove: surprise_field, another_field. " +
+        "Reload this page and import it again. If it is refused again, check " +
+        "the spelling of those settings in the file.",
+    );
+  });
+
+  test("a key outside the schema beside an invalid setting gets its own remedy", () => {
+    expect(
+      refusal(
+        configText(
+          commandLineDocument({ csvDelimiter: ";;", surprise_field: 1 }),
+        ),
+      ),
+    ).toBe(
+      "This file is not a valid Alcove configuration. Fix this setting in " +
+        "the file and import it again: csv_delimiter. This configuration has " +
+        "a setting this app does not recognize, possibly from a newer version " +
+        "of Alcove: surprise_field. Reload this page and import it again. If " +
+        "it is refused again, check the spelling of that setting in the file.",
+    );
+  });
+
+  test("a newer format version is refused as a newer file, by both imports", () => {
+    const source = stringifyYaml({
+      ...(snakeizeKeys(commandLineDocument()) as Record<string, unknown>),
+      format_version: EXCHANGE_FILE_VERSION_POLICY.current + 1,
+      surprise_field: "from a newer version",
+    });
+    const message = refusal(source);
+
+    expect(message).toBe(
+      "This configuration was made by a newer version of Alcove than this " +
+        "page. Reload this page and import it again.",
+    );
+    expect(() =>
+      readManagedCommandLinePair(
+        source,
+        JSON.stringify({ sharedSecret: generateSharedSecret() }),
+      ),
+    ).toThrow(message);
+  });
+
+  test("a format version that is not a version is a setting to fix", () => {
+    expect(
+      refusal(
+        stringifyYaml({
+          ...(snakeizeKeys(commandLineDocument()) as Record<string, unknown>),
+          format_version: "newest",
+        }),
+      ),
+    ).toContain("Fix this setting in the file");
   });
 
   test("a key outside the schema under a block is named with its block", () => {
@@ -719,6 +789,129 @@ describe("refusing what this app cannot hold", () => {
     );
   });
 
+  test.each([
+    ["the webrtc connection", "connection.zz_probe", { zzProbe: 1 }],
+    [
+      "relay_registrar",
+      "connection.relay_registrar.zz_probe",
+      {
+        turn: [{ url: "turn:relay.example.org:3478" }],
+        relayRegistrar: {
+          url: "https://registrar.example.org",
+          exchangeId: "agency-a",
+          zzProbe: 1,
+        },
+      },
+    ],
+  ])(
+    "an unknown key in %s is refused as one in an sftp connection is",
+    (_block, field, lines) => {
+      const webrtc = commandLineDocument();
+      const sftp = documentOn(sftpLocator);
+      const inSftp = refusal(
+        configText({
+          ...sftp,
+          connection: {
+            ...(sftp.connection as SFTPConnectionConfig),
+            zzProbe: 1,
+          },
+        }),
+      );
+
+      expect(inSftp).toContain("possibly from a newer version");
+      expect(
+        refusal(
+          configText({
+            ...webrtc,
+            connection: { ...webrtc.connection, ...lines },
+          }),
+        ),
+      ).toBe(inSftp.replace("connection.zz_probe", field));
+    },
+  );
+
+  test("a misplaced sftp_relay stays a setting to fix, beside a key that is possibly newer", () => {
+    const document = commandLineDocument();
+    const message = refusal(
+      configText({
+        ...document,
+        connection: {
+          ...document.connection,
+          sftpRelay: "wss://relay.example.org",
+          zzProbe: 1,
+        },
+      }),
+    );
+
+    expect(message).toBe(
+      "This file is not a valid Alcove configuration. Fix this setting in " +
+        "the file and import it again: connection.sftp_relay. This " +
+        "configuration has a setting this app does not recognize, possibly " +
+        "from a newer version of Alcove: connection.zz_probe. Reload this " +
+        "page and import it again. If it is refused again, check the " +
+        "spelling of that setting in the file.",
+    );
+  });
+
+  test.each(["standardization", "a linkage key"])(
+    "an unknown cleaning step in %s is imported, and a run is refused on it",
+    (where) => {
+      const columns = ["first_name", "last_name", "date_of_birth"];
+      const row = {
+        first_name: "Ada",
+        last_name: "Lovelace",
+        date_of_birth: "12/10/1815",
+      };
+      // The keys these columns can produce, so nothing else refuses the run.
+      const terms = getDefaultLinkageTerms(
+        "County Health Dept",
+        inferMetadata(columns, []),
+      );
+      const transform = [{ function: "zz_newer_step" }];
+      const overrides =
+        where === "standardization"
+          ? {
+              linkageTerms: terms,
+              standardization: [
+                { output: "first_name", input: "first_name", steps: transform },
+              ],
+            }
+          : {
+              linkageTerms: {
+                ...terms,
+                linkageKeys: terms.linkageKeys.map((key) => ({
+                  ...key,
+                  elements: key.elements.map((element) => ({
+                    ...element,
+                    transform,
+                  })),
+                })),
+              },
+            };
+      const record = readManagedCommandLineConfiguration(
+        configText(commandLineDocument(overrides)),
+      );
+
+      // A linkage key's step is compiled where the run builds the key.
+      expect(() => {
+        const prepared = prepareManagedRerunExchange(
+          record.exchangeFile,
+          [row],
+          columns,
+        );
+        buildKeyStrings(
+          prepared.linkageTerms.linkageKeys[0],
+          prepared.dataset,
+          0,
+        );
+      }).toThrow(
+        where === "standardization"
+          ? /unknown standardization function/
+          : /cannot run on this version of Alcove/,
+      );
+    },
+  );
+
   test("a key outside the schema under a nested block is refused, not trimmed", () => {
     // The blocks below the top level strip an unrecognized key on parse, so an
     // import that stored the parse result would hand the command line back a
@@ -747,6 +940,7 @@ describe("refusing what this app cannot hold", () => {
       }),
     );
 
+    expect(message).toContain("Fix these settings in the file");
     expect(message).toContain("retention_disposition");
     expect(message).toContain("retentionDisposition");
     expect(message).not.toContain("partner_program");

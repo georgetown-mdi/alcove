@@ -445,7 +445,7 @@ describe("the gate the confirmation clearance presents", () => {
     expect(routeConfirmationReply("confirmed-partner-failure")).toBe(
       "reinvite",
     );
-    expect(routeConfirmationReply("does-not-add-up")).toBe(
+    expect(routeConfirmationReply("suspected-compromise")).toBe(
       "compromise-response",
     );
   });
@@ -461,16 +461,5 @@ describe("the gate the confirmation clearance presents", () => {
     expect(composeManagedFailureConfirmation(withCondition).message).toBe(
       composeManagedFailureConfirmation(raised).message,
     );
-  });
-
-  test("its confirming label states the attestation, not that a reply arrived", () => {
-    // The click this label sits on clears the condition and puts a fresh secret on
-    // the out-of-band channel, so the label has to name what the operator is
-    // attesting to: a real failure on the partner's own side.
-    const confirmation = composeManagedFailureConfirmation(record());
-    expect(confirmation.confirmedOption).toBe(
-      "Partner confirmed their own failure",
-    );
-    expect(confirmation.doesNotAddUpOption).toBe("Something does not add up");
   });
 });

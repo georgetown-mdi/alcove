@@ -154,11 +154,18 @@ describe("the instants composeConfirmationMessage names", () => {
 });
 
 describe("composeManagedFailureConfirmation", () => {
-  test("has the message and the two labeled gate options", () => {
+  test("has the message, the gate's question, and its two answers", () => {
     const confirmation = composeManagedFailureConfirmation(record());
     expect(confirmation.message).toBe(composeConfirmationMessage(record()));
-    expect(confirmation.confirmedOption).toMatch(/confirmed/i);
-    expect(confirmation.doesNotAddUpOption).toMatch(/does not add up/i);
+    expect(confirmation.answerGuidance).toBe(
+      "Wait for your partner's reply. If you can't tell that it is really " +
+        "them, or they ran this exchange from more than one place, answer no.",
+    );
+    expect(confirmation.question).toBe(
+      "Did your partner confirm that it failed on their side too?",
+    );
+    expect(confirmation.confirmedOption).toBe("Yes, they confirmed it");
+    expect(confirmation.suspectedCompromiseOption).toBe("No, or I'm not sure");
   });
 });
 
@@ -169,8 +176,8 @@ describe("routeConfirmationReply: the two-outcome gate", () => {
     );
   });
 
-  test("anything that does not add up routes to the compromise response", () => {
-    expect(routeConfirmationReply("does-not-add-up")).toBe(
+  test("a suspected compromise routes to the compromise response", () => {
+    expect(routeConfirmationReply("suspected-compromise")).toBe(
       "compromise-response",
     );
   });

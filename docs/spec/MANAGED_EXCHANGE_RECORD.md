@@ -1272,9 +1272,9 @@ since each party derives its rendezvous from the secret it holds
 persist failure finds no partner, recorded as a no-show, or fails closed at the
 handshake where the two do meet.
 
-#### The answer that something does not add up
+#### The suspected-compromise answer
 
-The two-outcome gate's "something does not add up" reply (see [Telling a desync
+The two-outcome gate's "No, or I'm not sure" answer (see [Telling a desync
 from an attack](../MANAGED_EXCHANGE.md#telling-a-desync-from-an-attack)) turns
 the exchange's schedule off: one write removes the record's `schedule`, and
 nothing else of the answer is stored. The page then states that the schedule is
@@ -1290,10 +1290,22 @@ confirmation or clears the condition, or the page is left.
   the partner, and turning the schedule on again are each the operator's own
   act, taken with the advice shown.
 - **A failed write is stated.** The page then says the schedule is still on and
-  where to turn it off.
-- **A run in flight is not stopped.** A scheduled attempt reads the record again
-  before it connects, so the answer stops the attempts after the one in
-  progress as well as the windows after it.
+  where to turn it off. The waiting run is stopped all the same, and a scheduled
+  attempt it stopped is then followed by another while its window is open, since
+  the schedule is still on.
+- **A waiting run of the same window is stopped**, attended or scheduled, by the
+  stop a re-invite uses ([Stopping a waiting
+  run](MANAGED_EXCHANGE_CUSTODY.md#stopping-a-waiting-run)). The page states the
+  stop, and shows no advice to run the exchange again beside it.
+- **A run past that point goes on**, and the page says so while it does. A run in
+  another window or tab, or in the installed app, is not reached.
+- **A run pressed but not yet started is not stopped.** One still in its network
+  check or folder permission prompt starts after the answer, and its start takes
+  the advice off the page.
+- **No scheduled attempt follows.** A scheduled attempt reads the record again
+  before it connects, and the write that removes the schedule starts before the
+  stop, so the answer stops the attempts after the one in progress as well as the
+  windows after it.
 
 #### A record an earlier build put on hold
 

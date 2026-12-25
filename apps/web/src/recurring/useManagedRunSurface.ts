@@ -698,13 +698,21 @@ export function useManagedRunSurface(
     })();
   }
 
-  // The operator's answer that something does not add up, from either gate:
-  // turning the schedule off is all it stores, so no scheduled run starts between
-  // the answer and its effect.
+  // The operator's suspected-compromise answer, from either gate:
+  // turning the schedule off is all it stores. The write starts before the stop,
+  // in one synchronous step: a stopped scheduled attempt's window reads the
+  // record again before its next attempt, and must find the schedule off.
   function respondCompromise() {
     if (record === undefined || answering) return;
-    dispatchSurface({ type: "compromise-answered", answer: "writing" });
-    void updateManagedExchangeLocalFields(record.id, { schedule: null })
+    const scheduleOff = updateManagedExchangeLocalFields(record.id, {
+      schedule: null,
+    });
+    dispatchSurface({
+      type: "compromise-answered",
+      answer: "writing",
+      run: stopWaitingManagedWindowRun(record.id),
+    });
+    void scheduleOff
       .then((updated) => {
         adoptRecord(updated);
         dispatchSurface({ type: "compromise-answered", answer: "written" });
@@ -716,7 +724,7 @@ export function useManagedRunSurface(
   }
 
   // The two-outcome gate: a confirmed real partner-side failure proceeds to re-invite;
-  // anything that does not add up turns the schedule off and mints nothing. The
+  // a suspected compromise turns the schedule off and mints nothing. The
   // inviter side mints the fresh invitation right away; the acceptor side cannot
   // mint one from its mirrored document, so the gated recovery names asking the
   // partner instead.
@@ -755,8 +763,8 @@ export function useManagedRunSurface(
   }
 
   // The standing condition's two-outcome gate, the same routing the live Tier-2
-  // failure takes: a confirmed partner-side failure clears the condition, and a reply
-  // that does not add up clears nothing and routes to the compromise response.
+  // failure takes: a confirmed partner-side failure clears the condition, and a
+  // suspected compromise clears nothing and routes to the compromise response.
   function resolveStanding(outcome: ConfirmationReply) {
     if (routeConfirmationReply(outcome) === "compromise-response") {
       respondCompromise();

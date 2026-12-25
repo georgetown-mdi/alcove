@@ -556,7 +556,7 @@ describe("the surface's reducer", () => {
   test("a recovery event leaves the run as it was", () => {
     for (const action of [
       { type: "confirmation-granted", runNumber: 1 },
-      { type: "compromise-answered", answer: "writing" },
+      { type: "compromise-answered", answer: "writing", run: undefined },
       { type: "standing-clear-started" },
       { type: "standing-cleared", record: ROTATED },
       { type: "reinvite-failed", cause: "other" },
@@ -863,7 +863,7 @@ const ROUTING: {
     owns: ["recovery"],
   },
   "compromise-answered": {
-    action: { type: "compromise-answered", answer: "writing" },
+    action: { type: "compromise-answered", answer: "writing", run: undefined },
     owns: ["recovery"],
   },
   "standing-clear-started": {

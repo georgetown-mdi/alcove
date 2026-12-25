@@ -270,6 +270,8 @@ import {
   exchangeFileName,
   liveRunLedgerFooter,
   saveExchangeError,
+  saveFieldsFromSftpStep,
+  saveRetainsFiles,
 } from "./saveExchangeModel";
 import {
   invitationTransport,
@@ -2584,6 +2586,7 @@ export function InviterScreen() {
         includeMatchingKey: editor.draft.includeMatchingKey === true,
         ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
         connectionEndpoint: endpointRequestFor(cliTransport, saveFields),
+        retainsFiles: saveRetainsFiles(cliTransport, saveFields),
         allowedRelays: undefined,
       });
       // Mint the config from the SAME invitation the code came from; a
@@ -3164,12 +3167,20 @@ export function InviterScreen() {
                 }
                 onAuthorConnection={authorSftpConnection}
                 onClearConnection={clearSftpConnection}
-                onUseCliForSftp={() =>
+                onUseCliForSftp={() => {
+                  dispatch({
+                    type: "save-fields-changed",
+                    fields: saveFieldsFromSftpStep(
+                      saveFields,
+                      hostedSftpValues,
+                      runExchangeFiles.retainFiles,
+                    ),
+                  });
                   dispatch({
                     type: "sftp-save-file-preferred",
                     preferred: true,
-                  })
-                }
+                  });
+                }}
                 onRunHereForSftp={() =>
                   dispatch({
                     type: "sftp-save-file-preferred",
@@ -3503,9 +3514,6 @@ export function InviterScreen() {
             saved={savedExchange}
             saving={saving}
             alert={saveAlert}
-            fileChoicesLeftOut={
-              hostedSeparateFolders || exchangeFiles.retainFiles
-            }
             onFields={(fields) =>
               dispatch({ type: "save-fields-changed", fields })
             }

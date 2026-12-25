@@ -210,9 +210,10 @@ const ALREADY_RUNNING_FAILURE: ManagedRunFailure = {
   recovery: "none",
 };
 
-/** The benign state of a run this window's re-invite or relay enrollment
- * stopped while it waited for its partner: before the rotation-in-flight
- * marker, so no key exchange ran and nothing of the run was recorded. */
+/** The benign state of a run this window stopped while it waited for its
+ * partner, for a re-invite, a relay enrollment, or the suspected-compromise
+ * answer: before the rotation-in-flight marker, so no key exchange ran and
+ * nothing of the run was recorded. */
 const STOPPED_FAILURE: ManagedRunFailure = {
   kind: "stopped",
   title: "This run was stopped",

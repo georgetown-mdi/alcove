@@ -1705,6 +1705,23 @@ describe("an attempt this window's re-invite stopped", () => {
       consecutiveMisses: 1,
     });
   });
+
+  test("is followed by another where the schedule is still on, as after an answer whose write failed", async () => {
+    const record = recordWith();
+    const runner = harness({
+      records: [record],
+      startAt: "2026-01-06T14:00:00.000Z",
+      script: [
+        { kind: "fail", error: new ManagedRunStoppedError(record.id) },
+        { kind: "succeed" },
+      ],
+    });
+
+    const [entry] = await tickManagedSchedules(runner.seams);
+
+    expect(entry).toMatchObject({ attempts: 2, disposition: "succeeded" });
+    expect(runner.attempts[1].record.schedule).toEqual(record.schedule);
+  });
 });
 
 describe("a wake while an earlier one is still occupying a window", () => {

@@ -46,9 +46,13 @@ export const CLI_OUTBOUND_FOLDER = "from-cli";
 
 /** What the page asks the CLI party to do. */
 export interface CliSftpPartyRequest {
-  seat: "inviter" | "acceptor";
-  /** The browser party's invitation, which the acceptor seat accepts. */
+  /** `"saved-inviter"` runs the exchange file the invite page saved. */
+  seat: "inviter" | "acceptor" | "saved-inviter";
+  /** The browser party's invitation, which the acceptor seat accepts, or the
+   * one saved with the saved inviter's file. */
   invitation?: string;
+  /** The saved inviter's exchange file, as the page downloaded it. */
+  savedFile?: string;
   /** The shared directory on the server, as an SFTP path. */
   remotePath: string;
   /** For the inviter seat: an SFTP relay url its invitation names, with the
@@ -143,6 +147,37 @@ function connectionBlock(
   ].join("\n");
 }
 
+/**
+ * A saved exchange file with only what its operator adds before running it:
+ * the account, the server's port and key, and a fast poll. The folders and the
+ * file handling stay as the page wrote them.
+ */
+function withOperatorSettings(
+  savedFile: string,
+  sshd: NativeSshdHandle,
+  keyPath: string,
+): string {
+  const addAfter = (text: string, line: RegExp, added: Array<string>) => {
+    if (!line.test(text))
+      throw new Error(`the saved exchange file has no line matching ${line}`);
+    return text.replace(line, (found) => [found, ...added].join("\n"));
+  };
+  return addAfter(
+    addAfter(savedFile.replace(/^ {4}username: .*\n/m, ""), /^ {2}server:$/m, [
+      `    port: ${sshd.port}`,
+      `    username: ${sshd.usera.username}`,
+      `    private_key: "@${keyPath}"`,
+      `    host_key_fingerprint: "${sshd.usera.hostKeyFingerprint}"`,
+    ]),
+    /^ {2}options:$/m,
+    [
+      `    poll_interval_ms: ${POLL_INTERVAL_MS}`,
+      `    peer_timeout_ms: ${PEER_TIMEOUT_MS}`,
+      `    inactivity_timeout_ms: ${PEER_TIMEOUT_MS}`,
+    ],
+  );
+}
+
 /** The configuration's connection block as the CLI wrote it. */
 function connectionBlockIn(configPath: string): string {
   const lines = readFileSync(configPath, "utf8").split("\n");
@@ -200,7 +235,9 @@ function spawnExchange(
  * reach `sshd` directly, and start its `alcove exchange`. The inviter seat
  * mints an offline invitation, whose configuration names no endpoint, or,
  * given an SFTP relay, one naming the server and the relay; the acceptor seat
- * accepts the browser party's, whose endpoint names the server.
+ * accepts the browser party's, whose endpoint names the server. The saved
+ * inviter runs the page's own file and invitation, with the command the page
+ * shows.
  */
 export async function startCliSftpParty(
   sshd: NativeSshdHandle,
@@ -220,6 +257,28 @@ export async function startCliSftpParty(
     for (const folder of [CLI_INBOUND_FOLDER, CLI_OUTBOUND_FOLDER])
       mkdirSync(path.join(sshd.backingDir, folder), { recursive: true });
   try {
+    if (request.seat === "saved-inviter") {
+      if (request.savedFile === undefined || request.invitation === undefined)
+        throw new Error(
+          "the saved inviter needs the page's file and invitation",
+        );
+      writeFileSync(
+        path.join(work, "saved-exchange.yaml"),
+        withOperatorSettings(request.savedFile, sshd, keyPath),
+      );
+      writeFileSync(path.join(work, "invitation.txt"), request.invitation);
+      const savedId = nextId++;
+      parties.set(
+        savedId,
+        spawnExchange(work, [
+          "--config-file",
+          "saved-exchange.yaml",
+          "--invitation",
+          "@invitation.txt",
+        ]),
+      );
+      return { id: savedId };
+    }
     let invitation: string | undefined;
     let acceptedConnection: string | undefined;
     if (request.seat === "inviter") {

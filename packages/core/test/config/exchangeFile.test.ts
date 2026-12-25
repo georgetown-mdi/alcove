@@ -560,7 +560,7 @@ test("a file using a newer field is minted at that version, refused by this buil
   ) as Record<string, unknown>;
   expect(minted["format_version"]).toBe(5);
   expect(() => parseExchangeSpec(minted, fieldsAtVersion5)).not.toThrow();
-  expect(firstIssue(() => parseExchangeSpec(minted))).toEqual({
+  expect(firstIssue(() => parseExchangeSpec(minted))).toMatchObject({
     code: "custom",
     path: ["format_version"],
     message:

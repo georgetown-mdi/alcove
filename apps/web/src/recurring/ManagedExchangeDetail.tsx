@@ -573,9 +573,8 @@ function LocalFieldsEditor({
   } = draft;
   const scheduleStored = record.schedule !== undefined;
   const [scheduleEnabled, setScheduleEnabled] = useState(scheduleStored);
-  // The answer that something does not add up turns the stored schedule off
-  // while this form is open; a box left checked would turn it on at the next
-  // save.
+  // The suspected-compromise answer turns the stored schedule off while this
+  // form is open; a box left checked would turn it on at the next save.
   useEffect(() => {
     if (!scheduleStored) setScheduleEnabled(false);
   }, [scheduleStored]);
