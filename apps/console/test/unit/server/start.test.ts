@@ -160,6 +160,31 @@ test("a port in use prints one line naming the port and PORT, and exits 1", asyn
   }
 });
 
+test("a credential folder that cannot be made is printed with its control characters escaped", async () => {
+  bootEnv(0);
+  const file = path.join(scratchDir("console-start-odd"), "a\u001b[2Jb\nc");
+  fs.writeFileSync(file, "");
+  vi.stubEnv("JOB_SFTP_CREDENTIAL_DIR", path.join(file, "credentials"));
+  const { printed } = await startFailureReport(
+    startConsoleServer({ routes: jobRoutes }),
+  );
+  expect(printed).toContain("could not be created (ENOTDIR); set");
+  expect(printed).toContain("[2Jb");
+  expect(printed).not.toContain("\u001b");
+  expect(printed).not.toContain("\n");
+});
+
+test("a boot refusal keeps the path's own characters as typed", async () => {
+  bootEnv(0);
+  const file = path.join(scratchDir("console-start-typed"), "a\\b\u00e9");
+  fs.writeFileSync(file, "");
+  vi.stubEnv("JOB_SFTP_CREDENTIAL_DIR", path.join(file, "credentials"));
+  const { printed } = await startFailureReport(
+    startConsoleServer({ routes: jobRoutes }),
+  );
+  expect(printed).toContain(path.join(file, "credentials"));
+});
+
 test("a static root with no client prints one line naming the build command, and exits 1", async () => {
   bootEnv(0);
   const staticRoot = scratchDir("console-start-static");

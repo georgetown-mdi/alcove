@@ -10,6 +10,7 @@ import { NATIVE_LAUNCHER_ENV, jobDirectory } from "@jobs/jobEnv";
 import { JobManager } from "@jobs/jobManager";
 import { materializeSftpCredential } from "@jobs/sftpScratch";
 import { recordNaming } from "@jobs/keptCredentials";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { waitFor } from "@alcove/testkit/waitFor";
 
 import {
@@ -377,7 +378,7 @@ describe("the working folder", () => {
     machine.homeFolder = oddHome;
     const refusal = await start(oddHome).then(
       () => "",
-      (error: Error) => error.message,
+      (error: unknown) => sanitizeErrorForDisplay(error),
     );
     expect(refusal).toContain("could not be made (EEXIST)");
     expect(refusal).not.toContain("\u001b");

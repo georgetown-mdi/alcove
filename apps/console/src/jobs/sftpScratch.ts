@@ -2,6 +2,10 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
+import {
+  messageWithOperatorText,
+  operatorSuppliedText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import { windowsAccountFolder } from "@alcove/cli-contract/signing-identity-location";
 
 import {
@@ -97,7 +101,7 @@ export function setupSftpCredentialScratchDir(
   } catch (error) {
     throw scratchFsError(resolved, "created", error);
   }
-  assertScratchOutside(realpathIfPresent(resolved), exclusions);
+  assertScratchOutside(intendedRealpath(resolved), exclusions);
   try {
     sweepFolder(resolved, dataRoot, [], (_name, error) => {
       throw error;
@@ -159,8 +163,8 @@ const WORKING_FOLDER_LABEL = "your working folder";
  * data root, every configured rendezvous mount (one on a single-mount console,
  * both legs on a split-provisioned console), and -- when configured -- the
  * secrets mount and the work-input directory. Each is added both as its lexical
- * resolve and, when it exists, its realpath, so a symlinked mount is caught too.
- * Duplicates are dropped.
+ * resolve and as the real place it is or would be made in ({@link
+ * intendedRealpath}), so a symlinked mount is caught too. Duplicates are dropped.
  */
 function scratchExclusions(
   dataRoot: string,
@@ -170,7 +174,8 @@ function scratchExclusions(
 ): Array<ScratchExclusion> {
   const exclusions: Array<ScratchExclusion> = [];
   const add = (dir: string, label: string): void => {
-    for (const form of new Set([path.resolve(dir), realpathIfPresent(dir)]))
+    const resolved = path.resolve(dir);
+    for (const form of new Set([resolved, intendedRealpath(resolved)]))
       exclusions.push({ dir: form, label });
   };
   add(dataRoot, WORKING_FOLDER_LABEL);
@@ -278,22 +283,10 @@ function scratchFsError(
       ? String((error as NodeJS.ErrnoException).code)
       : "unknown";
   return new JobApiConfigError(
-    `the pasted-credential scratch directory ${scratchPath} could not be ` +
-      `${action} (${code}); set ${JOB_SFTP_CREDENTIAL_DIR_ENV} to a directory ` +
-      "the account this server runs as can create, outside every mounted " +
-      "folder",
+    messageWithOperatorText`the pasted-credential scratch directory ${operatorSuppliedText(
+      scratchPath,
+    )} could not be ${action} (${code}); set ${JOB_SFTP_CREDENTIAL_DIR_ENV} to a directory the account this server runs as can create, outside every mounted folder`,
   );
-}
-
-/** Canonicalize `dir` to its realpath, or its lexical resolve when it does not
- * yet exist (the data root is created lazily on the first job). */
-function realpathIfPresent(dir: string): string {
-  const resolved = path.resolve(dir);
-  try {
-    return fs.realpathSync.native(resolved);
-  } catch {
-    return resolved;
-  }
 }
 
 /**

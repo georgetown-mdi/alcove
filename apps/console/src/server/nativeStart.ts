@@ -6,10 +6,13 @@ import { once } from "node:events";
 import { spawn } from "node:child_process";
 
 import {
+  messageWithOperatorText,
+  operatorSuppliedText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
+import {
   redactAndRenderOperatorSuppliedText,
   sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import { windowsAccountFolder } from "@alcove/cli-contract/signing-identity-location";
 
 import {
@@ -219,8 +222,9 @@ function chooseWorkingFolder(machine: NativeMachine): WorkingFolderReport {
     fs.mkdirSync(folder, { recursive: true });
   } catch (error) {
     throw new JobApiConfigError(
-      `the folder ${shown(folder)} could not be made (${reasonOf(error)}). Make a ` +
-        "folder for the exchange, and run alcove serve in it",
+      messageWithOperatorText`the folder ${operatorSuppliedText(
+        folder,
+      )} could not be made (${reasonOf(error)}). Make a folder for the exchange, and run alcove serve in it`,
     );
   }
   return last === undefined ? { folder } : { folder, missingFolder: last };

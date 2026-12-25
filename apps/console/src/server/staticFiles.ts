@@ -2,6 +2,11 @@ import { Readable } from "node:stream";
 import fs from "node:fs";
 import path from "node:path";
 
+import {
+  messageWithOperatorText,
+  operatorSuppliedText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
+
 import { JobApiConfigError, jobEmptyResponse } from "@jobs/gate";
 import { isPathWithin } from "@jobs/pathContainment";
 import { rejectDisallowedClientHost } from "@jobs/routeSupport";
@@ -145,9 +150,9 @@ function builtClientRoot(root: string): string {
   const indexPath = path.join(root, INDEX_FILE);
   const notBuilt = (): JobApiConfigError =>
     new JobApiConfigError(
-      `the console client is not built (no file at ${indexPath}); from a ` +
-        `source checkout run ${CLIENT_BUILD_COMMAND}; a container image ` +
-        "without it was built without the client",
+      messageWithOperatorText`the console client is not built (no file at ${operatorSuppliedText(
+        indexPath,
+      )}); from a source checkout run ${CLIENT_BUILD_COMMAND}; a container image without it was built without the client`,
     );
   try {
     const realRoot = fs.realpathSync(root);
