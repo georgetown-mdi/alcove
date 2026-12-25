@@ -1,23 +1,16 @@
 /**
  * The change of an opened configuration's SFTP connection: the edit of
- * `connection.server` a settings save writes, and the files its pasted
- * credentials are kept in. Contract:
+ * `connection.server` a settings save writes. Contract:
  * docs/spec/SERVER_JOB_CONFIGURATION.md, "Changing the SFTP connection".
  */
 
 import {
-  CREDENTIAL_FILE_FIELDS,
   CREDENTIAL_FILE_FIELD_SPELLINGS,
   credentialFileReference,
 } from "@alcove/printed-run-commands/connectionPathFields";
 import { unusablePathForm } from "@alcove/cli-contract/config-paths";
 
-import {
-  credentialReferencePath,
-  realpathOrResolved,
-} from "./consoleOwnedFiles";
 import { JobApiConfigError } from "./gate";
-import { mountedInPlaceConfiguration } from "./configLoad";
 import { validateSuppliedCredential } from "./sftpServer";
 
 import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
@@ -30,12 +23,12 @@ import type { SavedSftpConnection } from "@alcove/console-job-api/disclosedConfi
 /** Where a change's credentials are looked for and kept. */
 export type CredentialPlaces = Parameters<typeof validateSuppliedCredential>[2];
 
-/** The edit a change makes, what its credentials warn of, and the files its
- * pasted ones were written to. */
+/** The edit a change makes, what its credentials warn of, and the file its
+ * pasted one was written to. */
 export interface OpenedServerEdit {
   server: OwnServerSettings;
   warnings: Array<string>;
-  materializedPaths: Array<string>;
+  materializedPath?: string;
 }
 
 type SftpServer = Extract<
@@ -74,7 +67,7 @@ export function openedServerEdit(
 ): OpenedServerEdit {
   const server: OwnServerSettings = { ...connection };
   const warnings: Array<string> = [];
-  const materializedPaths: Array<string> = [];
+  let materializedPath: string | undefined;
   // The passphrase is a file reference, so it is checked before a pasted
   // credential is written to a file.
   if (privateKeyPassphrase !== undefined) {
@@ -99,8 +92,7 @@ export function openedServerEdit(
     server[replaced] = null;
     server.privateKeyPassphrase ??= null;
     warnings.push(...checked.warnings);
-    if (checked.materializedPath !== undefined)
-      materializedPaths.push(checked.materializedPath);
+    materializedPath = checked.materializedPath;
   }
   return {
     server: Object.fromEntries(
@@ -110,46 +102,8 @@ export function openedServerEdit(
       ),
     ),
     warnings,
-    materializedPaths,
+    ...(materializedPath !== undefined ? { materializedPath } : {}),
   };
-}
-
-/**
- * The files the console wrote pasted credentials of a changed connection to,
- * each kept while `alcove.yaml` names it.
- */
-export class OpenedPastedCredentials {
-  private readonly paths = new Set<string>();
-
-  /** Hold `made`, the files one save made, then remove from the held files, and
-   * return, each one the `alcove.yaml` in `dataRoot` does not name, links
-   * followed. Where that file is no sftp configuration the console can read,
-   * only `made` is released, and only where the save did not end `saved`. */
-  releasedBy(
-    dataRoot: string,
-    made: ReadonlyArray<string>,
-    saved: boolean,
-  ): Array<string> {
-    for (const filePath of made) this.paths.add(filePath);
-    if (this.paths.size === 0) return [];
-    const mounted = mountedInPlaceConfiguration(dataRoot, "sftp");
-    let released: Array<string>;
-    if (mounted === undefined) released = saved ? [] : [...made];
-    else {
-      const named = CREDENTIAL_FILE_FIELDS.flatMap((field) => {
-        const filePath = credentialReferencePath(
-          mounted.serverCredentials[field],
-          dataRoot,
-        );
-        return filePath === undefined ? [] : [realpathOrResolved(filePath)];
-      });
-      released = [...this.paths].filter(
-        (filePath) => !named.includes(realpathOrResolved(filePath)),
-      );
-    }
-    for (const filePath of released) this.paths.delete(filePath);
-    return released;
-  }
 }
 
 /** The connection a save that changed it answers with, off the reopened

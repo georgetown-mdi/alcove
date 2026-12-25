@@ -212,6 +212,7 @@ function HandoffBody({
           launcher={handoff.launcher}
           inputName={inputName}
           credentialPasted={handoff.credentialPasted}
+          credentialKept={handoff.credentialKept}
         />
       )}
 

@@ -37,6 +37,7 @@ import type {
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 import type {
+  HandoffKeptCredential,
   HandoffSigningSetting,
   JobHandoff,
   JobHandoffTemplate,
@@ -160,12 +161,14 @@ function workingFolderHandoff(
   intent: JobExchangeIntent,
   {
     credentialPasted,
+    credentialKept,
     filedropSplit,
     credentials,
     keyStoreNamed,
     document,
   }: {
     credentialPasted: boolean;
+    credentialKept: HandoffKeptCredential | undefined;
     filedropSplit: boolean;
     credentials: Partial<Record<CredentialFileField, string>>;
     keyStoreNamed: boolean;
@@ -195,6 +198,11 @@ function workingFolderHandoff(
     usedKeyFile: !namesKeyStore,
     keyFileBesideConfiguration: !namesKeyStore,
     credentialPasted: intent.channel === "sftp" && credentialPasted,
+    ...(intent.channel === "sftp" &&
+    credentialPasted &&
+    credentialKept !== undefined
+      ? { credentialKept }
+      : {}),
     usedSigningIdentity,
     bindPaths: uniqueAbsoluteBindPaths([
       ...connectionPaths,
@@ -384,6 +392,11 @@ interface JobHandoffRunFacts {
    */
   credentialPasted: boolean;
   /**
+   * Where the console keeps the pasted credential `alcove.yaml` names, stated
+   * only for a file that is there. Absent where it keeps none.
+   */
+  credentialKept?: HandoffKeptCredential;
+  /**
    * Whether this console provisions the inbound/outbound rendezvous pair. Read
    * only on the filedrop channel, whose template it decides between the single
    * shared directory and the two-directory form.
@@ -420,6 +433,7 @@ export function buildJobHandoff(
   serverEntry: JobSftpServerEntry | undefined,
   {
     credentialPasted,
+    credentialKept,
     filedropSplit,
     keyStoreNamed = false,
     workingFolder,
@@ -440,6 +454,7 @@ export function buildJobHandoff(
   if (intent.channel === "webrtc" || workingFolder !== undefined)
     return workingFolderHandoff(intent, {
       credentialPasted,
+      credentialKept,
       filedropSplit,
       credentials: workingFolder?.credentials ?? {},
       keyStoreNamed,

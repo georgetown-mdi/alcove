@@ -151,11 +151,6 @@ import {
   runsInPlaceHere,
 } from "./configLoad";
 import {
-  OpenedPastedCredentials,
-  openedServerEdit,
-  savedSftpConnection,
-} from "./openedSftpConnection";
-import {
   buildSynthesizedWarningEvent,
   exitAfterCancel,
   resolveCliBinaryPath,
@@ -173,6 +168,7 @@ import {
   signingIdentityExists,
   signingIdentityTargetExists,
 } from "./signingIdentity";
+import { openedServerEdit, savedSftpConnection } from "./openedSftpConnection";
 import { relayCheckOffer, runRelayCheck } from "./relayCheck";
 import { resolveVerifyFiles, runVerifyChild } from "./verifyChild";
 import { runTermsProposalApply, termsProposalDigest } from "./termsProposal";
@@ -594,10 +590,6 @@ export interface WorkingFolderPair {
    * `alcove.yaml`, or the latest run over it ended; undefined where either
    * file was gone then. */
   latest: ExchangeFileDigests | undefined;
-  /** The scratch file of the pasted credential the minted `alcove.yaml`
-   * names, which is kept while the pair is held and names it
-   * ({@link AuthoredResources.releasePastedCredential}). */
-  pastedCredentialPath?: string;
 }
 
 /** A job record. Lives in server memory only; never persisted. */
@@ -761,8 +753,8 @@ interface RunSource {
 
 /** The credentials a run signs in to its SFTP server with. */
 interface RunCredential {
-  /** Whether one of them is a credential pasted into the console. */
-  pasted: boolean;
+  /** The one that is a credential pasted into the console, if one is. */
+  pastedPath: string | undefined;
   fields: Partial<Record<CredentialFileField, string>>;
   /** The `--server-*` tokens for supplied credentials
    * ({@link AuthoredResources.suppliedCredentialArgv}). */
@@ -1002,7 +994,6 @@ export class JobManager {
    * only, so a restart forgets it.
    */
   private openedConfiguration: OpenedMountedConfiguration | undefined;
-  private readonly openedPastedCredentials = new OpenedPastedCredentials();
   /**
    * The shutdown in progress for each record whose child {@link shutdown}
    * signalled: the promise every shutdown call returns, settled from
@@ -1035,7 +1026,6 @@ export class JobManager {
       },
       {
         rendezvousLegs: () => this.rendezvousLegs(),
-        heldPairCredentialPath: () => this.keptPastedCredentialPath(),
         openedDocument: () => this.openedConfiguration?.document,
       },
     );
@@ -1133,7 +1123,11 @@ export class JobManager {
     // that a retry of an acceptance first writes a changed one there
     // (changedAcceptanceServer); every other sftp run composes the authored one.
     let serverEntry: JobSftpServerEntry | undefined;
-    const credential: RunCredential = { pasted: false, fields: {}, args: [] };
+    const credential: RunCredential = {
+      pastedPath: undefined,
+      fields: {},
+      args: [],
+    };
     if (
       intent.channel === "sftp" &&
       (pairToRunOver !== undefined || inPlace !== undefined)
@@ -1145,7 +1139,7 @@ export class JobManager {
         inPlace !== undefined
           ? inPlace.serverCredentials
           : workingFolderServerCredentials(this.dataRoot);
-      credential.pasted = this.authoredResources.namesPastedCredential(
+      credential.pastedPath = this.authoredResources.namedPastedCredential(
         credential.fields,
         referenceBase,
       );
@@ -1160,8 +1154,8 @@ export class JobManager {
         throw new SftpUnavailableError();
       serverEntry = this.authoredResources.authoredSftpServer;
       credential.fields = serverEntry;
-      credential.pasted =
-        this.authoredResources.authoredMaterializedCredentialPath !== undefined;
+      credential.pastedPath =
+        this.authoredResources.authoredMaterializedCredentialPath;
     }
     return { serverEntry, credential };
   }
@@ -1298,15 +1292,13 @@ export class JobManager {
     let workdir: string | null = null;
     let filesKept: ReadonlyArray<WorkingFolderExchangeFileName> = [];
     let settingsWarnings: ReadonlyArray<string> = [];
-    // Held from the accept, or a retry's edit, until the run holds its pair, so
-    // clearing the connection meanwhile leaves the credential that pair's file
-    // names.
     const acceptanceCredentialPath =
       isAcceptanceIntent(intent) && writtenServer !== undefined
         ? this.authoredResources.authoredMaterializedCredentialPath
         : undefined;
-    this.authoredResources.pendingPairCredentialPath = acceptanceCredentialPath;
+    let endHold = this.authoredResources.holdWhileNamed(undefined);
     try {
+      endHold = this.authoredResources.holdWhileNamed(acceptanceCredentialPath);
       // Resolve the mounted input before creating the workdir, inside the try so a
       // rejection frees the slot and leaves nothing on disk.
       const mountedInputPath =
@@ -1332,7 +1324,6 @@ export class JobManager {
             intent,
             this.acceptedConnection(intent, signalingServer, serverEntry),
             mountedInputPath,
-            acceptanceCredentialPath,
           );
           workingFolderPair = accepted.pair;
           filesKept = accepted.filesKept;
@@ -1343,10 +1334,11 @@ export class JobManager {
             intent.channel === "sftp"
           ) {
             credential.fields = workingFolderServerCredentials(this.dataRoot);
-            credential.pasted = this.authoredResources.namesPastedCredential(
-              credential.fields,
-              this.dataRoot,
-            );
+            credential.pastedPath =
+              this.authoredResources.namedPastedCredential(
+                credential.fields,
+                this.dataRoot,
+              );
           }
         }
         if (workingFolderPair.accepted !== undefined)
@@ -1356,16 +1348,11 @@ export class JobManager {
             intent,
             choices,
             signalingServer,
-            changedServer !== undefined
-              ? {
-                  server: changedServer,
-                  pastedCredentialPath: acceptanceCredentialPath,
-                }
-              : undefined,
+            changedServer,
           );
         if (changedServer !== undefined) {
           credential.fields = workingFolderServerCredentials(this.dataRoot);
-          credential.pasted = acceptanceCredentialPath !== undefined;
+          credential.pastedPath = acceptanceCredentialPath;
         }
       } else if (
         pairToRunOver !== undefined &&
@@ -1412,8 +1399,7 @@ export class JobManager {
         });
       throw error;
     } finally {
-      this.authoredResources.pendingPairCredentialPath = undefined;
-      this.authoredResources.releasePastedCredential(acceptanceCredentialPath);
+      endHold();
     }
   }
 
@@ -1652,8 +1638,7 @@ export class JobManager {
    * Write this request's choices into the `alcove.yaml` an acceptance wrote
    * ({@link acceptedConfigurationEdit}), with the `changed` sftp connection of
    * a retry where there is one, so its run, a first one or a retry, uses what
-   * the operator's screens show. The pair then keeps the credential the file
-   * names, and the pasted one it named before is deleted. On webrtc the
+   * the operator's screens show. On webrtc the
    * coordination server that file names is first held against
    * `signalingServer`. The files stay whatever fails here, for the next create
    * to run over.
@@ -1671,12 +1656,7 @@ export class JobManager {
     intent: JobAcceptanceIntent,
     choices: OwnSettingsEdit,
     signalingServer: AuthoredSignalingServer | undefined,
-    changed:
-      | {
-          server: JobSftpServerEntry;
-          pastedCredentialPath: string | undefined;
-        }
-      | undefined,
+    changedServer: JobSftpServerEntry | undefined,
   ): Promise<ReadonlyArray<string>> {
     const { connection } = accepted;
     if (
@@ -1706,20 +1686,16 @@ export class JobManager {
         accepted,
         this.workingFolderConfiguration(),
       ),
-      ...(changed !== undefined && pair.acceptedServer !== undefined
-        ? { server: changedServerSettings(pair.acceptedServer, changed.server) }
+      ...(changedServer !== undefined && pair.acceptedServer !== undefined
+        ? { server: changedServerSettings(pair.acceptedServer, changedServer) }
         : {}),
     }));
     // A refused edit whose folder could not be flushed has written the file.
     if (
-      changed !== undefined &&
+      changedServer !== undefined &&
       (result.kind === "set" || pair.latest?.config !== before)
-    ) {
-      const replaced = pair.pastedCredentialPath;
-      pair.acceptedServer = changed.server;
-      pair.pastedCredentialPath = changed.pastedCredentialPath;
-      this.authoredResources.releasePastedCredential(replaced);
-    }
+    )
+      pair.acceptedServer = changedServer;
     if (result.kind === "refused")
       throw new AcceptanceChoicesRefusedError(result.reason);
     return result.warnings;
@@ -1818,7 +1794,6 @@ export class JobManager {
     intent: JobAcceptanceIntent,
     connection: AcceptedConnection,
     inputPath: string,
-    pastedCredentialPath: string | undefined,
   ): Promise<{
     pair: WorkingFolderPair;
     filesKept: ReadonlyArray<WorkingFolderExchangeFileName>;
@@ -1857,9 +1832,8 @@ export class JobManager {
           held.invitationId,
           kept,
           connection,
-          pastedCredentialPath,
         );
-        this.holdPair(pair);
+        this.workingFolderPair = pair;
         return { pair, filesKept: kept };
       } finally {
         fs.rmSync(invitationDir, { recursive: true, force: true });
@@ -1876,7 +1850,6 @@ export class JobManager {
     invitationId: string,
     kept: ReadonlyArray<WorkingFolderExchangeFileName>,
     connection: AcceptedConnection,
-    pastedCredentialPath: string | undefined,
   ): WorkingFolderPair {
     if (result.kind === "refused")
       throw new AcceptanceRefusedError(
@@ -1894,9 +1867,6 @@ export class JobManager {
     const latest = workingFolderExchangeFileDigests(this.dataRoot, keyStored);
     if ((!keyStored && secret === undefined) || latest === undefined)
       throw new Error("alcove accept left no key file");
-    const credentialPath = overKeptFiles
-      ? this.keptPastedCredentialPath()
-      : pastedCredentialPath;
     return {
       minted: false,
       invitation: secret === undefined ? undefined : invitationIdOf(secret),
@@ -1911,9 +1881,6 @@ export class JobManager {
           }),
       keyStored,
       latest,
-      ...(credentialPath !== undefined
-        ? { pastedCredentialPath: credentialPath }
-        : {}),
     };
   }
 
@@ -1987,18 +1954,16 @@ export class JobManager {
         : undefined;
     const inputPath = this.resolveWorkInputPath(request.inputFile);
     const { lifetimeSeconds } = request;
-    this.authoredResources.pendingPairCredentialPath = pastedCredentialPath;
+    const endHold = this.authoredResources.holdWhileNamed(pastedCredentialPath);
     try {
       return await this.mintOverConfiguration(
         () => this.mintedConfiguration(request, identityPath),
         request.channel,
         inputPath,
         lifetimeSeconds,
-        pastedCredentialPath,
       );
     } finally {
-      this.authoredResources.pendingPairCredentialPath = undefined;
-      this.authoredResources.releasePastedCredential(pastedCredentialPath);
+      endHold();
     }
   }
 
@@ -2015,7 +1980,6 @@ export class JobManager {
     composedChannel: JobInvitationRequest["channel"],
     inputPath: string,
     lifetimeSeconds: number,
-    pastedCredentialPath: string | undefined,
   ): Promise<MintedConsoleInvitation> {
     return this.runSingleFlight("invite", async (stop) => {
       const kept = workingFolderExchangeFilesLeft(this.dataRoot);
@@ -2038,12 +2002,7 @@ export class JobManager {
           lifetimeSeconds,
           stop,
           folderNames,
-          configWritten
-            ? { pastedCredentialPath, overKeptFiles: false }
-            : {
-                pastedCredentialPath: this.keptPastedCredentialPath(),
-                overKeptFiles: true,
-              },
+          !configWritten,
         );
         if (configWritten) return { token, filesKept: [...kept] };
         const locklessRendezvous = workingFolderLocklessRendezvous(
@@ -2207,10 +2166,7 @@ export class JobManager {
     stop: CapturedChildStop,
     folderNames:
       { folderName?: string; outboundFolderName?: string } | undefined,
-    {
-      pastedCredentialPath,
-      overKeptFiles,
-    }: { pastedCredentialPath: string | undefined; overKeptFiles: boolean },
+    overKeptFiles: boolean,
   ): Promise<{ token: string }> {
     const paths = workingFolderExchangeFilePaths(this.dataRoot);
     const result = await runInviteChild({
@@ -2242,22 +2198,14 @@ export class JobManager {
       written === undefined
     )
       throw new Error("alcove invite's token and key file disagree");
-    this.holdPair({
+    this.workingFolderPair = {
       minted: true,
       invitation: invitationIdOf(secret),
       ...(overKeptFiles ? { overKeptFiles } : {}),
       keyStored,
       latest: written,
-      ...(pastedCredentialPath !== undefined ? { pastedCredentialPath } : {}),
-    });
+    };
     return { token: result.token };
-  }
-
-  /** The pasted credential of the pair held now, which a kept `alcove.yaml`
-   * that pair's create wrote may still name, so a pair taken over it keeps
-   * that file. */
-  private keptPastedCredentialPath(): string | undefined {
-    return this.workingFolderPair?.pastedCredentialPath;
   }
 
   /**
@@ -2358,15 +2306,11 @@ export class JobManager {
     this.authoredResources.clearSuppliedServerCredentials();
   }
 
-  /** Hold `pair` as the working folder's, deleting the pasted
-   * credential of the pair it replaces where nothing else names it. */
-  private holdPair(pair: WorkingFolderPair): void {
-    const previous = this.workingFolderPair;
-    this.workingFolderPair = pair;
-    if (previous !== pair)
-      this.authoredResources.releasePastedCredential(
-        previous?.pastedCredentialPath,
-      );
+  /** {@link AuthoredResources.pastedCredentialPlace} */
+  pastedCredentialPlace(): ReturnType<
+    AuthoredResources["pastedCredentialPlace"]
+  > {
+    return this.authoredResources.pastedCredentialPlace();
   }
 
   /** {@link AuthoredResources.referencedCredentialPaths} */
@@ -2709,7 +2653,10 @@ export class JobManager {
           intent.signing?.partnerFingerprint !== undefined;
     const handoff = composedFromIntent(() =>
       buildJobHandoff(intent, serverEntry, {
-        credentialPasted: credential.pasted,
+        credentialPasted: credential.pastedPath !== undefined,
+        credentialKept: this.authoredResources.keptPastedCredential(
+          credential.pastedPath,
+        ),
         filedropSplit:
           runsFileInPlace && sharedFolders !== undefined
             ? sharedFolders.legs.some(([, leg]) => leg === "inbound")
@@ -3099,7 +3046,7 @@ export class JobManager {
    * {@link handBackOpenedConfiguration} does. A change to an sftp file's
    * connection is part of the same edit ({@link openedServerEdit}); a pasted
    * credential's file is deleted once `alcove.yaml` does not name it
-   * ({@link OpenedPastedCredentials.releasedBy}).
+   * ({@link AuthoredResources.releasePastedCredentials}).
    *
    * @throws {ConsoleShuttingDownError} after {@link shutdown}.
    * @throws {SigningIdentityLocationError} when that location does not resolve
@@ -3126,6 +3073,7 @@ export class JobManager {
             standardization: standardization ?? null,
           };
     let serverEdit: OpenedServerEdit | undefined;
+    let endHold = this.authoredResources.holdWhileNamed(undefined);
     const compose = (document: ExchangeSpec): OpenedConfigurationSave => {
       const { connection } = document;
       if (!isJobChannel(connection.channel))
@@ -3137,6 +3085,9 @@ export class JobManager {
           connection.server,
           server,
           this.authoredResources.credentialPlaces(),
+        );
+        endHold = this.authoredResources.holdWhileNamed(
+          serverEdit.materializedPath,
         );
       }
       const signingMode =
@@ -3163,10 +3114,8 @@ export class JobManager {
         },
       };
     };
-    let saved = false;
     try {
       const result = await this.saveOpenedConfiguration(compose);
-      saved = result.kind === "saved";
       return result.kind === "saved" && serverEdit !== undefined
         ? {
             ...result,
@@ -3174,12 +3123,7 @@ export class JobManager {
           }
         : result;
     } finally {
-      for (const filePath of this.openedPastedCredentials.releasedBy(
-        this.dataRoot,
-        serverEdit?.materializedPaths ?? [],
-        saved,
-      ))
-        this.authoredResources.releasePastedCredential(filePath);
+      endHold();
     }
   }
 

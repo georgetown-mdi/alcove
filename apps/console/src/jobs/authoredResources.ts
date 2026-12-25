@@ -1,3 +1,5 @@
+import fs from "node:fs";
+
 import {
   CREDENTIAL_FILE_FIELDS,
   CREDENTIAL_FILE_FIELD_SPELLINGS,
@@ -12,6 +14,8 @@ import {
   consoleSigningIdentityPaths,
   defaultSigningIdentity,
 } from "./signingIdentity";
+import { endNaming, recordNaming } from "./keptCredentials";
+import { pastedCredentialPlace, sweepPastedCredentials } from "./sftpScratch";
 import {
   validateAuthoredSftpServer,
   validateSuppliedCredential,
@@ -21,7 +25,6 @@ import { credentialReferencePath } from "./consoleOwnedFiles";
 import { isPathWithin } from "./pathContainment";
 import { mountedInPlaceConfiguration } from "./configLoad";
 import { referencedCredentialPaths } from "./referencedCredentialFiles";
-import { removeSftpCredentialFile } from "./sftpScratch";
 import { resolveAuthoredSignalingServer } from "./signalingServer";
 import { unreadableCredentialFields } from "./credentialReadability";
 
@@ -32,6 +35,7 @@ import type {
 import type { AuthoredSignalingServer } from "./signalingServer";
 import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { HandoffKeptCredential } from "@alcove/console-job-api/jobHandoff";
 import type { RefusedSftpServer } from "@alcove/console-job-api/jobCreateRefusal";
 import type { RendezvousLeg } from "./jobRendezvous";
 import type { SignalingServerProjection } from "@alcove/console-job-api/signalingServer";
@@ -43,13 +47,19 @@ const SUPPLIED_CREDENTIAL_NOT_OPEN_MESSAGE =
   "Your working folder holds no SFTP alcove.yaml for this credential. Open " +
   "the configuration again.";
 
+function isRegularFile(filePath: string): boolean {
+  try {
+    return fs.statSync(filePath).isFile();
+  } catch {
+    return false;
+  }
+}
+
 /** What {@link AuthoredResources} reads of the manager holding it, each as it
  * is when read. */
 export interface AuthoredResourcesHost {
   /** The console's shared folders, each paired with the leg it is. */
   rendezvousLegs: () => Array<[string, RendezvousLeg]>;
-  /** The pasted credential the held pair's `alcove.yaml` names. */
-  heldPairCredentialPath: () => string | undefined;
   /** The configuration the operator last opened. */
   openedDocument: () => ExchangeSpec | undefined;
 }
@@ -82,15 +92,14 @@ export class AuthoredResources {
   /**
    * The server-owned scratch file the authored connection's PASTED credential was
    * materialized to, when it arrived that way. Tracked so it is deleted with the
-   * connection (clear, or a re-author that replaces it), unless a held minted
-   * pair's `alcove.yaml` names it; absent when the authored credential is a
-   * file reference the operator owns. A pasted secret must not outlive both the
-   * connection and the invitations it belongs to.
+   * connection (clear, or a re-author that replaces it), unless an
+   * `alcove.yaml` names it; absent when the authored credential is a file
+   * reference the operator owns.
    */
   authoredMaterializedCredentialPath: string | undefined;
-  /** The pasted credential the `alcove.yaml` of a mint or an acceptance in
-   * progress names. */
-  pendingPairCredentialPath: string | undefined;
+  /** The pasted credentials a write in progress names in `alcove.yaml`
+   * ({@link holdWhileNamed}). */
+  private readonly credentialsBeingNamed = new Set<string>();
   /**
    * The credentials the operator supplied for a run in place of an opened sftp
    * configuration, each in place of a credential field whose file the run
@@ -153,12 +162,10 @@ export class AuthoredResources {
       this.jobSecretsDir,
       this.credentialScratchDir,
     );
-    // Adopt only after validation succeeds: drop the prior connection's
-    // materialized secret (if any) so a re-author never orphans a scratch file.
-    this.discardMaterializedCredential();
     this.authoredSftpServer = result.entry;
     this.authoredCredentialWarnings = result.credentialWarnings;
     this.authoredMaterializedCredentialPath = result.materializedCredentialPath;
+    this.releasePastedCredentials();
     return this.sftpProjection()!;
   }
 
@@ -216,11 +223,12 @@ export class AuthoredResources {
   }
 
   /** Forget the in-app authored SFTP connection and its warnings, deleting any
-   * materialized pasted credential no held pair names. Idempotent. */
+   * materialized pasted credential no `alcove.yaml` names. Idempotent. */
   clearAuthoredSftpServer(): void {
-    this.discardMaterializedCredential();
     this.authoredSftpServer = undefined;
     this.authoredCredentialWarnings = [];
+    this.authoredMaterializedCredentialPath = undefined;
+    this.releasePastedCredentials();
   }
 
   /**
@@ -272,11 +280,11 @@ export class AuthoredResources {
       body.credential,
       this.credentialPlaces(),
     );
-    this.dropSuppliedServerCredential(field);
     this.suppliedServerCredentials.set(field, {
       ...supplied,
       serverIdentity: mounted.serverIdentity,
     });
+    this.releasePastedCredentials();
     return {
       supplied: this.suppliedCredentialSettings(),
       warnings: supplied.warnings,
@@ -318,10 +326,8 @@ export class AuthoredResources {
   /** Drop the credential held for `field`, deleting the file a paste was
    * written to. */
   private dropSuppliedServerCredential(field: CredentialFileField): void {
-    const held = this.suppliedServerCredentials.get(field);
-    this.suppliedServerCredentials.delete(field);
-    if (held?.materializedPath !== undefined)
-      removeSftpCredentialFile(held.materializedPath);
+    if (this.suppliedServerCredentials.delete(field))
+      this.releasePastedCredentials();
   }
 
   /** The fields a credential is held for, as the file spells them. */
@@ -365,49 +371,81 @@ export class AuthoredResources {
     );
   }
 
-  /** Drop the authored connection's materialized pasted credential, if it holds
-   * one, deleting it unless a held pair or a mint or an acceptance in progress
-   * names it ({@link releasePastedCredential}). A no-op for a file-reference
-   * credential (the operator's own file is never touched). */
-  private discardMaterializedCredential(): void {
-    const released = this.authoredMaterializedCredentialPath;
-    this.authoredMaterializedCredentialPath = undefined;
-    this.releasePastedCredential(released);
+  /** Delete every pasted credential that no `alcove.yaml` names and that
+   * neither the authored connection, a run of the opened configuration, nor a
+   * write in progress holds. A new one is held before this runs. */
+  releasePastedCredentials(): void {
+    if (this.credentialScratchDir === undefined) return;
+    sweepPastedCredentials(
+      this.credentialScratchDir,
+      this.dataRoot,
+      [
+        this.authoredMaterializedCredentialPath,
+        ...this.credentialsBeingNamed,
+        ...[...this.suppliedServerCredentials.values()].map(
+          ({ materializedPath }) => materializedPath,
+        ),
+      ].filter((filePath) => filePath !== undefined),
+    );
   }
 
-  /** Delete the pasted credential at `filePath` unless the authored
-   * connection, the held pair, or a mint or an acceptance in progress still
-   * names it. */
-  releasePastedCredential(filePath: string | undefined): void {
-    if (
-      filePath === undefined ||
-      filePath === this.authoredMaterializedCredentialPath ||
-      filePath === this.host.heldPairCredentialPath() ||
-      filePath === this.pendingPairCredentialPath
-    )
-      return;
-    removeSftpCredentialFile(filePath);
+  /**
+   * Record that the working folder's `alcove.yaml` names the pasted
+   * credential at `filePath`, before the write that makes it so, and hold the
+   * file until the function returned is called once that write has ended. That
+   * call drops the record where the file does not name it, and releases what
+   * nothing holds ({@link releasePastedCredentials}).
+   */
+  holdWhileNamed(filePath: string | undefined): () => void {
+    if (filePath === undefined) return () => this.releasePastedCredentials();
+    const recordedHere = recordNaming(filePath, this.dataRoot);
+    this.credentialsBeingNamed.add(filePath);
+    return () => {
+      this.credentialsBeingNamed.delete(filePath);
+      endNaming(filePath, this.dataRoot, recordedHere);
+      this.releasePastedCredentials();
+    };
   }
 
-  /** Whether any credential `@path` among `credentials`, opened from
-   * `referenceBase` ({@link credentialReferencePath}), is a file in the
-   * pasted-credential scratch directory. */
-  namesPastedCredential(
+  /** {@link pastedCredentialPlace}, or undefined where a paste is refused. */
+  pastedCredentialPlace():
+    ReturnType<typeof pastedCredentialPlace> | undefined {
+    return this.credentialScratchDir === undefined
+      ? undefined
+      : pastedCredentialPlace(this.credentialScratchDir);
+  }
+
+  /** The first credential `@path` among `credentials`, opened from
+   * `referenceBase` ({@link credentialReferencePath}), that is in the
+   * pasted-credential scratch directory, else undefined. */
+  namedPastedCredential(
     credentials: Partial<Record<CredentialFileField, string>>,
     referenceBase: string,
-  ): boolean {
+  ): string | undefined {
     const scratchDir = this.credentialScratchDir;
-    if (scratchDir === undefined) return false;
-    return CREDENTIAL_FILE_FIELDS.some((field) => {
+    if (scratchDir === undefined) return undefined;
+    for (const field of CREDENTIAL_FILE_FIELDS) {
       const filePath = credentialReferencePath(
         credentials[field],
         referenceBase,
       );
-      return (
+      if (
         filePath !== undefined &&
         isPathWithin(scratchDir, filePath, "strictly-under")
-      );
-    });
+      )
+        return filePath;
+    }
+    return undefined;
+  }
+
+  /** Where the pasted credential at `filePath` is kept, undefined where no
+   * regular file is there or it goes with the container. */
+  keptPastedCredential(
+    filePath: string | undefined,
+  ): HandoffKeptCredential | undefined {
+    if (filePath === undefined || !isRegularFile(filePath)) return undefined;
+    const place = this.pastedCredentialPlace();
+    return place === "container" ? undefined : place;
   }
 
   /** The credential and signing-identity files the authored connection and

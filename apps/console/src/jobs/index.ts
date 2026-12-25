@@ -11,9 +11,9 @@ import {
   useJobRendezvousProvisioning,
 } from "./jobRendezvous";
 import {
-  removeOwnSftpCredentialScratchDir,
   resolveSftpCredentialScratchDir,
   setupSftpCredentialScratchDir,
+  sweepPastedCredentials,
 } from "./sftpScratch";
 import { JOB_DATA_ROOT_ENV } from "./jobEnv";
 import { JobManager } from "./jobManager";
@@ -41,7 +41,7 @@ declare global {
  * Fail-closed: the setup asserts the directory resolves strictly outside every
  * operator mount -- the data root, every rendezvous mount, the secrets mount,
  * and the work-input directory (a misconfiguration refuses the boot) -- creates it
- * owner-only, and sweeps any credential a prior run orphaned. A no-op when the API
+ * owner-only, and removes every credential no `alcove.yaml` names. A no-op when the API
  * is disabled -- no manager is constructed, so no paste can be authored. The
  * console server's `startConsoleServer` (`apps/console/src/server/start.ts`)
  * calls this once at startup; a {@link JobApiConfigError} propagates and refuses
@@ -177,8 +177,8 @@ interface ServerCloseHooks {
  * Wire the job manager into the server's shutdown. The running child is
  * signalled as soon as one of `signals`, the graceful shutdown's own, arrives,
  * and the server's `close` hook, which the graceful shutdown awaits before the
- * process exits, waits for that child's exit and then removes this console's
- * pasted credentials ({@link removeOwnSftpCredentialScratchDir}). Register
+ * process exits, waits for that child's exit and then removes the pasted
+ * credentials no `alcove.yaml` names ({@link sweepPastedCredentials}). Register
  * before the graceful-shutdown handler: signal listeners run in registration
  * order.
  */
@@ -191,6 +191,7 @@ export function registerJobManagerShutdown(
   hooks.hook("close", async () => {
     await shutdownJobManager();
     const scratchDir = globalThis.jobSftpCredentialScratchDir;
-    if (scratchDir !== undefined) removeOwnSftpCredentialScratchDir(scratchDir);
+    if (scratchDir !== undefined)
+      sweepPastedCredentials(scratchDir, readJobApiConfig().dataRoot);
   });
 }

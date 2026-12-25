@@ -26,6 +26,11 @@ export interface JobHandoff {
   /** Whether the SFTP credential was pasted rather than a file the operator owns. */
   credentialPasted: boolean;
   /**
+   * Where the console keeps the pasted credential `alcove.yaml` names. Absent
+   * where it does not keep it.
+   */
+  credentialKept?: HandoffKeptCredential;
+  /**
    * Whether the run signed under a long-lived identity (`certificate` mode).
    * The scheduled run must load the same key file: a fresh `alcove identity
    * fingerprint` creates a key the partner's pin rejects.
@@ -69,6 +74,14 @@ export interface HandoffLauncher {
   networkShare: boolean;
   volumeName?: string;
 }
+
+/**
+ * A kept credential's file: `account`, where an installed Alcove run by the
+ * same account on the same computer reads it; `mount`, on a mount of the
+ * console container's own, where a container with the same volume at the same
+ * path reads it.
+ */
+export type HandoffKeptCredential = "account" | "mount";
 
 /** A setting a `certificate`-mode signing block requires, as the file spells it. */
 export type HandoffSigningSetting =

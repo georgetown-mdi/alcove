@@ -3,13 +3,16 @@ import styles from "@styles/app.module.css";
 
 import {
   LAUNCHER_CRON_NOTE,
-  LAUNCHER_PASTED_CREDENTIAL_NOTE,
   launcherIntro,
   launcherLines,
   launcherNetworkShareNote,
+  launcherPastedCredentialNote,
 } from "./launcherLinesModel";
 
-import type { HandoffLauncher } from "@alcove/console-job-api/jobHandoff";
+import type {
+  HandoffKeptCredential,
+  HandoffLauncher,
+} from "@alcove/console-job-api/jobHandoff";
 
 /**
  * The launcher that started the console, run once by hand and from a
@@ -20,10 +23,12 @@ export function LauncherLines({
   launcher,
   inputName,
   credentialPasted,
+  credentialKept,
 }: {
   launcher: HandoffLauncher;
   inputName: string;
   credentialPasted: boolean;
+  credentialKept?: HandoffKeptCredential;
 }) {
   const lines = launcherLines(launcher, inputName);
   if (lines === undefined) return null;
@@ -32,7 +37,9 @@ export function LauncherLines({
       <h3 className={styles.handoffHeading}>Schedule it on this machine</h3>
       <p className={styles.small}>{launcherIntro(inputName)}</p>
       {credentialPasted && (
-        <p className={styles.small}>{LAUNCHER_PASTED_CREDENTIAL_NOTE}</p>
+        <p className={styles.small}>
+          {launcherPastedCredentialNote(credentialKept)}
+        </p>
       )}
       {lines.platform === "posix" ? (
         <>

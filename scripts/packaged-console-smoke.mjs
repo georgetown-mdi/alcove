@@ -24,10 +24,11 @@
 // elsewhere by SIGINT and by SIGTERM.
 //
 // It also pastes an SFTP password, and checks that its file is readable by this
-// account alone and is removed with the connection. On Windows, where the
-// console picks that file's folder, it checks that stopping the server removes
-// it too, and that a console's start removes what an ended console left and
-// nothing of a running one's.
+// account alone and is removed with the connection, or as the server stops. One
+// alcove.yaml names is there after a stop, a start and an abrupt end. On
+// Windows, where the console picks that file's folder, it checks that a
+// console's start removes what an ended console left and nothing of a running
+// one's.
 //
 // It also has the console make its signing key, and checks where the key is and
 // that this account alone can read it. On Windows, where that is the account's
@@ -239,6 +240,12 @@ async function startConsole(command, folders, variables, cwd = folders.root) {
       else child.kill(how);
       return exited();
     },
+    // Closing the helper's input ends the server's process on Windows.
+    endAbruptly: async () => {
+      if (ON_WINDOWS) child.stdin.destroy();
+      else child.kill("SIGKILL");
+      await exited();
+    },
     // Ends a server still running, as after a cancelled run or a failure.
     end: async () => {
       if (ON_WINDOWS) child.stdin.destroy();
@@ -403,6 +410,45 @@ async function checkPastedCredential(server, folders) {
   expectEqual(credentialFilesIn(folders), [], "the pasted files left");
 }
 
+/** A pasted password alcove.yaml names is this account's alone, with its
+ * record, after a stop, a start, and an abrupt end. */
+function checkKeptCredential(command, [stop]) {
+  return withFolders(async (folders) => {
+    let files;
+    for (const how of [stop, "end", stop]) {
+      const server = await startConsole(
+        command,
+        folders,
+        await configuredStart(folders),
+      );
+      try {
+        if (files === undefined) {
+          const kept = await pasteCredential(server, folders);
+          writeFileSync(
+            join(folders.work, "alcove.yaml"),
+            "connection:\n  channel: sftp\n  server:\n" +
+              `    host: sftp.example.org\n    password: ${JSON.stringify(`@${kept}`)}\n`,
+          );
+          files = [kept];
+        }
+        if (how === "end") await server.endAbruptly();
+        else await server.stop(how);
+      } finally {
+        await server.end();
+      }
+      const left = credentialFilesIn(folders);
+      expectEqual(left.length, 2, `the files left after ${how}`);
+      expectEqual(left[0], files[0], `the pasted file after ${how}`);
+      expectEqual(
+        readFileSync(left[0], "utf8"),
+        PASTED_PASSWORD,
+        "its content",
+      );
+      left.forEach(expectReadableByThisAccountAlone);
+    }
+  });
+}
+
 /** An id no Windows process has: they are given out from the lowest free. */
 const NO_PROCESS = 2 ** 31 - 4;
 
@@ -511,12 +557,11 @@ async function stopServerDuringRun(server, folders, how) {
         `${exitCode === ENDED_BY_HELPER ? " (still running, so ended by the helper)" : ""}` +
         `, and the run left in the shared folder: ${left.join() || "nothing"}`,
     );
-  if (ON_WINDOWS)
-    expectEqual(
-      credentialFilesIn(folders),
-      [],
-      `the pasted files left after ${how}`,
-    );
+  expectEqual(
+    credentialFilesIn(folders),
+    [],
+    `the pasted files left after ${how}`,
+  );
 }
 
 function recordedConsoles({ local }) {
@@ -710,6 +755,8 @@ async function main(command) {
       withConsole(command, cancelRun),
     "a pasted password's file is this account's alone and goes with the connection":
       () => withConsole(command, checkPastedCredential),
+    "a pasted password alcove.yaml names outlasts a stop, a start and an abrupt end":
+      () => checkKeptCredential(command, stops),
     "the signing key is made in its place, this account's alone": () =>
       withConsole(command, checkSigningKey),
     ...(ON_WINDOWS

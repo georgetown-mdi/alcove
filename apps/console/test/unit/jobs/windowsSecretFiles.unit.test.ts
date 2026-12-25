@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -13,9 +14,9 @@ import {
 import { createWorkdir, generateJobId, writeJobFile } from "@jobs/workdir";
 import {
   materializeSftpCredential,
-  removeOwnSftpCredentialScratchDir,
   resolveSftpCredentialScratchDir,
   setupSftpCredentialScratchDir,
+  sweepPastedCredentials,
 } from "@jobs/sftpScratch";
 import { AuthoredResources } from "@jobs/authoredResources";
 import { JOB_SFTP_CREDENTIAL_DIR_ENV } from "@jobs/jobEnv";
@@ -23,6 +24,10 @@ import { validateSuppliedCredential } from "@jobs/sftpServer";
 
 import { createCloseHooks } from "../../../src/server/shutdown";
 
+import {
+  loggedWarnings,
+  refuseRecordWrite,
+} from "../../utils/credentialWarnings";
 import { stubIcacls } from "../../utils/stubIcacls";
 import { stubPlatform } from "../../utils/stubPlatform";
 
@@ -51,6 +56,17 @@ afterEach(() => {
 /** The id of a process that has ended. */
 function endedPid(): number {
   return spawnSync(process.execPath, ["-e", "0"]).pid;
+}
+
+/** Run `work` as the console whose process id is `pid`. */
+function asConsole(pid: number, work: () => void): void {
+  const own = Object.getOwnPropertyDescriptor(process, "pid")!;
+  Object.defineProperty(process, "pid", { ...own, value: pid });
+  try {
+    work();
+  } finally {
+    Object.defineProperty(process, "pid", own);
+  }
 }
 
 /** The file `run` was given was empty as its access list was narrowed to one
@@ -98,10 +114,12 @@ describe("the credential folder on Windows", () => {
     const removed = [
       path.join(shared, String(endedPid()), "credential"),
       path.join(shared, String(process.pid), "credential"),
+    ];
+    const notMadeByAConsole = [
       path.join(shared, "not-a-console", "credential"),
       path.join(shared, "0", "credential"),
     ];
-    for (const file of [running, ...removed]) {
+    for (const file of [running, ...removed, ...notMadeByAConsole]) {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, "secret");
     }
@@ -111,11 +129,55 @@ describe("the credential folder on Windows", () => {
       setupSftpCredentialScratchDir(shared, path.join(base, "data-root"), []),
     ).toBe(shared);
 
-    expect(fs.readdirSync(path.join(shared, String(process.pid)))).toEqual([]);
     expect(fs.readdirSync(shared).sort()).toEqual(
-      [String(process.ppid), String(process.pid)].sort(),
+      ["0", "not-a-console", String(process.ppid)].sort(),
     );
-    expect(fs.readFileSync(running, "utf8")).toBe("secret");
+    for (const file of [running, ...notMadeByAConsole])
+      expect(fs.readFileSync(file, "utf8")).toBe("secret");
+  });
+
+  test("a directory inside an ended console's subfolder keeps that subfolder", () => {
+    const base = scratchDir("windows-nested");
+    const shared = path.join(base, "sftp-credentials");
+    const own = path.join(shared, String(endedPid()));
+    const nested = path.join(own, "4242", "credential");
+    fs.mkdirSync(path.dirname(nested), { recursive: true });
+    fs.writeFileSync(nested, "secret");
+    fs.writeFileSync(path.join(own, "loose"), "secret");
+
+    setupSftpCredentialScratchDir(shared, path.join(base, "data-root"), []);
+
+    expect(fs.readdirSync(own)).toEqual(["4242"]);
+    expect(fs.readFileSync(nested, "utf8")).toBe("secret");
+  });
+
+  test("a credential alcove.yaml names outlasts the console that wrote it", () => {
+    const base = scratchDir("windows-kept");
+    const shared = path.join(base, "sftp-credentials");
+    const dataRoot = path.join(base, "data-root");
+    fs.mkdirSync(dataRoot);
+    const [kept, unnamed] = [randomUUID(), randomUUID()].map((name) =>
+      path.join(shared, String(endedPid()), name),
+    );
+    for (const file of [kept, unnamed]) {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, "secret");
+    }
+    fs.writeFileSync(
+      path.join(dataRoot, "alcove.yaml"),
+      `connection:\n  channel: sftp\n  server:\n    password: "@${kept}"\n`,
+    );
+
+    setupSftpCredentialScratchDir(shared, dataRoot, []);
+    sweepPastedCredentials(shared, dataRoot);
+
+    expect(fs.readFileSync(kept, "utf8")).toBe("secret");
+    expect(fs.existsSync(unnamed)).toBe(false);
+    // The record beside it is this account's alone too.
+    const runs = icaclsRuns();
+    expect(runs).toHaveLength(1);
+    expect(runs[0].file.startsWith(`${kept}.`)).toBe(true);
+    expectNarrowedWhileEmpty(runs[0]);
   });
 
   test("a console of another account counts as running", () => {
@@ -127,6 +189,87 @@ describe("the credential folder on Windows", () => {
     });
     setupSftpCredentialScratchDir(shared, path.join(base, "data-root"), []);
     expect(fs.existsSync(path.join(shared, "4242"))).toBe(true);
+  });
+
+  test("a copy opened beside a running console counts as naming the credential", () => {
+    const base = scratchDir("windows-copy");
+    const shared = path.join(base, "sftp-credentials");
+    const first = path.join(base, "first");
+    const copy = path.join(base, "copy");
+    fs.mkdirSync(first);
+    const naming = (credential: string) =>
+      fs.writeFileSync(
+        path.join(first, "alcove.yaml"),
+        `connection:\n  channel: sftp\n  server:\n    password: "@${credential}"\n`,
+      );
+    const credential = materializeSftpCredential(shared, "hunter2");
+    naming(credential);
+    sweepPastedCredentials(shared, first);
+    fs.cpSync(first, copy, { recursive: true });
+
+    // The second console starts and stops while the first still runs.
+    asConsole(process.ppid, () => {
+      setupSftpCredentialScratchDir(shared, copy, []);
+      sweepPastedCredentials(shared, copy);
+    });
+    naming("/secrets/password.txt");
+    sweepPastedCredentials(shared, first);
+
+    expect(fs.readFileSync(credential, "utf8")).toBe("hunter2");
+  });
+
+  test("nothing in a running console's subfolder is deleted", () => {
+    const base = scratchDir("windows-running");
+    const shared = path.join(base, "sftp-credentials");
+    const dataRoot = path.join(base, "data-root");
+    const running = path.join(shared, String(process.ppid));
+    fs.mkdirSync(dataRoot);
+    fs.mkdirSync(running, { recursive: true });
+    const [named, unnamed] = [randomUUID(), randomUUID()];
+    const files = [named, unnamed, `${unnamed}.tmp.12`];
+    for (const file of files)
+      fs.writeFileSync(path.join(running, file), "secret");
+    fs.writeFileSync(
+      path.join(dataRoot, "alcove.yaml"),
+      `connection:\n  channel: sftp\n  server:\n    password: "@${path.join(running, named)}"\n`,
+    );
+
+    setupSftpCredentialScratchDir(shared, dataRoot, []);
+    sweepPastedCredentials(shared, dataRoot);
+
+    const left = fs.readdirSync(running);
+    expect(left).toEqual(expect.arrayContaining(files));
+    // The one file added is the record of the credential alcove.yaml names.
+    expect(left.filter((name) => !files.includes(name))).toEqual([
+      expect.stringMatching(new RegExp(`^${named}\\.\\d+-\\d+$`)),
+    ]);
+  });
+
+  test("a running console's credential whose record fails is one to keep", () => {
+    const warnings = loggedWarnings();
+    const base = scratchDir("windows-running-unnoted");
+    const shared = path.join(base, "sftp-credentials");
+    const dataRoot = path.join(base, "data-root");
+    const name = randomUUID();
+    const credential = path.join(shared, String(process.ppid), name);
+    fs.mkdirSync(dataRoot);
+    fs.mkdirSync(path.dirname(credential), { recursive: true });
+    fs.writeFileSync(credential, "secret");
+    fs.writeFileSync(
+      path.join(dataRoot, "alcove.yaml"),
+      `connection:\n  channel: sftp\n  server:\n    password: "@${credential}"\n`,
+    );
+    refuseRecordWrite(credential);
+
+    setupSftpCredentialScratchDir(shared, dataRoot, []);
+    sweepPastedCredentials(shared, dataRoot);
+
+    expect(fs.readdirSync(path.dirname(credential))).toEqual([name]);
+    const line =
+      `Could not note that ${name} in the console's credential folder is in ` +
+      "use (ENOSPC). Keep the file: alcove.yaml names it. The console tries " +
+      "again later.";
+    expect(warnings()).toEqual([line, line]);
   });
 
   test("the folder shared by every console must be outside the working folder", () => {
@@ -179,13 +322,12 @@ describe("the credential folder on Windows", () => {
       { dataRoot, jobSecretsDir: undefined, credentialScratchDir: shared },
       {
         rendezvousLegs: () => [],
-        heldPairCredentialPath: () => undefined,
         openedDocument: () => undefined,
       },
     );
     expect(
-      resources.namesPastedCredential({ password: `@${swept}` }, dataRoot),
-    ).toBe(true);
+      resources.namedPastedCredential({ password: `@${swept}` }, dataRoot),
+    ).toBe(swept);
 
     const running = path.join(shared, String(process.ppid), "credential");
     fs.mkdirSync(path.dirname(running));
@@ -204,14 +346,13 @@ describe("the credential folder on Windows", () => {
     ).toThrow("belongs to the console");
   });
 
-  test("the server's close removes this console's credentials alone", async () => {
+  test("the server's close removes this console's unnamed credentials alone", async () => {
     const base = scratchDir("windows-close");
     const shared = path.join(base, "sftp-credentials");
-    bootSftpCredentialScratchDir({
-      VITE_DEPLOYMENT_PROFILE: "console",
-      JOB_DATA_ROOT: path.join(base, "data-root"),
-      [JOB_SFTP_CREDENTIAL_DIR_ENV]: shared,
-    });
+    vi.stubEnv("VITE_DEPLOYMENT_PROFILE", "console");
+    vi.stubEnv("JOB_DATA_ROOT", path.join(base, "data-root"));
+    vi.stubEnv(JOB_SFTP_CREDENTIAL_DIR_ENV, shared);
+    bootSftpCredentialScratchDir();
     materializeSftpCredential(
       globalThis.jobSftpCredentialScratchDir!,
       "hunter2",
@@ -225,13 +366,6 @@ describe("the credential folder on Windows", () => {
 
     expect(fs.readdirSync(shared)).toEqual([path.basename(other)]);
   });
-});
-
-test("elsewhere the close leaves the folder to the container", () => {
-  stubPlatform("linux");
-  const directory = scratchDir("container-close");
-  removeOwnSftpCredentialScratchDir(directory);
-  expect(fs.existsSync(directory)).toBe(true);
 });
 
 test("a run's files have their access lists narrowed before they are written", async () => {

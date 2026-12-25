@@ -33,6 +33,14 @@ const stubCli = resolve(consoleRoot, "test/utils/stubCli.mjs");
 const READY_TIMEOUT_MS = 30_000;
 const FINGERPRINT = `SHA256:${"A".repeat(43)}`;
 
+// The answer says whether a pasted credential goes with the container, which
+// depends on where its folder is. On Linux the folder is in memory, so it does.
+const ON_LINUX = process.platform === "linux";
+const CREDENTIAL_DIR_PARENT = ON_LINUX ? "/dev/shm" : tmpdir();
+const PASTED_PLACE = ON_LINUX
+  ? { pastedCredentialEndsWithContainer: true }
+  : {};
+
 describe.skipIf(!hasConsoleBuild)(
   "SFTP connection authoring (server side)",
   () => {
@@ -49,7 +57,9 @@ describe.skipIf(!hasConsoleBuild)(
       secretsDir = mkdtempSync(join(tmpdir(), "alcove-auth-secrets-"));
       // The built server runs as an ordinary user here, so relocate the
       // pasted-credential scratch dir off the root-owned default it uses in-image.
-      scratchDir = mkdtempSync(join(tmpdir(), "alcove-auth-cred-"));
+      scratchDir = mkdtempSync(
+        join(CREDENTIAL_DIR_PARENT, "alcove-auth-cred-"),
+      );
       writeFileSync(join(secretsDir, "partner-password"), "s3cret\n");
       mkdirSync(join(secretsDir, ".ssh"));
       writeFileSync(join(secretsDir, ".ssh", "id_ed25519"), "PRIVATE\n");
@@ -80,6 +90,7 @@ describe.skipIf(!hasConsoleBuild)(
       // No connection yet.
       expect(await (await fetch(`${base}/sftp`)).json()).toEqual({
         configured: false,
+        ...PASTED_PLACE,
       });
 
       // Browse the mount root: a loose file and a dot-prefixed key directory.
@@ -127,6 +138,7 @@ describe.skipIf(!hasConsoleBuild)(
         path: "/drop",
         // The credential lives in the separate secrets mount, so no warning.
         credentialWarnings: [],
+        ...PASTED_PLACE,
       });
 
       // DELETE forgets it.
@@ -135,6 +147,7 @@ describe.skipIf(!hasConsoleBuild)(
       );
       expect(await (await fetch(`${base}/sftp`)).json()).toEqual({
         configured: false,
+        ...PASTED_PLACE,
       });
     });
 
@@ -167,6 +180,7 @@ describe.skipIf(!hasConsoleBuild)(
         configured: true,
         host: "picked.partner.example",
         credentialWarnings: [],
+        ...PASTED_PLACE,
       });
 
       expect((await fetch(`${base}/sftp`, { method: "DELETE" })).status).toBe(
@@ -221,6 +235,7 @@ describe.skipIf(!hasConsoleBuild)(
       // No connection authored before the probe.
       expect(await (await fetch(`${base}/sftp`)).json()).toEqual({
         configured: false,
+        ...PASTED_PLACE,
       });
 
       // The route spawns the CLI probe subcommand, discards its stderr, and
@@ -241,6 +256,7 @@ describe.skipIf(!hasConsoleBuild)(
       // The probe authored nothing: the connection state is unchanged.
       expect(await (await fetch(`${base}/sftp`)).json()).toEqual({
         configured: false,
+        ...PASTED_PLACE,
       });
 
       // A credential-shaped field is rejected by the strict body (no such field).

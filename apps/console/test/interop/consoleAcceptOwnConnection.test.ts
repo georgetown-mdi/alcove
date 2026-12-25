@@ -518,7 +518,16 @@ describe("a console acceptance on its own connection, through the real alcove", 
           ...(signedInWrong as Record<string, unknown>),
           password: expect.stringMatching(/^@/),
         });
-        expect(readdirSync(credentialScratchDir)).toHaveLength(1);
+        const [credential, record, ...others] =
+          readdirSync(credentialScratchDir).sort();
+        expect(others).toEqual([]);
+        expect(acceptedConnection().server).toMatchObject({
+          password: `@${path.join(credentialScratchDir, credential)}`,
+        });
+        expect(record.startsWith(`${credential}.`)).toBe(true);
+        expect(
+          readFileSync(path.join(credentialScratchDir, record), "utf8"),
+        ).toBe(path.join(workspace.dataRoot, JOB_FILE_NAMES.config));
         const partner = startCli({
           args: ["exchange", "input.csv", "out/"],
           cwd: workspace.partnerDir,

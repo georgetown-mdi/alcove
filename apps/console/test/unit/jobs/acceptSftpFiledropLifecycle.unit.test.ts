@@ -19,6 +19,7 @@ import { encodeInvitation } from "@alcove/core/config/invitation";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import {
+  STUB_ACCEPT_SERVER_PASSWORD,
   STUB_CLI_PATH,
   TEST_ACCEPTED_INVITATION,
   TEST_HOST_KEY_FINGERPRINT,
@@ -211,6 +212,7 @@ function writtenConnection(
       username: "linkage",
       ...directories,
       hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+      password: STUB_ACCEPT_SERVER_PASSWORD,
     },
     ...retain,
   };
@@ -543,7 +545,11 @@ describe("an SFTP acceptance", () => {
 
     function pastedFiles({ pastedPath }: HeldConsole): Array<string> {
       const folder = path.dirname(pastedPath!);
-      return fs.readdirSync(folder).map((name) => path.join(folder, name));
+      // A record of what names a credential is beside it, its name suffixed.
+      return fs
+        .readdirSync(folder)
+        .filter((name) => !name.includes("."))
+        .map((name) => path.join(folder, name));
     }
 
     async function run({ manager }: HeldConsole): Promise<JobRecord> {

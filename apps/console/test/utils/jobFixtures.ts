@@ -300,6 +300,10 @@ export function acceptedConfigDocument({
   });
 }
 
+/** What an accepted configuration states as its password for the stub to put
+ * the `--server-password` it is given in its place. */
+export const STUB_ACCEPT_SERVER_PASSWORD = "@stub-server-password";
+
 /** The stub CLI environment for an `accept` that writes
  * {@link acceptedConfigDocument} and a key file holding `sharedSecret`. */
 export function acceptStubEnv(

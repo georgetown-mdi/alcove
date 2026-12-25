@@ -7,7 +7,10 @@ import {
 import { CONTROL_OR_DIRECTION_CHARACTER } from "@alcove/printed-run-commands/dockerRunCommand";
 import { cmdTaskSchedulerLine } from "@recurring/scheduleTemplates";
 
-import type { HandoffLauncher } from "@alcove/console-job-api/jobHandoff";
+import type {
+  HandoffKeptCredential,
+  HandoffLauncher,
+} from "@alcove/console-job-api/jobHandoff";
 
 /**
  * The launcher's run mode, as one line run by hand and one scheduler entry.
@@ -173,9 +176,21 @@ export function launcherNetworkShareNote(
   );
 }
 
-/** What a run whose SFTP credential was pasted needs before it is scheduled. */
-export const LAUNCHER_PASTED_CREDENTIAL_NOTE =
-  "The SFTP credential you pasted into the console is not saved as a file, " +
-  "and a scheduled run needs one. Save it as a file in your working folder, " +
-  "set the credential path in alcove.yaml to that file's name, and keep " +
-  "that folder out of any sync.";
+/** What a run whose SFTP credential was pasted needs before these lines
+ * schedule it. They mount no volume for the console's credential folder. */
+export function launcherPastedCredentialNote(
+  credentialKept: HandoffKeptCredential | undefined,
+): string {
+  const unread =
+    credentialKept === "mount"
+      ? "A scheduled run reads the file the console wrote your pasted SFTP " +
+        "credential to only in a container with the same volume at the same " +
+        "path, which these lines do not mount. "
+      : "A scheduled run cannot read the file the console wrote your pasted " +
+        "SFTP credential to. ";
+  return (
+    `${unread}Save the credential as a file in your working folder, set the ` +
+    "credential path in alcove.yaml to that file's name, and keep that " +
+    "folder out of any sync."
+  );
+}

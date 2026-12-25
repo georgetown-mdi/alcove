@@ -22,6 +22,7 @@ import {
   jobInvitationRequestSchema,
 } from "@alcove/console-job-api/intentSchemas";
 import { invitationTokenOf, inviteArgv } from "@jobs/inviteChild";
+import { AuthoredResources } from "@jobs/authoredResources";
 import { CAPTURED_STDERR_CAP } from "@jobs/capturedCliChild";
 import { HANDOFF_CREDENTIAL_PATH_PLACEHOLDER } from "@jobs/handoff";
 import { JobManager } from "@jobs/jobManager";
@@ -866,11 +867,84 @@ describe("an sftp inviter's run", () => {
     expect(fs.existsSync(pastedPath)).toBe(false);
   });
 
+  test("a mint that fails leaves the pasted credential to its connection alone", async () => {
+    const { manager, pastedPath } = await pastedCredentialManager({
+      STUB_EXIT_CODE: "64",
+    });
+    await expect(
+      manager.mintInvitation(sftpInvitationRequest()),
+    ).rejects.toThrow();
+    expect(fs.readdirSync(path.dirname(pastedPath))).toEqual([
+      path.basename(pastedPath),
+    ]);
+    manager.clearAuthoredSftpServer();
+    expect(fs.existsSync(pastedPath)).toBe(false);
+  });
+
   test("deletes the pasted credential on a re-author when no pair names it", async () => {
     const { manager, pastedPath } = await pastedCredentialManager();
     authorSftp(manager);
     expect(fs.existsSync(pastedPath)).toBe(false);
   });
+
+  test("starts the run though the sweep cannot delete a file", async () => {
+    const { manager, pastedPath } = await pastedCredentialManager();
+    await manager.mintInvitation(sftpInvitationRequest());
+    const stray = path.join(path.dirname(pastedPath), "stray");
+    fs.writeFileSync(stray, "left over");
+    const rmSync = fs.rmSync;
+    let refused = 0;
+    const refusal = vi
+      .spyOn(fs, "rmSync")
+      .mockImplementation((target, options) => {
+        if (target !== stray) return rmSync(target, options);
+        refused += 1;
+        throw Object.assign(new Error("not permitted"), { code: "EPERM" });
+      });
+    try {
+      const id = await manager.createJob(runIntent());
+      await exited(manager, id);
+      expect(manager.getJob(id)?.terminal?.outcome).toBe("succeeded");
+    } finally {
+      refusal.mockRestore();
+    }
+    expect(refused).toBeGreaterThan(0);
+    expect(fs.existsSync(stray)).toBe(true);
+  });
+
+  test.each([
+    ["account", "account"],
+    ["mount", "mount"],
+    ["container", undefined],
+  ] as const)(
+    "states in the hand-off where a credential on the %s is kept, while its file is there",
+    async (place, stated) => {
+      const { manager, pastedPath } = await pastedCredentialManager();
+      await manager.mintInvitation(sftpInvitationRequest());
+      const placeSpy = vi
+        .spyOn(AuthoredResources.prototype, "pastedCredentialPlace")
+        .mockReturnValue(place);
+      try {
+        const handoffOfARun = async () => {
+          const id = await manager.createJob(runIntent());
+          await exited(manager, id);
+          const handoff = manager.getJobHandoff(id);
+          await discard(manager, id);
+          return handoff;
+        };
+        const kept = await handoffOfARun();
+        expect(kept?.credentialPasted).toBe(true);
+        expect(kept?.credentialKept).toBe(stated);
+
+        fs.rmSync(pastedPath);
+        const gone = await handoffOfARun();
+        expect(gone?.credentialPasted).toBe(true);
+        expect(gone).not.toHaveProperty("credentialKept");
+      } finally {
+        placeSpy.mockRestore();
+      }
+    },
+  );
 
   /** Set the pair's `connection.server.password` to `reference` during a
    * run, so the pair records the edit as that run's own change. */
