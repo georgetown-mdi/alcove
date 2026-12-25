@@ -29,7 +29,10 @@ import {
 } from "@psi/managed/managedRecordPartnerCertificate";
 import { managedExchangeLapsed } from "@psi/managed/managedExpiry";
 import { raisedStandingCondition } from "@psi/managed/managedRecordLastRun";
-import { tooLargeFailureClause } from "@psi/managed/managedFailureCopy";
+import {
+  OVERSIZED_INPUT_CLAUSE,
+  tooLargeFailureClause,
+} from "@psi/managed/managedFailureCopy";
 import { turnKeyFailureText } from "@psi/transport/providerTurn";
 
 import { dateLabel, dateTimeLabel } from "@psi/formatting";
@@ -186,6 +189,7 @@ export function relayRegistrationPendingLine(
  * per-exchange surface the row opens. A benign tier is never treated as attack framing
  * here; the unexplained tier displays as "needs you to check with your partner", the
  * plain lead without the checklist. `at` is the last run's phrased instant;
+ * `oversizedInput` is whether an input failure was over the size limit;
  * `tooLargeReading` is what a too-large run recorded of the set it refused;
  * `termsProposalStored` is whether a terms change waits on this
  * device for the operator's decision; `reach` is what the storage and
@@ -198,6 +202,7 @@ export function relayRegistrationPendingLine(
 function tierStatus(
   tier: ManagedFailureTier,
   at: string,
+  oversizedInput: boolean,
   tooLargeReading: TooLargeReading,
   termsProposalStored: boolean,
   reach: SavedExchangeReach,
@@ -210,7 +215,9 @@ function tierStatus(
     case "expired":
       return "Shared secret expired; re-invite to run again";
     case "input":
-      return `Last run could not use your input file (${at})`;
+      return oversizedInput
+        ? `Last run stopped: ${OVERSIZED_INPUT_CLAUSE} (${at}); put a smaller file in place or use the command-line tool`
+        : `Last run could not use your input file (${at})`;
     case "terms-shortfall":
       return `Last run stopped before connecting (${at}); settle the terms or use a covering file`;
     case "too-large":
@@ -397,6 +404,7 @@ function lastRunStatus(
   return tierStatus(
     tier,
     at,
+    record.lastRun?.oversizedInput === true,
     record.lastRun ?? {},
     local?.termsProposal !== undefined,
     reach,

@@ -10,6 +10,7 @@ import {
 import { NO_STANDING_CONDITION } from "@psi/managed/managedExchangeRecord";
 import { applyManagedExchangeLastRun } from "@psi/managed/managedRecordLastRun";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
+import { dateTimeLabel } from "@psi/formatting";
 
 import { SFTP_RECORD_FIELDS } from "../../utils/sftpNoShow";
 import { managedRecordFixture as record } from "../../utils/managedRecordFixture";
@@ -155,6 +156,31 @@ describe("savedExchangeRow", () => {
     );
     expect(row.status).toMatch(/; split your input$/);
     expect(row.status).not.toMatch(/too large|browser/i);
+  });
+
+  test.each([
+    {
+      name: "over the size limit",
+      marker: { oversizedInput: true as const },
+      lead: "Last run stopped: your input file is larger than the 200 MB maximum",
+      step: "; put a smaller file in place or use the command-line tool",
+    },
+    {
+      name: "with no size marker",
+      marker: {},
+      lead: "Last run could not use your input file",
+      step: "",
+    },
+  ])("an input failure $name", ({ marker, lead, step }) => {
+    const at = "2026-07-10T09:00:00.000Z";
+    const row = savedExchangeRow(
+      record({
+        lastRun: { at, outcome: "failed", failureKind: "input", ...marker },
+      }),
+      undefined,
+      NOW,
+    );
+    expect(row.status).toBe(`${lead} (${dateTimeLabel(new Date(at))})${step}`);
   });
 
   test("a linkage shortfall displays as its own quiet line, not the input file's", () => {

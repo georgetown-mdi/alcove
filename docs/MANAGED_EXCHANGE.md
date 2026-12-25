@@ -707,9 +707,14 @@ holds input only around the run (see
 [SECURITY_DESIGN.md](SECURITY_DESIGN.md#metadata-at-rest-presence-and-shape)).
 
 **A file over the size limit.** The app reads an input file of up to 200 MiB, on
-every path. A larger one fails the run before any connection is attempted, and
-the run, the notification, and the next visit name the limit. Use a file under
+every path. A larger one fails the run before any connection is attempted. A run
+you are watching, the between-visit notification, the saved-exchanges list, and
+the run history on the exchange's page each name the limit. Use a file under
 200 MiB, or run the exchange with the command line app, which takes larger files.
+The record notes that the limit stopped the run. For an input failure without
+that note, the saved-exchanges list and the run history say only that the input
+file could not be used, and the between-visit notification says it is missing,
+unreadable, or lacks the columns.
 
 **A file that cannot satisfy the terms.** On every path the app rejects an input
 file that cannot satisfy the standing terms: every agreed linkage key must be

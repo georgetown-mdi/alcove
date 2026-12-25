@@ -542,9 +542,11 @@ export interface ManagedExchangeLastRun {
    * agreed-keys copy where it is absent. */
   singleColumnInput?: true;
   /** Present only on an `"input"` failure whose input file was over the size
-   * the app reads. The next visit's summary and the between-visit notice name
-   * that limit where it is set, and the missing, unreadable, or mismatched
-   * file where it is absent. */
+   * the app reads. Where it is set, the saved-exchanges list, the run history,
+   * and the between-visit notification name that limit. Where it is absent,
+   * the list and the history say only that the input file could not be used,
+   * and the notification says it is missing, unreadable, or lacks the
+   * columns. */
   oversizedInput?: true;
   /** Present only on a `"too-large"` failure: which bound the set was over.
    * The next visit's summary and the between-visit notice name that bound and

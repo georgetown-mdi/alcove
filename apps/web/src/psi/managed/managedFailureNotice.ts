@@ -23,6 +23,7 @@ import { turnKeyFailureText } from "../transport/providerTurn";
 
 import {
   CLEAR_EXCHANGE_FOLDER_STEP,
+  OVERSIZED_INPUT_CLAUSE,
   OWN_LEFTOVER_FILE_STEP,
   PARTNER_KEPT_SECRET_NEXT_RUN_REACHES,
   PARTNER_MAY_HAVE_SECRET_NEXT_RUN_MAY_REACH,
@@ -210,7 +211,7 @@ export function termsShortfallText(singleColumn: boolean): ManagedFailureText {
 export function oversizedInputText(): ManagedFailureText {
   const maxMb = MAX_CSV_FILE_BYTES / 1024 ** 2;
   return {
-    cause: `Your input file is larger than the ${maxMb} MB maximum.`,
+    cause: sentence(OVERSIZED_INPUT_CLAUSE),
     step:
       `Put a CSV file under ${maxMb} MB in place (${MANAGED_INPUT_FILE_NAME} ` +
       "in this exchange's folder, where it has one). The command-line tool " +

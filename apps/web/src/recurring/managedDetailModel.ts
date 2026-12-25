@@ -23,6 +23,7 @@ import { UNNAMED_PARTY_LABEL } from "@alcove/core/records/partyIdentityDisplay";
 import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
 
 import {
+  OVERSIZED_INPUT_CLAUSE,
   TERMS_MAY_BE_DISCLOSED,
   tooLargeFailureClause,
 } from "@psi/managed/managedFailureCopy";
@@ -488,6 +489,8 @@ const FAILURE_KIND_LABELS: Record<
 function failureLabel(entry: ManagedExchangeLastRun): string | undefined {
   const kind = entry.failureKind;
   if (kind === undefined) return undefined;
+  if (kind === "input" && entry.oversizedInput === true)
+    return OVERSIZED_INPUT_CLAUSE;
   return kind === "too-large"
     ? tooLargeFailureClause(entry)
     : FAILURE_KIND_LABELS[kind];

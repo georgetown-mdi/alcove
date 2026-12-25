@@ -21,6 +21,7 @@ import {
   isShardStalled,
   olderVersionOf,
 } from "@alcove/core/failureClass";
+import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/connection/binaryPackBounds";
 import { UnfinishedHelloAtEntryError } from "@alcove/errors/errors";
 import { isConsoleBuild } from "@utils/clientConfig";
@@ -160,6 +161,12 @@ export function tooLargeFailureClause(reading: TooLargeReading): string {
       return "your file is too large to send";
   }
 }
+
+/** What stopped a run on an input file over the size the app reads, as a
+ * lowercase clause; its limit is the file picker's. */
+export const OVERSIZED_INPUT_CLAUSE = `your input file is larger than the ${
+  MAX_CSV_FILE_BYTES / 1024 ** 2
+} MB maximum`;
 
 /** The title over a too-large failure; shared by the one-shot exchange and
  * the console. */

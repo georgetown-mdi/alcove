@@ -310,7 +310,7 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
     expect(failure.message).toContain("nothing left this device");
   });
 
-  test("an input over the size limit names the limit the file picker names, live and at the next visit", () => {
+  test("an input over the size limit names the limit the file picker names, in the live alert and the notification's text", () => {
     const rejection = {
       reason: "acquire",
       cause: new ManagedInputFileTooLargeError(MAX_CSV_FILE_BYTES),
@@ -367,7 +367,7 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
     ],
     ["a refused permission", new HandlePermissionError("denied", "read")],
     ["an unreadable file", new Error("Unexpected quote in field")],
-  ])("%s keeps the fixed copy at the next visit", (_name, cause) => {
+  ])("%s keeps the fixed copy in the notification's text", (_name, cause) => {
     const recorded = managedRunTierFailure(
       "input",
       record({
