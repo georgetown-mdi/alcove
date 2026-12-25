@@ -6,7 +6,7 @@
 
 The app-shell worker (`public/serviceWorker.js`) warms each path in its `SHELL_ROUTES` by fetching the document and caching the assets that document names. A single shared document would name only the shell's code, leaving every other route unusable offline. So each route gets its own document: `hosted/index.html` with the root route's head plus a `modulepreload` link for every chunk holding the route file's modules and that chunk's static imports, and a stylesheet link for the stylesheets those chunks import. The root's document is `index.html`; every other is its path plus `.html`, which a static host serves at the extensionless path (`/saved/_` is `saved/_.html`).
 
-The page list is the worker's own list, so the two cannot disagree. Lazily imported code is not linked: it is fetched when used.
+The page list is the worker's own list, so the two cannot disagree. Lazily imported code and the workers' files are not linked. Every document lists them in a `<meta name="alcove-on-demand-files">` instead, and the page has them stored after it loads ([app-shell-service-worker.md](app-shell-service-worker.md#a-page-left-open-across-a-deployment)).
 
 ## No catch-all rewrite
 
@@ -19,7 +19,7 @@ The build writes `_headers` (`hosted/headersFile.ts`), the file Cloudflare Pages
 - `/*` gets the four security headers, taken from `securityResponseHeaders` in `packages/page-serving/src/securityHeaders.ts`, the value the console server applies in code. The reason for each header: [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#channel-security).
 - `/assets/*` gets `Cache-Control: public, max-age=31536000, immutable`. Every file under `/assets/` has a content hash in its name.
 
-The `/assets/*` rule matches by path, so a missing `/assets/` URL gets the root document with 200 and the one-year immutable `Cache-Control` (a harness test pins this). This is accepted: asset URLs carry a content hash, a URL that misses never becomes valid later, and the service worker refuses to store a response whose content type is not the asset's.
+The `/assets/*` rule matches by path, so a missing `/assets/` URL gets the root document with 200 and the one-year immutable `Cache-Control` (a harness test pins this). This is accepted: asset URLs contain a content hash, and the service worker neither stores nor serves a response whose content type is not the asset's. The browser's own HTTP cache does keep the root document under that URL, which matters if a later deployment, such as a rollback, brings the file name back ([app-shell-service-worker.md](app-shell-service-worker.md#a-page-left-open-across-a-deployment)).
 
 Everything else keeps Pages' default `Cache-Control: public, max-age=0, must-revalidate`, so the documents and `serviceWorker.js` revalidate on every load.
 

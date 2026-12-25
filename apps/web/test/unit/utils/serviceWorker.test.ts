@@ -245,6 +245,97 @@ describe("the warm-routes message", () => {
   });
 });
 
+describe("the store-files message", () => {
+  const cap = serviceWorkerConstant("MAX_ASSET_ENTRIES");
+  const ENGINE = "/assets/engine-HHHH8888.js";
+  const WORKER = "/assets/psi.worker-JJJJ9999.js";
+  const storeFiles = { type: "alcove-store-files", paths: [ENGINE, WORKER] };
+
+  async function runningHarness() {
+    const harness = servedHarness();
+    for (const path of [ENGINE, WORKER])
+      harness.network.route(path, () => javascript(`// ${path}`));
+    await harness.install();
+    await harness.activate();
+    return harness;
+  }
+
+  const requestsFor = (harness: ServiceWorkerHarness, path: string) =>
+    harness.network.requested.filter((requested) => requested === path).length;
+
+  test("stores the files, which then load though the host has dropped them", async () => {
+    const harness = await runningHarness();
+
+    await harness.postMessage(storeFiles);
+    for (const path of [ENGINE, WORKER])
+      harness.network.route(path, () => html(shellDocument()));
+
+    for (const path of [ENGINE, WORKER]) {
+      const response = await harness.handleFetch(subresourceRequest(path));
+      expect(await response?.text()).toBe(`// ${path}`);
+      expect(requestsFor(harness, path)).toBe(1);
+    }
+  });
+
+  test("keeps a file stored several deployments ago ahead of the trim", async () => {
+    const harness = await runningHarness();
+    await harness.postMessage(storeFiles);
+    const later = Array.from(
+      { length: cap - 2 },
+      (_, index) => `/assets/later-${String(index)}.js`,
+    );
+    for (const path of later)
+      harness.network.route(path, () => javascript(`// ${path}`));
+    for (const path of later.slice(0, cap / 2))
+      await harness.handleFetch(subresourceRequest(path));
+
+    await harness.postMessage(storeFiles);
+    for (const path of later.slice(cap / 2))
+      await harness.handleFetch(subresourceRequest(path));
+    await harness.handleFetch(subresourceRequest("/assets/index-AAAA1111.js"));
+
+    const cached = harness.cachedUrls(ASSET_CACHE);
+    expect(cached.length).toBe(cap);
+    for (const path of [ENGINE, WORKER]) {
+      expect(cached).toContain(`${HARNESS_ORIGIN}${path}`);
+      expect(requestsFor(harness, path)).toBe(1);
+    }
+  });
+
+  test("stores no document the host answers for a file it has dropped", async () => {
+    const harness = await runningHarness();
+    harness.network.route(ENGINE, () => html(shellDocument()));
+
+    await harness.postMessage(storeFiles);
+
+    const cached = harness.cachedUrls(ASSET_CACHE);
+    expect(cached).not.toContain(`${HARNESS_ORIGIN}${ENGINE}`);
+    expect(cached).toContain(`${HARNESS_ORIGIN}${WORKER}`);
+  });
+
+  test("requests nothing but build assets", async () => {
+    const harness = await runningHarness();
+    const before = harness.network.requested.length;
+
+    await harness.postMessage({
+      type: "alcove-store-files",
+      paths: ["/api/peerjs", "/saved/an-id", "/assets/../api/jobs.js"],
+    });
+
+    expect(harness.network.requested.length).toBe(before);
+  });
+
+  test("leaves the files to the network when the browser stores nothing", async () => {
+    const harness = await runningHarness();
+    harness.storageFails.put(true);
+
+    await expect(harness.postMessage(storeFiles)).resolves.toBeUndefined();
+
+    const response = await harness.handleFetch(subresourceRequest(ENGINE));
+    expect(await response?.text()).toBe(`// ${ENGINE}`);
+  });
+});
+
 describe("requests the worker does not intercept", () => {
   let harness: ServiceWorkerHarness;
   beforeEach(async () => {
@@ -623,6 +714,24 @@ describe("a response whose content type does not match its path", () => {
     expect(harness.cachedUrls(ASSET_CACHE)).toEqual([
       `${HARNESS_ORIGIN}${MISSING_ASSET}`,
     ]);
+  });
+
+  test("is not served from the store, and the file replaces it", async () => {
+    const harness = servedHarness();
+    await harness.seedCache(ASSET_CACHE, {
+      [MISSING_ASSET]: html(shellDocument()),
+    });
+    harness.network.route(MISSING_ASSET, () =>
+      javascript("// the asset, deployed"),
+    );
+
+    for (let request = 0; request < 2; request += 1) {
+      const response = await harness.handleFetch(
+        subresourceRequest(MISSING_ASSET),
+      );
+      expect(await response?.text()).toBe("// the asset, deployed");
+    }
+    expect(harness.network.requested).toEqual([MISSING_ASSET]);
   });
 
   test("is not stored when its type names another kind of asset", async () => {

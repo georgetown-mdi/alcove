@@ -6,6 +6,7 @@ import {
 } from "@psi/managed/managedAppUpdate";
 import {
   SKIP_WAITING_MESSAGE,
+  STORE_FILES_MESSAGE,
   WARM_ROUTES_MESSAGE,
   appShellUpdateApplying,
   appShellUpdateReady,
@@ -414,6 +415,42 @@ describe("warming every route's code", () => {
   });
 });
 
+describe("storing the page's on-demand files", () => {
+  const onDemandFiles = ["/assets/engine-AAAA1111.js"];
+  const storeFiles = { type: STORE_FILES_MESSAGE, paths: onDemandFiles };
+
+  test("is asked for at registration and on a claim", async () => {
+    const controller = fakeWorker("activated");
+    const fake = fakeContainer({ controller: controller.worker });
+
+    await registerAppShell(fake.container, { onDemandFiles });
+    expect(controller.messages).toEqual([storeFiles, WARM_ROUTES_MESSAGE]);
+
+    fake.changeController();
+
+    expect(controller.messages).toEqual([
+      storeFiles,
+      WARM_ROUTES_MESSAGE,
+      storeFiles,
+      WARM_ROUTES_MESSAGE,
+    ]);
+  });
+
+  test("is asked of the controlling worker while another waits", async () => {
+    const controller = fakeWorker("activated");
+    const waiting = fakeWorker("installed");
+    const fake = fakeContainer({
+      controller: controller.worker,
+      waiting: waiting.worker,
+    });
+
+    await registerAppShell(fake.container, { onDemandFiles });
+
+    expect(controller.messages).toEqual([storeFiles]);
+    expect(waiting.messages).toEqual([]);
+  });
+});
+
 describe("a takeover ahead of the reload", () => {
   const BOUND_MS = 10_000;
 
@@ -773,6 +810,9 @@ describe("the messages the client and the worker exchange", () => {
     );
     expect(WARM_ROUTES_MESSAGE).toBe(
       serviceWorkerString("WARM_ROUTES_MESSAGE"),
+    );
+    expect(STORE_FILES_MESSAGE).toBe(
+      serviceWorkerString("STORE_FILES_MESSAGE"),
     );
   });
 });

@@ -22,6 +22,7 @@ import {
   serviceWorkerString,
 } from "../utils/serviceWorkerHarness";
 import { emergencyServiceWorkerSource } from "../../hosted/deployedServiceWorker";
+import { ON_DEMAND_FILES_META_NAME } from "../../src/utils/onDemandFiles";
 import { managedRecordFixture } from "../utils/managedRecordFixture";
 
 import { hasHostedBuild, hostedOutput } from "./prodServer";
@@ -74,6 +75,18 @@ function entryAsset(): { path: string; body: string } {
   )?.[1];
   if (path === undefined) throw new Error("index.html names no entry script");
   return { path, body: readFileSync(join(hostedOutput, path), "utf8") };
+}
+
+/** The paths of the files the build's documents list for a page to store: the
+ * matching engine and the PSI worker among them. */
+function listedOnDemandFiles(): Array<string> {
+  const document = readFileSync(join(hostedOutput, "index.html"), "utf8");
+  const content = new RegExp(
+    `<meta name="${ON_DEMAND_FILES_META_NAME}" content="([^"]+)"`,
+  ).exec(document)?.[1];
+  if (content === undefined)
+    throw new Error("index.html lists no on-demand files");
+  return content.split(" ").map((fileName) => `/${fileName}`);
 }
 
 /** The entry script with a harmful one ahead of it, which writes itself under
@@ -401,6 +414,30 @@ describe.skipIf(!hasHostedBuild)("the emergency service worker", () => {
       harmfulCopies: 0,
     });
     expect(await harmfulRuns(returned)).toBe(runsBefore + 1);
+  }, 120_000);
+
+  test("clears the files a page stored for a later run, and stores none again", async () => {
+    const listed = listedOnDemandFiles();
+    for (const name of ["psi_wasm_web", "psiCrypto.worker"])
+      expect(listed.some((path) => path.includes(name))).toBe(true);
+    const missing = (page: Page) =>
+      page.evaluate(
+        async ([name, paths]) => {
+          const cache = await caches.open(name);
+          const found = await Promise.all(paths.map((p) => cache.match(p)));
+          return paths.filter((_, index) => found[index] === undefined);
+        },
+        [`alcove-assets-${cacheVersion}`, listed] as const,
+      );
+    const tab = await open();
+    await expect.poll(() => missing(tab), { timeout: TAKEOVER_MS }).toEqual([]);
+
+    await takeOverOn(() => tab.reload(), 1);
+    await expectClean(tab);
+
+    // This load asks the emergency worker to store them.
+    await andLook(() => tab.reload());
+    await expectClean(tab);
   }, 120_000);
 
   test("ends the script in a page whose address changed since it was loaded", async () => {

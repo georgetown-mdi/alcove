@@ -12,6 +12,7 @@ import {
 } from "../../hosted/routeDocuments";
 import { colorSchemeScriptElement } from "../../src/utils/colorSchemeScript";
 import { declaredRoutes } from "../../hosted/declaredRoutes";
+import { onDemandFilesMetaContent } from "../../src/utils/onDemandFiles";
 import { rootDocumentHead } from "../../src/utils/documentHead";
 import { serviceWorkerStringArray } from "../../hosted/serviceWorkerSource";
 
@@ -36,6 +37,9 @@ const templateHtml = [
   "  <body></body>",
   "</html>",
 ].join("\n");
+
+const workerFile = "assets/psi.worker-GGGGGGGG.js";
+const lazyFile = "assets/lazy-FFFFFFFF.js";
 
 function chunk(
   fileName: string,
@@ -90,6 +94,11 @@ function fabricatedBundle(
       fileName: template,
       source: templateHtml,
     } as Rollup.OutputAsset,
+    [workerFile]: { type: "asset", fileName: workerFile } as Rollup.OutputAsset,
+    "robots.txt": {
+      type: "asset",
+      fileName: "robots.txt",
+    } as Rollup.OutputAsset,
     ...Object.fromEntries(chunks.map((c) => [c.fileName, c])),
   };
 }
@@ -112,7 +121,11 @@ interface PluginHooks {
 
 function resolvedPlugin(root = "/app"): PluginHooks {
   const plugin = hostedRouteDocuments(template) as Plugin & PluginHooks;
-  plugin.configResolved({ base: "/", root, build: { outDir: "dist/hosted" } });
+  plugin.configResolved({
+    base: "/",
+    root,
+    build: { outDir: "dist/hosted", assetsDir: "assets" },
+  });
   return plugin;
 }
 
@@ -155,13 +168,26 @@ describe("the hosted build's route documents", () => {
     expect(accept).toContain(
       '<link rel="stylesheet" crossorigin href="/assets/accept-CCCCCCCC.css">',
     );
-    expect(accept).not.toContain("lazy-FFFFFFFF");
+    expect(accept).not.toContain(`/${lazyFile}`);
     expect(accept.split("/assets/index-AAAAAAAA.js").length).toBe(2);
     expect(accept.split("/assets/index-AAAAAAAA.css").length).toBe(2);
   });
 
-  test("leave a route whose code is all in the shell at the template", () => {
-    expect(writtenDocuments().get("verify.html")).toBe(templateHtml);
+  test("link nothing more for a route whose code is all in the shell", () => {
+    const links = (html: string) => html.match(/<(?:link|script)[^>]*>/g);
+
+    expect(links(writtenDocuments().get("verify.html")!)).toEqual(
+      links(templateHtml),
+    );
+  });
+
+  test("each list the asset files that none of them links", () => {
+    const listed = onDemandFilesMetaContent([lazyFile, workerFile]);
+
+    for (const [name, html] of writtenDocuments())
+      expect(html, name).toContain(
+        `<meta name="alcove-on-demand-files" content="${listed}">`,
+      );
   });
 
   test("fail the build when no chunk holds a warmed route's file", () => {

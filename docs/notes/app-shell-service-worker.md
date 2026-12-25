@@ -26,7 +26,7 @@ The strategy is chosen per request class, against the shape of what `vite build`
 
 Two consequences follow. First, "cache-first" is safe here only because of the content hashing; it would be the wrong default for any unhashed asset, which is why the set that gets it is an enumerated list rather than a catch-all. Second, the asset cache is capped and trimmed oldest-first, because a continuously deployed origin otherwise accumulates every past deployment's chunks.
 
-A URL names its bytes only when the server sent those bytes. A static host answers a path it does not have, such as a previous deployment's chunk, with its fallback document as 200 `text/html`; stored under an `/assets/` URL, that document would be served in place of the code until the trim reached it. So every write of a build asset, icon, or the manifest stores a response only when its content type is the one its file extension names. A mismatch is served to the page and not stored.
+A URL names its bytes only when the server sent those bytes. A static host answers a path it does not have, such as a previous deployment's chunk, with its fallback document as 200 `text/html`; stored under an `/assets/` URL, that document would be served in place of the code until the trim reached it. So every write of a build asset, icon, or the manifest stores a response only when its content type is the one its file extension names. A mismatch is served to the page and not stored. A stored entry is held to the same rule when it is read: one whose content type does not match is not served, and the file is fetched in its place.
 
 ### One cached document, not one per route
 
@@ -36,7 +36,7 @@ Caching only the root's own response is also the more conservative choice. A dee
 
 ### How much of the app is precached, and when
 
-Caching the shell's own asset graph is not enough for the app to open offline: every route past the front page loads its own code chunk, and a chunk never fetched is a chunk not cached. Measured against the hosted static build on 2026-10-06, the shell's graph is 28 files and 4.1 MB; the union across every route is 50 files and 4.8 MB (uncompressed). At that measurement the exchange machinery was in the shell's graph, so the other routes added 0.7 MB. The page's WebAssembly PSI engine (about 290 kB) is in neither graph: it is loaded on demand (`apps/web/src/psi/webPsiEngine.ts`), and the worker reads asset paths only out of the route documents, none of which names it. Neither install nor the warm caches it; an exchange needs a network in any case, and a run's own fetch stores it like any other asset. From reading the code, not measured: a page left open across a deployment, whose browser has not stored the engine, asks for a file the host no longer has, so its run fails before it contacts the partner until the page is reloaded. The PSI worker's file is fetched at run time in the same way.
+Caching the shell's own asset graph is not enough for the app to open offline: every route past the front page loads its own code chunk, and a chunk never fetched is a chunk not cached. Measured against the hosted static build on 2026-10-06, the shell's graph is 28 files and 4.1 MB; the union across every route is 50 files and 4.8 MB (uncompressed). At that measurement the exchange machinery was in the shell's graph, so the other routes added 0.7 MB. The files a page loads only when it uses them, the matching engine among them, are in neither graph; the page has those stored itself ([below](#a-page-left-open-across-a-deployment)).
 
 Measured on the static host, a tab that warms nothing cannot open a route it has not visited once its network goes, which is the case an operator meets first. So the warm runs in a tab as well as in an installed app, and the split is by timing, not by how the app is being used:
 
@@ -46,6 +46,35 @@ Measured on the static host, a tab that warms nothing cannot open a route it has
 When a route's code is missing anyway -- storage refused, or the network went before the warm finished -- the route's error screen says the device is offline and names the recovery.
 
 The route list is hand-written in the worker (`SHELL_ROUTES`), which is exactly the kind of list that goes stale. A unit test reads the route paths out of the route files' own `createFileRoute` calls and fails when one is uncovered, so a new route cannot ship offline-broken unnoticed. What those entries pull out of a real deployment is a second question, and an integration spec answers it against the built server: it runs the worker's own extraction over each warmed route's served document and fails when a route brings back nothing the shell's install-time graph does not already hold.
+
+### A page left open across a deployment
+
+A page loads some of its build only when it is used: the matching engine (`apps/web/src/psi/webPsiEngine.ts`), the PSI worker, the CSV workers, the scheduler, and the SFTP connection. After a deployment the host answers a request for a file only the earlier build had with 200 and its root document, so a page still open from that build gets a web page in place of its engine.
+
+Measured in Chromium on 2026-12-24, in the built app on a host that answers this way, with an acceptor's page opened before the deployment and its exchange started after it:
+
+| The file the host no longer has | What happened |
+| ------------------------------- | ------------- |
+| The engine | The run failed before it contacted the partner, whose page went on waiting |
+| The PSI worker | The run failed after the two parties had connected and checked their settings. Both pages ended with a failed exchange |
+
+An inviter's page loads the engine when it creates the invitation and starts the PSI worker only once its partner has connected, so a deployment while it waits puts it in the second row.
+
+So each page has its own build's files stored in the background:
+
+- **Which files.** The hosted build lists in every document the asset files that no document links (`hosted/routeDocuments.ts`), so the list is the build's own. On 2026-12-24 it was seven files, 1.07 MB, or 0.39 MB compressed. The engine is in two of them, one for the page and one for the PSI worker, and a run loads both.
+- **When.** Once the page has loaded and a worker controls it, the page sends that worker its list. A page that finds a new worker waiting sends it to the outgoing one as well: the new worker may take over only after a further deployment has removed the files. The first time, this can hold that takeover back while they download.
+- **What it costs.** The page's start is unchanged: over 30 loads each on a loopback host, its heading showed after a median of 132 ms, against 130 ms for the build before. No file was requested from the host twice in any of the 30.
+- **What keeps them.** The trim drops the entry stored longest ago, which would be a file that many deployments have left unchanged. So a file already stored is written again from its stored copy when a page asks for it, which makes it the newest.
+
+`apps/web/test/integration/openPageAfterDeploy.test.ts` holds that a page has its whole build stored after its first load, each file requested once, and that an exchange between two pages opened before the deployment then completes.
+
+What this does not cover:
+
+- **A browser that does not store the files**, such as one whose storage is full. The page runs as in the table above, and says nothing about it.
+- **A deployment that lands before the files are stored**, which took under half a second from opening the page on the loopback host.
+- **A page left open while later loads in the same browser store so many files that the trim reaches its own.** At 66 files a build and a cap of 240, that is about three deployments that change every file.
+- **A wrong answer the browser keeps itself.** The host sends its root document for a missing `/assets/` file with the one-year lifetime of a real one ([hosted-static-build.md](hosted-static-build.md#the-host-configuration-file)), and the browser's HTTP cache, which is separate from the worker's store, keeps it. If a later deployment, such as a rollback, brings the file name back, that browser goes on getting the web page. Measured in Chromium on 2026-12-24: once an engine request had been answered that way and the file was back on the host, loading the engine failed in a new page and after a reload, with no request to the host, and worked once the HTTP cache was cleared. The worker never stored the wrong answer. Until then a run in that browser fails as in the table. Storing the files makes such a request rare, since an open page no longer asks the host for them.
 
 ### The update path
 

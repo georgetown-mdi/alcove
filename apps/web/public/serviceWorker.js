@@ -145,6 +145,12 @@ const SKIP_WAITING_MESSAGE = "alcove-skip-waiting";
  * client registration in `apps/web/src/utils/appShellUpdate.ts`. */
 const WARM_ROUTES_MESSAGE = "alcove-warm-routes";
 
+/** The `type` of the message a page posts to have the build assets in its
+ * `paths` stored: the files its own build loads only when they are used, such
+ * as the matching engine. Mirrored by the client registration in
+ * `apps/web/src/utils/appShellUpdate.ts`. */
+const STORE_FILES_MESSAGE = "alcove-store-files";
+
 /**
  * Every route of the app, as a path whose served document names that route's
  * code. Warming reads each one's asset graph, which is how a route the operator
@@ -201,6 +207,8 @@ self.addEventListener("message", (event) => {
     return;
   }
   if (event.data === WARM_ROUTES_MESSAGE) event.waitUntil(warmRouteAssets());
+  if (event.data?.type === STORE_FILES_MESSAGE)
+    event.waitUntil(storePageFiles(event.data.paths));
 });
 
 self.addEventListener("fetch", (event) => {
@@ -307,6 +315,20 @@ async function warmRouteAssets() {
 }
 
 /**
+ * Store the build assets a page names, so it can still load them once a
+ * deployment has removed them from the host. A path that is not a build asset's
+ * is dropped, by the pattern the documents are read with.
+ *
+ * One already stored is written again from its stored copy, which makes it the
+ * newest entry: a file that has not changed for several deployments is
+ * otherwise the first the trim drops.
+ */
+async function storePageFiles(paths) {
+  const assetPaths = hashedAssetPathsIn(paths.join("\n"));
+  await cacheAssetsWithinCap(assetPaths, { renew: true });
+}
+
+/**
  * Activate: discard every cache this scheme does not own, then take control of
  * already-open clients. Claiming matters on the first install -- the page that
  * registered the worker is otherwise uncontrolled until its next navigation, so
@@ -374,7 +396,7 @@ async function handleHashedAsset(request) {
   const cached =
     cache === undefined
       ? undefined
-      : await tryCache(() => cache.match(request));
+      : await tryCache(() => storedAsset(cache, request));
   if (cached !== undefined) return cached;
   const response = await fetch(request);
   if (cache !== undefined && isStorableAsset(request.url, response)) {
@@ -402,7 +424,7 @@ async function handleStaticAsset(request, hold) {
   const cached =
     cache === undefined
       ? undefined
-      : await tryCache(() => cache.match(request));
+      : await tryCache(() => storedAsset(cache, request));
   if (cached !== undefined) {
     hold(refreshInBackground(cache, request));
     return cached;
@@ -457,13 +479,18 @@ function hashedAssetPathsIn(servedDocument) {
  * A path already stored is skipped, which is what keeps a repeated warm from
  * refetching the whole graph. That is safe for the content-hashed assets (a
  * stored copy is the same bytes their URL names) and for the unhashed static
- * list, whose stored copies {@link handleStaticAsset} revalidates on use.
+ * list, whose stored copies {@link handleStaticAsset} revalidates on use. With
+ * `renew` it is written again from the stored copy, as the newest entry.
  */
-async function addAllIndividually(cache, paths) {
+async function addAllIndividually(cache, paths, { renew = false } = {}) {
   await Promise.all(
     paths.map(async (path) => {
       try {
-        if ((await cache.match(path)) !== undefined) return;
+        const stored = await storedAsset(cache, path);
+        if (stored !== undefined) {
+          if (renew) await cache.put(path, stored);
+          return;
+        }
         const response = await fetch(path);
         // Chromium holds the connection of a response whose body is never
         // read, and the batch stalls once the per-host connections run out.
@@ -489,10 +516,10 @@ async function addAllIndividually(cache, paths) {
  * warm. A batch larger than the whole cap is the one case that loses entries of
  * its own, keeping the {@link MAX_ASSET_ENTRIES} it stored last.
  */
-async function cacheAssetsWithinCap(paths) {
+async function cacheAssetsWithinCap(paths, options) {
   const assets = await tryCache(() => caches.open(ASSET_CACHE));
   if (assets === undefined) return;
-  await addAllIndividually(assets, paths);
+  await addAllIndividually(assets, paths, options);
   await tryCache(() => trimCache(assets, MAX_ASSET_ENTRIES));
 }
 
@@ -507,6 +534,16 @@ function isStorableAsset(url, response) {
     .trim()
     .toLowerCase();
   return ASSET_CONTENT_TYPES.get(extension)?.includes(mediaType) ?? false;
+}
+
+/** The copy `cache` has of the file `request` (a request or a path) names, or
+ * `undefined`. One whose content type is not the file's, such as a host's
+ * fallback document, is not used. */
+async function storedAsset(cache, request) {
+  const stored = await cache.match(request);
+  return stored !== undefined && isStorableAsset(request.url ?? request, stored)
+    ? stored
+    : undefined;
 }
 
 /** Drop the oldest entries until `cache` holds at most `max`. */

@@ -349,8 +349,11 @@ export interface ServiceWorkerHarness {
    */
   readonly heldByLastFetch: ReadonlyArray<Promise<unknown>>;
   /** Create a cache the worker did not, standing in for a previous scheme's
-   * leftovers. */
-  seedCache: (name: string) => Promise<void>;
+   * leftovers, holding `entries` by path. */
+  seedCache: (
+    name: string,
+    entries?: Readonly<Record<string, Response>>,
+  ) => Promise<void>;
   /** The names of every cache that exists. */
   cacheNames: () => Array<string>;
   /** The URLs stored in one cache, in insertion order. Empty for a cache that
@@ -559,8 +562,10 @@ export function createServiceWorkerHarness(): ServiceWorkerHarness {
       return responded === undefined ? undefined : await responded;
     },
     heldByLastFetch,
-    seedCache: async (name) => {
-      await cacheStorage.open(name);
+    seedCache: async (name, entries = {}) => {
+      const cache = await cacheStorage.open(name);
+      for (const [path, response] of Object.entries(entries))
+        await cache.put(path, response);
     },
     cacheNames: () => [...caches.keys()],
     cachedUrls: (name) => [...(caches.get(name)?.keys() ?? [])],
