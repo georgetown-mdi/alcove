@@ -1252,9 +1252,7 @@ describe("classifyManagedRunFailure: an SFTP server refusing connections", () =>
   });
 
   test("shows no alert at a later visit to a record without the kind", () => {
-    expect(
-      recordedRunFailure(stored, undefined, NOW, false),
-    ).toBeUndefined();
+    expect(recordedRunFailure(stored, undefined, NOW, false)).toBeUndefined();
   });
 
   test("records a transport failure once the data exchange began", () => {
