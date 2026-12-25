@@ -113,6 +113,11 @@ export interface RemedyContext {
    * for a wait that ran out depends on.
    */
   readonly inactivityRun?: InactivityLimitRun;
+  /**
+   * The relay that refused the exchange's key came from the partner's
+   * invitation, so this side holds no relay-owner token to enroll with.
+   */
+  readonly relayFromInvitation?: boolean;
 }
 
 const DEFAULT_CONTEXT: RemedyContext = { arrivalWait: "exchange" };
@@ -196,6 +201,19 @@ const RELAY_KEY_REFUSED_REMEDIES = {
   "other-key-after-rotation":
     "Leave the relay's key in place. If no run meets your partner, ask your " +
     "partner for a new invitation.",
+} as const;
+
+const INVITATION_RELAY_KEY_REFUSED_REMEDIES = {
+  "not-enrolled":
+    "The relay came from your partner's invitation " +
+    "(connection.invitation_relay). Ask your partner to enroll the exchange " +
+    "at its registrar, or to send a new invitation, then run the exchange " +
+    "again.",
+  "other-key":
+    "The relay came from your partner's invitation " +
+    "(connection.invitation_relay). Ask your partner to have the key it " +
+    "holds for this exchange replaced with the current one, or to send a new " +
+    "invitation, then run the exchange again.",
 } as const;
 
 /**
@@ -459,7 +477,10 @@ export const CLI_FAILURE_REMEDIES: {
         "the API token of the TURN key its key_id names, then run the " +
         "exchange again.",
   "turn-credential-not-minted": turnCredentialNotMintedRemedy,
-  "relay-key-refused": ({ state }) => RELAY_KEY_REFUSED_REMEDIES[state],
+  "relay-key-refused": ({ state }, { relayFromInvitation }) =>
+    relayFromInvitation === true && state !== "other-key-after-rotation"
+      ? INVITATION_RELAY_KEY_REFUSED_REMEDIES[state]
+      : RELAY_KEY_REFUSED_REMEDIES[state],
   "relay-proof-expired": relayProofExpiredRemedy,
   "relay-connection-failed": (cause) => {
     const relayTakesNoMessage =
@@ -606,6 +627,18 @@ export function markInactivityLimitRun<E>(err: E, run: InactivityLimitRun): E {
   return err;
 }
 
+const RELAY_FROM_INVITATION = annotationKey<true>(
+  "relay the partner's invitation named",
+);
+
+/**
+ * Record on `err` that the relay it reports came from the partner's
+ * invitation ({@link RemedyContext.relayFromInvitation}).
+ */
+export function markRelayFromInvitation<E extends object>(err: E): E {
+  return annotate(err, RELAY_FROM_INVITATION, true);
+}
+
 /**
  * The CLI's remedy for the catalog cause `err` holds anywhere in its cause
  * chain, else `undefined`: also for a tagged kind with no row here, since a
@@ -625,6 +658,7 @@ export function failureRemedy(err: unknown): string | undefined {
         termsApplyCommand: annotationOf(err, TERMS_APPLY_COMMAND),
         folderSource: folderSourceOf(err),
         inactivityRun: annotationOf(err, INACTIVITY_LIMIT_RUN),
+        relayFromInvitation: annotationOf(err, RELAY_FROM_INVITATION) === true,
       });
 }
 

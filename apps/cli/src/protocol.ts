@@ -322,6 +322,9 @@ export interface FileSyncRuntimeOptions {
   sweepExchangeFiles?: boolean;
   /** `--force-retain-sweep`: permit the sweep to wipe a retain-mode transcript. */
   forceRetainSweep?: boolean;
+  /** A first accept: meet the only unanswered partner hello in a kept folder
+   * whatever its age (docs/spec/FILE_SYNC_MODES.md, "A first accept"). */
+  meetLonePartnerOfAnyAge?: boolean;
   /** What named each shared folder of a `filedrop` run, for its folder
    * failures to state; a folder absent here is named by its path alone. */
   folderSources?: FolderSources;

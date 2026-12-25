@@ -2,11 +2,14 @@ import type { SFTPConnectionConfig } from "@alcove/connection-settings/connectio
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import {
+  configFileArgument,
+  shellWord,
+  shownPath,
+} from "@alcove/party-files/commandLine";
+import {
   pathsAsWritten,
   resolveConfigFilePaths,
 } from "@alcove/party-files/configFilePaths";
-import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { applyConnectionOverrides } from "../config";
 import type { RunnableConnectionConfig } from "../connectionFromUrl";
@@ -116,11 +119,12 @@ export function connectionOverKeptServer(
 }
 
 /**
- * The line an acceptance running on `connection` prints where
+ * What an acceptance running on `connection` prints where
  * `--server-host-key-fingerprint` gives a key the kept configuration `kept`
- * does not pin for that server. `undefined` where the flag is not given, the
- * configuration names another server or pins no key, each key given is one it
- * pins, or its pin cannot be read, since this run does not use it.
+ * does not pin for that server, with the command that pins it. `undefined`
+ * where the flag is not given, the configuration names another server or pins
+ * no key, each key given is one it pins, or its pin cannot be read, since this
+ * run does not use it.
  */
 export function keptHostKeyDiffersLine(
   connection: RunnableConnectionConfig,
@@ -149,10 +153,14 @@ export function keptHostKeyDiffersLine(
   }
   const pins = [pinned].flat();
   if ([given].flat().every((key) => pins.includes(key))) return undefined;
+  const value = Array.isArray(given) ? `[${given.join(",")}]` : given;
   return (
     "--server-host-key-fingerprint gives a host key that differs from the " +
-    `one in the configuration at ${redactAndRenderOperatorSuppliedText(
-      operatorSuppliedText(options.configFile),
-    )}. This run uses the flag's, and the file is unchanged.`
+    `one in the configuration at ${shownPath(options.configFile)}. This run ` +
+    "uses the flag's, and the file is unchanged: later runs check the key in " +
+    "the file. To have them check the flag's, run this once this acceptance " +
+    "finishes:\n" +
+    `  alcove config set${configFileArgument(options.configFile)} ` +
+    `connection.server.host_key_fingerprint=${shellWord(value)}`
   );
 }

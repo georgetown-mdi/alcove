@@ -293,6 +293,32 @@ export function serverProvisionFlag(
 }
 
 /**
+ * The {@link serverProvisionFlag} block with its credential files read. A
+ * credential the wake call could not send is a {@link UsageError} naming the
+ * flag and not the value.
+ */
+function readServerProvisionFlag(provision: ServerProvision): ServerProvision {
+  const read = resolveServerProvisionAtSignRefs(provision, {
+    bearer: "--server-provision-bearer",
+    password: "--server-provision-password",
+  });
+  try {
+    provisionRequest(read);
+  } catch (error) {
+    if (!(error instanceof UsageError)) throw error;
+    throw new UsageError(
+      read.auth?.bearer !== undefined
+        ? "--server-provision-bearer is empty or holds a space, line break, " +
+            "or non-ASCII character, which an HTTP header cannot send; check " +
+            "the token, or the file it names."
+        : "--server-provision-username holds a colon, which HTTP Basic " +
+            "authentication cannot send; use a username without one.",
+    );
+  }
+  return read;
+}
+
+/**
  * Add the `--log-level` / `--log-file` options, which every Alcove command
  * accepts with the same meaning. Declared once here and called from each
  * command's builder so the two flags keep one name, type, and description
@@ -785,8 +811,8 @@ export interface CommonBootstrapOptions {
   /**
    * {@link serverProvision} with its auth `@path` references read: the block a
    * wake call sends. Read at argument parsing, so an unreadable or empty
-   * referenced file is a `UsageError` (exit 64) raised before a command
-   * prints or mints anything.
+   * referenced file, or a credential the call cannot send, is a `UsageError`
+   * (exit 64) raised before a command asks, prints or mints anything.
    */
   serverProvisionRead?: ServerProvision;
   connectionTimeout?: number;
@@ -859,10 +885,7 @@ export function parseCommonBootstrapArgs(
     serverProvisionRead:
       serverProvision === undefined
         ? undefined
-        : resolveServerProvisionAtSignRefs(serverProvision, {
-            bearer: "--server-provision-bearer",
-            password: "--server-provision-password",
-          }),
+        : readServerProvisionFlag(serverProvision),
     connectionTimeout: durationFlagSeconds(
       argv,
       "connection-timeout",

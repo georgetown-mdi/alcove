@@ -166,6 +166,8 @@ interface OnlineBootstrapParams {
    * exchange` takes them (see protocol.FileSyncRuntimeOptions). */
   sweepExchangeFiles?: boolean;
   forceRetainSweep?: boolean;
+  /** See protocol.FileSyncRuntimeOptions. */
+  meetLonePartnerOfAnyAge?: boolean;
   /**
    * `--event-stream`: emit the opt-in NDJSON machine-interface stream on fd 3
    * for the online exchange (see protocol.FileSyncRuntimeOptions and
@@ -542,6 +544,7 @@ export async function runOnlineBootstrap(
       fileSyncRuntime: {
         sweepExchangeFiles: params.sweepExchangeFiles,
         forceRetainSweep: params.forceRetainSweep,
+        meetLonePartnerOfAnyAge: params.meetLonePartnerOfAnyAge,
         writeWithoutRenamingNoticeShown: params.writeWithoutRenamingNoticeShown,
         eventStream,
       },

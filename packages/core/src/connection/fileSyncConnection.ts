@@ -206,7 +206,7 @@ interface Options {
   // budget at the use site.
   ignoreFilesOlderThanMs?: number | "infinite";
   // Meet the only unanswered partner hello in the folder at start-up whatever
-  // its age. Constructor-only: a first accept in the web app sets it.
+  // its age. Constructor-only: a first accept sets it.
   meetLonePartnerOfAnyAge?: boolean;
   // Called at start-up, before the wait, when the run ignores an unanswered
   // partner hello for its age and has no other to meet.

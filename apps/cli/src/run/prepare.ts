@@ -898,7 +898,7 @@ export async function prepareTransport(
     build.client = client;
     const inactivityAtDefault =
       connection.options?.inactivityTimeoutMs === undefined;
-    // CLI-only sweep controls are passed straight to the constructor (the
+    // The invocation's own controls are passed straight to the constructor (the
     // verbose/joinerRecoveryMs precedent), never through config.options, so they
     // cannot be persisted to alcove.yaml. Spread conditionally so an unset value
     // does not clobber the constructor default.
@@ -909,6 +909,9 @@ export async function prepareTransport(
       }),
       ...(fileSyncRuntime.forceRetainSweep !== undefined && {
         forceRetainSweep: fileSyncRuntime.forceRetainSweep,
+      }),
+      ...(fileSyncRuntime.meetLonePartnerOfAnyAge !== undefined && {
+        meetLonePartnerOfAnyAge: fileSyncRuntime.meetLonePartnerOfAnyAge,
       }),
       inactivityTimeoutSettable: true,
       ...(auth && { maxJsonMessageBytes: KEX_MESSAGE_MAX_BYTES }),

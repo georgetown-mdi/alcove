@@ -28,6 +28,7 @@ import type {
   SFTPConnectionConfig,
 } from "@alcove/connection-settings/connection";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import { shellWord } from "@alcove/party-files/commandLine";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
 vi.mock("../../../src/util/prompt", async () => {
@@ -1556,20 +1557,31 @@ describe("alcove accept over a kept configuration and its key file", () => {
         }
 
         test.each([
-          { form: "a key", kept: OTHER_PIN, flag: THIRD_PIN },
+          {
+            form: "a key",
+            kept: OTHER_PIN,
+            flag: THIRD_PIN,
+            value: THIRD_PIN,
+          },
           {
             form: "one key among those given",
             kept: OTHER_PIN,
             flag: [OTHER_PIN, THIRD_PIN],
+            value: `[${OTHER_PIN},${THIRD_PIN}]`,
           },
         ])(
-          "$form the file does not pin is stated in one line naming the file",
-          async ({ kept, flag }) => {
+          "$form the file does not pin is stated once, with the command that changes the file's",
+          async ({ kept, flag, value }) => {
+            expect(YAML.parse(value)).toEqual(flag);
             const { files, stderr } = await acceptGiving(kept, flag);
             expect(stderr.split(DIFFERS)).toHaveLength(2);
             expect(stderr).toContain(
               `${DIFFERS}${files.configFile}. This run uses the flag's, and ` +
-                "the file is unchanged.",
+                "the file is unchanged: later runs check the key in the " +
+                "file. To have them check the flag's, run this once this " +
+                "acceptance finishes:\n" +
+                `  alcove config set --config-file=${pathAsShellWord(files.configFile)} ` +
+                `connection.server.host_key_fingerprint=${shellWord(value)}\n`,
             );
           },
         );

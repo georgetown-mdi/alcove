@@ -1702,10 +1702,10 @@ test("in the image with nothing mounted, the handler writes no identity beside a
   expect((thrown as Error).message).toBe("exit:64");
   expect(stdout).toBe("");
   expect(stderr).toContain(
-    "your signing identity would be written beside your configuration, at " +
-      `${path.join(shared, ".alcove-signing-identity.json")}, which is inside ` +
-      `the shared folder ${shared}, where your partner can read its private ` +
-      "key and sign as you; nothing was written.",
+    "your signing identity would be written beside your configuration, in " +
+      `${shared}. That folder is, or is inside, the shared folder, where ` +
+      "your partner can read its private key and sign as you; nothing was " +
+      "written.",
   );
   expect(stderr).toContain(
     `Mount a folder at ${signingFolder} to keep it in, or name a path ` +
@@ -1729,7 +1729,10 @@ test.skipIf(process.platform === "win32")(
     );
     expect((thrown as Error).message).toBe("exit:64");
     expect(stdout).toBe("");
-    expect(stderr).toContain(`which is inside the shared folder ${shared}, `);
+    expect(stderr).toContain(
+      `beside your configuration, in ${shared}. That folder is, or is ` +
+        "inside, the shared folder, ",
+    );
     expect(fs.existsSync(target)).toBe(false);
   },
 );

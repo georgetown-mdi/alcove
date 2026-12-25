@@ -24,7 +24,10 @@ import {
   webSocketRelayRedialsOn,
 } from "@alcove/relay-protocol/websocketRelayCloseCodes";
 
-import { INVITATION_RELAY_SETTING_REMEDY } from "../../failureRemedy";
+import {
+  INVITATION_RELAY_SETTING_REMEDY,
+  markRelayFromInvitation,
+} from "../../failureRemedy";
 import { framedTransport, sendCutError } from "./framedTransport";
 import {
   DEFAULT_CLOSE_FLUSH_TIMEOUT_MS,
@@ -232,6 +235,19 @@ export class UnexpectedRelayMessageError extends ConnectionError {}
 /** The relay a failure is about: its address, and which side set it. */
 type RelayAddress = Pick<WebSocketRelayDial, "url" | "source">;
 
+/** The relay refused the exchange's key, the remedy following who set it. */
+function relayKeyRefused(
+  { url, source }: RelayAddress,
+  state: FailureCauseOfKind<"relay-key-refused">["state"],
+): ConnectionError {
+  const error = relayFailure(
+    ConnectionError,
+    { kind: "relay-key-refused", state },
+    url,
+  );
+  return source === "invitation" ? markRelayFromInvitation(error) : error;
+}
+
 function relayConnectionFailed(
   { url, source }: RelayAddress,
   failure: Exclude<
@@ -283,19 +299,11 @@ export function relayRefusalError(
   const name = webSocketRelayCloseName(code);
   switch (name) {
     case "notEnrolled":
-      return relayFailure(
-        ConnectionError,
-        { kind: "relay-key-refused", state: "not-enrolled" },
-        url,
-      );
+      return relayKeyRefused(relay, "not-enrolled");
     case "proofRefused":
-      return relayFailure(
-        ConnectionError,
-        {
-          kind: "relay-key-refused",
-          state: afterCutRotation ? "other-key-after-rotation" : "other-key",
-        },
-        url,
+      return relayKeyRefused(
+        relay,
+        afterCutRotation ? "other-key-after-rotation" : "other-key",
       );
     case "proofExpired": {
       const refusal = relayFailure(

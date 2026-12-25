@@ -3707,6 +3707,84 @@ test("the both-swept advice is absent from a flagged retain-mode run", async () 
   expect(mockState.errors).not.toContain(BOTH_SWEPT_GUIDANCE);
 }, 20_000);
 
+// A partner in a kept folder whose hello is two hours old when this side
+// starts, past this side's peer timeout.
+async function runBesideAPartnerWaitingTwoHours(
+  peerTimeoutMs: number,
+  fileSyncRuntime: { meetLonePartnerOfAnyAge?: boolean },
+): Promise<PromiseSettledResult<RunProtocolResult>> {
+  // The default mock waits for the folder to empty, which a kept one never does.
+  vi.mocked(runExchange).mockImplementation((async () => ({
+    associationTable: [[], []],
+    partnerPayload: {},
+    matching: STUB_MATCHING,
+  })) as never);
+  const party = (
+    name: string,
+    runtime: { meetLonePartnerOfAnyAge?: boolean } = {},
+  ) =>
+    runProtocol({
+      connection: {
+        channel: "filedrop",
+        path: dropDir,
+        options: {
+          ...TWO_PARTY_OPTIONS,
+          retainFiles: true,
+          locklessRendezvous: true,
+          timestampInFilename: true,
+          peerTimeoutMs,
+        },
+      },
+      auth: {
+        sharedSecret: TOKEN_A,
+        keyStore: fileKeyStore(path.join(tmpDir, `${name}.key`)),
+      },
+      prepared: minimalPrepared,
+      output: path.join(tmpDir, `out-${name}`),
+      verbosity: -1,
+      loggerName: `test-${name}`,
+      fileSyncRuntime: runtime,
+    });
+  const partnerSettled = Promise.allSettled([party("partner")]);
+  const hello = await vi.waitFor(
+    () => {
+      const name = fs
+        .readdirSync(dropDir)
+        .find((entry) => /-hello-\d+\.json$/.test(entry));
+      expect(name).toBeDefined();
+      return path.join(dropDir, name!);
+    },
+    { timeout: 5_000 },
+  );
+  const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+  fs.utimesSync(hello, twoHoursAgo, twoHoursAgo);
+  const [result] = await Promise.allSettled([party("late", fileSyncRuntime)]);
+  await partnerSettled;
+  return result;
+}
+
+test("a run that meets a lone partner of any age exchanges with one that waited longer than its peer timeout", async () => {
+  const result = await runBesideAPartnerWaitingTwoHours(
+    PEER_WAIT_HANG_BACKSTOP_MS,
+    { meetLonePartnerOfAnyAge: true },
+  );
+  expect(result).toMatchObject({ status: "fulfilled" });
+}, 20_000);
+
+test("any other run ignores that partner's file and times out", async () => {
+  const result = await runBesideAPartnerWaitingTwoHours(
+    LONE_PARTY_PEER_BUDGET_MS,
+    {},
+  );
+  expect(result.status).toBe("rejected");
+  expect(
+    failureCauseOf((result as PromiseRejectedResult).reason),
+  ).toMatchObject({
+    kind: "partner-never-arrived",
+    ignoredHello: expect.anything(),
+  });
+}, 20_000);
+
 // --- Token rotation via runProtocol ------------------------------------------
 
 test("both key files hold the same rotated token after a successful exchange", async () => {

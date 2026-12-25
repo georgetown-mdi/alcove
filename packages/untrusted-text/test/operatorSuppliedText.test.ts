@@ -172,16 +172,68 @@ describe("a message partitioned by origin", () => {
     );
   });
 
-  it("escapes every span of a link that also kept its own line breaks", () => {
-    const message = messageWithOperatorText`could not read ${operatorSuppliedText(
-      WINDOWS_PATH,
-    )}`;
-    const error = keepFirstPartyLineBreaks(
-      keepOperatorSuppliedText(new Error(message.text), message),
-      [message.text],
+  /** `message` on an error marked with its spans and its own line breaks. */
+  const onItsLines = (message: MessageWithOperatorText): string =>
+    sanitizeErrorForDisplay(
+      keepFirstPartyLineBreaks(
+        keepOperatorSuppliedText(new Error(message.text), message),
+        message.text.split("\n"),
+      ),
     );
 
-    expect(sanitizeErrorForDisplay(error)).toContain("C:\\\\Users");
+  it("renders the path as typed and escapes the rest of a link that kept its line breaks", () => {
+    expect(
+      onItsLines(
+        messageWithOperatorText`${operatorSuppliedText(
+          WINDOWS_PATH,
+        )} disagrees:\n  - path: ${"share\\inbox\u202e"}`,
+      ),
+    ).toBe(`${WINDOWS_PATH} disagrees:\n  - path: share\\\\inbox\\u202e`);
+  });
+
+  it("opens no line for a break an operator-supplied span holds", () => {
+    const rendered = onItsLines(
+      messageWithOperatorText`could not read ${operatorSuppliedText(
+        "in\nput.csv",
+      )}\nrun again`,
+    );
+
+    expect(rendered).toBe("could not read in<0a>put.csv\nrun again");
+  });
+
+  it("escapes every line of a link holding a line that opens as a cause", () => {
+    const rendered = onItsLines(
+      messageWithOperatorText`${operatorSuppliedText(
+        WINDOWS_PATH,
+      )} is unreadable\ncaused by: ${"a forged link"}`,
+    );
+
+    expect(rendered).not.toContain("\ncaused by: ");
+    expect(rendered).toContain(ESCAPED_WINDOWS_PATH);
+  });
+
+  it("redacts a private-key block that runs across the spans of kept lines", () => {
+    const rendered = onItsLines(
+      messageWithOperatorText`-----BEGIN PRIVATE KEY-----\n${operatorSuppliedText(
+        "c2VjcmV0",
+      )}\n-----END PRIVATE KEY-----\nrun again`,
+    );
+
+    expect(rendered).toBe("[redacted private key]\nrun again");
+  });
+
+  it("spends one link budget over the spans and lines of a link", () => {
+    const line = `${"b".repeat(80)}\n`;
+    const rendered = onItsLines(
+      messageWithOperatorText`${operatorSuppliedText(
+        WINDOWS_PATH,
+      )}\n${line.repeat(COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH / 40)}the end`,
+    );
+
+    expect(rendered.endsWith(DISPLAY_TRUNCATION_MARKER)).toBe(true);
+    expect(rendered.length).toBeLessThanOrEqual(
+      COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH + DISPLAY_TRUNCATION_MARKER.length,
+    );
   });
 
   it("replaces a control character an operator-supplied span holds", () => {

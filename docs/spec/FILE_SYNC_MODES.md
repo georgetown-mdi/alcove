@@ -86,7 +86,7 @@ In retain mode with no sweep flag, the entry scan ([site 1](FILE_SYNC.md#the-fiv
 - every ack marker and every message under a non-empty id, its writer's: for a message, what precedes its timestamp, counter and byte count, read right-anchored; for an ack, what precedes a non-empty acknowledged name;
 - every abort marker under a non-empty id;
 - every answered hello under a non-empty id;
-- a hello in either directory that nobody answered, once it is older than `ignore_files_older_than_ms` (below), unless its id is one this party writes, or it is the one a first accept in the web app meets (below).
+- a hello in either directory that nobody answered, once it is older than `ignore_files_older_than_ms` (below), unless its id is one this party writes, or it is the one a first accept meets (below).
 
 Everything else reaches the guard as before: a lock, a `joining` sentinel, a bare name (a message, ack, abort marker or hello under an empty id), an unanswered hello of any age under this party's own id or `peer_id`, an unanswered hello in the outbound directory younger than `ignore_files_older_than_ms`, and an unanswered partner hello younger than it, which is met as a live partner.
 
@@ -94,10 +94,10 @@ Everything else reaches the guard as before: a lock, a `joining` sentinel, a bar
 
 **The age setting.** `ignore_files_older_than_ms` is the age at which the scan ignores an unanswered hello: a positive whole number of milliseconds up to `MAX_TIMER_MS` (about 24.8 days), or `infinite`, which never ignores one. Unset, it is this side's own peer timeout: when both parties set the same peer timeout, a partner run still waiting wrote its hello less than that long ago. A browser SFTP run sets its own wait, to the invitation's expiry or a scheduled attempt's length, and takes as the age the longer of that wait and the connection's peer timeout (`withRunPeerWait`, `apps/web/src/psi/transport/sftpRunPeerWait.ts`), so a partner that began waiting before a short run did is met. The age is this host's clock minus the hello's listed `modifyTime`, which is the one use this model makes of `modifyTime` ([I1](FILE_SYNC.md#invariants)).
 
-**A first accept in the web app.** A browser SFTP run that accepts an invitation meets the inviter's hello however old it is (`meetLonePartnerOfAnyAge`, [fileSyncConnection.ts](../../packages/core/src/connection/fileSyncConnection.ts)), while the invitation is valid: the run's wait is the time left to its expiry, counted from when the server is reached, and the key exchange refuses a partner met after the expiry.
+**A first accept.** A run that accepts an invitation with no key stored for it yet meets the inviter's hello however old it is (`meetLonePartnerOfAnyAge`, [fileSyncConnection.ts](../../packages/core/src/connection/fileSyncConnection.ts)): a browser SFTP run in the web app, and `alcove accept` over SFTP or a synced folder where the operator set no `ignore_files_older_than_ms`. An expired invitation is refused before the run, and the key exchange refuses a partner met after the expiry. The browser's wait is the time left to the expiry, counted from when the server is reached; the CLI's is its own peer timeout.
 
 - **Only a lone hello.** The age is waived for an unanswered partner hello in the inbound directory only where it is the only one there. Beside another, the age applies to each, since the run cannot tell which partner is waiting.
-- **Every other run applies the age.** That includes a saved exchange's runs, the web inviter's run, and the CLI's, `alcove accept` included, whose operator can raise `ignore_files_older_than_ms`.
+- **Every other run applies the age.** That includes a saved exchange's runs, either app's inviter, `alcove exchange`, and an `alcove accept` that finds a key stored. An age the operator set applies to a first `alcove accept` too.
 - **Limit -- a leftover is met too.** A lone hello that a killed run left, this side's own earlier attempt in a shared directory included, is taken for the inviter's at any age. The [bounded window](FILE_SYNC.md#phase-1----entry-present-peer-hello) then ends the run, naming the file.
 
 **An unanswered hello in a separate outbound directory.** A run that ends without closing, such as a browser run whose tab closes while it waits, leaves its hello in the outbound directory, and a later run under another id finds it there.

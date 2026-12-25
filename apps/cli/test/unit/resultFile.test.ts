@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { UsageError } from "@alcove/errors/errors";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { recordFilePathIn } from "../../src/recordFile";
@@ -232,7 +233,7 @@ describe("runFilesInSharedFolderWarnings", () => {
       keyFilePath: path.join(dir, ".alcove.key"),
     });
     expect(warnings).toEqual([
-      `the output folder ${output} is inside the shared folder ${shared}, ` +
+      `the output folder ${output} is inside the shared folder ${redactAndSanitizeForDisplay(shared)}, ` +
         "so anyone who can read that folder, your partner included, can " +
         "read the result, the exchange record, and its keys. Name an output " +
         "folder outside it.",
@@ -254,7 +255,7 @@ describe("runFilesInSharedFolderWarnings", () => {
       keyFilePath,
     });
     expect(warnings).toEqual([
-      `the key file ${keyFilePath} is inside the shared folder ${inbound}, ` +
+      `the key file ${keyFilePath} is inside the shared folder ${redactAndSanitizeForDisplay(inbound)}, ` +
         "so anyone who can read that folder, your partner included, can " +
         "read the shared secret it holds. Move it outside the folder and " +
         "pass its new path with --key-file.",
@@ -274,7 +275,7 @@ describe("runFilesInSharedFolderWarnings", () => {
     });
     expect(warnings).toEqual([
       `the signing identity file ${signingIdentityFilePath} is inside the ` +
-        `shared folder ${shared}, so anyone who can read that folder, your ` +
+        `shared folder ${redactAndSanitizeForDisplay(shared)}, so anyone who can read that folder, your ` +
         "partner included, can read the private key that signs your " +
         "receipts. Move it outside the folder and set " +
         "signing.identity_file to its new path.",
@@ -297,12 +298,57 @@ describe("runFilesInSharedFolderWarnings", () => {
       logFilePath,
     });
     expect(warnings).toEqual([
-      `the log file ${logFilePath} is inside the shared folder ${outbound}, ` +
+      `the log file ${logFilePath} is inside the shared folder ${redactAndSanitizeForDisplay(outbound)}, ` +
         "so anyone who can read that folder, your partner included, can " +
         "read what this run logs. Name a log file outside it with " +
         "--log-file.",
     ]);
   });
+
+  test.skipIf(process.platform === "win32")(
+    "the shared folder is escaped in each warning, and the operator's own path is not",
+    () => {
+      const shared = path.join(dir, "shared\u202e");
+      fs.mkdirSync(shared);
+      const link = path.join(dir, "li\\nk");
+      fs.symlinkSync(shared, link);
+      const connection = { channel: "filedrop", path: `${dir}\\shared\u202e` };
+      const shownFolder = `${dir}\\\\shared\\u202e`;
+      const cwd = process.cwd();
+      let warnings: string[];
+      try {
+        process.chdir(shared);
+        warnings = [
+          ...runFilesInSharedFolderWarnings({
+            connection,
+            output: path.join(link, "results"),
+            writeRecord: true,
+            keyFilePath: path.join(link, ".alcove.key"),
+            signingIdentityFilePath: path.join(link, "identity.json"),
+            logFilePath: path.join(link, "alcove.log"),
+          }),
+          ...runFilesInSharedFolderWarnings({
+            connection,
+            output: undefined,
+            writeRecord: true,
+            keyFilePath: undefined,
+          }),
+        ];
+      } finally {
+        process.chdir(cwd);
+      }
+      expect(warnings).toHaveLength(5);
+      for (const warning of warnings)
+        expect(warning).toContain(`the shared folder ${shownFolder}, so`);
+      for (const [at, name] of [
+        "results",
+        ".alcove.key",
+        "identity.json",
+        "alcove.log",
+      ].entries())
+        expect(warnings[at]).toContain(` ${path.join(link, name)} is inside`);
+    },
+  );
 
   test("a signing identity file and a log file outside the shared folder get no warning", () => {
     const shared = sharedFolder();

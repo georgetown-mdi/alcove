@@ -44,7 +44,7 @@ import {
 } from "@alcove/party-files/signingIdentityFile";
 import { warnOnIdentityDivergence } from "@alcove/party-files/signingIdentityDivergence";
 import {
-  identityInSharedFolderError,
+  configurationInSharedFolderError,
   identityInUnmountedFolderError,
   locateOwnSigningIdentity,
   signingIdentitySourceWords,
@@ -67,20 +67,19 @@ import type { SharedFolderConnection } from "./resultFile";
  * a default location inside a folder `connection` shares with the partner, or
  * a named path under the image's signing folder with nothing mounted at it. A
  * path the operator names is otherwise written where it names. `namedWith` is
- * how the command takes such a path, and `inSharedFolder` words the shared
- * folder's refusal.
+ * how the command takes such a path.
  */
 export function signingKeyWriteRefusal(
   location: SigningIdentityLocation,
   connection: SharedFolderConnection | undefined,
   namedWith?: string,
-  inSharedFolder = identityInSharedFolderError,
 ): UsageError | undefined {
-  if (location.source === "besideConfiguration" && connection !== undefined) {
-    const sharedFolder = sharedFolderHolding(connection, location.path);
-    if (sharedFolder !== undefined)
-      return inSharedFolder(location, sharedFolder, namedWith);
-  }
+  if (
+    location.source === "besideConfiguration" &&
+    connection !== undefined &&
+    sharedFolderHolding(connection, location.path) !== undefined
+  )
+    return configurationInSharedFolderError(location, namedWith);
   const unmountedFolder = unmountedSigningFolderHolding(location);
   return unmountedFolder === undefined
     ? undefined

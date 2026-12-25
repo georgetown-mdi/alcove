@@ -5171,12 +5171,13 @@ describe("handler: the --server-provision credential file on an online invite", 
     } as unknown as Arguments;
   }
 
-  test.each(["missing", "empty"])(
+  test.each(["missing", "empty", "unsendable"])(
     "a %s bearer file exits 64 before the invitation is printed",
     async (kind) => {
       const { input, options } = onlineFixture();
       const tokenFile = path.join(path.dirname(input), "wake.token");
       if (kind === "empty") fs.writeFileSync(tokenFile, "");
+      if (kind === "unsendable") fs.writeFileSync(tokenFile, "wake token");
       const runOnlineBootstrapMock = vi.mocked(runOnlineBootstrap);
       runOnlineBootstrapMock.mockResolvedValue({
         outcome: "completed",

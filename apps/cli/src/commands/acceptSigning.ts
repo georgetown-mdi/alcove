@@ -28,7 +28,6 @@ import {
 } from "@alcove/party-files/configFilePaths";
 import { expandTilde } from "@alcove/party-files/fileUtils";
 import {
-  configurationInSharedFolderError,
   locateOwnSigningIdentity,
   namedIdentityFile,
   resolveNamedFile,
@@ -442,7 +441,7 @@ export async function foundAcceptSigningIdentity(
  * The check {@link signingKeyForReceipts} makes before it writes a key, naming
  * a step this acceptance takes: a new configuration has no file to set
  * `signing.identity_file` in, and `--identity-file` takes only a key already
- * made. No refusal writes out the shared folder.
+ * made.
  */
 function acceptKeyWriteRefusal(
   keptConfiguration: boolean,
@@ -450,13 +449,7 @@ function acceptKeyWriteRefusal(
 ): KeyWriteRefusalFor {
   return (location, connection) => {
     const refusalNaming = (namedWith: string): UsageError | undefined =>
-      signingKeyWriteRefusal(
-        location,
-        connection,
-        namedWith,
-        (at, _sharedFolder, option) =>
-          configurationInSharedFolderError(at, option),
-      );
+      signingKeyWriteRefusal(location, connection, namedWith);
     if (keptConfiguration) return refusalNaming("signing.identity_file");
     const refusal = refusalNaming(
       "--identity-file, once the command below, with PATH replaced by that " +

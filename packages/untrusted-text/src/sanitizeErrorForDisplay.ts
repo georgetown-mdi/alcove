@@ -414,9 +414,13 @@ export function sanitizeKeepingLineBreaks(
  * The budget is the link's, spent in span order; the first span that does not
  * fit is cut and marked and the rest dropped. Redaction runs per span, so a
  * `BEGIN` marker in an operator's path costs that path and not the sentence
- * telling them what to do.
+ * telling them what to do. `keepsLineBreaks` keeps the breaks of the escaped
+ * spans; one inside an operator-supplied span becomes its marker either way.
  */
-function renderSpans(spans: ReadonlyArray<DisplaySpan>): string {
+function renderSpans(
+  spans: ReadonlyArray<DisplaySpan>,
+  keepsLineBreaks = false,
+): string {
   let rendered = "";
   for (const span of spans) {
     const room = COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH - rendered.length;
@@ -424,12 +428,33 @@ function renderSpans(spans: ReadonlyArray<DisplaySpan>): string {
     const text = redactPrivateKeyMaterial(span.text);
     const shown = span.operatorSupplied
       ? renderOperatorSuppliedSpanText(text, { maxLength: room })
-      : sanitizeForDisplay(text, { maxLength: room });
+      : keepsLineBreaks
+        ? sanitizeKeepingLineBreaks(text, room)
+        : sanitizeForDisplay(text, { maxLength: room });
     rendered += shown;
     // The render truncated and marked this span; no room is left for the rest.
     if (shown.length > room) break;
   }
   return rendered;
+}
+
+/**
+ * Escape one link that kept its own line breaks and may hold operator-supplied
+ * spans. The spans are rendered as typed only where the kept form is the
+ * message itself, so no line of it opens as a link boundary, and it holds no
+ * private-key marker, whose block could run across spans. Any other link has
+ * every line escaped.
+ */
+function renderKeptLines(
+  message: string,
+  kept: string,
+  spans: ReadonlyArray<DisplaySpan> | undefined,
+): string {
+  return spans !== undefined &&
+    kept === message &&
+    !holdsPrivateKeyMaterial(message)
+    ? renderSpans(spans, true)
+    : renderFirstPartyLineBreaks(kept);
 }
 
 /**
@@ -445,7 +470,8 @@ function renderSpans(spans: ReadonlyArray<DisplaySpan>): string {
  * joined with its breaks. A link marked by
  * {@link ./operatorSuppliedText.keepOperatorSuppliedText} is rendered span by
  * span, and the mark is read only where its spans join back to the link's own
- * message.
+ * message. A link with both marks keeps its breaks and renders its spans
+ * ({@link renderKeptLines}).
  *
  * This is the display-boundary call for a raw error instance: the transport
  * and message layers keep the original error so it can be classified by type,
@@ -534,7 +560,7 @@ export function sanitizeErrorForDisplay(err: unknown): string {
   }
   const links: string[] = rawLinks.map(({ message, kept, spans }) =>
     kept !== undefined
-      ? renderFirstPartyLineBreaks(kept)
+      ? renderKeptLines(message, kept, spans)
       : spans !== undefined
         ? renderSpans(spans)
         : sanitizeForDisplay(redactPrivateKeyMaterial(message), {

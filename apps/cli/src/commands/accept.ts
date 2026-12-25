@@ -3776,6 +3776,11 @@ async function runAcceptedExchange(
     csvDelimiter: ready.dataSpec.csvDelimiter,
     sweepExchangeFiles: exchangeOnly.sweepExchangeFiles,
     forceRetainSweep: exchangeOnly.forceRetainSweep,
+    // The inviter may have waited since it made the invitation. An age the
+    // operator set still applies.
+    meetLonePartnerOfAnyAge:
+      ready.connection.channel !== "webrtc" &&
+      ready.connection.options?.ignoreFilesOlderThanMs === undefined,
     verbosity: options.verbosity,
     loggerName: "accept",
     logFile: options.logFile,
