@@ -3195,6 +3195,10 @@ export class JobManager {
       if (mountedConfigurationUnchanged(this.dataRoot, opened.source))
         return { kind: "unchanged" };
       const { warnings } = result;
+      // Before the reopen, whose answer lists the credentials still held.
+      this.authoredResources.dropReplacedServerCredentials(
+        save.edit.server ?? {},
+      );
       let connection: SavedSftpConnection | undefined;
       try {
         const reopened = this.openMountedConfiguration();

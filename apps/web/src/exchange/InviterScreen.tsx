@@ -196,6 +196,7 @@ import {
   runWithheldReason,
   runsOpenedConfiguration,
   unsuppliedCredentialWithheldReason,
+  withPendingCredentials,
   withSavedConnection,
 } from "@console/mountedConfiguration";
 import {
@@ -1408,10 +1409,13 @@ export function InviterScreen() {
       : undefined;
   // The credentials an opened sftp file names that its run cannot read,
   // which the review step asks for under the server the file names.
-  const replacesCredential = openedSftpEdit?.source !== undefined;
-  const unreadableCredentials = replacesCredential
-    ? undefined
-    : openedUnreadableCredentials(mountedConfiguration);
+  const standingConfiguration = withPendingCredentials(
+    mountedConfiguration,
+    openedSftpEdit,
+  );
+  const unreadableCredentials = openedUnreadableCredentials(
+    standingConfiguration,
+  );
   const openedServer = openedSftpServer(mountedConfiguration);
   const inPlaceSigningIdentity =
     chosenRunMode === "server-job"
@@ -3092,9 +3096,7 @@ export function InviterScreen() {
                 runWithheld={
                   runWithheldReason(mountedConfiguration) ??
                   signingWithheld ??
-                  (replacesCredential
-                    ? undefined
-                    : unsuppliedCredentialWithheldReason(mountedConfiguration))
+                  unsuppliedCredentialWithheldReason(standingConfiguration)
                 }
                 {...(unreadableCredentials !== undefined
                   ? {

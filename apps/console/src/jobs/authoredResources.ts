@@ -94,8 +94,9 @@ export class AuthoredResources {
    * cannot read, with the server the file named when it was supplied. Held in
    * memory only and never written to `alcove.yaml`; set by
    * {@link supplyServerCredential} and dropped by
-   * {@link clearSuppliedServerCredentials}, or by opening a file naming
-   * another server ({@link JobManager.openMountedConfiguration}).
+   * {@link clearSuppliedServerCredentials}, by opening a file naming another
+   * server ({@link JobManager.openMountedConfiguration}), or by a save that
+   * writes or removes its field ({@link dropReplacedServerCredentials}).
    */
   readonly suppliedServerCredentials = new Map<
     CredentialFileField,
@@ -300,6 +301,15 @@ export class AuthoredResources {
   clearSuppliedServerCredentials(): void {
     for (const field of CREDENTIAL_FILE_FIELDS)
       this.dropSuppliedServerCredential(field);
+  }
+
+  /** Drop the credential held for each field a save of the configuration wrote
+   * or removed (`saved`): the line it stood in for is gone. */
+  dropReplacedServerCredentials(
+    saved: Partial<Record<CredentialFileField, string | null>>,
+  ): void {
+    for (const field of CREDENTIAL_FILE_FIELDS)
+      if (saved[field] !== undefined) this.dropSuppliedServerCredential(field);
   }
 
   /** Drop the credential held for `field`, deleting the file a paste was

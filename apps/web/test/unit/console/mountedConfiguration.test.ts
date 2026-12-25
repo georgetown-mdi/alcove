@@ -28,6 +28,7 @@ import {
   connectionSettingsHeldNotice,
   consoleOwnedCredentialNotice,
   credentialWarningNotice,
+  credentialsToSupply,
   editedTermsWarning,
   inPlaceSigningIdentityShown,
   inPlaceSigningIdentityWithheldReason,
@@ -46,6 +47,8 @@ import {
   runWithheldReason,
   runsOpenedConfiguration,
   termsNotAppliedNotice,
+  unsuppliedCredentialWithheldReason,
+  withPendingCredentials,
   withTermsNotApplied,
 } from "@console/mountedConfiguration";
 import { SAVE_AND_MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
@@ -101,6 +104,22 @@ function opened(
     document: document(overrides),
     carriedThrough,
     warnings,
+  };
+}
+
+/** An opened sftp configuration run in place whose private key and passphrase
+ * files the run cannot read. */
+function pendingCredentialsState(): MountedConfigurationState {
+  return {
+    status: "opened",
+    channel: "sftp",
+    runsInPlace: true,
+    carriedThrough: [],
+    warnings: [],
+    unreadableCredentials: [
+      "connection.server.private_key",
+      "connection.server.private_key_passphrase",
+    ],
   };
 }
 
@@ -573,9 +592,52 @@ describe("the notices name the settings and say what happens to them", () => {
       "In connection.server.password, this configuration names a file the " +
         "console wrote, such as your signing key or the exchange's key " +
         "file. The run sends that file's contents to the SFTP server as your " +
-        "credential. In alcove.yaml, name the file that holds your own SFTP " +
-        "credential instead.",
+        "credential. Choose Edit connection on the review step, or edit that " +
+        "line in alcove.yaml, to name the file holding your own SFTP " +
+        "credential.",
     );
+  });
+
+  test.each([
+    credentialWarningNotice(["connection.server.password"]),
+    inlineCredentialNotice(["connection.server.password"]),
+    consoleOwnedCredentialNotice(["connection.server.password"]),
+  ])("sends the operator to Edit connection: %s", (notice) => {
+    expect(notice).toContain("Edit connection on the review step");
+  });
+
+  test("a pending passphrase reference leaves only the primary credential to ask for", () => {
+    const state = pendingCredentialsState();
+    const edited = withPendingCredentials(state, {
+      source: undefined,
+      passphrasePath: "@/secrets/phrase.txt",
+    });
+    expect(credentialsToSupply(edited)).toEqual([
+      "connection.server.private_key",
+    ]);
+  });
+
+  test.each([
+    ["no pending edit", undefined],
+    ["an edit naming no credential", { source: undefined, passphrasePath: " " }],
+  ])("%s leaves every unreadable credential to ask for", (_label, edit) => {
+    expect(
+      credentialsToSupply(
+        withPendingCredentials(pendingCredentialsState(), edit),
+      ),
+    ).toEqual([
+      "connection.server.private_key",
+      "connection.server.private_key_passphrase",
+    ]);
+  });
+
+  test("a pending primary credential leaves nothing to ask for", () => {
+    const edited = withPendingCredentials(pendingCredentialsState(), {
+      source: { kind: "path", ref: "@/secrets/id_key" },
+      passphrasePath: "",
+    });
+    expect(edited).not.toHaveProperty("unreadableCredentials");
+    expect(unsuppliedCredentialWithheldReason(edited)).toBeUndefined();
   });
 
   test("the credential notices are warnings, the console-owned one first", () => {

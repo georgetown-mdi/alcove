@@ -249,6 +249,16 @@ describe("changing the SFTP connection of an opened configuration", () => {
     expect(fs.readdirSync(pasted)).toEqual([]);
   });
 
+  test("separate folders are refused while the file does not keep every exchange file", async () => {
+    const { manager, text } = opened();
+    const before = text();
+    const result = await manager.saveOpenedConfigurationSettings({
+      server: { path: null, inboundPath: "/in", outboundPath: "/out" },
+    });
+    expect(result.kind).toBe("edit-refused");
+    expect(text()).toBe(before);
+  });
+
   test("a credential naming one of the console's own files, or no file, is refused", async () => {
     const { manager, root, text } = opened();
     const before = text();

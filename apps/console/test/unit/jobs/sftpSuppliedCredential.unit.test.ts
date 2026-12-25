@@ -511,6 +511,79 @@ describe("a credential supplied for an opened sftp configuration", () => {
     }
   });
 
+  /** A saved primary credential naming `file`. */
+  const primary = (credType: "password" | "private_key", file: string) => ({
+    credential: { kind: "ref" as const, ref: `@${file}`, credType },
+  });
+
+  test.each([
+    {
+      saved: "another password",
+      unreadable: { password: "@/no/such/password" },
+      held: [PASSWORD],
+      change: (file: string) => primary("password", file),
+      stillHeld: [],
+    },
+    {
+      saved: "another private key, which also removes the passphrase",
+      unreadable: {
+        private_key: "@/no/such/id_ed25519",
+        private_key_passphrase: "@/no/such/passphrase",
+      },
+      held: [PRIVATE_KEY, PASSPHRASE],
+      change: (file: string) => primary("private_key", file),
+      stillHeld: [],
+    },
+    {
+      saved: "a password in place of the private key and passphrase",
+      unreadable: {
+        private_key: "@/no/such/id_ed25519",
+        private_key_passphrase: "@/no/such/passphrase",
+      },
+      held: [PRIVATE_KEY, PASSPHRASE],
+      change: (file: string) => primary("password", file),
+      stillHeld: [],
+    },
+    {
+      saved: "another passphrase, which keeps the private key's",
+      unreadable: {
+        private_key: "@/no/such/id_ed25519",
+        private_key_passphrase: "@/no/such/passphrase",
+      },
+      held: [PRIVATE_KEY, PASSPHRASE],
+      change: (file: string) => ({ privateKeyPassphrase: `@${file}` }),
+      stillHeld: [PRIVATE_KEY],
+    },
+  ])(
+    "is dropped when a save writes $saved",
+    async ({ unreadable, held, change, stillHeld }) => {
+      const { manager, argvFile, credentialScratchDir } = opened(unreadable);
+      for (const setting of held)
+        manager.supplyServerCredential({
+          setting,
+          credential: { kind: "raw", value: PASTED_VALUE },
+        });
+      const replacement = secretFile("replacement");
+      const saved = await manager.saveOpenedConfigurationSettings({
+        server: change(replacement),
+      });
+
+      expect(saved).toMatchObject({ kind: "saved" });
+      expect(
+        saved.kind === "saved" && saved.connection?.suppliedCredentials,
+      ).toEqual(stillHeld.length === 0 ? undefined : stillHeld);
+      expect(fs.readdirSync(credentialScratchDir)).toHaveLength(
+        stillHeld.length,
+      );
+      fs.rmSync(replacement);
+      expect(
+        (await runCredentialTokens(manager, argvFile)).map(
+          (token) => token.split("=")[0],
+        ),
+      ).toEqual(stillHeld.map(() => "--server-private-key"));
+    },
+  );
+
   test("is not passed once the file's own reference can be read", async () => {
     const missing = path.join(scratchDir("sftp-later"), "password");
     const { manager, argvFile } = opened({ password: `@${missing}` });

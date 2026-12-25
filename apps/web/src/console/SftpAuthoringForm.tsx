@@ -36,6 +36,7 @@ import styles from "@styles/app.module.css";
 
 import { SplitDirectoryField, firstFolderLabel } from "./SplitDirectoryField";
 import {
+  SPLIT_DIRECTORY_RETAIN_REQUIREMENT,
   buildAuthoringRequest,
   hostPasted,
   hostTyped,
@@ -268,6 +269,9 @@ export function SftpAuthoringForm({
         value={values.outboundDirectory}
         error={fieldError("outboundDirectory")}
         required
+        {...(openedFile !== undefined
+          ? { description: SPLIT_DIRECTORY_RETAIN_REQUIREMENT }
+          : {})}
         classNames={{ input: styles.mono }}
         onChange={(outboundDirectory) => update({ outboundDirectory })}
       />

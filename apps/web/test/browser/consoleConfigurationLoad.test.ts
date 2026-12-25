@@ -45,7 +45,12 @@ import {
   SETTINGS_ALREADY_SAVED,
   SETTINGS_SAVED,
   START_OPENED_EXCHANGE_LABEL,
+  unreadableCredentialPrompt,
 } from "@console/mountedConfiguration";
+import {
+  OWN_FOLDER_LABEL,
+  PARTNER_FOLDER_LABEL,
+} from "@recurring/managedDetailModel";
 import {
   TERMS_APPLY_APPLIED_TEXT,
   TERMS_APPLY_INPUT_LABEL,
@@ -1647,6 +1652,75 @@ describe("the open configuration over the files it is derived across", () => {
       .element(page.getByText(OPENED_CREDENTIAL_MISSING_TITLE))
       .toBeInTheDocument();
     expect(writes).toEqual(["save"]);
+  });
+
+  test("a changed key passphrase stops Start waiting for the one the file names", async () => {
+    const setting = "connection.server.private_key_passphrase";
+    await reviewOpenedRun("sftp", undefined, undefined, {
+      document: {
+        ...CONFIG_DOCUMENT,
+        server: { ...PINNED_SERVER, credentialMethod: "private_key" },
+        metadata: STATED_COLUMNS,
+      },
+      unreadableCredentials: [setting],
+    });
+    const start = page.getByRole("button", {
+      name: START_OPENED_EXCHANGE_LABEL,
+    });
+    const prompt = page.getByText(unreadableCredentialPrompt(setting));
+    await expect.element(prompt).toBeInTheDocument();
+    await expect.element(start).toBeDisabled();
+
+    await page.getByRole("button", { name: "Edit connection" }).click();
+    await page
+      .getByLabelText("Key passphrase reference")
+      .fill("@/secrets/phrase.txt");
+    await page.getByRole("button", { name: "Use this connection" }).click();
+    await expect.element(start).toBeEnabled();
+    expect(prompt.query()).toBeNull();
+
+    await start.click();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+    expect(savedBodies).toEqual([
+      { server: { privateKeyPassphrase: "@/secrets/phrase.txt" } },
+    ]);
+  });
+
+  test("separate folders on an opened file's connection say they need every file kept, and hold Start until it is", async () => {
+    await reviewOpenedRun("sftp", undefined, undefined, {
+      document: {
+        ...CONFIG_DOCUMENT,
+        server: PINNED_SERVER,
+        metadata: STATED_COLUMNS,
+      },
+    });
+    await page.getByRole("button", { name: "Edit connection" }).click();
+    await page.getByRole("button", { name: "Use separate folders" }).click();
+    const own = page.getByRole("textbox", { name: OWN_FOLDER_LABEL });
+    await expect
+      .element(own)
+      .toHaveAccessibleDescription(SPLIT_DIRECTORY_RETAIN_REQUIREMENT);
+    await page
+      .getByRole("textbox", { name: PARTNER_FOLDER_LABEL })
+      .fill("/in");
+    await own.fill("/out");
+    await page.getByRole("button", { name: "Use this connection" }).click();
+
+    const start = page.getByRole("button", {
+      name: START_OPENED_EXCHANGE_LABEL,
+    });
+    await expect.element(start).toBeDisabled();
+    await openDisclosure(/How files are handled/);
+    const retain = page.getByRole("checkbox", { name: RETAIN_FILES_LABEL });
+    await expect.element(retain).not.toBeChecked();
+    await retain.click();
+    await expect.element(start).toBeEnabled();
+    await start.click();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+    expect(savedBodies[0]).toMatchObject({
+      retainFiles: true,
+      server: { inboundPath: "/in", outboundPath: "/out" },
+    });
   });
 
   test("an sftp configuration whose save is refused at the start starts no run", async () => {

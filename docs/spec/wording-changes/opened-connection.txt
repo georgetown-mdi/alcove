@@ -30,4 +30,6 @@
 - - -> A refused credential is a `400 { "error" }` naming the setting, never a value or a path.
 - - -> **A credential held for the run** belongs to the server it was supplied for, so a save that changes the host, port, or username drops it ([Supplying a credential the run cannot read](#supplying-a-credential-the-run-cannot-read)).
 - - -> Where the written file then names a credential the run cannot read, the browser's start saves and creates no run, and asks for the credential.
+- - -> [A save that changes the connection](#changing-the-sftp-connection) drops the one held for each credential field it writes or removes, each pasted file deleted.
+- - -> It also stands in for one credential line, so a save that writes or removes `password`, `private_key`, or `private_key_passphrase` drops the one held for that field, and `connection` does not list it in `suppliedCredentials`.
 - - -> One pasted to change an opened configuration's connection is kept while that `alcove.yaml` names it ([Changing the SFTP connection](SERVER_JOB_CONFIGURATION.md#changing-the-sftp-connection)).
