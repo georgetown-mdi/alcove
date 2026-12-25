@@ -1606,6 +1606,12 @@ test("the step for a key left in a Vault secret, with no configuration on disk, 
       newSetupRemedy("vault"),
   );
   expect(step).toContain("'alcove accept' and the same Vault flags");
+  expect(
+    step.endsWith(
+      newSetupRemedy("vault") +
+        " If you change --vault-path, give the new one there too.",
+    ),
+  ).toBe(true);
   expect(step).not.toContain("alcove exchange");
 });
 
@@ -1663,22 +1669,34 @@ test.each([
   {
     side: "an inviter",
     accepting: false,
+    configPath: "/k/alcove.yaml",
     startOver:
-      "name a secret that holds no key with 'alcove config set " +
-      "key_store.path=PATH', or have this secret's current version deleted " +
-      "in Vault, then run 'alcove invite' without a URL to make a new " +
-      "invitation from /k/alcove.yaml.",
+      "set key_store.path in /k/alcove.yaml to a secret that holds no key, " +
+      "or have this secret's current version deleted in Vault, then run " +
+      "'alcove invite' without a URL to make a new invitation from " +
+      "/k/alcove.yaml.",
+  },
+  {
+    side: "an inviter whose configuration is not at the default path",
+    accepting: false,
+    configPath: "/srv/exchange/agency-b.yaml",
+    startOver:
+      "set key_store.path in /srv/exchange/agency-b.yaml to a secret that " +
+      "holds no key, or have this secret's current version deleted in Vault, " +
+      "then run 'alcove invite' without a URL to make a new invitation from " +
+      "/srv/exchange/agency-b.yaml.",
   },
   {
     side: "an acceptor",
     accepting: true,
+    configPath: "/k/alcove.yaml",
     startOver:
       "run 'alcove accept' on the new invitation your partner sends, which " +
       `replaces the key in ${VAULT_SECRET} in place.`,
   },
 ])(
   "the line for $side with its key in Vault whose partner ended the run names the secret",
-  ({ accepting, startOver }) => {
+  ({ accepting, configPath, startOver }) => {
     expect(
       setupLine(
         {
@@ -1686,13 +1704,13 @@ test.each([
           accepting,
           keyPath: VAULT_SECRET,
           keyStoreKind: "vault",
-          configPath: "/k/alcove.yaml",
+          configPath,
         },
         "vault",
       ),
     ).toBe(
       "Your partner ended the exchange after the terms were exchanged. The " +
-        `configuration at /k/alcove.yaml and the rotated key in ` +
+        `configuration at ${configPath} and the rotated key in ` +
         `${VAULT_SECRET} are saved. If your partner's run says to start ` +
         `again from a new invitation, ${startOver} Otherwise, retry with ` +
         "'alcove exchange'.",

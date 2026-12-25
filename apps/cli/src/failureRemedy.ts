@@ -1011,13 +1011,13 @@ const VAULT_SECRET_WITH_NO_KEY_CLAUSE =
  * on disk, the online commands refuse the key left behind, so a key file is
  * deleted, and a Vault secret replaced or its version deleted
  * ({@link VAULT_SECRET_WITH_NO_KEY_CLAUSE}), before a new invitation; with a
- * kept one, `alcove exchange` runs from both files, and stops at the terms on a partner whose deduplicate
- * differs from the acceptance record this run did not refresh, printing the
- * `alcove terms apply` command that takes the new value on. A failure that
- * states its own step keeps it, and gets only the key file's part. Where a file
- * appeared at the configuration path, the step is {@link
- * configAppearedLateStep}, or, where a retry cannot reconnect the two sides, to
- * delete the key and move that file before starting again.
+ * kept one, `alcove exchange` runs from both files, and stops at the terms on a
+ * partner whose deduplicate differs from the acceptance record this run did not
+ * refresh, printing the `alcove terms apply` command that takes the new value
+ * on. A failure that states its own step keeps it, and gets only the key file's
+ * part. Where a file appeared at the configuration path, the step is
+ * {@link configAppearedLateStep}, or, where a retry cannot reconnect the two
+ * sides, to delete the key and move that file before starting again.
  *
  * Where the exchange had completed, a setup with no configuration says to keep
  * the key and recreate it ({@link recreateConfigurationClause}, or {@link
@@ -1069,7 +1069,11 @@ export function keyFileSavedConfigNotWrittenRemedy(
         : `Before you start again, ${VAULT_SECRET_WITH_NO_KEY_CLAUSE}.`;
     return errorStep
       ? `${happened} ${deleteKey}`
-      : `${happened} ${deleteKey} ${newSetupRemedy(kind)}`;
+      : `${happened} ${deleteKey} ${newSetupRemedy(kind)}${
+          kind === "file"
+            ? ""
+            : " If you change --vault-path, give the new one there too."
+        }`;
   }
   if (ending.exchangeComplete === true) return laterRunLine(state);
   const happened = `${saved} and the configuration ${config} kept before the run ${stopped}.`;
@@ -1129,9 +1133,8 @@ function configurationInPlaceStep(
       : `${
           (state.keyStoreKind ?? "file") === "file"
             ? `delete ${location}`
-            : "name a secret that holds no key with 'alcove config set " +
-              "key_store.path=PATH', or have this secret's current version " +
-              "deleted in Vault"
+            : `set key_store.path in ${config} to a secret that holds no ` +
+              "key, or have this secret's current version deleted in Vault"
         }, then run 'alcove invite' without a URL to make a new invitation ` +
         `from ${config}`;
     return (
