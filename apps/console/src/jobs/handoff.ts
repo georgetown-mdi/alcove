@@ -339,7 +339,9 @@ function buildZeroSetupHandoffTemplate(
     "alcove",
     ...connectionArgs,
     ...zeroSetupOptionsArgv(intent.options),
-    ...(intent.identity !== undefined ? [handoffIdentityFlag(intent.identity)] : []),
+    ...(intent.identity !== undefined
+      ? [handoffIdentityFlag(intent.identity)]
+      : []),
     ...(intent.linkageStrategy !== undefined
       ? [`--linkage-strategy=${intent.linkageStrategy}`]
       : []),
