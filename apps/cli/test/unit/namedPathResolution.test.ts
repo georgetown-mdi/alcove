@@ -16,6 +16,10 @@ import {
 
 import { configFileWritable } from "../../src/config/persist";
 import { keyFileIsMountPoint } from "../../src/keyFilePreflight";
+import {
+  hasInvitationFolderName,
+  invitationFolderHolds,
+} from "../../src/invitationEndpoint";
 import { classifyKeyPath } from "../../src/keyPathClassification";
 import { sharedFolderHolding } from "../../src/resultFile";
 import { useOlderRealpathSync } from "../olderRealpath";
@@ -146,6 +150,44 @@ describe.skipIf(process.platform === "win32")(
       expect(() => writeConfigInPlace(through("alcove.yaml"), "{}\n")).toThrow(
         `a link to ${file}`,
       );
+    });
+
+    test("finds a folder by its name as written and by the name its link reaches", () => {
+      const named = (folder: string): boolean =>
+        hasInvitationFolderName(
+          { channel: "filedrop", path: folder },
+          path.join(dir, "alias"),
+        );
+      expect(named("alias")).toBe(true);
+      expect(named("b")).toBe(true);
+      expect(named("/shares/a/.")).toBe(true);
+      expect(named("other")).toBe(false);
+      expect(named("/shares/a/..")).toBe(false);
+      expect(named("..")).toBe(false);
+    });
+
+    test("on Windows, opens no network path the invitation names", () => {
+      const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+      const opened = [
+        vi.spyOn(fs, "realpathSync"),
+        vi.spyOn(fs.realpathSync, "native"),
+      ];
+      const holds = (folder: string): boolean =>
+        invitationFolderHolds(
+          { channel: "filedrop", path: folder },
+          path.join(linked, "key"),
+        );
+      expect(holds(`/${linked}`)).toBe(true);
+      expect(opened.some((spy) => spy.mock.calls.length > 0)).toBe(true);
+      for (const spy of opened) spy.mockClear();
+      Object.defineProperty(process, "platform", { value: "win32" });
+      try {
+        expect(holds("\\\\partner.example\\share")).toBe(false);
+        expect(holds("//partner.example/share")).toBe(false);
+      } finally {
+        Object.defineProperty(process, "platform", platform);
+      }
+      for (const spy of opened) expect(spy).not.toHaveBeenCalled();
     });
 
     test("finds a file in a shared folder by where the system finds it", () => {

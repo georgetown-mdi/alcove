@@ -166,6 +166,8 @@ import {
   signingKeyOfferPrompt,
   type AcceptSigning,
   type KeptConfigurationSigning,
+  type NewConnection,
+  type OfferedSigningKey,
 } from "./acceptSigning";
 import { invitedKeyContents, saveKeyFile, type KeyFile } from "../keyFile";
 import { decodeAndValidateInvitation } from "../invitationDecode";
@@ -766,6 +768,10 @@ interface AcceptReadyShared {
   /** Beside `partnerSigns`: no key was offered, since it may not be written
    * where it would go. */
   signingKeyRefused?: true;
+  /** The partner's signing fingerprint accepting pins where the configuration
+   * pins none, absent where the lines about {@link signing} or
+   * {@link KeptConfigurationTake.setsPin} state it. */
+  firstPin?: string;
   /** The signing identity this acceptance signs with: the one
    * `--identity-file` names, which it writes into the configuration, the one
    * found where no flag names one, or the one the operator took the offer to
@@ -1329,19 +1335,22 @@ function withOwnFolders(
 /**
  * The connection a new configuration written from `token`'s endpoint takes,
  * as far as the folders it shares go: this party's folder paths placed in a
- * shared-folder one.
+ * shared-folder one, else the invitation's own.
  */
 function offlineNewConnection(
   token: InvitationToken,
   folderPath: string | undefined,
   outboundPath: string | undefined,
-): ConnectionConfig {
+): NewConnection {
   const { connection, seeded } = connectionFromEndpoint(
     token.connectionEndpoint,
   );
   return seeded && connection.channel === "filedrop"
-    ? withOwnFolders(connection, folderPath, outboundPath)
-    : connection;
+    ? {
+        connection: withOwnFolders(connection, folderPath, outboundPath),
+        foldersFromInvitation: folderPath === undefined,
+      }
+    : { connection, foldersFromInvitation: false };
 }
 
 /**
@@ -1491,13 +1500,13 @@ export async function validateAccept(params: {
   askIdentity?: () => Promise<string>;
   /**
    * Ask the operator whether to turn signed receipts on, making the signing
-   * key at `keyPath`, where the invitation's inviter signs, this party does
+   * key `offered`, where the invitation's inviter signs, this party does
    * not, and no key is found. Asked once the invitation's terms have passed
    * their checks, and not where `identityFile` names the key or the key may
    * not be written, which is said instead. Omitted where nobody can answer,
    * which signs only with a key already there.
    */
-  askToSign?: (keyPath: string) => Promise<boolean>;
+  askToSign?: (offered: OfferedSigningKey) => Promise<boolean>;
   /**
    * The field delimiter this run reads its input by and, where the acceptance
    * runs the exchange itself, writes its result with. Recorded in the
@@ -1648,7 +1657,10 @@ export async function validateAccept(params: {
         ask: askToSign,
         newConnection: () =>
           online !== undefined
-            ? online.connection
+            ? {
+                connection: online.connection,
+                foldersFromInvitation: online.endpointDirectories !== undefined,
+              }
             : offlineNewConnection(token, folderPath, options.outboundPath),
       },
     }),
@@ -1719,6 +1731,12 @@ export async function validateAccept(params: {
         }),
       ...(pinReplacement !== undefined && { pinReplacement }),
       ...(signing !== undefined && { signing }),
+      ...(signing === undefined &&
+        keptTake === undefined &&
+        keptConfig?.signing?.partnerFingerprint === undefined &&
+        token.inviterSigningFingerprint !== undefined && {
+          firstPin: token.inviterSigningFingerprint,
+        }),
       ...(partnerSigns && {
         partnerSigns,
         ...(signingKeyRefused && { signingKeyRefused }),
@@ -1822,8 +1840,8 @@ async function checkAcceptance(params: {
   /** Where a signing key can be offered: the question (see
    * {@link validateAccept}), and the connection a new configuration takes. */
   signingOffer?: {
-    ask: (keyPath: string) => Promise<boolean>;
-    newConnection: () => ConnectionConfig;
+    ask: (offered: OfferedSigningKey) => Promise<boolean>;
+    newConnection: () => NewConnection;
   };
   suppliedCsvDelimiter?: string | undefined;
   ownDeduplicate?: boolean;
@@ -1921,7 +1939,7 @@ async function checkAcceptance(params: {
     if (offer.notOffered !== undefined) {
       for (const line of offer.notOffered) emit(line);
       signingKeyRefused = true;
-    } else if (await signingOffer.ask(offer.keyPath)) {
+    } else if (await signingOffer.ask(offer.key)) {
       emit(offer.line);
       signing = offer.signing;
     }
@@ -3372,8 +3390,8 @@ export async function handler(argv: Arguments): Promise<void> {
         ...(process.stdin.isTTY === true && !consentToTerms
           ? {
               askIdentity: () => askIdentityAtPrompt(ACCEPT_IDENTITY_QUESTION),
-              askToSign: (keyPath: string) => {
-                const { lines, question } = signingKeyOfferPrompt(keyPath);
+              askToSign: (offered: OfferedSigningKey) => {
+                const { lines, question } = signingKeyOfferPrompt(offered);
                 for (const line of lines) writePromptLine(line);
                 return confirmAtPrompt(question);
               },
@@ -3459,6 +3477,7 @@ export async function handler(argv: Arguments): Promise<void> {
         pinReplacement: ready.pinReplacement,
         partnerSigns: ready.partnerSigns === true,
         signingKeyRefused: ready.signingKeyRefused === true,
+        ...(ready.firstPin !== undefined && { firstPin: ready.firstPin }),
         ...(ownColumnByField !== undefined && { ownColumnByField }),
         ownSideGrouped: ownTerms.deduplicate,
         ...(keptConfigurationTake !== undefined

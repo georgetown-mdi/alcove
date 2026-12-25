@@ -44,6 +44,7 @@ import {
 } from "@alcove/party-files/signingIdentityFile";
 import { warnOnIdentityDivergence } from "@alcove/party-files/signingIdentityDivergence";
 import {
+  identityInInvitationFolderError,
   identityInSharedFolderError,
   identityInUnmountedFolderError,
   locateOwnSigningIdentity,
@@ -54,6 +55,10 @@ import {
 } from "@alcove/party-files/signingIdentityLocation";
 import type { SigningIdentityLocation } from "@alcove/party-files/signingIdentityLocation";
 
+import {
+  hasInvitationFolderName,
+  invitationFolderHolds,
+} from "./invitationEndpoint";
 import { classifyKeyPath } from "./keyPathClassification";
 import { sharedFolderHolding } from "./resultFile";
 import type { SharedFolderConnection } from "./resultFile";
@@ -67,19 +72,30 @@ import type { SharedFolderConnection } from "./resultFile";
  * a default location inside a folder `connection` shares with the partner, or
  * a named path under the image's signing folder with nothing mounted at it. A
  * path the operator names is otherwise written where it names. `namedWith` is
- * how the command takes such a path.
+ * how the command takes such a path. With `foldersFromInvitation`, the folders
+ * of `connection` are a partner's text: a configuration in a folder that goes
+ * by the name of one ({@link hasInvitationFolderName}) is taken to be in it,
+ * and the refusal states none of that text.
  */
 export function signingKeyWriteRefusal(
   location: SigningIdentityLocation,
   connection: SharedFolderConnection | undefined,
   namedWith?: string,
+  foldersFromInvitation = false,
 ): UsageError | undefined {
-  const sharedFolder =
-    location.source === "besideConfiguration" && connection !== undefined
-      ? sharedFolderHolding(connection, location.path)
-      : undefined;
-  if (sharedFolder !== undefined)
-    return identityInSharedFolderError(location, sharedFolder, namedWith);
+  if (location.source === "besideConfiguration" && connection !== undefined) {
+    if (foldersFromInvitation) {
+      if (
+        invitationFolderHolds(connection, location.path) ||
+        hasInvitationFolderName(connection, path.dirname(location.path))
+      )
+        return identityInInvitationFolderError(location, namedWith);
+    } else {
+      const sharedFolder = sharedFolderHolding(connection, location.path);
+      if (sharedFolder !== undefined)
+        return identityInSharedFolderError(location, sharedFolder, namedWith);
+    }
+  }
   const unmountedFolder = unmountedSigningFolderHolding(location);
   return unmountedFolder === undefined
     ? undefined

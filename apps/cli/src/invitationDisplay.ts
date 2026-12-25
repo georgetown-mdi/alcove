@@ -935,7 +935,9 @@ export function logDecisionFacts(
  * `partnerSigns` is set where the invitation states the inviter's signing
  * fingerprint and the configuration the acceptance writes or keeps does not
  * sign ({@link logPartnerSigns}). `signingKeyRefused` beside it is set where
- * the signing key may not be written where it would go.
+ * the signing key may not be written where it would go. `firstPin` is the
+ * partner fingerprint accepting pins where the configuration pins none, set
+ * where no other line states it ({@link firstPinWords}).
  *
  * `keptConfigurationTake` is what taking the invitation into a kept
  * configuration and its stored key writes, present only on such a take
@@ -963,6 +965,7 @@ export function displayInvitation(params: {
   pinReplacement?: PartnerPinReplacement;
   partnerSigns?: boolean;
   signingKeyRefused?: boolean;
+  firstPin?: string;
   keptConfigurationTake?: KeptConfigurationTakeOnSurface;
   keptRunWrites?: KeptRunWritesOnSurface;
   ownColumnByField?: ReadonlyMap<string, string>;
@@ -981,6 +984,7 @@ export function displayInvitation(params: {
     pinReplacement,
     partnerSigns = false,
     signingKeyRefused = false,
+    firstPin,
     keptConfigurationTake,
     keptRunWrites,
     ownColumnByField,
@@ -1250,7 +1254,10 @@ export function displayInvitation(params: {
   logDecisionFacts(emit, summary, ownOutboundSend);
   if (endpointDirectories !== undefined)
     logEndpointDirectoryLines(emit, endpointDirectories.directories);
-  if (partnerSigns) logPartnerSigns(emit, signingKeyRefused);
+  const pin =
+    firstPin === undefined ? undefined : firstPinWords(firstPin, promptFollows);
+  if (partnerSigns) logPartnerSigns(emit, signingKeyRefused, pin);
+  else if (pin !== undefined) emit(`  signing.partner_fingerprint: ${pin}`);
   if (pinReplacement !== undefined)
     logPartnerPinReplacement(emit, pinReplacement, promptFollows);
   if (keptConfigurationTake !== undefined)
@@ -1443,16 +1450,32 @@ const SIGN_ELSEWHERE_STEP =
   "signing.identity_file=PATH signing.mode=certificate', with PATH another " +
   "place for your signing key";
 
+/** The sentence saying accepting pins the partner's signing `fingerprint`,
+ * escaped here. */
+function firstPinWords(fingerprint: string, promptFollows: boolean): string {
+  return (
+    (promptFollows ? "Accepting" : "This acceptance") +
+    " pins your partner's signing fingerprint, " +
+    `${sanitizeForDisplay(fingerprint)}, from the invitation.`
+  );
+}
+
 /**
  * The line saying the partner signs receipts where the configuration the
  * acceptance writes or keeps does not, so the exchange is refused until this
- * party signs too.
+ * party signs too, with the sentence `pin` where accepting pins the partner's
+ * first fingerprint.
  */
-function logPartnerSigns(emit: ConsentSurfaceSink, keyRefused: boolean): void {
+function logPartnerSigns(
+  emit: ConsentSurfaceSink,
+  keyRefused: boolean,
+  pin: string | undefined,
+): void {
   emit(
     "  signing.mode: your partner signs receipts, so the " +
       "exchange is refused until you sign too: " +
-      (keyRefused ? SIGN_ELSEWHERE_STEP : SIGN_TOO_STEP),
+      (keyRefused ? SIGN_ELSEWHERE_STEP : SIGN_TOO_STEP) +
+      (pin === undefined ? "" : `. ${pin}`),
   );
 }
 

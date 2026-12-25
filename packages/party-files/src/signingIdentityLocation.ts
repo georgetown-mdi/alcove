@@ -206,8 +206,39 @@ export function unavailableSigningIdentityError(
 export function identityInSharedFolderError(
   location: SigningIdentityLocation,
   sharedFolder: string,
-  namedWith = "signing.identity_file or --identity-file",
+  namedWith = NAMED_WITH_EITHER,
 ): UsageError {
+  const message = messageWithOperatorText`your signing identity would be written beside your configuration, at ${operatorSuppliedText(
+    location.path,
+  )}, which is inside the shared folder ${operatorSuppliedText(
+    sharedFolder,
+  )}, ${outsideSharedFolderRemedy(location, namedWith)}`;
+  return keepOperatorSuppliedText(new UsageError(message.text), message);
+}
+
+/**
+ * {@link identityInSharedFolderError} where a partner's invitation names the
+ * shared folder: it states the configuration's own folder and none of the
+ * invitation's text.
+ */
+export function identityInInvitationFolderError(
+  location: SigningIdentityLocation,
+  namedWith = NAMED_WITH_EITHER,
+): UsageError {
+  const folder = path.dirname(location.path);
+  const message = messageWithOperatorText`your signing identity would be written beside your configuration, in ${operatorSuppliedText(
+    path.isAbsolute(folder) ? folder : path.resolve(folder),
+  )}. That folder is, or is inside, the folder the invitation shares, ${outsideSharedFolderRemedy(location, namedWith)}`;
+  return keepOperatorSuppliedText(new UsageError(message.text), message);
+}
+
+const NAMED_WITH_EITHER = "signing.identity_file or --identity-file";
+
+/** What a key in the shared folder risks, and where to keep it instead. */
+function outsideSharedFolderRemedy(
+  location: SigningIdentityLocation,
+  namedWith: string,
+): MessageWithOperatorText {
   const instead =
     location.unmountedFolder !== undefined
       ? messageWithOperatorText`Mount a folder at ${operatorSuppliedText(
@@ -216,12 +247,7 @@ export function identityInSharedFolderError(
       : messageWithOperatorText`Move the file into your signing folder, ${operatorSuppliedText(
           location.folder?.folder ?? "",
         )}, renamed to ${SIGNING_IDENTITY_FILE_NAME}`;
-  const message = messageWithOperatorText`your signing identity would be written beside your configuration, at ${operatorSuppliedText(
-    location.path,
-  )}, which is inside the shared folder ${operatorSuppliedText(
-    sharedFolder,
-  )}, where your partner can read its private key and sign as you; nothing was written. ${instead}, or name a path outside the shared folder with ${namedWith}.`;
-  return keepOperatorSuppliedText(new UsageError(message.text), message);
+  return messageWithOperatorText`where your partner can read its private key and sign as you; nothing was written. ${instead}, or name a path outside the shared folder with ${namedWith}.`;
 }
 
 /**

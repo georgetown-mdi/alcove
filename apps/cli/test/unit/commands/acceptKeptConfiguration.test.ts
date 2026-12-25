@@ -2485,6 +2485,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
         expect(exitCalls).toEqual([]);
         const surface = stderr.slice(0, stderr.indexOf("took this invitation"));
         expect(surface).toContain(SIGN_TOO_LINE);
+        expect(surface.split(INVITER_FINGERPRINT)).toHaveLength(2);
         if (flags["consent-to-terms"] === true)
           expect(promptConfirmMock).not.toHaveBeenCalled();
         else expect(promptConfirmMock).toHaveBeenCalledWith(TAKE_QUESTION);
@@ -2539,6 +2540,37 @@ describe("alcove accept over a kept configuration and its key file", () => {
         partner_fingerprint: INVITER_FINGERPRINT,
       });
       expect(runExchangeMock).toHaveBeenCalledTimes(1);
+    });
+
+    test("a kept key path inside the kept shared folder is offered with a line saying the partner could read the key", async () => {
+      const shared = path.join(fs.realpathSync(dir), "exchange");
+      fs.mkdirSync(shared);
+      const identityFile = path.join(shared, "named-identity.json");
+      const files = keptFiles({
+        keyFile: false,
+        extra: {
+          connection: { channel: "filedrop", path: shared },
+          signing: { mode: "none", identityFile },
+        },
+      });
+      const { exitCalls, stderr } = await accept(
+        files,
+        signingToken({
+          connectionEndpoint: { channel: "filedrop", path: shared },
+        }),
+        "yes",
+        undefined,
+        {},
+        "yes",
+      );
+      expect(exitCalls).toEqual([]);
+      expect(promptConfirmMock).toHaveBeenCalledTimes(2);
+      expect(stderr).toContain(
+        `That place is inside the shared folder ${shared}, so anyone who can ` +
+          "read that folder, your partner included, could read your signing " +
+          "key and sign as you.",
+      );
+      expect(fs.existsSync(identityFile)).toBe(true);
     });
 
     test("yes to the offer, then declining the take, changes nothing and makes no key", async () => {

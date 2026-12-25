@@ -2,6 +2,8 @@
 // names, the one found where no flag names one, and the one a kept
 // configuration names, with the lines and refusals about each.
 
+import path from "node:path";
+
 import { reasonTermsCannotStateIdentity } from "@alcove/linkage-terms/linkageTermsSchema";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import {
@@ -48,8 +50,10 @@ import {
 
 import { loadExistingCertificateModeIdentity } from "../certificateModeIdentity";
 import type { ConsentSurfaceSink } from "../invitationDisplay";
+import { invitationFolderHolds } from "../invitationEndpoint";
 import { defaultKeyFileFor } from "../keyFile";
 import { signingPersistFor, type SigningPersist } from "../protocol";
+import { sharedFolderHolding } from "../resultFile";
 import {
   nothingAt,
   reportSigningKey,
@@ -109,13 +113,30 @@ export interface AcceptSigning {
   signsWith: (connection: ConnectionConfig) => Promise<SigningPersist>;
 }
 
+/** The connection a new configuration takes, and whether the folders it
+ * shares are the invitation's own text, not paths the operator gave. */
+export interface NewConnection {
+  connection: ConnectionConfig;
+  foldersFromInvitation: boolean;
+}
+
+/** The signing key an acceptance asks whether to make. */
+export interface OfferedSigningKey {
+  /** Where the key is made. */
+  keyPath: string;
+  /** Said beside the question where that place is inside the shared folder. */
+  sharedFolderWarning?: string;
+  /** The configuration's folder, where the key goes in it and the invitation
+   * alone names the shared folder, which may have another name here. */
+  folderToCheck?: string;
+}
+
 /** Signed receipts an acceptance can turn on by making the signing key, or,
  * where the key may not be written, the lines saying so. */
 export type SigningKeyOffer =
   | {
       notOffered?: undefined;
-      /** Where the key is made. */
-      keyPath: string;
+      key: OfferedSigningKey;
       /** The line saying what accepting does once the offer is taken. */
       line: string;
       signing: AcceptSigning;
@@ -439,6 +460,7 @@ export async function foundAcceptSigningIdentity(
 function acceptKeyWriteRefusal(
   keptConfiguration: boolean,
   termsIdentity: string,
+  foldersFromInvitation: boolean,
 ): KeyWriteRefusalFor {
   return (location, connection) => {
     if (keptConfiguration)
@@ -452,6 +474,7 @@ function acceptKeyWriteRefusal(
       connection,
       "--identity-file, once the command below, with PATH replaced by that " +
         "path, has made the key there",
+      foldersFromInvitation,
     );
     return (
       refusal &&
@@ -464,6 +487,33 @@ function acceptKeyWriteRefusal(
 }
 
 /**
+ * The line saying a key at `filePath` is inside a folder `shared` shares with
+ * the partner, or undefined where it is not. A folder the invitation names is
+ * not written out.
+ */
+function keyInSharedFolderWarning(
+  { connection, foldersFromInvitation }: NewConnection,
+  filePath: string,
+): string | undefined {
+  let sharedFolder: string | undefined;
+  if (foldersFromInvitation) {
+    if (invitationFolderHolds(connection, filePath))
+      sharedFolder = "the folder the invitation shares";
+  } else {
+    const holding = sharedFolderHolding(connection, filePath);
+    if (holding !== undefined)
+      sharedFolder = `the shared folder ${shownPath(holding)}`;
+  }
+  if (sharedFolder === undefined) return undefined;
+  return (
+    `That place is inside ${sharedFolder}, so anyone who can read that ` +
+    "folder, your partner included, could read your signing key and sign as " +
+    "you. To make the key elsewhere, answer no, then set " +
+    "signing.identity_file to a path outside the folder."
+  );
+}
+
+/**
  * What an acceptance for which {@link foundAcceptSigningIdentity} found no
  * file can offer: the key made at the same location once the invitation is
  * accepted. A key found in the meantime is the one that signs. Where the key
@@ -473,18 +523,23 @@ export function signingKeyOffer(
   params: UnflaggedSigningParams & {
     inviterSigningFingerprint: string;
     /** The connection a new configuration takes; read where none is kept. */
-    newConnection: () => ConnectionConfig;
+    newConnection: () => NewConnection;
   },
 ): SigningKeyOffer {
   const { inviterSigningFingerprint, keptIdentityFile, configPath, log } =
     params;
   const { location, file, written } = unflaggedIdentityFile(params);
+  const shared: NewConnection =
+    params.keptConnection !== undefined
+      ? { connection: params.keptConnection, foldersFromInvitation: false }
+      : params.newConnection();
   const writeRefusal = acceptKeyWriteRefusal(
     params.keptConfiguration,
     params.termsIdentity,
+    shared.foldersFromInvitation,
   );
   const refusal = nothingAt(location.path)
-    ? writeRefusal(location, params.keptConnection ?? params.newConnection())
+    ? writeRefusal(location, shared.connection)
     : undefined;
   if (refusal !== undefined) {
     const commands = commandsToCopyBeneath(refusal);
@@ -496,8 +551,20 @@ export function signingKeyOffer(
       ],
     };
   }
+  const sharedFolderWarning = keyInSharedFolderWarning(shared, location.path);
+  const mayBeSharedFolder =
+    sharedFolderWarning === undefined &&
+    location.source === "besideConfiguration" &&
+    shared.foldersFromInvitation &&
+    shared.connection.channel === "filedrop";
   return {
-    keyPath: location.path,
+    key: {
+      keyPath: location.path,
+      ...(sharedFolderWarning !== undefined && { sharedFolderWarning }),
+      ...(mayBeSharedFolder && {
+        folderToCheck: path.resolve(path.dirname(location.path)),
+      }),
+    },
     line:
       "signing: accepting makes your signing key at " +
       `${shownPath(location.path)} ` +
@@ -541,9 +608,13 @@ export function signingKeyOffer(
   };
 }
 
-/** What `alcove accept` asks at a terminal about a key made at `keyPath`: the
- * lines ahead of the question, and the question. */
-export function signingKeyOfferPrompt(keyPath: string): {
+/** What `alcove accept` asks at a terminal about making a key: the lines ahead
+ * of the question, and the question. */
+export function signingKeyOfferPrompt({
+  keyPath,
+  sharedFolderWarning,
+  folderToCheck,
+}: OfferedSigningKey): {
   lines: string[];
   question: string;
 } {
@@ -553,6 +624,14 @@ export function signingKeyOfferPrompt(keyPath: string): {
       `You have no signing key at ${shownPath(keyPath)}. If you have one ` +
         "anywhere else, copy it there and answer yes to use it: a partner " +
         "who trusts your first key refuses a second.",
+      ...(sharedFolderWarning !== undefined ? [sharedFolderWarning] : []),
+      ...(folderToCheck !== undefined
+        ? [
+            `The key goes in ${shownPath(folderToCheck)}. If that is the ` +
+              "folder you share with your partner, answer no: your partner " +
+              "could read the key and sign as you.",
+          ]
+        : []),
     ],
     question:
       "Turn on signed receipts, making your signing key when you accept?",

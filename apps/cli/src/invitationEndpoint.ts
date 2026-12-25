@@ -27,9 +27,13 @@ import type {
 } from "@alcove/core/config/invitation";
 import type { EndpointDirectories } from "@alcove/core/config/invitationFileHandling";
 import type { FolderMissingCode } from "@alcove/failure-causes/failureCause";
+import { pathForSystem } from "@alcove/party-files/realPath";
+import { resolveNamedPath } from "@alcove/party-files/signingIdentityLocation";
 
 import { checkFiledropDirectory } from "./connection/localFSClient";
 import type { RunnableConnectionConfig } from "./connectionFromUrl";
+import { sharedFolderHolding } from "./resultFile";
+import type { SharedFolderConnection } from "./resultFile";
 import { InputNotFoundError } from "./util/exit";
 
 /**
@@ -443,6 +447,75 @@ export const OWN_SPLIT_FOLDER_ARGUMENTS_TEMPLATE = ownSplitFolderArguments(
  */
 export function isNetworkFolderPath(folderPath: string): boolean {
   return /^[/\\]{2}/.test(folderPath);
+}
+
+/** The folders a file-drop `connection` names; none on any other channel. */
+function filedropFolders(connection: SharedFolderConnection): string[] {
+  if (connection.channel !== "filedrop") return [];
+  return [
+    connection.path,
+    connection.inboundPath,
+    connection.outboundPath,
+  ].filter((folder) => folder !== undefined);
+}
+
+/**
+ * Whether `filePath` is inside a folder of `connection`, whose folders are the
+ * invitation's own text ({@link sharedFolderHolding}). On Windows a folder
+ * written as a network path ({@link isNetworkFolderPath}) is left out: resolving
+ * it would contact a host the partner chose before the operator has agreed to
+ * anything.
+ */
+export function invitationFolderHolds(
+  connection: SharedFolderConnection,
+  filePath: string,
+): boolean {
+  return filedropFolders(connection)
+    .filter(
+      (folder) => process.platform !== "win32" || !isNetworkFolderPath(folder),
+    )
+    .some(
+      (folder) =>
+        sharedFolderHolding({ channel: "filedrop", path: folder }, filePath) !==
+        undefined,
+    );
+}
+
+function foldersAbove(folder: string): string[] {
+  const parent = path.dirname(folder);
+  return parent === folder ? [] : [parent, ...foldersAbove(parent)];
+}
+
+/**
+ * Whether `folder`, or one above it, goes by the last name in a folder of
+ * `connection`, whose folders are the invitation's own text. The file system
+ * compares the names: each is looked up beside `folder` and beside each folder
+ * above it, along the path as written and with its links followed.
+ */
+export function hasInvitationFolderName(
+  connection: SharedFolderConnection,
+  folder: string,
+): boolean {
+  const names = filedropFolders(connection)
+    .map((named) =>
+      path.posix.basename(path.posix.normalize(normalizeFiledropPath(named))),
+    )
+    .filter((name) => name !== "" && name !== "." && name !== "..");
+  const parents = new Set(
+    [
+      ...foldersAbove(pathForSystem(folder)),
+      ...foldersAbove(resolveNamedPath(folder)),
+    ].map(resolveNamedPath),
+  );
+  return [...parents].some((parent) =>
+    names.some(
+      (name) =>
+        sharedFolderHolding(
+          { channel: "filedrop", path: path.join(parent, name) },
+          folder,
+        ) !== undefined,
+    ),
+  );
 }
 
 /**

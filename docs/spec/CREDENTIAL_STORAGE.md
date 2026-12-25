@@ -279,6 +279,36 @@ and in the signing folder, the lookup reads both files whole, so one that is
 not a regular file, such as a named pipe, stalls every command that looks for
 the identity.
 
+A new configuration takes its shared folder from the invitation where alcove
+accept is given no --folder-path, or where its file URL takes the invitation's
+pair of folders. That folder is the partner's text, so:
+
+- The line that withholds the offer states none of it. The line names the folder
+  the configuration goes in, and says that folder is, or is inside, the folder
+  the invitation shares.
+- alcove accept also makes no offer for a key beside the configuration where the
+  configuration's folder, or one above it, has the last name in the invitation's
+  folder, compared as the file system compares names. It checks at the offer and
+  again where it makes the key, and a key refused there exits 64 with nothing
+  written.
+- On Windows, a folder the invitation writes as a network path is compared by
+  that name alone, because resolving it would contact a host the partner chose.
+
+Stated limit: a synced folder with another local name, such as the folder a
+container mounts it at, cannot be told apart from a folder that is not shared,
+so alcove accept offers to make the key there. An offer of a key beside the
+configuration, where the shared folder comes from the invitation, adds one line
+naming the configuration's folder. The line says to answer no if that is the
+folder shared with the partner, who could read the key and sign as this party,
+and states none of the invitation's text.
+
+alcove accept offers a key at the path a kept signing.identity_file names, or in
+the signing folder, inside the shared folder too. The offer then adds one line
+saying that the place is inside the shared folder, and that the partner could
+read the key and sign as this party. Where the folder comes from the invitation,
+that line states none of its text, and only a place inside the folder at the
+invitation's own path is found, not one matched by name.
+
 A path named with --identity-file or signing.identity_file is resolved first,
 through the links and the current-folder and parent-folder segments of its
 folders. Every command reads and writes the resolved location. A command that

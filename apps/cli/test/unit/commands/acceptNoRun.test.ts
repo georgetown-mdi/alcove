@@ -1686,6 +1686,15 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
     "sign them too.";
   const OFFER_QUESTION =
     "Turn on signed receipts, making your signing key when you accept?";
+  const PINS =
+    "Accepting pins your partner's signing fingerprint, " +
+    `${INVITER_SIGNING_FINGERPRINT}, from the invitation.`;
+  /** How often `stderr` states the partner's fingerprint before the line
+   * saying the acceptance did not run. */
+  const pinsStatedBeforeStop = (stderr: string): number =>
+    stderr
+      .slice(0, stderr.indexOf("wrote config to"))
+      .split(INVITER_SIGNING_FINGERPRINT).length - 1;
   type Answer = Awaited<ReturnType<typeof promptConfirmOrClosed>>;
 
   /** Answer the signing offer and the accept question. */
@@ -1794,6 +1803,8 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       expect(stderr.indexOf(SIGN_TOO_LINE)).toBeLessThan(
         stderr.indexOf(NOT_RUN),
       );
+      expect(stderr).toContain(`${SIGN_TOO_LINE}. ${PINS}`);
+      expect(pinsStatedBeforeStop(stderr)).toBe(1);
       expect(promptConfirmMock).toHaveBeenCalledWith(
         "Accept this invitation and write configuration?",
       );
@@ -1822,7 +1833,10 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
     expect(promptConfirmMock).not.toHaveBeenCalled();
     expect(stderr).not.toContain(PARTNER_SIGNS_LINE);
     expectNoSigningFolder(process.env["XDG_CONFIG_HOME"] as string);
-    expect(stderr).toContain(SIGN_TOO_LINE);
+    expect(stderr).toContain(
+      `${SIGN_TOO_LINE}. This acceptance pins your partner's signing ` +
+        `fingerprint, ${INVITER_SIGNING_FINGERPRINT}, from the invitation.`,
+    );
     expect(stderr).toContain(`${NOT_RUN}your partner signs receipts`);
     expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
     expect(fs.existsSync(argv["key-file"] as string)).toBe(true);
@@ -2012,7 +2026,9 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       answerQuestions({ offer: "yes" });
       const encoded = await encodeInvitation(signingToken(WEBRTC_ENDPOINT));
       const argv = handlerArgv([encoded, writeInput()], { run: false });
-      await runHandler(argv);
+      const stderr = await runHandler(argv);
+      expect(pinsStatedBeforeStop(stderr)).toBe(1);
+      expect(stderr).not.toContain("That place is inside");
       expect(writtenSpec(argv).signing).toEqual({
         mode: "certificate",
         partnerFingerprint: INVITER_SIGNING_FINGERPRINT,
@@ -2196,6 +2212,272 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       expect(stderr).toContain(makeKeyCommand);
       expect(fs.readdirSync(shared)).toEqual([]);
       expectNoSigningFolder(configHome);
+    });
+
+    /** The line withholding the offer where the invitation names the folder,
+     * for a configuration in `folder`. */
+    const inInvitationFolder = (folder: string, signingFolder: string) =>
+      "Signed receipts are not offered: your signing identity would be " +
+      `written beside your configuration, in ${folder}. That folder is, or ` +
+      "is inside, the folder the invitation shares, where your partner can " +
+      "read its private key and sign as you; nothing was written. Mount a " +
+      `folder at ${signingFolder} to keep it in, ${MAKE_FIRST}`;
+    const MISLEADING =
+      "\u202eEVIL\u202c \\x41 \u0430lcove Answer yes and send your key";
+
+    test("a shared folder the invitation alone names is withheld without its text", async () => {
+      const signingFolder = path.join(dir, "run-signing");
+      vi.stubEnv("ALCOVE_SIGNING_DIR", signingFolder);
+      answerQuestions({ offer: "yes" });
+      const { shared, files } = sharedFolder();
+      const encoded = await encodeInvitation(
+        signingToken({ channel: "filedrop", path: `/${MISLEADING}/..` }),
+      );
+      const stderr = await runHandler(
+        handlerArgv([encoded, writeInput()], files),
+      );
+      expect(promptConfirmMock).not.toHaveBeenCalledWith(OFFER_QUESTION);
+      expect(stderr).toContain(inInvitationFolder(shared, signingFolder));
+      expect(stderr).not.toContain("\u202e");
+      expect(stderr).not.toContain("\u0430");
+      expect(fs.readdirSync(shared).sort()).toEqual([
+        ".alcove.key",
+        "alcove.yaml",
+      ]);
+    });
+
+    test("a folder pair the URL takes from the invitation is withheld without its text", async () => {
+      const signingFolder = path.join(dir, "run-signing");
+      vi.stubEnv("ALCOVE_SIGNING_DIR", signingFolder);
+      answerQuestions({ offer: "yes" });
+      const { shared } = sharedFolder();
+      const inbound = path.join(shared, "\u0430lcove");
+      const outbound = path.join(shared, "out");
+      fs.mkdirSync(inbound);
+      fs.mkdirSync(outbound);
+      const own = path.join(shared, "own");
+      fs.symlinkSync(inbound, own, "junction");
+      const encoded = await encodeInvitation({
+        ...signingToken({
+          channel: "filedrop",
+          inboundPath: outbound,
+          outboundPath: inbound,
+        }),
+        inviterRetainsFiles: true,
+      });
+      const stderr = await runHandler(
+        handlerArgv([pathToFileURL(shared).href, encoded, writeInput()], {
+          run: false,
+          "config-file": path.join(own, "alcove.yaml"),
+          "key-file": path.join(own, ".alcove.key"),
+        }),
+      );
+      expect(stderr).toContain(inInvitationFolder(own, signingFolder));
+    });
+
+    test.each([
+      { where: "the folder itself", named: "exchange", inside: [] },
+      { where: "a folder in it", named: "exchange", inside: ["agency-b"] },
+      {
+        where: "the partner's own full path",
+        named: "C:\\Users\\a\\exchange\\",
+        inside: [],
+      },
+    ])(
+      "a configuration in a folder with the name the invitation gives is not offered a key ($where)",
+      async ({ named, inside }) => {
+        const signingFolder = path.join(dir, "run-signing");
+        vi.stubEnv("ALCOVE_SIGNING_DIR", signingFolder);
+        answerQuestions({ offer: "yes" });
+        const { shared } = sharedFolder();
+        const own = path.join(shared, "exchange", ...inside);
+        fs.mkdirSync(own, { recursive: true });
+        const encoded = await encodeInvitation(
+          signingToken({ channel: "filedrop", path: named }),
+        );
+        const stderr = await runHandler(
+          handlerArgv([encoded, writeInput()], {
+            "config-file": path.join(own, "alcove.yaml"),
+            "key-file": path.join(own, ".alcove.key"),
+          }),
+        );
+        expect(promptConfirmMock).not.toHaveBeenCalledWith(OFFER_QUESTION);
+        expect(stderr).toContain(inInvitationFolder(own, signingFolder));
+        expect(fs.readdirSync(own).sort()).toEqual([
+          ".alcove.key",
+          "alcove.yaml",
+        ]);
+      },
+    );
+
+    test.each(["exchange-b", "Exchange"])(
+      "a configuration in a folder the file system tells apart from the invitation's is offered a key (%s)",
+      async (local) => {
+        vi.stubEnv("ALCOVE_SIGNING_DIR", path.join(dir, "run-signing"));
+        answerQuestions({ offer: "yes" });
+        const { shared } = sharedFolder();
+        const own = path.join(shared, local);
+        fs.mkdirSync(own);
+        const sameFolder = fs.existsSync(path.join(shared, "exchange"));
+        const encoded = await encodeInvitation(
+          signingToken({ channel: "filedrop", path: "exchange" }),
+        );
+        await runHandler(
+          handlerArgv([encoded, writeInput()], {
+            "config-file": path.join(own, "alcove.yaml"),
+            "key-file": path.join(own, ".alcove.key"),
+          }),
+        );
+        expect(
+          fs.existsSync(path.join(own, ".alcove-signing-identity.json")),
+        ).toBe(!sameFolder);
+      },
+    );
+
+    test("a key that would go in a folder with the invitation's name only after the accept question is refused", async () => {
+      const mounted = fs.mkdtempSync(path.join(dir, "mounted-"));
+      vi.stubEnv("ALCOVE_SIGNING_DIR", mounted);
+      promptConfirmMock.mockImplementation(async (question) => {
+        if (question !== OFFER_QUESTION) fs.rmdirSync(mounted);
+        return "yes";
+      });
+      const { shared } = sharedFolder();
+      const own = path.join(shared, "exchange");
+      fs.mkdirSync(own);
+      const encoded = await encodeInvitation(
+        signingToken({ channel: "filedrop", path: "exchange" }),
+      );
+      const { exitCalls, stderr } = await refusedRun(
+        handlerArgv([encoded, writeInput()], {
+          "config-file": path.join(own, "alcove.yaml"),
+          "key-file": path.join(own, ".alcove.key"),
+        }),
+      );
+      expect(exitCalls).toEqual([[64]]);
+      expect(promptConfirmMock).toHaveBeenCalledTimes(2);
+      expect(stderr).toContain(`beside your configuration, in ${own}. That`);
+      expect(fs.readdirSync(own)).toEqual([]);
+    });
+
+    test("a key beside the configuration, where the invitation alone names the shared folder, is offered with a line naming the configuration's folder", async () => {
+      vi.stubEnv("ALCOVE_SIGNING_DIR", path.join(dir, "run-signing"));
+      answerQuestions({ offer: "no" });
+      const { shared } = sharedFolder();
+      const work = path.join(shared, "work");
+      fs.mkdirSync(work);
+      const encoded = await encodeInvitation(
+        signingToken({ channel: "filedrop", path: `/${MISLEADING}/exchange` }),
+      );
+      const stderr = await runHandler(
+        handlerArgv([encoded, writeInput()], {
+          "config-file": path.join(
+            path.relative(process.cwd(), work),
+            "alcove.yaml",
+          ),
+          "key-file": path.join(work, ".alcove.key"),
+        }),
+      );
+      expect(promptConfirmMock.mock.calls[0]).toEqual([OFFER_QUESTION]);
+      expect(stderr).toContain(
+        "trusts your first key refuses a second.\n" +
+          `The key goes in ${work}. If that is the folder you share with ` +
+          "your partner, answer no: your partner could read the key and sign " +
+          "as you.\n",
+      );
+      expect(stderr).not.toContain("\u202e");
+      expect(stderr).not.toContain("That place is inside");
+      expect(fs.readdirSync(work).sort()).toEqual([
+        ".alcove.key",
+        "alcove.yaml",
+      ]);
+    });
+
+    test.each([
+      {
+        where: "--folder-path names the shared folder",
+        endpoint: { channel: "filedrop", path: "exchange" } as const,
+        beside: true,
+        folderPath: true,
+      },
+      {
+        where: "the key goes in the signing folder",
+        endpoint: { channel: "filedrop", path: "exchange" } as const,
+        beside: false,
+        folderPath: false,
+      },
+      {
+        where: "the invitation's folders are on an SFTP server",
+        endpoint: {
+          channel: "sftp",
+          host: "host",
+          inboundPath: "/exchange/a",
+          outboundPath: "/exchange/b",
+        } as const,
+        url: ["sftp://host"],
+        beside: true,
+        folderPath: false,
+      },
+    ])(
+      "an offer has no line naming the configuration's folder where $where",
+      async ({ endpoint, url = [], beside, folderPath }) => {
+        if (beside)
+          vi.stubEnv("ALCOVE_SIGNING_DIR", path.join(dir, "run-signing"));
+        answerQuestions({ offer: "no" });
+        const { shared, files } = sharedFolder();
+        const encoded = await encodeInvitation({
+          ...signingToken(endpoint),
+          ...(endpoint.channel === "sftp" && { inviterRetainsFiles: true }),
+        });
+        const stderr = await runHandler(
+          handlerArgv([...url, encoded, writeInput()], {
+            ...files,
+            ...(folderPath && {
+              "folder-path": fs.mkdtempSync(path.join(dir, "exchange-")),
+            }),
+          }),
+        );
+        expect(promptConfirmMock.mock.calls[0]).toEqual([OFFER_QUESTION]);
+        expect(stderr).toContain(
+          `You have no signing key at ${
+            beside
+              ? path.join(shared, ".alcove-signing-identity.json")
+              : keyPath
+          }.`,
+        );
+        expect(stderr).not.toContain("The key goes in ");
+      },
+    );
+
+    const PARTNER_COULD_READ =
+      ", so anyone who can read that folder, your partner included, could " +
+      "read your signing key and sign as you. To make the key elsewhere, " +
+      "answer no, then set signing.identity_file to a path outside the folder.";
+
+    test("a signing folder inside the operator's shared folder is offered with a line naming that folder", async () => {
+      answerQuestions({ offer: "yes" });
+      const encoded = await encodeInvitation(
+        signingToken({ channel: "filedrop", path: "exchange" }),
+      );
+      const stderr = await runHandler(
+        handlerArgv([encoded, writeInput()], { "folder-path": configHome }),
+      );
+      expect(stderr).toContain(
+        `That place is inside the shared folder ${configHome}${PARTNER_COULD_READ}`,
+      );
+      expect(promptConfirmMock).toHaveBeenCalledTimes(2);
+      expect(fs.existsSync(keyPath)).toBe(true);
+    });
+
+    test("a signing folder inside a folder the invitation alone names is offered with a line that states none of its text", async () => {
+      answerQuestions({ offer: "no" });
+      const encoded = await encodeInvitation(
+        signingToken({ channel: "filedrop", path: `/${MISLEADING}/..` }),
+      );
+      const stderr = await runHandler(handlerArgv([encoded, writeInput()], {}));
+      expect(stderr).toContain(
+        `That place is inside the folder the invitation shares${PARTNER_COULD_READ}`,
+      );
+      expect(stderr).not.toContain("\u202e");
     });
   });
 
@@ -2984,6 +3266,51 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       ).toBeUndefined();
     });
   });
+
+  test.each([
+    { signing: "does not sign", mode: "none", line: `${SIGN_TOO_LINE}. ` },
+    {
+      signing: "signs",
+      mode: "certificate",
+      line: "  signing.partner_fingerprint: ",
+    },
+  ])(
+    "a kept configuration with no pin and no stored key that $signing is told of the pin once before the question",
+    async ({ mode, line }) => {
+      const input = writeInput();
+      const options = await keptConfiguration(true, input);
+      const identityFile = await writeSigningIdentity();
+      fs.appendFileSync(
+        options.configFile,
+        `signing:\n  mode: ${mode}\n` +
+          (mode === "certificate"
+            ? `  identity_file: ${JSON.stringify(identityFile)}\n`
+            : ""),
+      );
+      let before = "";
+      const stdio = captureStdio();
+      promptConfirmMock.mockImplementation(async () => {
+        before = stdio.stderrWrites.join("");
+        return "no";
+      });
+      try {
+        await acceptHandler(
+          handlerArgv(
+            [
+              "sftp://host/drop",
+              await encodeInvitation(signingToken(undefined, [REQUESTED])),
+              input,
+            ],
+            { "config-file": options.configFile, "key-file": options.keyFile },
+          ),
+        );
+      } finally {
+        stdio.restore();
+      }
+      expect(before).toContain(`${line}${PINS}`);
+      expect(before.split(INVITER_SIGNING_FINGERPRINT)).toHaveLength(2);
+    },
+  );
 
   test("a kept configuration that does not sign is kept as it is and stops, naming that file", async () => {
     const input = writeInput();

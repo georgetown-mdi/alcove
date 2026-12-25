@@ -6,3 +6,20 @@
 - - -> alcove accept makes no offer there: it says why, naming /run/signing and signing.identity_file, or, for a new configuration, /run/signing and --identity-file with the command that makes the key first, and goes on as it does with no key.
 - It decides this with the test alcove exchange warns by, over the folders the configuration file names; a folder a later run is given with --outbound-path is not checked. -> Each decides this with the test alcove exchange warns by, over the folders the configuration file names; a folder a later run is given with --outbound-path is not checked.
 - In the image with nothing mounted at /run/signing, it refuses a resolved path under /run/signing, before it makes a key, exiting 64 and naming both remedies. -> In the image with nothing mounted at /run/signing, it refuses a resolved path under /run/signing, before it makes a key, exiting 64 and naming both remedies; alcove accept makes no offer for such a path and says why.
+- - -> A new configuration takes its shared folder from the invitation where alcove accept is given no --folder-path, or where its file URL takes the invitation's pair of folders.
+- - -> That folder is the partner's text, so:
+- - -> The line that withholds the offer states none of it.
+- - -> The line names the folder the configuration goes in, and says that folder is, or is inside, the folder the invitation shares.
+- - -> alcove accept also makes no offer for a key beside the configuration where the configuration's folder, or one above it, has the last name in the invitation's folder, compared as the file system compares names.
+- - -> It checks at the offer and again where it makes the key, and a key refused there exits 64 with nothing written.
+- - -> On Windows, a folder the invitation writes as a network path is compared by that name alone, because resolving it would contact a host the partner chose.
+- - -> Stated limit: a synced folder with another local name, such as the folder a container mounts it at, cannot be told apart from a folder that is not shared, so alcove accept offers to make the key there.
+- - -> An offer of a key beside the configuration, where the shared folder comes from the invitation, adds one line naming the configuration's folder.
+- - -> The line says to answer no if that is the folder shared with the partner, who could read the key and sign as this party, and states none of the invitation's text.
+- - -> alcove accept offers a key at the path a kept signing.identity_file names, or in the signing folder, inside the shared folder too.
+- - -> The offer then adds one line saying that the place is inside the shared folder, and that the partner could read the key and sign as this party.
+- - -> Where the folder comes from the invitation, that line states none of its text, and only a place inside the folder at the invitation's own path is found, not one matched by name.
+- - -> **The pin is stated before consent.**
+- - -> Where `alcove accept` asks whether to accept an invitation and accepting writes the pin, it states the fingerprint before the question, whatever was answered to its offer to make a signing key.
+- - -> An acceptance that signs with an identity it found, was given, or makes states the fingerprint in the line about that identity.
+- - -> Any other states it once: in the lines about the pin it replaces, in the list of what a take into a kept configuration writes, or else in the line saying the partner signs receipts, which is a `signing.partner_fingerprint` line where the kept configuration signs already.
