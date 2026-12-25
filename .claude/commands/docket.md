@@ -73,8 +73,11 @@ Run only when the owner invokes this command; never start the docket unasked.
    no lens judged, beside the standing lines, each excluded line with the
    ruling it cites. A presented line is checked for an
    earlier answer as step 2 says before it becomes a docket item, and one that
-   step drops goes to `/follow-ups` with the answer cited. The gathered lines
-   left become docket items, broken out by session;
+   step drops goes to `/follow-ups` with the answer cited. A presented line
+   that is a plain fault, leaving the owner nothing to choose, is the
+   session's to fix: list the fix as a follow-up the filing pass files and
+   does not decline, and record the line in the rulings file as not presented.
+   Only a real choice reaches the docket. The gathered lines left become docket items, broken out by session;
    the closing-list lines left each get their own message after the last
    decision item, headed "Ratification N of M" and laid out as the Present
    section sets out, with its score and both lenses' reasons, its
@@ -90,13 +93,13 @@ Run only when the owner invokes this command; never start the docket unasked.
    his own words, quoted verbatim, as `.claude/product-principles.md`, Earlier
    answers, says, and drop an item only where that says not to ask him again.
    As a second net, fetch
-   the item's epic siblings
+   the item's epic siblings, when it has an epic
    (`node .claude/scripts/list-epic.mjs <project> "<Epic>"`) and every item its
    body names (`node .claude/scripts/fetch-issues.mjs <project> <itemId> ...`),
    and cite the answer in the item's background when one bears on it. A
    decision with no board item is filed as a Decision item first (the ruleset's
-   "the board is the only queue"), so the item, its board and its epic are
-   always known.
+   "the board is the only queue"), so the item and its board are always
+   known.
 3. Read each item's whole body, its newest Ruling section first, then
    re-verify its assumptions against the current repository and
    boards before presenting it: rulings landed since it was filed, pull

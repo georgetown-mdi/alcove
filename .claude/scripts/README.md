@@ -111,8 +111,8 @@ push:
   runs while building its list: one Sonnet gatherer per session lists the judgment
   calls taken since the last docket (and reports any it found but did not list),
   two independent Opus lenses judge each one and each line of the session's own closing list, and the result splits every
-  session's lines and the closing list into those either lens flags, which are
-  presented, and those both score uncontroversial, which are not. Its arguments
+  session's lines and the closing list into those either lens flags and
+  those both score uncontroversial, which are not presented. Its arguments
   and result are in `.claude/commands/docket.md`, Build the list.
 - the deliberating panel's scripts (`/panel --deliberate`), run by the
   `panel-chair` agent and its panelists in an answer directory whose layout

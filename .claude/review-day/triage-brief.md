@@ -9,7 +9,7 @@ Rules to apply, cited, never paraphrased:
 
 - `.claude/commands/assess-review.md`, Step 3 (dispositions);
 - `.claude/orchestration/ruleset.md`, Review flow (dispositions, stated limits and their home), and Decisions, briefs and reporting (a proposal that adds a bound, a refusal or a consent step states who asked and which legitimate use it blocks);
-- `.claude/pm/ruleset.md`, Task template (the size band) and Filing and updating items (appending);
+- `.claude/pm/ruleset.md`, Task template and Filing and updating items (appending);
 - `docs/INCIDENT_RESPONSE.md` and `docs/RELEASES.md` (what is production);
 - `CLAUDE.md`, Applications, and `CLAUDE.md`, Boards and PM;
 - `.claude/product-principles.md`.
@@ -46,8 +46,8 @@ Rules to apply, cited, never paraphrased:
    A security finding is an ordinary item with fix wording for its PR and commit: the mechanism stays in the item body, out of PR bodies, docs and spec until the fix lands (`CLAUDE.md`, Boards and PM).
    The item records whether the flaw is on `origin/main` and in a tag.
    A lens-1 finding marked security-scope is treated as a security finding.
-5. Group the Fix findings into batches by area and mechanism, each within the PM ruleset's changed-line band, never mixing a security fix with other work.
-   For each batch draft a board item body per the PM ruleset's task template under `$W/items/<short-name>.md`: the board, the size, the files, the acceptance criteria with the test that fails on the old code where behaviour changes, each PR review line it ships, and the review tier (`.claude/commands/start-issue.md`, Step 5).
+5. Group the Fix findings into batches by area and mechanism, split as the PM ruleset's task template says, never mixing a security fix with other work.
+   For each batch draft a board item body per the PM ruleset's task template under `$W/items/<short-name>.md`: the board, the files, the acceptance criteria with the test that fails on the old code where behaviour changes, each PR review line it ships, and the review tier (`.claude/commands/start-issue.md`, Step 5).
    Batches are proposals: the consolidation merges them across workflows.
 6. Owner call lines only, each with its options and a recommendation argued from `.claude/product-principles.md`.
    Before each, run `find-rulings.mjs` on its subject words: an answer he gave in his own words is treated as `.claude/product-principles.md`, Earlier answers, says, and a question that says not to ask again is not an owner call: the answer is cited where the finding lands instead.

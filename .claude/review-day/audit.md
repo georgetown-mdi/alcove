@@ -152,7 +152,7 @@ Each problem becomes one item on board 9, where end-user behavior and user docs 
   `Owner reads first: an audit-day finding; no agent works from this item until the owner rules on it and moves it out of Decision.`
   It holds the problem in one sentence, its class, the trials, the costliest confusion line of each quoted (`D/problems-grouping.md` holds every line, and the body names it), the tested commit, and the artifacts' host path. A disclosure-copy problem adds: `Disclosure copy: the owner decides any wording change; no agent edits the copy from this item.`
 - Every problem item also carries: `A fix simplifies first: remove or shorten copy, fields and steps before adding any (owner, 2026-11-02: "Agents tend to error the side of being excessively wordy. Whatever we do in response, it should also try to simplify as much as possible.").`
-- Epic: the audit findings epic once the owner ratifies one; until then, none.
+- Epic: one from the PM ruleset's list where it clearly fits, otherwise none.
 - A pain-point intake the day reproduced is now a problem: add the reproduction to its item, which stays in Decision.
 
 ## Step 6 -- The journey check

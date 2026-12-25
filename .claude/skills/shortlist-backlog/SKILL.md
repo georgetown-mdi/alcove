@@ -40,12 +40,10 @@ Read the bodies of every In Progress item and of the plausible next
 candidates with node .claude/scripts/fetch-issues.mjs <board> <itemId>... --
 enough to judge readiness, not the whole board. Weigh: Status (In Progress
 means possibly already underway -- check for an existing branch or PR before
-treating it as free), Epic and Order (lower Order first within an epic),
+treating it as free), Order (one sequence across both boards, lower first),
 dependencies the body names (an unmet "Depends on" disqualifies), and value
 (rank by what the item gives users and how much other work it unblocks,
-never by size or difficulty: an item projecting past ~1,200 added or changed
-non-test lines, deletions not counted (`.claude/pm/ruleset.md`, Task
-template), is listed, its split the first planning step). An item waiting on
+never by size or difficulty). An item waiting on
 a host step (Docker, the open internet, a cloud account, another machine, the
 owner's hands) or on a scope or product call only the owner makes is a
 candidate, never a skip.
