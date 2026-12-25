@@ -56,6 +56,7 @@ import {
   markTermsApplyCommand,
   OLDER_KEY_FILE_NO_SHOW_REMEDY,
   PARTNER_SIGNS_NO_CONFIGURATION_STEP,
+  RELAY_REENROLLMENT_STEP,
   remedyForCause,
   type ArrivalWait,
 } from "../../src/failureRemedy";
@@ -145,6 +146,17 @@ const SAMPLES: {
       port: 8443,
       failure: "no-answer",
       timedOutMs: 15_000,
+    },
+  ],
+  "relay-key-not-registered": [
+    { kind: "relay-key-not-registered", failure: "other-key" },
+    { kind: "relay-key-not-registered", failure: "request-refused" },
+    { kind: "relay-key-not-registered", failure: "key-not-kept" },
+    { kind: "relay-key-not-registered", failure: "not-confirmed" },
+    {
+      kind: "relay-key-not-registered",
+      failure: "not-confirmed",
+      nextRunRetries: true,
     },
   ],
   "partner-stopped-responding": [
@@ -1054,6 +1066,29 @@ test("a TURN credential the provider did not issue names the network, or a later
       "answer within 15 seconds.\n" +
       "Check that this device can reach Cloudflare over HTTPS, then run " +
       "the exchange again.",
+  );
+});
+
+test("a relay key the registrar does not hold names the enroll command, or a retry where one can confirm it", () => {
+  const [otherKey, requestRefused, keyNotKept, notConfirmed, afterRun] =
+    SAMPLES["relay-key-not-registered"];
+  expect(rendered(otherKey!)).toBe(
+    "The relay registrar does not hold the key that signed this exchange's " +
+      "relay key registration.\n" +
+      "Until the registrar holds this exchange's current key, the relay " +
+      `refuses this party's runs; ${RELAY_REENROLLMENT_STEP}.`,
+  );
+  expect(remedyForCause(keyNotKept!)).toBe(remedyForCause(otherKey!));
+  expect(remedyForCause(requestRefused!)).toBe(
+    "Check connection.relay_registrar in the configuration; once it is " +
+      `corrected, ${RELAY_REENROLLMENT_STEP}.`,
+  );
+  expect(remedyForCause(notConfirmed!)).toBe(
+    "Run the exchange again once the registrar answers.",
+  );
+  expect(remedyForCause(afterRun!)).toBe(
+    "The next run retries the registration before it dials; if the " +
+      `registrar then refuses it, ${RELAY_REENROLLMENT_STEP}.`,
   );
 });
 

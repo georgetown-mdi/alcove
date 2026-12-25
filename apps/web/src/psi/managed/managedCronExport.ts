@@ -103,7 +103,7 @@ import {
   managedSigningFingerprint,
   refuseManagedRelayUrlHold,
 } from "./managedExchangeRecord";
-import { MANAGED_RELAY_REENROLLMENT_STEP } from "./managedRelayRegistration";
+import { MANAGED_RELAY_REENROLLMENT_STEP } from "./managedFailureCopy";
 import { keyFileFieldsFromRecord } from "./managedExchangeArtifact";
 
 import { MANAGED_INPUT_FILE_NAME } from "./managedInputHandle";

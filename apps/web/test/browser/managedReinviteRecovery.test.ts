@@ -10,12 +10,6 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 import { relayRegistrarAuthorization } from "@alcove/relay-protocol/relayRegistrarProof";
 
 import {
-  MANAGED_RELAY_REENROLLMENT_STEP,
-  ManagedRelayRegistrationError,
-  registerReinvitedManagedRelayKey,
-  retryPendingManagedRelayRegistration,
-} from "@psi/managed/managedRelayRegistration";
-import {
   ManagedExchangeLockUnavailableError,
   withManagedExchangeLock,
 } from "@psi/managed/managedExchangeLock";
@@ -30,6 +24,11 @@ import {
   updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
 import {
+  ManagedRelayRegistrationError,
+  registerReinvitedManagedRelayKey,
+  retryPendingManagedRelayRegistration,
+} from "@psi/managed/managedRelayRegistration";
+import {
   NO_STANDING_CONDITION,
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
@@ -37,12 +36,14 @@ import {
   getManagedLocalState,
   markManagedExchangeImported,
 } from "@psi/managed/managedLocalState";
+import { MANAGED_RELAY_REENROLLMENT_STEP } from "@psi/managed/managedFailureCopy";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { failedRun } from "@psi/managed/managedRunRotate";
 import { managedRunFailureFromRecord } from "@recurring/managedRunLaunchModel";
 import { reinviteManagedExchange } from "@psi/managed/managedReinviteDriver";
 import { relayRegistrationPendingLine } from "@recurring/savedExchangesModel";
 import { runManagedExchange } from "@psi/managed/managedExchangeRun";
+import { webFailureMessage } from "@exchange/webFailureRemedy";
 
 import { rotatingDataExchange } from "../utils/rotatingDataExchange";
 
@@ -444,7 +445,7 @@ describe("a re-invite of an exchange enrolled at a relay registrar", () => {
     ).rejects.toSatisfy(
       (error) =>
         error instanceof ManagedRelayRegistrationError &&
-        error.message.includes(MANAGED_RELAY_REENROLLMENT_STEP),
+        webFailureMessage(error).includes(MANAGED_RELAY_REENROLLMENT_STEP),
     );
     expect(nextRun.sent).toEqual([]);
   });

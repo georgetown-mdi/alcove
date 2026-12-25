@@ -547,6 +547,30 @@ export function relayRegistrationOutcomeDetail(
   return status || reason || outcome.kind;
 }
 
+/**
+ * The catalog cause of a registration the registrar did not confirm.
+ * `nextRunRetries` states that the run making it is over and the next one
+ * makes it again.
+ */
+export function relayKeyNotRegisteredCause(
+  outcome: Exclude<RelayRegistrationOutcome, { kind: "registered" }>,
+  nextRunRetries: boolean,
+): FailureCauseOfKind<"relay-key-not-registered"> {
+  const kind = "relay-key-not-registered";
+  switch (outcome.kind) {
+    case "refused":
+      return { kind, failure: "other-key" };
+    case "rejected":
+      return { kind, failure: "request-refused" };
+    case "unavailable":
+      return {
+        kind,
+        failure: "not-confirmed",
+        ...(nextRunRetries && { nextRunRetries }),
+      };
+  }
+}
+
 /** The line a run states once the registrar holds a key it registered. */
 export function relayRegistrationNotice(
   registrar: RelayRegistrar,

@@ -27,6 +27,10 @@ export const REPRESENTATIVE_FAILURE_CAUSES: {
     failure: "no-connection",
     code: "ECONNREFUSED",
   },
+  "relay-key-not-registered": {
+    kind: "relay-key-not-registered",
+    failure: "other-key",
+  },
   "partner-stopped-responding": {
     kind: "partner-stopped-responding",
     silentMs: 120_000,

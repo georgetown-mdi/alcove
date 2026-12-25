@@ -17,14 +17,13 @@ import {
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
 import {
-  MANAGED_RELAY_REENROLLMENT_STEP,
-  ManagedRelayRegistrationError,
-  retryPendingManagedRelayRegistration,
-} from "@psi/managed/managedRelayRegistration";
-import {
   ManagedConfigurationRefusedError,
   readManagedCommandLineConfiguration,
 } from "@psi/managed/managedCommandLineImport";
+import {
+  ManagedRelayRegistrationError,
+  retryPendingManagedRelayRegistration,
+} from "@psi/managed/managedRelayRegistration";
 import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
@@ -37,7 +36,9 @@ import {
   reconstructRecordFromArtifact,
   serializeManagedExchangeArtifact,
 } from "@psi/managed/managedExchangeArtifact";
+import { MANAGED_RELAY_REENROLLMENT_STEP } from "@psi/managed/managedFailureCopy";
 import { managedInstallFields } from "@psi/managed/managedExchangeImport";
+import { webFailureMessage } from "@exchange/webFailureRemedy";
 
 import type {
   ManagedExchangeRecord,
@@ -939,7 +940,7 @@ describe("the relay key registration", () => {
       (reason: unknown) => reason,
     );
     expect(error).toBeInstanceOf(ManagedRelayRegistrationError);
-    expect((error as Error).message).toContain(MANAGED_RELAY_REENROLLMENT_STEP);
+    expect(webFailureMessage(error)).toContain(MANAGED_RELAY_REENROLLMENT_STEP);
   });
 
   test("a backup holding a pending registration's reason without the registration is refused", () => {

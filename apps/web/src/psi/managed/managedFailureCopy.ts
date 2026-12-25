@@ -32,6 +32,7 @@ import { BROWSER_PSI_SHARD_PROGRESS_TIMEOUT_MS } from "../workers/psiShardPolicy
 import { meetingPointFromSecret } from "./managedMeetingPoint";
 
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
+import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
 import type { OlderVersionSide } from "@alcove/errors/errors";
 import type { TermsDifferenceRefusedBy } from "@alcove/core/protocolSetup";
 
@@ -40,6 +41,39 @@ import type {
   ManagedExchangeSchedule,
   TooLargeReading,
 } from "./managedExchangeRecord";
+
+/** The step that registers a saved exchange's current relay key whatever key
+ * the registrar holds. */
+export const MANAGED_RELAY_REENROLLMENT_STEP =
+  "enroll the exchange again with the relay-owner token under Relay " +
+  "registration on this exchange's page, ticking Replace the key the relay " +
+  "holds for this exchange";
+
+/** This app's remedy for a saved exchange whose current relay key its
+ * registrar does not hold. */
+export function managedRelayKeyNotRegisteredRemedy(
+  cause: FailureCauseOfKind<"relay-key-not-registered">,
+): string {
+  switch (cause.failure) {
+    case "other-key":
+    case "key-not-kept":
+      return (
+        "Until the registrar holds this exchange's current key, the relay " +
+        `refuses this exchange's runs; ${MANAGED_RELAY_REENROLLMENT_STEP}.`
+      );
+    case "request-refused":
+      return (
+        "Check the registrar address and exchange id under Relay " +
+        "registration on this exchange's page, then " +
+        `${MANAGED_RELAY_REENROLLMENT_STEP}.`
+      );
+    case "not-confirmed":
+      return cause.nextRunRetries === true
+        ? "The next run retries the registration before it connects; if the " +
+            `registrar then refuses it, ${MANAGED_RELAY_REENROLLMENT_STEP}.`
+        : "Run the exchange again once the registrar answers.";
+  }
+}
 
 /**
  * The consecutive-miss count at which a surface escalates from naming the last

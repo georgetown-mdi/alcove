@@ -184,6 +184,36 @@ export const INVITATION_RELAY_SETTING_REMEDY =
   "(connection.invitation_relay). Ask them to check it or to send a new " +
   "invitation.";
 
+/** The step that registers this exchange's current relay key whatever key the
+ * registrar holds. */
+export const RELAY_REENROLLMENT_STEP =
+  "enroll the exchange again with the relay-owner token: run " +
+  "'alcove relay enroll --replace-relay-key' with the configuration and key " +
+  "file this run used, and enter the token when asked";
+
+function relayKeyNotRegisteredRemedy(
+  cause: FailureCauseOfKind<"relay-key-not-registered">,
+): string {
+  switch (cause.failure) {
+    case "other-key":
+    case "key-not-kept":
+      return (
+        "Until the registrar holds this exchange's current key, the relay " +
+        `refuses this party's runs; ${RELAY_REENROLLMENT_STEP}.`
+      );
+    case "request-refused":
+      return (
+        "Check connection.relay_registrar in the configuration; once it is " +
+        `corrected, ${RELAY_REENROLLMENT_STEP}.`
+      );
+    case "not-confirmed":
+      return cause.nextRunRetries === true
+        ? "The next run retries the registration before it dials; if the " +
+            `registrar then refuses it, ${RELAY_REENROLLMENT_STEP}.`
+        : "Run the exchange again once the registrar answers.";
+  }
+}
+
 // After a cut rotation the relay may hold the partner's key, which replacing
 // it would refuse (docs/spec/WEBSOCKET_RELAY.md, "A one-sided allocation").
 const RELAY_KEY_REFUSED_REMEDIES = {
@@ -416,6 +446,7 @@ export const CLI_FAILURE_REMEDIES: {
         );
     }
   },
+  "relay-key-not-registered": relayKeyNotRegisteredRemedy,
   "partner-stopped-responding": () => PARTNER_STOPPED_RESPONDING_REMEDY,
   "set-over-limit": setOverLimitRemedy,
   "single-pass-over-limit": singlePassOverLimitRemedy,

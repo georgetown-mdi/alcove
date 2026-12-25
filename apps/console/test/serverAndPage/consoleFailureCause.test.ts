@@ -114,6 +114,17 @@ const SAMPLES: {
       timedOutMs: 15_000,
     },
   ],
+  "relay-key-not-registered": [
+    { kind: "relay-key-not-registered", failure: "other-key" },
+    { kind: "relay-key-not-registered", failure: "request-refused" },
+    { kind: "relay-key-not-registered", failure: "key-not-kept" },
+    { kind: "relay-key-not-registered", failure: "not-confirmed" },
+    {
+      kind: "relay-key-not-registered",
+      failure: "not-confirmed",
+      nextRunRetries: true,
+    },
+  ],
   "partner-stopped-responding": [
     { kind: "partner-stopped-responding", silentMs: 120_000 },
   ],
@@ -1719,6 +1730,39 @@ describe("a console run that failed on a catalog cause", () => {
         "allows it.",
     );
     expect(failure.message).not.toContain(CONNECTION_TUNING_HEADING);
+  });
+
+  test("a relay key the registrar did not register names the command in the working folder and shows the registrar's answer", () => {
+    const shown = (cause: FailureCause) =>
+      failureFor(
+        "exchange",
+        relayed(
+          "the CLI's text\ncaused by: HTTP 409: the proof does not verify",
+          { failureCause: cause, exitCode: 77 },
+        ),
+      );
+    const [otherKey, requestRefused, keyNotKept, notConfirmed] =
+      SAMPLES["relay-key-not-registered"];
+    const refused = shown(otherKey);
+    expect(refused.title).toBe(
+      "The relay registrar did not confirm this exchange's relay key",
+    );
+    expect(refused.message).toBe(
+      "The relay registrar does not hold the key that signed this " +
+        "exchange's relay key registration. Until the registrar holds this " +
+        "exchange's current key, the relay refuses your runs: run alcove " +
+        "relay enroll in the working folder with its option to replace the " +
+        "key the registrar holds, enter the relay-owner token when asked, " +
+        "then try again.",
+    );
+    expect(refused.reportedCause).toBe("HTTP 409: the proof does not verify");
+    expect(shown(keyNotKept).message).toContain("run alcove relay enroll");
+    expect(shown(requestRefused).message).toContain(
+      "Check relay_registrar in your working folder's alcove.yaml.",
+    );
+    expect(shown(notConfirmed).message).toContain(
+      "Try again once the registrar answers.",
+    );
   });
 
   test("a registrar name that does not resolve and a registrar that does not answer take the catalog's remedy as is", () => {

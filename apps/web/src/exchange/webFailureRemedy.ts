@@ -33,6 +33,7 @@ import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY,
   RECURRING_CERTIFICATE_REMEDY,
+  managedRelayKeyNotRegisteredRemedy,
 } from "@psi/managed/managedFailureCopy";
 import { FINAL_MESSAGE_UNCONFIRMED_WEB_REMEDY } from "@psi/runWarnings";
 import { RETAIN_FILES_LABEL } from "@console/exchangeFilesModel";
@@ -87,6 +88,12 @@ const SAME_ROLE_STEP =
 const KEY_REFUSED_STEP =
   "Whoever creates the invitation can change the Coordination server under " +
   "Connection settings and send a new invitation.";
+
+/** The title over a run stopped before connecting because the relay registrar
+ * did not confirm its relay key; shared by a saved exchange's run and the
+ * console. */
+export const RELAY_KEY_NOT_REGISTERED_TITLE =
+  "The relay registrar did not confirm this exchange's relay key";
 
 /** The title over a run whose WebSocket relay refused this exchange's key;
  * shared by the one-shot exchange and the console. */
@@ -163,6 +170,8 @@ const WEB_FAILURE_REMEDIES: {
       ...cause,
       host: sanitizeForDisplay(cause.host),
     }),
+  // Raised by a saved exchange's run alone.
+  "relay-key-not-registered": managedRelayKeyNotRegisteredRemedy,
   "partner-stopped-responding": () => PARTNER_STOPPED_RESPONDING_REMEDY,
   "set-over-limit": setOverLimitRemedy,
   "single-pass-over-limit": singlePassOverLimitRemedy,

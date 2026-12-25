@@ -226,6 +226,15 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
     port: cause.port,
     ...relayRegistrarFailureFields(cause),
   }),
+  "relay-key-not-registered": (cause) => ({
+    kind: "relay-key-not-registered",
+    ...(cause.failure === "not-confirmed"
+      ? {
+          failure: cause.failure,
+          ...(cause.nextRunRetries === true ? { nextRunRetries: true } : {}),
+        }
+      : { failure: cause.failure }),
+  }),
   "partner-stopped-responding": ({ silentMs }) => ({
     kind: "partner-stopped-responding",
     silentMs: toStreamCount(silentMs),

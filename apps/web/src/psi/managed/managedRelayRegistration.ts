@@ -22,10 +22,15 @@ import {
 import {
   enrollRelayKey,
   registerRelayKey,
+  relayKeyNotRegisteredCause,
   relayRegistrarLabel,
   relayRegistrationNotice,
   relayRegistrationOutcomeDetail,
 } from "@alcove/core/relayRegistrarClient";
+import {
+  failureCauseSentence,
+  markFailureCause,
+} from "@alcove/failure-causes/failureCause";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import {
@@ -33,9 +38,14 @@ import {
   getManagedExchange,
   persistManagedExchangeRelayRegistrar,
 } from "./managedExchangeStore";
+import { managedRelayKeyNotRegisteredRemedy } from "./managedFailureCopy";
 import { runnableManagedExchangeOrRefuse } from "./managedExchangeRecord";
 import { withManagedExchangeLock } from "./managedExchangeLock";
 
+import type {
+  FailureCause,
+  FailureCauseOfKind,
+} from "@alcove/failure-causes/failureCause";
 import type {
   RelayRegistrationEnvironment,
   RelayRegistrationOutcome,
@@ -55,12 +65,6 @@ export type RelayRegistrationFailure = Exclude<
   RelayRegistrationOutcome,
   { kind: "registered" }
 >;
-
-/** The step every lost-key outcome names. */
-export const MANAGED_RELAY_REENROLLMENT_STEP =
-  "enroll the exchange again with the relay-owner token under Relay " +
-  "registration on this exchange's page, ticking Replace the key the relay " +
-  "holds for this exchange";
 
 /**
  * The registrar a run of `record` registers at: the one the record was
@@ -87,10 +91,6 @@ export function runsRegisterAtOwnRelay(
 ): boolean {
   return (record.ownRelay?.turn.length ?? 0) > 0;
 }
-
-const REGISTRAR_REFUSES_RUNS =
-  "Until the registrar holds this exchange's current key, the relay refuses " +
-  "this exchange's runs";
 
 /** Where a registration that did not land was made: after a run rotated the
  * secret, in the retry before a run connects, or after a re-invite replaced
@@ -122,67 +122,73 @@ const KEPT_AFTER_FAILED_REGISTRATION: Record<
   reinvite: "The new invitation stands.",
 };
 
-const UNAVAILABLE_NEXT_STEP: Record<ManagedRelayRegistrationStage, string> = {
-  rotation:
-    "The next run retries the registration before it connects; if the " +
-    `registrar then refuses it, ${MANAGED_RELAY_REENROLLMENT_STEP}.`,
-  pending: "Run the exchange again once the registrar answers.",
-  reinvite:
-    "The key the registrar holds is derived from the replaced secret, which " +
-    `is not kept, so no run can register the new key; ` +
-    `${MANAGED_RELAY_REENROLLMENT_STEP}.`,
-};
+/** The cause no registration can resolve: the secret whose key the registrar
+ * holds was replaced by a re-invite. */
+const KEY_NOT_KEPT = {
+  kind: "relay-key-not-registered",
+  failure: "key-not-kept",
+} as const satisfies FailureCause;
 
-/**
- * The message a registration that did not land states, for the `stage` it
- * was made at. It names the registrar and the next step; a refusal names
- * owner-token re-enrollment, since the key the registrar holds is not one
- * this browser has.
- */
-function managedRelayRegistrationFailureMessage(
+/** What a registration that did not land states, for the `stage` it was made
+ * at: the registrar, its answer, the sentence of `cause`, and what is kept. */
+function failedRegistrationStatement(
   registrar: RelayRegistrar,
   outcome: RelayRegistrationFailure,
+  cause: FailureCauseOfKind<"relay-key-not-registered">,
   stage: ManagedRelayRegistrationStage,
 ): string {
-  const label = relayRegistrarLabel(registrar);
-  const detail = relayRegistrationOutcomeDetail(outcome);
-  const what = FAILED_REGISTRATION[stage](label);
-  const kept = KEPT_AFTER_FAILED_REGISTRATION[stage];
-  switch (outcome.kind) {
-    case "refused":
-      return (
-        `${what} (${detail}): the registrar does not hold the key the ` +
-        `registration was signed with. ${kept} ${REGISTRAR_REFUSES_RUNS}; ` +
-        `${MANAGED_RELAY_REENROLLMENT_STEP}.`
-      );
-    case "unavailable":
-      return `${what}: ${detail}. ${kept} ${UNAVAILABLE_NEXT_STEP[stage]}`;
-    case "rejected":
-      return (
-        `${what}: it refused the request (${detail}). ${kept} Check the ` +
-        "registrar address and exchange id under Relay registration on this " +
-        `exchange's page, then ${MANAGED_RELAY_REENROLLMENT_STEP}.`
-      );
-  }
+  return (
+    `${FAILED_REGISTRATION[stage](relayRegistrarLabel(registrar))} ` +
+    `(${relayRegistrationOutcomeDetail(outcome)}). ` +
+    `${failureCauseSentence(cause)} ${KEPT_AFTER_FAILED_REGISTRATION[stage]}`
+  );
 }
 
-/**
- * The message of a run stopped before connecting because a re-invite's
- * registration was not confirmed: the registrar holds the key of the secret
- * the re-invite replaced, so only owner-token re-enrollment registers the
- * current one.
- */
-export function managedRelayReinviteKeyLostMessage(
+/** The notice of a registration that did not land and stopped no run: its
+ * statement, then this app's remedy for its cause. */
+function failedRegistrationNotice(
   registrar: RelayRegistrar,
+  outcome: RelayRegistrationFailure,
+  stage: Exclude<ManagedRelayRegistrationStage, "pending">,
 ): string {
+  const cause =
+    stage === "reinvite" && outcome.kind === "unavailable"
+      ? KEY_NOT_KEPT
+      : relayKeyNotRegisteredCause(outcome, stage === "rotation");
   return (
-    "This exchange's re-invite replaced its shared secret, and " +
-    `${relayRegistrarLabel(registrar)} did not confirm the relay key derived ` +
-    "from the new one. The key the registrar holds is derived from the " +
-    "replaced secret, which is not kept, so no run can register the current " +
-    `key. ${KEPT_AFTER_FAILED_REGISTRATION.pending} ` +
-    `${REGISTRAR_REFUSES_RUNS}; ${MANAGED_RELAY_REENROLLMENT_STEP}.`
+    `${failedRegistrationStatement(registrar, outcome, cause, stage)} ` +
+    managedRelayKeyNotRegisteredRemedy(cause)
   );
+}
+
+/** The cause and the message of a run stopped before connecting over its
+ * relay key registration. */
+function registrationStop(
+  registrar: RelayRegistrar,
+  outcome: ManagedRelayRegistrationStop,
+): { cause: FailureCause; message: string } {
+  const label = relayRegistrarLabel(registrar);
+  const kept = KEPT_AFTER_FAILED_REGISTRATION.pending;
+  if (outcome.kind === "key-lost")
+    return {
+      cause: KEY_NOT_KEPT,
+      message:
+        `This exchange's re-invite replaced its shared secret, and ${label} ` +
+        "did not confirm the relay key derived from the new one. " +
+        `${failureCauseSentence(KEY_NOT_KEPT)} ${kept}`,
+    };
+  if (outcome.kind === "unavailable" && outcome.unreachable !== undefined)
+    return {
+      cause: outcome.unreachable,
+      message:
+        `${FAILED_REGISTRATION.pending(label)}. ` +
+        `${failureCauseSentence(outcome.unreachable)} ${kept}`,
+    };
+  const cause = relayKeyNotRegisteredCause(outcome, false);
+  return {
+    cause,
+    message: failedRegistrationStatement(registrar, outcome, cause, "pending"),
+  };
 }
 
 /** Why a run stopped before connecting over its relay key registration: the
@@ -196,7 +202,7 @@ export type ManagedRelayRegistrationStop =
  * not confirmed, or when a re-invite's registration was not, which no run can
  * confirm. The run stopped before any contact with the partner, so the
  * shared secret is unchanged and the record still holds the pending
- * registration.
+ * registration. Holds a catalog cause, whose remedy states the step.
  */
 export class ManagedRelayRegistrationError extends Error {
   /** The registrar that did not confirm. */
@@ -207,11 +213,9 @@ export class ManagedRelayRegistrationError extends Error {
     registrar: RelayRegistrar,
     outcome: ManagedRelayRegistrationStop,
   ) {
-    super(
-      outcome.kind === "key-lost"
-        ? managedRelayReinviteKeyLostMessage(registrar)
-        : managedRelayRegistrationFailureMessage(registrar, outcome, "pending"),
-    );
+    const { cause, message } = registrationStop(registrar, outcome);
+    super(message);
+    markFailureCause(this, cause);
     this.name = "ManagedRelayRegistrationError";
     this.registrar = registrar;
     this.outcome = outcome;
@@ -337,7 +341,7 @@ export async function registerRotatedManagedRelayKey(
     log.error("registering the rotated relay key failed:", error);
     return {
       kind: "failed",
-      message: managedRelayRegistrationFailureMessage(
+      message: failedRegistrationNotice(
         registrar,
         {
           kind: "unavailable",
@@ -350,11 +354,7 @@ export async function registerRotatedManagedRelayKey(
   if (outcome.kind !== "registered")
     return {
       kind: "failed",
-      message: managedRelayRegistrationFailureMessage(
-        registrar,
-        outcome,
-        "rotation",
-      ),
+      message: failedRegistrationNotice(registrar, outcome, "rotation"),
     };
   log.info(relayRegistrationNotice(registrar, outcome));
   try {
@@ -406,7 +406,7 @@ export async function registerReinvitedManagedRelayKey(
   if (outcome.kind !== "registered") {
     log.warn(
       sanitizeForDisplay(
-        managedRelayRegistrationFailureMessage(registrar, outcome, "reinvite"),
+        failedRegistrationNotice(registrar, outcome, "reinvite"),
         { maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH },
       ),
     );
