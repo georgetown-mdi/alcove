@@ -69,15 +69,19 @@ function failProceedWrite(): void {
     },
   );
   const rename = LocalFSClient.prototype.rename;
-  vi.spyOn(LocalFSClient.prototype, "rename").mockImplementation(
-    function (this: LocalFSClient, from: string, to: string) {
-      if (!proceeding) return rename.call(this, from, to);
-      proceeding = false;
-      return Promise.reject(
-        new TransportWriteIndeterminateError("the rename was not confirmed"),
-      );
-    },
-  );
+  vi.spyOn(LocalFSClient.prototype, "rename").mockImplementation(function (
+    this: LocalFSClient,
+    from: string,
+    to: string,
+  ) {
+    if (!proceeding) return rename.call(this, from, to);
+    proceeding = false;
+    return Promise.reject(
+      new TransportWriteIndeterminateError("the rename was not confirmed", {
+        cause: new Error("the connection was lost"),
+      }),
+    );
+  });
 }
 
 async function responderStore(
@@ -90,8 +94,7 @@ async function responderStore(
     return fileKeyStore(keyFile);
   }
   const server = fakeVault();
-  if (!online)
-    server.seed(serializeKeyFile({ sharedSecret: SHARED_SECRET }));
+  if (!online) server.seed(serializeKeyFile({ sharedSecret: SHARED_SECRET }));
   const vault = vaultKeyStore(
     {
       backend: "vault",
