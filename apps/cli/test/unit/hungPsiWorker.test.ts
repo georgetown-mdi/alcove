@@ -29,6 +29,7 @@ const AT_ONCE_MS = 15_000;
 let dir: string;
 let entry: string;
 let timerPreload: string;
+let oncePreload: string;
 let refusedReplacement: string;
 
 beforeAll(() => {
@@ -47,6 +48,18 @@ parentPort.on("message", ({ id }) => {
   );
   timerPreload = join(dir, "timer.cjs");
   writeFileSync(timerPreload, "setInterval(() => {}, 1_000);\n");
+  // The replacement keeps the process id, so a second load there throws.
+  oncePreload = join(dir, "once.cjs");
+  writeFileSync(
+    oncePreload,
+    `const { existsSync, writeFileSync } = require("node:fs");
+if (require("node:worker_threads").isMainThread) {
+  const loaded = ${JSON.stringify(join(dir, "loaded-"))} + process.pid;
+  if (existsSync(loaded)) throw new Error("loaded twice");
+  writeFileSync(loaded, "");
+}
+`,
+  );
   // Run by Node alone: tsx starts a child process, which Node's permission
   // model refuses here as it refuses the replacement. The worker's native call
   // is therefore one that starts none.
@@ -147,17 +160,23 @@ describe.skipIf(process.platform === "win32")(
       expect(probe.output.stderr).toBe("");
     });
 
-    test("exits 69 where NODE_OPTIONS preloads a module that holds a timer", async () => {
-      const probe = startProbe(STALL_MS, 100, `--require ${timerPreload}`);
-      try {
-        await printed(probe, stalled);
-        const stalledAt = Date.now();
-        expect(await endOf(probe)).toEqual({ status: 69, signal: null });
-        expect(Date.now() - stalledAt).toBeLessThan(AT_ONCE_MS);
-      } finally {
-        probe.child.kill("SIGKILL");
-      }
-    });
+    test.each([
+      ["holds a timer", () => timerPreload],
+      ["throws on a second load", () => oncePreload],
+    ])(
+      "exits 69 where NODE_OPTIONS preloads a module that %s",
+      async (_, preload) => {
+        const probe = startProbe(STALL_MS, 100, `--require ${preload()}`);
+        try {
+          await printed(probe, stalled);
+          const stalledAt = Date.now();
+          expect(await endOf(probe)).toEqual({ status: 69, signal: null });
+          expect(Date.now() - stalledAt).toBeLessThan(AT_ONCE_MS);
+        } finally {
+          probe.child.kill("SIGKILL");
+        }
+      },
+    );
 
     test("kills itself where Node refuses to replace the process", async () => {
       const probe = startNode(

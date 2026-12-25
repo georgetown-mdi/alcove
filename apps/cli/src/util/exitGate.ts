@@ -90,18 +90,19 @@ export function noteWorkerThreads(checks: WorkerThreadChecks): void {
  * End the process with `code`, at once. `process.exit` waits for a worker
  * thread inside a native call, however long that runs, so while one is busy
  * the process image is replaced by one that exits with `code`, which ends
- * every thread. Where the replacement cannot start, or on Windows, which has
+ * every thread. It runs without NODE_OPTIONS, whose preload or debugger wait
+ * could hang it or change `code`. Where the replacement cannot start, or on Windows, which has
  * none, the process kills itself, which loses `code`.
  */
 export function endProcess(code: number): never {
   if (workerThreads.busy()) {
     try {
       if (process.platform !== "win32")
-        process.execve?.(process.execPath, [
+        process.execve?.(
           process.execPath,
-          "-e",
-          `process.exit(${code})`,
-        ]);
+          [process.execPath, "-e", `process.exit(${code})`],
+          { ...process.env, NODE_OPTIONS: "" },
+        );
     } catch {
       // Node's permission model refused it, or the Node file is gone.
     }
