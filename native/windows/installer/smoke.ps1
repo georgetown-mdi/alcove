@@ -7,9 +7,11 @@
 # Installing checks that Windows Installer registered the product in the scope
 # asked for and not in the other, with one uninstall entry, and that a PATH
 # extended with the scope's own finds alcove.exe in the scope's folder, and
-# leaves the calling session's PATH extended. Uninstalling checks that the
-# folder, the PATH entry and every registration are gone. A failure prints what
-# the msiexec log says of the scope and where the registrations are.
+# leaves the calling session's PATH extended. It checks that the scope's Start
+# menu, and not the other's, has an entry that runs alcove serve in the
+# install folder. Uninstalling checks that the folder, the PATH entry, the Start-menu
+# entry and every registration are gone. A failure prints what the msiexec log
+# says of the scope and where the registrations are.
 
 param(
     [Parameter(Mandatory)] [ValidateSet('install', 'uninstall')] [string] $Action,
@@ -41,6 +43,11 @@ $productKeys = @{
 }
 $uninstallKeys = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
     'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'
+
+$menuEntries = @{
+    User    = Join-Path ([Environment]::GetFolderPath('Programs')) 'Alcove console.lnk'
+    Machine = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Alcove console.lnk'
+}
 
 function Get-AlcoveKey([string[]] $Path, [string] $NameValue) {
     Get-ChildItem -Path $Path -ErrorAction SilentlyContinue |
@@ -82,7 +89,16 @@ if ($Action -eq 'install') {
     $expected = Join-Path $folder 'alcove.exe'
     $found = (Get-Command alcove -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
     if ($found -ne $expected) { Stop-WithScope "PATH finds alcove at '$found', expected '$expected'. The $scope PATH is: $(Get-ScopePath)" }
-    Write-Output "Installed in the $scope scope: PATH finds $found, and the uninstall entry is $entries"
+    foreach ($place in $menuEntries.Keys) {
+        $present = Test-Path -LiteralPath $menuEntries[$place]
+        if ($present -ne ($place -eq $scope)) { Stop-WithScope "The $scope install: $($menuEntries[$place]) is $(if ($present) { 'there' } else { 'missing' })." }
+    }
+    $entry = (New-Object -ComObject WScript.Shell).CreateShortcut($menuEntries[$scope])
+    $start = $entry.WorkingDirectory.TrimEnd('\')
+    if ($entry.TargetPath -ne $expected -or $entry.Arguments -ne 'serve' -or $start -ne $folder) {
+        Stop-WithScope "The Start-menu entry runs '$($entry.TargetPath)' '$($entry.Arguments)' in '$start', expected '$expected' 'serve' in '$folder'."
+    }
+    Write-Output "Installed in the $scope scope: PATH finds $found, the Start-menu entry runs it, and the uninstall entry is $entries"
 }
 else {
     $registrations = @(Get-AlcoveKey $productKeys.Values 'ProductName') + $entries
@@ -93,5 +109,7 @@ else {
     }
     $left = "$(Get-ScopePath)" -split ';' | Where-Object { $_.TrimEnd('\') -eq $folder }
     if ($left) { Stop-WithScope "The uninstall left $left on the $scope PATH." }
+    $left = $menuEntries.Values | Where-Object { Test-Path -LiteralPath $_ }
+    if ($left) { Stop-WithScope "The uninstall left $left." }
     Write-Output "Uninstalled: nothing is left of $folder"
 }

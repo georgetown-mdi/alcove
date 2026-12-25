@@ -152,6 +152,14 @@ describe("the route table", () => {
 });
 
 describe("the console server's answers", () => {
+  test("a console the native launcher did not start has no id", async () => {
+    enableJobApi();
+    const port = await startServer();
+    const answer = await send(port, { path: "/api/jobs/console-id" });
+    expect(answer.status).toBe(404);
+    expect(answer.body).toBe("");
+  });
+
   test("a job route answers through its handler with the security headers", async () => {
     enableJobApi();
     const port = await startServer();

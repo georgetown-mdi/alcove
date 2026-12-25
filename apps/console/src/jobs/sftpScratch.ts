@@ -4,10 +4,15 @@ import path from "node:path";
 
 import { windowsAccountFolder } from "@alcove/cli-contract/signing-identity-location";
 
-import { JOB_SFTP_CREDENTIAL_DIR_ENV, jobDirectory } from "./jobEnv";
+import {
+  JOB_SFTP_CREDENTIAL_DIR_ENV,
+  jobDirectory,
+  startedByNativeLauncher,
+} from "./jobEnv";
 import { WORKDIR_MODE, createOwnerOnlyFile } from "./workdir";
 import { JobApiConfigError } from "./gate";
 import { isPathWithin } from "./pathContainment";
+import { isProcessRunning } from "./processRunning";
 
 /**
  * The fixed, container-internal directory a PASTED SFTP credential is
@@ -157,6 +162,9 @@ interface ScratchExclusion {
   label: string;
 }
 
+/** The label of the data root in a {@link ScratchExclusion}. */
+const WORKING_FOLDER_LABEL = "your working folder";
+
 /**
  * The operator mounts the scratch directory must resolve strictly outside: the
  * data root, every configured rendezvous mount (one on a single-mount console,
@@ -176,7 +184,7 @@ function scratchExclusions(
     for (const form of new Set([path.resolve(dir), realpathIfPresent(dir)]))
       exclusions.push({ dir: form, label });
   };
-  add(dataRoot, "your working folder");
+  add(dataRoot, WORKING_FOLDER_LABEL);
   for (const rendezvousDir of rendezvousDirs)
     add(rendezvousDir, "the shared folder");
   if (secretsDir !== undefined) add(secretsDir, "the secrets mount");
@@ -189,22 +197,32 @@ function scratchExclusions(
  * Both nesting directions are rejected: a scratch inside an excluded dir would
  * expose the pasted secret through it, and an excluded dir inside the scratch would
  * be destroyed by the boot sweep. Names the excluded directory's label only, never
- * a path.
+ * a path. On the native install the operator picks the working folder and leaves
+ * the scratch directory alone, so there the remedy is another working folder.
  */
 function assertScratchOutside(
   scratch: string,
   exclusions: Array<ScratchExclusion>,
 ): void {
-  for (const { dir, label } of exclusions)
+  for (const { dir, label } of exclusions) {
+    const holdsScratch = isPathWithin(dir, scratch, "at-or-under");
     if (
-      isPathWithin(dir, scratch, "at-or-under") ||
-      isPathWithin(scratch, dir, "at-or-under")
+      holdsScratch &&
+      label === WORKING_FOLDER_LABEL &&
+      startedByNativeLauncher()
     )
+      throw new JobApiConfigError(
+        "Alcove keeps its own credential folder inside the working folder " +
+          "above. Pick or make another folder for the exchange, and run " +
+          "alcove serve in it",
+      );
+    if (holdsScratch || isPathWithin(scratch, dir, "at-or-under"))
       throw new JobApiConfigError(
         "the pasted-credential scratch directory must resolve strictly " +
           `outside ${label}; set ${JOB_SFTP_CREDENTIAL_DIR_ENV} to a ` +
           "directory outside every mounted folder",
       );
+  }
 }
 
 /**
@@ -281,13 +299,7 @@ function realpathIfPresent(dir: string): string {
 function belongsToRunningConsole(name: string): boolean {
   if (process.platform !== "win32" || !/^[1-9]\d*$/.test(name)) return false;
   const pid = Number(name);
-  if (pid === process.pid) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
-  }
+  return pid !== process.pid && isProcessRunning(pid);
 }
 
 /** Remove every entry directly under the scratch directory except a running

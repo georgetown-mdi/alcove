@@ -76,6 +76,20 @@ export const JOB_SECRETS_DIR_ENV = "JOB_SECRETS_DIR";
  */
 export const JOB_SFTP_CREDENTIAL_DIR_ENV = "JOB_SFTP_CREDENTIAL_DIR";
 
+/**
+ * The environment variable the native Windows launcher
+ * (`native/windows/launcher/alcove.c`) sets to `1` for `alcove serve`, and
+ * nothing else sets.
+ */
+export const NATIVE_LAUNCHER_ENV = "ALCOVE_NATIVE_LAUNCHER";
+
+/** Whether the native Windows launcher started this console. */
+export function startedByNativeLauncher(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  return env[NATIVE_LAUNCHER_ENV] === "1";
+}
+
 /** A directory the console reads from a `JOB_*` variable. */
 export type JobDirectory =
   | "dataRoot"
@@ -124,12 +138,15 @@ const JOB_DIRECTORY_VARIABLES: Readonly<
   sftpCredentialDir: { variable: JOB_SFTP_CREDENTIAL_DIR_ENV, resolve: false },
 };
 
-/** `variable`'s value in `env`, trimmed, or undefined when unset or blank. */
+/** `variable`'s value in `env` without spaces, tabs and line breaks around it,
+ * or undefined when unset or blank. Other white space can end a folder's name,
+ * a no-break space on Windows for one, so `String.trim` would name another
+ * folder. */
 function configuredValue(
   env: NodeJS.ProcessEnv,
   variable: string,
 ): string | undefined {
-  const value = (env[variable] ?? "").trim();
+  const value = (env[variable] ?? "").replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, "");
   return value.length > 0 ? value : undefined;
 }
 

@@ -4,6 +4,7 @@ import { route as ConfigApplyTermsRoute } from "./routes/config/apply-terms";
 import { route as ConfigPreviewTermsRoute } from "./routes/config/preview-terms";
 import { route as ConfigRoute } from "./routes/config";
 import { route as ConfigShowRoute } from "./routes/config/show";
+import { route as ConsoleIdRoute } from "./routes/console-id";
 import { route as CoverageRoute } from "./routes/inputs/coverage";
 import { route as EventsRoute } from "./routes/$jobId/events";
 import { route as FirstRowsRoute } from "./routes/inputs/first-rows";
@@ -56,6 +57,7 @@ export const jobRoutes: ReadonlyArray<JobRouteDefinition> = [
   SftpCredentialRoute,
   RendezvousRoute,
   ImageRoute,
+  ConsoleIdRoute,
   SlotRoute,
   InputsRoute,
   CoverageRoute,

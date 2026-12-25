@@ -46,9 +46,11 @@ const consoleRoot = path.resolve(
  * type is not a string literal and which is not a forwarded parameter fails the
  * walk by name, so a new writer cannot drop out of it unseen. The walk covers
  * `src/jobs`, checked to be the only part of the app that imports `fs` beside
- * the static file handler, which reads the built client; a file written under
- * some other first-argument name is outside it, which {@link joinedWriteSites}
- * narrows for a write call that joins its own path.
+ * the static file handler, which reads the built client, and the native
+ * Windows start, which writes its record in the account's Alcove folder and
+ * makes the default working folder but writes no file in it; a file written
+ * under some other first-argument name is outside it, which
+ * {@link joinedWriteSites} narrows for a write call that joins its own path.
  */
 function dataRootFileNames(): Array<string> {
   const configPath = path.join(consoleRoot, "tsconfig.json");
@@ -74,8 +76,12 @@ function dataRootFileNames(): Array<string> {
           /from "(node:)?fs(\/promises)?"/.test(fs.readFileSync(file, "utf8")),
       )
       .map((file) => path.relative(appSourceDir, file)),
-    "only src/jobs writes files",
-  ).toEqual([path.join("server", "staticFiles.ts")]);
+    "only src/jobs writes files in the working folder",
+  ).toEqual(
+    ["nativeRecord.ts", "nativeStart.ts", "staticFiles.ts"].map((file) =>
+      path.join("server", file),
+    ),
+  );
   const roots = appSources.filter((file) =>
     file.startsWith(sourceDir + path.sep),
   );

@@ -7,13 +7,15 @@
 // bundles in the install layout alcove.c expects, under a folder whose name
 // holds a space and non-ASCII letters, runs the launcher, and checks what each
 // stub received: its argument vector, --expose-gc, the heap ceiling in
-// NODE_OPTIONS, the exit code, and that ending the launcher ends Node.js.
-// Ctrl+C is not driven here: delivering it needs a console the runner's steps
-// do not have.
+// NODE_OPTIONS, the variable that marks a console it started, the exit code,
+// that ending the launcher ends Node.js, and that a failed `serve` alone keeps a
+// console window of its own open. run-in-window.ps1 opens those windows, and
+// presses Enter and Ctrl+C in them.
 
 import { spawn, spawnSync } from "node:child_process";
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -65,15 +67,23 @@ const stubSource = (role) => `
 const report = {
   role: ${JSON.stringify(role)},
   pid: process.pid,
+  launcherPid: process.ppid,
   argv: process.argv.slice(2),
   execArgv: process.execArgv,
   execPath: process.execPath,
   gc: typeof globalThis.gc,
   nodeOptions: process.env.NODE_OPTIONS ?? null,
+  nativeLauncher: process.env.ALCOVE_NATIVE_LAUNCHER ?? null,
 };
-import("node:v8").then((v8) => {
+import("node:v8").then(async (v8) => {
   report.heapLimit = v8.getHeapStatistics().heap_size_limit;
   process.stdout.write(JSON.stringify(report));
+  process.once("SIGINT", () => setTimeout(() => process.exit(7), 500));
+  if (process.env.STUB_REPORT) {
+    const fs = await import("node:fs");
+    fs.writeFileSync(process.env.STUB_REPORT + ".part", JSON.stringify(report));
+    fs.renameSync(process.env.STUB_REPORT + ".part", process.env.STUB_REPORT);
+  }
   if (process.env.STUB_HOLD === "1") {
     setTimeout(() => process.exit(9), 120000);
     return;
@@ -105,8 +115,9 @@ function environment(overrides) {
   return { ...env, ...overrides };
 }
 
-function run(launcher, args, overrides = {}) {
+function run(launcher, args, overrides = {}, options = {}) {
   const result = spawnSync(launcher, args, {
+    ...options,
     env: environment(overrides),
     encoding: "utf8",
     timeout: 60_000,
@@ -150,6 +161,76 @@ function firstReport(child) {
   });
 }
 
+async function until(what, check) {
+  const deadline = Date.now() + 30_000;
+  for (;;) {
+    const value = check();
+    if (value) return value;
+    if (Date.now() > deadline) throw new Error(`${what}: not in 30 seconds`);
+    await sleep(100);
+  }
+}
+
+let windows = 0;
+
+/** Run `program` in a console window of its own, writing in the window, or in a
+ * file where `inFile` is set. `report()` waits for the stub's report, and
+ * `end(how)` passes `how` to run-in-window.ps1 and resolves with its exit code,
+ * 124 where it had to end the program. */
+function openWindow(program, args, overrides = {}, { inFile = false } = {}) {
+  windows += 1;
+  const reportFile = join(scratch, `report-${windows}.json`);
+  const files = ["out", "err"].map((name) =>
+    join(scratch, `window-${windows}.${name}`),
+  );
+  const child = spawn(
+    "pwsh",
+    [
+      ...["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass"],
+      ...["-File", join(here, "run-in-window.ps1")],
+      ...(inFile ? ["-Output", files[0], "-Errors", files[1]] : []),
+      ...[program, ...args],
+    ],
+    {
+      env: environment({ STUB_REPORT: reportFile, ...overrides }),
+      stdio: ["pipe", "inherit", "inherit"],
+    },
+  );
+  const exited = new Promise((done, fail) => {
+    child.once("error", fail);
+    child.once("exit", done);
+  });
+  // A helper that is gone before it is written to shows in its exit code.
+  child.stdin.on("error", () => {});
+  const helperExit = () => {
+    const timer = setTimeout(() => child.kill(), 60_000);
+    return exited.finally(() => clearTimeout(timer));
+  };
+  return {
+    report: async () => {
+      await until("the stub's report", () => existsSync(reportFile));
+      return JSON.parse(readFileSync(reportFile, "utf8"));
+    },
+    end: (how) => {
+      child.stdin.end(`${how}\n`);
+      return helperExit();
+    },
+    close: () => {
+      child.stdin.destroy();
+      return helperExit();
+    },
+  };
+}
+
+/** Run `drive` on a window, and end what is still running in it. */
+async function withWindow(window, drive) {
+  try {
+    await drive(window);
+  } finally {
+    await window.close();
+  }
+}
+
 const launcherSource = resolve(process.argv[2] ?? "");
 const scratch = mkdtempSync(join(tmpdir(), "alcove launcher "));
 const installed = join(scratch, "Pr\u00fcfung \u65e5\u672c");
@@ -166,6 +247,7 @@ const cases = {
       deepStrictEqual(report.argv, HARD_ARGUMENTS);
       deepStrictEqual(report.execArgv, ["--expose-gc"]);
       strictEqual(report.gc, "function");
+      strictEqual(report.nativeLauncher, null);
       strictEqual(report.nodeOptions, CEILING_OPTION);
       ok(report.heapLimit >= ceilingMib * 2 ** 20, `${report.heapLimit}`);
       strictEqual(
@@ -184,6 +266,7 @@ const cases = {
     const { status, report } = run(launcher, ["serve", ...args]);
     strictEqual(status, 0);
     strictEqual(report.role, "server");
+    strictEqual(report.nativeLauncher, "1");
     deepStrictEqual(report.argv, args);
     deepStrictEqual(report.execArgv, []);
     strictEqual(report.nodeOptions, CEILING_OPTION);
@@ -249,6 +332,66 @@ const cases = {
     strictEqual(status, 64);
     strictEqual(report, null);
     ok(stderr.startsWith("alcove: the arguments are longer than "), stderr);
+  },
+  "keeps a failed serve's own window open until Enter, and its exit code": () =>
+    withWindow(
+      openWindow(launcher, ["serve"], { STUB_EXIT_CODE: "5" }),
+      async (window) => {
+        const { pid, launcherPid } = await window.report();
+        await until("the stub's end", () => !isRunning(pid));
+        await sleep(3000);
+        ok(isRunning(launcherPid), "the launcher ended with the stub");
+        strictEqual(await window.end("enter"), 5);
+      },
+    ),
+  "keeps the window of a serve that could not start Node.js open": async () => {
+    const broken = join(scratch, "no node for serve");
+    mkdirSync(broken);
+    await withWindow(
+      openWindow(layOut(broken, { withNode: false }), ["serve"]),
+      async (window) => {
+        // Pressing Enter fails where the window is no longer there.
+        await sleep(8000);
+        strictEqual(await window.end("enter"), 70);
+      },
+    );
+  },
+  "closes the window of a serve that ended without a failure": () =>
+    withWindow(openWindow(launcher, ["serve"]), async (window) =>
+      strictEqual(await window.end("wait"), 0),
+    ),
+  "closes the window of a serve stopped by Ctrl+C": () =>
+    withWindow(
+      openWindow(launcher, ["serve"], { STUB_HOLD: "1" }),
+      async (window) => {
+        await window.report();
+        strictEqual(await window.end("ctrl-c"), 7);
+      },
+    ),
+  "closes the window of any other failed command": () =>
+    withWindow(
+      openWindow(launcher, ["exchange"], { STUB_EXIT_CODE: "5" }),
+      async (window) => strictEqual(await window.end("wait"), 5),
+    ),
+  "does not wait in a failed serve whose output is in a file": () =>
+    withWindow(
+      openWindow(
+        launcher,
+        ["serve"],
+        { STUB_EXIT_CODE: "5" },
+        { inFile: true },
+      ),
+      async (window) => strictEqual(await window.end("wait"), 5),
+    ),
+  "does not wait in a failed serve that is piped": () => {
+    // windowsHide gives it a console of its own, with no window.
+    const { status } = run(
+      launcher,
+      ["serve"],
+      { STUB_EXIT_CODE: "5" },
+      { windowsHide: true },
+    );
+    strictEqual(status, 5);
   },
   "ends Node.js when the launcher is ended": async () => {
     const child = spawn(launcher, ["check"], {

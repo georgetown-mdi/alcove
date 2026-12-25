@@ -78,12 +78,14 @@ export function exitOnBootFailure(error: unknown): never {
  * served from the built client under `staticRoot` when it is given, or by
  * `clientMiddleware` in development. A job API configuration error, a
  * `staticRoot` holding no client, or a port already in use rejects with a
- * {@link JobApiConfigError}.
+ * {@link JobApiConfigError}. With `onPortTaken`, a port this process cannot
+ * have is passed to it instead, and the server listens on a free one.
  */
 export async function startConsoleServer(options: {
   routes: ReadonlyArray<JobRouteDefinition>;
   staticRoot?: string;
   clientMiddleware?: ClientMiddleware;
+  onPortTaken?: (port: number) => void;
 }): Promise<{ server: Server; hooks: ServerCloseHooks; url: string }> {
   const config = loadServerConfig();
   setLogLevel(config.LOG_LEVEL);
@@ -114,6 +116,15 @@ export async function startConsoleServer(options: {
       error instanceof Error
         ? (error as NodeJS.ErrnoException).code
         : undefined;
+    // Windows answers EACCES for a port another account's program has, and for
+    // one it keeps for itself.
+    if (
+      options.onPortTaken !== undefined &&
+      (code === "EADDRINUSE" || code === "EACCES")
+    ) {
+      options.onPortTaken(config.PORT);
+      return listenConsoleServer(server, { port: 0, host });
+    }
     if (code === "EADDRINUSE")
       throw new JobApiConfigError(
         `port ${config.PORT} at ${host} is already in use; set PORT to a ` +

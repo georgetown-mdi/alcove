@@ -5,8 +5,8 @@ name: Native Launcher
 # windows-latest image has, and smoke-tests the built file: smoke.mjs lays it
 # out beside a copy of the runner's node.exe and two stub bundles, runs it,
 # and checks the argument vector, --expose-gc, the heap ceiling in
-# NODE_OPTIONS and the exit code each stub received. The design and the
-# layout are in docs/notes/native-install.md.
+# NODE_OPTIONS, the exit code of each stub, and which failed command keeps its
+# window open. The design and the layout are in docs/notes/native-install.md.
 #
 # Not a required check, as the nightly Windows leg in nightly_platform.yaml is
 # not, so it runs only on pull requests that change the launcher or this
