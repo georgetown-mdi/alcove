@@ -16,8 +16,9 @@ name: Native Package
 #
 # A last job downloads that MSI on a fresh Windows runner, installs it silently
 # for the current user, and runs a shared-folder, an SFTP and a WebRTC exchange
-# between two processes of it: scripts/packaged-exchange-smoke.mjs. It then
-# uninstalls it, and installs and uninstalls it once per machine:
+# between two processes of it: scripts/packaged-exchange-smoke.mjs. It starts
+# the console from it, cancels a run and stops the server with a run waiting:
+# scripts/packaged-console-smoke.mjs. It then uninstalls it, and installs and uninstalls it once per machine:
 # native/windows/installer/smoke.ps1.
 #
 # Not a required check, as native_launcher.yaml is not, so it runs only on
@@ -38,6 +39,7 @@ on:
       - "scripts/lib/pinnedDownload.mjs"
       - "scripts/stage-runtime.mjs"
       - "scripts/packaged-exchange-smoke.mjs"
+      - "scripts/packaged-console-smoke.mjs"
       # The CLI build and the staging both read it.
       - "scripts/lib/cliBundle.mjs"
       - "scripts/lib/transpileTypeScript.mjs"
@@ -192,6 +194,7 @@ jobs:
             scripts/lib/pinnedDownload.mjs
             scripts/stage-runtime.mjs
             scripts/packaged-exchange-smoke.mjs
+            scripts/packaged-console-smoke.mjs
             scripts/lib/cliBundle.mjs
             scripts/lib/transpileTypeScript.mjs
             .github/workflows/native_package.yaml
@@ -229,6 +232,14 @@ jobs:
         run: |
           $env:Path += ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
           node scripts\packaged-exchange-smoke.mjs alcove
+      # Runs when the exchanges failed too: it shows other things.
+      - name: Start the console, cancel a run and stop the server
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $env:Path += ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+          node scripts\packaged-console-smoke.mjs alcove serve
       - name: Uninstall the MSI
         shell: pwsh
         run: native\windows\installer\smoke.ps1 uninstall "$env:RUNNER_TEMP\download\alcove-windows-x64.msi"

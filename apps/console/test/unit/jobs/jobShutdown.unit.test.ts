@@ -391,7 +391,7 @@ async function consoleServerShutdown<TSeen>(
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   try {
     const hooks = createCloseHooks();
-    registerJobManagerShutdown(hooks);
+    registerJobManagerShutdown(hooks, signals);
     installGracefulShutdown(server, hooks, { timeoutMs: 30_000 });
 
     const seenAtExit = new Promise<TSeen>((resolve) => {

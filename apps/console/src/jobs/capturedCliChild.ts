@@ -9,6 +9,8 @@ import {
   withoutLogPrefixes,
 } from "./cliDriver";
 
+import { cliChildStopWiring, signalCliChild } from "./cliChildStop";
+
 import type { ChildProcess } from "node:child_process";
 import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 
@@ -129,12 +131,14 @@ export function runCapturedCliChild(args: {
   const stdoutCap = args.stdoutCap ?? CAPTURED_STDOUT_CAP;
   return new Promise<CapturedChildOutcome>((resolve) => {
     let child: ChildProcess;
+    const stopWiring = cliChildStopWiring();
     try {
       child = spawn(process.execPath, [CLI_CHILD_NODE_FLAG, ...args.argv], {
         ...(args.cwd !== undefined ? { cwd: args.cwd } : {}),
-        stdio: ["ignore", "pipe", "pipe"],
+        stdio: [stopWiring.stdin, "pipe", "pipe"],
         shell: false,
-        env: { ...sanitizedChildEnv(), ...args.childEnv },
+        windowsHide: stopWiring.windowsHide,
+        env: { ...sanitizedChildEnv(), ...stopWiring.env, ...args.childEnv },
       });
     } catch {
       resolve({ kind: "spawnFailed" });
@@ -181,10 +185,9 @@ export function runCapturedCliChild(args: {
     };
 
     const terminate = (sigkillGraceMs: number): void => {
-      child.kill("SIGTERM");
+      signalCliChild(child, "SIGTERM");
       const toSigkill = setTimeout(() => {
-        if (child.exitCode === null && child.signalCode === null)
-          child.kill("SIGKILL");
+        signalCliChild(child, "SIGKILL");
       }, sigkillGraceMs);
       toSigkill.unref();
       timers.push(toSigkill);

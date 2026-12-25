@@ -21,6 +21,7 @@ import {
 import {
   createCloseHooks,
   installGracefulShutdown,
+  shutdownSignals,
   shutdownTimeoutMs,
 } from "./shutdown";
 
@@ -72,7 +73,7 @@ export function exitOnBootFailure(error: unknown): never {
 /**
  * Boot the console server and listen: load the server configuration, prepare
  * the job API's startup state and its warnings, wire the running exchange and
- * the server into the SIGINT/SIGTERM shutdown, then listen on `PORT` at
+ * the server into the graceful shutdown, then listen on `PORT` at
  * `HOST` ({@link DEFAULT_BIND_HOST} when unset). Paths no route names are
  * served from the built client under `staticRoot` when it is given, or by
  * `clientMiddleware` in development. A job API configuration error, a
@@ -101,7 +102,7 @@ export async function startConsoleServer(options: {
       : { clientMiddleware: options.clientMiddleware }),
   });
   const hooks = createCloseHooks();
-  registerJobManagerShutdown(hooks);
+  registerJobManagerShutdown(hooks, shutdownSignals());
   installGracefulShutdown(server, hooks, { timeoutMs: shutdownTimeoutMs() });
 
   const host = process.env.HOST?.trim() || DEFAULT_BIND_HOST;
