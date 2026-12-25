@@ -21,9 +21,12 @@
 - - -> The console then opens the file again, as after a made update, and the browser opens it again too, so the steps and the next run take on the terms it states.
 - - -> A `problem` body is an unanswered report.
 - - -> where the console's report has a [`problem`](SERVER_JOB_CONNECTIONS.md#the-filedrop-rendezvous-report), its two shared folders being set wrongly, and the page cannot tell whether one of them holds the folder the identity would be created in.
-- - -> It can tell for a run over the shared folders an opened configuration names, and for an identity in the account's folder unless `inSharedFolderUncertain` is true.
+- - -> It can tell for a run over the shared folders an opened configuration names, and for an identity in the account's folder unless `inSharedFolderUncertain` is true;
 - - -> The browser shows it beside the result.
 - - -> On a 0 exit the apply's is forwarded the same way, as the answer's `cliWarning`, where the child wrote any.
 - - -> Where the operator cancelled the run ([Cancellation escalation](#cancellation-escalation)) and the CLI emitted no terminal event, an exit that would be `failed` is `cancelled` instead, with its exit code and signal recorded: a crash while stopping, or the `SIGKILL` that ends the escalation.
 - - -> Exits `0` and `73` keep their own outcomes, since each states that the exchange completed, and a run that emitted its terminal event before the cancel reached it keeps the outcome and status that event and its exit give it.
 - - -> The console seat shows it as a cancelled exchange, with "Try again" and without the message.
+- - -> where the identity would be created at the default location and the console has not answered `GET /api/jobs/rendezvous`, a read that failed included.
+- - -> The choice is sent once a report arrives that withholds nothing.
+- - -> These conditions are judged when the choice's request would be sent, after any wait behind an earlier request.

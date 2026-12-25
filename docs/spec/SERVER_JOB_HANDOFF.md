@@ -124,7 +124,10 @@ The console's page sends the request when the operator chooses the signed receip
 - where the exchange states no party name;
 - where the configuration run in place names an identity file other than the one the card shows;
 - where the identity would be created in a folder the page establishes is shared with the partner;
-- where the console's report has a [`problem`](SERVER_JOB_CONNECTIONS.md#the-filedrop-rendezvous-report), its two shared folders being set wrongly, and the page cannot tell whether one of them holds the folder the identity would be created in. It can tell for a run over the shared folders an opened configuration names, and for an identity in the account's folder unless `inSharedFolderUncertain` is true.
+- where the console's report has a [`problem`](SERVER_JOB_CONNECTIONS.md#the-filedrop-rendezvous-report), its two shared folders being set wrongly, and the page cannot tell whether one of them holds the folder the identity would be created in. It can tell for a run over the shared folders an opened configuration names, and for an identity in the account's folder unless `inSharedFolderUncertain` is true;
+- where the identity would be created at the default location and the console has not answered `GET /api/jobs/rendezvous`, a read that failed included. The choice is sent once a report arrives that withholds nothing.
+
+These conditions are judged when the choice's request would be sent, after any wait behind an earlier request.
 
 Whether the page establishes that the folder is shared is judged by where the identity would be created:
 

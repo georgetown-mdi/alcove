@@ -808,6 +808,7 @@ describe("fetchJobRendezvous", () => {
     );
     expect(await fetchJobRendezvous(fetchImpl, 3, noDelay)).toEqual({
       configured: false,
+      noAnswer: true,
     });
     expect(fetchImpl).toHaveBeenCalledTimes(3);
   });
@@ -835,6 +836,7 @@ describe("fetchJobRendezvous", () => {
     const fetchImpl = vi.fn(() => Promise.reject(new Error("offline")));
     expect(await fetchJobRendezvous(fetchImpl, 2, noDelay)).toEqual({
       configured: false,
+      noAnswer: true,
     });
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
