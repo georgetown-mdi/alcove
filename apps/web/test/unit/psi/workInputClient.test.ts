@@ -6,6 +6,7 @@ import {
   fetchJobInputs,
   fetchJobRendezvous,
   postJobInputCoverage,
+  readJobRendezvous,
 } from "@psi/jobClient/workInputClient";
 import { consoleCoverageProvider } from "@components/useNonEmptyRates";
 
@@ -679,6 +680,7 @@ describe("fetchJobRendezvous", () => {
       fileName: "alcove-signing-identity.json",
       inSharedFolder: false,
       inSharedFolderUncertain: false,
+      alsoInWorkingFolder: false,
     };
     const read = (body: Record<string, unknown>) =>
       fetchJobRendezvous(() => Promise.resolve(jsonResponse(body)), 1, noDelay);
@@ -693,10 +695,43 @@ describe("fetchJobRendezvous", () => {
         { configured: true, locator: "study-a", split: true },
       ],
     ])("keeps it on %s", async (_name, body) => {
-      const answer = await read({ ...body, accountSigningIdentity: KEY });
+      const answer = await read({
+        ...body,
+        onWindows: true,
+        accountSigningIdentity: KEY,
+      });
       expect(answer.accountSigningIdentity).toEqual(KEY);
-      const { accountSigningIdentity: _key, ...rest } = answer;
+      expect(answer.onWindows).toBe(true);
+      const {
+        accountSigningIdentity: _key,
+        onWindows: _windows,
+        ...rest
+      } = answer;
       expect(await read(body)).toEqual(rest);
+      expect(await read({ ...body, onWindows: true })).toEqual({
+        ...rest,
+        onWindows: true,
+      });
+    });
+
+    test("reads a second key and Windows only from a body that says so", async () => {
+      for (const [stated, alsoInWorkingFolder] of [
+        [true, true],
+        [false, false],
+        [undefined, false],
+        ["yes", false],
+      ] as const)
+        expect(
+          await read({
+            configured: false,
+            onWindows: stated,
+            accountSigningIdentity: { ...KEY, alsoInWorkingFolder: stated },
+          }),
+        ).toEqual({
+          configured: false,
+          ...(stated === true && { onWindows: true }),
+          accountSigningIdentity: { ...KEY, alsoInWorkingFolder },
+        });
     });
 
     test("reads a sharing answer it cannot confirm as shared and uncertain", async () => {
@@ -735,6 +770,17 @@ describe("fetchJobRendezvous", () => {
           await read({ configured: false, accountSigningIdentity: malformed }),
         ).toEqual({ configured: false });
     });
+  });
+
+  test("tells no answer apart from one with no shared folder, where the caller asks", async () => {
+    const answer = (status: number) =>
+      readJobRendezvous(
+        () => Promise.resolve(jsonResponse({ configured: false }, status)),
+        2,
+        noDelay,
+      );
+    expect(await answer(500)).toBeUndefined();
+    expect(await answer(200)).toEqual({ configured: false });
   });
 
   test("treats a configured body naming no locator as unavailable", async () => {

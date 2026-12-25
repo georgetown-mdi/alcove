@@ -119,6 +119,7 @@ describe("the job-create refusal copy", () => {
               fileName: "alcove-signing-identity.json",
               inSharedFolder: false,
               inSharedFolderUncertain: false,
+              alsoInWorkingFolder: false,
             },
           }),
         },

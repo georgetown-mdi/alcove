@@ -1579,6 +1579,7 @@ describe("console acceptor refused over a signing key outside the working folder
           fileName: "alcove-signing-identity.json",
           inSharedFolder: false,
           inSharedFolderUncertain: false,
+          alsoInWorkingFolder: false,
         },
       },
       createRefusalOnce: { reason: "signing-identity-in-rendezvous" },

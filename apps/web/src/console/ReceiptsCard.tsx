@@ -27,8 +27,6 @@ import { useRequestGeneration } from "@utils/requestGeneration";
 
 import {
   CERTIFICATE_EXPORT_NOTICE,
-  CERTIFICATE_NOT_EXPORTED_NOTICE,
-  EXPORT_CERTIFICATE_COMMAND,
   IDENTITY_MISSING_PROBLEM,
   MAX_AGE_DAYS_LABEL,
   MAX_AGE_LABEL,
@@ -37,6 +35,9 @@ import {
   RETENTION_NOTE_NOTICE,
   RETENTION_NOTE_PLACEHOLDER,
   SIGNING_IDENTITY_DIVERGENCE_POINTER,
+  certificateNotExportedNotice,
+  defaultCommandBelow,
+  defaultFingerprintCommand,
   fingerprintCommand,
   fingerprintRequestProblem,
   identityRegenerationNotice,
@@ -60,6 +61,7 @@ import styles from "@styles/app.module.css";
 import { DisclosureSection } from "../components/DisclosureSection";
 
 import { IN_PLACE_IDENTITY_WRITTEN_NOTICE } from "./mountedConfiguration";
+import { IdentityCommandLines } from "./IdentityCommandLines";
 import { SigningIdentityLocationField } from "./SigningIdentityLocationField";
 import { WorkingFolderCommandLines } from "./WorkingFolderCommandLines";
 
@@ -68,10 +70,10 @@ import type {
   JobRendezvousConfig,
 } from "@psi/jobClient/workInputClient";
 import type {
+  IdentityCommand,
   ReceiptsDraft,
   ReceiptsPartnerFingerprint,
 } from "@psi/receiptsModel";
-import type { WorkingFolderCommandLines as CommandLines } from "@alcove/printed-run-commands/dockerRunCommand";
 import type { InPlaceSigningIdentityShown } from "./mountedConfiguration";
 import type { SigningFingerprintOutcome } from "@psi/jobClient/signingIdentityClient";
 import type { SigningMode } from "@alcove/core/config/signing";
@@ -99,11 +101,13 @@ const MODE_CHOICES: Array<{ value: SigningMode; label: string }> = [
  * root, nothing is created at the picked path except through the
  * file-removed-mid-check window a read-only mount closes, and the folder
  * holding it may be mounted read-only. Where the default key is outside the
- * working folder (`account`), they name its folder. */
+ * working folder (`account`), they name its folder. On a console running on
+ * Windows (`onWindows`), none names a mount. */
 function fingerprintFailureMessage(
   outcome: Exclude<SigningFingerprintOutcome, { kind: "ok" }>,
   identityLocationPicked: boolean,
   account: AccountSigningIdentity | undefined,
+  onWindows: boolean,
 ): FingerprintFailure {
   switch (outcome.kind) {
     case "absent":
@@ -152,9 +156,9 @@ function fingerprintFailureMessage(
               "read it before changing your own setup. An alcove.yaml your " +
               "partner wrote cannot move where your key is written or change " +
               "whose name it binds, because both are passed explicitly here. " +
-              "Fix what you find and try again. The command below for your " +
-              "system prints the reason.",
-            command: fingerprintCommand(false),
+              "Fix what you find and try again. " +
+              `The ${defaultCommandBelow(account)} prints the reason.`,
+            command: defaultFingerprintCommand(account),
           };
     case "syncing":
       return {
@@ -166,10 +170,10 @@ function fingerprintFailureMessage(
             : `, ${signingKeyFolderShown(account.folder)}`) +
           ". Wait for that exchange to finish, discard it, then create your " +
           "key. Or start the console again with " +
-          (account === undefined
-            ? "the shared folder mounted on its own at " +
-              `${CONSOLE_MOUNT_POINTS.sharedFolder}, so your key is never in it.`
-            : "JOB_RENDEZVOUS_DIR set to a folder that does not hold it."),
+          (onWindows
+            ? "JOB_RENDEZVOUS_DIR set to a folder that does not hold it."
+            : "the shared folder mounted on its own at " +
+              `${CONSOLE_MOUNT_POINTS.sharedFolder}, so your key is never in it.`),
       };
     case "invalid":
       return { message: outcome.message };
@@ -208,28 +212,29 @@ function upgradeFailureMessage(
   outcome: Exclude<SigningFingerprintOutcome, { kind: "ok" }>,
   exportCertificate: boolean,
   account: AccountSigningIdentity | undefined,
+  onWindows: boolean,
 ): FingerprintFailure {
   switch (outcome.kind) {
     case "refused":
       return {
         message:
-          "Your signing key was not upgraded and is unchanged. The " +
-          "command below for your system upgrades it, or prints the reason " +
-          "it cannot, such as a signing key file that changed while the " +
-          "upgrade ran.",
-        command: upgradeIdentityCommand(exportCertificate),
+          "Your signing key was not upgraded and is unchanged. " +
+          `The ${defaultCommandBelow(account)} upgrades it, or prints ` +
+          "the reason it cannot, such as a signing key file that changed " +
+          "while the upgrade ran.",
+        command: upgradeIdentityCommand(exportCertificate, account),
       };
     case "timeout":
     case "error":
       return {
         message:
-          "The upgrade did not finish. Run the command below for your system: " +
+          `The upgrade did not finish. Run the ${defaultCommandBelow(account)}: ` +
           "it says what your signing key file holds, and upgrades it if " +
           "it was not.",
-        command: upgradeIdentityCommand(exportCertificate),
+        command: upgradeIdentityCommand(exportCertificate, account),
       };
     default:
-      return fingerprintFailureMessage(outcome, false, account);
+      return fingerprintFailureMessage(outcome, false, account, onWindows);
   }
 }
 
@@ -237,7 +242,7 @@ function upgradeFailureMessage(
  * points to, where it names one. */
 interface FingerprintFailure {
   message: string;
-  command?: CommandLines;
+  command?: IdentityCommand;
 }
 
 /** A signing-key request the console has not answered yet. */
@@ -380,6 +385,7 @@ export function ReceiptsCard({
   const notices = advisories.filter((advisory) => advisory.severity === "info");
   const requestProblem = fingerprintRequestProblem(identity);
   const account = rendezvous?.accountSigningIdentity;
+  const onWindows = rendezvous?.onWindows === true;
   const partnerStatement = partnerFingerprintStatement(
     draft,
     partnerFingerprint,
@@ -400,7 +406,9 @@ export function ReceiptsCard({
   const divergent = signingIdentityDivergence(draft, identity) !== undefined;
   const regenerationNotice = identityRegenerationNotice(
     draft.identityLocation !== undefined,
+    account,
   );
+  const notExportedNotice = certificateNotExportedNotice(account);
   const upgradeNotice = identityUpgradeNotice(draft.identityLocation?.subPath);
   const set = <TField extends keyof ReceiptsDraft>(
     field: TField,
@@ -486,7 +494,9 @@ export function ReceiptsCard({
     if (!fingerprintRequests.isCurrent(request)) return;
     setUpgrading(false);
     if (outcome.kind !== "ok") {
-      setFailure(upgradeFailureMessage(outcome, exportCertificate, account));
+      setFailure(
+        upgradeFailureMessage(outcome, exportCertificate, account, onWindows),
+      );
       return;
     }
     showIdentity(outcome);
@@ -527,7 +537,12 @@ export function ReceiptsCard({
     setResolving(false);
     if (outcome.kind !== "ok") {
       setFailure(
-        fingerprintFailureMessage(outcome, location !== undefined, account),
+        fingerprintFailureMessage(
+          outcome,
+          location !== undefined,
+          account,
+          onWindows,
+        ),
       );
       return;
     }
@@ -579,6 +594,7 @@ export function ReceiptsCard({
             <SigningIdentityLocationField
               location={draft.identityLocation}
               account={account}
+              onWindows={onWindows}
               {...(inPlaceSigningIdentity?.kind === "file"
                 ? { fileIdentity: inPlaceSigningIdentity.identityFile }
                 : {})}
@@ -709,10 +725,10 @@ export function ReceiptsCard({
                         role="status"
                         className={styles.wrapLongText}
                       >
-                        {CERTIFICATE_NOT_EXPORTED_NOTICE}
+                        {notExportedNotice.message}
                       </Text>
-                      <WorkingFolderCommandLines
-                        command={EXPORT_CERTIFICATE_COMMAND}
+                      <IdentityCommandLines
+                        command={notExportedNotice.command}
                         ariaLabel="command exporting your public certificate"
                       />
                     </>
@@ -756,7 +772,7 @@ export function ReceiptsCard({
                     {failure.message}
                   </Text>
                   {failure.command !== undefined && (
-                    <WorkingFolderCommandLines
+                    <IdentityCommandLines
                       command={failure.command}
                       ariaLabel="fingerprint command"
                     />
@@ -783,7 +799,7 @@ export function ReceiptsCard({
               classNames={{ body: styles.wrapLongText }}
             >
               <Text size="sm">{regenerationNotice.message}</Text>
-              <WorkingFolderCommandLines
+              <IdentityCommandLines
                 command={regenerationNotice.command}
                 ariaLabel="command replacing your signing key"
               />

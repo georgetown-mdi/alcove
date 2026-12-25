@@ -42,6 +42,7 @@ import type { JobSigningIdentityLocation } from "@alcove/console-job-api/intentS
 export function SigningIdentityLocationField({
   location,
   account,
+  onWindows,
   fileIdentity,
   pickerOpen,
   onPickerOpen,
@@ -51,6 +52,9 @@ export function SigningIdentityLocationField({
   location: JobSigningIdentityLocation | undefined;
   /** Where the default key is, where that is outside the working folder. */
   account: AccountSigningIdentity | undefined;
+  /** Whether the console runs on Windows, where a folder is named by a setting
+   * rather than mounted. */
+  onWindows: boolean;
   /** The identity file an opened configuration run in place signs with, as
    * the file spells it, where that is not `location`: shown as the one in use
    * in its place. */
@@ -117,10 +121,14 @@ export function SigningIdentityLocationField({
                   {account === undefined
                     ? "your folder"
                     : signingKeyFolderShown(account.folder)}
-                  . To keep it somewhere else, mount a separate folder as
-                  JOB_SECRETS_DIR, create your signing key file there with the
-                  command below for your system, with NAME your name and FILE
-                  the file&apos;s name, and start the console again.
+                  . To keep it somewhere else,{" "}
+                  {onWindows
+                    ? "make a separate folder"
+                    : "mount a separate folder as JOB_SECRETS_DIR"}
+                  , create your signing key file there with the command below
+                  for your system, with NAME your name and FILE the file&apos;s
+                  name, and start the console again
+                  {onWindows ? " with JOB_SECRETS_DIR set to that folder" : ""}.
                   <WorkingFolderCommandLines
                     command={PICKED_IDENTITY_CREATE_COMMAND}
                     ariaLabel="command creating your signing key"

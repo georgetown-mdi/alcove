@@ -20,7 +20,9 @@ import {
   RETENTION_NOTE_NOTICE,
   RETENTION_NOTE_PLACEHOLDER,
   SIGNING_IDENTITY_DIVERGENCE_POINTER,
+  WINDOWS_IDENTITY_SHARED_FOLDER_REFUSAL_ADVISORY,
   accountIdentityAtRestNotice,
+  accountIdentityOtherKeyNotice,
   accountIdentitySharedFolderAdvisory,
 } from "@psi/receiptsModel";
 import {
@@ -55,6 +57,9 @@ import type { ReactElement } from "react";
 /** A canonical 43-character fingerprint: the final character comes from the
  * aligned set core's regex requires. */
 const FINGERPRINT = "B".repeat(42) + "A";
+
+/** The one an upgraded key has. */
+const UPGRADED = "C".repeat(42) + "A";
 
 const IDENTITY_FILE = ".alcove-signing-identity.json";
 const CERTIFICATE_FILE = "alcove-certificate.json";
@@ -218,6 +223,15 @@ const ACCOUNT_KEY: AccountSigningIdentity = {
   fileName: ACCOUNT_FILE,
   inSharedFolder: false,
   inSharedFolderUncertain: false,
+  alsoInWorkingFolder: false,
+};
+const ACCOUNT_COMMAND = `alcove identity fingerprint --identity-file "${ACCOUNT_FOLDER}\\${ACCOUNT_FILE}"`;
+
+/** A native Windows console with the key in the account's folder. */
+const ACCOUNT_RENDEZVOUS: JobRendezvousConfig = {
+  ...SEPARATE_MOUNT_RENDEZVOUS,
+  onWindows: true,
+  accountSigningIdentity: ACCOUNT_KEY,
 };
 
 function recordMakingKey(making: boolean): void {
@@ -1143,6 +1157,9 @@ describe("ReceiptsCard: the shared-mount warning", () => {
 
 describe("ReceiptsCard: where the default key is kept", () => {
   const shown = () => app.container.textContent;
+  /** The commands shown, in page order. */
+  const commands = () =>
+    [...app.container.querySelectorAll("pre")].map((pre) => pre.textContent);
 
   test("names the working folder where the console reports no other place", async () => {
     stubSigningApi();
@@ -1271,10 +1288,13 @@ describe("ReceiptsCard: where the default key is kept", () => {
         { body: { status: "syncing" } },
       ],
     });
-    await renderCard(IDENTITY, undefined, undefined, undefined, {
-      ...SEPARATE_MOUNT_RENDEZVOUS,
-      accountSigningIdentity: ACCOUNT_KEY,
-    });
+    await renderCard(
+      IDENTITY,
+      undefined,
+      undefined,
+      undefined,
+      ACCOUNT_RENDEZVOUS,
+    );
     await chooseCertificateMode();
     await expect
       .element(
@@ -1283,12 +1303,149 @@ describe("ReceiptsCard: where the default key is kept", () => {
         ),
       )
       .toBeInTheDocument();
+    expect(shown()).toContain(
+      "Fix what you find and try again. The command below prints the reason.",
+    );
+    expect(commands()).toEqual([
+      ACCOUNT_COMMAND,
+      `${ACCOUNT_COMMAND} --force --identity "NAME"`,
+    ]);
 
     await createButton().click();
     await expect
       .element(
         page.getByText(
           `it syncs the folder your signing key would be written into, ${ACCOUNT_FOLDER}. Wait for that exchange to finish, discard it, then create your key. Or start the console again with JOB_RENDEZVOUS_DIR set to a folder that does not hold it.`,
+        ),
+      )
+      .toBeInTheDocument();
+  });
+
+  test("a refused upgrade names the command on the account's file", async () => {
+    stubSigningApi({
+      responses: [
+        { body: okBody({ created: false, upgradable: true }) },
+        { body: { status: "refused" } },
+        { body: { status: "timeout" } },
+      ],
+    });
+    await renderCard(
+      IDENTITY,
+      undefined,
+      undefined,
+      undefined,
+      ACCOUNT_RENDEZVOUS,
+    );
+    await chooseCertificateMode();
+    for (const sentence of [
+      "The command below upgrades it, or prints the reason it cannot",
+      "The upgrade did not finish. Run the command below: it says",
+    ]) {
+      await page
+        .getByRole("button", { name: "Upgrade my signing key" })
+        .click();
+      await expect.element(page.getByText(sentence)).toBeInTheDocument();
+      expect(commands()[0]).toBe(`${ACCOUNT_COMMAND} --upgrade`);
+    }
+    expect(shown()).not.toContain("docker");
+  });
+
+  test("an upgrade that failed its export names the export of the account's key", async () => {
+    stubSigningApi({
+      responses: [
+        { body: okBody({ created: false, upgradable: true }) },
+        {
+          body: okBody({
+            created: false,
+            fingerprint: UPGRADED,
+            replacedFingerprint: FINGERPRINT,
+            certificateExportFailed: true,
+          }),
+        },
+      ],
+    });
+    await renderCard(
+      IDENTITY,
+      undefined,
+      SIGNED_DRAFT,
+      undefined,
+      ACCOUNT_RENDEZVOUS,
+    );
+    await page.getByLabelText("Also write out my public certificate").click();
+    await createButton().click();
+    await page.getByRole("button", { name: "Upgrade my signing key" }).click();
+    await expect
+      .element(
+        page.getByText(
+          "Your public certificate was not exported. Export it with the command below.",
+        ),
+      )
+      .toBeInTheDocument();
+    expect(commands()[0]).toBe(
+      `${ACCOUNT_COMMAND} --export-certificate ${CERTIFICATE_FILE}`,
+    );
+  });
+
+  test("states a second key in the working folder, and still asks for the key", async () => {
+    const stub = stubSigningApi();
+    const key = { ...ACCOUNT_KEY, alsoInWorkingFolder: true };
+    await renderCard(IDENTITY, undefined, undefined, undefined, {
+      ...ACCOUNT_RENDEZVOUS,
+      accountSigningIdentity: key,
+    });
+    await chooseCertificateMode();
+    await expect
+      .element(page.getByText(accountIdentityOtherKeyNotice(key, false)))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toMatchTextContent(FINGERPRINT);
+    expect(stub.bodies).toHaveLength(1);
+    expect(shown()).not.toContain("Before you start this run");
+  });
+
+  test("with the key left in the working folder of a Windows console, names settings and no mount", async () => {
+    stubSigningApi({
+      responses: [{ body: { status: "syncing" } }],
+      secretsConfigured: false,
+    });
+    await renderCard(IDENTITY, undefined, SIGNED_DRAFT, undefined, {
+      ...SINGLE_MOUNT_RENDEZVOUS,
+      onWindows: true,
+    });
+    await expect
+      .element(page.getByText(WINDOWS_IDENTITY_SHARED_FOLDER_REFUSAL_ADVISORY))
+      .toBeInTheDocument();
+    await createButton().click();
+    await expect
+      .element(
+        page.getByText(
+          `${SYNCING_FAILURE} Wait for that exchange to finish, discard it, then create your key. Or start the console again with JOB_RENDEZVOUS_DIR set to a folder that does not hold it.`,
+        ),
+      )
+      .toBeInTheDocument();
+    await page
+      .getByRole("button", { name: "Choose a file from the secrets folder" })
+      .click();
+    await expect
+      .element(
+        page.getByText(
+          "so your signing key stays in your folder. To keep it somewhere else, make a separate folder, create your signing key file there with the command below for your system, with NAME your name and FILE the file's name, and start the console again with JOB_SECRETS_DIR set to that folder.",
+        ),
+      )
+      .toBeInTheDocument();
+  });
+
+  test("elsewhere the secrets folder is mounted", async () => {
+    stubSigningApi({ secretsConfigured: false });
+    await renderCard(IDENTITY, undefined, SIGNED_DRAFT);
+    await page
+      .getByRole("button", { name: "Choose a file from the secrets folder" })
+      .click();
+    await expect
+      .element(
+        page.getByText(
+          "so your signing key stays in your folder. To keep it somewhere else, mount a separate folder as JOB_SECRETS_DIR, create your signing key file there with the command below for your system, with NAME your name and FILE the file's name, and start the console again.",
         ),
       )
       .toBeInTheDocument();
@@ -1553,7 +1710,6 @@ describe("ReceiptsCard: a failed request", () => {
 });
 
 describe("ReceiptsCard: upgrading the signing identity", () => {
-  const UPGRADED = "C".repeat(42) + "A";
   const upgradeButton = () =>
     page.getByRole("button", { name: "Upgrade my signing key" });
 

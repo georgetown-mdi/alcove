@@ -216,6 +216,7 @@ describe("the rendezvous report", () => {
     fileName: ACCOUNT_FILE,
     inSharedFolder,
     inSharedFolderUncertain: false,
+    alsoInWorkingFolder: false,
   });
 
   test("names the account's place before a key is there, and after", async () => {
@@ -242,13 +243,27 @@ describe("the rendezvous report", () => {
       "accountSigningIdentity",
     );
     fs.writeFileSync(signingIdentityPath(dataRoot), "PRIVATE");
-    expect(await get("/api/jobs/rendezvous")).not.toHaveProperty(
-      "accountSigningIdentity",
-    );
+    const keptInWorkingFolder = await get("/api/jobs/rendezvous");
+    expect(keptInWorkingFolder).not.toHaveProperty("accountSigningIdentity");
+    expect(keptInWorkingFolder).toHaveProperty("onWindows", true);
     putAccountKey();
     expect(await get("/api/jobs/rendezvous")).toHaveProperty(
       "accountSigningIdentity",
     );
+  });
+
+  test("says that the working folder holds another key, and not that it holds a copy", async () => {
+    putAccountKey();
+    const folderKey = signingIdentityPath(dataRoot);
+    for (const [content, alsoInWorkingFolder] of [
+      ["OTHER", true],
+      ["PRIVATE", false],
+    ] as const) {
+      fs.writeFileSync(folderKey, content);
+      expect(await get("/api/jobs/rendezvous")).toMatchObject({
+        accountSigningIdentity: { ...account(false), alsoInWorkingFolder },
+      });
+    }
   });
 
   test("names the account's place where no exchange can run over a shared folder", async () => {
@@ -257,11 +272,13 @@ describe("the rendezvous report", () => {
     expect(await get("/api/jobs/rendezvous")).toEqual({
       configured: false,
       problem: expect.any(String) as string,
+      onWindows: true,
       accountSigningIdentity: account(false),
     });
     await expect(fetchJobRendezvous(consoleFetch)).resolves.toEqual({
       configured: false,
       problem: expect.any(String) as string,
+      onWindows: true,
       accountSigningIdentity: account(false),
     });
   });

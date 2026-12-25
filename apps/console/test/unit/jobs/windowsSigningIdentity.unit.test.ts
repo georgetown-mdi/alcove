@@ -94,6 +94,7 @@ describe("the default signing identity on Windows", () => {
     expect(defaultSigningIdentity(dataRoot)).toEqual({
       path: accountKey,
       inAccountFolder: true,
+      alsoInWorkingFolder: false,
     });
     putKey(accountKey);
     expect(defaultSigningIdentity(dataRoot).path).toBe(accountKey);
@@ -111,9 +112,14 @@ describe("the default signing identity on Windows", () => {
     expect(defaultSigningIdentity(dataRoot)).toEqual({
       path: folderKey,
       inAccountFolder: false,
+      alsoInWorkingFolder: false,
     });
     putKey(accountKey, "OTHER");
-    expect(defaultSigningIdentity(dataRoot).path).toBe(accountKey);
+    expect(defaultSigningIdentity(dataRoot)).toEqual({
+      path: accountKey,
+      inAccountFolder: true,
+      alsoInWorkingFolder: true,
+    });
     expect(consoleSigningIdentityPaths(dataRoot)).toEqual([
       folderKey,
       accountKey,
@@ -141,6 +147,7 @@ describe("the default signing identity on Windows", () => {
       expect(defaultSigningIdentity(dataRoot)).toEqual({
         path: folderKey,
         inAccountFolder: false,
+        alsoInWorkingFolder: false,
       });
       expect(consoleSigningIdentityPaths(dataRoot)).toEqual([folderKey]);
     },

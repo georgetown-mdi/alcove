@@ -24,6 +24,7 @@ import {
 } from "@alcove/console-job-api/intentSchemas";
 
 import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
+import { powerShellJoinCommand } from "@alcove/printed-run-commands/commandLineQuoting";
 
 import { alcoveVersion } from "@utils/clientConfig";
 
@@ -391,10 +392,56 @@ export function fingerprintCommand(
       );
 }
 
+/** A command for an installed Alcove on Windows, as one PowerShell line run
+ * from the working folder. */
+export interface InstalledCommandLine {
+  installedCommand: string;
+}
+
+/** A command on the signing identity as the card shows it. */
+export type IdentityCommand = WorkingFolderCommandLines | InstalledCommandLine;
+
+/**
+ * `alcove identity fingerprint` with `args` on the default identity: the file
+ * in the account's folder where the console reports one, for the installed
+ * Alcove that console is part of, and the working folder's otherwise
+ * ({@link fingerprintCommand}).
+ */
+export function defaultFingerprintCommand(
+  account: AccountSigningIdentity | undefined,
+  args: ReadonlyArray<string> = [],
+): IdentityCommand {
+  if (account === undefined) return fingerprintCommand(false, args);
+  const { folder, fileName } = account;
+  return {
+    installedCommand: powerShellJoinCommand(
+      [
+        "alcove",
+        "identity",
+        "fingerprint",
+        "--identity-file",
+        `${folder}${folder.endsWith("\\") ? "" : "\\"}${fileName}`,
+        ...args,
+      ],
+      (token) => token === IDENTITY_NAME_PLACEHOLDER,
+    ),
+  };
+}
+
+/** How a sentence names the {@link defaultFingerprintCommand} under it, which
+ * differs by system only where it runs from the image. */
+export function defaultCommandBelow(
+  account: AccountSigningIdentity | undefined,
+): string {
+  return account === undefined
+    ? "command below for your system"
+    : "command below";
+}
+
 /** A sentence about the signing identity, and the command it points to. */
 export interface IdentityCommandNotice {
   message: string;
-  command: WorkingFolderCommandLines;
+  command: IdentityCommand;
 }
 
 /** The arguments that make a new identity under the name NAME stands for. */
@@ -737,15 +784,26 @@ export function accountIdentityAtRestNotice(
  * the partner syncs is refused before the run starts, on the same comparison
  * the default location takes.
  */
-const IDENTITY_PICKED_LOCATION_READ_NOTICE =
-  "Your signing key is read from the file you picked in your secrets folder, " +
-  "and the console creates no key there, with one exception: showing your " +
-  "fingerprint checks that the file is there and then reads it, so a file " +
-  "removed between those two steps is created again at that path. Create it " +
-  "once at the command line with the command below for your system, with " +
-  "NAME your name and FILE the file you picked, and mount the folder " +
-  "read-only afterwards, which closes that case too. Keep it out of every " +
-  "folder your partner syncs.";
+const IDENTITY_PICKED_LOCATION_READ_NOTICE = pickedLocationReadNotice(
+  ", and mount the folder read-only afterwards, which closes that case too",
+);
+
+/** {@link IDENTITY_PICKED_LOCATION_READ_NOTICE} for a console on Windows. */
+const WINDOWS_IDENTITY_PICKED_LOCATION_READ_NOTICE =
+  pickedLocationReadNotice("");
+
+/** The picked-location notice, with what follows creating the key. */
+function pickedLocationReadNotice(afterwards: string): string {
+  return (
+    "Your signing key is read from the file you picked in your secrets folder, " +
+    "and the console creates no key there, with one exception: showing your " +
+    "fingerprint checks that the file is there and then reads it, so a file " +
+    "removed between those two steps is created again at that path. Create it " +
+    "once at the command line with the command below for your system, with " +
+    `NAME your name and FILE the file you picked${afterwards}. Keep it out of ` +
+    "every folder your partner syncs."
+  );
+}
 
 /** The command the picked-location notice names, creating the identity at the
  * picked file ({@link IDENTITY_PICKED_LOCATION_READ_NOTICE}). */
@@ -817,17 +875,34 @@ export const IDENTITY_PICKED_LOCATION_NOTICE = `${IDENTITY_PICKED_LOCATION_READ_
  * takes {@link IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY} instead, and a rendezvous
  * apart from the working folder raises neither.
  */
-export const IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY =
-  "Before a shared-folder exchange runs, Alcove checks whether the folder " +
-  "your partner writes into holds your signing key, and refuses the run if it " +
-  "does: your long-lived private key there lets whoever reads it sign receipts " +
-  "in your name - for every exchange, with every partner. That check compares folder locations and identity, so one folder mounted twice under two names " +
-  "passes it. Keep the shared folder " +
-  `(${CONSOLE_MOUNT_POINTS.sharedFolder}) separate from the ` +
-  "folder holding your key, input, and results, and check that the two are not " +
-  "one folder under two names. You can also move the key out of the way here: " +
-  "change where your signing key is kept above and pick a file in your " +
-  "secrets folder, outside every folder your partner syncs.";
+export const IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY = sharedMountLimit(
+  "one folder mounted twice under two names passes it. Keep the shared folder " +
+    `(${CONSOLE_MOUNT_POINTS.sharedFolder}) separate from the ` +
+    "folder holding your key, input, and results, and check that the two are not " +
+    "one folder under two names",
+);
+
+/** {@link IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY} for a console on Windows. */
+export const WINDOWS_IDENTITY_SHARED_FOLDER_LIMIT_ADVISORY = sharedMountLimit(
+  "one folder reached under two names can pass it. Start the console with " +
+    "JOB_RENDEZVOUS_DIR set to a folder that does not hold your key, input, " +
+    "and results, and check that it is not the same folder under another name",
+);
+
+/** The unestablished-layout advisory, with what the check misses and the
+ * remedy. */
+function sharedMountLimit(limitAndRemedy: string): string {
+  return (
+    "Before a shared-folder exchange runs, Alcove checks whether the folder " +
+    "your partner writes into holds your signing key, and refuses the run if it " +
+    "does: your long-lived private key there lets whoever reads it sign receipts " +
+    "in your name - for every exchange, with every partner. That check compares " +
+    `folder locations and identity, so ${limitAndRemedy}. You can also move the ` +
+    "key out of the way here: " +
+    "change where your signing key is kept above and pick a file in your " +
+    "secrets folder, outside every folder your partner syncs."
+  );
+}
 
 /**
  * What the console says on the layout it positively established as shared: the
@@ -850,24 +925,42 @@ export const IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY = sharedMountRefusal(
     "the folder holding your key, input, and results",
 );
 
+/** {@link IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY} for a console on Windows. */
+export const WINDOWS_IDENTITY_SHARED_FOLDER_REFUSAL_ADVISORY =
+  sharedMountRefusal(
+    "Start the console again with JOB_RENDEZVOUS_DIR set to a folder that " +
+      "does not hold your key, input, and results",
+    "reached",
+  );
+
+const OPENED_SHARED_FOLDER_REMEDY =
+  "Set the shared folder in alcove.yaml to a folder outside your working " +
+  "folder and open the file again";
+
 /**
  * {@link IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY} for a run of an opened
  * configuration, whose shared folder is set in the file rather than by the
  * console's mounts.
  */
 export const IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY =
-  sharedMountRefusal(
-    "Set the shared folder in alcove.yaml to a folder outside your working " +
-      "folder and open the file again",
-  );
+  sharedMountRefusal(OPENED_SHARED_FOLDER_REMEDY);
 
-/** The shared-layout warning, with the `remedy` that separates the folders. */
-function sharedMountRefusal(remedy: string): string {
+/** {@link IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY} for a console on
+ * Windows. */
+export const WINDOWS_IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY =
+  sharedMountRefusal(OPENED_SHARED_FOLDER_REMEDY, "reached");
+
+/** The shared-layout warning, with the `remedy` that separates the folders and
+ * how the folder can be there a second time, unseen by the check. */
+function sharedMountRefusal(
+  remedy: string,
+  secondTime: "mounted" | "reached" = "mounted",
+): string {
   return (
     "This console shares the folder your signing key is written into with your " +
     "partner. While a file sits at your signing key's path there it refuses " +
     "a shared-folder exchange. It checks that one path and nothing else, so a " +
-    "copy of your key under another name, and this folder mounted a second time " +
+    `copy of your key under another name, and this folder ${secondTime} a second time ` +
     "under another path, are not seen - and whoever reads your signing key can " +
     "sign receipts in your name, for every exchange, with every partner. " +
     `${remedy}, or change where your ` +
@@ -909,27 +1002,51 @@ const ACCOUNT_IDENTITY_SHARED_FOLDER_REMEDY =
   "not hold it, or change where your signing key is kept above and pick a file " +
   "in your secrets folder, outside every folder your partner syncs.";
 
+/** What the console says where the working folder holds a signing key file
+ * other than the default one in the account's folder: which key signs, that the
+ * other one refuses a shared-folder run, and to move it out. `picked` is
+ * whether the operator picked a location. */
+export function accountIdentityOtherKeyNotice(
+  account: AccountSigningIdentity,
+  picked: boolean,
+): string {
+  const signingKey = picked
+    ? "the key in the file you picked"
+    : accountSigningKeyPlace(account);
+  return (
+    `The console signs with ${signingKey}. Another signing key file, ` +
+    `${SIGNING_IDENTITY_FILE_NAME}, is in your working folder. A ` +
+    "shared-folder exchange is refused while that file is in a folder your " +
+    "partner syncs. If you do not use it, move it out of your working folder."
+  );
+}
+
 /**
  * What the console says about re-keying, so the operator learns it before a
  * partner's verification starts failing. Named, not offered: the console
  * has no one-click way to invalidate every pin a partner holds, and the
  * command line -- where the flag is explicit and the run is the operator's
  * own -- stays open. `picked` names the identity at the location the operator
- * picked rather than the console's default.
+ * picked rather than the console's default, which `account` places outside the
+ * working folder.
  */
 export function identityRegenerationNotice(
   picked: boolean,
+  account?: AccountSigningIdentity,
 ): IdentityCommandNotice {
+  const args = ["--force", ...NEW_IDENTITY_ARGS];
   return {
     message:
       "Your signing key is long-lived: the same key signs every " +
       "exchange with every partner. Replacing it is a command-line action, " +
-      "with the command below " +
-      "for your system and NAME your name" +
+      `with the ${defaultCommandBelow(picked ? undefined : account)} and NAME ` +
+      "your name" +
       (picked ? " and FILE the file you picked" : "") +
       ", because the new key has a new fingerprint, and " +
       `${PARTNERS_REFUSE_UNTIL_REPINNED}.`,
-    command: fingerprintCommand(picked, ["--force", ...NEW_IDENTITY_ARGS]),
+    command: picked
+      ? fingerprintCommand(true, args)
+      : defaultFingerprintCommand(account, args),
   };
 }
 
@@ -995,8 +1112,9 @@ export function identityUpgradedStatement(
  */
 export function upgradeIdentityCommand(
   exportCertificate: boolean,
-): WorkingFolderCommandLines {
-  return fingerprintCommand(false, [
+  account: AccountSigningIdentity | undefined,
+): IdentityCommand {
+  return defaultFingerprintCommand(account, [
     "--upgrade",
     ...(exportCertificate
       ? ["--export-certificate", SIGNING_CERTIFICATE_FILE_NAME]
@@ -1004,19 +1122,23 @@ export function upgradeIdentityCommand(
   ]);
 }
 
-/** The command that writes the public certificate of the identity at the
- * console's default location, without changing the identity. */
-export const EXPORT_CERTIFICATE_COMMAND = fingerprintCommand(false, [
-  "--export-certificate",
-  SIGNING_CERTIFICATE_FILE_NAME,
-]);
-
 /** What the console adds to {@link identityUpgradedStatement} where the
  * upgrade replaced the identity and the certificate export it was asked for
- * did not happen. */
-export const CERTIFICATE_NOT_EXPORTED_NOTICE =
-  "Your public certificate was not exported. Export it with the command " +
-  "below for your system.";
+ * did not happen, with the command that writes the certificate of the identity
+ * at the default location without changing the identity. */
+export function certificateNotExportedNotice(
+  account: AccountSigningIdentity | undefined,
+): IdentityCommandNotice {
+  return {
+    message:
+      "Your public certificate was not exported. Export it with the " +
+      `${defaultCommandBelow(account)}.`,
+    command: defaultFingerprintCommand(account, [
+      "--export-certificate",
+      SIGNING_CERTIFICATE_FILE_NAME,
+    ]),
+  };
+}
 
 /**
  * Where the signed receipt lands, and what removes it. Written with this
@@ -1215,7 +1337,10 @@ export function sharedFolderHoldsDefaultKey(
  *
  * Where the console reports the default key outside the working folder
  * ({@link AccountSigningIdentity}), every advisory names that place, and that
- * report alone decides the shared-folder ones.
+ * report alone decides the shared-folder ones. A different key file in the
+ * working folder beside it takes {@link accountIdentityOtherKeyNotice}. On a
+ * console running on Windows, an advisory that would name a mount names the
+ * setting to start the console with.
  *
  * A draft the run itself would refuse belongs in {@link receiptsProblems},
  * not here.
@@ -1240,6 +1365,22 @@ export function receiptsAdvisories(
       ? IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT
       : accountIdentityLeftoverCaveat(account);
   const leftoverApartFromSync = !sharedFoldersFromFile && sharing === "apart";
+  const onWindows = consoleRendezvous?.onWindows === true;
+  const readNotice = onWindows
+    ? WINDOWS_IDENTITY_PICKED_LOCATION_READ_NOTICE
+    : IDENTITY_PICKED_LOCATION_READ_NOTICE;
+  const otherKeyNotice =
+    account?.alsoInWorkingFolder === true
+      ? [
+          {
+            message: accountIdentityOtherKeyNotice(
+              account,
+              draft.identityLocation !== undefined,
+            ),
+            severity: "info" as const,
+          },
+        ]
+      : [];
   // A picked location takes the key this run loads out of the mounted working
   // directory, so neither shared-mount warning is about it: both are about a key
   // in the folder the rendezvous falls back to. A pick inside a folder the
@@ -1259,13 +1400,14 @@ export function receiptsAdvisories(
           ]),
       {
         message: !leftoverApartFromSync
-          ? IDENTITY_PICKED_LOCATION_READ_NOTICE
-          : account === undefined
+          ? readNotice
+          : account === undefined && !onWindows
             ? IDENTITY_PICKED_LOCATION_NOTICE
-            : `${IDENTITY_PICKED_LOCATION_READ_NOTICE} ${leftoverCaveat}`,
+            : `${readNotice} ${leftoverCaveat}`,
         severity: "info",
         command: PICKED_IDENTITY_CREATE_COMMAND,
       },
+      ...otherKeyNotice,
       { message: RECEIPT_LOCATION_NOTICE, severity: "info" },
     ];
   const sharedFolderAdvisory = {
@@ -1273,12 +1415,18 @@ export function receiptsAdvisories(
       account !== undefined
         ? accountIdentitySharedFolderAdvisory(account)
         : sharedFoldersFromFile
-          ? IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY
-          : IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY,
+          ? onWindows
+            ? WINDOWS_IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY
+            : IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY
+          : onWindows
+            ? WINDOWS_IDENTITY_SHARED_FOLDER_REFUSAL_ADVISORY
+            : IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY,
     unread:
       account !== undefined
         ? accountIdentitySharedFolderUnreadAdvisory(account)
-        : IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY,
+        : onWindows
+          ? WINDOWS_IDENTITY_SHARED_FOLDER_LIMIT_ADVISORY
+          : IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY,
     apart: undefined,
   }[sharing];
   return [
@@ -1292,6 +1440,7 @@ export function receiptsAdvisories(
           : accountIdentityAtRestNotice(account),
       severity: "info",
     },
+    ...otherKeyNotice,
     { message: RECEIPT_LOCATION_NOTICE, severity: "info" },
   ];
 }

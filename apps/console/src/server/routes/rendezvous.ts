@@ -12,25 +12,29 @@ import { gateJobRoute } from "@jobs/routeSupport";
 import { defineJobRoute } from "../jobRoute";
 
 /**
- * The default signing identity where it is outside the working folder, as on
- * a Windows install whose account folder holds it or will: its folder and file
- * name, and whether a shared folder holds that folder, with the same two
- * booleans `sharesDataRoot` has. Empty where it is in the working folder. Read
- * per request, since a key can appear between one and the next.
+ * What the body adds on Windows, and nothing elsewhere: `onWindows`, and the
+ * default signing identity where it is outside the working folder, as where
+ * the account's folder holds it or will. That is its folder and file name,
+ * whether a shared folder holds that folder, with the same two booleans
+ * `sharesDataRoot` has, and whether the working folder holds a different
+ * identity. Read per request, since a key can appear between one and the next.
  */
-function accountSigningIdentity(
+function windowsFields(
   sharedFolders: ReadonlyArray<string>,
 ): Record<string, unknown> {
+  if (process.platform !== "win32") return {};
   const identity = defaultSigningIdentity(readJobApiConfig().dataRoot);
-  if (!identity.inAccountFolder) return {};
+  if (!identity.inAccountFolder) return { onWindows: true };
   const folder = path.dirname(identity.path);
   const { holds, uncertain } = rendezvousHoldsDirectory(sharedFolders, folder);
   return {
+    onWindows: true,
     accountSigningIdentity: {
       folder,
       fileName: path.basename(identity.path),
       inSharedFolder: holds,
       inSharedFolderUncertain: uncertain,
+      alsoInWorkingFolder: identity.alsoInWorkingFolder,
     },
   };
 }
@@ -43,7 +47,7 @@ function accountSigningIdentity(
  *
  * The body is `{ configured, split?, locator?, folderName?, outboundLocator?,
  * outboundFolderName?, sharesDataRoot?, sharesDataRootUncertain?,
- * hasOwnSharedFolder?, accountSigningIdentity?, problem? }`.
+ * hasOwnSharedFolder?, onWindows?, accountSigningIdentity?, problem? }`.
  * `configured` reports the mount alone: the rendezvous mount defaults to
  * `JOB_DATA_ROOT` when `JOB_RENDEZVOUS_DIR` is unset, so once the job API is
  * enabled the filedrop transport is available.
@@ -71,9 +75,10 @@ function accountSigningIdentity(
  * is synced whatever exchange runs. Always present on a `configured: true` body,
  * and a boolean only.
  *
- * `accountSigningIdentity` is on every body, `configured: false` ones
- * included, where the default signing identity is outside the working folder
- * ({@link accountSigningIdentity}), and on none elsewhere.
+ * `onWindows` is `true` on every body of a console running on Windows,
+ * `configured: false` ones included, and on none elsewhere.
+ * `accountSigningIdentity` is beside it where the default signing identity is
+ * outside the working folder ({@link windowsFields}).
  *
  * `problem` is why a filedrop exchange cannot run as provisioned. It rides a
  * `configured: false` body, because the console cannot run one: it is what turns
@@ -90,15 +95,15 @@ export const route = defineJobRoute({
       const gate = gateJobRoute(request);
       if (gate.kind === "response") return gate.response;
       const rendezvous = useJobRendezvousProvisioning();
-      const identity = accountSigningIdentity(jobRendezvousDirs(rendezvous));
+      const windows = windowsFields(jobRendezvousDirs(rendezvous));
       if (rendezvous.problem !== undefined)
         return jobJsonResponse({
           configured: false,
           problem: rendezvous.problem,
-          ...identity,
+          ...windows,
         });
       if (rendezvous.dir === undefined)
-        return jobJsonResponse({ configured: false, ...identity });
+        return jobJsonResponse({ configured: false, ...windows });
       const { folderName, locator, outboundFolderName, outboundLocator } =
         rendezvous;
       return jobJsonResponse({
@@ -111,7 +116,7 @@ export const route = defineJobRoute({
         ...(folderName === undefined ? {} : { folderName }),
         ...(outboundLocator === undefined ? {} : { outboundLocator }),
         ...(outboundFolderName === undefined ? {} : { outboundFolderName }),
-        ...identity,
+        ...windows,
       });
     },
   },

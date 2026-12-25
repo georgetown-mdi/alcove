@@ -85,6 +85,9 @@ export interface DefaultSigningIdentity {
   /** Whether it is in the account's signing folder rather than the working
    * folder. */
   inAccountFolder: boolean;
+  /** Whether it is in the account's signing folder while the working folder
+   * holds a different one. */
+  alsoInWorkingFolder: boolean;
 }
 
 /**
@@ -104,9 +107,17 @@ export function defaultSigningIdentity(
       environment: process.env,
     });
     if (located.kind === "located" && located.source === "signingFolder")
-      return { path: path.resolve(located.path), inAccountFolder: true };
+      return {
+        path: path.resolve(located.path),
+        inAccountFolder: true,
+        alsoInWorkingFolder: located.alsoBesideConfiguration !== undefined,
+      };
   }
-  return { path: signingIdentityPath(dataRoot), inAccountFolder: false };
+  return {
+    path: signingIdentityPath(dataRoot),
+    inAccountFolder: false,
+    alsoInWorkingFolder: false,
+  };
 }
 
 /**

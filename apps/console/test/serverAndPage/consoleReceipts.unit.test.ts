@@ -36,10 +36,16 @@ import {
   RETENTION_NOTE_PROBLEM,
   SIGNING_IDENTITY_DIVERGENCE_POINTER,
   UNNAMED_PARTY_PROBLEM,
+  WINDOWS_IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY,
+  WINDOWS_IDENTITY_SHARED_FOLDER_LIMIT_ADVISORY,
+  WINDOWS_IDENTITY_SHARED_FOLDER_REFUSAL_ADVISORY,
   accountIdentityAtRestNotice,
   accountIdentityLeftoverCaveat,
+  accountIdentityOtherKeyNotice,
   accountIdentitySharedFolderAdvisory,
   accountIdentitySharedFolderUnreadAdvisory,
+  certificateNotExportedNotice,
+  defaultFingerprintCommand,
   fingerprintCommand,
   fingerprintRequestProblem,
   identityLocationLabel,
@@ -58,6 +64,7 @@ import {
   receiptsWithResolvedIdentity,
   sharedFolderHoldsDefaultKey,
   signingIdentityDivergence,
+  upgradeIdentityCommand,
 } from "@psi/receiptsModel";
 import {
   composeConfigDocument,
@@ -193,6 +200,7 @@ const ACCOUNT_KEY: AccountSigningIdentity = {
   fileName: "alcove-signing-identity.json",
   inSharedFolder: false,
   inSharedFolderUncertain: false,
+  alsoInWorkingFolder: false,
 };
 
 const { scratchDir, cleanup: removeScratchDirs } = trackScratchDirs();
@@ -1792,6 +1800,104 @@ describe("the receipts card's model", () => {
     );
   });
 
+  test("a second key in the working folder is stated, without a warning, whichever key signs", () => {
+    const both = { ...ACCOUNT_KEY, alsoInWorkingFolder: true };
+    const notices = (overrides: Partial<ReceiptsDraft>, key = both) =>
+      receiptsAdvisories(draft({ mode: "certificate", ...overrides }), {
+        ...SEPARATE_RENDEZVOUS,
+        accountSigningIdentity: key,
+      });
+    const picked = {
+      identityLocation: {
+        mount: "secrets" as const,
+        subPath: ["identity.json"],
+      },
+    };
+    const other =
+      "Another signing key file, .alcove-signing-identity.json, is in your " +
+      "working folder. A shared-folder exchange is refused while that file is " +
+      "in a folder your partner syncs. If you do not use it, move it out of " +
+      "your working folder.";
+    expect(accountIdentityOtherKeyNotice(both, false)).toBe(
+      "The console signs with alcove-signing-identity.json in " +
+        `C:\\Users\\dana\\AppData\\Local\\alcove. ${other}`,
+    );
+    expect(accountIdentityOtherKeyNotice(both, true)).toBe(
+      `The console signs with the key in the file you picked. ${other}`,
+    );
+    expect(notices({})).toContainEqual({
+      message: accountIdentityOtherKeyNotice(both, false),
+      severity: "info",
+    });
+    expect(notices(picked)).toContainEqual({
+      message: accountIdentityOtherKeyNotice(both, true),
+      severity: "info",
+    });
+    for (const overrides of [{}, picked])
+      expect(JSON.stringify(notices(overrides, ACCOUNT_KEY))).not.toContain(
+        "Another signing key file",
+      );
+  });
+
+  test("on a console running on Windows no advisory names a mount, with the key in the account's folder or left in the working folder", () => {
+    const signing = draft({ mode: "certificate" });
+    const picked = {
+      ...signing,
+      identityLocation: {
+        mount: "secrets" as const,
+        subPath: ["identity.json"],
+      },
+    };
+    for (const report of [
+      SHARED_RENDEZVOUS,
+      UNCERTAIN_SHARED_RENDEZVOUS,
+      SEPARATE_RENDEZVOUS,
+      { configured: false },
+    ])
+      for (const key of [
+        {},
+        { accountSigningIdentity: ACCOUNT_KEY },
+        { accountSigningIdentity: { ...ACCOUNT_KEY, inSharedFolder: true } },
+      ])
+        for (const openedHolds of [undefined, true, false])
+          for (const receipts of [signing, picked])
+            for (const { message } of receiptsAdvisories(
+              receipts,
+              { ...report, onWindows: true, ...key },
+              openedHolds,
+            ))
+              expect(message).not.toMatch(/mount|\/rendezvous/);
+  });
+
+  test("on a console running on Windows a key left in the working folder is warned of with the setting to start the console with", () => {
+    const warned = (report: JobRendezvousConfig, openedHolds?: boolean) =>
+      receiptsAdvisories(
+        draft({ mode: "certificate" }),
+        { ...report, onWindows: true },
+        openedHolds,
+      )[0];
+    expect(warned(SHARED_RENDEZVOUS)).toEqual({
+      message: WINDOWS_IDENTITY_SHARED_FOLDER_REFUSAL_ADVISORY,
+      severity: "warning",
+    });
+    expect(warned(UNCERTAIN_SHARED_RENDEZVOUS)).toEqual({
+      message: WINDOWS_IDENTITY_SHARED_FOLDER_LIMIT_ADVISORY,
+      severity: "warning",
+    });
+    expect(warned(SEPARATE_RENDEZVOUS, true)).toEqual({
+      message: WINDOWS_IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY,
+      severity: "warning",
+    });
+    expect(WINDOWS_IDENTITY_SHARED_FOLDER_REFUSAL_ADVISORY).toContain(
+      "Start the console again with JOB_RENDEZVOUS_DIR set to a folder that " +
+        "does not hold your key, input, and results, or change where",
+    );
+    expect(WINDOWS_IDENTITY_SHARED_FOLDER_LIMIT_ADVISORY).toContain(
+      "Start the console with JOB_RENDEZVOUS_DIR set to a folder that does " +
+        "not hold your key, input, and results",
+    );
+  });
+
   test("the default location names the key's own file and folder where the console reports them", () => {
     expect(identityLocationLabel(undefined, ACCOUNT_KEY)).toBe(
       "alcove-signing-identity.json in C:\\Users\\dana\\AppData\\Local\\alcove (default)",
@@ -2307,6 +2413,76 @@ describe("the receipts card's model", () => {
     expect(statement).toContain(
       "Delete every other copy of the replaced signing key file",
     );
+  });
+
+  test("each command on the default identity names the account's file as one PowerShell line where the key is there", () => {
+    const line = (args: string) => ({
+      installedCommand:
+        'alcove identity fingerprint --identity-file "C:\\Users\\dana\\AppData\\Local\\alcove\\alcove-signing-identity.json"' +
+        args,
+    });
+    const regeneration = identityRegenerationNotice(false, ACCOUNT_KEY);
+    expect(regeneration.command).toEqual(line(' --force --identity "NAME"'));
+    expect(regeneration.message).toContain(
+      "with the command below and NAME your name, because",
+    );
+    const notExported = certificateNotExportedNotice(ACCOUNT_KEY);
+    expect(notExported.command).toEqual(
+      line(" --export-certificate alcove-certificate.json"),
+    );
+    expect(notExported.message).toBe(
+      "Your public certificate was not exported. Export it with the command below.",
+    );
+    expect(defaultFingerprintCommand(ACCOUNT_KEY)).toEqual(line(""));
+    expect(upgradeIdentityCommand(false, ACCOUNT_KEY)).toEqual(
+      line(" --upgrade"),
+    );
+    expect(upgradeIdentityCommand(true, ACCOUNT_KEY)).toEqual(
+      line(" --upgrade --export-certificate alcove-certificate.json"),
+    );
+  });
+
+  test("each command on the default identity is the image's over the working folder where no account's folder is reported", () => {
+    expect(defaultFingerprintCommand(undefined)).toEqual(
+      DEFAULT_IDENTITY_COMMAND,
+    );
+    expect(upgradeIdentityCommand(false, undefined)).toEqual(
+      withArgs(DEFAULT_IDENTITY_COMMAND, "--upgrade"),
+    );
+    expect(upgradeIdentityCommand(true, undefined)).toEqual(
+      withArgs(
+        DEFAULT_IDENTITY_COMMAND,
+        "--upgrade --export-certificate alcove-certificate.json",
+      ),
+    );
+    expect(certificateNotExportedNotice(undefined)).toEqual({
+      message:
+        "Your public certificate was not exported. Export it with the " +
+        "command below for your system.",
+      command: withArgs(
+        DEFAULT_IDENTITY_COMMAND,
+        "--export-certificate alcove-certificate.json",
+      ),
+    });
+  });
+
+  test("a picked location's re-key command is the same wherever the default key is", () => {
+    expect(identityRegenerationNotice(true, ACCOUNT_KEY)).toEqual(
+      identityRegenerationNotice(true),
+    );
+  });
+
+  test("an account folder PowerShell would expand is escaped, and a drive root takes no second backslash", () => {
+    const named = (folder: string) =>
+      defaultFingerprintCommand({ ...ACCOUNT_KEY, folder });
+    expect(named("C:\\Users\\$dana `x`")).toEqual({
+      installedCommand:
+        'alcove identity fingerprint --identity-file "C:\\Users\\`$dana ``x``\\alcove-signing-identity.json"',
+    });
+    expect(named("D:\\")).toEqual({
+      installedCommand:
+        'alcove identity fingerprint --identity-file "D:\\alcove-signing-identity.json"',
+    });
   });
 
   test("re-keying is named as the image's command over the operator's folders", () => {
