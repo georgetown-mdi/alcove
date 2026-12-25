@@ -55,7 +55,10 @@ push:
   the head, a job waiting on a deployment approval, a conflict, a merge, a
   close -- and prints one line per event, recording each in a state file under
   the primary checkout's `scratch/` so a re-armed watch does not report it
-  again
+  again. A session runs one over all its pull requests, named in a `--list`
+  file it reads at every poll, so `--add` puts one under a watch already
+  running. The merge or close of a pull request no `--parent` names ends no
+  watch
 - `format-squash-message.mjs`, which rewraps the draft body of the squash
   message a pull request lands as, drops the markdown and list markers a
   commit message does not take, reports what it cannot fix without rewriting
