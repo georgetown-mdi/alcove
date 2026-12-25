@@ -519,6 +519,9 @@ describe("the registration after a run rotates", () => {
     expect(result.kind === "failed" ? result.message : "").toContain(
       "The next run retries the registration before it connects",
     );
+    expect(result.kind === "failed" ? result.message : "").not.toContain(
+      "The relay registrar did not confirm this exchange's relay key registration.",
+    );
     expect(store.cleared).toEqual([]);
   });
 });

@@ -137,10 +137,13 @@ function failedRegistrationStatement(
   cause: FailureCauseOfKind<"relay-key-not-registered">,
   stage: ManagedRelayRegistrationStage,
 ): string {
+  // The clause before it already states a registration not confirmed.
+  const why =
+    cause.failure === "not-confirmed" ? "" : `${failureCauseSentence(cause)} `;
   return (
     `${FAILED_REGISTRATION[stage](relayRegistrarLabel(registrar))} ` +
     `(${relayRegistrationOutcomeDetail(outcome)}). ` +
-    `${failureCauseSentence(cause)} ${KEPT_AFTER_FAILED_REGISTRATION[stage]}`
+    `${why}${KEPT_AFTER_FAILED_REGISTRATION[stage]}`
   );
 }
 

@@ -78,7 +78,10 @@ export function relayRegistrationError(
     );
   }
   const cause = relayKeyNotRegisteredCause(outcome, stage === "rotation");
-  const message = `${what}. ${failureCauseSentence(cause)} ${sent}`;
+  // The clause before it already states a registration not confirmed.
+  const why =
+    cause.failure === "not-confirmed" ? "" : ` ${failureCauseSentence(cause)}`;
+  const message = `${what}.${why} ${sent}`;
   const answer = {
     cause: new Error(relayRegistrationOutcomeDetail(outcome)),
   };

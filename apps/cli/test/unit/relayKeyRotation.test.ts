@@ -325,6 +325,9 @@ describe("registerRotatedRelayKey", () => {
     expect(renderFailureForOperator(error)).toContain(
       "The next run retries the registration",
     );
+    expect(renderFailureForOperator(error)).not.toContain(
+      "The relay registrar did not confirm this exchange's relay key registration.",
+    );
     expect(loadKeyFile(keyFile)?.sharedSecret).toBe(ROTATED);
   });
 });
