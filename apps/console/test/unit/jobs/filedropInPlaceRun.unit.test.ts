@@ -254,6 +254,53 @@ describe("the signing identity and the folders a shared-folder file names", () =
     expect(manager.occupiedSlotId()).toBeNull();
   });
 
+  // Each spells the working folder with a backslash, which the CLI reads as
+  // a separator before it opens the folder.
+  test.each([
+    {
+      spelling: "a trailing backslash",
+      connection: (work: string) => ({ path: `${work}\\` }),
+    },
+    {
+      spelling: "a backslash inside",
+      connection: (work: string) => ({
+        path: `${path.dirname(work)}\\${path.basename(work)}`,
+      }),
+    },
+    {
+      spelling: "a trailing backslash on one folder of a pair",
+      connection: (work: string) => ({
+        inbound_path: path.join(path.dirname(work), "apart"),
+        outbound_path: `${work}\\`,
+        options: {
+          retain_files: true,
+          timestamp_in_filename: true,
+          lockless_rendezvous: true,
+        },
+      }),
+    },
+  ])(
+    "judges a folder written with $spelling as the CLI opens it",
+    async ({ connection }) => {
+      const dataRoot = path.join(scratchDir("filedrop-parent"), "work");
+      fs.mkdirSync(dataRoot);
+      writeIdentity(dataRoot);
+      const { manager } = opened(
+        {},
+        operatorConfiguration(connection(dataRoot)),
+        { dataRoot },
+      );
+      expect(manager.openMountedConfiguration()).toMatchObject({
+        sharedFolderHoldsKeyFolder: true,
+        sharedFolderHoldsWorkingFolder: true,
+      });
+      await expect(manager.createJob(openedRun)).rejects.toBeInstanceOf(
+        JobSigningIdentityExposedError,
+      );
+      expect(manager.occupiedSlotId()).toBeNull();
+    },
+  );
+
   test("runs once the refused file names a folder apart from the identity and is opened again", async () => {
     const argvFile = path.join(scratchDir("filedrop-argv"), "argv.json");
     const dataRoot = scratchDir("filedrop-folder");

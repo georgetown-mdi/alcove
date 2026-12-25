@@ -170,6 +170,17 @@ function sameContent(first: string, second: string): boolean {
 }
 
 /**
+ * The identity file's path in `folder`, a default signing folder
+ * ({@link defaultSigningFolder}), whether or not a file is there.
+ */
+export function signingFolderIdentityPath(
+  folder: DefaultSigningFolder,
+  platform?: NodeJS.Platform,
+): string {
+  return pathInFolder(folder.folder, SIGNING_IDENTITY_FILE_NAME, platform);
+}
+
+/**
  * Where this party's signing identity is: `flagPath`, else `configuredPath`,
  * each as given whether or not a file is there. Else the identity file in the
  * default folder ({@link defaultSigningFolder}), which in the image counts only
@@ -206,11 +217,7 @@ export function locateSigningIdentity(
           folder,
           unmountedFolder: folder.folder,
         };
-  const inFolder = pathInFolder(
-    folder.folder,
-    SIGNING_IDENTITY_FILE_NAME,
-    input.platform,
-  );
+  const inFolder = signingFolderIdentityPath(folder, input.platform);
   const besideFound =
     besideConfiguration !== undefined && entryAt(besideConfiguration)
       ? besideConfiguration

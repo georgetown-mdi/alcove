@@ -29,3 +29,4 @@
 - - -> `sharesDataRoot` does not decide it there.
 - - -> Otherwise it starts as it would on the command line.
 - - -> There `alcove exchange` refuses nothing for a key in a folder the file names: before it connects it warns of each signing identity file of this party's in one, whether or not the run signs (`runFilesInSharedFolder`, [Warning sources](CLI_EVENTS.md#warning-sources)).
+- - -> They, and the two fields about those folders below, take each path as `alcove exchange` opens it: a backslash read as `/`, and a trailing one dropped.

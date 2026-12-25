@@ -10,6 +10,7 @@ import {
   defaultSigningFolder,
   locateSigningIdentity,
   SIGNING_IDENTITY_FILE_NAME,
+  signingFolderIdentityPath,
 } from "@alcove/cli-contract/signing-identity-location";
 import type {
   SigningIdentityLocation as ContractSigningIdentityLocation,
@@ -118,9 +119,9 @@ export function locateOwnSigningIdentity(params: {
 /**
  * The signing identity files this party has for a run of the configuration at
  * `configFile`, whether or not the run signs: the one `signing.identity_file`
- * names (`configured`, as written or resolved), the one at the default
- * location, and the one beside the configuration. A place with no file is left
- * out.
+ * names (`configured`, as written or resolved), the one in the signing folder,
+ * and the one beside the configuration. A place with nothing there is left
+ * out. Found by path alone, with no file opened.
  */
 export function ownSigningIdentityFiles(params: {
   configured?: string | undefined;
@@ -132,13 +133,11 @@ export function ownSigningIdentityFiles(params: {
     ...(configured === undefined
       ? []
       : [
-          locateOwnSigningIdentity({
-            configured: resolveWrittenPath(folder, configured),
-          }),
+          resolveNamedFile(expandTilde(resolveWrittenPath(folder, configured))),
         ]),
-    locateOwnSigningIdentity({ configFile }),
-  ].flatMap((located) => (located.kind === "located" ? [located.path] : []));
-  places.push(path.join(folder, BESIDE_CONFIGURATION_IDENTITY_FILE_NAME));
+    signingFolderIdentityPath(defaultSigningFolder()),
+    path.join(folder, BESIDE_CONFIGURATION_IDENTITY_FILE_NAME),
+  ];
   return [...new Set(places)].filter((place) => existsSync(place));
 }
 
