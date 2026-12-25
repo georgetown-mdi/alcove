@@ -45,7 +45,7 @@ import {
 } from "../../src/keyStoreWords";
 import {
   CLI_FAILURE_REMEDIES,
-  configAppearedLateStepShown,
+  configAppearedLateStep,
   failureRemedy,
   keyFileNotSavedRemedy,
   keyFileSavedConfigNotWrittenRemedy,
@@ -1527,11 +1527,12 @@ test("the step for a key file saved before its configuration escapes both paths"
   }
 });
 
-test("the step for a key file saved where a file appeared at the configuration path is the refusal's own step on every ending", () => {
+test("the step for a key file saved where a file appeared at the configuration path is to move it and run again, on every ending a retry can follow", () => {
   const state = {
     keyPath: "/k/.alcove.key",
     configPath: "/k/alcove.yaml",
     state: "configuration-appeared-late",
+    retryCannotReconnect: false,
   } as const;
   for (const ending of [
     { kind: "failed", errorStatesItsStep: false },
@@ -1539,9 +1540,9 @@ test("the step for a key file saved where a file appeared at the configuration p
     { kind: "interrupted" },
   ] as const) {
     const step = keyFileSavedConfigNotWrittenRemedy(state, ending);
-    expect(
-      step.endsWith(` ${configAppearedLateStepShown("/k/alcove.yaml")}`),
-    ).toBe(true);
+    expect(step.endsWith(` ${configAppearedLateStep("/k/alcove.yaml")}`)).toBe(
+      true,
+    );
     expect(step).toContain("a file appeared at /k/alcove.yaml");
     expect(step).not.toMatch(/delete/i);
   }
@@ -1858,6 +1859,7 @@ describe.each(COMPLETED_FAILURES)(
           keyPath,
           keyStoreKind,
           state: "configuration-appeared-late",
+          retryCannotReconnect: false,
         });
         expect(nextStepBeneathFailure(err)).toBe(
           [...fixed, completedLateStep(saved, keep, "stopped")].join("\n"),
@@ -1915,9 +1917,14 @@ describe.each(COMPLETED_ENDINGS)(
               : `${saved}, but the run ${stopped} before it wrote the ` +
                 "configuration /k/alcove.yaml. ") + recreate,
           );
-        expect(line({ ...files, state: "configuration-appeared-late" })).toBe(
-          completedLateStep(saved, keep, stopped),
-        );
+        for (const retryCannotReconnect of [true, false])
+          expect(
+            line({
+              ...files,
+              state: "configuration-appeared-late",
+              retryCannotReconnect,
+            }),
+          ).toBe(completedLateStep(saved, keep, stopped));
         for (const state of [
           { state: "configuration-kept" },
           { state: "configuration-in-place" },

@@ -642,9 +642,9 @@ import { termsChangeHandler } from "../../src/termsChange";
 import { LocalFSClient } from "../../src/connection/localFSClient";
 import {
   BOTH_SWEPT_GUIDANCE,
-  configAppearedLateStepShown,
+  configAppearedLateRefusal,
+  configAppearedLateStep,
   failureRemedy,
-  markConfigAppearedLate,
   markTermsApplyCommand,
 } from "../../src/failureRemedy";
 import { runOnlineBootstrap } from "../../src/onlineBootstrap";
@@ -9413,6 +9413,8 @@ const droppedConnection = () =>
  * does; the other is a configured run. `extra.run` holds further options for
  * the online side's run, and `extra.partnerRun` for a configured one;
  * `onlineSide` "neither" makes both sides configured runs.
+ * `extra.emptyStore` starts A with no key file and saves it exclusively, as
+ * an online command's run does.
  */
 async function startCutPair(
   kept: boolean,
@@ -9424,11 +9426,12 @@ async function startCutPair(
     accepting?: boolean;
     run?: Partial<RunProtocolOptions>;
     partnerRun?: Partial<RunProtocolOptions>;
+    emptyStore?: boolean;
   } = {},
 ) {
   const keyFileA = path.join(tmpDir, "a.key");
   const keyFileB = path.join(tmpDir, "b.key");
-  saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
+  if (!extra.emptyStore) saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
   saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
   const onlineSetup = onlineSetupIn(kept, extra.accepting);
   const run = (keyFilePath: string, loggerName: string, online: boolean) =>
@@ -9438,7 +9441,11 @@ async function startCutPair(
         path: dropDir,
         options: TWO_PARTY_OPTIONS,
       },
-      auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFilePath) },
+      auth: {
+        sharedSecret: TOKEN_A,
+        keyStore: fileKeyStore(keyFilePath),
+        saveKeyFileExclusively: extra.emptyStore === true && online,
+      },
       prepared: minimalPrepared,
       output: undefined,
       verbosity: -1,
@@ -9692,7 +9699,7 @@ test("an online setup that found a file at its configuration path, then failed, 
     false,
     "initiator",
     () => {
-      throw markConfigAppearedLate(new Error("a file appeared"));
+      throw configAppearedLateRefusal(onlineSetupIn(false).configPath);
     },
   );
   const [initiator] = await Promise.allSettled([pA, pB]);
@@ -9705,7 +9712,7 @@ test("an online setup that found a file at its configuration path, then failed, 
       `The key file ${keyFileA} was saved, but a file appeared at ` +
       `${configPath} after the initial conflict check, so the configuration ` +
       `was not written, and then the run stopped. ` +
-      configAppearedLateStepShown(configPath),
+      configAppearedLateStep(configPath),
   );
   expect(rendered).not.toContain(`Delete ${keyFileA}`);
 }, 20_000);
@@ -10065,7 +10072,7 @@ const throwingWrite = () => {
   throw new Error("the configuration step ran");
 };
 const lateFile = () => {
-  throw markConfigAppearedLate(new Error("a file appeared"));
+  throw configAppearedLateRefusal(onlineSetupIn(false).configPath);
 };
 
 const COMPLETED_STATES = [
@@ -10248,6 +10255,65 @@ test.each(COMPLETED_STATES)(
   20_000,
 );
 
+// The partner's failed save reaches an initiator after its own save, so no
+// run of the two files can reconnect them.
+test.each([
+  {
+    state: "that found a file at its configuration path",
+    kept: false,
+    writeConfig: lateFile,
+    step: (k: string, c: string) =>
+      `The key file ${k} was saved, but a file appeared at ${c} after the ` +
+      "initial conflict check, so the configuration was not written, and " +
+      `then the run stopped. Before you start again, delete ${k} and move ` +
+      `the file at ${c} elsewhere.`,
+  },
+  {
+    state: "whose configuration step failed",
+    kept: false,
+    writeConfig: throwingWrite,
+    step: CUT_STEPS.freshWriteFailedOwnStep,
+  },
+  {
+    state: "keeping a configuration the step did not refresh",
+    kept: true,
+    writeConfig: throwingWrite,
+    step: CUT_STEPS.keptFailedOwnStep,
+  },
+])(
+  "an online setup $state, whose partner then could not save the new secret, is never told to run alcove exchange",
+  async ({ kept, writeConfig, step }) => {
+    driveStoringTermsExchange();
+    vi.mocked(runExchange).mockImplementation((() =>
+      Promise.reject(
+        new PeerAbortError(undefined, NEXT_SECRET_STORE_FAILED_ABORT_REASON),
+      )) as never);
+    const { pA, pB, keyFileA, configPath } = await startCutPair(
+      kept,
+      "initiator",
+      writeConfig,
+      { emptyStore: true },
+    );
+    const [initiator] = await Promise.allSettled([pA, pB]);
+
+    expect(initiator.status).toBe("rejected");
+    if (initiator.status !== "rejected") return;
+    expect(isNoHealSaveFailure(initiator.reason)).toBe(true);
+    const rendered = renderFailureForOperator(initiator.reason);
+    expect(rendered).toBe(
+      `${sanitizeErrorForDisplay(initiator.reason)}\n${step(keyFileA, configPath)}`,
+    );
+    for (const line of [
+      ...mockState.warnings,
+      ...mockState.errors,
+      ...mockState.infos,
+      rendered,
+    ])
+      expect(line).not.toContain("alcove exchange");
+  },
+  20_000,
+);
+
 /** Drive the terms exchange, then hand A's receive-list recorder a fill. */
 function fillReceiveListOnA(): void {
   driveStoringTermsExchange();
@@ -10268,11 +10334,11 @@ test.each([
   },
   {
     cell: "that found a file at its configuration path",
-    failure: () => markConfigAppearedLate(new Error("a file appeared")),
+    failure: () => configAppearedLateRefusal(onlineSetupIn(false).configPath),
     step: (k: string, c: string) =>
       `The key file ${k} was saved, but a file appeared at ${c} after the ` +
       "initial conflict check, so the configuration was not written, and " +
-      `then the run stopped. ${configAppearedLateStepShown(c)}`,
+      `then the run stopped. ${configAppearedLateStep(c)}`,
   },
 ])(
   "an online setup $cell stops at a receive-list fill, recording nothing, with the setup's step alone",

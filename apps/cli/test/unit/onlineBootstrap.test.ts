@@ -115,10 +115,7 @@ import {
 import { MAX_TIMEOUT_SECONDS } from "../../src/util/flags";
 import { openEventStream } from "../../src/eventStream";
 import { assertFirstRoundFits } from "../../src/firstRoundFits";
-import {
-  configAppearedLateStepShown,
-  markConfigAppearedLate,
-} from "../../src/failureRemedy";
+import { configAppearedLateRefusal } from "../../src/failureRemedy";
 import {
   assertHostKeyTrustCanBeEstablished,
   establishHostKeyTrust,
@@ -3255,7 +3252,7 @@ describe("runOnlineBootstrap", () => {
     }
   });
 
-  test("a config that appeared late is refused with the step to run again, and the completion summary says to keep the key first", async () => {
+  test("a config that appeared late is refused with no step, and the completion summary says to keep the key", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
     const configPath = path.join(dir, "alcove.yaml");
     vi.mocked(runProtocol).mockImplementation((async (
@@ -3272,17 +3269,10 @@ describe("runOnlineBootstrap", () => {
     try {
       const params = onlineBootstrapParams(configPath);
       const { configWriteError } = await runOnlineBootstrap(params);
-      const step = configAppearedLateStepShown(configPath);
-      expect(step).toBe(
-        `Move the file at ${configPath} elsewhere, then recreate ` +
-          `${configPath} to match your connection and linkage settings and ` +
-          "run 'alcove exchange'.",
-      );
       const refusal = sanitizeErrorForDisplay(configWriteError);
       expect(refusal).toBe(
         `a file appeared at ${configPath} after the initial conflict check, ` +
-          "so the configuration was not written. The rotated key was saved. " +
-          step,
+          "so the configuration was not written. The rotated key was saved.",
       );
 
       const log = {
@@ -4447,7 +4437,7 @@ describe("logOnlineBootstrapOutcome", () => {
       configFile: "alcove.yaml",
       keyFile: ".alcove.key",
       keyStore: vaultStoreStub(),
-      configWriteError: markConfigAppearedLate(new Error("a file appeared")),
+      configWriteError: configAppearedLateRefusal("alcove.yaml"),
     });
     expect(vi.mocked(log.error).mock.calls[0][0]).toBe(
       `the rotated key was saved in ${VAULT_SECRET}, ` +

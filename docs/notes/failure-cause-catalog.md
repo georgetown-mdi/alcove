@@ -41,7 +41,7 @@ It is no catalog cause, for three reasons:
 
 So `apps/cli/src/protocol.ts` works the state out from the run's own record and the configuration the online commands pass it:
 
-- Where the configuration step did not complete (the second, third, and fourth cases), it records the state on the error the run ends with. The command boundary states the step (`keyFileSavedConfigNotWrittenRemedy`) in place of a catalog remedy, and the signal handler states it on an interrupt.
+- Where the configuration step did not complete (the second, third, and fourth cases), it records the state on the error the run ends with. The command boundary states the step (`keyFileSavedConfigNotWrittenRemedy`) in place of a catalog remedy, and the signal handler states it on an interrupt. Where a file appeared at the configuration path and the failure left the two sides holding different secrets, the step is to delete the key and move that file before starting again, not to run `alcove exchange`.
 - With both in place, the run logs one line beneath the error or on the interrupt, naming `alcove exchange`, in place of the rotation line. It logs none where the two sides hold different secrets.
 - With no key saved, where the partner may have saved the next secret, `keyFileNotSavedRemedy` takes the place of the rotation line.
 

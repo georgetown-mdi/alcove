@@ -1323,7 +1323,11 @@ function onlineSetupState(
   if (!run.configWriteStarted || writeFailed) {
     if (kept) return { ...files, state: "configuration-kept" };
     return isConfigAppearedLate(run.configWriteError)
-      ? { ...files, state: "configuration-appeared-late" }
+      ? {
+          ...files,
+          state: "configuration-appeared-late",
+          retryCannotReconnect: isNoHealSaveFailure(failure),
+        }
       : { ...files, state: "configuration-not-written", writeFailed };
   }
   return firstLinkBehindTransportWraps(failure) instanceof PeerAbortError

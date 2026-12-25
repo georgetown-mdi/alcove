@@ -1,11 +1,6 @@
-import { UsageError } from "@alcove/errors/errors";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import {
-  keepOperatorSuppliedText,
-  messageWithOperatorText,
-  operatorSuppliedText,
-} from "@alcove/untrusted-text/operatorSuppliedText";
+import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { ServerProvision } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
@@ -24,11 +19,9 @@ import {
 import { outcomeLineWriter } from "./exchangeOutcome";
 import {
   configAppearedLateAfterExchangeStep,
-  configAppearedLateClause,
   configAppearedLateClauseShown,
-  configAppearedLateStep,
+  configAppearedLateRefusal,
   isConfigAppearedLate,
-  markConfigAppearedLate,
   recreateConfigurationClause,
 } from "./failureRemedy";
 import type { ResolvedDataSpec } from "./dataSpec";
@@ -240,18 +233,8 @@ function writeConfig(
     // immaterial with a single user on the machine.
     return;
   }
-  const configAppearedLate = (): UsageError => {
-    const message = messageWithOperatorText`${configAppearedLateClause(
-      params.configPath,
-    )}. The rotated key was saved. ${configAppearedLateStep(
-      params.configPath,
-    )}`;
-    return markConfigAppearedLate(
-      keepOperatorSuppliedText(new UsageError(message.text), message),
-    );
-  };
   if (detectFileConflicts([params.configPath]).length > 0)
-    throw configAppearedLate();
+    throw configAppearedLateRefusal(params.configPath);
   const firstConfig: ExchangeSpec = {
     connection: params.connection,
     ...params.dataSpec,
@@ -276,7 +259,8 @@ function writeConfig(
       log: getLogger(params.loggerName),
     }) satisfies void;
   } catch (err) {
-    if (err instanceof FileExistsError) throw configAppearedLate();
+    if (err instanceof FileExistsError)
+      throw configAppearedLateRefusal(params.configPath);
     throw err;
   }
   if (params.inviterSigningFingerprint !== undefined) {

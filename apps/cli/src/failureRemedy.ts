@@ -13,7 +13,7 @@ import {
   WRITE_WITHOUT_RENAMING_KEY,
 } from "@alcove/connection-settings/connection";
 import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
-import { markStatesItsOwnNextStep } from "@alcove/errors/errors";
+import { markStatesItsOwnNextStep, UsageError } from "@alcove/errors/errors";
 import {
   annotate,
   annotationKey,
@@ -755,11 +755,9 @@ function shownText(message: MessageWithOperatorText): string {
 
 /**
  * What happened where a file appeared at the configuration path after the
- * conflict check, for the messages {@link configAppearedLateStep} ends.
+ * conflict check.
  */
-export function configAppearedLateClause(
-  configPath: string,
-): MessageWithOperatorText {
+function configAppearedLateClause(configPath: string): MessageWithOperatorText {
   return messageWithOperatorText`a file appeared at ${operatorSuppliedText(configPath)} after the initial conflict check, so the configuration was not written`;
 }
 
@@ -770,21 +768,19 @@ export function configAppearedLateClauseShown(configPath: string): string {
 
 /**
  * The step for an online setup whose configuration step found a file at its
- * configuration path that appeared after the conflict check, and refused to
- * overwrite it. The refusal states it, as does a run that stops before its
- * exchange completed ({@link keyFileSavedConfigNotWrittenRemedy}); after it,
+ * configuration path that appeared after the conflict check, on a run that
+ * stopped before its exchange completed and can be retried
+ * ({@link keyFileSavedConfigNotWrittenRemedy}); after completion,
  * {@link configAppearedLateAfterExchangeStep} takes its place.
  */
-export function configAppearedLateStep(
-  configPath: string,
-): MessageWithOperatorText {
-  const config = operatorSuppliedText(configPath);
-  return messageWithOperatorText`Move the file at ${config} elsewhere, then recreate ${config} to match your connection and linkage settings and run 'alcove exchange'.`;
-}
-
-/** {@link configAppearedLateStep} as a log line shows it. */
-export function configAppearedLateStepShown(configPath: string): string {
-  return shownText(configAppearedLateStep(configPath));
+export function configAppearedLateStep(configPath: string): string {
+  const config = redactAndRenderOperatorSuppliedText(
+    operatorSuppliedText(configPath),
+  );
+  return (
+    `Move the file at ${config} elsewhere, then recreate ${config} to match ` +
+    "your connection and linkage settings and run 'alcove exchange'."
+  );
 }
 
 const CONFIG_APPEARED_LATE = annotationKey<true>(
@@ -792,14 +788,22 @@ const CONFIG_APPEARED_LATE = annotationKey<true>(
 );
 
 /**
- * Mark `err` as the configuration step's refusal of a file that appeared at
- * the configuration path, whose step is {@link configAppearedLateStep}.
+ * The configuration step's refusal of a file that appeared at `configPath`
+ * after the conflict check. It states no step, since the run goes on: the step
+ * depends on how the run ends.
  */
-export function markConfigAppearedLate<E extends object>(err: E): E {
-  return annotate(err, CONFIG_APPEARED_LATE, true);
+export function configAppearedLateRefusal(configPath: string): UsageError {
+  const message = messageWithOperatorText`${configAppearedLateClause(
+    configPath,
+  )}. The rotated key was saved.`;
+  return annotate(
+    keepOperatorSuppliedText(new UsageError(message.text), message),
+    CONFIG_APPEARED_LATE,
+    true,
+  );
 }
 
-/** Whether {@link markConfigAppearedLate} marked `err`. */
+/** Whether `err` is a {@link configAppearedLateRefusal}. */
 export function isConfigAppearedLate(err: unknown): boolean {
   return annotationOf(err, CONFIG_APPEARED_LATE) === true;
 }
@@ -854,6 +858,8 @@ interface OnlineSetupFiles {
  *   failed (`writeFailed`) or the run ended before it.
  * - `configuration-appeared-late`: the step refused a file that appeared at
  *   the configuration path ({@link isConfigAppearedLate}).
+ *   `retryCannotReconnect` marks a run that failed with the two sides holding
+ *   different secrets.
  * - `configuration-kept`: it has the configuration that was there before it,
  *   which the step did not refresh.
  */
@@ -863,7 +869,10 @@ export type KeyFileSavedConfigNotWritten = OnlineSetupFiles &
         readonly state: "configuration-not-written";
         readonly writeFailed: boolean;
       }
-    | { readonly state: "configuration-appeared-late" }
+    | {
+        readonly state: "configuration-appeared-late";
+        readonly retryCannotReconnect: boolean;
+      }
     | { readonly state: "configuration-kept" }
   );
 
@@ -997,7 +1006,8 @@ function filesInPlace(
  * `alcove terms apply` command that takes the new value on. A failure that
  * states its own step keeps it, and gets only the key file's part. Where a file
  * appeared at the configuration path, the step is {@link
- * configAppearedLateStep}, the one the refusal itself states.
+ * configAppearedLateStep}, or, where a retry cannot reconnect the two sides, to
+ * delete the key and move that file before starting again.
  *
  * Where the exchange had completed, a setup with no configuration says to keep
  * the key and recreate it ({@link recreateConfigurationClause}, or {@link
@@ -1027,14 +1037,14 @@ export function keyFileSavedConfigNotWrittenRemedy(
     kind === "file"
       ? `The key file ${key} was saved`
       : `The rotated key was saved in ${key}`;
-  if (state.state === "configuration-appeared-late")
-    return (
-      `${saved}, but ${configAppearedLateClauseShown(state.configPath)}, ` +
-      `and then the run ${stopped}. ` +
-      (ending.exchangeComplete === true
-        ? configAppearedLateAfterExchangeStep(state)
-        : configAppearedLateStepShown(state.configPath))
-    );
+  if (state.state === "configuration-appeared-late") {
+    const happened = `${saved}, but ${configAppearedLateClauseShown(state.configPath)}, and then the run ${stopped}.`;
+    if (ending.exchangeComplete === true)
+      return `${happened} ${configAppearedLateAfterExchangeStep(state)}`;
+    return state.retryCannotReconnect
+      ? `${happened} Before you start again, delete ${key} and move the file at ${config} elsewhere.`
+      : `${happened} ${configAppearedLateStep(state.configPath)}`;
+  }
   if (state.state === "configuration-not-written") {
     const happened = state.writeFailed
       ? `${saved}, but writing the configuration ${config} failed (logged above), and then the run ${stopped}.`
