@@ -43,7 +43,7 @@
  */
 import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
 
-import { PROJECT_SITE_URL } from "@components/projectLinks";
+import { PROJECT_SITE_URL, releasePageUrl } from "@components/projectLinks";
 
 import {
   CONSOLE_MOUNT_POINTS,
@@ -138,10 +138,6 @@ const ALTERNATIVE_REGISTRY: ImageRegistry = "ghcr.io";
 function commandImage(version: string | undefined): string {
   return imageReference(version, COMMAND_REGISTRY);
 }
-
-/** The release page the setup script is downloaded from; the same URL the
- * script itself holds. */
-const ALCOVE_RELEASES_URL = "https://github.com/georgetown-mdi/alcove/releases";
 
 /** The command-line reference the sheet closes on. */
 const ALCOVE_CLI_DOC_URL = `${PROJECT_SITE_URL}/docs/CLI`;
@@ -247,17 +243,6 @@ function introLines(endpoint: AcceptKitEndpoint): Array<string> {
         "",
         "That is your partner's name for it; yours can differ.",
       ];
-}
-
-/** The release page the setup script is downloaded from: this build's own
- * release when it holds a version, so the partner takes the script from
- * the release that mints their invitation, else the index whose newest entry is
- * what the floating tag resolves to. Release tags are `vX.Y.Z`
- * (`docs/RELEASES.md`). */
-function releasePageUrl(version: string | undefined): string {
-  return version === undefined
-    ? ALCOVE_RELEASES_URL
-    : `${ALCOVE_RELEASES_URL}/tag/v${version}`;
 }
 
 /** The working-folder mount every `docker run` line opens with. The whole

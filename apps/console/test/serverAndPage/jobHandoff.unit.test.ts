@@ -980,26 +980,43 @@ describe("handoffCaveats (the panel's before-you-schedule list)", () => {
 
   /** The caveat every shared-folder hand-off has, for a Windows folder Docker
    * cannot open. */
-  function networkFolder(workingFolder: boolean, split: boolean): string {
-    const make = workingFolder
-      ? "If you ran the Windows setup script on this computer, use the " +
-        "exchange command it printed and leave alcove.yaml as it is. " +
-        "Otherwise, make"
-      : "Make";
+  function networkFolder(
+    workingFolder: boolean,
+    split: boolean,
+    releasePage = "https://github.com/georgetown-mdi/alcove/releases",
+  ): string {
+    const run = split
+      ? "once for each folder, pressing Enter when it asks for the folder " +
+        "you write into. "
+      : "to make a volume for the folder. ";
+    const download = `only from the release page at ${releasePage} and run it ${run}`;
+    const setUp = workingFolder
+      ? "If you ran Setup-AlcoveFileDrop.ps1 on this computer, use the " +
+        "exchange command it printed, which reads input.csv in your input " +
+        `folder, and leave alcove.yaml as it is. Otherwise, download it ${download}`
+      : `Download Setup-AlcoveFileDrop.ps1 ${download}`;
     return (
       "On Windows, Docker cannot open a mapped drive or a network path. " +
+      setUp +
+      "In each Windows command, put type=volume,src=VOLUME in place of " +
       (split
-        ? `${make} a volume for each folder with the Windows setup script. ` +
-          "In each Windows command, put type=volume,src=VOLUME in place of " +
-          "type=bind,src=C:\\path\\to\\your\\inbound-directory and of " +
-          "type=bind,src=C:\\path\\to\\your\\outbound-directory, with that " +
-          "folder's volume name as VOLUME."
-        : `${make} a volume for the folder with the Windows setup script. ` +
-          "In each Windows command, put type=volume,src=VOLUME in place of " +
-          "type=bind,src=C:\\path\\to\\your\\shared-directory, with the " +
+        ? "type=bind,src=C:\\path\\to\\your\\inbound-directory and of " +
+          "type=bind,src=C:\\path\\to\\your\\outbound-directory, with the " +
+          "name of that folder's volume as VOLUME."
+        : "type=bind,src=C:\\path\\to\\your\\shared-directory, with the " +
           "volume's name as VOLUME.")
     );
   }
+
+  test("a release build sends the operator to its own release for the setup script", () => {
+    expect(handoffCaveats(handoffWith("filedrop"), "1.2.3")).toContain(
+      networkFolder(
+        false,
+        false,
+        "https://github.com/georgetown-mdi/alcove/releases/tag/v1.2.3",
+      ),
+    );
+  });
 
   test("a working-folder hand-off names the credential path to set and where the shared folder is mounted", () => {
     const inWorkingFolder = (channel: "sftp" | "filedrop") => ({

@@ -27,6 +27,20 @@ export const INSTRUCTIONS_URL = `${PROJECT_SITE_URL}/instructions`;
 /** The step-by-step instructions for starting the console container. */
 export const CONSOLE_INSTRUCTIONS_URL = `${PROJECT_SITE_URL}/console-start`;
 
+/** The release page the setup script is downloaded from; the same URL the
+ * script itself holds. */
+const ALCOVE_RELEASES_URL = "https://github.com/georgetown-mdi/alcove/releases";
+
+/** The release page the setup script is downloaded from: this build's own
+ * release when it holds a version, so the script comes from the release the
+ * operator's build does, else the index whose newest entry is what the floating
+ * tag resolves to. Release tags are `vX.Y.Z` (`docs/RELEASES.md`). */
+export function releasePageUrl(version: string | undefined): string {
+  return version === undefined
+    ? ALCOVE_RELEASES_URL
+    : `${ALCOVE_RELEASES_URL}/tag/v${version}`;
+}
+
 /** The instructions for the build this page is: starting the console on a
  * console build, the instructions' home page otherwise. */
 export function userGuideUrl(): string {

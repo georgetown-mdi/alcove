@@ -436,8 +436,8 @@ function WorkingFolderSteps({
           .alcove.key readable only by you (chmod 600 on Linux/macOS).
         </p>
         <p className={styles.small}>
-          To schedule it on this computer, copy nothing: use your working folder
-          as the exchange folder in the commands below.
+          To schedule it on this computer, do not copy these two files: use your
+          working folder as the exchange folder in the commands below.
         </p>
       </li>
       <InputStep inputName={inputName} />
@@ -547,7 +547,7 @@ function Caveats({
   handoff: JobHandoff;
   dockerLinesShown: boolean;
 }) {
-  const caveats = handoffCaveats(handoff);
+  const caveats = handoffCaveats(handoff, alcoveVersion());
   if (dockerLinesShown && handoff.bindPaths.length > 0)
     caveats.push(bindPathsCaveat(handoff.bindPaths));
   return (

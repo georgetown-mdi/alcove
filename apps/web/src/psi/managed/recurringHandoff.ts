@@ -2,6 +2,7 @@ import {
   MAX_JOB_HANDOFF_RESPONSE_BYTES,
   readBoundedJson,
 } from "@psi/jobClient/jobApiBody";
+import { releasePageUrl } from "@components/projectLinks";
 
 import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
 import { WINDOWS_SHARED_FOLDER_PLACEHOLDERS } from "@alcove/printed-run-commands/handoffBindPaths";
@@ -175,26 +176,37 @@ const KEPT_CREDENTIAL_READERS: Record<HandoffKeptCredential, string> = {
  * How a scheduled run on Windows reaches a shared folder Docker cannot open:
  * the exchange command the setup script printed, where the files are still in
  * the working folder, or a volume in the Windows commands the panel shows.
+ * The script makes one volume of the folder holding both folders of a pair on
+ * one share, so a pair takes a run for each.
  */
-function networkFolderCaveat(workingFolder: boolean, split: boolean): string {
+function networkFolderCaveat(
+  workingFolder: boolean,
+  split: boolean,
+  version: string | undefined,
+): string {
   const [shared, inbound, outbound] = WINDOWS_SHARED_FOLDER_PLACEHOLDERS.map(
     (folder) => `type=bind,src=${folder}`,
   );
-  const setUpHere = workingFolder
-    ? "If you ran the Windows setup script on this computer, use the " +
-      "exchange command it printed and leave alcove.yaml as it is. " +
-      "Otherwise, make"
-    : "Make";
+  const download =
+    `only from the release page at ${releasePageUrl(version)} and run it ` +
+    (split
+      ? "once for each folder, pressing Enter when it asks for the folder " +
+        "you write into. "
+      : "to make a volume for the folder. ");
+  const setUp = workingFolder
+    ? "If you ran Setup-AlcoveFileDrop.ps1 on this computer, use the " +
+      "exchange command it printed, which reads input.csv in your input " +
+      "folder, and leave alcove.yaml as it is. Otherwise, download it " +
+      download
+    : `Download Setup-AlcoveFileDrop.ps1 ${download}`;
   return (
     "On Windows, Docker cannot open a mapped drive or a network path. " +
+    setUp +
+    "In each Windows command, put type=volume,src=VOLUME in place of " +
     (split
-      ? `${setUpHere} a volume for each folder with the Windows setup ` +
-        "script. In each Windows command, put type=volume,src=VOLUME in " +
-        `place of ${inbound} and of ${outbound}, with that folder's volume ` +
-        "name as VOLUME."
-      : `${setUpHere} a volume for the folder with the Windows setup ` +
-        "script. In each Windows command, put type=volume,src=VOLUME in " +
-        `place of ${shared}, with the volume's name as VOLUME.`)
+      ? `${inbound} and of ${outbound}, with the name of that folder's ` +
+        "volume as VOLUME."
+      : `${shared}, with the volume's name as VOLUME.`)
   );
 }
 
@@ -202,9 +214,13 @@ function networkFolderCaveat(workingFolder: boolean, split: boolean): string {
  * The panel's "Before you schedule it" list, in order: a signing setting
  * Alcove would refuse to run without, the machine-specific paths to set, a
  * shared folder on a network location, the pasted credential, and the host-key
- * pin.
+ * pin. `version` is this build's release, which the setup script is downloaded
+ * from.
  */
-export function handoffCaveats(handoff: JobHandoff): Array<string> {
+export function handoffCaveats(
+  handoff: JobHandoff,
+  version?: string,
+): Array<string> {
   const { channel, credentialPasted, credentialKept } = handoff;
   const caveats: Array<string> = [];
   if (handoff.signingSettingsToSet !== undefined)
@@ -266,7 +282,7 @@ export function handoffCaveats(handoff: JobHandoff): Array<string> {
             "folder on the machine that runs the schedule.",
     );
   if (channel === "filedrop")
-    caveats.push(networkFolderCaveat(workingFolder, split));
+    caveats.push(networkFolderCaveat(workingFolder, split, version));
   if (credentialPasted && credentialKept === undefined)
     caveats.push(
       "A scheduled run cannot read the file the console wrote your pasted " +
