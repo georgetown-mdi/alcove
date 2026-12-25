@@ -535,8 +535,8 @@ function metadataWithLoadedColumns(
  * other direction, the file holding columns the document's own set does not
  * state, each of which is held back rather than disclosed. `keysNotSupplied`
  * names each matching key `alcove exchange` finds this file's columns unable to
- * supply, graded from the document's own blocks, so the keys the
- * turned off do not enter into it.
+ * supply, graded from the document's own blocks and not from the keys the
+ * steps turn off.
  *
  * The steps are filled from the document alone: one stating no `metadata`
  * takes the roles inferred for the input, not those the draft holds, which an
