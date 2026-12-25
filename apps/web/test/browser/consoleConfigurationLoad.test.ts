@@ -1700,9 +1700,7 @@ describe("the open configuration over the files it is derived across", () => {
     await expect
       .element(own)
       .toHaveAccessibleDescription(SPLIT_DIRECTORY_RETAIN_REQUIREMENT);
-    await page
-      .getByRole("textbox", { name: PARTNER_FOLDER_LABEL })
-      .fill("/in");
+    await page.getByRole("textbox", { name: PARTNER_FOLDER_LABEL }).fill("/in");
     await own.fill("/out");
     await page.getByRole("button", { name: "Use this connection" }).click();
 

@@ -34,7 +34,6 @@ import {
 
 import styles from "@styles/app.module.css";
 
-import { SplitDirectoryField, firstFolderLabel } from "./SplitDirectoryField";
 import {
   SPLIT_DIRECTORY_RETAIN_REQUIREMENT,
   buildAuthoringRequest,
@@ -45,6 +44,7 @@ import {
   sftpFormError,
   withLocatorDirectories,
 } from "./sftpConnectionForm";
+import { SplitDirectoryField, firstFolderLabel } from "./SplitDirectoryField";
 import { CredentialSourceField } from "./CredentialSourceField";
 
 import type {

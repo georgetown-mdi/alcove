@@ -499,8 +499,7 @@ export function withSuppliedCredentials(
  */
 export function withPendingCredentials(
   state: MountedConfigurationState,
-  edit:
-    Pick<SftpConnectionFormValues, "source" | "passphrasePath"> | undefined,
+  edit: Pick<SftpConnectionFormValues, "source" | "passphrasePath"> | undefined,
 ): MountedConfigurationState {
   if (state.status !== "opened" || edit === undefined) return state;
   const { unreadableCredentials = [], ...rest } = state;

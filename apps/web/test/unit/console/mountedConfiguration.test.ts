@@ -619,7 +619,10 @@ describe("the notices name the settings and say what happens to them", () => {
 
   test.each([
     ["no pending edit", undefined],
-    ["an edit naming no credential", { source: undefined, passphrasePath: " " }],
+    [
+      "an edit naming no credential",
+      { source: undefined, passphrasePath: " " },
+    ],
   ])("%s leaves every unreadable credential to ask for", (_label, edit) => {
     expect(
       credentialsToSupply(
