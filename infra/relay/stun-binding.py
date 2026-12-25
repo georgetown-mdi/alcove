@@ -220,12 +220,14 @@ def udp_answer(host, port, request):
     except OSError as error:
         raise ProbeError(2, "could not send to %s:%d over UDP: %s" % (host, port, error))
     refusal = ""
+    sent = False
     with connection:
         for _ in range(UDP_ATTEMPTS):
             deadline = time.monotonic() + UDP_ATTEMPT_SECONDS
             try:
                 connection.settimeout(UDP_ATTEMPT_SECONDS)
                 connection.send(request)
+                sent = True
                 return connection.recv(65535)
             except socket.timeout:
                 pass
@@ -233,7 +235,9 @@ def udp_answer(host, port, request):
                 # An ICMP refusal arrives at once; the next attempt still waits its turn.
                 refusal = ": %s" % error
                 time.sleep(max(0, deadline - time.monotonic()))
-    raise ProbeError(3, "no answer to %d datagrams sent to %s:%d%s" % (UDP_ATTEMPTS, host, port, refusal))
+    if not sent:
+        raise ProbeError(2, "could not send to %s:%d over UDP%s" % (host, port, refusal))
+    raise ProbeError(3,"no answer to %d datagrams sent to %s:%d%s" % (UDP_ATTEMPTS, host, port, refusal))
 
 
 def probe_udp(host, port, options):

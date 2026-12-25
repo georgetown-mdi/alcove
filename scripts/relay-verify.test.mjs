@@ -571,7 +571,9 @@ describe.skipIf(runningAsRoot)(
         ],
         python3: [
           'case "${2:-}" in',
-          `  */stun-binding.py) echo 'XOR-MAPPED-ADDRESS'; exit ${loopback ? 5 : 0} ;;`,
+          "  */stun-binding.py)",
+          `    printf '%s\\n' "$*" >> '${join(host.root, "python-argv.log")}'`,
+          `    echo 'XOR-MAPPED-ADDRESS'; exit ${loopback ? 5 : 0} ;;`,
           "esac",
           `exec '${join(host.root, "python3")}' "$@"`,
         ],

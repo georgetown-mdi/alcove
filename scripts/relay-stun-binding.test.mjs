@@ -131,10 +131,13 @@ const mapped = (address, port) => (transactionId) =>
     attribute(0x0020, xorMappedAddress(address, port, transactionId)),
   ]);
 
-/** Runs the script without blocking the server's event loop. */
-const runProbe = (args) =>
+/**
+ * Runs the script without blocking the server's event loop. `interpreter` is
+ * what python3 takes ahead of the arguments.
+ */
+const runProbe = (args, interpreter = ["-B", PROBE]) =>
   new Promise((done) => {
-    const child = spawn("python3", ["-B", PROBE, ...args], {
+    const child = spawn("python3", [...interpreter, ...args], {
       stdio: ["ignore", "pipe", "pipe"],
     });
     let stdout = "";
@@ -345,6 +348,27 @@ describe("stun-binding.py --udp", () => {
     const result = await probeUdp(port);
     expect(result.status, result.stderr).toBe(3);
     expect(Date.now() - started).toBeGreaterThanOrEqual(5500);
+  });
+
+  it("exits 2 when every send fails", async () => {
+    const failingSend = [
+      "import errno, runpy, socket, sys",
+      "def send(self, data):",
+      "    raise OSError(errno.ENETUNREACH, 'Network is unreachable')",
+      "socket.socket.send = send",
+      "sys.argv = sys.argv[1:]",
+      "runpy.run_path(sys.argv[0], run_name='__main__')",
+    ].join("\n");
+    const result = await runProbe(
+      ["--udp", "127.0.0.1", "3478"],
+      ["-B", "-c", failingSend, PROBE],
+    );
+    expect(result.status, result.stderr).toBe(2);
+    expect(result.stderr).toContain(
+      "could not send to 127.0.0.1:3478 over UDP: [Errno",
+    );
+    expect(result.stderr).toContain("Network is unreachable");
+    expect(result.stdout).toBe("");
   });
 
   it("exits 4 on an answer under another transaction id", async () => {
