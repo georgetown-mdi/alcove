@@ -427,6 +427,7 @@ A directory holding a **retain-mode transcript** refuses the sweep. The console 
 
 - **What this exchange produces.** "No receipt", or a **signed receipt** (`signing.mode: certificate`): both parties sign the same terms and data-flow facts, so a third party given both signing fingerprints can check them later. Choosing the signed receipt makes your signing key if there is none (in your working folder, or in `%LOCALAPPDATA%\alcove` on a native Windows install) and shows its fingerprint: send it to your partner, so they can check that the key is yours.
   - Where the exchange has no name for you yet, the card says so and makes nothing: fill in **your name**, then choose **Create or show my fingerprint**.
+  - Until the console has reported on your shared folder, choosing the signed receipt makes nothing; the key is made once the report shows nothing against it. If that report cannot be read, choose **Create or show my fingerprint**.
   - Where the shared folder is or contains the folder your key would be made in, the card warns you and makes nothing. You can then:
     - share a folder that does not hold it: in the container, give the shared folder a mount of its own; on a native Windows install, start the console again with `JOB_RENDEZVOUS_DIR` set to such a folder;
     - for a shared-folder `alcove.yaml` you opened, set its shared folder to one outside your working folder and open it again;
