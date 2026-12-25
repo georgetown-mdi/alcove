@@ -1,5 +1,12 @@
 #!/usr/bin/env node
-// Spec sentence comparison: `npm run check:spec-sentences`.
+// Prints the spec sentences added, dropped and reworded between two revisions,
+// for the reviewer of a change to docs/spec/ (.claude/commands/review-round.md,
+// Step 1). It exits 0 whether or not there are changes, and 2 when a revision
+// or a file cannot be read.
+//
+// Usage: node scripts/check-spec-sentence-moves.mjs [--base <ref>] [--head <ref>]
+// The head defaults to HEAD, and the base to the merge base of origin/staging
+// and the head. A base given is compared as it is, not through a merge base.
 //
 // The units compared, across the changed Markdown files under docs/spec/
 // together, so a unit moved from one file to another is unchanged:
@@ -16,61 +23,26 @@
 // an inline Markdown link outside a code span (its text is compared), and any
 // file outside docs/spec/ or not ending in .md.
 //
-// A pull request changing docs/spec/ writes its own list file,
-// docs/spec/wording-changes/<branch>.txt, listing each unit added, dropped or
-// reworded, one `- ` line per change and per occurrence, each side the unit's
-// text as above and `-` standing for none; a line naming both sides pairs two
-// units of one kind. Lines starting with `#` are comments:
-//
-//   - The sentence as it was. -> The sentence as it is.
-//   - - -> A sentence the pull request adds.
-//   - A sentence the pull request drops. -> -
-//
-// The branch's list is every file under docs/spec/wording-changes/ it added or
-// modified since the merge base, apart from README.txt; a file it did not
-// touch or deleted is not read. A file the branch added is read whole; a file
-// it modified is read only for the lines the branch added, so a branch name
-// that reuses a merged pull request's file appends to it and the earlier
-// entries are never matched. Each branch name maps to one file.
-//
-// With no --head, the head side is the working tree: tracked files modified or
-// deleted, staged or not, and untracked files not ignored, are read from disk,
-// so a spec edit or list file not yet committed is checked as it will be
-// committed. With --head <ref>, the head side is that committed revision and
-// uncommitted edits are ignored.
+// A dropped and an added unit of one kind are printed as one reworded unit when
+// they share enough of their words (REWORDED_SIMILARITY); the closest pairs are
+// joined first. The pairing is a guess from the words alone.
 
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 /** The directory whose Markdown files are compared. */
 export const SPEC_DIRECTORY = "docs/spec/";
 
-/** The only pull request base branch whose changes the comparison checks. */
-const STAGING_BRANCH = "staging";
+/** The branch whose merge base with the head is the default base. */
+const DEFAULT_BASE_BRANCH = "origin/staging";
 
-/** The base revision when none is given. */
-export const DEFAULT_BASE = "origin/staging";
-
-/** The directory holding one wording-change list file per branch. */
-export const WORDING_CHANGES_DIRECTORY = "docs/spec/wording-changes/";
-
-/** The file in that directory describing it, never read as a list. */
-export const WORDING_CHANGES_README = `${WORDING_CHANGES_DIRECTORY}README.txt`;
-
-/** The file name stem a branch named README maps to, README.txt being skipped. */
-const README_BRANCH = "README-branch";
-
-/** The file name a branch name maps to when it cannot be determined. */
-const UNKNOWN_BRANCH = "<branch>";
-
-/** The separator between the old and the new side of a listed change. */
-export const CHANGE_SEPARATOR = " -> ";
-
-/** The side of a listed change standing for no unit. */
-export const NO_UNIT = "-";
+/**
+ * The least share of their words a dropped and an added unit have in common,
+ * twice the shared words over the words of both, to be printed as one reworded
+ * unit.
+ */
+export const REWORDED_SIMILARITY = 0.6;
 
 const FENCE = /^\s*(`{3,}|~{3,})/;
 const FENCE_CLOSE = /^\s*(`{3,}|~{3,})\s*$/;
@@ -85,7 +57,7 @@ const CODE_SPAN_OR_LINK =
   /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)|(!?\[(?:[^[\]`]|`[^`]*`|\[[^[\]]*\])*\])\((?:<[^<>\n]*>|(?:[^()\s]|\([^()\s]*\))*)(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*\)/g;
 
 /** Collapses every run of whitespace to one space and trims the ends. */
-export function normalizeWhitespace(text) {
+function normalizeWhitespace(text) {
   return text.replace(/\s+/g, " ").trim();
 }
 
@@ -211,22 +183,6 @@ export function specUnits(markdown) {
   return units;
 }
 
-/**
- * The changes listed in a wording-change list file, one per line: a `- ` line
- * gives its text after the marker, a blank line or one starting with `#` gives
- * none, and any other line is returned whole and read like a `- ` line's text.
- */
-export function parseWordingChanges(list) {
-  const entries = [];
-  for (const line of list.replace(/\r\n?/g, "\n").split("\n")) {
-    const text = normalizeWhitespace(line);
-    if (text === "" || text.startsWith("#")) continue;
-    const item = /^-\s+(.*)$/.exec(text);
-    entries.push(item ? item[1] : text);
-  }
-  return entries;
-}
-
 function countUnits(files) {
   const counts = new Map();
   for (const [file, markdown] of files) {
@@ -256,142 +212,106 @@ function surplus(from, against) {
   return left;
 }
 
-function remaining(pool, kind, text) {
-  const compared = comparedText(kind, text);
-  return pool.find(
-    (entry) =>
-      entry.count > 0 && entry.kind === kind && entry.compared === compared,
-  );
+function wordCounts(text) {
+  const counts = new Map();
+  for (const word of text.split(" ")) {
+    counts.set(word, (counts.get(word) ?? 0) + 1);
+  }
+  return counts;
 }
 
-function available(pool, kind, text) {
-  return text === NO_UNIT || remaining(pool, kind, text) !== undefined;
-}
-
-function take(pool, kind, text) {
-  if (text !== NO_UNIT) remaining(pool, kind, text).count -= 1;
+function similarity(left, right) {
+  let shared = 0;
+  for (const [word, count] of left.words) {
+    shared += Math.min(count, right.words.get(word) ?? 0);
+  }
+  return (2 * shared) / (left.length + right.length);
 }
 
 /**
- * The kind under which both sides of a listed change name an outstanding
- * difference (a `-` side names none), or null when no kind does.
+ * Takes the closest dropped and added units of one kind out of both lists'
+ * counts, and returns them as reworded units in the order they were dropped.
  */
-function listedKind(dropped, added, old, replacement) {
-  if (old === NO_UNIT && replacement === NO_UNIT) return null;
-  const kinds = new Set([...dropped, ...added].map((entry) => entry.kind));
-  for (const kind of kinds) {
-    if (available(dropped, kind, old) && available(added, kind, replacement)) {
-      return kind;
+function pairReworded(dropped, added) {
+  const withWords = (entry) => {
+    const words = wordCounts(entry.compared);
+    return { entry, words, length: entry.compared.split(" ").length };
+  };
+  const newUnits = added.map(withWords);
+  const candidates = [];
+  dropped.map(withWords).forEach((old, order) => {
+    for (const replacement of newUnits) {
+      if (old.entry.kind !== replacement.entry.kind) continue;
+      const score = similarity(old, replacement);
+      if (score >= REWORDED_SIMILARITY) {
+        candidates.push({ order, score, old, replacement });
+      }
     }
+  });
+  candidates.sort((left, right) => right.score - left.score);
+  const reworded = [];
+  for (const { order, old, replacement } of candidates) {
+    const count = Math.min(old.entry.count, replacement.entry.count);
+    if (count === 0) continue;
+    old.entry.count -= count;
+    replacement.entry.count -= count;
+    reworded.push({
+      order,
+      kind: old.entry.kind,
+      old: old.entry.text,
+      text: replacement.entry.text,
+      count,
+      oldFiles: old.entry.files,
+      files: replacement.entry.files,
+    });
   }
-  return null;
+  return reworded
+    .sort((left, right) => left.order - right.order)
+    .map(({ order: _order, ...unit }) => unit);
 }
 
 /**
  * Compares the units of the base and head files, each a Map of path to
- * Markdown text, and matches the differences against the listed wording
- * changes. Returns the dropped and added units no listed line accounts for,
- * each `{ kind, text, count, files }`, and the listed lines matching no
- * difference.
+ * Markdown text. Returns the dropped and added units, each
+ * `{ kind, text, count, files }`, and the reworded ones, which also hold `old`
+ * and `oldFiles`, the text and files at the base.
  */
-export function compareSpecFiles(baseFiles, headFiles, wordingChanges = []) {
+export function compareSpecFiles(baseFiles, headFiles) {
   const base = countUnits(baseFiles);
   const head = countUnits(headFiles);
   const dropped = surplus(base, head);
   const added = surplus(head, base);
-  const unmatched = [];
-  for (const line of wordingChanges) {
-    let matched = false;
-    let at = line.indexOf(CHANGE_SEPARATOR);
-    while (at >= 0 && !matched) {
-      const old = line.slice(0, at).trim();
-      const replacement = line.slice(at + CHANGE_SEPARATOR.length).trim();
-      const kind = listedKind(dropped, added, old, replacement);
-      if (kind !== null) {
-        take(dropped, kind, old);
-        take(added, kind, replacement);
-        matched = true;
-      }
-      at = line.indexOf(CHANGE_SEPARATOR, at + 1);
+  const reworded = pairReworded(dropped, added);
+  const left = (entries) =>
+    entries
+      .filter((entry) => entry.count > 0)
+      .map(({ kind, text, count, files }) => ({ kind, text, count, files }));
+  return { reworded, dropped: left(dropped), added: left(added) };
+}
+
+const fileList = (files) => [...files].sort().join(", ");
+
+/** The printed lines of a comparison, empty when no unit changed. */
+export function formatChanges({ reworded, dropped, added }) {
+  const lines = [];
+  const section = (title, entries, render) => {
+    if (entries.length === 0) return;
+    const total = entries.reduce((sum, entry) => sum + entry.count, 0);
+    lines.push("", `${title} (${total}):`);
+    for (const entry of entries) {
+      const times = entry.count > 1 ? ` (${entry.count} times)` : "";
+      const from = fileList(entry.oldFiles ?? entry.files);
+      const to = fileList(entry.files);
+      const files = from === to ? to : `${from} -> ${to}`;
+      lines.push(`  ${entry.kind}${times} in ${files}:`, ...render(entry));
     }
-    if (!matched) unmatched.push(line);
-  }
-  return {
-    dropped: dropped.filter((entry) => entry.count > 0),
-    added: added.filter((entry) => entry.count > 0),
-    unmatched,
   };
-}
-
-/**
- * The list file a branch writes: its name with every character outside
- * `A-Za-z0-9._-` replaced by `-` (`README-branch` for a branch named
- * README), or a `<branch>` placeholder when the name is unknown.
- */
-export function listFileFor(branch) {
-  const name =
-    branch === null || branch === undefined || branch === ""
-      ? UNKNOWN_BRANCH
-      : branch.replace(/[^A-Za-z0-9._-]/g, "-");
-  if (name === "README")
-    return `${WORDING_CHANGES_DIRECTORY}${README_BRANCH}.txt`;
-  return `${WORDING_CHANGES_DIRECTORY}${name}.txt`;
-}
-
-/**
- * The lines listing a comparison's unlisted differences, one per occurrence,
- * ready to paste into a list file. Empty when there are none.
- */
-export function formatWordingChanges(result) {
-  const lines = [];
-  for (const entry of result.dropped) {
-    for (let at = 0; at < entry.count; at += 1) {
-      lines.push(`- ${entry.text}${CHANGE_SEPARATOR}${NO_UNIT}`);
-    }
-  }
-  for (const entry of result.added) {
-    for (let at = 0; at < entry.count; at += 1) {
-      lines.push(`- ${NO_UNIT}${CHANGE_SEPARATOR}${entry.text}`);
-    }
-  }
-  return lines;
-}
-
-/**
- * Formats a comparison's failures, each unlisted difference named with its
- * files and followed by the lines to write to `listFile`; an unmatched listed
- * line is named with `readFrom`, the list files read. Empty when it passes.
- */
-export function formatFailures(
-  result,
-  { listFile = listFileFor(null), readFrom = [] } = {},
-) {
-  const lines = [];
-  const differences = [
-    ...result.dropped.map((entry) => ({ ...entry, side: "dropped" })),
-    ...result.added.map((entry) => ({ ...entry, side: "added" })),
-  ];
-  for (const entry of differences) {
-    const files = [...entry.files].sort().join(", ");
-    const times = entry.count > 1 ? ` (${entry.count} times)` : "";
-    lines.push(`  ${entry.side} ${entry.kind}${times} in ${files}:`);
-    lines.push(`    ${entry.text}`);
-  }
-  if (differences.length > 0) {
-    lines.push(
-      "",
-      `To accept these, list them in ${listFile}, joining a dropped and an added line of one kind into one where the change rewords a unit:`,
-      "",
-      ...formatWordingChanges(result),
-    );
-  }
-  if (result.unmatched.length > 0) {
-    if (lines.length > 0) lines.push("");
-    lines.push(
-      `Listed in ${readFrom.length > 0 ? readFrom.join(", ") : WORDING_CHANGES_DIRECTORY} but matching no difference; correct or remove each:`,
-    );
-    for (const line of result.unmatched) lines.push(`  - ${line}`);
-  }
+  section("Reworded", reworded, (entry) => [
+    `    - ${entry.old}`,
+    `    + ${entry.text}`,
+  ]);
+  section("Dropped", dropped, (entry) => [`    - ${entry.text}`]);
+  section("Added", added, (entry) => [`    + ${entry.text}`]);
   return lines;
 }
 
@@ -404,8 +324,7 @@ function git(root, args) {
   });
 }
 
-/** The commit a revision names, or null when it does not resolve. */
-export function resolveCommit(root, revision) {
+function resolveCommit(root, revision) {
   try {
     return git(root, [
       "rev-parse",
@@ -414,266 +333,102 @@ export function resolveCommit(root, revision) {
       `${revision}^{commit}`,
     ]).trim();
   } catch {
-    return null;
+    throw new Error(`${revision} does not name a commit in this repository.`);
   }
 }
 
-/** The revisions a diff compares: `to` null means the working tree. */
-function diffRange(from, to) {
-  return to === null ? [from] : [from, to];
+function mergeBase(root, branch, head) {
+  const commits = [resolveCommit(root, branch), resolveCommit(root, head)];
+  try {
+    return git(root, ["merge-base", ...commits]).trim();
+  } catch {
+    throw new Error(`${branch} and ${head} share no history.`);
+  }
 }
 
-/** The untracked files, ignored ones aside, under a directory. */
-function untrackedFiles(root, directory) {
+/** The Markdown files under docs/spec/ that differ between two commits. */
+function changedSpecFiles(root, from, to) {
   return git(root, [
-    "ls-files",
-    "--others",
-    "--exclude-standard",
-    "-z",
-    "--",
-    directory,
-  ])
-    .split("\0")
-    .filter((file) => file !== "");
-}
-
-/**
- * The Markdown files under docs/spec/ that differ between a commit and another
- * commit, or the working tree when `to` is null.
- */
-export function changedSpecFiles(root, from, to) {
-  const files = git(root, [
     "diff",
     "--name-only",
     "--no-renames",
     "-z",
-    ...diffRange(from, to),
+    from,
+    to,
     "--",
     SPEC_DIRECTORY,
-  ]).split("\0");
-  if (to === null) files.push(...untrackedFiles(root, SPEC_DIRECTORY));
-  return [...new Set(files)].filter((file) => file.endsWith(".md"));
+  ])
+    .split("\0")
+    .filter((file) => file.endsWith(".md"));
 }
 
+/** A file's text at a commit, empty where the commit has no such file. */
 function readAt(root, commit, file) {
-  if (commit === null) {
-    try {
-      return readFileSync(resolve(root, file), "utf8");
-    } catch {
-      return "";
-    }
-  }
   const listed = git(root, ["ls-tree", "--name-only", commit, "--", file]);
   if (listed.trim() === "") return "";
   return git(root, ["show", `${commit}:${file}`]);
 }
 
 /**
- * The list files a range added or modified under the wording-changes
- * directory, README.txt aside, sorted, each `{ path, added }` with `added`
- * true when the range created the file.
- */
-function branchListChanges(root, from, to) {
-  const fields = git(root, [
-    "diff",
-    "--name-status",
-    "--no-renames",
-    "-z",
-    ...diffRange(from, to),
-    "--",
-    WORDING_CHANGES_DIRECTORY,
-  ]).split("\0");
-  const listFiles = [];
-  for (let at = 0; at + 1 < fields.length; at += 2) {
-    const [status, path] = [fields[at], fields[at + 1]];
-    if (status !== "D" && path !== WORDING_CHANGES_README) {
-      listFiles.push({ path, added: status === "A" });
-    }
-  }
-  if (to === null) {
-    for (const path of untrackedFiles(root, WORDING_CHANGES_DIRECTORY)) {
-      if (path !== WORDING_CHANGES_README)
-        listFiles.push({ path, added: true });
-    }
-  }
-  return listFiles.sort((left, right) => (left.path < right.path ? -1 : 1));
-}
-
-/** The paths of the list files a range added or modified. */
-export function branchListFiles(root, from, to) {
-  return branchListChanges(root, from, to).map((change) => change.path);
-}
-
-/**
- * The text of a list file the range changed that counts as the branch's: the
- * whole file when the range added it, otherwise only the lines it added.
- */
-function branchListText(root, from, to, { path, added }) {
-  if (added) return readAt(root, to, path);
-  const diff = git(root, [
-    "diff",
-    "--no-renames",
-    "-U0",
-    ...diffRange(from, to),
-    "--",
-    path,
-  ]);
-  const lines = [];
-  let inHunk = false;
-  for (const line of diff.split("\n")) {
-    if (line.startsWith("@@")) inHunk = true;
-    else if (inHunk && line.startsWith("+")) lines.push(line.slice(1));
-  }
-  return lines.join("\n");
-}
-
-/**
- * Runs the comparison between the merge base of `base` and `head`, and `head`,
- * against the entries of the list files the range added (whole) or modified
- * (the added lines only), read at `head`. With `head` null the head side is
- * the working tree, and the merge base is taken with HEAD. Returns
- * `{ files, listFiles, result }`, or `{ error }` when a revision does not resolve.
+ * Compares two revisions, `base` null standing for the merge base of
+ * origin/staging and `head`. Returns the two commits, the changed files and
+ * the comparison, and throws when a revision or a file cannot be read.
  */
 export function compareRevisions(root, base, head) {
-  const baseCommit = resolveCommit(root, base);
-  if (baseCommit === null) return { error: `${base} does not resolve.` };
-  const headName = head ?? "HEAD";
-  const headCommit = resolveCommit(root, headName);
-  if (headCommit === null) return { error: `${headName} does not resolve.` };
-  let mergeBase;
-  try {
-    mergeBase = git(root, ["merge-base", baseCommit, headCommit]).trim();
-  } catch {
-    return { error: `${base} and ${headName} share no history.` };
-  }
-  const headSide = head === null ? null : headCommit;
-  const files = changedSpecFiles(root, mergeBase, headSide);
-  const baseFiles = new Map(
-    files.map((file) => [file, readAt(root, mergeBase, file)]),
-  );
-  const headFiles = new Map(
-    files.map((file) => [file, readAt(root, headSide, file)]),
-  );
-  const changes = branchListChanges(root, mergeBase, headSide);
-  const listFiles = changes.map((change) => change.path);
-  const wordingChanges = changes.flatMap((change) =>
-    parseWordingChanges(branchListText(root, mergeBase, headSide, change)),
-  );
+  const headCommit = resolveCommit(root, head);
+  const baseCommit =
+    base === null
+      ? mergeBase(root, DEFAULT_BASE_BRANCH, head)
+      : resolveCommit(root, base);
+  const files = changedSpecFiles(root, baseCommit, headCommit);
+  const readAll = (commit) =>
+    new Map(files.map((file) => [file, readAt(root, commit, file)]));
   return {
+    baseCommit,
+    headCommit,
     files,
-    listFiles,
-    result: compareSpecFiles(baseFiles, headFiles, wordingChanges),
+    result: compareSpecFiles(readAll(baseCommit), readAll(headCommit)),
   };
 }
 
-/**
- * The branch the list file is named for: the pull request's head branch on
- * the runner, otherwise `head` when it names a local branch or is `HEAD` on
- * one (null, the working tree, is taken as `HEAD`), otherwise null.
- */
-export function currentBranch(root, head, env) {
-  if (head === null) head = "HEAD";
-  if (head === "HEAD" && env.GITHUB_HEAD_REF) return env.GITHUB_HEAD_REF;
-  try {
-    if (head === "HEAD") {
-      return git(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]).trim();
-    }
-    git(root, ["show-ref", "--verify", "--quiet", `refs/heads/${head}`]);
-    return head;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * The base revision when none is given: on the runner, the pull request's
- * base branch.
- */
-export function defaultBase(env) {
-  return env.GITHUB_BASE_REF ? `origin/${env.GITHUB_BASE_REF}` : DEFAULT_BASE;
-}
-
-/** The top level of the repository holding the working directory. */
-function repositoryRoot() {
-  return git(process.cwd(), ["rev-parse", "--show-toplevel"]).trim();
-}
-
-const PREFIX = "spec sentence comparison:";
-
-function main(argv, env) {
+function main(argv) {
   let options;
   try {
     ({ values: options } = parseArgs({
       args: argv,
-      options: {
-        base: { type: "string" },
-        head: { type: "string" },
-      },
+      options: { base: { type: "string" }, head: { type: "string" } },
     }));
   } catch (error) {
-    console.error(`${PREFIX} ${error.message}`);
+    console.error(error.message);
     console.error(
-      "usage: node scripts/check-spec-sentence-moves.mjs [--base <ref>] [--head <ref>]  (without --head, the working tree)",
+      "usage: node scripts/check-spec-sentence-moves.mjs [--base <ref>] [--head <ref>]",
     );
     return 2;
   }
-
-  if (
-    options.base === undefined &&
-    env.GITHUB_BASE_REF &&
-    env.GITHUB_BASE_REF !== STAGING_BRANCH
-  ) {
-    console.log(
-      `${PREFIX} skipped on a pull request into ${env.GITHUB_BASE_REF}, because the per-pull-request lists were checked as each pull request entered ${STAGING_BRANCH}.`,
+  let comparison;
+  try {
+    const root = git(process.cwd(), ["rev-parse", "--show-toplevel"]).trim();
+    comparison = compareRevisions(
+      root,
+      options.base ?? null,
+      options.head ?? "HEAD",
     );
-    return 0;
-  }
-
-  const root = repositoryRoot();
-  const base = options.base ?? defaultBase(env);
-  if (options.base === undefined && resolveCommit(root, base) === null) {
-    console.log(
-      `${PREFIX} skipped, ${base} does not resolve in this checkout. Fetch it, or pass --base <ref>.`,
-    );
-    return 0;
-  }
-
-  const head = options.head ?? null;
-  const headLabel = head ?? "the working tree";
-  const comparison = compareRevisions(root, base, head);
-  if (comparison.error) {
-    console.error(`${PREFIX} ${comparison.error}`);
+  } catch (error) {
+    console.error(`Cannot compare the spec sentences: ${error.message}`);
     return 2;
   }
-  const { files, listFiles, result } = comparison;
-  if (files.length === 0 && result.unmatched.length === 0) {
-    console.log(
-      `${PREFIX} no Markdown file under ${SPEC_DIRECTORY} changed since the merge base with ${base}.`,
-    );
-    return 0;
-  }
-  const listFile = listFileFor(currentBranch(root, head, env));
-  const failures = formatFailures(result, { listFile, readFrom: listFiles });
-  if (failures.length === 0) {
-    console.log(
-      `${PREFIX} passed over ${files.length} changed file${files.length === 1 ? "" : "s"} under ${SPEC_DIRECTORY}.`,
-    );
-    return 0;
-  }
-  const compared =
-    files.length === 0
-      ? `no Markdown file under ${SPEC_DIRECTORY} changed between the merge base with ${base} and ${headLabel}.`
-      : `the units of ${files.join(", ")} differ between the merge base with ${base} and ${headLabel}.`;
-  const read =
-    listFiles.length > 0
-      ? `Wording changes were read from ${listFiles.join(", ")} ${head === null ? "in" : "at"} ${headLabel}.`
-      : `No file under ${WORDING_CHANGES_DIRECTORY} was added or modified since the merge base, so this branch lists no change; write its list to ${listFile}.`;
-  console.error(`${PREFIX} ${compared} ${read}\n`);
-  for (const line of failures) console.error(line);
-  return 1;
+  const { baseCommit, headCommit, files, result } = comparison;
+  const range = `between ${baseCommit} and ${headCommit}`;
+  const changes = formatChanges(result);
+  console.log(
+    changes.length === 0
+      ? `No spec sentence changed ${range} (Markdown files changed under ${SPEC_DIRECTORY}: ${files.length}).`
+      : [`Spec sentences changed ${range}:`, ...changes].join("\n"),
+  );
+  return 0;
 }
 
 // Only runs when invoked directly, so the test can import the pure functions.
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  process.exit(main(process.argv.slice(2), process.env));
+  process.exitCode = main(process.argv.slice(2));
 }

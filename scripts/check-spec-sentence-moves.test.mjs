@@ -7,21 +7,13 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
-  WORDING_CHANGES_DIRECTORY,
-  branchListFiles,
   compareRevisions,
   compareSpecFiles,
-  defaultBase,
-  formatFailures,
-  formatWordingChanges,
-  listFileFor,
-  parseWordingChanges,
+  formatChanges,
   specUnits,
   splitSentences,
   withoutLinkTargets,
 } from "./check-spec-sentence-moves.mjs";
-import { WORKFLOW_DIR, workflowDocument } from "./lib/workflows.mjs";
-import { CHECKS, rootScripts } from "./run-checks.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SCRIPT = resolve(ROOT, "scripts/check-spec-sentence-moves.mjs");
@@ -104,10 +96,6 @@ function withRepository(run) {
 
 function write(dir, files) {
   for (const [file, text] of Object.entries(files)) {
-    if (text === null) {
-      rmSync(resolve(dir, file));
-      continue;
-    }
     mkdirSync(resolve(dir, dirname(file)), { recursive: true });
     writeFileSync(resolve(dir, file), text);
   }
@@ -121,14 +109,19 @@ function commit(dir, message) {
   });
 }
 
-/** A repository whose staging holds the hard-wrapped file and HEAD a branch. */
-function withMove(headFiles, run, baseFiles = {}) {
+/** A repository whose origin/staging holds the hard-wrapped file and HEAD a branch. */
+function withMove(headFiles, run) {
   withRepository((dir) => {
-    write(dir, { "docs/spec/CHANNEL_SECURITY.md": HARD_WRAPPED, ...baseFiles });
+    write(dir, { "docs/spec/CHANNEL_SECURITY.md": HARD_WRAPPED });
     commit(dir, "base");
     execFileSync("git", ["checkout", "-q", "-b", "move"], { cwd: dir });
     write(dir, headFiles);
     commit(dir, "move");
+    execFileSync(
+      "git",
+      ["update-ref", "refs/remotes/origin/staging", "staging"],
+      { cwd: dir },
+    );
     run(dir);
   });
 }
@@ -149,15 +142,15 @@ const ONE_WORD_CHANGED = {
 const CHANGED_SENTENCE =
   "The receiver MUST reject a frame whose tag does not verify, and it closes the channel.";
 
-const CHANGED_SENTENCE_LISTED = `- ${CHANGED_SENTENCE} -> ${CHANGED_SENTENCE.replace("MUST", "SHOULD")}\n`;
+const RELAXED_SENTENCE = CHANGED_SENTENCE.replace("MUST", "SHOULD");
 
-/** The list file of the branch `withMove` checks out. */
-const BRANCH_LIST = `${WORDING_CHANGES_DIRECTORY}move.txt`;
+const NO_CHANGE = { reworded: [], dropped: [], added: [] };
 
-/** A list file an earlier pull request left on staging. */
-const EARLIER_LIST = `${WORDING_CHANGES_DIRECTORY}earlier.txt`;
+const spec = (text) => new Map([["docs/spec/A.md", text]]);
 
-const LIST_README = `${WORDING_CHANGES_DIRECTORY}README.txt`;
+const NEW_FILE = {
+  "docs/spec/NEW.md": "Padding hides the length of a frame.\n",
+};
 
 describe("the units of a document", () => {
   it("joins a hard-wrapped paragraph and splits it into sentences", () => {
@@ -197,141 +190,75 @@ describe("the units of a document", () => {
 });
 
 describe("the comparison", () => {
-  it("passes a pure move between files with a reflow to semantic line breaks", () => {
+  it("finds no change in a move between files with a reflow to semantic line breaks", () => {
     withMove(PURE_MOVE, (dir) => {
-      const comparison = compareRevisions(dir, "staging", "HEAD");
+      const comparison = compareRevisions(dir, null, "HEAD");
       expect(comparison.files.sort()).toEqual([
         "docs/spec/CHANNEL_SECURITY.md",
         "docs/spec/ENVELOPE.md",
       ]);
-      expect(comparison.result).toEqual({
-        dropped: [],
-        added: [],
-        unmatched: [],
+      expect(comparison.result).toEqual(NO_CHANGE);
+    });
+  });
+
+  it("reports one changed word in a moved sentence as one reworded sentence", () => {
+    withMove(ONE_WORD_CHANGED, (dir) => {
+      expect(compareRevisions(dir, null, "HEAD").result).toEqual({
+        ...NO_CHANGE,
+        reworded: [
+          {
+            kind: "sentence",
+            old: CHANGED_SENTENCE,
+            text: RELAXED_SENTENCE,
+            count: 1,
+            oldFiles: new Set(["docs/spec/CHANNEL_SECURITY.md"]),
+            files: new Set(["docs/spec/ENVELOPE.md"]),
+          },
+        ],
       });
     });
   });
 
-  it("fails one changed word, naming the sentence on both sides", () => {
-    withMove(ONE_WORD_CHANGED, (dir) => {
-      const { result } = compareRevisions(dir, "staging", "HEAD");
-      expect(result.dropped.map((entry) => entry.text)).toEqual([
-        CHANGED_SENTENCE,
-      ]);
-      expect(result.added.map((entry) => entry.text)).toEqual([
-        CHANGED_SENTENCE.replace("MUST", "SHOULD"),
-      ]);
-      const report = formatFailures(result).join("\n");
-      expect(report).toContain(
-        `dropped sentence in docs/spec/CHANNEL_SECURITY.md:\n    ${CHANGED_SENTENCE}`,
-      );
-      expect(report).toContain(`- ${CHANGED_SENTENCE} -> -`);
+  it("reports sentences sharing few words as one dropped and one added", () => {
+    expect(
+      compareSpecFiles(
+        spec("Kept. A silent peer is dropped after the bound.\n"),
+        spec("Kept. The nonce is never reused.\n"),
+      ),
+    ).toMatchObject({
+      reworded: [],
+      dropped: [{ text: "A silent peer is dropped after the bound." }],
+      added: [{ text: "The nonce is never reused." }],
     });
   });
 
-  it("passes the changed word once the branch lists it old -> new in its list file", () => {
-    withMove(
-      {
-        ...ONE_WORD_CHANGED,
-        [BRANCH_LIST]: `# A comment.\n\n${CHANGED_SENTENCE_LISTED}`,
-      },
-      (dir) => {
-        const { listFiles, result } = compareRevisions(dir, "staging", "HEAD");
-        expect(listFiles).toEqual([BRANCH_LIST]);
-        expect(result).toEqual({ dropped: [], added: [], unmatched: [] });
-      },
-    );
+  it("joins the closest pair first and leaves the other unit added", () => {
+    const old = "The key is stored in the folder the operator picks.";
+    const close = "The key is stored in the folder the partner picks.";
+    const further = "The key is stored in the first folder an operator names.";
+    expect(
+      compareSpecFiles(spec(`${old}\n`), spec(`${further} ${close}\n`)),
+    ).toMatchObject({
+      reworded: [{ old, text: close }],
+      dropped: [],
+      added: [{ text: further }],
+    });
   });
 
-  it("does not read a list file the branch left as the merge base had it", () => {
-    withMove(
-      PURE_MOVE,
-      (dir) => {
-        const { listFiles, result } = compareRevisions(dir, "staging", "HEAD");
-        expect(listFiles).toEqual([]);
-        expect(result).toEqual({ dropped: [], added: [], unmatched: [] });
-      },
-      { [EARLIER_LIST]: "- Earlier. -> -\n" },
-    );
+  it("joins only units of one kind", () => {
+    expect(
+      compareSpecFiles(
+        spec("# Keys rotate every day\n"),
+        spec("Keys rotate every single day\n"),
+      ),
+    ).toMatchObject({
+      reworded: [],
+      dropped: [{ kind: "heading" }],
+      added: [{ kind: "sentence" }],
+    });
   });
 
-  it("reads the branch's own list file and ignores an earlier one it did not touch", () => {
-    withMove(
-      { ...ONE_WORD_CHANGED, [BRANCH_LIST]: CHANGED_SENTENCE_LISTED },
-      (dir) => {
-        const { listFiles, result } = compareRevisions(dir, "staging", "HEAD");
-        expect(listFiles).toEqual([BRANCH_LIST]);
-        expect(result).toEqual({ dropped: [], added: [], unmatched: [] });
-      },
-      { [EARLIER_LIST]: `- Earlier. -> -\n${CHANGED_SENTENCE_LISTED}` },
-    );
-  });
-
-  it("reads every list file the branch added or modified, as one list", () => {
-    const [dropped, added] = [
-      `- ${CHANGED_SENTENCE} -> -\n`,
-      `- - -> ${CHANGED_SENTENCE.replace("MUST", "SHOULD")}\n`,
-    ];
-    withMove(
-      {
-        ...ONE_WORD_CHANGED,
-        [BRANCH_LIST]: dropped,
-        [EARLIER_LIST]: added,
-      },
-      (dir) => {
-        const { listFiles, result } = compareRevisions(dir, "staging", "HEAD");
-        expect(listFiles).toEqual([EARLIER_LIST, BRANCH_LIST].sort());
-        expect(result).toEqual({ dropped: [], added: [], unmatched: [] });
-      },
-      { [EARLIER_LIST]: "- Earlier. -> -\n" },
-    );
-  });
-
-  it("reads only the lines the branch appended to a list file that already held merged entries", () => {
-    const merged = "- One. -> -\n- Two. -> -\n- Three. -> -\n";
-    const dropped = `- ${CHANGED_SENTENCE} -> -\n`;
-    const added = `- - -> ${CHANGED_SENTENCE.replace("MUST", "SHOULD")}\n`;
-    withMove(
-      { ...ONE_WORD_CHANGED, [BRANCH_LIST]: `${merged}${dropped}${added}` },
-      (dir) => {
-        const { listFiles, result } = compareRevisions(dir, "staging", "HEAD");
-        expect(listFiles).toEqual([BRANCH_LIST]);
-        expect(result).toEqual({ dropped: [], added: [], unmatched: [] });
-      },
-      { [BRANCH_LIST]: merged },
-    );
-  });
-
-  it("reads neither the directory's README nor a list file the branch deleted", () => {
-    withMove(
-      {
-        ...PURE_MOVE,
-        [LIST_README]: "- Not a list. -> -\n",
-        [EARLIER_LIST]: null,
-      },
-      (dir) => {
-        expect(branchListFiles(dir, "staging", "HEAD")).toEqual([]);
-        const { result } = compareRevisions(dir, "staging", "HEAD");
-        expect(result).toEqual({ dropped: [], added: [], unmatched: [] });
-      },
-      { [LIST_README]: "# The lists.\n", [EARLIER_LIST]: "- Earlier. -> -\n" },
-    );
-  });
-
-  it("names a branch's list file by the branch, replacing any character outside A-Za-z0-9._-", () => {
-    expect(listFileFor("spec-move_2.1")).toBe(
-      `${WORDING_CHANGES_DIRECTORY}spec-move_2.1.txt`,
-    );
-    expect(listFileFor("feature/a b")).toBe(
-      `${WORDING_CHANGES_DIRECTORY}feature-a-b.txt`,
-    );
-    expect(listFileFor(null)).toBe(`${WORDING_CHANGES_DIRECTORY}<branch>.txt`);
-    expect(listFileFor("README")).toBe(
-      `${WORDING_CHANGES_DIRECTORY}README-branch.txt`,
-    );
-  });
-
-  it("does not require a unit whose only change is a link target", () => {
+  it("does not report a unit whose only change is a link target", () => {
     const base = new Map([
       [
         "docs/spec/A.md",
@@ -344,43 +271,15 @@ describe("the comparison", () => {
         'The cap is fixed (see [frame cap](limits.md#inbound-frame-size-bound "Bounds")).\n\n| [cap](limits.md#cap) | 16 |\n',
       ],
     ]);
-    expect(compareSpecFiles(base, head, [])).toEqual({
-      dropped: [],
-      added: [],
-      unmatched: [],
-    });
-    expect(
-      compareSpecFiles(base, head, [
-        "The cap is fixed (see [frame cap](#inbound-frame-size-bound)). -> -",
-      ]).unmatched,
-    ).toHaveLength(1);
+    expect(compareSpecFiles(base, head)).toEqual(NO_CHANGE);
   });
 
-  it("requires a unit whose link text changed with its target", () => {
+  it("reports a unit whose link text changed with its target", () => {
     const old = "The bounds are in [channel.md](channel.md#bounds).";
     const retargeted = "The bounds are in [limits.md](limits.md#bounds).";
-    const base = new Map([["docs/spec/A.md", `${old}\n`]]);
-    const head = new Map([["docs/spec/A.md", `${retargeted}\n`]]);
-    expect(compareSpecFiles(base, head, [])).toMatchObject({
-      dropped: [{ text: old }],
-      added: [{ text: retargeted }],
-    });
-    expect(compareSpecFiles(base, head, [`${old} -> ${retargeted}`])).toEqual({
-      dropped: [],
-      added: [],
-      unmatched: [],
-    });
-  });
-
-  it("requires a unit whose other words changed beside a retargeted link", () => {
-    const base = new Map([["docs/spec/A.md", "See [the cap](#cap) above.\n"]]);
-    const head = new Map([
-      ["docs/spec/A.md", "See [the cap](limits.md#cap).\n"],
-    ]);
-    expect(compareSpecFiles(base, head, [])).toMatchObject({
-      dropped: [{ text: "See [the cap](#cap) above." }],
-      added: [{ text: "See [the cap](limits.md#cap)." }],
-    });
+    expect(
+      compareSpecFiles(spec(`${old}\n`), spec(`${retargeted}\n`)),
+    ).toMatchObject({ reworded: [{ old, text: retargeted }] });
   });
 
   it("compares link-shaped text in a code span or a code line whole", () => {
@@ -390,401 +289,169 @@ describe("the comparison", () => {
     expect(withoutLinkTargets("Nest [`x`](a.md#y) and [a](f(x).md).")).toBe(
       "Nest [`x`]() and [a]().",
     );
-    const base = new Map([["docs/spec/A.md", "```\n[a](b)\n```\n"]]);
-    const head = new Map([["docs/spec/A.md", "```\n[a](c)\n```\n"]]);
-    expect(compareSpecFiles(base, head, [])).toMatchObject({
+    expect(
+      compareSpecFiles(spec("```\n[a](b)\n```\n"), spec("```\n[a](c)\n```\n")),
+    ).toMatchObject({
       dropped: [{ kind: "code line", text: "[a](b)" }],
       added: [{ kind: "code line", text: "[a](c)" }],
     });
   });
 
-  it("matches an added and a dropped sentence each listed against -", () => {
-    const base = new Map([["docs/spec/A.md", "Kept. Dropped one.\n"]]);
-    const head = new Map([["docs/spec/A.md", "Kept. Added one.\n"]]);
-    expect(compareSpecFiles(base, head, [])).toMatchObject({
-      dropped: [{ text: "Dropped one." }],
-      added: [{ text: "Added one." }],
-    });
-    expect(
-      compareSpecFiles(base, head, ["Dropped one. -> -", "- -> Added one."]),
-    ).toEqual({ dropped: [], added: [], unmatched: [] });
-  });
-
-  it("splits a listed line at the separator that matches when a sentence holds one itself", () => {
-    const base = new Map([["docs/spec/A.md", "Route it -> PROTOCOL.md.\n"]]);
-    const head = new Map([["docs/spec/A.md", "Route it -> FILE_SYNC.md.\n"]]);
-    expect(
-      compareSpecFiles(base, head, [
-        "Route it -> PROTOCOL.md. -> Route it -> FILE_SYNC.md.",
-      ]),
-    ).toEqual({ dropped: [], added: [], unmatched: [] });
-  });
-
-  it("fails a listed line matching no difference", () => {
-    const files = new Map([["docs/spec/A.md", "Kept.\n"]]);
-    const result = compareSpecFiles(files, files, ["Gone. -> -"]);
-    expect(result.unmatched).toEqual(["Gone. -> -"]);
-    expect(formatFailures(result).join("\n")).toContain("- Gone. -> -");
-  });
-
-  it("pairs a listed line with differences of one kind", () => {
-    const base = new Map([
-      ["docs/spec/A.md", "# Keys rotate\n\nKeys rotate\n"],
-    ]);
-    const head = new Map([["docs/spec/A.md", "Keys rotate daily\n"]]);
-    expect(
-      compareSpecFiles(base, head, ["Keys rotate -> Keys rotate daily"]),
-    ).toEqual({
-      dropped: [
-        expect.objectContaining({ kind: "heading", text: "Keys rotate" }),
-      ],
-      added: [],
-      unmatched: [],
-    });
-    expect(
-      compareSpecFiles(base, head, [
-        "Keys rotate -> -",
-        "Keys rotate -> -",
-        "- -> Keys rotate daily",
-      ]),
-    ).toEqual({ dropped: [], added: [], unmatched: [] });
-
-    const headingOnly = new Map([["docs/spec/A.md", "# Keys rotate\n"]]);
-    expect(
-      compareSpecFiles(headingOnly, head, ["Keys rotate -> Keys rotate daily"])
-        .unmatched,
-    ).toEqual(["Keys rotate -> Keys rotate daily"]);
-  });
-
   it("counts a sentence written twice as two units", () => {
-    const base = new Map([["docs/spec/A.md", "Twice.\n\nTwice.\n"]]);
-    const head = new Map([["docs/spec/A.md", "Twice.\n"]]);
-    expect(compareSpecFiles(base, head, []).dropped).toMatchObject([
-      { text: "Twice.", count: 1 },
+    const once = spec("Kept.\n\nTwice.\n");
+    const thrice = spec("Kept.\n\nTwice.\n\nTwice.\n\nTwice.\n");
+    expect(compareSpecFiles(thrice, once).dropped).toMatchObject([
+      { text: "Twice.", count: 2 },
+    ]);
+    expect(formatChanges(compareSpecFiles(once, thrice))).toEqual([
+      "",
+      "Added (2):",
+      "  sentence (2 times) in docs/spec/A.md:",
+      "    + Twice.",
     ]);
   });
 
-  it("prints a sentence added twice twice, and requires both lines", () => {
-    const base = new Map([["docs/spec/A.md", "Kept.\n"]]);
-    const head = new Map([["docs/spec/A.md", "Kept.\n\nTwice.\n\nTwice.\n"]]);
-    const result = compareSpecFiles(base, head, []);
-    expect(result.added).toMatchObject([{ text: "Twice.", count: 2 }]);
-    const listed = formatWordingChanges(result);
-    expect(listed).toEqual(["- - -> Twice.", "- - -> Twice."]);
-    expect(formatFailures(result).join("\n")).toContain(
-      "added sentence (2 times) in docs/spec/A.md:",
-    );
-
+  it("rewords as many copies of a sentence as the other side holds", () => {
+    const old = "The receiver MUST reject the frame.";
+    const text = "The receiver SHOULD reject the frame.";
     expect(
-      compareSpecFiles(base, head, parseWordingChanges(listed.join("\n"))),
-    ).toEqual({ dropped: [], added: [], unmatched: [] });
-    expect(compareSpecFiles(base, head, ["- -> Twice."]).added).toMatchObject([
-      { text: "Twice.", count: 1 },
-    ]);
-  });
-
-  it("reads each `- ` line of the list, skipping blank and `#` lines", () => {
-    expect(
-      parseWordingChanges(
-        "# Header -> comment\r\n\r\n- c ->  d\r\n  - e -> f\n- - -> # a code comment\nstray -> line\n",
-      ),
-    ).toEqual(["c -> d", "e -> f", "- -> # a code comment", "stray -> line"]);
-    expect(parseWordingChanges("# only a header\n")).toEqual([]);
+      compareSpecFiles(spec(`${old}\n\n${old}\n`), spec(`${text}\n`)),
+    ).toMatchObject({
+      reworded: [{ old, text, count: 1 }],
+      dropped: [{ text: old, count: 1 }],
+      added: [],
+    });
   });
 });
 
 describe("the command", () => {
-  function runScript(dir, args, env = {}) {
-    const childEnv = { ...process.env };
-    delete childEnv.GITHUB_BASE_REF;
-    delete childEnv.GITHUB_HEAD_REF;
-    Object.assign(childEnv, env);
+  function runScript(dir, args = []) {
     return spawnSync(process.execPath, [SCRIPT, ...args], {
       cwd: dir,
-      env: childEnv,
       encoding: "utf8",
     });
   }
 
-  it("fails the changed word, printing the lines to list, and passes once the branch lists them", () => {
-    withMove(ONE_WORD_CHANGED, (dir) => {
-      const failing = runScript(dir, ["--base", "staging"]);
-      expect(failing.status, failing.stdout).toBe(1);
-      expect(failing.stderr).toContain(
-        `No file under ${WORDING_CHANGES_DIRECTORY} was added or modified since the merge base, so this branch lists no change; write its list to ${BRANCH_LIST}.`,
-      );
-      expect(failing.stderr).toContain(`list them in ${BRANCH_LIST},`);
-      expect(failing.stderr).toContain(
-        `- ${CHANGED_SENTENCE} -> -\n- - -> ${CHANGED_SENTENCE.replace("MUST", "SHOULD")}\n`,
-      );
+  const gitIn = (dir, args) =>
+    execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
 
-      write(dir, { [BRANCH_LIST]: CHANGED_SENTENCE_LISTED });
-      commit(dir, "list");
-      const listed = runScript(dir, ["--base", "staging"]);
-      expect(listed.status, listed.stderr).toBe(0);
-      expect(listed.stdout).toContain("passed over 2 changed files");
-    });
-  });
-
-  it("names the list file by the pull request's head branch on the runner, and by a placeholder on a detached head", () => {
-    withMove(ONE_WORD_CHANGED, (dir) => {
-      const onRunner = runScript(dir, ["--base", "staging"], {
-        GITHUB_HEAD_REF: "spec/reword",
-      });
-      expect(onRunner.status, onRunner.stdout).toBe(1);
-      expect(onRunner.stderr).toContain(
-        `write its list to ${WORDING_CHANGES_DIRECTORY}spec-reword.txt.`,
-      );
-
-      execFileSync("git", ["checkout", "-q", "--detach"], { cwd: dir });
-      const detached = runScript(dir, ["--base", "staging"]);
-      expect(detached.status, detached.stdout).toBe(1);
-      expect(detached.stderr).toContain(
-        `write its list to ${WORDING_CHANGES_DIRECTORY}<branch>.txt.`,
-      );
-    });
-  });
-
-  it("fails a list naming a change when no spec file changed", () => {
-    withMove({ [BRANCH_LIST]: "- Gone. -> -\n" }, (dir) => {
-      const result = runScript(dir, ["--base", "staging"]);
-      expect(result.status, result.stdout).toBe(1);
-      expect(result.stderr).toContain("no Markdown file under docs/spec/");
-      expect(result.stderr).toContain(
-        `Listed in ${BRANCH_LIST} but matching no difference`,
-      );
-      expect(result.stderr).toContain("  - Gone. -> -");
-    });
-  });
-
-  it("passes the pure move, and skips with one line when origin/staging does not resolve", () => {
-    withMove(PURE_MOVE, (dir) => {
-      const moved = runScript(dir, ["--base", "staging"]);
-      expect(moved.status, moved.stderr).toBe(0);
-      expect(moved.stdout).toContain("passed over 2 changed files");
-
-      const unresolved = runScript(dir, []);
-      expect(unresolved.status, unresolved.stderr).toBe(0);
-      expect(unresolved.stdout.trim().split("\n")).toHaveLength(1);
-      expect(unresolved.stdout).toContain("origin/staging does not resolve");
-    });
-  });
-
-  it("takes the pull request's base branch on the runner", () => {
-    expect(defaultBase({ GITHUB_BASE_REF: "main" })).toBe("origin/main");
-    expect(defaultBase({ GITHUB_BASE_REF: "" })).toBe("origin/staging");
-    expect(defaultBase({})).toBe("origin/staging");
-  });
-
-  it("skips with one line on a pull request into a branch other than staging, and still checks one into staging", () => {
-    withMove(ONE_WORD_CHANGED, (dir) => {
-      const release = runScript(dir, [], { GITHUB_BASE_REF: "main" });
-      expect(release.status, release.stderr).toBe(0);
-      expect(release.stdout.trim().split("\n")).toHaveLength(1);
-      expect(release.stdout).toContain("pull request into main");
-
-      execFileSync(
-        "git",
-        ["update-ref", "refs/remotes/origin/staging", "staging"],
-        { cwd: dir },
-      );
-      const intoStaging = runScript(dir, [], { GITHUB_BASE_REF: "staging" });
-      expect(intoStaging.status, intoStaging.stdout).toBe(1);
-      expect(intoStaging.stderr).toContain("merge base with origin/staging");
-    });
-  });
-
-  it("merges two branches that each change docs/spec/ and write their own list into staging one after the other with no conflict", () => {
-    const LIVENESS = "A silent peer is dropped after the idle bound.";
-    const branches = [
+  it("prints the reworded, dropped and added sentences, and exits 0", () => {
+    withMove(
       {
-        branch: "reword",
-        file: "docs/spec/CHANNEL_SECURITY.md",
-        text: HARD_WRAPPED.replace(
+        "docs/spec/CHANNEL_SECURITY.md": HARD_WRAPPED.replace(
           "receiver MUST reject",
           "receiver SHOULD reject",
-        ),
-        listed: CHANGED_SENTENCE_LISTED,
+        ).replace("A silent peer is dropped after the idle bound.\n", ""),
+        ...NEW_FILE,
       },
-      {
-        branch: "liveness",
-        file: "docs/spec/LIVENESS.md",
-        text: LEFT_BEHIND.replace("idle bound", "idle timeout"),
-        listed: `- ${LIVENESS} -> ${LIVENESS.replace("idle bound", "idle timeout")}\n`,
-      },
-    ];
-    withRepository((dir) => {
-      const gitIn = (args) =>
-        spawnSync("git", args, { cwd: dir, encoding: "utf8" });
-      write(dir, {
-        "docs/spec/CHANNEL_SECURITY.md": HARD_WRAPPED,
-        "docs/spec/LIVENESS.md": LEFT_BEHIND,
-        [LIST_README]: "# The lists.\n",
-        [EARLIER_LIST]: "- Earlier. -> -\n",
-      });
-      commit(dir, "base");
-      for (const { branch, file, text, listed } of branches) {
-        gitIn(["checkout", "-q", "-b", branch, "staging"]);
-        write(dir, { [file]: text, [listFileFor(branch)]: listed });
-        commit(dir, branch);
-      }
+      (dir) => {
+        const result = runScript(dir);
+        expect(result.status, result.stderr).toBe(0);
+        const range = `${gitIn(dir, ["rev-parse", "staging"])} and ${gitIn(dir, ["rev-parse", "HEAD"])}`;
+        expect(result.stdout).toBe(
+          `Spec sentences changed between ${range}:
 
-      for (const { branch } of branches) {
-        gitIn(["checkout", "-q", branch]);
-        const checked = runScript(dir, ["--base", "staging"]);
-        expect(checked.status, checked.stderr).toBe(0);
-        expect(checked.stdout).toContain("passed over 1 changed file");
-        gitIn(["checkout", "-q", "staging"]);
-        const merged = gitIn(["merge", "--no-ff", "-m", branch, branch]);
-        expect(merged.status, merged.stdout + merged.stderr).toBe(0);
-        expect(merged.stdout + merged.stderr).not.toMatch(/CONFLICT/);
-      }
-      expect(
-        gitIn(["ls-tree", "--name-only", "HEAD", WORDING_CHANGES_DIRECTORY])
-          .stdout.trim()
-          .split("\n")
-          .sort(),
-      ).toEqual(
-        [
-          LIST_README,
-          EARLIER_LIST,
-          listFileFor("reword"),
-          listFileFor("liveness"),
-        ].sort(),
+Reworded (1):
+  sentence in docs/spec/CHANNEL_SECURITY.md:
+    - ${CHANGED_SENTENCE}
+    + ${RELAXED_SENTENCE}
+
+Dropped (1):
+  sentence in docs/spec/CHANNEL_SECURITY.md:
+    - A silent peer is dropped after the idle bound.
+
+Added (1):
+  sentence in docs/spec/NEW.md:
+    + Padding hides the length of a frame.
+`,
+        );
+      },
+    );
+  });
+
+  it("names both files of a sentence reworded as it moved", () => {
+    withMove(ONE_WORD_CHANGED, (dir) => {
+      expect(runScript(dir).stdout).toContain(
+        "sentence in docs/spec/CHANNEL_SECURITY.md -> docs/spec/ENVELOPE.md:",
       );
     });
   });
 
-  it("passes with one line when no spec file changed", () => {
-    const result = runScript(ROOT, ["--base", "HEAD", "--head", "HEAD"]);
-    expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toContain("no Markdown file under docs/spec/");
-  });
-
-  describe("with spec edits not yet committed", () => {
-    const gitIn = (dir, args) =>
-      execFileSync("git", args, { cwd: dir, stdio: "ignore" });
-
-    /** A branch whose only commit is outside docs/spec/, so the edits are all uncommitted. */
-    function withUncommittedEdit(edits, run) {
-      withMove({ "NOTES.txt": "unrelated\n" }, (dir) => {
-        write(dir, edits);
-        run(dir);
+  it("prints one line for a move and for a branch that changed no spec file", () => {
+    for (const [files, changed] of [
+      [PURE_MOVE, 2],
+      [{ "docs/OVERVIEW.md": "Outside the spec.\n" }, 0],
+    ]) {
+      withMove(files, (dir) => {
+        const result = runScript(dir);
+        expect(result.status, result.stderr).toBe(0);
+        expect(result.stdout).toMatch(/^No spec sentence changed .*\n$/);
+        expect(result.stdout).toContain(`docs/spec/: ${changed})`);
       });
     }
+  });
 
-    it("fails an unlisted edit, staged or not, naming the working tree", () => {
-      withUncommittedEdit(ONE_WORD_CHANGED, (dir) => {
-        const unstaged = runScript(dir, ["--base", "staging"]);
-        expect(unstaged.status, unstaged.stdout).toBe(1);
-        expect(unstaged.stderr).toContain("and the working tree.");
-        expect(unstaged.stderr).toContain(`list them in ${BRANCH_LIST},`);
-        expect(unstaged.stderr).toContain(
-          `- ${CHANGED_SENTENCE} -> -\n- - -> ${CHANGED_SENTENCE.replace("MUST", "SHOULD")}\n`,
-        );
-
-        gitIn(dir, ["add", "docs/spec"]);
-        const staged = runScript(dir, ["--base", "staging"]);
-        expect(staged.status, staged.stdout).toBe(1);
-      });
-    });
-
-    it("passes once the matching list is also uncommitted, untracked or staged", () => {
-      withUncommittedEdit(
-        { ...ONE_WORD_CHANGED, [BRANCH_LIST]: CHANGED_SENTENCE_LISTED },
-        (dir) => {
-          const untracked = runScript(dir, ["--base", "staging"]);
-          expect(untracked.status, untracked.stderr).toBe(0);
-          expect(untracked.stdout).toContain("passed over 2 changed files");
-
-          gitIn(dir, ["add", "docs/spec"]);
-          const staged = runScript(dir, ["--base", "staging"]);
-          expect(staged.status, staged.stderr).toBe(0);
-        },
+  it("starts from the merge base by default, leaving out what staging gained since", () => {
+    withMove(ONE_WORD_CHANGED, (dir) => {
+      gitIn(dir, ["checkout", "-q", "staging"]);
+      write(dir, NEW_FILE);
+      commit(dir, "staging moves on");
+      gitIn(dir, ["update-ref", "refs/remotes/origin/staging", "staging"]);
+      gitIn(dir, ["checkout", "-q", "move"]);
+      const byDefault = runScript(dir);
+      expect(byDefault.stdout).toContain("Reworded (1):");
+      expect(byDefault.stdout).not.toContain("Padding");
+      expect(runScript(dir, ["--base", "staging"]).stdout).toContain(
+        "- Padding hides the length of a frame.",
       );
-    });
-
-    it("reads only the uncommitted lines of a list file the branch already committed", () => {
-      withMove(
-        { "NOTES.txt": "unrelated\n", [BRANCH_LIST]: "# Branch list.\n" },
-        (dir) => {
-          write(dir, ONE_WORD_CHANGED);
-          const unlisted = runScript(dir, ["--base", "staging"]);
-          expect(unlisted.status, unlisted.stdout).toBe(1);
-
-          write(dir, {
-            [BRANCH_LIST]: `# Branch list.\n${CHANGED_SENTENCE_LISTED}`,
-          });
-          const listed = runScript(dir, ["--base", "staging"]);
-          expect(listed.status, listed.stderr).toBe(0);
-        },
-      );
-    });
-
-    it("counts a spec file deleted in the working tree as deleted", () => {
-      withUncommittedEdit({ "docs/spec/CHANNEL_SECURITY.md": null }, (dir) => {
-        const result = runScript(dir, ["--base", "staging"]);
-        expect(result.status, result.stdout).toBe(1);
-        expect(result.stderr).toContain(
-          "dropped sentence in docs/spec/CHANNEL_SECURITY.md:",
-        );
-      });
-    });
-
-    it("ignores the edits under --head, comparing only the committed revision", () => {
-      withUncommittedEdit(ONE_WORD_CHANGED, (dir) => {
-        const result = runScript(dir, ["--base", "staging", "--head", "HEAD"]);
-        expect(result.status, result.stderr).toBe(0);
-        expect(result.stdout).toContain("no Markdown file under docs/spec/");
-      });
-    });
-
-    it("passes a clean working tree as it does the committed revision", () => {
-      withMove(PURE_MOVE, (dir) => {
-        const working = runScript(dir, ["--base", "staging"]);
-        const committed = runScript(dir, [
-          "--base",
-          "staging",
-          "--head",
-          "HEAD",
-        ]);
-        expect(working.status, working.stderr).toBe(0);
-        expect(working.stdout).toBe(committed.stdout);
-      });
     });
   });
 
-  it("exits 2 on an explicit base that does not resolve", () => {
-    const result = runScript(ROOT, ["--base", "no-such-ref-for-this-test"]);
+  it("compares the base and head it is given, whatever is checked out", () => {
+    withMove(ONE_WORD_CHANGED, (dir) => {
+      write(dir, NEW_FILE);
+      commit(dir, "fix");
+      gitIn(dir, ["checkout", "-q", "staging"]);
+      const { stdout } = runScript(dir, ["--base", "move~1", "--head", "move"]);
+      expect(stdout).toContain("Added (1):");
+      expect(stdout).not.toContain("Reworded");
+      expect(runScript(dir, ["--head", "move"]).stdout).toContain(
+        "Reworded (1):",
+      );
+    });
+  });
+
+  it("exits 2 on a revision it cannot read, given or by default", () => {
+    withMove(ONE_WORD_CHANGED, (dir) => {
+      for (const args of [
+        ["--base", "no-such-ref"],
+        ["--head", "no-such-ref"],
+      ]) {
+        const result = runScript(dir, args);
+        expect(result.status, result.stdout).toBe(2);
+        expect(result.stderr).toContain("no-such-ref does not name a commit");
+      }
+      gitIn(dir, ["update-ref", "-d", "refs/remotes/origin/staging"]);
+      const result = runScript(dir);
+      expect(result.status, result.stdout).toBe(2);
+      expect(result.stderr).toContain("origin/staging does not name a commit");
+    });
+  });
+
+  it("exits 2 on a spec file it cannot read", () => {
+    withMove(ONE_WORD_CHANGED, (dir) => {
+      const blob = gitIn(dir, ["rev-parse", "HEAD:docs/spec/ENVELOPE.md"]);
+      rmSync(resolve(dir, ".git/objects", blob.slice(0, 2), blob.slice(2)));
+      const result = runScript(dir);
+      expect(result.status, result.stdout).toBe(2);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toContain("Cannot compare the spec sentences:");
+    });
+  });
+
+  it("exits 2 with its usage on an unknown option", () => {
+    const result = runScript(ROOT, ["--list", "a.txt"]);
     expect(result.status).toBe(2);
-    expect(result.stderr).toContain("does not resolve");
-  });
-});
-
-describe("where it runs", () => {
-  const scripts = rootScripts(ROOT);
-
-  it("is a root check script that check:all runs", () => {
-    expect(scripts["check:spec-sentences"]).toBe(
-      "node scripts/check-spec-sentence-moves.mjs",
-    );
-    expect(CHECKS.map((check) => check.script)).toContain(
-      "check:spec-sentences",
-    );
-  });
-
-  it("runs in a CI job holding the history the merge base needs", () => {
-    const job = workflowDocument(ROOT, `${WORKFLOW_DIR}/static_checks.yaml`)
-      .jobs["repo-guards"];
-    expect(job.steps.some((step) => step.run === "npm run check:all")).toBe(
-      true,
-    );
-    const checkout = job.steps.find((step) =>
-      step.uses?.startsWith("actions/checkout"),
-    );
-    expect(
-      checkout.with?.["fetch-depth"],
-      "the spec sentence comparison reads the base branch out of the checkout, which a single-commit fetch does not carry",
-    ).toBe(0);
+    expect(result.stderr).toContain("usage:");
   });
 });

@@ -95,11 +95,6 @@ caller, and treat a later message from the caller as new input.
   `node scripts/required-suites.mjs` names what CI will run for your diff.
   Your report states which local checks ran and their results, that CI
   has not yet run, and whether the work is committed.
-- An edit to a Markdown file under `docs/spec/` takes a wording-changes list:
-  run `npm run check:spec-sentences` (it reads the working tree), paste the
-  lines it prints into the `docs/spec/wording-changes/<branch>.txt` it names,
-  joining a dropped and an added line into one `- old -> new` line where you
-  reworded a unit, and run it again until it passes.
 - `apps/web` and `apps/console` lint with `sort-imports`. `npx eslint --fix <file>` sorts the
   names inside braces, but you order the import lines of each block with no
   blank line between them: side-effect, `* as`, several names, one name, then

@@ -28,9 +28,7 @@ by the rebase:
 - the same paths, and
 - at each path, either the same program at both ends of the move, or, for a
   TypeScript/JavaScript path the staging range also changed, the same hunks,
-- once comments are removed and markdown and the spec wording-change lists
-  (the `.txt` files under `docs/spec/wording-changes/` and the legacy
-  `docs/spec/wording-changes.txt`) are excluded.
+- once comments are removed and markdown is excluded.
 
 `.claude/scripts/verify-rebase-invariance.mjs` decides it by running the
 non-executable-delta comparison twice over exactly the paths the branch's diff
@@ -162,8 +160,8 @@ answer at a round's price.
   every test while being wrong -- the residual risk this path accepts, and the
   reason a single executable line inside the branch's own hunks sends the head
   to a full round.
-- **Markdown.** Excluded, with the spec wording-change lists, as both are under
-  the non-executable-delta path, where a markdown-only delta already holds. So a conflict resolved inside a governing
+- **Markdown.** Excluded, as it is under the non-executable-delta path, where a
+  markdown-only delta already holds. So a conflict resolved inside a governing
   document -- a `docs/spec/` file -- is not read by this path. That is a stated
   limit rather than a verified property; excluding markdown in one path and not
   the other would have been the inconsistency, and the alternative was to make
@@ -197,10 +195,9 @@ rebased head. The pre-rebase base to name is therefore the parent's old head,
 which the verifier treats as a second parent of the new base.
 
 It merges the old base into the new one with `git merge-tree` and refuses when
-the merged tree differs from the new base at any path but markdown and the spec
-wording-change lists. Without that check, a pre-rebase base naming one of the
-branch's own commits, which the rebase then dropped, would hold: neither end's
-diff contains the dropped commit.
+the merged tree differs from the new base at any path but markdown. Without
+that check, a pre-rebase base naming one of the branch's own commits, which the
+rebase then dropped, would hold: neither end's diff contains the dropped commit.
 
 The check misses one such commit: one that only puts a line of the parent's back
 to the text the parent started from. The three-way merge takes the new base's

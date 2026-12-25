@@ -346,13 +346,6 @@ export const CHECKS = [
       "Every configuration-schema option is documented in the template alcove init writes or listed with the reason it is left out, and the template documents no key the schema lacks.",
   },
   {
-    script: "check:spec-sentences",
-    group: INDEPENDENT,
-    expiresOn: "2027-01-31",
-    description:
-      "Every sentence, heading, table row and code line the branch adds, drops or rewords across docs/spec/ is listed in the branch's own file under docs/spec/wording-changes/, so text moved between spec files arrives unchanged. On a failure it prints the lines to list.",
-  },
-  {
     script: "check:release-signing",
     group: INDEPENDENT,
     expiresOn: "2027-03-31",

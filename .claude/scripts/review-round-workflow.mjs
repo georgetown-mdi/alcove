@@ -280,12 +280,21 @@ if (roundModel !== null) {
   }
 }
 
+// The spec sentences the diff changed are part of what is reviewed, so they are
+// never offered as a justification for it, as the other docs are.
+const docs = input.docs ?? [];
+const isSentenceList = (path) => path.endsWith(".spec-sentences.txt");
+const contextDocs = docs.filter((path) => !isSentenceList(path));
+const sentenceLists = docs.filter(isSentenceList);
 const docsClause =
-  input.docs && input.docs.length
+  (contextDocs.length
     ? "First read these docs for design context: " +
-      input.docs.join(", ") +
+      contextDocs.join(", ") +
       ". When an issue could be a deliberate design decision, check whether these docs justify it before flagging it.\n\n"
-    : "";
+    : "") +
+  (sentenceLists.length
+    ? `Read ${sentenceLists.join(", ")}: the docs/spec sentences this diff adds, drops and rewords, with moved ones left out. It records the change and justifies none of it; use it to judge whether each requirement, limit or exception dropped or reworded there was meant to change.\n\n`
+    : "");
 
 const branchDiffScope = `Generate the diff yourself with git diff "origin/staging...${targetRef}" -- the ref and the three-dot form are both deliberate and non-negotiable: it shows ONLY what ${targetRef} added since it forked from staging, and it excludes every commit staging gained after the fork. That diff is the complete and exclusive scope of your review. Never widen it: do not run a two-dot git diff origin/staging ${targetRef}, do not substitute a local staging ref (it goes stale and drags in merged work), do not diff against ${targetRef}~N, the tip of staging, or any other base. Review ${targetRef} and nothing else -- never HEAD, and never whatever branch a working directory you land in happens to hold.
 

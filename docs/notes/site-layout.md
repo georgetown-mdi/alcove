@@ -232,8 +232,7 @@ appearing as published documentation.
 The notes are excluded from the build, a link to one points at the file on
 GitHub, the sidebar's Design notes entry links to the directory there, and the
 notes' old addresses redirect to GitHub. The publish compare leaves out
-`docs/notes/` and the spec's `wording-changes/` lists, which the site does not
-render.
+`docs/notes/`, which the site does not render.
 
 ## Recommendation
 

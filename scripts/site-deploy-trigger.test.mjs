@@ -229,7 +229,7 @@ describe("the project site's publish", () => {
 
   // The summary and the review command docs/RELEASES.md gives compare the
   // same paths: docs/, site/ and every root page the site publishes, less the
-  // directories the site leaves out and the spec's wording-change lists.
+  // directories the site leaves out.
   describe("the review compare", () => {
     const compare = build.steps.find((step) => step.env?.REVIEW_PATHS);
     const reviewPaths = compare.env.REVIEW_PATHS.split(" ");
@@ -242,15 +242,13 @@ describe("the project site's publish", () => {
       ]);
     });
 
-    it("leaves out the unpublished directories and the wording-change lists", () => {
+    it("leaves out the unpublished directories", () => {
       expect(
         reviewPaths
           .filter((path) => path.startsWith(EXCLUDE))
           .map((path) => path.slice(EXCLUDE.length))
           .sort(),
-      ).toEqual(
-        [...UNPUBLISHED_DIRECTORIES, "docs/spec/wording-changes"].sort(),
-      );
+      ).toEqual([...UNPUBLISHED_DIRECTORIES].sort());
       expect(
         reviewPaths.filter(
           (path) => path.startsWith(":") && !path.startsWith(EXCLUDE),

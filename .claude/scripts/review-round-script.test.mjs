@@ -758,6 +758,29 @@ describe.each(SHAPES)("review-round lens mode ($shape args)", ({ deliver }) => {
     }
   });
 
+  it("gives every agent the list of changed spec sentences, and not as a doc that justifies the change", async () => {
+    const list = "/repo/scratch/review-rounds/branch.spec-sentences.txt";
+    const asked = [];
+    const reply = (prompt, options) => {
+      asked.push(prompt);
+      return options.label === "verifier" ? clusters : review;
+    };
+    await run({ ...lensArgs, docs: ["docs/DESIGN.md", list] }, reply);
+    await run({ ...lensArgs, docs: [list] }, reply);
+    expect(asked).toHaveLength(4);
+    for (const prompt of asked) {
+      expect(prompt).toContain(
+        `Read ${list}: the docs/spec sentences this diff adds, drops and rewords`,
+      );
+    }
+    for (const prompt of asked.slice(0, 2)) {
+      expect(prompt).toContain("for design context: docs/DESIGN.md. When");
+    }
+    for (const prompt of asked.slice(2)) {
+      expect(prompt).not.toContain("for design context");
+    }
+  });
+
   it("throws a salvage path when the reviewer is lost", async () => {
     await expect(run(lensArgs, () => null)).rejects.toThrow(
       /The lens reviewer returned no structured result/,

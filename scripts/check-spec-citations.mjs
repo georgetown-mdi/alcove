@@ -46,8 +46,7 @@
 // A spec file mentioned with none of the forms above is prose and is not read.
 //
 // Where it reads: every tracked or untracked-but-not-ignored file that is not
-// Markdown and holds no NUL byte, apart from FIXTURE_FILES below, which names
-// the docs/spec/wording-changes/ directory and the reason it is not read; an
+// Markdown and holds no NUL byte, apart from FIXTURE_FILES below, where an
 // entry ending in `/` names every file under that directory.
 
 import { execFileSync } from "node:child_process";
@@ -73,10 +72,6 @@ export const FIXTURE_FILES = new Map([
   [
     ".claude/hooks/fixtures/pr-ready/",
     "Pull-request bodies replayed through the checklist check as GitHub held them; their citations name sections as they stood then.",
-  ],
-  [
-    "docs/spec/wording-changes/",
-    "The wording-change lists: their old sides quote text from before a change, retired anchors included; their new sides repeat text the spec files already hold.",
   ],
 ]);
 
