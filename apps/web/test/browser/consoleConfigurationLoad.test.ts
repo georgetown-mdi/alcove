@@ -33,8 +33,10 @@ import {
   IN_PLACE_IDENTITY_WRITTEN_NOTICE,
   NO_CONFIGURATION_IN_FOLDER,
   OPENED_ALLOWED_RELAYS_ONLY,
+  OPENED_CREDENTIAL_MISSING_TITLE,
   OPENED_EXCHANGE_RUNS_IN_PLACE,
   OPENED_NO_ALLOWED_RELAYS,
+  OPENED_SFTP_SERVER_EDITED_NOTE,
   OPENED_SFTP_SERVER_NOTE,
   OPENED_SIGNALING_SERVER_NOTE,
   OPEN_CONFIGURATION_LABEL,
@@ -359,6 +361,7 @@ function stubConfigRoute(
       written: true;
       unchanged?: true;
       warnings?: Array<string>;
+      connection?: unknown;
     };
     createRefusal?: string;
     /** The body `GET /api/jobs/rendezvous` answers, no mount by default. */
@@ -1294,6 +1297,7 @@ describe("the open configuration over the files it is derived across", () => {
     saveRefusal?: { error: string; reason?: string; detail?: string },
     answered: Record<string, unknown> = {},
     rendezvous: unknown = { configured: true, locator: "rendezvous-folder" },
+    saveAnswer?: { written: true; connection?: unknown },
   ): Promise<void> {
     stubConfigRoute(
       {
@@ -1322,6 +1326,7 @@ describe("the open configuration over the files it is derived across", () => {
         rendezvous,
         ...(createRefusal !== undefined ? { createRefusal } : {}),
         ...(saveRefusal !== undefined ? { saveRefusal } : {}),
+        ...(saveAnswer !== undefined ? { saveAnswer } : {}),
       },
     );
     app.render(createElement(InviterScreen));
@@ -1530,6 +1535,118 @@ describe("the open configuration over the files it is derived across", () => {
       channel: "sftp",
       mountedConfigurationOpened: true,
     });
+  });
+
+  const PINNED_SERVER = {
+    host: "sftp.partner.example",
+    username: "county",
+    hostKeyFingerprint: `SHA256:${"A".repeat(43)}`,
+    credentialMethod: "password",
+  };
+
+  /** Review an opened sftp configuration naming {@link PINNED_SERVER} and
+   * enter `host` for its server, not yet saved. */
+  async function editOpenedHost(
+    host: string,
+    answered: Record<string, unknown> = {},
+    saveAnswer?: { written: true; connection?: unknown },
+  ): Promise<void> {
+    await reviewOpenedRun(
+      "sftp",
+      undefined,
+      undefined,
+      {
+        document: {
+          ...CONFIG_DOCUMENT,
+          server: PINNED_SERVER,
+          metadata: STATED_COLUMNS,
+        },
+        ...answered,
+      },
+      undefined,
+      saveAnswer,
+    );
+    await page.getByRole("button", { name: "Edit connection" }).click();
+    await page.getByLabelText("SFTP server address").fill(host);
+    await page.getByRole("button", { name: "Use this connection" }).click();
+    await expect
+      .element(page.getByText(OPENED_SFTP_SERVER_EDITED_NOTE))
+      .toBeInTheDocument();
+    expect(savedBodies).toEqual([]);
+  }
+
+  test("a changed connection is saved with the other settings, and only what changed", async () => {
+    await editOpenedHost(
+      "sftp2.partner.example",
+      {},
+      {
+        written: true,
+        connection: {
+          server: { ...PINNED_SERVER, host: "sftp2.partner.example" },
+          warnings: [],
+        },
+      },
+    );
+    await page
+      .getByRole("button", { name: "Save changes to alcove.yaml" })
+      .click();
+    await expect.element(page.getByText(SETTINGS_SAVED)).toBeInTheDocument();
+    expect(savedBodies).toEqual([
+      { server: { host: "sftp2.partner.example" } },
+    ]);
+    await expect
+      .element(page.getByText(/Connects to sftp2\.partner\.example as county/))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText(OPENED_SFTP_SERVER_NOTE))
+      .toBeInTheDocument();
+  });
+
+  test("starting the exchange saves a changed connection first", async () => {
+    await editOpenedHost("sftp2.partner.example");
+    await page
+      .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
+      .click();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+    expect(writes).toEqual(["save", "create"]);
+    expect(savedBodies).toEqual([
+      { server: { host: "sftp2.partner.example" } },
+    ]);
+  });
+
+  test("an undone connection change is not sent", async () => {
+    await editOpenedHost("sftp2.partner.example");
+    await page.getByRole("button", { name: "Undo connection changes" }).click();
+    await expect
+      .element(page.getByText(/Connects to sftp\.partner\.example as county/))
+      .toBeInTheDocument();
+    await page
+      .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
+      .click();
+    await vi.waitFor(() => expect(savedBodies).toEqual([{}]));
+  });
+
+  test("a changed server that drops the credential chosen for this run starts no run", async () => {
+    const setting = "connection.server.password";
+    await editOpenedHost(
+      "sftp2.partner.example",
+      { unreadableCredentials: [setting], suppliedCredentials: [setting] },
+      {
+        written: true,
+        connection: {
+          server: { ...PINNED_SERVER, host: "sftp2.partner.example" },
+          warnings: [],
+          unreadableCredentials: [setting],
+        },
+      },
+    );
+    await page
+      .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
+      .click();
+    await expect
+      .element(page.getByText(OPENED_CREDENTIAL_MISSING_TITLE))
+      .toBeInTheDocument();
+    expect(writes).toEqual(["save"]);
   });
 
   test("an sftp configuration whose save is refused at the start starts no run", async () => {

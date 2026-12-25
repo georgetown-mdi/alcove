@@ -30,6 +30,7 @@ import type {
 import type { InviterEditor } from "@psi/inviterEditor";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { OpenedExchangeRun } from "@psi/invitation";
+import type { OpenedSftpServerChange } from "@alcove/console-job-api/sftpConnection";
 import type { ReceiptsDraft } from "@psi/receiptsModel";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
@@ -179,7 +180,7 @@ export interface ConfigurationTerms {
 /**
  * The body of a save of an opened sftp or filedrop configuration: the own
  * settings {@link changedOwnSettings} sends, `terms` where the steps changed
- * them, and the receipts card's identity location where it signs with a
+ * them, `server` where they changed the SFTP connection, and the receipts card's identity location where it signs with a
  * certificate, which a save of a file naming no identity file writes into it.
  */
 export function ownSettingsSave(
@@ -187,10 +188,12 @@ export function ownSettingsSave(
   current: OwnSettings,
   terms: ConfigurationTerms | undefined,
   receipts?: Pick<ReceiptsDraft, "mode" | "identityLocation">,
+  server?: OpenedSftpServerChange,
 ): JobConfigurationSettingsSave {
   return {
     ...changedOwnSettings(baseline, current),
     ...terms,
+    ...(server !== undefined ? { server } : {}),
     ...(receipts?.mode === "certificate" &&
     receipts.identityLocation !== undefined
       ? { identityLocation: receipts.identityLocation }

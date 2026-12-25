@@ -25,6 +25,7 @@ import type {
   DisclosedSftpServer,
   InPlaceSigningIdentity,
   OpenedChannel,
+  SavedSftpConnection,
 } from "@alcove/console-job-api/disclosedConfiguration";
 import type {
   ReceiptsDraft,
@@ -184,8 +185,13 @@ export const OPENED_SIGNALING_SERVER_NOTE =
  * configuration it runs in place. */
 export const OPENED_SFTP_SERVER_NOTE =
   "From your alcove.yaml: the run connects to this SFTP server and signs in " +
-  "with the credential the file names. To change them, edit " +
-  "connection.server in alcove.yaml, then open the configuration again.";
+  "with the credential the file names.";
+
+/** What the review step says under that server while the operator's edit of it
+ * is not yet saved. */
+export const OPENED_SFTP_SERVER_EDITED_NOTE =
+  "Your changes to this connection are not in alcove.yaml yet. Starting the " +
+  "exchange saves them, or choose Save changes to alcove.yaml.";
 
 /** What the review step says of an opened configuration run in place whose
  * `connection.allowed_relays` lists no relay. */
@@ -482,6 +488,23 @@ export function withSuppliedCredentials(
     : { ...rest, suppliedCredentials: [...supplied] };
 }
 
+/** The opened state with the SFTP connection a save left in the file. Any
+ * other state is returned unchanged. */
+export function withSavedConnection(
+  state: MountedConfigurationState,
+  { server, ...credentials }: SavedSftpConnection,
+): MountedConfigurationState {
+  if (state.status !== "opened") return state;
+  const {
+    inlineCredentials: _inline,
+    consoleOwnedCredentials: _consoleOwned,
+    unreadableCredentials: _unreadable,
+    suppliedCredentials: _supplied,
+    ...rest
+  } = state;
+  return { ...rest, ...credentials, sftpServer: server };
+}
+
 /** What the review step says beside a credential field whose file the run
  * cannot read. */
 export function unreadableCredentialPrompt(setting: string): string {
@@ -489,8 +512,8 @@ export function unreadableCredentialPrompt(setting: string): string {
     `The console cannot read the file alcove.yaml names for ${setting}, so ` +
     "the run would stop. Choose the credential for this run here. It is " +
     "used for this run only and is not written to alcove.yaml. To stop " +
-    "being asked, correct the path in alcove.yaml, then open the " +
-    "configuration again."
+    "being asked, choose Edit connection and choose a file the console can " +
+    "read."
   );
 }
 
@@ -527,6 +550,11 @@ export function sftpServerChangedMessage(
 
 /** The label of the control that holds a credential for the run. */
 export const USE_CREDENTIAL_FOR_RUN_LABEL = "Use for this run";
+
+/** The title of a start that saved the connection and then found the run
+ * needs a credential chosen. */
+export const OPENED_CREDENTIAL_MISSING_TITLE =
+  "Your changes were saved, but the exchange did not start";
 
 /** Why a run of the opened configuration is withheld while a credential it
  * cannot read is not chosen, or undefined where none is missing. */

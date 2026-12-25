@@ -21,10 +21,6 @@ import {
   tokenMaxAgeDaysSchema,
 } from "@alcove/connection-settings/connection";
 import {
-  SftpPortSchema,
-  isBareSftpHost,
-} from "@alcove/connection-settings/sftpUrl";
-import {
   LinkageTermsSchema,
   MAX_NAME_LENGTH,
   MAX_TEXT_LENGTH,
@@ -39,6 +35,10 @@ import {
   expandPeerIdTemplate,
   parsePeerIdTemplate,
 } from "@alcove/connection-settings/peerIdTemplate";
+import {
+  SftpPortSchema,
+  isBareSftpHost,
+} from "@alcove/connection-settings/sftpUrl";
 import {
   csvDelimiterRefusal,
   isCsvDelimiterChoice,

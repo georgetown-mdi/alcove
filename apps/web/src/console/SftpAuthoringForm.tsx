@@ -47,16 +47,17 @@ import {
 import { CredentialSourceField } from "./CredentialSourceField";
 
 import type {
-  ProbePeerAnswer,
-  ProbePeerAnswerShape,
-  ProbeSftpHostKeyResult,
-} from "@psi/jobClient/sftpAuthoringClient";
-import type {
+  KeptCredential,
   SftpAcceptInvitation,
   SftpConnectionFormValues,
   SftpDirectoriesMismatch,
   SftpFormField,
 } from "./sftpConnectionForm";
+import type {
+  ProbePeerAnswer,
+  ProbePeerAnswerShape,
+  ProbeSftpHostKeyResult,
+} from "@psi/jobClient/sftpAuthoringClient";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
 
 /**
@@ -88,6 +89,7 @@ export function SftpAuthoringForm({
   invitation,
   probeCeremony = "exchange",
   directExchange = false,
+  openedFile,
   onAuthored,
   onCancel,
 }: {
@@ -103,7 +105,14 @@ export function SftpAuthoringForm({
   /** Hold the connection to what a direct exchange's command line can state:
    * one fingerprint, and a remote directory its `sftp://` URL can name. */
   directExchange?: boolean;
-  onAuthored: (connection: SftpConnectionProjection) => void;
+  /** Edit the connection of an opened configuration: the form hands its values
+   * to `onUse` for the page's next save instead of saving them itself, and
+   * keeps the credential the file names where none is chosen. */
+  openedFile?: {
+    kept: KeptCredential;
+    onUse: (values: SftpConnectionFormValues) => void;
+  };
+  onAuthored?: (connection: SftpConnectionProjection) => void;
   onCancel: () => void;
 }) {
   const [values, setValues] = useState<SftpConnectionFormValues>(initial);
@@ -137,7 +146,7 @@ export function SftpAuthoringForm({
       ? undefined
       : sftpDirectoriesMismatch(values, invitation);
 
-  const error = sftpFormError(values, directExchange);
+  const error = sftpFormError(values, directExchange, openedFile?.kept);
   // A cleared paste is reported at once: the operator just watched the field
   // empty and needs the reason before trying to save.
   const errorShown =
@@ -152,6 +161,10 @@ export function SftpAuthoringForm({
   };
 
   async function submit(): Promise<void> {
+    if (openedFile !== undefined && error === undefined) {
+      openedFile.onUse(values);
+      return;
+    }
     const body = buildAuthoringRequest(values, directExchange);
     if (body === undefined) {
       setAttempted(true);
@@ -165,7 +178,7 @@ export function SftpAuthoringForm({
     const result = await putSftpConnection(body);
     setSubmitting(false);
     if (result.kind === "ok") {
-      onAuthored(result.connection);
+      onAuthored?.(result.connection);
       return;
     }
     setAttempted(true);
@@ -184,6 +197,12 @@ export function SftpAuthoringForm({
         <Text size="sm" c="dimmed">
           Re-enter the username, fingerprint, and credential - they are never
           stored in the browser.
+        </Text>
+      )}
+      {openedFile !== undefined && (
+        <Text size="sm" c="dimmed">
+          The credential your alcove.yaml names is kept unless you choose
+          another. Choosing another also replaces the key passphrase reference.
         </Text>
       )}
       {invitation !== undefined && !isEdit && (
@@ -337,7 +356,7 @@ export function SftpAuthoringForm({
 
       <Group gap="sm">
         <Button loading={submitting} onClick={() => void submit()}>
-          Save connection
+          {openedFile === undefined ? "Save connection" : "Use this connection"}
         </Button>
         <Button variant="default" onClick={onCancel} disabled={submitting}>
           Cancel

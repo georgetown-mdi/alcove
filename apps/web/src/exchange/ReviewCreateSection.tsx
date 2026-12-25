@@ -39,7 +39,6 @@ import {
   OPENED_EXCHANGE_CONTINUES,
   OPENED_EXCHANGE_RUNS_IN_PLACE,
   OPENED_NO_ALLOWED_RELAYS,
-  OPENED_SFTP_SERVER_NOTE,
   OPENED_SIGNALING_SERVER_NOTE,
   OPENED_SIGNALING_SERVER_UNREADABLE,
   REOPEN_CONFIGURATION_LABEL,
@@ -68,17 +67,15 @@ import {
   connectionTuningCapabilitiesFor,
   connectionTuningProblems,
 } from "@console/connectionTuningModel";
-import {
-  sftpConnectionLabel,
-  splitDirectoryRetainProblem,
-} from "@console/sftpConnectionChoice";
 import { ConnectionTuningCard } from "@console/ConnectionTuningCard";
 import { ExchangeFilesCard } from "@console/ExchangeFilesCard";
+import { OpenedSftpConnection } from "@console/OpenedSftpConnection";
 import { ReceiptsCard } from "@console/ReceiptsCard";
 import { RelayCheckPanel } from "@console/RelayCheckPanel";
 import { RunDiagnosticsCard } from "@console/RunDiagnosticsCard";
 import { SftpConnectionCard } from "@console/SftpConnectionCard";
 import { SignalingServerCard } from "@console/SignalingServerCard";
+import { splitDirectoryRetainProblem } from "@console/sftpConnectionChoice";
 import { splitRendezvousRetainProblem } from "@console/filedropRendezvousChoice";
 import styles from "@styles/app.module.css";
 
@@ -125,6 +122,7 @@ import type {
 import type { ConnectionTuningDraft } from "@console/connectionTuningModel";
 import type { ExchangeFilesDraft } from "@console/exchangeFilesModel";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
+import type { OpenedSftpEditing } from "@console/OpenedSftpConnection";
 import type { RunDiagnosticsDraft } from "@psi/runDiagnosticsModel";
 import type { SftpConnectionFormValues } from "@console/sftpConnectionForm";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
@@ -165,6 +163,7 @@ export function ReviewCreateSection({
   onSignalingServer,
   openedChannel,
   openedSftpServer,
+  openedSftpEditing,
   openedSharedFolderHoldsWorkingFolder = false,
   openedSignalingServer,
   openedRelayTurnUrls = [],
@@ -233,10 +232,12 @@ export function ReviewCreateSection({
    * transport offered while it is open; a webrtc or sftp one runs in place.
    * Undefined where none is open. */
   openedChannel?: OpenedChannel;
-  /** The SFTP server an opened sftp configuration names, shown in place of
-   * the connection card, since its run connects there whatever the console
-   * holds. */
+  /** The SFTP server an opened sftp configuration names, any unsaved edit of
+   * it included, shown in place of the connection card, since its run connects
+   * there whatever the console holds. */
   openedSftpServer?: DisclosedSftpServer;
+  /** That connection's edit; absent where the page saves none. */
+  openedSftpEditing?: OpenedSftpEditing;
   /** Whether a shared folder an opened filedrop configuration names is or
    * holds the working folder, as the console judged it; its run is warned
    * of before Start. */
@@ -734,32 +735,13 @@ export function ReviewCreateSection({
               description={sftpDescription}
             />
             {shownSftpServer !== undefined && (
-              <Stack gap="xs" mt="xs">
-                <Text size="sm">
-                  Connects to{" "}
-                  <span className={styles.mono}>
-                    {sanitizeForDisplay(sftpConnectionLabel(shownSftpServer))}
-                  </span>
-                  {shownSftpServer.username !== undefined && (
-                    <>
-                      {" "}
-                      as{" "}
-                      <span className={styles.mono}>
-                        {sanitizeForDisplay(shownSftpServer.username)}
-                      </span>
-                    </>
-                  )}
-                  {shownSftpServer.credentialMethod !== undefined &&
-                    (shownSftpServer.credentialMethod === "password"
-                      ? ", signing in with a password"
-                      : ", signing in with a private key")}
-                  .
-                </Text>
-                <Text size="sm" c="dimmed">
-                  {OPENED_SFTP_SERVER_NOTE}
-                </Text>
-                {openedCredentials}
-              </Stack>
+              <OpenedSftpConnection
+                server={shownSftpServer}
+                {...(openedSftpEditing !== undefined
+                  ? { editing: openedSftpEditing }
+                  : {})}
+                credentials={openedCredentials}
+              />
             )}
             {transport === "sftp" &&
               consoleBuild &&

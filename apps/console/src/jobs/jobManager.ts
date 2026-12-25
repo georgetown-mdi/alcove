@@ -150,16 +150,16 @@ import {
   runsInPlaceHere,
 } from "./configLoad";
 import {
+  OpenedPastedCredentials,
+  openedServerEdit,
+  savedSftpConnection,
+} from "./openedSftpConnection";
+import {
   buildSynthesizedWarningEvent,
   resolveCliBinaryPath,
   spawnExchangeJob,
   spawnZeroSetupJob,
 } from "./cliDriver";
-import {
-  OpenedPastedCredentials,
-  openedServerEdit,
-  savedSftpConnection,
-} from "./openedSftpConnection";
 import { changesAnything, editOwnSettings } from "./ownSettingsEdit";
 import {
   namesSigningIdentity,
@@ -213,13 +213,13 @@ import type {
   TermsUpdateSource,
 } from "@alcove/console-job-api/termsUpdate";
 import type { OwnSettingsEdit, OwnSettingsEditResult } from "./ownSettingsEdit";
-import type { OpenedServerEdit } from "./openedSftpConnection";
-import type { SavedSftpConnection } from "@alcove/console-job-api/disclosedConfiguration";
 import type {
   PastedTermsApplyChildResult,
   PastedTermsPreviewChildResult,
 } from "./pastedTermsApply";
 import type { InvitationReviewAnswer } from "./invitationReview";
+import type { OpenedServerEdit } from "./openedSftpConnection";
+import type { SavedSftpConnection } from "@alcove/console-job-api/disclosedConfiguration";
 import type { TermsProposalApplyResult } from "./termsProposal";
 import type { TermsUpdateChildResult } from "./termsUpdateChild";
 import type { WorkingFolderFileStatus } from "@alcove/console-job-api/mountBrowsePurpose";

@@ -17,6 +17,7 @@ import {
   mountedConfigurationRead,
   opensInPlace,
   termsPlacedInPart,
+  withSavedConnection,
   withSuppliedCredentials,
   withTermsNotApplied,
 } from "@console/mountedConfiguration";
@@ -34,6 +35,7 @@ import {
 import {
   canonicalLinkageKeysAndFields,
   canonicalPartnerBoundTerms,
+  sftpFormFromServerBlock,
   stepsTermsText,
 } from "@console/loadedConfig";
 import { CONNECTION_TUNING_DEFAULT } from "@console/connectionTuningModel";
@@ -84,6 +86,7 @@ import type { Standardization } from "@alcove/linkage-terms/standardizationSchem
 import type { Transport } from "@psi/transportChooser";
 
 import type { AlertContent } from "@components/csvIntake";
+import type { SavedSftpConnection } from "@alcove/console-job-api/disclosedConfiguration";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
 
 /**
@@ -264,6 +267,10 @@ export interface InviterScreenState {
    * SFTP card. Undefined where no configuration is open or the open one names no
    * host, in which case the card starts from the empty form. */
   loadedSftpForm: SftpConnectionFormValues | undefined;
+  /** The operator's edit of an opened sftp configuration's connection, which
+   * the next save writes. A pasted credential in it is kept nowhere else.
+   * Undefined where the connection is as the file states it. */
+  openedSftpEdit: SftpConnectionFormValues | undefined;
   /** The terms the open configuration states, held for as long as it is open:
    * the import rebuilds each field's binding against the operator's own
    * columns, so it runs against whichever file the file step holds
@@ -369,6 +376,7 @@ export const INVITER_SCREEN_INITIAL: InviterScreenState = {
   manageOffer: MANAGE_OFFER_IDLE,
   mountedConfiguration: MOUNTED_CONFIGURATION_UNREAD,
   loadedSftpForm: undefined,
+  openedSftpEdit: undefined,
   loadedConfiguration: undefined,
   loadedTermsFile: undefined,
   loadedTermsBaseline: undefined,
@@ -526,8 +534,21 @@ export type InviterScreenAction =
    * covers in one action, so no step is left showing a value from another
    * configuration; a refusal or an absent mount fills none. */
   | { type: "mounted-configuration-read"; answer: MountedConfigurationAnswer }
-  /** A settings save wrote these own settings into the open configuration. */
-  | { type: "opened-settings-saved"; settings: OwnSettings }
+  /** A settings save wrote these own settings into the open configuration,
+   * and `sftpEdit`, the edit of its connection sent with them; `connection` is
+   * the one the file then names. */
+  | {
+      type: "opened-settings-saved";
+      settings: OwnSettings;
+      sftpEdit?: SftpConnectionFormValues;
+      connection?: SavedSftpConnection;
+    }
+  /** The operator changed the opened sftp configuration's connection, or
+   * undid the change. */
+  | {
+      type: "opened-sftp-edited";
+      edited: SftpConnectionFormValues | undefined;
+    }
   /** The console holds a credential for these fields of the open
    * configuration, for its next run. */
   | { type: "opened-credentials-supplied"; supplied: Array<string> }
@@ -1109,6 +1130,7 @@ function applyAction(
         },
         delimiterChoice: loaded.csvDelimiter,
         loadedSftpForm: loaded.sftpForm,
+        openedSftpEdit: undefined,
         loadedConfiguration: {
           linkageTerms: loaded.linkageTerms,
           ownColumns: loaded.ownColumns,
@@ -1132,7 +1154,25 @@ function applyAction(
     }
     case "opened-settings-saved":
       if (state.openedOwnSettings === undefined) return state;
-      return { ...state, openedOwnSettings: action.settings };
+      return {
+        ...state,
+        openedOwnSettings: action.settings,
+        ...(action.connection !== undefined
+          ? {
+              mountedConfiguration: withSavedConnection(
+                state.mountedConfiguration,
+                action.connection,
+              ),
+              loadedSftpForm: sftpFormFromServerBlock(action.connection.server),
+            }
+          : {}),
+        // An edit made while the save ran is still to be saved.
+        ...(state.openedSftpEdit === action.sftpEdit
+          ? { openedSftpEdit: undefined }
+          : {}),
+      };
+    case "opened-sftp-edited":
+      return { ...state, openedSftpEdit: action.edited };
     case "opened-terms-saved": {
       const loaded = state.loadedConfiguration;
       if (loaded === undefined || state.loadedTermsBaseline === undefined)
@@ -1216,6 +1256,7 @@ function applyAction(
         loadedStepsText: undefined,
         openedConfigurationKeys: undefined,
         loadedSftpForm: undefined,
+        openedSftpEdit: undefined,
         loadedEnforcementRecords: {},
         openedOwnSettings: undefined,
         connectionTuning: CONNECTION_TUNING_DEFAULT,
