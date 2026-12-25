@@ -32,10 +32,11 @@
  *     navigation whose fetch fails, for any reason including a network that
  *     blocks only this app's host, gets the cached document whatever its age.
  *   - Build assets are content-hashed, so cache-first returns the exact bytes
- *     their URL names for an entry this worker fetched itself. A hit is served
- *     with no check, so an entry that any other script of this origin wrote to
- *     the cache is served too. A new deployment's document references new URLs,
- *     which miss the cache and are fetched.
+ *     their URL names for an entry this worker fetched itself. A hit is checked
+ *     for its status and content type, not its contents, so an entry that any
+ *     other script of this origin wrote to the cache is served too when those
+ *     match. A new deployment's document references new URLs, which miss the
+ *     cache and are fetched.
  *   - A new worker does NOT call skipWaiting() on install. It waits, and takes
  *     over when the last client controlled by the old worker goes away (the next
  *     cold start), or when a client applying it posts SKIP_WAITING_MESSAGE:
@@ -322,10 +323,18 @@ async function warmRouteAssets() {
  * One already stored is written again from its stored copy, which makes it the
  * newest entry: a file that has not changed for several deployments is
  * otherwise the first the trim drops.
+ *
+ * One not yet stored is fetched past the browser's HTTP cache. A host that
+ * answers a missing file with its root document gives that answer the file's
+ * own long lifetime, so this request neither uses such an answer nor leaves
+ * one behind.
  */
 async function storePageFiles(paths) {
   const assetPaths = hashedAssetPathsIn(paths.join("\n"));
-  await cacheAssetsWithinCap(assetPaths, { renew: true });
+  await cacheAssetsWithinCap(assetPaths, {
+    renew: true,
+    fetchOptions: { cache: "no-store" },
+  });
 }
 
 /**
@@ -481,8 +490,13 @@ function hashedAssetPathsIn(servedDocument) {
  * stored copy is the same bytes their URL names) and for the unhashed static
  * list, whose stored copies {@link handleStaticAsset} revalidates on use. With
  * `renew` it is written again from the stored copy, as the newest entry.
+ * `fetchOptions` go to the fetch of a path not yet stored.
  */
-async function addAllIndividually(cache, paths, { renew = false } = {}) {
+async function addAllIndividually(
+  cache,
+  paths,
+  { renew = false, fetchOptions } = {},
+) {
   await Promise.all(
     paths.map(async (path) => {
       try {
@@ -491,7 +505,7 @@ async function addAllIndividually(cache, paths, { renew = false } = {}) {
           if (renew) await cache.put(path, stored);
           return;
         }
-        const response = await fetch(path);
+        const response = await fetch(path, fetchOptions);
         // Chromium holds the connection of a response whose body is never
         // read, and the batch stalls once the per-host connections run out.
         if (isStorableAsset(path, response)) await cache.put(path, response);

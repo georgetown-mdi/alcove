@@ -37,8 +37,8 @@ import type { StandaloneBroker } from "../utils/standaloneBroker.ts";
 
 // A page left open across a deployment, on a host that answers a file of the
 // build before it with 200 and its root document. The deployment is a stand-in
-// for a second build: once `deployAnotherBuild` runs, the host has none of the
-// asset files the open pages came from.
+// for a second build: once every asset file is removed from the host, it has
+// none of the files the open pages came from.
 
 const STORE_TIMEOUT_MS = 30_000;
 const SETUP_TIMEOUT_MS = 120_000;
@@ -104,9 +104,10 @@ describe.skipIf(!hasHostedBuild)("a page left open across a deployment", () => {
       .poll(() => storedAssets(page), { timeout: STORE_TIMEOUT_MS })
       .toEqual(builtAssets);
 
-  function deployAnotherBuild(): void {
+  /** Has the host answer `paths` as it does a file it does not have. */
+  function removeFromHost(paths: Array<string>): void {
     const body = readFileSync(join(hostedOutput, "index.html"), "utf8");
-    for (const path of builtAssets)
+    for (const path of paths)
       files.set(path, {
         body,
         headers: {
@@ -133,6 +134,35 @@ describe.skipIf(!hasHostedBuild)("a page left open across a deployment", () => {
   );
 
   test(
+    "stores a file the HTTP cache has the root document for, once the host has it again",
+    async () => {
+      const engine = builtAssets.find((path) => path.includes("psi_wasm_web"))!;
+      const page = await newPage();
+      const answeredType = () =>
+        page.evaluate(async (path) => {
+          const response = await fetch(path);
+          await response.text();
+          return response.headers.get("Content-Type");
+        }, engine);
+      // A page of this origin that registers no worker.
+      files.set("/blank.html", "<!doctype html>");
+      await page.goto(`${host.origin}/blank.html`);
+      removeFromHost([engine]);
+      expect(await answeredType()).toContain("text/html");
+      files.delete(engine);
+      assetRequests = [];
+      expect(await answeredType()).toContain("text/html");
+      expect(assetRequests).toEqual([]);
+
+      await page.goto(`${host.origin}/`);
+
+      await untilBuildStored(page);
+      expect(await answeredType()).toContain("javascript");
+    },
+    STORE_TIMEOUT_MS + LOAD_TIMEOUT_MS * 2,
+  );
+
+  test(
     "completes an exchange with the files it stored",
     async () => {
       const inviter = await newPage({
@@ -143,7 +173,7 @@ describe.skipIf(!hasHostedBuild)("a page left open across a deployment", () => {
       await acceptInvitation(acceptor, invitation);
       for (const party of [inviter, acceptor]) await untilBuildStored(party);
 
-      deployAnotherBuild();
+      removeFromHost(builtAssets);
       const answered = await fetch(`${host.origin}${builtAssets[0]}`);
       await answered.body?.cancel();
       expect(answered.status).toBe(200);

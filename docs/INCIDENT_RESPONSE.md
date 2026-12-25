@@ -209,7 +209,7 @@ After a deploy-token incident, rotate the token first ([Rotate a leaked credenti
 
 ### Clear stored files from users' browsers
 
-Do this when a build the pages served may have run a harmful script in users' browsers. A rollback alone does not end such a script: it can copy itself into the files the application's service worker stores, which later loads run without checking them ([SECURITY_DESIGN.md](SECURITY_DESIGN.md#what-it-protects-and-from-whom)). The emergency service worker, `apps/web/hosted/emergencyServiceWorker.js`, deletes every stored file, loads each open page again from the server, past the browser's own cache, and keeps saved exchanges. The load interrupts a running exchange, and it opens the address the page was first loaded at, so a user may have to find their place or open an invitation link again.
+Do this when a build the pages served may have run a harmful script in users' browsers. A rollback alone does not end such a script: it can copy itself into the files the application's service worker stores, which later loads run without checking their contents ([SECURITY_DESIGN.md](SECURITY_DESIGN.md#what-it-protects-and-from-whom)). The emergency service worker, `apps/web/hosted/emergencyServiceWorker.js`, deletes every stored file, loads each open page again from the server, past the browser's own cache, and keeps saved exchanges. The load interrupts a running exchange, and it opens the address the page was first loaded at, so a user may have to find their place or open an invitation link again.
 
 **Put it in place**, after [the pages are rolled back](#stop-or-roll-back-the-pages):
 

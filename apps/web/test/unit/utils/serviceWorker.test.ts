@@ -277,6 +277,22 @@ describe("the store-files message", () => {
     }
   });
 
+  test("asks for them past the HTTP cache, which a route warm does not", async () => {
+    const harness = await runningHarness();
+    const routeChunk = "/assets/saved-KKKK0000.js";
+    harness.network.route("/saved", () =>
+      html(`<link rel="modulepreload" href="${routeChunk}">`),
+    );
+    harness.network.route(routeChunk, () => javascript("// the route's code"));
+
+    await harness.postMessage(storeFiles);
+    await harness.postMessage("alcove-warm-routes");
+
+    for (const path of [ENGINE, WORKER])
+      expect(harness.network.cacheModesFor(path)).toEqual(["no-store"]);
+    expect(harness.network.cacheModesFor(routeChunk)).toEqual([undefined]);
+  });
+
   test("keeps a file stored several deployments ago ahead of the trim", async () => {
     const harness = await runningHarness();
     await harness.postMessage(storeFiles);

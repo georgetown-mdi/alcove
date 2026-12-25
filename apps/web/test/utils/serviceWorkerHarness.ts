@@ -322,6 +322,9 @@ export interface HarnessNetwork {
   goOnline: () => void;
   /** Every request path the worker has asked for, in order. */
   readonly requested: ReadonlyArray<string>;
+  /** The `cache` mode of each request for `path`, in order; `undefined` for
+   * one that named none. */
+  cacheModesFor: (path: string) => Array<string | undefined>;
 }
 
 /** The driver a test uses to run the worker's lifecycle and its fetch handler. */
@@ -381,11 +384,16 @@ function requestUrl(request: RequestLike): string {
 export function createServiceWorkerHarness(): ServiceWorkerHarness {
   const routes = new Map<string, RouteHandler>();
   const requested: Array<string> = [];
+  const cacheModes: Array<string | undefined> = [];
   let offline = false;
 
-  const fetchImpl = async (request: RequestLike): Promise<Response> => {
+  const fetchImpl = async (
+    request: RequestLike,
+    init?: RequestInit,
+  ): Promise<Response> => {
     const url = new URL(requestUrl(request));
     requested.push(url.pathname);
+    cacheModes.push(init?.cache);
     if (offline) throw new TypeError("Failed to fetch");
     const handler = routes.get(url.pathname);
     if (handler === undefined)
@@ -524,6 +532,8 @@ export function createServiceWorkerHarness(): ServiceWorkerHarness {
         offline = false;
       },
       requested,
+      cacheModesFor: (path) =>
+        cacheModes.filter((_, index) => requested[index] === path),
     },
     storageFails: {
       open: (fails) => {
