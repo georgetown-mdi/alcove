@@ -2159,6 +2159,45 @@ describe("console acceptor of an invitation from a partner who signs", () => {
       saysNothingOf("Allowed relays below");
     });
 
+    test("warns where that file keeps another coordination server than the invitation's", async () => {
+      const own = "own.example.org:9000/peers";
+      stubServerJobAccept({
+        rendezvous: APART,
+        keptConfiguration: () => ({
+          ...KEPT,
+          keptSettings: [
+            {
+              setting: "coordinationServer",
+              invitation: "127.0.0.1:3000/api/",
+              kept: own,
+            },
+          ],
+        }),
+      });
+      await openHeld(await encodeToken(WEBRTC_ENDPOINT));
+      const shown = () =>
+        page.getByRole("group", { name: "How this console connects" }).element()
+          .textContent;
+      await expect
+        .poll(shown)
+        .toContain(
+          `This console connects through ${own}, not through the one the ` +
+            "invitation names, wss://127.0.0.1:3000/api/.",
+        );
+      expect(shown()).toContain(
+        "Your alcove.yaml names another coordination server",
+      );
+      expect(shown()).toContain(
+        "change the coordination server in your alcove.yaml, then open this " +
+          "invitation again.",
+      );
+      expect(shown()).not.toContain("ws://");
+      expect(shown()).toContain(
+        "sets this console's coordination server to the one the invitation " +
+          "names, replacing",
+      );
+    });
+
     test("with no key the accept stays shut, after a reload too", async () => {
       const { folder, options } = workingFolder();
       stubServerJobAccept({ rendezvous: APART, ...options });

@@ -177,8 +177,9 @@ export type TermsUpdateFileStatus = WorkingFolderFileStatus;
  *   `cliMessage` is.
  * - `preview-changed`: the check just before the apply listed other changes
  *   than the preview whose digest the body sent, so nothing was applied;
- *   `changes`, `update` and `previewDigest` are that check's, as a `preview`
- *   answer of `POST /api/jobs/config/preview-terms` states them.
+ *   `changes`, `update`, `previewDigest` and `cliWarning` are that check's,
+ *   as a `preview` answer of `POST /api/jobs/config/preview-terms` states
+ *   them.
  * - `refused`: the check or the apply exited non-zero and changed nothing;
  *   `cliMessage` is its labelled stderr tail, raw apart from control
  *   characters, or null.
@@ -193,14 +194,16 @@ export type JobTermsApplyResponse =
 
 /**
  * A change list a check of an update answered: `changes`, as
- * {@link termsPreviewChanges} states it; `update`, the text checked; and
+ * {@link termsPreviewChanges} states it; `update`, the text checked;
  * `previewDigest`, which identifies the line the check printed
- * ({@link isTermsPreviewDigest}).
+ * ({@link isTermsPreviewDigest}); and `cliWarning`, where the check warned,
+ * its labelled stderr tail, raw as `cliMessage` is.
  */
 export interface JobTermsListedPreview {
   changes: JobTermsPreviewChanges;
   update: string;
   previewDigest: string;
+  cliWarning?: string;
 }
 
 /**
@@ -267,9 +270,10 @@ export const MAX_TERMS_PREVIEW_STDOUT_LENGTH =
   PREVIEW_MAX_DIFFERENCES *
     jsonStringElementLength(PREVIEW_DIFFERENCE_MAX_LENGTH);
 
-/** The cap on a `POST /api/jobs/config/preview-terms` answer: the preview,
- * which is all printable ASCII, the update it checked, at six JSON bytes a
- * code unit, and the object around them. */
+/** The cap on a `POST /api/jobs/config/preview-terms` answer without the
+ * CLI's warning, for which the page adds its own bound: the preview, which is
+ * all printable ASCII, the update it checked, at six JSON bytes a code unit,
+ * and the object around them. */
 export const MAX_TERMS_PREVIEW_RESPONSE_BYTES =
   MAX_TERMS_PREVIEW_STDOUT_LENGTH + 6 * MAX_TERMS_UPDATE_TEXT_LENGTH + 1024;
 
@@ -378,7 +382,9 @@ export function termsUpdatePreviewOf(
  *   update would change; `changes` is its `delta`'s fields and `stated`, as the CLI
  *   printed them, and `update` is the text it checked, the pasted text or
  *   the chosen file's as read, which is what an apply of this list sends,
- *   with `previewDigest`. Nothing was written.
+ *   with `previewDigest`; `cliWarning` is what the command warned of the
+ *   update, as that every run under its terms would be refused. Nothing was
+ *   written.
  * - `file-unavailable`, `file-unreadable`, `file-too-large`:
  *   {@link TermsUpdateFileStatus}.
  * - `refused`, `configuration-changed`, `timeout`, `error`: as for
@@ -410,16 +416,20 @@ export function termsPreviewChanges(
   };
 }
 
-/** A listed check of `update` as the {@link JobTermsListedPreview} of an
- * answer. */
-export function termsListedPreview(listed: {
-  preview: TermsUpdatePreview;
-  update: string;
-  previewDigest: string;
-}): JobTermsListedPreview {
+/** A listed check of `update`, and what the CLI warned of it or null, as the
+ * {@link JobTermsListedPreview} of an answer. */
+export function termsListedPreview(
+  listed: {
+    preview: TermsUpdatePreview;
+    update: string;
+    previewDigest: string;
+  },
+  cliWarning: string | null,
+): JobTermsListedPreview {
   return {
     changes: termsPreviewChanges(listed.preview),
     update: listed.update,
     previewDigest: listed.previewDigest,
+    ...(cliWarning !== null ? { cliWarning } : {}),
   };
 }

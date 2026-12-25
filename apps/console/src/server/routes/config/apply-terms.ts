@@ -85,7 +85,10 @@ export const route = defineJobRoute({
         case "preview-changed":
           return jobJsonResponse({
             status: "preview-changed",
-            ...termsListedPreview(result),
+            ...termsListedPreview(
+              result,
+              refusalCliMessage(TERMS_APPLY_CAUSE_HEAD, result.stderrTail),
+            ),
           } satisfies JobTermsApplyResponse);
         case "refused":
           return jobJsonResponse({

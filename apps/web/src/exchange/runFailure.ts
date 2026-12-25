@@ -875,6 +875,33 @@ function consoleApiRefusalContent(
   return undefined;
 }
 
+/** A console run that completed and has no result, since the partner's data
+ * could not be used (the CLI's exit 76): the CLI's own next step, or its whole
+ * report where the event holds no step apart from it. */
+function unusablePartnerDataContent(
+  category: ExchangeErrorCategory,
+  error: unknown,
+): FailureContent | undefined {
+  if (
+    category !== "output" ||
+    !(error instanceof RelayedTerminalError) ||
+    error.exitCode !== PARTNER_REFUSED_EXIT_CODE
+  )
+    return undefined;
+  const title = "Your partner's data could not be used";
+  return error.nextStep === undefined
+    ? { category, title, message: sanitizedFailureMessage(error) }
+    : {
+        category,
+        title,
+        message: sanitizeKeepingLineBreaks(
+          error.nextStep,
+          COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+        ),
+        ...reportedCauseFields(relayedReport(error)),
+      };
+}
+
 /** A write of the results that failed after the linkage completed. */
 function lostWriteContent(
   category: ExchangeErrorCategory,
@@ -1573,6 +1600,7 @@ function unattributedFailureContent(
  */
 const FAILURE_FAMILIES: ReadonlyArray<FailureFamily> = [
   consoleApiRefusalContent,
+  unusablePartnerDataContent,
   lostWriteContent,
   browserRunRefusalContent,
   relayedTerminalContent,

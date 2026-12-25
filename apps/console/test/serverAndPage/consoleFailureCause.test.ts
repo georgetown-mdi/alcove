@@ -444,6 +444,10 @@ const BOTH_SWEPT =
   "may have removed the other's files. Both of you turn off " +
   `"${SWEEP_CONTROL_LABEL}" before the next run.`;
 
+/** The one command of the CLI's a remedy prints with its flag, for the
+ * operator to run in the working folder. */
+const REPLACE_RELAY_KEY_COMMAND = "alcove relay enroll --replace-relay-key";
+
 const CLI_NO_SHOW_MESSAGE =
   "Your partner did not arrive in the shared folder within 90 seconds.\n" +
   "Check that you and your partner use the same folder and that it is " +
@@ -470,7 +474,9 @@ describe("a console run that failed on a catalog cause", () => {
       cause.kind !== "coordination-certificate-unverified" &&
       cause.kind !== "memory-shortfall"
     )
-      expect(failure.message).not.toContain("--");
+      expect(
+        failure.message.replace(REPLACE_RELAY_KEY_COMMAND, ""),
+      ).not.toContain("--");
     expect(failure.message).not.toContain("the CLI's text");
     expect(failure.reportedCause).toBeUndefined();
     expect(failure.title).not.toBe("Exchange failed");
@@ -1168,10 +1174,23 @@ describe("a console run that failed on a catalog cause", () => {
           relayed("the CLI's text", { failureCause: cause, exitCode: 69 }),
           { channel: "webrtc" },
         );
-        expect(failure.message).not.toMatch(
-          /connection\.|NODE_[A-Z_]+|--[a-z]/,
-        );
+        expect(
+          failure.message.replace(REPLACE_RELAY_KEY_COMMAND, ""),
+        ).not.toMatch(/connection\.|NODE_[A-Z_]+|--[a-z]/);
       }
+  });
+
+  test("a relay that holds another key names the command that replaces it", () => {
+    expect(
+      failureFor(
+        "exchange",
+        relayed("the CLI's text", {
+          failureCause: SAMPLES["relay-key-refused"][1],
+          exitCode: 69,
+        }),
+        { channel: "webrtc" },
+      ).message,
+    ).toContain(`running ${REPLACE_RELAY_KEY_COMMAND} in the working folder`);
   });
 
   test.each([
@@ -1751,12 +1770,14 @@ describe("a console run that failed on a catalog cause", () => {
       "The relay registrar does not hold the key that signed this " +
         "exchange's relay key registration. Until the registrar holds this " +
         "exchange's current key, the relay refuses your runs: run alcove " +
-        "relay enroll in the working folder with its option to replace the " +
-        "key the registrar holds, enter the relay-owner token when asked, " +
-        "then try again.",
+        "relay enroll --replace-relay-key in the working folder, enter the " +
+        "relay-owner token when asked, then try again.",
     );
     expect(refused.reportedCause).toBe("HTTP 409: the proof does not verify");
-    expect(shown(keyNotKept).message).toContain("run alcove relay enroll");
+    for (const cause of [keyNotKept, requestRefused])
+      expect(shown(cause).message).toContain(
+        `run ${REPLACE_RELAY_KEY_COMMAND} in the working folder`,
+      );
     expect(shown(requestRefused).message).toContain(
       "Check relay_registrar in your working folder's alcove.yaml.",
     );

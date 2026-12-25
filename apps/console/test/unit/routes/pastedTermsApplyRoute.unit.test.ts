@@ -276,6 +276,7 @@ describe("POST /api/jobs/config/apply-terms", () => {
           stated: [],
         },
         previewDigest: "b".repeat(64),
+        stderrTail: null,
         update: PASTED,
       },
       200,

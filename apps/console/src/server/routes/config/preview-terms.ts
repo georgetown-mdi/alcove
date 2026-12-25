@@ -16,7 +16,7 @@ import { defineJobRoute } from "../../jobRoute";
 
 import type { JobTermsPreviewResponse } from "@alcove/console-job-api/termsUpdate";
 
-/** The cause link's head for the CLI's reason. */
+/** The cause link's head for the CLI's reason or warning. */
 const TERMS_PREVIEW_CAUSE_HEAD = "alcove terms apply";
 
 /**
@@ -69,7 +69,10 @@ export const route = defineJobRoute({
         case "preview":
           return jobJsonResponse({
             status: "preview",
-            ...termsListedPreview(result),
+            ...termsListedPreview(
+              result,
+              refusalCliMessage(TERMS_PREVIEW_CAUSE_HEAD, result.stderrTail),
+            ),
           } satisfies JobTermsPreviewResponse);
         case "file-unavailable":
         case "file-unreadable":

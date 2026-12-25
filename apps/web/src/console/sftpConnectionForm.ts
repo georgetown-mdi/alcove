@@ -446,14 +446,6 @@ function directDirectoryError(
   };
 }
 
-/**
- * What the console says when an opened configuration names separate folders and
- * retain mode is off for it, and on the form that changes its connection: the
- * CLI's `--outbound-path` precondition, named by the control the operator has.
- */
-export const SPLIT_DIRECTORY_RETAIN_REQUIREMENT =
-  'Separate folders need "Keep every exchange file" turned on.';
-
 /** The title of the refusal of a run or an invitation whose SFTP connection
  * names one of the console's own files as its credential. */
 export const SFTP_CREDENTIAL_CONSOLE_FILE_TITLE =

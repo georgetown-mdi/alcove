@@ -220,6 +220,19 @@ export function termsApplyWarningNotice(
     : undefined;
 }
 
+const TERMS_PREVIEW_WARNED_LEAD =
+  "The command line warned while checking the update.";
+
+/** The notice beside a listed preview the CLI warned about, its own warning
+ * escaped here; undefined where it gave none. */
+export function termsPreviewWarningNotice(
+  outcome: TermsPreviewOutcome,
+): string | undefined {
+  return outcome.kind === "preview" && outcome.cliWarning !== undefined
+    ? `${TERMS_PREVIEW_WARNED_LEAD} ${cliMessageSentence(outcome.cliWarning)}`
+    : undefined;
+}
+
 /** Where applying a terms update the operator pasted stands. */
 export type ConsoleTermsApplyState =
   | { status: "idle" }

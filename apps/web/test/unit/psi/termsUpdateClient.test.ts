@@ -375,6 +375,42 @@ describe("previewConsoleTermsUpdate", () => {
       },
     ],
     [
+      "a listed preview the CLI warned about",
+      answering({
+        status: "preview",
+        changes: { otherTerms: [], stated: [] },
+        update: UPDATE,
+        previewDigest: DIGEST,
+        cliWarning: "every exchange would be refused",
+      }),
+      {
+        kind: "preview",
+        preview: {
+          delta: {
+            received: undefined,
+            sent: undefined,
+            partnerDeduplicate: undefined,
+            otherTerms: [],
+          },
+          stated: [],
+        },
+        update: UPDATE,
+        previewDigest: DIGEST,
+        cliWarning: "every exchange would be refused",
+      },
+    ],
+    [
+      "a listed preview whose warning is not text",
+      answering({
+        status: "preview",
+        changes: CHANGES,
+        update: UPDATE,
+        previewDigest: DIGEST,
+        cliWarning: null,
+      }),
+      { kind: "error" },
+    ],
+    [
       "a listed preview naming no text it checked",
       answering({ status: "preview", changes: CHANGES, previewDigest: DIGEST }),
       { kind: "error" },

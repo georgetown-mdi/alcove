@@ -1267,12 +1267,7 @@ export function InviterScreen() {
       setTermsPreview({
         source,
         generation,
-        outcome: {
-          kind: "preview",
-          preview: outcome.preview,
-          update: outcome.update,
-          previewDigest: outcome.previewDigest,
-        },
+        outcome: { ...outcome, kind: "preview" },
       });
     setTermsApplying(false);
     if (outcome.kind !== "applied") {
@@ -1314,6 +1309,12 @@ export function InviterScreen() {
           stepsTerms: settingsTerms,
           fileTerms: undefined,
         });
+  // The server an opened sftp file names, with the change made to it here.
+  const openedServer = openedSftpServer(mountedConfiguration);
+  const shownOpenedServer =
+    openedServer !== undefined && openedSftpEdit !== undefined
+      ? editedSftpServer(openedServer, openedSftpEdit)
+      : openedServer;
   const ownSettingsDrafts =
     openedOwnSettings !== undefined &&
     editor !== undefined &&
@@ -1321,7 +1322,10 @@ export function InviterScreen() {
       ? {
           channel: configurationChannel,
           connectionTuning,
-          exchangeFiles,
+          exchangeFiles: withRequiredRetain(
+            exchangeFiles,
+            usesSeparateFolders(shownOpenedServer),
+          ),
           csvDelimiter,
           includeOwnColumns: stepsOwnChoices?.includeOwnColumns,
           includeMatchingKey: stepsOwnChoices?.includeMatchingKey,
@@ -1419,7 +1423,6 @@ export function InviterScreen() {
   const unreadableCredentials = openedUnreadableCredentials(
     standingConfiguration,
   );
-  const openedServer = openedSftpServer(mountedConfiguration);
   const inPlaceSigningIdentity =
     chosenRunMode === "server-job"
       ? inPlaceSigningIdentityShown(mountedConfiguration, receipts)
@@ -1465,14 +1468,13 @@ export function InviterScreen() {
   const hostedSeparateFolders = hostedSftpValues.outboundPath !== undefined;
   // Separate folders turn keeping every exchange file on for the run. The
   // person's own choice stays in `exchangeFiles`, so naming one folder again
-  // restores it. A kept or opened alcove.yaml's own connection is its file's.
+  // restores it. A kept alcove.yaml's own connection is its file's.
   const separateFolders =
     transport === "sftp" &&
     (hostedSftpOffered
       ? hostedSeparateFolders
       : keptConfigurationShown === undefined &&
-        openedSftpServer(mountedConfiguration) === undefined &&
-        usesSeparateFolders(sftpConnection));
+        usesSeparateFolders(shownOpenedServer ?? sftpConnection));
   const runExchangeFiles = withRequiredRetain(exchangeFiles, separateFolders);
   const { confirmPresentedKey, dialog: hostKeyDialog } =
     useHostKeyConfirmation();
@@ -3070,11 +3072,7 @@ export function InviterScreen() {
                 signalingServer={signalingServer}
                 onSignalingServer={setSignalingServer}
                 openedChannel={configurationChannel}
-                openedSftpServer={
-                  openedServer !== undefined && openedSftpEdit !== undefined
-                    ? editedSftpServer(openedServer, openedSftpEdit)
-                    : openedServer
-                }
+                openedSftpServer={shownOpenedServer}
                 {...(openedServer !== undefined &&
                 loadedSftpForm !== undefined &&
                 ownSettingsDrafts !== undefined

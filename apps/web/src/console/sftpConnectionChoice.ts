@@ -1,5 +1,3 @@
-import { SPLIT_DIRECTORY_RETAIN_REQUIREMENT } from "./sftpConnectionForm";
-
 import type { SFTPEndpoint } from "@alcove/core/config/invitation";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
 
@@ -48,21 +46,6 @@ export function usesSeparateFolders(
     connection?.inboundPath !== undefined &&
     connection.outboundPath !== undefined
   );
-}
-
-/**
- * Why the server an opened configuration names cannot run with the exchange's
- * current file-handling choice -- separate folders need retain mode -- or
- * undefined when the two agree. A connection set up on the page turns retain
- * mode on itself (`withRequiredRetain`).
- */
-export function splitDirectoryRetainProblem(
-  connection: SftpConnectionProjection | null | undefined,
-  retainFiles: boolean,
-): string | undefined {
-  return usesSeparateFolders(connection) && !retainFiles
-    ? SPLIT_DIRECTORY_RETAIN_REQUIREMENT
-    : undefined;
 }
 
 /** The connection's display label: its locator (`host[:port] [directories]`), so

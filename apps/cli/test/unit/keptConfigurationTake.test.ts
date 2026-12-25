@@ -205,6 +205,81 @@ describe("keptSettingDifferences", () => {
     ]);
   });
 
+  const coordinationDifferences = (
+    keptServer: { port?: number; path?: string; secure?: boolean },
+    invited: { port?: number; path?: string },
+  ) =>
+    keptSettingDifferences(
+      {
+        channel: "webrtc",
+        server: { host: "peer.example.org", ...keptServer },
+      },
+      { channel: "webrtc", host: "peer.example.org", ...invited },
+    );
+
+  test.each([
+    ["the default port, written in the configuration", { port: 443 }, {}],
+    ["the default port, written in the invitation", {}, { port: 443 }],
+    ["the default path, written in the configuration", { path: "/" }, {}],
+    ["the default path, written in the invitation", {}, { path: "/" }],
+    [
+      "a trailing slash in the configuration",
+      { path: "/psi/" },
+      { path: "/psi" },
+    ],
+    ["a trailing slash in the invitation", { path: "/psi" }, { path: "/psi/" }],
+    ["a plaintext port left to its default", { secure: false }, {}],
+    [
+      "the plaintext default port, written in the invitation",
+      { secure: false },
+      { port: 80 },
+    ],
+  ])("names no other coordination server for %s", (_, keptServer, invited) => {
+    expect(coordinationDifferences(keptServer, invited)).toEqual([]);
+  });
+
+  test.each([
+    [
+      "the TLS default port against a plaintext configuration",
+      { secure: false },
+      { port: 443 },
+      "peer.example.org:443",
+      "peer.example.org",
+    ],
+    [
+      "another port in the configuration",
+      { port: 8443 },
+      {},
+      "peer.example.org",
+      "peer.example.org:8443",
+    ],
+    [
+      "another port in the invitation",
+      { path: "/psi" },
+      { port: 8443, path: "/psi" },
+      "peer.example.org:8443/psi",
+      "peer.example.org/psi",
+    ],
+    [
+      "a second trailing slash",
+      { path: "/psi//" },
+      { path: "/psi" },
+      "peer.example.org/psi",
+      "peer.example.org/psi//",
+    ],
+  ])(
+    "names another coordination server for %s",
+    (_, keptServer, invited, invitationText, keptText) => {
+      expect(coordinationDifferences(keptServer, invited)).toEqual([
+        {
+          setting: "coordinationServer",
+          invitation: invitationText,
+          kept: keptText,
+        },
+      ]);
+    },
+  );
+
   test("compares no folder of a shared-folder connection", () => {
     expect(
       keptSettingDifferences(

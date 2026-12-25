@@ -256,6 +256,7 @@ import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { HeldInvitation } from "./heldInvitations";
 import type { JobFolderView } from "@alcove/console-job-api/jobFolderContents";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
+import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 import type { RecordUnavailableReason } from "@alcove/console-job-api/recordUnavailableReason";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 import type { RendezvousLeg } from "./jobRendezvous";
@@ -291,6 +292,7 @@ export type PastedTermsApplyResult =
       kind: "preview-changed";
       preview: TermsUpdatePreview;
       previewDigest: string;
+      stderrTail: PartnerOriginText | null;
       update: string;
     }
   | { kind: "busy" | "exchange-running" | "configuration-changed" };
@@ -3301,12 +3303,7 @@ export class JobManager {
       if (checked.kind !== "preview") return checked;
       if (stop.signal.aborted) return { kind: "failed" };
       if (checked.previewDigest !== previewDigest)
-        return {
-          kind: "preview-changed",
-          preview: checked.preview,
-          previewDigest: checked.previewDigest,
-          update,
-        };
+        return { ...checked, kind: "preview-changed", update };
       const result = await runPastedTermsApply(childArgs);
       if (result.kind === "applied") this.reopenWhereWritten(opened.source);
       return result;

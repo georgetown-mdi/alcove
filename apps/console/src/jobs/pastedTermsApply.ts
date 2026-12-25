@@ -58,7 +58,12 @@ export type PastedTermsApplyChildResult =
  * its shape; otherwise as for {@link PastedTermsApplyChildResult}.
  */
 export type PastedTermsPreviewChildResult =
-  | { kind: "preview"; preview: TermsUpdatePreview; previewDigest: string }
+  | {
+      kind: "preview";
+      preview: TermsUpdatePreview;
+      previewDigest: string;
+      stderrTail: PartnerOriginText | null;
+    }
   | { kind: "refused"; stderrTail: PartnerOriginText | null }
   | { kind: "timeout" }
   | { kind: "failed" };
@@ -254,7 +259,7 @@ export async function runPastedTermsPreview(
     args,
     pastedTermsPreviewArgv,
     MAX_TERMS_PREVIEW_STDOUT_LENGTH,
-    (stdout) => {
+    (stdout, stderrTail) => {
       const preview =
         stdout === undefined ? undefined : termsPreviewOfStdout(stdout);
       return stdout === undefined || preview === undefined
@@ -263,6 +268,7 @@ export async function runPastedTermsPreview(
             kind: "preview" as const,
             preview,
             previewDigest: termsPreviewDigest(stdout),
+            stderrTail,
           };
     },
   );
