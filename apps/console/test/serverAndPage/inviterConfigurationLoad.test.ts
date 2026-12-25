@@ -42,9 +42,9 @@ import {
   resolveCsvDelimiter,
 } from "@components/csvDelimiterChoice";
 import {
+  canonicalPartnerBoundTerms,
   csvDelimiterFromDocument,
   editorWithLoadedTerms,
-  termsEditedSinceOpened,
   termsSettingsStatedBy,
   termsSettingsWithNoControl,
 } from "@console/loadedConfig";
@@ -89,6 +89,7 @@ import {
   inviterScreenReducer,
   keysFromOpenedConfiguration,
   openedTermsSaved,
+  openedTermsStanding,
   sectionToRestore,
 } from "@exchange/inviterScreenModel";
 
@@ -307,6 +308,17 @@ function statedColumns(): Metadata {
  * the one column {@link documentColumns} sends to the partner, goes unnamed. */
 function fourOfFiveColumns(): Metadata {
   return documentColumns(COLUMNS.slice(0, 4));
+}
+
+/** Whether the terms `editor` builds differ from the opened file's. */
+function termsEditedSinceOpened(
+  baseline: string | undefined,
+  editor: InviterEditor,
+): boolean {
+  return (
+    baseline !== undefined &&
+    canonicalPartnerBoundTerms(buildAdvancedInvite(editor.draft)) !== baseline
+  );
 }
 
 function columnRole(state: InviterScreenState, name: string) {
@@ -1377,6 +1389,202 @@ describe("a loaded configuration reaches the editor once a file is read", () => 
   });
 });
 
+describe("an edit of an opened configuration's steps", () => {
+  /** `document` opened, its keys those its own columns supply unless it
+   * states others. */
+  function openedOver(document: Partial<DisclosedExchangeDocument>) {
+    return withFileRead(
+      loadedInto(
+        INVITER_SCREEN_INITIAL,
+        sftpDocument({
+          linkageTerms: getDefaultLinkageTerms(
+            "County Health",
+            document.metadata ?? documentColumns(),
+          ),
+          ...document,
+        }),
+      ),
+    );
+  }
+
+  function edited(
+    state: InviterScreenState,
+    edit: (editor: InviterEditor, csv: AcquiredCsv) => InviterEditor,
+  ): InviterScreenState {
+    if (state.editor === undefined || state.acquired === undefined)
+      throw new Error("expected an editor over a committed file");
+    return inviterScreenReducer(state, {
+      type: "editor-applied",
+      editor: edit(state.editor, state.acquired),
+    });
+  }
+
+  /** `program_code` sent, then set back to what the open left it as. */
+  function sentAndSetBack(state: InviterScreenState): InviterScreenState {
+    return (["payload", "ignored"] as const).reduce(
+      (held, choice) =>
+        edited(
+          held,
+          (editor, csv) =>
+            editorWithColumnDisclosure(editor, csv, "program_code", choice)
+              .editor,
+        ),
+      state,
+    );
+  }
+
+  /** Whether a start would save terms the partner does not hold. */
+  function warned(state: InviterScreenState): boolean {
+    if (state.editor === undefined) throw new Error("expected an editor");
+    return (
+      openedTermsStanding(state) === undefined &&
+      termsEditedSinceOpened(state.loadedTermsBaseline, state.editor)
+    );
+  }
+
+  test("set back over steps that hold the file whole is no edit", () => {
+    const opened = openedOver({ metadata: statedColumns() });
+    const back = sentAndSetBack(opened);
+    expect(openedTermsStanding(back)).toEqual(openedTermsStanding(opened));
+    expect(warned(back)).toBe(false);
+  });
+
+  test("set back over steps that could not hold a sent identifier stays an edit, which the partner's terms differ from", () => {
+    const opened = openedOver({
+      metadata: statedColumns().map((column) =>
+        column.name === "client_id"
+          ? { ...column, isPayload: true }
+          : column.name === "last_name"
+            ? { ...column, type: "identifier", role: "identifier" }
+            : column,
+      ),
+    });
+    expect(columnRole(opened, "client_id")?.role).toBe("ignored");
+    expect(openedTermsStanding(opened)).toBeDefined();
+    expect(warned(opened)).toBe(false);
+
+    const back = sentAndSetBack(opened);
+    expect(openedTermsStanding(back)).toBeUndefined();
+    expect(warned(back)).toBe(true);
+    expect(
+      warned(
+        edited(
+          back,
+          (editor, csv) =>
+            editorWithColumnDisclosure(editor, csv, "client_id", "payload")
+              .editor,
+        ),
+      ),
+    ).toBe(false);
+  });
+
+  test("a sent column the input lacks is missing from what a start saves after an edit, and the partner's terms differ", () => {
+    const opened = openedOver({
+      metadata: [
+        ...statedColumns(),
+        { name: "office", type: "other", role: "payload", isPayload: true },
+      ],
+    });
+    expect(openedTermsStanding(opened)?.terms.metadata).toContainEqual(
+      expect.objectContaining({ name: "office", isPayload: true }),
+    );
+    expect(warned(opened)).toBe(false);
+
+    const back = sentAndSetBack(opened);
+    expect(openedTermsStanding(back)).toBeUndefined();
+    if (back.editor === undefined) throw new Error("expected an editor");
+    const saved = buildAdvancedInvite(back.editor.draft);
+    expect(saved.linkageTerms.payload?.send).toBeUndefined();
+    expect(saved.metadata.map(({ name }) => name)).not.toContain("office");
+    expect(warned(back)).toBe(true);
+  });
+
+  test("a linkage column the input lacks leaves its keys out of what a start saves after an edit, and the partner's terms differ", () => {
+    const metadata: Metadata = [
+      ...statedColumns(),
+      { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
+    ];
+    const linkageTerms = getDefaultLinkageTerms("County Health", metadata);
+    const opened = openedOver({ metadata, linkageTerms });
+    expect(warned(opened)).toBe(false);
+
+    const back = sentAndSetBack(opened);
+    if (back.editor === undefined) throw new Error("expected an editor");
+    const review = reviewValidation(back.editor);
+    expect(review.canGenerate).toBe(true);
+    expect(review.terms?.linkageKeys.length).toBeLessThan(
+      linkageTerms.linkageKeys.length,
+    );
+    expect(warned(back)).toBe(true);
+  });
+
+  test.each(
+    (["sftp", "filedrop", "webrtc"] as const).flatMap((channel) =>
+      [statedColumns(), documentColumns(), undefined].map(
+        (metadata) => [channel, metadata] as const,
+      ),
+    ),
+  )(
+    "the steps of a %s file they hold whole build the terms it states",
+    (channel, metadata) => {
+      const opened = openedOver({
+        channel,
+        ...(channel === "sftp" ? {} : { server: undefined }),
+        metadata,
+      });
+      if (opened.editor === undefined) throw new Error("expected an editor");
+      expect(opened.loadedTermsBaseline).toBeDefined();
+      expect(
+        termsEditedSinceOpened(opened.loadedTermsBaseline, opened.editor),
+      ).toBe(false);
+    },
+  );
+
+  test("steps sending the file's columns in the input's own order send what the partner holds", () => {
+    const [clientId, firstName, , dob] = statedColumns();
+    const opened = openedOver({
+      metadata: [
+        {
+          name: "program_code",
+          type: "other",
+          role: "payload",
+          isPayload: true,
+        },
+        { ...clientId, isPayload: true, description: "The client's number" },
+        firstName,
+        dob,
+        {
+          name: "last_name",
+          type: "identifier",
+          role: "identifier",
+          isPayload: false,
+        },
+      ],
+    });
+    expect(columnRole(opened, "client_id")?.role).toBe("ignored");
+    const resent = edited(
+      opened,
+      (editor, csv) =>
+        editorWithColumnDisclosure(editor, csv, "client_id", "payload").editor,
+    );
+    expect(openedTermsStanding(resent)).toBeUndefined();
+    expect(warned(resent)).toBe(false);
+  });
+
+  test("set back over steps that could not hold the cleaning stays an edit, with the partner's terms unchanged", () => {
+    const opened = openedOver({
+      metadata: statedColumns(),
+      standardization: [
+        { output: "first_name", input: "household_id", steps: [] },
+      ],
+    });
+    expect(openedTermsStanding(opened)).toBeDefined();
+    const back = sentAndSetBack(opened);
+    expect(openedTermsStanding(back)).toBeUndefined();
+    expect(warned(back)).toBe(false);
+  });
+});
+
 describe("a configuration that does not say which column holds a common ID", () => {
   const columns = ["CIN", "Medicaid ID", "last_name"];
   const csv: AcquiredCsv = {
@@ -1718,10 +1926,9 @@ describe("a column the configuration does not name is kept back", () => {
   });
 });
 
-// A document stating no `metadata` has no column roles of its own, so opening it
-// over a file the operator already edited keeps their edits rather than
-// returning the draft to what the file's headers infer.
-describe("a document stating no column roles keeps the operator's own", () => {
+// Opening a document fills the steps from it alone, so one stating no
+// `metadata` takes the roles the file's headers infer, whatever the steps held.
+describe("a document replaces the column roles the steps held", () => {
   function withProgramCodeSent(): InviterScreenState {
     const committed = withFileCommitted(INVITER_SCREEN_INITIAL, acquired());
     if (committed.editor === undefined || committed.acquired === undefined)
@@ -1739,18 +1946,50 @@ describe("a document stating no column roles keeps the operator's own", () => {
     });
   }
 
-  test("a column the operator set sent stays sent", () => {
+  test("a column the operator set sent is not sent by one stating no roles", () => {
     const opened = withLoadedTermsDerived(
       loadedInto(withProgramCodeSent(), sftpDocument()),
     );
     expect(columnRole(opened, "program_code")).toMatchObject({
-      role: "payload",
-      isPayload: true,
+      role: "ignored",
+      isPayload: false,
     });
     expect(noticesOf(opened)).toEqual([]);
   });
 
-  test("a document that states its roles still replaces them", () => {
+  test("nothing an earlier open filled is left by a barer document", () => {
+    const terms = getDefaultLinkageTerms("County Health");
+    const bare = sftpDocument({
+      includeOwnColumns: undefined,
+      includeMatchingKey: undefined,
+    });
+    const first = withFileRead(loadedInto(INVITER_SCREEN_INITIAL, bare));
+    const full = withFileRead(
+      loadedInto(
+        INVITER_SCREEN_INITIAL,
+        sftpDocument({
+          linkageTerms: {
+            ...terms,
+            deduplicate: !terms.deduplicate,
+            output: { expectsOutput: true, shareWithPartner: false },
+            linkageKeys: terms.linkageKeys.slice(1),
+            legalAgreement: { reference: "MOU-7" },
+          },
+          metadata: documentColumns(),
+          standardization: (first.editor?.draft.standardization ?? []).map(
+            (transformation) => ({ ...transformation, steps: [] }),
+          ),
+        }),
+      ),
+    );
+    expect(columnRole(full, "program_code")?.isPayload).toBe(true);
+    const again = withLoadedTermsDerived(loadedInto(full, bare));
+    expect(again.editor?.draft).toEqual(first.editor?.draft);
+    expect(openedTermsStanding(again)).toBeDefined();
+    expect(openedTermsStanding(again)).toEqual(openedTermsStanding(first));
+  });
+
+  test("a document that states its roles replaces them", () => {
     const opened = withLoadedTermsDerived(
       loadedInto(
         withProgramCodeSent(),
@@ -2170,7 +2409,15 @@ describe("the terms an opened configuration built are compared, not tracked", ()
   }
 
   const applied = withFileRead(
-    loadedInto(INVITER_SCREEN_INITIAL, sftpDocument()),
+    loadedInto(
+      INVITER_SCREEN_INITIAL,
+      sftpDocument({
+        linkageTerms: getDefaultLinkageTerms(
+          "County Health",
+          documentColumns(),
+        ),
+      }),
+    ),
   );
   const direction = applied.editor?.draft.outputDirection;
   const other: OutputDirection = direction === "both" ? "inviter" : "both";
@@ -2223,13 +2470,167 @@ describe("the terms an opened configuration built are compared, not tracked", ()
   });
 });
 
+// The party name is this party's own, not a matching term: opening a file fills
+// an empty field from it, and another name leaves the file's terms as opened.
+describe("the party name over an opened configuration", () => {
+  const document = sftpDocument({ metadata: statedColumns() });
+  const typed = (state: InviterScreenState, name: string) =>
+    inviterScreenReducer(state, { type: "name-changed", name });
+  const closed = (state: InviterScreenState) =>
+    inviterScreenReducer(state, { type: "loaded-configuration-discarded" });
+
+  test("an empty field takes the file's name, and a typed one is kept", () => {
+    expect(loadedInto(INVITER_SCREEN_INITIAL, document).name).toBe(
+      "County Health",
+    );
+    const kept = withFileRead(
+      loadedInto(typed(INVITER_SCREEN_INITIAL, "Dana Okafor"), document),
+    );
+    expect(kept.name).toBe("Dana Okafor");
+    expect(kept.editor?.draft.identity).toBe("Dana Okafor");
+  });
+
+  test("a file naming nobody leaves the field empty", () => {
+    const { identity: _identity, ...unnamed } = document.linkageTerms;
+    const opened = loadedInto(INVITER_SCREEN_INITIAL, {
+      ...document,
+      linkageTerms: unnamed,
+    });
+    expect(opened.name).toBe("");
+  });
+
+  test("a filled name follows the file when it is opened again, and a typed one does not", () => {
+    const renamedFile = {
+      ...document,
+      linkageTerms: { ...document.linkageTerms, identity: "Valley Clinic" },
+    };
+    const opened = withFileRead(loadedInto(INVITER_SCREEN_INITIAL, document));
+    const again = loadedInto(opened, renamedFile);
+    expect(again.name).toBe("Valley Clinic");
+    expect(withLoadedTermsDerived(again).editor?.draft.identity).toBe(
+      "Valley Clinic",
+    );
+    expect(loadedInto(typed(opened, "Dana Okafor"), renamedFile).name).toBe(
+      "Dana Okafor",
+    );
+  });
+
+  test("closing the configuration drops the name it filled in and keeps a typed one", () => {
+    const opened = withFileRead(loadedInto(INVITER_SCREEN_INITIAL, document));
+    expect(closed(opened).name).toBe("");
+    expect(closed(opened).editor?.draft.identity).toBe("");
+    const kept = closed(typed(opened, "Dana Okafor"));
+    expect(kept.name).toBe("Dana Okafor");
+    expect(kept.editor?.draft.identity).toBe("Dana Okafor");
+  });
+
+  test("another name leaves the file's blocks standing with only the name changed", () => {
+    const opened = withFileRead(loadedInto(INVITER_SCREEN_INITIAL, document));
+    expect(openedTermsStanding(opened)).toEqual({
+      terms: {
+        linkageTerms: document.linkageTerms,
+        metadata: document.metadata,
+      },
+      renamed: false,
+    });
+    expect(openedTermsStanding(typed(opened, "Dana Okafor"))).toEqual({
+      terms: {
+        linkageTerms: { ...document.linkageTerms, identity: "Dana Okafor" },
+        metadata: document.metadata,
+      },
+      renamed: true,
+    });
+    for (const name of ["", "  ", " County Health "])
+      expect(openedTermsStanding(typed(opened, name))).toMatchObject({
+        terms: { linkageTerms: document.linkageTerms },
+        renamed: false,
+      });
+  });
+});
+
+describe("whether the opened terms stand", () => {
+  const opened = withFileRead(
+    loadedInto(
+      INVITER_SCREEN_INITIAL,
+      sftpDocument({ metadata: statedColumns() }),
+    ),
+  );
+  const replaced = (
+    state: InviterScreenState,
+    edit: (editor: InviterEditor) => InviterEditor,
+  ) => {
+    if (state.editor === undefined) throw new Error("expected a draft");
+    return inviterScreenReducer(state, {
+      type: "editor-replaced",
+      editor: edit(state.editor),
+      announcement: "",
+    });
+  };
+
+  const withoutFirstUsedKey = (editor: InviterEditor) =>
+    editorWithKeyEnabled(
+      editor,
+      editor.draft.keys.findIndex(({ enabled }) => enabled),
+      false,
+    );
+
+  test("a cleaning step, a column role and a term each end it", () => {
+    const [cleaned] = opened.editor?.draft.standardization ?? [];
+    for (const edit of [
+      (editor: InviterEditor) =>
+        editorWithFieldSteps(editor, cleaned.output, []),
+      (editor: InviterEditor) =>
+        editorWithColumnDisclosure(
+          editor,
+          acquired(),
+          "program_code",
+          "payload",
+        ).editor,
+      withoutFirstUsedKey,
+    ])
+      expect(openedTermsStanding(replaced(opened, edit))).toBeUndefined();
+  });
+
+  test("a column role set before a file stating none was opened does not end it", () => {
+    const seeded = withFileCommitted(INVITER_SCREEN_INITIAL, acquired());
+    const sent = replaced(
+      seeded,
+      (editor) =>
+        editorWithColumnDisclosure(
+          editor,
+          acquired(),
+          "program_code",
+          "payload",
+        ).editor,
+    );
+    const over = (state: InviterScreenState) =>
+      openedTermsStanding(
+        withLoadedTermsDerived(loadedInto(state, sftpDocument())),
+      );
+    expect(over(seeded)).toBeDefined();
+    expect(over(sent)).toEqual(over(seeded));
+  });
+
+  test("a save that wrote the steps' terms makes them the file's", () => {
+    const edited = replaced(opened, withoutFirstUsedKey);
+    if (edited.editor === undefined) throw new Error("expected a draft");
+    const terms = buildAdvancedInvite(edited.editor.draft);
+    const action = openedTermsSaved(edited.editor, terms);
+    if (action === undefined) throw new Error("expected a baseline");
+    expect(openedTermsStanding(inviterScreenReducer(edited, action))).toEqual({
+      terms,
+      renamed: false,
+    });
+  });
+});
+
 // `alcove terms update` fills `linkage_terms.payload.send` from the metadata
 // where the file states other columns, and the console opens the file again:
 // the steps' terms must still be the file's, or the update would raise the
 // edited-terms warning and withdraw its own offer.
 describe("the terms after alcove terms update fills payload.send", () => {
-  const terms = getDefaultLinkageTerms("County Health");
   const metadata = documentColumns();
+  const terms = getDefaultLinkageTerms("County Health", metadata);
   const before = withFileRead(
     loadedInto(
       INVITER_SCREEN_INITIAL,
@@ -2595,7 +2996,7 @@ describe("keys from an opened configuration", () => {
   /** A configuration whose keys are in another order than the ones a Reset to
    * defaults seeds for the file, which {@link opened}'s are. */
   const openedOnOtherKeys = () => {
-    const terms = getDefaultLinkageTerms("County Health");
+    const terms = getDefaultLinkageTerms("County Health", documentColumns());
     return withFileRead(
       loadedInto(
         INVITER_SCREEN_INITIAL,
@@ -2887,7 +3288,7 @@ describe("keys from an opened configuration", () => {
     expect(seatedEditor(used).editor.keysAuthored).toBeUndefined();
     expect(keysView(used).keysFromOpenedConfiguration).toBe(false);
     expect(reviewWarning(used)?.message).toMatch(
-      /^You changed the matching terms of the configuration you opened/,
+      /^This page would save terms that differ from the ones your partner holds\. /,
     );
   });
 

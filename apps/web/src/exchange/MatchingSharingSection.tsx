@@ -12,8 +12,13 @@ import {
 import { ColumnName, isolatedColumnName } from "@components/ColumnName";
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 
-import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
+import {
+  disclosedColumnNames,
+  payloadSendStatedFromMetadata,
+} from "@alcove/linkage-terms/metadata";
 import { unusedCommonIdNote } from "@alcove/standardization/standardization";
+
+import { outputForDirection } from "@psi/authoring/advancedInviteTypes";
 
 import styles from "@styles/app.module.css";
 
@@ -32,6 +37,7 @@ import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchin
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
 import type { SemanticType } from "@alcove/linkage-terms/semanticType";
+import type { StatedTerms } from "@psi/inviterModel";
 
 /** Where the web app and the console add a matching key. */
 const ADD_KEY_PLACE = "expert authoring under Customize > Matching keys";
@@ -73,6 +79,7 @@ export function MatchingSharingSection({
   direction,
   onDirection,
   metadata,
+  openedTerms,
   onColumnType,
   onColumnDisclosure,
   commonIds,
@@ -91,6 +98,10 @@ export function MatchingSharingSection({
   direction: OutputDirection;
   onDirection: (direction: OutputDirection) => void;
   metadata: Metadata;
+  /** The terms and column roles of an opened configuration the steps left
+   * unchanged, which its run sends columns by: the columns named as sent are
+   * then these, not the grid's. */
+  openedTerms?: Pick<StatedTerms, "linkageTerms" | "metadata">;
   onColumnType: (columnName: string, type: SemanticType) => void;
   onColumnDisclosure: (columnName: string, choice: DisclosureChoice) => void;
   /** The common ID fields the columns declare, each named in a row under the
@@ -123,7 +134,16 @@ export function MatchingSharingSection({
   announcement: string;
   onContinue: () => void;
 }) {
-  const sent = disclosedColumnNames(metadata);
+  const setToSend = disclosedColumnNames(openedTerms?.metadata ?? metadata);
+  const sent = payloadSendStatedFromMetadata(
+    openedTerms?.linkageTerms ?? {
+      algorithm,
+      output: outputForDirection(direction),
+    },
+  )
+    ? setToSend
+    : [];
+  const setToSendHere = disclosedColumnNames(metadata);
   const rowLabelColumn = ownColumnsMetadata.find(
     (column) => column.role === "identifier",
   )?.name;
@@ -288,9 +308,9 @@ export function MatchingSharingSection({
             ))}
           </ul>
           <p className={`${styles.small} ${styles.sub}`}>
-            You can change these with the &quot;How it is used&quot; selects
-            above. Your partner never receives the values in your non-matching
-            rows.
+            {sent.every((column) => setToSendHere.includes(column)) &&
+              'You can change these with the "How it is used" selects above. '}
+            Your partner never receives the values in your non-matching rows.
           </p>
         </>
       ) : (
@@ -299,7 +319,13 @@ export function MatchingSharingSection({
             No columns are sent to your partner
           </p>
           <p className={styles.small} style={{ margin: 0 }}>
-            Your file&apos;s columns are used only to find matches.
+            {algorithm !== "psi-c" &&
+            direction === "inviter" &&
+            setToSend.length > 0
+              ? "Only you receive the matched results, so the columns set to " +
+                "be sent are not sent. To send them, change who receives the " +
+                "matched results."
+              : "Your file's columns are used only to find matches."}
           </p>
         </div>
       )}

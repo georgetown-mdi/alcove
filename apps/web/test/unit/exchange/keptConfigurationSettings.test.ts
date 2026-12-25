@@ -15,7 +15,7 @@ import {
   keptConfigurationTransport,
   keptConfigurationView,
   keptSettingGroups,
-  keptTermsBeforeMint,
+  keptTermsShown,
   reviewCreateKeptControls,
 } from "@exchange/keptConfigurationSettingsModel";
 import { availableTransports, transportRunMode } from "@psi/transportChooser";
@@ -476,11 +476,10 @@ describe("the console's Run over a kept alcove.yaml", () => {
 });
 
 describe("the steps over a kept alcove.yaml", () => {
-  test("no terms step over a kept file: before the mint the steps show the file's terms, read-only", () => {
+  test("no terms step over a kept file: the steps show the file's terms, read-only", () => {
     expect(
-      keptTermsBeforeMint({
+      keptTermsShown({
         kept: SHOWN,
-        sealed: false,
         continuesOpenedExchange: false,
       }),
     ).toBe(SHOWN);
@@ -491,25 +490,16 @@ describe("the steps over a kept alcove.yaml", () => {
     ]);
   });
 
-  test("the steps' own terms apply with no kept file, after the mint, and for a run continuing an opened configuration", () => {
+  test("the steps' own terms apply with no kept file, and for a run continuing an opened configuration", () => {
     expect(
-      keptTermsBeforeMint({
+      keptTermsShown({
         kept: undefined,
-        sealed: false,
         continuesOpenedExchange: false,
       }),
     ).toBeUndefined();
     expect(
-      keptTermsBeforeMint({
+      keptTermsShown({
         kept: SHOWN,
-        sealed: true,
-        continuesOpenedExchange: false,
-      }),
-    ).toBeUndefined();
-    expect(
-      keptTermsBeforeMint({
-        kept: SHOWN,
-        sealed: false,
         continuesOpenedExchange: true,
       }),
     ).toBeUndefined();

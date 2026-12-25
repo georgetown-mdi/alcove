@@ -3993,6 +3993,49 @@ describe("console inviter reads the working folder's alcove.yaml again on return
       .toBeEnabled();
   });
 
+  test("Back to the matching and sharing step after creating over a kept file shows the file's terms, with no control that edits terms", async () => {
+    stubJobApi({
+      configShow: {
+        ...KEPT_FILE,
+        settings: [
+          ...KEPT_FILE.settings,
+          { key: "linkage_terms.output", source: "file", value: "both" },
+        ],
+      },
+    });
+    app.render(createElement(InviterScreen));
+    await reachReviewCreate();
+    await run().click();
+    await expect
+      .element(page.getByRole("heading", { name: "Share this invitation" }))
+      .toBeInTheDocument();
+    const ledger = () => document.querySelector("aside")?.textContent;
+    const ledgerAfterMint = ledger();
+    expect(ledgerAfterMint).toContain("Terms finalized");
+
+    for (const title of ["Review & create", "Matching & sharing"]) {
+      window.history.back();
+      await expect
+        .element(page.getByRole("heading", { level: 1 }))
+        .toMatchTextContent(title);
+    }
+
+    await expect.element(page.getByText(KEPT_LINE)).toBeInTheDocument();
+    await expect
+      .element(page.getByText("linkage_terms.output"))
+      .toBeInTheDocument();
+    expect(
+      page.getByLabelText("Who receives the matched results").query(),
+    ).toBeNull();
+    expect(ledger()).toBe(ledgerAfterMint);
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Review & create");
+  });
+
   test("a kept file the CLI refuses shows the CLI's message under Run, which stays available", async () => {
     const api = stubJobApi({
       profile: UNCOVERED_PROFILE,

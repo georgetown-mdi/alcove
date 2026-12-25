@@ -621,8 +621,8 @@ describe("the notices name the settings and say what happens to them", () => {
   test("a setting the input file cannot supply is named, not dropped", () => {
     expect(termsNotAppliedNotice(["metadata", "standardization"])).toBe(
       "Your input file cannot supply what this configuration states under " +
-        "metadata, standardization, so the steps below use what your " +
-        "columns support.",
+        "metadata, standardization. The run uses alcove.yaml as it is " +
+        "unless you change a setting on the steps below.",
     );
     expect(termsNotAppliedNotice([])).toBeUndefined();
   });
@@ -878,6 +878,20 @@ describe("a webrtc configuration stating no relay settings", () => {
     expect(warning?.message).not.toMatch(/close the configuration/);
     expect(warning?.message).not.toMatch(/alcove terms update/);
   });
+
+  test("an edit over a file the steps hold in part says to open it again, not to undo the change", () => {
+    const warning = editedTermsWarning(
+      withTermsNotApplied(state, ["metadata"]),
+      { termsEdited: true, continuesOpenedExchange: true },
+    );
+    expect(warning?.message).toContain(
+      "To keep the terms your partner holds, close the configuration and open it again before you start.",
+    );
+    expect(warning?.message).toMatch(
+      /^This page would save terms that differ from the ones your partner holds\. /,
+    );
+    expect(warning?.message).not.toMatch(/undo the change|You changed/);
+  });
 });
 
 describe("the identity a signed run in place signs with", () => {
@@ -1007,7 +1021,7 @@ describe("the terms of an opened configuration changed here", () => {
       termsEdited: true,
       continuesOpenedExchange: true,
     });
-    expect(warning?.message).toMatch(/still holds its terms as they were/);
+    expect(warning?.message).toMatch(/differ from the ones your partner holds/);
     expect(warning?.message).toMatch(
       /Starting the exchange saves these terms to alcove\.yaml/,
     );

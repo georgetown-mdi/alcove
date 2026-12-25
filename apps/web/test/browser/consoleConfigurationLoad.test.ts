@@ -13,11 +13,13 @@ import {
   precisionFloorLabel,
 } from "@alcove/standardization/builtInLinkageTerms";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { unusedCommonIdNote } from "@alcove/standardization/standardization";
 
 import {
   IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY,
   IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY,
 } from "@psi/receiptsModel";
+import { COMMON_ID_NEEDS_KEY_MESSAGE } from "@psi/authoring/advancedInviteValidation";
 import { USE_BUILT_IN_RULES_LABEL } from "@psi/authoring/advancedInvite";
 
 import {
@@ -25,6 +27,7 @@ import {
   CONFIGURATION_SAVED,
   CONFIGURATION_SAVE_WARNED_TITLE,
   CONFIGURATION_TERMS_NOT_SAVED,
+  CREATE_INVITATION_LABEL,
   EDITED_TERMS_TITLE,
   IN_PLACE_IDENTITY_FILE_NOTICE,
   IN_PLACE_IDENTITY_WRITTEN_NOTICE,
@@ -58,6 +61,8 @@ import { APPLY_TERMS_LABEL } from "@console/termsChangeRecoveryModel";
 import { CONSOLE_ALGORITHM_GUIDE_URL } from "@exchange/userGuide";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { OPENED_SHARED_FOLDER_EXPOSURE_NOTICE } from "@console/filedropRendezvousChoice";
+import { RETAIN_FILES_LABEL } from "@console/exchangeFilesModel";
+import { SPLIT_DIRECTORY_RETAIN_REQUIREMENT } from "@console/sftpConnectionForm";
 import { TERMS_UPDATE_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
 import { isolatedColumnName } from "@components/ColumnName";
 
@@ -68,6 +73,8 @@ import {
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { disclosureToggle, openDisclosure } from "./collapsePanels";
+
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 
 // The load offer as the operator meets it on the file step: the three states the
 // console's own route puts it in, and the notices beside an opened
@@ -343,6 +350,8 @@ function stubConfigRoute(
   answer: { status: number; body: unknown },
   mount: {
     files?: Array<unknown>;
+    /** The profile of the listed file, the clients file's by default. */
+    profile?: unknown;
     sftp?: unknown;
     saveRefusal?: { error: string; reason?: string; detail?: string };
     /** The body a written save answers, `{ written: true }` by default. */
@@ -494,7 +503,7 @@ function stubConfigRoute(
       if (url === "/api/jobs/inputs")
         return json({ configured: true, files: mount.files ?? [] });
       if (url.startsWith("/api/jobs/inputs/profile"))
-        return json(CLIENTS_PROFILE);
+        return json(mount.profile ?? CLIENTS_PROFILE);
       if (url === "/api/jobs/inputs/coverage") return json({ rates: [] });
       if (url === "/api/jobs/sftp")
         return json(mount.sftp ?? { configured: false });
@@ -677,7 +686,6 @@ async function reviewKeylessWebrtcRun(): Promise<void> {
     },
   );
   app.render(createElement(InviterScreen));
-  await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
   await openConfiguration();
   await expect
     .element(
@@ -733,7 +741,6 @@ describe("the open configuration over the files it is derived across", () => {
       { files: [CLIENTS_FILE] },
     );
     app.render(createElement(InviterScreen));
-    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await openConfiguration();
     await commitFile();
 
@@ -837,7 +844,6 @@ describe("the open configuration over the files it is derived across", () => {
       { files: [CLIENTS_FILE], saveRefusal: { error: refusal } },
     );
     app.render(createElement(InviterScreen));
-    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await openConfiguration();
     await commitFile();
     await page
@@ -924,7 +930,6 @@ describe("the open configuration over the files it is derived across", () => {
       },
     );
     app.render(createElement(InviterScreen));
-    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await openConfiguration();
     if (relay.relayRegistrarNamed === true)
       await expect
@@ -964,9 +969,7 @@ describe("the open configuration over the files it is derived across", () => {
       .click();
     await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
     expect(writes).toEqual(["save", "create"]);
-    expect(savedBodies[0]).toMatchObject({
-      linkageTerms: { identity: "County Health" },
-    });
+    expect(savedBodies[0]).not.toHaveProperty("linkageTerms");
     expect(createdBodies[0]).toMatchObject({
       channel: "webrtc",
       mountedConfigurationOpened: true,
@@ -974,6 +977,26 @@ describe("the open configuration over the files it is derived across", () => {
     expect(createdBodies[0]).not.toHaveProperty("signalingServer");
     expect(createdBodies[0]).not.toHaveProperty("sharedSecret");
     expect(serverAddresses).toEqual([]);
+  });
+
+  test("a webrtc configuration whose terms changed on the steps is saved with them before its run", async () => {
+    await reviewInPlaceRun();
+    await changeTerms();
+    await page
+      .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
+      .click();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+    expect(writes).toEqual(["save", "create"]);
+    const { linkageTerms } = savedBodies[0] as {
+      linkageTerms: { identity: string; output: unknown };
+    };
+    expect(linkageTerms.identity).toBe("County Health");
+    expect(linkageTerms.output).not.toEqual(
+      CONFIG_DOCUMENT.linkageTerms.output,
+    );
+    expect(createdBodies[0]).toMatchObject({
+      linkageTerms: { output: linkageTerms.output },
+    });
   });
 
   test("a signed run of a file naming no identity file starts, and the save names the card's identity", async () => {
@@ -1302,7 +1325,6 @@ describe("the open configuration over the files it is derived across", () => {
       },
     );
     app.render(createElement(InviterScreen));
-    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await openConfiguration();
     await commitFile();
     await page
@@ -1562,6 +1584,637 @@ describe("the open configuration over the files it is derived across", () => {
   });
 });
 
+// The CLI judges an opened file against the input, so the page holds nothing on
+// whether the two can be matched.
+describe("an opened configuration over an input no built-in key covers", () => {
+  /** An input whose column names no built-in key reads, and none of the
+   * opened file's keys either. */
+  const UNCOVERED_PROFILE = {
+    ...CLIENTS_PROFILE,
+    columns: ["member_code", "enrollment_ref"],
+    columnSamples: [
+      { column: "member_code", values: ["1", "2"] },
+      { column: "enrollment_ref", values: ["A", "B"] },
+    ],
+  };
+  const DOCUMENTS = {
+    sftp: { ...CONFIG_DOCUMENT, metadata: STATED_COLUMNS },
+    filedrop: {
+      channel: "filedrop",
+      linkageTerms: CONFIG_DOCUMENT.linkageTerms,
+      metadata: STATED_COLUMNS,
+    },
+    webrtc: {
+      channel: "webrtc",
+      signalingServer: "wss://signal.example.org/api/",
+      linkageTerms: CONFIG_DOCUMENT.linkageTerms,
+      metadata: STATED_COLUMNS,
+    },
+  };
+  const unmatchable = () =>
+    page.getByText("This file cannot be matched").query();
+  const start = () =>
+    page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL });
+  const columnsShared = () =>
+    page.getByRole("row", { name: /Columns shared/ }).element().textContent;
+  const CHANNELS = ["sftp", "filedrop", "webrtc"] as const;
+  const FILE_KEYS = CONFIG_DOCUMENT.linkageTerms.linkageKeys;
+
+  async function openOverUncoveredInput(
+    channel: keyof typeof DOCUMENTS,
+    answered: Record<string, unknown> = {},
+    profile: unknown = UNCOVERED_PROFILE,
+    sftp?: unknown,
+  ): Promise<void> {
+    stubConfigRoute(
+      {
+        status: 200,
+        body: {
+          ...(openedBody(DOCUMENTS[channel]) as Record<string, unknown>),
+          ...answered,
+        },
+      },
+      {
+        files: [CLIENTS_FILE],
+        profile,
+        ...(sftp !== undefined ? { sftp } : {}),
+      },
+    );
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    await commitFile();
+  }
+
+  async function continueToReview(): Promise<void> {
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+  }
+
+  test.each(CHANNELS)(
+    "an unedited %s file is run as written, with nothing on the steps held",
+    async (channel) => {
+      await openOverUncoveredInput(channel);
+      expect(unmatchable()).toBeNull();
+      await continueToReview();
+      await expect.element(start()).toBeEnabled();
+      expect(
+        document.querySelector('section[aria-label="Problems"]'),
+      ).toBeNull();
+
+      await start().click();
+      await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+      expect(unmatchable()).toBeNull();
+      expect(writes).toEqual(["save", "create"]);
+      for (const block of ["linkageTerms", "metadata", "standardization"])
+        expect(savedBodies[0]).not.toHaveProperty(block);
+      expect(createdBodies[0]).toMatchObject({
+        channel,
+        mountedConfigurationOpened: true,
+        linkageTerms: CONFIG_DOCUMENT.linkageTerms,
+      });
+    },
+  );
+
+  test.each(CHANNELS)(
+    "a name typed after the input is picked holds nothing on a %s file, and its start writes the file's terms under that name",
+    async (channel) => {
+      await openOverUncoveredInput(channel);
+      const name = page.getByLabelText("Your name");
+      await expect.element(name).toHaveValue("County Health");
+      await userEvent.fill(name, "Dana Okafor");
+      expect(unmatchable()).toBeNull();
+      await continueToReview();
+      await expect.element(start()).toBeEnabled();
+
+      await start().click();
+      await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+      const linkageTerms = {
+        ...CONFIG_DOCUMENT.linkageTerms,
+        identity: "Dana Okafor",
+      };
+      expect(savedBodies).toHaveLength(1);
+      expect(savedBodies[0]).toMatchObject({
+        linkageTerms,
+        metadata: STATED_COLUMNS,
+      });
+      expect(savedBodies[0]).not.toHaveProperty("standardization");
+      expect(createdBodies[0]).toMatchObject({ linkageTerms });
+    },
+  );
+
+  test("the summary, the answers and the Customize facts state the file's keys", async () => {
+    await openOverUncoveredInput("sftp");
+    await continueToReview();
+    await expect
+      .element(page.getByText(`${FILE_KEYS.length} keys, tried in order`))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: /Matching keys/ }))
+      .toHaveTextContent(`Matching keys${FILE_KEYS.length} keys`);
+    expect(app.container.textContent).toContain(`1. ${FILE_KEYS[0].name}`);
+    expect(app.container.textContent).not.toContain("No keys");
+  });
+
+  test("the Customize tabs show no check of the file's terms", async () => {
+    await openOverUncoveredInput("sftp");
+    await continueToReview();
+    for (const tab of [/Cleaning/, /Matching keys/, /Legal agreement/]) {
+      await page.getByRole("button", { name: tab }).click();
+      const back = page.getByRole("button", {
+        name: /Back to Review & create/,
+      });
+      await expect.element(back).toBeInTheDocument();
+      expect(app.container.querySelector('[role="alert"]')).toBeNull();
+      expect(app.container.querySelector('[aria-invalid="true"]')).toBeNull();
+      await back.click();
+    }
+  });
+
+  test.each(CHANNELS)(
+    "a %s file opened again without its metadata sends nothing the first open sent",
+    async (channel) => {
+      const document = {
+        ...DOCUMENTS[channel],
+        metadata: SENDING_COLUMNS as typeof STATED_COLUMNS | undefined,
+      };
+      const mount: Parameters<typeof stubConfigRoute>[1] = {
+        files: [CLIENTS_FILE],
+        profile: CLIENTS_PROFILE,
+        saveRefusal: {
+          error: "The alcove.yaml in your working folder changed.",
+          reason: "configuration-changed",
+        },
+      };
+      stubConfigRoute({ status: 200, body: openedBody(document) }, mount);
+      app.render(createElement(InviterScreen));
+      await openConfiguration();
+      await commitFile();
+      await continueToReview();
+      await expect.poll(columnsShared).toContain("program_code");
+
+      document.metadata = undefined;
+      await start().click();
+      await page
+        .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+        .click();
+      await expect.poll(columnsShared).toContain("None");
+      mount.saveRefusal = undefined;
+      savedBodies.splice(0);
+
+      await start().click();
+      await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+      expect(savedBodies).toHaveLength(1);
+      for (const block of ["linkageTerms", "metadata", "standardization"])
+        expect(savedBodies[0]).not.toHaveProperty(block);
+      expect(createdBodies[0]).toMatchObject({
+        mountedConfigurationOpened: true,
+      });
+      expect(createdBodies[0]).not.toHaveProperty("metadata");
+      expect(JSON.stringify(createdBodies[0])).not.toContain("program_code");
+    },
+  );
+
+  test.each([
+    ["absent", 200, { configured: true, present: false }],
+    ["unavailable", 500, {}],
+    ["refused", 400, { error: "This alcove.yaml is not a configuration." }],
+  ] as const)(
+    "an open again that ends %s shows and checks the steps' terms before an invitation is created",
+    async (_ending, status, body) => {
+      const answer: Parameters<typeof stubConfigRoute>[0] = {
+        status: 200,
+        body: openedBody(DOCUMENTS.sftp),
+      };
+      stubConfigRoute(answer, {
+        files: [CLIENTS_FILE],
+        profile: UNCOVERED_PROFILE,
+        sftp: {
+          configured: true,
+          host: "sftp.partner.example",
+          port: 22,
+          path: "/exchange",
+        },
+        saveRefusal: {
+          error: "The alcove.yaml in your working folder changed.",
+          reason: "configuration-changed",
+        },
+      });
+      app.render(createElement(InviterScreen));
+      await openConfiguration();
+      await commitFile();
+      await continueToReview();
+      await expect
+        .element(page.getByRole("button", { name: /Matching keys/ }))
+        .toHaveTextContent(`Matching keys${FILE_KEYS.length} keys`);
+      await start().click();
+      answer.status = status;
+      answer.body = body;
+      await page
+        .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+        .click();
+
+      await expect
+        .element(page.getByRole("button", { name: CREATE_INVITATION_LABEL }))
+        .toBeDisabled();
+      await expect
+        .poll(() => document.querySelector('section[aria-label="Problems"]'))
+        .not.toBeNull();
+      await expect
+        .element(page.getByRole("button", { name: /Matching keys/ }))
+        .toHaveTextContent("Matching keys0 keys");
+      expect(app.container.textContent).not.toContain(FILE_KEYS[0].name);
+      expect(mintHarness.mints).toBe(0);
+    },
+  );
+
+  const CHANGE_WITH_SELECTS =
+    'You can change these with the "How it is used" selects above.';
+
+  /** A file with two record identifiers, the first sent: the steps hold one,
+   * so the open leaves `client_id` unused there. */
+  const TWO_IDENTIFIERS = STATED_COLUMNS.map((column) =>
+    column.name === "client_id"
+      ? { ...column, isPayload: true }
+      : column.name === "program_code"
+        ? { ...column, type: "identifier", role: "identifier" }
+        : column,
+  );
+
+  test.each(CHANNELS)(
+    "a %s file whose sent identifier the steps cannot hold is named as sent, until an edit, which its start saves though set back",
+    async (channel) => {
+      await openOverUncoveredInput(
+        channel,
+        { document: { ...DOCUMENTS[channel], metadata: TWO_IDENTIFIERS } },
+        CLIENTS_PROFILE,
+      );
+      await page
+        .getByRole("button", { name: "Continue to matching & sharing" })
+        .click();
+      const noneSent = page.getByText("No columns are sent to your partner");
+      const chips = () =>
+        [...document.querySelectorAll("li")].map((item) => item.textContent);
+      const use = page.getByLabelText(/How .*client_id.* is used/);
+      await expect.element(use).toHaveValue("ignored");
+      expect(chips()).toContain("client_id");
+      expect(noneSent.query()).toBeNull();
+      expect(app.container.textContent).not.toContain(CHANGE_WITH_SELECTS);
+
+      await userEvent.selectOptions(use, "payload");
+      await userEvent.selectOptions(use, "ignored");
+      await expect.element(noneSent).toBeInTheDocument();
+      await page
+        .getByRole("button", { name: "Continue to review & create" })
+        .click();
+      expect(columnsShared()).toContain("None");
+      await expect
+        .element(page.getByText(EDITED_TERMS_TITLE).first())
+        .toBeInTheDocument();
+
+      await start().click();
+      await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+      expect(savedBodies).toHaveLength(1);
+      const { metadata } = savedBodies[0] as {
+        metadata: typeof STATED_COLUMNS;
+      };
+      expect(metadata.find(({ name }) => name === "client_id")).toMatchObject({
+        role: "ignored",
+        isPayload: false,
+      });
+    },
+  );
+
+  test.each(CHANNELS)(
+    "a %s file sending a column the input lacks warns of the partner's terms only after an edit, whose start saves none of that column",
+    async (channel) => {
+      const office = {
+        name: "office",
+        type: "other",
+        role: "payload",
+        isPayload: true,
+      };
+      await openOverUncoveredInput(
+        channel,
+        {
+          document: {
+            ...DOCUMENTS[channel],
+            metadata: [...STATED_COLUMNS, office],
+          },
+        },
+        CLIENTS_PROFILE,
+      );
+      await continueToReview();
+      await expect.poll(columnsShared).toContain("office");
+      expect(app.container.textContent).not.toContain(EDITED_TERMS_TITLE);
+
+      window.history.back();
+      const use = page.getByLabelText(/How .*program_code.* is used/);
+      await expect.element(use).toBeInTheDocument();
+      expect(app.container.textContent).not.toContain(CHANGE_WITH_SELECTS);
+      await userEvent.selectOptions(use, "payload");
+      expect(app.container.textContent).toContain(CHANGE_WITH_SELECTS);
+      await userEvent.selectOptions(use, "ignored");
+      await page
+        .getByRole("button", { name: "Continue to review & create" })
+        .click();
+      expect(columnsShared()).toContain("None");
+      await expect
+        .element(page.getByText(EDITED_TERMS_TITLE).first())
+        .toBeInTheDocument();
+      expect(app.container.textContent).toContain(
+        "close the configuration and open it again before you start",
+      );
+
+      await start().click();
+      await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+      expect(savedBodies).toHaveLength(1);
+      expect(savedBodies[0]).toHaveProperty("linkageTerms");
+      expect(JSON.stringify(savedBodies[0])).not.toContain("office");
+    },
+  );
+
+  test.each(CHANNELS)(
+    "a column role changed and set back over a %s file the steps hold whole is no edit",
+    async (channel) => {
+      await openOverUncoveredInput(channel, {}, CLIENTS_PROFILE);
+      await page
+        .getByRole("button", { name: "Continue to matching & sharing" })
+        .click();
+      const use = page.getByLabelText(/How .*program_code.* is used/);
+      await userEvent.selectOptions(use, "payload");
+      await userEvent.selectOptions(use, "ignored");
+      await page
+        .getByRole("button", { name: "Continue to review & create" })
+        .click();
+      await start().click();
+      await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+      for (const block of ["linkageTerms", "metadata", "standardization"])
+        expect(savedBodies[0]).not.toHaveProperty(block);
+    },
+  );
+
+  test.each(CHANNELS)(
+    "a start after a cleaning-only edit writes the cleaning into a %s file",
+    async (channel) => {
+      const linkageTerms = getDefaultLinkageTerms(
+        "County Health",
+        STATED_COLUMNS as Metadata,
+      );
+      await openOverUncoveredInput(
+        channel,
+        { document: { ...DOCUMENTS[channel], linkageTerms } },
+        CLIENTS_PROFILE,
+      );
+      await continueToReview();
+      await page.getByRole("button", { name: /Cleaning/ }).click();
+      await page.getByTestId("field-card-toggle").first().click();
+      await page
+        .getByRole("button", { name: /^Remove / })
+        .first()
+        .click();
+      await page
+        .getByRole("button", { name: /Back to Review & create/ })
+        .click();
+      expect(app.container.textContent).not.toContain(EDITED_TERMS_TITLE);
+
+      await start().click();
+      await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+      const { standardization } = createdBodies[0] as {
+        standardization: Array<unknown>;
+      };
+      expect(standardization.length).toBeGreaterThan(0);
+      expect(savedBodies).toHaveLength(1);
+      expect(savedBodies[0]).toMatchObject({ standardization });
+    },
+  );
+
+  test.each(
+    CHANNELS.flatMap((channel) =>
+      [START_OPENED_EXCHANGE_LABEL, SAVE_AND_MAKE_TERMS_UPDATE_LABEL].map(
+        (action) => [channel, action] as const,
+      ),
+    ),
+  )(
+    "edited terms a transform check refuses are not written into a %s file by %s",
+    async (channel, action) => {
+      const linkageTerms = {
+        ...CONFIG_DOCUMENT.linkageTerms,
+        linkageKeys: FILE_KEYS.map((key) => ({
+          ...key,
+          elements: key.elements.map((element) => ({
+            ...element,
+            transform: [{ function: "pad_left", params: {} }],
+          })),
+        })),
+      };
+      await openOverUncoveredInput(
+        channel,
+        { document: { ...DOCUMENTS[channel], linkageTerms } },
+        CLIENTS_PROFILE,
+      );
+      await continueToReview();
+      await changeTerms();
+      await page.getByRole("button", { name: action }).click();
+      await expect
+        .element(page.getByText("A transform step cannot be built"))
+        .toBeInTheDocument();
+      expect(savedBodies).toEqual([]);
+      expect(createdBodies).toEqual([]);
+      expect(termsUpdateAnswer.requests).toBe(0);
+      await expect
+        .element(page.getByRole("button", { name: action }))
+        .toBeEnabled();
+      await expect.element(start()).toBeEnabled();
+    },
+  );
+
+  test("a file whose run is held is still saved, with no terms", async () => {
+    await openOverUncoveredInput("webrtc", { keyFileFault: "absent" });
+    await continueToReview();
+    await page
+      .getByRole("button", { name: "Save changes to alcove.yaml" })
+      .click();
+    await expect
+      .element(page.getByText(CONFIGURATION_SAVED).first())
+      .toBeInTheDocument();
+    expect(savedBodies).toHaveLength(1);
+    expect(savedBodies[0]).not.toHaveProperty("linkageTerms");
+  });
+
+  test("terms edited on the steps are still checked before they are saved into the file", async () => {
+    await openOverUncoveredInput("sftp");
+    await continueToReview();
+    await expect.element(start()).toBeEnabled();
+    await changeTerms();
+    await expect.element(start()).toBeDisabled();
+    await expect
+      .poll(() => document.querySelector('section[aria-label="Problems"]'))
+      .not.toBeNull();
+  });
+
+  /** An input holding a common ID beside `columns`. */
+  const commonIdProfile = (...columns: Array<string>) => ({
+    ...CLIENTS_PROFILE,
+    columns: ["Medicaid ID", ...columns],
+    columnSamples: ["Medicaid ID", ...columns].map((column) => ({
+      column,
+      values: ["1", "2"],
+    })),
+  });
+
+  test.each(CHANNELS)(
+    "a %s file whose key reads a Common ID runs as written, and the page asks for no key",
+    async (channel) => {
+      const linkageTerms = {
+        ...CONFIG_DOCUMENT.linkageTerms,
+        linkageFields: [{ name: "member", type: "common_id" }],
+        linkageKeys: [{ name: "Member", elements: [{ field: "member" }] }],
+      };
+      const { metadata: _metadata, ...unstated } = DOCUMENTS[channel];
+      const spoken: Array<string> = [];
+      const observer = new MutationObserver(() => {
+        for (const region of document.querySelectorAll("[aria-live]"))
+          spoken.push(region.textContent);
+      });
+      observer.observe(document.body, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+      });
+      try {
+        await openOverUncoveredInput(
+          channel,
+          { document: { ...unstated, linkageTerms } },
+          commonIdProfile("last_name", "dob"),
+        );
+        expect(unmatchable()).toBeNull();
+        await page
+          .getByRole("button", { name: "Continue to matching & sharing" })
+          .click();
+        await expect
+          .element(page.getByRole("heading", { name: "Matching & sharing" }))
+          .toBeInTheDocument();
+        expect(page.getByText(/^No matching key uses/).query()).toBeNull();
+        await page
+          .getByRole("button", { name: "Continue to review & create" })
+          .click();
+        await expect.element(start()).toBeEnabled();
+        expect(page.getByText(COMMON_ID_NEEDS_KEY_MESSAGE).query()).toBeNull();
+        await start().click();
+        await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+      } finally {
+        observer.disconnect();
+      }
+      expect(spoken.join("\n")).toContain(
+        "Loaded the configuration's matching terms",
+      );
+      expect(spoken.join("\n")).not.toContain(COMMON_ID_NEEDS_KEY_MESSAGE);
+      expect(savedBodies[0]).not.toHaveProperty("linkageTerms");
+      expect(createdBodies[0]).toMatchObject({ channel, linkageTerms });
+    },
+  );
+
+  test("a Common ID no key of the file reads is named on the columns step and holds nothing", async () => {
+    const { metadata: _metadata, ...unstated } = DOCUMENTS.sftp;
+    await openOverUncoveredInput(
+      "sftp",
+      { document: unstated },
+      commonIdProfile("first_name", "last_name", "dob"),
+    );
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await expect
+      .element(
+        page.getByText(
+          unusedCommonIdNote(
+            "matching key",
+            isolatedColumnName("Medicaid ID"),
+            "expert authoring under Customize > Matching keys",
+          ),
+        ),
+      )
+      .toBeInTheDocument();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+    await expect.element(start()).toBeEnabled();
+  });
+
+  test("an sftp file with separate folders runs as written, and is held once its files are not kept", async () => {
+    const { server } = DOCUMENTS.sftp;
+    await openOverUncoveredInput("sftp", {
+      document: {
+        ...DOCUMENTS.sftp,
+        server: { ...server, inboundPath: "/in", outboundPath: "/out" },
+        options: { retainFiles: true },
+      },
+    });
+    await continueToReview();
+    await expect.element(start()).toBeEnabled();
+    await openDisclosure(/How files are handled/);
+    const retain = page.getByRole("checkbox", {
+      name: RETAIN_FILES_LABEL,
+    });
+    await expect.element(retain).toBeChecked();
+    await retain.click();
+    await expect
+      .element(page.getByText(SPLIT_DIRECTORY_RETAIN_REQUIREMENT).first())
+      .toBeInTheDocument();
+    await expect.element(start()).toBeDisabled();
+    await retain.click();
+
+    await start().click();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+    expect(savedBodies).toEqual([{}]);
+    expect(createdBodies[0]).toMatchObject({ options: { retainFiles: true } });
+  });
+
+  test("separate folders on the console's own connection do not keep the files of an opened one-folder file", async () => {
+    await openOverUncoveredInput("sftp", {}, UNCOVERED_PROFILE, {
+      configured: true,
+      host: "other.example.org",
+      port: 22,
+      inboundPath: "/in",
+      outboundPath: "/out",
+    });
+    await continueToReview();
+    await openDisclosure(/How files are handled/);
+    const retain = page.getByRole("checkbox", {
+      name: RETAIN_FILES_LABEL,
+    });
+    await expect.element(retain).not.toBeChecked();
+    await expect.element(retain).toBeEnabled();
+
+    await start().click();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+    expect(JSON.stringify([savedBodies[0], createdBodies[0]])).not.toContain(
+      '"retainFiles":true',
+    );
+  });
+
+  test("closing the configuration checks the input again", async () => {
+    await openOverUncoveredInput("sftp");
+    expect(unmatchable()).toBeNull();
+    await expect
+      .element(page.getByLabelText("Your name"))
+      .toHaveValue("County Health");
+    await page.getByRole("button", { name: CLOSE_CONFIGURATION_LABEL }).click();
+    await expect
+      .element(page.getByText("This file cannot be matched"))
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByRole("button", { name: "Continue to matching & sharing" }),
+      )
+      .toBeDisabled();
+  });
+});
+
 // The partner holds the terms the opened configuration states, so a change to
 // them here is warned of before the run; the run makes no invitation, so the
 // review step offers no duration for one.
@@ -1599,7 +2252,6 @@ describe("the review step of an opened configuration's run", () => {
       },
     );
     app.render(createElement(InviterScreen));
-    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await openConfiguration();
     await commitFile();
     await page
@@ -2618,7 +3270,11 @@ describe("the review step of an opened configuration's run", () => {
   test("an apply that applied after the configuration was opened again reads the file again and says so", async () => {
     await goToReview({}, openedBody(appliedTerms()));
     await expect
-      .element(page.getByText("3 keys, tried in order"))
+      .element(
+        page.getByText(
+          `${CONFIG_DOCUMENT.linkageTerms.linkageKeys.length} keys, tried in order`,
+        ),
+      )
       .toBeInTheDocument();
     const release = await applyHeldThenReopen("PASTED-UPDATE");
     const reads = configReads.length;
@@ -2631,7 +3287,7 @@ describe("the review step of an opened configuration's run", () => {
       .element(page.getByLabelText(TERMS_APPLY_INPUT_LABEL))
       .toHaveValue("");
     await expect
-      .element(page.getByText("0 keys", { exact: true }))
+      .element(page.getByText("1 key, tried in order", { exact: true }))
       .toBeInTheDocument();
   });
 

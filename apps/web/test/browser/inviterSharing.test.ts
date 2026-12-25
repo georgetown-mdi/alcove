@@ -38,6 +38,7 @@ import { visualOrderWithin } from "./visualOrder";
 
 import type { AcquiredCsv } from "@psi/inviterEditor";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { OutputDirection } from "@psi/authoring/advancedInvite";
 
 // The inviter's step 2 states what the partner will receive in two voices at
 // once -- the chip list a sighted operator reads and the live region a screen
@@ -83,13 +84,14 @@ function mountMetadata(
   metadata: Metadata,
   announcement: string,
   ownColumnsMetadata?: Metadata,
+  direction: OutputDirection = "both",
 ) {
   const noop = () => undefined;
   app.render(
     createElement(MatchingSharingSection, {
       algorithm: "psi",
       onAlgorithm: noop,
-      direction: "both",
+      direction,
       onDirection: noop,
       metadata,
       onColumnType: noop,
@@ -182,6 +184,37 @@ describe("inviter sharing summary: one column name in both voices", () => {
       sanitizeForDisplay(bidiColumn),
     );
     expect(app.container.textContent).toContain(RLO);
+  });
+});
+
+describe("a column set to be sent where the partner may receive no results", () => {
+  const listed = () =>
+    page.getByText("you will send your partner these elements", {
+      exact: false,
+    });
+  const metadata = editorSendingUnrecognized(csv).draft.metadata;
+
+  test("is named as sent only where the partner receives them", async () => {
+    mountMetadata(metadata, "", undefined, "partner");
+    await expect.element(listed()).toBeInTheDocument();
+    await expect
+      .poll(liveRegionTexts)
+      .toContain(
+        `Columns sent to your partner: ${isolatedColumnName(bidiColumn)}.`,
+      );
+
+    mountMetadata(metadata, "", undefined, "inviter");
+    await expect
+      .element(
+        page.getByText("Only you receive the matched results", {
+          exact: false,
+        }),
+      )
+      .toBeInTheDocument();
+    expect(listed().query()).toBeNull();
+    await expect
+      .poll(liveRegionTexts)
+      .toContain("No columns will be sent to your partner.");
   });
 });
 

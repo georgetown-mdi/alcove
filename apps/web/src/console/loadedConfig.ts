@@ -34,13 +34,19 @@ import {
   CanonicalEncodingError,
   canonicalString,
 } from "@alcove/document-schema/canonical";
+import {
+  isDisclosedToPartner,
+  termsStatingDeclaredPayloadSend,
+} from "@alcove/linkage-terms/metadata";
 import { DEFAULT_LINKAGE_RULE_SET } from "@alcove/standardization/builtInLinkageTerms";
-import { isDisclosedToPartner } from "@alcove/linkage-terms/metadata";
 import { partnerBoundTerms } from "@alcove/core/linkageTermsNegotiation";
 
+import {
+  buildAdvancedInvite,
+  buildAdvancedTerms,
+} from "@psi/authoring/advancedInviteTerms";
 import { OPT_IN_TOKEN_MAX_AGE_DAYS } from "@psi/tokenMaxAge";
 import { OWN_COLUMNS_DEFAULT } from "@psi/ownColumnsModel";
-import { buildAdvancedTerms } from "@psi/authoring/advancedInviteTerms";
 
 import { disclosureOf, setColumnDisclosure } from "@psi/metadataEditing";
 import {
@@ -325,24 +331,32 @@ export function termsSettingsStatedBy(editor: InviterEditor): Array<string> {
   return termsSettingsWithNoControl(buildAdvancedTerms(editor.draft));
 }
 
-/** The part of the terms `editor`'s draft builds that the partner refuses an
- * exchange over when its copy differs (`partnerBoundTerms`), in the canonical
- * form two builds are compared in ({@link termsEditedSinceOpened}). Undefined
- * for a draft whose terms the encoding refuses, which the editor reports as a
- * problem of its own. */
-export function canonicalPartnerBoundTerms(
-  editor: InviterEditor,
-): string | undefined {
+/** The part of `linkageTerms` the partner refuses an exchange over when its
+ * copy differs (`partnerBoundTerms`), in the canonical form an opened file's
+ * terms and the steps' are compared in. The sent columns are those `metadata`
+ * sends, by name in name order, as the partner compares them. Undefined for
+ * terms the encoding refuses. */
+export function canonicalPartnerBoundTerms({
+  linkageTerms,
+  metadata,
+}: {
+  linkageTerms: LinkageTerms;
+  metadata: Metadata;
+}): string | undefined {
   try {
-    return canonicalString(partnerBoundTerms(buildAdvancedTerms(editor.draft)));
+    const { payload, ...bound } = partnerBoundTerms(
+      termsStatingDeclaredPayloadSend(linkageTerms, metadata),
+    );
+    const send = (payload?.send ?? []).map(({ name }) => name).sort();
+    return canonicalString({ ...bound, payload: { ...payload, send } });
   } catch (err) {
     if (err instanceof CanonicalEncodingError) return undefined;
     throw err;
   }
 }
 
-/** The linkage keys and linkage fields of {@link canonicalPartnerBoundTerms},
- * in the same canonical form: what Matching keys compares to tell whether the
+/** The linkage keys and linkage fields of the terms `editor`'s draft builds,
+ * in canonical form: what Matching keys compares to tell whether the
  * session's keys are still an opened configuration's, so an edit to another
  * setting leaves them so. Undefined where the encoding refuses them. */
 export function canonicalLinkageKeysAndFields(
@@ -359,18 +373,23 @@ export function canonicalLinkageKeysAndFields(
   }
 }
 
-/** Whether the terms `editor`'s draft builds differ from `baseline`, the terms
- * the opened configuration built the moment they reached the input file, in a
- * field the partner refuses an exchange over, which the party's own name is
- * not. A change undone is no change, since the terms are compared rather than
- * the edits. A baseline the encoding refused compares as unchanged: there is no
- * opened state to hold the draft against. */
-export function termsEditedSinceOpened(
-  baseline: string | undefined,
-  editor: InviterEditor,
-): boolean {
-  if (baseline === undefined) return false;
-  return canonicalPartnerBoundTerms(editor) !== baseline;
+/**
+ * The terms, column roles and cleaning `editor`'s draft builds, as text two
+ * builds are compared in: an opened configuration's steps are unedited while
+ * they give the text they gave once {@link editorWithLoadedTerms} filled them.
+ * The terms' `date` is left out, since the built-in terms are dated the day
+ * they are built, and so is `identity`: this party's name is not a matching
+ * term.
+ */
+export function stepsTermsText(editor: InviterEditor): string {
+  const { linkageTerms, metadata, standardization } = buildAdvancedInvite(
+    editor.draft,
+  );
+  return JSON.stringify([
+    { ...linkageTerms, date: undefined, identity: undefined },
+    metadata,
+    standardization,
+  ]);
 }
 
 /** The names {@link termsSettingsWithNoControl} gives, as the file spells
@@ -515,9 +534,10 @@ function metadataWithLoadedColumns(
  * other direction, the file holding columns the document's own set does not
  * state, each of which is held back rather than disclosed.
  *
- * A document stating no `metadata` has no column roles to put back, so the
- * import binds against the roles the draft already holds, the operator's own
- * edits included.
+ * The steps are filled from the document alone: one stating no `metadata`
+ * takes the roles inferred for the input, not those the draft holds, which an
+ * earlier open or the operator may have set to send a column this document
+ * does not.
  *
  * The terms settings no control here edits -- each field's own constraints, a
  * sent column's description, the columns expected back -- are held on the draft
@@ -535,9 +555,7 @@ export function editorWithLoadedTerms(
 } {
   if (editor.sealed === true) return { editor, notApplied: [], notCovered: [] };
   const columns = metadataWithLoadedColumns(
-    loaded.metadata === undefined
-      ? editor.draft.metadata
-      : editor.seed.metadata,
+    editor.seed.metadata,
     loaded.metadata,
   );
   const imported = editorWithImportedTerms(

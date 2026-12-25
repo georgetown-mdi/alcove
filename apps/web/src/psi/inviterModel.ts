@@ -13,7 +13,11 @@ import {
   authoredLinkageFields,
   precisionFloorSelectionStatement,
 } from "@alcove/standardization/builtInLinkageTerms";
-import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
+import {
+  disclosedColumnNames,
+  payloadSendStatedFromMetadata,
+  termsStatingDeclaredPayloadSend,
+} from "@alcove/linkage-terms/metadata";
 import { formatCount } from "@alcove/failure-causes/formatCount";
 import { isSilentEmpty } from "@alcove/standardization/fieldCoverage";
 import { referencedLinkageFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -31,6 +35,8 @@ import {
   commonIdsToBind,
   validateAdvancedInvite,
 } from "./authoring/advancedInvite";
+
+import { directionForOutput } from "./authoring/advancedInviteTypes";
 
 import {
   LINKAGE_STRATEGY_LABEL,
@@ -72,6 +78,7 @@ import type {
   LinkageTerms,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import type { AcquiredCsv, InviterEditor } from "./inviterEditor";
@@ -168,16 +175,54 @@ export function inviterCleaningAttention(
   };
 }
 
+/** The terms, column roles and cleaning the summary restates: the draft's, or
+ * those of an opened configuration the steps left unchanged
+ * ({@link openedTermsStated}). */
+export interface StatedTerms {
+  linkageTerms: LinkageTerms;
+  metadata: Metadata;
+  standardization: Standardization;
+}
+
+function draftStatedTerms({ draft }: InviterEditor): StatedTerms {
+  return {
+    linkageTerms: buildAdvancedTerms(draft),
+    metadata: draft.metadata,
+    standardization: draft.standardization,
+  };
+}
+
+/**
+ * What the run of an opened configuration states, from the blocks its file
+ * holds (`opened`): the columns it sends come from its `metadata` where it
+ * shares results, as the terms exchange states them. A block the file leaves
+ * out is read from the input, as `editor`'s unedited draft reads it.
+ */
+export function openedTermsStated(
+  opened: Pick<StatedTerms, "linkageTerms"> & Partial<StatedTerms>,
+  editor: InviterEditor,
+): StatedTerms {
+  const metadata = opened.metadata ?? editor.draft.metadata;
+  return {
+    linkageTerms: termsStatingDeclaredPayloadSend(
+      opened.linkageTerms,
+      metadata,
+    ),
+    metadata,
+    standardization: opened.standardization ?? editor.draft.standardization,
+  };
+}
+
 /** The cleaning summary ("3 fields") shared by the Customize fact and the
  * check-your-answers row, so the two surfaces cannot disagree. */
-function cleaningFact(draft: AdvancedInviteDraft): string {
-  return plural(draft.standardization.length, "field");
+function cleaningFact({ standardization }: StatedTerms): string {
+  return plural(standardization.length, "field");
 }
 
 /** The key-count summary ("2 keys") shared by the Customize fact and the
  * check-your-answers row. */
-function keysFact(draft: AdvancedInviteDraft): string {
-  return plural(enabledKeys(draft).length, "key");
+function keysFact({ linkageTerms }: StatedTerms): string {
+  return plural(linkageTerms.linkageKeys.length, "key");
 }
 
 /** What the keys were selected with: the built-in rule choice
@@ -197,10 +242,13 @@ function rulesSelectedFact(editor: InviterEditor): string {
  * facts render as the em-dash "nothing yet" mark. When cleaning coverage is
  * failing ({@link inviterCleaningAttention}), the Cleaning fact is coloured as
  * information and names the failing-field count instead, matching the acceptor.
+ * `stated` replaces the draft's terms where the run takes an opened
+ * configuration's.
  */
 export function inviterRailFacts(
   editor: InviterEditor | undefined,
   attention?: InviterCleaningAttention,
+  stated: StatedTerms | undefined = editor && draftStatedTerms(editor),
 ): Array<InviterRailFact> {
   const cleaningAttention =
     editor !== undefined && attention?.needsAttention === true;
@@ -208,22 +256,22 @@ export function inviterRailFacts(
     {
       label: "Cleaning",
       fact:
-        editor === undefined
+        stated === undefined
           ? undefined
           : cleaningAttention
             ? attention.railValue
-            : cleaningFact(editor.draft),
+            : cleaningFact(stated),
       tone: cleaningAttention ? "attention" : undefined,
       target: "cleaning",
     },
     {
       label: "Matching keys",
-      fact: editor === undefined ? undefined : keysFact(editor.draft),
+      fact: stated === undefined ? undefined : keysFact(stated),
       target: "keys",
     },
     {
       label: "Legal agreement",
-      fact: editor?.draft.legalAgreement?.reference,
+      fact: stated?.linkageTerms.legalAgreement?.reference,
       target: "agreement",
     },
   ];
@@ -651,7 +699,8 @@ function answersDisclosures(terms: LinkageTerms): {
  * as selected, and `runMode` how this build runs it. `makesInvitation` false
  * is a run that makes no invitation, which has no duration to restate.
  * `statesTransport` false is a step that offers no transport choice, as over
- * a kept `alcove.yaml`, whose own transport the run takes. */
+ * a kept `alcove.yaml`, whose own transport the run takes. `stated` replaces
+ * the draft's terms where the run takes an opened configuration's. */
 export function answersRows(
   editor: InviterEditor,
   csv: AcquiredCsv,
@@ -660,10 +709,17 @@ export function answersRows(
   {
     makesInvitation = true,
     statesTransport = true,
-  }: { makesInvitation?: boolean; statesTransport?: boolean } = {},
+    stated = draftStatedTerms(editor),
+  }: {
+    makesInvitation?: boolean;
+    statesTransport?: boolean;
+    stated?: StatedTerms;
+  } = {},
 ): Array<AnswersRow> {
-  const sent = disclosedColumnNames(editor.draft.metadata);
-  const terms = buildAdvancedTerms(editor.draft);
+  const terms = stated.linkageTerms;
+  const sent = payloadSendStatedFromMetadata(terms)
+    ? disclosedColumnNames(stated.metadata)
+    : [];
   const disclosures = answersDisclosures(terms);
   return [
     {
@@ -679,13 +735,13 @@ export function answersRows(
     },
     {
       label: MATCHING_METHOD_LABEL,
-      value: MATCHING_METHOD_LABELS[editor.draft.algorithm],
+      value: MATCHING_METHOD_LABELS[terms.algorithm],
       notes: disclosures.matchingMethod,
       changeTarget: "columns",
     },
     {
       label: "Results go to",
-      value: RESULTS_DIRECTION_LABELS[editor.draft.outputDirection],
+      value: RESULTS_DIRECTION_LABELS[directionForOutput(terms.output)],
       notes: disclosures.results,
       changeTarget: "columns",
     },
@@ -697,14 +753,14 @@ export function answersRows(
     },
     {
       label: "Cleaning",
-      value: `${cleaningFact(editor.draft)}, filled in from your file`,
+      value: `${cleaningFact(stated)}, filled in from your file`,
       changeTarget: "cleaning",
     },
     {
       label: "Matching keys",
       value: runsSinglePassLink(terms)
-        ? keysFact(editor.draft)
-        : `${keysFact(editor.draft)}, tried in order`,
+        ? keysFact(stated)
+        : `${keysFact(stated)}, tried in order`,
       notes: disclosures.keys,
       changeTarget: "keys",
     },
@@ -721,8 +777,8 @@ export function answersRows(
     },
     {
       label: "Legal agreement",
-      value: editor.draft.legalAgreement?.reference ?? NO_LEGAL_AGREEMENT,
-      mono: editor.draft.legalAgreement?.reference !== undefined,
+      value: terms.legalAgreement?.reference ?? NO_LEGAL_AGREEMENT,
+      mono: terms.legalAgreement?.reference !== undefined,
       changeTarget: "agreement",
     },
     ...(makesInvitation

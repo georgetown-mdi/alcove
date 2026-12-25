@@ -1,0 +1,16 @@
+- The terms on the steps are sent only by [the action that saves the edited terms and then makes the update](#making-a-terms-update) and by the start of a run in place, which saves the steps first. -> The terms on the steps are sent only by [the action that saves the edited terms and then makes the update](#making-a-terms-update) and by the start of a run in place, which saves the steps first and sends them only where the operator changed the terms, the metadata, or the cleaning since the configuration was opened.
+- - -> The matching and sharing step shows the file's terms in place of its own controls, before the mint and after one over that file.
+- - -> **Judged by the CLI.**
+- - -> While the steps hold the terms, metadata, and cleaning as the file was opened with them, the browser checks none of them, against the input's columns or otherwise, and holds neither the start nor a save on them: `alcove exchange` checks the file, and its answer is the run's.
+- - -> The intent then states the file's own terms, metadata, and standardization.
+- - -> The browser shows the file's terms in its summary of the exchange, in place of the steps' own.
+- - -> The party's name, `linkageTerms.identity`, is not such a change: the browser fills an empty name field from the file, and another name leaves the rest of the file's blocks as they are.
+- - -> Once the operator changes one of those blocks on the steps, the browser checks the steps as it does for a new invitation, before the save that writes them.
+- - -> Where only the party's name differs, that start sends the file's own terms, metadata, and standardization with `identity` changed.
+- - -> Opening the file fills the steps from it alone: where it states no `metadata` or `standardization`, they take what the browser infers from the input, not what an earlier open or the operator had set.
+- - -> The matching and sharing step still names a `common_id` column that no key reads ([`common_id`](DEFAULT_STANDARDIZATION.md#common_id)), which holds nothing.
+- - -> The matching and sharing step names the columns the file sends, including one whose role the steps could not hold.
+- - -> A change set back is no change, except where the steps could not hold all of the file's `metadata` or `standardization`: the start then saves the steps as the operator left them.
+- - -> Where that save would change a term the partner compares, the review step warns that the partner holds the file's terms: the comparison is with the file as written, keys, fields, and sent columns the input cannot supply included.
+- - -> The file's blocks replace the steps' only while the configuration is open.
+- - -> After an attempt to open it again that finds no file, fails, or is refused, the browser shows the steps' own terms and checks them before it makes an invitation.

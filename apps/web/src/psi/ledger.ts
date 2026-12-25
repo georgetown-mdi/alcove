@@ -198,7 +198,7 @@ function ledgerTermsOfDraft(editor: InviterEditor): InviterLedgerTerms {
   };
 }
 
-function ledgerTermsOfMintedTerms(terms: LinkageTerms): InviterLedgerTerms {
+function ledgerTermsOfStatedTerms(terms: LinkageTerms): InviterLedgerTerms {
   return {
     sent: (terms.payload?.send ?? []).map((column) => column.name),
     keyNames: terms.linkageKeys.map((key) => key.name),
@@ -212,10 +212,10 @@ function ledgerTermsOfMintedTerms(terms: LinkageTerms): InviterLedgerTerms {
  * The disclosure ledger for the spine, filling in as the exchange takes shape:
  * before a file is read every value is the em-dash placeholder; once a session
  * exists the send list, matched-on keys, expiry, and result direction are read
- * live from the draft, or from `mintedTerms`, the terms an invitation minted
- * over a kept `alcove.yaml` states, where given. Once minted, `expires`
- * replaces the relative lifetime phrase; once complete, `outcome` replaces
- * the forward-looking rows.
+ * live from the draft, or from `statedTerms` where given: the terms an
+ * invitation minted over a kept `alcove.yaml` states, or those of an opened
+ * one the steps left unchanged. Once minted, `expires` replaces the relative
+ * lifetime phrase; once complete, `outcome` replaces the forward-looking rows.
  * `transport` is the one the chooser shows as selected, the build's default
  * until the operator picks a card, and `runMode` how this build runs it, so
  * the How it runs row matches it.
@@ -230,7 +230,7 @@ export function inviterLedgerRows(
   runMode: TransportRunMode,
   expiresIso?: string,
   outcome?: LedgerOutcome,
-  mintedTerms?: LinkageTerms,
+  statedTerms?: LinkageTerms,
 ): Array<InviterLedgerRow> {
   if (editor === undefined) {
     return [
@@ -244,9 +244,9 @@ export function inviterLedgerRows(
     ];
   }
   const terms =
-    mintedTerms === undefined
+    statedTerms === undefined
       ? ledgerTermsOfDraft(editor)
-      : ledgerTermsOfMintedTerms(mintedTerms);
+      : ledgerTermsOfStatedTerms(statedTerms);
   const { sent, keyNames: keys, countOnly, outputDirection } = terms;
   const forwardReceive: Pick<InviterLedgerRow, "value" | "muted"> =
     outputDirection === "partner"

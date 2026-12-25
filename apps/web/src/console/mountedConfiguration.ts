@@ -554,12 +554,13 @@ export interface EditedTermsWarning {
 }
 
 /**
- * What the review step says when the terms the draft builds are not the terms
- * the opened configuration built (`termsEditedSinceOpened`): the partner holds
- * the file's terms and refuses an exchange wherever the two differ, and a
- * terms update made from the saved terms is how both sides change them. The
- * operator can still start the run. The update is offered where the key file
- * is usable, as the review step's own update is.
+ * What the review step says when a start would save terms other than the
+ * opened file's (`termsEdited`): the partner holds the file's terms and
+ * refuses an exchange wherever the two differ, and a terms update made from
+ * the saved terms is how both sides change them. The operator can still start
+ * the run. The update is offered where the key file is usable, as the review
+ * step's own update is. Undoing the change does not restore a file placed in
+ * part ({@link termsPlacedInPart}).
  *
  * Undefined where no edit reaches the partner that way: nothing is open, the
  * terms are unchanged, or the run does not continue the opened exchange.
@@ -574,15 +575,15 @@ export function editedTermsWarning(
   if (state.status !== "opened" || !termsEdited) return undefined;
   if (!continuesOpenedExchange) return undefined;
   const savesAndMakesUpdate = state.keyFileFault === undefined;
+  const wayBack = termsPlacedInPart(state)
+    ? "close the configuration and open it again"
+    : "undo the change";
   const lines = [
-    "You changed the matching terms of the configuration you opened, and " +
-      "your partner still holds its terms as they were.",
-  ];
-  lines.push(
+    "This page would save terms that differ from the ones your partner holds.",
     "Starting the exchange saves these terms to alcove.yaml, and your " +
       "partner refuses the run until they apply them. To keep the terms " +
-      "your partner holds, undo the change before you start.",
-  );
+      `your partner holds, ${wayBack} before you start.`,
+  ];
   if (savesAndMakesUpdate)
     lines.push(`To change them, ${SAVE_AND_MAKE_TERMS_UPDATE_STEP}`);
   return { message: lines.join(" "), savesAndMakesUpdate };
@@ -1030,7 +1031,8 @@ export function consoleOwnedCredentialNotice(
  * their own input file cannot supply, or undefined where there are none. The
  * settings are named as the file spells them and the columns they describe are
  * not, the rule every notice here holds to. The steps below the control hold
- * what the file's own columns support.
+ * what the input's columns support, while an unedited start runs the
+ * configuration as written.
  */
 export function termsNotAppliedNotice(
   fields: ReadonlyArray<string>,
@@ -1038,7 +1040,8 @@ export function termsNotAppliedNotice(
   if (fields.length === 0) return undefined;
   return (
     "Your input file cannot supply what this configuration states under " +
-    `${nameList(fields)}, so the steps below use what your columns support.`
+    `${nameList(fields)}. The run uses alcove.yaml as it is unless you ` +
+    "change a setting on the steps below."
   );
 }
 
@@ -1129,6 +1132,12 @@ export function mountedConfigurationNotices(
       columnsNotCoveredNotice(state.notCovered ?? []),
     ]),
   };
+}
+
+/** Whether a configuration is open whose terms, column roles or cleaning the
+ * steps could not hold whole, its notice naming which. */
+export function termsPlacedInPart(state: MountedConfigurationState): boolean {
+  return state.status === "opened" && (state.notApplied?.length ?? 0) > 0;
 }
 
 /** The opened state with the settings the operator's input file could not

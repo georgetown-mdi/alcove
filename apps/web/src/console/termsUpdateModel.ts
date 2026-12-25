@@ -7,6 +7,7 @@ import {
   configurationNotSavedLine,
   configurationSaveWarnings,
   configurationSavedLine,
+  termsPlacedInPart,
 } from "./mountedConfiguration";
 import {
   workingFolderFileListingAnnouncement,
@@ -183,15 +184,12 @@ export function termsUpdateOffered(
 export const TERMS_UPDATE_FILE_TERMS_NOTE =
   "The update uses the terms in alcove.yaml, not those on these steps.";
 
-/** {@link TERMS_UPDATE_FILE_TERMS_NOTE} where the open could not place all of
- * the file's terms on the steps, its notice naming which; undefined
- * otherwise. */
+/** {@link TERMS_UPDATE_FILE_TERMS_NOTE} where the steps hold the file's terms
+ * only in part (`termsPlacedInPart`); undefined otherwise. */
 export function termsUpdateFileTermsNote(
   state: MountedConfigurationState,
 ): string | undefined {
-  return state.status === "opened" && (state.notApplied?.length ?? 0) > 0
-    ? TERMS_UPDATE_FILE_TERMS_NOTE
-    : undefined;
+  return termsPlacedInPart(state) ? TERMS_UPDATE_FILE_TERMS_NOTE : undefined;
 }
 
 const TERMS_UPDATE_WARNED_LEAD =
