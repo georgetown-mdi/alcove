@@ -273,7 +273,8 @@ RFC 4253 lets an SSH server send lines ahead of its identification string, so a 
 Both sides of the bound are driven in `apps/cli/test/unit/connection/sftpPeerIdentification.test.ts`, and every dial path -- the connect loop, the cycle-start re-dial, and both probe entry points -- in `apps/cli/test/integration/dialPeerIdentification.test.ts`, against listeners that are not SSH servers with the real test server as the control.
 A peer that accepts and then closes having sent **nothing** takes its own message naming the likely cause -- a firewall or IP allowlist ahead of the server -- and has no excerpt, there being none; a peer that accepts and merely stalls is not given that message, since a slow server is indistinguishable from it here.
 
-A peer whose whole answer is `Not allowed at this time` and CRLF takes the `sftp-connections-refused` cause instead, with no excerpt; any other bytes, that line followed by more among them, are read as above.
+A peer whose whole answer within the read's time budget is `Not allowed at this time` and CRLF takes the `sftp-connections-refused` cause instead, with no excerpt; any other bytes, that line followed by more in that time among them, are read as above.
+Stated limits: bytes a peer sends after the budget go unread, so that line with later ones after it reads as the refusal; and the first dial's rejection, kept as the last link as above, can hold text the peer chose, shown escaped.
 OpenSSH 9.8 and later sends that line to an address it has penalized for failed sign-ins.
 `sshd` also sends it for its limits on connections that have not signed in: upstream 9.8p1 and 10.2p1 sent it over `PerSourceMaxStartups`, and 9.8p1 over `MaxStartups`, as measured; no test holds either limit.
 The failed sign-in is driven against a real `sshd` in `apps/cli/test/integration/sshdRefusedAddress.test.ts`, which runs on the native backend's baseline leg and skips on an `sshd` without `PerSourcePenalties` (before 9.8).
@@ -389,7 +390,9 @@ A limit: a file name the server lists is used as the server gives it, joined to 
 - **A refused connection.**
   A server whose whole answer is OpenSSH's refusal line makes `connectBrowserSsh` reject with `BrowserSshConnectionsRefusedError`, tagged with the catalog's `sftp-connections-refused` cause, in place of the relay's close (`browserSshClient.ts`).
   A one-off exchange's alert, on either seat, takes the title "The SFTP server is refusing connections", states the catalog's sentence for the cause and the browser's remedy, which says that the refused address is the SFTP relay's, and offers Try again.
-  A saved exchange a person runs shows the sentence and remedy as its message, unless a standing condition of its record comes first; the run is recorded as a `"transport"` failure, as a scheduled run's is, so a later visit shows the transport alert.
+  A saved exchange a person runs shows the sentence and remedy as its message, unless the exchange has expired, or this run's own outcome was not saved over an earlier failure whose alert comes first.
+  A standing condition an earlier run raised shows in its own section beside the alert.
+  The run is recorded as a `"transport"` failure, as a scheduled run's is, so a later visit shows the transport alert.
 - **A refused rename.**
   A server that refuses the rename of this party's own file ends the run with the catalog's `rename-refused` cause and the browser's remedy in place of the CLI's, which names a configuration key the web app does not set: ask the server's administrator to let the account rename files in the exchange directory (`webFailureRemedy.ts`).
   A session that ends during the rename fails the rename with the SFTP client's own session-closed message, which core passes through unchanged.

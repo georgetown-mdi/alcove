@@ -1127,8 +1127,8 @@ describe("classifyManagedRunFailure: an SFTP server refusing connections", () =>
     ...SFTP_RECORD_FIELDS,
     lastRun: failed("transport"),
   });
-  const shown = (error: Error, standing = stored): ManagedRunFailure =>
-    classifyAgainstOneRecord(error, standing, undefined, NOW, false);
+  const shown = (error: Error, earlier = stored): ManagedRunFailure =>
+    classifyAgainstOneRecord(error, earlier, undefined, NOW, false);
 
   test("states the refusal as the alert's message, with a retry", () => {
     expect(shown(new BrowserSshConnectionsRefusedError())).toEqual({
@@ -1174,13 +1174,38 @@ describe("classifyManagedRunFailure: an SFTP server refusing connections", () =>
     expect(laterVisit.message).not.toContain("refusing connections");
   });
 
-  test("gives way to a standing condition a fresh invitation recovers", () => {
-    const standing = record({
+  test("gives way to an earlier failure this run's outcome was not saved over", () => {
+    const earlier = record({
       ...SFTP_RECORD_FIELDS,
       lastRun: failed("auth"),
     });
-    expect(shown(new BrowserSshConnectionsRefusedError(), standing).kind).toBe(
+    expect(shown(new BrowserSshConnectionsRefusedError(), earlier).kind).toBe(
       "unexplained",
+    );
+  });
+
+  test.each(["auth", "storage", "partner-storage"] as const)(
+    "keeps its state beside a standing %s condition",
+    (kind) => {
+      const beside = record({
+        ...SFTP_RECORD_FIELDS,
+        lastRun: failed("transport"),
+        standingCondition: { since: "2026-07-14T09:00:00.000Z", kind },
+      });
+      expect(shown(new BrowserSshConnectionsRefusedError(), beside).kind).toBe(
+        "sftp-connections-refused",
+      );
+    },
+  );
+
+  test("shows the expiry state once the secret lapsed during the run", () => {
+    const lapsed = record({
+      ...SFTP_RECORD_FIELDS,
+      expires: "2026-07-01T00:00:00.000Z",
+      lastRun: failed("transport"),
+    });
+    expect(shown(new BrowserSshConnectionsRefusedError(), lapsed).kind).toBe(
+      "expired",
     );
   });
 });
