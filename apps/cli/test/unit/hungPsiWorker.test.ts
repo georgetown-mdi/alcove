@@ -17,6 +17,7 @@ const PROBE = fileURLToPath(
   new URL("./hungPsiWorker.probe.ts", import.meta.url),
 );
 const TSX = pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href;
+const EXIT_GATE = new URL("../../src/util/exitGate.ts", import.meta.url).href;
 const NATIVE_CALL_S = 45;
 const TEST_TIMEOUT_MS = (NATIVE_CALL_S + 15) * 1000;
 const NEVER_MS = 600_000;
@@ -27,6 +28,8 @@ const AT_ONCE_MS = 15_000;
 
 let dir: string;
 let entry: string;
+let timerPreload: string;
+let refusedReplacement: string;
 
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), "alcove-hung-worker-"));
@@ -42,6 +45,36 @@ parentPort.on("message", ({ id }) => {
 });
 `,
   );
+  timerPreload = join(dir, "timer.cjs");
+  writeFileSync(timerPreload, "setInterval(() => {}, 1_000);\n");
+  // Run by Node alone: tsx starts a child process, which Node's permission
+  // model refuses here as it refuses the replacement. The worker's native call
+  // is therefore one that starts none.
+  refusedReplacement = join(dir, "refused.mjs");
+  writeFileSync(
+    refusedReplacement,
+    `import { Worker } from "node:worker_threads";
+import { endProcess, noteWorkerThreads } from ${JSON.stringify(EXIT_GATE)};
+
+noteWorkerThreads({ busy: () => true, stalled: () => false });
+const worker = new Worker(
+  \`const { parentPort } = require("node:worker_threads");
+  parentPort.postMessage("busy");
+  require("node:crypto").pbkdf2Sync("x", "y", 2 ** 31 - 1, 64, "sha512");\`,
+  { eval: true },
+);
+worker.once("message", () =>
+  setTimeout(() => {
+    try {
+      process.execve(process.execPath, [process.execPath, "-e", ""]);
+    } catch (error) {
+      console.log(error.code);
+    }
+    endProcess(69);
+  }, 500),
+);
+`,
+  );
 });
 
 afterAll(() => {
@@ -54,12 +87,25 @@ interface Probe {
   ended: Promise<{ status: number | null; signal: string | null }>;
 }
 
-function startProbe(progressTimeoutMs: number, gateMs: number): Probe {
-  const child = spawn(
-    process.execPath,
+function startProbe(
+  progressTimeoutMs: number,
+  gateMs: number,
+  nodeOptions?: string,
+): Probe {
+  return startNode(
     ["--import", TSX, PROBE, entry, String(progressTimeoutMs), String(gateMs)],
-    { env: { ...process.env, [STOP_ON_STDIN_END_VARIABLE]: "1" } },
+    nodeOptions,
   );
+}
+
+function startNode(args: ReadonlyArray<string>, nodeOptions?: string): Probe {
+  const child = spawn(process.execPath, args, {
+    env: {
+      ...process.env,
+      [STOP_ON_STDIN_END_VARIABLE]: "1",
+      ...(nodeOptions === undefined ? {} : { NODE_OPTIONS: nodeOptions }),
+    },
+  });
   const output = { stdout: "", stderr: "" };
   child.stdout.on("data", (chunk: Buffer) => (output.stdout += String(chunk)));
   child.stderr.on("data", (chunk: Buffer) => (output.stderr += String(chunk)));
@@ -69,6 +115,17 @@ function startProbe(progressTimeoutMs: number, gateMs: number): Probe {
   }));
   return { child, output, ended };
 }
+
+// How `probe` ended, or `undefined` once it has outlasted an exit at once.
+const endOf = (
+  probe: Probe,
+): Promise<{ status: number | null; signal: string | null } | undefined> =>
+  Promise.race([
+    probe.ended,
+    new Promise<undefined>((resolve) => {
+      setTimeout(resolve, AT_ONCE_MS, undefined).unref();
+    }),
+  ]);
 
 const printed = (probe: Probe, text: string): Promise<void> =>
   vi.waitFor(() => expect(probe.output.stdout).toContain(text), WAIT);
@@ -88,6 +145,33 @@ describe.skipIf(process.platform === "win32")(
       expect(await probe.ended).toEqual({ status: 69, signal: null });
       expect(Date.now() - stalledAt).toBeLessThan(AT_ONCE_MS);
       expect(probe.output.stderr).toBe("");
+    });
+
+    test("exits 69 where NODE_OPTIONS preloads a module that holds a timer", async () => {
+      const probe = startProbe(STALL_MS, 100, `--require ${timerPreload}`);
+      try {
+        await printed(probe, stalled);
+        const stalledAt = Date.now();
+        expect(await endOf(probe)).toEqual({ status: 69, signal: null });
+        expect(Date.now() - stalledAt).toBeLessThan(AT_ONCE_MS);
+      } finally {
+        probe.child.kill("SIGKILL");
+      }
+    });
+
+    test("kills itself where Node refuses to replace the process", async () => {
+      const probe = startNode(
+        [refusedReplacement],
+        "--permission --allow-fs-read=* --allow-worker",
+      );
+      try {
+        await printed(probe, "ERR_ACCESS_DENIED");
+        const refusedAt = Date.now();
+        expect(await endOf(probe)).toEqual({ status: null, signal: "SIGKILL" });
+        expect(Date.now() - refusedAt).toBeLessThan(AT_ONCE_MS);
+      } finally {
+        probe.child.kill("SIGKILL");
+      }
     });
 
     test.each([

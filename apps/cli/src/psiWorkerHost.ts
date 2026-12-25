@@ -406,7 +406,7 @@ export function trackWorkerPsiEngine(
 export const PSI_WORKER_EXIT_WAIT_NOTICE =
   "finishing the current PSI step before exiting (up to one encryption " +
   "chunk, or the whole match); press Ctrl-C again or send the signal " +
-  "again to exit at once, which can end with a different exit code";
+  "again to exit at once";
 
 /** The signals whose repeat ends the wait for a PSI worker at once. */
 export type PsiWorkerExitSignal = "SIGINT" | "SIGTERM";
@@ -458,7 +458,8 @@ export function offerExitAtOnceWhilePsiWorkersStop(
  * otherwise tear a worker down inside a native call and abort the process.
  * An operation in flight stops at its next boundary: at most one masking
  * chunk during encryption, one response piece during the match -- for a
- * match whose response is one piece, the whole match. A worker silent past
+ * match whose response is one piece, the whole match -- and the next report
+ * during a count-only round's search. A worker silent past
  * the progress timeout is not waited for. When it has to wait, a repeated
  * signal ends the wait as {@link offerExitAtOnceWhilePsiWorkersStop}
  * describes. Never rejects.

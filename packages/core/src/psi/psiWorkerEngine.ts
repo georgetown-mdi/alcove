@@ -440,7 +440,8 @@ export class WorkerPsiEngine implements PsiEngine {
  * engine method and posting the result -- or the error message -- back through
  * `post`. An operation over a set large enough to split also posts a
  * processed-count tick between chunks, which reaches the host while the
- * worker's thread is still inside the crypto. The worker's thread runs the
+ * worker's thread is still inside the crypto, and a count-only round's search
+ * repeats the last one while it runs. The worker's thread runs the
  * blocking crypto; the host's stays responsive. The CLI / browser worker entry
  * point loads the appropriate backend, calls this once, and routes its message
  * events into the returned handler.
@@ -506,8 +507,9 @@ export function servePsiEngine(
     // tick carries the id of the call it belongs to. The worker's thread is
     // inside the crypto when it posts, which is exactly when the host, whose
     // own thread is free, needs it.
-    // A stop is raised from inside the engine's chunk loop, where this sink
-    // is called, so it unwinds the operation the same way a failure does.
+    // A stop is raised from inside the engine's chunk loop or its search,
+    // where this sink is called, so it unwinds the operation the same way a
+    // failure does.
     const stopFlag = request.stopFlag;
     engine.observeProcessedElements?.((processed) => {
       if (stopFlag !== undefined && Atomics.load(stopFlag, 0) !== 0)

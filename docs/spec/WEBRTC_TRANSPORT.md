@@ -809,7 +809,9 @@ sent after it.
   or response piece boundary, so the party logs a warning naming the loss
   when it happens and fails with the connection's error within one masking
   chunk during encryption, or one response piece during the match -- for a
-  match whose response is one piece, the whole match. The worker is not terminated inside
+  match whose response is one piece, the whole match. A count-only round's
+  search, which follows the last piece, stops at its next report, about once
+  a second. The worker is not terminated inside
   a native call, which aborts the process
   ([THIRD_PARTY_CODE.md](THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon)
   states the stop mechanism). A browser party without `SharedArrayBuffer`

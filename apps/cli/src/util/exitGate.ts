@@ -90,17 +90,21 @@ export function noteWorkerThreads(checks: WorkerThreadChecks): void {
  * End the process with `code`, at once. `process.exit` waits for a worker
  * thread inside a native call, however long that runs, so while one is busy
  * the process image is replaced by one that exits with `code`, which ends
- * every thread. Windows has no such replacement: the process kills itself
- * there, which loses `code`.
+ * every thread. Where the replacement cannot start, or on Windows, which has
+ * none, the process kills itself, which loses `code`.
  */
 export function endProcess(code: number): never {
   if (workerThreads.busy()) {
-    if (process.platform !== "win32" && process.execve !== undefined)
-      process.execve(process.execPath, [
-        process.execPath,
-        "-e",
-        `process.exitCode = ${code}`,
-      ]);
+    try {
+      if (process.platform !== "win32")
+        process.execve?.(process.execPath, [
+          process.execPath,
+          "-e",
+          `process.exit(${code})`,
+        ]);
+    } catch {
+      // Node's permission model refused it, or the Node file is gone.
+    }
     process.kill(process.pid, "SIGKILL");
   }
   return process.exit(code);

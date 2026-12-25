@@ -1308,7 +1308,14 @@ describe("a whole exchange", () => {
     },
   );
 
-  test("a party sends its progress through a long crypto operation, and its waiting partner is shown it, then the clear", async () => {
+  // Party A's first crypto operation runs for two intervals, reporting one
+  // element processed at its start and, where `repeatEveryMs` is given, again
+  // each time that passes.
+  async function runSlowedOperation(repeatEveryMs?: number): Promise<{
+    sentByA: Array<{ afterMs: number; frame: unknown }>;
+    reportsOfA: Array<PsiProgress>;
+    shownToB: Array<number | undefined>;
+  }> {
     const psiLibrary = await PSI();
     const cryptoOperations = new Set<PsiOperation>([
       "createServerSetup",
@@ -1316,8 +1323,6 @@ describe("a whole exchange", () => {
       "processClientRequest",
       "computeAssociationTable",
     ]);
-    // Party A's engine reports one element processed at the start of its
-    // first crypto operation, then runs it for two intervals.
     let slowedOnce = false;
     const slowEngine: RunExchangeOptions["psiEngineFactory"] = (
       role,
@@ -1342,9 +1347,14 @@ describe("a whole exchange", () => {
           return async (...args: unknown[]) => {
             slowedOnce = true;
             observer?.(1);
+            const repeats =
+              repeatEveryMs === undefined
+                ? undefined
+                : setInterval(() => observer?.(1), repeatEveryMs);
             await new Promise((resolve) =>
               setTimeout(resolve, 2 * STILL_WORKING_INTERVAL_MS),
             );
+            clearInterval(repeats);
             return bound(...args);
           };
         },
@@ -1353,15 +1363,21 @@ describe("a whole exchange", () => {
     const rows = (names: Array<string>) =>
       names.map((first_name) => ({ first_name }));
     const [a, b] = createMessagePipe({ stillWorkingFrames: true });
-    const sentByA: Array<unknown> = [];
+    const sentByA: Array<{ afterMs: number; frame: unknown }> = [];
     const reportsOfA: Array<PsiProgress> = [];
     const shownToB: Array<number | undefined> = [];
 
     vi.useFakeTimers();
+    const startedAt = Date.now();
     const { state } = settledOf(
       Promise.all([
         runExchange(
-          recordingSends(a, sentByA),
+          connectionLayer(a, {
+            send: (frame) => {
+              sentByA.push({ afterMs: Date.now() - startedAt, frame });
+              return a.send(frame);
+            },
+          }),
           "initiator",
           prepared("Party A", rows(["ann", "bob", "cy"])),
           {
@@ -1384,7 +1400,13 @@ describe("a whole exchange", () => {
     for (let i = 0; i < 1000 && !state.settled; i++)
       await vi.advanceTimersByTimeAsync(1000);
 
+    vi.useRealTimers();
     expect(state.error).toBeUndefined();
+    return { sentByA, reportsOfA, shownToB };
+  }
+
+  test("a party sends its progress through a long crypto operation, and its waiting partner is shown it, then the clear", async () => {
+    const { sentByA, reportsOfA, shownToB } = await runSlowedOperation();
     const reported = reportsOfA.find(
       (progress) => progress.state === "progress",
     );
@@ -1392,11 +1414,29 @@ describe("a whole exchange", () => {
     const percent = Math.floor((100 * reported.processed) / reported.elements);
     expect(
       sentByA.filter(
-        (frame) =>
+        ({ frame }) =>
           JSON.stringify(frame) === JSON.stringify({ working: true, percent }),
       ),
     ).not.toHaveLength(0);
     expect(shownToB).toStrictEqual([percent, undefined]);
+  });
+
+  test("an engine that repeats its count to show it is working changes no still-working frame, no send time, and no report", async () => {
+    const quiet = await runSlowedOperation();
+    const repeating = await runSlowedOperation(1000);
+    const stillWorking = ({ sentByA }: typeof quiet) =>
+      sentByA.filter(({ frame }) => isStillWorkingFrame(frame));
+    expect(stillWorking(quiet).length).toBeGreaterThan(1);
+    expect(stillWorking(repeating)).toStrictEqual(stillWorking(quiet));
+    expect(repeating.sentByA.map(({ afterMs }) => afterMs)).toStrictEqual(
+      quiet.sentByA.map(({ afterMs }) => afterMs),
+    );
+    expect(
+      repeating.reportsOfA.map(({ state, processed }) => [state, processed]),
+    ).toStrictEqual(
+      quiet.reportsOfA.map(({ state, processed }) => [state, processed]),
+    );
+    expect(repeating.shownToB).toStrictEqual(quiet.shownToB);
   });
 
   test("a party whose PSI worker hangs ends its run with the stall and sends no still-working frame after it", async () => {

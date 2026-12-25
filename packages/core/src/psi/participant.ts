@@ -251,7 +251,8 @@ export class PSIParticipant {
   // the engine raises against it and for operationInFlight. Undefined between
   // operations.
   private runningOperation:
-    { operation: PsiOperation; elements: number } | undefined;
+    | { operation: PsiOperation; elements: number; processed: number }
+    | undefined;
   private stopReason: () => Error | undefined = () => undefined;
   private permutedRoundsMatched = 0;
 
@@ -316,7 +317,9 @@ export class PSIParticipant {
   }
 
   // One mid-operation report, naming the operation the participant dispatched
-  // and the count the engine has reached. Best effort: the operation is already
+  // and the count the engine has reached. A count the engine repeats, to show
+  // it is still working, reports nothing: no display and no still-working
+  // frame to the partner has it. Best effort: the operation is already
   // part-run and its result is still to come, so a reporter that raises here is
   // dropped rather than failing the round, unlike the started and settled
   // reports below.
@@ -324,6 +327,8 @@ export class PSIParticipant {
     const running = this.runningOperation;
     const report = this.onProgress;
     if (running === undefined || report === undefined) return;
+    if (processed === running.processed) return;
+    running.processed = processed;
     try {
       report({
         operation: running.operation,
@@ -671,7 +676,7 @@ export class PSIParticipant {
     elements: number,
     run: () => Promise<T>,
   ): Promise<T> {
-    this.runningOperation = { operation, elements };
+    this.runningOperation = { operation, elements, processed: 0 };
     try {
       return await run();
     } catch (error) {
