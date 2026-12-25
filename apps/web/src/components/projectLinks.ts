@@ -27,8 +27,7 @@ export const INSTRUCTIONS_URL = `${PROJECT_SITE_URL}/instructions`;
 /** The step-by-step instructions for starting the console container. */
 export const CONSOLE_INSTRUCTIONS_URL = `${PROJECT_SITE_URL}/console-start`;
 
-/** The release page the setup script is downloaded from; the same URL the
- * script itself holds. */
+/** The releases index; the setup script holds the same URL. */
 const ALCOVE_RELEASES_URL = "https://github.com/georgetown-mdi/alcove/releases";
 
 /** The release page the setup script is downloaded from: this build's own

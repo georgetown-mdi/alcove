@@ -187,21 +187,26 @@ function networkFolderCaveat(
   const [shared, inbound, outbound] = WINDOWS_SHARED_FOLDER_PLACEHOLDERS.map(
     (folder) => `type=bind,src=${folder}`,
   );
-  const download =
-    `only from the release page at ${releasePageUrl(version)} and run it ` +
+  const script =
+    "Setup-AlcoveFileDrop.ps1 only from the release page at " +
+    `${releasePageUrl(version)}. `;
+  const download = workingFolder
+    ? "If you ran the Windows setup script on this computer, use the " +
+      "exchange command it printed, which reads input.csv in your input " +
+      "folder, and leave alcove.yaml as it is. Otherwise, download " +
+      script
+    : `Download ${script}`;
+  const run =
+    "In the folder you saved it in, run powershell -ExecutionPolicy Bypass " +
+    "-File .\\Setup-AlcoveFileDrop.ps1 " +
     (split
       ? "once for each folder, pressing Enter when it asks for the folder " +
         "you write into. "
-      : "to make a volume for the folder. ");
-  const setUp = workingFolder
-    ? "If you ran Setup-AlcoveFileDrop.ps1 on this computer, use the " +
-      "exchange command it printed, which reads input.csv in your input " +
-      "folder, and leave alcove.yaml as it is. Otherwise, download it " +
-      download
-    : `Download Setup-AlcoveFileDrop.ps1 ${download}`;
+      : "to make a volume for the shared folder. ");
   return (
     "On Windows, Docker cannot open a mapped drive or a network path. " +
-    setUp +
+    download +
+    run +
     "In each Windows command, put type=volume,src=VOLUME in place of " +
     (split
       ? `${inbound} and of ${outbound}, with the name of that folder's ` +

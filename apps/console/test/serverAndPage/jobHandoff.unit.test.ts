@@ -985,19 +985,23 @@ describe("handoffCaveats (the panel's before-you-schedule list)", () => {
     split: boolean,
     releasePage = "https://github.com/georgetown-mdi/alcove/releases",
   ): string {
-    const run = split
-      ? "once for each folder, pressing Enter when it asks for the folder " +
-        "you write into. "
-      : "to make a volume for the folder. ";
-    const download = `only from the release page at ${releasePage} and run it ${run}`;
-    const setUp = workingFolder
-      ? "If you ran Setup-AlcoveFileDrop.ps1 on this computer, use the " +
+    const script = `Setup-AlcoveFileDrop.ps1 only from the release page at ${releasePage}. `;
+    const download = workingFolder
+      ? "If you ran the Windows setup script on this computer, use the " +
         "exchange command it printed, which reads input.csv in your input " +
-        `folder, and leave alcove.yaml as it is. Otherwise, download it ${download}`
-      : `Download Setup-AlcoveFileDrop.ps1 ${download}`;
+        `folder, and leave alcove.yaml as it is. Otherwise, download ${script}`
+      : `Download ${script}`;
+    const run =
+      "In the folder you saved it in, run powershell -ExecutionPolicy " +
+      "Bypass -File .\\Setup-AlcoveFileDrop.ps1 " +
+      (split
+        ? "once for each folder, pressing Enter when it asks for the folder " +
+          "you write into. "
+        : "to make a volume for the shared folder. ");
     return (
       "On Windows, Docker cannot open a mapped drive or a network path. " +
-      setUp +
+      download +
+      run +
       "In each Windows command, put type=volume,src=VOLUME in place of " +
       (split
         ? "type=bind,src=C:\\path\\to\\your\\inbound-directory and of " +

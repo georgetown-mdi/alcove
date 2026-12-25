@@ -1543,13 +1543,21 @@ For a folder or arguments holding a `'`, or a task that needs a start date, regi
 
 An exchange folder that lives on a Windows network location -- a mapped drive, a UNC path, or a DFS namespace -- is not bind-mountable into the container by its drive letter: the container reaches it through a CIFS volume instead, which the Windows shared-folder setup script provisions with the ownership the image needs (see [The user the image runs as](DEPLOYMENT.md#the-user-the-image-runs-as)).
 
-The command that script prints for a later run is several lines of PowerShell, which a `cmd /c` line cannot hold. Save it in a file such as `C:\alcove\run-exchange.ps1`, add `exit $LASTEXITCODE` as its last line so that the task reports the exchange's exit code, and create the task from Command Prompt:
+The command the setup script prints for a later run is several lines, which a `cmd /c` line cannot hold, so save it in a file and schedule that file.
+
+`Setup-AlcoveFileDrop.ps1` prints PowerShell. Save it in a file such as `C:\alcove\run-exchange.ps1`, add `exit $LASTEXITCODE` as its last line so that the task reports the exchange's exit code, and create the task from Command Prompt:
 
 ```cmd
 schtasks /Create /TN "alcove exchange" /SC DAILY /ST 02:00 /TR "powershell -NoProfile -ExecutionPolicy Bypass -File C:\alcove\run-exchange.ps1"
 ```
 
-Docker has to be running when the task starts, and Docker Desktop runs only while its user is signed in. This form has not been run on Windows.
+`cmd_Setup-AlcoveFileDrop.cmd` prints Command Prompt lines. Save them in a file such as `C:\alcove\run-exchange.cmd`, writing each `%` in a folder name as `%%`. If a folder name has a non-ASCII character, such as an accented letter, save the file as UTF-8 and make `chcp 65001 >nul` its first line. A batch file ends with the exit code of its last command, so it needs no added line.
+
+```cmd
+schtasks /Create /TN "alcove exchange" /SC DAILY /ST 02:00 /TR "C:\alcove\run-exchange.cmd"
+```
+
+Docker has to be running when the task starts, and Docker Desktop runs only while its user is signed in. Neither form has been run on Windows.
 
 ## Checking a network shared folder
 
