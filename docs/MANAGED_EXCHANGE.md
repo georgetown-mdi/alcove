@@ -1545,6 +1545,11 @@ terms match the invitation's, as a run checks them.
 - Over SFTP, using it takes the invitation's secret and expiry, and the
   exchange keeps everything else, as for an invitation pasted on its page
   below.
+- Where the invitation is from a partner who signs receipts and the exchange
+  does not sign, the page says so, and **Use it for this exchange** waits until
+  you tick **Sign a receipt**. That chooses the signing key in this browser, or
+  makes one if there is none. The new secret and the exchange's receipt setting
+  are then saved together.
 - An SFTP invitation is offered only to a saved exchange that handles the
   files the same way: both keep the exchange files, or both delete them.
 - Using it takes the exchange's run lock, so a run of the exchange refuses it.

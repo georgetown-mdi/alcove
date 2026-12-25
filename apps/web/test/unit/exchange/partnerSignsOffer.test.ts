@@ -44,6 +44,15 @@ describe("what the console's offer says of the key", () => {
     expect(consoleOfferLines(UNCERTAIN, true).join(" ")).toMatch(CHECK_FOLDER);
   });
 
+  test("says the folder is shared only where the report establishes it", () => {
+    const shared = consoleOfferLines(SHARED, true).join(" ");
+    expect(shared).toContain("is shared with your partner");
+    expect(shared).not.toContain("cannot rule out");
+    const unknown = consoleOfferLines(NO_ANSWER, true).join(" ");
+    expect(unknown).toContain("cannot rule out");
+    expect(unknown).not.toContain("is shared with your partner");
+  });
+
   test.each([
     ["shared", SHARED],
     ["wrongly set", { configured: false, problem: "set twice" }],
@@ -54,7 +63,9 @@ describe("what the console's offer says of the key", () => {
     (_state, rendezvous) => {
       const text = consoleOfferLines(rendezvous, true).join(" ");
       expect(text).not.toMatch(COPY_THERE);
-      expect(text).toContain("does not make your signing key by itself");
+      expect(text).toMatch(
+        /does not make (your signing key|the key there) by itself/,
+      );
     },
   );
 });

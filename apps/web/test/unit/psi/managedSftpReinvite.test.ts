@@ -484,6 +484,44 @@ describe("the partner's saved exchange taking the fresh invitation", () => {
     );
   });
 
+  test("a take naming a signing identity turns signing on only where the exchange does not sign", async () => {
+    const { token } = await inviterReinvite(
+      sftpRecord("inviter"),
+      generateSharedSecret(),
+    );
+    const taken = (record: RunnableManagedExchangeRecord) => {
+      const reading = readPartnerReinvite(
+        record,
+        { ...token, inviterSigningFingerprint: PARTNER_PIN },
+        NOW,
+      );
+      if (reading.kind !== "takes") throw new Error("not taken");
+      const { exchangeFile, signingIdentity } =
+        applyManagedExchangeAcceptedReinvite(
+          record,
+          { ...reading.rotation, signingIdentity: `${"N".repeat(42)}A` },
+          RETIRED,
+        );
+      return { signing: exchangeFile.signing, signingIdentity };
+    };
+    const signing = {
+      mode: "certificate",
+      partnerFingerprint: PARTNER_PIN,
+    } as const;
+    expect(taken(sftpRecord("acceptor"))).toEqual({
+      signing,
+      signingIdentity: {
+        kind: "browser",
+        fingerprint: `${"N".repeat(42)}A`,
+      },
+    });
+    const signs = sftpRecord("acceptor", {}, signing);
+    expect(taken(signs)).toEqual({
+      signing,
+      signingIdentity: signs.signingIdentity,
+    });
+  });
+
   test("the confirmation names both fingerprints and asks the user to check the change with their partner", () => {
     expect(PARTNER_REINVITE_SIGNING_CHANGE_TEXT).toContain(
       "Check with your partner that they changed how they sign",
@@ -1109,6 +1147,8 @@ describe("the saved exchanges an opened SFTP invitation is offered to", () => {
         id: "acceptor",
         label: acceptor.label,
         holdsPartnerPin: false,
+        signs: false,
+        partyName: acceptor.exchangeFile.linkageTerms.identity,
       },
     ]);
   });

@@ -13,13 +13,14 @@ import { encodeInvitation } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import {
-  PARTNER_REINVITE_KEEPS_PIN_NOTE,
-  PARTNER_REINVITE_OPEN_FILE_LABEL,
-} from "@recurring/partnerReinviteModel";
-import {
+  ACCEPT_AS_NEW_EXCHANGE_LABEL,
   SAVED_EXCHANGE_OFFER_TITLE,
   USE_FOR_SAVED_EXCHANGE_LABEL,
 } from "@exchange/savedExchangeOfferModel";
+import {
+  PARTNER_REINVITE_KEEPS_PIN_NOTE,
+  PARTNER_REINVITE_OPEN_FILE_LABEL,
+} from "@recurring/partnerReinviteModel";
 import {
   clearManagedExchanges,
   createManagedExchange,
@@ -27,11 +28,18 @@ import {
   recordManagedExchangeLastRun,
   updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
+import {
+  createSigningIdentity,
+  deleteSigningIdentity,
+  listSigningIdentities,
+} from "@psi/signingIdentityStore";
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { INVITATION_FILE_EMPTY } from "@exchange/invitationFile";
+import { PARTNER_SIGNS } from "@alcove/core/consent/partnerSigns";
 import { PartnerReinvite } from "@recurring/PartnerReinvite";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { failedRun } from "@psi/managed/managedRunRotate";
+import { loadManagedSigner } from "@psi/managed/managedSigningIdentity";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -104,6 +112,17 @@ function webrtcExchange(label: string): NewManagedExchange {
   };
 }
 
+function webrtcUnsigned(label: string): NewManagedExchange {
+  const { signingIdentity: _signs, ...rest } = webrtcExchange(label);
+  return {
+    ...rest,
+    exchangeFile: composeManagedExchangeFile({
+      connection: WEBRTC_ENDPOINT,
+      linkageTerms: ACCEPTED_TERMS,
+    }),
+  };
+}
+
 function sftpExchange(label: string): NewManagedExchange {
   return {
     label,
@@ -118,9 +137,11 @@ function sftpExchange(label: string): NewManagedExchange {
 }
 
 /** A fresh invitation from the partner on `endpoint`, with the terms the
- * saved exchanges were accepted on and no signing fingerprint. */
+ * saved exchanges were accepted on and the partner's signing fingerprint where
+ * it signs. */
 async function reinvitation(
   endpoint: WebRTCEndpoint | SFTPEndpoint,
+  inviterSigningFingerprint?: string,
 ): Promise<{ encoded: string; secret: string }> {
   const secret = generateSharedSecret();
   const token: InvitationToken = {
@@ -129,19 +150,33 @@ async function reinvitation(
     sharedSecret: secret,
     expires: new Date(Date.now() + 3600 * 1000).toISOString(),
     connectionEndpoint: endpoint,
+    ...(inviterSigningFingerprint !== undefined
+      ? { inviterSigningFingerprint }
+      : {}),
   };
   return { encoded: await encodeInvitation(token), secret };
 }
 
 const app = createAppMount();
 
-beforeEach(clearManagedExchanges);
+async function clearIdentities(): Promise<void> {
+  for (const entry of await listSigningIdentities())
+    await deleteSigningIdentity(
+      entry.kind === "usable" ? entry.identity.fingerprint : entry.storedUnder,
+    );
+}
+
+beforeEach(async () => {
+  await clearManagedExchanges();
+  await clearIdentities();
+});
 
 afterEach(async () => {
   await flushPendingUpdates();
   app.unmount();
   window.location.hash = "";
   await clearManagedExchanges();
+  await clearIdentities();
 });
 
 function openOnAcceptPage(encoded: string): void {
@@ -235,6 +270,94 @@ describe("the accept page's offer of a re-invitation to a saved exchange", () =>
       .element(page.getByText('Invitation used for "Lakeside monthly"'))
       .toBeInTheDocument();
     expect((await getManagedExchange(saved.id))?.sharedSecret).toBe(secret);
+  });
+});
+
+describe("the offer of an invitation from a partner who signs", () => {
+  const signCheckbox = () =>
+    page.getByRole("checkbox", { name: "Sign a receipt" });
+  const continueButton = () =>
+    page.getByRole("button", { name: "Continue: consent & your file" });
+
+  test.each([
+    ["makes a key where there is none", false],
+    ["signs with the key already there", true],
+  ])("a yes %s, and the saved exchange then signs", async (_name, held) => {
+    const earlier = held
+      ? (await createSigningIdentity("Riverbend Clinic")).identity
+      : undefined;
+    const saved = await createManagedExchange(sftpExchange("Riverbend"));
+    const { encoded, secret } = await reinvitation(SFTP_ENDPOINT, PARTNER_PIN);
+    openOnAcceptPage(encoded);
+
+    await expect.element(offerHeading()).toBeInTheDocument();
+    await expect.element(page.getByText(PARTNER_SIGNS)).toBeInTheDocument();
+    await expect.element(useButton()).toBeDisabled();
+    await expect.element(continueButton()).toBeDisabled();
+    expect(await listSigningIdentities()).toHaveLength(held ? 1 : 0);
+
+    await signCheckbox().click();
+    await expect.element(useButton()).toBeEnabled();
+    await useButton().click();
+    await expect
+      .element(page.getByText('Invitation used for "Riverbend"'))
+      .toBeInTheDocument();
+
+    const identities = await listSigningIdentities();
+    expect(identities).toHaveLength(1);
+    const stored = await getManagedExchange(saved.id);
+    if (stored === undefined) throw new Error("the exchange is gone");
+    expect(stored.sharedSecret).toBe(secret);
+    expect(stored.exchangeFile.signing).toEqual({
+      mode: "certificate",
+      partnerFingerprint: PARTNER_PIN,
+    });
+    if (earlier !== undefined)
+      expect(stored.signingIdentity).toEqual({
+        kind: "browser",
+        fingerprint: earlier.fingerprint,
+      });
+    expect(await loadManagedSigner(stored)).toBeDefined();
+  });
+
+  test("a no leaves the exchange and the invitation unused, and makes no key", async () => {
+    const saved = await createManagedExchange(webrtcUnsigned("Riverbend"));
+    const { encoded } = await reinvitation(WEBRTC_ENDPOINT, PARTNER_PIN);
+    openOnAcceptPage(encoded);
+
+    await expect.element(offerHeading()).toBeInTheDocument();
+    await expect.element(useButton()).toBeDisabled();
+    expect((await getManagedExchange(saved.id))?.sharedSecret).toBe(
+      saved.sharedSecret,
+    );
+    expect(await listSigningIdentities()).toHaveLength(0);
+
+    await page
+      .getByRole("button", { name: ACCEPT_AS_NEW_EXCHANGE_LABEL })
+      .click();
+    await expect
+      .element(page.getByRole("checkbox", { name: "Turn on signed receipts" }))
+      .toBeInTheDocument();
+    await expect.element(continueButton()).toBeDisabled();
+  });
+
+  test("says nothing of it for a saved exchange that signs already", async () => {
+    const saved = await createManagedExchange(webrtcExchange("Riverbend"));
+    const { encoded, secret } = await reinvitation(
+      WEBRTC_ENDPOINT,
+      PARTNER_PIN,
+    );
+    openOnAcceptPage(encoded);
+
+    await expect.element(offerHeading()).toBeInTheDocument();
+    await expect.element(page.getByText(PARTNER_SIGNS)).not.toBeInTheDocument();
+    await useButton().click();
+    await expect
+      .element(page.getByText('Invitation used for "Riverbend"'))
+      .toBeInTheDocument();
+    const stored = await getManagedExchange(saved.id);
+    expect(stored?.sharedSecret).toBe(secret);
+    expect(stored?.signingIdentity).toEqual(saved.signingIdentity);
   });
 });
 

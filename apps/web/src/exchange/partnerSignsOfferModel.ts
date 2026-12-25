@@ -17,6 +17,7 @@ import {
   accountSigningKeyPlace,
   defaultKeyFolderMayBeShared,
   receiptsAdvisories,
+  sharedFolderHoldsDefaultKey,
   sharedFolderReportAwaited,
 } from "@psi/receiptsModel";
 import { SIGNING_IDENTITY_FILE_NAME } from "@alcove/console-job-api/intentSchemas";
@@ -41,8 +42,23 @@ export const BROWSER_OFFER_LINES: ReadonlyArray<string> = [
   PARTNER_SIGNS,
   "You sign with the signing key in this browser. If it has none, one is " +
     "made when you accept.",
-  existingSigningKeyAdvice("load it here"),
+  existingSigningKeyAdvice("tick the box below, then load it from its file"),
 ];
+
+/** What the offer says for a saved exchange that takes the invitation, whose
+ * key is chosen or made on the spot. */
+export const SAVED_EXCHANGE_OFFER_LINES: ReadonlyArray<string> = [
+  PARTNER_SIGNS,
+  "This saved exchange does not sign them. It signs with the signing key in " +
+    "this browser. If there is none, one is made when you tick the box below.",
+  existingSigningKeyAdvice("tick the box below, then load it from its file"),
+];
+
+/** Beside the held Continue, while a saved exchange is offered for an
+ * invitation whose partner signs. */
+export const SAVED_EXCHANGE_CHOICE_TEXT =
+  "To continue, choose above: use this invitation for the saved exchange, or " +
+  "accept it as a new exchange.";
 
 const CHECK_KEY_FOLDER =
   "Check first that this is not a folder you share with your partner: your " +
@@ -67,6 +83,8 @@ export function offersSignedReceipts(
  * be shared with the partner. */
 interface ConsoleKeyPlace {
   place: string;
+  /** The console established that a folder shared with the partner holds it. */
+  shared: boolean;
   /** The console makes no key there by itself. */
   withheld: boolean;
   /** The console warns about the place. */
@@ -83,6 +101,11 @@ function consoleKeyPlace(
       account === undefined
         ? `${SIGNING_IDENTITY_FILE_NAME} in your working folder`
         : accountSigningKeyPlace(account),
+    shared: sharedFolderHoldsDefaultKey(
+      rendezvous,
+      undefined,
+      runSyncsSharedFolder,
+    ),
     withheld:
       sharedFolderReportAwaited(rendezvous) ||
       defaultKeyFolderMayBeShared(rendezvous, undefined, runSyncsSharedFolder),
@@ -101,16 +124,22 @@ export function consoleOfferLines(
   rendezvous: JobRendezvousConfig | undefined,
   runSyncsSharedFolder: boolean,
 ): ReadonlyArray<string> {
-  const { place, withheld, warned } = consoleKeyPlace(
+  const { place, shared, withheld, warned } = consoleKeyPlace(
     rendezvous,
     runSyncsSharedFolder,
   );
   if (withheld)
     return [
       PARTNER_SIGNS,
-      "The console does not make your signing key by itself here, because it " +
-        "cannot rule out that your partner can read the folder the key goes " +
-        "in. The receipts settings on the last step say where to keep it.",
+      shared
+        ? "The folder your signing key goes in is shared with your partner, " +
+          "who could read the key and sign as you, so the console does not " +
+          "make the key there by itself. The receipts settings on the last " +
+          "step say how to keep it somewhere else."
+        : "The console does not make your signing key by itself here, because " +
+          "it cannot rule out that your partner can read the folder the key " +
+          "goes in. The receipts settings on the last step say where to keep " +
+          "it.",
       existingSigningKeyAdvice("pick it in those settings"),
     ];
   return [
@@ -153,13 +182,16 @@ function keptIdentity(
  * Otherwise `alcove config set` makes it, which reads the file itself: where
  * the file names a key file, states no name the page has read, or keeps a
  * shared folder of its own, which the console's report does not describe.
+ * `keyMade` is whether a yes here already made the key.
  */
 export function keptConfigurationOffer(
   kept: ReviewedKeptConfiguration,
   settings: WorkingFolderSettingsAnswer | undefined,
   rendezvous: JobRendezvousConfig | undefined,
   runSyncsSharedFolder: boolean,
+  keyMade = false,
 ): KeptConfigurationOffer {
+  if (keyMade) return { lines: [PARTNER_SIGNS] };
   if (kept.signing.identityFile !== undefined)
     return {
       lines: [

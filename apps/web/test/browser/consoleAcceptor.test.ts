@@ -1760,6 +1760,9 @@ describe("console acceptor of an invitation from a partner who signs", () => {
       await expect
         .element(page.getByText(OWN_FINGERPRINT, { exact: false }))
         .toBeInTheDocument();
+      expect(
+        page.getByText("You have no signing key", { exact: false }).query(),
+      ).toBeNull();
       expect(JSON.parse(String(keyRequests()[0].body))).toEqual({
         identity: "Harbor Clinic",
       });

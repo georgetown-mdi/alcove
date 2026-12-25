@@ -4,6 +4,11 @@ import { Alert, Button, Group, Radio, Stack } from "@mantine/core";
 import { useNavigate } from "@tanstack/react-router";
 
 import {
+  BROWSER_SIGNING_OFF,
+  browserSigningFingerprint,
+  browserSigningProblem,
+} from "@psi/browserSigning";
+import {
   NoticeAlert,
   PartnerPinKeptNote,
   SigningChangeAlert,
@@ -18,6 +23,7 @@ import {
 } from "@psi/managed/managedReinviteAcceptDriver";
 import { ManagedRunHolderNote } from "@recurring/ManagedRunHolderNote";
 import { PARTNER_REINVITE_HELD_BY_RUN_TEXT } from "@recurring/managedRunHolder";
+import { partnerSignsWhereYouDoNot } from "@alcove/core/consent/partnerSigns";
 import { stopWaitingManagedWindowRun } from "@psi/managed/managedWindowRuns";
 import { useManagedRunInFlight } from "@recurring/useManagedRunInFlight";
 
@@ -28,6 +34,7 @@ import {
   OPEN_SAVED_EXCHANGE_LABEL,
   SAVED_EXCHANGE_OFFER_TITLE,
   USE_FOR_SAVED_EXCHANGE_LABEL,
+  chosenMatch,
   savedExchangeDescription,
   savedExchangeName,
   savedExchangeOfferChangeCancelled,
@@ -39,6 +46,9 @@ import {
   savedExchangeOfferText,
   savedExchangeTakenTitle,
 } from "./savedExchangeOfferModel";
+import { PartnerSignsOffer } from "./PartnerSignsOffer";
+import { SAVED_EXCHANGE_OFFER_LINES } from "./partnerSignsOfferModel";
+import { SignedReceiptCard } from "./SignedReceiptCard";
 import { forgetAcceptedInvitation } from "./acceptedInvitation";
 
 import type {
@@ -57,17 +67,20 @@ import type { PendingSigningChange } from "@recurring/partnerReinviteModel";
  * ({@link takePartnerReinvite}), with its
  * confirmation of a changed signing fingerprint. Once taken, the page
  * forgets the invitation and `onTaken` tells the accept screen to stop
- * offering the accept flow for it.
+ * offering the accept flow for it. `onOffered` tells it whether an exchange is
+ * offered.
  */
 export function SavedExchangeOffer({
   encoded,
   token,
   channel,
+  onOffered,
   onTaken,
 }: {
   encoded: string;
   token: InvitationToken;
   channel: SavedExchangeOfferChannel;
+  onOffered: (offered: boolean) => void;
   onTaken: () => void;
 }) {
   const navigate = useNavigate();
@@ -84,6 +97,10 @@ export function SavedExchangeOffer({
       live = false;
     };
   }, [token]);
+  const isOffered = state.kind === "offered";
+  useEffect(() => {
+    onOffered(isOffered);
+  }, [isOffered, onOffered]);
 
   if (state.kind === "reading" || state.kind === "none") return null;
 
@@ -125,7 +142,8 @@ export function SavedExchangeOffer({
 
 /** The offer while it is offered, which reads the run lock of the chosen
  * exchange: a run of it can hold the lock the take needs, in this window or
- * another. */
+ * another. Where the partner signs and the chosen exchange does not, the take
+ * waits for the signing key it then turns signing on with. */
 function OfferedSavedExchanges({
   offered,
   encoded,
@@ -147,12 +165,32 @@ function OfferedSavedExchanges({
     recheckLock,
     lockRefused: reportLockRefused,
   } = useManagedRunInFlight(offered.chosenId, false);
+  const [signing, setSigning] = useState(BROWSER_SIGNING_OFF);
+  const [makingKey, setMakingKey] = useState(false);
+  const chosen = chosenMatch(offered);
+  const mustTurnSigningOn =
+    chosen !== undefined &&
+    partnerSignsWhereYouDoNot(
+      token.inviterSigningFingerprint,
+      chosen.signs ? "certificate" : undefined,
+    );
+  const signingHeld =
+    mustTurnSigningOn &&
+    browserSigningProblem(signing, chosen.partyName, makingKey, true) !==
+      undefined;
 
   const take = async (afterStop: boolean, confirmed?: PendingSigningChange) => {
+    if (signingHeld) return;
+    const signingIdentity = mustTurnSigningOn
+      ? browserSigningFingerprint(signing)
+      : undefined;
     setState(savedExchangeOfferTakeStarted(offered));
     const end = await takePartnerReinviteInView({
       take: (invitation, options) =>
-        takePartnerReinvite(offered.chosenId, invitation, options),
+        takePartnerReinvite(offered.chosenId, invitation, {
+          ...options,
+          ...(signingIdentity !== undefined ? { signingIdentity } : {}),
+        }),
       view: offered.view,
       input: encoded,
       afterStop,
@@ -189,9 +227,10 @@ function OfferedSavedExchanges({
           <Radio.Group
             label="Saved exchange"
             value={offered.chosenId}
-            onChange={(chosenId) =>
-              setState(savedExchangeOfferChosen(offered, chosenId))
-            }
+            onChange={(chosenId) => {
+              setSigning(BROWSER_SIGNING_OFF);
+              setState(savedExchangeOfferChosen(offered, chosenId));
+            }}
           >
             {offered.matches.map((match) => (
               <Radio
@@ -205,10 +244,23 @@ function OfferedSavedExchanges({
             ))}
           </Radio.Group>
         )}
+        {mustTurnSigningOn && (
+          <PartnerSignsOffer lines={SAVED_EXCHANGE_OFFER_LINES}>
+            <SignedReceiptCard
+              key={chosen.id}
+              choice={signing}
+              partyName={chosen.partyName}
+              partyNameFixed
+              startsOpen
+              onMakingKey={setMakingKey}
+              onChoice={setSigning}
+            />
+          </PartnerSignsOffer>
+        )}
         <SigningChangeAlert
           pending={offered.view.pending}
           busy={offered.busy}
-          confirmBlocked={inFlight}
+          confirmBlocked={inFlight || signingHeld}
           onConfirm={(change) => void take(false, change)}
           onCancel={() => setState(savedExchangeOfferChangeCancelled(offered))}
         />
@@ -220,7 +272,9 @@ function OfferedSavedExchanges({
           <Button
             onClick={() => void take(false)}
             loading={offered.busy}
-            disabled={offered.view.pending !== undefined || inFlight}
+            disabled={
+              offered.view.pending !== undefined || inFlight || signingHeld
+            }
           >
             {USE_FOR_SAVED_EXCHANGE_LABEL}
           </Button>
@@ -233,7 +287,7 @@ function OfferedSavedExchanges({
           </Button>
         </Group>
         <ManagedRunHolderNote
-          holder={holder}
+          holder={signingHeld ? undefined : holder}
           text={PARTNER_REINVITE_HELD_BY_RUN_TEXT}
           stopLabel={partnerReinviteStopLabel(offered.view)}
           busy={offered.busy}

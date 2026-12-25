@@ -178,6 +178,7 @@ import { APPLIANCE_FILE_ASSURANCE, FILE_ASSURANCE_LINE } from "./fileAssurance";
 import {
   BROWSER_OFFER_LINES,
   OFFER_NOT_TAKEN_TEXT,
+  SAVED_EXCHANGE_CHOICE_TEXT,
   consoleOfferLines,
   keptConfigurationOffer,
   offersSignedReceipts,
@@ -412,6 +413,9 @@ function AcceptorInvitationScreen({
   // Whether the invitation was taken into a saved exchange on the review
   // step, which then offers nothing more for it.
   const [takenIntoSaved, setTakenIntoSaved] = useState(false);
+  // Whether a saved exchange is offered for this invitation, which holds back
+  // the signed-receipts offer for a new one until the person chooses.
+  const [savedExchangeOffered, setSavedExchangeOffered] = useState(false);
   const [makingSigningKey, setMakingSigningKey] = useState(false);
   // The fingerprint of the signing key a yes to the review step's offer made
   // for a kept alcove.yaml.
@@ -1050,6 +1054,7 @@ function AcceptorInvitationScreen({
           keptFileSettings,
           rendezvous,
           acceptChannel === "filedrop",
+          keptFileKey !== undefined,
         );
   const tuningCapabilities =
     acceptChannel === "sftp"
@@ -1740,6 +1745,7 @@ function AcceptorInvitationScreen({
                   encoded={decode.invitation.encoded}
                   token={decode.invitation.token}
                   channel={decode.invitation.endpoint.channel}
+                  onOffered={setSavedExchangeOffered}
                   onTaken={() => setTakenIntoSaved(true)}
                 />
               )}
@@ -1823,50 +1829,53 @@ function AcceptorInvitationScreen({
                   )}
                 </>
               )}
-            {partnerSigns && !takenIntoSaved && reviewBlock === undefined && (
-              <PartnerSignsOffer
-                lines={
-                  keptOffer !== undefined
-                    ? keptOffer.lines
-                    : consoleBuild
-                      ? consoleOfferLines(
-                          rendezvous,
-                          acceptChannel === "filedrop",
-                        )
-                      : BROWSER_OFFER_LINES
-                }
-              >
-                {keptOffer !== undefined ? (
-                  keptFileSettings !== undefined && (
-                    <KeptConfigurationSigning
-                      makesKeyFor={keptOffer.makesKeyFor}
-                      fingerprint={keptFileKey}
-                      onWindows={rendezvous?.onWindows === true}
-                      onKey={setKeptFileKey}
-                    />
-                  )
-                ) : (
-                  <TurnOnSignedReceipts
-                    on={signedReceiptsOn}
-                    fixed={launched !== undefined}
-                    onChange={turnSignedReceipts}
-                  />
-                )}
-                {!consoleBuild &&
-                  browserSigning.kind === "on" &&
-                  launched === undefined && (
-                    <LoadEarlierSigningKey
-                      chosen={browserSigning.identity}
-                      onLoaded={(identity) =>
-                        dispatch({
-                          type: "browser-signing-chosen",
-                          choice: { kind: "on", identity },
-                        })
-                      }
+            {partnerSigns &&
+              !savedExchangeOffered &&
+              !takenIntoSaved &&
+              reviewBlock === undefined && (
+                <PartnerSignsOffer
+                  lines={
+                    keptOffer !== undefined
+                      ? keptOffer.lines
+                      : consoleBuild
+                        ? consoleOfferLines(
+                            rendezvous,
+                            acceptChannel === "filedrop",
+                          )
+                        : BROWSER_OFFER_LINES
+                  }
+                >
+                  {keptOffer !== undefined ? (
+                    keptFileSettings !== undefined && (
+                      <KeptConfigurationSigning
+                        makesKeyFor={keptOffer.makesKeyFor}
+                        fingerprint={keptFileKey}
+                        onWindows={rendezvous?.onWindows === true}
+                        onKey={setKeptFileKey}
+                      />
+                    )
+                  ) : (
+                    <TurnOnSignedReceipts
+                      on={signedReceiptsOn}
+                      fixed={launched !== undefined}
+                      onChange={turnSignedReceipts}
                     />
                   )}
-              </PartnerSignsOffer>
-            )}
+                  {!consoleBuild &&
+                    browserSigning.kind === "on" &&
+                    launched === undefined && (
+                      <LoadEarlierSigningKey
+                        chosen={browserSigning.identity}
+                        onLoaded={(identity) =>
+                          dispatch({
+                            type: "browser-signing-chosen",
+                            choice: { kind: "on", identity },
+                          })
+                        }
+                      />
+                    )}
+                </PartnerSignsOffer>
+              )}
             {/* This console cannot run this endpoint's shape, or no acceptance
                 can run these terms: stop here, before consent or intake, with a
                 state naming what the operator can do rather than a doomed
@@ -1902,7 +1911,9 @@ function AcceptorInvitationScreen({
                 )}
                 {signingNotTaken && (
                   <Text size="sm" c="dimmed" mt="xs">
-                    {OFFER_NOT_TAKEN_TEXT}
+                    {savedExchangeOffered
+                      ? SAVED_EXCHANGE_CHOICE_TEXT
+                      : OFFER_NOT_TAKEN_TEXT}
                   </Text>
                 )}
               </div>

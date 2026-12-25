@@ -657,11 +657,15 @@ describe("the saved exchanges an opened invitation is offered to", () => {
         id: "first",
         label: "First",
         holdsPartnerPin: false,
+        signs: false,
+        partyName: ACCEPTED_TERMS.identity,
       },
       {
         id: "second",
         label: "",
         holdsPartnerPin: false,
+        signs: false,
+        partyName: ACCEPTED_TERMS.identity,
         lastRunAt: "2026-07-01T09:00:00.000Z",
       },
     ]);

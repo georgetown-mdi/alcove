@@ -1123,6 +1123,8 @@ describe("a webrtc acceptor's saved exchange taking an opened invitation", () =>
         id: record.id,
         label: "Riverbend quarterly",
         holdsPartnerPin: false,
+        signs: false,
+        partyName: record.exchangeFile.linkageTerms.identity,
       },
     ]);
     const encoded = await encodeInvitation(fresh);

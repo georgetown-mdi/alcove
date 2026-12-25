@@ -77,7 +77,7 @@ export function savedExchangeOfferText(
 }
 
 /** The exchange chosen in `state`, or `undefined` where none is offered. */
-function chosenMatch(
+export function chosenMatch(
   state: SavedExchangeOfferState,
 ): SavedExchangeForInvitation | undefined {
   if (state.kind !== "offered") return undefined;

@@ -1,4 +1,4 @@
-import { Button, Text } from "@mantine/core";
+import { Box, Button, Text } from "@mantine/core";
 import { useState } from "react";
 
 import {
@@ -90,10 +90,12 @@ export function KeptConfigurationSigning({
             To turn signed receipts on, run this command, then open this
             invitation again. It makes your signing key if there is none.
           </Text>
-          <IdentityCommandLines
-            command={turnOnCommand(onWindows)}
-            ariaLabel="command turning on signed receipts"
-          />
+          <Box w="100%">
+            <IdentityCommandLines
+              command={turnOnCommand(onWindows)}
+              ariaLabel="command turning on signed receipts"
+            />
+          </Box>
         </>
       )}
     </>

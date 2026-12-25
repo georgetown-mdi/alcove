@@ -81,6 +81,7 @@ export function SignedReceiptCard({
   partyNameFixed = false,
   fixed = false,
   chosenOnReview = false,
+  startsOpen = false,
   onMakingKey,
   onChoice,
 }: {
@@ -96,13 +97,15 @@ export function SignedReceiptCard({
   /** The receipt was turned on at the accept page's review, before this card
    * was shown. */
   chosenOnReview?: boolean;
+  /** The card is shown open from the start. */
+  startsOpen?: boolean;
   /** Told whether an identity is being made. */
   onMakingKey?: (making: boolean) => void;
   onChoice: (choice: BrowserSigningChoice) => void;
 }) {
   const keyOwedToReview =
     chosenOnReview && choice.kind === "on" && choice.identity === undefined;
-  const [open, setOpen] = useState(keyOwedToReview);
+  const [open, setOpen] = useState(startsOpen || keyOwedToReview);
   const [identities, setIdentities] = useState<Array<BrowserSigningIdentity>>(
     [],
   );

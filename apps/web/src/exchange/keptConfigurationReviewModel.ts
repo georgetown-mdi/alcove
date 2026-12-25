@@ -101,8 +101,9 @@ export const KEPT_CONFIGURATION_INTRO =
   "Your working folder already holds an alcove.yaml. Accepting takes this " +
   "invitation into that file, and every run over it uses the file's own " +
   "settings, so this page does not offer choices for your name, duplicate " +
-  "matching, columns, allowed relays, file handling, or receipts and " +
-  "record keeping.";
+  "matching, columns, allowed relays, file handling, or record keeping. It " +
+  "offers signed receipts only where your partner signs them and your " +
+  "alcove.yaml does not.";
 
 /** What the consent step shows in place of the name field. */
 export const KEPT_CONFIGURATION_NAME_NOTE =
