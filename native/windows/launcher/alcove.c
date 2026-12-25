@@ -65,8 +65,53 @@ static void WriteError(const wchar_t *message) {
   free(utf8);
 }
 
+// Whether this process runs `alcove serve` in a console window of its own,
+// which closes with it: the Start-menu entry opens one.
+static BOOL closes_its_window = FALSE;
+
+// Whether Ctrl+C, Ctrl+Break or the close of the window reached this process.
+static volatile LONG interrupted = FALSE;
+
+static UINT held_exit_code = 0;
+
+// Whether this is the only process on its console window, read before Node.js
+// joins it. With its input or output piped or in a file, nobody answers at the
+// window.
+static BOOL HasWindowOfItsOwn(void) {
+  static const DWORD kStandardHandles[] = {STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
+                                           STD_ERROR_HANDLE};
+  for (size_t i = 0; i < 3; ++i) {
+    DWORD mode = 0;
+    if (!GetConsoleMode(GetStdHandle(kStandardHandles[i]), &mode)) return FALSE;
+  }
+  DWORD processes[2];
+  return GetConsoleProcessList(processes, 2) == 1;
+}
+
+static BOOL WINAPI EndHeldWindow(DWORD event) {
+  (void)event;
+  TerminateProcess(GetCurrentProcess(), held_exit_code);
+  return TRUE;
+}
+
+// Keeps a window that closes with this process open until Enter is pressed, so
+// that what a failed `alcove serve` wrote in it can be read.
+static void HoldWindow(UINT exit_code) {
+  if (!closes_its_window || interrupted) return;
+  held_exit_code = exit_code;
+  SetConsoleCtrlHandler(EndHeldWindow, TRUE);
+  HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
+  // What was typed before the line below is no answer to it.
+  FlushConsoleInputBuffer(input);
+  WriteError(L"Press Enter to close this window.\r\n");
+  wchar_t character = L'\0';
+  DWORD count = 0;
+  ReadConsoleW(input, &character, 1, &count, NULL);
+}
+
 static __declspec(noreturn) void Fail(UINT exit_code, const wchar_t *message) {
   WriteError(message);
+  HoldWindow(exit_code);
   ExitProcess(exit_code);
 }
 
@@ -246,6 +291,7 @@ static void MarkNativeConsole(void) {
 // so that one never returns: wmain ends the process, or Windows does at its
 // time limit for a close.
 static BOOL WINAPI LeaveInterruptToChild(DWORD event) {
+  InterlockedExchange(&interrupted, TRUE);
   if (event == CTRL_CLOSE_EVENT) Sleep(INFINITE);
   return event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT;
 }
@@ -291,10 +337,11 @@ static const wchar_t *StartFailureRemedy(DWORD error) {
 }
 
 int wmain(int argc, wchar_t **argv) {
+  const int serves_console = argc > 1 && wcscmp(argv[1], L"serve") == 0;
+  closes_its_window = serves_console && HasWindowOfItsOwn();
+
   wchar_t *install_folder = InstallFolder();
   wchar_t *node_path = JoinPath(install_folder, kNodeRelativePath);
-
-  const int serves_console = argc > 1 && wcscmp(argv[1], L"serve") == 0;
   wchar_t *bundle_path = JoinPath(
       install_folder, serves_console ? kServerRelativePath : kCliRelativePath);
 
@@ -349,5 +396,10 @@ int wmain(int argc, wchar_t **argv) {
   GetExitCodeProcess(process.hProcess, &exit_code);
   CloseHandle(process.hProcess);
   if (job != NULL) CloseHandle(job);
+  // Ctrl+Break and the close of the window can end Node.js, with this code,
+  // before they reach this process.
+  if (exit_code != 0 && exit_code != (DWORD)STATUS_CONTROL_C_EXIT) {
+    HoldWindow(exit_code);
+  }
   return (int)exit_code;
 }
