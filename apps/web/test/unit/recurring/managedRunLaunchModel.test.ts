@@ -332,7 +332,10 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
     const picker = fileRejectionMessage(
       [
         {
-          file: new File([], "cohort.csv"),
+          file: Object.assign(new File([], "cohort.csv"), {
+            path: "cohort.csv",
+            relativePath: "cohort.csv",
+          }),
           errors: [{ code: "file-too-large", message: "" }],
         },
       ],

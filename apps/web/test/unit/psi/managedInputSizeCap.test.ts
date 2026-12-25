@@ -1,10 +1,10 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import {
   ManagedInputError,
   ManagedInputFileTooLargeError,
 } from "@psi/managed/managedInputGuard";
+import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { acquireManagedInput } from "@psi/managed/managedInputHandle";
 
 import type { HandlePermissionQuery } from "@psi/managed/managedInputHandle";
