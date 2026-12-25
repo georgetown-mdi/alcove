@@ -3758,9 +3758,7 @@ async function runBesideAPartnerWaitingTwoHours(
   );
   const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
   fs.utimesSync(hello, twoHoursAgo, twoHoursAgo);
-  const [result] = await Promise.allSettled([
-    party("late", fileSyncRuntime),
-  ]);
+  const [result] = await Promise.allSettled([party("late", fileSyncRuntime)]);
   await partnerSettled;
   return result;
 }
