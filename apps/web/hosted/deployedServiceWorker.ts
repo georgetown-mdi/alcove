@@ -8,6 +8,8 @@ import type { Plugin } from "vite";
  * (`emergencyServiceWorker.js` beside this file), each a path from the site's
  * root with no leading slash, such as `saved/w.js`. Empty in a normal build;
  * `["serviceWorker.js"]` puts it in place of `public/serviceWorker.js`.
+ * While it lists any file, `_headers` also has browsers clear their HTTP
+ * cache (headersFile.ts).
  * When to change it, and what else to change on the way back:
  * docs/INCIDENT_RESPONSE.md, "Clear stored files from users' browsers".
  */

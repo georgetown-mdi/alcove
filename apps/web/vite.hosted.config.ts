@@ -55,7 +55,7 @@ const hostedConfig = {
     }),
     viteReact(),
     hostedRouteDocuments(template),
-    hostedHeadersFile(),
+    hostedHeadersFile(EMERGENCY_WORKER_FILES),
     hostedSignalingDiscoveryFile(),
     emergencyWorkerFiles(EMERGENCY_WORKER_FILES),
     clientModuleGraphGuard(),

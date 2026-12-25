@@ -119,8 +119,9 @@ What shaped it:
 - **It sends each page it moved a message.** Chromium can keep the page a navigation replaces in its back/forward cache and run it again on Back. It drops a kept page that a service worker sends a message to. The message follows the new page's load, so a user who goes back before it is sent, within about a second on a loaded machine, runs the script again.
 - **It fetches pages and build files past the HTTP cache.** Build files are served with a one-year lifetime, and a forged upload can give a page one too, so a harmful deploy's copy would otherwise answer for a URL the fixed build still uses. Redirects, fragments, forms, downloads, a 404, and an unknown path's fallback document behaved as they do with no worker. Two things differ: the request has no `Referer`, which the site's own policy leaves out anyway, and a page opened offline shows the browser's error page for a general failure rather than the one for a lost connection.
 - **The normal worker returns under a new storage name.** Its install keeps an entry it finds already stored, so a copy left under the old name would be served.
+- **The host sends `Clear-Site-Data: "cache"` with everything while it is deployed** ([below](#the-clear-site-data-cache-header)).
 
-Measured in Chromium, headless, through Playwright, against the built app, on 2026-12-23. The cases marked "tested" are in `apps/web/test/integration/emergencyServiceWorker.test.ts`; the others were run once. Playwright switches the back/forward cache off, so the two rows about it were measured with it switched on, in full Chromium, and the other rows without it.
+Measured in Chromium, headless, through Playwright, against the built app, on 2026-12-23. The cases marked "tested" are in `apps/web/test/integration/emergencyServiceWorker.test.ts`; the others were run once. Playwright switches the back/forward cache off, so the two rows about it were measured with it switched on, in full Chromium, and the other rows without it. The suite deploys the emergency build's `_headers` with the worker, except in its two cases about the worker's own fetches past the HTTP cache.
 
 | The script | What happened |
 | ---------- | ------------- |
@@ -140,21 +141,25 @@ Measured in Chromium, headless, through Playwright, against the built app, on 20
 | Runs in a shared worker with an extended lifetime | Went on writing to storage for 296 s after the pages reloaded, then ended |
 | Is left in storage after its registration was removed, and the normal worker returns | Runs under the same storage name, not under a new one (tested) |
 | Is in a browser that did not load the app while the emergency worker was deployed | Runs after the return, whatever the storage name, once it has copied itself into the new storage while the returned worker waits (tested). In 1 of 10 runs that closed the page as soon as it had loaded, it had not yet done so and was gone |
-| Was served by the deploy under a URL the fixed build uses | Ended for a file the app loaded again (tested); a route's file it did not load again ran after the return |
-| Is in a page the deploy served with a one-year lifetime | Ended for a page opened while the emergency worker was deployed (tested), and the clean page answered after the return. A page not opened in that time ran the script after the return; the app's main screens stopped doing so once the app had been opened at another address, since the normal worker fetches their pages again |
+| Was served by the deploy under a URL the fixed build uses | Ended for a file the app loaded again (tested); one it did not load again ran after the return without the header, and not with it (tested) |
+| Is in a page the deploy served with a one-year lifetime | Ended for a page opened while the emergency worker was deployed (tested), and the clean page answered after the return. A page not opened in that time ran the script after the return without the header, and not with it (tested). Without it, the app's main screens stopped doing so once the app had been opened at another address, since the normal worker fetches their pages again |
 | Came with a worker of its own at another path, such as `/saved/w.js` | Survives, also after every page is closed, until the emergency file is served at that path too |
 
-Other browsers are not measured.
+The table is Chromium alone. What Firefox and Safari did with the header is below.
 
-### What `Clear-Site-Data: "cache"` would add
+### The `Clear-Site-Data: "cache"` header
 
-_Status: measured in Chromium, not built. The site sends no such header._
+_Status: built. While `EMERGENCY_WORKER_FILES` lists a file, the build's `_headers` sends the header on every path (`apps/web/hosted/headersFile.ts`)._
 
-A response with this header asks the browser to drop what it has cached for the origin that sent it. Two of the limits in [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#what-it-protects-and-from-whom) are about what a browser keeps: files in its HTTP cache, and the page a user goes back to at once.
+A response with this header asks the browser to drop what it has cached for the origin that sent it. It is there for two things the emergency worker does not reach: files in the HTTP cache, and a page the browser keeps for Back. The value is `"cache"` alone, since `"storage"`, and `"*"` which includes it, delete saved exchanges.
+
+It goes on every response, not only the worker script's, because of Safari: it dropped a page kept for Back when the header came on the page the takeover loads or on a request that page makes, and not when it came on the script.
+
+#### Chromium, one placement at a time
 
 Measured on 2026-12-24 in full Chromium 161.0.8219.4, headless, through Playwright with the back/forward cache switched on. The emergency worker and the normal one were served over `http://localhost` with small test pages in place of the app. Each case ran 5 times, and all 5 agreed. One further run of each case without Playwright attached gave the same results.
 
-**Files left in the HTTP cache: the header on the emergency script closes this in Chromium.** The harmful deploy served a page and a build file with a one-year lifetime. The browser then ran the emergency worker without opening either, and opened the page after the normal worker returned.
+**Files left in the HTTP cache: the header on the emergency script closes this.** The harmful deploy served a page and a build file with a one-year lifetime. The browser then ran the emergency worker without opening either, and opened the page after the normal worker returned.
 
 | Header sent with | Harmful page and build file ran after the return |
 | ---------------- | ------------------------------------------------ |
@@ -176,7 +181,40 @@ Controls and side effects:
 - **Where the header counts.** With no emergency worker, Chromium dropped a stored file and a kept page alike when the header arrived on the worker script's update fetch, with the script unchanged, on a page opened next, with or without a worker, or on a page's own `fetch()`.
 - **Saved exchanges.** A record in IndexedDB and one in `localStorage` were still there after every `"cache"` run. `"storage"` deleted both and left the harmful file in the HTTP cache, so it is not a substitute.
 
-**Firefox and Safari are not measured.** The sources disagree on Safari: caniuse lists `"cache"` from Safari 17, and the [web-features page](https://web-platform-dx.github.io/web-features-explorer/features/clear-site-data) lists the header as unsupported there. For Firefox, caniuse lists versions 63 to 93 and from 138. Open for both: whether the header counts on a worker script's update fetch, whether it drops the stored file, and whether it drops a kept page.
+#### Firefox and Safari, one placement at a time
+
+Measured on 2026-12-25 in Firefox 162.0.2 and Safari 27.2 on macOS 27.2.1, with the same test pages over `http://localhost`, 3 runs each.
+
+| What ran again | Header sent with | Firefox | Safari |
+| -------------- | ---------------- | ------- | ------ |
+| A harmful page and build file left in the HTTP cache, after the return | Nothing | 3 of 3 | 3 of 3 |
+| | The emergency script | 0 of 3 | 3 of 3 |
+| | The page the takeover loads, or a request that page makes | 0 of 3 each | 3 of 3 each |
+| The harmful page on Back, emergency worker as shipped | Nothing | 0 of 3 | 3 of 3 |
+| | The emergency script | 0 of 3 | 3 of 3 |
+| | The page the takeover loads, or a request that page makes | 0 of 3 each | 0 of 3 each |
+| The harmful page on Back, message taken out | Nothing | 3 of 3 | 3 of 3 |
+| | The emergency script | 3 of 3 going back at once, 2 of 3 once the new page had loaded, 0 of 3 4 s later | 3 of 3 each |
+| | The page the takeover loads | 3 of 3 | 0 of 3 |
+| | A request that page makes | 0 of 3 | 0 of 3 |
+
+- A record in IndexedDB and one in `localStorage` were still there after every `"cache"` run.
+- Safari did not act on the header for a stored file, wherever it came, an ordinary request with no emergency worker included. That may be because the test used plain HTTP; HTTPS is not measured.
+- With no emergency worker, Firefox's run without the header did not finish its Back step, so what the header alone does to a page Firefox keeps is not measured.
+
+#### With the header on every response
+
+Measured on 2026-12-25 in full Chromium 161.0.8219.4 with the same test pages, 5 runs each, the header on every response from the emergency deploy to the return.
+
+| What ran again | With the header | Without it |
+| -------------- | --------------- | ---------- |
+| A harmful page and build file left in the HTTP cache, after the return | 0 of 5 | 5 of 5 |
+| The harmful page on Back, emergency worker as shipped | 0 of 5 | 0 of 5 |
+| The harmful page on Back, message taken out: going back at once, once the new page had loaded, or 4 s later | 0 of 5 each | 5 of 5 each |
+
+Saved records were kept in every run. **The combination has not been run in Firefox or Safari.**
+
+Page loads were timed in the built app on a loopback host, the Pages emulator (wrangler 4.147.0), in headless Chromium, under the emergency worker with and without the header: 3 browser profiles each, with 10 reloads and 3 new tabs. Median times with the header against without: a reload 87 ms against 86 ms, a first visit 415 ms against 412 ms (one of the three with the header took 961 ms), a new tab 159 ms against 144 ms. No page loaded more often than without the header, and none stalled. A real network is not measured.
 
 ### What others do about the same limits
 
