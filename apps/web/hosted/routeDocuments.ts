@@ -1,11 +1,11 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 
-import { rootDocumentHead } from "../src/utils/documentHead.ts";
 import {
   ON_DEMAND_FILES_META_NAME,
   onDemandFilesMetaContent,
 } from "../src/utils/onDemandFiles.ts";
+import { rootDocumentHead } from "../src/utils/documentHead.ts";
 import { withColorSchemeScript } from "../src/utils/colorSchemeScript.ts";
 
 import { declaredRoutes, matchesRoutePattern } from "./declaredRoutes.ts";

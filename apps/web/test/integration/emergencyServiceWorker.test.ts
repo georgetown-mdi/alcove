@@ -21,8 +21,8 @@ import {
   serviceWorkerSource,
   serviceWorkerString,
 } from "../utils/serviceWorkerHarness";
-import { emergencyServiceWorkerSource } from "../../hosted/deployedServiceWorker";
 import { ON_DEMAND_FILES_META_NAME } from "../../src/utils/onDemandFiles";
+import { emergencyServiceWorkerSource } from "../../hosted/deployedServiceWorker";
 import { managedRecordFixture } from "../utils/managedRecordFixture";
 
 import { hasHostedBuild, hostedOutput } from "./prodServer";

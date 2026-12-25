@@ -1,5 +1,5 @@
-import { join } from "node:path";
 import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 
 import {
   afterAll,
@@ -123,7 +123,7 @@ describe.skipIf(!hasHostedBuild)("a page left open across a deployment", () => {
       await page.goto(`${host.origin}/`);
 
       await untilBuildStored(page);
-      expect(assetRequests.toSorted()).toEqual(builtAssets);
+      expect([...assetRequests].sort()).toEqual(builtAssets);
 
       await page.reload();
       await page.locator("h1").first().waitFor({ timeout: LOAD_TIMEOUT_MS });

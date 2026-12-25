@@ -1,5 +1,5 @@
-import { join } from "node:path";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { tmpdir } from "node:os";
 
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
