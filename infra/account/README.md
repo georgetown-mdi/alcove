@@ -258,7 +258,7 @@ Both call `.github/workflows/tofu_root.yaml`, which runs one root in the environ
 
 - **Approving a plan:** a pull-request plan waits for the maintainer's approval in `infra-plan`, since it runs the branch's code with the plan role. Read the branch's diff before approving.
 - **Reading a plan:** the run's summary shows it, as does the job's log.
-- **Applies queue:** one apply runs at a time, and GitHub keeps one more waiting; a newer push replaces the waiting run, and its plan covers both changes.
+- **Applies queue:** one apply runs at a time, and the others wait their turn, up to GitHub's limit of 100. None is replaced by a newer push, so each waits for its own approval.
 - **Drift:** a difference or an error fails the scheduled run, and GitHub's notice of the failed run is the alert. The run's summary shows the plan.
 - **`infra/hosted` applies** through `infra-hosted-apply` once its own caller exists; until then the maintainer applies it by hand.
 

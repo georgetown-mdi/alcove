@@ -715,10 +715,11 @@ describe("the main deploy's manifest", () => {
     expect(pins(document)).toEqual([releasePin, releasePin]);
   });
 
-  it("never cancels a run in progress on main, and cancels a superseded run elsewhere", () => {
+  it("never cancels a run in progress, and replaces a waiting run on main alone", () => {
     expect(document.concurrency).toEqual({
       group: "${{ github.workflow }}-${{ github.ref }}",
-      "cancel-in-progress": "${{ github.ref != 'refs/heads/main' }}",
+      "cancel-in-progress": false,
+      queue: "${{ github.ref == 'refs/heads/main' && 'single' || 'max' }}",
     });
   });
 

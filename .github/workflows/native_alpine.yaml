@@ -28,9 +28,11 @@ on:
   push:
     branches: [staging]
 
-# Cancel a superseded run when a newer commit lands on the same PR/branch.
+# A newer commit on a pull request cancels its older run. Any other run has a
+# group of its own, so no push to staging cancels another's run: the relay host
+# refuses a commit with a cancelled push run (infra/host-pull/README.md).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  group: ${{ github.workflow }}-${{ github.head_ref && format('ref-{0}', github.head_ref) || format('run-{0}', github.run_id) }}
   cancel-in-progress: true
 
 # Least privilege: this gate only needs to read the repo.

@@ -45,12 +45,16 @@ on:
       - ".github/workflows/site_deploy.yaml"
   workflow_dispatch:
 
-# One run per ref: a newer push cancels an older run of the same branch, so
-# only the newest commit deploys. Safe because a Pages deployment exists only
-# once its upload completes.
+# A newer commit on a pull request cancels its older run. On a branch, runs go
+# one at a time in the order they began to wait, so an older build does not
+# deploy after a newer one, and none is cancelled, up to GitHub's limit of 100
+# waiting: the relay host refuses a commit with a cancelled push run
+# (infra/host-pull/README.md). GitHub refuses queue: max beside
+# cancel-in-progress: true, so both follow the event.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  queue: ${{ github.event_name == 'pull_request' && 'single' || 'max' }}
 
 permissions:
   contents: read

@@ -53,11 +53,12 @@ on:
           chroot-native=${{ jobs.chroot-native.result }}
           smb-doctor=${{ jobs.smb-doctor.result }}
 
-# Cancel a superseded run when a newer commit lands on the same PR/branch. Not
-# keyed on github.workflow, which in a called run is the caller's name. A
-# release's tests get a group no other run can share.
+# A newer commit on a pull request cancels its older run. Any other run has a
+# group of its own, so no push to staging cancels another's run: the relay host
+# refuses a commit with a cancelled push run (infra/host-pull/README.md).
+# Not keyed on github.workflow, which in a called run is the caller's name.
 concurrency:
-  group: cli-build-and-test-${{ inputs.release && format('run-{0}', github.run_id) || format('ref-{0}', github.head_ref || github.ref) }}
+  group: cli-build-and-test-${{ github.head_ref && format('ref-{0}', github.head_ref) || format('run-{0}', github.run_id) }}
   cancel-in-progress: true
 
 # Least privilege: this build/test gate only needs to read the repo.

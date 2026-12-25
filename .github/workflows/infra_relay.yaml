@@ -10,9 +10,9 @@ name: Relay Infrastructure
 # pull request from a fork gets no OIDC token, so its plan is skipped.
 #
 # An apply runs in infra-relay-apply, which admits only staging and requires
-# the same reviewer. Applies queue rather than cancel one another; GitHub keeps
-# one pending run per concurrency group, so a newer push replaces a waiting
-# one, and its plan covers both.
+# the same reviewer. Applies go one at a time and none replaces another that
+# waits, since the relay host refuses a commit with a cancelled push run
+# (infra/host-pull/README.md).
 
 on:
   pull_request:
@@ -60,6 +60,7 @@ jobs:
     concurrency:
       group: infra-relay-apply
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
       id-token: write

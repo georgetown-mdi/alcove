@@ -25,14 +25,15 @@ name: PSI Engine
 # none: its copies would take the space of caches that are read, and a build
 # from nothing is the one that shows a toolchain regression. The compiled
 # outputs have a cache of their own rather than setup-bazel's disk cache, for
-# three reasons:
+# two reasons:
 #
 #   - setup-bazel's key leaves the C++ sources out, so an entry saved once is
-#     never replaced after a source change;
+#     never replaced after a source change; and
 #   - setup-bazel hashes its key again after the job, over the tree `npm ci`
-#     wrote, and an npm package that ships a Bazel BUILD file changes it;
-#   - setup-bazel saves when the job ends, which a newer push to staging often
-#     cancels. Here the save follows the last Bazel build, before the tests.
+#     wrote, and an npm package that ships a Bazel BUILD file changes it.
+#
+# The save follows the last Bazel build, before the tests, so a run whose tests
+# fail has saved what it built.
 #
 # The builds take --incompatible_strict_action_env. Without it Bazel puts the
 # runner's PATH into every compile's cache key, and PATH names the exact Node
@@ -47,8 +48,11 @@ on:
     - cron: "53 5 * * 1"
   workflow_dispatch:
 
+# A newer commit on a pull request cancels its older run. Any other run has a
+# group of its own, so no push to staging cancels another's run: the relay host
+# refuses a commit with a cancelled push run (infra/host-pull/README.md).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  group: ${{ github.workflow }}-${{ github.head_ref && format('ref-{0}', github.head_ref) || format('run-{0}', github.run_id) }}
   cancel-in-progress: true
 
 permissions:
