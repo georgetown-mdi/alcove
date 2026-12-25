@@ -3190,13 +3190,13 @@ export class JobManager {
     const configPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.config);
     if (configPath === null) return changedSinceOpened;
     return this.runSingleFlight("configSave", async () => {
-      let changedDuringEdit = false;
+      const openedFile = { changedDuringEdit: false };
       const result = await editOwnSettings(configPath, save.edit, () => {
         if (mountedConfigurationUnchanged(this.dataRoot, opened.source)) return;
-        changedDuringEdit = true;
+        openedFile.changedDuringEdit = true;
         throw new Error("alcove.yaml changed since it was opened");
       });
-      if (changedDuringEdit) return changedSinceOpened;
+      if (openedFile.changedDuringEdit) return changedSinceOpened;
       if (result.kind === "refused")
         return { kind: "edit-refused", detail: result.reason };
       if (mountedConfigurationUnchanged(this.dataRoot, opened.source))
