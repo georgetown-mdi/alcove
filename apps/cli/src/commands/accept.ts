@@ -2250,14 +2250,16 @@ async function validateOnlineAccept(
     const hostKeyLine = keptHostKeyDiffersLine(connection, keptConfig, options);
     if (hostKeyLine !== undefined) log.info(hostKeyLine);
   }
-  const prepared = await prepareForOnlineExchange(
+  const keptSpec =
     keptConfig === undefined
-      ? dataSpec
+      ? undefined
       : keptPreparationSpec(keptConfig, {
           linkageTerms: myTerms,
           turnsSigningOn: signing !== undefined,
           configFile: options.configFile,
-        }),
+        });
+  const prepared = await prepareForOnlineExchange(
+    keptSpec ?? dataSpec,
     myIdentity,
     rows,
   );
@@ -2334,7 +2336,10 @@ async function validateOnlineAccept(
     output,
     connection,
     ...(endpointDirectories !== undefined ? { endpointDirectories } : {}),
-    dataSpec,
+    dataSpec:
+      keptSpec === undefined
+        ? dataSpec
+        : { ...dataSpec, linkageTerms: keptSpec.linkageTerms },
     prepared,
     credentials,
     ...(keptSigning !== undefined && { keptSigning }),

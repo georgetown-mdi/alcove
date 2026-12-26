@@ -1026,6 +1026,51 @@ describe("the secret refusals are made inside the transaction, in their order", 
     );
   });
 
+  test("taking a partner's invitation refuses sent columns written between the read and the write, though the terms read the same", async () => {
+    const staleTerms = {
+      ...acceptedTerms,
+      payload: { send: [{ name: "note" }] },
+    };
+    const record = await createMatchingSftpAcceptor({
+      exchangeFile: composeManagedExchangeFile({
+        connection: SFTP_CONNECTION,
+        linkageTerms: staleTerms,
+        metadata: [
+          { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
+          { name: "note", type: "other", role: "ignored", isPayload: false },
+        ],
+      }),
+    });
+    const asksForNone = async () =>
+      encodeInvitation({
+        ...invitationToken(generateSharedSecret()),
+        linkageTerms: { ...linkageTerms, payload: { receive: [] } },
+      });
+    let afterWrite: ReturnType<typeof storedRecord>;
+    const readThenSendNote = async (id: string) => {
+      const read = await getManagedExchange(id);
+      await persistManagedExchangeSentColumns(id, new Map([["note", true]]));
+      afterWrite = storedRecord(id);
+      return read;
+    };
+
+    const error: unknown = await take(
+      record.id,
+      await asksForNone(),
+      readThenSendNote,
+    ).catch((thrown: unknown) => thrown);
+
+    expect(error).toBeInstanceOf(ManagedReinviteTermsChangedError);
+    expect(storedRecord(record.id)).toEqual(afterWrite);
+    expect(
+      (await getManagedExchange(record.id))?.exchangeFile.linkageTerms,
+    ).toEqual(staleTerms);
+    expect(await take(record.id, await asksForNone())).toMatchObject({
+      kind: "new-exchange",
+      reason: "terms",
+    });
+  });
+
   test("the taken message names the stored bound where the max-age policy stamps one before the invitation's expiry", async () => {
     const record = await createMatchingSftpAcceptor({ tokenMaxAgeDays: 1 });
     const invitationExpires = new Date(

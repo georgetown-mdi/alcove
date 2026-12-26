@@ -697,7 +697,7 @@ the document, including its server, path and host-key pin, the relay, the label 
 invitation's server, folder or relay differ from the record's, the page names
 which and says the exchange keeps its own. The write
 refuses a secret other than the one the read held, writing nothing.
-It then refuses, writing nothing, a document whose `linkageTerms` or `expectedPartnerDeduplicate` differ from the ones the invitation was checked against, since a terms write takes no lock.
+It then refuses, writing nothing, a document whose `linkageTerms`, `metadata` or `expectedPartnerDeduplicate` differ from the ones the invitation was checked against, since a write of any of them takes no lock.
 A new exchange is not written: the page offers the invitation to the accept
 flow, which saves it as a new record.
 
@@ -737,6 +737,7 @@ It also refuses linkage terms that the configuration's reconcile or `compareTerm
 Both state an unset `payload.send` from the configuration's `metadata` as the run does (`termsStatingUnsetPayloadSend`), or as no columns where it holds none.
 Both keep a `payload.send` the configuration states, where the run and the web take replace it with the columns the `metadata` sends.
 So where the two lists differ, an invitation requesting the stated columns is taken, and the acceptance names each one the `metadata` does not send and stops before any run; an invitation requesting the columns the `metadata` sends is refused.
+A limit: where the configuration holds no `metadata` and the acceptance is given no input file, it names no column, and the next `alcove exchange`, which then sends none, is refused at the terms exchange.
 The reconcile (`diffLinkageTerms` in `apps/cli/src/config/reconcileDiffs.ts`) is otherwise stricter than `compareTerms`: a payload list only one side states differs, except an unset `payload.send`, or a `payload.receive` the invitation states no `send` for, where `compareTerms` takes the two.
 A completed run fills the inviter's `payload.receive`, or the acceptor's, so a re-invite after one meets both cases.
 It writes the invitation's `sharedSecret`, an `expires` that is the earlier of the invitation's and the configuration's `token_max_age_days` stamp, and a `rotationHistory` with the retired secret's verifier added; the previous secret, the rotation-in-flight marker, and the pending relay registration are not kept.

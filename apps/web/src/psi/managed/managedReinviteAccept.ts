@@ -38,7 +38,6 @@ import type {
   SFTPEndpoint,
   WebRTCEndpoint,
 } from "@alcove/core/config/invitation";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { ManagedExchangeAcceptedReinviteRotation } from "./managedRecordReinvite";
 import type { ManagedReinviteCheckedTerms } from "./managedExchangeStore";
 import type { RunnableManagedExchangeRecord } from "./managedExchangeRecord";
@@ -116,9 +115,11 @@ export type PartnerReinviteReading =
 function checkedTermsOf(
   record: RunnableManagedExchangeRecord,
 ): ManagedReinviteCheckedTerms {
-  const { linkageTerms, expectedPartnerDeduplicate } = record.exchangeFile;
+  const { linkageTerms, metadata, expectedPartnerDeduplicate } =
+    record.exchangeFile;
   return {
     linkageTerms,
+    ...(metadata !== undefined ? { metadata } : {}),
     ...(expectedPartnerDeduplicate !== undefined
       ? { expectedPartnerDeduplicate }
       : {}),
@@ -143,11 +144,7 @@ export function partnerReinviteMatchesRecord(
     token.connectionEndpoint?.channel ===
       record.exchangeFile.connection.channel &&
     fileHandlingMatchesRecord(record, token) &&
-    termsMatchRecord(
-      checkedTermsOf(record),
-      record.exchangeFile.metadata,
-      token.linkageTerms,
-    )
+    termsMatchRecord(checkedTermsOf(record), token.linkageTerms)
   );
 }
 
@@ -167,16 +164,15 @@ function fileHandlingMatchesRecord(
 /**
  * Whether the record's runs would take `inviterTerms` without a terms change:
  * core's comparison of the record's own terms, `checked`, against the
- * inviter's finds no difference it refuses on, `payload.send` stated from the
- * record's `metadata` as its runs state it, which send no column without one,
+ * inviter's finds no difference it refuses on, `payload.send` stated from its
+ * `metadata` as its runs state it, which send no column without one,
  * and the partner's `deduplicate` held to the one the record expects.
  */
 function termsMatchRecord(
   checked: ManagedReinviteCheckedTerms,
-  metadata: ExchangeSpec["metadata"],
   inviterTerms: InvitationToken["linkageTerms"],
 ): boolean {
-  const { linkageTerms, expectedPartnerDeduplicate } = checked;
+  const { linkageTerms, metadata, expectedPartnerDeduplicate } = checked;
   const comparison = compareTerms(
     termsStatingDeclaredPayloadSend(linkageTerms, metadata ?? []),
     inviterTerms,
@@ -306,13 +302,7 @@ export function readPartnerReinvite(
   if (!fileHandlingMatchesRecord(record, token))
     return { kind: "new-exchange", reason: "file-handling" };
   const checkedTerms = checkedTermsOf(record);
-  if (
-    !termsMatchRecord(
-      checkedTerms,
-      record.exchangeFile.metadata,
-      token.linkageTerms,
-    )
-  )
+  if (!termsMatchRecord(checkedTerms, token.linkageTerms))
     return { kind: "new-exchange", reason: "terms" };
   const pin = partnerPinRotation(
     record,

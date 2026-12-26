@@ -1367,11 +1367,12 @@ export async function persistManagedExchangeReinvite(
 }
 
 /** The parts of a record's document a partner's invitation is checked
- * against before it is taken: the record's linkage terms and the partner
- * deduplicate setting it expects. */
+ * against before it is taken: the record's linkage terms, the metadata its
+ * runs state the sent columns from, and the partner deduplicate setting it
+ * expects. */
 export type ManagedReinviteCheckedTerms = Pick<
   ExchangeSpec,
-  "linkageTerms" | "expectedPartnerDeduplicate"
+  "linkageTerms" | "metadata" | "expectedPartnerDeduplicate"
 >;
 
 /**
@@ -1396,6 +1397,7 @@ function holdsCheckedTerms(
   return (
     JSON.stringify(stored.linkageTerms) ===
       JSON.stringify(checked.linkageTerms) &&
+    JSON.stringify(stored.metadata) === JSON.stringify(checked.metadata) &&
     stored.expectedPartnerDeduplicate === checked.expectedPartnerDeduplicate
   );
 }
