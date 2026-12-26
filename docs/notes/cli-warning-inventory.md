@@ -7,7 +7,7 @@ title: "CLI Warning Inventory"
 _Status: built.
 The rows listed under [Applied](#applied) are in effect.
 Every disposition below is decided: the owner ruled the 18 rows a two-lens review flagged on 2026-12-11, and their cells state the ruled outcome; every other row goes ahead as proposed.
-L110 to L128 are sites added after the first sweep.
+L110 to L129 are sites added after the first sweep.
 There is no L12: L11 covers its site, since one helper composes both messages.
 The test is the one [warning-inventory.md](warning-inventory.md) applies to the web app, read for a terminal ([The test this inventory applies](#the-test-this-inventory-applies)).
 The console's frame around a relayed line, row E5a of that note, is audited here ([The console's relayed-warning frame](#the-consoles-relayed-warning-frame-row-e5a)).
@@ -21,18 +21,18 @@ Line numbers are as of staging `9c5213f3d` and move with any edit above them.
 
 | Disposition | Rows |
 | --- | --- |
-| keep | 59 |
+| keep | 61 |
 | shorten or reword, stays a warning | 12 |
-| information | 41 |
+| information | 42 |
 | shorten or reword, becomes information | 10 |
 | debug | 3 |
 | warns with L89's text (L114) | 1 |
-| Total | 126 |
+| Total | 129 |
 
-- L64 is split by its two variants, each counted under its own disposition, so the table counts 126 for 125 rows.
+- L64 is split by its two variants, each counted under its own disposition, so the table counts 129 for 128 rows.
 - Four rows are held as warnings by the acceptance criteria, whatever the test says: L2 and L34 (checking the SFTP host-key fingerprint against an independent source), L35 (a quick exchange has no shared secret), and L33 (a credential file inside a folder the partner syncs).
   L2 is counted under shorten, stays a warning; the rest under keep.
-- 71 still raise a warning after the dispositions: the 59 kept and the 12 shortened or reworded that stay warnings, both variants of L64 among them.
+- 73 still raise a warning after the dispositions: the 61 kept and the 12 shortened or reworded that stay warnings, both variants of L64 among them.
 - **Rows the console relays.** A console run raises 24 rows as fd-3 `warning` events, which the console shows in its run view: L1, L2, L3, L4, L5, L6, L8, L9, L10, L11, L13, L14, L15, L16, L17, L20, L21, L22, L116, L118, L119, L120, L121 and L124.
   Of these, 16 stay warnings (L2, L4, L9, L11, L13, L15, L16, L17, L20, L21, L22, L116, L119, L120, L121 and L124) and 8 become information (L1, L3, L5, L6, L8, L10, L14 and L118).
   One more, L7, is an fd-3 warning the relay would pass through, but no console run sets the flag that raises it.
@@ -71,7 +71,7 @@ The rows left over from the earlier changes, applied as proposed:
   L2 and L71 are security notices (a host-key divergence and a regenerated signing identity); only their text changed.
 - Debug: L31.
 - Kept as warnings, unchanged: L4, L9, L11, L13, L15 to L20, L22, L25, L28, L32, L35, L51, L54, L58, L59, L60, L61, L62, L76 and L109.
-- L110 to L128, listed under [Sites added after the first sweep](#sites-added-after-the-first-sweep), with the dispositions their cells state.
+- L110 to L129, listed under [Sites added after the first sweep](#sites-added-after-the-first-sweep), with the dispositions their cells state.
   L114 was ruled after the 2026-12-11 review: a run whose ICE list holds no `stun` url asks its first TURN url's host where that url runs over UDP, and gives L89's line where it does not.
 - The CLI's folder-path refusal: the remedy now reads "Run again with your own folders: <template>, or mount the shared folder at that path and run again." (plural for two folders), and "<template>." alone where a path names something other than a folder. Under `--no-run` the text is unchanged.
 - The console's display of the relayed rows that became information: L1, L3, L5, L6, L8, L10, L14 and L118 show in the information notice beside the warning frame ([The split, as applied](#the-split-as-applied)).
@@ -350,6 +350,7 @@ Found by diffing `apps/cli/src` against the sweep's date; the table's columns ar
 | L126 | `connection-settings/environmentProxy.ts` | "HTTPS_PROXY does not hold the address of a proxy, so it is not used. Set it to an address such as http://proxy.example:8080, or unset it." | The first connection the variable would have covered | Correct or unset the variable | The run connects without a proxy, which fails where the network allows none | both (`networkProxyUnusable`) | keep: a setting the operator made is not in effect |
 | L127 | `config/unusedSettings.ts` | "<setting> is not used ...", or for `payload.send` "... lists a column ...", and what to do | [A setting a run does not use](../spec/EXCHANGE_FILE.md#settings-a-run-does-not-use), other than L64, L87 and L89 | Remove or correct the setting | The run goes on without it | terminal; `alcove check` | keep: the operator may be relying on a setting that does nothing |
 | L128 | `optionDefinitions.ts`, `warnUnusedConnectionFlags` | "--server-... is not used: the exchange runs over a shared folder, which has no server to sign in to. Leave the flag out.", and "--ignore-files-older-than is not used: the run does not keep exchange files, so it ignores none by age. Leave the flag out, or add --retain-files." | A server sign-in flag or `--server-port` given for a shared folder; `--ignore-files-older-than` without retain mode | Leave it out, or add `--retain-files` | Nothing; the flag does nothing | terminal | keep: the operator may have meant an SFTP server, or a run that keeps its files |
+| L129 | `commands/invite.ts`, `createModeNotice` | "Alcove no longer makes a new server for an invitation, so `mode: create` in ... has no effect: this configuration uses the server in connection.server. To take the setting out of the file, run: alcove config set ... --unset connection.server.provision" | An offline invitation from a configuration whose `connection.server.provision` states `mode: create` | Remove the block with the command | The invitation names the server in `connection.server`, and nothing calls the block's endpoint | terminal | keep: the operator may expect a new server, and the partner is sent the address in the file |
 
 ## The console's relayed-warning frame (row E5a)
 

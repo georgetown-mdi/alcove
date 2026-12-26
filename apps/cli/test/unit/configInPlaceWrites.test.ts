@@ -19,7 +19,6 @@ import {
   persistInvitationRelay,
   persistPartnerCertificateMove,
   persistPartnerFingerprint,
-  persistProvisionedServerAddress,
   persistStatedPayloadSend,
   persistTermsUpdate,
 } from "../../src/config";
@@ -120,14 +119,6 @@ const WRITERS: readonly Writer[] = [
     source: FILEDROP,
     write: (configPath) =>
       persistStatedPayloadSend(configPath, [{ name: "notes" }]),
-  },
-  {
-    name: "alcove invite: the created server's address",
-    source: SFTP,
-    write: (configPath) =>
-      persistProvisionedServerAddress(configPath, {
-        host: "created.example.org",
-      }),
   },
   {
     name: "alcove terms update: the changed terms",

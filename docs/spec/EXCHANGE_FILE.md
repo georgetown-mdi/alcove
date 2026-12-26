@@ -129,7 +129,7 @@ A relative path written in the configuration file is read from the folder holdin
 - **A relative path.** It is joined to that folder as text, and the system resolves each `..` as it opens the file, so a link before a `..` is followed first.
 - **A file in a folder the operator named.** Off Windows, the CLI and `@alcove/cli-contract` add a file's name to such a folder without applying a `..` in it to the text (`pathInFolder`), so the file written, checked and reported is the one in the folder the system finds. Windows applies the `..` to the text first.
 - **A `~` path.** A leading `~` or `~/` expands to the home directory, and `~\` does on Windows. An absolute path is used as written.
-- **A setting the command does not read.** It is left as written and not checked, such as an SFTP credential a `--server-*` flag replaces for the run, or `signing.identity_file` where the mode signs with none.
+- **A setting the command does not read.** It is left as written and not checked, such as an SFTP credential a `--server-*` flag replaces for the run, an `@path` in the `auth` of a `server.provision` block with `mode: create`, or `signing.identity_file` where the mode signs with none.
 - **A working-directory conflict.** Where the working directory holds a file at a relative path that is not the file the folder gives, or the folder gives none, the command reads the folder's path and warns once, naming both.
 
 ### Forms refused
@@ -145,14 +145,15 @@ A command that writes a path given on the command line into the file (`pathToSav
 
 ## The `server.provision` block
 
-`connection.server.provision` states an HTTPS endpoint a run calls before it connects to its server, or that `alcove invite` calls to make a new server. It is a sub-object of `connection.server` on the `sftp` and `webrtc` channels; a `filedrop` connection has no primary server and no block (`serverProvisionOf`, `packages/core/src/config/serverProvision.ts`). The field table is [On-demand server provisioning](../EXCHANGE_REFERENCE.md#on-demand-server-provisioning), and the request and its answers are [Server-provisioning endpoint call](SFTP_CONNECTION.md#server-provisioning-endpoint-call).
+`connection.server.provision` states an HTTPS endpoint a run calls before it connects to its server. It is a sub-object of `connection.server` on the `sftp` and `webrtc` channels; a `filedrop` connection has no primary server and no block (`serverProvisionOf`, `packages/core/src/config/serverProvision.ts`). The field table is [On-demand server provisioning](../EXCHANGE_REFERENCE.md#on-demand-server-provisioning), and the request and its answers are [Server-provisioning endpoint call](SFTP_CONNECTION.md#server-provisioning-endpoint-call).
 
 A `bearer` or `password` in the block's `auth` may be an `@path` reference, resolved as [Local paths the file names](#local-paths-the-file-names) sets out.
+
+`mode` is `start`, or absent. The schema also accepts `create`, because files made for 0.9.0-beta.1 and 0.9.0-beta.2 state it, and no command calls the endpoint of such a block. A refusal of another value names `start` alone.
 
 ### Who writes it
 
 - **The operator.** Authors it in the file by hand. A configuration saved from an online `alcove invite` or `alcove accept`, or a quick exchange with `--save`, keeps the block `--server-provision` stated, its credential as the `@path` reference given and not the secret.
-- **`alcove invite`.** Writes only the server's address fields, never a field of the block.
 - **The mint layer.** Builds none: an exchange file's locator types have no `provision` field.
 - **The invitation.** Carries none; each party states its own endpoint and credential.
 
@@ -554,7 +555,7 @@ anything, except a `key_store` it reads first where a bullet below says so.
 | `connection.server.username`, `sftp` | An empty value; and an absent one, for a run given no `--server-username` |
 | `connection.server.private_key` | Text that is neither an `@path` reference nor a private key. A private key is told by its first line, so one cut short after that line passes here, and the run fails when it reads the key |
 | `connection.server`'s `host`, `port` and `path`, `webrtc` | What a run cannot dial: a `host` that is not a server name or IP address alone, port 0, or a `path` that does not start with `/` or holds `?`, `#`, `@`, `\` or a space |
-| `connection.server.provision` | A `host`, `path` or credential the call cannot be made with |
+| `connection.server.provision` | A `host`, `path` or credential the call cannot be made with. A block with `mode: create`, which nothing calls, is not judged |
 | A credential that may be an `@path` reference | An `@` with no path after it |
 | `connection.turn` and `connection.stun` | A url whose port is not from 1 to 65535, or that has more after its scheme than a host, or an IPv6 address in brackets, with at most one port, such as `turn:alice:password:3478`. An IPv6 address without brackets, or with a zone such as `%eth0`, is refused |
 | `connection.options.peer_id`, `sftp` and `filedrop` | A `/` or a NUL character |
@@ -574,7 +575,7 @@ anything, except a `key_store` it reads first where a bullet below says so.
   console shows that list when it opens the file. `alcove terms apply`, and the
   terms change of a run already started, refuse none of them. An offline
   `alcove invite` from a configuration with a `key_store` reads the store before
-  it judges the `connection`.
+  it judges a `filedrop` connection, or an `sftp` one with no `provision` block.
 - **What a flag replaces.** A run, and an `alcove accept` over an existing
   configuration, do not refuse the file's value where a flag given to them
   replaces that value: `--server-username`, `--peer-id`, `--server-provision`,
@@ -647,6 +648,7 @@ Limits:
 - `algorithms` is checked only for being a map, not for what its lists hold.
 - A negative `keepaliveInterval` or `keepaliveCountMax` is neither refused nor warned of.
 - `alcove check` gives no line for an empty `stun` list where a `turn` entry names a provider, whose answer decides whether the run uses the built-in server.
+- A `connection.server.provision` block with `mode: create`, which nothing calls, draws no warning from a run or `alcove check`. Only `alcove invite` [warns of it](../EXCHANGE_REFERENCE.md#configurations-with-mode-create).
 - The warning that `connection.allowed_relays` left out every TURN url quotes the urls it left out, those the partner's invitation set included, which no rule here refuses.
 - `alcove check` gives no line for an empty `stun` list while it reports a problem with an entry of `connection.turn`, since the line can quote that entry's url, which may hold a credential.
 

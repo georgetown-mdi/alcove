@@ -65,7 +65,6 @@ import {
   allowedValueSentences,
   namedFieldList,
   refusedDocumentFields,
-  refusesUnallocatedServerHost,
   relayUrlRefusalSentences,
   spaceAfterColonSentences,
 } from "@alcove/core/config/exchangeDocumentRefusal";
@@ -498,13 +497,6 @@ function parsedDocument(raw: unknown): ExchangeSpec {
   if (exchangeFileRefusedAsNewer(parsed.error))
     throw new ConfigurationLoadRefusedError(parsed.error.issues[0].message);
   const fields = refusedDocumentFields(parsed.error, raw);
-  const awaitingServerAddress = refusesUnallocatedServerHost(parsed.error);
-  const unallocatedServerHostRemedy =
-    "The alcove.yaml in your working folder has no server yet: its server " +
-    "is created when you make the invitation. Go through the steps and " +
-    "choose Create invitation.";
-  if (fields.length === 0 && awaitingServerAddress)
-    throw new ConfigurationLoadRefusedError(unallocatedServerHostRemedy);
   if (fields.length === 0)
     throw new ConfigurationLoadRefusedError(
       "The alcove.yaml in your working folder is not an Alcove exchange " +
@@ -536,7 +528,6 @@ function parsedDocument(raw: unknown): ExchangeSpec {
               "If it is not, correct it in the file, then open it again.",
           ]
         : []),
-      ...(awaitingServerAddress ? [unallocatedServerHostRemedy] : []),
     ].join(" "),
   );
 }

@@ -158,15 +158,15 @@ export function resolveAtSignRefs(obj: unknown): unknown {
  *
  * An SFTP credential field in `replaced` is left unread: a `--server-*` flag
  * replaces it for this run, so a reference the run cannot read does not stop
- * it. So is the auth of a `server.provision` block, where
- * `provisionReplaced` says `--server-provision` replaces the block.
+ * it. So is the auth of a `server.provision` block, where `provisionUnread`
+ * says the run does not read it.
  * `asWritten` holds each reference as the configuration file writes it, for a
  * refusal to name.
  */
 export function resolveExchangeSpecRefs(
   spec: ExchangeSpec,
   replaced: ReadonlySet<SFTPCredentialField> = new Set(),
-  provisionReplaced = false,
+  provisionUnread = false,
   asWritten: ReferencesAsWritten = new Map(),
 ): ExchangeSpec {
   return {
@@ -174,7 +174,7 @@ export function resolveExchangeSpecRefs(
     connection: resolveConnectionAtSignRefs(
       spec.connection,
       replaced,
-      provisionReplaced,
+      provisionUnread,
       asWritten,
     ),
   };
@@ -209,7 +209,7 @@ export function resolveExchangeSpecRefsReadBy(
 function resolveConnectionAtSignRefs(
   connection: ConnectionConfig,
   replaced: ReadonlySet<SFTPCredentialField>,
-  provisionReplaced: boolean,
+  provisionUnread: boolean,
   asWritten: ReferencesAsWritten,
 ): ConnectionConfig {
   const resolved = structuredClone(connection);
@@ -232,7 +232,7 @@ function resolveConnectionAtSignRefs(
         resolved.server.hostKeyFingerprint,
         asWritten,
       );
-      if (!provisionReplaced)
+      if (!provisionUnread)
         resolveHttpAuthAtSignRefs(
           resolved.server.provision?.auth,
           PROVISION_AUTH_SETTING_NAMES,
@@ -243,7 +243,7 @@ function resolveConnectionAtSignRefs(
     case "webrtc":
       // A WebRTC server has no password/privateKey -- only the provisioning
       // endpoint's HTTP auth, the TURN credentials, and providerOptions.
-      if (!provisionReplaced)
+      if (!provisionUnread)
         resolveHttpAuthAtSignRefs(
           resolved.server.provision?.auth,
           PROVISION_AUTH_SETTING_NAMES,
@@ -406,16 +406,15 @@ export function resolveHostKeyFingerprintRef(
 /**
  * A `server.provision` block with its auth `@path` references read, for a
  * command that sends the call from a connection block it did not load through
- * {@link resolveExchangeSpecRefs}, its auth given at `names` and written as
- * `asWritten` holds. The input is not mutated.
+ * {@link resolveExchangeSpecRefs}, its auth given at `names`. The input is not
+ * mutated.
  */
 export function resolveServerProvisionAtSignRefs(
   provision: ServerProvision,
   names: HttpAuthReferenceNames,
-  asWritten: ReferencesAsWritten = new Map(),
 ): ServerProvision {
   const resolved = structuredClone(provision);
-  resolveHttpAuthAtSignRefs(resolved.auth, names, asWritten);
+  resolveHttpAuthAtSignRefs(resolved.auth, names, new Map());
   return resolved;
 }
 

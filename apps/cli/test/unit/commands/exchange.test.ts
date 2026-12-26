@@ -4220,7 +4220,7 @@ test("handler: a run refused on a local input never sends the wake call", async 
 });
 
 test.each(["sftp", "webrtc"])(
-  "handler: a %s config stating a create-mode provision block connects to its static fields without calling the endpoint",
+  "handler: a %s config stating a create-mode provision block connects to its static fields without calling the endpoint or reading its token file",
   async (channel) => {
     const argv = provisionedRun(
       channel === "sftp"
@@ -4236,6 +4236,7 @@ test.each(["sftp", "webrtc"])(
       {},
       "create",
     );
+    fs.rmSync(path.join(dir, "provision.token"));
     const fetch = stubProvisionFetch(200);
     vi.mocked(runProtocol).mockReset();
     vi.mocked(runProtocol).mockResolvedValueOnce({ outcome: "completed" });

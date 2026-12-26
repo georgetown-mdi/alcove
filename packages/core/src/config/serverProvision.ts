@@ -1,41 +1,26 @@
 /**
- * The HTTPS call a connection's `server.provision` block states. In `start`
- * mode (the default) `alcove exchange` sends it before the run connects, to
- * wake a primary server kept down between exchanges; a 2xx answer means the
- * server now accepts connections, and only the status is read. In `create`
- * mode `alcove invite` sends it to have a new server made, and the 2xx
- * answer's body is that server's address and, optionally, its SSH host-key
- * fingerprint. Every other outcome stops the command, classified so the exit
+ * The HTTPS call a connection's `server.provision` block states. `alcove
+ * exchange` sends it before the run connects, to wake a primary server kept
+ * down between exchanges; a 2xx answer means the server now accepts
+ * connections. Every other outcome stops the command, classified so the exit
  * code says whether a retry can help. The contract the endpoint meets:
  * docs/EXCHANGE_REFERENCE.md, "On-demand server provisioning".
  *
- * The body is network content the operator cannot inspect: a start-mode body
- * is cancelled unread, a create-mode body is read under a byte cap and held to
- * a strict schema, and no part of either reaches a message. Neither the path
- * (which may hold a token) nor any credential is composed into a message; the
- * endpoint is named by host and port alone.
+ * Only the status is read: the body is network content the operator cannot
+ * inspect, and is cancelled unread. Neither the path (which may hold a token)
+ * nor any credential is composed into a message; the endpoint is named by host
+ * and port alone.
  */
-
-import { z } from "zod";
 
 import {
   InternalConsistencyError,
   UsageError,
   ConnectionError,
 } from "@alcove/errors/errors";
-import { readBoundedJsonBody } from "@alcove/untrusted-text/boundedJsonBody";
 import { enc } from "@alcove/crypto-primitives/crypto";
-import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
-import { DialPortSchema } from "@alcove/connection-settings/dialPort";
 import { isBareIpv6Address } from "@alcove/connection-settings/sftpUrl";
-import {
-  MAX_ENDPOINT_HOST_LENGTH,
-  MAX_ENDPOINT_PATH_LENGTH,
-} from "./invitation.ts";
-import { HOST_KEY_FINGERPRINT_REGEX } from "@alcove/connection-settings/connection";
 import type {
-  ConnectionConfigAwaitingAddress,
-  FileDropConnectionConfig,
+  ConnectionConfig,
   ServerProvision,
   ServerProvisionMode,
 } from "@alcove/connection-settings/connection";
@@ -49,39 +34,6 @@ export const DEFAULT_PROVISION_PORT = 443;
  * cold start, short enough that an unattended run does not hang.
  */
 export const PROVISION_REQUEST_TIMEOUT_MS = 120_000;
-
-/**
- * The cap on a create-mode answer's body. The widest document
- * {@link ProvisionedServerAddress} admits, every host, path, fingerprint and
- * key code unit written as a six-byte `\uXXXX` escape, is
- * (256 + 4096 + 50 + 32) * 6 bytes plus 28 of punctuation and a five-digit
- * port: 26,632 bytes. 32 KiB is the next power of two, its margin whitespace
- * between tokens.
- */
-export const MAX_PROVISION_RESPONSE_BYTES = 32 * 1024;
-
-/**
- * The server address a create-mode endpoint answers with. `port` and `path`
- * replace the connection's own when present and leave them when absent.
- */
-export interface ProvisionedServerAddress {
-  host: string;
-  port?: number;
-  path?: string;
-  /**
-   * The created server's SSH host-key fingerprint in OpenSSH SHA256 form,
-   * written as an sftp connection's `host_key_fingerprint` pin in place of
-   * any it states. Sent as `host_key_fingerprint`.
-   */
-  hostKeyFingerprint?: string;
-}
-
-const PROVISIONED_ADDRESS_FIELDS = [
-  "host",
-  "port",
-  "path",
-  "host_key_fingerprint",
-] as const;
 
 /** A DNS label: 1-63 characters of letters, digits and hyphens, neither
  * leading nor trailing with a hyphen. */
@@ -98,43 +50,6 @@ function isHostName(host: string): boolean {
 function isHostNameOrIpAddress(host: string): boolean {
   return isHostName(host) || isBareIpv6Address(host);
 }
-
-/** A path starting with `/`, holding no code unit below 0x20 or equal to
- * 0x7F, and no whitespace. */
-function isSafeProvisionPath(path: string): boolean {
-  if (!path.startsWith("/")) return false;
-  for (let i = 0; i < path.length; i++) {
-    const unit = path.charCodeAt(i);
-    if (unit < 0x20 || unit === 0x7f) return false;
-  }
-  return !/\s/.test(path);
-}
-
-const ProvisionedServerAddressSchema: z.ZodType<ProvisionedServerAddress> = z
-  .strictObject({
-    host: z
-      .string()
-      .min(1)
-      .check(maxCodeUnits(MAX_ENDPOINT_HOST_LENGTH))
-      .refine(isHostNameOrIpAddress),
-    port: DialPortSchema.optional(),
-    path: z
-      .string()
-      .min(1)
-      .check(maxCodeUnits(MAX_ENDPOINT_PATH_LENGTH))
-      .refine(isSafeProvisionPath)
-      .optional(),
-    host_key_fingerprint: z
-      .string()
-      .regex(HOST_KEY_FINGERPRINT_REGEX)
-      .optional(),
-  })
-  .transform(({ host_key_fingerprint, ...address }) => ({
-    ...address,
-    ...(host_key_fingerprint !== undefined
-      ? { hostKeyFingerprint: host_key_fingerprint }
-      : {}),
-  }));
 
 /** The request a provisioning block describes, before a signal is attached. */
 export interface ProvisionRequest {
@@ -155,7 +70,7 @@ export interface CallProvisionEndpointOptions {
  * none or its channel has no primary server.
  */
 export function serverProvisionOf(
-  connection: ConnectionConfigAwaitingAddress,
+  connection: ConnectionConfig,
 ): ServerProvision | undefined {
   switch (connection.channel) {
     case "sftp":
@@ -334,11 +249,8 @@ function failureForStatus(
     );
   if (status === 408 || status === 429 || status >= 500)
     return new ConnectionError(
-      provisionModeOf(provision) === "create"
-        ? `${label} could not create the server (HTTP ${status}); generate ` +
-            "the invitation again later."
-        : `${label} could not start the server (HTTP ${status}); try the ` +
-            "run again later.",
+      `${label} could not start the server (HTTP ${status}); try the ` +
+        "run again later.",
       "transport",
     );
   return new UsageError(
@@ -355,17 +267,17 @@ function timeoutFailure(label: string, timeoutMs: number): ConnectionError {
   );
 }
 
-interface ProvisionAnswer {
-  response: Response;
-  signal: AbortSignal;
-  timeoutMs: number;
-}
-
-/** Send the request; resolve to a 2xx answer or reject with its failure. */
-async function sendProvisionRequest(
+/**
+ * Send the wake call and resolve once the endpoint answers 2xx. Rejects with a
+ * `transport`-kind {@link ConnectionError} (exit 69) on a network or TLS
+ * failure, a timeout, or a 408, 429, or 5xx answer, and with a
+ * {@link UsageError} (exit 64) on any other answer or on a block that cannot
+ * form a request.
+ */
+export async function callProvisionEndpoint(
   provision: ServerProvision,
-  options: CallProvisionEndpointOptions,
-): Promise<ProvisionAnswer> {
+  options: CallProvisionEndpointOptions = {},
+): Promise<void> {
   const { url, init } = provisionRequest(provision);
   const fetchImpl = options.fetch ?? globalThis.fetch;
   const timeoutMs = options.timeoutMs ?? PROVISION_REQUEST_TIMEOUT_MS;
@@ -383,133 +295,7 @@ async function sendProvisionRequest(
       { cause: err },
     );
   }
-  const failure = failureForStatus(provision, response);
-  if (failure !== undefined) {
-    await discardBody(response);
-    throw failure;
-  }
-  return { response, signal, timeoutMs };
-}
-
-/**
- * Send the wake call and resolve once the endpoint answers 2xx. Rejects with a
- * `transport`-kind {@link ConnectionError} (exit 69) on a network or TLS
- * failure, a timeout, or a 408, 429, or 5xx answer, and with a
- * {@link UsageError} (exit 64) on any other answer or on a block that cannot
- * form a request.
- */
-export async function callProvisionEndpoint(
-  provision: ServerProvision,
-  options: CallProvisionEndpointOptions = {},
-): Promise<void> {
-  const { response } = await sendProvisionRequest(provision, options);
   await discardBody(response);
-}
-
-/**
- * What is wrong with a refused answer, named by schema field and never by a
- * key the body chose.
- */
-function refusedAddressReason(issues: ReadonlyArray<z.core.$ZodIssue>): string {
-  for (const issue of issues) {
-    const field = issue.path[0];
-    if (field === "host" && issue.code === "custom")
-      return "its host holds a character a host name cannot contain";
-    if (field === "path" && issue.code === "custom")
-      return "its path holds a character a path cannot contain";
-    if (field === "host_key_fingerprint")
-      return (
-        "its host_key_fingerprint is not an OpenSSH SHA256 fingerprint " +
-        "(SHA256: followed by 43 unpadded standard base64 characters)"
-      );
-    if (
-      issue.code !== "unrecognized_keys" &&
-      PROVISIONED_ADDRESS_FIELDS.some((name) => name === field)
-    )
-      return `its ${String(field)} is missing, of the wrong type, or out of range`;
-  }
-  return "it holds a field other than host, port, path, and host_key_fingerprint";
-}
-
-/**
- * Send a create-mode call and resolve to the address of the server the
- * endpoint made. A failed call is classified as {@link callProvisionEndpoint}
- * classifies it. A 2xx answer whose body exceeds
- * {@link MAX_PROVISION_RESPONSE_BYTES}, is not JSON, or does not match
- * {@link ProvisionedServerAddress} with no other key rejects with a
- * {@link UsageError} (exit 64) naming the endpoint and none of the body; one
- * the timeout cuts off mid-body, with a `transport`-kind
- * {@link ConnectionError} (exit 69).
- */
-export async function requestProvisionedServerAddress(
-  provision: ServerProvision,
-  options: CallProvisionEndpointOptions = {},
-): Promise<ProvisionedServerAddress> {
-  const { response, signal, timeoutMs } = await sendProvisionRequest(
-    provision,
-    options,
-  );
-  const label = provisionEndpointLabel(provision);
-  const remedy =
-    "check that connection.server.provision names an endpoint that creates " +
-    "a server and answers with its address.";
-  const body = await readBoundedJsonBody(
-    response,
-    MAX_PROVISION_RESPONSE_BYTES,
-    { signal },
-  );
-  if (body.kind === "too-large")
-    throw new UsageError(
-      `${label} answered with more than ${MAX_PROVISION_RESPONSE_BYTES} ` +
-        `bytes, more than a server address holds; ${remedy}`,
-    );
-  if (body.kind === "invalid") {
-    if (signal.aborted) throw timeoutFailure(label, timeoutMs);
-    throw new UsageError(
-      `${label} did not answer with a JSON server address; ${remedy}`,
-    );
-  }
-  const parsed = ProvisionedServerAddressSchema.safeParse(body.value);
-  if (!parsed.success)
-    throw new UsageError(
-      `${label} answered with a server address that cannot be used: ` +
-        `${refusedAddressReason(parsed.error.issues)}. The answer must be a ` +
-        "JSON object holding a host name or IP address of at most " +
-        `${MAX_ENDPOINT_HOST_LENGTH} characters and, optionally, a port ` +
-        "(1-65535), a path of at most " +
-        `${MAX_ENDPOINT_PATH_LENGTH} characters, and a host_key_fingerprint ` +
-        `in OpenSSH SHA256 form, and nothing else; ${remedy}`,
-    );
-  return parsed.data;
-}
-
-/**
- * The connection with the address a create-mode endpoint returned in place of
- * its own, or in the place a configuration left empty for it: `host` always,
- * `port`, `path` and `hostKeyFingerprint` when the answer states them. A
- * returned fingerprint replaces the pin an sftp server states; an answer with
- * none leaves that pin as it is. The `provision` block is kept, the record the
- * next invitation creates a server from. A bare IPv6 address is written
- * bracketed, the form a dial and an invitation take. A webrtc connection has no
- * SSH host key to pin, so a returned fingerprint is never written into one;
- * the caller refuses such an answer.
- */
-export function withProvisionedServerAddress<
-  C extends Exclude<ConnectionConfigAwaitingAddress, FileDropConnectionConfig>,
->(connection: C, address: ProvisionedServerAddress): C {
-  return {
-    ...connection,
-    server: {
-      ...connection.server,
-      host: isBareIpv6Address(address.host)
-        ? `[${address.host}]`
-        : address.host,
-      ...(address.port !== undefined ? { port: address.port } : {}),
-      ...(address.path !== undefined ? { path: address.path } : {}),
-      ...(address.hostKeyFingerprint !== undefined &&
-      connection.channel === "sftp"
-        ? { hostKeyFingerprint: address.hostKeyFingerprint }
-        : {}),
-    },
-  };
+  const failure = failureForStatus(provision, response);
+  if (failure !== undefined) throw failure;
 }

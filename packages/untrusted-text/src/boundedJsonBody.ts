@@ -2,12 +2,11 @@ import { parseBoundedJson } from "./boundedJson.ts";
 
 /**
  * The byte-capped JSON body read for any fetched or received body whose sender
- * the reader does not control: the web app's job API in both directions, and
- * the CLI's read of a server-provisioning endpoint's answer. The body is
- * streamed under a hard byte cap and parsed through {@link parseBoundedJson},
- * so no caller can buffer an unbounded body or drive `JSON.parse` into the
- * uncatchable engine abort that bound forestalls (see ./boundedJson.ts and
- * docs/spec/PARSED_INPUT_BOUNDS.md).
+ * the reader does not control, such as the web app's job API in both directions
+ * and the CLI's read of a Vault answer. The body is streamed under a hard byte
+ * cap and parsed through {@link parseBoundedJson}, so no caller can buffer an
+ * unbounded body or drive `JSON.parse` into the uncatchable engine abort that
+ * bound forestalls (see ./boundedJson.ts and docs/spec/PARSED_INPUT_BOUNDS.md).
  */
 
 /**

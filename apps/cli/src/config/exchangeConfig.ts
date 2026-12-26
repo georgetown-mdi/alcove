@@ -1,10 +1,7 @@
 import type { CheckWarning } from "@alcove/cli-contract";
 import { anchoredPath } from "@alcove/cli-contract/config-paths";
 import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
-import {
-  parseExchangeSpec,
-  parseExchangeSpecAwaitingAddress,
-} from "@alcove/core/config/exchangeSpec";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { parseUsableExchangeSpec } from "@alcove/core/config/unusableSettings";
 import {
   InternalConsistencyError,
@@ -25,10 +22,7 @@ import type {
   ConnectionConfig,
   FileSyncOptions,
 } from "@alcove/connection-settings/connection";
-import type {
-  ExchangeSpec,
-  ExchangeSpecAwaitingAddress,
-} from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { ExchangeDataSpec } from "@alcove/core/exchange";
 import {
   pathsAsWritten,
@@ -333,11 +327,11 @@ function configLoadFailure(err: unknown, configFile: string): unknown {
  * schema sees it, and the document as read, less what `stripInjected`
  * removed.
  */
-function parseConfigSpec<S>(
+function parseConfigSpec(
   configFile: string,
   stripInjected: (rawAuth: Record<string, unknown>) => void,
-  parse: (raw: unknown) => S,
-): { document: unknown; spec: S } {
+  parse: (raw: unknown) => ExchangeSpec,
+): { document: unknown; spec: ExchangeSpec } {
   const rawConfig = readConfigDocument(configFile, {
     whenMissing: "refuse",
     refusal: (failure) => configReadRefusal(configFile, failure),
@@ -355,10 +349,10 @@ function parseConfigSpec<S>(
 }
 
 /** What {@link readConfigAsWritten} returns. */
-export interface ConfigAsWritten<S = ExchangeSpec> {
+export interface ConfigAsWritten {
   /** The document as the file writes it, less {@link injectedAuth}. */
   document: unknown;
-  spec: S;
+  spec: ExchangeSpec;
   /**
    * The settings of the top-level `authentication` block a run ignores in
    * the file, the shared secret and its expiry, each once by its snake_case
@@ -380,18 +374,6 @@ export function readConfigAsWritten(configFile: string): ConfigAsWritten {
 }
 
 /**
- * {@link readConfigAsWritten} for a command that lists the configuration and
- * runs nothing: a server whose create-mode `provision` block has not yet
- * supplied its `host` is read, as `alcove invite` reads it, in place of
- * refused.
- */
-export function readConfigAsWrittenAwaitingAddress(
-  configFile: string,
-): ConfigAsWritten<ExchangeSpecAwaitingAddress> {
-  return readAsWritten(configFile, parseExchangeSpecAwaitingAddress);
-}
-
-/**
  * {@link readConfigAsWritten}, also refusing a setting no run under `options`
  * can use, as {@link loadConfig} does.
  */
@@ -405,10 +387,10 @@ export function readUsableConfigAsWritten(
   );
 }
 
-function readAsWritten<S>(
+function readAsWritten(
   configFile: string,
-  parse: (raw: unknown) => S,
-): ConfigAsWritten<S> {
+  parse: (raw: unknown) => ExchangeSpec,
+): ConfigAsWritten {
   let injectedAuth: ConfigAsWritten["injectedAuth"] = [];
   try {
     const { document, spec } = parseConfigSpec(

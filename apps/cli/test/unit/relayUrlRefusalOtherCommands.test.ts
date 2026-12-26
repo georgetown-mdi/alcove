@@ -14,7 +14,6 @@ import {
   persistAcceptedPartnerFingerprint,
   persistExpectedPartnerDeduplicate,
   persistInvitationRelay,
-  persistProvisionedServerAddress,
   persistStatedPayloadSend,
   persistTermsUpdate,
   readInviteConfigSource,
@@ -162,13 +161,6 @@ const WRITES: ReadonlyArray<[string, () => void]> = [
   [
     "alcove invite writing the payload it states",
     () => persistStatedPayloadSend(configFile, [{ name: "id" }]),
-  ],
-  [
-    "alcove invite writing a created server's address",
-    () =>
-      persistProvisionedServerAddress(configFile, {
-        host: "created.example.org",
-      }),
   ],
   [
     "alcove accept recording the deduplicate commitment",

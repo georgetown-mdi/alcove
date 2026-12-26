@@ -3,6 +3,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { afterEach, expect, test, vi } from "vitest";
+import { parseDocument } from "yaml";
 
 import {
   cliEntry,
@@ -17,16 +18,18 @@ import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
 import { fetchWorkingFolderSettings } from "@psi/jobClient/workingFolderSettingsClient";
 import { keptConfigurationOffer } from "@exchange/partnerSignsOfferModel";
+import { keptSettingGroups } from "@exchange/keptConfigurationSettingsModel";
 import { reviewConsoleInvitationPaste } from "@psi/jobClient/invitationFileClient";
 
 import { route as ConfigShowRoute } from "../../../src/server/routes/config/show";
 import { route as InvitationPasteRoute } from "../../../src/server/routes/invitation/paste";
 
 /**
- * Whether the accept page offers to make the signing key over an `alcove.yaml`
- * kept in the working folder, from the real `alcove`'s own answers: its review
- * of the invitation and its `config show` listing of the file, each through
- * the console's route and the page's client.
+ * What the console's pages show over an `alcove.yaml` kept in the working
+ * folder, from the real `alcove`'s own answers, each through the console's
+ * route and the page's client: whether the accept page offers to make the
+ * signing key, from the review of the invitation and the `config show` listing
+ * of the file, and the settings the invite page lists, from that listing.
  */
 
 const CSV =
@@ -84,14 +87,8 @@ async function routeFetch(
   });
 }
 
-/** The page's offer over the `alcove.yaml` an earlier invitation to `url` left
- * in the working folder, its connection then changed by `edit`, for a fresh
- * invitation. */
-async function offerOverKeptFile(
-  url: string,
-  edit: (workingFolder: string) => unknown,
-) {
-  const partnerDir = scratchDir("kept-offer-partner");
+/** A console on an empty working folder, which it returns. */
+function startConsole(): string {
   const dataRoot = scratchDir("kept-offer-console");
   vi.stubEnv("XDG_CONFIG_HOME", scratchDir("kept-offer-config"));
   vi.stubEnv("ALCOVE_SIGNING_DIR", "");
@@ -100,6 +97,18 @@ async function offerOverKeptFile(
   manager = new JobManager({ dataRoot, binaryPath: cliEntry });
   (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
     manager;
+  return dataRoot;
+}
+
+/** The page's offer over the `alcove.yaml` an earlier invitation to `url` left
+ * in the working folder, its connection then changed by `edit`, for a fresh
+ * invitation. */
+async function offerOverKeptFile(
+  url: string,
+  edit: (workingFolder: string) => unknown,
+) {
+  const partnerDir = scratchDir("kept-offer-partner");
+  const dataRoot = startConsole();
 
   fs.writeFileSync(path.join(partnerDir, "input.csv"), CSV);
   await alcove(
@@ -172,4 +181,46 @@ test("a kept SFTP file with a remote folder of its own is offered the key", asyn
   expect(keptSettings).toEqual(["folder"]);
   expect(offer.makesKeyFor).toBe(CONSOLE_IDENTITY);
   expect(offer.lines.join(" ")).not.toMatch(CHECK_FOLDER);
+});
+
+test("no setting of a kept file's provision block with mode create is listed with a problem", async () => {
+  const dataRoot = startConsole();
+  fs.writeFileSync(path.join(dataRoot, "input.csv"), CSV);
+  await alcove(
+    dataRoot,
+    "init",
+    "--identity",
+    CONSOLE_IDENTITY,
+    "sftp://kept.sftp.test/drop",
+    "input.csv",
+  );
+  const configPath = path.join(dataRoot, JOB_FILE_NAMES.config);
+  const document = parseDocument(fs.readFileSync(configPath, "utf8"));
+  document.setIn(["connection", "server"], {
+    host: "kept.sftp.test",
+    username: "linkage",
+    provision: {
+      mode: "create",
+      host: "api.kept.test",
+      auth: { bearer: "@absent.token" },
+    },
+  });
+  fs.writeFileSync(configPath, document.toString());
+
+  const answer = await fetchWorkingFolderSettings(routeFetch);
+  if (answer.kind !== "shown") throw new Error(`not shown: ${answer.kind}`);
+  const provisionRows = keptSettingGroups(answer.settings).connection.filter(
+    ({ key }) => key.startsWith("connection.server.provision."),
+  );
+  expect(provisionRows).toEqual(
+    [
+      ["mode", "create"],
+      ["host", "api.kept.test"],
+      ["auth.bearer", "present (value not shown)"],
+    ].map(([key, value]) => ({
+      key: `connection.server.provision.${key}`,
+      value,
+      problems: [],
+    })),
+  );
 });
