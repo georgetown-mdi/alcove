@@ -185,8 +185,8 @@ export async function verificationTerms(
   sources: VerificationTermsSources,
 ): Promise<VerificationTerms> {
   const { namedLocalTerms, receipt, agreedTermsFile } = sources;
-  const receiptTerms = receipt?.partnerTerms;
-  if (namedLocalTerms !== undefined && receiptTerms !== undefined) {
+  if (namedLocalTerms !== undefined && receipt?.partnerTerms !== undefined) {
+    const receiptTerms = receipt.partnerTerms;
     const withoutReceipt = resolveWithFewestDifferences({
       namedLocalTerms,
       agreedTermsFile,
