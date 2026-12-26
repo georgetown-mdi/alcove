@@ -145,8 +145,8 @@ export const VAULT_SECRET_FOR_NEW_KEY =
   "a secret that holds no key and that your Vault policy covers";
 
 /**
- * The step, as a clause, that makes room for a new invitation's key where the
- * secret the configuration at `configPath` names already holds one.
+ * The step, as a clause, that makes room for a key where the secret the
+ * configuration at `configPath` names already holds another.
  */
 export function vaultSecretForNewKeyStep(
   configPath: string,

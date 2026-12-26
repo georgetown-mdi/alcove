@@ -10,6 +10,7 @@ import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  type MessageWithOperatorText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { readConfigDocument } from "@alcove/party-files/configDocument";
@@ -26,7 +27,7 @@ import { SET_KEY_STORE_COMMAND } from "../keyStoreOptions";
 import {
   keyStoreFailureOf,
   locationBesideFailure,
-  VAULT_SECRET_FOR_NEW_KEY,
+  vaultSecretForNewKeyStep,
   vaultStep,
 } from "../keyStoreWords";
 import {
@@ -57,7 +58,7 @@ function leftInPlace(
   make: new (message: string) => Error,
   happened: string,
   keyFilePath: string,
-  step: string,
+  step: string | MessageWithOperatorText,
 ): Error {
   const message = messageWithOperatorText`${happened}, and the key file at ${operatorSuppliedText(
     keyFilePath,
@@ -200,9 +201,9 @@ export async function moveKeyFileToStore(
       UsageError,
       `${store.location} already holds another key, so nothing was written`,
       keyFilePath,
-      `Name ${VAULT_SECRET_FOR_NEW_KEY}, with 'alcove config set ` +
-        "key_store.path=PATH', or delete the secret's current version in " +
-        "Vault, then run this command again.",
+      messageWithOperatorText`To move the key, ${vaultSecretForNewKeyStep(
+        configPath,
+      )}, then run this command again.`,
     );
   if (held === undefined)
     try {
