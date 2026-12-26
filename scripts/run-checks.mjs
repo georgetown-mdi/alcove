@@ -269,6 +269,13 @@ export const CHECKS = [
       'No exhaustiveness branch or "internal error" guard in apps/cli/src or the src/ of any library package throws a plain Error, which the CLI would exit 69 rather than 70.',
   },
   {
+    script: "check:shared-cli-tests",
+    group: INDEPENDENT,
+    expiresOn: "2027-03-31",
+    description:
+      "Every file under apps/cli/src that two or more command files import, type-only imports aside, is imported by a unit test under apps/cli/test/unit. It cannot tell a repeated test, or whether a test that imports a file covers it.",
+  },
+  {
     script: "check:vectors",
     group: SHARED,
     expiresOn: "2027-06-30",

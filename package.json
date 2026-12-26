@@ -52,6 +52,7 @@
     "check:bundle-notices": "node scripts/check-bundle-notices.mjs",
     "check:internal-imports": "node scripts/check-internal-imports.mjs",
     "check:internal-fault-throws": "node scripts/check-internal-fault-throws.mjs",
+    "check:shared-cli-tests": "node scripts/check-shared-cli-tests.mjs",
     "check:vectors": "node scripts/check-vectors-generators.mjs",
     "check:protocol-version-bump": "node scripts/check-protocol-version-bump.mjs",
     "check:exchange-record-version": "node scripts/check-exchange-record-version.mjs",

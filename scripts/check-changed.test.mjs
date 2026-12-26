@@ -27,7 +27,6 @@ import {
   isPackageSpecifier,
   isShippedSource,
   matchesProject,
-  moduleResolver,
   onlyReExports,
   parseArguments,
   planChecks,
@@ -37,6 +36,7 @@ import {
   repositoryFacts,
 } from "./check-changed.mjs";
 import { globPathspec, matchPaths } from "./lib/changedPaths.mjs";
+import { moduleResolver } from "./lib/moduleResolution.mjs";
 import { CHECKS } from "./run-checks.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -1233,6 +1233,7 @@ describe("the inputs the skippable checks derive", () => {
         "check:bundle-notices",
         "check:config-integrity",
         "check:run-failure-sink",
+        "check:shared-cli-tests",
         "check:webrtc-provider-options-unread",
       ]),
     );
@@ -1251,6 +1252,8 @@ describe("the inputs the skippable checks derive", () => {
     ["check:internal-imports", "packages/sftp-relay/src/standalone.ts"],
     ["check:routetree", "apps/web/src/routes/index.tsx"],
     ["check:run-failure-sink", "apps/web/src/theme.ts"],
+    ["check:shared-cli-tests", "apps/cli/src/refusedRuns.ts"],
+    ["check:shared-cli-tests", "apps/cli/test/unit/refusedRuns.test.ts"],
     ["check:vectors", "packages/csv/src/file.ts"],
     ["check:web-config-image-load", "Dockerfile"],
     ["check:web-config-native-load", "apps/web/vite.config.ts"],

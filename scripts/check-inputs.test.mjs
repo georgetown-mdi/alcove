@@ -97,6 +97,7 @@ for (const { generator } of check.GENERATED_VECTORS)
   "check:run-failure-sink": unparsed("check-run-failure-sink.mjs"),
   "check:internal-fault-throws": unparsed("check-internal-fault-throws.mjs"),
   "check:internal-imports": whole("check-internal-imports.mjs"),
+  "check:shared-cli-tests": whole("check-shared-cli-tests.mjs"),
   "check:web-config-native-load": program(
     "check-web-config-native-load.mjs",
     `const refused = { ok: false, code: check.REJECTION_CODE };
