@@ -40,7 +40,11 @@ import {
   errorMessage,
 } from "@alcove/errors/errors";
 import { cancellableDelay } from "../internal/connection/fileSyncConstants.ts";
-import { ackMarkerName, type AgreedHelloNames } from "./fileSyncNames.ts";
+import {
+  ackMarkerName,
+  isMacCompanionName,
+  type AgreedHelloNames,
+} from "./fileSyncNames.ts";
 import {
   FileSyncMessageLoop,
   type InboundFrameMemoryCheck,
@@ -779,7 +783,15 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
             ),
         );
       },
-      list: (path) => bound(raw.list(path), `directory listing of ${path}`),
+      // Filtered here, ahead of every reader, so none takes a macOS companion
+      // file for the protocol file it is named after, or warns about it.
+      list: async (path) => {
+        const files = await bound(
+          raw.list(path),
+          `directory listing of ${path}`,
+        );
+        return files.filter((file) => !isMacCompanionName(file.name));
+      },
       get: (path, options) =>
         bound(raw.get(path, options), `file read of ${path}`),
       put: (src, dest, options) =>

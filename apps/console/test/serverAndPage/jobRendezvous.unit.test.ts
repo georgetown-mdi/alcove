@@ -1485,9 +1485,11 @@ const retainedTranscript = [
 ];
 
 /** Names outside the exchange's filename grammar, including one with a control
- * character and one near the file name byte limit, as a partner's sync might
- * leave beside the operator's own files. */
+ * character, one near the file name byte limit, as a partner's sync might
+ * leave beside the operator's own files, and the companion macOS writes beside
+ * an exchange file. */
 const foreignNames = [
+  "._console-partner-lock.json",
   "patients.csv",
   "alcove.yaml",
   `notes${String.fromCharCode(1)}.txt`,

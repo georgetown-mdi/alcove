@@ -202,12 +202,24 @@ export const isProtocolTempName = (name: string): boolean => {
 export const isAbortMarkerName = (name: string): boolean =>
   parseSizedControlName(name)?.type === "abort";
 
+/**
+ * True for a `._<name>` file, the companion macOS writes beside each file on a
+ * share that keeps no named streams. `<name>` is usually a protocol file's, so
+ * the rest of the grammar would match it. FileSyncConnection leaves these names
+ * out of every listing it reads.
+ *
+ * @internal
+ */
+export const isMacCompanionName = (name: string): boolean =>
+  name.startsWith("._");
+
 // The single inverse of "foreign" the entry guard and the foreign-file snapshot
 // share, so no name is both. A message-shaped `<id>-<digits>.json` is a protocol
 // file: refused at the no-flag entry guard, swept under --sweep-exchange-files.
 /** Whether a filename is in the exchange's protocol filename grammar rather than
  * foreign; the console's start-of-run preflight shares this classification. */
 export const isProtocolGrammarName = (name: string): boolean => {
+  if (isMacCompanionName(name)) return false;
   if (isProtocolTempName(name)) return true;
   if (!name.endsWith(".json")) return false;
   if (
