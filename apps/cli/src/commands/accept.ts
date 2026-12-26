@@ -633,7 +633,11 @@ async function reviewKeptConfiguration(params: {
       log,
     });
     if (signing === undefined)
-      await refuseKeptSigningKey(kept.config, options.configFile);
+      await refuseKeptSigningKey(
+        kept.config,
+        options.configFile,
+        options.identity,
+      );
     return {
       keptConfiguration: keptConfigurationReviewOf({
         kept: kept.config,
@@ -2214,7 +2218,11 @@ async function validateOnlineAccept(
   if (stop !== undefined) {
     // An --identity-file that takes effect replaces the kept file's key.
     if (keptConfig !== undefined && signing === undefined)
-      await refuseKeptSigningKey(keptConfig, options.configFile);
+      await refuseKeptSigningKey(
+        keptConfig,
+        options.configFile,
+        options.identity,
+      );
     if (output !== undefined) log.info(OUTPUT_FOLDER_UNUSED);
     reportKeptIdentity(validation);
     // A kept take writes no connection, so the flags reach nothing.
@@ -2516,7 +2524,11 @@ async function validateOfflineAccept(
     checkExchangeOnly(exchangeOnly, keptRun.dataSpec.linkageTerms);
   else {
     if (keptConfig !== undefined && signing === undefined)
-      await refuseKeptSigningKey(keptConfig, options.configFile);
+      await refuseKeptSigningKey(
+        keptConfig,
+        options.configFile,
+        options.identity,
+      );
     if (mayRunKept) reportServerOverrides();
   }
   const runsExchange =

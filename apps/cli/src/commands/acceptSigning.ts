@@ -53,6 +53,7 @@ import {
 import { loadExistingCertificateModeIdentity } from "../certificateModeIdentity";
 import type { ConsentSurfaceSink } from "../invitationDisplay";
 import { defaultKeyFileFor } from "../keyFile";
+import { optionalIdentity } from "../partyIdentity";
 import { signingPersistFor, type SigningPersist } from "../protocol";
 import { sharedFolderHolding } from "../resultFile";
 import type { SharedFolderConnection } from "../resultFile";
@@ -782,20 +783,22 @@ export async function keptConfigurationSigning(params: {
 /**
  * Refuse an acceptance that runs no exchange over a kept configuration whose
  * runs `alcove exchange` would refuse for their signing key: one for a name
- * other than `linkage_terms.identity`, or a file that does not load. A key
- * that is not there is left to the run, since it can still be put there.
+ * other than `suppliedIdentity`, the `--identity` given, or without it
+ * `linkage_terms.identity`, or a file that does not load. A key that is not
+ * there is left to the run, since it can still be put there.
  *
  * @throws {UsageError} for each refusal, worded as `alcove exchange` words it.
  */
 export async function refuseKeptSigningKey(
   kept: ExchangeSpec,
   configPath: string,
+  suppliedIdentity: string | undefined,
 ): Promise<void> {
   if (kept.signing?.mode !== "certificate") return;
   const { identityFile } = kept.signing;
   await loadExistingCertificateModeIdentity(
     acceptIdentityLocation(identityFile, configPath).path,
-    kept.linkageTerms.identity,
+    optionalIdentity(suppliedIdentity) ?? kept.linkageTerms.identity,
     identityFile,
   );
 }

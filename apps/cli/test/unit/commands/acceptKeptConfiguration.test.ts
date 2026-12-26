@@ -3945,6 +3945,34 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
     },
   );
 
+  test.each(FORMS.filter(({ runs, keyFile }) => !runs || keyFile))(
+    "$form, $stored: the signing key is compared with --identity where it is given",
+    async (form) => {
+      const files = keptFiles({
+        extra: {
+          signing: {
+            mode: "certificate",
+            identityFile: await signingKeyFor("Agency Z"),
+          },
+        },
+        webrtc: form.webrtc,
+        keyFile: form.keyFile,
+      });
+      const named = (identity: string) => ({
+        ...form,
+        flags: { ...form.flags, identity },
+      });
+      const refused = await acceptAs(named("Agency Y"), files);
+      expect(refused.exitCalls, refused.stderr).toEqual([[64]]);
+      expect(refused.stderr).toContain('"Agency Z"');
+      expect(refused.stderr).toContain('"Agency Y".');
+      expectNothingWrittenOrAsked(files);
+      const { exitCalls, stderr } = await acceptAs(named("Agency Z"), files);
+      expect(exitCalls, stderr).toEqual([]);
+      expect(promptConfirmMock).toHaveBeenCalledTimes(1);
+    },
+  );
+
   test.each(FORMS)(
     "$form, $stored: a missing signing key is refused only where the acceptance runs",
     async (form) => {

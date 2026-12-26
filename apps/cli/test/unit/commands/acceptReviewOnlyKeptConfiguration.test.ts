@@ -693,6 +693,11 @@ describe("accept --review-only over a kept configuration", () => {
       expect(run.stderr).toContain(refusal);
       expect(accepted.exitCodes).toEqual([64]);
       expect(accepted.stderr).toContain(refusal);
+      const named = await review(folder, token, {
+        "review-only": true,
+        identity: "Agency Z",
+      });
+      expect(named.exitCodes, named.stderr).toEqual([]);
       expect(snapshot()).toEqual(before);
       expectNothingAskedOrDialed();
     },
