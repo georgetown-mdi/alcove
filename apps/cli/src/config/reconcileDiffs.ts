@@ -4,6 +4,7 @@ import type {
   Payload,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
+  countOnlyTransmitsColumn,
   disclosedColumnNames,
   payloadSendStatedFromMetadata,
   termsStatingPayloadSendForRequest,
@@ -469,34 +470,42 @@ const PAYLOAD_SEND_LIST_STEP =
   "need it.";
 
 /**
- * The edits to `existing` that together clear a refusal over the columns it
- * sends, `incoming` being the terms the acceptance requires.
+ * The edits to `existing` that, with the other terms the refusal lists, clear
+ * a refusal over the columns it sends, `incoming` being the terms the
+ * acceptance requires. Undefined where those other terms are the whole edit.
  */
 function payloadSendStep(
   existing: LinkageTerms,
   incoming: LinkageTerms,
   metadata: Metadata | undefined,
-): string {
+): string | undefined {
   const required = incoming.payload?.send?.map(({ name }) => name);
   const listed = existing.payload?.send?.map(({ name }) => name);
-  const sent = disclosedColumnNames(metadata ?? []);
   const sameColumns = (a: string[], b: string[]): boolean =>
     a.length === b.length && a.every((name) => b.includes(name));
-  let metadataStep = false;
-  let listStep = listed !== undefined;
-  if (required !== undefined && payloadSendStatedFromMetadata(incoming)) {
-    metadataStep = !sameColumns(sent, required);
-    // A list of the required columns is stated in the order written, which
-    // the comparison counts; any other is replaced by what the metadata sends.
-    listStep =
-      listed !== undefined &&
-      sameColumns(listed, required) &&
-      listed.some((name, index) => name !== required[index]);
-  }
-  return [
-    ...(metadataStep ? [PAYLOAD_SEND_METADATA_STEP] : []),
-    ...(listStep ? [PAYLOAD_SEND_LIST_STEP] : []),
-  ].join(" ");
+  const listedAsRequired =
+    listed?.length === required?.length &&
+    listed?.every((name, index) => name === required?.[index]) === true;
+  const metadataDecides =
+    required !== undefined && payloadSendStatedFromMetadata(incoming);
+  const steps = [
+    ...((
+      metadataDecides
+        ? !sameColumns(disclosedColumnNames(metadata ?? []), required)
+        : countOnlyTransmitsColumn(incoming.algorithm, metadata)
+    )
+      ? [PAYLOAD_SEND_METADATA_STEP]
+      : []),
+    // Where the metadata decides, a list of the required columns is stated in
+    // the order written, which the comparison counts, and any other list is
+    // replaced.
+    ...(listed !== undefined &&
+    !listedAsRequired &&
+    (!metadataDecides || sameColumns(listed, required))
+      ? [PAYLOAD_SEND_LIST_STEP]
+      : []),
+  ];
+  return steps.length === 0 ? undefined : steps.join(" ");
 }
 
 /**
@@ -739,12 +748,13 @@ export function diffLinkageTerms(
       existingShown,
       incomingShown,
     );
+    const step = differing.includes("send")
+      ? payloadSendStep(existing, incoming, metadata)
+      : undefined;
     conflicts.push({
       field: "payload",
       ...r,
-      ...(differing.includes("send") && {
-        step: payloadSendStep(existing, incoming, metadata),
-      }),
+      ...(step !== undefined && { step }),
     });
   }
 

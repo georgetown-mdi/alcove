@@ -12,7 +12,12 @@ import * as linkagePreflight from "../../../src/commands/linkagePreflight";
 import * as optionDefinitions from "../../../src/optionDefinitions";
 import * as signingIdentityDivergence from "@alcove/party-files/signingIdentityDivergence";
 import * as valueConstraintWarnings from "../../../src/commands/valueConstraintWarnings";
-import { applyConnectionOverrides } from "../../../src/config";
+import {
+  applyConnectionOverrides,
+  diffLinkageTerms,
+} from "../../../src/config";
+
+import { sampleTerms } from "../../invitationDisplayTestSupport";
 
 import type { PreflightId } from "@alcove/testkit/preflightInventory";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
@@ -60,6 +65,10 @@ const CLI_ANCHORS: Record<PreflightId, CliAnchor> = {
     kind: "export",
     module: "commands/linkagePreflight",
     names: ["checkLinkageSatisfiability", "columnSettingsLeft"],
+  },
+  unacceptedPayloadColumns: {
+    kind: "inline",
+    inside: "diffLinkageTerms",
   },
   valueConstraints: {
     kind: "export",
@@ -201,6 +210,17 @@ describe("the inventory's CLI anchors are real", () => {
       });
     }
   });
+});
+
+test("a kept configuration sending a column the invitation will not accept is refused", () => {
+  // Enforced inside diffLinkageTerms, so outside the closure test's reach.
+  const terms = sampleTerms("Agency B");
+  const refusedFields = (isPayload: boolean) =>
+    diffLinkageTerms(terms, { ...terms, payload: { send: [] } }, [
+      { name: "program", type: "other", role: "payload", isPayload },
+    ]).conflicts.map(({ field }) => field);
+  expect(refusedFields(true)).toEqual(["payload"]);
+  expect(refusedFields(false)).toEqual([]);
 });
 
 describe("the inline credential and directory rules fire", () => {

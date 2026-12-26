@@ -4001,7 +4001,11 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
       output: string;
       keptOutput: LinkageTerms["output"];
       inviterOutput: LinkageTerms["output"];
+      /** Where the two sides' algorithms differ. */
+      algorithms?: Record<"kept" | "invited", LinkageTerms["algorithm"]>;
     }
+    // A count-only exchange takes one linkage key.
+    const ONE_KEY = sampleTerms("Agency B").linkageKeys.slice(0, 1);
     const columnsOf = (letters: string): Array<{ name: string }> =>
       [...letters].map((letter) => ({
         name: letter === "p" ? "program" : "county",
@@ -4015,9 +4019,13 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
         isPayload: names.some((sent) => sent.name === name),
       })),
     ];
-    const keptSpec = ({ kept, sent, keptOutput }: Pair) => ({
+    const keptSpec = ({ kept, sent, keptOutput, algorithms }: Pair) => ({
       linkageTerms: {
         ...sampleTerms("Agency B"),
+        ...(algorithms !== undefined && {
+          algorithm: algorithms.kept,
+          linkageKeys: ONE_KEY,
+        }),
         output: keptOutput,
         payload: {
           ...(kept !== undefined && { send: columnsOf(kept) }),
@@ -4028,7 +4036,11 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
         metadata: metadataSending(columnsOf(sent)),
       }),
     });
-    const inviterTerms = ({ asked, inviterOutput }: Pair) => ({
+    const inviterTerms = ({ asked, inviterOutput, algorithms }: Pair) => ({
+      ...(algorithms !== undefined && {
+        algorithm: algorithms.invited,
+        linkageKeys: ONE_KEY,
+      }),
       output: inviterOutput,
       payload: {
         send: [],
@@ -4038,7 +4050,8 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
 
     const BOTH = sampleTerms("Agency B").output;
     const LISTS = [undefined, "", "p", "c", "pc", "cp"];
-    // A party that receives no result cannot ask for columns.
+    // A party that receives no result cannot ask for columns, and count-only
+    // terms list none.
     const refused = [
       {
         output: "both receive",
@@ -4058,9 +4071,24 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
         inviterOutput: SHARES,
         asks: [undefined, ""],
       },
+      {
+        output: "count-only against a configuration that is not",
+        keptOutput: BOTH,
+        inviterOutput: BOTH,
+        asks: [undefined, ""],
+        algorithms: { kept: "psi", invited: "psi-c" } as const,
+      },
+      {
+        output: "not count-only against a configuration that is",
+        keptOutput: BOTH,
+        inviterOutput: BOTH,
+        lists: [undefined, ""],
+        asks: LISTS,
+        algorithms: { kept: "psi-c", invited: "psi" } as const,
+      },
     ]
-      .flatMap(({ asks, ...output }) =>
-        LISTS.flatMap((kept) =>
+      .flatMap(({ asks, lists = LISTS, ...output }) =>
+        lists.flatMap((kept) =>
           [undefined, "", "p", "pc"].flatMap((sent) =>
             asks.map((asked): Pair => ({ ...output, kept, sent, asked })),
           ),
@@ -4089,10 +4117,14 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
         configurationShares: count(
           "the inviter receives none, the configuration sharing",
         ),
+        toCountOnly: count("count-only against a configuration that is not"),
+        fromCountOnly: count("not count-only against a configuration that is"),
       }).toEqual({
         bothReceive: 101,
         inviterReceivesNone: 36,
         configurationShares: 36,
+        toCountOnly: 48,
+        fromCountOnly: 48,
       });
     });
 
@@ -4119,10 +4151,23 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
         expectNothingWrittenOrAsked(first.files);
         const editsMetadata = stderr.includes(METADATA_STEP);
         const removesList = stderr.includes(LIST_STEP);
+        expect(stderr).not.toMatch(/\S {2,}\S/);
+        if (pair.algorithms !== undefined) {
+          const { kept, invited } = pair.algorithms;
+          expect(stderr).toContain(
+            `  - algorithm: existing "${kept}" vs required "${invited}"`,
+          );
+          if (!editsMetadata && !removesList) return;
+        }
         expect(editsMetadata || removesList, stderr).toBe(true);
 
+        const algorithms = pair.algorithms && {
+          kept: pair.algorithms.invited,
+          invited: pair.algorithms.invited,
+        };
         const edited = acceptPair({
           ...pair,
+          algorithms,
           ...(editsMetadata && { sent: pair.asked }),
           ...(removesList && { kept: undefined }),
         });
@@ -4135,8 +4180,8 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
         // Neither step is given where the other alone clears the refusal.
         if (!editsMetadata || !removesList) return;
         for (const one of [
-          { ...pair, sent: pair.asked },
-          { ...pair, kept: undefined },
+          { ...pair, algorithms, sent: pair.asked },
+          { ...pair, algorithms, kept: undefined },
         ])
           expect((await acceptPair(one).accepted).exitCalls).toEqual([[64]]);
       },

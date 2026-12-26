@@ -1378,8 +1378,6 @@ describe("linkage pre-flight (block vs warn)", () => {
 
 // --- the disclosure the invitation will not accept ---------------------------
 
-// The distinctive clause of the warning under test, kept apart from the remedies
-// and the column list the assertions check separately.
 /**
  * An invitation whose inviter declares `receive` -- what it will accept FROM the
  * acceptor. deriveAcceptedLinkageTerms mirrors it onto the acceptor's own

@@ -26,6 +26,7 @@ import {
   withRequiredRetain,
 } from "@console/exchangeFilesModel";
 import { StandardizationPreview } from "@components/StandardizationPreview";
+import { acceptorPayloadDeclarationConflict } from "@exchange/acceptorColumnsModel";
 import { linkageRefusalFor } from "@psi/linkageRefusal";
 import { probePeerAnswerCopy } from "@console/SftpAuthoringForm";
 import { signingIdentityDivergence } from "@psi/receiptsModel";
@@ -49,6 +50,10 @@ type ConsoleSurface = readonly [module: string, symbol: unknown] | null;
  * compile until it is bound here. */
 const CONSOLE_SURFACES: Record<PreflightId, ConsoleSurface> = {
   linkageSatisfiability: ["@psi/linkageRefusal", linkageRefusalFor],
+  unacceptedPayloadColumns: [
+    "@exchange/acceptorColumnsModel",
+    acceptorPayloadDeclarationConflict,
+  ],
   valueConstraints: [
     "@components/StandardizationPreview",
     StandardizationPreview,
