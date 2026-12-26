@@ -211,6 +211,7 @@ const HELD_STATE_CALLS: ReadonlyArray<[string, (jobs: JobManager) => unknown]> =
     ["relayCheckOffer", (jobs) => jobs.relayCheckOffer()],
     ["checkRelay", (jobs) => jobs.checkRelay({ configurationDigest: "" })],
     ["verifyReceipt", (jobs) => jobs.verifyReceipt({} as never)],
+    ["readDefaultSigningKey", (jobs) => jobs.readDefaultSigningKey()],
     [
       "showWorkingFolderConfiguration",
       (jobs) => jobs.showWorkingFolderConfiguration(),

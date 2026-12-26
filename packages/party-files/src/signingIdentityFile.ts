@@ -432,12 +432,6 @@ export async function loadSigningIdentityFile(
  * A caller that will sign takes {@link loadSigningIdentity}, whose consistency
  * check is what refuses a private key that no longer matches its certificate.
  *
- * The console asks the same question of the same file before a run it launches,
- * through a reader of its own, so the two are driven over one set of documents
- * (`packages/core/src/testing/records/signingIdentityDocuments.ts`, this leg
- * `apps/cli/test/unit/boundIdentityParity.test.ts`): tightening what this
- * accepts fails that set until the console's reader follows.
- *
  * `asWritten` is as {@link loadSigningIdentity} takes it.
  */
 export async function loadSigningCertificate(

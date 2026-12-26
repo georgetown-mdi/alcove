@@ -177,6 +177,30 @@ describe("POST /api/jobs/signing/fingerprint maps each condition", () => {
     expect(JSON.parse(await read())).toEqual({ status: "unreadable" });
   });
 
+  test("GET is an empty-bodied 503 once the console is shutting down", async () => {
+    const { manager } = seedManager();
+    await manager.shutdown();
+    const response = (await handlersOf(FingerprintRoute).GET({
+      request: jobRequest("http://localhost/api/jobs/signing/fingerprint"),
+      params: {},
+    })) as Response;
+    expect(response.status).toBe(503);
+    expect(await response.text()).toBe("");
+  });
+
+  test("GET runs beside a fingerprint request, and neither refuses the other", async () => {
+    const { manager } = seedManager({ STUB_DELAY_MS: "300" });
+    const resolve = vi.spyOn(manager, "resolveSigningFingerprint");
+    const posted = postFingerprint({ identity: "Agency A" });
+    await waitFor(() => resolve.mock.calls.length === 1);
+    const read = (await handlersOf(FingerprintRoute).GET({
+      request: jobRequest("http://localhost/api/jobs/signing/fingerprint"),
+      params: {},
+    })) as Response;
+    expect(read.status).toBe(200);
+    expect((await posted).status).toBe(200);
+  });
+
   test("GET is 404 when the API is disabled", async () => {
     vi.stubEnv("JOB_DATA_ROOT", "");
     const response = (await handlersOf(FingerprintRoute).GET({
@@ -439,24 +463,18 @@ describe("POST /api/jobs/signing/fingerprint maps each condition", () => {
     expect(typeof body.fingerprint).toBe("string");
     // No export was asked for, so the envelope names no certificate file.
     expect("certificateFileName" in body).toBe(false);
-    // The stub writes a document that is no identity of a recognized format, so
-    // no bound name can be read from it -- and the envelope then states none
-    // rather than echoing the label the request sent, which binds nothing.
-    expect("boundIdentity" in body).toBe(false);
   });
 
-  test("the envelope reports the name the identity on disk is bound to", async () => {
-    // The gap this closes: the console sends a label with every request, and a
-    // reuse ignores it, so the bound name is the only value that says whose
-    // receipts this identity would sign. A real identity document is seeded, which
-    // the create-or-reuse child then reuses rather than replacing.
-    const { dataRoot } = seedManager();
-    fs.writeFileSync(
-      path.join(dataRoot, SIGNING_IDENTITY_FILE_NAME),
-      serializeSigningIdentity(
-        await generateSigningIdentity("County Registrar"),
-      ),
-    );
+  test("the envelope reports the name the child states, not the label sent", async () => {
+    // The console sends a label with every request, and a reuse ignores it, so
+    // the bound name is the only value that says whose receipts this identity
+    // would sign.
+    const { dataRoot } = seedManager({
+      STUB_FINGERPRINT_STDOUT: fingerprintJsonLine(OWN_FINGERPRINT, {
+        boundIdentity: "County Registrar",
+      }),
+    });
+    fs.writeFileSync(path.join(dataRoot, SIGNING_IDENTITY_FILE_NAME), "");
     const response = await postFingerprint({ identity: "Agency A" });
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({

@@ -1709,10 +1709,10 @@ The upgrade replaces the file, so its directory must be writable for that run ([
 
 ### Output for a program
 
-With `--json`, stdout holds one JSON line in place of the fingerprint alone, for a program that runs the command, such as the [console](CONSOLE.md#signing-a-receipt-and-noting-where-the-result-is-filed). It states the fingerprint, whether `--upgrade` can add an ML-DSA-87 key to the identity, and, after an `--upgrade` that replaced the identity, the fingerprint it replaced. For example:
+With `--json`, stdout holds one JSON line in place of the fingerprint alone, for a program that runs the command, such as the [console](CONSOLE.md#signing-a-receipt-and-noting-where-the-result-is-filed). It states the fingerprint, the name the key is bound to, whether `--upgrade` can add an ML-DSA-87 key to the identity, and, after an `--upgrade` that replaced the identity, the fingerprint it replaced. For example:
 
 ```json
-{"version":1,"fingerprint":"ODk...Q","upgradable":true}
+{"version":1,"fingerprint":"ODk...Q","boundIdentity":"Agency A","upgradable":true}
 ```
 
 The line's fields and its version: [CLI_EVENTS.md](spec/CLI_EVENTS.md#the-fingerprint-line).

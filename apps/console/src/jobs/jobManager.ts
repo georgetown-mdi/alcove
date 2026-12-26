@@ -160,7 +160,9 @@ import {
 import { changesAnything, editOwnSettings } from "./ownSettingsEdit";
 import {
   consoleSigningIdentityPaths,
+  defaultSigningIdentity,
   namesSigningIdentity,
+  readSigningKey,
   resolveSigningIdentityPath,
   runSigningFingerprint,
   signingCertificatePath,
@@ -215,6 +217,10 @@ import type {
   PastedTermsApplyChildResult,
   PastedTermsPreviewChildResult,
 } from "./pastedTermsApply";
+import type {
+  SigningFingerprintResult,
+  SigningKeyRead,
+} from "./signingIdentity";
 import type { InvitationReviewAnswer } from "./invitationReview";
 import type { OpenedServerEdit } from "./openedSftpConnection";
 import type { SavedSftpConnection } from "@alcove/console-job-api/disclosedConfiguration";
@@ -263,7 +269,6 @@ import type { RendezvousLeg } from "./jobRendezvous";
 import type { RunArtifactPaths } from "./runArtifacts";
 import type { SftpProbeResult } from "./sftpProbe";
 import type { SignalingServerProjection } from "@alcove/console-job-api/signalingServer";
-import type { SigningFingerprintResult } from "./signingIdentity";
 import type { VerifyChildResult } from "./verifyChild";
 
 /**
@@ -2530,6 +2535,31 @@ export class JobManager {
           : {}),
       });
     });
+  }
+
+  /**
+   * The public facts of the signing key at the console's default location
+   * ({@link defaultSigningIdentity}), for `GET /api/jobs/signing/fingerprint`,
+   * read with `alcove signing fingerprint` ({@link readSigningKey}). It makes
+   * no key and changes no file, so it runs beside an exchange and any other
+   * child.
+   *
+   * @throws {ConsoleShuttingDownError} after {@link shutdown}, one that
+   *   stopped the child included.
+   */
+  async readDefaultSigningKey(): Promise<SigningKeyRead> {
+    this.refuseAfterShutdown();
+    const { path: identityPath } = defaultSigningIdentity(this.dataRoot);
+    const read = await this.runStoppableChild((stop) =>
+      readSigningKey({
+        binaryPath: this.binaryPath,
+        identityPath,
+        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
+        stop,
+      }),
+    );
+    this.refuseAfterShutdown();
+    return read;
   }
 
   /**

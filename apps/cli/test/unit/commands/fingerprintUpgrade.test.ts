@@ -1057,11 +1057,13 @@ describe("--json", () => {
       expect(jsonLine(signs.stdout)).toEqual({
         version: FINGERPRINT_OUTPUT_VERSION,
         fingerprint,
+        boundIdentity: "Party A",
         upgradable: true,
       });
       expect(jsonLine(cannot.stdout)).toEqual({
         version: FINGERPRINT_OUTPUT_VERSION,
         fingerprint,
+        boundIdentity: "Party A",
         upgradable: false,
       });
     },
@@ -1079,6 +1081,7 @@ describe("--json", () => {
     expect(jsonLine(loaded.stdout)).toEqual({
       version: FINGERPRINT_OUTPUT_VERSION,
       fingerprint,
+      boundIdentity: "Party A",
       upgradable: false,
     });
     const newPath = path.join(dir, "new.json");
@@ -1092,8 +1095,58 @@ describe("--json", () => {
     expect(jsonLine(created.stdout)).toEqual({
       version: FINGERPRINT_OUTPUT_VERSION,
       fingerprint: await computeCertificateFingerprint(made!.certificate),
+      boundIdentity: "Party B",
       upgradable: false,
     });
+  });
+
+  test.each([
+    { kind: "v1", make: v1Identity },
+    {
+      kind: "dual v2",
+      make: (label: string) =>
+        generateSigningIdentity(label, { format: "v2", mlDsa87: SIGNS }),
+    },
+  ])(
+    "the name of a $kind identity is the one it is bound to, in printable ASCII, and reading it leaves the file as it was",
+    async ({ make }) => {
+      const label = "Ag\u00e9nce \u202e\u009b\u001b[31m\n\ud83d\ude00 A";
+      const { idPath, fingerprint } = await saveIdentity(
+        "id.json",
+        await make(label),
+      );
+      fs.utimesSync(idPath, 1_000_000_000, 1_000_000_000);
+      const bytes = fs.readFileSync(idPath);
+      const before = fs.statSync(idPath, { bigint: true });
+      const { stdout, thrown } = await run({
+        "identity-file": idPath,
+        json: true,
+      });
+      expect(thrown).toBeUndefined();
+      expect(stdout).toMatch(/^[\x20-\x7e]+\n$/);
+      expect(jsonLine(stdout)).toMatchObject({
+        fingerprint,
+        boundIdentity: label,
+      });
+      const after = fs.statSync(idPath, { bigint: true });
+      expect(fs.readFileSync(idPath).equals(bytes)).toBe(true);
+      expect([after.ino, after.mtimeNs, after.ctimeNs]).toEqual([
+        before.ino,
+        before.mtimeNs,
+        before.ctimeNs,
+      ]);
+      expect(fs.readdirSync(dir)).toEqual(["id.json"]);
+    },
+  );
+
+  test("the name is the key's own, not an --identity given for a key already there", async () => {
+    const { idPath } = await saveIdentity("id.json", await v1Identity());
+    const { stdout } = await run({
+      "identity-file": idPath,
+      identity: "Party B",
+      json: true,
+    });
+    expect(jsonLine(stdout)).toMatchObject({ boundIdentity: "Party A" });
   });
 
   test("an upgrade reports the fingerprint it replaced, and a repeat reports none", async () => {
@@ -1113,6 +1166,7 @@ describe("--json", () => {
     expect(jsonLine(first.stdout)).toEqual({
       version: FINGERPRINT_OUTPUT_VERSION,
       fingerprint: fresh,
+      boundIdentity: "Party A",
       upgradable: false,
       replacedFingerprint: old,
     });
@@ -1125,6 +1179,7 @@ describe("--json", () => {
     expect(jsonLine(repeat.stdout)).toEqual({
       version: FINGERPRINT_OUTPUT_VERSION,
       fingerprint: fresh,
+      boundIdentity: "Party A",
       upgradable: false,
     });
   });

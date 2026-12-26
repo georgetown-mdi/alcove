@@ -8,15 +8,11 @@ import {
   boundIdentityOf,
   certificateOnlyLoadCases,
 } from "@alcove/core/testing/records/signingIdentityDocuments";
+import { loadSigningCertificate } from "@alcove/party-files/signingIdentityFile";
 
-import { readBoundIdentity } from "@jobs/signingIdentity";
-
-// This is the console half of the certificate-only load parity set
-// (the core module imported above states what it holds).
-// `packages/` cannot import `apps/` and `apps/console` may not import
-// `apps/cli`, so each app drives the set from its own test tree; the CLI half
-// is apps/cli/test/unit/boundIdentityParity.test.ts, compared against the same
-// documents and so against each other.
+// The certificate-only load over the set of documents the core module imported
+// above holds. apps/console/test/interop/signingKeyRead.test.ts drives the same
+// set through `alcove signing fingerprint --json`.
 
 let dir: string;
 
@@ -28,7 +24,7 @@ afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test("the console reports the name a certificate-only load reports", async () => {
+test("the certificate-only load reports the name each document names", async () => {
   const cases = await certificateOnlyLoadCases();
   const reported: Record<string, string | undefined> = {};
   const owed: Record<string, string | undefined> = {};
@@ -36,7 +32,9 @@ test("the console reports the name a certificate-only load reports", async () =>
     const identityPath = path.join(dir, `${id}.json`);
     if (one.document !== null)
       fs.writeFileSync(identityPath, one.document, { mode: 0o600 });
-    reported[id] = await boundIdentityOf(() => readBoundIdentity(identityPath));
+    reported[id] = await boundIdentityOf(
+      async () => (await loadSigningCertificate(identityPath))?.identity,
+    );
     owed[id] = one.bound ?? undefined;
   }
   // Compared as whole records rather than case by case, so a case the loop

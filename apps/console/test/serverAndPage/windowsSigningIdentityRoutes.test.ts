@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
+  computeCertificateFingerprint,
   generateSigningIdentity,
   serializeSigningIdentity,
 } from "@alcove/core/records/signingIdentity";
@@ -149,13 +150,31 @@ describe("the fingerprint answer", () => {
       created: false,
       identityFileName: ACCOUNT_FILE,
       identityFolder: accountFolder,
+      boundIdentity: "Agency A",
+    });
+  });
+
+  test("reads the key in the account's folder before one in the working folder", async () => {
+    fs.mkdirSync(accountFolder, { recursive: true });
+    const account = await generateSigningIdentity("County Registrar");
+    fs.writeFileSync(
+      path.join(accountFolder, ACCOUNT_FILE),
+      serializeSigningIdentity(account),
+    );
+    fs.writeFileSync(
+      signingIdentityPath(dataRoot),
+      serializeSigningIdentity(await generateSigningIdentity("Agency B")),
+    );
+    expect(await get("/api/jobs/signing/fingerprint")).toEqual({
+      status: "ok",
+      fingerprint: await computeCertificateFingerprint(account.certificate),
+      boundIdentity: "County Registrar",
     });
   });
 
   test("names the working folder on Windows for a key left there", async () => {
-    const identity = await generateSigningIdentity("County Registrar");
     const file = signingIdentityPath(dataRoot);
-    fs.writeFileSync(file, serializeSigningIdentity(identity));
+    fs.writeFileSync(file, "PRIVATE");
     const before = fs.readFileSync(file);
     expect(await fingerprint()).toEqual({
       status: "ok",
@@ -163,7 +182,7 @@ describe("the fingerprint answer", () => {
       created: false,
       identityFileName: path.basename(file),
       identityFolder: dataRoot,
-      boundIdentity: "County Registrar",
+      boundIdentity: "Agency A",
     });
     expect(fs.readFileSync(file).equals(before)).toBe(true);
     expect(fs.existsSync(accountFolder)).toBe(false);
@@ -199,6 +218,7 @@ describe("the fingerprint answer", () => {
         fingerprint: OWN_FINGERPRINT,
         created: true,
         identityFileName: ".alcove-signing-identity.json",
+        boundIdentity: "Agency A",
       }),
     );
   });
@@ -213,6 +233,7 @@ describe("the fingerprint answer", () => {
       created: false,
       identityFileName: ACCOUNT_FILE,
       identityFolder: accountFolder,
+      boundIdentity: "Agency A",
     });
   });
 });

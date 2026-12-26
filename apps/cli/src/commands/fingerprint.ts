@@ -78,6 +78,7 @@ import type { SigningIdentityAction } from "../signingKey";
 import { declarePositionals } from "../util/positionals";
 import { runOrExit } from "../util/exit";
 import { parseOrExit, singleValue } from "../util/flags";
+import { asciiSafeJsonText } from "../util/jsonLine";
 import { configureLogging, logLevelFlag } from "../util/logging";
 
 // The signing identity is made here, and by `alcove config set` where it turns
@@ -161,8 +162,9 @@ export function builder(cmd: Argv): Argv {
       default: false,
       describe:
         "print one JSON line on stdout instead of the fingerprint alone: " +
-        "the fingerprint, whether --upgrade can add an ML-DSA-87 key, and " +
-        "after --upgrade the fingerprint it replaced",
+        "the fingerprint, the name the signing key is bound to, whether " +
+        "--upgrade can add an ML-DSA-87 key, and after --upgrade the " +
+        "fingerprint it replaced",
     });
   return addLoggingOptions(beforeLogging);
 }
@@ -266,21 +268,17 @@ async function upgradeCanAddMlDsa87Key(
  */
 function printResult(
   json: boolean,
-  fingerprint: string,
-  upgradable: boolean,
-  replacedFingerprint?: string,
+  result: Omit<FingerprintOutput, "version">,
 ): void {
   if (!json) {
-    console.log(fingerprint);
+    console.log(result.fingerprint);
     return;
   }
   const output: FingerprintOutput = {
     version: FINGERPRINT_OUTPUT_VERSION,
-    fingerprint,
-    upgradable,
-    ...(replacedFingerprint !== undefined && { replacedFingerprint }),
+    ...result,
   };
-  console.log(JSON.stringify(output));
+  console.log(asciiSafeJsonText(JSON.stringify(output)));
 }
 
 // All diagnostics route through the logger, leaving stdout to the result.
@@ -328,7 +326,11 @@ async function report(
   if (upgradable) log.info(UPGRADE_AVAILABLE_NOTICE);
   // Printed last so on an interactive terminal it follows the line about the
   // invitation stating it.
-  printResult(json, fingerprint, upgradable);
+  printResult(json, {
+    fingerprint,
+    boundIdentity: cert.identity,
+    upgradable,
+  });
 }
 
 /** What a certificate's holder signs with, as the report names it. */
@@ -630,12 +632,14 @@ async function runUpgrade(input: {
       log,
       ...(upgraded !== undefined && { upgraded }),
     });
-  printResult(
-    input.json,
+  printResult(input.json, {
     fingerprint,
-    await upgradeCanAddMlDsa87Key(identity.certificate, mlDsa87),
-    upgraded?.replacedFingerprint,
-  );
+    boundIdentity: identity.certificate.identity,
+    upgradable: await upgradeCanAddMlDsa87Key(identity.certificate, mlDsa87),
+    ...(upgraded !== undefined && {
+      replacedFingerprint: upgraded.replacedFingerprint,
+    }),
+  });
 }
 
 /**

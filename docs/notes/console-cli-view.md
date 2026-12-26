@@ -86,7 +86,7 @@ The paths are listed in [CONSOLE.md](../CONSOLE.md#running-the-container).
 - The "Use the console's paths" conversion.
 - The run's own copy of the configuration.
 - Folder substitution.
-- Console reads of the signing-identity file.
+- Console reads of the signing-identity file. Done: `alcove signing fingerprint --json` states what the console shows of a key. Two reads stay, which refuse to send a key to the partner and show nothing of it: `runWouldPublishSigningIdentity`, which looks for a key file in a shared folder, and `consoleOwnedCredentialField`, which tells whether a credential file is a signing key.
 - The pre-mint read of a kept `alcove.yaml`.
 - Per-kind console remedy binding.
 - Piecemeal withholding of web-app features.

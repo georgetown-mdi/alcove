@@ -31,9 +31,8 @@ import type { JobSigningIdentityLocation } from "@alcove/console-job-api/intentS
  *   states where that can be outside the working folder.
  *   `boundIdentity` is the party name the identity is bound to, which a reused
  *   identity holds from when it was created rather than from this request's
- *   label: it is what the console compares with the run's agreed terms. Absent
- *   when the server could read no name there, which is nothing to compare
- *   rather than agreement. `upgradable` says the identity has no ML-DSA-87 key
+ *   label: it is what the console compares with the run's agreed terms. A body
+ *   without it is nothing to compare rather than agreement. `upgradable` says the identity has no ML-DSA-87 key
  *   and the console can add one, and `replacedFingerprint` is the fingerprint
  *   an upgrade replaced. `certificateExportFailed` says an upgrade replaced
  *   the identity but the certificate export it was asked for did not happen.
