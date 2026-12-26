@@ -1137,9 +1137,10 @@ code is `apps/web/src/psi/managed/managedExchangeStore.ts` and
   (`apps/web/src/exchange/useRunSecretRetry.tsx`). Each asks for it, as the
   settings do, only where the run mints from the key: the exchange's allowed
   relays keep the provider's TURN host (`runNeedsTurnToken` in
-  `apps/web/src/psi/transport/providerTurn.ts`). A browser Back from an
-  accept's run under way keeps the token in the page's memory, and the next
-  Start sends it again without asking.
+  `apps/web/src/psi/transport/providerTurn.ts`). A browser Back from a run
+  under way, on the invite or the accept screen, keeps the token in the
+  page's memory: the next invitation created there, or the next Start, sends
+  it again without asking, and a save of that run stores it.
 - **A finished one-off exchange.** Once the run finishes, the screen keeps the
   token in memory while it shows the finished run with the offer to save it as
   recurring, before and after a save, and clears it when another step of the
