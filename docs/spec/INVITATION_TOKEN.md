@@ -342,7 +342,7 @@ The CLI applies it in `decodeAndValidateInvitation` (`apps/cli/src/invitationDec
 **Settings no exchange can use.**
 `refuseUnusableInvitation` (`packages/core/src/config/unusableInvitation.ts`) refuses a token holding any of these:
 
-- a connection setting `unusableSettings` refuses in an `alcove.yaml` ([EXCHANGE_FILE.md](EXCHANGE_FILE.md#settings-no-run-can-use)): the SFTP host, the coordination server's host, port or path, a shared folder, or the url of a TURN or STUN server;
+- a connection setting `unusableSettings` refuses in an `alcove.yaml` ([EXCHANGE_FILE.md](EXCHANGE_FILE.md#settings-no-run-can-use)): the SFTP host, the coordination server's host or path, a shared folder, or the url of a TURN or STUN server;
 - a transform step of the linkage keys that the same rule refuses in a `standardization` step: a `parse_date` format that reads or writes no date, a parameter the function does not take, a `substring` that reads nothing from any value, or a step that cannot be built.
 
 The refusal names each setting in words, a step by the position of its linkage key, up to three and then their number, and says to ask the partner for a new invitation.

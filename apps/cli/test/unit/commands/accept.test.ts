@@ -2233,11 +2233,11 @@ describe("an sftp invitation naming its SFTP relay", () => {
 // inside its accept timeout. Everything else -- another channel's endpoint, no
 // endpoint, no input file, a kept configuration -- keeps the two-command shape.
 
-/** A webrtc endpoint pointing at a coordination server, host and mount both. */
 const UNUSABLE_BROKER_ADDRESS =
   "This invitation holds a setting no exchange can use: the coordination " +
   "server's address. Ask your partner for a new invitation.";
 
+/** A webrtc endpoint pointing at a coordination server, host and mount both. */
 const WEBRTC_ENDPOINT: ConnectionEndpoint = {
   channel: "webrtc",
   host: "peer.example.org",

@@ -314,13 +314,13 @@ Because an invitation holds the shared authentication token -- and, in the web f
 
 Wherever a command reads an invitation, as an argument or an `@`-file, it also takes a web app accept link, `https://app.example.org/accept#<invitation>`, alone or among other text, such as a saved email or the message the web app offers to send, with or without a query before its `#`. Put the link on its own line, with a blank line after any text that follows it. A bare invitation code is given with nothing else around it. What is read and what is refused: [INVITATION_TOKEN.md](spec/INVITATION_TOKEN.md#reading-an-invitation-from-text).
 
+Invitations beginning with `-` may be misinterpreted as option flags by argument parsers. On `invite`, `accept`, and `init`, a single-`-`-leading token is kept as a positional and validated against the invitation (or file) schema, while a `--`-prefixed token -- which a positional never is -- is rejected as an unrecognized option (exit 64), so a `-`-leading invitation is identified unambiguously and a mistyped flag is still caught.
+
 ### Settings no exchange can use
 
 `alcove accept` refuses an invitation holding a setting no exchange can use (exit 64), before it asks you anything and writing nothing: an SFTP or coordination server address that is not a server name or IP address alone, a shared folder with a line break in it, a TURN or STUN url with a port that cannot be dialed, or a linkage key step that Alcove cannot run or that gives every record no value or the same one. The message names the setting. Ask your partner for a new invitation. `alcove exchange --invitation` refuses the same ones before it saves the key.
 
 `alcove invite` refuses to make such an invitation, naming the setting for you to correct ([the full rule](spec/INVITATION_TOKEN.md#accepting)).
-
-Invitations beginning with `-` may be misinterpreted as option flags by argument parsers. On `invite`, `accept`, and `init`, a single-`-`-leading token is kept as a positional and validated against the invitation (or file) schema, while a `--`-prefixed token -- which a positional never is -- is rejected as an unrecognized option (exit 64), so a `-`-leading invitation is identified unambiguously and a mistyped flag is still caught.
 
 ## Offline invitation
 
