@@ -26,6 +26,9 @@ push:
 - `close-session.mjs`, run at the end of `/follow-ups`: it marks the session's
   continuation brief closed, and refuses while an open item the session log or
   the pending file names has a "Brief owed since" line
+- `list-scratch-leftovers.mjs`, run in the `/follow-ups` housekeeping: it lists
+  each entry of `scratch/` that no keep rule covers, with its literal path and
+  size, then what it keeps and why. It deletes nothing
 - `context-size.mjs`, which prints the session's context size in tokens, read
   from the usage of the last model call in the session's transcript, against
   the compaction window `.claude/settings.json` sets
