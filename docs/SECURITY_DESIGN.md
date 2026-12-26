@@ -72,7 +72,7 @@ Alcove protects an exchange with four layers.
 
 4. **Application-layer encryption protects from server snooping.** An additional layer, keyed from the key-exchange session, wraps the connection in authenticated encryption with associated data (AEAD), so every PSI frame is encrypted end to end and even the operator of an SFTP server or shared drive sees ciphertext rather than the exchange's contents. The key-exchange handshake frames that establish that key precede the wrap and are among the stated exceptions. When it applies is stated under [Channel security](#channel-security).
 
-Every control in this document that is net-new security behavior is subject to the explicit security review required by [CONTRIBUTING](../CONTRIBUTING.md#dependency-policy) before merging.
+Every change that adds or modifies a control in this document is subject to the explicit security review required by [CONTRIBUTING](../CONTRIBUTING.md#dependency-policy) before merging.
 
 ## Private set intersection
 

@@ -29,7 +29,7 @@ export class ManagedSigningIdentityMissingError extends Error {
 
   constructor(fingerprint: string, options?: ErrorOptions) {
     super(
-      "this browser holds no usable signing identity with the fingerprint " +
+      "this browser holds no usable signing key with the fingerprint " +
         "this exchange signs with",
       options,
     );
@@ -55,7 +55,7 @@ export async function loadManagedSigner(
   try {
     identity = await getSigningIdentity(fingerprint);
   } catch (error) {
-    log.warn("the stored signing identity failed its check");
+    log.warn("the stored signing key failed its check");
     throw new ManagedSigningIdentityMissingError(fingerprint, {
       cause: error,
     });

@@ -3687,7 +3687,7 @@ describe("the configuration-only record", () => {
     "no expires, schedule, lastRun, recentRuns, rotationInFlightSince, " +
     "relayRegistrar, relayRegistrationPendingSince, ownRelay, " +
     "defaultRelayOn, rotationHistory, previousSharedSecret, held app " +
-    "update, default relay refusal, signing identity, or platform handle";
+    "update, default relay refusal, signing key, or platform handle";
 
   test.each(SECRET_BOUND_SAMPLES)(
     "refuses %s for the configuration-only rule, and admits it beside a secret",

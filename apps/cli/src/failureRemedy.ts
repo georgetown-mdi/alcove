@@ -68,6 +68,8 @@ import {
   keyStoreWords,
   newInvitationRemedy,
   newSetupRemedy,
+  VAULT_SECRET_FOR_NEW_KEY,
+  vaultSecretForNewKeyStep,
   type KeyStoreKind,
 } from "./keyStoreWords";
 import { TRUST_THE_NETWORK_CA } from "./outboundAccess";
@@ -1001,11 +1003,11 @@ function filesInPlace(
 /**
  * What a setup whose Vault secret holds a key needs before it starts again with
  * no configuration: the Vault flags refuse such a secret, and the run's own
- * Vault policy may not allow a delete.
+ * Vault policy may allow neither a delete nor another secret.
  */
 const VAULT_SECRET_WITH_NO_KEY_CLAUSE =
-  "change --vault-path to a secret that holds no key, or have this secret's " +
-  "current version deleted in Vault";
+  `change --vault-path to ${VAULT_SECRET_FOR_NEW_KEY}, or have this ` +
+  "secret's current version deleted in Vault";
 
 /**
  * The step for `state` on a run that ended as `ending`. With no configuration
@@ -1134,8 +1136,7 @@ function configurationInPlaceStep(
       : `${
           (state.keyStoreKind ?? "file") === "file"
             ? `delete ${location}`
-            : `set key_store.path in ${config} to a secret that holds no ` +
-              "key, or have this secret's current version deleted in Vault"
+            : shownText(vaultSecretForNewKeyStep(state.configPath))
         }, then run 'alcove invite' without a URL to make a new invitation ` +
         `from ${config}`;
     return (
