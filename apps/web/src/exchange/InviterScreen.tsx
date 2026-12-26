@@ -2630,19 +2630,25 @@ export function InviterScreen() {
       }
       setStartSaveWarnings(written.save.warnings ?? []);
       // The save's own answer updates the step's warnings about the folder, so
-      // this stops before the file is read again.
+      // this stops before the file is read again. A file the console could not
+      // open again is shown as a plain save shows it, in place of the stop's
+      // own message.
       if (
         written.save.unchanged !== true &&
         changesSharedFolder(otherSettings.toSave?.values)
       ) {
-        setSharedFolderStops((stops) => stops + 1);
-        dispatch({
-          type: "mint-failed",
-          alert: {
-            title: OPENED_SAVED_NOT_STARTED_TITLE,
-            message: SHARED_FOLDER_CHANGED_STOP,
-          },
-        });
+        if (written.save.reopenRefusal !== undefined)
+          setConfigurationSave(written.save);
+        else {
+          setSharedFolderStops((stops) => stops + 1);
+          dispatch({
+            type: "mint-failed",
+            alert: {
+              title: OPENED_SAVED_NOT_STARTED_TITLE,
+              message: SHARED_FOLDER_CHANGED_STOP,
+            },
+          });
+        }
         dispatch({ type: "mint-finished" });
         return;
       }

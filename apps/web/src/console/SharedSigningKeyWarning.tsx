@@ -22,7 +22,8 @@ import type { SigningKeyInUse } from "@psi/receiptsModel";
  * when it is shown and again when the key it is told of changes
  * (`fingerprint`, the location in `signingKey`) or the file naming the folders
  * does (`configurationGeneration`), since a key can be made and a folder
- * changed on the same page. It holds nothing back: the person starts the exchange as before.
+ * changed on the same page. It holds nothing back: the person starts the
+ * exchange as before.
  */
 export function SharedSigningKeyWarning({
   sharedFolders,

@@ -42,6 +42,7 @@ import {
   REOPEN_CONFIGURATION_LABEL,
   SETTINGS_ALREADY_SAVED,
   SETTINGS_SAVED,
+  SETTINGS_SAVED_REOPEN_REFUSED,
   SHARED_FOLDER_CHANGED_STOP,
   START_OPENED_EXCHANGE_LABEL,
   UNCONFIRMED_WRITE_ALERTS,
@@ -392,6 +393,8 @@ interface SharedFolderAnswers {
   sharedKeys?: Array<SharedSigningKey> | "unanswered";
   /** The file already named the folder. */
   unchanged?: true;
+  /** The console wrote the file and could not open it again, for this. */
+  reopenRefusal?: string;
 }
 
 /** Answer the console's job API, with `GET /api/jobs/config` under this test's
@@ -485,7 +488,9 @@ function stubConfigRoute(
             return json(
               folder.unchanged === true
                 ? { written: true, unchanged: true }
-                : { written: true, reopened: folder.opened },
+                : folder.reopenRefusal !== undefined
+                  ? { written: true, reopenRefusal: folder.reopenRefusal }
+                  : { written: true, reopened: folder.opened },
             );
           }
           if (folder !== undefined)
@@ -2510,6 +2515,29 @@ describe("the open configuration over the files it is derived across", () => {
     await startStopsOnce();
     await expect.element(warning).toBeVisible();
     await startRuns();
+  });
+
+  test("a start whose save of a shared folder leaves a file the console cannot open says why and starts nothing", async () => {
+    const reopenRefusal = "Set metadata[0].type to ssn.";
+    await reviewSharedFolder({
+      "/new": { opened: openedFolder(), reopenRefusal },
+    });
+    await changeFolder("/new");
+    await startButton().click();
+    await expect
+      .element(
+        page.getByText(`${SETTINGS_SAVED_REOPEN_REFUSED} ${reopenRefusal}`),
+      )
+      .toBeVisible();
+    await expect.element(startButton()).toBeEnabled();
+    expect(page.getByText(SHARED_FOLDER_CHANGED_STOP).query()).toBeNull();
+    expect(writes).toEqual(["save"]);
+    await page
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    await vi.waitFor(() => expect(configReads).toHaveLength(2));
+    await flushPendingUpdates();
+    expect(createdBodies).toEqual([]);
   });
 
   test("a start whose save of a shared folder changes nothing runs in one click", async () => {
