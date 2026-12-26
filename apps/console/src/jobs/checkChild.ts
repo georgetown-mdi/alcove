@@ -13,20 +13,20 @@ import {
   CHECK_PROBLEMS_EXIT_CODE,
 } from "@alcove/cli-contract";
 import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/connection-settings/connection";
-import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
+import { SIGNING_FOLDER_VARIABLE } from "@alcove/cli-contract/signing-identity-location";
 
-import { runCapturedCliChild } from "./capturedCliChild";
+import { runJsonLineChild } from "./jsonLineChild";
 
-import type { CapturedChildStop } from "./capturedCliChild";
+import type {
+  JsonLineChildResult,
+  JsonLineChildSetting,
+} from "./jsonLineChild";
 import type { CheckOutput } from "@alcove/cli-contract";
-import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 
 /** The child's budget: the bound the command gives a file or folder that does
  * not answer, where the file sets no `server_connect_timeout_ms`, and room
  * for the rest of its work, so it reports a folder that hangs itself. */
 const CHECK_SIGTERM_MS = DEFAULT_SERVER_CONNECT_TIMEOUT_MS + 15_000;
-
-const CHECK_SIGKILL_GRACE_MS = 5_000;
 
 /** The cap on the line the child prints, in UTF-16 code units: a problem per
  * file and folder the configuration names, each with a path or two. */
@@ -52,69 +52,33 @@ export function checkArgv(args: {
   ];
 }
 
-/**
- * How the child ended: `checked` when it printed a check line, with or
- * without problems, passed on as printed; `refused` when it exited any other
- * way than the two that print one, with what it wrote on stderr; `failed`
- * when it could not be spawned, was killed, or printed no line this reader
- * takes.
- */
-export type CheckChildResult =
-  | { kind: "checked"; output: CheckOutput }
-  | { kind: "refused"; stderrTail: PartnerOriginText | null }
-  | { kind: "failed" };
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-/** The check line `stdout` holds, or undefined unless it is one line holding
- * an object of this reader's version with a list of problems. */
-function checkLineOf(stdout: string): CheckOutput | undefined {
-  const line = stdout.endsWith("\n") ? stdout.slice(0, -1) : stdout;
-  if (line.length === 0 || line.includes("\n")) return undefined;
-  let parsed: unknown;
-  try {
-    parsed = parseBoundedJson(line);
-  } catch {
-    return undefined;
-  }
-  if (
-    !isObject(parsed) ||
-    parsed.version !== CHECK_OUTPUT_VERSION ||
-    !Array.isArray(parsed.problems)
-  )
-    return undefined;
-  return parsed as unknown as CheckOutput;
+/** The image's variable for its signing folder, which tells the command it runs
+ * in the image, or nothing where the server has none. */
+function imageEnv(): NodeJS.ProcessEnv {
+  const folder = process.env[SIGNING_FOLDER_VARIABLE];
+  return folder === undefined ? {} : { [SIGNING_FOLDER_VARIABLE]: folder };
 }
 
 /** Run `alcove check --json` on `configPath` and `keyPath` in the working
- * folder (`cwd`) through the shared captured-child boundary. */
-export async function runCheckChild(args: {
+ * folder. It prints its line with or without problems. */
+export function runCheckChild({
+  binaryPath,
+  configPath,
+  keyPath,
+  ...setting
+}: JsonLineChildSetting & {
   binaryPath: string;
   configPath: string;
   keyPath: string;
-  cwd: string;
-  childEnv?: NodeJS.ProcessEnv;
-  stop?: CapturedChildStop;
-}): Promise<CheckChildResult> {
-  const outcome = await runCapturedCliChild({
-    argv: checkArgv(args),
-    cwd: args.cwd,
-    ...(args.childEnv !== undefined ? { childEnv: args.childEnv } : {}),
-    ...(args.stop !== undefined ? { stop: args.stop } : {}),
-    stdoutCap: CHECK_STDOUT_CAP,
+}): Promise<JsonLineChildResult<CheckOutput>> {
+  return runJsonLineChild<CheckOutput>({
+    ...setting,
+    childEnv: { ...imageEnv(), ...setting.childEnv },
+    argv: checkArgv({ binaryPath, configPath, keyPath }),
+    version: CHECK_OUTPUT_VERSION,
+    list: "problems",
+    exitCodes: [0, CHECK_PROBLEMS_EXIT_CODE],
     sigtermMs: CHECK_SIGTERM_MS,
-    sigkillGraceMs: CHECK_SIGKILL_GRACE_MS,
-    keepStderr: true,
+    stdoutCap: CHECK_STDOUT_CAP,
   });
-  if (outcome.kind !== "exited" || outcome.code === null)
-    return { kind: "failed" };
-  if (outcome.code !== 0 && outcome.code !== CHECK_PROBLEMS_EXIT_CODE)
-    return { kind: "refused", stderrTail: outcome.stderrTail ?? null };
-  if (outcome.stdout === undefined) return { kind: "failed" };
-  const output = checkLineOf(outcome.stdout);
-  return output === undefined
-    ? { kind: "failed" }
-    : { kind: "checked", output };
 }

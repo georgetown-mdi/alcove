@@ -841,6 +841,19 @@ describe("what alcove check finds in the opened configuration", () => {
       .toBeInTheDocument();
   });
 
+  test("a start before the check answers saves the settings, and the run is refused over the key file", async () => {
+    stubConfigRoute(
+      { status: 200, body: BODY },
+      { files: [CLIENTS_FILE], createRefusal: "mounted-key-file-absent" },
+    );
+    heldAnswer(KEYLESS_CHECK);
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    await toReview();
+    await start().click();
+    await vi.waitFor(() => expect(writes).toEqual(["save", "create"]));
+  });
+
   test("a check that fails says so and withholds nothing", async () => {
     stubConfigRoute({ status: 200, body: BODY }, { files: [CLIENTS_FILE] });
     checkRoute.answers.push(() =>

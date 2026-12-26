@@ -5,6 +5,7 @@ import {
   grantAccessStep,
   LOCAL_CHECK_CAUSE_SENTENCES,
   mountFolderStep,
+  mountPointStep,
 } from "../src/checkProblem.ts";
 
 const SUBJECT = "/work/subject";
@@ -45,6 +46,13 @@ describe("the steps", () => {
     );
     expect(mountFolderStep("keyFileMounted", "/work", true)).toBe(
       "mount the folder /work instead of the key file alone.",
+    );
+  });
+
+  test("a folder the image has a mount point for is offered both", () => {
+    expect(mountPointStep("/sync", "/rendezvous", "connection.path")).toBe(
+      "mount the folder at /sync, or mount it at /rendezvous and set " +
+        "connection.path to /rendezvous in the config file.",
     );
   });
 

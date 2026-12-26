@@ -181,6 +181,7 @@ import { recordedPartnerFingerprint } from "./partnerPinNotice";
 import { runCheckChild } from "./checkChild";
 import { runConfigShowChild } from "./configShowChild";
 
+import type { CheckOutput, ConfigShowOutput } from "@alcove/cli-contract";
 import type {
   CliDriverHandle,
   CliDriverHandlers,
@@ -255,14 +256,13 @@ import type { AcceptChildResult } from "./acceptChild";
 import type { AcceptedConnection } from "./intentConfig";
 import type { AuthoredSignalingServer } from "./signalingServer";
 import type { CapturedChildStop } from "./capturedCliChild";
-import type { CheckChildResult } from "./checkChild";
-import type { ConfigShowChildResult } from "./configShowChild";
 import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
 import type { ExchangeRecordOutcome } from "@alcove/core/records/exchangeRecord";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { HeldInvitation } from "./heldInvitations";
 import type { JobFolderView } from "@alcove/console-job-api/jobFolderContents";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
+import type { JsonLineChildResult } from "./jsonLineChild";
 import type { KeptConfigurationFacts } from "./keptConfigurationFacts";
 import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 import type { RecordUnavailableReason } from "@alcove/console-job-api/recordUnavailableReason";
@@ -2062,8 +2062,8 @@ export class JobManager {
         kept,
       );
     const facts =
-      result.kind === "shown"
-        ? keptConfigurationFactsOf(result.output)
+      result.kind === "printed"
+        ? keptConfigurationFactsOf(result.line)
         : undefined;
     if (facts === undefined)
       throw new Error("alcove config show did not list the configuration");
@@ -3026,7 +3026,7 @@ export class JobManager {
    *   stopped the child included.
    */
   async showWorkingFolderConfiguration(): Promise<
-    { kind: "absent" } | ConfigShowChildResult
+    { kind: "absent" } | JsonLineChildResult<ConfigShowOutput>
   > {
     this.refuseAfterShutdown();
     if (
@@ -3057,7 +3057,7 @@ export class JobManager {
    */
   async checkWorkingFolderConfiguration(
     requestSignal?: AbortSignal,
-  ): Promise<{ kind: "absent" } | CheckChildResult> {
+  ): Promise<{ kind: "absent" } | JsonLineChildResult<CheckOutput>> {
     this.refuseAfterShutdown();
     if (
       !workingFolderExchangeFilesLeft(this.dataRoot).includes(

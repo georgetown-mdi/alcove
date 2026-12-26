@@ -63,12 +63,13 @@ function filesUnder(folder: string): Array<[string, string, number]> {
 async function checkedFolder(
   document: (workingFolder: string) => Record<string, unknown>,
   key: string | undefined,
+  signingFolder = "",
 ): Promise<{ workingFolder: string; state: MountedConfigurationState }> {
   const workingFolder = scratchDir("config-check");
   vi.stubEnv("VITE_DEPLOYMENT_PROFILE", "console");
   vi.stubEnv("JOB_DATA_ROOT", workingFolder);
   vi.stubEnv("XDG_CONFIG_HOME", scratchDir("config-check-account"));
-  vi.stubEnv("ALCOVE_SIGNING_DIR", "");
+  vi.stubEnv("ALCOVE_SIGNING_DIR", signingFolder);
   manager = new JobManager({ dataRoot: workingFolder, binaryPath: cliEntry });
   (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
     manager;
@@ -161,6 +162,21 @@ test("a shared folder that is not there is shown with its path", async () => {
     },
   ]);
   expect(runWithheldReason(state)).toBeUndefined();
+});
+
+test("in the image, a shared folder that is not there is offered its mount point", async () => {
+  const { workingFolder, state } = await checkedFolder(
+    (folder) => ({
+      connection: { channel: "filedrop", path: path.join(folder, "gone") },
+    }),
+    USABLE_KEY,
+    "/run/signing",
+  );
+  expect(shown(state).map(({ remedy }) => remedy)).toEqual([
+    `To fix, mount the folder at ${path.join(workingFolder, "gone")}, or ` +
+      "mount it at /rendezvous and set connection.path to /rendezvous in " +
+      "the config file.",
+  ]);
 });
 
 test("a key_store whose token file is not there is shown at its setting", async () => {

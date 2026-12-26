@@ -48,7 +48,8 @@ export type CheckOutboundProtocol = "tcp" | "udp";
  * the `setting` to change, as the configuration file spells it; the `command`
  * to run, as its words, the first `alcove`; the `setting` whose value came from
  * the partner's invitation or names the same relay as it; the `folder` to
- * mount, as an absolute path; the `path` of the
+ * mount, as an absolute path, and where the image has a fixed mount point to
+ * offer in its place, that `mountPoint`; the `path` of the
  * file or folder to give this process access to; nothing for the newer
  * version of Alcove, for the name, for a new invitation, for the clock, for
  * running the check again, for the network path, for the relay's operator,
@@ -59,7 +60,7 @@ export type CheckRemedy =
   | { kind: "changeSetting"; setting: string }
   | { kind: "runCommand"; command: string[] }
   | { kind: "askPartner"; setting: string }
-  | { kind: "mountFolder"; folder: string }
+  | { kind: "mountFolder"; folder: string; mountPoint?: string }
   | { kind: "grantAccess"; path: string }
   | { kind: "updateAlcove" }
   | {

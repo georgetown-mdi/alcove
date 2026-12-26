@@ -72,16 +72,92 @@ describe("a signing key problem", () => {
     expect(lines(IDENTITY_MISSING, { receipts: RECEIPTS_DEFAULT })).toEqual([]);
   });
 
-  test("a key to replace points at the card's own note", () => {
-    const [{ remedy }] = lines({
+  const HELD = { ...SIGNING, ownFingerprint: "B".repeat(43) };
+  const NAMED_MISSING: ConfigurationProblem = {
+    setting: "signing.identity_file",
+    found: {
+      cause: "fileMissing",
+      subject: "/home/operator/id.json",
+      remedy: { kind: "changeSetting", setting: "signing.identity_file" },
+    },
+  };
+
+  test("a missing key at the console's own location points at the card, and is settled once made", () => {
+    const own = {
+      runsInPlace: true as const,
+      inPlaceSigningIdentity: {
+        identityFile: "/work/id.json",
+        consoleLocation: { mount: "folder" as const },
+      },
+    };
+    expect(lines(IDENTITY_MISSING, {}, own)[0].remedy).toContain(
+      "Receipts and record keeping",
+    );
+    expect(lines(IDENTITY_MISSING, { receipts: HELD }, own)).toEqual([]);
+  });
+
+  test("a missing key at a path of the file's own stays, whatever key the console has", () => {
+    const elsewhere = {
+      runsInPlace: true as const,
+      inPlaceSigningIdentity: { identityFile: "/home/operator/id.json" },
+    };
+    for (const receipts of [SIGNING, HELD])
+      expect(lines(NAMED_MISSING, { receipts }, elsewhere)).toEqual([
+        {
+          text: "signing.identity_file: There is no file at /home/operator/id.json.",
+          remedy:
+            "To fix, put your signing key file at /home/operator/id.json, " +
+            "then open the configuration again.",
+        },
+      ]);
+  });
+
+  test("a missing key in the secrets folder, where the card makes none, is settled only by that file's key", () => {
+    const subPath = ["keys", "id.json"];
+    const inSecrets = {
+      runsInPlace: true as const,
+      inPlaceSigningIdentity: {
+        identityFile: "/secrets/keys/id.json",
+        consoleLocation: { mount: "secrets" as const, subPath },
+      },
+    };
+    expect(
+      lines(NAMED_MISSING, { receipts: HELD }, inSecrets)[0].remedy,
+    ).toContain("put your signing key file at");
+    expect(
+      lines(
+        NAMED_MISSING,
+        {
+          receipts: {
+            ...HELD,
+            identityLocation: { mount: "secrets", subPath },
+          },
+        },
+        inSecrets,
+      ),
+    ).toEqual([]);
+  });
+
+  test("a key to replace points at the card's own note, or at its path where the card cannot reach it", () => {
+    const problem: ConfigurationProblem = {
       setting: "signing.identity_file",
       found: {
         cause: "identityNameDiffers",
         subject: "/work/id.json",
         remedy: { kind: "runCommand" },
       },
-    });
-    expect(remedy).toContain("About your signing key");
+    };
+    expect(lines(problem)[0].remedy).toContain("About your signing key");
+    expect(
+      lines(
+        problem,
+        {},
+        { inPlaceSigningIdentity: { identityFile: "/work/id.json" } },
+      )[0].remedy,
+    ).toBe(
+      "To fix, replace your signing key file at /work/id.json, then open " +
+        "the configuration again.",
+    );
   });
 });
 
@@ -112,6 +188,26 @@ describe("a credential the run cannot read", () => {
       `To fix, set ${setting} in the config file.`,
     );
   });
+});
+
+test("a missing shared folder is offered the mount point the check names", () => {
+  const problem = (mountPoint?: string): ConfigurationProblem => ({
+    setting: "connection.path",
+    found: {
+      cause: "folderMissing",
+      subject: "/sync",
+      remedy: {
+        kind: "mountFolder",
+        folder: "/sync",
+        ...(mountPoint !== undefined ? { mountPoint } : {}),
+      },
+    },
+  });
+  expect(lines(problem("/rendezvous"))[0].remedy).toBe(
+    "To fix, mount the folder at /sync, or mount it at /rendezvous and set " +
+      "connection.path to /rendezvous in the config file.",
+  );
+  expect(lines(problem())[0].remedy).not.toContain("/rendezvous");
 });
 
 test("paths, settings and reasons are escaped", () => {

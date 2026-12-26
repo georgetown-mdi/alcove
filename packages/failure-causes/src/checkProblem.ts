@@ -115,6 +115,19 @@ export function mountFolderStep(
   );
 }
 
+/** The step for a missing shared folder `shown`, named by `setting`, that can
+ * also be mounted at the fixed mount point `mountPoint`. */
+export function mountPointStep(
+  shown: string,
+  mountPoint: string,
+  setting: string,
+): string {
+  return (
+    `mount the folder at ${shown}, or mount it at ${mountPoint} and set ` +
+    `${setting} to ${mountPoint} in the config file.`
+  );
+}
+
 /** The step that gives this process access to the path `shown`. */
 export function grantAccessStep(cause: string, shown: string): string {
   return (

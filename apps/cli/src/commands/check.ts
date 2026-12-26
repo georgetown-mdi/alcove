@@ -35,6 +35,7 @@ import {
   grantAccessStep,
   LOCAL_CHECK_CAUSE_SENTENCES,
   mountFolderStep,
+  mountPointStep,
   NEW_SHARED_SECRET_STEP,
   UPDATE_ALCOVE_STEP,
 } from "@alcove/failure-causes/checkProblem";
@@ -306,6 +307,31 @@ async function folderAccessRefused(folder: string): Promise<boolean> {
   }
 }
 
+/** The fixed mount point each shared folder setting's folder goes at in a
+ * container. */
+const FIXED_MOUNT_POINTS: Partial<Record<string, string>> = {
+  "connection.path": CONSOLE_MOUNT_POINTS.sharedFolder,
+  "connection.inbound_path": CONSOLE_MOUNT_POINTS.sharedFolder,
+  "connection.outbound_path": CONSOLE_MOUNT_POINTS.outboundSharedFolder,
+};
+
+/** The fixed mount point to offer for `setting`'s missing `folder`: undefined
+ * outside the image, which alone has mount points, and for a folder already at
+ * or under one. */
+function mountPointToOffer(
+  setting: string,
+  folder: string,
+): string | undefined {
+  const { sharedFolder, outboundSharedFolder } = CONSOLE_MOUNT_POINTS;
+  const atMountPoint = [sharedFolder, outboundSharedFolder].some(
+    (mountPoint) =>
+      folder === mountPoint || folder.startsWith(`${mountPoint}/`),
+  );
+  return atMountPoint || !defaultSigningFolder().inImage
+    ? undefined
+    : FIXED_MOUNT_POINTS[setting];
+}
+
 /**
  * The problem with the shared folder `named` names, if any, as the run's own
  * folder check finds it ({@link checkFiledropDirectory}).
@@ -324,11 +350,14 @@ async function folderProblem({
         kind: "changeSetting",
         setting,
       });
-    if (cause?.kind === "folder-missing")
+    if (cause?.kind === "folder-missing") {
+      const mountPoint = mountPointToOffer(setting, folder);
       return problem(setting, "folderMissing", folder, {
         kind: "mountFolder",
         folder,
+        ...(mountPoint !== undefined && { mountPoint }),
       });
+    }
     return problem(
       setting,
       "folderUnreachable",
@@ -1186,31 +1215,6 @@ function newInvitationText(cause: CheckCauseKind): string {
 /** The configuration block an acceptance writes from the invitation's relay. */
 const INVITATION_RELAY_BLOCK = "connection.invitation_relay.";
 
-/** The fixed mount point each shared folder setting's folder goes at in a
- * container. */
-const FIXED_MOUNT_POINTS: Partial<Record<string, string>> = {
-  "connection.path": CONSOLE_MOUNT_POINTS.sharedFolder,
-  "connection.inbound_path": CONSOLE_MOUNT_POINTS.sharedFolder,
-  "connection.outbound_path": CONSOLE_MOUNT_POINTS.outboundSharedFolder,
-};
-
-/** The fixed mount point to offer for `setting`'s missing `folder`: undefined
- * outside the image, which alone has mount points, and for a folder already at
- * or under one. */
-function mountPointToOffer(
-  setting: string,
-  folder: string,
-): string | undefined {
-  const { sharedFolder, outboundSharedFolder } = CONSOLE_MOUNT_POINTS;
-  const atMountPoint = [sharedFolder, outboundSharedFolder].some(
-    (mountPoint) =>
-      folder === mountPoint || folder.startsWith(`${mountPoint}/`),
-  );
-  return atMountPoint || !defaultSigningFolder().inImage
-    ? undefined
-    : FIXED_MOUNT_POINTS[setting];
-}
-
 /**
  * `command` ending a line of the report, followed by the files `given` names.
  * With none it ends in a full stop, which after a path would be read as part
@@ -1291,16 +1295,12 @@ function remedyText(
           ? "which their invitation set."
           : "which names the same relay as their invitation.")
       );
-    case "mountFolder": {
-      const mountPoint =
-        cause.kind === "folderMissing"
-          ? mountPointToOffer(setting, remedy.folder)
-          : undefined;
-      if (mountPoint !== undefined)
-        return (
-          `mount the folder at ${shownPath(remedy.folder)}, or mount it at ` +
-          `${mountPoint} and set ${setting} to ${mountPoint} in the config ` +
-          "file."
+    case "mountFolder":
+      if (remedy.mountPoint !== undefined)
+        return mountPointStep(
+          shownPath(remedy.folder),
+          remedy.mountPoint,
+          setting,
         );
       if (cause.kind === "keyFileMounted")
         return `mount the folder ${shownPath(remedy.folder)}${INSTEAD_OF_THE_KEY_FILE_ALONE}.`;
@@ -1309,7 +1309,6 @@ function remedyText(
         shownPath(remedy.folder),
         setting === KEY_SETTING,
       );
-    }
     case "grantAccess":
       return grantAccessStep(cause.kind, shownPath(remedy.path));
     case "updateAlcove":

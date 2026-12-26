@@ -512,7 +512,11 @@ describe("alcove check, the shared folder", () => {
       expect(await onlyProblem()).toEqual({
         setting: "connection.path",
         cause: { kind: "folderMissing", path: shown },
-        remedy: { kind: "mountFolder", folder: shown },
+        remedy: {
+          kind: "mountFolder",
+          folder: shown,
+          mountPoint: "/rendezvous",
+        },
       });
     });
 
@@ -544,6 +548,10 @@ describe("alcove check, the shared folder", () => {
           `    To fix, mount ${shown} so this process can reach it; in a ` +
             "container, mount it at that path.",
         ]);
+        expect((await onlyProblem()).remedy).toEqual({
+          kind: "mountFolder",
+          folder: shown,
+        });
       },
     );
   });

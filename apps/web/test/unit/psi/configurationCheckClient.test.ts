@@ -74,6 +74,34 @@ describe("fetchConfigurationCheck", () => {
     },
   );
 
+  test("a mount point beside a folder to mount is kept", async () => {
+    const remedy = {
+      kind: "mountFolder" as const,
+      folder: "/a",
+      mountPoint: "/rendezvous",
+    };
+    expect(
+      await read(
+        200,
+        checkBody([
+          {
+            setting: "connection.path",
+            cause: { kind: "folderMissing", path: "/a" },
+            remedy,
+          },
+        ]),
+      ),
+    ).toEqual({
+      status: "checked",
+      problems: [
+        {
+          setting: "connection.path",
+          found: { cause: "folderMissing", subject: "/a", remedy },
+        },
+      ],
+    });
+  });
+
   test("a refusal keeps the CLI's reason", async () => {
     expect(await read(400, { error: "no", cliMessage: "bad file" })).toEqual({
       status: "not-run",

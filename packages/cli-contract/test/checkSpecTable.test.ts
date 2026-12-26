@@ -89,7 +89,7 @@ const REMEDY_MEMBERS: {
   changeSetting: ["setting"],
   runCommand: ["command"],
   askPartner: ["setting"],
-  mountFolder: ["folder"],
+  mountFolder: ["folder", "mountPoint"],
   grantAccess: ["path"],
   updateAlcove: [],
   openOutboundAccess: ["host", "port", "protocol"],

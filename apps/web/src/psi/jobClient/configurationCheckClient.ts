@@ -21,7 +21,7 @@ import type { LocalCheckCauseKind } from "@alcove/failure-causes/checkProblem";
 /** What a problem's remedy asks, of the kinds this page has words for. */
 export type ConfigurationRemedy =
   | { kind: "changeSetting"; setting: string }
-  | { kind: "mountFolder"; folder: string }
+  | { kind: "mountFolder"; folder: string; mountPoint?: string }
   | { kind: "grantAccess"; path: string }
   | { kind: "updateAlcove" | "runCommand" | "nameIdentity" | "newInvitation" };
 
@@ -57,12 +57,15 @@ function causeOf(
 
 function remedyOf(value: unknown): ConfigurationRemedy | undefined {
   if (!isRecord(value)) return undefined;
-  const { kind, setting, folder, path } = value;
+  const { kind, setting, folder, mountPoint, path } = value;
   switch (kind) {
     case "changeSetting":
       return typeof setting === "string" ? { kind, setting } : undefined;
     case "mountFolder":
-      return typeof folder === "string" ? { kind, folder } : undefined;
+      if (typeof folder !== "string") return undefined;
+      return typeof mountPoint === "string"
+        ? { kind, folder, mountPoint }
+        : { kind, folder };
     case "grantAccess":
       return typeof path === "string" ? { kind, path } : undefined;
     case "updateAlcove":

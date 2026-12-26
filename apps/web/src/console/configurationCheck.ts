@@ -10,10 +10,15 @@ import {
   changeSettingStep,
   grantAccessStep,
   mountFolderStep,
+  mountPointStep,
 } from "@alcove/failure-causes/checkProblem";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
-import { KEY_FILE_SETTING, withholdsTheRun } from "./mountedConfiguration";
+import {
+  KEY_FILE_SETTING,
+  inPlaceSigningIdentityShown,
+  withholdsTheRun,
+} from "./mountedConfiguration";
 import { cliMessageSentence } from "./consoleInvitationModel";
 
 import type { CheckCauseKind, CheckRelayCauseKind } from "@alcove/cli-contract";
@@ -51,7 +56,7 @@ export const CONFIGURATION_CHECK_CLEAN =
 /** What the page says where the check did not run. */
 export const CONFIGURATION_CHECK_NOT_RUN =
   "The console could not check the files and folders this configuration " +
-  "names. You can still start the exchange.";
+  "names.";
 
 const MAKE_SIGNING_KEY_STEP =
   "make or choose your signing key under Receipts and record keeping on the " +
@@ -72,20 +77,44 @@ export interface ShownConfigurationProblem {
 
 /** What the page holds that settles a problem without the file changing. */
 export interface ConfigurationCheckContext {
-  receipts: Pick<ReceiptsDraft, "mode" | "ownFingerprint">;
+  receipts: Pick<ReceiptsDraft, "mode" | "identityLocation" | "ownFingerprint">;
   /** The step shown: the review step asks for a credential itself. */
   onReviewStep: boolean;
+}
+
+/** Where the signing key file the configuration names is: `default`, where the
+ * card makes a key and which a file naming none stands for; `secrets`, where
+ * the card only reads one; or `elsewhere`, which the card cannot reach. */
+type SigningKeyPlace = "default" | "secrets" | "elsewhere";
+
+function signingKeyPlace(
+  state: Extract<MountedConfigurationState, { status: "opened" }>,
+): SigningKeyPlace {
+  const named = state.inPlaceSigningIdentity;
+  if (named === undefined || named.consoleLocation?.mount === "folder")
+    return "default";
+  return named.consoleLocation === undefined ? "elsewhere" : "secrets";
+}
+
+/** The step for a signing key file to put at, or replace at, the path `shown`,
+ * where the card cannot. */
+function signingKeyFileStep(verb: "put" | "replace", shown: string): string {
+  return `${verb} your signing key file at ${shown}, then open the configuration again.`;
 }
 
 function remedyStep(
   { setting, found }: Required<ConfigurationProblem>,
   newInvitation: boolean,
   credentialAsked: boolean,
+  keyPlace: SigningKeyPlace,
 ): string {
   const { cause, remedy } = found;
   if (credentialAsked) return CHOOSE_CREDENTIAL_STEP;
-  if (setting === IDENTITY_SETTING && cause === "fileMissing")
-    return MAKE_SIGNING_KEY_STEP;
+  if (setting === IDENTITY_SETTING && cause === "fileMissing") {
+    if (keyPlace === "default") return MAKE_SIGNING_KEY_STEP;
+    if (remedy.kind !== "mountFolder")
+      return signingKeyFileStep("put", shownPath(found.subject));
+  }
   switch (remedy.kind) {
     case "changeSetting":
       return changeSettingStep(
@@ -94,6 +123,12 @@ function remedyStep(
         newInvitation,
       );
     case "mountFolder":
+      if (remedy.mountPoint !== undefined)
+        return mountPointStep(
+          shownPath(remedy.folder),
+          shownPath(remedy.mountPoint),
+          sanitizeForDisplay(setting),
+        );
       return mountFolderStep(
         cause,
         shownPath(remedy.folder),
@@ -107,7 +142,9 @@ function remedyStep(
       return cause === "keyExpired" ? EXPIRED_KEY_STEP : NEW_SHARED_SECRET_STEP;
     case "runCommand":
     case "nameIdentity":
-      return REPLACE_SIGNING_KEY_STEP;
+      return keyPlace === "elsewhere"
+        ? signingKeyFileStep("replace", shownPath(found.subject))
+        : REPLACE_SIGNING_KEY_STEP;
   }
 }
 
@@ -119,8 +156,9 @@ function shownPath(path: string): string {
 
 /** The problems the check of the opened configuration found, as the page
  * shows them: without the key-file causes that withhold the run, a credential
- * the operator chose or the review step asks for, and a signing key that is
- * made or that the run no longer uses. */
+ * the operator chose or the review step asks for, a missing signing key where
+ * the card holds the key the file names, and any signing key of a run that no
+ * longer signs. */
 export function shownConfigurationProblems(
   state: MountedConfigurationState,
   { receipts, onReviewStep }: ConfigurationCheckContext,
@@ -141,7 +179,8 @@ export function shownConfigurationProblems(
       setting === IDENTITY_SETTING &&
       (receipts.mode !== "certificate" ||
         (found?.cause === "fileMissing" &&
-          receipts.ownFingerprint !== undefined))
+          receipts.ownFingerprint !== undefined &&
+          inPlaceSigningIdentityShown(state, receipts)?.kind !== "file"))
     );
   };
   return problems
@@ -159,6 +198,7 @@ export function shownConfigurationProblems(
           { setting, found },
           newInvitation,
           unreadable.includes(setting),
+          signingKeyPlace(state),
         )}`,
       };
     });
