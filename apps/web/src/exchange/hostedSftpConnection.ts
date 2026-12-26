@@ -43,9 +43,6 @@ export interface HostedSftpConnectionValues {
   /** One fingerprint, or several separated by commas or spaces; blank to
    * check the server's key at the run. */
   hostKeyFingerprint: string;
-  /** Set when the last server input was a refused paste: the field was cleared
-   * rather than keep text that may hold a password. */
-  hostPasteUnreadable?: boolean;
 }
 
 /** The form before the operator types anything. */
@@ -59,26 +56,17 @@ export const EMPTY_HOSTED_SFTP_CONNECTION: HostedSftpConnectionValues = {
 };
 
 /** The change an address pasted into the server field makes: the fields it
- * states, or a refused one's cleared server field. */
-export function hostedSftpPasted(
-  pasted: PastedSftpAddress,
-): Partial<HostedSftpConnectionValues> {
-  if (pasted.kind === "refused") return { host: "", hostPasteUnreadable: true };
-  return {
-    host: pasted.host,
-    hostPasteUnreadable: false,
-    ...(pasted.port !== undefined && { port: pasted.port }),
-    ...(pasted.username !== undefined && { username: pasted.username }),
-    ...(pasted.directory !== undefined && { path: pasted.directory }),
-  };
+ * states. */
+export function hostedSftpPasted({
+  directory,
+  ...stated
+}: PastedSftpAddress): Partial<HostedSftpConnectionValues> {
+  return { ...stated, ...(directory !== undefined && { path: directory }) };
 }
 
 /** Each field's error, where it has one. */
 export type HostedSftpConnectionErrors = Partial<
-  Record<
-    Exclude<keyof HostedSftpConnectionValues, "hostPasteUnreadable">,
-    string
-  >
+  Record<keyof HostedSftpConnectionValues, string>
 >;
 
 /** The errors the folders `values` name hold: none for one shared folder,
@@ -112,10 +100,7 @@ export function hostedSftpConnectionErrors(
   values: HostedSftpConnectionValues,
 ): HostedSftpConnectionErrors {
   const errors: HostedSftpConnectionErrors = {};
-  const hostError = sftpServerAddressError(
-    values.host,
-    values.hostPasteUnreadable,
-  );
+  const hostError = sftpServerAddressError(values.host);
   if (hostError !== undefined) errors.host = hostError;
   const portError = sftpPortError(values.port);
   if (portError !== undefined) errors.port = portError;

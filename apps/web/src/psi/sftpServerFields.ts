@@ -28,8 +28,7 @@ export const BARE_HOST_REQUIREMENT =
   "Enter just the server address (like sftp.example.org) - not a full URL " +
   "or login details.";
 
-/** What a form says when a pasted address was not read and the server field was
- * cleared. */
+/** What the server field says when it refused a paste and was cleared. */
 export const UNREADABLE_HOST_PASTE =
   "The pasted address could not be read and was cleared. " +
   BARE_HOST_REQUIREMENT;
@@ -38,12 +37,17 @@ const SFTP_URL_SCHEME = /^(sftp|ssh):\/\//i;
 
 const AT_SIGN_AFTER_ADDRESS = /^[^/]*\/\/[^/]*\/.*@/s;
 
+const CONTROL_CHARACTER = /\p{Cc}/u;
+
 /** The connection fields a pasted `sftp://` or `ssh://` URL states, or null when
- * the input is not such a URL, its parser refuses it, or an `@` follows the
- * address: a `/` in an unescaped password ends the address there, leaving the
- * rest of the password in the directory. */
+ * the input is not such a URL or its parser refuses it. Also null when it holds
+ * a line break or other control character, since URL parsing removes line breaks
+ * and tabs and would join a following line to the address, or when an `@`
+ * follows the address: a `/` in an unescaped password ends the address there,
+ * leaving the rest of the password in the directory. */
 function sftpUrlFieldsOf(input: string): SftpUrlFields | null {
   if (!SFTP_URL_SCHEME.test(input.trim())) return null;
+  if (CONTROL_CHARACTER.test(input.trim())) return null;
   if (AT_SIGN_AFTER_ADDRESS.test(input.trim())) return null;
   try {
     return parseSftpUrl(input);
@@ -52,36 +56,33 @@ function sftpUrlFieldsOf(input: string): SftpUrlFields | null {
   }
 }
 
-/** What an address pasted into the server field gives a form: the fields it
- * states, the directory in the form's first folder field, or a refusal, on
- * which the form clears the server field. */
-export type PastedSftpAddress =
-  | {
-      kind: "fields";
-      host: string;
-      port?: string;
-      username?: string;
-      directory?: string;
-    }
-  | { kind: "refused" };
+/** The fields an address pasted into the server field states, its directory for
+ * the form's first folder field. */
+export interface PastedSftpAddress {
+  host: string;
+  port?: string;
+  username?: string;
+  directory?: string;
+}
 
 /**
  * Read text pasted into the server field. A full `sftp://` or `ssh://` address
  * is split into its fields, without any password in it. Such an address that
- * cannot be read, or any other text with login details (`@`), is refused, since
- * it may hold a password. Undefined for other text, which the input takes as
- * pasted.
+ * cannot be read, or any other text with login details (`@`) or a further line,
+ * is refused, since it may hold a password. Undefined for other text, which the
+ * input takes as pasted.
  */
 export function readPastedSftpAddress(
   pasted: string,
-): PastedSftpAddress | undefined {
+): PastedSftpAddress | "refused" | undefined {
   const parsed = sftpUrlFieldsOf(pasted);
   if (parsed === null)
-    return SFTP_URL_SCHEME.test(pasted.trim()) || pasted.includes("@")
-      ? { kind: "refused" }
+    return SFTP_URL_SCHEME.test(pasted.trim()) ||
+      pasted.includes("@") ||
+      CONTROL_CHARACTER.test(pasted.trim())
+      ? "refused"
       : undefined;
   return {
-    kind: "fields",
     host: parsed.host,
     ...(parsed.port !== undefined ? { port: String(parsed.port) } : {}),
     ...(parsed.username !== undefined ? { username: parsed.username } : {}),
@@ -90,16 +91,10 @@ export function readPastedSftpAddress(
 }
 
 /** The server field's error message, or undefined when it holds a bare server
- * address. `pasteRefused` is set where the last paste was refused. */
-export function sftpServerAddressError(
-  typed: string,
-  pasteRefused = false,
-): string | undefined {
+ * address. */
+export function sftpServerAddressError(typed: string): string | undefined {
   const host = typed.trim();
-  if (host === "")
-    return pasteRefused
-      ? UNREADABLE_HOST_PASTE
-      : "Enter the SFTP server address.";
+  if (host === "") return "Enter the SFTP server address.";
   return isBareSftpHost(host) ? undefined : BARE_HOST_REQUIREMENT;
 }
 
@@ -163,7 +158,7 @@ export const SPLIT_DIRECTORY_DISTINCT_REQUIREMENT =
  * show.
  *
  * An unmapped verdict falls through in core's own words rather than being
- * swallowed; the form-model tests drive every pair shape this form can compose
+ * swallowed; the form-model tests drive every pair shape the forms can compose
  * and hold each one to a mapped message.
  */
 const SPLIT_DIRECTORY_FORM_ERRORS = new Map<string, SftpDirectoryError>([
@@ -231,8 +226,8 @@ export function splitDirectoryError(
 // The shape of a signing partner_fingerprint (43 base64url characters, no
 // prefix): a UX heuristic used only to name the "you pasted a signing
 // fingerprint" confusion. It is NOT the security control -- the authoritative
-// host-key format check is HOST_KEY_FINGERPRINT_REGEX (imported from @alcove/connection-settings, so it
-// cannot drift), re-run server-side on every PUT.
+// host-key format check is HOST_KEY_FINGERPRINT_REGEX (imported from
+// @alcove/connection-settings, so it cannot drift).
 const SIGNING_FINGERPRINT_SHAPE = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 
 /**

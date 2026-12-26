@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest";
 
 import {
   BARE_HOST_REQUIREMENT,
-  UNREADABLE_HOST_PASTE,
   readPastedSftpAddress,
   sftpPortError,
   sftpServerAddressError,
@@ -18,7 +17,7 @@ describe("readPastedSftpAddress", () => {
     "sftp://host:0/drop",
     "sftp://host/bad%zz",
   ])("refuses %s, which the parser does not take", (pasted) => {
-    expect(readPastedSftpAddress(pasted)).toEqual({ kind: "refused" });
+    expect(readPastedSftpAddress(pasted)).toBe("refused");
   });
 
   test.each([
@@ -27,18 +26,18 @@ describe("readPastedSftpAddress", () => {
     "ssh://u:/secret@host",
     "  SFTP://u:22/secret@host",
     "sftp://u:22/sec\nret@host",
-  ])(
-    "refuses %j, whose password would be split into the other fields",
-    (pasted) => {
-      expect(readPastedSftpAddress(pasted)).toEqual({ kind: "refused" });
-    },
-  );
+    "sftp://ana@sftp.example.org/drop\nPassword: hunter2",
+    "sftp://ana@sftp.example.org\nhunter2",
+    "sftp://ana@sftp.example.org/drop\r\n\thunter2",
+    "sftp.example.org\nhunter2",
+  ])("refuses %j, whose password would end up in a field", (pasted) => {
+    expect(readPastedSftpAddress(pasted)).toBe("refused");
+  });
 
   test("splits an sftp URL into the server, port, user and directory", () => {
     expect(
       readPastedSftpAddress("sftp://linkage@sftp.example.gov:2022/drop"),
     ).toEqual({
-      kind: "fields",
       host: "sftp.example.gov",
       username: "linkage",
       port: "2022",
@@ -50,7 +49,6 @@ describe("readPastedSftpAddress", () => {
     expect(
       readPastedSftpAddress("sftp://linkage:hunter2@sftp.example.gov/drop"),
     ).toEqual({
-      kind: "fields",
       host: "sftp.example.gov",
       username: "linkage",
       directory: "/drop",
@@ -74,15 +72,18 @@ describe("readPastedSftpAddress", () => {
   });
 
   test("leaves text with no sftp scheme and no login details to the input", () => {
-    for (const pasted of ["https://example.gov", "sftp.example.gov"])
+    for (const pasted of [
+      "https://example.gov",
+      "sftp.example.gov",
+      " sftp.example.gov\n",
+    ])
       expect(readPastedSftpAddress(pasted), pasted).toBeUndefined();
   });
 });
 
 describe("sftpServerAddressError", () => {
-  test("asks for a server, and says why a refused paste was cleared", () => {
+  test("asks for a server", () => {
     expect(sftpServerAddressError(" ")).toBe("Enter the SFTP server address.");
-    expect(sftpServerAddressError("", true)).toBe(UNREADABLE_HOST_PASTE);
   });
 
   test("takes a bare address alone", () => {

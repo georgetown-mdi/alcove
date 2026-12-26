@@ -86,7 +86,7 @@ export function SaveExchangeSection({
             required
             value={fields.host}
             error={error?.field === "host" ? error.message : undefined}
-            onChange={(host) => update({ host, hostPasteUnreadable: false })}
+            onChange={(host) => update({ host })}
             onPastedAddress={(pasted) =>
               onFields(saveFieldsPasted(fields, pasted))
             }

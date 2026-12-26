@@ -4,7 +4,6 @@ import {
   BARE_HOST_REQUIREMENT,
   OWN_FOLDER_LABEL,
   PARTNER_FOLDER_LABEL,
-  UNREADABLE_HOST_PASTE,
 } from "@psi/sftpServerFields";
 import {
   EMPTY_HOSTED_SFTP_CONNECTION,
@@ -223,7 +222,6 @@ describe("save-surface field validation", () => {
   test("a pasted address fills the fields it states and keeps the others", () => {
     expect(
       saveFieldsPasted(typedFields, {
-        kind: "fields",
         host: "other.example.gov",
         directory: "/drop",
       }),
@@ -231,16 +229,6 @@ describe("save-surface field validation", () => {
       ...typedFields,
       host: "other.example.gov",
       remoteDirectory: "/drop",
-      hostPasteUnreadable: false,
-    });
-  });
-
-  test("a refused paste clears the server and says why", () => {
-    const fields = saveFieldsPasted(typedFields, { kind: "refused" });
-    expect(fields.host).toBe("");
-    expect(saveExchangeError("sftp", fields)).toEqual({
-      field: "host",
-      message: UNREADABLE_HOST_PASTE,
     });
   });
 

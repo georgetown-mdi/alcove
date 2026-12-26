@@ -1,8 +1,11 @@
+import { useState } from "react";
+
 import { Box, Button, Collapse, TextInput } from "@mantine/core";
 
 import {
   OWN_FOLDER_LABEL,
   PARTNER_FOLDER_LABEL,
+  UNREADABLE_HOST_PASTE,
   readPastedSftpAddress,
 } from "@psi/sftpServerFields";
 import styles from "@styles/app.module.css";
@@ -59,25 +62,36 @@ function SftpServerInput({
 
 /**
  * The server's address. A pasted `sftp://` address, or pasted text that may
- * hold a password, never reaches the input: the form is given what was read of
- * it ({@link readPastedSftpAddress}). Any other paste is typed text, and a
- * read-only field takes none.
+ * hold a password, never reaches the input: the form is given the fields the
+ * address states ({@link readPastedSftpAddress}), and a refused paste clears
+ * the field, which says why until something is entered. Any other paste is
+ * typed text, and a read-only field takes none.
  */
 export function SftpServerAddressField({
+  value,
+  error,
   readOnly = false,
   description = readOnly ? undefined : SERVER_ADDRESS_DESCRIPTION,
+  onChange,
   onPastedAddress,
   ...field
 }: SftpServerFieldProps & {
   onPastedAddress: (pasted: PastedSftpAddress) => void;
 }) {
+  const [pasteRefused, setPasteRefused] = useState(false);
   return (
     <SftpServerInput
       {...field}
       label="SFTP server address"
       description={description}
+      value={value}
+      error={pasteRefused && value === "" ? UNREADABLE_HOST_PASTE : error}
       readOnly={readOnly}
       autoComplete="off"
+      onChange={(typed) => {
+        setPasteRefused(false);
+        onChange?.(typed);
+      }}
       onPaste={(event) => {
         if (readOnly) return;
         const pasted = readPastedSftpAddress(
@@ -85,7 +99,9 @@ export function SftpServerAddressField({
         );
         if (pasted === undefined) return;
         event.preventDefault();
-        onPastedAddress(pasted);
+        setPasteRefused(pasted === "refused");
+        if (pasted === "refused") onChange?.("");
+        else onPastedAddress(pasted);
       }}
     />
   );

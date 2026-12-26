@@ -57,9 +57,6 @@ export type CliTransport = Extract<Transport, "sftp" | "filedrop">;
 export interface SaveExchangeFields {
   /** SFTP server address (SFTP only). */
   host: string;
-  /** Set when the last server input was a refused paste: the field was cleared
-   * rather than keep text that may hold a password. */
-  hostPasteUnreadable?: boolean;
   /** The SFTP server's port as typed (SFTP only). This, the
    * {@link username}, and the {@link hostKeyFingerprint} are optional: a blank
    * one is left out of the file and the invitation. */
@@ -93,21 +90,15 @@ export const EMPTY_SAVE_FIELDS: SaveExchangeFields = {
   sharedDirectory: "",
 };
 
-/** `fields` with an address pasted into the server field: the fields it states,
- * or a refused one's cleared server field. */
+/** `fields` with the ones an address pasted into the server field states. */
 export function saveFieldsPasted(
   fields: SaveExchangeFields,
-  pasted: PastedSftpAddress,
+  { directory, ...stated }: PastedSftpAddress,
 ): SaveExchangeFields {
-  if (pasted.kind === "refused")
-    return { ...fields, host: "", hostPasteUnreadable: true };
   return {
     ...fields,
-    host: pasted.host,
-    hostPasteUnreadable: false,
-    port: pasted.port ?? fields.port,
-    username: pasted.username ?? fields.username,
-    remoteDirectory: pasted.directory ?? fields.remoteDirectory,
+    ...stated,
+    remoteDirectory: directory ?? fields.remoteDirectory,
   };
 }
 
@@ -274,10 +265,7 @@ export function saveExchangeError(
   fields: SaveExchangeFields,
 ): SaveExchangeError | undefined {
   if (transport === "sftp") {
-    const hostError = sftpServerAddressError(
-      fields.host,
-      fields.hostPasteUnreadable,
-    );
+    const hostError = sftpServerAddressError(fields.host);
     if (hostError !== undefined) return { field: "host", message: hostError };
     const portError = sftpPortError(fields.port);
     if (portError !== undefined) return { field: "port", message: portError };

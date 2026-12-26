@@ -86,9 +86,6 @@ export interface SftpConnectionFormValues {
    * password (password only, optional). Not a second credential: the same
    * password, offered over a different SSH authentication method. */
   keyboardInteractive: boolean;
-  /** Set when the last host input was a refused paste: the host field was
-   * cleared rather than keep text that may hold a password. */
-  hostPasteUnreadable?: boolean;
 }
 
 /** The form's initial state, before the operator authors anything. */
@@ -315,30 +312,16 @@ interface SftpFormError {
   message: string;
 }
 
-/** Apply a typed change to the host field: the text is kept as typed, and a
- * value that is not a bare host is reported by the form's bare-host check. */
-export function hostTyped(
+/** `values` with the fields a pasted address states, and every other field
+ * kept. */
+export function withPastedAddress(
   values: SftpConnectionFormValues,
-  raw: string,
+  { directory, ...stated }: PastedSftpAddress,
 ): SftpConnectionFormValues {
-  return { ...values, host: raw, hostPasteUnreadable: false };
-}
-
-/** Apply an address pasted into the host field: the fields it states replace
- * the form's, and a refused one clears the host and flags it. */
-export function hostPasted(
-  values: SftpConnectionFormValues,
-  pasted: PastedSftpAddress,
-): SftpConnectionFormValues {
-  if (pasted.kind === "refused")
-    return { ...values, host: "", hostPasteUnreadable: true };
   return {
     ...values,
-    hostPasteUnreadable: false,
-    host: pasted.host,
-    username: pasted.username ?? values.username,
-    port: pasted.port ?? values.port,
-    remoteDirectory: pasted.directory ?? values.remoteDirectory,
+    ...stated,
+    remoteDirectory: directory ?? values.remoteDirectory,
   };
 }
 
@@ -523,10 +506,7 @@ export function sftpFormError(
   directExchange = false,
   kept?: KeptCredential,
 ): SftpFormError | undefined {
-  const hostError = sftpServerAddressError(
-    values.host,
-    values.hostPasteUnreadable,
-  );
+  const hostError = sftpServerAddressError(values.host);
   if (hostError !== undefined) return { field: "host", message: hostError };
   const usernameError = sftpUsernameError(values.username);
   if (usernameError !== undefined)

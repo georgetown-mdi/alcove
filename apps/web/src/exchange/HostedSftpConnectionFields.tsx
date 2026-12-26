@@ -75,7 +75,7 @@ export function HostedSftpConnectionFields({
         value={locatorFixed ? sanitizeForDisplay(values.host) : values.host}
         error={errors.host}
         readOnly={fixed || locatorFixed}
-        onChange={(host) => onChange({ host, hostPasteUnreadable: false })}
+        onChange={(host) => onChange({ host })}
         onPastedAddress={(pasted) => onChange(hostedSftpPasted(pasted))}
       />
       <SftpPortField

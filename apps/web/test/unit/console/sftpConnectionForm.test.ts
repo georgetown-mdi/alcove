@@ -10,19 +10,17 @@ import {
   buildAuthoringRequest,
   credentialSourceError,
   directDirectoryRootRequirement,
-  hostPasted,
-  hostTyped,
   sftpDirectoriesMismatch,
   sftpFieldsBlankedByPrefill,
   sftpFormError,
   sftpFormFromLocator,
   withLocatorDirectories,
+  withPastedAddress,
 } from "@console/sftpConnectionForm";
 import {
   SPLIT_DIRECTORY_BOTH_HALVES_REQUIREMENT,
   SPLIT_DIRECTORY_DISTINCT_REQUIREMENT,
   SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
-  UNREADABLE_HOST_PASTE,
 } from "@psi/sftpServerFields";
 import { sftpDirectoriesMismatchMessage } from "@console/SftpAuthoringForm";
 
@@ -55,46 +53,10 @@ const formError = (values: SftpConnectionFormValues) => sftpFormError(values);
 const authoringRequest = (values: SftpConnectionFormValues) =>
   buildAuthoringRequest(values);
 
-describe("hostTyped", () => {
-  test("keeps a partly typed sftp:// address as typed", () => {
-    for (const raw of ["s", "sftp:", "sftp://", "sftp://u@"]) {
-      const result = hostTyped(EMPTY_SFTP_FORM, raw);
-      expect(result.host, raw).toBe(raw);
-      expect(result.hostPasteUnreadable, raw).toBe(false);
-    }
-  });
-
-  test("reports typed login details through the bare-host check", () => {
-    const result = hostTyped(EMPTY_SFTP_FORM, "sftp://u@host");
-    expect(formError({ ...validForm(), ...result })?.field).toBe("host");
-    expect(formError({ ...validForm(), ...result })?.message).not.toBe(
-      UNREADABLE_HOST_PASTE,
-    );
-  });
-
-  test("clears the paste notice once the operator types a host", () => {
-    const refused = hostPasted(EMPTY_SFTP_FORM, { kind: "refused" });
-    const typed = hostTyped(refused, "s");
-    expect(typed.host).toBe("s");
-    expect(typed.hostPasteUnreadable).toBe(false);
-  });
-});
-
-describe("hostPasted", () => {
-  test("empties the host field and shows the notice on a refused paste", () => {
-    const result = hostPasted(validForm(), { kind: "refused" });
-    expect(result.host).toBe("");
-    expect(formError(result)).toEqual({
-      field: "host",
-      message: UNREADABLE_HOST_PASTE,
-    });
-  });
-
+describe("withPastedAddress", () => {
   test("fills the host, port, user and directory fields the address states", () => {
-    const refused = hostPasted(EMPTY_SFTP_FORM, { kind: "refused" });
     expect(
-      hostPasted(refused, {
-        kind: "fields",
+      withPastedAddress(EMPTY_SFTP_FORM, {
         host: "sftp.example.gov",
         port: "2022",
         username: "linkage",
@@ -106,18 +68,14 @@ describe("hostPasted", () => {
       port: "2022",
       username: "linkage",
       remoteDirectory: "/drop",
-      hostPasteUnreadable: false,
     });
   });
 
   test("keeps every field the address does not state", () => {
     const values = validForm({ port: "2022", remoteDirectory: "/drop" });
-    expect(
-      hostPasted(values, { kind: "fields", host: "sftp.example.gov" }),
-    ).toEqual({
+    expect(withPastedAddress(values, { host: "sftp.example.gov" })).toEqual({
       ...values,
       host: "sftp.example.gov",
-      hostPasteUnreadable: false,
     });
   });
 });

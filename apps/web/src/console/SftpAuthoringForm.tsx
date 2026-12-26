@@ -42,13 +42,12 @@ import styles from "@styles/app.module.css";
 
 import {
   buildAuthoringRequest,
-  hostPasted,
-  hostTyped,
   passphraseChosen,
   sftpDirectoriesMismatch,
   sftpFieldsBlankedByPrefill,
   sftpFormError,
   withLocatorDirectories,
+  withPastedAddress,
 } from "./sftpConnectionForm";
 import { CredentialSourceField } from "./CredentialSourceField";
 
@@ -152,13 +151,8 @@ export function SftpAuthoringForm({
       : sftpDirectoriesMismatch(values, invitation);
 
   const error = sftpFormError(values, directExchange, openedFile?.kept);
-  // A cleared paste is reported at once: the operator just watched the field
-  // empty and needs the reason before trying to save.
-  const errorShown =
-    attempted ||
-    (values.hostPasteUnreadable === true && error?.field === "host");
   const fieldError = (field: SftpFormField): string | undefined =>
-    errorShown && error?.field === field ? error.message : undefined;
+    attempted && error?.field === field ? error.message : undefined;
 
   const update = (patch: Partial<SftpConnectionFormValues>): void => {
     setValues((current) => ({ ...current, ...patch }));
@@ -228,9 +222,9 @@ export function SftpAuthoringForm({
         required
         value={values.host}
         error={fieldError("host")}
-        onChange={(typed) => setValues((current) => hostTyped(current, typed))}
+        onChange={(host) => setValues((current) => ({ ...current, host }))}
         onPastedAddress={(pasted) =>
-          setValues((current) => hostPasted(current, pasted))
+          setValues((current) => withPastedAddress(current, pasted))
         }
       />
       <SftpUsernameField

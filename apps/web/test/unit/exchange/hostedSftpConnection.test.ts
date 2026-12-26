@@ -17,7 +17,6 @@ import {
   SPLIT_DIRECTORY_BOTH_HALVES_REQUIREMENT,
   SPLIT_DIRECTORY_DISTINCT_REQUIREMENT,
   SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
-  UNREADABLE_HOST_PASTE,
 } from "@psi/sftpServerFields";
 import { acceptorHostedSftpValues } from "@exchange/AcceptorHostedSftpCard";
 
@@ -70,7 +69,6 @@ describe("hostedSftpPasted", () => {
   test("changes only the fields the address states", () => {
     expect(
       hostedSftpPasted({
-        kind: "fields",
         host: "sftp.example.gov",
         username: "ana",
         directory: "/drop",
@@ -79,15 +77,6 @@ describe("hostedSftpPasted", () => {
       host: "sftp.example.gov",
       username: "ana",
       path: "/drop",
-      hostPasteUnreadable: false,
-    });
-  });
-
-  test("clears the server on a refused paste, and the error says why", () => {
-    const values = { ...FILLED, ...hostedSftpPasted({ kind: "refused" }) };
-    expect(values.host).toBe("");
-    expect(hostedSftpConnectionErrors(values)).toEqual({
-      host: UNREADABLE_HOST_PASTE,
     });
   });
 });

@@ -31,6 +31,7 @@ import {
   writeSftpRelaySetting,
 } from "@psi/transport/sftpRelaySetting";
 import { HostedSftpConnectionFields } from "@exchange/HostedSftpConnectionFields";
+import { UNREADABLE_HOST_PASTE } from "@psi/sftpServerFields";
 import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserHostKeyTrust";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -174,6 +175,31 @@ describe("an address pasted into the server field", () => {
       .toHaveValue("");
     expect(JSON.stringify(changes)).not.toContain("hunter2");
     expect(shownAndHeldText()).not.toContain("hunter2");
+  });
+
+  test("is cleared where it is refused, with an alert the field is described by until something is typed", async () => {
+    const host = renderFields();
+    await expect.element(host).toBeVisible();
+    const refusal = page
+      .getByRole("alert")
+      .filter({ hasText: UNREADABLE_HOST_PASTE });
+    pasteText(host.element(), "sftp://ana@sftp.example.org/drop\nhunter2");
+    await expect.element(host).toHaveValue("");
+    await expect.element(refusal).toBeVisible();
+    expect(refusal.element().id).not.toBe("");
+    expect(host.element().getAttribute("aria-describedby")).toContain(
+      refusal.element().id,
+    );
+    expect(changes).toEqual([{ host: "" }]);
+    expect(shownAndHeldText()).not.toContain("hunter2");
+
+    await userEvent.fill(host, "s");
+    await expect.element(refusal).not.toBeInTheDocument();
+    await userEvent.clear(host);
+    await expect
+      .element(page.getByText("Enter the SFTP server address."))
+      .toBeVisible();
+    await expect.element(refusal).not.toBeInTheDocument();
   });
 
   test.each([{ fixed: true }, { locatorFixed: true }])(
