@@ -3,6 +3,12 @@
 // checked-in docs/ACCESSIBILITY_REPORT.md must be, byte for byte, what this
 // script generates from docs/ACCESSIBILITY.md. `-- --write` regenerates it.
 //
+// The report names the VPAT, which the Information Technology Industry Council
+// allows only for a report that keeps the template's Essential Requirements for
+// Authors: the title, the fields and their names, the level definitions, and
+// the registered mark. The names and definitions here are the template's own
+// (Version 2.5Rev, Section 508 edition); a new version of it changes them here.
+//
 // The levels, the remarks, the date and the opening text all come from the
 // source document; this script holds only the criteria the report must answer
 // (WCAG_CRITERIA, SECTION_508_CHAPTERS) and the page around them. It reads:
@@ -11,13 +17,14 @@
 //     its first column naming the criterion as listed here, and its `Level`
 //     column, where it has one, the criterion's WCAG level;
 //   - the two-column table under `## Conformance report` (DETAILS);
-//   - the `###` sections under that heading (SECTIONS), copied whole.
+//   - the `###` sections under that heading (SECTIONS), copied whole;
+//   - the `Notes:` paragraph under each chapter's `###` heading.
 //
 // Fails (exit 1), generating nothing, on a listed criterion with no row or two,
 // a row naming no listed criterion, a level outside LEVELS, an empty remark, or
-// a missing or malformed detail or section; and, checking, on a stale page. It
-// cannot tell whether a level is right. `--root <tree>` reads another tree;
-// exit 2 is a usage error.
+// a missing or malformed detail, section, or chapter note; and, checking, on a
+// stale page. It cannot tell whether a level is right. `--root <tree>` reads
+// another tree; exit 2 is a usage error.
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -36,15 +43,33 @@ export const REPORT = "docs/ACCESSIBILITY_REPORT.md";
 /** The command that rewrites the report. */
 export const REGENERATE = "npm run check:accessibility-report -- --write";
 
-/** The conformance levels, each with its meaning as the report states it. */
+/** The template the report is laid out by, as the template has its name shown. */
+export const TEMPLATE_LINE = "(Based on VPAT\u00ae Version 2.5Rev)";
+
+/** Who holds the marks the report uses, in the template's words. */
+export const MARK_LINE =
+  '"Voluntary Product Accessibility Template" and "VPAT" are registered service marks of the Information Technology Industry Council (ITI).';
+
+/** The conformance levels, each with the template's definition word for word. */
 export const LEVELS = {
   Supports:
-    "The product meets the criterion, with no known failure, or meets it another way that serves the same users.",
+    "The functionality of the product has at least one method that meets the criterion without known defects or meets with equivalent facilitation.",
   "Partially Supports":
-    "Some of the product does not meet the criterion, or part of it has not been shown to. The remarks say which.",
-  "Does Not Support": "Most of the product does not meet the criterion.",
-  "Not Applicable": "The product has nothing the criterion governs.",
+    "Some functionality of the product does not meet the criterion.",
+  "Does Not Support":
+    "The majority of product functionality does not meet the criterion.",
+  "Not Applicable": "The criterion is not relevant to the product.",
 };
+
+/** The columns of every criteria table, as the template names them. */
+export const COLUMNS = [
+  "Criteria",
+  "Conformance Level",
+  "Remarks and Explanations",
+];
+
+/** What the cells of a heading row hold, in the template's words. */
+const HEADING_CELL = "Heading cell - no response required";
 
 const wcag = (id, title, level, since = "2.0") => ({
   name: `${id} ${title}`,
@@ -106,82 +131,107 @@ export const WCAG_CRITERIA = [
   wcag("4.1.3", "Status Messages", "AA", "2.1"),
 ];
 
-/** The Revised Section 508 Standards' provisions the report answers, by chapter. */
+const heading = (title) => ({ heading: title });
+
+const chapter = (title, rows) => ({
+  title,
+  rows,
+  criteria: rows.filter((row) => typeof row === "string"),
+});
+
+/**
+ * The Revised Section 508 Standards' chapters as the template lays them out:
+ * `rows` in its order, a provision by name or a {@link heading} row that takes
+ * no answer, and `criteria` the provisions alone.
+ */
 export const SECTION_508_CHAPTERS = [
-  {
-    title: "Chapter 3: Functional Performance Criteria",
-    criteria: [
-      "302.1 Without Vision",
-      "302.2 With Limited Vision",
-      "302.3 Without Perception of Color",
-      "302.4 Without Hearing",
-      "302.5 With Limited Hearing",
-      "302.6 Without Speech",
-      "302.7 With Limited Manipulation",
-      "302.8 With Limited Reach and Strength",
-      "302.9 With Limited Language, Cognitive, and Learning Abilities",
-    ],
-  },
-  {
-    title: "Chapter 4: Hardware",
-    criteria: ["Chapter 4 Hardware"],
-  },
-  {
-    title: "Chapter 5: Software",
-    criteria: [
-      "501.1 Scope - Incorporation of WCAG 2.0 AA",
-      "502.2.1 User Control of Accessibility Features",
-      "502.2.2 No Disruption of Accessibility Features",
-      "502.3.1 Object Information",
-      "502.3.2 Modification of Object Information",
-      "502.3.3 Row, Column, and Headers",
-      "502.3.4 Values",
-      "502.3.5 Modification of Values",
-      "502.3.6 Label Relationships",
-      "502.3.7 Hierarchical Relationships",
-      "502.3.8 Text",
-      "502.3.9 Modification of Text",
-      "502.3.10 List of Actions",
-      "502.3.11 Actions on Objects",
-      "502.3.12 Focus Cursor",
-      "502.3.13 Modification of Focus Cursor",
-      "502.3.14 Event Notification",
-      "502.4 Platform Accessibility Features",
-      "503.2 User Preferences",
-      "503.3 Alternative User Interfaces",
-      "503.4.1 Caption Controls",
-      "503.4.2 Audio Description Controls",
-      "504.2 Content Creation or Editing",
-      "504.2.1 Preservation of Information Provided for Accessibility in Format Conversion",
-      "504.2.2 PDF Export",
-      "504.3 Prompts",
-      "504.4 Templates",
-    ],
-  },
-  {
-    title: "Chapter 6: Support Documentation and Services",
-    criteria: [
-      "602.2 Accessibility and Compatibility Features",
-      "602.3 Electronic Support Documentation",
-      "602.4 Alternate Formats for Non-Electronic Support Documentation",
-      "603.2 Information on Accessibility and Compatibility Features",
-      "603.3 Accommodation of Communication Needs",
-    ],
-  },
+  chapter("Chapter 3: Functional Performance Criteria (FPC)", [
+    "302.1 Without Vision",
+    "302.2 With Limited Vision",
+    "302.3 Without Perception of Color",
+    "302.4 Without Hearing",
+    "302.5 With Limited Hearing",
+    "302.6 Without Speech",
+    "302.7 With Limited Manipulation",
+    "302.8 With Limited Reach and Strength",
+    "302.9 With Limited Language, Cognitive, and Learning Abilities",
+  ]),
+  chapter("Chapter 4: Hardware", ["Chapter 4 Hardware"]),
+  chapter("Chapter 5: Software", [
+    "501.1 Scope - Incorporation of WCAG 2.0 AA",
+    heading("502 Interoperability with Assistive Technology"),
+    "502.2.1 User Control of Accessibility Features",
+    "502.2.2 No Disruption of Accessibility Features",
+    heading("502.3 Accessibility Services"),
+    "502.3.1 Object Information",
+    "502.3.2 Modification of Object Information",
+    "502.3.3 Row, Column, and Headers",
+    "502.3.4 Values",
+    "502.3.5 Modification of Values",
+    "502.3.6 Label Relationships",
+    "502.3.7 Hierarchical Relationships",
+    "502.3.8 Text",
+    "502.3.9 Modification of Text",
+    "502.3.10 List of Actions",
+    "502.3.11 Actions on Objects",
+    "502.3.12 Focus Cursor",
+    "502.3.13 Modification of Focus Cursor",
+    "502.3.14 Event Notification",
+    "502.4 Platform Accessibility Features",
+    heading("503 Applications"),
+    "503.2 User Preferences",
+    "503.3 Alternative User Interfaces",
+    heading("503.4 User Controls for Captions and Audio Description"),
+    "503.4.1 Caption Controls",
+    "503.4.2 Audio Description Controls",
+    heading("504 Authoring Tools"),
+    "504.2 Content Creation or Editing",
+    "504.2.1 Preservation of Information Provided for Accessibility in Format Conversion",
+    "504.2.2 PDF Export",
+    "504.3 Prompts",
+    "504.4 Templates",
+  ]),
+  chapter("Chapter 6: Support Documentation and Services", [
+    heading("601.1 Scope"),
+    heading("602 Support Documentation"),
+    "602.2 Accessibility and Compatibility Features",
+    "602.3 Electronic Support Documentation",
+    "602.4 Alternate Formats for Non-Electronic Support Documentation",
+    heading("603 Support Services"),
+    "603.2 Information on Accessibility and Compatibility Features",
+    "603.3 Accommodation of Communication Needs",
+  ]),
 ];
 
 /** The source section holding the report's own details and opening text. */
 export const REPORT_SECTION = "Conformance report";
 
-/** The rows of the details table, in the order the report shows them. */
-export const DETAILS = ["Product", "Version", "Report date", "Contact"];
-
-/** The `###` sections under REPORT_SECTION the report opens with, in order. */
-export const SECTIONS = [
-  "About this report",
-  "What the report covers",
-  "How it was evaluated",
+/**
+ * The report's opening fields by the template's names and in its order. A
+ * `detail` is a row of the details table; the others are `###` sections under
+ * REPORT_SECTION, copied whole.
+ */
+export const FIELDS = [
+  { name: "Name of Product/Version", detail: true },
+  { name: "Report Date", detail: true },
+  { name: "Product Description" },
+  { name: "Contact Information", detail: true },
+  { name: "Notes" },
+  { name: "Evaluation Methods Used" },
 ];
+
+/** The rows of the details table. */
+export const DETAILS = FIELDS.filter(({ detail }) => detail).map(
+  ({ name }) => name,
+);
+
+/** The `###` sections under REPORT_SECTION. */
+export const SECTIONS = FIELDS.filter(({ detail }) => !detail).map(
+  ({ name }) => name,
+);
+
+/** What a chapter's note starts with, in the source and in the report. */
+const NOTES = "Notes: ";
 
 const DELIMITER_CELL = /^:?-+:?$/;
 
@@ -237,7 +287,8 @@ function sectionLines(lines, depth, heading) {
 /**
  * What the report is generated from, read out of the self-assessment's
  * Markdown: `answers` by criterion name, `details` by name, `sections` by
- * heading, and `problems`, each saying what to change in the source.
+ * heading, `notes` by chapter title, and `problems`, each saying what to change
+ * in the source.
  */
 export function readAssessment(markdown) {
   const lines = stripFences(markdown, SOURCE).split("\n");
@@ -315,6 +366,19 @@ export function readAssessment(markdown) {
     }
   }
 
+  const notes = new Map();
+  for (const { title } of SECTION_508_CHAPTERS) {
+    const note = sectionLines(lines, 3, title)?.find((line) =>
+      line.startsWith(NOTES),
+    );
+    if (note === undefined) {
+      problems.push(
+        `${SOURCE}: there is no "${NOTES.trim()}" paragraph under "### ${title}". Add one saying which parts of the product the chapter's answers cover.`,
+      );
+    }
+    notes.set(title, note);
+  }
+
   const details = new Map();
   const sections = new Map();
   const report = sectionLines(lines, 2, REPORT_SECTION);
@@ -322,7 +386,7 @@ export function readAssessment(markdown) {
     problems.push(
       `${SOURCE}: there is no "## ${REPORT_SECTION}" section. Add it, with a table of ${DETAILS.join(", ")} and the sections ${SECTIONS.join(", ")}.`,
     );
-    return { answers, details, sections, problems };
+    return { answers, details, sections, notes, problems };
   }
   for (const { rows } of tablesIn(report))
     for (const { cells } of rows) details.set(cells[0], cells[1] ?? "");
@@ -333,10 +397,10 @@ export function readAssessment(markdown) {
       );
     }
   }
-  const date = details.get("Report date");
+  const date = details.get("Report Date");
   if (date && !isCalendarDate(date)) {
     problems.push(
-      `${SOURCE}: the Report date "${date}" is not a date written YYYY-MM-DD. Set it to the day the assessment was last revised.`,
+      `${SOURCE}: the Report Date "${date}" is not a date written YYYY-MM-DD. Set it to the day the assessment was last revised.`,
     );
   }
   for (const heading of SECTIONS) {
@@ -348,90 +412,92 @@ export function readAssessment(markdown) {
     }
     sections.set(heading, body ?? "");
   }
-  return { answers, details, sections, problems };
+  return { answers, details, sections, notes, problems };
+}
+
+/** A YYYY-MM-DD date as a reader in the United States writes it. */
+function writtenDate(date) {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", {
+    dateStyle: "long",
+    timeZone: "UTC",
+  });
 }
 
 /** The report's Markdown for an assessment {@link readAssessment} read clean. */
-export function renderReport({ answers, details, sections }) {
+export function renderReport({ answers, details, sections, notes }) {
   const row = (cells) => `| ${cells.join(" | ")} |`;
   const table = (header, rows) => [
     row(header),
     row(header.map(() => "---")),
     ...rows.map(row),
   ];
-  const criteriaTable = (criteria) =>
+  const answer = (name, label = name) => {
+    const { level, remark } = answers.get(name);
+    return [label, level, remark];
+  };
+  const wcagTable = (wanted) =>
     table(
-      ["Criteria", "Conformance level", "Remarks and explanations"],
-      criteria.map(({ name, label = name }) => {
-        const { level, remark } = answers.get(name);
-        return [label, level, remark];
-      }),
+      COLUMNS,
+      WCAG_CRITERIA.filter(({ level }) => level === wanted).map(
+        ({ name, level, since }) =>
+          answer(
+            name,
+            `${name} (Level ${level}${since === "2.0" ? "" : `, added in WCAG ${since}`})`,
+          ),
+      ),
     );
-  const wcagAt = (wanted) =>
+  const wcagNames = (wanted) =>
     WCAG_CRITERIA.filter(({ level }) => level === wanted).map(
-      ({ name, since }) => ({
-        name,
-        label: since === "2.0" ? name : `${name} (added in WCAG ${since})`,
-      }),
+      ({ name }) => name,
     );
-  const groups = [
-    ["WCAG 2.1 Level A", wcagAt("A")],
-    ["WCAG 2.1 Level AA", wcagAt("AA")],
-    ...SECTION_508_CHAPTERS.map(({ title, criteria }) => [
-      title,
-      criteria.map((name) => ({ name })),
-    ]),
-  ];
   const levels = Object.keys(LEVELS);
-  const count = (criteria, level) =>
-    String(
-      criteria.filter(({ name }) => answers.get(name).level === level).length,
-    );
-  const [levelA, levelAa, ...chapters] = groups;
+  const count = (names, level) =>
+    String(names.filter((name) => answers.get(name).level === level).length);
+  const field = ({ name, detail }) => {
+    if (!detail) return sections.get(name);
+    const value = details.get(name);
+    return name === "Report Date" ? writtenDate(value) : value;
+  };
 
   return [
     "---",
-    'title: "Accessibility Conformance Report"',
+    'title: "Alcove Accessibility Conformance Report"',
     "---",
     "",
     `<!-- Generated from ${SOURCE}. Edit that file, then run: ${REGENERATE} -->`,
     "",
-    "# Accessibility Conformance Report",
+    "# Alcove Accessibility Conformance Report",
     "",
-    "Revised Section 508 edition, self-assessed.",
+    "Revised Section 508 Edition",
     "",
-    ...table(
-      ["Detail", "Value"],
-      DETAILS.map((name) => [name, details.get(name)]),
-    ),
+    TEMPLATE_LINE,
     "",
-    ...SECTIONS.flatMap((heading) => [
-      `## ${heading}`,
-      "",
-      sections.get(heading),
-      "",
-    ]),
-    "## Standards covered",
+    "**This is a self-assessment, and no screen reader has been used for it yet.** [Notes](#notes) says more.",
+    "",
+    ...FIELDS.flatMap((entry) => [`## ${entry.name}`, "", field(entry), ""]),
+    "## Applicable Standards/Guidelines",
     "",
     ...table(
-      ["Standard", "What this report answers"],
+      ["Standard/Guideline", "Included In Report"],
       [
         [
-          "Web Content Accessibility Guidelines (WCAG) 2.0",
-          "Level A and Level AA, which the Revised Section 508 Standards incorporate",
+          "Web Content Accessibility Guidelines 2.0",
+          "Level A (Yes), Level AA (Yes), Level AAA (No)",
         ],
         [
-          "Web Content Accessibility Guidelines (WCAG) 2.1",
-          "Level A and Level AA; the criteria 2.1 added are marked, and go beyond what Section 508 requires",
+          "Web Content Accessibility Guidelines 2.1",
+          "Level A (Yes), Level AA (Yes), Level AAA (No)",
         ],
         [
-          "Revised Section 508 Standards (36 CFR Part 1194, Appendices A and C)",
-          "Chapters 3, 4, 5, and 6",
+          "Revised Section 508 standards published January 18, 2017 and corrected January 22, 2018",
+          "(Yes)",
         ],
       ],
     ),
     "",
-    "## What the levels mean",
+    "## Terms",
+    "",
+    "These are the template's definitions of the conformance levels. [Notes](#notes) says where this report uses one more widely.",
     "",
     ...levels.map((level) => `- **${level}**: ${LEVELS[level]}`),
     "",
@@ -439,35 +505,50 @@ export function renderReport({ answers, details, sections }) {
     "",
     ...table(
       ["Table", ...levels],
-      groups.map(([title, criteria]) => [
+      [
+        ["Table 1: WCAG 2.1 Level A", wcagNames("A")],
+        ["Table 2: WCAG 2.1 Level AA", wcagNames("AA")],
+        ...SECTION_508_CHAPTERS.map(({ title, criteria }) => [title, criteria]),
+      ].map(([title, names]) => [
         title,
-        ...levels.map((level) => count(criteria, level)),
+        ...levels.map((level) => count(names, level)),
       ]),
     ),
     "",
-    "## WCAG 2.1 criteria",
+    "## WCAG 2.1 Report",
     "",
-    "These tables answer for the web application and the console. The command line application is answered under Chapter 3 and Chapter 5.",
+    "Notes: Tables 1 and 2 answer for the web application and the console only. A criterion with no mark is also in WCAG 2.0, which the Section 508 standards ask for.",
     "",
-    "### Level A",
+    "### Table 1: Success Criteria, Level A",
     "",
-    ...criteriaTable(levelA[1]),
+    ...wcagTable("A"),
     "",
-    "### Level AA",
+    "### Table 2: Success Criteria, Level AA",
     "",
-    ...criteriaTable(levelAa[1]),
+    ...wcagTable("AA"),
     "",
-    "## Revised Section 508 Standards",
+    "## Revised Section 508 Report",
     "",
-    ...chapters.flatMap(([title, criteria]) => [
+    ...SECTION_508_CHAPTERS.flatMap(({ title, rows }) => [
       `### ${title}`,
       "",
-      ...criteriaTable(criteria),
+      notes.get(title),
+      "",
+      ...table(
+        COLUMNS,
+        rows.map((entry) =>
+          typeof entry === "string"
+            ? answer(entry)
+            : [entry.heading, HEADING_CELL, HEADING_CELL],
+        ),
+      ),
       "",
     ]),
     "## Evidence",
     "",
     "The evidence for each level, and the gaps still open, are in the [accessibility self-assessment](ACCESSIBILITY.md) this report is generated from.",
+    "",
+    MARK_LINE,
     "",
   ].join("\n");
 }

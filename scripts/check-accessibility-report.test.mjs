@@ -13,13 +13,17 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
+  COLUMNS,
   DETAILS,
+  FIELDS,
   LEVELS,
+  MARK_LINE,
   REGENERATE,
   REPORT,
   SECTIONS,
   SECTION_508_CHAPTERS,
   SOURCE,
+  TEMPLATE_LINE,
   WCAG_CRITERIA,
   readAssessment,
   renderReport,
@@ -65,6 +69,19 @@ describe("the accessibility report's source", () => {
     const listed = WCAG_CRITERIA.filter((entry) => entry.level === level);
     expect(listed).toHaveLength(all);
     expect(listed.filter(({ since }) => since === "2.0")).toHaveLength(in20);
+  });
+
+  // Section 501.1 excepts a web application from 502 and 503 only while it
+  // conforms to WCAG 2.0 Level A and AA, which Tables 1 and 2 answer.
+  it("claims the web exception only while no WCAG 2.0 criterion falls short", () => {
+    const { answers, notes } = readAssessment(source);
+    expect(notes.get("Chapter 5: Software")).toContain("excepts");
+    const short = WCAG_CRITERIA.filter(
+      ({ name, since }) =>
+        since === "2.0" &&
+        !["Supports", "Not Applicable"].includes(answers.get(name).level),
+    );
+    expect(short).toEqual([]);
   });
 
   const name = "1.4.3 Contrast (Minimum)";
@@ -123,20 +140,34 @@ describe("the accessibility report's source", () => {
       "an impossible report date",
       () =>
         source.replace(
-          /\| Report date \| .* \|/,
-          "| Report date | 2026-02-30 |",
+          /\| Report Date \| .* \|/,
+          "| Report Date | 2026-02-30 |",
         ),
-      'the Report date "2026-02-30" is not a date written YYYY-MM-DD.',
+      'the Report Date "2026-02-30" is not a date written YYYY-MM-DD.',
     ],
     [
       "a missing contact",
-      () => source.replace(/^\| Contact \|.*\n/m, ""),
-      'does not state the Contact. Add a "Contact" row',
+      () => source.replace(/^\| Contact Information \|.*\n/m, ""),
+      'does not state the Contact Information. Add a "Contact Information" row',
     ],
     [
       "a missing opening section",
-      () => replaced("### How it was evaluated", "### Methods"),
-      'has no text under "### How it was evaluated"',
+      () => replaced("### Evaluation Methods Used", "### Methods"),
+      'has no text under "### Evaluation Methods Used"',
+    ],
+    [
+      "a chapter with no note",
+      () =>
+        replaced(
+          "### Chapter 4: Hardware\n\nNotes: ",
+          "### Chapter 4: Hardware\n\n",
+        ),
+      'there is no "Notes:" paragraph under "### Chapter 4: Hardware". Add one',
+    ],
+    [
+      "a missing chapter",
+      () => replaced("### Chapter 4: Hardware\n", "### Hardware\n"),
+      'there is no "Notes:" paragraph under "### Chapter 4: Hardware". Add one',
     ],
     [
       "no report section at all",
@@ -167,21 +198,125 @@ describe("the generated report", () => {
     const rows = report.split("\n").map((line) => tableCells(line));
     for (const [name, { level, remark }] of assessment.answers) {
       const row = rows.find(
-        (cells) => cells?.[0].replace(/ \(added in WCAG .*\)$/, "") === name,
+        (cells) =>
+          cells?.[0].replace(/ \(Level A+(, added in WCAG 2\.1)?\)$/, "") ===
+          name,
       );
       expect(row?.slice(1), name).toEqual([level, remark]);
     }
   });
 
-  it("carries the details, the opening sections, and every level's meaning", () => {
-    for (const name of DETAILS)
-      expect(report).toContain(`| ${name} | ${assessment.details.get(name)} |`);
-    for (const heading of SECTIONS)
-      expect(report).toContain(
-        `## ${heading}\n\n${assessment.sections.get(heading)}\n`,
-      );
+  /** The text of each `##` section, by its heading, in order. */
+  const fields = new Map(
+    report
+      .split(/^## /m)
+      .slice(1)
+      .map((text) => {
+        const [heading, ...body] = text.split("\n");
+        return [heading, body.join("\n").trim()];
+      }),
+  );
+
+  // The names below are typed out from the template, not read from the script.
+  it("opens with the template's title, version line, and fields, in order", () => {
+    const opening = report.slice(0, report.indexOf("\n## "));
+    expect(opening).toContain(
+      "\n# Alcove Accessibility Conformance Report\n\nRevised Section 508 Edition\n\n(Based on VPAT\u00ae Version 2.5Rev)\n",
+    );
+    expect(opening).toContain("self-assessment");
+    expect(opening).toContain("no screen reader");
+    expect(TEMPLATE_LINE).toBe("(Based on VPAT\u00ae Version 2.5Rev)");
+    expect([...fields.keys()]).toEqual([
+      "Name of Product/Version",
+      "Report Date",
+      "Product Description",
+      "Contact Information",
+      "Notes",
+      "Evaluation Methods Used",
+      "Applicable Standards/Guidelines",
+      "Terms",
+      "Summary",
+      "WCAG 2.1 Report",
+      "Revised Section 508 Report",
+      "Evidence",
+    ]);
+  });
+
+  it("fills in each field from the source", () => {
+    expect([...DETAILS, ...SECTIONS].sort()).toEqual(
+      FIELDS.map(({ name }) => name).sort(),
+    );
+    for (const name of DETAILS.filter((detail) => detail !== "Report Date"))
+      expect(fields.get(name)).toBe(assessment.details.get(name));
+    for (const name of SECTIONS)
+      expect(fields.get(name)).toBe(assessment.sections.get(name));
+    const dated = renderReport({
+      ...assessment,
+      details: new Map(assessment.details).set("Report Date", "2027-01-02"),
+    });
+    expect(dated).toContain("\n## Report Date\n\nJanuary 2, 2027\n");
+  });
+
+  it("defines each level in the template's words", () => {
+    expect(LEVELS).toEqual({
+      Supports:
+        "The functionality of the product has at least one method that meets the criterion without known defects or meets with equivalent facilitation.",
+      "Partially Supports":
+        "Some functionality of the product does not meet the criterion.",
+      "Does Not Support":
+        "The majority of product functionality does not meet the criterion.",
+      "Not Applicable": "The criterion is not relevant to the product.",
+    });
     for (const [level, meaning] of Object.entries(LEVELS))
-      expect(report).toContain(`- **${level}**: ${meaning}`);
+      expect(fields.get("Terms")).toContain(`- **${level}**: ${meaning}`);
+    expect(fields.get("Notes")).toContain('"Partially Supports" is used more');
+  });
+
+  it("heads its tables, columns, and rows as the template does", () => {
+    expect(COLUMNS).toEqual([
+      "Criteria",
+      "Conformance Level",
+      "Remarks and Explanations",
+    ]);
+    const columns = `| ${COLUMNS.join(" | ")} |`;
+    for (const heading of [
+      "### Table 1: Success Criteria, Level A",
+      "### Table 2: Success Criteria, Level AA",
+    ])
+      expect(report).toContain(`\n${heading}\n\n${columns}\n`);
+    for (const { title } of SECTION_508_CHAPTERS)
+      expect(report).toContain(
+        `\n### ${title}\n\n${assessment.notes.get(title)}\n\n${columns}\n`,
+      );
+    expect(report).toContain("\n| 1.1.1 Non-text Content (Level A) |");
+    expect(report).toContain(
+      "\n| 1.3.4 Orientation (Level AA, added in WCAG 2.1) |",
+    );
+    const cell = "Heading cell - no response required";
+    expect(
+      report
+        .split("\n")
+        .map((line) => tableCells(line))
+        .filter((cells) => cells?.[1] === cell && cells[2] === cell)
+        .map(([title]) => title),
+    ).toEqual([
+      "502 Interoperability with Assistive Technology",
+      "502.3 Accessibility Services",
+      "503 Applications",
+      "503.4 User Controls for Captions and Audio Description",
+      "504 Authoring Tools",
+      "601.1 Scope",
+      "602 Support Documentation",
+      "603 Support Services",
+    ]);
+  });
+
+  it("states whose marks it uses and shows the mark wherever it names them", () => {
+    expect(MARK_LINE).toBe(
+      '"Voluntary Product Accessibility Template" and "VPAT" are registered service marks of the Information Technology Industry Council (ITI).',
+    );
+    expect(report).toContain(`\n${MARK_LINE}\n`);
+    expect(report.replace(MARK_LINE, "")).not.toMatch(/VPAT(?!\u00ae)/);
   });
 
   it("is checked for staleness, naming the command that regenerates it", () => {
