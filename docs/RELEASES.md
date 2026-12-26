@@ -706,7 +706,7 @@ Omitting either, or loosening the pattern to something unanchored, accepts signa
 
 **The release runs this command on itself.** Each published image is verified with these exact arguments, against the digest just signed, before any image is tagged, and again on Docker Hub once the copy is made and signed there, so a release that completes is one whose signatures verified under the command above on both registries. `npm run check:release-signing` holds the pattern published here, the copy the workflow runs, and the workflow's own path and tag trigger to each other on every pull request.
 
-Install Cosign before running this command (see the Cosign documentation for your platform). Behind a signature that verifies there is also a public Rekor transparency-log entry, which anyone can inspect independently of this project.
+Install Cosign before running this command (see the Cosign documentation for your platform). On a machine or network without internet access, follow [Verifying without internet access](#verifying-without-internet-access). Behind a signature that verifies there is also a public Rekor transparency-log entry, which anyone can inspect independently of this project.
 
 ### Build provenance
 
@@ -911,7 +911,7 @@ gh attestation verify "alcove-hosted-web-${commit}.manifest.json" \
   --signer-workflow georgetown-mdi/alcove/.github/workflows/pages_deploy.yaml
 ```
 
-Both `--certificate-` arguments are required, as for a release. `--certificate-identity` names one workflow at one ref, so it takes the exact value rather than a pattern. `--certificate-github-workflow-sha` binds the signature to the run of that commit. `npm run check:release-signing` holds the identity and the `--signer-workflow` published here to that workflow on every pull request. Neither command has yet run against a `main` deploy's manifest.
+Both `--certificate-` arguments are required, as for a release. `--certificate-identity` names one workflow at one ref, so it takes the exact value rather than a pattern. `--certificate-github-workflow-sha` binds the signature to the run of that commit. `npm run check:release-signing` holds the identity and the `--signer-workflow` published here to that workflow on every pull request. The `cosign` command, with [`--trusted-root`](#verifying-without-internet-access) added, has run once against a `main` deploy's manifest, for commit `ee235166ce40c74b7f1b1342287b24ca47655420`, and passed. The `gh` command has not yet run against one.
 
 Then compare the served site as above, from a checkout of that commit rather than of a tag:
 
@@ -921,6 +921,45 @@ node scripts/hosted-site-manifest.mjs check-served "alcove-hosted-web-${commit}.
 ```
 
 The signature and the attestation show that `pages_deploy.yaml` built these files from that commit on `main`. What else the comparison does and does not show is as for a release, above.
+
+### Verifying without internet access
+
+Cosign downloads Sigstore's trust root, which it checks every signature against, unless `--trusted-root` names a file that holds it. Without `--trusted-root` the image and manifest checks below fail, even after an earlier `cosign initialize`, and adding `--offline` to the image check does not help.
+
+**On a machine with internet access**, make the trust root file, save the image to a folder by the digest in the release notes, and download the hosted application's manifest and its bundle:
+
+```sh
+cosign trusted-root create --with-default-services --out trusted_root.json
+cosign save --dir alcove-image ghcr.io/georgetown-mdi/alcove@sha256:...
+gh release download vX.Y.Z --repo georgetown-mdi/alcove --pattern 'alcove-hosted-web-*'
+```
+
+Copy `trusted_root.json`, the `alcove-image` folder, and the two `alcove-hosted-web-` files to the other machine, which also needs Cosign.
+
+**On the machine without internet access**, check the image, then the manifest:
+
+```sh
+cosign verify --local-image \
+  --trusted-root trusted_root.json \
+  --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  alcove-image
+
+cosign verify-blob \
+  --trusted-root trusted_root.json \
+  --bundle alcove-hosted-web-X.Y.Z.manifest.json.sigstore.json \
+  --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  alcove-hosted-web-X.Y.Z.manifest.json
+```
+
+- **The image.** The first command prints the digest it checked as `docker-manifest-digest`. Compare it with the one in the release notes. To check the [build provenance](#build-provenance) in the folder too, add `--local-image` and `--trusted-root trusted_root.json` to the `cosign verify-attestation` command, and name `alcove-image` in place of the registry reference.
+- **The manifest.** The second command prints `Verified OK`.
+- **What this does not cover.** Whether the image check refuses a folder with a damaged or altered layer file has not been measured, so a pass is evidence about the signed digest and not about every file in the folder. These steps do not cover loading the folder into Docker.
+
+**On a network that reaches only the registry**, copy `trusted_root.json` there and add `--trusted-root trusted_root.json` to the `cosign verify` or `cosign verify-attestation` command for ghcr.io. Both passed on a network that allowed only `ghcr.io` and `pkg-containers.githubusercontent.com`.
+
+These checks were run on 2026-12-25 with Cosign v3.1.7, on v0.9.0-beta.2's default image from ghcr.io and its manifest, and passed. With the network cut, a check that named a different signer for the image was refused, and so was an altered manifest. The Docker Hub copy, the FIPS variant, and the SFTP relay image were not tried this way.
 
 ### Source integrity
 
