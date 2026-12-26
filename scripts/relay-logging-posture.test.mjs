@@ -12,7 +12,12 @@ const TEMPLATE = resolve(here, "..", "infra/relay/turnserver.conf.tmpl");
 
 const LOGGING =
   /^(log-|syslog|[Vv]erbose$|[Vv]$|prometheus|redis-statsdb|no-stdout-log|new-log-timestamp|simple-log)/;
-const ALLOWED = ["log-file"];
+const ALLOWED = [
+  "log-file",
+  "prometheus",
+  "prometheus-address",
+  "prometheus-port",
+];
 
 const directives = () =>
   readFileSync(TEMPLATE, "utf8")
@@ -32,12 +37,21 @@ describe("turnserver.conf.tmpl logging", () => {
   });
 
   it("sets no logging directive beyond the documented ones", () => {
-    // Verbose logging writes per-session lines and a metrics endpoint's labels
-    // are unmeasured; either is a decision the note records first.
+    // Verbose logging writes per-session lines, and username labels put each
+    // credential's username in the metrics.
     const logging = directives()
       .map(({ name }) => name)
       .filter((name) => LOGGING.test(name));
     expect(logging.sort()).toEqual([...ALLOWED].sort());
+  });
+});
+
+describe("turnserver.conf.tmpl metrics endpoint", () => {
+  // coturn listens on every address where none is named.
+  it("listens on loopback only", () => {
+    expect(
+      directives().filter(({ name }) => name === "prometheus-address"),
+    ).toEqual([{ name: "prometheus-address", value: "127.0.0.1" }]);
   });
 });
 

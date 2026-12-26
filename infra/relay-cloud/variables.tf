@@ -82,5 +82,5 @@ variable "network_out_alarm_bytes" {
 
 variable "relay_total_quota" {
   type        = number
-  description = "ALCOVE_RELAY_TOTAL_QUOTA in the host's relay.env. The tokenless-enrollment alarm fires above 30 times it (infra/relay/README.md, The alarms)."
+  description = "ALCOVE_RELAY_TOTAL_QUOTA in the host's relay.env. The full-relay alarm fires at it, and the tokenless-enrollment alarm above 30 times it (infra/relay/README.md, The alarms)."
 }

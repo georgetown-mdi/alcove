@@ -78,6 +78,20 @@ const declaredAlarmCounts = () =>
     .map((match) => match[1])
     .filter((name) => name !== "publisher_heartbeat");
 
+// coturn 4.19.2's lines for its open allocations, as its metrics endpoint
+// answered on loopback on 2026-12-25; with none opened since its start it gives
+// the first two alone.
+const turnMetrics = (...samples) =>
+  [
+    "# HELP turn_total_allocations Current allocations by client socket type, protocol, and IP family",
+    "# TYPE turn_total_allocations gauge",
+    ...samples.map(
+      ([type, protocol, value]) =>
+        `turn_total_allocations{type="${type}",protocol="${protocol}",family="ipv4"} ${value}`,
+    ),
+    "",
+  ].join("\n");
+
 const tmpDirs = [];
 
 afterEach(() => {
@@ -133,6 +147,20 @@ const fixtureHost = ({ region = "us-west-2", websocketName = "" } = {}) => {
     ].join("\n"),
   );
   chmodSync(join(bin, "date"), 0o755);
+  // curl answers for coturn's metrics endpoint from a file, and fails where
+  // there is none, as it does with nothing listening.
+  const turnMetricsFile = join(root, "turn-metrics");
+  writeFileSync(turnMetricsFile, turnMetrics());
+  writeFileSync(
+    join(bin, "curl"),
+    [
+      "#!/bin/bash",
+      `[ "$*" = '-sf http://127.0.0.1:9641/metrics' ] || { echo "curl stub: unexpected arguments: $*" >&2; exit 2; }`,
+      `cat '${turnMetricsFile}' 2>/dev/null || exit 7`,
+      "",
+    ].join("\n"),
+  );
+  chmodSync(join(bin, "curl"), 0o755);
   const envFile = join(root, "relay.env");
   writeFileSync(
     envFile,
@@ -214,6 +242,8 @@ const fixtureHost = ({ region = "us-west-2", websocketName = "" } = {}) => {
     },
     websocketStateFile: `${stateFile}-websocket`,
     write: (text) => writeFileSync(countersFile, text),
+    writeTurnMetrics: (text) => writeFileSync(turnMetricsFile, text),
+    stopTurn: () => rmSync(turnMetricsFile),
     writeWebsocket: (text) => writeFileSync(websocketCountersFile, text),
     makeWebsocketUnreadable: () => chmodSync(websocketCountersFile, 0o000),
     awsFails: (fails) =>
@@ -553,6 +583,113 @@ describe("publish-metrics.sh", () => {
       expect(argument("threshold")).toBe("0");
       expect(argument("treat_missing_data")).toBe('"ignore"');
       expect(argument("ok_actions")).toBe(argument("alarm_actions"));
+    });
+  });
+
+  describe("coturn's open allocations", () => {
+    const call = (datum) =>
+      "cloudwatch put-metric-data --region us-west-2 --namespace Alcove/Relay --metric-data " +
+      `MetricName=${datum},Unit=Count`;
+
+    it("are published as one sum by each run that reads any, in a call before the counts'", () => {
+      const host = fixtureHost();
+      host.write(counters(START, {}));
+      host.run();
+      host.write(counters(START, { busy_refusals: 1 }));
+      host.writeTurnMetrics(
+        turnMetrics(["UDP", "udp", 20], ["TCP", "tcp", 18]),
+      );
+      const run = host.run();
+      expect(run.status, run.stderr).toBe(0);
+      expect(run.awsCalls).toEqual([
+        call("open_allocations,Value=38"),
+        call("busy_refusals,Value=1"),
+      ]);
+      expect(run.stderr).toContain("published open_allocations=38");
+      expect(host.run().awsCalls).toEqual([call("open_allocations,Value=38")]);
+    });
+
+    it.each([
+      ["none has been opened", turnMetrics()],
+      ["every one has closed", turnMetrics(["UDP", "udp", 0])],
+    ])("start no aws process where %s", (_, text) => {
+      const host = fixtureHost();
+      host.write(counters(START, {}));
+      host.run();
+      host.writeTurnMetrics(text);
+      const run = host.run();
+      expect(run.awsCalls).toEqual([]);
+      expect(run.stderr).toBe("");
+    });
+
+    it.each([
+      ["does not answer", (host) => host.stopTurn()],
+      [
+        "answers without the count",
+        (host) => host.writeTurnMetrics("turn_packet_processed 5\n"),
+      ],
+    ])(
+      "withhold the heartbeat, and not the counts, where coturn %s",
+      (_, breakTurn) => {
+        const host = fixtureHost();
+        host.write(counters(START, {}));
+        host.run();
+        host.heartbeatYesterday();
+        host.write(counters(START, { busy_refusals: 1 }));
+        breakTurn(host);
+        const run = host.run();
+        expect(run.status, run.stderr).toBe(0);
+        expect(run.awsCalls).toEqual([call("busy_refusals,Value=1")]);
+        expect(run.stderr).toContain(
+          "could not read coturn's open allocations",
+        );
+        host.writeTurnMetrics(turnMetrics());
+        expect(host.run().awsCalls).toEqual([
+          call("publisher_heartbeat,Value=1"),
+        ]);
+      },
+    );
+
+    it("are not read, and the heartbeat follows, where coturn is switched off", () => {
+      const host = fixtureHost();
+      host.write(counters(START, {}));
+      host.stopTurn();
+      host.unitState("alcove-relay.service", "disabled");
+      const run = host.run();
+      expect(run.awsCalls).toEqual([call("publisher_heartbeat,Value=1")]);
+      expect(run.stderr).not.toContain("open allocations");
+    });
+
+    it("are read where turnserver.conf.tmpl has coturn answer", () => {
+      const template = read("infra/relay/turnserver.conf.tmpl");
+      const value = (name) =>
+        new RegExp(`^${name}=(.*)$`, "m").exec(template)[1];
+      expect(template).toMatch(/^prometheus$/m);
+      expect(read("infra/relay/aws/publish-metrics.sh")).toContain(
+        `TURN_METRICS_URL=http://${value("prometheus-address")}:${value("prometheus-port")}/metrics\n`,
+      );
+    });
+
+    it("alarm at the configured total quota, over a period no shorter than two runs", () => {
+      const alarm = read("infra/relay-cloud/alarms.tf").match(
+        /^resource "aws_cloudwatch_metric_alarm" "relay_full" \{\n([\s\S]*?)^\}/m,
+      )[1];
+      const argument = (name) =>
+        new RegExp(`^  ${name}\\s*= (.*)$`, "m").exec(alarm)[1];
+      expect(argument("alarm_name")).toBe('"alcove-relay-full"');
+      expect(argument("statistic")).toBe('"Maximum"');
+      expect(argument("comparison_operator")).toBe(
+        '"GreaterThanOrEqualToThreshold"',
+      );
+      expect(argument("threshold")).toBe("var.relay_total_quota");
+      expect(argument("treat_missing_data")).toBe('"notBreaching"');
+      const { times } = publishTimes();
+      const interval = Math.min(
+        ...times.slice(1).map((time, i) => time - times[i]),
+      );
+      expect(Number(argument("period")) / 60).toBeGreaterThanOrEqual(
+        2 * interval,
+      );
     });
   });
 
@@ -1062,11 +1199,12 @@ describe("publish-metrics.sh", () => {
     );
   });
 
-  it("is alarmed on exactly the counts the registrar and the WebSocket relay write and the relays' pause and the certificates' days left, in the README and the relay root", () => {
+  it("is alarmed on exactly the counts the registrar and the WebSocket relay write and the relays' pause, the open allocations and the certificates' days left, in the README and the relay root", () => {
     const written = sortedNames([
       ...COUNTS,
       ...WEBSOCKET_COUNTS,
       "relays_paused",
+      "open_allocations",
       ...CERTIFICATE_METRICS,
     ]);
     expect(sortedNames(alarmedCounts("infra/relay/README.md"))).toEqual(

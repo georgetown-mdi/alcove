@@ -146,7 +146,7 @@ A client that can send a WebSocket ping may send one while a receive is parked; 
 The CLI's client is Node's own `WebSocket`, which, like a browser's, has no ping method and answers the relay's (measured on Node 26.12.0), so it adds no dependency and relies on the relay's ping below.
 A browser's `WebSocket` cannot send a ping but answers one (measured on Chromium 156, [S6](#the-spikes)), so the browser's keepalive is a ping the relay sends its socket on the same interval.
 
-**Quotas.** The relay bounds what one key can use, as coturn's `user-quota`, `total-quota` and `max-bps` do ([webrtc-relay-deployment.md](webrtc-relay-deployment.md#quotas-against-one-exchange)): one pairing a key, a cap on concurrent pairings, a per-pairing byte rate at the same 2,000,000 bytes a second each direction, and an idle bound at the parked-receive budget.
+**Quotas.** The relay bounds what one key can use, where coturn's `user-quota` and `total-quota` bound the allocations open at once, for one username and in all, and not how long each is held ([webrtc-relay-deployment.md](webrtc-relay-deployment.md#quotas-against-one-exchange)): one pairing a key, a cap on concurrent pairings, a per-pairing byte rate at `max-bps`'s 2,000,000 bytes a second each direction, and an idle bound at the parked-receive budget.
 Each is a working value reviewed against the largest exchange, as the relay's are.
 
 **How the parties choose it.**

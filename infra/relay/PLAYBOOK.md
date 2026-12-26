@@ -36,6 +36,8 @@ Take the time to look before you act.
    - The email names `alcove-relay-certificate-expiry` or
      `alcove-relay-broker-certificate-expiry`:
      [a certificate is not renewing](#a-certificate-is-not-renewing).
+   - The email names `alcove-relay-full`:
+     [the relay is full](#the-relay-is-full).
    - Anything else: [what you see, what it is, what to do](#what-you-see-what-it-is-what-to-do).
 5. **Act, or close it.** If the row says there is nothing to do, write that in
    the log and stop.
@@ -223,6 +225,57 @@ then comes from the others. Where
 run that reads every service of that certificate publishes its days left again,
 and the alarm follows that reading.
 
+## The relay is full
+
+The email names `alcove-relay-full`.
+
+**What it means.** The TURN relay has as many relayed connections open as its
+quota allows, 40 by default. Each party of a relayed exchange takes one.
+
+**What users see.** A new exchange that needs the TURN relay cannot use it until
+a connection closes. Relayed exchanges in progress, and exchanges that connect
+directly, keep working.
+
+**What to do.** Run these [as root on the host](#a-root-shell-on-the-host).
+
+1. **Read the count now,** and again 15 minutes later. Add up the numbers:
+
+   ```sh
+   curl -s http://127.0.0.1:9641/metrics | grep '^turn_total_allocations'
+   ```
+
+   If it falls, it was ordinary use: a connection closes at most 10 minutes
+   after its client goes. If this happens often, the quota is too low for the
+   use the relay gets.
+2. **If it stays at the quota,** look at the last hour's traffic in
+   `diagnose.sh`. Where the server is sending much more than in a quiet hour,
+   with bytes in about equal to bytes out, it can still be ordinary use: new
+   exchanges take the place of finished ones. Wait, and read the count again.
+   Where it is sending little, something is holding the connections. They do
+   not end by themselves, because a client that keeps asking keeps its
+   connection, even after its key is revoked. First stop new ones:
+   - If you know the exchange, [revoke it](#2-revoke-an-exchange).
+   - If you do not, and `diagnose.sh` shows new keys rising,
+     [turn enrollment without a token off](#4-turn-enrollment-without-a-token-off).
+   - If one address stands out in the connection table, [block
+     it](#3-block-an-address).
+3. **Free the relay.** This closes every relayed connection through coturn:
+
+   ```sh
+   systemctl restart alcove-relay.service
+   ```
+
+   - **Users lose:** the TURN relay's exchanges in progress, which are cut. New
+     ones can start at once.
+   - **Check:** the count in step 1 is far below the quota, or the command
+     prints nothing, which means none is open.
+   - **Undo:** none to run.
+4. **If it fills again,** the client still has a registered key. Keys enrolled
+   without a token before you turned that off work for up to 81 minutes. Restart
+   again after that.
+
+The alarm returns to OK by itself once the count is below the quota.
+
 ## What it costs
 
 Traffic out costs $0.09 a GB.
@@ -328,6 +381,9 @@ unless they say otherwise.
 - **`alcove-relay-network-out`.** One hour sent more than any hour of the month
   the threshold came from. Use the table. The relay logs no successful session
   and no byte count, so its journal cannot tie traffic to an exchange.
+- **`alcove-relay-full`.** See [the relay is full](#the-relay-is-full). A relay
+  still full at 11:00 UTC sends a second email, because the count is not read
+  from 08:00 to 11:00.
 - **`alcove-relay-relays-paused`.** See
   [the relays paused themselves](#the-relays-paused-themselves). In the OK
   state, they have started again. The email can come late: a notice that could
@@ -385,7 +441,8 @@ unless they say otherwise.
   on them may not fire. Expected if the server is off. Switching a service off
   on purpose does not cause it: a certificate is not read from a unit that is
   disabled or masked and is not running, so response 5, which disables and stops
-  the registrar, leaves this alarm OK. A unit only stopped is still read.
+  the registrar and coturn, leaves this alarm OK. A unit only stopped is still
+  read.
   Otherwise the last lines here name the cause:
 
   ```sh
@@ -393,10 +450,11 @@ unless they say otherwise.
   systemctl list-timers alcove-relay-metrics.timer
   ```
 
-  The cause is one of four: CloudWatch refused the counts, a counts file
-  cannot be read, there is none because the registrar is not running, or a
+  The cause is one of five: CloudWatch refused the counts, a counts file
+  cannot be read, there is none because the registrar is not running, a
   certificate could not be read because the service at the address the line
-  names does not answer. After
+  names does not answer, or coturn did not answer with its open allocations.
+  After
   the fix, run `systemctl start alcove-relay-metrics.service`. The alarm
   returns to OK at the next day's heartbeat.
 
@@ -411,7 +469,10 @@ Least disruptive first. Commands run
   4, 5, and their undo commands.
 - **On AWS, on a throwaway server:** the steps `turn-on.sh` takes. The script
   itself, with `--restore`, has run only against a stand-in for AWS.
-- **Not run:** [resuming the relays early](#resume-the-relays-early),
+- **In a dev container,** against coturn built from its source: a restart
+  closed every connection, though not through `systemctl`.
+- **Not run:** the rest of [the relay is full](#the-relay-is-full),
+  [resuming the relays early](#resume-the-relays-early),
   the steps for [a certificate that is not renewing](#a-certificate-is-not-renewing), `ip6tables`, the `tcpdump` command, the root shell commands, the
   `aws ce` command, `aws ec2 stop-instances` as written in 6, the
   reboot from the EC2 console, and a block across a reboot of the host.
@@ -479,7 +540,7 @@ systemctl restart alcove-relay-registrar.service
 
 - **Users lose:** the project's relay, for new browser runs. Those still try to
   connect directly, and fail where a network blocks that. Keys already enrolled
-  work until they lapse, within 70 minutes.
+  work for up to 81 minutes.
 - **Check:** `grep TOKENLESS /etc/alcove-relay/relay.env` says `off`,
   `systemctl is-active alcove-relay-registrar.service` says `active`, and
   `diagnose.sh` shows no new keys in the hours after.

@@ -144,6 +144,8 @@ So one address holds at most an eighth of those clients on each path.
 The value is sized against the relay host's memory, read on the host on 2026-11-07 with `free -m` and `systemctl show`: 412 MiB in total, 121 MiB of it available, and 1435 MiB of swap, with the TLS front's unit using 6.3 MiB while it was configured for 256 connections.
 The front's memory with all 1024 in use is not yet measured on that host; `scripts/check-broker-front-logs.mjs` prints it for the pinned image on its CI runner.
 
+**A stated limit: the health headers show a fix not yet installed.** After a security fix lands on public `main`, the `/api/health` headers ([packages/peerjs-broker/README.md](../../packages/peerjs-broker/README.md)) show any caller whether the host still runs the commit before it, for about a day at the daily pull, and longer after a pull that ended `failed` or `rolled-back`.
+
 **One socket per registered client.**
 Registration is keyed on the `id` and `token` an upgrade holds, so a peer that upgrades again under credentials already in the realm attaches to the client that is already there rather than taking a second slot.
 That attach detaches whatever socket the client was holding, and every in-application close path -- the liveness reaper above, and the per-socket `close` handler that deregisters the client -- acts on the socket the client currently points at, so the attach is where a detached socket's teardown belongs and is where `services/webSocketServer/index.ts` performs it.

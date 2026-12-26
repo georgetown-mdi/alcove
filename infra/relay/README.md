@@ -51,6 +51,11 @@ such as log forwarding or backups, is the operator's to state.
   Setting: `log-file=stdout` and no `verbose` in
   [`turnserver.conf.tmpl`](turnserver.conf.tmpl). Check:
   [`scripts/relay-logging-posture.test.mjs`](../../scripts/relay-logging-posture.test.mjs).
+- **coturn's metrics endpoint** answers on the host's loopback only, with
+  totals since coturn started and the allocations open now. Its labels hold no
+  username, address or port. coturn keeps them in memory, so a restart clears
+  them. Setting: the `prometheus` lines in `turnserver.conf.tmpl`. Check:
+  `scripts/relay-logging-posture.test.mjs`.
 - **The relay's table of keys**, on every host, keeps one row for each
   exchange: its exchange id and its relay key. A row registered with a number
   of days lapses that many days after it was registered. A row registered
@@ -231,8 +236,8 @@ change.
 | `mint-credential.sh` | One time-limited credential under the static secret, on a host that holds one: `<expiry>:<name>` as the username, the base64 HMAC-SHA1 of it as the password |
 | `relay.env.example` | The host's one configuration file, copied to `/etc/alcove-relay/relay.env` |
 | `certs/` | ACME renewal by TLS-ALPN-01 or DNS-01: the timer and its unit, `renew.sh`, the deploy hook, and the example of `acme.env` |
-| `aws/` | The AWS-specific half: instance provisioning, the IMDSv2 external-address helper, the registrar's counts publisher, and the demo box's stop/start scripts |
-| `aws/publish-metrics.sh`, `aws/alcove-relay-metrics.service`, `.timer` | Publishes the registrar's and the WebSocket relay's counts, and once a day the days left on the relay's and the broker's certificates, to CloudWatch, on a timer every 5 minutes outside the host's busy hours, where `relay.env` names a region. See [Monitoring](#monitoring) |
+| `aws/` | The AWS-specific half: instance provisioning, the IMDSv2 external-address helper, the relay's counts publisher, and the demo box's stop/start scripts |
+| `aws/publish-metrics.sh`, `aws/alcove-relay-metrics.service`, `.timer` | Publishes the registrar's and the WebSocket relay's counts, coturn's open allocations, and once a day the days left on the relay's and the broker's certificates, to CloudWatch, on a timer every 5 minutes outside the host's busy hours, where `relay.env` names a region. See [Monitoring](#monitoring) |
 | `PLAYBOOK.md` | What to do when an alarm email or an AWS abuse notice arrives: how to tell what is happening, what it costs, and each response with its undo |
 | `aws/diagnose.sh` | Prints the relay's alarms, traffic and cost, and what its host sees, run from the owner's machine. It changes nothing. [The playbook](PLAYBOOK.md) says what its answers mean |
 | `aws/turn-on.sh` | Starts the server after a shutoff alarm stopped it, run from the owner's machine. See [The alarms](#the-alarms), Starting the server after a shutoff |
@@ -274,6 +279,15 @@ the per-session byte counts it measured, are in
 - **`simple-log`.** It sets how a log file is named and rotated, and with
   `log-file=stdout` there is no file: removing it changed neither what coturn
   wrote nor what `/var/tmp` held, so the template does not set it.
+- **The metrics endpoint.** Measured 2026-12-25 on coturn 4.19.2 built from
+  its release source in a dev container, not on the pinned image: with
+  `prometheus-address=127.0.0.1` it listens on `127.0.0.1:9641` alone, and the
+  host's own address refuses the port; without that line coturn's default is
+  every address. `turn_total_allocations` read 3 with 3 allocations open and 40
+  with 40, at which coturn refused the next with error 486. With none opened
+  since the start, and under `stun-only`, it names the series and gives no
+  number. The pinned image has the endpoint: the run that published its digest
+  built coturn with it and started the image with `--prometheus`.
 - **The TLS floor** is the front's, below 1.2 refused; see
   [The 443 front](#the-443-front), TLS for TURN.
 
@@ -386,6 +400,14 @@ revoke-exchange.sh <exchange-id>
     lifetime one allocate or refresh is granted. That bounds only a client that
     stops refreshing: coturn closed such an allocation 600 s after its last
     refresh.
+  - A restart of coturn, `systemctl restart alcove-relay.service`, ends every
+    open allocation, those in use included. Measured 2026-12-25 on coturn
+    4.19.2 built from its release source in a dev container: of 38 allocations
+    whose clients went on refreshing across a restart, none survived, over UDP
+    or TCP, and a new one was granted at once. The restart does not keep a
+    client out. One whose key was revoked before it was refused, and one whose
+    key was still registered opened a new allocation, so revoke first, then
+    restart.
 - **Lifetime.** A row registered with max-age-days lapses that many days after
   its registration, and the sweep -- `sweep-exchanges.sh`, or
   `alcove-relay-sweep.timer` every ten minutes -- revokes it within about
@@ -948,8 +970,9 @@ front keep running, so exchanges that connect directly keep working. The
 host uses 10 GB, $0.90. Unset, there is no budget.
 
 - **What counts.** Everything the host sends on the interfaces that hold its
-  default route, not the relays' traffic alone: coturn gives no byte count
-  without `verbose`. `alcove-relay-budget.service` reads the kernel's counters
+  default route, not the relays' traffic alone: without `verbose`, coturn's
+  byte counts take in a session only once it finishes.
+  `alcove-relay-budget.service` reads the kernel's counters
   every 2 seconds. It saves the count every 10 seconds, and a reboot forgets
   only what was sent since the last save.
 - **The pause.** At the budget it stops the WebSocket relay and restarts coturn
@@ -1311,7 +1334,8 @@ a disk swapfile before it installs anything:
 CloudWatch alarms email the owner when the relay's traffic, the account's
 spend, the registrar's enrollments without a token, its refusals, or the
 WebSocket relay's refusals at its caps rise past a threshold
-derived below, when the relays pause at [the traffic
+derived below, when coturn has as many allocations open as it allows, when
+the relays pause at [the traffic
 budget](#the-traffic-budget) and when they start again, when the relay's or
 the broker's certificate nears its expiry unrenewed, and when the publisher
 of those counts stops publishing. The
@@ -1328,8 +1352,9 @@ counts), and the one the WebSocket relay writes
 ([The WebSocket relay](#the-websocket-relay), What it counts), and publishes
 how much each count rose since its last publish, as a metric of the same
 name in the namespace `Alcove/Relay`, with `aws cloudwatch put-metric-data`
-under the instance role, in one call a run. The pause and the certificates'
-days left, below, are published in calls of their own.
+under the instance role, in one call a run. The pause, the certificates'
+days left, and the open allocations, below, are published in calls of their
+own.
 
 - **The WebSocket relay's file never stops a run.** A count that file
   lacks, or holds in a form other than a whole number, is not published, and
@@ -1362,6 +1387,14 @@ days left, below, are published in calls of their own.
   publisher at each change, in the jobs' hours too. Where that publish fails,
   the timer's next run repeats it; one that fails between 08:00 and 11:00 UTC
   waits until 11:00.
+- **The open allocations.** `open_allocations` is how many allocations coturn
+  has open, read from its metrics endpoint on loopback
+  ([coturn's settings](#coturns-settings)), and published by each run that
+  reads one or more. A relay that fills and empties between two runs is not
+  seen. While `alcove-relay.service` is switched off on purpose, by the rule
+  for a certificate's service below, it is not read. Where it cannot be read
+  otherwise, the run writes a line, publishes the rest, and leaves the day's
+  heartbeat to a run that can.
 - **The certificates.** `relay_certificate_days_left` and
   `broker_certificate_days_left` are the whole days until the certificate
   expires, below 0 once it has, published once each UTC day by the first run
@@ -1390,17 +1423,18 @@ days left, below, are published in calls of their own.
     certificate is published, once that day; it can be higher than what the
     unread service would have answered. The counts are published all the same.
 - **The heartbeat.** The first run of each UTC day that reads the
-  registrar's counters file, once that day's certificates are read, also
-  publishes `publisher_heartbeat`, value 1, in
+  registrar's counters file and the open allocations, once that day's
+  certificates are read, also publishes `publisher_heartbeat`, value 1, in
   the same call as any rise, so [an alarm](#the-alarms) can tell a publisher
   that fails from a quiet relay. A run that fails, finds no registrar
-  counters file, or could not read a certificate sends none; the last two
-  still publish what they did read.
+  counters file, or could not read a certificate or the open allocations sends
+  none; all but the first still publish what they did read.
 - **At install.** Where it enables the timer, `install.sh` first runs
   `publish-metrics.sh --heartbeat`, one test publish of a heartbeat, and stops
   naming the cause where there is no `aws` command or CloudWatch refuses it.
-- **What it costs.** A run where no count rose, past the day's first, reads
-  a few small files and starts no `aws` process. A run that publishes starts one
+- **What it costs.** A run where no count rose and no allocation is open, past
+  the day's first, reads a few small files and starts no `aws` process. A run
+  that publishes starts one for each call, one after another,
   for a few seconds, niced, idle-class for I/O, and stopped after 2 minutes;
   its peak memory on the project's host is not yet measured.
 - **What it keeps.** The registrar's counts it last published and the UTC
@@ -1415,8 +1449,8 @@ days left, below, are published in calls of their own.
   from 0; a failed publish keeps both old records, so the next run publishes
   the rise, and the heartbeat, again. A run writes one line to `journalctl
   -u alcove-relay-metrics.service` when it publishes, records the first
-  counts, fails, finds no counters file, cannot read a certificate, or passes
-  over a count of the WebSocket relay's file, and none on a run where nothing was published.
+  counts, fails, finds no counters file, cannot read a certificate or the open
+  allocations, or passes over a count of the WebSocket relay's file, and none on a run where nothing was published.
 
 ### The alarms
 
@@ -1440,6 +1474,7 @@ run.
 | `alcove-relay-rate-limit-refusals`, `alcove-relay-client-cap-refusals`, `alcove-relay-tokenless-ceiling-refusals` | `Alcove/Relay` `rate_limit_refusals`, `client_cap_refusals` and `tokenless_ceiling_refusals` in turn, sum over 1 hour | 0 |
 | `alcove-relay-busy-refusals` | `Alcove/Relay` `busy_refusals`, sum over 1 hour | 0 |
 | `alcove-relay-websocket-pairing-cap-refusals`, `alcove-relay-websocket-upgrade-cap-refusals` | `Alcove/Relay` `websocket_pairing_cap_refusals` and `websocket_upgrade_cap_refusals` in turn, sum over 1 hour | 0 |
+| `alcove-relay-full` | `Alcove/Relay` `open_allocations`, maximum over 10 minutes | fires at `ALCOVE_RELAY_TOTAL_QUOTA` |
 | `alcove-relay-relays-paused`, which also notifies when it ends | `Alcove/Relay` `relays_paused`, maximum over 1 minute; missing data leaves the alarm as it was | 0 |
 | `alcove-relay-certificate-expiry`, `alcove-relay-broker-certificate-expiry` | `Alcove/Relay` `relay_certificate_days_left` and `broker_certificate_days_left` in turn, minimum over 1 minute; missing data leaves the alarm as it was | fires below 21 |
 | `alcove-relay-shutoff-day`, which also stops the server | `AWS/EC2` `NetworkOut` of the relay instance, sum over 1 day | 11,000,000,000 bytes |
@@ -1467,6 +1502,15 @@ How each threshold is derived:
   from the AWS console while the one-day alarm is still in ALARM. It can also
   stop a server `turn-on.sh` started, sooner than the one-day alarm would,
   because it counts what the server sent in the hour before.
+- **Relay full.** At `ALCOVE_RELAY_TOTAL_QUOTA` open allocations coturn refuses
+  every new one, and it logs no such refusal, so the count is the one sign.
+  Two allocations to an exchange, 20 relayed exchanges at once reach the
+  default 40, each lingering up to 10 minutes after its client goes, so
+  ordinary use can fire it. The quota bounds how many are open, not how long
+  one is held. The period is two of the publisher's intervals, so one late
+  run does not return the alarm to OK. The publisher does not run from 08:00
+  to 11:00 UTC, so a relay still full then sends a second email after 11:00.
+  Change the threshold with the quota.
 - **Relays paused.** The metric is 1 or 0, so above 0 is a pause. The
   publisher sends one datapoint at each change, so missing data has to leave
   the alarm as it was, and the 0 at the end returns it to OK, which sends the
@@ -1502,7 +1546,7 @@ How each threshold is derived:
 - **Heartbeat.** A working publisher puts one heartbeat in each UTC day,
   whatever the relay's traffic, at the day's first run, normally 00:00 UTC,
   or 11:00 or later where the runs before the skipped hours failed or could
-  not read a certificate. Two days
+  not read a certificate or the open allocations. Two days
   rather than one, so the day in progress, before its first run, is not taken
   for a publisher that fails. It fires within about three days of the
   publisher's last success.
@@ -1577,7 +1621,9 @@ what this start allows, and asks before it changes anything.
 
 Open [the playbook](PLAYBOOK.md). It starts with
 `aws/diagnose.sh`, and has what each alarm means, what to do
-about it, and how to undo that.
+about it, and how to undo that. For a full relay, the response that frees it is
+a restart of coturn ([Per-exchange keys](#per-exchange-keys), Revoking), which
+[the playbook](PLAYBOOK.md#the-relay-is-full) gives with what to do before it.
 
 ## Portability
 

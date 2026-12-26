@@ -1,7 +1,7 @@
 #!/bin/bash
-# Publish the registrar's and the WebSocket relay's counts, and the days left on
-# the certificates this host serves, to CloudWatch, for the relay's alarms
-# (README.md, Monitoring).
+# Publish the registrar's and the WebSocket relay's counts, coturn's open
+# allocations, and the days left on the certificates this host serves, to
+# CloudWatch, for the relay's alarms (README.md, Monitoring).
 #
 #   publish-metrics.sh [--heartbeat]
 #
@@ -29,11 +29,15 @@
 # next run and never stops a run; meanwhile the lowest of the others is
 # published, once that day.
 #
-# The first run of each UTC day that reads the registrar's counts, with that
-# day's certificates read, also publishes one heartbeat datapoint, in the same
-# aws call as any rise. A run with nothing left to publish starts no aws
-# process. --heartbeat publishes one heartbeat and nothing else, recording
-# nothing: install.sh's test publish.
+# open_allocations is how many allocations coturn has open now, from its metrics
+# endpoint on loopback, published in a call of its own by each run that reads
+# one or more. It is not read while alcove-relay.service is switched off.
+#
+# The first run of each UTC day that reads the registrar's counts and coturn's
+# open allocations, with that day's certificates read, also publishes one
+# heartbeat datapoint, in the same aws call as any rise. A run with nothing left
+# to publish starts no aws process. --heartbeat publishes one heartbeat and
+# nothing else, recording nothing: install.sh's test publish.
 #
 # relays_paused is 1 while the relays are paused at the daily traffic budget and
 # 0 once they are not (README.md, The traffic budget). It is published in a call
@@ -55,6 +59,8 @@ BROKER_ENV_FILE="${ALCOVE_BROKER_ENV_FILE:-/etc/alcove-broker/broker.env}"
 # an instance's traffic back to its own Elastic IP (verify.sh).
 RELAY_CERTIFICATE_ADDRESS="${ALCOVE_RELAY_CERTIFICATE_ADDRESS:-127.0.0.1:443}"
 BROKER_CERTIFICATE_ADDRESS="${ALCOVE_BROKER_CERTIFICATE_ADDRESS:-127.0.0.1:8443}"
+# coturn's metrics endpoint, as turnserver.conf.tmpl sets it.
+TURN_METRICS_URL=http://127.0.0.1:9641/metrics
 # The instance role's PutMetricData permission names this namespace
 # (aws/provision.md, The instance role).
 NAMESPACE=Alcove/Relay
@@ -238,6 +244,30 @@ if [ "${#CERTIFICATES_DATA[@]}" -gt 0 ]; then
   note "published$CERTIFICATES_SUMMARY to $NAMESPACE in $ALCOVE_RELAY_METRICS_REGION"
 fi
 
+# open_allocations: the sum of coturn's turn_total_allocations samples, one for
+# each kind of client socket. coturn names the series before it has a sample, so
+# the series alone is 0; without it, nothing is printed.
+open_allocations() {
+  bounded 10 curl -sf "$TURN_METRICS_URL" 2>/dev/null | awk '
+    $1 == "#" && $2 == "TYPE" && $3 == "turn_total_allocations" { named = 1 }
+    /^turn_total_allocations[{ ]/ { open += $NF }
+    END { if (named) printf "%d", open }' || true
+}
+
+ALLOCATIONS_READ=1
+if ! switched_off alcove-relay.service; then
+  ALLOCATIONS="$(open_allocations)"
+  if [ -z "$ALLOCATIONS" ]; then
+    note "could not read coturn's open allocations at $TURN_METRICS_URL, so the day's heartbeat is not published until a run can"
+    ALLOCATIONS_READ=0
+  elif [ "$ALLOCATIONS" -gt 0 ]; then
+    aws cloudwatch put-metric-data --region "$ALCOVE_RELAY_METRICS_REGION" \
+      --namespace "$NAMESPACE" --metric-data "MetricName=open_allocations,Value=$ALLOCATIONS,Unit=Count" \
+      || die "CloudWatch refused or did not answer the publish of open_allocations=$ALLOCATIONS; the next run reads the count again"
+    note "published open_allocations=$ALLOCATIONS to $NAMESPACE in $ALCOVE_RELAY_METRICS_REGION"
+  fi
+fi
+
 DATA=()
 SUMMARY=""
 # The UTC day of the last heartbeat published, empty before the first.
@@ -375,7 +405,8 @@ elif [ -n "${ALCOVE_RELAY_WEBSOCKET_NAME:-}" ]; then
 fi
 
 HEARTBEAT_NEXT="$HEARTBEAT"
-if [ "$REGISTRAR_READ" = 1 ] && [ "$CERTIFICATES_READ" = 1 ] && [ "$HEARTBEAT" != "$TODAY" ]; then
+if [ "$REGISTRAR_READ" = 1 ] && [ "$CERTIFICATES_READ" = 1 ] && [ "$ALLOCATIONS_READ" = 1 ] \
+  && [ "$HEARTBEAT" != "$TODAY" ]; then
   DATA+=("$HEARTBEAT_DATUM")
   SUMMARY="$SUMMARY heartbeat"
   HEARTBEAT_NEXT="$TODAY"

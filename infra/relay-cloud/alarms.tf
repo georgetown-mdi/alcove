@@ -110,6 +110,25 @@ resource "aws_cloudwatch_metric_alarm" "relay_count" {
   alarm_actions       = [aws_sns_topic.alarms.arn]
 }
 
+# Fires on one reading of coturn's open allocations at the total quota. The
+# publisher reads them every five minutes outside its quiet hours. A period has
+# no datapoint where none are open, and also where the count could not be read
+# or published; an unread count holds back the day's heartbeat.
+resource "aws_cloudwatch_metric_alarm" "relay_full" {
+  alarm_name          = "alcove-relay-full"
+  alarm_description   = "The TURN relay has as many relayed connections open as it allows, so new exchanges cannot use it until some close. ${local.playbook}"
+  namespace           = "Alcove/Relay"
+  metric_name         = "open_allocations"
+  statistic           = "Maximum"
+  period              = 600
+  evaluation_periods  = 1
+  datapoints_to_alarm = 1
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  threshold           = var.relay_total_quota
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alarms.arn]
+}
+
 # Fires when two consecutive UTC days hold no heartbeat: a publisher that
 # stopped, told apart from a quiet relay.
 resource "aws_cloudwatch_metric_alarm" "publisher_heartbeat" {

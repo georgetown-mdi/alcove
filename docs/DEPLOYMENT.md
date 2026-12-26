@@ -306,7 +306,7 @@ location ^~ /api/peerjs {
     if ($alcove_origin_ok = 0) { return 403; }   # remove to skip Origin checks
 
     limit_req   zone=alcove_sig_req burst=20 nodelay;   # new-connection rate per address
-    limit_conn  alcove_sig_conn 32;                     # concurrent connections per address
+    limit_conn  alcove_sig_conn 32;                     # connections per address with a request in progress
 
     proxy_pass          http://alcove_app;              # your upstream
     proxy_http_version  1.1;
@@ -315,6 +315,8 @@ location ^~ /api/peerjs {
     proxy_set_header    Host       $host;
 }
 ```
+
+`limit_conn` in an `http` block counts a connection while a request on it is in progress, which for a WebSocket is until it closes, and not every open connection: one that has sent no request is not counted. When nginx's `worker_connections` run out, it closes idle connections to make room for new ones (measured on nginx 1.31.10).
 
 The controls belong in front of the standalone broker. Behind a load balancer, nginx sees the balancer's address rather than the client's, so recover the real client address from `X-Forwarded-For` (nginx's `real_ip` module, with `set_real_ip_from` scoped to the balancer's subnets -- not the whole VPC, which would let any host in it forge `X-Forwarded-For`). Before exposing a deployment publicly, confirm the limits suit your load, recover the real client address if you run load-balanced, and keep the Origin allowlist only with your public origins in it.
 

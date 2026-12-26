@@ -1,6 +1,6 @@
-# Publishes the registrar's and the WebSocket relay's counts, and the days left
-# on the relay's and the broker's certificates, to CloudWatch (README.md,
-# Monitoring).
+# Publishes the registrar's and the WebSocket relay's counts, coturn's open
+# allocations, and the days left on the relay's and the broker's certificates,
+# to CloudWatch (README.md, Monitoring).
 # install.sh installs it on every host and enables its timer only where
 # relay.env sets ALCOVE_RELAY_METRICS_REGION. The aws process takes its
 # credentials from the instance role (aws/provision.md, The instance role).
