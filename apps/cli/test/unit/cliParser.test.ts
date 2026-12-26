@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import * as path from "node:path";
 
 import { afterEach, expect, test, vi } from "vitest";
+import { SIGNING_FOLDER_VARIABLE } from "@alcove/cli-contract/signing-identity-location";
 import {
   disclosedColumnNames,
   inferMetadata,
@@ -274,6 +275,36 @@ test.each(COMMAND_NAMES)(
     expect(usage).toContain(`alcove ${command}`);
     expect(description).toBeDefined();
     expect(description).not.toMatch(/^(Positionals|Options|Commands):/);
+  },
+);
+
+const DOCTOR_RUN_BOTH =
+  "doctor probe over the network, doctor mount through the mount. Run both.";
+const DOCTOR_RUN_MOUNT_ALONE =
+  "run doctor mount on its network path. doctor probe does not finish here.";
+
+test.each([
+  ["a native Windows install", "win32", "", DOCTOR_RUN_MOUNT_ALONE],
+  ["the image", "linux", "/run/signing", DOCTOR_RUN_BOTH],
+  ["another machine without the image", "linux", "", DOCTOR_RUN_BOTH],
+] as const)(
+  "`doctor --help` in %s says which shared-folder checks to run",
+  async (_place, platform, signingFolder, sentence) => {
+    vi.stubEnv(SIGNING_FOLDER_VARIABLE, signingFolder);
+    const actual = Object.getOwnPropertyDescriptor(process, "platform")!;
+    Object.defineProperty(process, "platform", {
+      ...actual,
+      value: platform,
+    });
+    try {
+      const { stdout } = await parse(["doctor", "--help"]);
+      const flat = stdout.replace(/\s+/g, " ");
+      expect(flat).toContain(sentence);
+      expect(flat.includes("Run both")).toBe(sentence === DOCTOR_RUN_BOTH);
+    } finally {
+      Object.defineProperty(process, "platform", actual);
+      vi.unstubAllEnvs();
+    }
   },
 );
 
