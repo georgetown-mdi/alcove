@@ -396,6 +396,30 @@ describe("an empty stun list", () => {
     expect(report.stdout.split("\n")).toContain(shownWarning(warning.message));
   });
 
+  test.each([
+    ["the report", []],
+    ["--json", ["--json"]],
+  ])(
+    "draws no line in %s while a turn entry is refused, whose url may hold a credential",
+    async (_name, flags) => {
+      writeConfig(
+        webrtc({
+          stun: [],
+          allowed_relays: ["ok.example.org"],
+          turn: [{ url: "turn:alice:TURNCREDSECRET" }],
+        }),
+      );
+      const { stdout, stderr } = await run(
+        "check",
+        ...flags,
+        `--config-file=${configFile}`,
+      );
+      expect(stdout).toContain("the turn url names a port");
+      expect(stdout + stderr).not.toContain("TURNCREDSECRET");
+      expect(stdout).not.toContain("connection.allowed_relays");
+    },
+  );
+
   test.each<[string, object]>([
     ["the run's own TURN relay answers in its place", { turn: ["udp"] }],
     ["a provider names the relays", { turn: ["provider"] }],
