@@ -1,7 +1,7 @@
 ---
 title: "Security Incident Response Runbook"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-25"
+last_reviewed: "2026-12-26"
 ---
 
 # Security incident response runbook
@@ -263,7 +263,8 @@ What each limit was measured with: [app-shell-service-worker.md](notes/app-shell
 ### Rotate a leaked credential
 
 - **The Pages deploy token.** One `CLOUDFLARE_API_TOKEN` is set on both the `Production` and `Staging` environments, and its grant covers every Pages project on the account, production included, so a token incident rotates both. Create a new token at the scope [infra/hosted/README.md](../infra/hosted/README.md#deploying-to-cloudflare-pages) states, set it on both environments, and delete the old token in Cloudflare. Then roll back and delete deployments as [the pages steps](#stop-or-roll-back-the-pages) set out for a token incident.
-- **The OpenTofu tokens and the state credentials** are the maintainer's, outside the repository ([infra/hosted/README.md](../infra/hosted/README.md#state-and-credentials)). Replace them in Cloudflare and AWS. The co-owner takes this step only with the access [the table](#the-access-each-step-needs) names for it.
+- **The OpenTofu tokens** are in the infrastructure environments' `CLOUDFLARE_API_TOKEN` secrets ([infra/account/README.md](../infra/account/README.md#secrets)), and the two `infra/hosted` uses are also on the maintainer's machine. Create a new token at the scope [infra/hosted/README.md](../infra/hosted/README.md#state-and-credentials) or [infra/relay-cloud/README.md](../infra/relay-cloud/README.md#credentials) states, store it in each place that holds the old one, and delete the old token in Cloudflare.
+- **The state credentials** are the maintainer's own AWS profile, outside the repository: replace them in AWS. The workflows hold no AWS key: each run gets a session of at most one hour. The co-owner takes either step only with the access [the table](#the-access-each-step-needs) names for it.
 - **A secret the relay host holds** goes with the host: replace the host as above.
 
 ### Remove what a service kept
@@ -297,7 +298,7 @@ Do not ask users to clear the site's data: that deletes their saved exchanges.
 | Run the pull by hand, or delete records on the host | A Session Manager session on the host, which is administered through SSM ([provision.md](../infra/relay/aws/provision.md#the-instance-role)) |
 | Replace the relay host | An AWS principal allowed to launch an instance and move the elastic address, and the DNS provider's credential for the zone |
 | Rotate the Pages deploy token | Membership of the Cloudflare account to create and delete the token, and admin access to the repository to set environment secrets |
-| Replace the OpenTofu tokens and the state credentials | Membership of the Cloudflare account to create and delete the two tokens, and an AWS principal allowed to replace the state principal's credentials |
+| Replace the OpenTofu tokens and the state credentials | Membership of the Cloudflare account to create and delete the tokens, admin access to the repository to set environment secrets, and an AWS principal allowed to replace the state principal's credentials |
 | Publish the advisory | A repository role that can publish a security advisory |
 
 ## Exercise record

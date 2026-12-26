@@ -2,7 +2,7 @@
 
 This root describes the project's own hosted deployment of the web application -- the Cloudflare Pages project that serves it, the project's two custom domains, the DNS records for them and the Cloudflare zone settings in front of both -- so the edge settings are code a reviewer reads, and a drift is a plan that is not empty. Beside it, the project site's Pages project, served at the zone apex ([The project site](#the-project-site)), and the demo site's, a second deployment of the web application with a name of its own ([docs/DEPLOYMENT.md](../../docs/DEPLOYMENT.md#the-demo-site)). The zone's own records sit beside them: the `www` redirect, the records stating that no name in the zone sends or receives mail, the CAA records, and DNSSEC. A second zone, `alcoveproject.org`, is declared with the same zone settings and records outside any one site, and with names of its own for the same three Pages projects, `www` answering only with a redirect to the apex ([The second zone](#the-second-zone)). It is about the project's own deployments alone; an agency hosting the web application itself starts from [docs/DEPLOYMENT.md](../../docs/DEPLOYMENT.md#coordination-server) instead.
 
-A weekly workflow plans it against the live resources and fails on any difference ([infra/account/README.md](../account/README.md#the-infrastructure-workflows)), but no workflow applies it. The maintainer applies it from a machine holding credentials for the Cloudflare account and zone and for the AWS account that holds the state.
+A merge into `staging` applies it: [`.github/workflows/infra_hosted.yaml`](../../.github/workflows/infra_hosted.yaml) plans it on a pull request, and plans and applies it on the merge, through GitHub OIDC. A weekly workflow plans it against the live resources and fails on any difference ([infra/account/README.md](../account/README.md#the-infrastructure-workflows)). What still takes the maintainer's own machine is under [By hand](#by-hand).
 
 This document also holds the maintainer's runbook for the deployments themselves: the workflows that upload each site, the GitHub environments, secrets and variables they read ([Deploying to Cloudflare Pages](#deploying-to-cloudflare-pages)), the zone settings ([Custom domains and zone settings](#custom-domains-and-zone-settings)), the demo site's upload ([The demo site's upload](#the-demo-sites-upload)), and the project site ([The project site](#the-project-site)). What the hosted deployment is, which services run where, and the headers it serves are in [docs/DEPLOYMENT.md](../../docs/DEPLOYMENT.md#the-projects-hosted-web-deployment).
 
@@ -17,7 +17,7 @@ This document also holds the maintainer's runbook for the deployments themselves
 | `variables.tf`  | Every account-specific value -- the zone id, the Cloudflare account id, the three Pages project names, the two public names, the site's name, the demo site's name, and the DNS-only names (the relay host's, whose address records this root does not declare) -- with no default; and the second zone's id, apex, public names and demo site name, empty by default, and its DNSSEC switch, off by default ([The second zone](#the-second-zone))                                                                                                                                                                                                                                                                                                         |
 | `providers.tf`  | The Cloudflare provider, which reads its token from the environment |
 
-The records that serve a name, the Pages projects and DNSSEC have `prevent_destroy`, so a plan that would replace one fails instead of proposing it. The mail and CAA records do not: removing a name or a certificate authority from the list one comes from removes its record. The Pages projects' deployments are outside this root: [`pages_deploy.yaml`](../../.github/workflows/pages_deploy.yaml) uploads the web application's and the demo site's production deployments from a push to `main` and their `staging` previews from a push to `staging`, [`release.yaml`](../../.github/workflows/release.yaml) redeploys production from a release tag, [`site_publish.yaml`](../../.github/workflows/site_publish.yaml), run by hand, uploads the project site's production deployment, and [`site_deploy.yaml`](../../.github/workflows/site_deploy.yaml) its `staging` preview from a push to `staging`.
+The records that serve a name, the Pages projects and DNSSEC have `prevent_destroy`, so a plan that would destroy or replace one fails instead of proposing it, as long as its block stays in the configuration. The Pages custom domains do not: a changed name replaces the domain, and a removed block deletes it. The mail and CAA records do not either: removing a name or a certificate authority from the list one comes from removes its record. The Pages projects' deployments are outside this root: [`pages_deploy.yaml`](../../.github/workflows/pages_deploy.yaml) uploads the web application's and the demo site's production deployments from a push to `main` and their `staging` previews from a push to `staging`, [`release.yaml`](../../.github/workflows/release.yaml) redeploys production from a release tag, [`site_publish.yaml`](../../.github/workflows/site_publish.yaml), run by hand, uploads the project site's production deployment, and [`site_deploy.yaml`](../../.github/workflows/site_deploy.yaml) its `staging` preview from a push to `staging`.
 
 ## State and credentials
 
@@ -25,19 +25,26 @@ Nothing this root reads or writes as a secret is in the repository:
 
 - **State** is at `alcove/hosted/terraform.tfstate` in the AWS member account's state bucket, which [`infra/account`](../account/README.md#state-layout) declares private, versioned and encrypted at rest, configured by a gitignored `backend.hcl` passed at `tofu init` (template: `backend.hcl.example`). The state holds every value in `terraform.tfvars`, the Cloudflare account id and the zone id included. Moving a state from the management account's bucket: [infra/account/README.md](../account/README.md#moving-infrahosteds-state).
 - **Values** are in a gitignored `terraform.tfvars` (template: `terraform.tfvars.example`), which `tofu` reads from this directory by default.
-- **Credentials** come from the environment and are never variables: `CLOUDFLARE_API_TOKEN`, and the S3 state backend's AWS credentials, which the backend reads itself from its default chain (`AWS_PROFILE`, or the `AWS_*` variables): the maintainer's profile for the member account, or in a workflow one of two roles: a read-only role for plans, or a role that reads and writes this root's state and lock objects and nothing else ([infra/account/README.md](../account/README.md#credentials)). With no AWS provider in this root, nothing checks which AWS account the credentials belong to; the backend's bucket name binds the state to the account that owns it. Two Cloudflare tokens keep reads apart from changes, and neither one's permissions are edited between runs:
+- **Credentials** come from the environment and are never variables: `CLOUDFLARE_API_TOKEN`, and the S3 state backend's AWS credentials, which the backend reads itself from its default chain (`AWS_PROFILE`, or the `AWS_*` variables): the maintainer's profile for the member account, or in a workflow one of two roles:
+  - **Plan:** `alcove-infra-plan`, read-only, in the environments `infra-plan` and `infra-drift` ([infra/account/README.md, Plan role](../account/README.md#plan-role)).
+  - **Apply:** `alcove-hosted-apply`, in the environment `infra-hosted-apply`, assumed through GitHub OIDC for at most one hour a session. It holds `s3:GetObject` and `s3:PutObject` on `alcove/hosted/terraform.tfstate`; `s3:GetObject`, `s3:PutObject` and `s3:DeleteObject` on its lock object, `alcove/hosted/terraform.tfstate.tflock`; and `s3:ListBucket` only where `s3:prefix` matches `alcove/hosted/*`. It reaches nothing else in AWS, the relay root's state included ([infra/account/README.md, Hosted apply role](../account/README.md#hosted-apply-role)).
+
+  With no AWS provider in this root, nothing checks which AWS account the credentials belong to; the backend's bucket name binds the state to the account that owns it.
+
+  Two Cloudflare tokens keep reads apart from changes, and neither one's permissions are edited between runs:
   - **The plan token, `OpenTofu read`**, for import, plan and drift checks:
     - **Provider:** Cloudflare, an API token.
     - **Permissions:** Zone -> Zone Settings -> Read, Zone -> DNS -> Read and Zone -> Single Redirect -> Read on both zones, and Account -> Cloudflare Pages -> Read on the project's account.
     - **Scope:** both zones, and the project's account.
     - **Expiry:** none.
     - **Storage:** on the maintainer's Mac, the Keychain item `alcove-cloudflare-tofu`; in GitHub, the secret `CLOUDFLARE_API_TOKEN` of the environments `infra-plan` and `infra-drift` ([infra/account/README.md, Secrets](../account/README.md#secrets)).
-  - **The apply token, `OpenTofu apply`**, used only for an apply whose plan changes a Cloudflare resource:
+  - **The apply token, `OpenTofu apply`**, used for the workflow's applies, and by hand only for an apply whose plan changes a Cloudflare resource:
     - **Provider:** Cloudflare, an API token.
-    - **Permissions:** the same with Edit: Zone -> Zone Settings -> Edit, Zone -> DNS -> Edit and Zone -> Single Redirect -> Edit on the first zone, and Account -> Cloudflare Pages -> Edit on the project's account. It also holds an entry for the second zone, under which the apply of 2026-12-11 created that zone's names.
+    - **Permissions:** the same with Edit: Zone -> Zone Settings -> Edit, Zone -> DNS -> Edit and Zone -> Single Redirect -> Edit on both zones, and Account -> Cloudflare Pages -> Edit on the project's account. Applies have used each zone permission on both zones: on 2026-12-11 in the second, and by 2026-12-14 in the first.
     - **Scope:** both zones, and the project's account.
     - **Expiry:** none.
-    - **Storage:** on the maintainer's Mac, the Keychain item `alcove-cloudflare-tofu-apply`. No GitHub environment holds it yet: `infra-hosted-apply` takes it as `CLOUDFLARE_API_TOKEN` once `infra/hosted` applies from a workflow ([infra/account/README.md, Secrets](../account/README.md#secrets)).
+    - **Storage:** on the maintainer's Mac, the Keychain item `alcove-cloudflare-tofu-apply`; in GitHub, the secret `CLOUDFLARE_API_TOKEN` of the environment `infra-hosted-apply` ([infra/account/README.md, Secrets](../account/README.md#secrets)).
+    - **A limit:** Cloudflare grants DNS Edit on a whole zone, not on chosen records, so this token can also change the relay host's four records in the first zone, which [`infra/relay-cloud`](../relay-cloud/README.md#cloudflare-apply-token) declares. The two roots are kept apart at AWS, by the apply roles, but not at Cloudflare.
   - Both zones are in this one root under these two tokens, each widened to the second zone rather than paired with a new one (both are): the provider reads one token, and a second copy of this root for the second zone would try to create the Pages projects that `prevent_destroy` guards. The zone grants can name a zone in another account the maintainer has access to: the plan token reads the second zone while it is in another account ([measured](#the-second-zone-as-measured) on 2026-12-03).
   - Single Redirect is for `cloudflare_ruleset.redirects` and `cloudflare_ruleset.second_zone_redirects`; DNSSEC needs nothing beyond DNS ([measured](#what-the-live-account-and-zone-do) on 2026-10-26: the DNSSEC import ran under DNS Read). A plan of the ruleset sends its rules to the API as a dry run (`POST .../rulesets?dry_run=true`, measured against a stand-in API on 2026-10-26); a refused dry run is a plan warning, not an error.
 
@@ -51,6 +58,40 @@ The relay host's names (`dns_only_names`, whose address records this root does n
 A plan prints the account ids and the resource names this repository otherwise keeps redacted. Do not paste plan output anywhere public.
 
 ## Applying
+
+1. **Open a pull request into `staging`.** Its plan waits for the maintainer's approval in `infra-plan`, then shows in the run's summary.
+2. **Read the plan.** Read every `will be destroyed` and `must be replaced` in it. `prevent_destroy` refuses to destroy or replace a record that serves a name, a Pages project or DNSSEC while its block is in the configuration, but removing the block removes the protection with it, and the Pages custom domains have none ([What it describes](#what-it-describes)).
+3. **Merge.** The apply waits for the maintainer's approval in `infra-hosted-apply`, then plans again and applies that plan in the same job.
+
+An apply that fails partway keeps in the state what it changed, and a new run applies the rest. How to start one, how the runs queue, what they print and what Dependabot's pull requests need: [infra/account/README.md](../account/README.md#the-infrastructure-workflows).
+
+### Changing a value
+
+The values are in the `TFVARS_HOSTED` secret, not in the repository, so changing one starts no run and shows no plan. Edit `terraform.tfvars`, then, with `gh` authenticated as a repository admin:
+
+1. Store it in the environment the drift plan reads, plan it, and read the plan. The run fails on any difference, which here is the change:
+
+   ```sh
+   gh secret set TFVARS_HOSTED --env infra-drift --repo georgetown-mdi/alcove < infra/hosted/terraform.tfvars
+   gh workflow run infra_drift.yaml --ref main
+   ```
+
+2. Store it in `infra-plan` and `infra-hosted-apply` with the same command, then start the apply and approve it:
+
+   ```sh
+   gh workflow run infra_hosted.yaml --ref staging
+   ```
+
+A value a merged change needs is stored in all three before the merge. Write each map on one line ([infra/account/README.md](../account/README.md#secrets)).
+
+### By hand
+
+These take the maintainer's own machine:
+
+- **The tokens and secrets:** creating a Cloudflare token, and storing it and `TFVARS_HOSTED` in the GitHub environments.
+- **Adopting live resources** into a fresh state ([below](#adopting-the-live-resources)), and any `tofu state` command.
+- **The dashboard steps:** renaming a Pages project, and moving a zone between accounts or its DS record ([DNSSEC](#dnssec), [The order around the move](#the-order-around-the-move)).
+- **An apply while GitHub Actions is unavailable.** Apply `staging`'s tip and nothing else: the next workflow run applies `staging`, and so undoes anything it does not hold. The state's lock keeps the two from running at once.
 
 ```sh
 cd infra/hosted
@@ -66,7 +107,20 @@ tofu apply hosted.tfplan
 
 ### Adopting the live resources
 
-On a fresh state the resources already exist, so the first run adopts them into state rather than creating them: an apply that tried to create them would collide with the live ones. Import each once, after `tofu init` and before the first plan:
+On a fresh state the resources already exist, so the first run adopts them into state rather than creating them: an apply that tried to create them would collide with the live ones. The maintainer does this by hand, with no apply run waiting for approval: import each once, after `tofu init` and before the first plan, until the plan lists nothing to create. The import needs the plan token and the maintainer's own AWS profile, since the plan role cannot write the state.
+
+A single live resource added to a state that already holds the others goes through a pull request instead, with an `import` block beside its declaration, removed once applied. Its pull request's plan lists it under `to import`, and the merge imports it. Name the ids by variable, as [`infra/relay-cloud/dns.tf`](../relay-cloud/dns.tf) does, since the repository is public:
+
+```hcl
+import {
+  to = cloudflare_zone_setting.ssl
+  id = "${var.cloudflare_zone_id}/ssl"
+}
+```
+
+Do not run `tofu import` by hand for a resource `staging` does not declare yet: an apply of `staging` before the merge would destroy the live resource.
+
+The imports by hand:
 
 ```sh
 tofu import 'cloudflare_dns_record.public_name["staging"]' '<zone-id>/<record-id>'
@@ -108,7 +162,7 @@ Import the ruleset only when the zone already has an entry point for the redirec
 
 Run `tofu plan -detailed-exitcode`. Its exit code is the answer: `0` the zone and the Pages project match this root, `2` they differ and the plan lists how, `1` the plan could not run. Read a `2` as follows:
 
-- **`~` on a `cloudflare_zone_setting`, or on `content` or `proxied` of a record.** An edge setting or a record was changed in the dashboard. Apply to put it back, or change `cloudflare.tf` and apply, if the change was meant.
+- **`~` on a `cloudflare_zone_setting`, or on `content` or `proxied` of a record.** An edge setting or a record was changed in the dashboard. Apply to put it back, by a manual run of the workflow (`gh workflow run infra_hosted.yaml --ref staging`), or change `cloudflare.tf` and apply, if the change was meant.
 - **`~` on the Pages project or a domain.** A project setting was changed in the dashboard. The same choice.
 - **`~` on `cloudflare_ruleset.redirects` or `cloudflare_zone_dnssec.zone`.** A redirect rule or the DNSSEC setting was changed in the dashboard. The same choice; for DNSSEC, read [DNSSEC](#dnssec) first.
 - **Anything that must be replaced.** Stop and read it. `prevent_destroy` makes the plan fail for the records and the project rather than proposing it.
@@ -197,7 +251,7 @@ With `second_zone_id` set, `cloudflare_ruleset.redirects` answers every request 
 
 Read on 2026-12-03 through the plan token, in the dashboard, and from outside, while the zone was in the other account:
 
-- **Tokens:** the plan token's zone grants name both zones, and it reads each; Cloudflare Pages Read is on the project's account only. The apply token is not yet widened to the second zone.
+- **Tokens:** the plan token's zone grants name both zones, and it reads each; Cloudflare Pages Read is on the project's account only. The apply token was not yet widened to the second zone; it was by the apply of 2026-12-11 ([State and credentials](#state-and-credentials)).
 - **Plan and logging:** the Free plan, and no Logpush job. Web Analytics was turned on for the zone during the read and then deleted; it was not read again after.
 - **Records:** none, no redirect ruleset (only Cloudflare's managed rulesets), and no `CAA`. No name in the zone has an address, and no certificate was seen.
 - **Settings that differ from the baseline:** SSL/TLS mode `full`, Always Use HTTPS off, HSTS off, and a minimum TLS version of 1.0, where the baseline sets 1.2. Email obfuscation is on, which neither zone's resources declare.

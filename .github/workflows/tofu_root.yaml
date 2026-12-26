@@ -1,8 +1,8 @@
 name: OpenTofu Root
 
 # Plans, or plans and applies, one OpenTofu root under infra/, called by the
-# root's own workflow (infra_relay.yaml) and by the weekly drift plan
-# (infra_drift.yaml). Operator notes -- the environments and the secrets each
+# root's own workflow (infra_relay.yaml, infra_hosted.yaml) and by the weekly
+# drift plan (infra_drift.yaml). Operator notes -- the environments and the secrets each
 # run reads: infra/account/README.md, The infrastructure workflows.
 #
 # The job runs in the environment its caller names, and takes every credential

@@ -249,20 +249,26 @@ Run against a stand-in S3 endpoint on 2026-12-14, on a configuration with no res
 
 ## The infrastructure workflows
 
-Two workflows plan and apply the relay and hosted roots with the roles above.
-Both call `.github/workflows/tofu_root.yaml`, which runs one root in the environment its caller names.
+Three workflows plan and apply the relay and hosted roots with the roles above.
+Each calls `.github/workflows/tofu_root.yaml`, which runs one root in the environment its caller names.
 
 | Workflow | Runs on | Environment | What it runs |
 | --- | --- | --- | --- |
 | `infra_relay.yaml` | A pull request into `staging` that changes `infra/relay-cloud`, the workflows or `scripts/tofu-log-masks.mjs`, from a branch of this repository; a fork's is skipped | `infra-plan` | A plan of `infra/relay-cloud`, with `-lock=false` |
 | `infra_relay.yaml` | A push to `staging` that changes `infra/relay-cloud`, or a manual run on `staging` | `infra-relay-apply` | A plan, then an apply of that plan in the same job |
+| `infra_hosted.yaml` | A pull request into `staging` that changes `infra/hosted` other than its `README.md`, the workflows or `scripts/tofu-log-masks.mjs`, from a branch of this repository; a fork's is skipped | `infra-plan` | A plan of `infra/hosted`, with `-lock=false` |
+| `infra_hosted.yaml` | A push to `staging` that changes `infra/hosted` other than its `README.md`, or a manual run on `staging` | `infra-hosted-apply` | A plan, then an apply of that plan in the same job |
 | `infra_drift.yaml` | Mondays at 12:37 UTC, or a manual run on `main` | `infra-drift` | A plan of `infra/relay-cloud` and of `infra/hosted` at `staging`, with `-lock=false -detailed-exitcode` |
 
 - **Approving a plan:** a pull-request plan waits for the maintainer's approval in `infra-plan`, since it runs the branch's code with the plan role. Read the branch's diff before approving.
 - **Reading a plan:** the run's summary shows it, as does the job's log.
-- **Applies queue:** one apply runs at a time, and GitHub keeps one more waiting; a newer push replaces the waiting run, and its plan covers both changes.
+- **Approving an apply:** the approval in the apply environment comes before that run's own plan, which nobody reads before it is applied. Read the pull request's plan before merging, and approve the apply only once you have read the plan of every change it covers.
+- **What stops a destroy:** `prevent_destroy` on a resource fails a plan that would destroy or replace it while its block is in the configuration. Nothing else in the workflows refuses one: a plan that removes the block itself, or that replaces a resource without `prevent_destroy`, is applied. The `Plan:` line and every `will be destroyed` and `must be replaced` in the pull request's plan are the review.
+- **Dependabot's pull requests:** GitHub gives a run Dependabot started no environment secret, so its plan fails with `Credentials could not be loaded` once approved. A run started by a maintainer's push to the same branch plans it (both observed 2026-12-24, on the relay root).
+- **Applies queue:** for each root, one apply runs at a time, and GitHub keeps one more waiting; a newer push replaces the waiting run, and its plan covers both changes.
 - **Drift:** a difference or an error fails the scheduled run, and GitHub's notice of the failed run is the alert. The run's summary shows the plan.
-- **`infra/hosted` applies** through `infra-hosted-apply` once its own caller exists; until then the maintainer applies it by hand.
+- **A failed apply:** what it changed before it failed is in the state, and a new run of the workflow on `staging` (`gh workflow run <file> --ref staging`) plans and applies the rest. Do not re-run the failed run once `staging` has moved on: a re-run applies that run's own, older commit.
+- **A missing secret:** a run with no `TFVARS_<ROOT>` stops before `tofu init` with `The environment has no TFVARS_<ROOT> secret.`, and one with no `CLOUDFLARE_API_TOKEN` fails at the plan. Neither changes anything.
 
 ### Secrets
 
@@ -275,13 +281,15 @@ Both call `.github/workflows/tofu_root.yaml`, which runs one root in the environ
 | `TF_STATE_BUCKET` | Environment secret | All four environments | The state bucket's name |
 
 The tfvars secrets are named for their root because `infra-plan` and `infra-drift` serve both roots.
+Each copy of a root's tfvars is stored separately, so a change to a value is stored in all three environments that hold it: a pull request's plan reads `infra-plan`'s copy and the apply its own.
+Write each map in a tfvars secret on one line. GitHub masks every line of a secret, so a line holding only `}` masks every `}` in the log.
 No secret is set at the repository level: a job reads an environment's own, and a repository secret of the same name would reach any job naming it.
 Each caller passes the five names by name to `tofu_root.yaml`, which declares them: a called workflow sees no secret unless the caller passes it, and the called job's environment supplies each value.
 
 ### What a run's log shows
 
 The repository is public, and so is every run's log and summary.
-The job masks the account id before any `tofu` command runs, and prints the output of `tofu init`, `tofu plan` and `tofu apply` only after `scripts/tofu-log-masks.mjs` has masked the identifiers in it: AWS resource ids, IAM unique ids, account ids, public IPv4 addresses and the EC2 host names built from them, global IPv6 addresses and prefixes, 32-character Cloudflare ids, and email addresses.
+The job masks the account id before any `tofu` command runs, and prints the output of `tofu init`, `tofu plan` and `tofu apply` only after `scripts/tofu-log-masks.mjs` has masked the identifiers in it: AWS resource ids, IAM unique ids, account ids, public IPv4 addresses and the EC2 host names built from them, global IPv6 addresses and prefixes, 32-character Cloudflare ids, UUIDs such as a Pages deployment's id, and email addresses.
 No plan file or state is uploaded, since a plan file holds every value in state.
 
 A reader of the log or the summary still sees every resource's address, type and change, and every value of another shape: names, tags, DNS names, ports, instance types, the region, private CIDRs and `0.0.0.0/0`. ARNs show with their account id masked. GitHub masks the state bucket's name, which is a secret.
@@ -301,5 +309,6 @@ The maintainer applied this root from his own machine on 2026-12-14:
 
 Not yet known:
 
+- **An apply of `infra/hosted` from its workflow.** The drift workflow has planned it under the plan role with no changes (2026-12-20 and 2026-12-21). The hosted apply role has not been assumed: a missing permission fails the run with `AccessDenied` naming it, and the fix is a change here, applied by hand.
 - **Actions only a destroy or a relaunch needs.** The relay apply role has created and changed the relay's resources but not destroyed one. [infra/relay-cloud/README.md, Not yet observed](../relay-cloud/README.md#not-yet-observed) lists the candidate. A missing action fails the apply with `AccessDenied` naming it, and the fix is a change here, applied by hand.
 - **Administration over SSM under the parameter-read deny.** No Session Manager session or Run Command has been run with the [relay instance role](#relay-instance-role)'s deny applied. A refusal would show as a failed SSM operation, and the fix is a change here, applied by hand.

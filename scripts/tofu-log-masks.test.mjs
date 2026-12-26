@@ -59,6 +59,11 @@ describe("finding identifiers in OpenTofu output", () => {
       'zone_id = "0123456789abcdef0123456789abcdef"',
       "0123456789abcdef0123456789abcdef",
     ],
+    [
+      "a Cloudflare Pages deployment id",
+      '~ id = "01234567-89ab-4cde-8f01-23456789abcd" -> (known after apply)',
+      "01234567-89ab-4cde-8f01-23456789abcd",
+    ],
     ["an email address", 'endpoint = "owner@example.org"', "owner@example.org"],
     [
       "an EC2 host name",
