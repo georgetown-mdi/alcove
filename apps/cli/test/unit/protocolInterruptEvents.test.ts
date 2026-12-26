@@ -71,8 +71,8 @@ vi.mock("../../src/psiProgressDisplay", () => ({
 }));
 
 // A teardown a test can hold open, standing in for a hung folder or server,
-// and a notice delay short enough for a unit test. The normal teardown here
-// takes about a millisecond, far inside the delay.
+// and a notice delay a test can set. An unheld teardown does real file I/O,
+// which a loaded machine can stretch past the short default.
 const teardown = vi.hoisted(() => ({
   hold: undefined as Promise<void> | undefined,
   noticeDelayMs: 200,
@@ -350,16 +350,31 @@ test("a SIGTERM after a SIGINT still ends the run", async () => {
 });
 
 test("a cleanup that finishes quickly prints no notice", async () => {
-  const { exits } = await deliverSignals(["SIGINT"]);
-  expect(exits).toEqual([130]);
-  // Past the notice delay, so a timer the cleanup failed to clear would
-  // have fired by now.
-  await new Promise((resolve) =>
-    setTimeout(resolve, teardown.noticeDelayMs + 100),
-  );
-  expect(
-    runEvents.ordered.filter((line) => line.includes("Ctrl-C again")),
-  ).toEqual([]);
+  // A delay no cleanup reaches, so a slow machine cannot print the notice. A
+  // timer left set is found in the calls, not waited for. The odd value tells
+  // the notice timer apart from the other timers a run sets.
+  const shortDelayMs = teardown.noticeDelayMs;
+  teardown.noticeDelayMs = 987_654_321;
+  const setTimer = vi.spyOn(globalThis, "setTimeout");
+  const clearTimer = vi.spyOn(globalThis, "clearTimeout");
+  try {
+    const { exits } = await deliverSignals(["SIGINT"]);
+    expect(exits).toEqual([130]);
+    const noticeTimers = setTimer.mock.calls.flatMap(([, delayMs], call) =>
+      delayMs === teardown.noticeDelayMs
+        ? [setTimer.mock.results[call]?.value]
+        : [],
+    );
+    expect(noticeTimers).toHaveLength(1);
+    expect(clearTimer).toHaveBeenCalledWith(noticeTimers[0]);
+    expect(
+      runEvents.ordered.filter((line) => line.includes("Ctrl-C again")),
+    ).toEqual([]);
+  } finally {
+    teardown.noticeDelayMs = shortDelayMs;
+    setTimer.mockRestore();
+    clearTimer.mockRestore();
+  }
 });
 
 test("a slow cleanup says so once, and a second Ctrl-C during it exits 130 without waiting", async () => {
