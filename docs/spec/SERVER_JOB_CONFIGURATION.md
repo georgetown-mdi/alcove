@@ -259,9 +259,9 @@ A `filedrop` document's projection holds its `channel` and its tuning `options`,
 
 ### What it refuses
 
-A `400 { "error": "..." }`, in each case naming the settings to fix as the file spells them:
+A `400 { "error": "..." }`, naming any setting to fix as the file spells it:
 
-- a document the shared exchange-file schema rejects, a key no schema block reads included -- the refusal the portable-configuration rule rests on;
+- a document the shared exchange-file schema rejects, a key no schema block reads included -- the refusal the portable-configuration rule rests on. For such a key the error adds the command line's sentence on a newer Alcove, and a `format_version` above the newest the console reads is refused in the command line's words, naming the two versions and no setting ([The format version](EXCHANGE_FILE.md#the-format-version));
 - a `connection` on a channel outside the console's allowlist of `sftp`, `filedrop`, and `webrtc`, so a channel a later schema version adds is refused until it is named;
 - an `authentication` block stating `shared_secret` or `expires`. Both belong in the key file beside the configuration, which a run of it uses and rotates, so the run would neither use a stated one nor keep it;
 - a document stating the record whose absence turns an enforcement off (`expected_partner_deduplicate`) that a run composed here could not state back. It has no hold-unchanged fallback: holding a record no run enforces is the same failure one exchange later ([EXCHANGE_FILE.md](EXCHANGE_FILE.md#the-record-that-must-survive)). It is carried on the job intent instead, so the run composed here states the value the file stated.

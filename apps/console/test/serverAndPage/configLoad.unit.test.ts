@@ -214,6 +214,53 @@ describe("what the load discloses", () => {
     );
   });
 
+  test("settings this version does not know are refused as misspelled or from a newer Alcove", () => {
+    const { connection } = savedSftpDocument();
+    expect(refusal(savedSftpDocument({ surprise_field: 1 }))).toBe(
+      "The alcove.yaml in your working folder is not a valid Alcove " +
+        "configuration. This console does not recognize this setting: " +
+        "surprise_field. If the spelling is intended, the file was made by a " +
+        "newer version of Alcove than this one; use that version or a newer " +
+        "one. If it is not, correct it in the file, then open it again.",
+    );
+    expect(
+      refusal(savedSftpDocument({ surprise_field: 1, another_field: 1 })),
+    ).toMatch(
+      /does not recognize these settings: surprise_field, another_field\. If the spelling is intended/,
+    );
+    expect(
+      refusal(
+        savedSftpDocument({
+          connection: { ...(connection as object), surprise_nested: 1 },
+        }),
+      ),
+    ).toMatch(/: connection\.surprise_nested\. If the spelling is intended/);
+  });
+
+  test("a setting to fix is named apart from one that may be from a newer Alcove", () => {
+    expect(
+      refusal(
+        savedSftpDocument({ surprise_field: 1, include_own_columns: "some" }),
+      ),
+    ).toBe(
+      "The alcove.yaml in your working folder is not a valid Alcove " +
+        "configuration. Fix this setting in the file, then open it again: " +
+        "include_own_columns. Set include_own_columns to disclosed or all. " +
+        "This console does not recognize this setting: surprise_field. " +
+        "If the spelling is intended, the file was made by a newer version " +
+        "of Alcove than this one; use that version or a newer one. " +
+        "If it is not, correct it in the file, then open it again.",
+    );
+  });
+
+  test("a file of a newer format version is refused in the command line's words, naming no setting", () => {
+    expect(
+      refusal(savedSftpDocument({ format_version: 99, surprise_field: 1 })),
+    ).toMatch(
+      /^The exchange file is format version 99, made by a newer version of Alcove than this one, which reads up to version \d+\. Use the version of Alcove that made the file, or a newer one\.$/,
+    );
+  });
+
   test("a filedrop file, run in place, sends none of its paths", () => {
     const response = loadDocument({
       connection: { channel: "filedrop", path: "/srv/partner-drop" },

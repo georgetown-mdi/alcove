@@ -471,9 +471,8 @@ function newerExchangeFileIssue(
 
 /**
  * What {@link parseExchangeSpec} appends to a schema-worded unknown-key
- * refusal.
- *
- * @internal exported for testing
+ * refusal. A reader that words its own refusal around the key names appends it
+ * too.
  */
 export const NEWER_EXCHANGE_FILE_HINT =
   ". If the spelling is intended, the file was made by a newer version of " +

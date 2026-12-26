@@ -10,7 +10,7 @@
  * keeps on this side of the API throughout
  * (docs/spec/SERVER_JOB_CONFIGURATION.md, What it discloses).
  *
- * The refusals, each naming the setting as the FILE spells it
+ * The refusals, each naming any setting to fix as the FILE spells it
  * (core's `exchangeDocumentRefusal.ts`):
  *
  * - a document the shared exchange-file schema rejects, an unread key included
@@ -47,6 +47,15 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { ZodError } from "zod";
+
+import {
+  NEWER_EXCHANGE_FILE_HINT,
+  exchangeFileRefusedAsNewer,
+  parseExchangeSpec,
+  possiblyNewerSettingIssues,
+  safeParseExchangeSpec,
+} from "@alcove/core/config/exchangeSpec";
 import {
   SensitiveYamlParseError,
   describeYamlSyntaxPosition,
@@ -59,10 +68,6 @@ import {
   refusesUnallocatedServerHost,
   relayUrlRefusalSentences,
 } from "@alcove/core/config/exchangeDocumentRefusal";
-import {
-  parseExchangeSpec,
-  safeParseExchangeSpec,
-} from "@alcove/core/config/exchangeSpec";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
 import { selectRunRelay } from "@alcove/core/relayCredential";
@@ -487,13 +492,16 @@ function parsedYaml(source: string): unknown {
 
 /** The document the shared exchange-file schema reads out of the mounted file,
  * refused in the console's own words: the operator edits this file by hand, so
- * a setting it rejects is a line they can fix. The non-throwing parse is what
+ * a setting it rejects is a line they can fix. What a newer Alcove may have
+ * written is refused in the command line's words. The non-throwing parse is what
  * puts a file too deeply nested for the case conversion into the same refusal
  * as a schema violation rather than past this handler: its bound is reported at
  * the document root, which names no line to fix. */
 function parsedDocument(raw: unknown): ExchangeSpec {
   const parsed = safeParseExchangeSpec(raw);
   if (parsed.success) return parsed.data;
+  if (exchangeFileRefusedAsNewer(parsed.error))
+    throw new ConfigurationLoadRefusedError(parsed.error.issues[0].message);
   const fields = refusedDocumentFields(parsed.error, raw);
   const awaitingServerAddress = refusesUnallocatedServerHost(parsed.error);
   const unallocatedServerHostRemedy =
@@ -507,16 +515,31 @@ function parsedDocument(raw: unknown): ExchangeSpec {
       "The alcove.yaml in your working folder is not an Alcove exchange " +
         "configuration. Check the file, then open it again.",
     );
+  const possiblyNewer = refusedDocumentFields(
+    new ZodError(possiblyNewerSettingIssues(parsed.error.issues)),
+    raw,
+  );
+  const toFix = fields.filter((field) => !possiblyNewer.includes(field));
   throw new ConfigurationLoadRefusedError(
     [
       "The alcove.yaml in your working folder is not a valid Alcove " +
-        "configuration. " +
-        (fields.length === 1 ? "Fix this setting" : "Fix these settings") +
-        " in the file, then open it again: " +
-        namedFieldList(fields) +
-        ".",
+        "configuration.",
+      ...(toFix.length > 0
+        ? [
+            (toFix.length === 1 ? "Fix this setting" : "Fix these settings") +
+              ` in the file, then open it again: ${namedFieldList(toFix)}.`,
+          ]
+        : []),
       ...allowedValueSentences(parsed.error),
       ...relayUrlRefusalSentences(parsed.error),
+      ...(possiblyNewer.length > 0
+        ? [
+            "This console does not recognize " +
+              (possiblyNewer.length === 1 ? "this setting" : "these settings") +
+              `: ${namedFieldList(possiblyNewer)}${NEWER_EXCHANGE_FILE_HINT}. ` +
+              "If it is not, correct it in the file, then open it again.",
+          ]
+        : []),
       ...(awaitingServerAddress ? [unallocatedServerHostRemedy] : []),
     ].join(" "),
   );

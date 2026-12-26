@@ -1,4 +1,8 @@
+import { keepOperatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
+
 import { jobDirectory } from "./jobEnv";
+
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 
 /**
  * The resolved job-API configuration read from the environment. The job API is a
@@ -71,11 +75,15 @@ export function isJobApiEnabled(config: JobApiConfig): boolean {
   return config.dataRoot.length > 0 && config.consoleProfile;
 }
 
-/** A configuration error raised at server startup. */
+/** A configuration error raised at server startup. A message naming a path the
+ * operator set is composed with `messageWithOperatorText`, so where it is
+ * shown the path keeps its own characters. */
 export class JobApiConfigError extends Error {
-  constructor(message: string) {
-    super(message);
+  constructor(message: string | MessageWithOperatorText) {
+    const { text } = typeof message === "string" ? { text: message } : message;
+    super(text);
     this.name = "JobApiConfigError";
+    if (typeof message !== "string") keepOperatorSuppliedText(this, message);
   }
 }
 

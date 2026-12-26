@@ -7,6 +7,7 @@ import { JOB_FILE_MODE, WORKDIR_MODE } from "@jobs/workdir";
 import {
   SFTP_CREDENTIAL_SCRATCH_DIR,
   materializeSftpCredential,
+  overlapsScratchDir,
   removeSftpCredentialFile,
   resolveSftpCredentialScratchDir,
   setupSftpCredentialScratchDir,
@@ -246,6 +247,55 @@ describe("setupSftpCredentialScratchDir containment", () => {
         message: expect.stringContaining("your working folder") as string,
       }) as Error,
     );
+  });
+});
+
+describe("a folder not made yet, under a symlinked parent", () => {
+  /** A missing folder named through a link, and a scratch directory inside the
+   * place it would be made in, named without the link. */
+  function linkedMissingFolder() {
+    const base = sandbox("scratch-missing-folder");
+    const real = path.join(base, "real");
+    const link = path.join(base, "link");
+    fs.mkdirSync(real);
+    fs.symlinkSync(real, link);
+    return {
+      real,
+      missing: path.join(link, "exchange"),
+      scratchDir: path.join(real, "exchange", "sftp-credentials"),
+      elsewhere: path.join(base, "elsewhere"),
+    };
+  }
+
+  test.each([
+    ["your working folder", "dataRoot"],
+    ["the shared folder", "rendezvousDir"],
+    ["the secrets mount", "secretsDir"],
+    ["your input folder", "inputDir"],
+  ])("is refused as %s, with nothing made", (label, role) => {
+    const { real, missing, scratchDir, elsewhere } = linkedMissingFolder();
+    const as = (wanted: string) => (role === wanted ? missing : undefined);
+    expect(() =>
+      setupSftpCredentialScratchDir(
+        scratchDir,
+        as("dataRoot") ?? elsewhere,
+        [as("rendezvousDir") ?? elsewhere],
+        as("secretsDir"),
+        as("inputDir"),
+      ),
+    ).toThrowError(
+      expect.objectContaining({
+        name: "JobApiConfigError",
+        message: expect.stringContaining(`outside ${label}`) as string,
+      }) as Error,
+    );
+    expect(fs.readdirSync(real)).toEqual([]);
+  });
+
+  test("overlaps the scratch directory as a change of folder checks it", () => {
+    const { missing, scratchDir, elsewhere } = linkedMissingFolder();
+    expect(overlapsScratchDir(scratchDir, missing)).toBe(true);
+    expect(overlapsScratchDir(scratchDir, elsewhere)).toBe(false);
   });
 });
 

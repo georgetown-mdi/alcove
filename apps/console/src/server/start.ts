@@ -65,7 +65,9 @@ function logUncaughtErrors(): void {
  */
 export function exitOnBootFailure(error: unknown): never {
   if (error instanceof JobApiConfigError)
-    console.error(`The console did not start: ${error.message}`);
+    console.error(
+      `The console did not start: ${sanitizeErrorForDisplay(error)}`,
+    );
   else console.error(error);
   return process.exit(1);
 }
