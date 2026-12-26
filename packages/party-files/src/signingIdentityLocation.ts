@@ -116,29 +116,50 @@ export function locateOwnSigningIdentity(params: {
     : { ...located, path: resolved, namedAs: located.path };
 }
 
+/** The signing identity files of a party, for a run of a configuration. */
+export interface OwnSigningIdentityFiles {
+  /**
+   * Where a signing run would read its key, whether or not a file is there:
+   * the file `signing.identity_file` names, else the default location.
+   */
+  inUse?: string;
+  /**
+   * The places with a file at them, of the one `signing.identity_file` names,
+   * the signing folder's, and the one beside the configuration.
+   */
+  present: readonly string[];
+}
+
 /**
  * The signing identity files this party has for a run of the configuration at
- * `configFile`, whether or not the run signs: the one `signing.identity_file`
- * names (`configured`, as written or resolved), the one in the signing folder,
- * and the one beside the configuration. A place with nothing there is left
- * out. Found by path alone, with no file opened.
+ * `configFile`, whether or not the run signs, with `configured` its
+ * `signing.identity_file`, as written or resolved. Found by path alone, with
+ * no file opened.
  */
 export function ownSigningIdentityFiles(params: {
   configured?: string | undefined;
   configFile: string;
-}): string[] {
+}): OwnSigningIdentityFiles {
   const { configured, configFile } = params;
   const folder = configFileFolder(configFile);
+  const named =
+    configured === undefined
+      ? undefined
+      : resolveNamedFile(expandTilde(resolveWrittenPath(folder, configured)));
+  const located = locateSigningIdentity({
+    ...(named !== undefined && { configuredPath: named }),
+    configFile,
+    compareCopies: false,
+  });
   const places = [
-    ...(configured === undefined
-      ? []
-      : [
-          resolveNamedFile(expandTilde(resolveWrittenPath(folder, configured))),
-        ]),
+    ...(named === undefined ? [] : [named]),
     signingFolderIdentityPath(defaultSigningFolder()),
     path.join(folder, BESIDE_CONFIGURATION_IDENTITY_FILE_NAME),
   ];
-  return [...new Set(places)].filter((place) => existsSync(place));
+  return {
+    ...(located.kind === "located" && { inUse: located.path }),
+    present: [...new Set(places)].filter((place) => existsSync(place)),
+  };
 }
 
 /** The line a signing run logs before it connects, naming the file. */

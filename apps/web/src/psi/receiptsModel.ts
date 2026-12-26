@@ -812,7 +812,7 @@ export const IDENTITY_AT_REST_NOTICE =
   "it readable only by you, and do not put it on shared storage. To keep the " +
   `key apart from them, mount a folder of its own at ${SIGNING_FOLDER_MOUNT_POINT} ` +
   "and start the console again. A key already in your working folder stays in " +
-  "use until you move it there.";
+  "use until you move it there, renamed to alcove-signing-identity.json.";
 
 /** {@link IDENTITY_AT_REST_NOTICE} for a console on Windows, which keeps a key
  * in the working folder only where one is there already. */
