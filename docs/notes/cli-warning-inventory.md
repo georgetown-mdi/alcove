@@ -7,7 +7,7 @@ title: "CLI Warning Inventory"
 _Status: built.
 The rows listed under [Applied](#applied) are in effect.
 Every disposition below is decided: the owner ruled the 18 rows a two-lens review flagged on 2026-12-11, and their cells state the ruled outcome; every other row goes ahead as proposed.
-L110 to L126 are sites added after the first sweep.
+L110 to L128 are sites added after the first sweep.
 There is no L12: L11 covers its site, since one helper composes both messages.
 The test is the one [warning-inventory.md](warning-inventory.md) applies to the web app, read for a terminal ([The test this inventory applies](#the-test-this-inventory-applies)).
 The console's frame around a relayed line, row E5a of that note, is audited here ([The console's relayed-warning frame](#the-consoles-relayed-warning-frame-row-e5a)).
@@ -71,14 +71,14 @@ The rows left over from the earlier changes, applied as proposed:
   L2 and L71 are security notices (a host-key divergence and a regenerated signing identity); only their text changed.
 - Debug: L31.
 - Kept as warnings, unchanged: L4, L9, L11, L13, L15 to L20, L22, L25, L28, L32, L35, L51, L54, L58, L59, L60, L61, L62, L76 and L109.
-- L110 to L126, listed under [Sites added after the first sweep](#sites-added-after-the-first-sweep), with the dispositions their cells state.
+- L110 to L128, listed under [Sites added after the first sweep](#sites-added-after-the-first-sweep), with the dispositions their cells state.
   L114 was ruled after the 2026-12-11 review: a run whose ICE list holds no `stun` url asks its first TURN url's host where that url runs over UDP, and gives L89's line where it does not.
 - The CLI's folder-path refusal: the remedy now reads "Run again with your own folders: <template>, or mount the shared folder at that path and run again." (plural for two folders), and "<template>." alone where a path names something other than a folder. Under `--no-run` the text is unchanged.
 - The console's display of the relayed rows that became information: L1, L3, L5, L6, L8, L10, L14 and L118 show in the information notice beside the warning frame ([The split, as applied](#the-split-as-applied)).
 
 A later owner ruling replaced L68: a `--force` run over a file it cannot load is refused up front where no name is available to bind the new key to, and otherwise warns once before it replaces the file, naming why the file did not load and that partners who saved the old fingerprint must trust the new key. That warning takes the place of L71 on that path ([CLI.md](../CLI.md#signing-key-fingerprint)).
 
-L64's `expires` variant and L87 were information, and are warnings since a run warns of every setting it does not use ([Settings a run does not use](../spec/EXCHANGE_FILE.md#settings-a-run-does-not-use)), which also added L125 and L126.
+L64's `expires` variant and L87 were information, and are warnings since a run warns of every setting it does not use ([Settings a run does not use](../spec/EXCHANGE_FILE.md#settings-a-run-does-not-use)), which also added L127 and L128.
 
 No other row has changed.
 
