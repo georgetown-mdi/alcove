@@ -20,8 +20,9 @@ export const INVITER_DEFAULT_RELAY_OFF_REMEDY =
   "turn it on under Connection settings, and send your partner the new " +
   "invitation.";
 
-/** The same, for an accepting party's run. */
+/** The same, for an accepting party's run, whose alert states it above the
+ * switch and the retry. */
 export const ACCEPTOR_DEFAULT_RELAY_OFF_REMEDY =
   "This exchange does not use this site's relay server. If a network " +
-  "blocks direct connections, reload this page, turn it on under " +
-  "Connection settings, and accept the invitation again.";
+  "blocks direct connections, turn it on here, ask your partner to start " +
+  "their side again, then choose Try again.";

@@ -110,6 +110,7 @@ import {
   NO_DIRECT_CONNECTION_TITLE,
   PARTNER_CHANNEL_NOT_RELIABLE_TITLE,
   UNREAD_MESSAGES_OVER_LIMIT_TITLE,
+  acceptorNoDirectConnectionStep,
   noDirectConnectionMessage,
   relayFailureTitle,
   sftpFailureTitle,
@@ -166,6 +167,8 @@ import type {
 } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ExchangeErrorCategory } from "@psi/exchangeLifecycle";
 import type { ExchangeSeat } from "./exchangeRun";
+
+import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
 
 import type {
   JobCreateRefusalReason,
@@ -239,6 +242,15 @@ export interface RunFailure {
    * TURN provider issued no credential for that key. The seat shows both only
    * while the invitation can still run. */
   changeTurnKeyStep?: string;
+  /** Set on the acceptor's run in this browser that did not connect with this
+   * site's relay server switched off: the seat shows the switch beside its
+   * retry. */
+  offersDefaultRelay?: true;
+  /** Set on the acceptor's run in this browser that found no direct
+   * connection and listed no relay, where the site offers none to switch on:
+   * the seat offers its way back to the Connection settings beside its
+   * retry. */
+  offersConnectionSettings?: true;
   /** What to do before the retry. Each seat states it beside the retry alone,
    * so an alert whose invitation has expired does not. */
   retryStep?: string;
@@ -1363,6 +1375,33 @@ const PARTNER_RELAY_RETRY_STEP =
   "If only your partner turns on a relay, they can use the same invitation: " +
   "choose Try again and keep this page open.";
 
+/** What each seat's alert states and offers beside its retry where no direct
+ * connection opened. */
+function noDirectConnectionRetry(
+  cause: FailureCauseOfKind<"no-direct-connection">,
+  seat: "inviter" | "acceptor",
+  switchedOff: boolean,
+): Pick<
+  FailureContent,
+  | "retryStep"
+  | "freshInvitationBesideRetry"
+  | "offersDefaultRelay"
+  | "offersConnectionSettings"
+> {
+  if (!switchedOff && cause.turnRelay) return {};
+  if (seat === "inviter")
+    return {
+      retryStep: PARTNER_RELAY_RETRY_STEP,
+      freshInvitationBesideRetry: true,
+    };
+  return {
+    retryStep: acceptorNoDirectConnectionStep(switchedOff),
+    ...(switchedOff
+      ? { offersDefaultRelay: true as const }
+      : { offersConnectionSettings: true as const }),
+  };
+}
+
 /** A partner who never connected, or a connection that failed or stopped for a
  * cause this browser can name. */
 function connectionContent(
@@ -1471,10 +1510,7 @@ function connectionContent(
       category,
       title: NO_DIRECT_CONNECTION_TITLE,
       message: noDirectConnectionMessage(ownCause, seat, switchedOff),
-      ...((switchedOff || !ownCause.turnRelay) && {
-        freshInvitationBesideRetry: true as const,
-        ...(seat === "inviter" && { retryStep: PARTNER_RELAY_RETRY_STEP }),
-      }),
+      ...noDirectConnectionRetry(ownCause, seat, switchedOff),
       ...reportedCauseFields(sanitizedFailureMessage(error)),
     };
   }
@@ -1564,12 +1600,16 @@ function unattributedFailureContent(
           `finished. ${SHARED_FOLDER_SYNC_STEP}`
         : "The exchange could not be completed - usually " +
           `${TEMPORARY_CONNECTION_PROBLEM}.` +
-          (failedWithDefaultRelayOff(error)
-            ? ` ${seat === "acceptor" ? ACCEPTOR_DEFAULT_RELAY_OFF_REMEDY : INVITER_DEFAULT_RELAY_OFF_REMEDY}`
+          (failedWithDefaultRelayOff(error) && seat === "inviter"
+            ? ` ${INVITER_DEFAULT_RELAY_OFF_REMEDY}`
             : ""),
-    ...(failedWithDefaultRelayOff(error) && {
-      freshInvitationBesideRetry: true as const,
-    }),
+    ...(failedWithDefaultRelayOff(error) &&
+      (seat === "inviter"
+        ? { freshInvitationBesideRetry: true as const }
+        : {
+            retryStep: ACCEPTOR_DEFAULT_RELAY_OFF_REMEDY,
+            offersDefaultRelay: true as const,
+          })),
     // A rejection that is not an `Error` has no chain to attribute, and its
     // `String()` form displays as `undefined` or `[object Object]` under a label
     // promising the exchange's own account of the failure. The fixed copy above

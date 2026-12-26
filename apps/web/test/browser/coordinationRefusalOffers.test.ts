@@ -139,6 +139,7 @@ function renderAcceptor(failure: RunFailure): void {
       reattached: undefined,
       reattaching: false,
       onTryAgain: () => {},
+      onTryAgainWithDefaultRelay: () => {},
       onFixColumns: () => {},
       onChangeConnectionSettings: () => {},
       onPartnerCertificateAnswered: () => {},

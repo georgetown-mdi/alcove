@@ -332,23 +332,31 @@ describe("failureFor", () => {
       "The exchange could not be completed - usually a temporary " +
       "connection problem rather than an issue with your data.";
 
-    test.each([
-      ["inviter", INVITER_DEFAULT_RELAY_OFF_REMEDY],
-      ["acceptor", ACCEPTOR_DEFAULT_RELAY_OFF_REMEDY],
-    ] as const)(
-      "the %s's alert names the exchange's switch in its own message, once, and not in the report",
-      (seat, remedy) => {
-        const failure = failureFor("exchange", negotiationFailure(true), {
-          channel: "browser",
-          seat,
-        });
-        expect(failure.message).toBe(`${generic} ${remedy}`);
-        expect(failure.message.split(remedy)).toHaveLength(2);
-        expect(failure.reportedCause).toBe("Negotiation of connection failed.");
-        expect(failure.retry).toBe("offered");
-        expect(failure.freshInvitationBesideRetry).toBe(true);
-      },
-    );
+    test("the inviter's alert names the exchange's switch in its own message, once, and not in the report", () => {
+      const failure = failureFor("exchange", negotiationFailure(true), {
+        channel: "browser",
+        seat: "inviter",
+      });
+      expect(failure.message).toBe(
+        `${generic} ${INVITER_DEFAULT_RELAY_OFF_REMEDY}`,
+      );
+      expect(failure.reportedCause).toBe("Negotiation of connection failed.");
+      expect(failure.retry).toBe("offered");
+      expect(failure.freshInvitationBesideRetry).toBe(true);
+    });
+
+    test("the acceptor's alert names the switch beside its retry, where it shows it", () => {
+      const failure = failureFor("exchange", negotiationFailure(true), {
+        channel: "browser",
+        seat: "acceptor",
+      });
+      expect(failure.message).toBe(generic);
+      expect(failure.retryStep).toBe(ACCEPTOR_DEFAULT_RELAY_OFF_REMEDY);
+      expect(failure.offersDefaultRelay).toBe(true);
+      expect(failure.reportedCause).toBe("Negotiation of connection failed.");
+      expect(failure.retry).toBe("offered");
+      expect(failure.freshInvitationBesideRetry).toBeUndefined();
+    });
 
     const noPath = (turnRelay: boolean, defaultRelayOff: boolean) => {
       const peer = {};
@@ -366,65 +374,83 @@ describe("failureFor", () => {
     const partnerStep =
       'in the web app, they turn on "Use this site\'s relay server" under ' +
       "Connection settings; on the command line, they set connection.turn.";
-    const newInvitation =
-      " A partner who just invited you from the web app then sends you a new " +
-      "invitation.";
     const bothOnline =
       "You and your partner were both online, but your networks did not let " +
       "you connect directly";
+    const roundIt =
+      "A relay usually gets round this, and a relay on one side is often " +
+      "enough.";
+    const newInvitation =
+      " A partner who just invited you from the web app then sends you a new " +
+      "invitation.";
 
     test.each([
       [
-        "inviter",
         true,
         'choose Start over with a fresh invitation, turn on "Use this ' +
           "site's relay server\" under Connection settings, and send your " +
           "partner the new invitation.",
-        "",
       ],
       [
-        "inviter",
         false,
         'choose Start over with a fresh invitation, choose "Set a relay" ' +
           "under Connection settings, and send your partner the new " +
           "invitation.",
-        "",
       ],
-      [
-        "acceptor",
-        true,
-        'reload this page, turn on "Use this site\'s relay server" under ' +
-          "Connection settings, and accept the invitation again.",
-        newInvitation,
-      ],
-      [
-        "acceptor",
-        false,
-        'reload this page, choose "Set a relay" under Connection settings, ' +
-          "and accept the invitation again.",
-        newInvitation,
-      ],
-    ] as const)(
-      "the %s's networks let no direct connection open, with this site's relay switched off %s: both sides' way to a relay",
-      (seat, switchedOff, ownStep, ending) => {
+    ])(
+      "an inviter whose networks let no direct connection open reads both sides' way to a relay, with this site's switched off %s",
+      (switchedOff, ownStep) => {
         const failure = failureFor("exchange", noPath(false, switchedOff), {
           channel: "browser",
-          seat,
+          seat: "inviter",
         });
         expect(failure.title).toBe(NO_DIRECT_CONNECTION_TITLE);
         expect(failure.message).toBe(
-          `${bothOnline}. A relay usually gets round this, and a relay on ` +
-            `one side is often enough. On your side, ${ownStep} On your ` +
-            `partner's side: ${partnerStep}${ending}`,
+          `${bothOnline}. ${roundIt} On your side, ${ownStep} On your ` +
+            `partner's side: ${partnerStep}`,
+        );
+        expect(failure.retryStep).toBe(
+          "If only your partner turns on a relay, they can use the same " +
+            "invitation: choose Try again and keep this page open.",
         );
         expect(failure.reportedCause).toBe("Negotiation of connection failed.");
         expect(failure.retry).toBe("offered");
         expect(failure.freshInvitationBesideRetry).toBe(true);
-        expect(failure.retryStep).toBe(
-          seat === "inviter"
-            ? "If only your partner turns on a relay, they can use the same " +
-                "invitation: choose Try again and keep this page open."
-            : undefined,
+        expect(failure.offersDefaultRelay).toBeUndefined();
+        expect(failure.offersConnectionSettings).toBeUndefined();
+      },
+    );
+
+    test.each([
+      [
+        true,
+        'On your side, turn on "Use this site\'s relay server" here, ask ' +
+          "your partner to start their side again, then choose Try again.",
+      ],
+      [
+        false,
+        "On your side, choose Change connection settings, then " +
+          '"Set a relay". Ask your partner to start their side again when ' +
+          "you start yours.",
+      ],
+    ])(
+      "an acceptor's own step stands beside its retry with the control it names, with this site's switched off %s",
+      (switchedOff, ownStep) => {
+        const failure = failureFor("exchange", noPath(false, switchedOff), {
+          channel: "browser",
+          seat: "acceptor",
+        });
+        expect(failure.title).toBe(NO_DIRECT_CONNECTION_TITLE);
+        expect(failure.message).toBe(
+          `${bothOnline}. ${roundIt} On your partner's side: ${partnerStep}` +
+            newInvitation,
+        );
+        expect(failure.retryStep).toBe(ownStep);
+        expect(failure.reportedCause).toBe("Negotiation of connection failed.");
+        expect(failure.retry).toBe("offered");
+        expect(failure.offersDefaultRelay).toBe(switchedOff || undefined);
+        expect(failure.offersConnectionSettings).toBe(
+          !switchedOff || undefined,
         );
       },
     );
@@ -451,8 +477,8 @@ describe("failureFor", () => {
       );
       expect(ACCEPTOR_DEFAULT_RELAY_OFF_REMEDY).toBe(
         "This exchange does not use this site's relay server. If a network " +
-          "blocks direct connections, reload this page, turn it on under " +
-          "Connection settings, and accept the invitation again.",
+          "blocks direct connections, turn it on here, ask your partner to " +
+          "start their side again, then choose Try again.",
       );
     });
 

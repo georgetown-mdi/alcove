@@ -76,21 +76,44 @@ export const NO_DIRECT_CONNECTION_TITLE =
  * from, which decides where its relay is turned on. */
 export type NoDirectConnectionSeat = "inviter" | "acceptor" | "saved";
 
-/** What each seat does to use a relay of its own, `turnOn` standing for the
- * control its Connection settings offer. */
+/** What a seat whose relay is turned on away from the alert does to use one,
+ * `turnOn` standing for the control its Connection settings offer. The
+ * acceptor's step stands beside its retry
+ * ({@link acceptorNoDirectConnectionStep}). */
 const OWN_RELAY_STEPS: {
-  readonly [Seat in NoDirectConnectionSeat]: (turnOn: string) => string;
+  readonly [Seat in Exclude<NoDirectConnectionSeat, "acceptor">]: (
+    turnOn: string,
+  ) => string;
 } = {
   inviter: (turnOn) =>
     `choose Start over with a fresh invitation, ${turnOn} under Connection ` +
     "settings, and send your partner the new invitation.",
-  acceptor: (turnOn) =>
-    `reload this page, ${turnOn} under Connection settings, and accept the ` +
-    "invitation again.",
   saved: (turnOn) =>
     `${turnOn} under Connection settings on this exchange's page, then try ` +
     "again.",
 };
+
+/** The label of the acceptor's control that goes back to the review step,
+ * where the Connection settings are. */
+export const CHANGE_CONNECTION_SETTINGS_LABEL = "Change connection settings";
+
+/**
+ * What the acceptor does to use a relay on their side, stated above its retry:
+ * the alert shows the site's relay switch where the run left it off, and
+ * otherwise the way back to the Connection settings.
+ */
+export function acceptorNoDirectConnectionStep(switchedOff: boolean): string {
+  if (switchedOff)
+    return (
+      `On your side, turn on "${DEFAULT_RELAY_SWITCH_LABEL}" here, ask your ` +
+      "partner to start their side again, then choose Try again."
+    );
+  return (
+    `On your side, choose ${CHANGE_CONNECTION_SETTINGS_LABEL}, then ` +
+    `"${SET_RELAY_LABEL}". Ask your partner to start their side again when ` +
+    "you start yours."
+  );
+}
 
 /**
  * The catalog's sentence for a run whose networks let no direct connection
@@ -117,9 +140,13 @@ export function noDirectConnectionMessage(
   const lead = cause.turnRelay
     ? "Another relay may get round this."
     : RELAY_GETS_ROUND_IT;
+  const ownStep =
+    seat === "acceptor"
+      ? ""
+      : ` On your side, ${OWN_RELAY_STEPS[seat](turnOn)}`;
   return (
-    `${sentence} ${lead} On your side, ${OWN_RELAY_STEPS[seat](turnOn)} On ` +
-    `your partner's side: ${PARTNER_RELAY_STEP}.${newInvitation}`
+    `${sentence} ${lead}${ownStep} On your partner's side: ` +
+    `${PARTNER_RELAY_STEP}.${newInvitation}`
   );
 }
 

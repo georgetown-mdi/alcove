@@ -177,8 +177,8 @@ test(
         seat: "acceptor",
       });
       expect(alert.title).toBe(NO_DIRECT_CONNECTION_TITLE);
-      expect(alert.message).toContain(
-        `turn on "${DEFAULT_RELAY_SWITCH_LABEL}" under Connection settings`,
+      expect(alert.retryStep).toContain(
+        `turn on "${DEFAULT_RELAY_SWITCH_LABEL}" here`,
       );
       expect(alert.reportedCause).toBe(
         "timed out opening a connection to the inviter",

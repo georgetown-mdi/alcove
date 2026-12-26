@@ -1,5 +1,10 @@
+import { useEffect, useState } from "react";
+
+import { Switch } from "@mantine/core";
+
 import { describeResolvedMatching } from "@alcove/core/pairTableProjection";
 
+import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
 import { PartnerCertificateTrust } from "@console/PartnerCertificateTrust";
 import { moveOutOfWorkingFolderStep } from "@console/consoleInvitationModel";
 import styles from "@styles/app.module.css";
@@ -23,6 +28,9 @@ import { useDiscardFolder } from "./discardFolder";
 import { useJobExchangeRecordOffer } from "./useJobExchangeRecordOffer";
 import { useRunSecretRetry } from "./useRunSecretRetry";
 
+import { CHANGE_CONNECTION_SETTINGS_LABEL } from "./webFailureRemedy";
+import { DEFAULT_RELAY_SWITCH_HELP } from "./ExchangeConnectionSettings";
+
 import { acceptorRetryAllowed } from "./useAcceptorExchange";
 
 import type { AvailableRecordOffer, RunOutputs } from "@psi/runOutputs";
@@ -36,10 +44,6 @@ import type { RunSecret } from "./useRunSecretRetry";
  * back to the columns step, where the acceptor's SFTP connection is set. */
 export const CHANGE_SFTP_CONNECTION_ACCEPTOR_BODY =
   "The invitation stays valid until it expires.";
-
-/** The control that goes back to the review step, where the Connection
- * settings are. */
-export const CHANGE_CONNECTION_SETTINGS_LABEL = "Change connection settings";
 
 /** What the alert says beside the fresh-invitation link on the console, where
  * the files the accepted invitation has in the working folder stay: `alcove
@@ -75,7 +79,9 @@ export const CONSOLE_ACCEPT_CHECK_BODY =
  * failure fixed in this party's SFTP connection returns to the confirm-columns
  * step too, where that connection is set, and offers no fresh invitation; a
  * refused TURN key returns to the review step; one whose step is outside this
- * app offers no action. No failure clears any operator input but a secret typed
+ * app offers no action. A run that did not connect with this site's relay
+ * server switched off shows that switch beside its retry, and turned on there
+ * the same launch runs again with it. No failure clears any operator input but a secret typed
  * for the run ({@link RunSecret}), which the retry asks for again.
  */
 export function AcceptorExchangeSection({
@@ -93,6 +99,7 @@ export function AcceptorExchangeSection({
   reattaching,
   runSecret,
   onTryAgain,
+  onTryAgainWithDefaultRelay,
   onFixColumns,
   onChangeConnectionSettings,
   onPartnerCertificateAnswered,
@@ -140,6 +147,8 @@ export function AcceptorExchangeSection({
    * key's API token; omitted where the run takes none. */
   runSecret?: RunSecret;
   onTryAgain: () => void;
+  /** Run the same launch again with this site's relay server on. */
+  onTryAgainWithDefaultRelay: () => void;
   /** Return to the confirm-columns step with every setting intact -- the
    * recovery of a prepare-time config failure and of one fixed in the SFTP
    * connection, since the acceptor sets its own settings and its SFTP
@@ -206,7 +215,17 @@ export function AcceptorExchangeSection({
   // A failure fixed in this party's SFTP connection is fixed on the columns
   // step; a fresh invitation names the same server.
   const connectionCanResolve = failure?.changeSftpConnection === true;
-  const secretRetry = useRunSecretRetry(runSecret, onTryAgain);
+  const [relayTurnedOn, setRelayTurnedOn] = useState(false);
+  useEffect(() => {
+    setRelayTurnedOn(false);
+  }, [failure]);
+  const offersDefaultRelay = failure?.offersDefaultRelay === true && retryable;
+  const secretRetry = useRunSecretRetry(
+    runSecret,
+    offersDefaultRelay && relayTurnedOn
+      ? onTryAgainWithDefaultRelay
+      : onTryAgain,
+  );
   const changeTurnKeyStep = invitationRuns
     ? failure?.changeTurnKeyStep
     : undefined;
@@ -287,6 +306,17 @@ export function AcceptorExchangeSection({
           {retryable && failure.retryStep !== undefined && (
             <p>{failure.retryStep}</p>
           )}
+          {offersDefaultRelay && (
+            <Switch
+              label={DEFAULT_RELAY_SWITCH_LABEL}
+              description={DEFAULT_RELAY_SWITCH_HELP}
+              checked={relayTurnedOn}
+              mb="sm"
+              onChange={(event) =>
+                setRelayTurnedOn(event.currentTarget.checked)
+              }
+            />
+          )}
           {retryable && secretRetry.field}
           {retryable && (
             <FailureRecoveryButton
@@ -294,6 +324,14 @@ export function AcceptorExchangeSection({
                 failure.partnerNoShow === true ? "Keep waiting" : "Try again"
               }
               onAct={secretRetry.retry}
+              recordConfirm={recordConfirm}
+              folder={discardFolder}
+            />
+          )}
+          {retryable && failure.offersConnectionSettings === true && (
+            <FailureRecoveryButton
+              label={CHANGE_CONNECTION_SETTINGS_LABEL}
+              onAct={onChangeConnectionSettings}
               recordConfirm={recordConfirm}
               folder={discardFolder}
             />

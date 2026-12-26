@@ -7,6 +7,7 @@ import {
   acceptOffersAllowedRelays,
   acceptorSampleInUse,
   acceptorScreenReducer,
+  launchedDefaultRelayOn,
 } from "@exchange/acceptorScreenModel";
 import {
   acceptorColumnsEditorState,
@@ -564,6 +565,54 @@ describe("whether the launch may proceed", () => {
       edits: { metadata: [], standardization: [] },
     });
     expect(off.launched).not.toHaveProperty("signer");
+  });
+
+  test("turning the relay on for a second try changes no other choice, and lasts for that launch alone", () => {
+    const launched = accepted(
+      { type: "review-continued", turnProvider: undefined },
+      {
+        type: "exchange-launched",
+        edits: { metadata: [], standardization: [] },
+      },
+    );
+    const retried = acceptorScreenReducer(launched, {
+      type: "default-relay-turned-on-for-retry",
+    });
+    expect(retried).toEqual({
+      ...launched,
+      relayTurnedOnForRetry: true,
+      acceptorConnection: {
+        ...launched.acceptorConnection,
+        defaultRelayOn: true,
+      },
+      committedAllowedRelays: {
+        ...launched.committedAllowedRelays,
+        defaultRelayOn: true,
+      },
+    });
+    expect(retried.launched).toBe(launched.launched);
+    if (retried.launched === undefined) throw new Error("no launch");
+    expect(launchedDefaultRelayOn(launched, retried.launched)).toBe(false);
+    expect(launchedDefaultRelayOn(retried, retried.launched)).toBe(true);
+
+    expect(
+      acceptorScreenReducer(retried, { type: "launch-discarded" })
+        .relayTurnedOnForRetry,
+    ).toBe(false);
+    const relaunched = acceptorScreenReducer(retried, {
+      type: "exchange-launched",
+      edits: { metadata: [], standardization: [] },
+    });
+    expect(relaunched.relayTurnedOnForRetry).toBe(false);
+    expect(relaunched.launched?.defaultRelayOn).toBe(true);
+  });
+
+  test("turning the relay on with nothing launched changes nothing", () => {
+    expect(
+      acceptorScreenReducer(ACCEPTOR_SCREEN_INITIAL, {
+        type: "default-relay-turned-on-for-retry",
+      }),
+    ).toBe(ACCEPTOR_SCREEN_INITIAL);
   });
 
   test("discarding the launch clears the run and the offer", () => {
