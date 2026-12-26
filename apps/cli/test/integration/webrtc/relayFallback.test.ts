@@ -11,9 +11,13 @@ import {
 } from "@alcove/core/relayCredential";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
+import { raceOffsetStarts } from "@alcove/core/testing/connection/relayFallbackStarts";
 import { setDiagnosticSink, setLogLevel } from "@alcove/untrusted-text/logger";
 
-import { openWebRtcWithRelayFallback } from "../../../src/connection/webrtc/relayFallback";
+import {
+  CLI_RELAY_FALLBACK,
+  openWebRtcWithRelayFallback,
+} from "../../../src/connection/webrtc/relayFallback";
 import { parkWebSocketRelay } from "../../../src/connection/webrtc/websocketRelayConnection";
 import { webSocketRelayDialsFor } from "../../../src/connection/webrtc/websocketRelayDial";
 import { snapshotDiagnosticSinkAndLevel } from "../../loggingTestSupport";
@@ -25,6 +29,7 @@ import type { BrokerProcess } from "../../signaling/brokerProcess";
 import type { WebSocketRelayProcess } from "../../signaling/websocketRelayProcess";
 import type { RefusingStunServer } from "./refusingStunServer";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
+import type { OffsetStartParty } from "@alcove/core/testing/connection/relayFallbackStarts";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 import type { RTCIceServer } from "werift";
 
@@ -311,6 +316,69 @@ test.each<{ role: RendezvousRole; partner: RendezvousRole }>([
   },
   60_000,
 );
+
+test("two runs whose WebRTC paths fail at once or apart meet on the second relay where a dropped connection holds the first", async () => {
+  const secondRelay = await startWebSocketRelayProcess({});
+  try {
+    await Promise.all(
+      [-1_250, -30, 0, 30, 400, 1_250].map(async (acceptorAfterMs) => {
+        const secret = await enrolledSecret();
+        secondRelay.enroll({
+          [await deriveRelayExchangeId(secret)]: await deriveRelayKey(secret),
+        });
+        const party: OffsetStartParty<MessageConnection> = {
+          adapter: CLI_RELAY_FALLBACK,
+          park: async (url, role, createSocket, waits) => {
+            const [dial] = await webSocketRelayDialsFor(
+              { websocketRelay: url },
+              secret,
+              role,
+            );
+            return parkWebSocketRelay(dial, {
+              socketFactory: createSocket,
+              channelOpenTimeoutMs: waits.startTimeoutMs,
+              redialIntervalMs: waits.redialIntervalMs,
+              rendezvousTimeoutMs: waits.pairingTimeoutMs,
+            });
+          },
+        };
+        const [inviter, acceptor] = await raceOffsetStarts({
+          inviter: party,
+          acceptor: party,
+          relays: { left: relay.url, live: secondRelay.url },
+          acceptorAfterMs,
+          waits: {
+            startTimeoutMs: 1_500,
+            redialIntervalMs: 250,
+            pairingTimeoutMs: 7_000,
+          },
+          legMs: 20,
+        });
+        const label = `the acceptor's start ${acceptorAfterMs} ms after the inviter's`;
+        expect(inviter, label).toMatchObject({
+          value: { path: { url: secondRelay.url } },
+        });
+        expect(acceptor, label).toMatchObject({
+          value: { path: { url: secondRelay.url } },
+        });
+        if (inviter.status !== "fulfilled" || acceptor.status !== "fulfilled")
+          return;
+        const [ownRaw, partnerRaw] = [
+          inviter.value.connection,
+          acceptor.value.connection,
+        ];
+        openConnections.push(ownRaw, partnerRaw);
+        await exchangeOverWrap(secret, ownRaw, partnerRaw);
+      }),
+    );
+  } finally {
+    for (const connection of openConnections.splice(0))
+      await connection.close().catch(() => {
+        // Already terminal.
+      });
+    await secondRelay.stop();
+  }
+}, 60_000);
 
 /** A loopback port nothing listens on. */
 const UNREACHABLE_PORT = 1;

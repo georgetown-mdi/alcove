@@ -19,6 +19,15 @@ import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
  */
 
 /**
+ * How long a relay that has not started waits before it dials again after a
+ * close that calls for it (docs/spec/WEBSOCKET_RELAY.md, Dialing again), and how long an inviter's start goes unanswered on one relay before
+ * it moves to another holding the partner's start
+ * (docs/spec/WEBRTC_TRANSPORT.md, Falling back to the WebSocket relay). An
+ * arbitrary working value.
+ */
+export const RELAY_REDIAL_INTERVAL_MS = 5_000;
+
+/**
  * A failure of the path to the partner that a fallback starts on:
  * - `channel-not-opened`: the channel-open budget expired;
  * - `connection-failed`: the channel failed before it opened, as when the
@@ -103,6 +112,8 @@ export interface RelayFallbackRace<Connection> {
   }) => Promise<Connection>;
   /** The run's interrupt. */
   signal?: AbortSignal;
+  /** In place of {@link RELAY_REDIAL_INTERVAL_MS}; tests only. */
+  startMoveAfterMs?: number;
 }
 
 /** What an application supplies to race its own transports. */
@@ -135,16 +146,18 @@ export interface RelayFallbackAdapter<Connection> {
  * partner's start on any relay, which also abandons WebRTC. An inviter sends
  * it on one paired relay, the first the partner's start arrived on or else
  * the first paired in list order, and moves it to the next by that rule when
- * that relay fails, or when its pairing has ended and the partner's start
- * waits on another relay, closing that relay first; a pairing that ended with
- * this side's start unanswered moves it to any other paired relay. An acceptor
- * sends it on every relay that is or becomes paired.
+ * that relay fails. It also moves it, closing that relay first, while the
+ * partner's start waits on another relay and that relay's pairing has ended or
+ * has left this side's start unanswered for {@link RELAY_REDIAL_INTERVAL_MS}; a
+ * pairing that ended with this side's start unanswered moves it to any other
+ * paired relay. An acceptor sends it on every relay that is or becomes paired.
  *
  * @throws the WebRTC failure when it is not a path failure or the adapter
  *   takes it as fatal; a relay's failure the adapter takes as fatal; once both
  *   paths have failed, a relay's failure where the adapter takes it as the
- *   run's, the partner did not answer there or WebRTC was abandoned, and otherwise the WebRTC failure; a `closed`
- *   {@link ConnectionError} on the run's interrupt.
+ *   run's, the partner did not answer there or WebRTC was abandoned, and
+ *   otherwise the WebRTC failure; a `closed` {@link ConnectionError} on the
+ *   run's interrupt.
  */
 export function raceWebRtcAgainstRelays<Connection>(
   race: RelayFallbackRace<Connection>,
@@ -166,6 +179,9 @@ class FallbackRace<Connection> {
   private webRtcError: unknown;
   private abandoned = false;
   private chosen: ParkedRelay | undefined;
+  /** Runs while {@link chosen} is paired, from this side's start on that pairing. */
+  private answerTimer: ReturnType<typeof setTimeout> | undefined;
+  private answerOverdue = false;
   private readonly started = new Set<ParkedRelay>();
   private readonly dropped = new Set<ParkedRelay>();
   private readonly abandon = new AbortController();
@@ -243,21 +259,25 @@ class FallbackRace<Connection> {
     }
     const chosen = this.chosen;
     if (chosen !== undefined && this.isLive(chosen)) {
-      if (chosen.paired) return;
+      this.timeAnswer(chosen);
+      if (chosen.partnerStarted || (chosen.paired && !this.answerOverdue))
+        return;
       const others = live.filter((relay) => relay !== chosen);
       const next =
         others.find((relay) => relay.partnerStarted) ??
-        (chosen.unanswered ? others.find((relay) => relay.paired) : undefined);
+        (!chosen.paired && chosen.unanswered
+          ? others.find((relay) => relay.paired)
+          : undefined);
       if (next === undefined) return;
-      // A start sent into a pairing that has ended reaches nobody, and the
-      // chosen relay would send it again on re-pairing: close it first, so
-      // one live relay at a time holds the inviter's start.
+      // The chosen relay would send the start again on re-pairing: close it
+      // first, so one live relay at a time holds the inviter's start.
+      const ended = chosen.paired ? "was not answered" : "ended";
       this.dropped.add(chosen);
       chosen.close();
       this.adapter.log.debug(
         "the pairing on the WebSocket relay at " +
-          `${this.adapter.displayUrl(chosen.url)} ended, so this side starts ` +
-          `on the one at ${this.adapter.displayUrl(next.url)}`,
+          `${this.adapter.displayUrl(chosen.url)} ${ended}, so this side ` +
+          `starts on the one at ${this.adapter.displayUrl(next.url)}`,
       );
     }
     const pick =
@@ -265,7 +285,27 @@ class FallbackRace<Connection> {
       live.find((relay) => relay.paired);
     if (pick === undefined) return;
     this.chosen = pick;
+    this.stopTimingAnswer();
     this.startOn(pick);
+    this.timeAnswer(pick);
+  }
+
+  /** Time the partner's answer on the pairing `chosen` has now, if any. */
+  private timeAnswer(chosen: ParkedRelay): void {
+    if (!chosen.paired) {
+      this.stopTimingAnswer();
+      return;
+    }
+    this.answerTimer ??= setTimeout(() => {
+      this.answerOverdue = true;
+      this.advance();
+    }, this.race.startMoveAfterMs ?? RELAY_REDIAL_INTERVAL_MS);
+  }
+
+  private stopTimingAnswer(): void {
+    clearTimeout(this.answerTimer);
+    this.answerTimer = undefined;
+    this.answerOverdue = false;
   }
 
   /** Whether a relay can still carry the exchange: not failed, and not closed by this race. */
@@ -353,9 +393,9 @@ class FallbackRace<Connection> {
   /**
    * Fail once neither path can open: WebRTC has ended and every relay has
    * failed. The run fails with a relay's failure the adapter takes as the
-   * run's, or else with one of a partner that did not answer there, or else with the WebRTC failure, or, where WebRTC was
-   * abandoned, with the first relay this side started on. The others are
-   * logged.
+   * run's, or else with one of a partner that did not answer there, or else
+   * with the WebRTC failure, or, where WebRTC was abandoned, with the first
+   * relay this side started on. The others are logged.
    */
   private endIfExhausted(): void {
     if (this.settled || !this.webRtcEnded) return;
@@ -399,6 +439,7 @@ class FallbackRace<Connection> {
 
   private end(): void {
     this.settled = true;
+    this.stopTimingAnswer();
     this.race.signal?.removeEventListener("abort", this.onAbort);
     for (const remove of this.removeListeners.splice(0)) remove();
     for (const relay of this.race.relays) relay.close();

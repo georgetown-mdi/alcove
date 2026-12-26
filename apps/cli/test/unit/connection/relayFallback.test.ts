@@ -442,14 +442,20 @@ class DrivenSocket extends EventTarget {
   readyState = 0;
   bufferedAmount = 0;
   readonly closeCodes: Array<number | undefined> = [];
-  send = (): void => {};
+  send = (_data?: unknown): void => {};
   close(code?: number): void {
     this.readyState = 3;
     this.closeCodes.push(code);
   }
   pair(): void {
+    this.opens();
+    this.paired();
+  }
+  opens(): void {
     this.readyState = 1;
     this.dispatchEvent(new Event("open"));
+  }
+  paired(): void {
     this.dispatchEvent(
       new MessageEvent("message", { data: JSON.stringify({ type: "paired" }) }),
     );
@@ -550,6 +556,121 @@ test("a run whose key store is never readable again ends with that read's own fa
   expect(loadedSecretsStored.mock.calls.length).toBeGreaterThan(1);
   expect(sockets).toHaveLength(1);
 }, 30_000);
+
+/** An acceptor holding a previous secret, dialing one relay under each: the
+ * first pairs it with a partner that never starts, and the second then closes
+ * its socket with a code that is dialed again on. */
+async function runWithTwoDials(
+  stored: () => Promise<boolean>,
+  rendezvousTimeoutMs?: number,
+) {
+  const sockets: Array<{ socket: DrivenSocket; exchangeId: string }> = [];
+  const loadedSecretsStored = vi.fn(stored);
+  const interrupt = new AbortController();
+  const opening = openWebRtcWithRelayFallback(
+    {
+      location: BROKER,
+      role: "acceptor",
+      sharedSecret: "secret",
+      previousSharedSecret: "previous",
+      signal: interrupt.signal,
+      channelOpenTimeoutMs: 20,
+      ...(rendezvousTimeoutMs !== undefined && { rendezvousTimeoutMs }),
+      loadedSecretsStored,
+    },
+    ["current", "previous"].map((exchangeId) => ({
+      url: "wss://relay.test/relay",
+      source: "own" as const,
+      exchangeId,
+      relayKey: "0".repeat(64),
+      role: "acceptor" as const,
+    })),
+    {
+      redialIntervalMs: 5,
+      socketFactory: () => {
+        const socket = new DrivenSocket();
+        const entry = { socket, exchangeId: "" };
+        socket.send = (data?: unknown) => {
+          const frame = JSON.parse(String(data)) as { exchangeId?: string };
+          if (frame.exchangeId !== undefined)
+            entry.exchangeId = frame.exchangeId;
+        };
+        sockets.push(entry);
+        return socket as unknown as WebSocket;
+      },
+    },
+  );
+  opening.catch(() => {});
+  await vi.waitFor(() => expect(sockets).toHaveLength(2));
+  const dialsUnder = (exchangeId: string) =>
+    sockets.filter((entry) => entry.exchangeId === exchangeId);
+  for (const { socket } of sockets) socket.opens();
+  /** Close the newest socket under the previous secret as the relay does when it restarts. */
+  const closePrevious = () =>
+    dialsUnder("previous")
+      .at(-1)
+      ?.socket.dispatchEvent(new CloseEvent("close", { code: 1012 }));
+  const pathFails = () =>
+    (
+      webRtcDials[0] as {
+        onPathFailed: (failure: WebRtcPathFailure) => void;
+      }
+    ).onPathFailed("channel-not-opened");
+  return {
+    opening,
+    sockets,
+    dialsUnder,
+    closePrevious,
+    pathFails,
+    loadedSecretsStored,
+    interrupt,
+  };
+}
+
+test("a dial before any partner went unanswered reads no key store, and one after reads it whichever secret it is under", async () => {
+  const run = await runWithTwoDials(() => Promise.resolve(true));
+  run.closePrevious();
+  await vi.waitFor(() => expect(run.sockets).toHaveLength(3));
+  expect(run.loadedSecretsStored).not.toHaveBeenCalled();
+  run.sockets[2].socket.opens();
+  run.pathFails();
+  run.dialsUnder("current")[0].socket.paired();
+  await vi.waitFor(() => expect(run.sockets).toHaveLength(4));
+  expect(run.loadedSecretsStored).toHaveBeenCalledTimes(1);
+  run.closePrevious();
+  await vi.waitFor(() => expect(run.sockets).toHaveLength(5));
+  expect(run.loadedSecretsStored).toHaveBeenCalledTimes(2);
+  run.interrupt.abort();
+  await expect(run.opening).rejects.toMatchObject({ kind: "closed" });
+});
+
+test("once a partner went unanswered under one secret, a store that cannot be read holds back the dial under the other too", async () => {
+  const unread = new UsageError("the key store did not answer");
+  const run = await runWithTwoDials(() => Promise.reject(unread), 2_000);
+  run.pathFails();
+  webRtcRejects[0](new ConnectionError("channel did not open", "transport"));
+  run.dialsUnder("current")[0].socket.paired();
+  await vi.waitFor(() => expect(run.loadedSecretsStored).toHaveBeenCalled());
+  run.closePrevious();
+  await expect(run.opening).rejects.toBe(unread);
+  expect(run.sockets).toHaveLength(2);
+}, 30_000);
+
+test("once a partner went unanswered under one secret, secrets another run replaced end the run before the dial under the other", async () => {
+  let reads = 0;
+  const run = await runWithTwoDials(() => {
+    reads += 1;
+    return Promise.resolve(reads === 1);
+  });
+  run.pathFails();
+  run.dialsUnder("current")[0].socket.paired();
+  await vi.waitFor(() => expect(run.sockets).toHaveLength(3));
+  run.closePrevious();
+  await expect(run.opening).rejects.toBeInstanceOf(
+    SecretsReplacedWhileWaitingError,
+  );
+  expect(run.sockets).toHaveLength(3);
+});
 
 test("a relay that opens after a partner there did not answer is closed where the key store cannot be read", async () => {
   const unread = new UsageError("the key store did not answer");

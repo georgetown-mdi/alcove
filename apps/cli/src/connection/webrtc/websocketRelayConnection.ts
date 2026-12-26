@@ -1,5 +1,6 @@
 import { INACTIVITY_TIMEOUT_KEY } from "@alcove/connection-settings/connection";
 import { QueuedMessageConnection } from "@alcove/connection/messageConnection";
+import { RELAY_REDIAL_INTERVAL_MS } from "@alcove/core/connection/relayFallback";
 import { packCloseSentinel } from "@alcove/core/connection/peerjsWire";
 import { fittedCauseLink } from "@alcove/core/connection/transportOperationBounds";
 import {
@@ -105,11 +106,11 @@ export interface WebSocketRelayConnectionOptions {
   /** Ends the dial early, closing the socket. */
   signal?: AbortSignal;
   /**
-   * Called before each dial that follows a pairing whose partner did not
-   * answer. An error it resolves with fails the relay, and nothing more is
-   * dialed. A rejection, a check that could not be made, is followed by
-   * another call {@link RELAY_REDIAL_INTERVAL_MS} later in place of the dial,
-   * and is the relay's failure where the rendezvous budget ends first.
+   * Called before each dial after the first. An error it resolves with fails
+   * the relay, and nothing more is dialed. A rejection, a check that could not
+   * be made, is followed by another call {@link RELAY_REDIAL_INTERVAL_MS} later
+   * in place of the dial, and is the relay's failure where the rendezvous
+   * budget ends first.
    */
   beforeRedial?: () => Promise<ConnectionError | undefined>;
   /** Tests, and the relay check, which watches each socket's close through it. */
@@ -132,13 +133,6 @@ export interface WebSocketRelayConnectionOptions {
 
 /** Longest the socket's TCP, TLS and WebSocket handshakes may take. */
 const RELAY_OPEN_TIMEOUT_MS = 30_000;
-
-/**
- * How long a relay that has not started waits before it dials again after a
- * close that calls for it (docs/spec/WEBSOCKET_RELAY.md, The command-line
- * client). An arbitrary working value.
- */
-export const RELAY_REDIAL_INTERVAL_MS = 5_000;
 
 /**
  * Longest an answering close waits for the relay to complete it, so the close
@@ -520,6 +514,7 @@ class RelayParking implements ParkedRelay {
   private lastRefusal: ConnectionError | undefined;
   /** Why the last `beforeRedial` rejected, until one resolves. */
   private redialCheckFailure: ConnectionError | undefined;
+  private firstDial = true;
   private rendezvousEnded = false;
   private clockCorrected = false;
   private clockOffsetMs = 0;
@@ -593,7 +588,8 @@ class RelayParking implements ParkedRelay {
   }
 
   private async dialSocket(): Promise<void> {
-    if (this.unanswered) {
+    if (this.firstDial) this.firstDial = false;
+    else {
       let refusal: ConnectionError | undefined;
       try {
         refusal = await this.options.beforeRedial?.();

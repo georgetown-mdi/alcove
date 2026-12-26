@@ -168,7 +168,13 @@ export async function openRunConnectionWithRelayFallback(
     return socket;
   });
   const outcome = raceWebRtcAgainstRelays(
-    { role, relays: parked, signal, openWebRtc: options.openWebRtc },
+    {
+      role,
+      relays: parked,
+      signal,
+      startMoveAfterMs: relayOptions.redialIntervalMs,
+      openWebRtc: options.openWebRtc,
+    },
     WEB_RELAY_FALLBACK,
   );
   // Behind the race's own listener: an interrupt while it runs closes each

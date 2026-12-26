@@ -27,7 +27,10 @@ import type {
 } from "./websocketRelayConnection";
 import type { WebRtcPeerOptions } from "./weriftPeer";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { RelayFallbackAdapter } from "@alcove/core/connection/relayFallback";
+import type {
+  ParkedRelay,
+  RelayFallbackAdapter,
+} from "@alcove/core/connection/relayFallback";
 
 /**
  * The fallback from WebRTC to the WebSocket relay
@@ -97,10 +100,10 @@ export const CLI_RELAY_FALLBACK: RelayFallbackAdapter<MessageConnection> = {
  * against those relays by {@link raceWebRtcAgainstRelays}. A run the
  * coordination server refused as `ID-TAKEN` takes a partner on a relay only
  * while its key store holds the secrets it loaded, as over WebRTC; so does a
- * run whose relay partner did not answer, which also dials that relay again
- * only while it does. A store that cannot be read before such a dial is read
- * again in place of the dial, and its failure is the run's where the wait on
- * the relay ends first.
+ * run whose partner did not answer at one of its relays, which also dials any
+ * of them again only while it does. A store that cannot be read before such a
+ * dial is read again in place of the dial, and its failure is the run's where
+ * the wait on the relay ends first.
  *
  * @param relayOptions Tests only.
  */
@@ -114,16 +117,20 @@ export async function openWebRtcWithRelayFallback(
     (await options.loadedSecretsStored?.()) === false
       ? new SecretsReplacedWhileWaitingError()
       : undefined;
-  const parked = relays.map((dial) =>
+  const partnerUnanswered = (): boolean =>
+    parked.some((relay) => relay.unanswered);
+  const parked: Array<ParkedRelay> = relays.map((dial) =>
     parkWebSocketRelay(dial, {
       rendezvousTimeoutMs: options.rendezvousTimeoutMs,
       channelOpenTimeoutMs: options.channelOpenTimeoutMs,
       inactivityTimeoutMs: options.inactivityTimeoutMs,
       closeFlushTimeoutMs: options.closeFlushTimeoutMs,
       beforeRedial: () =>
-        secretsReplaced().catch((err: unknown) => {
-          throw new KeyStoreUnreadError(err);
-        }),
+        partnerUnanswered()
+          ? secretsReplaced().catch((err: unknown) => {
+              throw new KeyStoreUnreadError(err);
+            })
+          : Promise.resolve(undefined),
       ...relayOptions,
     }),
   );
@@ -133,6 +140,7 @@ export async function openWebRtcWithRelayFallback(
       role: options.role,
       relays: parked,
       signal: options.signal,
+      startMoveAfterMs: relayOptions.redialIntervalMs,
       openWebRtc: ({ signal, onPathFailed }) =>
         openWebRtcMessageConnection({
           ...options,
@@ -150,7 +158,7 @@ export async function openWebRtcWithRelayFallback(
   if (path.kind === "websocket-relay")
     try {
       if (idTaken) await assertLoadedSecretsStored(options);
-      else if (parked.some((relay) => relay.unanswered)) {
+      else if (partnerUnanswered()) {
         const replaced = await secretsReplaced();
         if (replaced !== undefined) throw replaced;
       }

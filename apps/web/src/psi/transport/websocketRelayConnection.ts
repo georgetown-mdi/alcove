@@ -29,6 +29,7 @@ import {
 import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/connection/frameSize";
 import { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
 import { DEFAULT_WEBRTC_PEER_TIMEOUT_MS } from "@alcove/connection-settings/connection";
+import { RELAY_REDIAL_INTERVAL_MS } from "@alcove/core/connection/relayFallback";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 import { toStreamCount } from "@alcove/cli-contract";
 
@@ -58,12 +59,6 @@ const DEFAULT_RELAY_PAIRING_TIMEOUT_MS = DEFAULT_WEBRTC_PEER_TIMEOUT_MS;
  * sockets and this side has sent its own: the WebRTC channel-open budget.
  */
 const DEFAULT_RELAY_START_TIMEOUT_MS = 30 * 1000;
-
-/**
- * How long after a close that calls for it the next socket is dialed, before
- * the exchange begins. An arbitrary working value.
- */
-const RELAY_REDIAL_INTERVAL_MS = 5 * 1000;
 
 /**
  * How long a socket may stay connecting before it is closed and dialed
