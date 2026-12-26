@@ -1840,7 +1840,7 @@ describe("FileSyncRendezvous entry scan and sweep contract", () => {
     const p = makeParty("aaa", flags, files);
 
     await expect(p.rdv.run(p.scope)).rejects.toMatchObject({
-      name: "UsageError",
+      name: "OtherRunFilesAtEntryError",
       message: expect.stringContaining("partner hello files"),
     });
   });
@@ -1855,7 +1855,7 @@ describe("FileSyncRendezvous entry scan and sweep contract", () => {
     );
 
     await expect(p.rdv.run(p.scope)).rejects.toMatchObject({
-      name: "UsageError",
+      name: "OtherRunFilesAtEntryError",
       message: expect.stringContaining("unexpected protocol file"),
     });
   });

@@ -447,6 +447,42 @@ export class UnfinishedHelloAtEntryError extends UsageError {
 }
 
 /**
+ * A run refused at start-up because its directories hold exchange files of
+ * another run: files no waiting partner writes, or more than one hello. A run
+ * that is still closing may yet delete its own among them. The fields let an
+ * app state its own remedy; every name is raw, for the display sink to escape.
+ */
+export class OtherRunFilesAtEntryError extends UsageError {
+  /** The directories read, one or two. An empty one is the login directory. */
+  readonly folders: ReadonlyArray<string>;
+  /**
+   * Each refused file's name, then any hello's beside them; at least one. A
+   * run that starts once only the refused files are gone takes that hello for
+   * its partner's.
+   */
+  readonly fileNames: ReadonlyArray<string>;
+  /**
+   * The age in milliseconds past which a run ignores every one of them, or
+   * undefined where age clears none.
+   */
+  readonly ignoredPastAgeMs: number | undefined;
+  constructor(
+    message: string,
+    options: ErrorOptions & {
+      folders: ReadonlyArray<string>;
+      fileNames: ReadonlyArray<string>;
+      ignoredPastAgeMs: number | undefined;
+    },
+  ) {
+    super(message, { cause: options.cause });
+    this.name = "OtherRunFilesAtEntryError";
+    this.folders = options.folders;
+    this.fileNames = options.fileNames;
+    this.ignoredPastAgeMs = options.ignoredPastAgeMs;
+  }
+}
+
+/**
  * An inbound file over {@link MAX_FRAME_SIZE_BYTES}, refused at the transport read
  * layer (the pre-`get()` size check and each adapter's per-read cap) before it is
  * held in memory. A {@link UsageError}, so the poller stops instead of re-reading

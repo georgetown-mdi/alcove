@@ -2,6 +2,7 @@ import {
   AuthenticationError,
   ConnectionError,
   LinkageTermsUnsatisfiableError,
+  OtherRunFilesAtEntryError,
   UnfinishedHelloAtEntryError,
 } from "@alcove/errors/errors";
 import { describe, expect, test } from "vitest";
@@ -44,6 +45,10 @@ import {
   noDirectConnectionStep,
 } from "@exchange/webFailureRemedy";
 import {
+  RUN_SUCCEEDED_SINCE_SAME_SECRET,
+  otherRunFilesCopy,
+} from "@psi/managed/managedFailureCopy";
+import {
   RotationPersistError,
   missedRun,
   storageFailureRun,
@@ -63,7 +68,6 @@ import { ManagedRunStoppedError } from "@psi/managed/managedWindowRuns";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
 import { NO_STANDING_CONDITION } from "@psi/managed/managedExchangeRecord";
 import { PartnerNoShowError } from "@psi/transport/waitForConnection";
-import { RUN_SUCCEEDED_SINCE_SAME_SECRET } from "@psi/managed/managedFailureCopy";
 import { applyManagedExchangeLastRun } from "@psi/managed/managedRecordLastRun";
 import { fileRejectionMessage } from "@components/csvIntake";
 import { rerunFailureLastRun } from "@psi/managed/managedRun";
@@ -1460,6 +1464,102 @@ describe("classifyManagedRunFailure: an earlier attempt's own file in the folder
   });
 });
 
+describe("classifyManagedRunFailure: another run's files in the folder", () => {
+  const refusal = (
+    fields: Partial<
+      Pick<OtherRunFilesAtEntryError, "fileNames" | "ignoredPastAgeMs">
+    > = {},
+  ) =>
+    new OtherRunFilesAtEntryError(
+      "the exchange directory must be empty; rerun with --sweep-exchange-files",
+      {
+        folders: ["/exchange"],
+        fileNames: ["a-000001-9.json"],
+        ignoredPastAgeMs: undefined,
+        ...fields,
+      },
+    );
+  const shown = (
+    error: Error,
+    over: Partial<ManagedExchangeRecord> = {},
+  ): ManagedRunFailure =>
+    classifyAgainstOneRecord(
+      error,
+      record({
+        lastRun: rerunFailureLastRun(error, NOW, false, false),
+        ...over,
+      }),
+      undefined,
+      NOW,
+      false,
+    );
+
+  test("states the one-off run's text, with no report block", () => {
+    const error = refusal();
+    expect(shown(error)).toEqual({
+      kind: "other-run-files",
+      title: "The run could not be completed",
+      message: otherRunFilesCopy(error)?.message,
+      recovery: "retry",
+    });
+  });
+
+  test.each([
+    [
+      { fileNames: ["a-000001-9.json"] },
+      ", and stops the same way if the file is still there.",
+    ],
+    [
+      { fileNames: ["a-000001-9.json", "b-000001-9.json"] },
+      ", and stops the same way if the files are still there.",
+    ],
+    [{ ignoredPastAgeMs: 3_600_000 }, "."],
+  ])(
+    "on a scheduled exchange, says what the next scheduled run does over %j",
+    (fields, ending) => {
+      const error = refusal(fields);
+      const schedule = {
+        anchor: "2026-01-06T14:00:00.000Z",
+        intervalDays: 7,
+        windowSeconds: 3600,
+        nextWindow: "2026-07-21T14:00:00.000Z",
+        consecutiveMisses: 0,
+      };
+      expect(shown(error, { schedule }).message).toBe(
+        `${otherRunFilesCopy(error)?.message} The next scheduled run also ` +
+          `tries again by itself${ending}`,
+      );
+    },
+  );
+
+  test("offers another run where the refusal states an age", () => {
+    expect(shown(refusal({ ignoredPastAgeMs: 3_600_000 }))).toMatchObject({
+      title: "The run could not be completed",
+      recovery: "retry",
+    });
+  });
+
+  test.each([
+    ["took no stamp", undefined],
+    ["holds an earlier run's failure", failed("auth")],
+  ])("names the files where the record %s", (_name, lastRun) => {
+    const failure = shown(refusal(), { lastRun });
+    expect(failure.kind).toBe("other-run-files");
+    expect(JSON.stringify(failure)).not.toContain("--sweep-exchange-files");
+  });
+
+  test("a record stores the run as a transport failure, which names no file", () => {
+    const { lastRun } = record({
+      lastRun: rerunFailureLastRun(refusal(), NOW, false, false),
+    });
+    expect(lastRun).toEqual({
+      at: new Date(NOW).toISOString(),
+      outcome: "failed",
+      failureKind: "transport",
+    });
+  });
+});
+
 describe("classifyManagedRunFailure: a no-show read against standing desync evidence", () => {
   const importMarker: ManagedLocalState = {
     imported: { importedAt: "2026-07-13T00:00:00.000Z" },
@@ -2479,6 +2579,7 @@ describe("the launch error a classified state shows", () => {
     "saved-address-refused": "withheld",
     "partner-file-too-old": "withheld",
     "earlier-attempt-file": "withheld",
+    "other-run-files": "withheld",
     "sftp-connections-refused": "withheld",
     "role-taken": "withheld",
     "message-write-unconfirmed": "attributed",

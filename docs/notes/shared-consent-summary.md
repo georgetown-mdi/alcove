@@ -271,9 +271,10 @@ sent. So the empty declared request is held against this party's own disclosure
 only where this party's `output.shareWithPartner` says the partner receives the
 matched result, the same entitlement the outbound-send gate reads. Where it does
 not, nothing crosses whatever the metadata discloses, the line reads that no
-payload is sent, and no warning is stated against it. `docs/spec/FILE_SYNC.md`
-holds the normative rule and `docs/CLI.md` the per-path account of what
-acceptance does after it states the conflict.
+payload is sent, and no warning is stated against it.
+[EXCHANGE_FILE.md](../spec/EXCHANGE_FILE.md#payload-disclosure-consent) holds
+the normative rule and `docs/CLI.md` the per-path account of what acceptance
+does after it states the conflict.
 
 ## Proposed is not applied
 

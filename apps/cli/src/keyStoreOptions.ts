@@ -277,12 +277,16 @@ export interface KeptKeyStoreConfiguration {
   vaultFlagsGiven: boolean;
 }
 
-/** The step for a secret already holding a key. */
+/**
+ * The step for a secret already holding a key. With no `kept` configuration
+ * naming the secret, the key may be another exchange's, so the delete is
+ * offered on a condition.
+ */
 function heldKeyStep(
   kept: KeptKeyStoreConfiguration | undefined,
 ): MessageWithOperatorText {
   if (kept === undefined)
-    return messageWithOperatorText`Change --vault-path to ${VAULT_SECRET_FOR_NEW_KEY}, then run the command again.`;
+    return messageWithOperatorText`Change --vault-path to ${VAULT_SECRET_FOR_NEW_KEY}, or, if no other exchange uses the key this secret holds, have this secret's current version deleted in Vault. Then run the command again.`;
   const flagsStep = kept.vaultFlagsGiven
     ? " If you change key_store.path, leave out the Vault flags, or change " +
       "--vault-path to match."

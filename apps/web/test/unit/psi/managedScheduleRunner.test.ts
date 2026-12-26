@@ -1,6 +1,7 @@
 import {
   AuthenticationError,
   ConnectionError,
+  OtherRunFilesAtEntryError,
   PeerAbortError,
 } from "@alcove/errors/errors";
 import { beforeEach, describe, expect, test } from "vitest";
@@ -1436,6 +1437,23 @@ describe("a window whose run could not confirm a message write", () => {
     ]);
 
     expect(entry.attempts).toBeGreaterThan(1);
+  });
+
+  test("a folder holding another run's files is tried again a minute later", async () => {
+    const { entry } = await tickStamped([
+      {
+        kind: "fail",
+        error: new OtherRunFilesAtEntryError("the directory must be empty", {
+          folders: ["/exchange"],
+          fileNames: ["a-000001-9.json"],
+          ignoredPastAgeMs: undefined,
+        }),
+      },
+      { kind: "succeed" },
+    ]);
+
+    expect(entry.attempts).toBe(2);
+    expect(entry.disposition).toBe("succeeded");
   });
 });
 

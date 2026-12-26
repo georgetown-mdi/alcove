@@ -454,16 +454,17 @@ describe.each([
       fs.rmSync(configFile);
     });
 
-    test("is refused, writing nothing and naming no delete, since the secret may hold another exchange's key", async () => {
+    test("is refused, writing nothing and naming the delete only where no other exchange uses the key", async () => {
       const held = vault.stored();
       const { exit, stderr } = await setUp();
       expect(exit).toBe("exit:64");
       expect(stderr).toContain(
         "already holds a key, so nothing was written. Change --vault-path to " +
           "a secret that holds no key and that your Vault policy covers, " +
-          "then run the command again.",
+          "or, if no other exchange uses the key this secret holds, have " +
+          "this secret's current version deleted in Vault. Then run the " +
+          "command again.",
       );
-      expect(stderr).not.toContain("delete");
       expect(vault.stored()).toBe(held);
       expect(fs.existsSync(configFile)).toBe(false);
     });

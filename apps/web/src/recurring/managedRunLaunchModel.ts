@@ -10,6 +10,7 @@
  */
 
 import {
+  OtherRunFilesAtEntryError,
   RoundCapacityError,
   UnfinishedHelloAtEntryError,
   causeChainSome,
@@ -36,6 +37,7 @@ import {
   OWN_LEFTOVER_FILES_STEP,
   RAN_ELSEWHERE_IMPORT_REMEDY,
   earlierAttemptFileCopy,
+  otherRunFilesCopy,
   partnerFileTooOldCopy,
   partnerProtocolRefusalCopy,
   partnerStoppedRespondingCopy,
@@ -181,6 +183,31 @@ function failureState(
  * step. */
 function wholeMessage(message: string): ManagedFailureText {
   return { cause: message, step: "", recurs: false };
+}
+
+/** The text of a run refused over another run's files, or `undefined` for any
+ * other failure. Only this live error names the files: the record holds the
+ * run as a transport failure. */
+function otherRunFilesText(
+  error: unknown,
+  { schedule }: ManagedExchangeRecord,
+): ManagedFailureText | undefined {
+  const copy = otherRunFilesCopy(error);
+  if (copy === undefined || !(error instanceof OtherRunFilesAtEntryError))
+    return undefined;
+  const files = error.fileNames.length === 1 ? "file is" : "files are";
+  return {
+    ...wholeMessage(copy.message),
+    ...(schedule === undefined
+      ? {}
+      : {
+          onPage:
+            "The next scheduled run also tries again by itself" +
+            (error.ignoredPastAgeMs === undefined
+              ? `, and stops the same way if the ${files} still there.`
+              : "."),
+        }),
+  };
 }
 
 /** The text of a run whose mint from its TURN key yielded no servers. */
@@ -586,6 +613,7 @@ const MANAGED_RUN_CAUSE_PLACEMENT: Record<
   "saved-address-refused": "withheld",
   "partner-file-too-old": "withheld",
   "earlier-attempt-file": "withheld",
+  "other-run-files": "withheld",
   "sftp-connections-refused": "withheld",
   "role-taken": "withheld",
   "message-write-unconfirmed": "attributed",
@@ -684,6 +712,8 @@ export function withShownCause(
  * partner who did not arrive, beside a file of theirs too old for the run,
  * takes {@link partnerFileTooOldCopy} where the plain no-show copy would show,
  * and a run refused over its own earlier file {@link earlierAttemptFileCopy}.
+ * On an unexpired record, a run refused over another run's files takes
+ * {@link otherRunFilesCopy} whatever the record tiers as.
  *
  * A derived tier reads the record reloaded after the run (`records.afterRun`),
  * since it rests on what THIS run stamped. The no-show rests on what stood
@@ -882,6 +912,10 @@ function classifyLaunchState(
     tier !== "expired"
   )
     return recorded("message-write-unconfirmed");
+  const otherRunFiles =
+    tier === "expired" ? undefined : otherRunFilesText(error, afterRun);
+  if (otherRunFiles !== undefined)
+    return failureState("other-run-files", otherRunFiles);
   if (
     tier === "storage" &&
     error instanceof RotationPersistError &&

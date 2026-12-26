@@ -1164,7 +1164,9 @@ The release workflow's `sbom` job, which can only read the repository, writes `a
 node scripts/release-sbom.mjs alcove-X.Y.Z.cdx.json
 ```
 
-The script lists the shipped apps and packages itself, so it needs that list to be the tag's own: run on v0.9.0-beta.1 or v0.9.0-beta.2, which have no `apps/console`, it stops. For those two tags, a copy of the script with `apps/console` taken out of its `SHIPPED` list writes the file.
+The script lists the shipped apps and packages itself, so it needs that list to be the tag's own: run on v0.9.0-beta.1 or v0.9.0-beta.2, which have no `apps/console`, it stops. For v0.9.0-beta.2, a copy of the script with `apps/console` taken out of its `SHIPPED` list writes the file; for v0.9.0-beta.1, the copy takes `packages/sftp-relay` out of that list too.
+
+The v0.9.0-beta.1 file does not list `@alcove/peerjs-broker`, this repository's own package, although the web console's server in both images bundles one module of it, `standaloneUpgradeBounds`. Two things leave it out: `apps/web` declared it under `devDependencies`, which the script deletes, and `packages/sftp-relay`, which declares it under `dependencies`, is not in the `SHIPPED` list that wrote the file. That module imports no npm package. The script does not report an own package it leaves out, only a third-party one or a workspace in its `SHIPPED` list.
 
 The script copies the manifests, the lockfile, and the vendored tarball to a temporary folder, deletes every `devDependencies` block there, installs that copy with `npm ci --omit=dev --ignore-scripts`, and runs `npm sbom --sbom-format cyclonedx --omit=dev -w packages/core -w apps/cli -w apps/web -w apps/console -w packages/sftp-relay` in it. It writes no file, and names the packages, if a third-party package that `npm ls` lists in that install, or a workspace the release ships, is missing from the BOM. It does not change the checkout.
 
