@@ -75,6 +75,8 @@ on:
       - "scripts/generate-os-package-attribution.mjs"
       - "NOTICE-os-packages-default.tsv"
       - "NOTICE-os-packages-fips.tsv"
+      # Copied into both images. fips_base_image.yaml compares it with its own.
+      - "NOTICE-os-packages-fips-ubi9.tsv"
       - "NOTICE-os-packages-sftp-relay.tsv"
       # Both sides of the production-scope measurement below are read by this
       # one lister, so an edit to it moves what that step measures.

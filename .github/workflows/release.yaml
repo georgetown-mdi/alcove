@@ -1891,6 +1891,13 @@ jobs:
           file: ${{ matrix.file }}
           platforms: linux/${{ matrix.arch }}
           push: false
+          load: ${{ matrix.image == 'fips' }}
           tags: alcove:dry-run
           cache-from: type=gha,scope=dry-run-${{ matrix.image }}-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=dry-run-${{ matrix.image }}-${{ matrix.arch }}
+
+      # The Red Hat UBI 9 image, from the -fips image the step above loaded. No
+      # release publishes it.
+      - name: Build the UBI 9 FIPS image
+        if: ${{ matrix.image == 'fips' }}
+        run: node scripts/fips-base-smoke.mjs alcove:dry-run --build-only

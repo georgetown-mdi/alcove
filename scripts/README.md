@@ -39,7 +39,8 @@ check off it. Beside them:
   `image_smoke.yaml` and `fips-base-smoke.mjs` run between two containers of
   each image they build;
 - `fips-base-smoke.mjs`, which `fips_base_image.yaml` runs to build Alcove on
-  FIPS base images and check what it built;
+  FIPS base images and check what it built, and `release.yaml`'s dry run to
+  build the one on Red Hat's UBI 9;
 - `docker-hub-repositories.mjs`, the check that each Docker Hub repository a
   release copies to exists and is public, which `image_smoke.yaml` runs on a
   release pull request;

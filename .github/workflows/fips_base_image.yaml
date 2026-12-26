@@ -6,6 +6,9 @@ name: FIPS Base Image
 # -fips image; here it takes one built from this tree, so an edit to that
 # image's entrypoint is tested with the recipe that relies on it.
 #
+# The image on the base support/fips-ubi9/Dockerfile pins also gets the setuid,
+# package list and vulnerability checks. No release publishes it.
+#
 # image_smoke.yaml tests the -fips image itself. This workflow is apart from it
 # so that only a change to what the recipe reads runs these builds.
 on:
@@ -15,6 +18,7 @@ on:
     branches: [main, staging]
     paths:
       - "support/fips-base/**"
+      - "support/fips-ubi9/**"
       - "Dockerfile.fips"
       - "openssl-fips-only.cnf"
       - "docker-entrypoint.sh"
@@ -22,8 +26,12 @@ on:
       - "support/fips-probe/**"
       - "scripts/stage-runtime.mjs"
       - "scripts/fips-base-smoke.mjs"
+      - "scripts/generate-os-package-attribution.mjs"
+      - "NOTICE-os-packages-fips-ubi9.tsv"
       - "scripts/signed-exchange-smoke.mjs"
       - "scripts/wait-container-pair.mjs"
+      - ".github/actions/scan-image/**"
+      - ".github/trivyignore.yaml"
       - ".github/workflows/fips_base_image.yaml"
       - "!**/*.md"
 
@@ -47,6 +55,8 @@ jobs:
       # A step's `if:` is not given the secrets context, so whether the Docker
       # Hub token is set reaches the login step below through this.
       DOCKERHUB_LOGIN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
+      # The tag the smoke script gives the image the last steps check.
+      UBI9_IMAGE: alcove:fips-base-ubi9-node-minimal
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -93,3 +103,43 @@ jobs:
 
       - name: Build and smoke it on each FIPS base image
         run: node scripts/fips-base-smoke.mjs alcove:fips-smoke
+
+      # Read from the image's file system on the runner: the base has no `find`.
+      # image_smoke.yaml holds the published images to the same empty set.
+      - name: Assert the UBI 9 image has no setuid or setgid file
+        run: |
+          set -euo pipefail
+          container=$(docker create "$UBI9_IMAGE")
+          docker export "$container" | tar -tvf - >"$RUNNER_TEMP/ubi9-files.txt"
+          docker rm "$container" >/dev/null
+          found=$(awk '$1 ~ /^[^d].*[sS]/' "$RUNNER_TEMP/ubi9-files.txt")
+          if [ -n "$found" ]; then
+            echo "the UBI 9 image has setuid or setgid files, which support/fips-base/clear-setuid.mjs clears:" >&2
+            printf '%s\n' "$found" >&2
+            exit 1
+          fi
+          echo "no setuid or setgid file among $(wc -l <"$RUNNER_TEMP/ubi9-files.txt") paths"
+
+      # On a failed comparison, the list this image yields is kept as the
+      # artifact a regeneration commits from. It states no comparison between
+      # architectures, this job building amd64 only.
+      - name: Compare the UBI 9 image's OS packages against its attribution list
+        id: attribution_check
+        run: node scripts/generate-os-package-attribution.mjs fips-ubi9 --image "$UBI9_IMAGE" --check
+      - name: Generate the attribution list from the image
+        if: ${{ failure() && steps.attribution_check.outcome == 'failure' }}
+        run: node scripts/generate-os-package-attribution.mjs fips-ubi9 --image "$UBI9_IMAGE"
+      - name: Upload the generated attribution list
+        if: ${{ failure() && steps.attribution_check.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fips-ubi9-os-packages
+          path: NOTICE-os-packages-fips-ubi9.tsv
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Scan the UBI 9 image for vulnerable packages
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/scan-image
+        with:
+          image-ref: ${{ env.UBI9_IMAGE }}

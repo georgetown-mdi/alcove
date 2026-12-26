@@ -700,6 +700,7 @@ for (const {
         "NOTICE-os-packages.md",
         "NOTICE-os-packages-default.tsv",
         "NOTICE-os-packages-fips.tsv",
+        "NOTICE-os-packages-fips-ubi9.tsv",
       ];
       for (const file of files) {
         const copy = image.runtimeCopies.find(({ dests }) =>
