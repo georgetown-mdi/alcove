@@ -49,7 +49,7 @@ const USAGE =
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
 /** An arbitrary working value. */
-export const RECENT_DAYS = 14;
+const RECENT_DAYS = 14;
 
 const SHARED_FOLDERS = [
   "briefs",
@@ -291,7 +291,7 @@ async function boardSources() {
 }
 
 /** The printed list: the uncovered entries, then the kept ones, largest first. */
-export function report(judged, scratch) {
+function report(judged, scratch) {
   const megabytes = (bytes) => `${(bytes / 1024 / 1024).toFixed(2)} MB`;
   const total = (entries) =>
     megabytes(entries.reduce((sum, { bytes }) => sum + bytes, 0));

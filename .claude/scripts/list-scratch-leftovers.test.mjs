@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -204,6 +205,11 @@ describe("awaitsResult", () => {
   });
 });
 
+// Made per run: this file is tracked, so a name written in it is a cited one.
+const [OLD_RUN, CITED_RUN, AUDITED, LEFT] = Array.from({ length: 4 }, () =>
+  randomUUID(),
+);
+
 // Each run reads every tracked file of the checkout, several seconds of work.
 describe("list-scratch-leftovers.mjs", { timeout: 60_000 }, () => {
   let dir;
@@ -219,16 +225,16 @@ describe("list-scratch-leftovers.mjs", { timeout: 60_000 }, () => {
     dir = mkdtempSync(join(tmpdir(), "scratch-leftovers-"));
     scratch = join(dir, "scratch");
     research = join(dir, "research");
-    put("scratch/handoffs/zz-old-run.result.md");
-    put("scratch/handoffs/zz-cited-run.result.md");
-    put("scratch/zz-audited-7.csv");
-    put("scratch/zz-left-7/inner.txt");
+    put(`scratch/handoffs/${OLD_RUN}.result.md`);
+    put(`scratch/handoffs/${CITED_RUN}.result.md`);
+    put(`scratch/${AUDITED}.csv`);
+    put(`scratch/${LEFT}/inner.txt`);
     put("research/INDEX.md", "nothing");
-    put("research/audits/shards/one.md", "from zz-audited-7.csv");
+    put("research/audits/shards/one.md", `from ${AUDITED}.csv`);
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  const bodies = { [`10/${STUB_FIRST_ID}`]: "zz-cited-run.result.md" };
+  const bodies = { [`10/${STUB_FIRST_ID}`]: `${CITED_RUN}.result.md` };
   const list = (args = [scratch, research], options = {}) =>
     runBoardScript("list-scratch-leftovers.mjs", args, { bodies, ...options });
 
@@ -238,15 +244,16 @@ describe("list-scratch-leftovers.mjs", { timeout: 60_000 }, () => {
     expect(run.code).toBe(0);
     const [left, kept] = run.stdout.split("\nKept: ");
     expect(left).toContain("Not covered by the keep rule: 2 entries");
-    expect(left).toMatch(/^\d+\.\d\d MB {2}\/.*\/scratch\/zz-left-7$/m);
-    expect(left).toContain(`${scratch}/handoffs/zz-old-run.result.md\n`);
+    expect(left).toMatch(/^\d+\.\d\d MB {2}\//m);
+    expect(left).toContain(`${scratch}/${LEFT}\n`);
+    expect(left).toContain(`${scratch}/handoffs/${OLD_RUN}.result.md\n`);
     expect(kept).toContain(
-      `${scratch}/handoffs/zz-cited-run.result.md  (cited by 10/${STUB_FIRST_ID})`,
+      `${scratch}/handoffs/${CITED_RUN}.result.md  (cited by 10/${STUB_FIRST_ID})`,
     );
     expect(kept).toContain(
-      `${scratch}/zz-audited-7.csv  (cited by research/audits/shards/one.md)`,
+      `${scratch}/${AUDITED}.csv  (cited by research/audits/shards/one.md)`,
     );
-    expect(existsSync(join(scratch, "zz-left-7/inner.txt"))).toBe(true);
+    expect(existsSync(join(scratch, `${LEFT}/inner.txt`))).toBe(true);
     expect(scratchEntries(scratch)).toHaveLength(4);
     expect(readFileSync(join(research, "INDEX.md"), "utf8")).toBe("nothing");
   });
