@@ -175,7 +175,6 @@ test("once the console has made the key, it says accepting turns signing on, and
   const { reference } = await review();
   const made = await manager.resolveSigningFingerprint({
     identityLabel: CONSOLE_IDENTITY,
-    exportCertificate: false,
   });
   if (made.kind !== "ok") throw new Error(`no key was made: ${made.kind}`);
   expect(made.created).toBe(true);

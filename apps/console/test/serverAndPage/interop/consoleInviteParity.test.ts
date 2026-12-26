@@ -265,7 +265,6 @@ describe("a console WebRTC invitation", () => {
       await consoleMinting();
     const identity = await manager.resolveSigningFingerprint({
       identityLabel: INVITER_IDENTITY,
-      exportCertificate: false,
     });
     if (identity.kind !== "ok")
       throw new Error(`the console made no identity: ${identity.kind}`);

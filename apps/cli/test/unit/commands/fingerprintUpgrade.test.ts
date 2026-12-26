@@ -9,7 +9,6 @@ import {
   generateSigningIdentity,
   isDualCertificate,
   ownCertificateFingerprints,
-  serializeCertificate,
   serializeSigningIdentity,
   SIGNING_IDENTITY_V2_VERSION,
   SIGNING_IDENTITY_VERSION,
@@ -157,23 +156,17 @@ describe("making an identity", () => {
     },
   );
 
-  test("a v1 identity loads and is not rewritten, with or without an export", async () => {
+  test("a v1 identity loads and is not rewritten", async () => {
     const { idPath, fingerprint } = await saveIdentity(
       "id.json",
       await v1Identity(),
     );
     const before = fs.readFileSync(idPath);
     const statBefore = fs.statSync(idPath);
-    const plain = await run({ "identity-file": idPath });
-    const exported = await run({
-      "identity-file": idPath,
-      "export-certificate": path.join(dir, "cert.json"),
-    });
-    for (const result of [plain, exported]) {
-      expect(result.thrown).toBeUndefined();
-      expect(result.stdout).toBe(`${fingerprint}\n`);
-      expect(result.stderr).toContain("It signs with ECDSA P-256 alone.");
-    }
+    const result = await run({ "identity-file": idPath });
+    expect(result.thrown).toBeUndefined();
+    expect(result.stdout).toBe(`${fingerprint}\n`);
+    expect(result.stderr).toContain("It signs with ECDSA P-256 alone.");
     expect(fs.readFileSync(idPath).equals(before)).toBe(true);
     expect(fs.statSync(idPath).mtimeMs).toBe(statBefore.mtimeMs);
     expect(written(idPath).version).toBe(SIGNING_IDENTITY_VERSION);
@@ -710,39 +703,6 @@ describe("--upgrade", () => {
       expect(stderr).not.toContain("is unchanged");
     });
 
-    test("after the rename, says to run the command again, which writes the skipped export and leaves the identity as upgraded", async () => {
-      const { idPath } = await saveIdentity("id.json", await v1Identity());
-      const certPath = path.join(dir, "cert.json");
-      const options = {
-        "identity-file": idPath,
-        upgrade: true,
-        "export-certificate": certPath,
-      };
-      const first = await run(options, SIGNS, (target, content) => {
-        const temp = `${target}.tmp.test`;
-        fs.writeFileSync(temp, content, { mode: 0o600 });
-        fs.renameSync(temp, target);
-        throw failure("EINVAL", "EINVAL: invalid argument, fsync");
-      });
-      expect((first.thrown as Error).message).toBe("exit:69");
-      expect(first.stderr).toContain(
-        "Run the same command again to write the certificate export.",
-      );
-      expect(fs.existsSync(certPath)).toBe(false);
-      const afterFirst = fs.readFileSync(idPath);
-
-      const second = await run(options);
-      expect(second.thrown).toBeUndefined();
-      expect(fs.readFileSync(idPath).equals(afterFirst)).toBe(true);
-      const upgraded = await loadSigningIdentity(idPath);
-      expect(fs.readFileSync(certPath, "utf8")).toBe(
-        serializeCertificate(upgraded!.certificate),
-      );
-      expect(second.stdout).toBe(
-        `${await computeCertificateFingerprint(upgraded!.certificate)}\n`,
-      );
-    });
-
     test("after a file that holds neither the original nor the upgrade, says to check which identity it holds and gives the cause", async () => {
       const { idPath } = await saveIdentity("id.json", await v1Identity());
       const { stdout, stderr, thrown } = await run(
@@ -783,249 +743,6 @@ describe("--upgrade", () => {
       expect(stderr).not.toContain("is unchanged");
       expect(stderr).not.toContain("was upgraded");
     });
-  });
-});
-
-describe("--export-certificate", () => {
-  /** An identity upgraded through the command, with both certificates. */
-  async function upgradedIdentity(label?: string): Promise<{
-    idPath: string;
-    predecessor: string;
-    current: string;
-  }> {
-    const v1 = await v1Identity(label);
-    const { idPath } = await saveIdentity("id.json", v1);
-    expect((await run({ "identity-file": idPath, upgrade: true })).thrown).toBe(
-      undefined,
-    );
-    const upgraded = await loadSigningIdentity(idPath);
-    return {
-      idPath,
-      predecessor: serializeCertificate(v1.certificate),
-      current: serializeCertificate(upgraded!.certificate),
-    };
-  }
-
-  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
-    "an export that cannot be written after the upgrade still shows both fingerprints and says only the export failed",
-    async () => {
-      const v1 = await v1Identity();
-      const { idPath, fingerprint: old } = await saveIdentity("id.json", v1);
-      const readOnlyDir = path.join(dir, "read-only");
-      fs.mkdirSync(readOnlyDir);
-      fs.chmodSync(readOnlyDir, 0o500);
-      const certPath = path.join(readOnlyDir, "cert.json");
-      let result: Awaited<ReturnType<typeof run>>;
-      try {
-        result = await run({
-          "identity-file": idPath,
-          upgrade: true,
-          "export-certificate": certPath,
-        });
-      } finally {
-        fs.chmodSync(readOnlyDir, 0o700);
-      }
-      const { stdout, stderr, thrown } = result;
-      expect((thrown as Error).message).toBe("exit:64");
-      expect(stdout).toBe("");
-      const upgraded = await loadSigningIdentity(idPath);
-      const fresh = await computeCertificateFingerprint(upgraded!.certificate);
-      expect(isDualCertificate(upgraded!.certificate)).toBe(true);
-      expect(stderr).toContain(`Upgraded the signing key at ${idPath}.`);
-      expect(stderr).toContain(
-        `Replaced fingerprint: ${old}. New fingerprint: ${fresh}.`,
-      );
-      expect(stderr).toContain(
-        `the signing key at ${idPath} was upgraded (replaced ` +
-          `fingerprint ${old}, new fingerprint ${fresh}) and only the ` +
-          `certificate export failed: could not write certificate to ${certPath}`,
-      );
-      expect(
-        stderr
-          .split("\n")
-          .find((line) => line.includes("only the certificate export failed"))
-          ?.endsWith(DELETE_COPIES_SENTENCE),
-      ).toBe(true);
-      expect(fs.existsSync(certPath)).toBe(false);
-    },
-  );
-
-  test("an export refused after the upgrade names both fingerprints in its error, at the error level", async () => {
-    const { idPath, fingerprint: old } = await saveIdentity(
-      "id.json",
-      await v1Identity(),
-    );
-    const certPath = path.join(dir, "cert.json");
-    // The probe runs after the export is checked and before it is written, so
-    // another file takes the path in between.
-    const racing: MlDsa87Support = {
-      verifies: async () => true,
-      signs: async () => {
-        fs.writeFileSync(certPath, "an earlier file\n");
-        return true;
-      },
-    };
-    const { stdout, stderr, thrown } = await run(
-      {
-        "identity-file": idPath,
-        upgrade: true,
-        "export-certificate": certPath,
-        "log-level": "error",
-      },
-      racing,
-    );
-    expect((thrown as Error).message).toBe("exit:64");
-    expect(stdout).toBe("");
-    const fresh = await computeCertificateFingerprint(
-      (await loadSigningIdentity(idPath))!.certificate,
-    );
-    expect(stderr).not.toContain("Replaced fingerprint:");
-    expect(stderr).toContain(
-      `the signing key at ${idPath} was upgraded (replaced fingerprint ` +
-        `${old}, new fingerprint ${fresh}) and `,
-    );
-    expect(stderr.trimEnd().endsWith(DELETE_COPIES_SENTENCE)).toBe(true);
-    expect(fs.readFileSync(certPath, "utf8")).toBe("an earlier file\n");
-  });
-
-  test("a file one byte short of a certificate holding U+FFFD is refused without --force, as the predecessor and as the current one", async () => {
-    const label = "Party�A";
-    const { idPath, predecessor, current } = await upgradedIdentity(label);
-    for (const certificate of [predecessor, current]) {
-      const whole = Buffer.from(certificate, "utf8");
-      const at = whole.indexOf(Buffer.from("�", "utf8"));
-      expect(at).toBeGreaterThan(-1);
-      const short = Buffer.concat([
-        whole.subarray(0, at + 2),
-        whole.subarray(at + 3),
-      ]);
-      expect(short.toString("utf8")).toBe(certificate);
-      const certPath = path.join(dir, "cert.json");
-      fs.writeFileSync(certPath, short);
-      const identityBefore = fs.readFileSync(idPath);
-      const { thrown } = await run({
-        "identity-file": idPath,
-        "export-certificate": certPath,
-      });
-      expect((thrown as Error).message).toBe("exit:64");
-      expect(fs.readFileSync(certPath).equals(short)).toBe(true);
-      expect(fs.readFileSync(idPath).equals(identityBefore)).toBe(true);
-    }
-  });
-
-  test("a file holding the current certificate is left in place", async () => {
-    const { idPath, current } = await upgradedIdentity();
-    const certPath = path.join(dir, "cert.json");
-    fs.writeFileSync(certPath, current);
-    const statBefore = fs.statSync(certPath);
-    const { stderr, thrown } = await run({
-      "identity-file": idPath,
-      "export-certificate": certPath,
-    });
-    expect(thrown).toBeUndefined();
-    expect(stderr).not.toContain("replaced the certificate");
-    expect(fs.readFileSync(certPath, "utf8")).toBe(current);
-    expect(fs.statSync(certPath).mtimeMs).toBe(statBefore.mtimeMs);
-  });
-
-  test("a file holding the succession's predecessor is replaced without --force, and the run says so", async () => {
-    const { idPath, predecessor, current } = await upgradedIdentity();
-    const certPath = path.join(dir, "cert.json");
-    fs.writeFileSync(certPath, predecessor);
-    const { stderr, thrown } = await run({
-      "identity-file": idPath,
-      "export-certificate": certPath,
-    });
-    expect(thrown).toBeUndefined();
-    expect(fs.readFileSync(certPath, "utf8")).toBe(current);
-    expect(stderr).toContain(
-      `replaced the certificate at ${certPath}, which held this key's ` +
-        "certificate from before its upgrade, with its current one.",
-    );
-  });
-
-  test("any other certificate is refused without --force", async () => {
-    const { idPath } = await upgradedIdentity();
-    const certPath = path.join(dir, "cert.json");
-    const other = serializeCertificate((await v1Identity()).certificate);
-    fs.writeFileSync(certPath, other);
-    const before = fs.readFileSync(idPath);
-    const { thrown } = await run({
-      "identity-file": idPath,
-      "export-certificate": certPath,
-    });
-    expect((thrown as Error).message).toBe("exit:64");
-    expect(fs.readFileSync(certPath, "utf8")).toBe(other);
-    expect(fs.readFileSync(idPath).equals(before)).toBe(true);
-  });
-
-  test("the predecessor is not recognized once the succession is removed", async () => {
-    const { idPath, predecessor } = await upgradedIdentity();
-    const document = JSON.parse(fs.readFileSync(idPath, "utf8")) as Record<
-      string,
-      unknown
-    >;
-    delete document["succession"];
-    fs.writeFileSync(idPath, JSON.stringify(document), { mode: 0o600 });
-    const certPath = path.join(dir, "cert.json");
-    fs.writeFileSync(certPath, predecessor);
-    const { thrown } = await run({
-      "identity-file": idPath,
-      "export-certificate": certPath,
-    });
-    expect((thrown as Error).message).toBe("exit:64");
-    expect(fs.readFileSync(certPath, "utf8")).toBe(predecessor);
-  });
-
-  test("an upgrade replaces an export of the identity it upgrades with the successor's certificate", async () => {
-    const v1 = await v1Identity();
-    const { idPath } = await saveIdentity("id.json", v1);
-    const certPath = path.join(dir, "cert.json");
-    fs.writeFileSync(certPath, serializeCertificate(v1.certificate));
-    const { stdout, stderr, thrown } = await run({
-      "identity-file": idPath,
-      upgrade: true,
-      "export-certificate": certPath,
-    });
-    expect(thrown).toBeUndefined();
-    const upgraded = await loadSigningIdentity(idPath);
-    expect(fs.readFileSync(certPath, "utf8")).toBe(
-      serializeCertificate(upgraded!.certificate),
-    );
-    expect(stdout).toBe(
-      `${await computeCertificateFingerprint(upgraded!.certificate)}\n`,
-    );
-    expect(stderr).toContain(`replaced the certificate at ${certPath}`);
-  });
-
-  test("an upgrade writes the successor's certificate to a free path", async () => {
-    const { idPath } = await saveIdentity("id.json", await v1Identity());
-    const certPath = path.join(dir, "cert.json");
-    const { thrown } = await run({
-      "identity-file": idPath,
-      upgrade: true,
-      "export-certificate": certPath,
-    });
-    expect(thrown).toBeUndefined();
-    const upgraded = await loadSigningIdentity(idPath);
-    expect(fs.readFileSync(certPath, "utf8")).toBe(
-      serializeCertificate(upgraded!.certificate),
-    );
-  });
-
-  test("an upgrade refuses an export over another file before changing the identity", async () => {
-    const { idPath } = await saveIdentity("id.json", await v1Identity());
-    const before = fs.readFileSync(idPath);
-    const certPath = path.join(dir, "cert.json");
-    fs.writeFileSync(certPath, "an earlier file\n");
-    const { thrown } = await run({
-      "identity-file": idPath,
-      upgrade: true,
-      "export-certificate": certPath,
-    });
-    expect((thrown as Error).message).toBe("exit:64");
-    expect(fs.readFileSync(idPath).equals(before)).toBe(true);
-    expect(fs.readFileSync(certPath, "utf8")).toBe("an earlier file\n");
   });
 });
 

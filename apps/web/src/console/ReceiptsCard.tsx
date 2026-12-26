@@ -24,7 +24,6 @@ import {
 import { useRequestGeneration } from "@utils/requestGeneration";
 
 import {
-  CERTIFICATE_EXPORT_NOTICE,
   IDENTITY_MISSING_PROBLEM,
   MAX_AGE_DAYS_LABEL,
   MAX_AGE_LABEL,
@@ -33,7 +32,6 @@ import {
   RETENTION_NOTE_NOTICE,
   RETENTION_NOTE_PLACEHOLDER,
   SIGNING_IDENTITY_DIVERGENCE_POINTER,
-  certificateNotExportedNotice,
   commandBelow,
   defaultKeyFolderMayBeShared,
   defaultKeyFolderPlace,
@@ -219,7 +217,6 @@ function fingerprintFailureMessage(
  * `ok` outcome, whatever the child's exit. */
 function upgradeFailureMessage(
   outcome: Exclude<SigningFingerprintOutcome, { kind: "ok" }>,
-  exportCertificate: boolean,
   key: SigningKeyInUse,
 ): FingerprintFailure {
   switch (outcome.kind) {
@@ -245,7 +242,7 @@ function upgradeFailureMessage(
           `The ${commandBelow(key)} upgrades it, or prints ` +
           "the reason it cannot, such as a signing key file that changed " +
           "while the upgrade ran.",
-        command: upgradeIdentityCommand(exportCertificate, key),
+        command: upgradeIdentityCommand(key),
       };
     case "timeout":
     case "error":
@@ -256,7 +253,7 @@ function upgradeFailureMessage(
           `${commandBelow(key)}: it upgrades your signing key if ` +
           "that is still needed, or prints the reason it cannot. Then show " +
           "your fingerprint again before you send it to your partner.",
-        command: upgradeIdentityCommand(exportCertificate, key),
+        command: upgradeIdentityCommand(key),
       };
     default:
       return fingerprintFailureMessage(outcome, key);
@@ -384,8 +381,6 @@ export function ReceiptsCard({
   const [resolving, setResolving] = useState(false);
   const [failure, setFailure] = useState<FingerprintFailure>();
   const [locationPickerOpen, setLocationPickerOpen] = useState(false);
-  const [exportCertificate, setExportCertificate] = useState(false);
-  const [exportedName, setExportedName] = useState<string>();
   // At a picked location this is the name of the file the operator chose in the
   // browse, which admits any character but a control one or a separator, so it
   // is escaped where it renders below -- the browse's own listing escapes it the
@@ -396,7 +391,6 @@ export function ReceiptsCard({
   const [upgradable, setUpgradable] = useState(false);
   const [upgrading, setUpgrading] = useState(false);
   const [upgradedStatement, setUpgradedStatement] = useState<string>();
-  const [certificateNotExported, setCertificateNotExported] = useState(false);
   // The draft as of this render, so a resolved fingerprint merges into whatever
   // the operator has by the time it lands, not the draft captured at the button
   // press: `onChange` replaces the whole draft, and the request spawns a real
@@ -474,7 +468,6 @@ export function ReceiptsCard({
     draft.ownFingerprint === undefined;
   const divergent = signingIdentityDivergence(draft, identity) !== undefined;
   const regenerationNotice = identityRegenerationNotice(signingKey);
-  const notExportedNotice = certificateNotExportedNotice(signingKey);
   const upgradeNotice = identityUpgradeNotice(signingKey);
   const set = <TField extends keyof ReceiptsDraft>(
     field: TField,
@@ -493,7 +486,6 @@ export function ReceiptsCard({
     setFailure(undefined);
     setUpgradable(false);
     setUpgradedStatement(undefined);
-    setCertificateNotExported(false);
   }, [draft.mode, identityLocationKey, fingerprintRequests]);
 
   // An effect, so that StrictMode's second mount sends the choice again after
@@ -549,7 +541,6 @@ export function ReceiptsCard({
   ): void {
     setIdentityFileName(outcome.identityFileName);
     setIdentityFolder(outcome.identityFolder);
-    setExportedName(outcome.certificateFileName);
     setJustCreated(outcome.created);
     setUpgradable(outcome.upgradable === true);
     onChange(
@@ -566,25 +557,22 @@ export function ReceiptsCard({
     setUpgrading(true);
     setFailure(undefined);
     setUpgradedStatement(undefined);
-    setCertificateNotExported(false);
     const answered = onUpgrade?.();
     const outcome = await send(() =>
-      upgradeSigningIdentity({
-        exportCertificate,
-        ...(sharedFolders !== undefined ? { sharedFolders } : {}),
-      }),
+      upgradeSigningIdentity(
+        sharedFolders !== undefined ? { sharedFolders } : {},
+      ),
     );
     answered?.(outcome);
     if (!fingerprintRequests.isCurrent(request)) return;
     setUpgrading(false);
     if (outcome.kind !== "ok") {
-      setFailure(upgradeFailureMessage(outcome, exportCertificate, signingKey));
+      setFailure(upgradeFailureMessage(outcome, signingKey));
       if (outcome.kind === "timeout" || outcome.kind === "error")
         onChange(receiptsWithoutResolvedIdentity(draftRef.current));
       return;
     }
     showIdentity(outcome);
-    setCertificateNotExported(outcome.certificateExportFailed === true);
     if (outcome.replacedFingerprint !== undefined)
       setUpgradedStatement(
         identityUpgradedStatement(
@@ -601,7 +589,6 @@ export function ReceiptsCard({
     setResolving(true);
     setFailure(undefined);
     setUpgradedStatement(undefined);
-    setCertificateNotExported(false);
     const location = draftRef.current.identityLocation;
     const earlier = running.current;
     let outcome: SigningFingerprintOutcome;
@@ -617,7 +604,6 @@ export function ReceiptsCard({
       outcome = await send(
         () =>
           resolveSigningFingerprint(identity, {
-            exportCertificate,
             ...(location !== undefined ? { identityLocation: location } : {}),
             ...(sharedFolders !== undefined ? { sharedFolders } : {}),
           }),
@@ -700,14 +686,6 @@ export function ReceiptsCard({
                   ? "This creates your signing key if you do not have one yet, and shows the same fingerprint every time after that."
                   : "This reads the key at the file in use and shows its fingerprint. A file that is not yet in place is reported rather than created, with one exception: a file removed between that check and the read is created again at that path."}
               </Text>
-              <Checkbox
-                checked={exportCertificate}
-                onChange={(event) =>
-                  setExportCertificate(event.currentTarget.checked)
-                }
-                label="Also write out my public certificate"
-                description={CERTIFICATE_EXPORT_NOTICE}
-              />
               <div>
                 <Button
                   size="xs"
@@ -722,9 +700,7 @@ export function ReceiptsCard({
                   }}
                 >
                   {draft.ownFingerprint !== undefined
-                    ? exportCertificate
-                      ? "Write out my certificate"
-                      : "Show it again"
+                    ? "Show it again"
                     : draft.identityLocation === undefined
                       ? "Create or show my fingerprint"
                       : "Show my fingerprint"}
@@ -782,11 +758,7 @@ export function ReceiptsCard({
                             : keyFolderRead(draft.identityLocation)
                         })`
                       : ""}
-                    .
-                    {exportedName !== undefined
-                      ? ` Your public certificate is in ${exportedName}.`
-                      : ""}{" "}
-                    Send your partner this fingerprint, so they can check that
+                    . Send your partner this fingerprint, so they can check that
                     the key is yours.
                   </Text>
                   {divergent && (
@@ -802,21 +774,6 @@ export function ReceiptsCard({
                     >
                       {upgradedStatement}
                     </Text>
-                  )}
-                  {certificateNotExported && (
-                    <>
-                      <Text
-                        size="sm"
-                        role="status"
-                        className={styles.wrapLongText}
-                      >
-                        {notExportedNotice.message}
-                      </Text>
-                      <IdentityCommandLines
-                        command={notExportedNotice.command}
-                        ariaLabel="command exporting your public certificate"
-                      />
-                    </>
                   )}
                   {upgradable && (
                     <Alert

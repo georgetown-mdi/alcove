@@ -153,12 +153,6 @@ interface SinkCase<Outcome> {
   readonly name: string;
   readonly says: readonly string[];
   readonly drive: () => Promise<Outcome>;
-  /**
-   * The errno this message quotes names the path a second time, which nobody
-   * marked and the sink therefore escapes. What the mark decides is the copy
-   * the message itself composed, so that copy is what the case reads.
-   */
-  readonly relaysPathAgain?: boolean;
 }
 
 /** A refusal: the error the driver raised, plus the path it names. */
@@ -206,15 +200,10 @@ function stubLog(): { log: ReturnType<typeof getLogger>; lines: string[] } {
 function expectPathAsTyped(
   outcome: LineOutcome,
   says: readonly string[],
-  relaysPathAgain = false,
 ): void {
   const text = outcome.lines.join("\n");
   for (const phrase of says) expect(text).toContain(phrase);
   expect(text).toContain(outcome.filePath);
-  if (relaysPathAgain) {
-    expect(text).toContain(`${says[0]} ${outcome.filePath}`);
-    return;
-  }
   expect(text).not.toContain(escaped(outcome.filePath));
 }
 
@@ -1114,63 +1103,6 @@ const MORE_COMMAND_LINES: readonly SinkCase<LineOutcome>[] = [
     },
   },
   {
-    name: "fingerprint: an --export-certificate path that is the identity file",
-    says: ["is the signing key file itself"],
-    drive: async () => {
-      const filePath = backslashedPath("identity.json");
-      const lines = await stderrLinesOf(() =>
-        fingerprintHandler(
-          argvOf({
-            "identity-file": filePath,
-            "export-certificate": filePath,
-            identity: "Test Party",
-            force: false,
-          }),
-        ),
-      );
-      return { filePath, lines };
-    },
-  },
-  {
-    name: "fingerprint: an --export-certificate path it could not write",
-    says: ["could not write certificate to"],
-    relaysPathAgain: true,
-    drive: async () => {
-      const filePath = backslashedPath("exported");
-      fs.mkdirSync(filePath);
-      const lines = await stderrLinesOf(() =>
-        fingerprintHandler(
-          argvOf({
-            "identity-file": backslashedPath("identity.json"),
-            "export-certificate": filePath,
-            identity: "Test Party",
-            force: true,
-          }),
-        ),
-      );
-      return { filePath, lines };
-    },
-  },
-  {
-    name: "fingerprint: an --export-certificate path already holding another file",
-    says: ["already holds a different file"],
-    drive: async () => {
-      const filePath = backslashedPath("exported");
-      fs.writeFileSync(filePath, "an earlier file\n");
-      const lines = await stderrLinesOf(() =>
-        fingerprintHandler(
-          argvOf({
-            "identity-file": backslashedPath("identity.json"),
-            "export-certificate": filePath,
-            identity: "Test Party",
-            force: false,
-          }),
-        ),
-      );
-      return { filePath, lines };
-    },
-  },
-  {
     name: "invite: a --linkage-strategy the config's own terms override",
     says: ["Edit linkage_strategy in"],
     drive: async () => {
@@ -1423,9 +1355,9 @@ const MORE_COMMAND_LINES: readonly SinkCase<LineOutcome>[] = [
   },
 ];
 
-for (const { name, says, drive, relaysPathAgain } of MORE_COMMAND_LINES)
+for (const { name, says, drive } of MORE_COMMAND_LINES)
   test(`${name} names the path as the operator typed it`, async () => {
-    expectPathAsTyped(await drive(), says, relaysPathAgain);
+    expectPathAsTyped(await drive(), says);
   });
 
 // --- a marker in the path, at a log sink -------------------------------------

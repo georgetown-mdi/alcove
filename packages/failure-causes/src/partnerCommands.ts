@@ -79,21 +79,12 @@ export function partnerTermsApplyCommands(
   );
 }
 
-/**
- * The commands a partner prints its signing fingerprint with, each followed by
- * `rest`.
- */
-export function partnerFingerprintCommands(
-  rest = "",
-): readonly PartnerCommand[] {
-  return partnerCommands(
-    "signing fingerprint",
-    {
-      "0.9.0-beta.2": "identity fingerprint",
-      "0.9.0-beta.1": "fingerprint",
-    },
-    rest,
-  );
+/** The commands a partner prints its signing fingerprint with. */
+export function partnerFingerprintCommands(): readonly PartnerCommand[] {
+  return partnerCommands("signing fingerprint", {
+    "0.9.0-beta.2": "identity fingerprint",
+    "0.9.0-beta.1": "fingerprint",
+  });
 }
 
 /**

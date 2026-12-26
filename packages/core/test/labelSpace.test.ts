@@ -90,7 +90,6 @@ const OTHER_ALCOVE_STRINGS: readonly string[] = [
 // no key derivation, hash or signature takes as a domain. A name built around
 // the run's time is listed by its fixed text before that time.
 const FILE_NAMES: readonly string[] = [
-  "alcove-certificate.json",
   "alcove-sample-inviter.csv",
   "alcove-sample-partner.csv",
 ];

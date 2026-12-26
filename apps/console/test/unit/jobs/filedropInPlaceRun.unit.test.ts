@@ -304,7 +304,6 @@ describe("the signing identity and the folders a shared-folder file names", () =
       await expect(
         manager.resolveSigningFingerprint({
           identityLabel: "County Health",
-          exportCertificate: false,
           sharedFolders,
         }),
       ).resolves.toEqual({ kind: "sharedFolder" });
@@ -399,7 +398,6 @@ describe("the signing identity and the folders a shared-folder file names", () =
     await expect(
       manager.resolveSigningFingerprint({
         identityLabel: "County Health",
-        exportCertificate: false,
       }),
     ).resolves.toEqual({ kind: "openExchange" });
     expect(fs.existsSync(signingIdentityPath(dataRoot))).toBe(false);

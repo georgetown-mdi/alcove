@@ -194,7 +194,6 @@ async function runningFingerprint(
   });
   const operation = manager.resolveSigningFingerprint({
     identityLabel: "Agency A",
-    exportCertificate: false,
   });
   return { manager, operation, pid: await pidIn(pidFile) };
 }

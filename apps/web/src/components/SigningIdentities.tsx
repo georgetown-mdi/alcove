@@ -26,7 +26,6 @@ import {
   isUpgradable,
   listSigningIdentities,
   loadSigningIdentityFile,
-  signingCertificateFile,
   signingIdentityFailureMessage,
   successorOf,
   upgradeSigningIdentity,
@@ -38,8 +37,6 @@ import { AsyncConfirmButton } from "./AsyncConfirmButton";
 import { triggerBlobDownload } from "./blobDownload";
 
 import type { Ref } from "react";
-
-import type { ButtonProps } from "@mantine/core";
 
 import type {
   BrowserSigningIdentity,
@@ -77,32 +74,6 @@ const NO_OUTCOME: Outcome = { kind: "none" };
  * until an action succeeds, any other outcome is cleared. */
 function keepOffer(current: Outcome): Outcome {
   return current.kind === "made" ? current : NO_OUTCOME;
-}
-
-/**
- * Save an identity's certificate, which holds no private key, as the file the
- * Verify page takes for this party's own side of a signed receipt.
- */
-export function SaveCertificateButton({
-  identity,
-  size,
-}: {
-  identity: BrowserSigningIdentity;
-  size?: ButtonProps["size"];
-}) {
-  return (
-    <Button
-      variant="default"
-      {...(size !== undefined ? { size } : {})}
-      aria-label={`Save certificate of ${identity.name} (${fingerprintStart(identity.fingerprint)})`}
-      onClick={() => {
-        const file = signingCertificateFile(identity);
-        triggerBlobDownload(file.fileName, file.contents, "application/json");
-      }}
-    >
-      Save certificate
-    </Button>
-  );
 }
 
 /**
@@ -301,7 +272,7 @@ export function SigningIdentities({
         Signing keys are kept in this browser. An invitation you create while
         signing states its key&apos;s fingerprint. To use a new key in the
         command line app, save it to a file when you make it. To check a receipt
-        one of them signed on the Verify page, save its certificate.
+        one of them signed, use its fingerprint on the Verify page.
       </p>
       {unreadable ? (
         <Alert color="error" role={alertRoleFor("error")} mb="sm">
@@ -492,7 +463,6 @@ function IdentityRow({
                 </>
               )}
             </CopyButton>
-            <SaveCertificateButton identity={entry.identity} />
             {upgradable && (
               <Button
                 variant="default"

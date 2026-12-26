@@ -139,8 +139,7 @@
 //                     string is written to stdout. When unset a default `--json`
 //                     line with a canonical fingerprint, bound to "Agency
 //                     A" and not upgradable, is emitted. The branch also CREATES the
-//                     file named by --identity-file (and the one named by
-//                     --export-certificate, when present) so the driver's
+//                     file named by --identity-file so the driver's
 //                     created-vs-loaded read of the identity path is exercised
 //                     against a file that really appears. The identity create is
 //                     exclusive, as the real command's is, so a name already
@@ -157,7 +156,8 @@
 //   STUB_FINGERPRINT_REPLACE_IDENTITY
 //                     When set, any other `fingerprint` first overwrites the
 //                     file --identity-file names with this content, whatever
-//                     STUB_EXIT_CODE says, as an upgrade does before its export.
+//                     STUB_EXIT_CODE says, as an upgrade whose write fails
+//                     after it replaced the file does.
 //   STUB_SHOW_STDOUT, STUB_SHOW_STDERR, STUB_SHOW_EXIT_CODE,
 //   STUB_SHOW_DELAY_MS
 //                     The `config show` subcommand's stdout (default: a line
@@ -416,14 +416,14 @@ if (process.argv[2] === "doctor" && process.argv[3] === "host-key") {
   let outcome = exitCode;
   const replacementIdentity = process.env.STUB_FINGERPRINT_REPLACE_IDENTITY;
   if (replacementIdentity !== undefined) {
-    // An upgrade replaces the identity file before it writes the export, so a
-    // run that then fails leaves the replacement on disk.
+    // A write that fails after it has replaced the identity file leaves the
+    // replacement on disk.
     const identityFile = flagValue(process.argv, "--identity-file");
     if (identityFile !== undefined)
       fs.writeFileSync(identityFile, replacementIdentity);
   }
   if (exitCode === 0) {
-    // The real command creates the identity file (and the export) before it
+    // The real command creates the identity file before it
     // prints, so the stub does too: the driver reads the identity path's presence
     // BEFORE spawning, and a second invocation must therefore see the file this
     // one left. Create-or-REUSE, as the real command is: an identity already
@@ -437,9 +437,6 @@ if (process.argv[2] === "doctor" && process.argv[3] === "host-key") {
     )
       outcome = FINGERPRINT_USAGE_EXIT_CODE;
     if (outcome === 0) {
-      const exportFile = flagValue(process.argv, "--export-certificate");
-      if (exportFile !== undefined)
-        fs.writeFileSync(exportFile, JSON.stringify({ stub: "certificate" }));
       writeStdio(
         process.stdout,
         process.env.STUB_FINGERPRINT_STDOUT ?? DEFAULT_FINGERPRINT_LINE,

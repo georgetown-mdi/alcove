@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
-import { Alert, Button, Group, Stack, Text, TextInput } from "@mantine/core";
+import { Alert, Button, Group, Stack, Text } from "@mantine/core";
 
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { alertRoleFor } from "@theme";
 
 import { CsvDelimiterField } from "@components/CsvDelimiterField";
+import { PartyFingerprintFields } from "@components/PartyFingerprintFields";
 import { VERIFY_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
 import { WorkShell } from "@exchange/WorkShell";
 import { fetchJobInputs } from "@psi/jobClient/workInputClient";
@@ -57,7 +58,8 @@ export function ConsoleVerifyScreen() {
   // answered said, so a refresh in flight or one that fails keeps the choice
   // and its picker on screen.
   const [separateInputFolder, setSeparateInputFolder] = useState(false);
-  const [fingerprint, setFingerprint] = useState("");
+  const [ownFingerprint, setOwnFingerprint] = useState("");
+  const [partnerFingerprint, setPartnerFingerprint] = useState("");
   const [delimiterChoice, setDelimiterChoice] = useState(
     INITIAL_VERIFY_DELIMITER_CHOICE,
   );
@@ -139,7 +141,8 @@ export function ConsoleVerifyScreen() {
       consoleVerifyRequest({
         files: { ...files, record },
         inputFolderFile,
-        fingerprint,
+        ownFingerprint,
+        partnerFingerprint,
         delimiter,
       }),
       controller.signal,
@@ -245,15 +248,26 @@ export function ConsoleVerifyScreen() {
             </div>
           );
         })}
-        <TextInput
-          label="Your partner's certificate fingerprint"
-          description="Optional. Confirms your partner's signature on a signed receipt."
-          value={fingerprint}
-          disabled={running}
-          onChange={(event) => {
-            setFingerprint(event.currentTarget.value);
-            setView(undefined);
+        <PartyFingerprintFields
+          own={{
+            value: ownFingerprint,
+            onChange: (value) => {
+              setOwnFingerprint(value);
+              setView(undefined);
+            },
+            description:
+              "Optional. Checks your signature on a signed receipt. Left empty, your signing key is used.",
           }}
+          partner={{
+            value: partnerFingerprint,
+            onChange: (value) => {
+              setPartnerFingerprint(value);
+              setView(undefined);
+            },
+            description:
+              "Optional. Checks your partner's signature on a signed receipt. The one in your configuration is used only when both boxes are empty.",
+          }}
+          disabled={running}
         />
         {inputChosen && (
           <CsvDelimiterField

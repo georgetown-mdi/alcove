@@ -112,7 +112,6 @@ describe("spawns and pasted credentials are refused once shutdown has started", 
     await expect(
       jobs.resolveSigningFingerprint({
         identityLabel: "inviter",
-        exportCertificate: false,
       }),
     ).rejects.toBeInstanceOf(ConsoleShuttingDownError);
     await expect(

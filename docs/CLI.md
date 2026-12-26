@@ -174,7 +174,7 @@ Every command removes surrounding whitespace from the `--key-file` value, includ
 - The path inside an `@`-file reference, wherever one is resolved.
 - `--config-file` and `--key-file`, on every command; surrounding whitespace is removed, and a value left empty is a usage error (exit 64).
 - On `alcove exchange`, the input and output paths and `signing.identity_file`.
-- On `alcove signing fingerprint`, `--identity-file` and `--export-certificate`; on `alcove record verify`, `RECORD`, `--keys`, `--signed-record`, `--identity-file`, and `signing.identity_file`.
+- On `alcove signing fingerprint`, `--identity-file`; on `alcove record verify`, `RECORD`, `--keys`, `--signed-record`, `--identity-file`, and `signing.identity_file`.
 - Not the quick exchange's positionals, and no positional path on `alcove invite` or `alcove accept`: there a `~/` path is taken literally and creates a directory named `~`, so pass an absolute path.
 
 Arguments after a `--` separator are always positional, so a path beginning with `-` is given as `alcove exchange [options] -- -input.csv ./results`. An argument past the last positional a command takes is a usage error (exit 64) that shows the command's usage.
@@ -1665,7 +1665,7 @@ The output and exit codes are those of the other checks ([Output](#output)): a `
 ## Signing key fingerprint
 
 ```sh
-alcove signing fingerprint [--identity-file PATH] [--identity STRING] [--config-file PATH] [--force | --upgrade] [--export-certificate PATH] [--json]
+alcove signing fingerprint [--identity-file PATH] [--identity STRING] [--config-file PATH] [--force | --upgrade] [--json]
 ```
 
 Print the fingerprint of this party's signing key, making the key on first use: the long-lived key behind a signed receipt, which a partner pins once ([Receipt signing keys](SECURITY_DESIGN.md#receipt-signing-keys)). An invitation you create states it ([Offline invitation](#offline-invitation)).
@@ -1702,7 +1702,7 @@ In the image, give the signing key a mounted folder of its own at `/run/signing`
 
 Bind the identity that matches `linkage_terms.identity` in your configuration: a partner verifies a receipt against the identity in the agreed terms, so a certificate bound to any other string signs receipts the partner rejects. Binding a divergent one warns and proceeds, since this command sends nothing, and so does every later invocation while the two differ; the fingerprint on stdout is unaffected. Reconcile them before you share the fingerprint. [`alcove exchange`](#signing-key-and-the-agreed-terms) refuses to run under a divergent pair.
 
-### Regenerating and exporting
+### Regenerating
 
 `--force` regenerates the signing key: a new key with a new fingerprint, which every partner who pinned the old one refuses until they trust the new one. Coordinate it with them: their run stops and shows both fingerprints, and once they have checked the new one with you, they trust it on their side (on the command line, `alcove config set signing.partner_fingerprint=FINGERPRINT`). It is also the only way out of a key bound to a label the linkage terms refuse; bind an admitted label with `--force --identity`. This version reads signing key files in the `alcove-signing-identity/v1` and `alcove-signing-identity/v2` formats, and writes v2. It reads a v1 file as it is, and only `--force` and `--upgrade` rewrite it. A signing key file a newer or an older version of Alcove wrote in a different format is refused (exit 64) by `signing fingerprint`, `exchange`, and `record verify --identity-file`, saying which, and naming the format found and the ones this version reads. A v2 file with an ML-DSA-87 key is refused (exit 64) where the runtime cannot sign with ML-DSA-87, naming the same replacement command as for an older file. For a newer file, the remedy is to run the newer version of Alcove that wrote it. For an older file, it is the command that replaces it, printed on a line of its own with the path quoted for a shell so that it pastes back unchanged: `alcove signing fingerprint --identity-file=PATH --force --identity NAME`, with `NAME` the identity the agreed terms name (`linkage_terms.identity`). `record verify` finding it only through the configuration's `signing.identity_file` warns that the file could not be read and goes on without it.
 
@@ -1711,8 +1711,6 @@ Bind the identity that matches `linkage_terms.identity` in your configuration: a
 ```text
 Cannot replace the signing key at /home/me/.config/alcove/alcove-signing-identity.json: a newer version of Alcove wrote it, and it states no name this command can use. Nothing was changed. Run again with --force --identity "Name, Organization, contact".
 ```
-
-`--export-certificate PATH` also writes this party's public certificate, never the private key, to `PATH` for sending to a partner. Naming the signing key file itself is refused, by any spelling or link that reaches it. A file at `PATH` holding this certificate is left as it is. One holding the certificate this key replaced at its upgrade is replaced with the current certificate, on any run, and the run says so on stderr; that holds while the signing key file keeps the upgrade's statement. Any other existing file at `PATH` is replaced only with `--force` (which also regenerates the signing key); otherwise the run exits 64 and leaves it. An upgrade run's export writes the new certificate.
 
 ### Upgrading to ML-DSA-87
 

@@ -20,8 +20,6 @@ import {
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
-  serializeCertificate,
-  serializeSigningIdentity,
   signingKeyHandleFromIdentity,
 } from "@alcove/core/records/signingIdentity";
 import {
@@ -35,9 +33,7 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
-  OWN_CERTIFICATE_HINT,
   SAVED_EXCHANGE_UNREADABLE_MESSAGE,
-  parseCertificateDocument,
   parseKeysDocument,
   parseRecordDocument,
   parseSignedRecordDocument,
@@ -845,133 +841,6 @@ describe("parseSignedRecordDocument", () => {
   });
 });
 
-describe("parseCertificateDocument", () => {
-  test("an exported certificate parses, with the fingerprint recomputed from it", async () => {
-    const identity = await generateSigningIdentity("Party A");
-    const parsed = await parseCertificateDocument(
-      serializeCertificate(identity.certificate),
-    );
-    expect(parsed.kind).toBe("ok");
-    if (parsed.kind === "ok")
-      expect(parsed.fingerprint).toBe(
-        await computeCertificateFingerprint(identity.certificate),
-      );
-  });
-
-  test("a signing identity file is refused, and points at the certificate export", async () => {
-    // The private-key-bearing file is refused on its version alone rather than
-    // mined for the certificate beside the key: no private key is accepted,
-    // required, imported, or used on any path this page runs.
-    const identity = await generateSigningIdentity("Party A");
-    const parsed = await parseCertificateDocument(
-      serializeSigningIdentity(identity),
-    );
-    expect(parsed.kind).toBe("signing-identity");
-    if (parsed.kind === "signing-identity") {
-      expect(parsed.message).toContain("private signing key");
-      expect(parsed.message).toContain(
-        "'alcove signing fingerprint --export-certificate <path>', " +
-          "'alcove identity fingerprint --export-certificate <path>' on " +
-          "Alcove 0.9.0-beta.2, or 'alcove fingerprint " +
-          "--export-certificate <path>' on Alcove 0.9.0-beta.1.",
-      );
-      expect(parsed.message).not.toContain(identity.privateKey.d);
-    }
-  });
-
-  test("a certificate that does not parse names the export in each version's words", async () => {
-    const parsed = await parseCertificateDocument("{ not json");
-    expect(parsed.kind).toBe("malformed");
-    if (parsed.kind === "malformed")
-      expect(parsed.message).toContain(
-        "exported with 'alcove signing fingerprint --export-certificate " +
-          "<path>', 'alcove identity fingerprint --export-certificate <path>' " +
-          "on Alcove 0.9.0-beta.2, or 'alcove fingerprint " +
-          "--export-certificate <path>' on " +
-          "Alcove 0.9.0-beta.1, and that it has not been edited since.",
-      );
-  });
-
-  test("the certificate hint names the export command in each version's words, each whole", () => {
-    expect(OWN_CERTIFICATE_HINT).toContain(
-      "They run the command for their version of Alcove: 'alcove signing " +
-        "fingerprint --export-certificate <path>', 'alcove identity " +
-        "fingerprint --export-certificate <path>' on Alcove 0.9.0-beta.2, " +
-        "or 'alcove fingerprint " +
-        "--export-certificate <path>' on Alcove 0.9.0-beta.1.",
-    );
-  });
-
-  test("a v2 certificate parses, and a v2 identity file is refused as an identity file", async () => {
-    const dual = await generateSigningIdentity("Party A", { format: "v2" });
-    const parsed = await parseCertificateDocument(
-      serializeCertificate(dual.certificate),
-    );
-    expect(parsed.kind).toBe("ok");
-    if (parsed.kind === "ok")
-      expect(parsed.fingerprint).toBe(
-        await computeCertificateFingerprint(dual.certificate),
-      );
-    const identityFile = await parseCertificateDocument(
-      serializeSigningIdentity(dual),
-    );
-    expect(identityFile.kind).toBe("signing-identity");
-  });
-
-  test("private key material in a supplied document does not survive the parse", async () => {
-    // The certificate schema keeps only the public coordinates, so a document
-    // holding a private scalar beside them yields a certificate that does not:
-    // the model-level half of "no private key is used here", pinned as a check
-    // rather than asserted in prose.
-    const identity = await generateSigningIdentity("Party A");
-    const parsed = await parseCertificateDocument(
-      JSON.stringify({
-        ...identity.certificate,
-        publicKey: {
-          ...identity.certificate.publicKey,
-          d: identity.privateKey.d,
-        },
-      }),
-    );
-    expect(parsed.kind).toBe("ok");
-    if (parsed.kind === "ok") {
-      expect(JSON.stringify(parsed.certificate)).not.toContain(
-        identity.privateKey.d,
-      );
-      expect(parsed.certificate.publicKey).not.toHaveProperty("d");
-    }
-  });
-
-  test("a document that is not a certificate at all is an unrecognized version", async () => {
-    const { record } = await fixtures();
-    const parsed = await parseCertificateDocument(
-      serializeExchangeRecord(record),
-    );
-    expect(parsed.kind).toBe("unrecognized-version");
-    if (parsed.kind === "unrecognized-version")
-      expect(parsed.message).toContain("alcove-signing-cert/v1");
-  });
-
-  test("a certificate whose self-signature does not verify is malformed", async () => {
-    // An edited identity: the body no longer matches the signature over it, so
-    // the certificate binds nothing and is refused before it can anchor a slot.
-    const identity = await generateSigningIdentity("Party A");
-    const parsed = await parseCertificateDocument(
-      JSON.stringify({ ...identity.certificate, identity: "Party Z" }),
-    );
-    expect(parsed.kind).toBe("malformed");
-    if (parsed.kind === "malformed")
-      expect(parsed.message).toContain("self-signature must verify");
-  });
-
-  test("a syntactically broken document never echoes control bytes", async () => {
-    const esc = String.fromCharCode(0x1b);
-    const parsed = await parseCertificateDocument(`{"x": ${esc}[31m`);
-    expect(parsed.kind).toBe("malformed");
-    if (parsed.kind === "malformed") expect(parsed.message).not.toContain(esc);
-  });
-});
-
 describe("unreadableFileMessage", () => {
   test("names the file and says to choose it again", () => {
     const message = unreadableFileMessage("alcove-record-1.json");
@@ -1011,7 +880,7 @@ describe("pinnedFingerprintProblem", () => {
 });
 
 describe("verifySignedRecord: both certificates anchored", () => {
-  test("a pinned partner and our own certificate reach the verified verdict, naming both anchors", async () => {
+  test("a fingerprint for each party reaches the verified verdict, naming both anchors", async () => {
     const { record } = await fixtures();
     const { signed, ourFingerprint, partnerFingerprint } =
       await signedFixture(record);
@@ -1019,7 +888,7 @@ describe("verifySignedRecord: both certificates anchored", () => {
       signed,
       {
         pinnedFingerprint: partnerFingerprint,
-        ownCertificateFingerprint: ourFingerprint,
+        ownFingerprint: ourFingerprint,
       },
       { record },
     );
@@ -1029,10 +898,10 @@ describe("verifySignedRecord: both certificates anchored", () => {
     expect(view.headline.title).toBe("Signed receipt verified");
     // The verdict speaks for both slots, so it states what anchored each.
     expect(view.headline.detail).toContain(
-      "the initiator's by the certificate you supplied as your own",
+      "the initiator's by the value under Your fingerprint",
     );
     expect(view.headline.detail).toContain(
-      "the responder's by a fingerprint you entered",
+      "the responder's by the value under Your partner's fingerprint",
     );
     expect(view.guidance).toEqual([]);
     for (const party of view.parties)
@@ -1060,7 +929,7 @@ describe("verifySignedRecord: both certificates anchored", () => {
       signed,
       {
         pinnedFingerprint: partnerFingerprint,
-        ownCertificateFingerprint: ourFingerprint,
+        ownFingerprint: ourFingerprint,
       },
       { record },
     );
@@ -1105,7 +974,7 @@ describe("verifySignedRecord: both certificates anchored", () => {
       signed,
       {
         pinnedFingerprint: partnerFingerprint,
-        ownCertificateFingerprint: ourFingerprint,
+        ownFingerprint: ourFingerprint,
       },
       { localTerms: LOCAL_TERMS, partnerTerms: PARTNER_TERMS },
     );
@@ -1133,7 +1002,7 @@ describe("verifySignedRecord: both certificates anchored", () => {
       signed,
       {
         pinnedFingerprint: partnerFingerprint,
-        ownCertificateFingerprint: ourFingerprint,
+        ownFingerprint: ourFingerprint,
       },
       { record: { ...record, receiptBinder: "b3RoZXJSdW5CaW5kZXI" } },
     );
@@ -1163,7 +1032,7 @@ describe("verifySignedRecord: both certificates anchored", () => {
       signed,
       {
         pinnedFingerprint: partnerFingerprint,
-        ownCertificateFingerprint: ourFingerprint,
+        ownFingerprint: ourFingerprint,
       },
       { record: { ...record, receiptBinder: undefined } },
     );
@@ -1179,6 +1048,83 @@ describe("verifySignedRecord: both certificates anchored", () => {
     expect(view.runBinding.explanation).toContain(
       "pair them by that timestamp",
     );
+  });
+});
+
+describe("verifySignedRecord: a verifier who is neither party", () => {
+  test("two right fingerprints verify the receipt, whichever box each is in", async () => {
+    const { record } = await fixtures();
+    const { signed, ourFingerprint, partnerFingerprint } =
+      await signedFixture(record);
+    for (const [ownFingerprint, pinnedFingerprint] of [
+      [ourFingerprint, partnerFingerprint],
+      [partnerFingerprint, ourFingerprint],
+    ]) {
+      const report = await verifySignedRecord(
+        signed,
+        { ownFingerprint, pinnedFingerprint },
+        { record },
+      );
+      expect(report.outcome).toBe("verified");
+      const view = signedVerdictViewModel(report);
+      expect(view.headline.title).toBe("Signed receipt verified");
+      expect(view.guidance).toEqual([]);
+    }
+  });
+
+  test.each(["ownFingerprint", "pinnedFingerprint"] as const)(
+    "a wrong %s fails, and a missing one is incomplete",
+    async (box) => {
+      const { record } = await fixtures();
+      const { signed, ourFingerprint, partnerFingerprint } =
+        await signedFixture(record);
+      const right = {
+        ownFingerprint: ourFingerprint,
+        pinnedFingerprint: partnerFingerprint,
+      };
+      const wrong = signedVerdictViewModel(
+        await verifySignedRecord(
+          signed,
+          { ...right, [box]: await successorFingerprint() },
+          { record },
+        ),
+      );
+      expect(wrong.headline.tone).toBe("failed");
+      expect(wrong.guidance[0]?.unmatched).toBe(true);
+      expect(wrong.guidance[0]?.sentence).toMatch(
+        box === "ownFingerprint"
+          ? /^The value under Your fingerprint matches neither/
+          : /^The value under Your partner's fingerprint matches neither/,
+      );
+
+      const missing = signedVerdictViewModel(
+        await verifySignedRecord(signed, { ...right, [box]: "" }, { record }),
+      );
+      expect(missing.headline.tone).toBe("incomplete");
+      expect(missing.guidance).toEqual([
+        {
+          sentence: expect.stringContaining(
+            "from its owner and not from this report",
+          ) as string,
+          unmatched: false,
+        },
+      ]);
+    },
+  );
+
+  test("one fingerprint in both boxes anchors one certificate, never both", async () => {
+    const { record } = await fixtures();
+    const { signed, partnerFingerprint } = await signedFixture(record);
+    const report = await verifySignedRecord(
+      signed,
+      {
+        ownFingerprint: partnerFingerprint,
+        pinnedFingerprint: partnerFingerprint,
+      },
+      { record },
+    );
+    expect(report.outcome).toBe("incomplete");
+    expect(report.initiator.certificateAnchor).toBe("unanchored");
   });
 });
 
@@ -1209,13 +1155,13 @@ describe("verifySignedRecord: one certificate anchored", () => {
     // support saying no pinned value matches this one -- and says nothing about
     // an own-certificate check that never ran.
     expect(anchorRow.explanation).toContain(
-      "no fingerprint you entered matches it",
+      "the value under Your partner's fingerprint does not match it",
     );
     expect(anchorRow.explanation).not.toContain(
-      "the certificate you supplied as your own",
+      "the value under Your fingerprint",
     );
     expect(responder.rows[0].status).toBe(
-      "Matches the fingerprint you entered",
+      "Matches the value under Your partner's fingerprint",
     );
 
     expect(view.guidance).toHaveLength(1);
@@ -1281,7 +1227,7 @@ describe("verifySignedRecord: an anchoring value matching neither certificate", 
         pinnedFingerprint: await computeCertificateFingerprint(
           stranger.certificate,
         ),
-        ownCertificateFingerprint: ourFingerprint,
+        ownFingerprint: ourFingerprint,
       },
       { record },
     );
@@ -1292,8 +1238,9 @@ describe("verifySignedRecord: an anchoring value matching neither certificate", 
     // A finding that the receipt is not tied to the pinned party, so a warning.
     expect(view.guidance[0]).toEqual({
       sentence:
-        "The fingerprint you entered matches neither certificate in this " +
-        "signed receipt, so this receipt is not from that party.",
+        "The value under Your partner's fingerprint matches neither " +
+        "certificate in this signed receipt, so this receipt is not from " +
+        "that party.",
       unmatched: true,
     });
   });
@@ -1308,7 +1255,7 @@ describe("verifySignedRecord: an anchoring value matching neither certificate", 
       signed,
       {
         pinnedFingerprint: partnerFingerprint,
-        ownCertificateFingerprint: await computeCertificateFingerprint(
+        ownFingerprint: await computeCertificateFingerprint(
           rotated.certificate,
         ),
       },
@@ -1321,13 +1268,15 @@ describe("verifySignedRecord: an anchoring value matching neither certificate", 
 
     const view = signedVerdictViewModel(report);
     expect(view.parties[1]?.rows[0]?.status).toBe(
-      "Matches the fingerprint you entered",
+      "Matches the value under Your partner's fingerprint",
     );
     expect(view.guidance).toEqual([
       {
         sentence:
-          "The certificate you supplied as your own matches neither " +
-          "certificate in this signed receipt, so it is not a receipt you signed.",
+          "The value under Your fingerprint matches neither certificate in " +
+          "this signed receipt, so the key it belongs to did not sign it. If " +
+          "the page filled it in and another key signed, enter that key's " +
+          "fingerprint.",
         unmatched: true,
       },
     ]);
@@ -1339,9 +1288,13 @@ describe("verifySignedRecord: an anchoring value matching neither certificate", 
     // for a fault in the typed value. The surface gates it; this refuses it.
     const { record } = await fixtures();
     const { signed } = await signedFixture(record);
-    await expect(
-      verifySignedRecord(signed, { pinnedFingerprint: "nope" }, { record }),
-    ).rejects.toThrow(/not a fingerprint/);
+    for (const anchors of [
+      { pinnedFingerprint: "nope" },
+      { ownFingerprint: "nope" },
+    ])
+      await expect(
+        verifySignedRecord(signed, anchors, { record }),
+      ).rejects.toThrow(/not a fingerprint/);
   });
 });
 
@@ -1354,7 +1307,7 @@ describe("verifySignedRecord: what the record cannot attest to itself", () => {
       signed,
       {
         pinnedFingerprint: partnerFingerprint,
-        ownCertificateFingerprint: ourFingerprint,
+        ownFingerprint: ourFingerprint,
       },
       {},
     );
@@ -1402,7 +1355,7 @@ describe("verifySignedRecord: what the record cannot attest to itself", () => {
         signed,
         {
           pinnedFingerprint: partnerFingerprint,
-          ownCertificateFingerprint: ourFingerprint,
+          ownFingerprint: ourFingerprint,
         },
         sources,
       );
@@ -1436,7 +1389,7 @@ describe("verifySignedRecord: what the record cannot attest to itself", () => {
       altered,
       {
         pinnedFingerprint: partnerFingerprint,
-        ownCertificateFingerprint: ourFingerprint,
+        ownFingerprint: ourFingerprint,
       },
       { record },
     );
@@ -1733,7 +1686,7 @@ describe("verifySignedRecord: from a saved exchange", () => {
           replacedOn: REPLACED_ON,
         },
       },
-      ownCertificateFingerprint: ourFingerprint,
+      ownFingerprint: ourFingerprint,
     };
     expect(partnerAnchorSource(anchors)).toBe("saved-exchange");
     const report = await verifySignedRecord(signed, anchors, { record });
@@ -1778,7 +1731,7 @@ describe("verifySignedRecord: from a saved exchange", () => {
           replacedOn: REPLACED_ON,
         },
       },
-      ownCertificateFingerprint: ourFingerprint,
+      ownFingerprint: ourFingerprint,
     };
     const report = await verifySignedRecord(signed, anchors, { record });
     expect(report.outcome).toBe("verified");
@@ -1816,7 +1769,7 @@ describe("verifySignedRecord: from a saved exchange", () => {
           replacedOn: REPLACED_ON,
         },
       },
-      ownCertificateFingerprint: ourFingerprint,
+      ownFingerprint: ourFingerprint,
     };
     expect(partnerAnchorSource(anchors)).toBe("entered");
     const report = await verifySignedRecord(signed, anchors, { record });
@@ -1832,8 +1785,9 @@ describe("verifySignedRecord: from a saved exchange", () => {
     );
     expect(view.guidance[0]).toEqual({
       sentence:
-        "The fingerprint you entered matches neither certificate in this " +
-        "signed receipt, so this receipt is not from that party.",
+        "The value under Your partner's fingerprint matches neither " +
+        "certificate in this signed receipt, so this receipt is not from " +
+        "that party.",
       unmatched: true,
     });
   });
@@ -1853,14 +1807,14 @@ describe("verifySignedRecord: from a saved exchange", () => {
             replacedOn: REPLACED_ON,
           },
         },
-        ownCertificateFingerprint: ourFingerprint,
+        ownFingerprint: ourFingerprint,
       },
       { record },
     );
     expect(report.partnerPredecessor).toBeUndefined();
     expect(report.responder.certificateAnchor).toBe("partner-pin");
     expect(signedVerdictViewModel(report).parties[1]?.rows[0]?.status).toBe(
-      "Matches the fingerprint you entered",
+      "Matches the value under Your partner's fingerprint",
     );
   });
 
@@ -1894,7 +1848,7 @@ describe("verifySignedRecord: from a saved exchange", () => {
       if (values === undefined) throw new Error("the saved exchange pins none");
       return {
         savedExchange: values,
-        ownCertificateFingerprint: ourFingerprint,
+        ownFingerprint: ourFingerprint,
       };
     };
     const before = await verifySignedRecord(signed, anchorsFrom(saved), {
@@ -1927,7 +1881,7 @@ describe("verifySignedRecord: from a saved exchange", () => {
           replacedOn: REPLACED_ON,
         },
       },
-      ownCertificateFingerprint: ourFingerprint,
+      ownFingerprint: ourFingerprint,
     };
     const report = await verifySignedRecord(signed, anchors, { record });
     expect(report.outcome).toBe("failed");

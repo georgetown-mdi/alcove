@@ -30,11 +30,8 @@ import {
   SigningKeyRefusal,
   loadSigningKeyFile,
 } from "../components/LoadSigningKey";
-import {
-  NewIdentityFileOffer,
-  SaveCertificateButton,
-} from "../components/SigningIdentities";
 import { DisclosureSection } from "../components/DisclosureSection";
+import { NewIdentityFileOffer } from "../components/SigningIdentities";
 import { triggerBlobDownload } from "../components/blobDownload";
 
 import type {
@@ -366,7 +363,6 @@ export function SignedReceiptCard({
                     </Button>
                   )}
                 </CopyButton>
-                <SaveCertificateButton identity={chosen} size="compact-xs" />
               </Group>
             )}
             {chosen !== undefined && (

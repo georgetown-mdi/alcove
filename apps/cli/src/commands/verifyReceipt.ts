@@ -826,7 +826,7 @@ function guidanceLine(guidance: SignedReceiptVerdictGuidance): string {
         ? "  NEITHER the fingerprint you supplied NOR your partner's replaced " +
             "fingerprint (signing.partner_predecessor) matches a certificate " +
             "in this signed receipt, so this receipt is not from that party."
-        : "  the fingerprint you supplied matches NEITHER certificate in this " +
+        : "  a fingerprint you supplied matches NEITHER certificate in this " +
             "signed receipt, so this receipt is not from that party.";
     case "named-local-identity-unmatched":
       return (

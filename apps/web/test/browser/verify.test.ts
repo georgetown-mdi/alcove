@@ -33,16 +33,26 @@ import {
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
-  serializeCertificate,
   serializeSigningIdentity,
   signingKeyHandleFromIdentity,
 } from "@alcove/core/records/signingIdentity";
 
 import {
+  FINGERPRINT_SOURCE_NOTE,
+  OWN_FINGERPRINT_LABEL,
+  PARTNER_FINGERPRINT_LABEL,
+} from "@components/PartyFingerprintFields";
+import {
+  SIGNING_IDENTITY_STORE_NAME,
+  openManagedExchangeDatabase,
+} from "@psi/managed/managedExchangeStore";
+import {
   createSigningIdentity,
   deleteSigningIdentity,
+  fingerprintStart,
   getSigningIdentity,
-  signingCertificateFile,
+  loadSigningIdentityFile,
+  upgradeSigningIdentity,
 } from "@psi/signingIdentityStore";
 import { VerifyReceiptScreen } from "@exchange/VerifyReceiptScreen";
 
@@ -59,10 +69,6 @@ import type {
   DualSignedRecord,
   ReceiptContent,
 } from "@alcove/core/records/signedReceipt";
-import type {
-  SigningCertificate,
-  SigningIdentity,
-} from "@alcove/core/records/signingIdentity";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import type { AssociationTable } from "@alcove/core/psi/associationTable";
@@ -176,8 +182,7 @@ async function buildSignedFixture(
   partnerTerms?: LinkageTerms,
 ): Promise<{
   signed: DualSignedRecord;
-  ourIdentity: SigningIdentity;
-  ourCertificate: SigningCertificate;
+  ourFingerprint: string;
   partnerFingerprint: string;
 }> {
   const us = await generateSigningIdentity(LOCAL_IDENTITY);
@@ -210,8 +215,7 @@ async function buildSignedFixture(
       },
       ...(partnerTerms === undefined ? {} : { partnerTerms }),
     },
-    ourIdentity: us,
-    ourCertificate: us.certificate,
+    ourFingerprint: await computeCertificateFingerprint(us.certificate),
     partnerFingerprint: await computeCertificateFingerprint(
       partner.certificate,
     ),
@@ -350,7 +354,7 @@ async function verifyRecordAndSignedRecord(): Promise<{
   signed: DualSignedRecord;
 }> {
   const { record, keys } = await buildFixture();
-  const { signed, ourCertificate, partnerFingerprint } =
+  const { signed, ourFingerprint, partnerFingerprint } =
     await buildSignedFixture(record);
   await mountVerifyScreen();
 
@@ -366,12 +370,12 @@ async function verifyRecordAndSignedRecord(): Promise<{
     jsonFile("alcove-receipt-x.json", serializeDualSignedRecord(signed)),
   );
   await userEvent.fill(
-    page.getByLabelText("Your partner's certificate fingerprint"),
+    page.getByLabelText(PARTNER_FINGERPRINT_LABEL),
     partnerFingerprint,
   );
-  await uploadTo(
-    "Your exported certificate",
-    jsonFile("certificate.json", serializeCertificate(ourCertificate)),
+  await userEvent.fill(
+    page.getByLabelText(OWN_FINGERPRINT_LABEL),
+    ourFingerprint,
   );
   await clickSettled(
     page.getByRole("button", { name: "Verify with signed receipt" }),
@@ -804,10 +808,6 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     { label: "Exchange record", title: "This record could not be used" },
     { label: "Verification keys", title: "These keys could not be used" },
     { label: "Signed receipt", title: "This signed receipt could not be used" },
-    {
-      label: "Your exported certificate",
-      title: "This certificate could not be used",
-    },
   ])(
     "an unreadable file in the $label slot is named, with the remedy",
     async ({ label, title }) => {
@@ -1015,7 +1015,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
 
   test("a signed receipt with both certificates anchored reaches the signed verified verdict", async () => {
     const { record, keys } = await buildFixture();
-    const { signed, ourCertificate, partnerFingerprint } =
+    const { signed, ourFingerprint, partnerFingerprint } =
       await buildSignedFixture(record);
     await mountVerifyScreen();
 
@@ -1036,12 +1036,12 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       jsonFile("alcove-receipt-x.json", serializeDualSignedRecord(signed)),
     );
     await userEvent.fill(
-      page.getByLabelText("Your partner's certificate fingerprint"),
+      page.getByLabelText(PARTNER_FINGERPRINT_LABEL),
       partnerFingerprint,
     );
-    await uploadTo(
-      "Your exported certificate",
-      jsonFile("certificate.json", serializeCertificate(ourCertificate)),
+    await userEvent.fill(
+      page.getByLabelText(OWN_FINGERPRINT_LABEL),
+      ourFingerprint,
     );
     await clickSettled(
       page.getByRole("button", { name: "Verify with signed receipt" }),
@@ -1051,10 +1051,12 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       .element(page.getByText("Signed receipt verified"))
       .toBeInTheDocument();
     await expect
-      .element(page.getByText("Matches the fingerprint you entered"))
+      .element(
+        page.getByText("Matches the value under Your partner's fingerprint"),
+      )
       .toBeInTheDocument();
     await expect
-      .element(page.getByText("Is the certificate you supplied as your own"))
+      .element(page.getByText("Matches the value under Your fingerprint"))
       .toBeInTheDocument();
     // The record's own section stops claiming signatures went unchecked when a
     // signed-receipt verdict is on screen beside it.
@@ -1069,13 +1071,21 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       .toBeInTheDocument();
   });
 
-  test("a receipt signed with a browser identity reaches the signed verified verdict with the certificate the web app saves", async () => {
-    const { record, keys } = await buildFixture();
-    const made = await createSigningIdentity(LOCAL_IDENTITY);
+  /** Makes a signing key in this browser, deleted with the test. */
+  async function makeBrowserKey(name: string): Promise<string> {
+    const made = await createSigningIdentity(name);
     made.file.discard();
     onTestFinished(() => deleteSigningIdentity(made.identity.fingerprint));
-    const signer = (await getSigningIdentity(made.identity.fingerprint))
-      ?.handle;
+    return made.identity.fingerprint;
+  }
+
+  /** The page with a record, its keys, and a receipt the browser key
+   * `signedWith` signed, and the partner's fingerprint entered. */
+  async function loadReceiptSignedInThisBrowser(
+    signedWith: string,
+  ): Promise<void> {
+    const { record, keys } = await buildFixture();
+    const signer = (await getSigningIdentity(signedWith))?.handle;
     if (signer === undefined) throw new Error("the identity was not stored");
     expect(signer.privateKey.extractable).toBe(false);
     const partner = await generateSigningIdentity(PARTNER_IDENTITY);
@@ -1095,114 +1105,254 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
         "responder",
       ),
     };
-    const saved = signingCertificateFile(made.identity);
     await mountVerifyScreen();
-
     await uploadAt(0, jsonFile("rec.json", serializeExchangeRecord(record)));
     await uploadAt(
       1,
       jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
     );
-    await clickSettled(
-      page.getByRole("button", {
-        name: "Check the partner's signatures with the signed receipt",
-      }),
-    );
+    await openSignedSection();
     await uploadTo(
       "Signed receipt",
       jsonFile("alcove-receipt-x.json", serializeDualSignedRecord(signed)),
     );
     await userEvent.fill(
-      page.getByLabelText("Your partner's certificate fingerprint"),
+      page.getByLabelText(PARTNER_FINGERPRINT_LABEL),
       await computeCertificateFingerprint(partner.certificate),
     );
-    await uploadTo(
-      "Your exported certificate",
-      jsonFile(saved.fileName, saved.contents),
-    );
+  }
+
+  async function openSignedSection(): Promise<void> {
     await clickSettled(
+      page.getByRole("button", {
+        name: "Check the partner's signatures with the signed receipt",
+      }),
+    );
+  }
+
+  const verifySigned = () =>
+    clickSettled(
       page.getByRole("button", { name: "Verify with signed receipt" }),
     );
+
+  test("the one signing key this browser holds fills in your fingerprint before any receipt is loaded", async () => {
+    const held = await makeBrowserKey(LOCAL_IDENTITY);
+    await mountVerifyScreen();
+    await openSignedSection();
+
+    await expect
+      .element(page.getByLabelText(OWN_FINGERPRINT_LABEL))
+      .toHaveValue(held);
+    await expect
+      .element(
+        page.getByText(`This is the fingerprint of ${LOCAL_IDENTITY}`, {
+          exact: false,
+        }),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByLabelText(PARTNER_FINGERPRINT_LABEL))
+      .toHaveValue("");
+  });
+
+  test("a receipt the held key signed verifies with your side filled in", async () => {
+    await loadReceiptSignedInThisBrowser(await makeBrowserKey(LOCAL_IDENTITY));
+    await verifySigned();
 
     await expect
       .element(page.getByText("Signed receipt verified"))
       .toBeInTheDocument();
     await expect
-      .element(page.getByText("Is the certificate you supplied as your own"))
+      .element(page.getByText("Matches the value under Your fingerprint"))
       .toBeInTheDocument();
   });
 
-  test("another browser identity's saved certificate does not verify a receipt the first identity signed", async () => {
-    const { record, keys } = await buildFixture();
-    const first = await createSigningIdentity(LOCAL_IDENTITY);
-    first.file.discard();
-    onTestFinished(() => deleteSigningIdentity(first.identity.fingerprint));
-    const second = await createSigningIdentity("Party C");
-    second.file.discard();
-    onTestFinished(() => deleteSigningIdentity(second.identity.fingerprint));
-    const signer = (await getSigningIdentity(first.identity.fingerprint))
-      ?.handle;
-    if (signer === undefined) throw new Error("the identity was not stored");
-    const partner = await generateSigningIdentity(PARTNER_IDENTITY);
-    const content: ReceiptContent = {
-      termsHash: record.termsHash,
-      initiatorToResponderPayload: "aTJyUGF5bG9hZA",
-      responderToInitiatorPayload: "cjJpUGF5bG9hZA",
-      binder: RECEIPT_BINDER,
-    };
-    const signed: DualSignedRecord = {
-      version: SIGNED_RECEIPT_V2_VERSION,
-      content,
-      initiator: await signReceiptBlock(signer, content, "initiator"),
-      responder: await signReceiptBlock(
-        await signingKeyHandleFromIdentity(partner),
-        content,
-        "responder",
-      ),
-    };
-    const other = signingCertificateFile(second.identity);
+  test("a held key that did not sign the receipt is filled in and fails, never replaced by the receipt's own", async () => {
+    const { record } = await buildFixture();
+    const { signed, partnerFingerprint } = await buildSignedFixture(record);
+    const held = await makeBrowserKey("Party C");
     await mountVerifyScreen();
-
-    await uploadAt(0, jsonFile("rec.json", serializeExchangeRecord(record)));
-    await uploadAt(
-      1,
-      jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
-    );
-    await clickSettled(
-      page.getByRole("button", {
-        name: "Check the partner's signatures with the signed receipt",
-      }),
-    );
+    await openSignedSection();
     await uploadTo(
       "Signed receipt",
       jsonFile("alcove-receipt-x.json", serializeDualSignedRecord(signed)),
     );
     await userEvent.fill(
-      page.getByLabelText("Your partner's certificate fingerprint"),
-      await computeCertificateFingerprint(partner.certificate),
+      page.getByLabelText(PARTNER_FINGERPRINT_LABEL),
+      partnerFingerprint,
     );
-    await uploadTo(
-      "Your exported certificate",
-      jsonFile(other.fileName, other.contents),
-    );
-    await clickSettled(
-      page.getByRole("button", { name: "Verify with signed receipt" }),
-    );
+    await expect
+      .element(page.getByLabelText(OWN_FINGERPRINT_LABEL))
+      .toHaveValue(held);
+    await verifySigned();
 
     await expect
       .element(page.getByText("Signed receipt verification failed"))
       .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText(
+          "The value under Your fingerprint matches neither certificate",
+          { exact: false },
+        ),
+      )
+      .toBeInTheDocument();
     expect(page.getByText("Signed receipt verified").query()).toBeNull();
-    expect(
-      page.getByText("Is the certificate you supplied as your own").query(),
-    ).toBeNull();
+  });
+
+  test("with several held keys the operator chooses which one fills in your fingerprint", async () => {
+    const signedWith = await makeBrowserKey(LOCAL_IDENTITY);
+    const other = await makeBrowserKey("Party C");
+    await loadReceiptSignedInThisBrowser(signedWith);
+    const choice = page.getByLabelText("Signing key in this browser");
+    const ownBox = page.getByLabelText(OWN_FINGERPRINT_LABEL);
+    await expect.element(choice).toHaveValue("");
+    await expect.element(ownBox).toHaveValue("");
+
+    await userEvent.selectOptions(choice, other);
+    await verifySigned();
+    await expect
+      .element(page.getByText("Signed receipt verification failed"))
+      .toBeInTheDocument();
+
+    await userEvent.selectOptions(choice, signedWith);
+    await expect.element(ownBox).toHaveValue(signedWith);
+    await verifySigned();
+    await expect
+      .element(page.getByText("Signed receipt verified"))
+      .toBeInTheDocument();
+  });
+
+  /** Makes a key in this browser and upgrades it, both deleted with the
+   * test. */
+  async function makeUpgradedBrowserKey(): Promise<{
+    old: string;
+    current: string;
+  }> {
+    const { identity } = await loadSigningIdentityFile(
+      serializeSigningIdentity(
+        await generateSigningIdentity(LOCAL_IDENTITY, { format: "v1" }),
+      ),
+    );
+    onTestFinished(() => deleteSigningIdentity(identity.fingerprint));
+    const upgraded = await upgradeSigningIdentity(identity.fingerprint);
+    upgraded.file.discard();
+    onTestFinished(() => deleteSigningIdentity(upgraded.identity.fingerprint));
+    return {
+      old: identity.fingerprint,
+      current: upgraded.identity.fingerprint,
+    };
+  }
+
+  /** Damages the succession statement of the key stored under `fingerprint`,
+   * so this browser lists the key as one it cannot use. */
+  async function damageStoredKey(fingerprint: string): Promise<void> {
+    const db = await openManagedExchangeDatabase();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const transaction = db.transaction(
+          SIGNING_IDENTITY_STORE_NAME,
+          "readwrite",
+        );
+        const store = transaction.objectStore(SIGNING_IDENTITY_STORE_NAME);
+        const read = store.get(fingerprint);
+        read.onsuccess = () => {
+          const entry = read.result as { succession: object };
+          store.put(
+            {
+              ...entry,
+              succession: { ...entry.succession, signature: "A".repeat(86) },
+            },
+            fingerprint,
+          );
+        };
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error);
+      });
+    } finally {
+      db.close();
+    }
+  }
+
+  test("a key and the one that replaced it are offered with the replaced one marked, and neither is filled in", async () => {
+    const { old, current } = await makeUpgradedBrowserKey();
+    await mountVerifyScreen();
+    await openSignedSection();
+
+    const choice = page.getByLabelText("Signing key in this browser");
+    await expect.element(choice).toHaveValue("");
+    await expect
+      .element(page.getByLabelText(OWN_FINGERPRINT_LABEL))
+      .toHaveValue("");
+    const options = Array.from(
+      (choice.element() as HTMLSelectElement).options,
+      ({ value, text }) => [value, text],
+    );
+    expect(options).toHaveLength(3);
+    expect(options).toEqual(
+      expect.arrayContaining([
+        ["", "None"],
+        [old, `${LOCAL_IDENTITY} (${fingerprintStart(old)}) (replaced)`],
+        [current, `${LOCAL_IDENTITY} (${fingerprintStart(current)})`],
+      ]),
+    );
+  });
+
+  test("a replaced key is offered and not filled in where this browser cannot use the one that replaced it", async () => {
+    const { old, current } = await makeUpgradedBrowserKey();
+    await damageStoredKey(current);
+    await mountVerifyScreen();
+    await openSignedSection();
+
+    const choice = page.getByLabelText("Signing key in this browser");
+    const ownBox = page.getByLabelText(OWN_FINGERPRINT_LABEL);
+    await expect.element(choice).toHaveValue("");
+    await expect.element(ownBox).toHaveValue("");
+    await userEvent.selectOptions(
+      choice,
+      `${LOCAL_IDENTITY} (${fingerprintStart(old)}) (replaced)`,
+    );
+    await expect.element(ownBox).toHaveValue(old);
+  });
+
+  test("an auditor verifies a receipt and its record with the two fingerprints alone", async () => {
+    const { record } = await buildFixture();
+    const { signed, ourFingerprint, partnerFingerprint } =
+      await buildSignedFixture(record);
+    await mountVerifyScreen();
+    await uploadAt(0, jsonFile("rec.json", serializeExchangeRecord(record)));
+    await openSignedSection();
+    await uploadTo(
+      "Signed receipt",
+      jsonFile("alcove-receipt-x.json", serializeDualSignedRecord(signed)),
+    );
+    await expect
+      .element(page.getByText(FINGERPRINT_SOURCE_NOTE))
+      .toBeInTheDocument();
+    await userEvent.fill(
+      page.getByLabelText(OWN_FINGERPRINT_LABEL),
+      ourFingerprint,
+    );
+    await verifySigned();
+    await expect
+      .element(page.getByText("Signed receipt incomplete"))
+      .toBeInTheDocument();
+
+    await userEvent.fill(
+      page.getByLabelText(PARTNER_FINGERPRINT_LABEL),
+      partnerFingerprint,
+    );
+    await verifySigned();
+    await expect
+      .element(page.getByText("Signed receipt verified"))
+      .toBeInTheDocument();
   });
 
   // A run whose receipt holds the partner's terms: the record, its keys, the
   // agreed-terms file, and the receipt with both certificates anchored.
   async function verifyWithTermsInTheReceipt(termsFile: File): Promise<void> {
     const { record, keys } = await buildFixture();
-    const { signed, ourCertificate, partnerFingerprint } =
+    const { signed, ourFingerprint, partnerFingerprint } =
       await buildSignedFixture(record, PARTNER_TERMS);
     await mountVerifyScreen();
 
@@ -1222,12 +1372,12 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       jsonFile("alcove-receipt-x.json", serializeDualSignedRecord(signed)),
     );
     await userEvent.fill(
-      page.getByLabelText("Your partner's certificate fingerprint"),
+      page.getByLabelText(PARTNER_FINGERPRINT_LABEL),
       partnerFingerprint,
     );
-    await uploadTo(
-      "Your exported certificate",
-      jsonFile("certificate.json", serializeCertificate(ourCertificate)),
+    await userEvent.fill(
+      page.getByLabelText(OWN_FINGERPRINT_LABEL),
+      ourFingerprint,
     );
     await clickSettled(
       page.getByRole("button", { name: "Verify with signed receipt" }),
@@ -1268,7 +1418,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
 
   test("an unanchored partner leaves the signed verdict incomplete, naming the slot", async () => {
     const { record, keys } = await buildFixture();
-    const { signed, ourCertificate } = await buildSignedFixture(record);
+    const { signed, ourFingerprint } = await buildSignedFixture(record);
     await mountVerifyScreen();
 
     await uploadAt(0, jsonFile("rec.json", serializeExchangeRecord(record)));
@@ -1285,9 +1435,9 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       "Signed receipt",
       jsonFile("receipt.json", serializeDualSignedRecord(signed)),
     );
-    await uploadTo(
-      "Your exported certificate",
-      jsonFile("certificate.json", serializeCertificate(ourCertificate)),
+    await userEvent.fill(
+      page.getByLabelText(OWN_FINGERPRINT_LABEL),
+      ourFingerprint,
     );
     await clickSettled(
       page.getByRole("button", { name: "Verify with signed receipt" }),
@@ -1303,33 +1453,6 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
           { exact: false },
         ),
       )
-      .toBeInTheDocument();
-  });
-
-  test("the signing identity file is refused where the exported certificate belongs", async () => {
-    const { record } = await buildFixture();
-    const { ourIdentity } = await buildSignedFixture(record);
-    await mountVerifyScreen();
-
-    await clickSettled(
-      page.getByRole("button", {
-        name: "Check the partner's signatures with the signed receipt",
-      }),
-    );
-    await uploadTo(
-      "Your exported certificate",
-      jsonFile("signing-identity.json", serializeSigningIdentity(ourIdentity)),
-    );
-
-    await expect
-      .element(page.getByText("This certificate could not be used"))
-      .toBeInTheDocument();
-    await expect
-      .element(page.getByText("private signing key", { exact: false }))
-      .toBeInTheDocument();
-    // The file card stays: the input was not cleared, so the user can swap it.
-    await expect
-      .element(page.getByText("signing-identity.json"))
       .toBeInTheDocument();
   });
 
@@ -1352,7 +1475,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       }),
     );
     await userEvent.fill(
-      page.getByLabelText("Your partner's certificate fingerprint"),
+      page.getByLabelText(PARTNER_FINGERPRINT_LABEL),
       "not-a-fingerprint",
     );
     // A malformed pin is reported as its own fault, and no run can turn it into
@@ -1372,22 +1495,19 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     // panel goes, and the record verdict's note must not be left behind
     // pointing at signatures checked below.
     await userEvent.fill(
-      page.getByLabelText("Your partner's certificate fingerprint"),
+      page.getByLabelText(PARTNER_FINGERPRINT_LABEL),
       await computeCertificateFingerprint(signed.initiator.certificate),
     );
 
     await expectBothVerdictsGone();
   });
 
-  test("swapping the certificate after a joint verify clears both verdicts", async () => {
+  test("changing your own fingerprint after a joint verify clears both verdicts", async () => {
     const { signed } = await verifyRecordAndSignedRecord();
 
-    await uploadTo(
-      "Your exported certificate",
-      jsonFile(
-        "other-certificate.json",
-        serializeCertificate(signed.responder.certificate),
-      ),
+    await userEvent.fill(
+      page.getByLabelText(OWN_FINGERPRINT_LABEL),
+      await computeCertificateFingerprint(signed.responder.certificate),
     );
 
     await expectBothVerdictsGone();
@@ -1449,7 +1569,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
 
   test("one re-supplied CSV does not gate a run that only checks the signed record", async () => {
     const { record } = await buildFixture();
-    const { signed, ourCertificate, partnerFingerprint } =
+    const { signed, ourFingerprint, partnerFingerprint } =
       await buildSignedFixture(record);
     await mountVerifyScreen();
 
@@ -1471,12 +1591,12 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       jsonFile("receipt.json", serializeDualSignedRecord(signed)),
     );
     await userEvent.fill(
-      page.getByLabelText("Your partner's certificate fingerprint"),
+      page.getByLabelText(PARTNER_FINGERPRINT_LABEL),
       partnerFingerprint,
     );
-    await uploadTo(
-      "Your exported certificate",
-      jsonFile("certificate.json", serializeCertificate(ourCertificate)),
+    await userEvent.fill(
+      page.getByLabelText(OWN_FINGERPRINT_LABEL),
+      ourFingerprint,
     );
 
     await expect
@@ -1492,7 +1612,9 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       .element(page.getByText("Signed receipt incomplete"))
       .toBeInTheDocument();
     await expect
-      .element(page.getByText("Matches the fingerprint you entered"))
+      .element(
+        page.getByText("Matches the value under Your partner's fingerprint"),
+      )
       .toBeInTheDocument();
   });
 
@@ -1522,7 +1644,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       jsonFile("receipt.json", serializeDualSignedRecord(signed)),
     );
     await userEvent.fill(
-      page.getByLabelText("Your partner's certificate fingerprint"),
+      page.getByLabelText(PARTNER_FINGERPRINT_LABEL),
       partnerFingerprint,
     );
 

@@ -9,6 +9,11 @@ import { createElement } from "react";
 // Load Mantine's stylesheet so components render with their real geometry.
 import "@mantine/core/styles.css";
 
+import {
+  FINGERPRINT_SOURCE_NOTE,
+  OWN_FINGERPRINT_LABEL,
+  PARTNER_FINGERPRINT_LABEL,
+} from "@components/PartyFingerprintFields";
 import { ConsoleVerifyScreen } from "@console/ConsoleVerifyScreen";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -144,9 +149,8 @@ describe("the console verify page while a check runs", () => {
       await expect
         .element(page.getByRole("button", { name, exact: true }))
         .toBeDisabled();
-    await expect
-      .element(page.getByLabelText("Your partner's certificate fingerprint"))
-      .toBeDisabled();
+    for (const label of [OWN_FINGERPRINT_LABEL, PARTNER_FINGERPRINT_LABEL])
+      await expect.element(page.getByLabelText(label)).toBeDisabled();
     await expect
       .element(page.getByLabelText("How your file separates fields"))
       .toBeDisabled();
@@ -190,6 +194,33 @@ describe("the console verify page while a check runs", () => {
     expect(document.body.textContent).not.toContain(
       "VERIFIED: every check passed.",
     );
+  });
+});
+
+describe("the console verify page's fingerprints", () => {
+  test("sends the fingerprint in each party's box, and says where to get them", async () => {
+    const { verifyBodies, release } = stubJobApi();
+    release();
+    app.render(createElement(ConsoleVerifyScreen));
+
+    await expect
+      .element(page.getByText(FINGERPRINT_SOURCE_NOTE))
+      .toBeInTheDocument();
+    await pick(RECORD_SLOT, "alcove-record-1.json");
+    await page.getByLabelText(OWN_FINGERPRINT_LABEL).fill("one");
+    await page.getByLabelText(PARTNER_FINGERPRINT_LABEL).fill("other");
+    await verifyButton().click();
+    await expect
+      .element(page.getByText("VERIFIED: every check passed.", { exact: true }))
+      .toBeInTheDocument();
+    expect(verifyBodies[0]).toMatchObject({
+      partnerFingerprints: ["one", "other"],
+    });
+
+    await page.getByLabelText(OWN_FINGERPRINT_LABEL).fill("");
+    await expect
+      .element(page.getByText("VERIFIED: every check passed.", { exact: true }))
+      .not.toBeInTheDocument();
   });
 });
 

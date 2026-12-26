@@ -6,18 +6,13 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
-  parseSigningIdentity,
   serializeSigningIdentity,
 } from "@alcove/core/records/signingIdentity";
 import { certificateOnlyLoadCases } from "@alcove/core/testing/records/signingIdentityDocuments";
 import { cliEntry } from "@alcove/testkit/cliParty";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
-import {
-  readSigningKey,
-  runSigningFingerprint,
-  signingIdentityPath,
-} from "@jobs/signingIdentity";
+import { readSigningKey, signingIdentityPath } from "@jobs/signingIdentity";
 
 import { JobManager } from "@jobs/jobManager";
 
@@ -92,40 +87,3 @@ describe("the working folder's alcove.yaml", () => {
     await manager.shutdown();
   });
 });
-
-test.skipIf(process.platform === "win32")(
-  "an upgrade whose certificate export failed is reported with both fingerprints",
-  async () => {
-    const predecessor = await generateSigningIdentity("Agency A", {
-      format: "v1",
-    });
-    fs.writeFileSync(identityPath, serializeSigningIdentity(predecessor), {
-      mode: 0o600,
-    });
-    // A link to nothing: the export's path looks free before the upgrade, and
-    // the exclusive create after it is refused.
-    const exportPath = path.join(dataRoot, "alcove-certificate.json");
-    fs.symlinkSync(path.join(dataRoot, "nowhere"), exportPath);
-    const result = await runSigningFingerprint({
-      binaryPath: cliEntry,
-      dataRoot,
-      identityPath,
-      exportPath,
-      upgrade: true,
-    });
-    const upgraded = await parseSigningIdentity(
-      JSON.parse(fs.readFileSync(identityPath, "utf8")),
-    );
-    expect(result).toEqual({
-      kind: "ok",
-      fingerprint: await computeCertificateFingerprint(upgraded.certificate),
-      created: false,
-      certificateExported: false,
-      boundIdentity: "Agency A",
-      replacedFingerprint: await computeCertificateFingerprint(
-        predecessor.certificate,
-      ),
-      certificateExportFailed: true,
-    });
-  },
-);

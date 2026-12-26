@@ -119,7 +119,6 @@ describe("a key made for a shared-folder exchange", () => {
     await expect(
       makeManager(dataRoot).resolveSigningFingerprint({
         identityLabel: "Agency A",
-        exportCertificate: false,
         sharedFolders: "console",
       }),
     ).resolves.toMatchObject({ kind: "ok", created: true });
@@ -131,7 +130,6 @@ describe("a key made for a shared-folder exchange", () => {
     await expect(
       makeManager(signingFolder).resolveSigningFingerprint({
         identityLabel: "Agency A",
-        exportCertificate: false,
         sharedFolders: "console",
       }),
     ).resolves.toEqual({ kind: "sharedFolder" });
@@ -141,7 +139,7 @@ describe("a key made for a shared-folder exchange", () => {
   test("names this exchange's shared folder over an open one's, which closing would not change", async () => {
     const manager = makeManager(signingFolder, { STUB_DELAY_MS: "5000" });
     await manager.createJob(validIntent());
-    const make = { identityLabel: "Agency A", exportCertificate: false };
+    const make = { identityLabel: "Agency A" };
     await expect(
       manager.resolveSigningFingerprint({ ...make, sharedFolders: "console" }),
     ).resolves.toEqual({ kind: "sharedFolder" });
@@ -151,7 +149,6 @@ describe("a key made for a shared-folder exchange", () => {
     await expect(
       manager.resolveSigningFingerprint({
         upgrade: true,
-        exportCertificate: false,
       }),
     ).resolves.toEqual({ kind: "openExchange" });
     expect(fs.readdirSync(signingFolder)).not.toContain(FILE_NAME);
@@ -219,7 +216,6 @@ describe.skipIf(process.platform === "win32")(
       await expect(
         makeManager().resolveSigningFingerprint({
           identityLabel: "Agency A",
-          exportCertificate: false,
         }),
       ).resolves.toMatchObject({ kind: "ok", created: true });
       expect(fs.readdirSync(accountFolder)).toEqual([FILE_NAME]);

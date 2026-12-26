@@ -20,7 +20,6 @@ import {
 const FINGERPRINT = "B".repeat(42) + "A";
 
 const IDENTITY_FILE = ".alcove-signing-identity.json";
-const CERTIFICATE_FILE = "alcove-certificate.json";
 const BOUND_NAME = "Agency A";
 
 /** A fetch answering the one request with the given JSON body and status. */
@@ -105,35 +104,18 @@ describe("the request has the label and the toggle only", () => {
       sharedFolders: "configuration",
     });
   });
-
-  test("the export toggle adds one boolean, and no path field ever appears", async () => {
-    const { init } = await captureRequest("Agency A", {
-      exportCertificate: true,
-    });
-    const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-    expect(body).toEqual({ identity: "Agency A", exportCertificate: true });
-    // The server composes every path; nothing name- or path-shaped is
-    // representable on the way out either.
-    for (const key of Object.keys(body))
-      expect(["identity", "exportCertificate"]).toContain(key);
-  });
 });
 
 describe("the ok body is re-validated field by field", () => {
   test("a well-formed body crosses whole", async () => {
     expect(
-      await resolveSigningFingerprint(
-        "Agency A",
-        { exportCertificate: true },
-        answering(okBody({ certificateFileName: CERTIFICATE_FILE })),
-      ),
+      await resolveSigningFingerprint("Agency A", {}, answering(okBody())),
     ).toEqual({
       kind: "ok",
       fingerprint: FINGERPRINT,
       created: true,
       identityFileName: IDENTITY_FILE,
       boundIdentity: BOUND_NAME,
-      certificateFileName: CERTIFICATE_FILE,
     });
   });
 
@@ -154,22 +136,6 @@ describe("the ok body is re-validated field by field", () => {
           answering(okBody({ identityFolder: malformed })),
         ),
       ).toEqual({ kind: "error" });
-  });
-
-  test("an absent certificate name stays absent rather than becoming a key", async () => {
-    const outcome = await resolveSigningFingerprint(
-      "Agency A",
-      {},
-      answering(okBody({ created: false })),
-    );
-    expect(outcome).toEqual({
-      kind: "ok",
-      fingerprint: FINGERPRINT,
-      created: false,
-      identityFileName: IDENTITY_FILE,
-      boundIdentity: BOUND_NAME,
-    });
-    expect("certificateFileName" in outcome).toBe(false);
   });
 
   test.each([
@@ -293,20 +259,6 @@ describe("the ok body is re-validated field by field", () => {
     ).toMatchObject({ kind: "ok", boundIdentity });
   });
 
-  test("a malformed certificate name fails the whole body, not just its own field", async () => {
-    // Dropping the bad name and keeping the fingerprint would tell the operator
-    // an export landed somewhere this client could not name.
-    expect(
-      await resolveSigningFingerprint(
-        "Agency A",
-        { exportCertificate: true },
-        answering(
-          okBody({ certificateFileName: "../alcove-certificate.json" }),
-        ),
-      ),
-    ).toEqual({ kind: "error" });
-  });
-
   test.each([
     ["null", null],
     ["an array", [{ status: "ok" }]],
@@ -322,7 +274,7 @@ describe("the ok body is re-validated field by field", () => {
 describe("the upgrade", () => {
   const REPLACED = "C".repeat(42) + "A";
 
-  test("POSTs the upgrade and the export toggle, and no label or location", async () => {
+  test("POSTs the upgrade, and no label or location", async () => {
     const bodies: Array<unknown> = [];
     const recording: typeof fetch = (_input, init) => {
       bodies.push(JSON.parse(String(init?.body)));
@@ -331,11 +283,9 @@ describe("the upgrade", () => {
       );
     };
     await upgradeSigningIdentity({}, recording);
-    await upgradeSigningIdentity({ exportCertificate: true }, recording);
     await upgradeSigningIdentity({ sharedFolders: "console" }, recording);
     expect(bodies).toEqual([
       { upgrade: true },
-      { upgrade: true, exportCertificate: true },
       { upgrade: true, sharedFolders: "console" },
     ]);
   });
@@ -363,35 +313,12 @@ describe("the upgrade", () => {
     ).toMatchObject({ kind: "ok", upgradable: true });
   });
 
-  test("the export failure crosses when it is true", async () => {
-    expect(
-      await upgradeSigningIdentity(
-        { exportCertificate: true },
-        answering(
-          okBody({
-            created: false,
-            replacedFingerprint: REPLACED,
-            certificateExportFailed: true,
-          }),
-        ),
-      ),
-    ).toMatchObject({
-      kind: "ok",
-      replacedFingerprint: REPLACED,
-      certificateExportFailed: true,
-    });
-  });
-
   test.each([
     [
       "a replaced fingerprint that is not canonical",
       { replacedFingerprint: "x" },
     ],
     ["an upgradable flag that is not true", { upgradable: false }],
-    [
-      "an export failure flag that is not true",
-      { certificateExportFailed: false },
-    ],
   ])("%s fails the whole body", async (_label, overrides) => {
     expect(
       await upgradeSigningIdentity({}, answering(okBody(overrides))),

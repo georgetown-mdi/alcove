@@ -361,7 +361,6 @@ describe("the artifacts one console run leaves in its folder", () => {
     const manager = consoleManager();
     await manager.resolveSigningFingerprint({
       identityLabel: CONSOLE_IDENTITY,
-      exportCertificate: false,
     });
 
     const intent = intentFromOpen(manager);

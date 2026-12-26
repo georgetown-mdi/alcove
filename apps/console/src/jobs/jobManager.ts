@@ -164,7 +164,6 @@ import {
   readSigningKey,
   resolveSigningIdentityPath,
   runSigningFingerprint,
-  signingCertificatePath,
   signingIdentityDirectories,
   signingIdentityExists,
   signingIdentityTargetExists,
@@ -2591,9 +2590,7 @@ export class JobManager {
    *
    * `identityLabel` is the operator's `linkage_terms.identity`, bound into a
    * new identity and ignored (with the CLI's own warning) when one already
-   * exists; `exportCertificate` additionally writes the public certificate to
-   * a second fixed name in the same mount. The manager owns both paths, so no
-   * request value is ever a path.
+   * exists. The manager owns the path, so no request value is ever a path.
    *
    * Single-flight ({@link runSingleFlight}): a concurrent request is
    * {@link SigningFingerprintBusyError} (a 409) rather than a second child
@@ -2627,7 +2624,7 @@ export class JobManager {
    *   resolve in its folder.
    */
   async resolveSigningFingerprint(
-    args: { exportCertificate: boolean; sharedFolders?: JobSharedFolders } & (
+    args: { sharedFolders?: JobSharedFolders } & (
       | {
           identityLabel: string;
           upgrade?: false;
@@ -2667,9 +2664,6 @@ export class JobManager {
         ...(args.upgrade === true
           ? { upgrade: true as const }
           : { identityLabel: args.identityLabel }),
-        ...(args.exportCertificate
-          ? { exportPath: signingCertificatePath(this.dataRoot) }
-          : {}),
         ...(ownerOnlyFolder !== undefined ? { ownerOnlyFolder } : {}),
         ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
         stop,

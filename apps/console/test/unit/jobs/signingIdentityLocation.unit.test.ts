@@ -13,7 +13,6 @@ import {
   SIGNING_IDENTITY_FILE_NAME,
 } from "@alcove/console-job-api/intentSchemas";
 import {
-  SIGNING_CERTIFICATE_FILE_NAME,
   SigningIdentityLocationError,
   consoleSigningIdentityLocation,
   namesSigningIdentity,
@@ -552,7 +551,6 @@ describe("a picked location is read, never created", () => {
     await expect(
       manager.resolveSigningFingerprint({
         identityLabel: "Agency A",
-        exportCertificate: false,
         identityLocation: { mount: "secrets", subPath: [PICKED_IDENTITY_NAME] },
       }),
     ).resolves.toEqual({ kind: "absent" });
@@ -583,7 +581,6 @@ describe("a picked location is read, never created", () => {
     await expect(
       manager.resolveSigningFingerprint({
         identityLabel: "Agency A",
-        exportCertificate: false,
         identityLocation: { mount: "secrets", subPath: [PICKED_IDENTITY_NAME] },
       }),
     ).resolves.toEqual({ kind: "absent" });
@@ -600,7 +597,6 @@ describe("a picked location is read, never created", () => {
     await expect(
       manager.resolveSigningFingerprint({
         identityLabel: "Agency A",
-        exportCertificate: false,
         identityLocation: { mount: "secrets", subPath: [PICKED_IDENTITY_NAME] },
       }),
     ).resolves.toEqual({
@@ -608,7 +604,6 @@ describe("a picked location is read, never created", () => {
       fingerprint: OWN_FINGERPRINT,
       boundIdentity: "Agency A",
       created: false,
-      certificateExported: false,
     });
   });
 
@@ -627,7 +622,6 @@ describe("a picked location is read, never created", () => {
     await expect(
       manager.resolveSigningFingerprint({
         identityLabel: "Agency A",
-        exportCertificate: false,
         identityLocation: { mount: "secrets", subPath: [PICKED_IDENTITY_NAME] },
       }),
     ).resolves.toMatchObject({ kind: "ok", created: false });
@@ -656,31 +650,19 @@ describe("the console creates nothing at a picked path on the paths these cases 
       subPath: [PICKED_IDENTITY_NAME],
     };
 
-    // A fingerprint read, with and without the certificate export.
+    // A fingerprint read.
     await expect(
       manager.resolveSigningFingerprint({
         identityLabel: "Agency A",
-        exportCertificate: false,
         identityLocation: location,
       }),
     ).resolves.toMatchObject({ kind: "ok", created: false });
-    await expect(
-      manager.resolveSigningFingerprint({
-        identityLabel: "Agency A",
-        exportCertificate: true,
-        identityLocation: location,
-      }),
-    ).resolves.toMatchObject({ kind: "ok", certificateExported: true });
 
     // And a signed exchange loading the same identity.
     await manager.createJob(signedIntent([PICKED_IDENTITY_NAME]));
 
     expect(treeOf(secrets)).toEqual(before);
     expect(modeEnforced || process.getuid?.() === 0).toBe(true);
-    // The export lands in the writable data root instead, never beside the key.
-    expect(fs.existsSync(path.join(root, SIGNING_CERTIFICATE_FILE_NAME))).toBe(
-      true,
-    );
   });
 
   test("the identity file itself is not rewritten by a read", async () => {
@@ -692,7 +674,6 @@ describe("the console creates nothing at a picked path on the paths these cases 
     const manager = makeManager({ dataRoot: root, jobSecretsDir: secrets });
     await manager.resolveSigningFingerprint({
       identityLabel: "Agency A",
-      exportCertificate: false,
       identityLocation: { mount: "secrets", subPath: [PICKED_IDENTITY_NAME] },
     });
     expect(fs.statSync(identityPath).mtimeMs).toBe(before);

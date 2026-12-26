@@ -21,7 +21,6 @@ import {
 } from "@alcove/printed-run-commands/dockerRunCommand";
 import {
   NOTE_CONTROL_CHAR_PATTERN,
-  SIGNING_CERTIFICATE_FILE_NAME,
   SIGNING_IDENTITY_FILE_NAME,
 } from "@alcove/console-job-api/intentSchemas";
 
@@ -1080,36 +1079,10 @@ export function identityUpgradedStatement(
 
 /**
  * The `alcove signing fingerprint --upgrade` command the console ran at its
- * default location, with the certificate export where one was asked for.
+ * default location.
  */
-export function upgradeIdentityCommand(
-  exportCertificate: boolean,
-  key: SigningKeyInUse,
-): IdentityCommand {
-  return fingerprintCommand(key, [
-    "--upgrade",
-    ...(exportCertificate
-      ? ["--export-certificate", SIGNING_CERTIFICATE_FILE_NAME]
-      : []),
-  ]);
-}
-
-/** What the console adds to {@link identityUpgradedStatement} where the
- * upgrade replaced the identity and the certificate export it was asked for
- * did not happen, with the command that writes the certificate of the identity
- * at the default location without changing the identity. */
-export function certificateNotExportedNotice(
-  key: SigningKeyInUse,
-): IdentityCommandNotice {
-  return {
-    message:
-      "Your public certificate was not exported. Export it with the " +
-      `${commandBelow(key)}.`,
-    command: fingerprintCommand(key, [
-      "--export-certificate",
-      SIGNING_CERTIFICATE_FILE_NAME,
-    ]),
-  };
+export function upgradeIdentityCommand(key: SigningKeyInUse): IdentityCommand {
+  return fingerprintCommand(key, ["--upgrade"]);
 }
 
 /**
@@ -1131,17 +1104,6 @@ export const RECEIPT_LOCATION_NOTICE =
   "it along with the results, so keep a copy of your own if you mean to keep " +
   "it - it is the artifact an auditor checks, and neither party can recreate " +
   "it afterwards.";
-
-/** What the console says about the certificate export, so an operator who
- * ticks it knows what leaves the console. It lands in the mounted working
- * directory wherever the identity itself is kept: that is the one folder the
- * console writes to. */
-export const CERTIFICATE_EXPORT_NOTICE =
-  "The export is the public certificate only - never your private key - and " +
-  "it lands in your working folder, there even when your signing key " +
-  "is kept elsewhere. Your partner needs only your fingerprint; the " +
-  "certificate file is for an auditor who wants to check a " +
-  "receipt without either party's help.";
 
 /** The retention note field's label, on every surface that authors it. */
 export const RETENTION_NOTE_LABEL = "Retention note";

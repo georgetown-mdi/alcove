@@ -16,23 +16,11 @@ import {
   readDualSignedRecord,
 } from "@alcove/core/records/signedReceipt";
 import {
-  SIGNING_CERTIFICATE_V2_VERSION,
-  SIGNING_CERTIFICATE_VERSION,
-  SIGNING_IDENTITY_MIGRATIONS,
-  computeCertificateFingerprint,
-  parseCertificate,
-} from "@alcove/core/records/signingIdentity";
-import {
   anchorsPhrase,
   decideSignedReceiptVerdict,
   signedRecordExpectations,
   verifyDualSignedRecord,
 } from "@alcove/core/records/signedReceiptVerification";
-import {
-  partnerCommandsInline,
-  partnerCommandsSentence,
-  partnerFingerprintCommands,
-} from "@alcove/failure-causes/partnerCommands";
 import {
   recordAlterationIsTheOnlyExplanation,
   recordedVersionMatches,
@@ -83,7 +71,6 @@ import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { PartnerPredecessor } from "@alcove/core/config/signing";
-import type { SigningCertificate } from "@alcove/core/records/signingIdentity";
 
 /**
  * The pure model behind the "Verify an exchange record" console: it turns each
@@ -105,11 +92,7 @@ import type { SigningCertificate } from "@alcove/core/records/signingIdentity";
  * decision core returns, which is the same decision the CLI renders.
  *
  * No private signing key is accepted, required, imported, or used on any path
- * here. The verifier's own slot is anchored by the fingerprint of a dropped
- * EXPORTED certificate (the public half), and the signing identity file that
- * holds the private key is refused by {@link parseCertificateDocument} on its
- * version alone. A dropped document is read and parsed whichever it turns out to
- * be, so this is a narrower USE of the identity file, not a narrower read of it.
+ * here: each certificate slot is anchored by a fingerprint alone.
  *
  * Every embedded string has passed the display boundary before it reaches this
  * model's output: a malformed document's parse error through
@@ -158,18 +141,6 @@ type AgreedTermsParseResult =
   | { kind: "malformed"; message: string }
   | { kind: "unrecognized-version"; message: string };
 
-/**
- * A parsed exported certificate, with the fingerprint recomputed from it -- the
- * anchor for the slot holding the verifier's own certificate. `signing-identity`
- * is the private-key-bearing identity file, refused as its own outcome rather
- * than mined for the certificate inside it.
- */
-type CertificateParseResult =
-  | { kind: "ok"; certificate: SigningCertificate; fingerprint: string }
-  | { kind: "malformed"; message: string }
-  | { kind: "unrecognized-version"; message: string }
-  | { kind: "signing-identity"; message: string };
-
 // The parse label handed to parseSensitiveJson: it reports path-only, so this
 // fixed string is all that ever reaches an error message -- never the file's
 // bytes. The web app's JSON is non-secret here (a receipt holds no values), but
@@ -177,7 +148,6 @@ type CertificateParseResult =
 const RECORD_LABEL = "the record file";
 const KEYS_LABEL = "the verification-keys file";
 const SIGNED_RECORD_LABEL = "the signed receipt file";
-const CERTIFICATE_LABEL = "the certificate file";
 const AGREED_TERMS_LABEL = "the agreed-terms file";
 
 const MALFORMED_AGREED_TERMS_MESSAGE =
@@ -200,39 +170,6 @@ const MALFORMED_SIGNED_RECORD_MESSAGE =
   "alcove-receipt-<time>.json file (the receipt both parties signed), not the " +
   "exchange record or another document.";
 
-// The commands that export a certificate on the command line. Whoever ran a
-// side there may still run an earlier release, so each version's is named.
-const EXPORT_CERTIFICATE_COMMANDS = partnerFingerprintCommands(
-  "--export-certificate <path>",
-);
-
-const MALFORMED_CERTIFICATE_MESSAGE =
-  "This is not a usable signing certificate. Check that you loaded the " +
-  "certificate you saved from the web app or exported with " +
-  `${partnerCommandsInline(EXPORT_CERTIFICATE_COMMANDS)}, and that it has ` +
-  "not been edited since. Its own self-signature must verify.";
-
-// The identity file is refused rather than mined for the certificate beside the
-// key: the key is what makes the file worth protecting, and nothing this page
-// does needs it. The message names the export that replaces it, so the refusal
-// leaves the operator somewhere to go.
-const SIGNING_IDENTITY_MESSAGE =
-  "This is a signing key file, which holds your private signing key. " +
-  "Nothing here needs it and this page never uses one: load your public " +
-  "certificate instead, saved with Save certificate in the web app or " +
-  `exported with ${partnerCommandsInline(EXPORT_CERTIFICATE_COMMANDS)}.`;
-
-/** The hint beneath the page's control for this side's own certificate. */
-export const OWN_CERTIFICATE_HINT =
-  "The public certificate for your side of the exchange. If your side " +
-  "signed in the web app, choose Save certificate beside its key under " +
-  "Signing keys on the recurring exchanges page of the browser that " +
-  "signed. Whoever ran your side with the command-line tool or the console " +
-  "exports it and gives it to you. " +
-  `${partnerCommandsSentence(EXPORT_CERTIFICATE_COMMANDS)} Not a signing ` +
-  "key file: nothing here signs, so this page never imports or uses a " +
-  "private key.";
-
 /**
  * The message for a chosen file whose read failed -- moved, deleted, or its
  * permission withdrawn after it was chosen -- naming the file, escaped, and
@@ -251,10 +188,6 @@ const RECOGNIZED_VERSIONS = {
   "signed-record": {
     what: "signed receipt",
     version: `${SIGNED_RECEIPT_VERSION} or ${SIGNED_RECEIPT_MIGRATIONS.current}`,
-  },
-  certificate: {
-    what: "certificate",
-    version: `${SIGNING_CERTIFICATE_VERSION} or ${SIGNING_CERTIFICATE_V2_VERSION}`,
   },
   "agreed-terms": { what: "agreed-terms", version: AGREED_TERMS_VERSION },
 } as const;
@@ -384,64 +317,15 @@ export function parseSignedRecordDocument(
   }
 }
 
-/**
- * Parse the verifier's own EXPORTED certificate -- the public half -- and
- * recompute its fingerprint, which is what anchors the slot holding it. The
- * private-key-bearing signing identity file is refused on its version alone: the
- * document is read and parsed to reach that version, but no key material is
- * imported, compared, or used on this path, and a document of any other version
- * is refused as well rather than searched for a certificate to use.
- *
- * The returned certificate is core's parsed shape, whose schema keeps only the
- * public coordinates: private key material in a supplied document does not
- * survive the parse into this model's output.
- */
-export async function parseCertificateDocument(
-  text: string,
-): Promise<CertificateParseResult> {
-  let raw: unknown;
-  try {
-    raw = parseSensitiveJson(text, CERTIFICATE_LABEL);
-  } catch (error) {
-    return {
-      kind: "malformed",
-      message: `${MALFORMED_CERTIFICATE_MESSAGE} ${sanitizeErrorForDisplay(error)}`,
-    };
-  }
-  if (recordedVersionReadable(raw, SIGNING_IDENTITY_MIGRATIONS))
-    return { kind: "signing-identity", message: SIGNING_IDENTITY_MESSAGE };
-  if (
-    !recordedVersionMatches(raw, SIGNING_CERTIFICATE_VERSION) &&
-    !recordedVersionMatches(raw, SIGNING_CERTIFICATE_V2_VERSION)
-  )
-    return {
-      kind: "unrecognized-version",
-      message: unrecognizedVersionMessage("certificate"),
-    };
-  try {
-    // parseCertificate self-verifies (key encoding and self-signature), so a
-    // certificate that reaches the fingerprint below is internally consistent;
-    // what it is NOT is trusted, which is the anchoring's job.
-    const certificate = await parseCertificate(raw);
-    return {
-      kind: "ok",
-      certificate,
-      fingerprint: await computeCertificateFingerprint(certificate),
-    };
-  } catch {
-    return { kind: "malformed", message: MALFORMED_CERTIFICATE_MESSAGE };
-  }
-}
-
 const MALFORMED_PIN_MESSAGE =
   "That is not a certificate fingerprint: it is an unpadded base64url SHA-256 " +
   "digest, 43 characters. Copy the whole value.";
 
 /**
- * Why a typed partner fingerprint cannot be used, or `undefined` when it is a
+ * Why a typed fingerprint cannot be used, or `undefined` when it is a
  * fingerprint (or is empty, which is simply not supplied). A malformed pin is
  * reported here rather than passed to the verification, where it would be
- * indistinguishable from a partner certificate that does not match.
+ * indistinguishable from a certificate that does not match.
  */
 export function pinnedFingerprintProblem(value: string): string | undefined {
   const pin = value.trim();
@@ -876,10 +760,9 @@ export async function readSavedExchangeForVerify(
 }
 
 /**
- * What the verifier holds outside the signed receipt, one value per slot:
- * the partner's certificate reached by a fingerprint pinned out-of-band, the
- * verifier's own by the certificate it exported. Each is optional, and a record
- * checked with neither is checked for internal consistency only.
+ * What the verifier holds outside the signed receipt, one fingerprint per
+ * slot. Each is optional, and a record checked with neither is checked for
+ * internal consistency only.
  */
 export interface SignedRecordAnchors {
   /** The partner's certificate fingerprint, as the verifier pinned it
@@ -890,9 +773,10 @@ export interface SignedRecordAnchors {
    * where no fingerprint is typed: a typed one takes precedence and leaves
    * both unread, as `--partner-fingerprint` leaves the configuration's. */
   savedExchange?: SavedExchangePartnerValues;
-  /** The fingerprint of the verifier's own exported certificate, recomputed
-   * from it by {@link parseCertificateDocument} rather than restated. */
-  ownCertificateFingerprint?: string;
+  /** The fingerprint under Your fingerprint: the verifier's own, or, where
+   * the verifier is neither party, one party's. Empty is not supplied, as for
+   * {@link pinnedFingerprint}. */
+  ownFingerprint?: string;
 }
 
 /** Where the partner's anchoring values of a verification come from: a
@@ -921,10 +805,9 @@ export function partnerAnchorSource(
  * chosen saved exchange's pin with its replaced fingerprint: core compares the
  * replaced one only beside that one pin, as an alternative to it.
  *
- * The verifier's own certificate is supplied as a `named` anchor: the operator
- * chose that file for this run, which asserts the record is one they signed, so
- * a certificate matching neither slot fails the verification rather than
- * quietly leaving a slot unanchored.
+ * The own fingerprint is supplied as a `named` anchor, never as a second pin:
+ * one matching neither certificate then fails the verification and is reported
+ * apart from the partner's.
  */
 export async function verifySignedRecord(
   record: DualSignedRecord,
@@ -939,11 +822,15 @@ export async function verifySignedRecord(
   // surrounding whitespace is the pin it looks like rather than one that
   // matches nothing.
   const pin = saved?.pin ?? anchors.pinnedFingerprint?.trim() ?? "";
-  // A malformed pin matches no certificate, which would be reported as a
-  // partner whose certificate does not match -- a confusing diagnosis of the
+  const own = anchors.ownFingerprint?.trim() ?? "";
+  // A malformed fingerprint matches no certificate, which would be reported as
+  // a party whose certificate does not match -- a confusing diagnosis of the
   // record rather than of the value. The surface rejects one before it can be
   // verified with; this refuses to render that confusion if it ever does not.
-  if (pinnedFingerprintProblem(pin) !== undefined)
+  if (
+    pinnedFingerprintProblem(pin) !== undefined ||
+    pinnedFingerprintProblem(own) !== undefined
+  )
     throw new Error(
       "a pinned fingerprint that is not a fingerprint reached the signed-record " +
         "verification, where it would be reported as a certificate that does " +
@@ -955,9 +842,7 @@ export async function verifySignedRecord(
       partnerPredecessor: saved.partnerPredecessor,
     }),
     localIdentity:
-      anchors.ownCertificateFingerprint === undefined
-        ? undefined
-        : { fingerprint: anchors.ownCertificateFingerprint, source: "named" },
+      own.length === 0 ? undefined : { fingerprint: own, source: "named" },
     ...(await signedRecordExpectations(expectations)),
   });
 }
@@ -1224,7 +1109,7 @@ function enteredAnchoredStatus(
 }
 
 const LOCAL_IDENTITY_ANCHOR_COPY: RowCopy = {
-  status: "Is the certificate you supplied as your own",
+  status: "Matches the value under Your fingerprint",
   explanation:
     "Certificates are public, so this says only whose certificate this is. " +
     "The receipt signature below is what shows its holder signed, since " +
@@ -1233,10 +1118,10 @@ const LOCAL_IDENTITY_ANCHOR_COPY: RowCopy = {
 
 const PARTNER_PIN_ANCHOR_COPY: Record<PartnerAnchorSource, RowCopy> = {
   entered: {
-    status: "Matches the fingerprint you entered",
+    status: "Matches the value under Your partner's fingerprint",
     explanation:
-      "The fingerprint you entered ties this certificate to a party you " +
-      "know, and it came from outside this receipt.",
+      "That fingerprint ties this certificate to a party you know, provided " +
+      "it came from its owner and not from this receipt.",
   },
   "saved-exchange": {
     status: "Matches your partner's fingerprint in the saved exchange",
@@ -1273,23 +1158,24 @@ const UNANCHORED_CLAUSE_COPY: Record<
   Record<UnanchoredCertificateClause, string>
 > = {
   entered: {
-    "no-pinned-value-matches": "no fingerprint you entered matches it",
+    "no-pinned-value-matches":
+      "the value under Your partner's fingerprint does not match it",
     "not-your-own-certificate":
-      "it is not the certificate you supplied as your own",
+      "the value under Your fingerprint does not match it",
   },
   "saved-exchange": {
     "no-pinned-value-matches":
       "no fingerprint the saved exchange holds for your partner matches it",
     "not-your-own-certificate":
-      "it is not the certificate you supplied as your own",
+      "the value under Your fingerprint does not match it",
   },
 };
 
 // This page's words for each anchoring source, for the sentence `anchorsPhrase`
 // assembles them into.
 const ENTERED_ANCHOR_SOURCE_PHRASES: Record<EnteredAnchoredStatus, string> = {
-  "partner-pin": "a fingerprint you entered",
-  "local-identity": "the certificate you supplied as your own",
+  "partner-pin": "the value under Your partner's fingerprint",
+  "local-identity": "the value under Your fingerprint",
 };
 const SAVED_EXCHANGE_ANCHOR_SOURCE_PHRASES: Record<
   AnchoredCertificateStatus,
@@ -1297,7 +1183,7 @@ const SAVED_EXCHANGE_ANCHOR_SOURCE_PHRASES: Record<
 > = {
   "partner-pin": "your partner's fingerprint in the saved exchange",
   "partner-predecessor": "your partner's replaced fingerprint",
-  "local-identity": "the certificate you supplied as your own",
+  "local-identity": "the value under Your fingerprint",
 };
 
 function verdictRow<TStatus extends string>(
@@ -1449,8 +1335,9 @@ function pinnedFingerprintUnmatchedSentence(
 ): string {
   if (source === "entered")
     return (
-      "The fingerprint you entered matches neither certificate in this " +
-      "signed receipt, so this receipt is not from that party."
+      "The value under Your partner's fingerprint matches neither " +
+      "certificate in this signed receipt, so this receipt is not from that " +
+      "party."
     );
   return replacedFingerprintCompared
     ? "Neither your partner's fingerprint in the saved exchange nor their " +
@@ -1477,8 +1364,10 @@ function guidanceLine(
     case "named-local-identity-unmatched":
       return {
         sentence:
-          "The certificate you supplied as your own matches neither certificate " +
-          "in this signed receipt, so it is not a receipt you signed.",
+          "The value under Your fingerprint matches neither certificate in " +
+          "this signed receipt, so the key it belongs to did not sign it. If " +
+          "the page filled it in and another key signed, enter that key's " +
+          "fingerprint.",
         unmatched: true,
       };
     case "resolved-local-identity-unmatched":
@@ -1493,17 +1382,15 @@ function guidanceLine(
       return {
         sentence:
           "Nothing you supplied confirms whose certificates these are. Enter " +
-          "your partner's certificate fingerprint, and load your own exported " +
-          "certificate if one of these is yours.",
+          "each party's fingerprint, from its owner and not from this report.",
         unmatched: false,
       };
     case "certificate-unanchored":
       return {
         sentence:
           `To confirm who holds the ${guidance.role}'s certificate, enter that ` +
-          "party's certificate fingerprint, or load your own exported certificate if " +
-          "that certificate is yours. Until then the verdict stays short of " +
-          "verified.",
+          "party's fingerprint, from its owner and not from this report. Until " +
+          "then the verdict stays short of verified.",
         unmatched: false,
       };
     case "ml-dsa-87-not-checked":

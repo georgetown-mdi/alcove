@@ -28,8 +28,8 @@ import type {
  * - `ok`: the identity exists and its fingerprint was read (re-checked
  *   client-side, defense in depth over the server check). `created` says whether
  *   this call minted it, so the card can distinguish "here is your fingerprint"
- *   from "your signing identity was just created". The file names are the mount's,
- *   for copy that tells the operator what to look for and what to send.
+ *   from "your signing identity was just created". The file name is the mount's,
+ *   for copy that tells the operator what to look for.
  *   `identityFolder` is the path of the folder the key is in, which the console
  *   states where that can be outside the working folder.
  *   `boundIdentity` is the party name the identity is bound to, which a reused
@@ -37,8 +37,7 @@ import type {
  *   label: it is what the console compares with the run's agreed terms.
  *   `upgradable` says the identity has no ML-DSA-87 key and the console can add
  *   one, and `replacedFingerprint` is the fingerprint
- *   an upgrade replaced. `certificateExportFailed` says an upgrade replaced
- *   the identity but the certificate export it was asked for did not happen.
+ *   an upgrade replaced.
  * - `refused`: the console's own `signing fingerprint` run refused the
  *   request (the CLI's exit 64). Every cause reachable through this endpoint lives in the
  *   operator's mounted folder and none is distinguishable from the console
@@ -70,11 +69,9 @@ export type SigningFingerprintOutcome =
       created: boolean;
       identityFileName: string;
       identityFolder?: string;
-      certificateFileName?: string;
       boundIdentity: string;
       upgradable?: true;
       replacedFingerprint?: string;
-      certificateExportFailed?: true;
     }
   | { kind: "refused" }
   | { kind: "sharedFolder" }
@@ -87,8 +84,8 @@ export type SigningFingerprintOutcome =
   | { kind: "error" };
 
 /** Read the fingerprint body defensively: re-check the digest against the
- * canonical regex client-side, require the file names to be non-empty single
- * segments -- they are rendered as names the operator goes looking for, so a
+ * canonical regex client-side, require the file name to be a non-empty single
+ * segment -- it is rendered as a name the operator goes looking for, so a
  * separator-bearing value is a malformed body rather than something to show --
  * and require the bound party name, no longer than a terms document admits. */
 function fingerprintOutcomeOf(body: unknown): SigningFingerprintOutcome {
@@ -105,17 +102,13 @@ function fingerprintOutcomeOf(body: unknown): SigningFingerprintOutcome {
     created,
     identityFileName,
     identityFolder,
-    certificateFileName,
     boundIdentity,
     upgradable,
     replacedFingerprint,
-    certificateExportFailed,
   } = body;
   if (typeof fingerprint !== "string" || !FINGERPRINT_REGEX.test(fingerprint))
     return { kind: "error" };
   if (upgradable !== undefined && upgradable !== true) return { kind: "error" };
-  if (certificateExportFailed !== undefined && certificateExportFailed !== true)
-    return { kind: "error" };
   if (
     replacedFingerprint !== undefined &&
     (typeof replacedFingerprint !== "string" ||
@@ -129,11 +122,6 @@ function fingerprintOutcomeOf(body: unknown): SigningFingerprintOutcome {
     (typeof identityFolder !== "string" || identityFolder.length === 0)
   )
     return { kind: "error" };
-  if (
-    certificateFileName !== undefined &&
-    !isPlainFileName(certificateFileName)
-  )
-    return { kind: "error" };
   if (!isBoundIdentity(boundIdentity)) return { kind: "error" };
   return {
     kind: "ok",
@@ -141,11 +129,9 @@ function fingerprintOutcomeOf(body: unknown): SigningFingerprintOutcome {
     created,
     identityFileName,
     ...(identityFolder !== undefined ? { identityFolder } : {}),
-    ...(certificateFileName !== undefined ? { certificateFileName } : {}),
     boundIdentity,
     ...(upgradable === true ? { upgradable } : {}),
     ...(replacedFingerprint !== undefined ? { replacedFingerprint } : {}),
-    ...(certificateExportFailed === true ? { certificateExportFailed } : {}),
   };
 }
 
@@ -191,7 +177,7 @@ function validationMessage(body: unknown): string {
 /**
  * Create-or-reuse this party's signing identity on the console and read its
  * fingerprint, through `POST /api/jobs/signing/fingerprint`. Sends the
- * operator's identity label, the export toggle, and -- when they configured a
+ * operator's identity label and -- when they configured a
  * location of their own -- the mount locator they picked, never a path: the
  * server resolves it against its own secrets mount.
  *
@@ -204,8 +190,6 @@ function validationMessage(body: unknown): string {
 export async function resolveSigningFingerprint(
   identity: string,
   options: {
-    /** Also write the public certificate out beside the mounted data root. */
-    exportCertificate?: boolean;
     /** The operator's own identity location; omitted for the console default. */
     identityLocation?: JobSigningIdentityLocation;
     /** For a shared-folder exchange, whose folders it shares. */
@@ -213,11 +197,10 @@ export async function resolveSigningFingerprint(
   } = {},
   fetchImpl: typeof fetch = fetch,
 ): Promise<SigningFingerprintOutcome> {
-  const { exportCertificate, identityLocation, sharedFolders } = options;
+  const { identityLocation, sharedFolders } = options;
   return postFingerprintRequest(
     {
       identity,
-      ...(exportCertificate === true ? { exportCertificate } : {}),
       ...(identityLocation !== undefined ? { identityLocation } : {}),
       ...(sharedFolders !== undefined ? { sharedFolders } : {}),
     },
@@ -234,7 +217,6 @@ export async function resolveSigningFingerprint(
  */
 export async function upgradeSigningIdentity(
   options: {
-    exportCertificate?: boolean;
     /** For a shared-folder exchange, whose folders it shares. */
     sharedFolders?: JobSharedFolders;
   } = {},
@@ -243,9 +225,6 @@ export async function upgradeSigningIdentity(
   return postFingerprintRequest(
     {
       upgrade: true,
-      ...(options.exportCertificate === true
-        ? { exportCertificate: true }
-        : {}),
       ...(options.sharedFolders !== undefined
         ? { sharedFolders: options.sharedFolders }
         : {}),

@@ -946,9 +946,6 @@ describe("console inviter browser signing identity", () => {
       "Load signing key file": page.getByRole("button", {
         name: "Load signing key file",
       }),
-      "Save certificate": page.getByRole("button", {
-        name: "Save certificate",
-      }),
       "Signing keys": page.getByRole("heading", {
         name: "Signing keys",
       }),

@@ -279,7 +279,6 @@ describe("what covers the account's signing identity on Windows", () => {
     ): Promise<unknown> =>
       manager.resolveSigningFingerprint({
         identityLabel: "Agency A",
-        exportCertificate: false,
         ...(sharedFolders !== undefined ? { sharedFolders } : {}),
       });
     const shared = (sharedFolders: "console" | "configuration") =>
@@ -318,7 +317,6 @@ describe("what covers the account's signing identity on Windows", () => {
     await expect(
       manager.resolveSigningFingerprint({
         identityLabel: "Agency A",
-        exportCertificate: false,
       }),
     ).resolves.toEqual({ kind: "openExchange" });
   });
@@ -331,7 +329,6 @@ describe("what covers the account's signing identity on Windows", () => {
     await expect(
       manager.resolveSigningFingerprint({
         identityLabel: "Agency A",
-        exportCertificate: false,
       }),
     ).resolves.toMatchObject({ kind: "ok", created: true });
     await waitFor(() => manager.getJob(id)?.terminal !== null);
@@ -475,7 +472,6 @@ describe("a run over an alcove.yaml kept in the working folder", () => {
   const fingerprintOn = (manager: JobManager) =>
     manager.resolveSigningFingerprint({
       identityLabel: "Agency A",
-      exportCertificate: false,
     });
 
   const PLACES = [

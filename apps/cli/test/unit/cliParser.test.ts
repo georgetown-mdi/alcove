@@ -49,6 +49,17 @@ async function parse(
   return { exit, stderr: stderr.join("\n"), stdout: stdout.join("\n") };
 }
 
+test("signing fingerprint refuses --export-certificate as an unknown option, exit 64", async () => {
+  const { exit, stderr } = await parse([
+    "signing",
+    "fingerprint",
+    "--export-certificate",
+    "cert.json",
+  ]);
+  expect(exit).toBe("exit:64");
+  expect(stderr).toContain("Unknown option --export-certificate.");
+});
+
 test("a misspelled option on the zero-setup command exits 64, naming the option", async () => {
   const { exit, stderr } = await parse([
     "--server-user",

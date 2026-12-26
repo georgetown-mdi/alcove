@@ -719,7 +719,7 @@ describe("formatSignedRecordReport", () => {
       }),
     );
     expect(lines.join("\n")).toContain(
-      "the fingerprint you supplied matches NEITHER certificate in this signed " +
+      "a fingerprint you supplied matches NEITHER certificate in this signed " +
         "receipt, so this receipt is not from that party.",
     );
     // A pinned value that reached nothing is not the same as none supplied, and
@@ -747,7 +747,7 @@ describe("formatSignedRecordReport", () => {
         "fingerprint (signing.partner_predecessor) matches a certificate in " +
         "this signed receipt, so this receipt is not from that party.",
     );
-    expect(out).not.toContain("the fingerprint you supplied matches NEITHER");
+    expect(out).not.toContain("a fingerprint you supplied matches NEITHER");
   });
 
   test("a named signing identity reaching neither certificate is named as the failure", () => {
@@ -2376,6 +2376,40 @@ describe("handler", () => {
     // No exchange record was named, so no commitment is opened or reported.
     expect(stdout).not.toContain("commitment");
     expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
+  });
+
+  test("a verifier who is neither party anchors both certificates with the two fingerprints", async () => {
+    const { recordPath, signedPath, pin, ownFingerprint } =
+      await exchangeArtifacts();
+    const run = (fingerprints: string[]) =>
+      runVerify({
+        record: recordPath,
+        "signed-record": signedPath,
+        "partner-fingerprint": fingerprints,
+      });
+    const wrong = `${"D".repeat(42)}A`;
+
+    const both = await run([ownFingerprint, pin]);
+    expect(both.exits).toEqual([]);
+    expect(both.stdout).toContain("SIGNED RECEIPT VERIFIED");
+
+    for (const pair of [
+      [wrong, pin],
+      [ownFingerprint, wrong],
+    ]) {
+      const { stdout, exitCode } = await run(pair);
+      expect(stdout).toContain("SIGNED RECEIPT VERIFICATION FAILED");
+      expect(stdout).toContain(
+        "a fingerprint you supplied matches NEITHER certificate",
+      );
+      expect(exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
+    }
+
+    for (const alone of [ownFingerprint, pin]) {
+      const { stdout, exitCode } = await run([alone]);
+      expect(stdout).toContain("SIGNED RECEIPT INCOMPLETE");
+      expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
+    }
   });
 
   test("the terms the receipt holds are enough for both verdicts", async () => {
