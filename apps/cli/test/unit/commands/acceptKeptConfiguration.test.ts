@@ -211,7 +211,11 @@ function keptFiles(
   saveConfig(configFile, {
     connection:
       params.webrtc === true
-        ? { channel: "webrtc", server: { ...KEPT_SERVER } }
+        ? {
+            channel: "webrtc",
+            role: "acceptor",
+            server: { ...KEPT_SERVER },
+          }
         : { channel: "sftp", server: { ...KEPT_SFTP_SERVER } },
     linkageTerms: sampleTerms("Agency B"),
     ...params.extra,
@@ -229,6 +233,13 @@ function keptFiles(
   };
 }
 
+/** Make a signing key for `name` in the test folder, and return its path. */
+async function signingKeyFor(name: string): Promise<string> {
+  const identityFile = path.join(dir, "identity.json");
+  saveSigningIdentity(identityFile, await generateSigningIdentity(name));
+  return identityFile;
+}
+
 function takeToken(overrides: Partial<InvitationToken> = {}): InvitationToken {
   return { ...sampleToken(FUTURE(), SFTP_ENDPOINT), ...overrides };
 }
@@ -242,7 +253,7 @@ async function accept(
   files: KeptFiles,
   token: InvitationToken,
   answer: "yes" | "no" = "yes",
-  run?: { url?: string; input: string },
+  run?: { url?: string; input: string; output?: string },
   flags: Record<string, unknown> = {},
   offerAnswer: "yes" | "no" = "no",
 ): Promise<{ exitCalls: unknown[][]; stderr: string }> {
@@ -250,6 +261,7 @@ async function accept(
     question === OFFER_QUESTION ? offerAnswer : answer,
   );
   const encoded = await encodeInvitation(token);
+  const results = run?.output === undefined ? [] : [run.output];
   const argv = {
     _: [],
     $0: "alcove",
@@ -257,8 +269,8 @@ async function accept(
       run === undefined
         ? [encoded]
         : run.url === undefined
-          ? [encoded, run.input]
-          : [run.url, encoded, run.input],
+          ? [encoded, run.input, ...results]
+          : [run.url, encoded, run.input, ...results],
     "config-file": files.configFile,
     "key-file": files.keyFile,
     "log-level": "info",
@@ -2080,23 +2092,27 @@ describe("alcove accept over a kept configuration and its key file", () => {
     test.each([
       {
         writes: "the partner pin",
-        extra: {
-          signing: {
-            mode: "certificate" as const,
-            identityFile: platformAbsolutePath("/run/signing/id.json"),
-          },
-        },
+        signs: true,
         line: "signing.partner_fingerprint: set by the exchange to the fingerprint your partner presents at first contact",
       },
       {
         writes: "the receive list",
-        extra: {},
+        signs: false,
         line: "linkage_terms.payload.receive: set by the exchange to the columns your partner sends",
       },
     ])(
       "the first run's write of $writes is named before consent",
-      async ({ extra, line }) => {
-        const files = keptFiles({ extra });
+      async ({ signs, line }) => {
+        const files = keptFiles({
+          extra: signs
+            ? {
+                signing: {
+                  mode: "certificate",
+                  identityFile: await signingKeyFor("Agency B"),
+                },
+              }
+            : {},
+        });
         const { stderr } = await accept(
           files,
           takeToken(),
@@ -2124,8 +2140,8 @@ describe("alcove accept over a kept configuration and its key file", () => {
           keyFile: false,
           extra: {
             signing: {
-              mode: "certificate" as const,
-              identityFile: platformAbsolutePath("/run/signing/id.json"),
+              mode: "certificate",
+              identityFile: await signingKeyFor("Agency B"),
             },
           },
         });
@@ -2811,7 +2827,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
         extra: {
           signing: {
             mode: "certificate",
-            identityFile: path.join(dir, "identity.json"),
+            identityFile: await signingKeyFor("Agency B"),
           },
         },
       });
@@ -3369,9 +3385,18 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
   };
 
   function acceptAs(
-    { webrtc, url, input, flags }: Form,
+    {
+      webrtc,
+      url,
+      input,
+      flags,
+    }: Omit<Form, "flags"> & {
+      flags: Record<string, unknown>;
+    },
     files: KeptFiles,
     inviterTerms: Partial<LinkageTerms> = {},
+    invitation: Partial<InvitationToken> = {},
+    output?: string,
   ): ReturnType<typeof accept> {
     const csv = path.join(dir, "input.csv");
     fs.writeFileSync(
@@ -3380,8 +3405,11 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
     );
     const token = takeToken(
       webrtc
-        ? { connectionEndpoint: { channel: "webrtc", ...KEPT_SERVER } }
-        : {},
+        ? {
+            connectionEndpoint: { channel: "webrtc", ...KEPT_SERVER },
+            ...invitation,
+          }
+        : invitation,
     );
     runOnlineBootstrapMock.mockResolvedValue({
       outcome: "completed",
@@ -3391,7 +3419,13 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
       files,
       { ...token, linkageTerms: { ...token.linkageTerms, ...inviterTerms } },
       "yes",
-      input ? { ...(url !== undefined && { url }), input: csv } : undefined,
+      input
+        ? {
+            ...(url !== undefined && { url }),
+            input: csv,
+            ...(output !== undefined && { output }),
+          }
+        : undefined,
       flags,
     );
   }
@@ -3797,6 +3831,333 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
       expectNothingWrittenOrAsked(files);
     },
   );
+
+  test.each(FORMS)(
+    "$form, $stored: a signing key for another name is refused, naming both",
+    async (form) => {
+      const files = keptFiles({
+        extra: {
+          signing: {
+            mode: "certificate",
+            identityFile: await signingKeyFor("Agency Z"),
+          },
+        },
+        webrtc: form.webrtc,
+        keyFile: form.keyFile,
+      });
+      const { exitCalls, stderr } = await acceptAs(form, files);
+      expect(exitCalls, stderr).toEqual([[64]]);
+      expect(stderr).toContain('"Agency Z"');
+      expect(stderr).toContain('"Agency B"');
+      if (form.keyFile)
+        expect(stderr).toContain(
+          "the signing key is bound to a name other than linkage_terms.identity",
+        );
+      expectNothingWrittenOrAsked(files);
+    },
+  );
+
+  test.each(FORMS)(
+    "$form, $stored: a signing key file that does not load is refused",
+    async (form) => {
+      const identityFile = path.join(dir, "identity.json");
+      fs.writeFileSync(identityFile, "{}", { mode: 0o600 });
+      const files = keptFiles({
+        extra: { signing: { mode: "certificate", identityFile } },
+        webrtc: form.webrtc,
+        keyFile: form.keyFile,
+      });
+      const { exitCalls, stderr } = await acceptAs(form, files);
+      expect(exitCalls, stderr).toEqual([[64]]);
+      expect(stderr).toContain(identityFile);
+      expectNothingWrittenOrAsked(files);
+    },
+  );
+
+  test.each(FORMS)(
+    "$form, $stored: a signing key for this party's name is accepted",
+    async (form) => {
+      const files = keptFiles({
+        extra: {
+          signing: {
+            mode: "certificate",
+            identityFile: await signingKeyFor("Agency B"),
+          },
+        },
+        webrtc: form.webrtc,
+        keyFile: form.keyFile,
+      });
+      const { exitCalls, stderr } = await acceptAs(form, files);
+      expect(exitCalls, stderr).toEqual([]);
+      expect(promptConfirmMock).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  test.each(FORMS)(
+    "$form, $stored: a missing signing key is refused only where the acceptance runs",
+    async (form) => {
+      const identityFile = path.join(dir, "absent.json");
+      const files = keptFiles({
+        extra: { signing: { mode: "certificate", identityFile } },
+        webrtc: form.webrtc,
+        keyFile: form.keyFile,
+      });
+      const { exitCalls, stderr } = await acceptAs(form, files);
+      if (!form.runs) {
+        expect(exitCalls, stderr).toEqual([]);
+        return;
+      }
+      expect(exitCalls, stderr).toEqual([[64]]);
+      expect(stderr).toContain(identityFile);
+      expectNothingWrittenOrAsked(files);
+    },
+  );
+
+  /** Put `contents` at the default signing location, as a key for the name
+   * it gives, as text that is no key, or, undefined, as nothing. */
+  async function defaultKey(
+    contents: { name: string } | string | undefined,
+  ): Promise<void> {
+    const configHome = path.join(dir, "config-home");
+    const folder = path.join(configHome, "alcove");
+    fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
+    for (const [name, value] of Object.entries(configHomeVariables(configHome)))
+      vi.stubEnv(name, value);
+    const file = path.join(folder, "alcove-signing-identity.json");
+    if (typeof contents === "string")
+      fs.writeFileSync(file, contents, { mode: 0o600 });
+    else if (contents !== undefined)
+      saveSigningIdentity(file, await generateSigningIdentity(contents.name));
+  }
+  const REPLACED_KEYS = [
+    { replaced: "for another name", contents: { name: "Agency Z" } },
+    { replaced: "unreadable", contents: "{}" },
+    { replaced: "missing", contents: undefined },
+  ];
+
+  test.each(
+    FORMS.flatMap((form) => REPLACED_KEYS.map((key) => ({ ...form, ...key }))),
+  )(
+    "$form, $stored: --identity-file is accepted in place of a default key that is $replaced",
+    async ({ contents, ...form }) => {
+      await defaultKey(contents);
+      const files = keptFiles({
+        extra: { signing: { mode: "certificate" } },
+        webrtc: form.webrtc,
+        keyFile: form.keyFile,
+      });
+      const flags = {
+        ...form.flags,
+        "identity-file": await signingKeyFor("Agency B"),
+      };
+      const { exitCalls, stderr } = await acceptAs(
+        { ...form, flags },
+        files,
+        {},
+        { inviterSigningFingerprint: INVITER_FINGERPRINT },
+      );
+      expect(exitCalls, stderr).toEqual([]);
+      expect(promptConfirmMock).toHaveBeenCalledTimes(1);
+      const [bootstrap] = runOnlineBootstrapMock.mock.calls[0] ?? [];
+      if (bootstrap !== undefined)
+        expect(bootstrap.acceptorSigning?.persist).toMatchObject({
+          identityFilePath: path.join(dir, "identity.json"),
+        });
+      else
+        expect(keptConfig(files)["signing"]).toEqual({
+          mode: "certificate",
+          identity_file: "identity.json",
+          partner_fingerprint: INVITER_FINGERPRINT,
+        });
+    },
+  );
+
+  test.each(
+    FORMS.flatMap((form) => [
+      { ...form, named: "for another name", states: '"Agency Z"' },
+      { ...form, named: "unreadable", states: "identity.json" },
+      { ...form, named: "missing", states: "no signing key file is at" },
+    ]),
+  )(
+    "$form, $stored: an --identity-file key that is $named is refused, whatever key it replaces",
+    async ({ named, states, ...form }) => {
+      await defaultKey({ name: "Agency B" });
+      const identityFile = path.join(dir, "identity.json");
+      if (named === "for another name") await signingKeyFor("Agency Z");
+      if (named === "unreadable")
+        fs.writeFileSync(identityFile, "{}", { mode: 0o600 });
+      const files = keptFiles({
+        extra: { signing: { mode: "certificate" } },
+        webrtc: form.webrtc,
+        keyFile: form.keyFile,
+      });
+      const { exitCalls, stderr } = await acceptAs(
+        { ...form, flags: { ...form.flags, "identity-file": identityFile } },
+        files,
+        {},
+        { inviterSigningFingerprint: INVITER_FINGERPRINT },
+      );
+      expect(exitCalls, stderr).toEqual([[64]]);
+      expect(stderr).toContain(states);
+      expectNothingWrittenOrAsked(files);
+    },
+  );
+
+  test.each(FORMS)(
+    "$form, $stored: the kept key for another name is refused where --identity-file has no effect",
+    async (form) => {
+      await defaultKey({ name: "Agency Z" });
+      const files = keptFiles({
+        extra: { signing: { mode: "certificate" } },
+        webrtc: form.webrtc,
+        keyFile: form.keyFile,
+      });
+      const flags = {
+        ...form.flags,
+        "identity-file": await signingKeyFor("Agency B"),
+      };
+      const { exitCalls, stderr } = await acceptAs({ ...form, flags }, files);
+      expect(exitCalls, stderr).toEqual([[64]]);
+      expect(stderr).toContain("--identity-file has no effect");
+      expect(stderr).toContain('"Agency Z"');
+      expectNothingWrittenOrAsked(files);
+    },
+  );
+
+  // With no key stored, the online form runs its own handshake, not the kept
+  // file's exchange.
+  const KEPT_RUN_FORMS = RUN_FORMS.filter(
+    ({ webrtc, keyFile }) => webrtc || keyFile,
+  );
+
+  test.each(KEPT_RUN_FORMS)(
+    "$form, $stored: the signing key is compared with the name --identity gives the run",
+    async (form) => {
+      const files = keptFiles({
+        extra: {
+          signing: {
+            mode: "certificate",
+            identityFile: await signingKeyFor("Agency B"),
+          },
+        },
+        webrtc: form.webrtc,
+        keyFile: form.keyFile,
+      });
+      const { exitCalls, stderr } = await acceptAs(
+        { ...form, flags: { identity: "Agency Q" } },
+        files,
+      );
+      expect(exitCalls, stderr).toEqual([[64]]);
+      expect(stderr).toContain(
+        'The signing key is bound to "Agency B"; linkage_terms.identity is ' +
+          '"Agency Q".',
+      );
+      expectNothingWrittenOrAsked(files);
+    },
+  );
+
+  test.each(KEPT_RUN_FORMS)(
+    "$form, $stored: --identity-file turning signing on is refused beside an --identity the key is not for",
+    async (form) => {
+      const files = keptFiles({ webrtc: form.webrtc, keyFile: form.keyFile });
+      const flags = {
+        identity: "Agency Q",
+        "identity-file": await signingKeyFor("Agency B"),
+      };
+      const { exitCalls, stderr } = await acceptAs(
+        { ...form, flags },
+        files,
+        {},
+        { inviterSigningFingerprint: INVITER_FINGERPRINT },
+      );
+      expect(exitCalls, stderr).toEqual([[64]]);
+      expect(stderr).toContain(
+        '--identity names you "Agency Q" for this run, but the signing key ' +
+          'this acceptance signs with is for "Agency B"',
+      );
+      expect(stderr).toContain("Run this command again without --identity.");
+      expectNothingWrittenOrAsked(files);
+    },
+  );
+
+  test.each(KEPT_RUN_FORMS)(
+    "$form, $stored: a pin the run would write through a YAML anchor is refused",
+    async (form) => {
+      const files = keptFiles({
+        extra: {
+          signing: {
+            mode: "certificate",
+            identityFile: await signingKeyFor("Agency B"),
+          },
+        },
+        webrtc: form.webrtc,
+        keyFile: form.keyFile,
+      });
+      files.config = files.config.replace("signing:\n", "signing: &signing\n");
+      expect(files.config).toContain("&signing");
+      fs.writeFileSync(files.configFile, files.config);
+      const { exitCalls, stderr } = await acceptAs(form, files);
+      expect(exitCalls, stderr).toEqual([[64]]);
+      expect(stderr).toContain(
+        "uses a YAML anchor, alias, or merge key for " +
+          "signing.partner_fingerprint",
+      );
+      expectNothingWrittenOrAsked(files);
+    },
+  );
+
+  test
+    .skipIf(process.platform === "win32" || process.getuid?.() === 0)
+    .each(KEPT_RUN_FORMS)(
+    "$form, $stored: a pin the run could not write into the configuration is refused",
+    async (form) => {
+      const files = keptFiles({
+        extra: {
+          signing: {
+            mode: "certificate",
+            identityFile: await signingKeyFor("Agency B"),
+          },
+        },
+        webrtc: form.webrtc,
+        keyFile: form.keyFile,
+      });
+      fs.chmodSync(files.configFile, 0o400);
+      const { exitCalls, stderr } = await acceptAs(form, files);
+      expect(exitCalls, stderr).not.toEqual([]);
+      expect(stderr).toContain("signing.partner_fingerprint");
+      expectNothingWrittenOrAsked(files);
+    },
+  );
+
+  test.each(KEPT_RUN_FORMS)(
+    "$form, $stored: an output naming a file is refused after the question, with nothing written",
+    async (form) => {
+      const files = keptFiles({ webrtc: form.webrtc, keyFile: form.keyFile });
+      const output = path.join(dir, "results.csv");
+      fs.writeFileSync(output, "");
+      const { exitCalls, stderr } = await acceptAs(form, files, {}, {}, output);
+      expect(exitCalls, stderr).toEqual([[64]]);
+      expect(stderr).toContain(`${output} is a file, not a folder`);
+      expect(runExchangeMock).not.toHaveBeenCalled();
+      expect(fs.readFileSync(files.configFile, "utf8")).toBe(files.config);
+      if (form.keyFile) expectUnchanged(files);
+      else expect(fs.existsSync(files.keyFile)).toBe(false);
+    },
+  );
+
+  test.each(KEPT_RUN_FORMS.filter(({ webrtc }) => webrtc))(
+    "$form, $stored: a webrtc connection with no role is refused",
+    async (form) => {
+      const files = keptFiles({
+        extra: { connection: { channel: "webrtc", server: KEPT_SERVER } },
+        keyFile: form.keyFile,
+      });
+      const { exitCalls, stderr } = await acceptAs(form, files);
+      expect(exitCalls, stderr).toEqual([[64]]);
+      expect(stderr).toContain("this webrtc connection has no `role`");
+      expectNothingWrittenOrAsked(files);
+    },
+  );
 });
 
 describe("alcove accept over a kept configuration naming a key_store", () => {
@@ -3984,6 +4345,60 @@ describe("alcove accept over a kept configuration naming a key_store", () => {
     );
     expect(stderr).not.toContain("holds no key yet");
   });
+
+  test.each([
+    { form: "offline", webrtc: false, url: undefined, input: false },
+    { form: "offline webrtc, run", webrtc: true, url: undefined, input: true },
+    {
+      form: "URL, run",
+      webrtc: false,
+      url: "sftp://sftp.example.org/drop",
+      input: true,
+    },
+  ])(
+    "$form: a signing key for another name is refused, and the stored secret and the configuration stay as they were",
+    async ({ webrtc, url, input }) => {
+      const files = keptFiles({
+        keyFile: false,
+        webrtc,
+        extra: {
+          signing: {
+            mode: "certificate",
+            identityFile: await signingKeyFor("Agency Z"),
+          },
+        },
+      });
+      const vault = fakeVault();
+      vault.seed(serializeKeyFile(files.current));
+      keyInVault(files, vault);
+      const before = vault.stored();
+      const csv = path.join(dir, "input.csv");
+      fs.writeFileSync(
+        csv,
+        "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,123456789\n",
+      );
+      const { exitCalls, stderr } = await accept(
+        files,
+        takeToken(
+          webrtc
+            ? { connectionEndpoint: { channel: "webrtc", ...KEPT_SERVER } }
+            : {},
+        ),
+        "yes",
+        input ? { ...(url !== undefined && { url }), input: csv } : undefined,
+      );
+      expect(exitCalls, stderr).toEqual([[64]]);
+      expect(stderr).toContain(
+        'The signing key is bound to "Agency Z"; linkage_terms.identity is ' +
+          '"Agency B".',
+      );
+      expect(vault.stored()).toBe(before);
+      expect(fs.readFileSync(files.configFile, "utf8")).toBe(files.config);
+      expect(fs.existsSync(files.keyFile)).toBe(false);
+      expect(promptConfirmMock).not.toHaveBeenCalled();
+      expect(runExchangeMock).not.toHaveBeenCalled();
+    },
+  );
 
   test("a replayed invitation is refused and writes nothing to the store", async () => {
     const files = keptFiles({ keyFile: false });
