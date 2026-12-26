@@ -1,7 +1,10 @@
 import { describe, expect, test } from "vitest";
 
 import { AGREED_TERMS_VERSION } from "../../src/records/agreedTerms.ts";
-import { buildExchangeRecord } from "../../src/records/exchangeRecord.ts";
+import {
+  buildExchangeRecord,
+  computeTermsHash,
+} from "../../src/records/exchangeRecord.ts";
 import { verifyExchangeRecord } from "../../src/records/recordVerification.ts";
 import { verificationTerms } from "../../src/records/verificationTerms.ts";
 
@@ -99,6 +102,108 @@ describe("verificationTerms", () => {
     ).toEqual([]);
   });
 
+  // The partner's run wrote the same two documents, each from its own side.
+  const partnersFile = (overrides: Partial<AgreedTerms> = {}): AgreedTerms =>
+    file({
+      localTerms: partnerTerms,
+      partnerTerms: localTerms,
+      ...overrides,
+    });
+
+  test.each([
+    ["the receipt", { receipt: receiptHolding(partnerTerms) }],
+    ["this party's named terms", { namedLocalTerms: localTerms }],
+    ["the partner's named terms", { namedPartnerTerms: partnerTerms }],
+    [
+      "this party's named terms and the receipt",
+      {
+        namedLocalTerms: localTerms,
+        receipt: receiptHolding(partnerTerms),
+      },
+    ],
+  ])(
+    "the partner's file resolves as this party's does beside %s",
+    (_name, sources) => {
+      const resolved = verificationTerms({
+        ...sources,
+        agreedTermsFile: partnersFile(),
+      });
+      expect(resolved).toEqual({
+        localTerms,
+        partnerTerms,
+        agreedTermsFileDifferences: [],
+      });
+      expect(resolved).toEqual(
+        verificationTerms({ ...sources, agreedTermsFile: file() }),
+      );
+    },
+  );
+
+  test("a changed half of the partner's file is named by the party whose terms it states", () => {
+    expect(
+      verificationTerms({
+        receipt: receiptHolding(partnerTerms),
+        agreedTermsFile: partnersFile({ localTerms: otherPartnerTerms }),
+      }),
+    ).toEqual({
+      localTerms,
+      partnerTerms,
+      agreedTermsFileDifferences: [{ half: "partnerTerms", source: "receipt" }],
+    });
+    expect(
+      verificationTerms({
+        namedLocalTerms: localTerms,
+        receipt: receiptHolding(partnerTerms),
+        agreedTermsFile: partnersFile({
+          partnerTerms: { ...localTerms, date: "2025-02-02" },
+        }),
+      }),
+    ).toEqual({
+      localTerms,
+      partnerTerms,
+      agreedTermsFileDifferences: [{ half: "localTerms", source: "named" }],
+    });
+  });
+
+  test.each([
+    ["this party's terms", localTerms],
+    ["the partner's terms", partnerTerms],
+  ])(
+    "either party's file gives one answer where both sources state %s",
+    (_name, stated) => {
+      const sources = {
+        namedLocalTerms: stated,
+        receipt: receiptHolding(stated),
+      };
+      const own = verificationTerms({ ...sources, agreedTermsFile: file() });
+      expect(own.agreedTermsFileDifferences).toEqual([
+        { half: "partnerTerms", source: "receipt" },
+      ]);
+      expect(
+        verificationTerms({ ...sources, agreedTermsFile: partnersFile() }),
+      ).toEqual(own);
+    },
+  );
+
+  test("a file naming one party twice differs from a source for the other", () => {
+    const sources = {
+      namedLocalTerms: localTerms,
+      receipt: receiptHolding(partnerTerms),
+    };
+    expect(
+      verificationTerms({
+        ...sources,
+        agreedTermsFile: file({ partnerTerms: localTerms }),
+      }).agreedTermsFileDifferences,
+    ).toEqual([{ half: "partnerTerms", source: "receipt" }]);
+    expect(
+      verificationTerms({
+        ...sources,
+        agreedTermsFile: file({ localTerms: partnerTerms }),
+      }).agreedTermsFileDifferences,
+    ).toEqual([{ half: "localTerms", source: "named" }]);
+  });
+
   test("with no file there is nothing to compare", () => {
     expect(
       verificationTerms({
@@ -139,6 +244,80 @@ describe("verifyExchangeRecord with the agreed-terms file", () => {
       { half: "partnerTerms", source: "receipt" },
     ]);
     expect(report.outcome).toBe("failed");
+  });
+
+  test("a file passes only when its own two halves re-derive the hash, in either order", async () => {
+    const { record, keys } = await buildExchangeRecord(inputs);
+    const filledLocalTerms: LinkageTerms = {
+      ...localTerms,
+      payload: { ...localTerms.payload, receive: [{ name: "status" }] },
+    };
+    const changedLocalTerms: LinkageTerms = {
+      ...localTerms,
+      date: "2025-02-02",
+    };
+    const { identity: _identity, ...unnamedLocalTerms } = localTerms;
+    const documents: LinkageTerms[] = [
+      localTerms,
+      filledLocalTerms,
+      changedLocalTerms,
+      partnerTerms,
+      otherPartnerTerms,
+      { ...partnerTerms, payload: { send: [{ name: "other" }] } },
+      { ...partnerTerms, identity: "Party C" },
+      unnamedLocalTerms,
+    ];
+    const fails = async (
+      agreedTermsFile: AgreedTerms,
+      namedLocalTerms: LinkageTerms | undefined,
+      receiptTerms: LinkageTerms | undefined,
+    ): Promise<boolean> => {
+      const report = await verifyExchangeRecord(record, keys, {
+        ...verificationTerms({
+          namedLocalTerms,
+          receipt:
+            receiptTerms === undefined
+              ? undefined
+              : receiptHolding(receiptTerms),
+          agreedTermsFile,
+        }),
+      });
+      return report.outcome === "failed";
+    };
+
+    let passes = 0;
+    for (const [index, first] of documents.entries())
+      for (const second of documents.slice(index)) {
+        const fromThisExchange =
+          (await computeTermsHash(first, second)) === record.termsHash;
+        for (const named of [undefined, ...documents])
+          for (const carried of [undefined, ...documents]) {
+            const failed = await fails(
+              file({ localTerms: first, partnerTerms: second }),
+              named,
+              carried,
+            );
+            const failedExchanged = await fails(
+              file({ localTerms: second, partnerTerms: first }),
+              named,
+              carried,
+            );
+            expect(failedExchanged).toBe(failed);
+            if (!fromThisExchange) expect(failed).toBe(true);
+            const sourcesFromThisExchange =
+              (named === undefined ||
+                named === localTerms ||
+                named === filledLocalTerms) &&
+              (carried === undefined || carried === partnerTerms);
+            if (fromThisExchange && sourcesFromThisExchange) {
+              expect(failed).toBe(false);
+              passes += 1;
+            }
+          }
+      }
+    // Two spellings of this party's half, beside the six combinations of
+    // sources from this exchange.
+    expect(passes).toBe(12);
   });
 
   test("a matching file adds nothing to the report", async () => {

@@ -2212,6 +2212,106 @@ describe("handler", () => {
       expect(stdout).not.toContain("VERIFICATION FAILED");
     });
 
+    describe.each([
+      ["beside a signed receipt", { receipt: true, config: false }],
+      ["with --config-file", { receipt: false, config: true }],
+      ["with both", { receipt: true, config: true }],
+      ["with neither", { receipt: false, config: false }],
+    ])("either party's file, %s", (_name, sources) => {
+      const verifyWith = async (
+        artifacts: Awaited<ReturnType<typeof exchangeArtifacts>>,
+        terms: Pick<AgreedTerms, "localTerms" | "partnerTerms">,
+      ) => {
+        writeAgreedTerms(artifacts.recordPath, terms);
+        return runVerify({
+          record: artifacts.recordPath,
+          ...(sources.receipt
+            ? {
+                "signed-record": artifacts.signedPath,
+                "partner-fingerprint": artifacts.pin,
+                "identity-file": artifacts.identityPath,
+              }
+            : {}),
+          ...(sources.config
+            ? {
+                "config-file": writeYaml(
+                  YAML.stringify({ linkage_terms: baseInputs.localTerms }),
+                ),
+              }
+            : {}),
+        });
+      };
+      const { localTerms, partnerTerms } = baseInputs;
+
+      test("gives the same report", async () => {
+        const artifacts = await exchangeArtifacts();
+        const own = await verifyWith(artifacts, { localTerms, partnerTerms });
+        const partners = await verifyWith(artifacts, {
+          localTerms: partnerTerms,
+          partnerTerms: localTerms,
+        });
+        expect(own.exits).toEqual([]);
+        expect(own.stdout).toContain(
+          "agreed-terms hash: re-derives and matches",
+        );
+        expect(own.stdout).not.toContain("DOES NOT MATCH");
+        expect(own.exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
+        expect(partners).toEqual(own);
+      });
+
+      test.each<[string, LinkageTerms, LinkageTerms]>([
+        [
+          "with this party's half changed",
+          { ...localTerms, date: "2020-02-02" },
+          partnerTerms,
+        ],
+        [
+          "with the partner's half changed",
+          localTerms,
+          { ...partnerTerms, date: "2020-02-02" },
+        ],
+        [
+          "from another exchange",
+          { ...localTerms, date: "2020-02-02" },
+          { ...partnerTerms, date: "2020-02-02" },
+        ],
+        ["naming this party twice", localTerms, localTerms],
+        ["naming the partner twice", partnerTerms, partnerTerms],
+      ])("fails %s", async (_change, ours, theirs) => {
+        const artifacts = await exchangeArtifacts();
+        for (const terms of [
+          { localTerms: ours, partnerTerms: theirs },
+          { localTerms: theirs, partnerTerms: ours },
+        ]) {
+          const { stdout, exits, exitCode } = await verifyWith(
+            artifacts,
+            terms,
+          );
+          expect(exits).toEqual([]);
+          expect(stdout).toMatch(/^VERIFICATION FAILED/);
+          expect(exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
+        }
+      });
+    });
+
+    test("a record without its keys file gets no verdict beside a receipt", async () => {
+      const { recordPath, signedPath, identityPath, pin } =
+        await exchangeArtifacts();
+      writeAgreedTerms(recordPath, {
+        localTerms: { ...baseInputs.localTerms, date: "2020-02-02" },
+      });
+      fs.rmSync(recordPath.replace(/\.json$/, ".keys.json"));
+      const { stdout, stderr, exits } = await runVerify({
+        record: recordPath,
+        "signed-record": signedPath,
+        "partner-fingerprint": pin,
+        "identity-file": identityPath,
+      });
+      expect(exits).toEqual([64]);
+      expect(stderr).toContain("rec.keys.json");
+      expect(stdout).toBe("");
+    });
+
     test("a record with none names the files that complete the check", async () => {
       const { recordPath } = await exchangeArtifacts();
       const { stdout, stderr } = await runVerify({

@@ -53,21 +53,19 @@ import styles from "@styles/app.module.css";
 
 import {
   OWN_CERTIFICATE_HINT,
+  pageSignedVerdict,
   pageVerificationTerms,
   parseAgreedTermsDocument,
   parseCertificateDocument,
   parseKeysDocument,
   parseRecordDocument,
   parseSignedRecordDocument,
-  partnerAnchorSource,
   pinnedFingerprintProblem,
   readSavedExchangeForVerify,
   receiptTermsCauses,
   savedExchangePartnerValues,
-  signedVerdictViewModel,
   unreadableFileMessage,
   verdictViewModel,
-  verifySignedRecord,
 } from "./verifyReceiptModel";
 import { WorkShell } from "./WorkShell";
 
@@ -731,7 +729,6 @@ export function VerifyReceiptScreen() {
         receipt: signedRecord?.record,
         agreedTermsFile: agreedTerms?.agreedTerms,
       });
-      const localTermsForRun = terms.localTerms;
       const partnerTermsForRun = terms.partnerTerms;
       let recordReport: RecordVerificationReport | undefined;
       let recordWarnings: Array<Displayable> = notes;
@@ -775,23 +772,15 @@ export function VerifyReceiptScreen() {
           ...(savedExchange !== undefined && { savedExchange }),
           ownCertificateFingerprint: certificate?.fingerprint,
         };
-        const report = await verifySignedRecord(signedRecord.record, anchors, {
+        signedView = await pageSignedVerdict({
+          receipt: signedRecord.record,
+          carriedTermsSetAside: signedRecord.carriedTermsSetAside === true,
+          anchors,
           record: parsedRecord,
-          localTerms: localTermsForRun,
-          partnerTerms: partnerTermsForRun,
+          recordReport,
+          terms,
+          agreedTermsFile: agreedTerms?.agreedTerms,
         });
-        // With no record verdict to name them, an agreed-terms file's
-        // differences fail this verdict instead.
-        signedView = signedVerdictViewModel(
-          report,
-          {
-            localTerms: localTermsForRun !== undefined,
-            partnerTerms: partnerTermsForRun !== undefined,
-            carriedTermsSetAside: signedRecord.carriedTermsSetAside === true,
-          },
-          recordReport === undefined ? terms.agreedTermsFileDifferences : [],
-          partnerAnchorSource(anchors),
-        );
       }
       // An input changed while this run was reading files and computing, so its
       // result describes inputs the page no longer holds: the edit already
