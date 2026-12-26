@@ -1,6 +1,9 @@
 import { describe, expect, test } from "vitest";
 
-import { safeParseKeyStoreConfig } from "../../src/config/keyStore.ts";
+import {
+  safeParseKeyStoreConfig,
+  safeParseKeyStoreEntry,
+} from "../../src/config/keyStore.ts";
 
 const VALID = {
   backend: "vault",
@@ -80,5 +83,42 @@ describe("the key_store block", () => {
     expect(
       messagesOf({ ...VALID, auth: { method: "token", role: "r" } }),
     ).not.toEqual([]);
+  });
+});
+
+describe("the key_store block of an exchange file read alone", () => {
+  const entryIssues = (document: Record<string, unknown>) =>
+    safeParseKeyStoreEntry(document).error?.issues ?? [];
+
+  test.each(["key_store", "keyStore"])(
+    "a block spelled %s is read, and the file's other settings are not",
+    (spelling) => {
+      const result = safeParseKeyStoreEntry({
+        connection: "REPLACE_ME",
+        [spelling]: VALID,
+      });
+      expect(result.success && result.data).toEqual({ keyStore: VALID });
+    },
+  );
+
+  test("a file with no block has none", () => {
+    const result = safeParseKeyStoreEntry({ connection: {} });
+    expect(result.success && result.data.keyStore).toBeUndefined();
+    expect(result.success).toBe(true);
+  });
+
+  test.each(["key_store", "keyStore"])(
+    "an empty block spelled %s is refused rather than read as none",
+    (spelling) => {
+      expect(entryIssues({ [spelling]: null })).toMatchObject([
+        { path: ["keyStore"] },
+      ]);
+    },
+  );
+
+  test("a file writing both spellings is refused, naming each", () => {
+    expect(entryIssues({ key_store: VALID, keyStore: VALID })).toMatchObject([
+      { path: [], keys: ["key_store", "keyStore"] },
+    ]);
   });
 });

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import {
+  camelizeKey,
   camelizeKeys,
   KeyFoldCollisionError,
   NestingDepthExceededError,
@@ -79,4 +80,26 @@ export function safeParseCamelized<T>(
   return issues.length === 0
     ? result
     : { success: false, error: new z.ZodError(issues) as z.ZodError<T> };
+}
+
+/**
+ * Parse one member out of a raw mapping, for a reader that takes that member
+ * and leaves the others unread: `key` is its camelCase name, and `schema` an
+ * object schema holding it alone. The member is found under either spelling of
+ * its key, and one written in both is refused as {@link safeParseCamelized}
+ * refuses it in a whole document.
+ */
+export function safeParseCamelizedMember<T>(
+  schema: z.ZodType<T>,
+  key: string & keyof T,
+  mapping: Record<string, unknown>,
+): z.ZodSafeParseResult<T> {
+  return safeParseCamelized(
+    schema,
+    Object.fromEntries(
+      Object.entries(mapping).filter(
+        ([written]) => camelizeKey(written) === key,
+      ),
+    ),
+  );
 }

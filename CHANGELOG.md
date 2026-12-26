@@ -34,6 +34,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 ### Fixed
 
 - On the -fips image, the CLI processes the console starts run under the image's OpenSSL configuration, and so use its FIPS provider. See `docs/spec/SERVER_JOB_SUBPROCESS.md`.
+- The key store block of `alcove.yaml` is read in both spellings, `key_store` and `keyStore`, as other settings are. See `docs/EXCHANGE_REFERENCE.md`.
 
 ## [0.9.0-beta.2] - 2026-12-17
 

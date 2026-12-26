@@ -1,9 +1,9 @@
 import { z } from "zod";
+import { camelizeKeys } from "@alcove/document-schema/camelizeKeys";
 import {
-  camelizeKey,
-  camelizeKeys,
-} from "@alcove/document-schema/camelizeKeys";
-import { safeParseCamelized } from "@alcove/document-schema/safeParseCamelized";
+  safeParseCamelized,
+  safeParseCamelizedMember,
+} from "@alcove/document-schema/safeParseCamelized";
 
 // Signing configuration for exchange receipts: the optional `signing` block of
 // alcove.yaml (docs/EXCHANGE_REFERENCE.md, Signing). It contains only
@@ -151,30 +151,13 @@ const PartnerFingerprintEntrySchema: z.ZodType<PartnerFingerprintEntry> =
   z.object({ partnerFingerprint: PartnerFingerprintSchema.optional() });
 
 /**
- * Parse one key out of a raw `signing` block with the rules
- * {@link SigningConfigSchema} holds it to: a null value, or the key written in
- * both spellings, fails as it fails a whole-block parse. The block's other
- * keys are not read.
- */
-function safeParseSigningKey<T>(
-  schema: z.ZodType<T>,
-  camelizedKey: string,
-  block: Record<string, unknown>,
-): z.ZodSafeParseResult<T> {
-  const entries = Object.fromEntries(
-    Object.entries(block).filter(([key]) => camelizeKey(key) === camelizedKey),
-  );
-  return safeParseCamelized(schema, entries);
-}
-
-/**
  * Parse `signing.partner_predecessor` out of a raw `signing` block, for a
  * reader that takes that one key rather than the whole block.
  */
 export function safeParsePartnerPredecessor(
   block: Record<string, unknown>,
 ): z.ZodSafeParseResult<PartnerPredecessorEntry> {
-  return safeParseSigningKey(
+  return safeParseCamelizedMember(
     PartnerPredecessorEntrySchema,
     "partnerPredecessor",
     block,
@@ -188,7 +171,7 @@ export function safeParsePartnerPredecessor(
 export function safeParsePartnerFingerprint(
   block: Record<string, unknown>,
 ): z.ZodSafeParseResult<PartnerFingerprintEntry> {
-  return safeParseSigningKey(
+  return safeParseCamelizedMember(
     PartnerFingerprintEntrySchema,
     "partnerFingerprint",
     block,
