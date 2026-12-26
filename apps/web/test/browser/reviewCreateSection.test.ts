@@ -251,6 +251,10 @@ describe("ReviewCreateSection: the Connection settings", () => {
     defaultRelayOn: false,
     ...change,
   });
+  const turnKey = {
+    values: { keyId: "", token: "" },
+    onChange: () => undefined,
+  };
   const createButton = () =>
     page.getByRole("button", { name: "Create invitation" });
 
@@ -262,6 +266,7 @@ describe("ReviewCreateSection: the Connection settings", () => {
         ownRelay: undefined,
         fixed: false,
         onChange: () => undefined,
+        turnKey,
       },
     });
 
@@ -283,6 +288,7 @@ describe("ReviewCreateSection: the Connection settings", () => {
         ownRelay: undefined,
         fixed: false,
         onChange: () => undefined,
+        turnKey,
       },
     });
 
@@ -303,6 +309,7 @@ describe("ReviewCreateSection: the Connection settings", () => {
         ownRelay: { turn: ["turn:relay.example.org"], stun: [] },
         fixed: true,
         onChange: () => undefined,
+        turnKey,
       },
     });
 

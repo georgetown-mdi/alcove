@@ -24,6 +24,11 @@ export const EXCHANGE_RELAY_CHECK_INTRO =
 export const SAVED_EXCHANGE_RELAY_CHECK_SCOPE =
   "The check uses the connection settings as last saved.";
 
+/** What a check adds where the exchange names a Cloudflare TURN key: it mints
+ * nothing, so it has no credential for that relay. */
+export const CLOUDFLARE_RELAY_NOT_CHECKED =
+  "It does not check Cloudflare's relay.";
+
 /** Where the check is running. */
 export const EXCHANGE_RELAY_CHECK_RUNNING =
   "Checking the relays. A relay that does not answer is reported after " +

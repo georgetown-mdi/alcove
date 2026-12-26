@@ -28,8 +28,6 @@ import {
 import {
   CHANGE_SFTP_CONNECTION_INVITER_BODY,
   InviterExchangeSection,
-  RETRY_PASSWORD_DESCRIPTION,
-  RETRY_PASSWORD_LABEL,
 } from "@exchange/InviterExchangeSection";
 import {
   HOST_KEY_MISMATCH_TITLE,
@@ -38,6 +36,10 @@ import {
   SFTP_SIGN_IN_REFUSED_TITLE,
   failureFor,
 } from "@exchange/runFailure";
+import {
+  RETRY_PASSWORD_LABEL,
+  RETRY_SECRET_DESCRIPTION,
+} from "@exchange/useRunSecretRetry";
 import { BROWSER_HOST_KEY_MISMATCH_GUIDANCE } from "@psi/transport/browserSsh/browserHostKeyMismatch";
 import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { BrowserSftpPasswordMissingError } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
@@ -114,7 +116,11 @@ function renderInviter(failure: RunFailure, { runPassword = false } = {}) {
       reattached: undefined,
       reattaching: false,
       ...(runPassword && {
-        runPassword: { value: password, onChange: setPassword },
+        runSecret: {
+          kind: "sftp-password",
+          value: password,
+          onChange: setPassword,
+        },
       }),
       onTryAgain: () => {
         retriedWith.push(runPassword ? password : undefined);
@@ -157,6 +163,7 @@ function renderAcceptor(failure: RunFailure) {
       reattaching: false,
       onTryAgain,
       onFixColumns,
+      onChangeConnectionSettings: () => undefined,
       onPartnerCertificateAnswered: () => {},
       onAbandon,
     }),
@@ -338,7 +345,7 @@ describe("a browser SFTP run's retry takes the password again", () => {
       const missing = runPasswordError("") ?? "";
       await expect.element(password).toHaveValue("");
       await expect
-        .element(page.getByText(RETRY_PASSWORD_DESCRIPTION))
+        .element(page.getByText(RETRY_SECRET_DESCRIPTION))
         .toBeVisible();
       await expect.element(retry).toBeEnabled();
 

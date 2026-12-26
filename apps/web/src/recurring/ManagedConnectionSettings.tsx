@@ -9,6 +9,11 @@ import {
   SERVER_FIELD_DESCRIPTION,
 } from "@exchange/ExchangeConnectionSettings";
 import {
+  TURN_PROVIDER_TOKEN_AT_REST,
+  TurnProviderFields,
+  turnProviderTokenStatus,
+} from "@exchange/TurnProviderFields";
+import {
   managedRelayUrlHold,
   runnableManagedExchange,
 } from "@psi/managed/managedExchangeRecord";
@@ -22,10 +27,6 @@ import { runsRegisterAtOwnRelay } from "@psi/managed/managedRelayRegistration";
 import styles from "@styles/app.module.css";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
-import {
-  ManagedTurnProviderFields,
-  turnProviderTokenStatus,
-} from "./ManagedTurnProviderFields";
 import {
   connectionSettingsEdits,
   connectionSettingsTextFrom,
@@ -96,6 +97,7 @@ export function ManagedConnectionSettings({
       live = false;
     };
   }, [record]);
+  const tokenStatus = turnProviderTokenStatus(savedProvider?.keyId, tokenSaved);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -174,11 +176,16 @@ export function ManagedConnectionSettings({
           onChange={edit}
           errorsAnnounced
         />
-        <ManagedTurnProviderFields
+        <TurnProviderFields
           text={providerText}
           errors={providerErrors}
-          status={turnProviderTokenStatus(savedProvider?.keyId, tokenSaved)}
+          tokenDescription={
+            tokenStatus === undefined
+              ? TURN_PROVIDER_TOKEN_AT_REST
+              : `${tokenStatus} ${TURN_PROVIDER_TOKEN_AT_REST}`
+          }
           onChange={editProvider}
+          errorsAnnounced
         />
       </Stack>
       {failed && (

@@ -32,7 +32,7 @@ import {
   DEFAULT_PEER_WAIT_TIMEOUT_MS,
   waitForIncomingConnection,
 } from "@psi/transport/waitForConnection";
-import { relayPlanForRun, runRelayHosts } from "@psi/transport/runRelayPlan";
+import { runRelayHosts } from "@psi/transport/runRelayPlan";
 
 import { isConsoleBuild } from "@utils/clientConfig";
 import { useRequestGeneration } from "@utils/requestGeneration";
@@ -55,6 +55,7 @@ import {
   inviterServerJobTransport,
 } from "./inviterServerJob";
 import { buildRunEvents } from "./runEvents";
+import { oneOffRunRelayPlan } from "./oneOffTurnKey";
 import { openHostedSftpRun } from "./hostedSftpRun";
 import { useFailedRunRecord } from "./useFailedRunRecord";
 
@@ -69,6 +70,7 @@ import type { DataConnection } from "peerjs";
 import type Peer from "peerjs";
 
 import type { HostedSftpRun } from "./hostedSftpRun";
+import type { OneOffTurnToken } from "./oneOffTurnKey";
 import type { RunFailure } from "./runFailure";
 import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
 
@@ -173,6 +175,7 @@ export function useInviterExchange({
   mountedConfigurationOpened,
   accountSigningIdentity,
   hostedSftp,
+  turnToken,
 }: {
   invitation: InviterRunBasis | undefined;
   inviterName: string;
@@ -219,6 +222,9 @@ export function useInviterExchange({
   mountedConfigurationOpened?: boolean;
   /** A hosted SFTP run's connection; unused on every other run. */
   hostedSftp?: HostedSftpRun;
+  /** The API token of the TURN key a browser WebRTC run mints from; unused
+   * where the invitation's own relay names none. */
+  turnToken?: OneOffTurnToken;
 }): {
   run: ExchangeRun;
   outputs: RunOutputs | undefined;
@@ -345,6 +351,11 @@ export function useInviterExchange({
     };
   }, [outputs]);
 
+  function dropRunSecrets() {
+    hostedSftp?.dropPassword();
+    turnToken?.dropToken();
+  }
+
   function start(minted: InviterRunBasis) {
     // Guard against re-entry: once a run is in flight its AbortController is
     // stored here, and starting a second would orphan the first's signal and
@@ -441,15 +452,14 @@ export function useInviterExchange({
       // connection. Destroy the peer on a wait failure so acquisition stays
       // atomic (the lifecycle's teardown only ever covers a returned
       // connection); the open below tears down its own failure.
-      const relayPlan = await relayPlanForRun(
+      const relayPlan = await oneOffRunRelayPlan(
         token.sharedSecret,
-        undefined,
-        minted.allowedRelays,
+        minted,
+        turnToken,
         {
           signal,
           onRunNotice,
           onDefaultRelayEnrollment: watch.onDefaultRelayEnrollment,
-          ...relaySources,
         },
       );
       const connection = await openRunConnectionWithRelayFallback({
@@ -618,7 +628,7 @@ export function useInviterExchange({
         }),
       );
       setRun((current) => runWithFailure(current));
-      hostedSftp?.dropPassword();
+      dropRunSecrets();
     };
 
     const runEvents = buildRunEvents({
@@ -630,7 +640,7 @@ export function useInviterExchange({
       setRun,
       setOutputs: (next) => {
         setOutputs(next);
-        hostedSftp?.dropPassword();
+        dropRunSecrets();
       },
       setRotatedSecret,
       setWarnings,
@@ -653,7 +663,7 @@ export function useInviterExchange({
         whenDiagnostic(() => console.error(error));
         setFailure(failureFor("exchange", error));
         setRun((current) => runWithFailure(current));
-        hostedSftp?.dropPassword();
+        dropRunSecrets();
         return;
       }
       await driver.run(runEvents);

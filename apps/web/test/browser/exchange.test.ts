@@ -45,7 +45,7 @@ import styles from "@styles/app.module.css";
 
 import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { BrowserSshPasswordRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
-import { RETRY_PASSWORD_LABEL } from "@exchange/InviterExchangeSection";
+import { RETRY_PASSWORD_LABEL } from "@exchange/useRunSecretRetry";
 import { SFTP_SIGN_IN_REFUSED_TITLE } from "@exchange/runFailure";
 import { SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT } from "@console/sftpConnectionForm";
 import { SPLIT_PAIR_RETAIN_LOCKED_REASON } from "@console/exchangeFilesModel";

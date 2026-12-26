@@ -59,7 +59,7 @@ export const COORDINATION_SERVER_CONNECTION_FAILED_TITLE =
   "The connection to the coordination server failed";
 
 /** The title over a run whose TURN provider refused the key id or its API
- * token; shared by a saved exchange's run and the console. */
+ * token; shared by the web app's runs and the console. */
 export function turnKeyRefusedTitle(
   provider: FailureCauseOfKind<"turn-key-refused">["provider"],
 ): string {
@@ -67,7 +67,7 @@ export function turnKeyRefusedTitle(
 }
 
 /** The title over a run whose TURN provider issued no credential for any
- * other reason; shared by a saved exchange's run and the console. */
+ * other reason; shared by the web app's runs and the console. */
 export function turnCredentialNotMintedTitle(
   provider: FailureCauseOfKind<"turn-credential-not-minted">["provider"],
 ): string {
@@ -212,7 +212,8 @@ const WEB_FAILURE_REMEDIES: {
   // cannot tell a certificate that did not verify from any other failure.
   "coordination-certificate-unverified": undefined,
   "partner-left-before-start": () => PARTNER_LEFT_BEFORE_START_REMEDY,
-  // Raised by a saved exchange's run, whose key is set on its own page.
+  // A saved exchange's, whose key is set on its own page. A one-off run states
+  // this in its own copy (oneOffTurnKeyFailure).
   "turn-key-refused": ({ provider, status }) =>
     turnKeyFailureText({ provider, reason: status }, "live").step,
   "turn-credential-not-minted": turnCredentialNotMintedRemedy,

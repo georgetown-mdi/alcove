@@ -913,7 +913,7 @@ connection:
 - **Refused.** An entry naming a provider sets no `url`, `username`, `credential` or `credential_type`; each is refused beside it. A `provider` other than `cloudflare` is refused too.
 - **When Cloudflare refuses.** The run stops before anything is dialed, naming Cloudflare and the HTTP status it answered: 401 or 403 means Cloudflare refused the token or the key id, and 404 means the key id names no key on the account, as after the key is deleted.
 - **Not in your invitation.** Your partner cannot mint under your account, so an invitation you create leaves this entry out.
-- **Limits.** A run against Cloudflare's live API is not yet recorded for this form, and the web app does not mint. The request, the credential's lifetime and the urls kept: [RELAY_CREDENTIALS.md](spec/RELAY_CREDENTIALS.md#provider-minted-credentials).
+- **Limits.** A run against Cloudflare's live API is not yet recorded for this form. The web app takes a Cloudflare TURN key under an exchange's Connection settings ([WEB_APP.md](WEB_APP.md#connection-settings)), not from this entry in an invitation. The request, the credential's lifetime and the urls kept: [RELAY_CREDENTIALS.md](spec/RELAY_CREDENTIALS.md#provider-minted-credentials).
 
 ### `connection.invitation_relay`
 

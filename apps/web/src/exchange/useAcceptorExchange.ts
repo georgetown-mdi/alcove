@@ -30,8 +30,6 @@ import { createBrowserExchangeDriver } from "@psi/exchangeDriver";
 import { dialAsAcceptor } from "@psi/transport/rendezvous";
 import { openOneShotPeerConnection } from "@psi/exchangeLifecycle";
 import { openRunConnectionWithRelayFallback } from "@psi/transport/relayFallback";
-import { ownRelayRead } from "@psi/transport/ownRelaySetting";
-import { relayPlanForRun } from "@psi/transport/runRelayPlan";
 
 import { deploymentProfile } from "@utils/clientConfig";
 import { useRequestGeneration } from "@utils/requestGeneration";
@@ -57,6 +55,7 @@ import {
 import { failureFor, withPartnerCertificateAnswered } from "./runFailure";
 import { acceptorSentIdentity } from "./keptConfigurationReviewModel";
 import { buildRunEvents } from "./runEvents";
+import { oneOffRunRelayPlan } from "./oneOffTurnKey";
 import { openHostedSftpRun } from "./hostedSftpRun";
 import { prepareAcceptorExchange } from "./acceptorExchange";
 import { useFailedRunRecord } from "./useFailedRunRecord";
@@ -85,6 +84,7 @@ import type { ExchangeRun } from "./exchangeRun";
 import type { HostedSftpRun } from "./hostedSftpRun";
 import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { JobExchangeOptions } from "@alcove/console-job-api/intentSchemas";
+import type { OneOffTurnToken } from "./oneOffTurnKey";
 import type { OwnRelay } from "@psi/transport/ownRelaySetting";
 import type { ReceiptsIntentFields } from "@psi/receiptsModel";
 import type { RunDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
@@ -344,6 +344,7 @@ export function useAcceptorExchange({
   launch,
   accountSigningIdentity,
   hostedSftp,
+  turnToken,
 }: {
   launch: AcceptorLaunch | undefined;
   /** The console's default signing key, where that is outside the working
@@ -351,6 +352,9 @@ export function useAcceptorExchange({
   accountSigningIdentity?: AccountSigningIdentity;
   /** A hosted SFTP accept's connection; unused on every other run. */
   hostedSftp?: HostedSftpRun;
+  /** The API token of the TURN key a browser WebRTC accept mints from; unused
+   * where the launch's own relay names none. */
+  turnToken?: OneOffTurnToken;
 }): {
   run: ExchangeRun;
   outputs: RunOutputs | undefined;
@@ -459,6 +463,11 @@ export function useAcceptorExchange({
         window.URL.revokeObjectURL(outputs.receipt.receiptUrl);
     };
   }, [outputs]);
+
+  function dropRunSecrets() {
+    hostedSftp?.dropPassword();
+    turnToken?.dropToken();
+  }
 
   function start(current: AcceptorLaunch) {
     // Guard against re-entry: once a run is in flight its AbortController is
@@ -571,16 +580,16 @@ export function useAcceptorExchange({
           );
         const { psi, prepared } = await prepareRun(context);
         onStage(WAITING_STAGE_ID);
-        const relayPlan = await relayPlanForRun(
+        const relayPlan = await oneOffRunRelayPlan(
           token.sharedSecret,
-          endpoint.relay,
-          current.allowedRelays,
           {
-            signal,
-            onRunNotice,
-            readOwn: () => ownRelayRead(current.ownRelay),
-            switchedOn: () => current.defaultRelayOn,
+            invitationRelay: endpoint.relay,
+            allowedRelays: current.allowedRelays,
+            ownRelay: current.ownRelay,
+            defaultRelayOn: current.defaultRelayOn,
           },
+          turnToken,
+          { signal, onRunNotice },
         );
         const connection = await openRunConnectionWithRelayFallback({
           role: "acceptor",
@@ -761,7 +770,7 @@ export function useAcceptorExchange({
     // reports, and it chooses that refusal's copy.
     const raiseFailure = (category: ExchangeErrorCategory, error: unknown) => {
       setRun((prev) => runWithFailure(prev));
-      hostedSftp?.dropPassword();
+      dropRunSecrets();
       if (error instanceof JobAcceptanceRefusedError) {
         setFailure({
           category: "config",
@@ -803,7 +812,7 @@ export function useAcceptorExchange({
       setRun,
       setOutputs: (next) => {
         setOutputs(next);
-        hostedSftp?.dropPassword();
+        dropRunSecrets();
       },
       setRotatedSecret,
       setWarnings,
@@ -829,7 +838,7 @@ export function useAcceptorExchange({
         whenDiagnostic(() => console.error(error));
         setFailure(failureFor("exchange", error));
         setRun((prev) => runWithFailure(prev));
-        hostedSftp?.dropPassword();
+        dropRunSecrets();
         return;
       }
       await driver.run(runEvents);

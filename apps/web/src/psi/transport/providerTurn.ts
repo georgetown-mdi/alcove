@@ -27,6 +27,7 @@ import type {
   TurnProviderTransport,
 } from "@alcove/core/turnProvider";
 import type { OwnRelayProvider } from "./ownRelaySetting";
+import type { RunRelayPlan } from "./runRelayPlan";
 import type { TURN_KEY_REFUSED_STATUSES } from "@alcove/connection-settings/turnProviders";
 
 /** Where an exchange's provider TURN key is set, as a failure names it. */
@@ -309,6 +310,52 @@ export function providerTurnLeftOutNotice(provider: OwnRelayProvider): string {
     `This exchange's ${TURN_PROVIDER_NAMES[provider.provider]} TURN key is ` +
     `not used, because they leave out ${CLOUDFLARE_TURN_HOST}.`
   );
+}
+
+/** The provider TURN key a run mints from, and how it reads the key's token. */
+export interface RunProviderTurn {
+  provider: OwnRelayProvider;
+  /** The key's API token, read as the run mints; undefined where none is
+   * held. */
+  readToken: () => string | undefined | Promise<string | undefined>;
+  /** How the mint is sent; core's default when unset. */
+  transport?: TurnProviderTransport;
+}
+
+/**
+ * The relay plan `plan` makes, whose relay also lists the servers minted from
+ * `providerTurn`'s key. The mint comes before `plan` enrolls at any relay, and
+ * its expiry is shown through `onRunNotice`. Where `allowedRelays` leave the
+ * provider's TURN host out, nothing is minted and `plan` is given the sentence
+ * the allowed-relays notice adds ({@link providerTurnLeftOutNotice}).
+ *
+ * @throws {ProviderTurnMintError} where no token is held or the mint does not
+ *   yield servers.
+ */
+export async function relayPlanWithProviderTurn(
+  providerTurn: RunProviderTurn | undefined,
+  allowedRelays: ReadonlyArray<string> | undefined,
+  onRunNotice: ((message: string) => void) | undefined,
+  plan: (providerTurnLeftOut: string | undefined) => Promise<RunRelayPlan>,
+): Promise<RunRelayPlan> {
+  if (providerTurn === undefined) return plan(undefined);
+  const { provider, readToken, transport } = providerTurn;
+  const minted = await mintOwnRelayProviderTurn(
+    provider,
+    await readToken(),
+    allowedRelays,
+    transport,
+  );
+  if (minted === undefined) return plan(providerTurnLeftOutNotice(provider));
+  onRunNotice?.(providerTurnNotice(minted));
+  const planned = await plan(undefined);
+  return {
+    ...planned,
+    relay: {
+      ...(planned.relay ?? { turn: [], stun: [] }),
+      minted: minted.servers,
+    },
+  };
 }
 
 /**

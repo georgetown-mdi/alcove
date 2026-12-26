@@ -126,6 +126,7 @@ import {
   isPartnerNoShow,
 } from "@psi/transport/waitForConnection";
 import { PartnerSecretNotSavedError } from "@psi/partnerSecretNotSaved";
+import { ProviderTurnMintError } from "@psi/transport/providerTurn";
 import { tooLargeReadingOf } from "@psi/managed/managedRun";
 
 import {
@@ -155,6 +156,7 @@ import {
   partnerCertificateStopCopy,
 } from "./partnerCertificateCopy";
 
+import { oneOffTurnKeyFailure } from "./oneOffTurnKey";
 import { timeOfDayLabel } from "./exchangeRun";
 
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
@@ -234,6 +236,10 @@ export interface RunFailure {
    * refused. Beside its retry on the same invitation, the seat offers a way
    * back to the SFTP connection, where the username is set. */
   passwordRefused?: true;
+  /** Set when the run's TURN provider refused the TURN key id or its token.
+   * The acceptor's seat offers its way back to the Connection settings, where
+   * the key id is set; the inviter's starts over there. */
+  changeTurnKey?: true;
   /** Set when the failure's own message states a step outside this
    * application, as for an SFTP server that takes no password or a
    * coordination server certificate this host does not trust. The seat offers
@@ -1071,6 +1077,18 @@ function browserRunRefusalContent(
   return undefined;
 }
 
+/** A run in this browser whose TURN key yielded no servers, before it
+ * connected. */
+function turnKeyContent(
+  _category: ExchangeErrorCategory,
+  error: unknown,
+  { seat }: ResolvedFailureContext,
+): FailureContent | undefined {
+  return error instanceof ProviderTurnMintError
+    ? oneOffTurnKeyFailure(error, seat)
+    : undefined;
+}
+
 /** A console run's terminal failure that the relayed event states as data: a
  * cancel, a terms change, a catalog cause, the older version, or the exit
  * code. */
@@ -1603,6 +1621,7 @@ const FAILURE_FAMILIES: ReadonlyArray<FailureFamily> = [
   unusablePartnerDataContent,
   lostWriteContent,
   browserRunRefusalContent,
+  turnKeyContent,
   relayedTerminalContent,
   browserSftpSignInContent,
   ownConfigurationContent,

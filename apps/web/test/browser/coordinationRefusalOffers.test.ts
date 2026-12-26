@@ -140,6 +140,7 @@ function renderAcceptor(failure: RunFailure): void {
       reattaching: false,
       onTryAgain: () => {},
       onFixColumns: () => {},
+      onChangeConnectionSettings: () => {},
       onPartnerCertificateAnswered: () => {},
       onAbandon: () => {},
     }),

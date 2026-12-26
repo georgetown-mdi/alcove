@@ -258,33 +258,56 @@ export function connectionSettingsEdits(
   };
 }
 
+/** The field errors of an exchange's Connection settings, its Cloudflare TURN
+ * key's under `turnKey`, absent where both of that key's fields can be used. */
+export interface ExchangeConnectionErrors extends ConnectionSettingsErrors {
+  turnKey?: TurnProviderErrors;
+}
+
 /** What {@link exchangeConnectionRead} made of the typed text. */
 export type ExchangeConnectionRead =
   | {
       ok: true;
       /** Absent where the server is this site's own. */
       signaling?: SignalingAddress;
+      /** Names a TURN key by its id alone, never its token. */
       ownRelay?: OwnRelay;
       defaultRelayOn: boolean;
     }
-  | { ok: false; errors: ConnectionSettingsErrors };
+  | { ok: false; errors: ExchangeConnectionErrors };
+
+/** The Cloudflare TURN key fields before anything is typed. */
+export const NO_TURN_KEY_TEXT: TurnProviderText = { keyId: "", token: "" };
 
 /**
- * The settings `text` names for an invitation this page creates or accepts,
- * or the error of each field it cannot use: the coordination server where
- * its text changed from `site`, this site's own address, the exchange's own
- * relay where its fields name a url, and its switch. An accepted
- * invitation's settings have no server field, so their blank server and
- * `site` agree.
+ * The settings `text` and `turnKey` name for an invitation this page creates
+ * or accepts, or the error of each field it cannot use: the coordination
+ * server where its text changed from `site`, this site's own address, the
+ * exchange's own relay where its fields name a url or a TURN key, and its
+ * switch. An accepted invitation's settings have no server field, so their
+ * blank server and `site` agree. A key id needs its token, which the read
+ * checks and leaves out of what it returns.
  */
 export function exchangeConnectionRead(
   text: ConnectionSettingsText,
   site: string,
   pageProtocol: string,
+  turnKey: TurnProviderText = NO_TURN_KEY_TEXT,
 ): ExchangeConnectionRead {
   const read = connectionSettingsEdits(text, site, pageProtocol);
-  if (!read.ok) return read;
-  const { signalingServer, ownRelay } = read.edits;
+  const key = turnProviderRead(turnKey, undefined);
+  if (!read.ok || !key.ok)
+    return {
+      ok: false,
+      errors: {
+        ...(read.ok ? {} : read.errors),
+        ...(key.ok ? {} : { turnKey: key.errors }),
+      },
+    };
+  const { signalingServer, ownRelay } = withTurnProvider(
+    read.edits,
+    key.provider,
+  );
   return {
     ok: true,
     ...(signalingServer !== undefined && {
@@ -299,8 +322,8 @@ export function exchangeConnectionRead(
   };
 }
 
-/** What the operator typed for a saved exchange's Cloudflare TURN key. The
- * token field starts blank: a saved token is never shown. */
+/** What the operator typed for an exchange's Cloudflare TURN key. The token
+ * field starts blank: a saved token is never shown. */
 export interface TurnProviderText {
   keyId: string;
   token: string;

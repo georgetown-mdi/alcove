@@ -218,6 +218,8 @@ describe("the resume offer", () => {
     app.render(
       createElement(ResumeInvitationOffer, {
         pending: { ...pending, invitation: { ...pending.invitation, expires } },
+        turnToken: "",
+        onTurnTokenChange: () => undefined,
         onResume: () => undefined,
         onDiscard: () => undefined,
       }),
@@ -256,6 +258,8 @@ describe("the resume offer", () => {
     app.render(
       createElement(ResumeInvitationOffer, {
         pending,
+        turnToken: "",
+        onTurnTokenChange: () => undefined,
         onResume: () => undefined,
         onDiscard: () => undefined,
       }),
@@ -300,7 +304,13 @@ describe("the resume offer of an invitation created to sign", () => {
       >();
     const onDiscard = vi.fn<() => void>();
     app.render(
-      createElement(ResumeInvitationOffer, { pending, onResume, onDiscard }),
+      createElement(ResumeInvitationOffer, {
+        pending,
+        turnToken: "",
+        onTurnTokenChange: () => undefined,
+        onResume,
+        onDiscard,
+      }),
     );
     await expect
       .element(

@@ -88,11 +88,13 @@ import {
   runDiagnosticsIntentFields,
   runDiagnosticsProblems,
 } from "@psi/runDiagnosticsModel";
+import { NO_TURN_KEY_TEXT } from "@recurring/managedConnectionSettingsModel";
 import { byteSizeLabel } from "@psi/formatting";
 import { exchangeRelayCheckSubject } from "@psi/transport/exchangeRelayCheck";
 import { ownRelayRead } from "@psi/transport/ownRelaySetting";
 import { runListsRelay } from "@psi/transport/runRelayPlan";
 import { seedRows } from "@psi/inviterEditor";
+import { turnProviderTokenProblem } from "@psi/transport/providerTurn";
 
 import { ledgerOutcomeOf } from "@psi/ledger";
 
@@ -236,9 +238,14 @@ import {
 import { useConfirmedHostKeyMemory } from "./hostedSftpRun";
 import { useHostKeyConfirmation } from "./HostKeyConfirmDialog";
 
+import {
+  TURN_KEY_UNFINISHED_TEXT,
+  TURN_TOKEN_CLEARED_SINCE_CONTINUE,
+} from "./TurnProviderFields";
 import { AcceptorCleaningStep } from "./AcceptorCleaningStep";
 import { AcceptorColumnsStep } from "./AcceptorColumnsStep";
 import { AcceptorExchangeSection } from "./AcceptorExchangeSection";
+import { CLOUDFLARE_RELAY_NOT_CHECKED } from "./exchangeRelayCheckModel";
 import { DefaultRelayNotice } from "./DefaultRelayNotice";
 import { ExchangeConnectionSettings } from "./ExchangeConnectionSettings";
 import { ExchangeRelayCheck } from "./ExchangeRelayCheck";
@@ -305,6 +312,7 @@ import type { RailStep } from "@psi/rail";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
 import type { SftpEndpointLocator } from "@console/sftpConnectionForm";
 import type { SigningFingerprintOutcome } from "@psi/jobClient/signingIdentityClient";
+import type { TurnProviderText } from "@recurring/managedConnectionSettingsModel";
 
 const log = getLogger("AcceptorScreen");
 
@@ -471,7 +479,25 @@ function AcceptorInvitationScreen({
       : undefined;
   // The review step's Connection settings on a browser WebRTC accept, read
   // the same way and fixed with Allowed relays once a launch exists.
-  const connectionRead = acceptorConnectionRead(acceptorConnection);
+  // The exchange's Cloudflare TURN key. Its token is held here alone, for the
+  // run: no action or launch carries it, and the run's end drops it.
+  const [turnKeyText, setTurnKeyText] =
+    useState<TurnProviderText>(NO_TURN_KEY_TEXT);
+  const setTurnToken = (token: string) =>
+    setTurnKeyText((text) => ({ ...text, token }));
+  const changeTurnKey = (change: Partial<TurnProviderText>) => {
+    setTurnKeyText((text) => ({ ...text, ...change }));
+    // Another key voids what Continue committed, as any setting here does.
+    if (change.keyId !== undefined)
+      dispatch({ type: "connection-settings-changed", change: {} });
+  };
+  // Whether Start returned here for a token an earlier run cleared, until the
+  // next Continue.
+  const [turnTokenClearedAtStart, setTurnTokenClearedAtStart] = useState(false);
+  const connectionRead = acceptorConnectionRead(
+    acceptorConnection,
+    turnKeyText,
+  );
   const draftOwnRelay = allowedRelaysFixed
     ? launched.ownRelay
     : connectionRead.ok
@@ -828,8 +854,13 @@ function AcceptorInvitationScreen({
   // side has, that key signs; among several, the last step asks which. A key
   // file picked on the console's last step stays the one that signs.
   function continueFromReview() {
-    dispatch({ type: "review-continued" });
     if (!allowedRelayLines.ok || !connectionRead.ok) return;
+    const turnProvider = connectionRead.ownRelay?.provider;
+    dispatch({
+      type: "review-continued",
+      ...(turnProvider !== undefined && { turnProvider }),
+    });
+    setTurnTokenClearedAtStart(false);
     if (signingNotTaken && keyFilePicked) turnSignedReceipts(true);
     if (signingNotTaken && heldKeys.kind === "browser")
       dispatch({
@@ -1140,7 +1171,9 @@ function AcceptorInvitationScreen({
             : heldKeys.kind === "none" && !keyFilePicked
               ? OFFER_NOT_TAKEN_TEXT
               : undefined
-          : undefined;
+          : !connectionRead.ok && connectionRead.errors.turnKey !== undefined
+            ? TURN_KEY_UNFINISHED_TEXT
+            : undefined;
   // Whether this accept runs as a server job on the console (a console file-drop)
   // rather than in the browser: the one signal behind the "How it runs" ledger row
   // and the settled footer's "encrypted locally in your browser" claim.
@@ -1335,6 +1368,10 @@ function AcceptorInvitationScreen({
   } = useAcceptorExchange({
     launch,
     accountSigningIdentity: rendezvous?.accountSigningIdentity,
+    turnToken: {
+      token: turnKeyText.token,
+      dropToken: () => setTurnToken(""),
+    },
     ...(committedHostedSftp !== undefined && {
       hostedSftp: {
         ...committedHostedSftp,
@@ -1653,7 +1690,12 @@ function AcceptorInvitationScreen({
     // And for Allowed relays with no commit behind them, as an edit since the
     // review step's Continue leaves them: the field is on the review step,
     // which commits it again.
-    if (committedAllowedRelays === undefined) {
+    // Likewise for a TURN key whose token an earlier run cleared.
+    const turnTokenCleared =
+      committedAllowedRelays?.ownRelay?.provider !== undefined &&
+      turnProviderTokenProblem(turnKeyText.token) !== undefined;
+    if (committedAllowedRelays === undefined || turnTokenCleared) {
+      setTurnTokenClearedAtStart(turnTokenCleared);
       dispatch({ type: "start-held-for-allowed-relays" });
       goToStep("review");
       return;
@@ -1686,14 +1728,15 @@ function AcceptorInvitationScreen({
   // The config-failure recovery: discard the launch (which aborts the run via the
   // hook's effect cleanup and resets it) and return to the confirm-columns step
   // with every column-step input intact, where the acceptor fixes its settings.
-  const backToColumns = () => {
+  const leaveRunFor = (returnStep: AcceptorStep) => {
     // A server-job accept the operator is leaving is abandoned by design:
     // cancel-if-running and DELETE, which frees the console's single slot for
     // the re-launch. A no-op on a browser accept.
     abandonRun();
     dispatch({ type: "launch-discarded" });
-    goToStep("columns");
+    goToStep(returnStep);
   };
+  const backToColumns = () => leaveRunFor("columns");
 
   // Deposit a managed-exchange record for this exchange as the acceptor: this
   // party's perspective of the terms, its authored metadata and standardization,
@@ -1911,6 +1954,7 @@ function AcceptorInvitationScreen({
                     onChange={(change) =>
                       dispatch({ type: "connection-settings-changed", change })
                     }
+                    turnKey={{ values: turnKeyText, onChange: changeTurnKey }}
                   />
                   <DefaultRelayNotice
                     ownRelay={draftOwnRelay}
@@ -1934,6 +1978,9 @@ function AcceptorInvitationScreen({
                       {...(decode.invitation.endpoint.relay !== undefined && {
                         invitationRelay: decode.invitation.endpoint.relay,
                       })}
+                      {...(draftOwnRelay?.provider !== undefined && {
+                        scope: CLOUDFLARE_RELAY_NOT_CHECKED,
+                      })}
                     />
                   )}
                 </>
@@ -1943,7 +1990,9 @@ function AcceptorInvitationScreen({
               acceptOffersAllowedRelays(
                 decode.invitation.endpoint,
                 consoleBuild,
-                allowedRelaysFieldText !== "" || allowedRelaysEdited,
+                allowedRelaysFieldText !== "" ||
+                  allowedRelaysEdited ||
+                  turnKeyText.keyId.trim() !== "",
                 (invitationRelay) =>
                   runListsRelay(invitationRelay, {
                     readOwn: () => ownRelayRead(draftOwnRelay),
@@ -1974,7 +2023,9 @@ function AcceptorInvitationScreen({
                       tabIndex={-1}
                       mt="md"
                     >
-                      {ALLOWED_RELAYS_CHANGED_SINCE_CONTINUE}
+                      {turnTokenClearedAtStart
+                        ? TURN_TOKEN_CLEARED_SINCE_CONTINUE
+                        : ALLOWED_RELAYS_CHANGED_SINCE_CONTINUE}
                     </Alert>
                   )}
                 </>
@@ -2638,14 +2689,25 @@ function AcceptorInvitationScreen({
               reattaching={reattaching}
               {...(committedHostedSftp !== undefined
                 ? {
-                    runPassword: {
+                    runSecret: {
+                      kind: "sftp-password",
                       value: sftpPassword,
                       onChange: setSftpPassword,
                     },
                   }
                 : {})}
+              {...(launched?.ownRelay?.provider !== undefined
+                ? {
+                    runSecret: {
+                      kind: "turn-token",
+                      value: turnKeyText.token,
+                      onChange: setTurnToken,
+                    },
+                  }
+                : {})}
               onTryAgain={tryAgain}
               onFixColumns={backToColumns}
+              onChangeConnectionSettings={() => leaveRunFor("review")}
               onPartnerCertificateAnswered={partnerCertificateAnswered}
               onAbandon={abandonRun}
             />
@@ -2669,6 +2731,7 @@ function AcceptorInvitationScreen({
                   status={manageOffer.status}
                   refusal={manageOffer.refusal}
                   sftp={decode.invitation.endpoint.channel === "sftp"}
+                  turnKey={launched.ownRelay?.provider !== undefined}
                   {...(manageOffer.status === "deposited" &&
                     manageOffer.authorizedKeysLine !== undefined && {
                       authorizedKeysLine: manageOffer.authorizedKeysLine,
