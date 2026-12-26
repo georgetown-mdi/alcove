@@ -287,8 +287,8 @@ string, which is what RFC 8785 requires:
   refusal; a well-formed surrogate pair is unaffected and emits its raw UTF-8
   bytes, as the `astral-emoji` vector fixes. A linkage terms document an
   earlier build accepted over such a value is refused before
-  `alcove record verify` reaches a verdict: its `--config-file` and
-  `--partner-terms` inputs both load their document through the linkage terms
+  `alcove record verify` reaches a verdict: its `--config-file`
+  input loads its document through the linkage terms
   parse, which refuses it and reports the CLI's own invalid-linkage-terms
   usage error, naming the field that holds the value (`config file <path> has
   invalid linkage_terms: legal_agreement.reference: a linkage terms text value

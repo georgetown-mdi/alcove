@@ -19,7 +19,7 @@ const VERIFY_SLOT_TEXT: Readonly<
 > = {
   record: {
     name: "Exchange record or signed receipt",
-    hint: "The run's alcove-record-<time>.json, or its alcove-receipt-<time>.json when you have no record.",
+    hint: "The run's alcove-record-<time>.json, or its alcove-receipt-<time>.json when you have no record. The agreed-terms file is read from beside the record.",
   },
   signedRecord: {
     name: "Signed receipt",
@@ -41,10 +41,6 @@ const VERIFY_SLOT_TEXT: Readonly<
     name: "Your configuration",
     hint: "Optional. Your alcove.yaml, for your terms and signing.",
   },
-  partnerTerms: {
-    name: "Your partner's linkage terms",
-    hint: "Optional. Defaults to the terms file beside the record.",
-  },
   identityFile: {
     name: "Your signing key",
     hint: "Optional. Confirms your own signature.",
@@ -60,7 +56,6 @@ export const VERIFY_SLOT_ORDER: ReadonlyArray<VerifyFileField> = [
   "input",
   "result",
   "configFile",
-  "partnerTerms",
   "identityFile",
 ];
 

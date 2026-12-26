@@ -9,6 +9,10 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import {
+  AGREED_TERMS_VERSION,
+  serializeAgreedTerms,
+} from "@alcove/core/records/agreedTerms";
+import {
   buildExchangeRecord,
   serializeExchangeRecord,
   serializeVerificationKeys,
@@ -16,7 +20,12 @@ import {
 
 import { VerifyReceiptScreen } from "@exchange/VerifyReceiptScreen";
 
-import { activate, control, tabTo, typeInto } from "./keyboardOnly";
+import {
+  KEYBOARD_JOURNEY_TIMEOUT_MS,
+  activate,
+  control,
+  tabTo,
+} from "./keyboardOnly";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectStepAccessible } from "./stepChecks";
 
@@ -24,7 +33,7 @@ import type { ExchangeRecord } from "@alcove/core/records/exchangeRecord";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // The verify flow driven from the keyboard alone (keyboardOnly.ts): the record
-// and its keys, the re-supplied files and terms, and the verdict, held to the
+// and its keys, the agreed terms, the re-supplied files, and the verdict, held to the
 // rule scan (accessibilityRules.ts) at the incomplete, verified and failed
 // verdicts. The fixture is verify.test.ts's single-key exchange.
 
@@ -44,14 +53,6 @@ const PARTNER_TERMS: LinkageTerms = {
   ...LOCAL_TERMS,
   identity: "Party B",
   payload: { send: [{ name: "clinic" }] },
-};
-const LOCAL_CONFIG = {
-  linkage_terms: LOCAL_TERMS,
-  metadata: [
-    { name: "pid", type: "other", role: "identifier", is_payload: false },
-    { name: "ssn", type: "ssn", role: "linkage", is_payload: false },
-    { name: "dose", type: "other", role: "payload", is_payload: true },
-  ],
 };
 const INPUT_CSV = "pid,dose\nP0,10mg\nP1,20mg\n";
 const RESULT_CSV = "pid,partner_row,clinic\nP0,1,south\nP1,0,north\n";
@@ -86,12 +87,6 @@ async function chooseFile(label: string, file: File): Promise<void> {
   expect(input, `no file input under '${label}'`).not.toBeNull();
   await userEvent.upload(page.elementLocator(input as HTMLElement), file);
   await expect.element(page.getByText(file.name)).toBeInTheDocument();
-}
-
-/** Text typed through `userEvent.keyboard`, with the brackets it reads as key
- * names doubled so they type as themselves. */
-function literalKeys(text: string): string {
-  return text.replace(/[{[]/g, (bracket) => bracket + bracket);
 }
 
 async function expectVerdictFocused(title: string): Promise<void> {
@@ -144,50 +139,58 @@ async function resupplyFiles(): Promise<void> {
   );
 }
 
-// Both tests take the first's timeout. It types two terms documents key by
-// key, so its time grows with CPU load: of seven full browser runs, the slowest
-// at a load average of 33 to 38 on 10 cores took 67.1 s, and the one at 48 took
-// 72 s. 100.7 s is a 1.5x margin over 67.1, the other keyboard journeys' margin.
-test("verify: record, keys, re-supplied files and terms to a verified verdict, from the keyboard", async () => {
-  const { record, keys } = await exchangeRecord();
-  await loadRecord(record, serializeVerificationKeys(keys));
-  await expectStepAccessible(app.container);
+test(
+  "verify: record, keys, agreed terms and re-supplied files to a verified verdict, from the keyboard",
+  async () => {
+    const { record, keys } = await exchangeRecord();
+    await loadRecord(record, serializeVerificationKeys(keys));
+    await expectStepAccessible(app.container);
 
-  await activate(control("button", "Verify"));
-  await expectVerdictFocused("Incomplete");
-  await expectStepAccessible(app.container);
+    await activate(control("button", "Verify"));
+    await expectVerdictFocused("Incomplete");
+    await expectStepAccessible(app.container);
 
-  await resupplyFiles();
-  await typeInto(
-    control("textbox", "Your linkage terms"),
-    literalKeys(JSON.stringify(LOCAL_CONFIG)),
-  );
-  await activate(control("button", "Load these terms"));
-  await typeInto(
-    control("textbox", "Your partner's linkage terms"),
-    literalKeys(JSON.stringify(PARTNER_TERMS)),
-  );
-  await activate(control("button", "Load these terms"));
-  await activate(control("button", "Verify with these files"));
+    await chooseFile(
+      "Agreed terms",
+      new File(
+        [
+          serializeAgreedTerms({
+            version: AGREED_TERMS_VERSION,
+            localTerms: LOCAL_TERMS,
+            partnerTerms: PARTNER_TERMS,
+          }),
+        ],
+        "alcove-record-x.terms.json",
+        { type: "application/json" },
+      ),
+    );
+    await resupplyFiles();
+    await activate(control("button", "Verify with these files"));
 
-  await expectVerdictFocused("Verified");
-  await expectStepAccessible(app.container);
-}, 100_700);
+    await expectVerdictFocused("Verified");
+    await expectStepAccessible(app.container);
+  },
+  KEYBOARD_JOURNEY_TIMEOUT_MS,
+);
 
-test("verify: an altered record reaches the failed verdict, from the keyboard", async () => {
-  const { record, keys } = await exchangeRecord();
-  const original = record.commitments.localPayloadSent;
-  const tampered: ExchangeRecord = {
-    ...record,
-    commitments: {
-      ...record.commitments,
-      localPayloadSent: (original[0] === "A" ? "B" : "A") + original.slice(1),
-    },
-  };
-  await loadRecord(tampered, serializeVerificationKeys(keys));
-  await resupplyFiles();
-  await activate(control("button", "Verify with these files"));
+test(
+  "verify: an altered record reaches the failed verdict, from the keyboard",
+  async () => {
+    const { record, keys } = await exchangeRecord();
+    const original = record.commitments.localPayloadSent;
+    const tampered: ExchangeRecord = {
+      ...record,
+      commitments: {
+        ...record.commitments,
+        localPayloadSent: (original[0] === "A" ? "B" : "A") + original.slice(1),
+      },
+    };
+    await loadRecord(tampered, serializeVerificationKeys(keys));
+    await resupplyFiles();
+    await activate(control("button", "Verify with these files"));
 
-  await expectVerdictFocused("Verification failed");
-  await expectStepAccessible(app.container);
-}, 100_700);
+    await expectVerdictFocused("Verification failed");
+    await expectStepAccessible(app.container);
+  },
+  KEYBOARD_JOURNEY_TIMEOUT_MS,
+);

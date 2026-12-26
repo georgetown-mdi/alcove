@@ -45,8 +45,6 @@ import { OWN_IDENTITY_UNMATCHED_SENTENCE } from "@alcove/core/receiptVerdictText
 import { parseSensitiveJson } from "@alcove/document-schema/sensitiveFile";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { termsAsTheRunStatedThem } from "@alcove/core/payloadExchange";
-import { verificationTerms } from "@alcove/core/records/verificationTerms";
 
 import type {
   AgreedTermsFileDifference,
@@ -83,9 +81,7 @@ import type {
 import type { AgreedTerms } from "@alcove/core/records/agreedTerms";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
-import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
-import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { PartnerPredecessor } from "@alcove/core/config/signing";
 import type { SigningCertificate } from "@alcove/core/records/signingIdentity";
 
@@ -628,15 +624,19 @@ const TERMS_ROWS: Record<
   "not-checked": { status: "Not checked", tone: "incomplete" },
 };
 
-// What a not-checked agreed-terms hash is still waiting on. The partner's half
-// comes from the signed receipt, so a reader who loaded one whose holder
-// stripped that copy is told it is not there rather than pointed back at the
-// file they already supplied.
+// The file this page checks the agreed-terms hash with, whichever party's run
+// wrote the copy the reader has.
+const LOAD_AGREED_TERMS_FILE =
+  "Load the agreed-terms file from this exchange, your copy or your partner's";
+
+// What a not-checked agreed-terms hash is still waiting on. The command line
+// serves a reader without that file, from the partner's terms in a signed
+// receipt and this party's configuration, so a reader whose loaded receipt
+// holds no readable copy is told so rather than sent there.
 const TERMS_NOT_CHECKED =
-  "Load the agreed-terms file saved beside the record, or supply both " +
-  "parties' linkage terms to check the agreed-terms hash. Paste yours; your " +
-  "partner's are the copy a loaded signed receipt holds, or a document you " +
-  "paste in its place.";
+  `${LOAD_AGREED_TERMS_FILE}, to check the agreed-terms hash. With neither ` +
+  "copy, alcove record verify can check it from the signed receipt " +
+  "(--signed-record) and your configuration (--config-file).";
 
 /** Why a loaded agreed-terms file fails a verdict: a half it states
  * differently from another source, or, as `record-hash`, terms that do not give
@@ -650,13 +650,15 @@ function agreedTermsFileExplanation(failure: AgreedTermsFileFailure): string {
       "Its terms do not give the agreed-terms hash in the exchange record " +
       "you loaded."
     );
-  const whose =
-    failure.half === "localTerms" ? "your terms" : "your partner's terms";
-  const source =
-    failure.source === "receipt"
-      ? "the copy in the signed receipt"
-      : "the terms you pasted";
-  return `Its copy of ${whose} differs from ${source}.`;
+  if (failure.source === "named")
+    throw new InternalConsistencyError(
+      "the agreed-terms file is reported as differing from terms the reader " +
+        "named, which this page never takes",
+    );
+  return (
+    "Its copy of your partner's terms differs from the copy in the signed " +
+    "receipt."
+  );
 }
 
 /** One failed row per way the agreed-terms file fails, the same in the record
@@ -674,13 +676,12 @@ function agreedTermsFileRows(
 
 const TERMS_NOT_CHECKED_RECEIPT_WITHOUT_TERMS =
   "The signed receipt you loaded holds no copy of your partner's linkage " +
-  "terms. Load the agreed-terms file saved beside the record, or paste both " +
-  "parties' terms to check the agreed-terms hash.";
+  `terms. ${LOAD_AGREED_TERMS_FILE}, to check the agreed-terms hash.`;
 
 const TERMS_NOT_CHECKED_RECEIPT_TERMS_SET_ASIDE =
   "The copy of your partner's terms in the signed receipt you loaded could " +
-  "not be read, so it was not used. Load the agreed-terms file saved beside " +
-  "the record, or paste both parties' terms to check the agreed-terms hash.";
+  `not be read, so it was not used. ${LOAD_AGREED_TERMS_FILE}, to check the ` +
+  "agreed-terms hash.";
 
 // The readable name of each commitment, in the record's committed order. Fixed
 // strings owned by this page, never a value from a supplied file.
@@ -712,25 +713,19 @@ const SIGNATURE_NOTE_WITH_SIGNED_RECORD =
   "Your partner's signatures are checked below, against the signed receipt " +
   "you loaded.";
 
-/**
- * Which cause the record verdict's not-checked terms row names for a loaded
- * receipt: neither once the partner's terms were supplied for the run, since a
- * supplied document takes the receipt's copy's place and the hash is checked
- * against it.
- */
+/** Which cause the record verdict's not-checked terms row names for a loaded
+ * receipt. */
 export function receiptTermsCauses(
   receipt:
     { record?: DualSignedRecord; carriedTermsSetAside?: boolean } | undefined,
-  partnerTermsSupplied: boolean,
 ): { receiptHoldsNoPartnerTerms: boolean; receiptTermsSetAside: boolean } {
   const setAside = receipt?.carriedTermsSetAside === true;
   return {
     receiptHoldsNoPartnerTerms:
-      !partnerTermsSupplied &&
       receipt?.record !== undefined &&
       receipt.record.partnerTerms === undefined &&
       !setAside,
-    receiptTermsSetAside: !partnerTermsSupplied && setAside,
+    receiptTermsSetAside: setAside,
   };
 }
 
@@ -1085,11 +1080,10 @@ const SIGNATURE_ALGORITHMS_COPY: Record<SignatureAlgorithms, string> = {
 
 // Where the two identities come from. The asserted-identity row is waiting on a
 // pair of names, which either document can be short of even when both are
-// loaded, so it offers both routes; the agreed-terms row below names the one
-// document it is actually short of instead.
+// loaded, so it offers both routes.
 const EXPECTATIONS_REMEDIATION =
-  "Load the exchange record for this exchange, or paste both parties' linkage " +
-  "terms, to supply it.";
+  "Load the exchange record for this exchange, or its agreed-terms file, to " +
+  "supply it.";
 
 const ASSERTED_IDENTITY_COPY: Record<AssertedIdentityStatus, RowCopy> = {
   verified: { status: "Matches an identity expected for this exchange" },
@@ -1118,21 +1112,19 @@ const SIGNED_TERMS_COPY: Record<TermsHashStatus, RowCopy> = {
   verified: { status: "Matches the terms this exchange agreed on" },
   mismatch: { status: "Does not match the terms this exchange agreed on" },
   // The not-checked explanation is composed per run rather than fixed here: it
-  // names the terms document the run is short of, which the status alone does
-  // not say. See signedTermsNotCheckedExplanation.
+  // names what the loaded receipt holds of the terms, which the status alone
+  // does not say. See signedTermsNotCheckedExplanation.
   "not-checked": { status: "Not checked" },
 };
 
 /**
- * Which of the two terms documents a verification run held. The partner's half
- * counts as held when the loaded receipt's unsigned envelope supplied it, since
- * that is the document the hash was re-derived from (core's
- * `verificationTerms`).
+ * Which terms a verification run held, as core's `verificationTerms` resolved
+ * them. This party's own come only from the agreed-terms file, which states
+ * both halves, so a run short of terms holds the partner's half or neither.
  */
 export interface SignedVerdictTermsSupplied {
-  /** Whether this party's own linkage terms were pasted. */
-  localTerms: boolean;
-  /** Whether the partner's terms were resolved, pasted or off the receipt. */
+  /** Whether the partner's terms were resolved, off the receipt or the
+   * agreed-terms file. */
   partnerTerms: boolean;
   /** Whether the loaded receipt carried partner terms this version could not
    * read and set aside. */
@@ -1143,39 +1135,33 @@ export interface SignedVerdictTermsSupplied {
   agreedTermsFileChecked?: boolean;
 }
 
-// What a not-checked agreed-terms hash is still waiting on, which is whichever
-// terms document the run is short of. A receipt holding the partner's copy
-// supplies that half on its own, so telling such a reader to paste both parties'
-// terms would send them after a document the file in front of them already
-// holds.
+// What a not-checked agreed-terms hash is still waiting on. Only a receipt
+// holding the partner's terms leaves the command line a hash to check with this
+// party's configuration, so only that reader is told of it.
 function signedTermsNotCheckedExplanation(
   supplied: SignedVerdictTermsSupplied,
 ): string {
-  if (supplied.partnerTerms && !supplied.localTerms)
+  const load =
+    `${LOAD_AGREED_TERMS_FILE}, or this exchange's record, to check the ` +
+    "agreed-terms hash.";
+  if (supplied.partnerTerms)
     return (
-      "Paste your own linkage terms to check the agreed-terms hash. Your " +
-      "partner's are supplied already, from the signed receipt you loaded " +
-      "or from the document you pasted. Loading this exchange's record " +
-      "supplies the hash instead."
+      "The signed receipt you loaded holds your partner's linkage terms but " +
+      `not yours. ${load} With neither, alcove record verify can check it ` +
+      "from the receipt and your configuration (--config-file)."
     );
-  const missing = supplied.localTerms
-    ? "Paste your partner's terms"
-    : "Paste both parties' terms";
   const cause =
     supplied.carriedTermsSetAside === true
       ? "The copy of your partner's terms in the signed receipt you loaded " +
         "could not be read, so it was not used."
       : "The signed receipt you loaded holds no copy of your partner's " +
         "linkage terms.";
-  return (
-    `${cause} ${missing} to check the agreed-terms hash, or load this ` +
-    "exchange's record."
-  );
+  return `${cause} ${load}`;
 }
 
 // What pairing this receipt to one run says. Only the exchange record supplies the
 // pairing, so a remediation here names it alone -- unlike the rows above, which
-// offer linkage terms as the other route: terms belong to a partnership and
+// offer the agreed-terms file as the other route: terms belong to a partnership and
 // repeat across every run of it.
 const RUN_BINDING_COPY: Record<RunBindingStatus, RowCopy> = {
   verified: {
@@ -1538,9 +1524,8 @@ function guidanceLine(
  * page and the CLI cannot reach different verdicts on one receipt. What this
  * model owns is the words.
  *
- * `termsSupplied` states which of the two terms documents the run held, so a
- * not-checked agreed-terms hash names the one it is short of rather than both.
- * The default stands for a run that held neither.
+ * `termsSupplied` states which terms the run held, so a not-checked agreed-terms
+ * hash names what it is short of. The default stands for a run that held none.
  *
  * `agreedTermsFileFailures` are the ways a loaded agreed-terms file fails
  * ({@link pageSignedVerdict}); any one fails the verdict, whatever the
@@ -1552,10 +1537,7 @@ function guidanceLine(
  */
 export function signedVerdictViewModel(
   report: DualSignedRecordVerificationReport,
-  termsSupplied: SignedVerdictTermsSupplied = {
-    localTerms: false,
-    partnerTerms: false,
-  },
+  termsSupplied: SignedVerdictTermsSupplied = { partnerTerms: false },
   agreedTermsFileFailures: ReadonlyArray<AgreedTermsFileFailure> = [],
   partnerSource: PartnerAnchorSource = "entered",
 ): SignedVerdictViewModel {
@@ -1592,112 +1574,6 @@ export function signedVerdictViewModel(
       `The run identifier ${sanitizeForDisplay(verdict.binder)} is covered by ` +
       "both signatures. It cannot be recomputed here, because that needs the " +
       "exchange's session key, which only the two parties held.",
-  };
-}
-
-/** What the record verdict notes when this party's payload send set cannot be
- * stated, so the agreed-terms hash is recomputed without it. */
-export const SEND_SET_UNKNOWN_NOTE =
-  "Your linkage terms leave payload.send unset and came with no metadata " +
-  "block, so the payload columns you stated at the exchange are not known " +
-  "and the agreed-terms hash will not match. Re-supply your input CSV, or " +
-  "paste the configuration with the metadata block the exchange ran with.";
-
-/** What the record verdict notes when the partner's payload send set cannot
- * be stated from its pasted terms. */
-export const PARTNER_SEND_SET_UNKNOWN_NOTE =
-  "Your partner's linkage terms leave payload.send unset and came with no " +
-  "metadata block, so the payload columns your partner stated at the " +
-  "exchange are not known and the agreed-terms hash will not match. Paste " +
-  "your partner's configuration with the metadata block its exchange ran with.";
-
-/** Pasted linkage terms, with the metadata block of the configuration they
- * came from where it held one. */
-export interface PastedTerms {
-  terms: LinkageTerms;
-  metadata?: Metadata;
-}
-
-/** Both parties' pasted terms as their runs stated them at the exchange, and
- * the notes for each whose unset send set cannot be stated. */
-export interface StatedTermsForVerification {
-  localTerms?: LinkageTerms;
-  partnerTerms?: LinkageTerms;
-  notes: Array<Displayable>;
-}
-
-/**
- * Each party's pasted terms as its run stated them, which the agreed-terms
- * hash covers: an unset `payload.send` stands for the columns the pasted
- * configuration's metadata discloses, or, for this party's own terms with no
- * metadata block, the columns inferred from its re-supplied input's header.
- */
-export function statedTermsForVerification(
-  local: PastedTerms | undefined,
-  partner: PastedTerms | undefined,
-  inputHeader?: {
-    columns: Array<string>;
-    sanitizedColumnPositions: ReadonlyArray<number>;
-  },
-): StatedTermsForVerification {
-  const localStated =
-    local === undefined
-      ? undefined
-      : termsAsTheRunStatedThem(local.terms, {
-          ...(local.metadata !== undefined ? { metadata: local.metadata } : {}),
-          ...(inputHeader !== undefined ? { inputHeader } : {}),
-        });
-  const partnerStated =
-    partner === undefined
-      ? undefined
-      : termsAsTheRunStatedThem(
-          partner.terms,
-          partner.metadata !== undefined ? { metadata: partner.metadata } : {},
-        );
-  const notes: Array<Displayable> = [];
-  if (localStated?.sendSetUnknown === true)
-    notes.push(sanitizeForDisplay(SEND_SET_UNKNOWN_NOTE));
-  if (partnerStated?.sendSetUnknown === true)
-    notes.push(sanitizeForDisplay(PARTNER_SEND_SET_UNKNOWN_NOTE));
-  return {
-    ...(localStated !== undefined ? { localTerms: localStated.terms } : {}),
-    ...(partnerStated !== undefined
-      ? { partnerTerms: partnerStated.terms }
-      : {}),
-    notes,
-  };
-}
-
-/**
- * The agreed terms one verification on this page checks the hash with: the
- * pasted terms as their runs stated them, then the signed receipt's copy of
- * the partner's, then the loaded agreed-terms file, resolved by core's
- * `verificationTerms` exactly as `alcove record verify` resolves its own
- * sources, with the file compared against each half another source supplied.
- */
-export function pageVerificationTerms(sources: {
-  local?: PastedTerms;
-  partner?: PastedTerms;
-  inputHeader?: {
-    columns: Array<string>;
-    sanitizedColumnPositions: ReadonlyArray<number>;
-  };
-  receipt?: DualSignedRecord;
-  agreedTermsFile?: AgreedTerms;
-}): { terms: VerificationTerms; notes: Array<Displayable> } {
-  const stated = statedTermsForVerification(
-    sources.local,
-    sources.partner,
-    sources.inputHeader,
-  );
-  return {
-    terms: verificationTerms({
-      namedLocalTerms: stated.localTerms,
-      namedPartnerTerms: stated.partnerTerms,
-      receipt: sources.receipt,
-      agreedTermsFile: sources.agreedTermsFile,
-    }),
-    notes: stated.notes,
   };
 }
 
@@ -1747,7 +1623,6 @@ export async function pageSignedVerdict(sources: {
   return signedVerdictViewModel(
     report,
     {
-      localTerms: localTerms !== undefined,
       partnerTerms: partnerTerms !== undefined,
       carriedTermsSetAside: sources.carriedTermsSetAside,
       agreedTermsFileChecked:

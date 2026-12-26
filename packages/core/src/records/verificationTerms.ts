@@ -1,6 +1,5 @@
 import { canonicalString } from "@alcove/document-schema/canonical";
 import { termsResolvingPayloadReceive } from "@alcove/linkage-terms/recurringTerms";
-import { partnerTermsForVerification } from "./signedReceiptVerification.ts";
 
 import type { AgreedTerms } from "./agreedTerms.ts";
 import type { DualSignedRecord } from "./signedReceipt.ts";
@@ -14,19 +13,18 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 /**
  * A half of the agreed terms that the agreed-terms file states differently
- * from the source the verification took it from: a document the verifier
- * named, or, for the partner's half, the copy a signed receipt holds.
+ * from the source the verification took it from: for this party's half, the
+ * document the verifier named; for the partner's, the copy a signed receipt
+ * holds.
  */
 export type AgreedTermsFileDifference =
   | { half: "localTerms"; source: "named" }
-  | { half: "partnerTerms"; source: "named" | "receipt" };
+  | { half: "partnerTerms"; source: "receipt" };
 
 /** Every document a verification can take the agreed terms from. */
 export interface VerificationTermsSources {
   /** This party's terms, from a document the verifier named. */
   namedLocalTerms?: LinkageTerms;
-  /** The partner's terms, from a document the verifier named. */
-  namedPartnerTerms?: LinkageTerms;
   /** A signed receipt, whose unsigned envelope may hold the partner's terms. */
   receipt?: DualSignedRecord;
   /** The agreed-terms file beside the exchange record: this party's copy or
@@ -81,12 +79,9 @@ function resolveWithHalves(
   sources: VerificationTermsSources,
   file: AgreedTermsHalves | undefined,
 ): ResolvedHalves {
-  const partnerBeforeFile = partnerTermsForVerification(
-    sources.namedPartnerTerms,
-    sources.receipt,
-  );
+  const receiptTerms = sources.receipt?.partnerTerms;
   const localTerms = sources.namedLocalTerms ?? file?.localTerms;
-  const partnerTerms = partnerBeforeFile ?? file?.partnerTerms;
+  const partnerTerms = receiptTerms ?? file?.partnerTerms;
   const agreedTermsFileDifferences: AgreedTermsFileDifference[] = [];
   let differencesNamingAnotherParty = 0;
   if (file !== undefined) {
@@ -99,14 +94,14 @@ function resolveWithHalves(
         differencesNamingAnotherParty += 1;
     }
     if (
-      partnerBeforeFile !== undefined &&
-      !sameHalf(file.partnerTerms, partnerBeforeFile, localTerms)
+      receiptTerms !== undefined &&
+      !sameHalf(file.partnerTerms, receiptTerms, localTerms)
     ) {
       agreedTermsFileDifferences.push({
         half: "partnerTerms",
-        source: sources.namedPartnerTerms !== undefined ? "named" : "receipt",
+        source: "receipt",
       });
-      if (file.partnerTerms.identity !== partnerBeforeFile.identity)
+      if (file.partnerTerms.identity !== receiptTerms.identity)
         differencesNamingAnotherParty += 1;
     }
   }
@@ -123,11 +118,15 @@ function localHalfDifferences(terms: VerificationTerms): number {
 }
 
 /**
- * The agreed terms a verification checks the record's hash with. Each half
- * comes from the first source that supplies it: a document the verifier
- * named, then, for the partner's half, the copy the signed receipt holds,
- * then the agreed-terms file. Where the file holds a half another source
- * supplied, it is compared with that half, and a difference is reported.
+ * The agreed terms a verification checks the record's hash with. This party's
+ * half comes from the document the verifier named, and the partner's from the
+ * copy the signed receipt holds; the agreed-terms file supplies a half that
+ * source does not. Where the file holds a half another source supplied, it is
+ * compared with that half, and a difference is reported.
+ *
+ * No source is trusted on its own: the terms are only ever re-hashed and
+ * compared with the hash in the record or the one the signatures cover, so
+ * terms that do not belong to the run report a mismatch.
  *
  * Either party's copy of the file serves: the partner's states the same two
  * documents with the halves exchanged, so the file is read in whichever order

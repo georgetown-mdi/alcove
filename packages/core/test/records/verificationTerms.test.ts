@@ -53,7 +53,7 @@ describe("verificationTerms", () => {
     });
   });
 
-  test("a named document, then the receipt, comes before the file", () => {
+  test("a named document and the receipt come before the file", () => {
     const resolved = verificationTerms({
       namedLocalTerms: localTerms,
       receipt: receiptHolding(partnerTerms),
@@ -75,16 +75,15 @@ describe("verificationTerms", () => {
     ]);
   });
 
-  test("each half differing from a named document is named", () => {
+  test("each half differing from its source is named", () => {
     const resolved = verificationTerms({
       namedLocalTerms: { ...localTerms, identity: "Party C" },
-      namedPartnerTerms: otherPartnerTerms,
-      receipt: receiptHolding(partnerTerms),
+      receipt: receiptHolding(otherPartnerTerms),
       agreedTermsFile: file(),
     });
     expect(resolved.agreedTermsFileDifferences).toEqual([
       { half: "localTerms", source: "named" },
-      { half: "partnerTerms", source: "named" },
+      { half: "partnerTerms", source: "receipt" },
     ]);
   });
 
@@ -113,7 +112,6 @@ describe("verificationTerms", () => {
   test.each([
     ["the receipt", { receipt: receiptHolding(partnerTerms) }],
     ["this party's named terms", { namedLocalTerms: localTerms }],
-    ["the partner's named terms", { namedPartnerTerms: partnerTerms }],
     [
       "this party's named terms and the receipt",
       {
