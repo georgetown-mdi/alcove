@@ -171,7 +171,7 @@ function missingFromBom(bom, tree, ownNames) {
   return [...missing].sort();
 }
 
-/** The BOM of the production install of `checkout`, as `npm sbom` writes it. */
+/** The BOM of the production install of `checkout`. */
 function productionBom(checkout) {
   // npm writes real paths, which the replacement below has to match.
   const copy = realpathSync(mkdtempSync(join(tmpdir(), "release-sbom-copy-")));
