@@ -535,18 +535,38 @@ test.each([
     );
     expect(warnings[0]).not.toContain("(or `turn`)");
     expect(warnings[0]).toContain("connection.allowed_relays");
-    for (const url of leftOut) expect(warnings[0]).toContain(url);
+    expect(warnings[0]).toContain(
+      "lists (relay-a.example.org, relay-b.example.org), so the run",
+    );
+    expect(warnings[0]).not.toContain("connection.turn");
     expect(warnings[0]).toContain("continues without a relay");
     expect(warnings[0]).toContain("Add the host of a relay");
     expect(warnings[0]).toContain("remove the setting");
   },
 );
 
-test("the allowed_relays warning escapes the urls it lists", () => {
+test("the allowed_relays warning quotes no malformed url and says how to write one", () => {
   const { warnings, notices } = recordedNotices();
-  buildPeerConfiguration([], notices, ["turn:relay.example.org\x1b[2J"]);
+  buildPeerConfiguration([], notices, [
+    "turn:alice:TURNCREDSECRET:3478",
+    "turn:alice:TURNCREDSECRET",
+  ]);
   expect(warnings).toHaveLength(1);
-  expect(warnings[0]).toContain("turn:relay.example.org\\x1b[2J");
+  expect(warnings[0]).toContain(
+    "lists (a malformed url), so the run continues without a relay. Write " +
+      "each url in connection.turn or connection.invitation_relay.turn as " +
+      "turn: or turns:, a host, and at most one port from 1 to 65535, for " +
+      "example turn:relay.example.org:3478. Add the host",
+  );
+  expect(warnings[0]).toMatch(/your own server instead\.$/);
+  expect(warnings[0]).not.toMatch(/alice|TURNCREDSECRET/);
+});
+
+test("the allowed_relays warning escapes the hosts it lists", () => {
+  const { warnings, notices } = recordedNotices();
+  buildPeerConfiguration([], notices, ["turn:relay\x1b.example.org"]);
+  expect(warnings).toHaveLength(1);
+  expect(warnings[0]).toContain("(relay\\x1b.example.org)");
 });
 
 test("an emptied TURN list beside a stun url logs once at info, without the built-in default's disclosure", () => {

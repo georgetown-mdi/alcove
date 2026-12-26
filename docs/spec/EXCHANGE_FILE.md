@@ -626,7 +626,7 @@ problems](CLI_EVENTS.md#a-setting-a-run-does-not-use).
 | `connection.provider_options`, `sftp` | A name that is not [an option Alcove takes](../EXCHANGE_REFERENCE.md#connectionprovider_options), under `algorithms` included |
 | `connection.provider_options`, `webrtc` | Whatever it holds, with one warning for the block |
 | `connection.server.username`, `webrtc` | Always: a coordination server takes no username |
-| `connection.stun`, `webrtc` | An empty list, where the run then uses [the built-in STUN server](../CLI.md#stun-and-what-it-discloses). Where `connection.allowed_relays` left out every TURN url, the warning is at that setting |
+| `connection.stun`, `webrtc` | An empty list, where the run then uses [the built-in STUN server](../CLI.md#stun-and-what-it-discloses). Where `connection.allowed_relays` left out every TURN url, the warning is at that setting. It names each relay by its host and quotes no url, since a malformed one may hold a credential |
 | `connection.options.ignore_files_older_than_ms`, `sftp` and `filedrop` | Without `retain_files: true` |
 | `authentication.shared_secret` and `expires` | Always: both come from the key file or the `key_store` |
 | `linkage_terms.payload.send` | A column listed again, which is read once, and a column the input file does not have, which is not sent |
@@ -643,7 +643,6 @@ Limits:
 - `algorithms` is checked only for being a map, not for what its lists hold.
 - A negative `keepaliveInterval` or `keepaliveCountMax` is neither refused nor warned of.
 - `alcove check` gives no line for an empty `stun` list where a `turn` entry names a provider, whose answer decides whether the run uses the built-in server.
-- `alcove check` gives no line for an empty `stun` list while it reports a problem with an entry of `connection.turn`, since the line can quote that entry's url, which may hold a credential.
 
 ### A removed setting
 

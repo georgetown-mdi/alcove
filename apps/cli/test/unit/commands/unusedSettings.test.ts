@@ -396,29 +396,34 @@ describe("an empty stun list", () => {
     expect(report.stdout.split("\n")).toContain(shownWarning(warning.message));
   });
 
-  test.each([
+  describe.each([
     ["the report", []],
     ["--json", ["--json"]],
-  ])(
-    "draws no line in %s while a turn entry is refused, whose url may hold a credential",
-    async (_name, flags) => {
-      writeConfig(
-        webrtc({
-          stun: [],
-          allowed_relays: ["ok.example.org"],
-          turn: [{ url: "turn:alice:TURNCREDSECRET" }],
-        }),
-      );
-      const { stdout, stderr } = await run(
-        "check",
-        ...flags,
-        `--config-file=${configFile}`,
-      );
-      expect(stdout).toContain("the turn url names a port");
-      expect(stdout + stderr).not.toContain("TURNCREDSECRET");
-      expect(stdout).not.toContain("connection.allowed_relays");
-    },
-  );
+  ])("beside a malformed TURN url, in %s", (_name, flags) => {
+    test.each([
+      ["turn:alice:TURNCREDSECRET", "TURNCREDSECRET"],
+      ["turn:alice:TURNCREDSECRET:3478", "TURNCREDSECRET"],
+      ["turn:alice:TURNCREDSECRET:relay.example.org:3478", "TURNCREDSECRET"],
+      ["turn:2001:db8::7", "2001:db8::7"],
+    ])("quotes no part of %s", async (url, withheld) => {
+      for (const relays of [
+        { turn: [{ url }, { url: "turn:relay.invalid:3478" }] },
+        { invitation_relay: { turn: [url, "turn:relay.invalid:3478"] } },
+      ]) {
+        writeConfig(
+          webrtc({ stun: [], allowed_relays: ["ok.example.org"], ...relays }),
+        );
+        const { stdout, stderr } = await run(
+          "check",
+          ...flags,
+          `--config-file=${configFile}`,
+        );
+        expect(stdout).toContain("lists (relay.invalid, a malformed url)");
+        expect(stdout + stderr).not.toContain(withheld);
+        expect(stdout + stderr).not.toContain("alice");
+      }
+    });
+  });
 
   test.each<[string, object]>([
     ["the run's own TURN relay answers in its place", { turn: ["udp"] }],

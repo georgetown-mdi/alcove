@@ -3,6 +3,7 @@ import logLibrary from "loglevel";
 import {
   DEFAULT_WEBRTC_PEER_TIMEOUT_MS,
   isTurnProviderEntry,
+  turnUrlRelay,
   turnUrlStunUrl,
 } from "@alcove/connection-settings/connection";
 import { PEERJS_SERIALIZATION } from "@alcove/core/connection/peerjsWire";
@@ -31,7 +32,6 @@ import {
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   redactAndSanitizeForDisplay,
-  redactPrivateKeyMaterial,
   sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
@@ -275,18 +275,33 @@ const BUILT_IN_STUN_DISCLOSURE =
  * The warning line for a run whose every TURN url `allowed_relays` left out.
  * Where the list holds no `stun` url (`builtInStun`), werift uses its built-in
  * default, so the line gives that disclosure too, in place of
- * {@link NO_STUN_URL_WARNING}, since the operator did set `turn`. Composed
- * raw: the caller escapes it for display.
+ * {@link NO_STUN_URL_WARNING}, since the operator did set `turn`.
+ *
+ * A malformed url can hold a credential, so none is quoted: each is named by
+ * the host `allowed_relays` is compared with, and one with none as malformed.
+ * Composed raw: the caller escapes it for display.
  */
 export function relaysLeftOutWarning(
   leftOut: ReadonlyArray<string>,
   builtInStun = false,
 ): string {
+  const hosts = leftOut.map((url) => turnUrlRelay(url)?.host);
+  const malformed = hosts.includes(undefined);
+  const named = [
+    ...new Set(hosts.filter((host) => host !== undefined)),
+    ...(malformed ? ["a malformed url"] : []),
+  ];
   const warning =
     "connection.allowed_relays left out every TURN url this connection " +
-    `lists (${redactPrivateKeyMaterial(leftOut.join(", "))}), so the run ` +
-    "continues without a relay. Add the host of a relay to " +
-    "connection.allowed_relays, or remove the setting.";
+    `lists (${named.join(", ")}), so the run continues without a relay. ` +
+    (malformed
+      ? "Write each url in connection.turn or " +
+        "connection.invitation_relay.turn as turn: or turns:, a host, and " +
+        "at most one port from 1 to 65535, for example " +
+        "turn:relay.example.org:3478. "
+      : "") +
+    "Add the host of a relay to connection.allowed_relays, or remove the " +
+    "setting.";
   return builtInStun ? `${warning} ${BUILT_IN_STUN_DISCLOSURE}` : warning;
 }
 
