@@ -558,10 +558,21 @@ and none listened on TCP 3478 or 3479.
 | a second coturn, STUN only | none | answered | not answered |
 
 The template uses `aux-server`: one coturn, no TCP listener on the private
-address, and allocation over UDP as with a second `listening-ip`. Under
-`stun-only`, the pause at the traffic budget, both STUN Bindings, over UDP and
-through the front, are still answered and no allocation is made. coturn wrote
-no log line for a Binding it answered over UDP.
+address, and allocation over UDP as with a second `listening-ip`. In the run
+coturn had the template rendered by `render-config.sh` and the unit's container
+flags, the front shared its network namespace, and both were on an internal
+Docker network. With `aux-server`:
+
+- coturn's TCP listeners were on loopback alone, on the proxy port, 5350, and
+  the metrics endpoint's 9641. Its UDP listeners were on port 3478 of loopback
+  and of the private address, and it opened nothing on 3479.
+- A Binding over UDP 3478, a Binding and an allocation through the front, and
+  an allocation over UDP 3478 with a valid credential were answered. A wrong
+  credential through the front got error 401.
+- Under `stun-only`, the pause at the traffic budget, both Bindings were
+  answered and no allocation was made.
+- coturn took `no-software-attribute` with no warning, and wrote no log line
+  for a Binding it answered over UDP.
 
 ### The WebSocket relay's unit
 

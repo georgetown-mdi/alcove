@@ -48,7 +48,8 @@ such as log forwarding or backups, is the operator's to state.
   line for a STUN Binding it answers over UDP. It logs a failed login with the
   credential's username, a refused peer address, and a socket error with the
   client's address and port
-  ([measured](../../docs/notes/webrtc-relay-deployment.md#what-the-relay-host-keeps)).
+  ([measured](../../docs/notes/webrtc-relay-deployment.md#what-the-relay-host-keeps);
+  [the UDP Binding](../../docs/notes/webrtc-relay-deployment.md#the-stun-listener-on-the-private-address)).
   Setting: `log-file=stdout` and no `verbose` in
   [`turnserver.conf.tmpl`](turnserver.conf.tmpl). Check:
   [`scripts/relay-logging-posture.test.mjs`](../../scripts/relay-logging-posture.test.mjs).
@@ -263,11 +264,8 @@ the per-session byte counts it measured, are in
   template listening on loopback alone and setting `no-udp`,
   the only TCP sockets coturn's account (uid 65534) listens on, read from
   `/proc/net/tcp` in the running container, are `127.0.0.1:5350`, one per
-  relay thread; it holds no UDP socket until an allocation opens one. With the
-  [STUN over UDP](#stun-over-udp) listener, measured 2026-12-25 on the pinned
-  4.19.2 image, coturn's TCP listeners are on loopback alone, on port 5350 and
-  the metrics endpoint's 9641, and its UDP listeners are on port 3478 of
-  loopback and of the private address. With
+  relay thread; it holds no UDP socket until an allocation opens one. The
+  template's listeners, STUN included, are in [STUN over UDP](#stun-over-udp). With
   `cli` and `cli-password` added, `127.0.0.1:5766` appears among them; with
   `cli` alone coturn logs `Empty cli-password, and so telnet cli interface is
   disabled!` and opens none.
@@ -311,7 +309,8 @@ A web application build can name it as its default relay's STUN url
   starting. A Binding request takes no credential, so the relay cannot tell
   which exchange asked.
 - **In a pause** at [the traffic budget](#the-traffic-budget) coturn still
-  answers it, because this host can be the only STUN server a client asks.
+  answers a Binding, over UDP 3478 and through the front, because this host can
+  be the only STUN server a client asks. It makes no allocation.
 - **The daily check.** `verify.sh` sends a Binding and a TURN Allocate with
   no credential to UDP 3478. It fails when the Binding gets no answer, when
   the Allocate succeeds, or when the Allocate's answer has a SOFTWARE
@@ -328,22 +327,18 @@ A web application build can name it as its default relay's STUN url
   such header for UDP, so coturn listens on the private address itself. A
   second `listening-ip` there would also open the proxy port on it, over TCP.
   `no-software-attribute` keeps coturn's name and version out of each answer.
-- **What listens there.** UDP 3478, and no TCP port. coturn opens nothing on
-  3479.
+- **What listens where.** On the private address, UDP 3478 and no TCP port.
+  On loopback, UDP 3478, and TCP on the proxy port, 5350, and on the metrics
+  endpoint's 9641. coturn opens nothing on 3479.
+- **What is answered.** A Binding over UDP 3478 and through the front, and an
+  allocation through the front, where a wrong credential gets error 401.
 - **Allocation over UDP.** coturn accepts a TURN allocation over UDP 3478 made
   with a valid credential, so a party holding one can allocate over plain UDP.
   The template sets its quotas, peer denials, and lifetime once, not for each
   listener.
-- **Measured** 2026-12-25 on the pinned coturn 4.19.2 image, with Docker on an
-  arm64 Mac, not on the relay host: the rendered template under the unit's
-  container flags, and the front sharing its network namespace, on an internal
-  Docker network.
-  - Answered: a Binding over UDP 3478, a Binding and an allocation through the
-    front, and an allocation over UDP 3478 with a valid credential. A wrong
-    credential through the front got error 401.
-  - Under `stun-only`, both Bindings were answered and no allocation was made.
-  - coturn took `no-software-attribute` with no warning, and wrote no log line
-    for a Binding it answered over UDP.
+- **Measurement.** The date, image, set-up, and results, and the other ways of
+  listening on the private address:
+  [the deployment record](../../docs/notes/webrtc-relay-deployment.md#the-stun-listener-on-the-private-address).
 - **Not measured yet:** whether a Binding answer on UDP 3478 carries
   OTHER-ADDRESS or RESPONSE-ORIGIN, and which address either names.
 
