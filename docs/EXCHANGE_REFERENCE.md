@@ -761,7 +761,7 @@ Version 0.9.0-beta.2 and earlier read a second mode, `create`, in which `alcove 
 alcove config set --unset connection.server.provision
 ```
 
-Take out the whole block, as that command does. A block with only its `mode` removed is a `start` block, so every run would call its endpoint. Until you do, a missing file that its `auth` names stops nothing.
+Take out the whole block, as that command does. Until you do, a missing file that its `auth` names stops nothing. A block with only its `mode` removed is a `start` block, so every run would call its endpoint.
 
 Where such a configuration has no `connection.server.host`, every command that reads it exits 64. Put the server's address there, in the file.
 
