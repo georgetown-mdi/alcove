@@ -348,25 +348,24 @@ const CONSOLE_INVITATION_RELAY_KEY_REFUSED_REMEDIES = {
     "send a new invitation, then try again.",
 } as const;
 
-// A retry is refused once the working folder's alcove.yaml changes, so a relay
-// set there is used by opening that configuration, which runs the exchange the
-// invitation set up. The relay check has a control on the inviter's screens
-// alone. The accepting side turns on a relay first, as in the other apps, and
-// the CLI takes a new invitation into the same alcove.yaml, relay included.
-const OPEN_THE_CONFIGURATION =
-  "choose Create an invitation on the start page and " +
-  `"${OPEN_CONFIGURATION_LABEL}"`;
-
 const OWN_RELAY_SETTINGS = {
   turn: "connection.turn",
   websocket: "connection.websocket_relay",
 } as const;
 
+// The relay check has a control on the inviter's screens alone. The accepting
+// side turns on a relay first, as in the other apps, and the CLI takes a new
+// invitation into the same alcove.yaml, relay included.
 const noDirectConnection = (
   { relay }: FailureCauseOfKind<"no-direct-connection">,
-  { seat }: ConsoleRunContext,
+  { seat, openedConfiguration }: ConsoleRunContext,
 ): ConsoleFailureRemedy => {
   const title = NO_DIRECT_CONNECTION_TITLE;
+  // Follows the edit of alcove.yaml, after a comma.
+  const useTheEdit =
+    openedConfiguration !== undefined
+      ? "then try again"
+      : DISCARD_AND_OPEN_THE_CONFIGURATION;
   if (relay === "turn" || relay === "websocket")
     return {
       title,
@@ -375,8 +374,8 @@ const noDirectConnection = (
           ? "Run alcove relay check in your working folder. "
           : `Choose "${RELAY_CHECK_OPEN_LABEL}". `) +
         `If it fails, correct ${OWN_RELAY_SETTINGS[relay]} in alcove.yaml, ` +
-        `then ${OPEN_THE_CONFIGURATION}. If it passes, ask your partner to ` +
-        "use a relay too, then choose Try again" +
+        `${useTheEdit}. Otherwise, ask your partner to use a relay, then try ` +
+        "again" +
         (seat === "acceptor" ? " or accept their new invitation." : "."),
     };
   const ownRelay =
@@ -388,12 +387,12 @@ const noDirectConnection = (
     remedy:
       (relay === "none" ? `${RELAY_GETS_ROUND_IT} ` : "") +
       (seat === "acceptor"
-        ? `${upperFirst(ownRelay)}, then ${OPEN_THE_CONFIGURATION}. Start ` +
+        ? `${upperFirst(ownRelay)}, ${useTheEdit}. Start ` +
           "when your partner does. If they send a new invitation, accept it " +
-          "instead; it uses the same relay."
-        : `Ask your partner to turn ${relay === "none" ? "one" : "a relay"} on, ` +
-          "then choose Try again. If they " +
-          `cannot, ${ownRelay}, then ${OPEN_THE_CONFIGURATION}. They need no ` +
+          "instead; it uses this relay."
+        : `Ask your partner to ${relay === "none" ? "turn one on" : "use a relay"}, ` +
+          "then try again. If they " +
+          `cannot, ${ownRelay}, ${useTheEdit}. They need no ` +
           "new invitation."),
   };
 };

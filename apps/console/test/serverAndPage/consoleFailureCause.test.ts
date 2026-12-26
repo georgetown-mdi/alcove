@@ -850,8 +850,8 @@ describe("a console run that failed on a catalog cause", () => {
   );
 
   const OPEN_IT =
-    "then choose Create an invitation on the start page and " +
-    '"Open configuration in my folder". ';
+    "discard this run on the start page, choose Create an invitation there, " +
+    'and choose "Open configuration in my folder". ';
   const BLOCKED = "your networks blocked a direct connection";
   const NOT_CONNECTED =
     "neither a direct connection nor this side's relay connected you. ";
@@ -866,7 +866,7 @@ describe("a console run that failed on a catalog cause", () => {
       relay: "none",
       message:
         `${BLOCKED}. A relay usually gets round this. Ask your partner to ` +
-        "turn one on, then choose Try again. If they cannot, set " +
+        "turn one on, then try again. If they cannot, set " +
         `connection.turn in your working folder's alcove.yaml, ${OPEN_IT}` +
         "They need no new invitation.",
     },
@@ -874,8 +874,8 @@ describe("a console run that failed on a catalog cause", () => {
       seat: "inviter",
       relay: "left-out",
       message:
-        `${LEFT_OUT}Ask your partner to turn a relay on, then choose Try ` +
-        "again. If they cannot, add your relay's host to " +
+        `${LEFT_OUT}Ask your partner to use a relay, then try again. If ` +
+        "they cannot, add your relay's host to " +
         `connection.allowed_relays in alcove.yaml, ${OPEN_IT}They need no ` +
         "new invitation.",
     },
@@ -885,8 +885,8 @@ describe("a console run that failed on a catalog cause", () => {
       message:
         `${NOT_CONNECTED}Choose "Check relays". If it fails, correct ` +
         `connection.${relay === "turn" ? "turn" : "websocket_relay"} in ` +
-        `alcove.yaml, ${OPEN_IT}If it passes, ask your partner to use a ` +
-        "relay too, then choose Try again.",
+        `alcove.yaml, ${OPEN_IT}Otherwise, ask your partner to use a ` +
+        "relay, then try again.",
     })),
     {
       seat: "acceptor",
@@ -895,7 +895,7 @@ describe("a console run that failed on a catalog cause", () => {
         `${BLOCKED}. A relay usually gets round this. Set connection.turn in ` +
         `your working folder's alcove.yaml, ${OPEN_IT}Start when your ` +
         "partner does. If they send a new invitation, accept it instead; it " +
-        "uses the same relay.",
+        "uses this relay.",
     },
     {
       seat: "acceptor",
@@ -903,7 +903,7 @@ describe("a console run that failed on a catalog cause", () => {
       message:
         `${LEFT_OUT}Add your relay's host to connection.allowed_relays in ` +
         `alcove.yaml, ${OPEN_IT}Start when your partner does. If they send a ` +
-        "new invitation, accept it instead; it uses the same relay.",
+        "new invitation, accept it instead; it uses this relay.",
     },
     ...(["turn", "websocket"] as const).map((relay) => ({
       seat: "acceptor" as const,
@@ -911,8 +911,8 @@ describe("a console run that failed on a catalog cause", () => {
       message:
         `${NOT_CONNECTED}Run alcove relay check in your working folder. If ` +
         `it fails, correct connection.${relay === "turn" ? "turn" : "websocket_relay"} ` +
-        `in alcove.yaml, ${OPEN_IT}If it passes, ask your partner to use a ` +
-        "relay too, then choose Try again or accept their new invitation.",
+        `in alcove.yaml, ${OPEN_IT}Otherwise, ask your partner to use a ` +
+        "relay, then try again or accept their new invitation.",
     })),
   ])(
     "no direct connection with relay $relay on the $seat seat reads as expected, agrees with the partner's, and shows the CLI's detail beside it",
@@ -922,31 +922,40 @@ describe("a console run that failed on a catalog cause", () => {
         "the data channel did not open within 30s after the exchange " +
         "partner's session description arrived\ncaused by: local " +
         "candidates gathered: no relay candidate gathered; 1 (host)";
-      const failure = failureFor(
-        "exchange",
-        relayedFromCli({
-          report: `${failureCauseSentence(cause)}\ncaused by: ${detail}`,
-          nextStep: "Set connection.turn in your configuration.",
-          cause,
-          exitCode: 69,
-        }),
-        { channel: "webrtc", seat },
-      );
-      expect(failure).toMatchObject({
-        title: "Your networks did not allow a direct connection",
-        message: `You and your partner were both online, but ${message}`,
-        retry: "offered",
-        reportedCause: detail,
-      });
-      const step = failure.message.slice(
-        failureCauseSentence(cause).length + 1,
-      );
-      expect(
-        relayStepFaults(seat === "inviter" ? "inviting" : "accepting", step),
-      ).toEqual([]);
-      expect(failure.message.split(" ").length).toBeLessThanOrEqual(
-        RELAY_ALERT_MAX_WORDS,
-      );
+      const shown = `You and your partner were both online, but ${message}`;
+      // Try again reads an opened alcove.yaml again, so that run discards and
+      // opens nothing.
+      for (const [configuration, expected] of [
+        [{}, shown],
+        [{ keptConfiguration: true as const }, shown],
+        [OPENED, shown.replace(OPEN_IT, "then try again. ")],
+      ] as const) {
+        const failure = failureFor(
+          "exchange",
+          relayedFromCli({
+            report: `${failureCauseSentence(cause)}\ncaused by: ${detail}`,
+            nextStep: "Set connection.turn in your configuration.",
+            cause,
+            exitCode: 69,
+          }),
+          { channel: "webrtc", seat, ...configuration },
+        );
+        expect(failure).toMatchObject({
+          title: "Your networks did not allow a direct connection",
+          message: expected,
+          retry: "offered",
+          reportedCause: detail,
+        });
+        const step = failure.message.slice(
+          failureCauseSentence(cause).length + 1,
+        );
+        expect(
+          relayStepFaults(seat === "inviter" ? "inviting" : "accepting", step),
+        ).toEqual([]);
+        expect(failure.message.split(" ").length).toBeLessThanOrEqual(
+          RELAY_ALERT_MAX_WORDS,
+        );
+      }
     },
   );
 
