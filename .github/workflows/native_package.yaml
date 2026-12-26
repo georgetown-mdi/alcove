@@ -21,10 +21,10 @@ name: Native Package
 # itself, completes an exchange between it and a terminal alcove, cancels a run,
 # changes its folder, and stops the server with a run waiting:
 # scripts/packaged-console-smoke.mjs. It then uninstalls it, and installs and
-# uninstalls it once per machine: native/windows/installer/smoke.ps1. It installs
-# it as a new account without administrator rights, which its own is not:
-# native/windows/installer/standard-account-smoke.ps1. Last, it installs it over
-# an earlier version, which it builds from the first install:
+# uninstalls it once per machine: native/windows/installer/smoke.ps1. It
+# installs it as a new account without administrator rights, since the runner's
+# own has them: native/windows/installer/standard-account-smoke.ps1. Last, it
+# installs it over an earlier version, which it builds from the first install:
 # native/windows/installer/upgrade-smoke.ps1.
 #
 # Not a required check, as native_launcher.yaml is not, so it runs only on
