@@ -934,7 +934,9 @@ cosign save --dir alcove-image ghcr.io/georgetown-mdi/alcove@sha256:...
 gh release download vX.Y.Z --repo georgetown-mdi/alcove --pattern 'alcove-hosted-web-*'
 ```
 
-Copy `trusted_root.json`, the `alcove-image` folder, and the two `alcove-hosted-web-` files to the other machine, which also needs Cosign.
+Make `trusted_root.json` again for each release you check, because it is a copy of Sigstore's keys as they stood when it was made.
+
+Before copying the files, check the manifest's attestation on this machine with the `gh attestation verify` command under [Hosted web application](#hosted-web-application), because that command needs internet access. Then copy `trusted_root.json`, the `alcove-image` folder, and the two `alcove-hosted-web-` files to the other machine, which also needs Cosign.
 
 **On the machine without internet access**, check the image, then the manifest:
 
@@ -957,7 +959,7 @@ cosign verify-blob \
 - **The manifest.** The second command prints `Verified OK`.
 - **What this does not cover.** Whether the image check refuses a folder with a damaged or altered layer file has not been measured, so a pass is evidence about the signed digest and not about every file in the folder. These steps do not cover loading the folder into Docker.
 
-**On a network that reaches only the registry**, copy `trusted_root.json` there and add `--trusted-root trusted_root.json` to the `cosign verify` or `cosign verify-attestation` command for ghcr.io. Both passed on a network that allowed only `ghcr.io` and `pkg-containers.githubusercontent.com`.
+**On a network that reaches only the registry**, copy there a `trusted_root.json` made as above for the release you are checking, and add `--trusted-root trusted_root.json` to the `cosign verify` or `cosign verify-attestation` command for ghcr.io. Both passed on a network that allowed only `ghcr.io` and `pkg-containers.githubusercontent.com`.
 
 These checks were run on 2026-12-25 with Cosign v3.1.7, on v0.9.0-beta.2's default image from ghcr.io and its manifest, and passed. With the network cut, a check that named a different signer for the image was refused, and so was an altered manifest. The Docker Hub copy, the FIPS variant, and the SFTP relay image were not tried this way.
 

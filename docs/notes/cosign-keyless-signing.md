@@ -296,6 +296,37 @@ The release's signature is a Cosign 3 bundle. The run did not establish why the
 policy found no signature. It tried no image that the policy admits, so a fault
 in the policy as written is not ruled out.
 
+### Where each registry serves a signature
+
+A run on the maintainer's machine on 2026-12-25 asked each registry for the
+signatures of v0.9.0-beta.1, v0.9.0-beta.2, and v0.9.0-beta.2's FIPS variant:
+
+- ghcr.io answered the OCI referrers route with 404, and served each signature
+  under the fallback tag, `sha256-<hex>`.
+- Docker Hub served each signature on the referrers route, and had no fallback
+  tag.
+
+`cosign verify` v3.1.7 passed on v0.9.0-beta.2's image on both, so a release that
+verifies its own signature does not show which of the two a registry uses.
+
+### Verifying with no route to the internet
+
+The same run, with Cosign v3.1.7 on v0.9.0-beta.2, checked the default image and
+the hosted application's manifest with no network, and the image again with only
+ghcr.io's two hosts allowed:
+
+- With `--trusted-root` naming a file that `cosign trusted-root create` made on a
+  connected machine, the checks passed: on a folder `cosign save` wrote, on the
+  manifest, and on ghcr.io.
+- Without it, each failed fetching Sigstore's trust root from
+  `tuf-repo-cdn.sigstore.dev`. `--offline`, tried on the image, did not change
+  that, and neither did an earlier `cosign initialize`.
+- With it, a certificate identity naming `refs/heads/main` was refused for the
+  image, and an altered manifest was refused.
+
+The steps are in
+[RELEASES.md](../RELEASES.md#verifying-without-internet-access).
+
 ## The Docker Hub copy
 
 Two runs on the maintainer's machine on 2026-10-31, with Cosign v3.1.4 against
@@ -326,38 +357,14 @@ in all.
 
 ## What this does not settle
 
-**The GitHub Container Registry.** The two registries serve the signature in
-different places. A run on the maintainer's machine on 2026-12-25 asked each for
-the signatures of v0.9.0-beta.1, v0.9.0-beta.2, and v0.9.0-beta.2's FIPS
-variant:
+**The SFTP relay image and the Helm chart.** Which route or tag serves their
+signatures has not been read.
 
-- ghcr.io answered the OCI referrers route with 404, and served each signature
-  under the fallback tag, `sha256-<hex>`.
-- Docker Hub served each signature on the referrers route, and had no fallback
-  tag.
+**A damaged layer.** Whether `cosign verify --local-image` refuses a folder with
+a damaged layer has not been measured.
 
-`cosign verify` v3.1.7 passed on v0.9.0-beta.2's image on both, so a release that
-verifies its own signature does not show which of the two a registry uses. The
-SFTP relay image and the Helm chart were not read.
-
-**A verifier with no route to the internet.** The same run, with Cosign v3.1.7
-on v0.9.0-beta.2, checked the default image and the hosted application's
-manifest with no network, and the image again with only ghcr.io's two hosts
-allowed:
-
-- With `--trusted-root` naming a file that `cosign trusted-root create` made on a
-  connected machine, the checks passed: on a folder `cosign save` wrote, on the
-  manifest, and on ghcr.io.
-- Without it, each failed fetching Sigstore's trust root from
-  `tuf-repo-cdn.sigstore.dev`. `--offline`, tried on the image, did not change
-  that, and neither did an earlier `cosign initialize`.
-- With it, a certificate identity naming `refs/heads/main` was refused for the
-  image, and an altered manifest was refused.
-
-The steps are in
-[RELEASES.md](../RELEASES.md#verifying-without-internet-access). The run did not
-measure whether `cosign verify --local-image` refuses a folder with a damaged
-layer, or the Docker Hub copy with only Docker Hub's hosts allowed.
+**The Docker Hub copy on a restricted network.** It has not been verified with
+only Docker Hub's own hosts allowed.
 
 ## What did not change
 

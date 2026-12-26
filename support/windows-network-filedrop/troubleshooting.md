@@ -516,10 +516,12 @@ Please could you provide:
 5. Docker or podman downloads the tool from either of two registries, and one
    is enough. Please allow HTTPS from the container engine on my workstation
    to every host listed for one of them:
+   - ghcr.io: ghcr.io and pkg-containers.githubusercontent.com.
    - Docker Hub: registry-1.docker.io, auth.docker.io, and
      production.cloudfront.docker.com. Allowing docker.io alone is not enough.
-     This list is what one download with Docker used on December 25, 2026.
-   - ghcr.io: ghcr.io and pkg-containers.githubusercontent.com.
+     These are the hosts a download used in December 2026. Docker may use
+     others. If a download still fails, please also allow the host that the
+     firewall or proxy log shows as refused.
    If the proxy inspects HTTPS, please send me its root certificate so that the
    container engine can be set to trust it.
 6. If none of that is possible - the container cannot reach the server from
