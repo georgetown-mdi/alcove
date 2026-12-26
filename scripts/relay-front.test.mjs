@@ -931,13 +931,14 @@ describe("front.conf.tmpl", () => {
 describe("turnserver.conf.tmpl's listeners", () => {
   // The front holds 443 on every address; coturn listens on loopback, on its
   // proxy port, with plain TCP enabled for that port, and on the private
-  // address for STUN on UDP 3478, with no TLS listener or key of its own.
+  // address for STUN on UDP 3478, with no TLS listener or key of its own. A
+  // second listening-ip would open the proxy port on the private address.
   it("listens on loopback and the private address, on the proxy port and 3478, with no TLS listener", () => {
     const coturn = coturnSettings();
     expect(coturn.filter((line) => line.startsWith("listening-ip="))).toEqual([
       "listening-ip=127.0.0.1",
-      "listening-ip=__RELAY_IP__",
     ]);
+    expect(coturn).toContain("aux-server=__RELAY_IP__:3478");
     expect(coturnProxyPort()).toMatch(/^\d+$/);
     expect(coturn).toContain("listening-port=3478");
     const names = coturn.map((line) => line.split("=")[0]);

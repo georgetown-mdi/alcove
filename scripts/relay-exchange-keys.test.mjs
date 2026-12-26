@@ -1147,9 +1147,10 @@ describe("render-config.sh and the secrets table", () => {
       .filter((line) => !line.startsWith("#"));
     expect(settings).toContain("use-auth-secret");
     expect(settings).toContain("userdb=/var/lib/coturn/turndb");
-    // coturn listens on loopback behind the 443 front and relays from the
-    // private address the helper printed.
+    // coturn listens on loopback behind the 443 front, and takes UDP and
+    // relays on the private address the helper printed.
     expect(settings).toContain("listening-ip=127.0.0.1");
+    expect(settings).toContain("aux-server=10.0.0.5:3478");
     expect(settings).toContain("relay-ip=10.0.0.5");
     expect(settings).toContain("external-ip=192.0.2.10/10.0.0.5");
     expect(settings.some((line) => line.startsWith("static-auth-secret"))).toBe(

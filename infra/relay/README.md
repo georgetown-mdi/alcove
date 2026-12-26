@@ -44,9 +44,10 @@ For an operator to give a partner's security team. It covers a relay installed
 from this directory unmodified. A changed setting, and anything the host adds,
 such as log forwarding or backups, is the operator's to state.
 
-- **coturn logs no successful session** and no byte or packet count. It logs a
-  failed login with the credential's username, a refused peer address, and a
-  socket error with the client's address and port
+- **coturn logs no successful session** and no byte or packet count, and no
+  line for a STUN Binding it answers over UDP. It logs a failed login with the
+  credential's username, a refused peer address, and a socket error with the
+  client's address and port
   ([measured](../../docs/notes/webrtc-relay-deployment.md#what-the-relay-host-keeps)).
   Setting: `log-file=stdout` and no `verbose` in
   [`turnserver.conf.tmpl`](turnserver.conf.tmpl). Check:
@@ -262,9 +263,11 @@ the per-session byte counts it measured, are in
   template listening on loopback alone and setting `no-udp`,
   the only TCP sockets coturn's account (uid 65534) listens on, read from
   `/proc/net/tcp` in the running container, are `127.0.0.1:5350`, one per
-  relay thread; it holds no UDP socket until an allocation opens one. The
-  sockets of the STUN listener are not measured yet
-  ([STUN over UDP](#stun-over-udp)). With
+  relay thread; it holds no UDP socket until an allocation opens one. With the
+  [STUN over UDP](#stun-over-udp) listener, measured 2026-12-25 on the pinned
+  4.19.2 image, coturn's TCP listeners are on loopback alone, on port 5350 and
+  the metrics endpoint's 9641, and its UDP listeners are on port 3478 of
+  loopback and of the private address. With
   `cli` and `cli-password` added, `127.0.0.1:5766` appears among them; with
   `cli` alone coturn logs `Empty cli-password, and so telnet cli interface is
   disabled!` and opens none.
@@ -314,34 +317,35 @@ A web application build can name it as its default relay's STUN url
   the Allocate succeeds, or when the Allocate's answer has a SOFTWARE
   attribute, and passes the Allocate only on error 401. In a pause it sends
   the Binding alone. Both requests were run on 2026-12-25 against coturn
-  4.19.2 built from its release tag in a dev container. On the project's relay
-  host, in a pause the same day, a Binding sent to UDP 3478 from outside was
-  answered; the Allocate was not run there.
-- **The settings.** A second `listening-ip`, the private address, and
-  `listening-port=3478`, with `no-udp` not set. UDP cannot pass through the
+  4.19.2 built from its release tag in a dev container, and again there with
+  `aux-server` in the template. The Allocate with no credential has not been
+  sent to the pinned image with `aux-server`. On the project's relay host, in a
+  pause on 2026-12-25, a Binding sent to UDP 3478 from outside was answered;
+  the Allocate was not run there.
+- **The settings.** `aux-server`, naming the private address and port 3478,
+  with `listening-port=3478` and `no-udp` not set. UDP cannot pass through the
   443 front, which names a TCP client's address in a PROXY header and has no
-  such header for UDP, so coturn listens on the private address itself.
+  such header for UDP, so coturn listens on the private address itself. A
+  second `listening-ip` there would also open the proxy port on it, over TCP.
   `no-software-attribute` keeps coturn's name and version out of each answer.
-- **What else listens there.** coturn is expected to open TCP 3478 and its
-  proxy port (5350) on the private address too, and, since the template gives
-  it two IPv4 listening addresses, coturn's documentation says it also
-  listens on the next port, 3479, for RFC 5780 NAT behavior discovery, where
-  a Binding answer may carry an OTHER-ADDRESS or RESPONSE-ORIGIN attribute
-  naming a relay address (not measured yet, below). The cloud firewall
-  admits none of these.
-- **Not measured yet:**
-  - whether coturn refuses a TURN allocation over UDP 3478 made with a valid
-    credential; the template sets nothing that refuses one, so a party
-    holding one could allocate over plain UDP under the same quotas, peer
-    denials, and lifetime as over TURNS;
-  - whether coturn logs a Binding request answered over UDP, which
-    [What a relay from this template logs, keeps, and does](#what-a-relay-from-this-template-logs-keeps-and-does)
-    would then state;
-  - the sockets coturn listens on, and whether the pinned coturn takes
-    `no-software-attribute` without a warning;
-  - whether coturn listens on 3479, and whether a Binding answer on UDP 3478
-    carries OTHER-ADDRESS or RESPONSE-ORIGIN, and which address either
-    names.
+- **What listens there.** UDP 3478, and no TCP port. coturn opens nothing on
+  3479.
+- **Allocation over UDP.** coturn accepts a TURN allocation over UDP 3478 made
+  with a valid credential, so a party holding one can allocate over plain UDP.
+  The template sets its quotas, peer denials, and lifetime once, not for each
+  listener.
+- **Measured** 2026-12-25 on the pinned coturn 4.19.2 image, with Docker on an
+  arm64 Mac, not on the relay host: the rendered template under the unit's
+  container flags, and the front sharing its network namespace, on an internal
+  Docker network.
+  - Answered: a Binding over UDP 3478, a Binding and an allocation through the
+    front, and an allocation over UDP 3478 with a valid credential. A wrong
+    credential through the front got error 401.
+  - Under `stun-only`, both Bindings were answered and no allocation was made.
+  - coturn took `no-software-attribute` with no warning, and wrote no log line
+    for a Binding it answered over UDP.
+- **Not measured yet:** whether a Binding answer on UDP 3478 carries
+  OTHER-ADDRESS or RESPONSE-ORIGIN, and which address either names.
 
 ## Per-exchange keys
 
@@ -1638,10 +1642,7 @@ provider, or on-prem changes five things and nothing else:
 - **The firewall.** Admit what
   [aws/provision.md, Ports](aws/provision.md#ports) admits and nothing more:
   TCP 443, UDP 3478 and the UDP relay range, plus TCP 8443, 22 and the
-  registrar's own port only where the host uses them. On another host, keep
-  TCP 3478, the proxy port 5350 and 3479 closed from outside, since a client
-  reaching the proxy port could set the address the relay logs and reports
-  for it.
+  registrar's own port only where the host uses them.
 - **The DNS-01 provider**, where a host renews by DNS-01. Two variables in
   `acme.env`.
 - **OS updates.** [The update unit](#os-updates) is
