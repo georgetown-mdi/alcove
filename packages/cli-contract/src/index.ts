@@ -3,11 +3,13 @@
 // the failure-cause field, the notice a reader gives for an event outside the
 // schema, and the lines `alcove terms apply --dry-run`, `alcove terms update
 // --json`, `alcove signing fingerprint --json`, `alcove config show --json`,
-// `alcove check --json` and `alcove accept --review-only` print.
+// `alcove config describe --json`, `alcove check --json` and `alcove accept
+// --review-only` print.
 // docs/spec/CLI_EVENTS.md is its specification.
 
 export * from "./applyDryRun.ts";
 export * from "./checkOutput.ts";
+export * from "./configDescribeOutput.ts";
 export * from "./configShowOutput.ts";
 export * from "./events.ts";
 export * from "./exitCodes.ts";

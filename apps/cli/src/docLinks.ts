@@ -29,6 +29,12 @@ export const CONFIG_SHOW_DOC_URL = docsSectionUrl(
   "showing-a-configurations-settings",
 );
 
+/** The CLI guide's section on `alcove config describe`. */
+export const CONFIG_DESCRIBE_DOC_URL = docsSectionUrl(
+  "CLI",
+  "listing-the-settings-you-can-change",
+);
+
 /** The CLI guide's section on `alcove check`. */
 export const CHECK_DOC_URL = docsSectionUrl(
   "CLI",

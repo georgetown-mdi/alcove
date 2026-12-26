@@ -23,6 +23,7 @@ Before a first SFTP exchange against a server you do not administer, work throug
 | Run an exchange that is already set up | `alcove exchange` | [Recurring exchange](#recurring-exchange) |
 | See each setting of a configuration, where its value comes from, and what is wrong with it | `alcove config show` | [Showing a configuration's settings](#showing-a-configurations-settings) |
 | Check that a configuration's files, folders, signing identity, key file, and relays can be used here before a run | `alcove check` | [Checking a configuration before a run](#checking-a-configuration-before-a-run) |
+| List the settings I can change, with what each takes and does | `alcove config describe` | [Listing the settings you can change](#listing-the-settings-you-can-change) |
 | Change one of my own settings, such as how often the shared folder is checked | `alcove config set` | [Changing your own settings](#changing-your-own-settings) |
 | Run it on a schedule | cron or the Task Scheduler | [Scheduling the run](#scheduling-the-run) |
 | Read an SFTP server's host key before a scheduled run | `alcove doctor host-key` | [Reading a host key](#reading-a-host-key-with-doctor-host-key) |
@@ -843,6 +844,14 @@ With `--json`, stdout holds one JSON line in place of the report, with the same 
 
 The line's fields, each cause and remedy, and its version: [CLI_EVENTS.md](spec/CLI_EVENTS.md#the-configuration-check-line).
 
+## Listing the settings you can change
+
+```sh
+alcove config describe [--json]
+```
+
+`alcove config describe` lists every setting [`alcove config set`](#changing-your-own-settings) changes, each with its name, what it takes, and what it does. It reads no file, so it lists the settings of every channel; [`alcove config show`](#showing-a-configurations-settings) prints the values in your own `alcove.yaml`. The last part of the listing is the blocks and lists, such as `key_store` and `connection.turn`, that `alcove config set` can only remove whole. With `--json`, stdout holds one JSON line in place of the listing, for a program: [CLI_EVENTS.md](spec/CLI_EVENTS.md#the-settings-description-line).
+
 ## Changing your own settings
 
 ```sh
@@ -856,7 +865,7 @@ alcove config set connection.options.poll_interval_ms=30000 \
   retention_disposition="Records office, kept 7 years"
 ```
 
-- **`NAME`** is the setting as `alcove.yaml` holds it, with a dot between levels. [`alcove config show`](#showing-a-configurations-settings) prints the names, and [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) describes each setting. A value for a setting the file's channel does not take is refused. Where the same command sets `connection.channel`, the new channel is the one checked. `--unset` removes a setting on any channel.
+- **`NAME`** is the setting as `alcove.yaml` holds it, with a dot between levels. [`alcove config describe`](#listing-the-settings-you-can-change) lists the names, and [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) describes each setting. A value for a setting the file's channel does not take is refused. Where the same command sets `connection.channel`, the new channel is the one checked. `--unset` removes a setting on any channel.
 - **`VALUE`** is what the file would hold, so a wait is in milliseconds and a yes-or-no setting is `true` or `false`.
 - **A list** is given whole, in brackets and quoted for the shell: `"connection.allowed_relays=[relay.example.org, relay.example.org:443]"`. `[]` writes an empty list.
 - **A credential** is given as the file that holds it, `connection.server.password=@sftp-password`, and one given as itself is refused.

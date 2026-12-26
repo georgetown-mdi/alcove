@@ -400,7 +400,7 @@ describe("a refused name", () => {
     [
       "a misspelled name",
       ["retention_disposition=note", "retention_dispositon=hunter2"],
-      "NAME=VALUE argument 2 names no setting. Run 'alcove config show' for " +
+      "NAME=VALUE argument 2 names no setting. Run 'alcove config describe' for " +
         "the names of the settings, or edit alcove.yaml.",
     ],
     [

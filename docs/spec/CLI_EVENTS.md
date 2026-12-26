@@ -4,7 +4,7 @@ title: "CLI Machine-Interface Event Stream"
 
 # CLI machine-interface event stream
 
-This document specifies the opt-in machine-readable event stream the `alcove` CLI emits under `--event-stream`. It covers the file descriptor the stream is written to, the NDJSON framing and per-line schema version, every event type and its fields, the registry of warning sources, the four terminal-error categories and the rules that classify them, the security marker and the internal-fault code that sits opposite it, the single-terminal-event guarantees, the sanitization applied to every field, and, outside the stream, the disclosure digest line the human log records and the lines `alcove terms apply --dry-run`, `alcove terms update --json`, `alcove signing fingerprint --json`, `alcove config show --json`, `alcove check --json`, and `alcove accept --review-only` print on stdout. It is the spec-tier complement to the operator-facing `--event-stream` description in [CLI.md](../CLI.md#machine-readable-event-stream), which says what the stream is for and how to consume it; this document says how each line is constructed. It does not include the exit-code table (see [CLI.md](../CLI.md#exit-codes)) -- only the two codes a supervisor must read against the category beside them -- nor the exchange protocol that produces the stages (see [PROTOCOL.md](PROTOCOL.md)), nor the display-sanitization escape format the fields reuse (see [DISPLAY_ESCAPE.md](DISPLAY_ESCAPE.md#display-sanitization-escape-format) and `packages/untrusted-text/src/sanitizeForDisplay.ts`). Intended readers are implementors writing a supervising process and security auditors.
+This document specifies the opt-in machine-readable event stream the `alcove` CLI emits under `--event-stream`. It covers the file descriptor the stream is written to, the NDJSON framing and per-line schema version, every event type and its fields, the registry of warning sources, the four terminal-error categories and the rules that classify them, the security marker and the internal-fault code that sits opposite it, the single-terminal-event guarantees, the sanitization applied to every field, and, outside the stream, the disclosure digest line the human log records and the lines `alcove terms apply --dry-run`, `alcove terms update --json`, `alcove signing fingerprint --json`, `alcove config show --json`, `alcove config describe --json`, `alcove check --json`, and `alcove accept --review-only` print on stdout. It is the spec-tier complement to the operator-facing `--event-stream` description in [CLI.md](../CLI.md#machine-readable-event-stream), which says what the stream is for and how to consume it; this document says how each line is constructed. It does not include the exit-code table (see [CLI.md](../CLI.md#exit-codes)) -- only the two codes a supervisor must read against the category beside them -- nor the exchange protocol that produces the stages (see [PROTOCOL.md](PROTOCOL.md)), nor the display-sanitization escape format the fields reuse (see [DISPLAY_ESCAPE.md](DISPLAY_ESCAPE.md#display-sanitization-escape-format) and `packages/untrusted-text/src/sanitizeForDisplay.ts`). Intended readers are implementors writing a supervising process and security auditors.
 
 The stream is a machine interface for a supervising process (an orchestrator, a job runner, a test harness) that spawns `alcove` and reads structured progress and outcome events without parsing the human log. It is off by default; passing `--event-stream` turns it on for every exchange-running command (the zero-setup exchange, `alcove exchange`, and the online `alcove invite`/`accept`). It has no effect on an offline `invite`/`accept`, which runs no exchange, except an [acceptance that runs the exchange itself](../CLI.md#accepting-and-running-a-webrtc-exchange): given an `INPUT_FILE`, that offline-form accept emits the stream exactly as the online form does. An `accept` that does not run the exchange, on either form -- declined at the prompt, stopped by `--no-run`, by a column type the operator must set, by a requested column its configuration does not send, or by a partner that signs receipts where its configuration does not, or given no `INPUT_FILE` -- opens no stream and writes nothing to fd 3.
 
@@ -651,6 +651,62 @@ A supervisor that shows a string escapes it for display itself.
 | `typedCredential` | A credential of the SFTP server's sign-in, or of its `provision` call, is written as typed rather than as an `@path` reference, the case a command that writes a configuration warns of. |
 | `ignored` | `authentication.shared_secret` or `authentication.expires`: a run reads both from the key file or the key store, never the configuration. |
 | `unread` | A run with the file's other settings does not read it, such as `signing.identity_file` where `signing.mode` is not `certificate`. |
+
+## The settings description line
+
+This section is about stdout, not the event stream.
+It fixes the line `alcove config describe --json` prints in place of the listing ([CLI.md](../CLI.md#listing-the-settings-you-can-change)), which a supervisor such as the console reads to learn which settings `alcove config set` changes and what each takes.
+The line is declared in `@alcove/cli-contract` (`ConfigDescribeOutput`, `CONFIG_DESCRIBE_OUTPUT_VERSION`, and `CONFIG_SETTING_TYPES` in `packages/cli-contract/src/configDescribeOutput.ts`).
+
+The command describes the settings of any configuration, on every channel, and reads no configuration.
+It writes nothing.
+On exit 0, stdout holds exactly one JSON object followed by `\n`, the same for every run of one build.
+
+| Field | Type | Meaning |
+| ----- | ---- | ------- |
+| `version` | integer | `1`. The line's schema version. A reader takes only a version it knows. |
+| `settings` | array of objects | One per setting, [below](#a-described-setting). |
+
+### A described setting
+
+`settings` lists each setting and block whose name `alcove config set` accepts, in the order of the configuration schema, a block before what is in it.
+It leaves out what that command refuses to name ([CLI.md](../CLI.md#what-it-refuses)): the linkage terms, the shared secret and its expiry, the `authentication` block, `connection.server.key`, and anything inside a list.
+
+| Member | Type | Meaning |
+| ------ | ---- | ------- |
+| `key` | string | The setting as `alcove config set` takes it and [the configuration settings line](#a-setting) names it: snake_case keys joined by `.`. Each key is listed once. |
+| `types` | array of objects | Each type of value the setting takes, [below](#what-a-setting-takes). Never empty. |
+| `editable` | boolean | `true` where `alcove config set` gives the setting a value, and `false` for a setting of type `block` or `entries`, which it can only remove. |
+| `help` | string | What the setting does, in English and printable ASCII, for a person to read. Its wording can change without a new `version`. |
+
+`editable` states nothing of one configuration: a value can still be refused for the file's channel or its other settings.
+`connection.server.certificate` and `connection.server.known_hosts` are `true`, and every value of either is refused, as its `help` says.
+
+### What a setting takes
+
+Each member but `type` is absent where the configuration schema states no such limit.
+A limit that differs between channels is the wider one.
+The schema holds rules no member states, such as the form of a fingerprint or a url.
+
+| Member | Type | Meaning |
+| ------ | ---- | ------- |
+| `type` | string | One of the [setting types](#setting-types). A setting lists each type once. |
+| `minimum` | optional integer | The least value an `integer` may have. |
+| `maximum` | optional integer | The greatest value an `integer` may have. |
+| `minLength` | optional integer | The least length of a `text`, in UTF-16 code units. |
+| `maxLength` | optional integer | The greatest length of a `text`, in UTF-16 code units. |
+| `values` | optional array of strings | The only values a `text` may have. |
+
+### Setting types
+
+| Type | Meaning |
+| ---- | ------- |
+| `text` | A string. |
+| `integer` | A whole number. |
+| `boolean` | `true` or `false`. |
+| `list` | A list of strings. |
+| `entries` | A list `alcove config set` does not write, such as `connection.turn`. |
+| `block` | A mapping of further settings, each listed on its own, or of free-form keys, which are not listed. |
 
 ## The configuration check line
 

@@ -2,6 +2,7 @@ import type { Argv, Arguments } from "yargs";
 
 import {
   settingKinds,
+  settingNames,
   type SettingKind,
 } from "@alcove/core/config/settingKinds";
 import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
@@ -72,7 +73,7 @@ function valueOf(
   const word = text.trim();
   if (kinds.has("boolean") && (word === "true" || word === "false"))
     return word === "true";
-  if (kinds.has("number") && /^-?\d+(\.\d+)?$/.test(word)) return Number(word);
+  if (kinds.has("integer") && /^-?\d+(\.\d+)?$/.test(word)) return Number(word);
   if (kinds.has("list") && word.startsWith("["))
     return parseSensitiveYaml(word, `the value of ${name}`) as string[];
   return text;
@@ -91,6 +92,63 @@ function knownName(keyPath: readonly string[]): string {
 }
 
 /**
+ * Why this command does not change the setting at `keyPath`, to a value where
+ * `givesValue` and otherwise by removing it, or `undefined` where it does.
+ * `where` says which argument names it, for a refusal that may not repeat it.
+ */
+function nameRefusal(
+  keyPath: readonly string[],
+  givesValue: boolean,
+  where: string,
+): string | undefined {
+  const name = keyPath.join(".");
+  const known = knownName(keyPath);
+  if (KEY_FILE_SETTINGS.has(name))
+    return (
+      `${name} is kept in the key file, not in alcove.yaml. To replace the ` +
+      "shared secret, run 'alcove invite', or 'alcove accept' with a new " +
+      "invitation from your partner."
+    );
+  if (TERMS_BLOCKS.has(keyPath[0]))
+    return (
+      `${known} is part of the terms you agree with your partner: edit the ` +
+      `terms in alcove.yaml, then run 'alcove terms update' (${TERMS_CHANGE_DOC_URL}).`
+    );
+  const kinds = settingKinds(keyPath);
+  // The authentication block may hold the shared secret and its expiry.
+  if (
+    name === "authentication" ||
+    kinds.has("entry") ||
+    (givesValue && kinds.has("entries"))
+  )
+    return `'alcove config set' does not change ${
+      kinds.has("entry") ? `a single entry of ${known}` : known
+    }. Edit it in alcove.yaml.`;
+  if (known !== name)
+    return (
+      `${where} names no setting${known === "" ? "" : ` in ${known}`}.` +
+      " Run 'alcove config describe' for the names of the settings, or edit " +
+      "alcove.yaml."
+    );
+  if (name === "connection.server.key")
+    return (
+      `${name} is a credential, which 'alcove config set' does not change. ` +
+      "Edit it in alcove.yaml."
+    );
+  return undefined;
+}
+
+/**
+ * The name of every setting this command changes, on any channel, those it can
+ * only remove included.
+ */
+export function changeableSettingNames(): string[] {
+  return settingNames().filter(
+    (name) => nameRefusal(name.split("."), false, name) === undefined,
+  );
+}
+
+/**
  * The change of the setting `given` to `text`, or its removal where `text` is
  * `undefined`. `where` says which argument `given` is, for a refusal that may
  * not repeat its text.
@@ -106,41 +164,8 @@ function requestOf(
   // An index is its own segment, so the list it is in is still found.
   const keyPath = given.replaceAll("[", ".[").split(".").map(snakeizeKey);
   const name = keyPath.join(".");
-  const known = knownName(keyPath);
-  if (KEY_FILE_SETTINGS.has(name))
-    throw new UsageError(
-      `${name} is kept in the key file, not in alcove.yaml. To replace the ` +
-        "shared secret, run 'alcove invite', or 'alcove accept' with a new " +
-        "invitation from your partner.",
-    );
-  if (TERMS_BLOCKS.has(keyPath[0]))
-    throw new UsageError(
-      `${known} is part of the terms you agree with your partner: edit the ` +
-        `terms in alcove.yaml, then run 'alcove terms update' (${TERMS_CHANGE_DOC_URL}).`,
-    );
-  const kinds = settingKinds(keyPath);
-  // The authentication block may hold the shared secret and its expiry.
-  if (
-    name === "authentication" ||
-    kinds.has("entry") ||
-    (text !== undefined && kinds.has("entries"))
-  )
-    throw new UsageError(
-      `'alcove config set' does not change ${
-        kinds.has("entry") ? `a single entry of ${known}` : known
-      }. Edit it in alcove.yaml.`,
-    );
-  if (known !== name)
-    throw new UsageError(
-      `${where} names no setting${known === "" ? "" : ` in ${known}`}.` +
-        " Run 'alcove config show' for the names of the settings, or edit " +
-        "alcove.yaml.",
-    );
-  if (name === "connection.server.key")
-    throw new UsageError(
-      `${name} is a credential, which 'alcove config set' does not change. ` +
-        "Edit it in alcove.yaml.",
-    );
+  const refusal = nameRefusal(keyPath, text !== undefined, where);
+  if (refusal !== undefined) throw new UsageError(refusal);
   const setting = settingToChange(name);
   if (
     text !== undefined &&
@@ -155,7 +180,10 @@ function requestOf(
   return {
     setting,
     label: name,
-    value: text === undefined ? undefined : valueOf(name, text, kinds),
+    value:
+      text === undefined
+        ? undefined
+        : valueOf(name, text, settingKinds(keyPath)),
   };
 }
 
@@ -285,7 +313,8 @@ export function builder(cmd: Argv): Argv {
           "comments included. VALUE is written as the file holds it, so a\n" +
           "wait is in milliseconds. Every change is checked first, and if\n" +
           "one is refused nothing is written. Give a credential as the file\n" +
-          "that holds it: NAME=@path. 'alcove config show' prints the names.\n\n" +
+          "that holds it: NAME=@path. 'alcove config describe' lists the\n" +
+          "names and what each takes.\n\n" +
           "signing.mode=certificate turns signed receipts on, making your\n" +
           "signing key first if there is none.",
       )
