@@ -22,7 +22,7 @@ The first paragraph under Notes is also printed under the report's title.
 | --- | --- |
 | Name of Product/Version | Alcove, in the version this report is published with. The first release to include it is the one after 0.9.0-beta.2 ([releases](https://github.com/georgetown-mdi/alcove/releases)). |
 | Report Date | 2026-12-26 |
-| Contact Information | Open a [GitHub issue](https://github.com/georgetown-mdi/alcove/issues) with "evaluation" in its title ([Getting support](../SUPPORT.md)) |
+| Contact Information | Open a [GitHub issue](https://github.com/georgetown-mdi/alcove/issues) with "evaluation" in its title or, if you cannot use GitHub, email [vincent.dorie@georgetown.edu](mailto:vincent.dorie@georgetown.edu) ([Getting support](../SUPPORT.md)) |
 
 ### Product Description
 
@@ -38,7 +38,7 @@ It is open-source software, and the report covers these parts of it:
 
 This is a self-assessment, and no screen reader has been used for it yet.
 
-- **Who wrote it.** The project that makes Alcove wrote it, and no third party has audited it.
+- **Who wrote it.** The project that makes Alcove wrote it, and no third party has audited it. AI agents working for the project read the code, ran the tests, and wrote the answers.
 - **Screen readers.** Passes with NVDA on Windows and VoiceOver on a Mac are planned before release 0.9.0 and have not been run. A remark says so where a criterion depends on how a screen reader speaks a page.
 - **"Partially Supports" is used more widely than the template defines it.** It also marks a criterion that part of the product has not been shown to meet, with no failure known. The remark in each such row says what has not been shown.
 - **What each table answers for.** Tables 1 and 2 answer for the web application and the console only. The command line application is answered in Chapters 3 and 5, and the documentation and support channels in Chapter 6; neither has been assessed against each WCAG criterion. So 501.1 and 602.3, which the template answers through the WCAG tables, have answers of their own here. Where one row covers several parts, its level is that of the part that meets the criterion least, and a part the provision does not reach is left out.
@@ -292,7 +292,7 @@ A row of 502.3 is not applicable to the command line application because it draw
 | 501.1 Scope - Incorporation of WCAG 2.0 AA | The WCAG tables above for the web application and the console. The command line's output has no criterion-by-criterion assessment. | Judgment | Partially Supports | The web application and the console meet the WCAG 2.0 Level A and Level AA criteria that apply to them, as the WCAG tables show. The command line application has not been assessed against each criterion. |
 | 502.2.1 User Control of Accessibility Features | Alcove is not platform software. | Not applicable | Not Applicable | This applies to platform software, which Alcove is not. |
 | 502.2.2 No Disruption of Accessibility Features | The command line reads lines and writes text (`apps/cli/src/util/prompt.ts`) and changes no system setting. The redrawn line is off with `--log-file` or `TERM=dumb`. | Judgment | Supports | Alcove changes no accessibility setting of the browser, the terminal, or the operating system. During a long run the command line application redraws one line each second, which can interrupt a screen reader; the documentation says how to turn it off. |
-| 502.3.1 Object Information | The command line draws no interface objects. | Not applicable | Not Applicable | For the web application and the console, the project relies on the exception for web applications, on the basis the notes above state. The command line application has no interface objects; the terminal gives its text to assistive technology. |
+| 502.3.1 Object Information | The command line draws no interface objects. | Not applicable | Not Applicable | For the web application and the console, the project relies on the exception for web applications. One of its conditions has not been confirmed, since no screen reader has been used yet, as the notes above state. The command line application has no interface objects; the terminal gives its text to assistive technology. |
 | 502.3.2 Modification of Object Information | As 502.3.1. | Not applicable | Not Applicable | As for 502.3.1. |
 | 502.3.3 Row, Column, and Headers | As 502.3.1; the command line draws no table object. | Not applicable | Not Applicable | As for 502.3.1. |
 | 502.3.4 Values | As 502.3.1. | Not applicable | Not Applicable | As for 502.3.1. |
@@ -319,7 +319,7 @@ A row of 502.3 is not applicable to the command line application because it draw
 
 ### Chapter 6: Support Documentation and Services
 
-Notes: Each row answers for the documentation site and the project's support on GitHub. 602.3 rests on an automated scan of the documentation, not on Tables 1 and 2, which do not cover it.
+Notes: Each row answers for the documentation site and the project's support, on GitHub and by email. 602.3 rests on an automated scan of the documentation, not on Tables 1 and 2, which do not cover it.
 
 The scan 602.3 rests on ran axe-core's WCAG 2.1 A and AA rules and its `label-content-name-mismatch` rule on 2026-12-26 over the 100 pages the site build made that day, each as it first loads, in the light and dark schemes and at widths of 1280 and 320 CSS pixels, and measured each page's width at 320.
 It was run once by hand and is not a check in this repository.
@@ -329,8 +329,8 @@ It was run once by hand and is not a check in this repository.
 | 602.2 Accessibility and Compatibility Features | [CLI.md](CLI.md#progress-while-a-long-run-works) explains turning off the redrawn line for a screen reader. No page explains keyboard use, zoom, or the light and dark schemes of the web application or the console. | Judgment | Partially Supports | The command line guide explains how to turn off the line that redraws itself, for use with a screen reader. The guides to the web application and the console do not describe their accessibility features, such as use by keyboard. |
 | 602.3 Electronic Support Documentation | The scan above: no rule failed, no page scrolled sideways, and the text of code samples and their language labels measured 4.5:1 or more. The highlighter themes are chosen for that contrast (`site/.vitepress/config.mjs`), and the reference pages' language label takes a darker color (`site/.vitepress/theme/reference.css`). The search box's results and the menus a narrow screen opens were not scanned. | Judgment | Partially Supports | The documentation is published as web pages. An automated scan of all 100 pages in the light and dark color schemes found no failure and no page that scrolls sideways at high zoom. The scan did not open the search results or menus, and the documentation has not been assessed against the criteria a scan cannot decide. |
 | 602.4 Alternate Formats for Non-Electronic Support Documentation | All documentation is electronic. | Not applicable | Not Applicable | Alcove has no printed documentation. |
-| 603.2 Information on Accessibility and Compatibility Features | [SUPPORT.md](../SUPPORT.md) names no accessibility topic and points to the documentation, which 602.2 finds incomplete. | Judgment | Partially Supports | Questions about accessibility can be asked through the project's public issue page, where maintainers answer as time allows. The information they can point to is incomplete, as 602.2 says. |
-| 603.3 Accommodation of Communication Needs | [SUPPORT.md](../SUPPORT.md): GitHub issues are the one general support channel, with no service-level agreement. | Judgment | Partially Supports | Support is by text on GitHub, so it needs no speech or hearing. It needs a GitHub account, and no other channel is offered to a person who cannot use that site. |
+| 603.2 Information on Accessibility and Compatibility Features | [SUPPORT.md](../SUPPORT.md) names no accessibility topic and points to the documentation, which 602.2 finds incomplete. | Judgment | Partially Supports | Questions about accessibility can be asked through the project's public issue page or, by a person who cannot use GitHub, by email. Maintainers answer as time allows. The information they can point to is incomplete, as 602.2 says. |
+| 603.3 Accommodation of Communication Needs | [SUPPORT.md](../SUPPORT.md): GitHub issues, and email for a person who cannot use GitHub, with no service-level agreement. | Judgment | Supports | Support is by text, so it needs no speech or hearing. It is offered through GitHub issues and, for a person who cannot use GitHub, by email, which needs no account on that site. Maintainers respond on a best-effort basis. |
 
 ## Totals
 

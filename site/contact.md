@@ -7,6 +7,7 @@ Alcove is maintained by a small team at Georgetown University's Massive Data Ins
 Open a [GitHub issue](https://github.com/georgetown-mdi/alcove/issues).
 Put "evaluation" in the title of a question about evaluating Alcove for your agency.
 [Getting support](../SUPPORT.md) lists what to include in a bug report.
+If you cannot use GitHub, email the maintainer at [vincent.dorie@georgetown.edu](mailto:vincent.dorie@georgetown.edu) with your question or problem.
 There is no discussion forum or mailing list.
 
 ## Security reports
