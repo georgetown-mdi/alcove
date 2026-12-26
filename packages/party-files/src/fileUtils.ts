@@ -448,9 +448,8 @@ export function detectFileConflicts(paths: string[]): string[] {
 }
 
 /**
- * Thrown by {@link writeFileOwnerOnly} and {@link writeFileAtomic} in
- * `exclusive` mode when the destination already exists (another process
- * created it first). Distinct from a generic write failure so a caller can
+ * Thrown by {@link writeFileOwnerOnly} in `exclusive` mode when the
+ * destination already exists (another process created it first). Distinct from a generic write failure so a caller can
  * recover -- e.g. by loading the file the winning process wrote -- rather
  * than treating the lost race as a hard error.
  */
@@ -594,20 +593,17 @@ export function writeFileOwnerOnly(
 /**
  * Atomically write `content` to `destPath` with an explicit mode (default
  * `0644`), for a file that holds no secret, where {@link writeFileOwnerOnly}
- * would force the wrong mode.
- * The write path is {@link writeFileOwnerOnly}'s, including its `exclusive`
- * create-if-absent and its durability, except that no mode makes the file
- * owner-only on Windows: the mode only sets the read-only bit there, and the
- * access list stays the one the file inherits. See
- * docs/spec/CREDENTIAL_STORAGE.md.
+ * would force the wrong mode. The write path is {@link writeFileOwnerOnly}'s,
+ * including its durability, except that no mode makes the file owner-only on
+ * Windows: the mode only sets the read-only bit there, and the access list
+ * stays the one the file inherits. See docs/spec/CREDENTIAL_STORAGE.md.
  */
 export function writeFileAtomic(
   destPath: string,
   content: string,
   mode = 0o644,
-  options: { exclusive?: boolean } = {},
 ): void {
-  writeFileThroughTemp(destPath, content, { mode }, options.exclusive === true);
+  writeFileThroughTemp(destPath, content, { mode }, false);
 }
 
 /**

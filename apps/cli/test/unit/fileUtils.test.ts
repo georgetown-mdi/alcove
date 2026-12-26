@@ -291,21 +291,12 @@ describe("writeFileOwnerOnly", () => {
   );
 });
 
-// --- the create-if-absent step both writers share ----------------------------
+// --- the create-if-absent step -----------------------------------------------
 
-const exclusiveWriters: [string, (dest: string, content: string) => void][] = [
-  [
-    "writeFileOwnerOnly",
-    (dest, content) => writeFileOwnerOnly(dest, content, { exclusive: true }),
-  ],
-  [
-    "writeFileAtomic",
-    (dest, content) =>
-      writeFileAtomic(dest, content, undefined, { exclusive: true }),
-  ],
-];
+describe("writeFileOwnerOnly with exclusive", () => {
+  const write = (dest: string, content: string): void =>
+    writeFileOwnerOnly(dest, content, { exclusive: true });
 
-describe.each(exclusiveWriters)("%s with exclusive", (_name, write) => {
   test.skipIf(process.platform === "win32")(
     "a failed directory flush leaves no file behind (POSIX)",
     () => {
