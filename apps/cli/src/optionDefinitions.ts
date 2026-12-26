@@ -690,7 +690,7 @@ export function addConnectionTuningOptions(cmd: Argv): Argv {
         FINE_DURATION_VALUE_HELP,
     })
     .option("max-reconnect-attempts", {
-      type: "number",
+      type: "string",
       describe:
         "how many times to retry a failed connection; default: 3. It also " +
         "caps mid-exchange reconnections in the default held-session mode: " +

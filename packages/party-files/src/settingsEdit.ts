@@ -2,6 +2,10 @@ import { isDeepStrictEqual } from "node:util";
 
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import {
+  unusableSettings,
+  unusableSettingsError,
+} from "@alcove/core/config/unusableSettings";
 import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 
 import { isCollection, isMap } from "yaml";
@@ -147,8 +151,10 @@ const RETAIN_MODE_IMPLIED = [
  * The file is read and loaded through the schema `alcove exchange` loads it
  * with first, and `editsFor` is given what it loaded, so a caller can refuse a
  * setting the file's channel does not take. The edited document is loaded
- * again before anything is written; a document that would not load is
- * refused and the file is left unchanged. Setting
+ * again before anything is written; a document that would not load, or that
+ * holds a setting no run can use (core's `unusableSettings`), is
+ * refused and the file is left unchanged. The file is taken with such a
+ * setting in it, so the edit that corrects it goes through. Setting
  * `connection.options.retain_files` to true also sets the two options it
  * needs to true where the file leaves them absent or false (as `alcove init`
  * writes them) and the edits do not name them. An edit whose key
@@ -235,14 +241,17 @@ export function persistOwnSettings(
     // Each edit is checked where applyEdit makes it, in the order given.
     { writes: [], write: false },
   );
-  if (changes.length === 0 && blockChanges.length === 0)
+  if (changes.length === 0 && blockChanges.length === 0) {
+    refuseUnusable(configPath, loaded, loaded, words.again);
     return { changes, blockChanges, before: loaded, spec: loaded };
+  }
   const spec = loadOrRefuse(
     configPath,
     parseSensitiveYaml(serialized, configFileLabel(configPath)),
     "was left unchanged: with these settings it would not load",
     "",
   );
+  refuseUnusable(configPath, loaded, spec, words.again);
   if (options.write !== false) {
     writeConfigInPlace(configPath, serialized, words.again);
     warnOfNonPortableSavedPaths(configPath, nonPortable, options);
@@ -265,6 +274,34 @@ function loadOrRefuse(
         (remedy === "" ? "" : ` ${remedy}`),
     );
   }
+}
+
+/**
+ * Refuse the edited configuration `spec` where it holds a setting no run can
+ * use, saying whether the edits put it there or the file `loaded` already held
+ * it.
+ */
+function refuseUnusable(
+  configPath: string,
+  loaded: ExchangeSpec,
+  spec: ExchangeSpec,
+  again: string,
+): void {
+  const unusable = unusableSettings(spec);
+  if (unusable.length === 0) return;
+  const held = unusableSettings(loaded);
+  const added = unusable.filter(
+    (setting) => !held.some((other) => isDeepStrictEqual(other, setting)),
+  );
+  const described = describeConfigSchemaError(
+    unusableSettingsError(added.length > 0 ? added : unusable),
+  );
+  throw configFileRefusal(
+    configPath,
+    added.length > 0
+      ? `was left unchanged: no run could use it with these settings: ${described}`
+      : `was left unchanged: no run can use it as it is: ${described} Fix it in the file, then ${again}.`,
+  );
 }
 
 function samePath(a: readonly string[], b: readonly string[]): boolean {

@@ -276,7 +276,10 @@ const minimalLinkageTerms = {
 const PARTNER_FINGERPRINT = "iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg";
 
 const minimalSFTPConfig = {
-  connection: { channel: "sftp", server: { host: "sftp.example.org" } },
+  connection: {
+    channel: "sftp",
+    server: { host: "sftp.example.org", username: "alice" },
+  },
   linkageTerms: minimalLinkageTerms,
 };
 
@@ -653,7 +656,11 @@ test.each([
         ...minimalSFTPConfig,
         connection: {
           channel: "sftp",
-          server: { host: "sftp.example.org", [key]: reference },
+          server: {
+            host: "sftp.example.org",
+            username: "alice",
+            [key]: reference,
+          },
         },
       }),
     );
@@ -686,6 +693,7 @@ test("loadConfig still reads the passphrase reference a private-key flag leaves 
         channel: "sftp",
         server: {
           host: "sftp.example.org",
+          username: "alice",
           private_key: MISSING_KEY,
           private_key_passphrase: MISSING_PASSPHRASE,
         },
@@ -945,7 +953,11 @@ test("throws a UsageError at config load when a preserved @path credential file 
     YAML.stringify({
       connection: {
         channel: "sftp",
-        server: { host: "sftp.example.org", password: `@${missing}` },
+        server: {
+          host: "sftp.example.org",
+          username: "alice",
+          password: `@${missing}`,
+        },
       },
       linkage_terms: minimalLinkageTerms,
     }),
@@ -972,7 +984,7 @@ function writeSftpServerConfig(server: Record<string, unknown>): void {
     YAML.stringify({
       connection: {
         channel: "sftp",
-        server: { host: "sftp.example.org", ...server },
+        server: { host: "sftp.example.org", username: "alice", ...server },
       },
       linkage_terms: minimalLinkageTerms,
     }),
@@ -1048,7 +1060,11 @@ function fromSiblingFolder<T>(body: (a: string, b: string) => T): T {
     YAML.stringify({
       connection: {
         channel: "sftp",
-        server: { host: "sftp.example.org", password: "@pw" },
+        server: {
+          host: "sftp.example.org",
+          username: "alice",
+          password: "@pw",
+        },
       },
       linkage_terms: minimalLinkageTerms,
     }),
@@ -1250,7 +1266,7 @@ test("a persisted connection_per_poll: true in an sftp config does not warn it i
   const sftpWithConnPerPoll = {
     connection: {
       channel: "sftp",
-      server: { host: "sftp.example.org" },
+      server: { host: "sftp.example.org", username: "alice" },
       options: { connection_per_poll: true, poll_interval_ms: 3_600_000 },
     },
     linkageTerms: minimalLinkageTerms,
@@ -2563,7 +2579,11 @@ test.skipIf(process.platform === "win32")(
         ...minimalSFTPConfig,
         connection: {
           channel: "sftp",
-          server: { host: "sftp.example.org", password: "@C:\\secrets\\pw" },
+          server: {
+            host: "sftp.example.org",
+            username: "alice",
+            password: "@C:\\secrets\\pw",
+          },
         },
       }),
     );
@@ -3011,14 +3031,12 @@ function seedConfig(config: Record<string, unknown>): () => void {
 }
 
 // `says` is a fixed part of the refusal, so a row refused by something other
-// than its own check fails. `realPreparation` rows are refused inside core's preparation, which
-// the rest of this file stubs.
+// than its own check fails.
 const LOCALLY_REFUSED_RUNS: Array<{
   name: string;
   seed: () => void;
   says: string;
   input?: string;
-  realPreparation?: boolean;
 }> = [
   ...[
     "outbound_payload_consent",
@@ -3082,8 +3100,7 @@ const LOCALLY_REFUSED_RUNS: Array<{
       ...minimalFiledropConfig,
       standardization: [{ output: "dob", input: "ssn" }],
     }),
-    says: "standardization is inconsistent with its linkage terms",
-    realPreparation: true,
+    says: "standardization.0.output: standardization output",
   },
   {
     name: "whose input file does not exist",
@@ -3157,16 +3174,7 @@ const LOCALLY_REFUSED_RUNS: Array<{
 
 test.each(LOCALLY_REFUSED_RUNS)(
   "handler: --invitation on a configuration $name exits as the run without it does and writes no key file",
-  async ({ seed, says, input: inputName, realPreparation }) => {
-    const core = await vi.importActual<typeof import("@alcove/core/exchange")>(
-      "@alcove/core/exchange",
-    );
-    const prepareForRun = () => {
-      if (realPreparation === true)
-        vi.mocked(prepareForExchange).mockImplementationOnce(
-          core.prepareForExchange,
-        );
-    };
+  async ({ seed, says, input: inputName }) => {
     const input = path.join(dir, inputName ?? "in.csv");
     if (inputName === undefined) fs.writeFileSync(input, "ssn\n123456789\n");
     seed();
@@ -3185,7 +3193,6 @@ test.each(LOCALLY_REFUSED_RUNS)(
     const exitSpy = captureProcessExit();
     try {
       saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
-      prepareForRun();
       await expect(handler(argv)).rejects.toThrow(/^exit:/);
       fs.rmSync(keyFile);
       const [withoutInvitationCode] = exitSpy.mock.calls[0];
@@ -3194,7 +3201,6 @@ test.each(LOCALLY_REFUSED_RUNS)(
       exitSpy.mockClear();
       mockState.errors.length = 0;
 
-      prepareForRun();
       await expect(
         handler({
           ...argv,
@@ -4179,7 +4185,13 @@ function stubProvisionFetch(status: number) {
 }
 
 test.each([
-  ["sftp", { channel: "sftp", server: { host: "sftp.example.org" } }],
+  [
+    "sftp",
+    {
+      channel: "sftp",
+      server: { host: "sftp.example.org", username: "alice" },
+    },
+  ],
   [
     "webrtc",
     {
@@ -4273,7 +4285,10 @@ test.each(["sftp", "webrtc"])(
   async (channel) => {
     const argv = provisionedRun(
       channel === "sftp"
-        ? { channel: "sftp", server: { host: "sftp-7.example.org" } }
+        ? {
+            channel: "sftp",
+            server: { host: "sftp-7.example.org", username: "alice" },
+          }
         : {
             channel: "webrtc",
             role: "acceptor",
@@ -5041,7 +5056,11 @@ test("handler: a relative credential read from two files warns once and runs wit
     YAML.stringify({
       connection: {
         channel: "sftp",
-        server: { host: "sftp.example.org", password: "@secrets/pw" },
+        server: {
+          host: "sftp.example.org",
+          username: "alice",
+          password: "@secrets/pw",
+        },
       },
       linkage_terms: minimalLinkageTerms,
       key_store: {
@@ -5092,6 +5111,7 @@ test("loadConfig reads nothing from a server.provision block --server-provision 
         channel: "sftp",
         server: {
           host: "sftp.example.org",
+          username: "alice",
           provision: {
             host: "wake.example.org",
             path: "/start",

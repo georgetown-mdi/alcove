@@ -4558,7 +4558,7 @@ describe("handler: a write-only acceptance over a kept configuration whose key_s
       expect(runExchangeFromConfiguration).not.toHaveBeenCalled();
 
       const next = loadConfig(
-        { ...options, identity: undefined },
+        { ...options, identity: undefined, serverUsername: "agency-a" },
         undefined,
         await openExchangeKeyStore(options),
       );

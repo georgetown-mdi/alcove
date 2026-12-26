@@ -146,6 +146,7 @@ function stopAtWakeCall(): { connection?: unknown } {
 }
 
 const KEPT_SERVER = { host: "sftp.example.org", path: "/drop" };
+const KEPT_SFTP_SERVER = { ...KEPT_SERVER, username: "agency-a" };
 const SFTP_ENDPOINT: ConnectionEndpoint = { channel: "sftp", ...KEPT_SERVER };
 const PINNED = "A".repeat(43);
 const INVITER_FINGERPRINT = "abcdefghijklmnopqrstuvwxyz0123456789-_ABCDE";
@@ -211,7 +212,7 @@ function keptFiles(
     connection:
       params.webrtc === true
         ? { channel: "webrtc", server: { ...KEPT_SERVER } }
-        : { channel: "sftp", server: { ...KEPT_SERVER } },
+        : { channel: "sftp", server: { ...KEPT_SFTP_SERVER } },
     linkageTerms: sampleTerms("Agency B"),
     ...params.extra,
   });
@@ -625,7 +626,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       extra: {
         connection: {
           channel: "sftp",
-          server: { ...KEPT_SERVER },
+          server: { ...KEPT_SFTP_SERVER },
           options: { locklessRendezvous: true, timestampInFilename: true },
         },
       },
@@ -914,7 +915,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       extra: {
         connection: {
           channel: "sftp",
-          server: { ...KEPT_SERVER, provision: KEPT_WAKE },
+          server: { ...KEPT_SFTP_SERVER, provision: KEPT_WAKE },
         },
       },
     });
@@ -936,7 +937,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       extra: {
         connection: {
           channel: "sftp",
-          server: { ...KEPT_SERVER, provision: KEPT_WAKE },
+          server: { ...KEPT_SFTP_SERVER, provision: KEPT_WAKE },
         },
       },
     });
@@ -968,7 +969,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       extra: {
         connection: {
           channel: "sftp",
-          server: { ...KEPT_SERVER },
+          server: { ...KEPT_SFTP_SERVER },
           options: { pollIntervalMs: 4321 },
         },
       },
@@ -1016,7 +1017,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       expect(stderr).toContain(`  - ${line}`);
       expect(seen.connection).toMatchObject({
         channel: "sftp",
-        server: KEPT_SERVER,
+        server: KEPT_SFTP_SERVER,
       });
       expect(
         (seen.connection as { server: { port?: number } }).server.port,
@@ -2004,7 +2005,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
         extra: {
           connection: {
             channel: "sftp",
-            server: { ...KEPT_SERVER },
+            server: { ...KEPT_SFTP_SERVER },
             options: {
               retainFiles: true,
               locklessRendezvous: true,
@@ -2040,7 +2041,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
         extra: {
           connection: {
             channel: "sftp",
-            server: { ...KEPT_SERVER },
+            server: { ...KEPT_SFTP_SERVER },
             options: {
               retainFiles: true,
               locklessRendezvous: true,
@@ -2176,7 +2177,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
           extra: {
             connection: {
               channel: "sftp",
-              server: { ...KEPT_SERVER },
+              server: { ...KEPT_SFTP_SERVER },
               ...(kept && {
                 options: {
                   retainFiles: true,
@@ -2922,7 +2923,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
         extra: {
           connection: {
             channel: "sftp",
-            server: { ...KEPT_SERVER, password: `@${passwordFile}` },
+            server: { ...KEPT_SFTP_SERVER, password: `@${passwordFile}` },
           },
         },
       });

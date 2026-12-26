@@ -20,6 +20,7 @@ import {
 import { SECONDARY_UNIT_DESIGNATORS } from "../src/secondaryUnitDesignators.ts";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { CANDIDATE_DATE_FORMATS, INFER_DATE_SCAN_CAP } from "../src/date.ts";
+import { unusableStandardizationParts } from "../src/unusableSteps.ts";
 
 import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
 import type {
@@ -272,6 +273,15 @@ const defaultTransformations = getDefaultStandardization(
   metadataFor(linkageFieldTypes),
   termsFor(linkageFieldTypes),
 );
+
+test("a run can use every default cleaning step", () => {
+  expect(
+    unusableStandardizationParts(
+      defaultTransformations,
+      termsFor(linkageFieldTypes),
+    ),
+  ).toEqual([]);
+});
 
 const defaultSteps = new Map<string, StandardizationStep[]>(
   defaultTransformations.map((transformation) => [

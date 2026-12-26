@@ -7,6 +7,7 @@ import {
   statesServerHost,
   MAX_RELAY_LOCATOR_URLS,
   readRelayUrlValue,
+  relayUrlPortRefusal,
   safeParseConnectionConfigAwaitingAddress,
   generateSharedSecret,
 } from "@alcove/connection-settings/connection";
@@ -568,6 +569,17 @@ export function relayUrlFlag(
         `--${name}` +
           (values.length > 1 ? ` (occurrence ${index + 1})` : "") +
           `: ${refusals.join("; ")}`,
+      );
+    const port = urls
+      .map((url, position) =>
+        relayUrlPortRefusal(url, name, urls.length > 1 ? position : undefined),
+      )
+      .find((refusal) => refusal !== undefined);
+    if (port !== undefined)
+      throw new UsageError(
+        `--${name}` +
+          (values.length > 1 ? ` (occurrence ${index + 1})` : "") +
+          `: ${port}`,
       );
     return urls;
   });

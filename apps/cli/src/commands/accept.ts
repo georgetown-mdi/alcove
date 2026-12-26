@@ -10,7 +10,7 @@ import {
   webSocketRelayUrlIsAllowed,
 } from "@alcove/connection-settings/connection";
 import { CONNECTION_BLOCK_NOTICE } from "@alcove/core/config/connectionGuidance";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { parseUsableExchangeSpec } from "@alcove/core/config/unusableSettings";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   assertCountOnlyTransmitsNoColumn,
@@ -2791,7 +2791,7 @@ const RECONCILE_RETRY_REMEDY =
  *
  * Read through {@link readConfigDocument}, then validated: on a read or parse
  * failure this reports the path and reconciliation guidance, never the
- * parser's message. A schema failure from parseExchangeSpec (Zod) names field
+ * parser's message. A failure from parseUsableExchangeSpec (Zod) names field
  * paths and issue kinds, not the offending values, so its message is safe to
  * show.
  *
@@ -2819,7 +2819,7 @@ export function readExistingAcceptConfig(
     },
   });
   try {
-    return parseExchangeSpec(parsed);
+    return parseUsableExchangeSpec(parsed);
   } catch (err) {
     const message = messageWithOperatorText`${EXISTING_CONFIG_PREAMBLE}${operatorSuppliedText(
       configPath,

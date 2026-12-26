@@ -1,5 +1,5 @@
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { parseUsableExchangeSpec } from "@alcove/core/config/unusableSettings";
 import {
   snakeizeKeyForDisplay,
   snakeizeKeys,
@@ -134,7 +134,7 @@ function termsUpdateDocument(
 
 function termsUpdateLoadError(configPath: string, serialized: string): unknown {
   try {
-    parseExchangeSpec(
+    parseUsableExchangeSpec(
       parseSensitiveYaml(serialized, configFileLabel(configPath)),
     );
     return undefined;

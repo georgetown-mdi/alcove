@@ -538,6 +538,50 @@ one setting under two spellings of its key -- the snake_case the file writes and
 the camelCase the parse works in -- is refused on the same rule, by the case
 conversion ahead of the schema, which would otherwise keep only one of the two.
 
+### Settings no run can use
+
+The schema takes some values no run can use, or that a run would take and give
+every record no value or the same one. It takes them so that an exchange the web
+app saved, a backup, or an invitation already holding one still opens. A command
+that reads an `alcove.yaml` refuses them once the schema has taken the file
+(`unusableSettings`, `packages/core/src/config/unusableSettings.ts`), naming the
+setting and the form it takes, before it connects to anything or writes
+anything.
+
+| Setting | Refused |
+| --- | --- |
+| `connection.server.host`, `sftp` | Anything but a server name or IP address alone: a url, a user, a port, a path, or a space |
+| `connection.server.username`, `sftp` | An empty value; and an absent one, for a run given no `--server-username` |
+| `connection.server.private_key` | Text that is neither an `@path` reference nor a private key |
+| `connection.server`'s `host`, `port` and `path`, `webrtc` | What a run cannot dial: a `host` that is not a server name or IP address alone, port 0, or a `path` that does not start with `/` or holds `?`, `#`, `@`, `\` or a space |
+| `connection.server.provision` | A `host`, `path` or credential the call cannot be made with |
+| A credential that may be an `@path` reference | An `@` with no path after it |
+| `connection.turn` and `connection.stun` | A url whose port is not from 1 to 65535 |
+| `connection.options.peer_id`, `sftp` and `filedrop` | A `/` or a NUL character |
+| `standardization`, an `output` | A name no linkage field has |
+| `standardization`, a step | A function Alcove does not have, a `params` key the function does not take, or a value it cannot run with, such as a pattern outside the [transform regular expressions](TRANSFORM_REGEX_DIALECT.md) |
+| `standardization`, a `parse_date` step | An `input_format` that matches no date, or an `output_format` that holds no part of one |
+| `standardization`, a `substring` step | A `start` of 0 |
+
+- **Who refuses.** `alcove exchange`, `alcove config set`, `alcove accept`
+  comparing an existing configuration, `alcove terms update` and
+  `alcove terms apply` exit 64. An offline `alcove invite` does too, for the
+  parts it reads: the connection, where the invitation takes its address from
+  it, and `standardization`. `alcove check` lists each one beside the other
+  problems and exits 78, and the console shows that list when it opens the file.
+- **What a flag replaces.** A run does not refuse the file's value where a flag
+  given to it replaces that value: `--server-username`, `--peer-id` or
+  `--server-provision`.
+- **Correcting one.** `alcove config set` reads a file holding such a value and
+  refuses only a result that still holds one, so the command that corrects it
+  goes through. It takes a file with no `username`.
+- **What a refusal holds.** Never a host, a relay url, a private key, or any part
+  of a credential.
+
+Not refused by this rule: a step in `linkage_terms`, which both parties agreed
+on and neither can correct alone, and `connection.invitation_relay`, which the
+partner's invitation sets.
+
 ### A removed setting
 
 `connection.options.unexpected_files` is not a setting, but files written while it

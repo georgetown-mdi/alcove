@@ -28,7 +28,6 @@ import {
   LinkageTermsUnsatisfiableError,
   OperatorConfigError,
   UsageError,
-  StandardizationTermsError,
 } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
@@ -2933,7 +2932,7 @@ test("validateInvite: offline config-source refuses a standardization that contr
         acceptTimeout: 900,
         log: silentLog,
       });
-    await expect(invite()).rejects.toThrow(StandardizationTermsError);
+    await expect(invite()).rejects.toThrow(UsageError);
     // The refusal names the offending output, so the operator can fix the config.
     await expect(invite()).rejects.toThrow(/definitely_not_a_field_xyz/);
   } finally {
@@ -3302,8 +3301,7 @@ for (const linkageStrategy of ["cascade", "single-pass"] as const) {
 test("validateInvite: offline config-source refuses a standardization step it cannot build", async () => {
   // The mint-boundary compile refusal, the sibling of the fan-out one above: a
   // step whose factory refuses its parameters is built nowhere until the run,
-  // so a config holding one must be refused BEFORE the token is disclosed. An
-  // OperatorConfigError, since a standardization is only this party's own.
+  // so a config holding one must be refused BEFORE the token is disclosed.
   const terms = defaultTerms();
   const { dir, configPath, keyPath } = withConfig(terms, [
     {
@@ -3320,9 +3318,9 @@ test("validateInvite: offline config-source refuses a standardization step it ca
         acceptTimeout: 900,
         log: silentLog,
       });
-    await expect(invite()).rejects.toBeInstanceOf(OperatorConfigError);
+    await expect(invite()).rejects.toBeInstanceOf(UsageError);
     await expect(invite()).rejects.toThrow(
-      /a transform step cannot be built from the parameters/,
+      /standardization\.0\.steps\.0\.params: this step cannot run/,
     );
     await expect(invite()).rejects.toThrow(/pad_left/);
   } finally {

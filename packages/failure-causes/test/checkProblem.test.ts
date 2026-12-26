@@ -14,7 +14,10 @@ describe("the sentence of each cause", () => {
   test.each(Object.entries(LOCAL_CHECK_CAUSE_SENTENCES))(
     "%s is a whole sentence naming what it is about",
     (kind, sentence) => {
-      const text = sentence(SUBJECT);
+      // A settingUnusable reason is whole sentences already.
+      const text = sentence(
+        kind === "settingUnusable" ? `${SUBJECT}.` : SUBJECT,
+      );
       expect(text).toMatch(/^[A-Z/].*\.$/);
       expect(text.includes(SUBJECT)).toBe(kind !== "connectionRoleMissing");
     },
@@ -35,6 +38,9 @@ describe("the steps", () => {
     expect(
       changeSettingStep("termsRefused", "linkage_terms.output", true),
     ).toContain("from a new invitation");
+    expect(
+      changeSettingStep("settingUnusable", "connection.server.host", false),
+    ).toBe("correct connection.server.host in the config file.");
   });
 
   test("a folder to mount says why where it holds the key file", () => {

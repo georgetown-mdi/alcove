@@ -13,6 +13,7 @@ import {
   UNALLOCATED_SERVER_HOST_MESSAGE,
   generateSharedSecret,
   relayLocatorSchema,
+  relayUrlPortRefusal,
   safeParseConnectionConfig,
   safeParseConnectionConfigAwaitingAddress,
   safeParseFileSyncOptions,
@@ -2167,4 +2168,31 @@ test("generateSharedSecret always matches SHARED_SECRET_REGEX", () => {
 
 test("generateSharedSecret is non-deterministic across calls", () => {
   expect(generateSharedSecret()).not.toBe(generateSharedSecret());
+});
+
+describe("relayUrlPortRefusal", () => {
+  test.each([
+    "turn:t.example:0",
+    "turn:t.example:65536",
+    "turn:t.example:99999?transport=tcp",
+    "turns:t.example:hunter2",
+    "turn:t.example:",
+    "turn:[2001:db8::1]:0",
+  ])("refuses the port of %s without repeating the url", (url) => {
+    expect(relayUrlPortRefusal(url, "turn", 1)).toMatch(
+      /^the 2nd turn url names a port that is not from 1 to 65535\./,
+    );
+    expect(relayUrlPortRefusal(url, "turn")).not.toMatch(/t\.example|hunter2/);
+  });
+
+  test.each([
+    "stun:s.example",
+    "stun:s.example:1",
+    "stuns:s.example:65535",
+    "turn:t.example?transport=tcp",
+    "stun:[2001:db8::1]",
+    "stun:[2001:db8::1]:3478",
+  ])("takes %s", (url) => {
+    expect(relayUrlPortRefusal(url, "stun")).toBeUndefined();
+  });
 });

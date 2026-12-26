@@ -16,6 +16,7 @@ import {
   matchesPeerIdTemplate,
   ownPeerIdPredicate,
   parsePeerIdTemplate,
+  peerIdFileNameRefusal,
   peerIdTemplateBytes,
   type PeerIdFieldSource,
   type PeerIdPart,
@@ -290,4 +291,10 @@ describe("peer_id fields in the configuration", () => {
     if (!result.success || result.data.channel !== "filedrop") return;
     expect(result.data.options?.peerId).toBe("site_%Y%m%d-%H%M%S");
   });
+});
+
+test("peerIdFileNameRefusal refuses a / and a NUL and takes any other name", () => {
+  expect(peerIdFileNameRefusal("a/b")).toContain("cannot hold a /");
+  expect(peerIdFileNameRefusal("a\0b")).toContain("NUL");
+  expect(peerIdFileNameRefusal("site a_%Y%m%d-%K")).toBeUndefined();
 });

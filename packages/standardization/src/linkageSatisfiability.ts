@@ -61,38 +61,53 @@ import type {
 } from "./standardization.ts";
 
 /**
- * Validate that every standardization output names a linkage field in `terms`
- * and every step function is known. Returns the error messages, empty when
- * consistent. Names are interpolated raw: the in-repo caller composes them into
- * a {@link StandardizationTermsError}, escaped once at the display sink.
+ * Each standardization output that names no linkage field in `terms` and each
+ * step function that is not known, by its path in the block. Names are
+ * interpolated raw, escaped once at the display sink.
+ */
+export function standardizationTermsProblems(
+  standardization: Standardization,
+  terms: Pick<LinkageTerms, "linkageFields">,
+): Array<{ path: Array<string | number>; message: string }> {
+  const fieldNames = new Set(terms.linkageFields.map((f) => f.name));
+  return standardization.flatMap((t, index) => [
+    ...(fieldNames.has(t.output)
+      ? []
+      : [
+          {
+            path: [index, "output"],
+            message:
+              `standardization output "${t.output}" does not match any ` +
+              "linkage field name",
+          },
+        ]),
+    ...(t.steps ?? []).flatMap((step, stepIndex) =>
+      STANDARDIZATION_FUNCTION_NAMES.includes(step.function)
+        ? []
+        : [
+            {
+              path: [index, "steps", stepIndex, "function"],
+              message:
+                "unknown standardization function " +
+                `"${step.function}" in transformation for "${t.output}"`,
+            },
+          ],
+    ),
+  ]);
+}
+
+/**
+ * The messages of {@link standardizationTermsProblems}, empty when
+ * `standardization` is consistent with `terms`.
  * @internal
  */
 export function validateStandardizationAgainstTerms(
   standardization: Standardization,
   terms: LinkageTerms,
 ): string[] {
-  const errors: string[] = [];
-  const fieldNames = new Set(terms.linkageFields.map((f) => f.name));
-
-  for (const t of standardization) {
-    if (!fieldNames.has(t.output)) {
-      errors.push(
-        `standardization output "${t.output}" does not match any linkage ` +
-          "field name",
-      );
-    }
-    for (const step of t.steps ?? []) {
-      if (!STANDARDIZATION_FUNCTION_NAMES.includes(step.function)) {
-        errors.push(
-          `unknown standardization function ` +
-            `"${step.function}" in transformation for ` +
-            `"${t.output}"`,
-        );
-      }
-    }
-  }
-
-  return errors;
+  return standardizationTermsProblems(standardization, terms).map(
+    ({ message }) => message,
+  );
 }
 
 /**

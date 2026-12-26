@@ -1,0 +1,327 @@
+import { readdirSync, readFileSync } from "node:fs";
+
+import { describe, expect, test } from "vitest";
+import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
+import { ZodError } from "zod";
+
+import { parseExchangeSpec } from "../../src/config/exchangeSpec.ts";
+import {
+  missingSftpUsername,
+  parseUsableExchangeSpec,
+  unusableSettings,
+} from "../../src/config/unusableSettings.ts";
+
+const LINKAGE_TERMS = {
+  version: "1.0.0",
+  identity: "Agency A",
+  date: "2025-01-01",
+  algorithm: "psi",
+  linkage_strategy: "cascade",
+  output: { expects_output: true, share_with_partner: true },
+  deduplicate: false,
+  linkage_fields: [{ name: "ssn", type: "ssn" }],
+  linkage_keys: [
+    {
+      name: "SSN",
+      elements: [
+        {
+          field: "ssn",
+          transform: [{ function: "trim_whitespace", params: { foo: 1 } }],
+        },
+      ],
+    },
+  ],
+};
+
+const SFTP_SERVER = { host: "sftp.example.org", username: "agency-a" };
+
+function sftp(server: object, options?: object): object {
+  return {
+    connection: {
+      channel: "sftp",
+      server: { ...SFTP_SERVER, ...server },
+      ...(options !== undefined && { options }),
+    },
+    linkage_terms: LINKAGE_TERMS,
+  };
+}
+
+function webrtc(server: object, rest: object = {}): object {
+  return {
+    connection: {
+      channel: "webrtc",
+      role: "inviter",
+      server: { host: "peers.example.org", ...server },
+      ...rest,
+    },
+    linkage_terms: LINKAGE_TERMS,
+  };
+}
+
+function found(document: object): string[] {
+  return unusableSettings(parseExchangeSpec(document)).map(
+    ({ path, message }) => `${path.join(".")}: ${message}`,
+  );
+}
+
+const SECRET = "hunter2";
+const HOST = "connection.server.host";
+const PROVISION = "connection.server.provision";
+const PRIVATE_KEY = "connection.server.privateKey";
+
+describe("a setting no run can use is refused, naming it and the form it takes", () => {
+  test.each<[string, object, string, string]>([
+    [
+      "an sftp host as a url",
+      sftp({ host: `sftp://bob:${SECRET}@h/x` }),
+      HOST,
+      "Write only the name or address",
+    ],
+    [
+      "an sftp host with a port",
+      sftp({ host: "h:2222" }),
+      HOST,
+      "connection.server.port",
+    ],
+    ["an sftp host with a user", sftp({ host: "bob@h" }), HOST, "Write only"],
+    ["an sftp host with spaces", sftp({ host: " h " }), HOST, "Write only"],
+    [
+      "an empty sftp username",
+      sftp({ username: "" }),
+      "connection.server.username",
+      "Set it to your account name",
+    ],
+    [
+      "a key path with no @",
+      sftp({ private_key: "/keys/id_rsa" }),
+      PRIVATE_KEY,
+      "write @ followed by its path",
+    ],
+    [
+      "junk for a key",
+      sftp({ private_key: `${SECRET}junk` }),
+      PRIVATE_KEY,
+      "write @ followed by its path",
+    ],
+    [
+      "a webrtc host as a url",
+      webrtc({ host: `https://bob:${SECRET}@h/x` }),
+      HOST,
+      "Set `host` to the hostname alone",
+    ],
+    [
+      "a webrtc host with a port",
+      webrtc({ host: "h:443" }),
+      HOST,
+      "Write only the name or address",
+    ],
+    [
+      "a webrtc port of 0",
+      webrtc({ port: 0 }),
+      "connection.server.port",
+      "between 1 and 65535",
+    ],
+    [
+      "a webrtc path with no slash",
+      webrtc({ path: "api" }),
+      "connection.server.path",
+      'must start with "/"',
+    ],
+    [
+      "a webrtc path with a query",
+      webrtc({ path: `/api?key=${SECRET}` }),
+      "connection.server.path",
+      'must start with "/"',
+    ],
+    [
+      "a provision host as a url",
+      sftp({ provision: { host: "https://h/x" } }),
+      `${PROVISION}.host`,
+      "bare host name",
+    ],
+    [
+      "an empty provision bearer",
+      webrtc({ provision: { host: "h.example", auth: { bearer: "" } } }),
+      `${PROVISION}.auth.bearer`,
+      "is empty",
+    ],
+    [
+      "a provision bearer with a space",
+      sftp({
+        provision: { host: "h.example", auth: { bearer: `${SECRET} x` } },
+      }),
+      `${PROVISION}.auth.bearer`,
+      "holds a space",
+    ],
+    [
+      "a password naming no file",
+      sftp({ password: "@" }),
+      "connection.server.password",
+      "Write @ followed by the path",
+    ],
+    [
+      "a turn credential naming no file",
+      webrtc(
+        {},
+        { turn: [{ url: "turn:t.example", username: "u", credential: "@" }] },
+      ),
+      "connection.turn.0.credential",
+      "Write @ followed by the path",
+    ],
+    [
+      "a relay port past 65535",
+      webrtc({}, { turn: [{ url: "turn:t.example:99999" }] }),
+      "connection.turn",
+      "from 1 to 65535",
+    ],
+    [
+      "a relay port of letters",
+      webrtc({}, { turn: [{ url: `turn:t.example:${SECRET}` }] }),
+      "connection.turn",
+      "from 1 to 65535",
+    ],
+    [
+      "a stun port of 0",
+      webrtc({}, { stun: ["stun:s.example", "stun:s.example:0"] }),
+      "connection.stun",
+      "the 2nd stun url",
+    ],
+    [
+      "a peer_id with a slash",
+      sftp({}, { peer_id: "a/b", timestamp_in_filename: true }),
+      "connection.options.peerId",
+      "cannot hold a /",
+    ],
+    [
+      "a peer_id with a NUL",
+      sftp({}, { peer_id: "a\0b", timestamp_in_filename: true }),
+      "connection.options.peerId",
+      "NUL",
+    ],
+  ])("%s", (_name, document, setting, form) => {
+    const refusals = found(document);
+    expect(refusals).toHaveLength(1);
+    expect(refusals[0]).toMatch(
+      new RegExp(`^${setting.replaceAll(".", "\\.")}: .*\\.$`),
+    );
+    expect(refusals[0]).toContain(form);
+    expect(refusals[0]).not.toContain(SECRET);
+    expect(() => parseUsableExchangeSpec(document)).toThrow(ZodError);
+  });
+
+  test("a misspelled cleaning step is found at its place in the file", () => {
+    const [refusal] = found({
+      ...sftp({}),
+      standardization: [
+        { output: "ssn", input: "ssn", steps: [{ function: "trim" }] },
+      ],
+    });
+    expect(refusal).toMatch(
+      /^standardization\.0\.steps\.0\.function: .*"trim"/,
+    );
+  });
+
+  test("every setting is listed, not the first alone", () => {
+    expect(
+      found(sftp({ host: "h:22", username: "", private_key: "x" })),
+    ).toHaveLength(3);
+  });
+});
+
+describe("a setting a run can use is taken", () => {
+  test.each<[string, object]>([
+    ["a host name", sftp({ host: "sftp-1.example.org" })],
+    ["an IPv4 address", sftp({ host: "192.0.2.7" })],
+    ["an IPv6 address", sftp({ host: "2001:db8::7" })],
+    ["a key file", sftp({ private_key: "@~/.ssh/id_ed25519" })],
+    [
+      "an OpenSSH key",
+      sftp({ private_key: "-----BEGIN OPENSSH PRIVATE KEY-----\nAA" }),
+    ],
+    ["a PuTTY key", sftp({ private_key: "PuTTY-User-Key-File-2: ssh-rsa" })],
+    [
+      "placeholders",
+      sftp({
+        host: "REPLACE_WITH_HOST",
+        username: "REPLACE_WITH_USER",
+        private_key: "REPLACE_WITH_SSH_PRIVATE_KEY",
+      }),
+    ],
+    [
+      "a provision credential in a file",
+      sftp({ provision: { host: "h.example", auth: { bearer: "@./token" } } }),
+    ],
+    [
+      "a create-mode server with no host",
+      {
+        ...sftp({}),
+        connection: {
+          channel: "sftp",
+          server: {
+            username: "u",
+            host: "h",
+            provision: { host: "h.example", mode: "create" },
+          },
+        },
+      },
+    ],
+    [
+      "a bracketed webrtc host",
+      webrtc({ host: "[2001:db8::7]", port: 9000, path: "/psi" }),
+    ],
+    [
+      "relay urls with and without ports",
+      webrtc(
+        {},
+        {
+          turn: [
+            { url: "turn:[2001:db8::1]:3478?transport=tcp" },
+            { url: "turns:t.example" },
+          ],
+          stun: ["stun:s.example:65535", "stun:[2001:db8::1]"],
+        },
+      ),
+    ],
+    [
+      "a peer_id with fields",
+      sftp({}, { peer_id: "site a_%Y-%K", timestamp_in_filename: true }),
+    ],
+  ])("%s", (_name, document) => {
+    expect(found(document)).toEqual([]);
+    expect(() => parseUsableExchangeSpec(document)).not.toThrow();
+  });
+
+  test("the partner's relay in invitation_relay keeps its answer", () => {
+    expect(
+      found(webrtc({}, { invitation_relay: { stun: ["stun:s.example:0"] } })),
+    ).toEqual([]);
+  });
+
+  test("every configuration a shipped build wrote", () => {
+    const shipped = new URL("./fixtures/shipped/", import.meta.url);
+    const files = readdirSync(shipped, {
+      recursive: true,
+      encoding: "utf8",
+    }).filter((name) => name.endsWith(".alcove.yaml"));
+    expect(files.length).toBeGreaterThan(0);
+    for (const file of files) {
+      const text = readFileSync(new URL(file, shipped), "utf8");
+      expect(found(parseSensitiveYaml(text, file) as object), file).toEqual([]);
+    }
+  });
+});
+
+test("a missing sftp username is a rule of its own, since a flag can give it", () => {
+  const spec = parseExchangeSpec({
+    connection: { channel: "sftp", server: { host: "h.example" } },
+    linkage_terms: LINKAGE_TERMS,
+  });
+  expect(unusableSettings(spec)).toEqual([]);
+  expect(missingSftpUsername(spec.connection)).toEqual({
+    path: ["connection", "server", "username"],
+    message: expect.stringContaining("Set it to your account name") as string,
+  });
+  expect(
+    missingSftpUsername(parseExchangeSpec(sftp({})).connection),
+  ).toBeUndefined();
+});

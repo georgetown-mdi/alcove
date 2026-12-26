@@ -30,7 +30,6 @@ import {
   validateInvite,
 } from "../../../src/commands/invite";
 import { saveConfig } from "../../../src/config";
-import { WEBRTC_INVITATION_HOST_REFUSED } from "../../../src/connection/webrtc/weriftPeer";
 import { exitCodeForError } from "../../../src/util/exit";
 import type { CommonBootstrapOptions } from "../../../src/optionDefinitions";
 
@@ -512,7 +511,9 @@ describe("offline invite from a webrtc configuration", () => {
         refusal = err;
       }
       expect(refusal).toBeInstanceOf(UsageError);
-      expect((refusal as Error).message).toBe(WEBRTC_INVITATION_HOST_REFUSED);
+      expect((refusal as Error).message).toContain(
+        "connection.server.host: the host is not a server name or IP address alone",
+      );
       expect(exitCodeForError(refusal)).toBe(64);
       expect(fs.existsSync(options.keyFile)).toBe(false);
     },

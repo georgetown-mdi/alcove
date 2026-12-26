@@ -5,6 +5,11 @@ import {
   parseExchangeSpecAwaitingAddress,
 } from "@alcove/core/config/exchangeSpec";
 import {
+  missingSftpUsername,
+  unusableSettings,
+  unusableSettingsError,
+} from "@alcove/core/config/unusableSettings";
+import {
   InternalConsistencyError,
   OperatorConfigError,
   UsageError,
@@ -417,9 +422,9 @@ export interface ConfigAsWritten<S = ExchangeSpec> {
 
 /**
  * The configuration at `configFile` read and validated as {@link loadConfig}
- * reads it, without the key, the `@path` references, or the placeholder
- * refusal, and refused as that refuses a file that cannot be read, parsed, or
- * validated.
+ * reads it, without the key, the `@path` references, the placeholder refusal,
+ * or the refusal of a setting no run can use, and refused as that refuses a
+ * file that cannot be read, parsed, or validated.
  */
 export function readConfigAsWritten(configFile: string): ConfigAsWritten {
   return readAsWritten(configFile, parseExchangeSpec);
@@ -594,6 +599,39 @@ export function assertNoConnectionPlaceholder(
   });
 }
 
+/**
+ * Refuse a run of `spec` whose configuration holds a setting no run can use,
+ * but one the run does not read (`unread`) or a flag replaces: a flag stands
+ * in for the file's value as it does for its placeholder.
+ */
+function refuseUnusableSettings(
+  spec: ExchangeSpec,
+  options: ExchangeConfigOptions,
+  unread: ReadonlySet<string>,
+): void {
+  const replaced = new Set(unread);
+  if (options.serverUsername !== undefined)
+    replaced.add("connection.server.username");
+  if (options.peerId !== undefined) replaced.add("connection.options.peer_id");
+  const provisionReplaced = options.serverProvision !== undefined;
+  const missing = missingSftpUsername(spec.connection);
+  const unusable = [
+    ...(missing === undefined ? [] : [missing]),
+    ...unusableSettings(spec),
+  ].filter(({ path }) => {
+    const setting = path.map((key) => snakeizeKey(String(key))).join(".");
+    return !(
+      replaced.has(setting) ||
+      (provisionReplaced && setting.startsWith("connection.server.provision."))
+    );
+  });
+  if (unusable.length > 0)
+    throw invalidExchangeSpecError(
+      options.configFile,
+      unusableSettingsError(unusable),
+    );
+}
+
 /** What {@link readExchangeConfig} reads from the configuration alone. */
 interface ReadExchangeConfig {
   connection: ProtocolConnectionConfig;
@@ -625,6 +663,8 @@ function readExchangeConfig(
       ),
     parseExchangeSpec,
   ).spec;
+  const unread = unreadGiven ?? settingsUnreadBy(parsedSpec, options);
+  refuseUnusableSettings(parsedSpec, options, unread);
 
   // Resolve @-file references in the supported credential/opaque fields after
   // schema validation: a missing or unreadable referenced file is a UsageError
@@ -638,7 +678,6 @@ function readExchangeConfig(
     parsedSpec.connection,
   );
   if (typedTokenWarning !== undefined) log.warn(typedTokenWarning);
-  const unread = unreadGiven ?? settingsUnreadBy(parsedSpec, options);
   const resolvedSpec = resolveExchangeSpecRefsReadBy(
     resolveConfigFilePaths(parsedSpec, options.configFile, unread),
     unread,

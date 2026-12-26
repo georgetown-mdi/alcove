@@ -3,6 +3,7 @@ import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { ProvisionedServerAddress } from "@alcove/core/config/serverProvision";
+import type { UnusableSetting } from "@alcove/core/config/unusableSettings";
 import type {
   PartnerPredecessor,
   SigningConfig,
@@ -17,6 +18,11 @@ import {
   safeParsePartnerPredecessor,
   safeParseSigningConfig,
 } from "@alcove/core/config/signing";
+import {
+  unusableConnectionSettings,
+  unusableSettingsError,
+} from "@alcove/core/config/unusableSettings";
+import { unusableStandardizationParts } from "@alcove/standardization/unusableSteps";
 import { safeParseStandardizationTheReaderWrote } from "@alcove/linkage-terms/standardizationSchema";
 import {
   CSV_DELIMITER_DETECT,
@@ -24,12 +30,14 @@ import {
   isCsvDelimiterChoice,
   normalizeCsvDelimiter,
 } from "@alcove/csv/csvDelimiter";
+import { CONFIG_PLACEHOLDER_PREFIX } from "@alcove/cli-contract";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
+  describeConfigSchemaError,
   readConfigDocument,
   schemaIssueLocation,
   type ConfigDocumentFailure,
@@ -361,12 +369,15 @@ export interface InviteConfigSource {
  * Read the configuration at `configPath` once for an offline `invite`, or
  * `undefined` where no file is there: the invitation's terms are then inferred
  * from the input.
+ *
+ * @throws {UsageError} for a file whose `connection` is none any channel takes.
  */
 export function readInviteConfigSource(
   configPath: string,
 ): InviteConfigSource | undefined {
   const raw = readConfigDocument(configPath, { whenMissing: "absent" });
   if (raw === undefined) return undefined;
+  refuseUnknownConnection(raw, configPath);
   return {
     linkageSource: () =>
       requireLinkageTerms(configLinkageSourceFrom(raw, configPath), configPath),
@@ -442,7 +453,52 @@ function configConnectionBlockFrom(
           "camelized",
         ),
     );
+  refuseUnusable(configPath, unusableConnectionSettings(result.data));
   return result.data;
+}
+
+/** Refuse the config at `configPath` for the first of `unusable`, as
+ * `alcove exchange` refuses it. */
+function refuseUnusable(
+  configPath: string,
+  unusable: ReadonlyArray<UnusableSetting>,
+): void {
+  if (unusable.length > 0)
+    throw configFileRefusal(
+      configPath,
+      "cannot be used: " +
+        describeConfigSchemaError(unusableSettingsError(unusable)),
+    );
+}
+
+/**
+ * Refuse a `connection` block that is not one any channel takes: one that is
+ * not a mapping, or whose `channel` is missing or names none. An offline
+ * `invite` otherwise reads no other channel's block and mints an invitation
+ * with no address. A file with no block, or a placeholder for its channel, is
+ * taken.
+ */
+function refuseUnknownConnection(raw: unknown, configPath: string): void {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return;
+  const connection = (raw as Record<string, unknown>)["connection"];
+  if (connection === undefined || connection === null) return;
+  const channel =
+    typeof connection === "object" && !Array.isArray(connection)
+      ? (connection as Record<string, unknown>)["channel"]
+      : undefined;
+  if (
+    channel === "sftp" ||
+    channel === "filedrop" ||
+    channel === "webrtc" ||
+    (typeof channel === "string" && channel.includes(CONFIG_PLACEHOLDER_PREFIX))
+  )
+    return;
+  throw configFileRefusal(
+    configPath,
+    "has a connection no run can use: connection.channel must be sftp, " +
+      "filedrop or webrtc. Correct the connection, or remove it to make an " +
+      "invitation that names no address.",
+  );
 }
 
 function configSigningFrom(
@@ -665,6 +721,13 @@ function requireLinkageTerms(
         "invitation; supply an input file or a configuration that defines " +
         "linkage terms",
     );
+  const { linkageTerms, standardization } = result.source;
+  refuseUnusable(
+    configPath,
+    unusableStandardizationParts(standardization ?? [], linkageTerms).map(
+      ({ path, message }) => ({ path: ["standardization", ...path], message }),
+    ),
+  );
   return result.source;
 }
 

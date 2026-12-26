@@ -560,6 +560,40 @@ export function turnServerEntries(
 const TURN_URL_PATTERN = /^turns?:[^\s:,?@/#][^\s,?@/#]*(?:\?[^\s#]*)?$/;
 const STUN_URI_PATTERN = /^stuns?:[^\s:,?@/#][^\s,?@/#]*(?:\?[^\s#]*)?$/;
 
+// The text after the port's colon in a relay url's host and port, where there
+// is one. An IPv6 literal's own colons are inside its brackets.
+const RELAY_URL_PORT = /^[a-z]+:(?:\[[^\]]*\]|[^:?]*):([^:?]*)(?:\?|$)/;
+
+/**
+ * Why the port a `turn` or `stun` url names is one no relay is dialed on, or
+ * `undefined` where it names none or one from 1 to 65535. Apart from
+ * {@link TurnUrlSchema} and {@link StunUrlSchema}, which take such a url, so
+ * that an invitation or a saved web exchange already holding one still opens.
+ * The url is named by its `position` in the list, from 0, and never by its
+ * text, which may hold a credential.
+ */
+export function relayUrlPortRefusal(
+  url: string,
+  kind: "turn" | "stun",
+  position?: number,
+): string | undefined {
+  const port = RELAY_URL_PORT.exec(url)?.[1];
+  if (
+    port === undefined ||
+    (/^\d{1,5}$/.test(port) && Number(port) >= 1 && Number(port) <= 65535)
+  )
+    return undefined;
+  const subject =
+    position === undefined
+      ? `the ${kind} url`
+      : `the ${ordinal(position + 1)} ${kind} url`;
+  return (
+    `${subject} names a port that is not from 1 to 65535. Write the port the ` +
+    `relay listens on, for example ${kind}:relay.example.org:3478, or leave ` +
+    "it out for the default."
+  );
+}
+
 const SCHEME_PREFIX = /^([a-z][a-z0-9+.-]*):/i;
 const RELAY_SCHEME_PREFIX = /^(?:stuns?|turns?):/i;
 const USER_BEFORE_HOST = /^[a-z]+:[^?]*@/i;
