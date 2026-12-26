@@ -1148,10 +1148,12 @@ code is `apps/web/src/psi/managed/managedExchangeStore.ts` and
   discards it with the page's memory. It is cleared as the run finishes where
   no save is offered with it: a sample run, a run resumed after a reload, a
   run whose finished screen is not the step shown, and an exchange whose
-  allowed relays leave the provider's TURN host out. Stated limit: a browser
-  that keeps a left page in memory for its own Back button keeps the token
-  with it, and clearing drops the page's reference without overwriting the
-  memory.
+  allowed relays leave the provider's TURN host out. Stated limit: where
+  this browser cannot store recurring exchanges, the finished screen offers no
+  save button and still holds the token in memory until it is left. Stated
+  limit: a browser that keeps a left page in memory for its own Back button
+  keeps the token with it, and clearing drops the page's reference without
+  overwriting the memory.
 - **Saving a one-off exchange.** The save writes the token held at that moment
   to the `turnProviderTokens` store under the new record's `id`, in the
   transaction that adds the record (`depositManagedExchange`,
