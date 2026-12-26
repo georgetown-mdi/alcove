@@ -185,7 +185,7 @@ The exception does not cover the command line application, which every row below
 | 502.2.1 User Control of Accessibility Features | Not Applicable | This applies to platform software, which Alcove is not. |
 | 502.2.2 No Disruption of Accessibility Features | Supports | Alcove changes no accessibility setting of the browser, the terminal, or the operating system. During a long run the command line application redraws one line each second, which can interrupt a screen reader; the documentation says how to turn it off. |
 | 502.3 Accessibility Services | Heading cell - no response required | Heading cell - no response required |
-| 502.3.1 Object Information | Not Applicable | For the web application and the console, the project claims the exception for web applications on condition of a screen-reader pass still to come, as the notes above state. The command line application has no interface objects; the terminal gives its text to assistive technology. |
+| 502.3.1 Object Information | Not Applicable | For the web application and the console, the project relies on the exception for web applications. One of its conditions has not been confirmed, since no screen reader has been used yet, as the notes above state. The command line application has no interface objects; the terminal gives its text to assistive technology. |
 | 502.3.2 Modification of Object Information | Not Applicable | As for 502.3.1. |
 | 502.3.3 Row, Column, and Headers | Not Applicable | As for 502.3.1. |
 | 502.3.4 Values | Not Applicable | As for 502.3.1. |
@@ -225,7 +225,7 @@ Notes: Each row answers for the documentation site and the project's support, on
 | 602.3 Electronic Support Documentation | Partially Supports | The documentation is published as web pages. An automated scan of all 100 pages in the light and dark color schemes found no failure and no page that scrolls sideways at high zoom. The scan did not open the search results or menus, and the documentation has not been assessed against the criteria a scan cannot decide. |
 | 602.4 Alternate Formats for Non-Electronic Support Documentation | Not Applicable | Alcove has no printed documentation. |
 | 603 Support Services | Heading cell - no response required | Heading cell - no response required |
-| 603.2 Information on Accessibility and Compatibility Features | Partially Supports | Questions about accessibility can be asked through the project's public issue page, where maintainers answer as time allows. The information they can point to is incomplete, as 602.2 says. |
+| 603.2 Information on Accessibility and Compatibility Features | Partially Supports | Questions about accessibility can be asked through the project's public issue page or, by a person who cannot use GitHub, by email. Maintainers answer as time allows. The information they can point to is incomplete, as 602.2 says. |
 | 603.3 Accommodation of Communication Needs | Supports | Support is by text, so it needs no speech or hearing. It is offered through GitHub issues and, for a person who cannot use GitHub, by email, which needs no account on that site. Maintainers respond on a best-effort basis. |
 
 ## Evidence
