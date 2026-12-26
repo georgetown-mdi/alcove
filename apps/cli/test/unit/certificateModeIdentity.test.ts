@@ -61,7 +61,7 @@ describe("the identity a certificate-mode configuration signs with", () => {
     );
     expect(refusal).toBeInstanceOf(OperatorConfigError);
     expect(refusal.message).toContain(
-      'The signing identity is bound to "Other"; linkage_terms.identity is ' +
+      'The signing key is bound to "Other"; linkage_terms.identity is ' +
         `"${NAME}".`,
     );
   });
@@ -72,7 +72,7 @@ describe("the identity a certificate-mode configuration signs with", () => {
     );
     expect(refusal).toBeInstanceOf(UsageError);
     expect(refusal.message).toBe(
-      "signing is configured (mode: certificate) but no signing identity was " +
+      "signing is configured (mode: certificate) but no signing key was " +
         `found at ${identityPath}, the path signing.identity_file names; ` +
         "point signing.identity_file at the file you already hold, or create " +
         "one there with the command below. If you lost the file a partner " +

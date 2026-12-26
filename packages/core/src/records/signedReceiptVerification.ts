@@ -1291,7 +1291,7 @@ export function decideSignedReceiptVerdict(
     report.localIdentitySource === undefined
   )
     throw new InternalConsistencyError(
-      "a signing identity matched neither certificate in this record, and how " +
+      "a signing key matched neither certificate in this record, and how " +
         "it reached the verification was not stated: a named identity " +
         "contradicts the record, one resolved without being asked does not",
     );

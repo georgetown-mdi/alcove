@@ -5868,13 +5868,13 @@ test("a signing identity file inside the shared folder is warned of on both sink
     (line) => line.source === "runFilesInSharedFolder",
   );
   const identityEvents = events.filter((line) =>
-    String(line.message).includes("signing identity file"),
+    String(line.message).includes("signing key file"),
   );
   expect(identityEvents).toHaveLength(1);
   expect(identityEvents[0].message).toContain(pathAsDisplayed(sharedIdentity));
   expect(
     mockState.warnings.filter((m) =>
-      m.includes(`signing identity file ${sharedIdentity}`),
+      m.includes(`signing key file ${sharedIdentity}`),
     ),
   ).toHaveLength(1);
 }, 20_000);
@@ -5983,7 +5983,7 @@ test("a filedrop run warns once each for a signing identity and a log file insid
     m.includes("is inside the shared folder"),
   );
   expect(shared).toHaveLength(2);
-  expect(shared[0]).toContain(`the signing identity file ${identityFile}`);
+  expect(shared[0]).toContain(`the signing key file ${identityFile}`);
   expect(shared[1]).toContain(`the log file ${normalizeLogFilePath(logFile)}`);
 }, 20_000);
 

@@ -67,8 +67,8 @@ const TRUST_STEP = "alcove config set signing.partner_fingerprint=";
  * written out whole so a byte moving in core fails here. */
 const PINNED_STEP = {
   unverified:
-    "Their signing identity is damaged. The pin on file is unchanged. Ask " +
-    "your partner to make a new signing identity, then run the exchange again.",
+    "Their signing key is damaged. The pin on file is unchanged. Ask " +
+    "your partner to make a new signing key, then run the exchange again.",
   unauthorizedIdentity:
     "The pin on file is unchanged. Ask your partner to sign with the " +
     "certificate bound to the identity in their terms, then run the exchange " +

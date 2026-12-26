@@ -159,7 +159,7 @@ describe("the replaced certificate presented against the pin", () => {
       "Your configuration records it as replaced on 2026-11-02.",
     );
     expect(message).toContain(
-      "The replaced identity's signatures are only as strong as P-256.",
+      "The replaced key's signatures are only as strong as P-256.",
     );
   });
 
@@ -190,7 +190,7 @@ describe("the replaced certificate presented against the pin", () => {
       "2026-11-02",
     );
     const back = message.indexOf(
-      "Ask your partner to sign with their current signing identity",
+      "Ask your partner to sign with their current signing key",
     );
     const trust = message.indexOf(
       `'alcove config set signing.partner_fingerprint=${replacedFingerprint}'`,
@@ -198,7 +198,7 @@ describe("the replaced certificate presented against the pin", () => {
     expect(back).toBeGreaterThan(0);
     expect(trust).toBeGreaterThan(back);
     expect(message).toContain(
-      "If they tell you they went back to the replaced identity on purpose",
+      "If they tell you they went back to the replaced key on purpose",
     );
   });
 });

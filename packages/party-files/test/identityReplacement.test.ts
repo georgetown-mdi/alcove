@@ -53,8 +53,8 @@ test("a removal with no default location says a signed exchange cannot run until
     }),
   ).toBe(
     "signing.identity_file is removed, and there is no default location " +
-      "for a signing identity, so a signed exchange cannot run until you " +
-      "name an identity file with 'alcove config set --config-file=" +
+      "for a signing key, so a signed exchange cannot run until you " +
+      "name a signing key file with 'alcove config set --config-file=" +
       `${configPath} signing.identity_file=PATH'. A partner who ` +
       `pinned ${fingerprint} refuses your signed exchanges until they ` +
       "check your new fingerprint with you and trust it on their side with " +
@@ -122,8 +122,8 @@ test("a replaced identity file that does not load is named without a command it 
     afterRead: await readGivenIdentity(after),
   });
   expect(notice).toContain(
-    `The identity it named before, at ${old}, is damaged or is not one ` +
-      "Alcove made, so the two cannot be shown to be the same identity.",
+    `The key it named before, at ${old}, is damaged or is not one ` +
+      "Alcove made, so the two cannot be shown to be the same key.",
   );
   expect(notice).not.toContain("command below");
 });

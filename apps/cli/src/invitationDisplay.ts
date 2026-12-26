@@ -1398,7 +1398,7 @@ function logKeptConfigurationTake(
   if (signingIdentityDefault !== undefined)
     emit(
       "  signing.mode: set to certificate, signing with your signing " +
-        `identity at ${signingIdentityDefault}${made}`,
+        `key at ${signingIdentityDefault}${made}`,
     );
   if (take.recordsPartnerDeduplicate !== undefined)
     emit(
@@ -1499,7 +1499,7 @@ function logPartnerPinReplacement(
   emit(`  in this invitation: ${sanitizeForDisplay(invitation)}`);
   if (promptFollows)
     emit(
-      "  Decline if you did not expect your partner's signing identity to " +
+      "  Decline if you did not expect your partner's signing key to " +
         "change.",
     );
 }

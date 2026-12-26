@@ -7,4 +7,4 @@
  */
 export const OWN_IDENTITY_UNMATCHED_SENTENCE =
   "You were not a party to this exchange, or you have made a new signing " +
-  "identity since";
+  "key since";

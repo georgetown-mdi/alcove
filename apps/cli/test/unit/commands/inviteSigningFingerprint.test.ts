@@ -147,7 +147,7 @@ test("validateInvite: certificate mode with no identity at the default location 
   );
   expect(thrown).toBeInstanceOf(UsageError);
   expect((thrown as Error).message).toContain(
-    "no signing identity was found at " +
+    "no signing key was found at " +
       path.join(configHome, "alcove", "alcove-signing-identity.json") +
       ", in your signing folder.",
   );
@@ -179,7 +179,7 @@ test("validateInvite: a named signing identity file that does not exist is refus
   );
   expect(thrown).toBeInstanceOf(UsageError);
   expect((thrown as Error).message).toContain(
-    `no signing identity was found at ${missing}, the path signing.identity_file names`,
+    `no signing key was found at ${missing}, the path signing.identity_file names`,
   );
   expect(fs.existsSync(keyPath)).toBe(false);
 });

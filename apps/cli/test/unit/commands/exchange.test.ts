@@ -3055,7 +3055,7 @@ const LOCALLY_REFUSED_RUNS: Array<{
       ...minimalFiledropConfig,
       signing: { mode: "certificate" },
     }),
-    says: "no signing identity was found at",
+    says: "no signing key was found at",
   },
   {
     name: "with a placeholder identity",
@@ -3285,7 +3285,7 @@ test("handler: without --invitation, a missing key file is refused ahead of a si
   expect(reported).toContain(
     " does not exist. If your key file is elsewhere, name it with --key-file; otherwise create one with 'alcove invite'",
   );
-  expect(reported).not.toContain("names no signing identity");
+  expect(reported).not.toContain("names no signing key");
 });
 
 test("handler: --invitation --event-stream on a webrtc config with no role ends the stream with the refusal and writes no key file", async () => {
@@ -3912,7 +3912,7 @@ test("handler: certificate mode with no identity at the default location exits 6
       } as unknown as Arguments),
     ).rejects.toThrow("exit:64");
     expect(mockState.errors.join("\n")).toContain(
-      "no signing identity was found at " +
+      "no signing key was found at " +
         path.join(signingFolder, "alcove-signing-identity.json") +
         ", in your signing folder.",
     );
@@ -4016,7 +4016,7 @@ test("handler: an identity beside the configuration while the mounted signing fo
     } as unknown as Arguments);
     expect(exitSpy).not.toHaveBeenCalled();
     expect(warningsAtTrust).toContain(
-      `Your signing identity is beside your configuration, at ${beside}, not in ` +
+      `Your signing key is beside your configuration, at ${beside}, not in ` +
         `the signing folder mounted at ${mounted}. Move the file into that ` +
         "folder, renamed to alcove-signing-identity.json.",
     );
@@ -4115,7 +4115,7 @@ test("handler: a signing identity missing from its configured path exits 64 with
       } as unknown as Arguments),
     ).rejects.toThrow("exit:64");
     expect(mockState.errors.join("\n")).toContain(
-      "no signing identity was found at",
+      "no signing key was found at",
     );
     expect(vi.mocked(establishHostKeyTrust)).not.toHaveBeenCalled();
     expect(vi.mocked(runProtocol)).not.toHaveBeenCalled();

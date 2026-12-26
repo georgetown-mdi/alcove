@@ -13,9 +13,9 @@ import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signi
  * ML-DSA-87". Not a warning: the run signs correctly with ECDSA alone.
  */
 export const SIGNING_IDENTITY_WITHOUT_ML_DSA_87_NOTICE =
-  "Your signing identity has no ML-DSA-87 key, so this run signs its " +
+  "Your signing key file has no ML-DSA-87 key, so this run signs its " +
   "receipt with ECDSA only. To add one, run 'alcove signing fingerprint " +
-  "--upgrade' on the same identity file.";
+  "--upgrade' on the same signing key file.";
 
 /**
  * The notice a run writing without renaming logs before it connects, naming

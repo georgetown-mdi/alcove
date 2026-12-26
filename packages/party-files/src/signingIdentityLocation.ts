@@ -54,7 +54,7 @@ export type SigningIdentityLocation = ContractSigningIdentityLocation & {
  * it is, and that it is optional.
  */
 export const SIGNING_IDENTITY_EXPLAINED =
-  "Your signing identity is the private key that signs a receipt of each " +
+  "Your signing key is the private key that signs a receipt of each " +
   "exchange, so someone else can check later what you and your partner " +
   "agreed. It is optional: an exchange that does not sign still writes its " +
   "own record. A partner who signs refuses a partner who does not.";
@@ -165,7 +165,7 @@ export function signingFolderOptionalNote(
 ): string | undefined {
   if (location.unmountedFolder === undefined) return undefined;
   return (
-    `Your signing identity is beside your configuration because nothing is ` +
+    `Your signing key is beside your configuration because nothing is ` +
     `mounted at ` +
     `${shownPath(location.unmountedFolder)}. A folder of its own is optional. ` +
     `To give it one, mount a folder at ${shownPath(location.unmountedFolder)} ` +
@@ -191,11 +191,11 @@ export function warnOfSigningIdentityLocation(
   ) {
     log.warn(
       location.folder.inImage
-        ? "Your signing identity is beside your configuration, at " +
+        ? "Your signing key is beside your configuration, at " +
             `${shownPath(location.path)}, not in the signing folder mounted at ` +
             `${shownPath(location.folder.folder)}. Move the file into that ` +
             `folder, renamed to ${SIGNING_IDENTITY_FILE_NAME}.`
-        : "Your signing identity is beside your configuration, at " +
+        : "Your signing key is beside your configuration, at " +
             `${shownPath(location.path)}, not in your signing folder, ` +
             `${shownPath(location.folder.folder)}. Move it into your signing ` +
             `folder, renamed to ${SIGNING_IDENTITY_FILE_NAME}, or name it with ` +
@@ -204,7 +204,7 @@ export function warnOfSigningIdentityLocation(
   }
   if (location.alsoBesideConfiguration !== undefined)
     log.warn(
-      `this run uses the signing identity in your signing folder, ` +
+      `this run uses the signing key in your signing folder, ` +
         `${shownPath(location.path)}, and a different one is beside your ` +
         `configuration, at ${shownPath(location.alsoBesideConfiguration)}. ` +
         "Keep the one your partner pinned in your signing folder and remove " +
@@ -222,7 +222,7 @@ export function unavailableSigningIdentityError(
 ): UsageError {
   const message = messageWithOperatorText`nothing is mounted at ${operatorSuppliedText(
     unavailable.unmountedFolder,
-  )} and no configuration was found, so there is nowhere to keep a signing identity after this run ends; nothing was written. Mount a folder at ${operatorSuppliedText(
+  )} and no configuration was found, so there is nowhere to keep a signing key after this run ends; nothing was written. Mount a folder at ${operatorSuppliedText(
     unavailable.unmountedFolder,
   )}, or run this where your alcove.yaml is (or give --config-file) to keep it beside your configuration.`;
   return keepOperatorSuppliedText(new UsageError(message.text), message);
@@ -240,7 +240,7 @@ export function configurationInSharedFolderError(
   namedWith = NAMED_WITH_EITHER,
 ): UsageError {
   const folder = path.dirname(location.path);
-  const message = messageWithOperatorText`your signing identity would be written beside your configuration, in ${operatorSuppliedText(
+  const message = messageWithOperatorText`your signing key would be written beside your configuration, in ${operatorSuppliedText(
     path.isAbsolute(folder) ? folder : path.resolve(folder),
   )}. That folder is, or is inside, the shared folder, ${outsideSharedFolderRemedy(location, namedWith)}`;
   return keepOperatorSuppliedText(new UsageError(message.text), message);
@@ -367,7 +367,7 @@ export function identityInUnmountedFolderError(
 ): UsageError {
   const named = location.namedAs ?? location.path;
   const resolved = resolveNamedPath(location.path);
-  const message = messageWithOperatorText`your signing identity would be written at ${operatorSuppliedText(
+  const message = messageWithOperatorText`your signing key would be written at ${operatorSuppliedText(
     named,
   )}${
     named === resolved
@@ -390,7 +390,7 @@ export function missingDefaultIdentityError(
   location: SigningIdentityLocation,
   configPath: string,
 ): UsageError {
-  const message = messageWithOperatorText`signing is configured (mode: certificate) but no signing identity was found at ${operatorSuppliedText(
+  const message = messageWithOperatorText`signing is configured (mode: certificate) but no signing key was found at ${operatorSuppliedText(
     location.path,
   )}, ${signingIdentitySourceWords(location.source)}. Create one with the command below, then run this command again. If you lost the file a partner pinned, they must trust your new fingerprint on their side, from their refusal of it. Or set signing.mode to "none" to run unsigned.`;
   return withCommandsToCopy(

@@ -8,7 +8,7 @@ import { CONFIG_SET_WORDS, type EditWords } from "./editWords.ts";
 // Compares the identity a signing certificate is bound to against
 // `linkage_terms.identity`, with the partner's own predicate: `alcove exchange`
 // refuses a divergence, `alcove signing fingerprint` warns
-// (docs/CLI.md#signing-identity-and-the-agreed-terms,
+// (docs/CLI.md#signing-key-and-the-agreed-terms,
 // docs/CLI.md#the-identity-bound-into-the-certificate).
 
 const DIVERGENCE_CONSEQUENCE =
@@ -88,17 +88,17 @@ export function assertIdentityMatchesAgreedTerms(
   if (unstatable !== undefined)
     throw new OperatorConfigError(
       "this exchange signs receipts (signing.mode: certificate), but the " +
-        "signing identity is bound to a name linkage terms cannot hold " +
+        "signing key is bound to a name linkage terms cannot hold " +
         `(${unstatable}), so your partner would refuse it. ` +
         `${CONFIG_SET_WORDS.rekeyIdentity} ` +
         `linkage_terms.identity is "${termsIdentity}".`,
     );
   throw new OperatorConfigError(
     "this exchange signs receipts (signing.mode: certificate), but the " +
-      "signing identity is bound to a name other than linkage_terms.identity, " +
+      "signing key is bound to a name other than linkage_terms.identity, " +
       "so your partner would refuse it before any data is sent. " +
       `${CONFIG_SET_WORDS.reconcileIdentity} ` +
-      `The signing identity is bound to "${certificate.identity}"; ` +
+      `The signing key is bound to "${certificate.identity}"; ` +
       `linkage_terms.identity is "${termsIdentity}".`,
   );
 }

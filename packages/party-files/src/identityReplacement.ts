@@ -166,7 +166,7 @@ export async function identityFileChangeNotice(params: {
       now = `${IDENTITY_FILE_SETTING} is removed`;
       nowUnusable =
         `${now}, and there is no default location for a ${signingIdentity.full}, ` +
-        "so a signed exchange cannot run until you name an identity file " +
+        "so a signed exchange cannot run until you name a signing key file " +
         `with 'alcove config set${configFileArgument(configPath)} ` +
         "signing.identity_file=PATH'.";
       afterRead = { kind: "missing" };

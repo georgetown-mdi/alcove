@@ -338,7 +338,7 @@ describe("loading a v2 identity", () => {
       expect(refusal).toBeInstanceOf(MlDsa87SigningUnavailableError);
       expect(refusal).toBeInstanceOf(UsageError);
       expect((refusal as Error).message).toMatch(
-        /Sign with it where ML-DSA-87 signing is available, or make a new identity here/,
+        /Sign with it where ML-DSA-87 signing is available, or make a new signing key here/,
       );
     }
     await expect(
@@ -476,7 +476,7 @@ describe("a v1 identity file through the migration step", () => {
       "its certificate is not an alcove-signing-cert/v1 certificate",
     );
     expect((refusal as Error).message).toMatch(
-      /The file was not changed\. Make a new identity, which every partner must pin again\.$/,
+      /The file was not changed\. Make a new signing key, which every partner must pin again\.$/,
     );
     expect((refusal as Error).message).not.toMatch(
       /alcove ((identity|signing) )?fingerprint/,
@@ -495,7 +495,7 @@ describe("a v1 identity file through the migration step", () => {
         ...clone(dual),
         version: "alcove-signing-identity/v3",
       }),
-    ).rejects.toThrow(/not a signing identity file of a recognized format/);
+    ).rejects.toThrow(/not a signing key file of a recognized format/);
   });
 });
 

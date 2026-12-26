@@ -159,7 +159,7 @@ test("fingerprint (created): stdout is the bare fingerprint value, diagnostics o
     expect(stdout).toBe(fingerprint + "\n");
     expect(stdout).not.toMatch(DIAGNOSTIC_PREFIX);
     expect(stdout).not.toContain(" ");
-    expect(stdout).not.toContain("signing identity");
+    expect(stdout).not.toContain("signing key");
     expect(stdout).not.toContain("Identity:");
     expect(stdout).not.toContain(
       "An invitation you create states this fingerprint",
@@ -168,7 +168,7 @@ test("fingerprint (created): stdout is the bare fingerprint value, diagnostics o
     // The action banner, the bound identity, and the sharing instructions are
     // diagnostics, so they land on stderr (naming the stream each is on, not just
     // asserting its absence from stdout, so dropping a line entirely still fails).
-    expect(stderr).toContain("Created signing identity");
+    expect(stderr).toContain("Created signing key");
     expect(stderr).toContain("Identity:");
     expect(stderr).toContain(
       "An invitation you create states this fingerprint",
@@ -209,14 +209,14 @@ test("fingerprint (loaded): stdout is the bare fingerprint value, diagnostics on
     expect(stdout).toBe(fingerprint + "\n");
     expect(stdout).not.toMatch(DIAGNOSTIC_PREFIX);
     expect(stdout).not.toContain(" ");
-    expect(stdout).not.toContain("signing identity");
+    expect(stdout).not.toContain("signing key");
     expect(stdout).not.toContain(
       "An invitation you create states this fingerprint",
     );
 
     // The load banner, the bound identity, and the sharing instructions are
     // diagnostics on stderr.
-    expect(stderr).toContain("Loaded signing identity");
+    expect(stderr).toContain("Loaded signing key");
     expect(stderr).toContain("Identity:");
     expect(stderr).toContain(
       "An invitation you create states this fingerprint",
@@ -258,13 +258,13 @@ test("fingerprint (regenerated): stdout is the new bare fingerprint value, the -
     expect(stdout).toBe(fingerprint + "\n");
     expect(stdout).not.toMatch(DIAGNOSTIC_PREFIX);
     expect(stdout).not.toContain(" ");
-    expect(stdout).not.toContain("new identity");
+    expect(stdout).not.toContain("new signing key");
 
     // The regeneration warning -- which must stay visible, not be swallowed -- and
     // the "Regenerated" banner land on stderr.
-    expect(stderr).toContain("Regenerated signing identity");
+    expect(stderr).toContain("Regenerated signing key");
     expect(stderr).toContain(
-      "This is a new identity with a new fingerprint. A partner who pinned " +
+      "This is a new signing key with a new fingerprint. A partner who pinned " +
         "the previous one refuses it until they trust this one: their run " +
         "stops and shows both fingerprints, so check this fingerprint with " +
         "them.",

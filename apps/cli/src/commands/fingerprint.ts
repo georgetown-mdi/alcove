@@ -104,21 +104,21 @@ export function builder(cmd: Argv): Argv {
         "the container image), or at --identity-file or signing.identity_file.\n" +
         "An invitation you create states the fingerprint, and a partner who\n" +
         "accepts it pins it.\n\n" +
-        "With --upgrade, replace an identity that signs with ECDSA P-256\n" +
+        "With --upgrade, replace a signing key that signs with ECDSA P-256\n" +
         "alone with one that also signs with ML-DSA-87. Partners who pinned\n" +
         "the old fingerprint accept the new one on their next exchange.",
     )
     .option("identity", {
       type: "string",
       describe:
-        "identity string to bind to a NEW signing identity (name, org, " +
+        "identity string to bind to a NEW signing key (name, org, " +
         "contact); defaults to linkage_terms.identity from the config. Ignored " +
-        "when an identity already exists unless --force is given",
+        "when a signing key already exists unless --force is given",
     })
     .option("identity-file", {
       type: "string",
       describe:
-        "path to the signing identity file, created there if absent; " +
+        "path to the signing key file, created there if absent; " +
         "overrides signing.identity_file in the config and the default " +
         "location",
     })
@@ -130,7 +130,7 @@ export function builder(cmd: Argv): Argv {
       type: "boolean",
       default: false,
       describe:
-        "regenerate the signing identity even if one exists. This creates a " +
+        "regenerate the signing key even if one exists. This creates a " +
         "NEW key with a NEW fingerprint and INVALIDATES any fingerprint a " +
         "partner has already pinned. A partner who pinned the old one " +
         "refuses the new one until they check it with you and trust it on " +
@@ -140,8 +140,8 @@ export function builder(cmd: Argv): Argv {
       type: "boolean",
       default: false,
       describe:
-        "replace the signing identity with one that also signs with " +
-        "ML-DSA-87, keeping its name. The new identity has a new fingerprint " +
+        "replace the signing key with one that also signs with " +
+        "ML-DSA-87, keeping its name. The new key has a new fingerprint " +
         "and a statement signed with the old key, from which a partner who " +
         "pinned the old fingerprint accepts the new one. Not with --force or " +
         "--identity",
@@ -151,9 +151,9 @@ export function builder(cmd: Argv): Argv {
       describe:
         "also write this party's public certificate (no private key) to the " +
         "given path, for sharing with a partner. A file there holding this " +
-        "identity's certificate from before its upgrade is replaced. Any " +
+        "key's certificate from before its upgrade is replaced. Any " +
         "other file already at the path is replaced only with --force, which " +
-        "also regenerates the signing identity and invalidates every " +
+        "also regenerates the signing key and invalidates every " +
         "partner's pin; remove the stale file yourself to replace only the " +
         "export",
     })
@@ -246,8 +246,8 @@ export function readConfigHints(
  * (docs/spec/SIGNED_RECEIPT.md, "Earlier certificate and identity versions").
  */
 const UPGRADE_AVAILABLE_NOTICE =
-  "This identity has no ML-DSA-87 key. Add one with 'alcove signing " +
-  "fingerprint --upgrade' on the same identity file: a partner who pinned " +
+  "This signing key file has no ML-DSA-87 key. Add one with 'alcove signing " +
+  "fingerprint --upgrade' on the same signing key file: a partner who pinned " +
   "this fingerprint accepts the upgraded one on its next exchange with you.";
 
 /**
@@ -297,7 +297,7 @@ async function report(
     ? `, ${signingIdentitySourceWords(location.source)}`
     : "";
   log.info(
-    `${action} signing identity at ${redactAndRenderOperatorSuppliedText(
+    `${action} signing key at ${redactAndRenderOperatorSuppliedText(
       operatorSuppliedText(location.path),
     )}${where}. It signs with ${signsWith(cert)}.`,
   );
@@ -312,14 +312,14 @@ async function report(
   // leaves stdout holding only the value a caller captures.
   if (action === "Regenerated" && !newKeyWarned)
     log.warn(
-      "This is a new identity with a new fingerprint. A partner who pinned " +
+      "This is a new signing key with a new fingerprint. A partner who pinned " +
         "the previous one refuses it until they trust this one: their run " +
         "stops and shows both fingerprints, so check this fingerprint with " +
         "them.",
     );
   log.info(
     "An invitation you create states this fingerprint, and a partner who " +
-      "accepts it pins it as signing.partner_fingerprint. Keep the identity " +
+      "accepts it pins it as signing.partner_fingerprint. Keep the signing key " +
       "file private (it holds your signing private key).",
   );
   const upgradable = await upgradeCanAddMlDsa87Key(cert, mlDsa87);
@@ -352,12 +352,12 @@ function successionPredecessor(
 const UPGRADE_WITH_FORCE_REFUSAL =
   "--upgrade cannot be combined with --force; nothing was changed. Run " +
   "--upgrade alone to keep your partners' pins working, or --force alone to " +
-  "make a new identity, which every partner must pin again.";
+  "make a new signing key, which every partner must pin again.";
 
 const UPGRADE_WITH_IDENTITY_REFUSAL =
-  "--upgrade cannot be combined with --identity: the upgraded identity keeps " +
+  "--upgrade cannot be combined with --identity: the upgraded key keeps " +
   "the name the current one is bound to; nothing was changed. Run --upgrade " +
-  "without --identity, or make a new identity under another name with " +
+  "without --identity, or make a new signing key under another name with " +
   "--force --identity NAME, which every partner must pin again.";
 
 /**
@@ -381,9 +381,9 @@ async function upgradeSigningIdentity(
   const predecessor = loaded.identity;
   if (!(await mlDsa87.signs()))
     throw usageErrorNamingPath(
-      messageWithOperatorText`this runtime cannot make an ML-DSA-87 key, so the signing identity at ${operatorSuppliedText(
+      messageWithOperatorText`this runtime cannot make an ML-DSA-87 key, so the signing key at ${operatorSuppliedText(
         identityPath,
-      )} was not upgraded and is unchanged. Run the upgrade where alcove signs with ML-DSA-87, such as the alcove image (not the -fips image). The identity keeps working here as it is.`,
+      )} was not upgraded and is unchanged. Run the upgrade where alcove signs with ML-DSA-87, such as the alcove image (not the -fips image). The key keeps working here as it is.`,
     );
   const label = predecessor.certificate.identity;
   assertBindableIdentity(label, true);
@@ -392,7 +392,7 @@ async function upgradeSigningIdentity(
     mlDsa87,
   });
   if (!isDualCertificate(successor.certificate))
-    throw new Error("the upgrade made an identity without an ML-DSA-87 key");
+    throw new Error("the upgrade made a signing key without an ML-DSA-87 key");
   const document: SigningIdentityV2 = {
     ...successor,
     succession: await createSuccessionStatement(
@@ -402,7 +402,7 @@ async function upgradeSigningIdentity(
   };
   const serialized = serializeSigningIdentity(document);
   const upgraded = await parseSigningIdentity(
-    parseSensitiveJson(serialized, "the upgraded signing identity"),
+    parseSensitiveJson(serialized, "the upgraded signing key"),
     { mlDsa87 },
   );
   // Best effort: a write landing between this read and the rename below is
@@ -415,13 +415,13 @@ async function upgradeSigningIdentity(
   }
   if (onDiskNow === undefined || !onDiskNow.equals(loaded.bytes))
     throw usageErrorNamingPath(
-      messageWithOperatorText`the signing identity file at ${operatorSuppliedText(
+      messageWithOperatorText`the signing key file at ${operatorSuppliedText(
         identityPath,
       )} changed while the upgrade ran, so the upgrade was not written. Check what changed it, then run the upgrade again.`,
     );
   warnIfHardLinked(
     identityPath,
-    "signing identity file",
+    "signing key file",
     "signing private key",
     log,
   );
@@ -452,7 +452,7 @@ interface UpgradedIdentity {
 }
 
 const DELETE_REPLACED_COPIES =
-  "Delete every other copy of the replaced identity file, including the " +
+  "Delete every other copy of the replaced signing key file, including the " +
   "original a copy was upgraded from and any other name a hard link gave " +
   "the replaced file: its key can still move your partners' pins.";
 
@@ -476,7 +476,7 @@ function identityFolderMustBeWritable(
   const folder = operatorSuppliedText(path.dirname(written));
   return throughLink
     ? messageWithOperatorText` The upgrade writes a new file beside the file the link at that path names, so ${folder} must be writable.`
-    : messageWithOperatorText` The upgrade writes a new file beside the identity file, so ${folder} must be writable.`;
+    : messageWithOperatorText` The upgrade writes a new file beside the signing key file, so ${folder} must be writable.`;
 }
 
 /**
@@ -504,7 +504,7 @@ async function identityWriteFailure(
   const code = (cause as NodeJS.ErrnoException | undefined)?.code;
   let message: ReturnType<typeof messageWithOperatorText>;
   if (onDisk?.equals(Buffer.from(serialized, "utf8")) === true) {
-    message = messageWithOperatorText`the signing identity at ${operatorSuppliedText(
+    message = messageWithOperatorText`the signing key at ${operatorSuppliedText(
       identityPath,
     )} was upgraded, but writing it did not finish: ${reason}. Replaced fingerprint: ${await computeCertificateFingerprint(
       predecessor.certificate,
@@ -515,8 +515,8 @@ async function identityWriteFailure(
     const unknown =
       onDisk === undefined
         ? "The file could not be read afterwards"
-        : "The file holds neither the identity it held before nor the upgrade";
-    message = messageWithOperatorText`writing the upgraded signing identity to ${operatorSuppliedText(
+        : "The file holds neither the key it held before nor the upgrade";
+    message = messageWithOperatorText`writing the upgraded signing key to ${operatorSuppliedText(
       identityPath,
     )} failed: ${reason}. ${unknown}, so check what the file holds before running anything that uses it.`;
   } else {
@@ -524,7 +524,7 @@ async function identityWriteFailure(
       code === "EACCES" || code === "EPERM" || code === "EROFS"
         ? identityFolderMustBeWritable(identityPath)
         : messageWithOperatorText``;
-    message = messageWithOperatorText`the signing identity at ${operatorSuppliedText(
+    message = messageWithOperatorText`the signing key at ${operatorSuppliedText(
       identityPath,
     )} is unchanged: writing the upgrade failed: ${reason}.${writable}`;
   }
@@ -556,9 +556,9 @@ async function runUpgrade(input: {
   );
   if (loaded === undefined)
     throw usageErrorNamingPath(
-      messageWithOperatorText`there is no signing identity at ${operatorSuppliedText(
+      messageWithOperatorText`there is no signing key at ${operatorSuppliedText(
         identityPath,
-      )} to upgrade; nothing was written. Check the path, or run 'alcove signing fingerprint' without --upgrade to make a new identity there.`,
+      )} to upgrade; nothing was written. Check the path, or run 'alcove signing fingerprint' without --upgrade to make a new signing key there.`,
     );
   const before = loaded.identity;
   const alreadyDual = isDualCertificate(before.certificate);
@@ -591,7 +591,7 @@ async function runUpgrade(input: {
   if (alreadyDual) {
     const predecessor = successionPredecessor(identity);
     log.info(
-      `the signing identity at ${redactAndRenderOperatorSuppliedText(
+      `the signing key at ${redactAndRenderOperatorSuppliedText(
         operatorSuppliedText(identityPath),
       )} already signs with ${signsWith(identity.certificate)}; nothing was ` +
         "changed." +
@@ -601,7 +601,7 @@ async function runUpgrade(input: {
     );
   } else {
     log.info(
-      `Upgraded the signing identity at ${redactAndRenderOperatorSuppliedText(
+      `Upgraded the signing key at ${redactAndRenderOperatorSuppliedText(
         operatorSuppliedText(identityPath),
       )}. It signs with ${signsWith(identity.certificate)}.`,
     );
@@ -618,7 +618,7 @@ async function runUpgrade(input: {
         `${replacedFingerprint}. New ` +
         `fingerprint: ${fingerprint}. A partner who pinned the replaced ` +
         "fingerprint accepts the new one on its next exchange with you, " +
-        "from a statement the identity file keeps, signed with the replaced " +
+        "from a statement the signing key file keeps, signed with the replaced " +
         "key, and its run shows both fingerprints. An invitation you create " +
         "states the new fingerprint. Leave the statement in the file until " +
         "every partner has run with you since the upgrade or been re-invited. " +
@@ -695,7 +695,7 @@ function writeExport(
   const afterUpgrade =
     options.upgraded === undefined
       ? ""
-      : messageWithOperatorText`the signing identity at ${operatorSuppliedText(
+      : messageWithOperatorText`the signing key at ${operatorSuppliedText(
           options.upgraded.path,
         )} was upgraded (replaced fingerprint ${options.upgraded.replacedFingerprint}, new fingerprint ${options.upgraded.newFingerprint}) and only the certificate export failed: `;
   const deleteCopies =
@@ -731,7 +731,7 @@ function writeExport(
     options.log.info(
       `replaced the certificate at ${redactAndRenderOperatorSuppliedText(
         operatorSuppliedText(exportPath),
-      )}, which held this identity's certificate from before its upgrade, ` +
+      )}, which held this key's certificate from before its upgrade, ` +
         "with its current one.",
     );
 }
@@ -806,7 +806,7 @@ const EXPORT_OVER_EXISTING_REMEDY =
 
 /** What the export refusal states behind the path it was asked to write. */
 const EXPORT_OVER_IDENTITY_REMEDY =
-  " is the signing identity file itself; refusing to overwrite the private " +
+  " is the signing key file itself; refusing to overwrite the private " +
   "key with the public certificate. Choose a different path for the export.";
 
 /**

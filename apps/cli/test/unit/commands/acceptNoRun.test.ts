@@ -1906,7 +1906,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       expect(stderr).toContain(
         "accepting sets signing.mode to certificate in " +
           `${argv["config-file"] as string}, so your exchanges sign receipts ` +
-          `with the signing identity at ${identityPath} (in your signing folder)`,
+          `with the signing key at ${identityPath} (in your signing folder)`,
       );
       expect(writtenSpec(argv).signing).toEqual({
         mode: "certificate",
@@ -1951,7 +1951,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
         ["Accept this invitation and run the exchange now?"],
       ]);
       expect(stderr).toContain(PARTNER_SIGNS_LINE);
-      expect(stderr).toContain(`with the signing identity at ${identityPath} `);
+      expect(stderr).toContain(`with the signing key at ${identityPath} `);
       const [passed] = runOnlineBootstrapMock.mock.calls[0];
       expect(passed.acceptorSigning?.persist.identityFilePath).toBe(
         identityPath,
@@ -2168,7 +2168,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
     });
 
     const NOT_OFFERED =
-      "Signed receipts are not offered: your signing identity would be " +
+      "Signed receipts are not offered: your signing key would be " +
       "written beside your configuration, in ";
     const MAKE_FIRST =
       "or name a path outside the shared folder with --identity-file, once " +
@@ -2267,7 +2267,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
     /** The line withholding the offer where the invitation names the folder,
      * for a configuration in `folder`. */
     const inInvitationFolder = (folder: string, signingFolder: string) =>
-      "Signed receipts are not offered: your signing identity would be " +
+      "Signed receipts are not offered: your signing key would be " +
       `written beside your configuration, in ${folder}. That folder is, or ` +
       "is inside, the shared folder, where your partner can " +
       "read its private key and sign as you; nothing was written. Mount a " +
@@ -2597,7 +2597,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
         );
         expect(promptConfirmMock).not.toHaveBeenCalledWith(OFFER_QUESTION);
         const why =
-          "Signed receipts are not offered: signing identity file " +
+          "Signed receipts are not offered: signing key file " +
           `${link} is a symbolic link that names no file.`;
         expect(stderr).toContain(why);
         expect(stderr.indexOf(why)).toBeLessThan(
@@ -2887,7 +2887,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       {
         case: "the configuration names another identity file",
         token: () => signingToken(undefined, [REQUESTED]),
-        says: "names another signing identity file",
+        says: "names another signing key file",
       },
       {
         case: "the invitation states no fingerprint",
@@ -2939,7 +2939,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
         );
         expect(stderr).toContain(
           `If this acceptance runs the exchange, it signs with ${configured}, ` +
-            "and your partner pins that identity. To sign with the identity " +
+            "and your partner pins that key. To sign with the key " +
             "--identity-file names after that, run the command below once " +
             "this acceptance finishes; your partner then refuses your signed " +
             "exchanges until they check your new fingerprint with you and " +
@@ -3106,7 +3106,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
         ),
       );
       expect(stderr).toContain(
-        "which it keeps. To sign with the identity --identity-file names " +
+        "which it keeps. To sign with the key --identity-file names " +
           "instead, run this once it finishes:\n" +
           `  alcove config set --config-file=${pathAsShellWord(options.configFile)} ` +
           `signing.identity_file=${pathAsShellWord(flagged)}\n`,
@@ -3120,7 +3120,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
         file: "missing",
         write: (_file: string) => undefined,
         says: (file: string, configFile: string) =>
-          `no signing identity file is at ${file}, the path ` +
+          `no signing key file is at ${file}, the path ` +
           `signing.identity_file in ${configFile} names, so nothing was ` +
           "written. Create one there with the command below, then run this " +
           "command again.\n" +
@@ -3173,14 +3173,14 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       );
       expect(exitCalls).toEqual([[64]]);
       expect(stderr).toContain(
-        `the signing identity file ${file}, the path signing.identity_file ` +
+        `the signing key file ${file}, the path signing.identity_file ` +
           `in ${options.configFile} names, is bound to the name ` +
           `"Someone Else", but your name in these terms is "Agency B"`,
       );
       expect(stderr).toContain(
         `If "Someone Else" is your name in these terms, set ` +
           `linkage_terms.identity in ${options.configFile} to that name and ` +
-          "run this command again; otherwise create an identity for " +
+          "run this command again; otherwise create a signing key for " +
           '"Agency B" at another path with the command below, with PATH ' +
           "replaced by that path, and name that path in " +
           "signing.identity_file.\n",
@@ -3207,9 +3207,9 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       );
       expect(exitCalls).toEqual([[64]]);
       expect(stderr).toContain(
-        "no signing identity file is at " +
+        "no signing key file is at " +
           path.join(signingFolder, "alcove-signing-identity.json") +
-          ", the default location for your signing identity, so nothing was " +
+          ", the default location for your signing key, so nothing was " +
           "written. Create one there with the command below, then run this " +
           "command again.\n" +
           `  alcove signing fingerprint --config-file=${pathAsShellWord(options.configFile)}\n`,
@@ -3265,7 +3265,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
         "--identity-file has no effect on this acceptance: the invitation " +
           "does not state your partner's signing fingerprint, and the " +
           `existing configuration at ${options.configFile} signs receipts ` +
-          `with the signing identity file ${configured}, which it keeps.\n`,
+          `with the signing key file ${configured}, which it keeps.\n`,
       );
       expect(stderr).not.toContain("signing.mode=certificate");
       expect(stderr).not.toContain("alcove config set");
@@ -3874,7 +3874,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       expect(stderr).toContain(
         "--identity-file has no effect on this acceptance: the existing " +
           `configuration at ${options.configFile} names another signing ` +
-          `identity file, ${named}, which it keeps.`,
+          `key file, ${named}, which it keeps.`,
       );
       expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
       expect(stderr).toContain(
@@ -3967,7 +3967,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
         ),
       );
       expect(stderr).toContain(
-        "run this once it finishes, to sign with the identity file " +
+        "run this once it finishes, to sign with the signing key file " +
           `${named}, which the existing configuration names:\n` +
           `  alcove config set --config-file=${pathAsShellWord(options.configFile)} ` +
           "signing.mode=certificate\n",
@@ -4038,8 +4038,8 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       );
       expect(stderr).toContain(
         `If "Someone Else" is your name in these terms, give --identity ` +
-          "that name and run this command again; otherwise create an " +
-          `identity for "Agency B" at another path with the command below, ` +
+          "that name and run this command again; otherwise create a " +
+          `signing key for "Agency B" at another path with the command below, ` +
           "with PATH replaced by that path, and name that path in " +
           "--identity-file.\n" +
           "  alcove signing fingerprint --identity-file PATH --identity " +
@@ -4098,7 +4098,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       }
       expect(promptConfirmMock).toHaveBeenCalledTimes(1);
       expect(beforePrompt).toContain(
-        `identity, fingerprint ${fingerprint}. It also pins your ` +
+        `key, fingerprint ${fingerprint}. It also pins your ` +
           `partner's signing fingerprint, ${INVITER_SIGNING_FINGERPRINT}, ` +
           "from the invitation.",
       );

@@ -4,7 +4,7 @@ title: "Resolving the Signing Identity Like a Credential"
 
 # Resolving the signing identity like a credential: why Alcove chooses no location
 
-_Status: withdrawn. The CLI resolves a default location again, with a fallback, on the maintainer's later ruling (see [Why the decision was reversed](#why-the-decision-was-reversed)); the rest of this note is the record of the earlier posture. The current behaviour is specified in [CLI.md](../CLI.md#where-the-signing-identity-lives), [EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md#signingidentity_file), and [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#custody-and-persistence); this note records the posture and why it was taken rather than restating those rows. See [docs/notes/README.md](README.md)._
+_Status: withdrawn. The CLI resolves a default location again, with a fallback, on the maintainer's later ruling (see [Why the decision was reversed](#why-the-decision-was-reversed)); the rest of this note is the record of the earlier posture. The current behaviour is specified in [CLI.md](../CLI.md#where-the-signing-key-lives), [EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md#signingidentity_file), and [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#custody-and-persistence); this note records the posture and why it was taken rather than restating those rows. See [docs/notes/README.md](README.md)._
 
 The signing identity is a long-lived P-256 private key reused across every exchange and every partner. It is the same class of file as the SFTP credential the console browses out of a mounted read-only directory, and it was the one Alcove resolved for the operator -- out of the user's home directory, created on first `alcove signing fingerprint`. This note records what replaced that and why the replacement invents nothing in its place.
 
@@ -54,7 +54,7 @@ The console's own resolution is a separate decision, recorded in [console-signin
 
 ## See also
 
-- [CLI.md](../CLI.md#where-the-signing-identity-lives) - the operator-facing instructions and the three commands' behaviour
+- [CLI.md](../CLI.md#where-the-signing-key-lives) - the operator-facing instructions and the three commands' behaviour
 - [EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md#signingidentity_file) - the field, its requirement under certificate mode, and the mounted example
 - [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#custody-and-persistence) - custody, the read-only-after-creation shape, and the threat the old default posed
 - [DEPLOYMENT.md](../DEPLOYMENT.md#mounting-the-signing-identity) - the Docker and Kubernetes mounts

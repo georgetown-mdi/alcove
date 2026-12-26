@@ -338,7 +338,7 @@ function recordPartnerFingerprint(
     ["signing", "mode"],
     "certificate",
     (found) =>
-      `does not sign receipts with a certificate (signing.mode is ` +
+      `does not sign receipts with a signing key (signing.mode is ` +
       `${found}); a partner certificate fingerprint must not be ` +
       "written to it.",
   );

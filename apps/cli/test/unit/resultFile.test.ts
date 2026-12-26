@@ -274,7 +274,7 @@ describe("runFilesInSharedFolderWarnings", () => {
       logFilePath: path.join(dir, "alcove.log"),
     });
     expect(warnings).toEqual([
-      `the signing identity file ${signingIdentityFilePath} is inside the ` +
+      `the signing key file ${signingIdentityFilePath} is inside the ` +
         `shared folder ${redactAndSanitizeForDisplay(shared)}, so anyone who can read that folder, your ` +
         "partner included, can read the private key that signs your " +
         "receipts. Move it outside the folder and set " +
@@ -304,7 +304,7 @@ describe("runFilesInSharedFolderWarnings", () => {
       ).toEqual(
         warned
           ? [
-              `the signing identity file ${key} is inside the shared folder ` +
+              `the signing key file ${key} is inside the shared folder ` +
                 `${redactAndSanitizeForDisplay(shared)}. This run does not ` +
                 "sign with it, but anyone who can read that folder, your " +
                 "partner included, can read its private key and sign as you. " +

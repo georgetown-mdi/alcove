@@ -281,10 +281,10 @@ test("a different pin on file is refused naming both, and nothing is written", a
   const check = reported.indexOf(
     "Before you change the pin, ask your partner for their fingerprint",
   );
-  const changed = reported.indexOf("If they changed signing identity");
+  const changed = reported.indexOf("If they changed signing keys");
   const didNot = reported.indexOf(
     "If they did not change it, ask them for a new invitation made with the " +
-      "identity whose fingerprint is pinned.",
+      "key whose fingerprint is pinned.",
   );
   expect(check).toBeGreaterThan(0);
   expect(changed).toBeGreaterThan(check);

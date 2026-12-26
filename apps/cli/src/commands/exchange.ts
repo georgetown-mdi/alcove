@@ -550,7 +550,7 @@ export function certificateModeIdentityLocation(
   if (located.kind === "unavailable")
     throw new InternalConsistencyError(
       "internal error: a run with a configuration found no place for its " +
-        "signing identity",
+        "signing key",
     );
   return located;
 }
@@ -603,7 +603,7 @@ export async function resolveSigningPersist(
   if (location === undefined)
     throw new InternalConsistencyError(
       "internal error: a certificate-mode run reached signing with no " +
-        "signing identity location",
+        "signing key location",
     );
   const identity = await loadCertificateModeIdentity(
     location,

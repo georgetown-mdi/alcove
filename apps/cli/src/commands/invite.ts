@@ -1502,7 +1502,7 @@ async function validateInviteFromConfig(
       "the invitation includes your signing fingerprint " +
         `${inviterSigningFingerprint}; a partner who accepts it with ` +
         "'alcove accept' pins it, so their exchanges accept only your " +
-        "current signing identity.",
+        "current signing key.",
     );
 
   return {
@@ -1556,7 +1556,7 @@ async function configuredSigningFingerprint(
   if (location.kind === "unavailable")
     throw new InternalConsistencyError(
       "internal error: an invitation with a configuration found no place " +
-        "for its signing identity",
+        "for its signing key",
     );
   warnOfSigningIdentityLocation(location, log);
   const identity = await loadCertificateModeIdentity(

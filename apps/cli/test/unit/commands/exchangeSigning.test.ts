@@ -182,7 +182,7 @@ test("certificate mode with no identity file at the named path is a usage error"
     UsageError,
   );
   await expect(resolveAt(config, "Party A", configPath())).rejects.toThrow(
-    /no signing identity was found/,
+    /no signing key was found/,
   );
 });
 
@@ -325,7 +325,7 @@ test("certificate mode with no identity at the default location is refused, nami
   expect(err).toBeInstanceOf(UsageError);
   const rendered = sanitizeErrorForDisplay(err);
   expect(rendered).toContain(
-    "no signing identity was found at " +
+    "no signing key was found at " +
       path.join(configHome, "alcove", "alcove-signing-identity.json") +
       ", in your signing folder.",
   );
@@ -406,7 +406,7 @@ test("the refusal offers the local config edit before the regeneration remedy, w
   // The local config edit is offered before the certificate-regeneration
   // remedy: an operator reading top to bottom sees the cheaper fix first.
   const editIndex = message.indexOf("Set linkage_terms.identity to the name");
-  const regenerateIndex = message.indexOf("create a new identity");
+  const regenerateIndex = message.indexOf("create a new key");
   expect(editIndex).toBeGreaterThan(-1);
   expect(regenerateIndex).toBeGreaterThan(editIndex);
   // Regeneration changes the fingerprint the partner has pinned; the caution

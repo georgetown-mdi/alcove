@@ -117,11 +117,11 @@ test("a v1 file holding a v2 certificate is refused by both loaders", async () =
     expect(err).toBeInstanceOf(UsageError);
     expect(err).not.toBeInstanceOf(IdentityFormatVersionError);
     expect((err as Error).message).toBe(
-      `signing identity at ${idPath} is format version ${SIGNING_IDENTITY_VERSION}, ` +
+      `signing key file at ${idPath} is format version ${SIGNING_IDENTITY_VERSION}, ` +
         `and this version of Alcove could not move it to version ${SIGNING_IDENTITY_V2_VERSION}: ` +
         `its certificate is not an ${SIGNING_CERTIFICATE_VERSION} certificate. ` +
         `The file was not changed. Replace it with the command below, with NAME the identity your agreed terms ` +
-        `name (linkage_terms.identity). The replacement is a new identity: a new key with a new ` +
+        `name (linkage_terms.identity). The replacement is a new signing key with a new ` +
         `fingerprint, which every partner who pinned the old one refuses until they trust the ` +
         `new one on their side, from their refusal of it.`,
     );
@@ -240,8 +240,8 @@ test.each([
     commandBelow: true,
     remedy:
       "Replace it with the command below, with NAME the identity your " +
-      "agreed terms name (linkage_terms.identity). The replacement is a new identity: a " +
-      "new key with a new fingerprint, which every partner who pinned the old " +
+      "agreed terms name (linkage_terms.identity). The replacement is a new signing key with a " +
+      "new fingerprint, which every partner who pinned the old " +
       "one refuses until they trust the new one on their side, from their " +
       "refusal of it.",
   },
@@ -263,7 +263,7 @@ test.each([
       mode: 0o600,
     });
     const expected =
-      `signing identity at ${idPath} was written by ${age === "newer" ? "a" : "an"} ` +
+      `signing key file at ${idPath} was written by ${age === "newer" ? "a" : "an"} ` +
       `${age} version of Alcove: its format is ${foundVersion}, and this ` +
       `version reads ${READ_VERSIONS_TEXT}. ` +
       remedy;
@@ -362,7 +362,7 @@ test.each([
     expect(err).toBeInstanceOf(UsageError);
     expect(err).not.toBeInstanceOf(IdentityFormatVersionError);
     expect((err as Error).message).toBe(
-      `signing identity at ${idPath} is malformed or unsupported: ` +
+      `signing key file at ${idPath} is malformed or unsupported: ` +
         `version: Invalid input: expected "${SIGNING_IDENTITY_V2_VERSION}"`,
     );
   },
@@ -382,7 +382,7 @@ test("a current-version file missing its fields is refused with one readable iss
   expect(err).toBeInstanceOf(UsageError);
   expect(err).not.toBeInstanceOf(IdentityFormatVersionError);
   expect((err as Error).message).toBe(
-    `signing identity at ${idPath} is malformed or unsupported: ` +
+    `signing key file at ${idPath} is malformed or unsupported: ` +
       "privateKey: Invalid input: expected object, received undefined",
   );
 });
@@ -517,10 +517,10 @@ test("a read refusal names the setting and the path as written beside the path t
   const identityPath = `${dir}${path.sep}sub/../id.json`;
   for (const load of [loadSigningIdentity, loadSigningCertificate])
     await expect(load(identityPath, "sub/../id.json")).rejects.toThrow(
-      `signing.identity_file 'sub/../id.json': signing identity at ${identityPath} could not be read: EISDIR`,
+      `signing.identity_file 'sub/../id.json': signing key file at ${identityPath} could not be read: EISDIR`,
     );
   await expect(loadSigningIdentity(identityPath)).rejects.toThrow(
-    /^signing identity at /,
+    /^signing key file at /,
   );
 });
 
@@ -559,7 +559,7 @@ test.each([
       );
       expect(err).toBeInstanceOf(UsageError);
       expect((err as Error).message).toMatch(
-        /^signing\.identity_file 'sub\/\.\.\/id\.json': signing identity at /,
+        /^signing\.identity_file 'sub\/\.\.\/id\.json': signing key file at /,
       );
       expect((err as Error).message).toContain(`${identityPath} ${says}`);
     }

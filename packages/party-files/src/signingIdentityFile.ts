@@ -108,7 +108,7 @@ function readIdentityDocument(
     const message = messageWithOperatorText`${identityFileAsWritten(
       identityPath,
       asWritten,
-    )}signing identity at ${operatorSuppliedText(
+    )}signing key file at ${operatorSuppliedText(
       identityPath,
     )} could not be read: ${err instanceof Error ? err.message : String(err)}`;
     throw refusedFor(
@@ -127,7 +127,7 @@ function readIdentityDocument(
       messageWithOperatorText`${identityFileAsWritten(
         identityPath,
         asWritten,
-      )}signing identity at ${operatorSuppliedText(identityPath)}`,
+      )}signing key file at ${operatorSuppliedText(identityPath)}`,
     );
   } catch (err: unknown) {
     throw err instanceof Error ? refusedFor(err, "malformed") : err;
@@ -236,10 +236,10 @@ function identityFormatVersionError(
   const setting = identityFileAsWritten(identityPath, asWritten);
   const message =
     age === "newer"
-      ? messageWithOperatorText`${setting}signing identity at ${operatorSuppliedText(
+      ? messageWithOperatorText`${setting}signing key file at ${operatorSuppliedText(
           identityPath,
         )} was written by a newer version of Alcove: its format is ${foundVersion}, and this version reads ${READ_IDENTITY_VERSIONS_TEXT}. Run the newer version of Alcove that wrote it.`
-      : messageWithOperatorText`${setting}signing identity at ${operatorSuppliedText(
+      : messageWithOperatorText`${setting}signing key file at ${operatorSuppliedText(
           identityPath,
         )} was written by an older version of Alcove: its format is ${foundVersion}, and this version reads ${READ_IDENTITY_VERSIONS_TEXT}. ${replaceIdentityStep()}`;
   const error = keepOperatorSuppliedText(
@@ -257,7 +257,7 @@ function replaceIdentityCommand(identityPath: string): string {
 }
 
 function replaceIdentityStep(): string {
-  return "Replace it with the command below, with NAME the identity your agreed terms name (linkage_terms.identity). The replacement is a new identity: a new key with a new fingerprint, which every partner who pinned the old one refuses until they trust the new one on their side, from their refusal of it.";
+  return "Replace it with the command below, with NAME the identity your agreed terms name (linkage_terms.identity). The replacement is a new signing key with a new fingerprint, which every partner who pinned the old one refuses until they trust the new one on their side, from their refusal of it.";
 }
 
 function unmovableIdentity(
@@ -269,7 +269,7 @@ function unmovableIdentity(
   const message = messageWithOperatorText`${identityFileAsWritten(
     identityPath,
     asWritten,
-  )}signing identity at ${operatorSuppliedText(
+  )}signing key file at ${operatorSuppliedText(
     identityPath,
   )} is format version ${operatorSuppliedText(String(err.fromVersion))}, and this version of Alcove could not move it to version ${String(err.toVersion)}: ${err.reason}. The file was not changed. ${replaceIdentityStep()}`;
   return refusedFor(
@@ -316,12 +316,12 @@ function identityFirstIssue(err: unknown): string {
       ? `${issue.path.map((segment) => String(segment)).join(".")}: `
       : "";
   if (issue.code === "unrecognized_keys")
-    return `${at}has a member the identity format does not define`;
+    return `${at}has a member the signing key file format does not define`;
   return `${at}${
     issue.code !== undefined &&
     IDENTITY_ISSUE_CODES_WITH_FIXED_MESSAGE.has(issue.code)
       ? issue.message
-      : "does not match the identity format"
+      : "does not match the signing key file format"
   }`;
 }
 
@@ -335,7 +335,7 @@ function malformedIdentity(
   const message = messageWithOperatorText`${identityFileAsWritten(
     identityPath,
     asWritten,
-  )}signing identity at ${operatorSuppliedText(
+  )}signing key file at ${operatorSuppliedText(
     identityPath,
   )} is malformed or unsupported: ${identityFirstIssue(err)}`;
   return refusedFor(
@@ -345,9 +345,9 @@ function malformedIdentity(
 }
 
 function unsignableDualIdentity(identityPath: string): UsageError {
-  const message = messageWithOperatorText`signing identity at ${operatorSuppliedText(
+  const message = messageWithOperatorText`signing key file at ${operatorSuppliedText(
     identityPath,
-  )} has an ML-DSA-87 key, and this runtime cannot sign with ML-DSA-87. Sign with it where ML-DSA-87 signing is available, or replace it with the command below, with NAME the identity your agreed terms name (linkage_terms.identity). The replacement has a new key without ML-DSA-87 and a new fingerprint, which every partner who pinned the old one must pin again.`;
+  )} holds an ML-DSA-87 key, and this runtime cannot sign with ML-DSA-87. Sign with it where ML-DSA-87 signing is available, or replace it with the command below, with NAME the identity your agreed terms name (linkage_terms.identity). The replacement has a new key without ML-DSA-87 and a new fingerprint, which every partner who pinned the old one must pin again.`;
   return refusedFor(
     withCommandsToCopy(
       keepOperatorSuppliedText(new UsageError(message.text), message),
@@ -488,7 +488,7 @@ export function readableBoundLabel(identityPath: string): string | undefined {
   try {
     document = parseSensitiveJson(
       fs.readFileSync(identityPath, "utf8"),
-      messageWithOperatorText`signing identity at ${operatorSuppliedText(
+      messageWithOperatorText`signing key file at ${operatorSuppliedText(
         identityPath,
       )}`,
     );

@@ -23,7 +23,7 @@ export type UnloadedIdentity =
   { kind: "missing" } | { kind: "refused"; error: unknown };
 
 /** What each way an identity does not load says after "the signing
- * identity". */
+ * key". */
 const UNLOADED_IDENTITY_REASONS = {
   missing: "is not there",
   newer: "was made by a newer version of Alcove",
@@ -37,7 +37,7 @@ const UNLOADED_IDENTITY_REASONS = {
 export type UnloadedIdentityKind = keyof typeof UNLOADED_IDENTITY_REASONS;
 
 /** Which way `read` did not load, and why as what follows "the signing
- * identity". */
+ * key". */
 export function unloadedIdentityReason(read: UnloadedIdentity): {
   kind: UnloadedIdentityKind;
   reason: string;
@@ -95,11 +95,11 @@ export interface EditWords {
 /** The words of `alcove config set`. */
 export const CONFIG_SET_WORDS: EditWords = {
   editor: "alcove config set",
-  signingIdentity: { full: "signing identity", short: "identity" },
+  signingIdentity: { full: "signing key", short: "key" },
   again: "run the command again",
   unloadedIdentity: ({ named, given, configPath, read }) => {
     if (read.kind === "refused") return read.error;
-    const message = messageWithOperatorText`no signing identity file is at ${named}, the path given for signing.identity_file, so nothing was written. Create one there with the command below, then run this command again.`;
+    const message = messageWithOperatorText`no signing key file is at ${named}, the path given for signing.identity_file, so nothing was written. Create one there with the command below, then run this command again.`;
     return withCommandsToCopy(
       keepOperatorSuppliedText(new UsageError(message.text), message),
       [
@@ -110,12 +110,12 @@ export const CONFIG_SET_WORDS: EditWords = {
     );
   },
   reconcileIdentity:
-    "Set linkage_terms.identity to the name the identity is bound to, or " +
-    "create a new identity with 'alcove signing fingerprint --force " +
-    "--identity' under the terms identity; a new identity changes your " +
+    "Set linkage_terms.identity to the name the key is bound to, or " +
+    "create a new key with 'alcove signing fingerprint --force " +
+    "--identity' under the terms identity; a new key changes your " +
     "fingerprint, so your partner must pin the new one.",
   rekeyIdentity:
-    "Create a new signing identity with 'alcove signing fingerprint --force " +
+    "Create a new signing key with 'alcove signing fingerprint --force " +
     "--identity' under a name linkage_terms.identity can hold, then have " +
     "every partner pin the new fingerprint.",
   partnerTrusts:

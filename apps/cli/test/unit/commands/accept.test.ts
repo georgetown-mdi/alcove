@@ -7271,7 +7271,7 @@ describe("handler: the confirmation names the pin an acceptance replaces", () =>
       "your partner:",
     `  on file:            ${EARLIER_FINGERPRINT}`,
     `  in this invitation: ${INVITER_FINGERPRINT}`,
-    "  Decline if you did not expect your partner's signing identity to change.",
+    "  Decline if you did not expect your partner's signing key to change.",
   ];
   const ONLINE_URL = platformFileUrl("/mnt/share").href;
 

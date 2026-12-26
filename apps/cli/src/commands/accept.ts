@@ -420,7 +420,7 @@ function builderWithoutKeyStore(cmd: Argv): Argv {
       .option("identity-file", {
         type: "string",
         describe:
-          "your signing identity file (not your name, which is --identity), " +
+          "your signing key file (not your name, which is --identity), " +
           "in place of the one 'alcove signing fingerprint' keeps for you. " +
           "Where the invitation states your partner's signing fingerprint, " +
           "the configuration signs receipts with it (signing.mode: " +

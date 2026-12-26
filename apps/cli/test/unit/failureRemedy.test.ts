@@ -673,9 +673,9 @@ test.each([
     SAMPLES["partner-refused-certificate"][1],
     "Your partner stopped the exchange because they have a different " +
       "signing fingerprint on file for you.\n" +
-      "If your partner pinned another of your signing identities, set " +
+      "If your partner pinned another of your signing keys, set " +
       "signing.identity_file to it and run again. If you changed signing " +
-      "identity, their run stopped too and shows them your new fingerprint: " +
+      "keys, their run stopped too and shows them your new fingerprint: " +
       "check it with them ('alcove signing fingerprint' prints it), ask them to trust " +
       "it on their side, then run again.",
   ],
@@ -762,7 +762,7 @@ test("an acceptance into a kept configuration stopped by a partner that does not
     "your partner does not sign receipts, and this exchange does " +
       "(signing.mode: certificate), so the run stopped before any of your " +
       "data was sent. Ask your partner to sign receipts " +
-      '(signing.mode "certificate" with a signing identity of their own on ' +
+      '(signing.mode "certificate" with a signing key of their own on ' +
       "the command line, or 'Sign a receipt' turned on under 'Signed " +
       'receipt\' in the web app), or set signing.mode to "none" to run ' +
       "without a receipt.\n" +

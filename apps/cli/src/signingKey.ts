@@ -348,8 +348,8 @@ export function assertBindableIdentity(
 
 /** What an upgrade refused for the label it would keep says to do. */
 const UPGRADE_LABEL_REMEDY =
-  "An upgrade keeps the name the identity is bound to, so the " +
-  "identity was not upgraded. Make a new one with 'alcove signing " +
+  "An upgrade keeps the name the signing key is bound to, so the " +
+  "key was not upgraded. Make a new one with 'alcove signing " +
   "fingerprint --force --identity NAME' instead, which every partner must " +
   "pin again.";
 
@@ -365,7 +365,7 @@ function whyNotLoaded(err: unknown): string {
     case "unsignable":
       return "its ML-DSA-87 key cannot sign here";
     default:
-      return "it is not a signing identity this version can read";
+      return "it is not a signing key file this version can read";
   }
 }
 
@@ -378,7 +378,7 @@ function cannotReplaceUnnamedError(
   err: unknown,
 ): UsageError {
   return usageErrorNamingPath(
-    messageWithOperatorText`Cannot replace the signing identity at ${operatorSuppliedText(
+    messageWithOperatorText`Cannot replace the signing key at ${operatorSuppliedText(
       identityPath,
     )}: ${whyNotLoaded(err)}, and it states no name this command can use. Nothing was changed. Run again with --force --identity "Name, Organization, contact".`,
   );
@@ -479,7 +479,7 @@ export async function resolveSigningIdentity(
         existing.certificate.identity,
       );
       input.log.warn(
-        "--identity is ignored: the existing identity is bound to " +
+        "--identity is ignored: the existing signing key is bound to " +
           (unstatable === undefined
             ? `"${redactAndDisplayPartyIdentity(existing.certificate.identity)}"`
             : `a label the linkage terms cannot state - ${unstatable}`) +
@@ -507,7 +507,7 @@ export async function resolveSigningIdentity(
     if (unloadable !== undefined)
       throw cannotReplaceUnnamedError(input.identityPath, unloadable.error);
     throw new UsageError(
-      "no identity available to create a signing identity; pass " +
+      "no identity available to create a signing key; pass " +
         '--identity "Name, Organization, contact" or set ' +
         "linkage_terms.identity in the config",
     );
@@ -517,7 +517,7 @@ export async function resolveSigningIdentity(
   if (unwritable !== undefined) throw unwritable;
   if (unloadable !== undefined)
     input.log.warn(
-      `Replacing the signing identity at ${redactAndRenderOperatorSuppliedText(
+      `Replacing the signing key at ${redactAndRenderOperatorSuppliedText(
         operatorSuppliedText(input.identityPath),
       )}: ${whyNotLoaded(unloadable.error)}. ${FORCE_MAKES_A_NEW_KEY}`,
     );
@@ -555,7 +555,7 @@ export async function resolveSigningIdentity(
         );
         if (winner !== undefined) {
           input.log.info(
-            "another process created the signing identity concurrently; " +
+            "another process created the signing key concurrently; " +
               "using the existing file rather than overwriting it.",
           );
           // The winner's binding is the one in effect, so it -- not this
@@ -567,7 +567,7 @@ export async function resolveSigningIdentity(
         // The winner's file disappeared between our failed create and our read,
         // so the path is free again; retry unless the flap persists.
         if (attempt >= MAX_CREATE_ATTEMPTS) {
-          const message = messageWithOperatorText`the signing identity file at ${operatorSuppliedText(
+          const message = messageWithOperatorText`the signing key file at ${operatorSuppliedText(
             input.identityPath,
           )} is being created and removed concurrently; re-run the command once the conflicting process has finished.`;
           throw keepOperatorSuppliedText(new UsageError(message.text), message);
@@ -578,7 +578,7 @@ export async function resolveSigningIdentity(
 
   warnIfHardLinked(
     input.identityPath,
-    "signing identity file",
+    "signing key file",
     "signing private key",
     input.log,
   );
@@ -638,9 +638,9 @@ export function identityPathRefusal(
         ? messageWithOperatorText``
         : messageWithOperatorText`, through a link to ${operatorSuppliedText(classification.target)}`;
     return usageErrorNamingPath(
-      messageWithOperatorText`signing identity file ${operatorSuppliedText(
+      messageWithOperatorText`signing key file ${operatorSuppliedText(
         identityPath,
-      )} exists but is not a regular file (${classification.entry}${through}). Remove or rename it, or name another identity file; no key was written.`,
+      )} exists but is not a regular file (${classification.entry}${through}). Remove or rename it, or name another signing key file; no key was written.`,
     );
   }
   const code = (classification.error as NodeJS.ErrnoException).code;
@@ -649,8 +649,8 @@ export function identityPathRefusal(
       ? messageWithOperatorText`names no file`
       : messageWithOperatorText`cannot be followed (${code ?? String(classification.error)})`;
   return usageErrorNamingPath(
-    messageWithOperatorText`signing identity file ${operatorSuppliedText(
+    messageWithOperatorText`signing key file ${operatorSuppliedText(
       identityPath,
-    )} is a symbolic link that ${why}. Remove the link, point it at the identity file, or name the identity file itself; no key was written.`,
+    )} is a symbolic link that ${why}. Remove the link, point it at the signing key file, or name the signing key file itself; no key was written.`,
   );
 }

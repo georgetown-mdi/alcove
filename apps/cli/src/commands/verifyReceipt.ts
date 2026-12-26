@@ -186,9 +186,9 @@ export function builder(cmd: Argv): Argv {
     .option("identity-file", {
       type: "string",
       describe:
-        "path to your signing identity file, whose certificate anchors your " +
+        "path to your signing key file, whose certificate anchors your " +
         "own certificate in the signed receipt; overrides signing.identity_file " +
-        "in --config-file and the identity 'alcove signing fingerprint' " +
+        "in --config-file and the key 'alcove signing fingerprint' " +
         "keeps for you. With none of them, your own certificate is left " +
         "unanchored",
     })
@@ -670,7 +670,7 @@ const ANCHORED_CERTIFICATE_WORD: Record<
   string
 > = {
   "partner-pin": "matches a fingerprint you supplied",
-  "local-identity": "is your own signing identity's certificate",
+  "local-identity": "is your own signing key's certificate",
 };
 
 function replacedCertificateWord(replacedOn: string): string {
@@ -710,7 +710,7 @@ function unanchoredCertificateWord(
 const ANCHOR_SOURCE_PHRASE: Record<AnchoredCertificateStatus, string> = {
   "partner-pin": "a fingerprint you supplied",
   "partner-predecessor": "your partner's replaced fingerprint",
-  "local-identity": "your own signing identity",
+  "local-identity": "your own signing key",
 };
 const ASSERTED_IDENTITY_WORD: Record<AssertedIdentityStatus, string> = {
   verified: "matches an identity expected for this exchange",
@@ -816,12 +816,12 @@ function guidanceLine(guidance: SignedReceiptVerdictGuidance): string {
             "signed receipt, so this receipt is not from that party.";
     case "named-local-identity-unmatched":
       return (
-        "  the signing identity you named matches NEITHER certificate in this " +
+        "  the signing key you named matches NEITHER certificate in this " +
         "signed receipt, so it is not a receipt you signed."
       );
     case "resolved-local-identity-unmatched":
       return (
-        "  note: your own signing identity matches neither certificate in " +
+        "  note: your own signing key matches neither certificate in " +
         `this signed receipt, so it anchors neither. ${OWN_IDENTITY_UNMATCHED_SENTENCE}.`
       );
     case "no-certificate-anchored":
@@ -834,7 +834,7 @@ function guidanceLine(guidance: SignedReceiptVerdictGuidance): string {
       return (
         `  to confirm who holds the ${guidance.role}'s certificate, pass that ` +
         "party's fingerprint with --partner-fingerprint (repeatable), or name " +
-        "your own signing identity with --identity-file if that certificate " +
+        "your own signing key with --identity-file if that certificate " +
         "is yours. Until then the verdict stays short of VERIFIED."
       );
     case "ml-dsa-87-not-checked":
@@ -1279,7 +1279,7 @@ async function namedLocalIdentity(
   const identityPath = resolveNamedFile(expandTilde(identityFileArg));
   const named = await identityAnchorAt(identityPath, "named");
   if (named === undefined) {
-    const message = messageWithOperatorText`signing identity file ${namedIdentityFile(
+    const message = messageWithOperatorText`signing key file ${namedIdentityFile(
       identityFileArg,
       identityPath,
     )} does not exist`;
@@ -1309,7 +1309,7 @@ async function foundLocalIdentity(
     // The error names the path, as written and as tried.
     log.warn(
       withCommandsToCopyBeneath(
-        "the configuration's signing identity could not be read, so it " +
+        "the configuration's signing key could not be read, so it " +
           `anchors no certificate in this record: ${sanitizeErrorForDisplay(err)}`,
         err,
       ),
@@ -1326,7 +1326,7 @@ async function foundLocalIdentity(
         ? ""
         : ` '${redactAndRenderOperatorSuppliedText(operatorSuppliedText(asWritten))}'`;
     log.warn(
-      `the signing identity at ${identityFileDisplay}, named by the ` +
+      `the signing key at ${identityFileDisplay}, named by the ` +
         `configuration's signing.identity_file${asWrittenDisplay}, does not ` +
         `exist, so it ` +
         `anchors no certificate in this record`,
@@ -1359,7 +1359,7 @@ async function defaultLocalIdentity(
   } catch (err) {
     log.warn(
       withCommandsToCopyBeneath(
-        "your signing identity at the default location could not be read, " +
+        "your signing key at the default location could not be read, " +
           "so it anchors no certificate in this record: " +
           sanitizeErrorForDisplay(err),
         err,

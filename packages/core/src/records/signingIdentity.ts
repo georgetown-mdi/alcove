@@ -116,7 +116,7 @@ export const SIGNING_IDENTITY_V2_VERSION = "alcove-signing-identity/v2";
  */
 export const SIGNING_IDENTITY_MIGRATIONS: FormatMigrations<string> =
   Object.freeze({
-    fileName: "The signing identity file",
+    fileName: "The signing key file",
     versionField: "version",
     current: SIGNING_IDENTITY_V2_VERSION,
     steps: Object.freeze([
@@ -145,7 +145,8 @@ export const SIGNING_IDENTITY_MIGRATIONS: FormatMigrations<string> =
         },
       },
     ]),
-    failureRemedy: "Make a new identity, which every partner must pin again.",
+    failureRemedy:
+      "Make a new signing key, which every partner must pin again.",
   });
 
 // Domain-separation labels folded into the bytes that are signed and hashed.
@@ -304,9 +305,9 @@ export interface SigningKeyHandle {
 export class MlDsa87SigningUnavailableError extends SigningError {
   constructor() {
     super(
-      "this signing identity has an ML-DSA-87 key, and this runtime cannot " +
+      "this signing key file holds an ML-DSA-87 key, and this runtime cannot " +
         "sign with ML-DSA-87. Sign with it where ML-DSA-87 signing is " +
-        "available, or make a new identity here, which has no ML-DSA-87 key " +
+        "available, or make a new signing key here, which has no ML-DSA-87 key " +
         "and which every partner must pin again.",
     );
     this.name = "MlDsa87SigningUnavailableError";
@@ -635,7 +636,7 @@ export async function generateSigningIdentity(
 ): Promise<SigningIdentity> {
   if (identity.length === 0)
     throw new SigningError(
-      "cannot generate a signing identity for an empty identity string",
+      "cannot generate a signing key for an empty identity string",
     );
 
   const jwk = options.privateKey ?? (await generateP256PrivateJwk());
@@ -656,7 +657,7 @@ export async function generateSigningIdentity(
     (await (options.mlDsa87 ?? RUNTIME_ML_DSA_87_SUPPORT).signs());
   if (options.mlDsaPrivateKey !== undefined && !dual)
     throw new SigningError(
-      "an ML-DSA-87 key was supplied for an identity that is not dual",
+      "an ML-DSA-87 key was supplied for a signing key that is not dual",
     );
   if (options.format !== "v2")
     return {
@@ -777,9 +778,9 @@ function assertMlDsaKeyPresence(
   if (dual === (mlDsaPrivateKey !== undefined)) return;
   throw new SigningError(
     dual
-      ? "signing identity is inconsistent: its certificate has an ML-DSA-87 " +
+      ? "signing key file is inconsistent: its certificate has an ML-DSA-87 " +
           "key, and it has no ML-DSA-87 private key"
-      : "signing identity is inconsistent: it has an ML-DSA-87 private key, " +
+      : "signing key file is inconsistent: it has an ML-DSA-87 private key, " +
           "and its certificate has no ML-DSA-87 key",
   );
 }
@@ -1075,7 +1076,7 @@ function migratedIdentityDocument(document: unknown): Record<string, unknown> {
   )
     throw new Error(
       `expected version ${READABLE_SIGNING_IDENTITY_VERSIONS.join(" or ")}; this ` +
-        "is not a signing identity file of a recognized format",
+        "is not a signing key file of a recognized format",
     );
   return migrateOnRead(document, SIGNING_IDENTITY_MIGRATIONS) as Record<
     string,
@@ -1121,7 +1122,7 @@ export async function ownCertificateFingerprints(
   );
   if (!check.verified)
     throw new SigningError(
-      "signing identity is inconsistent: its succession statement " +
+      "signing key file is inconsistent: its succession statement " +
         IDENTITY_SUCCESSION_FAILURES[check.failedCheck],
     );
   return { certificate: fingerprint, predecessor: check.predecessor };
@@ -1169,12 +1170,12 @@ export async function parseSigningIdentity(
     privateKey,
     id.privateKey,
     id.certificate.publicKey,
-    "signing identity is inconsistent: the private key does not match its " +
+    "signing key file is inconsistent: the private key does not match its " +
       "certificate's public key",
   );
   if (isDualCertificate(id.certificate) && id.mlDsaPrivateKey !== undefined) {
     const mismatch =
-      "signing identity is inconsistent: the ML-DSA-87 private key does " +
+      "signing key file is inconsistent: the ML-DSA-87 private key does " +
       "not match its certificate's ML-DSA-87 public key";
     if (id.mlDsaPrivateKey.pub !== id.certificate.mlDsaPublicKey.pub)
       throw new SigningError(mismatch);
@@ -1192,7 +1193,7 @@ export async function parseSigningIdentity(
     );
     if (!check.verified)
       throw new SigningError(
-        "signing identity is inconsistent: its succession statement " +
+        "signing key file is inconsistent: its succession statement " +
           IDENTITY_SUCCESSION_FAILURES[check.failedCheck],
       );
   }
@@ -1451,8 +1452,8 @@ export async function assertPartnerCertificateTrusted(
     throw withPartnerCertificateCondition(
       new SigningError(
         "partner certificate fingerprint does not match the pinned value; the " +
-          "certificate is not the partner's pinned identity; if the partner " +
-          "made a new identity, check its fingerprint with them and trust " +
+          "certificate is not for the partner's pinned signing key; if the partner " +
+          "made a new signing key, check its fingerprint with them and trust " +
           "it: on the command line, set signing.partner_fingerprint to it",
       ),
       "divergent",
@@ -1534,17 +1535,17 @@ const IDENTITY_SUCCESSION_FAILURES: Record<2 | 3 | 4 | 5, string> = {
   2:
     "names a predecessor certificate that has an ML-DSA-87 key or does not " +
     "verify under its own key. Remove the succession member from the " +
-    "identity file, which changes no fingerprint.",
+    "signing key file, which changes no fingerprint.",
   3:
     "is beside a certificate that has no ML-DSA-87 key. Remove the " +
-    "succession member from the identity file, which changes no fingerprint.",
+    "succession member from the signing key file, which changes no fingerprint.",
   4:
     "names a predecessor certificate bound to another identity. Remove the " +
-    "succession member from the identity file, which changes no fingerprint.",
+    "succession member from the signing key file, which changes no fingerprint.",
   5:
     "has a signature that does not verify under the predecessor " +
-    "certificate's key. Remove the succession member from the identity " +
-    "file, which changes no fingerprint.",
+    "certificate's key. Remove the succession member from the signing " +
+    "key file, which changes no fingerprint.",
 };
 
 /**
