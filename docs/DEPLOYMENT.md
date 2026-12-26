@@ -542,7 +542,7 @@ A bind mount keeps its host directory's ownership inside the container, so every
 
 **When the container runs as your own account,** Alcove chooses no path under the home directory; it uses the home directory only to expand a `~` you wrote yourself, which in an ephemeral home is a different directory on every run, so write those paths out in full. The signing identity is kept in the folder mounted at `/run/signing`, never under the home directory (see [Mounting the signing identity](#mounting-the-signing-identity)).
 
-**The console takes the same route.** Its one container-internal write outside the mounts is the directory a pasted SFTP credential is written to, which the image creates under root-owned `/run` for its own account. Under `--user`, point `JOB_SFTP_CREDENTIAL_DIR` at a path that account can create:
+**The console takes the same route.** Its one container-internal write outside the mounts and `/tmp` is the directory a pasted SFTP credential is written to, which the image creates under root-owned `/run` for its own account. Under `--user`, point `JOB_SFTP_CREDENTIAL_DIR` at a path that account can create:
 
 ```sh
 docker run --rm -p 127.0.0.1:3000:3000 \
@@ -555,7 +555,9 @@ docker run --rm -p 127.0.0.1:3000:3000 \
 
 The path must sit outside every folder you mounted -- the data root, the input directory, the shared folders, and the secrets directory -- or the console refuses to start. It is container-internal and goes with the container, a pasted credential in it included, unless you mount a volume there ([CONSOLE.md](CONSOLE.md#authoring-the-sftp-connection)). The variable is required once you name an account: a console that cannot create the directory refuses to start, naming this variable.
 
-**With Docker Desktop, leave out both `--user` and `JOB_SFTP_CREDENTIAL_DIR`.** It presents your folders to whichever account the container runs as. The start command for each system is in [Start the console](../site/guides/console-start.md).
+**On a read-only root filesystem, set `JOB_SFTP_CREDENTIAL_DIR` too,** and give the container a `/tmp` in memory: `--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges --env JOB_SFTP_CREDENTIAL_DIR=/tmp/alcove-sftp-credentials`. Without the variable the console cannot prepare its default directory and refuses to start. The console command the Windows setup scripts print has these settings.
+
+**With Docker Desktop, leave out `--user`,** and leave out `JOB_SFTP_CREDENTIAL_DIR` unless the root filesystem is read-only. It presents your folders to whichever account the container runs as. The start command for each system is in [Start the console](../site/guides/console-start.md).
 
 **Check a folder before the console uses it.** Run the image's own check over it, as the account the console will run as. It writes, creates, and renames small test files in the folder, as an exchange does:
 

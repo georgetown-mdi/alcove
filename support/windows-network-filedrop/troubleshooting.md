@@ -412,13 +412,10 @@ runs as the account the image ships with, numbered 1000, which cannot write a
 folder belonging to anyone else; pass `--user "$(id -u):$(id -g)"` and it runs
 as you do - carrying the same one group, for the same reason.
 
-**If your engine is podman, `--user` may not be the end of it.** A rootless
-podman run is described as giving the container a number of its own on the host
-rather than the one it was handed, which would refuse the write with the
-folder's ownership right and both checks above clean. `--userns=keep-id`
-alongside `--user` is the thing to try. We have not run this against podman
-ourselves, so trust your screen over this paragraph, and a correction is
-welcome.
+**If your engine is podman,** and it runs rootless, leave out `--user` and use
+`--userns=keep-id:uid=1000,gid=1000` instead. We ran this with rootless Podman
+4.9.3 on Linux, over a folder on that machine. We have not run it over a network
+share volume.
 
 The console writes in the working folder and in the folder or folders shared
 with your partner. Your input folder is only read from - your CSVs are read
@@ -429,6 +426,11 @@ fine there.
 
 `permission denied`, `host is down`, or `operation not supported` at part 4,
 after part 3 passed.
+
+With Podman, `mount error(1): Operation not permitted` means that its machine is
+rootless, which cannot mount a network share.
+[Switch it to rootful](README.md#if-you-use-podman), then run the script again.
+For the other messages, read on.
 
 The checks and the volume ask the server for different versions of the
 file-sharing protocol, and the volume is the fussier of the two. Run it again,

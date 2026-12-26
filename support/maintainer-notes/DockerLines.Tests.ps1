@@ -126,6 +126,8 @@ Describe 'The commands Setup-AlcoveFileDrop.ps1 prints, in Windows PowerShell' {
 
         ($console -join ' | ') | Should -BeExactly (@(
                 'run', '--rm', '-p', '127.0.0.1:3000:3000', '--env', 'JOB_DATA_ROOT=/work',
+                '--read-only', '--tmpfs', '/tmp', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
+                '--env', 'JOB_SFTP_CREDENTIAL_DIR=/tmp/alcove-sftp-credentials',
                 '-v', "${work}:/work", '-v', 'C:\alcove\input:/input:ro', '-v', 'alcove-test:/rendezvous',
                 '--env', "JOB_RENDEZVOUS_NAME=$($folders[0].Name)",
                 '-v', "${caFile}:/etc/alcove/ca.pem:ro", '--env', 'NODE_EXTRA_CA_CERTS=/etc/alcove/ca.pem',

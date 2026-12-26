@@ -560,6 +560,8 @@ Describe 'The docker commands the closing screen prints' {
 
         ($printed.Console -join "`n") | Should -BeExactly (@(
                 '  docker run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/work `',
+                '    --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges `',
+                '    --env JOB_SFTP_CREDENTIAL_DIR=/tmp/alcove-sftp-credentials `',
                 "    -v 'C:\a\work:/work' ``",
                 "    -v 'C:\a\input:/input:ro' ``",
                 "    -v 'alcove-test:/rendezvous' ``",
@@ -1893,6 +1895,21 @@ Describe 'The setup flow, driven against a stub engine' {
             $run.Output | Should -Not -MatchExactly '(gumdi|georgetown-mdi)/alcove:' -Because $shape
         }
 
+        It 'says once that signed receipts are optional, what the signing key is, and where its folder goes' {
+            $run = Invoke-ReplayRun -EngineRoot (New-ReplayEngine -Name 'all-0-receipts')
+            $shape = Get-RunShape -Run $run
+
+            $run.Exit | Should -Be 0 -Because $shape
+            Get-RunLines -Run $run | Should -Match ([regex]::Escape(@(
+                        '',
+                        '        Signed receipts are optional: your signing key, a private key, signs a',
+                        '        receipt of each exchange, so others can check later what you and your',
+                        '        partner agreed. If you keep the key in a folder of its own, mount that',
+                        '        folder at /run/signing.',
+                        '') -join "`n")) -Because $shape
+            @([regex]::Matches($run.Output, 'Signed receipts')).Count | Should -Be 1 -Because $shape
+        }
+
         It 'shows every engine command it ran, with the password in none of its lines' {
             $run = Invoke-ReplayRun -EngineRoot (New-ReplayEngine -Name 'all-0-shown')
             $shape = Get-RunShape -Run $run
@@ -2294,6 +2311,25 @@ Describe 'The setup flow, driven against a stub engine' {
                     '  FAIL  The volume could not be mounted.',
                     '        The message above says why.') + $script:MountFailedTail)
             $run.Calls | Should -Match 'volume rm' -Because $run.Calls
+        }
+
+        It 'names the switch to a rootful machine when a rootless Podman machine cannot mount the volume' {
+            $refused = "Error: preparing container 8ed2806b7c31 for attach: mounting volume $script:OwnVolume " +
+                'for container 8ed2806b7c31: mount error(1): Operation not permitted'
+            $run = Invoke-ReplayRun -EngineRoot (Add-StoppedDocker -EngineRoot (
+                    New-ReplayEngine -Name 'podman-mount-126' -EngineName 'podman' -MountLines $refused -MountExit 126))
+
+            Assert-SetupEndsWith -Run $run -Exit 9 -Screen (($script:MountLead -replace '> docker ', '> podman ') + @(
+                    $refused,
+                    '',
+                    '  FAIL  The volume could not be mounted.',
+                    '        A rootless Podman machine cannot mount a network share. Switch the',
+                    '        machine to rootful, then run this script again:',
+                    '',
+                    '            podman machine stop',
+                    '            podman machine set --rootful',
+                    '            podman machine start') + ($script:MountFailedTail -replace '> docker ', '> podman '))
+            $run.Calls | Should -Not -Match 'machine' -Because $run.Calls
         }
     }
 }
