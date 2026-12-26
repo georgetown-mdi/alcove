@@ -63,11 +63,11 @@ const HUB_THROUGH_SCRIPT = new Map([
 const NOT_HUB = new Map([
   ["published_images.yaml published_image Pull the published image", "ghcr.io"],
   [
-    "published_images.yaml published_sftp_relay_image Pull the published SFTP relay image",
+    "published_images.yaml published_image_if_released Pull the published image",
     "ghcr.io",
   ],
   [
-    "release.yaml scan Assert the FIPS variant image engages the FIPS provider",
+    "release.yaml scan Assert each FIPS image engages the FIPS provider",
     "ghcr.io",
   ],
   ...[

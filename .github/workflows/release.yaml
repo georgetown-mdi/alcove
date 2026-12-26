@@ -67,10 +67,10 @@ jobs:
   # this answer: the pages job's production deploy and the GitHub Release's
   # Latest marker; a tag on an older line leaves each where it is. A
   # prerelease is never on the newest line, and its second answer,
-  # `prerelease`, keeps the `X.Y` and `X.Y-fips` tags where they are, marks
-  # the GitHub Release as a prerelease, and lets the pages job deploy it. The
-  # third, `moves_latest`, decides the `latest` and `latest-fips` image tags,
-  # and the SFTP relay image's `latest`:
+  # `prerelease`, keeps the `X.Y` tag and its two FIPS forms where they are,
+  # marks the GitHub Release as a prerelease, and lets the pages job deploy it.
+  # The third, `moves_latest`, decides the `latest`, `latest-fips` and
+  # `latest-fips-ubi9` image tags, and the SFTP relay image's `latest`:
   # the newest answer for a release, and for a prerelease whether the
   # repository has no published final release and no higher release tag.
   # Every other job runs the same for any answer.
@@ -164,6 +164,8 @@ jobs:
       labels: ${{ steps.meta.outputs.labels }}
       tags: ${{ steps.meta.outputs.tags }}
       fips_tags: ${{ steps.fips_meta.outputs.tags }}
+      fips_ubi9_tags: ${{ steps.fips_meta.outputs.ubi9_tags }}
+      fips_ubi9_labels: ${{ steps.fips_ubi9_meta.outputs.labels }}
       sftp_relay_tags: ${{ steps.sftp_relay_meta.outputs.tags }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -223,13 +225,14 @@ jobs:
       # The variant's tags: the default image's with `-fips` appended, so an
       # operator with a FIPS obligation pulls the same version, major.minor or
       # floating reference under a suffix that names the posture, and
-      # `latest-fips` whenever `latest` moves.
+      # `latest-fips` whenever `latest` moves. The FIPS image on UBI 9 has the
+      # same tags with `-fips-ubi9`.
       # Derived here rather than through a second metadata-action flavor, so what
       # the tags are is read off this file rather than off an action's rule for
-      # which of them a suffix reaches. The `X.Y-fips` strip runs only when the
+      # which of them a suffix reaches. The `X.Y` strip runs only when the
       # release-line job reports a release, `v<major>.<minor>.<patch>`, where it
       # is total; a prerelease is published under its exact version alone.
-      - name: Derive the FIPS variant's tags
+      - name: Derive the FIPS images' tags
         id: fips_meta
         env:
           ALCOVE_TAG: ${{ github.ref_name }}
@@ -238,16 +241,35 @@ jobs:
         run: |
           set -euo pipefail
           version="${ALCOVE_TAG#v}"
-          {
-            echo "tags<<ALCOVE_FIPS_TAGS"
-            echo "ghcr.io/georgetown-mdi/alcove:${version}-fips"
+          suffixed_tags() {
+            echo "$1<<ALCOVE_FIPS_TAGS"
+            echo "ghcr.io/georgetown-mdi/alcove:${version}$2"
             if [ "${ALCOVE_PRERELEASE}" = "false" ]; then
-              echo "ghcr.io/georgetown-mdi/alcove:${version%.*}-fips"
+              echo "ghcr.io/georgetown-mdi/alcove:${version%.*}$2"
             fi
             if [ "${ALCOVE_MOVES_LATEST}" = "true" ]; then
-              echo "ghcr.io/georgetown-mdi/alcove:latest-fips"
+              echo "ghcr.io/georgetown-mdi/alcove:latest$2"
             fi
             echo "ALCOVE_FIPS_TAGS"
+          }
+          {
+            suffixed_tags tags -fips
+            suffixed_tags ubi9_tags -fips-ubi9
+          } >>"$GITHUB_OUTPUT"
+
+      # The base of the FIPS image on UBI 9 labels itself as Red Hat's Node.js
+      # image, and a build passes those labels on. The script gives each one
+      # Alcove's value, empties it or keeps it, and adds the labels above.
+      - name: Write the labels of the FIPS image on UBI 9
+        id: fips_ubi9_meta
+        env:
+          OCI_LABELS: ${{ steps.meta.outputs.labels }}
+        run: |
+          set -euo pipefail
+          {
+            echo "labels<<ALCOVE_FIPS_UBI9_LABELS"
+            node scripts/fips-ubi9-labels.mjs
+            echo "ALCOVE_FIPS_UBI9_LABELS"
           } >>"$GITHUB_OUTPUT"
 
       # The SFTP relay image's tags: the default image's, under the relay's
@@ -266,11 +288,13 @@ jobs:
 
   # Each image, built for each architecture on a runner of that architecture
   # and pushed by digest, under no tag. The scan job reads what this pushes;
-  # the publish job merges, signs and tags it.
+  # the publish job merges, signs and tags it. The `fips` legs then build the
+  # FIPS image on UBI 9 from the image they pushed, and push it the same way.
   #
   # No build here reads or writes the GitHub Actions layer cache (type=gha),
-  # which other runs in the repository can write, so every image is built from
-  # the checkout and the pinned bases alone.
+  # which other runs in the repository can write, so no image takes a layer
+  # another run built. What a build downloads beyond its pinned bases is in
+  # docs/spec/DEPENDENCY_PINS.md.
   build:
     name: Build the ${{ matrix.image }} image (${{ matrix.arch }})
     needs: [cli, web, test, verify-tag, prepare]
@@ -313,6 +337,8 @@ jobs:
       default_arm64: ${{ steps.leg.outputs.default_arm64 }}
       fips_amd64: ${{ steps.leg.outputs.fips_amd64 }}
       fips_arm64: ${{ steps.leg.outputs.fips_arm64 }}
+      fips_ubi9_amd64: ${{ steps.ubi9_leg.outputs.fips_ubi9_amd64 }}
+      fips_ubi9_arm64: ${{ steps.ubi9_leg.outputs.fips_ubi9_arm64 }}
       sftp_relay_amd64: ${{ steps.leg.outputs.sftp_relay_amd64 }}
       sftp_relay_arm64: ${{ steps.leg.outputs.sftp_relay_arm64 }}
     steps:
@@ -323,8 +349,9 @@ jobs:
 
       # The builder image and the default image's base come from
       # Docker Hub, which limits anonymous pulls per source IP, and hosted
-      # runners share theirs; the FIPS variant's base comes from ECR Public,
-      # pulled anonymously. The token reads public images only and publishes
+      # runners share theirs; the FIPS variant's base comes from ECR Public
+      # and UBI 9 from Red Hat's registry, each pulled anonymously. The token
+      # reads public images only and publishes
       # nothing. The images a release publishes take their bases from Docker Hub
       # itself, so neither this job nor the dry run uses docker-hub-mirror.
       - name: Log in to Docker Hub
@@ -372,6 +399,46 @@ jobs:
           DIGEST: ${{ steps.push.outputs.digest }}
         run: echo "${LEG}=${DIGEST}" >>"$GITHUB_OUTPUT"
 
+      # The base support/fips-ubi9/Dockerfile pins, the one the package list
+      # and the pull-request checks in fips_base_image.yaml are for.
+      - name: Read the UBI 9 base's pin
+        id: ubi9_base
+        if: ${{ matrix.image == 'fips' }}
+        run: |
+          set -euo pipefail
+          base="$(sed -n 's/^FROM //p' support/fips-ubi9/Dockerfile)"
+          if ! [[ "${base}" =~ ^registry\.access\.redhat\.com/ubi9/[a-z0-9-]+@sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::support/fips-ubi9/Dockerfile does not name one UBI 9 image by digest on its FROM line, so the FIPS image on UBI 9 cannot be built and nothing is published." >&2
+            exit 1
+          fi
+          echo "image=${base}" >>"$GITHUB_OUTPUT"
+
+      # The recipe an agency builds with, over this leg's own FIPS image, by
+      # the digest just pushed. A stage it discards installs Red Hat's `openssl`
+      # package, at no pinned version, to read the module's name and version
+      # (docs/spec/DEPENDENCY_PINS.md, "What the build installs").
+      - name: Build the FIPS image on UBI 9 and push by digest
+        id: push_ubi9
+        if: ${{ matrix.image == 'fips' }}
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: support/fips-base
+          file: support/fips-base/Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          build-args: |
+            BASE_IMAGE=${{ steps.ubi9_base.outputs.image }}
+            ALCOVE_IMAGE=${{ matrix.repository }}@${{ steps.push.outputs.digest }}
+          labels: ${{ needs.prepare.outputs.fips_ubi9_labels }}
+          outputs: type=image,name=${{ matrix.repository }},push-by-digest=true,name-canonical=true,push=true
+
+      - name: Report the UBI 9 image's digest under this leg's name
+        id: ubi9_leg
+        if: ${{ matrix.image == 'fips' }}
+        env:
+          LEG: fips_ubi9_${{ matrix.arch }}
+          DIGEST: ${{ steps.push_ubi9.outputs.digest }}
+        run: echo "${LEG}=${DIGEST}" >>"$GITHUB_OUTPUT"
+
   # The scan gate, between the build job's pushes and the publish job's merge:
   # each leg reads one image the build job pushed, by the digest that job
   # reports and the publish job merges, on a runner of the image's own
@@ -393,7 +460,7 @@ jobs:
       # bumps every pin in one pass instead of one per attempt.
       fail-fast: false
       matrix:
-        image: [default, fips, sftp_relay]
+        image: [default, fips, fips_ubi9, sftp_relay]
         arch: [amd64, arm64]
         include:
           - image: default
@@ -401,6 +468,9 @@ jobs:
             repository: ghcr.io/georgetown-mdi/alcove
           - image: fips
             title: FIPS variant image
+            repository: ghcr.io/georgetown-mdi/alcove
+          - image: fips_ubi9
+            title: FIPS image on UBI 9
             repository: ghcr.io/georgetown-mdi/alcove
           - image: sftp_relay
             title: SFTP relay image
@@ -490,9 +560,10 @@ jobs:
       # -- are refused by OpenSSL beside them. docs/COMPLIANCE.md frames that
       # engagement as measured rather than assumed, and image_smoke.yaml
       # measures a pull request's build: without this step nothing measures
-      # the image a tag publishes, on either architecture.
-      - name: Assert the FIPS variant image engages the FIPS provider
-        if: ${{ !cancelled() && matrix.image == 'fips' && steps.image.outcome == 'success' }}
+      # the image a tag publishes, on either architecture. The FIPS image on
+      # UBI 9 has the same copy, run against its own base's module.
+      - name: Assert each FIPS image engages the FIPS provider
+        if: ${{ !cancelled() && startsWith(matrix.image, 'fips') && steps.image.outcome == 'success' }}
         env:
           IMAGE: ${{ steps.image.outputs.reference }}
         run: |
@@ -524,9 +595,10 @@ jobs:
       # The manifest-list digest, carried to the setup-scripts job so the
       # reference it stamps and the reference cosign signs below are the same
       # value. The setup scripts run the default image alone; the dockerhub job
-      # copies all three.
+      # copies all four.
       digest: ${{ steps.index.outputs.default_digest }}
       fips_digest: ${{ steps.index.outputs.fips_digest }}
+      fips_ubi9_digest: ${{ steps.index.outputs.fips_ubi9_digest }}
       sftp_relay_digest: ${{ steps.index.outputs.sftp_relay_digest }}
     steps:
       # Ahead of this job's first push, so an installer that fails leaves no
@@ -571,7 +643,7 @@ jobs:
 
       # One index per image, holding each architecture's image and the
       # provenance attestation made for it, pushed by digest under no tag. All
-      # three are read before any is signed, so an index missing an
+      # four are read before any is signed, so an index missing an
       # architecture or an attestation is never signed. The index is read from
       # a dry run, whose bytes also give the digest the push must report.
       - name: Merge each image's two builds into one index
@@ -581,6 +653,8 @@ jobs:
           DEFAULT_ARM64: ${{ needs.build.outputs.default_arm64 }}
           FIPS_AMD64: ${{ needs.build.outputs.fips_amd64 }}
           FIPS_ARM64: ${{ needs.build.outputs.fips_arm64 }}
+          FIPS_UBI9_AMD64: ${{ needs.build.outputs.fips_ubi9_amd64 }}
+          FIPS_UBI9_ARM64: ${{ needs.build.outputs.fips_ubi9_arm64 }}
           SFTP_RELAY_AMD64: ${{ needs.build.outputs.sftp_relay_amd64 }}
           SFTP_RELAY_ARM64: ${{ needs.build.outputs.sftp_relay_arm64 }}
         run: |
@@ -624,6 +698,7 @@ jobs:
 
           merge default ghcr.io/georgetown-mdi/alcove "${DEFAULT_AMD64}" "${DEFAULT_ARM64}"
           merge fips ghcr.io/georgetown-mdi/alcove "${FIPS_AMD64}" "${FIPS_ARM64}"
+          merge fips_ubi9 ghcr.io/georgetown-mdi/alcove "${FIPS_UBI9_AMD64}" "${FIPS_UBI9_ARM64}"
           merge sftp_relay ghcr.io/georgetown-mdi/alcove-sftp-relay "${SFTP_RELAY_AMD64}" "${SFTP_RELAY_ARM64}"
 
       # Keyless: no key is passed, so Fulcio issues the signing certificate
@@ -698,6 +773,28 @@ jobs:
           push-to-registry: true
           create-storage-record: false
 
+      - name: Sign the FIPS image on UBI 9
+        run: |
+          set -euo pipefail
+          cosign sign --yes \
+            ghcr.io/georgetown-mdi/alcove@${{ steps.index.outputs.fips_ubi9_digest }}
+
+      - name: Verify the signature of the FIPS image on UBI 9
+        run: |
+          set -euo pipefail
+          cosign verify \
+            --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            ghcr.io/georgetown-mdi/alcove@${{ steps.index.outputs.fips_ubi9_digest }}
+
+      - name: Attest the build provenance of the FIPS image on UBI 9
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/georgetown-mdi/alcove
+          subject-digest: ${{ steps.index.outputs.fips_ubi9_digest }}
+          push-to-registry: true
+          create-storage-record: false
+
       - name: Sign the SFTP relay image
         run: |
           set -euo pipefail
@@ -728,10 +825,11 @@ jobs:
         env:
           DEFAULT_TAGS: ${{ needs.prepare.outputs.tags }}
           FIPS_TAGS: ${{ needs.prepare.outputs.fips_tags }}
+          FIPS_UBI9_TAGS: ${{ needs.prepare.outputs.fips_ubi9_tags }}
           SFTP_RELAY_TAGS: ${{ needs.prepare.outputs.sftp_relay_tags }}
         run: |
           set -euo pipefail
-          for tags in "${DEFAULT_TAGS}" "${FIPS_TAGS}" "${SFTP_RELAY_TAGS}"; do
+          for tags in "${DEFAULT_TAGS}" "${FIPS_TAGS}" "${FIPS_UBI9_TAGS}" "${SFTP_RELAY_TAGS}"; do
             if [ -z "${tags}" ]; then
               echo "::error::The prepare job named no tag for one of the images. Nothing was tagged." >&2
               exit 1
@@ -746,6 +844,7 @@ jobs:
           }
           tag_image ghcr.io/georgetown-mdi/alcove@${{ steps.index.outputs.default_digest }} "${DEFAULT_TAGS}"
           tag_image ghcr.io/georgetown-mdi/alcove@${{ steps.index.outputs.fips_digest }} "${FIPS_TAGS}"
+          tag_image ghcr.io/georgetown-mdi/alcove@${{ steps.index.outputs.fips_ubi9_digest }} "${FIPS_UBI9_TAGS}"
           tag_image ghcr.io/georgetown-mdi/alcove-sftp-relay@${{ steps.index.outputs.sftp_relay_digest }} "${SFTP_RELAY_TAGS}"
 
   # The release's SBOM, written from a production install of the committed
@@ -959,7 +1058,7 @@ jobs:
           fi
           gh release upload "$ALCOVE_TAG" setup-script-assets/* "${RUNNER_TEMP}/sbom/alcove-${ALCOVE_TAG#v}.cdx.json" --clobber
 
-  # Docker Hub serves the same three images, signed, so a pull from either
+  # Docker Hub serves the same four images, signed, so a pull from either
   # registry is verified where it is pulled. Each is copied from the manifest
   # ghcr.io received, by the digest the publish job signed and attested, never
   # rebuilt, and is then signed and attested in place on Docker Hub under the
@@ -1090,11 +1189,12 @@ jobs:
           ALCOVE_PRERELEASE: ${{ needs.release-line.outputs.prerelease }}
           DEFAULT_DIGEST: ${{ needs.publish.outputs.digest }}
           FIPS_DIGEST: ${{ needs.publish.outputs.fips_digest }}
+          FIPS_UBI9_DIGEST: ${{ needs.publish.outputs.fips_ubi9_digest }}
           SFTP_RELAY_DIGEST: ${{ needs.publish.outputs.sftp_relay_digest }}
         run: |
           set -euo pipefail
           version="${ALCOVE_TAG#v}"
-          for digest in "${DEFAULT_DIGEST}" "${FIPS_DIGEST}" "${SFTP_RELAY_DIGEST}"; do
+          for digest in "${DEFAULT_DIGEST}" "${FIPS_DIGEST}" "${FIPS_UBI9_DIGEST}" "${SFTP_RELAY_DIGEST}"; do
             if ! [[ "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
               echo "::error::a publish job digest output is empty or not sha256: followed by 64 lowercase hex characters" >&2
               exit 1
@@ -1142,6 +1242,7 @@ jobs:
 
           copy_and_compare "${GHCR_REPOSITORY}" "${DOCKERHUB_REPOSITORY}" "${DEFAULT_DIGEST}" ""
           copy_and_compare "${GHCR_REPOSITORY}" "${DOCKERHUB_REPOSITORY}" "${FIPS_DIGEST}" "-fips"
+          copy_and_compare "${GHCR_REPOSITORY}" "${DOCKERHUB_REPOSITORY}" "${FIPS_UBI9_DIGEST}" "-fips-ubi9"
           copy_and_compare "${SFTP_RELAY_GHCR_REPOSITORY}" "${SFTP_RELAY_DOCKERHUB_REPOSITORY}" "${SFTP_RELAY_DIGEST}" ""
 
       # Signed here rather than copied: cosign 3 stores a signature as an OCI
@@ -1153,12 +1254,14 @@ jobs:
         env:
           DEFAULT_DIGEST: ${{ needs.publish.outputs.digest }}
           FIPS_DIGEST: ${{ needs.publish.outputs.fips_digest }}
+          FIPS_UBI9_DIGEST: ${{ needs.publish.outputs.fips_ubi9_digest }}
           SFTP_RELAY_DIGEST: ${{ needs.publish.outputs.sftp_relay_digest }}
         run: |
           set -euo pipefail
           for reference in \
             "${DOCKERHUB_REPOSITORY}@${DEFAULT_DIGEST}" \
             "${DOCKERHUB_REPOSITORY}@${FIPS_DIGEST}" \
+            "${DOCKERHUB_REPOSITORY}@${FIPS_UBI9_DIGEST}" \
             "${SFTP_RELAY_DOCKERHUB_REPOSITORY}@${SFTP_RELAY_DIGEST}"; do
             if ! [[ "${reference#*@}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
               echo "::error::a publish job digest output is empty or not sha256: followed by 64 lowercase hex characters" >&2
@@ -1180,6 +1283,7 @@ jobs:
         env:
           DEFAULT_DIGEST: ${{ needs.publish.outputs.digest }}
           FIPS_DIGEST: ${{ needs.publish.outputs.fips_digest }}
+          FIPS_UBI9_DIGEST: ${{ needs.publish.outputs.fips_ubi9_digest }}
           SFTP_RELAY_DIGEST: ${{ needs.publish.outputs.sftp_relay_digest }}
         run: |
           set -euo pipefail
@@ -1207,6 +1311,7 @@ jobs:
           for reference in \
             "${DOCKERHUB_REPOSITORY}@${DEFAULT_DIGEST}" \
             "${DOCKERHUB_REPOSITORY}@${FIPS_DIGEST}" \
+            "${DOCKERHUB_REPOSITORY}@${FIPS_UBI9_DIGEST}" \
             "${SFTP_RELAY_DOCKERHUB_REPOSITORY}@${SFTP_RELAY_DIGEST}"; do
             verify_signature "${reference}"
           done
@@ -1228,6 +1333,14 @@ jobs:
         with:
           subject-name: ${{ env.DOCKERHUB_REPOSITORY }}
           subject-digest: ${{ needs.publish.outputs.fips_digest }}
+          push-to-registry: true
+          create-storage-record: false
+
+      - name: Attest the build provenance of the FIPS image on UBI 9 on Docker Hub
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.DOCKERHUB_REPOSITORY }}
+          subject-digest: ${{ needs.publish.outputs.fips_ubi9_digest }}
           push-to-registry: true
           create-storage-record: false
 
@@ -1896,8 +2009,8 @@ jobs:
           cache-from: type=gha,scope=dry-run-${{ matrix.image }}-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=dry-run-${{ matrix.image }}-${{ matrix.arch }}
 
-      # The Red Hat UBI 9 image, from the -fips image the step above loaded. No
-      # release publishes it.
+      # The FIPS image on UBI 9, from the -fips image the step above loaded,
+      # with the label and package checks a pull request runs.
       - name: Build the UBI 9 FIPS image
         if: ${{ matrix.image == 'fips' }}
         run: node scripts/fips-base-smoke.mjs alcove:dry-run --build-only

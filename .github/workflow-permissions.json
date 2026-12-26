@@ -132,7 +132,7 @@
   },
   "published_images.yaml": {
     "published_image": "contents: read",
-    "published_sftp_relay_image": "contents: read"
+    "published_image_if_released": "contents: read"
   },
   "re2js_reference.yaml": {
     "compare": "contents: read",

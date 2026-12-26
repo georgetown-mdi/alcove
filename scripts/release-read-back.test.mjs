@@ -21,6 +21,7 @@ import {
   IMAGES_ONLY_RELEASES,
   PROVENANCE_PREDICATE_TYPE,
   PULL_LIMIT,
+  RELEASES_BEFORE_UBI9,
   RELEASE_ARTIFACTS,
   TIMED_OUT,
   certificateIdentity,
@@ -38,6 +39,7 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DIGEST = {
   image: `sha256:${"a".repeat(64)}`,
   fips: `sha256:${"b".repeat(64)}`,
+  "fips-ubi9": `sha256:${"f".repeat(64)}`,
   "sftp-relay": `sha256:${"c".repeat(64)}`,
   chart: `sha256:${"d".repeat(64)}`,
 };
@@ -52,6 +54,8 @@ function registry({ tags = {}, unsigned = [] } = {}) {
     "docker.io/gumdi/alcove:1.2.3": DIGEST.image,
     "ghcr.io/georgetown-mdi/alcove:1.2.3-fips": DIGEST.fips,
     "docker.io/gumdi/alcove:1.2.3-fips": DIGEST.fips,
+    "ghcr.io/georgetown-mdi/alcove:1.2.3-fips-ubi9": DIGEST["fips-ubi9"],
+    "docker.io/gumdi/alcove:1.2.3-fips-ubi9": DIGEST["fips-ubi9"],
     "ghcr.io/georgetown-mdi/alcove-sftp-relay:1.2.3": DIGEST["sftp-relay"],
     "docker.io/gumdi/alcove-sftp-relay:1.2.3": DIGEST["sftp-relay"],
     "ghcr.io/georgetown-mdi/alcove-chart:1.2.3": DIGEST.chart,
@@ -127,9 +131,20 @@ describe("what a release is held to", () => {
     ).toEqual([
       ["image", true],
       ["fips", true],
+      ["fips-ubi9", true],
       ["sftp-relay", true],
       ["chart", false],
     ]);
+  });
+
+  it("is all but the FIPS image on UBI 9 for the full release before that image", () => {
+    expect(RELEASES_BEFORE_UBI9).toEqual(["0.9.0-beta.2"]);
+    expect(releaseContents("0.9.0-beta.2")).toEqual(
+      RELEASE_ARTIFACTS.filter(({ tagSuffix }) => tagSuffix !== "-fips-ubi9"),
+    );
+    expect(releaseContents("0.9.0-beta.2")).toHaveLength(4);
+    // The next release publishes the image, and is held to it.
+    expect(releaseContents("0.9.0-beta.3")).toBe(RELEASE_ARTIFACTS);
   });
 
   it("is the two signed Alcove images for a release that published those alone", () => {
@@ -157,6 +172,7 @@ describe("a verification of a good release", () => {
       [
         ["alcove", "", "image", true],
         ["alcove", "-fips", "fips", true],
+        ["alcove", "-fips-ubi9", "fips-ubi9", true],
         ["alcove-sftp-relay", "", "sftp-relay", true],
         ["alcove-chart", "", "chart", false],
       ].flatMap(([name, suffix, artifact, attested]) => {
@@ -178,7 +194,7 @@ describe("a verification of a good release", () => {
       }),
     );
     expect(fake.calls.map((args) => args[0])).toEqual([
-      ...Array(6).fill(["verify-attestation", "verify"]).flat(),
+      ...Array(8).fill(["verify-attestation", "verify"]).flat(),
       "verify",
       "verify",
     ]);
@@ -188,9 +204,9 @@ describe("a verification of a good release", () => {
     const outcome = await verifyCommand(["--version", "v1.2.3"], registry());
     expect(outcome.exitCode).toBe(0);
     expect(outcome.version).toBe("1.2.3");
-    expect(outcome.lines).toHaveLength(23);
+    expect(outcome.lines).toHaveLength(29);
     expect(outcome.lines.at(-1)).toBe(
-      "All 22 checks passed for release 1.2.3.",
+      "All 28 checks passed for release 1.2.3.",
     );
   });
 });
@@ -248,7 +264,7 @@ describe("a verification that fails", () => {
   it("fails every artifact of a version nothing was published under", async () => {
     const fake = registry();
     const results = await verifyRelease("1.2.4", fake);
-    expect(results).toHaveLength(8);
+    expect(results).toHaveLength(10);
     expect(results.every(({ passed, kind }) => !passed && kind === "tag")).toBe(
       true,
     );
@@ -262,7 +278,7 @@ describe("a verification that fails", () => {
         fake.resolveDigest(reference.replace(":1.2.4", ":1.2.3")),
       runCosign: fake.runCosign,
     });
-    expect(fake.calls).toHaveLength(14);
+    expect(fake.calls).toHaveLength(18);
     for (const args of fake.calls) {
       expect(args).toContain(certificateIdentity("1.2.4"));
       expect(args).not.toContain("--certificate-identity-regexp");
@@ -276,7 +292,7 @@ describe("a verification that fails", () => {
     );
     expect(outcome.exitCode).toBe(1);
     expect(outcome.errors).toEqual([
-      "2 of 22 checks failed for release 1.2.3. Each FAIL line names the reference that failed. What to do: docs/RELEASES.md, The post-release checks.",
+      "2 of 28 checks failed for release 1.2.3. Each FAIL line names the reference that failed. What to do: docs/RELEASES.md, The post-release checks.",
     ]);
   });
 });
@@ -370,7 +386,7 @@ describe("a verification that could not complete", () => {
     ).toHaveLength(2);
     expect(outcome.lines.some((line) => line.startsWith("FAIL"))).toBe(false);
     expect(outcome.errors).toHaveLength(1);
-    expect(outcome.errors[0]).toContain("2 of 22 checks did not complete");
+    expect(outcome.errors[0]).toContain("2 of 28 checks did not complete");
   });
 });
 

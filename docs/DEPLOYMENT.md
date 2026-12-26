@@ -504,11 +504,11 @@ The published image runs in either of two roles depending on its first argument;
 
 The image is the recommended default. For a Windows computer with no container engine, see [NATIVE_INSTALL.md](NATIVE_INSTALL.md) (a preview, not in a release yet).
 
-It publishes two variants, differing only in what serves the cryptography. The unsuffixed tags (`X.Y.Z`, `X.Y`, `latest`) are the default and the one every command in this document names. The `-fips` tags (`X.Y.Z-fips`, `X.Y-fips`, `latest-fips`) include a CMVP-validated OpenSSL FIPS provider instead, at roughly 1.8x the size and with the SFTP restrictions in [FIPS_SFTP_PROFILE.md](FIPS_SFTP_PROFILE.md); take one only under a FIPS obligation. Which artifact has which posture is in [RELEASES.md](RELEASES.md#which-image-has-which-posture), and what may be claimed of the variant is in [COMPLIANCE.md](COMPLIANCE.md#fips-140). Everything below holds for both.
+It publishes three variants, which differ in what serves the cryptography. The unsuffixed tags (`X.Y.Z`, `X.Y`, `latest`) are the default and the one every command in this document names. The `-fips` tags (`X.Y.Z-fips`, `X.Y-fips`, `latest-fips`) include a CMVP-validated OpenSSL FIPS provider instead, at roughly 1.8x the size and with the SFTP restrictions in [FIPS_SFTP_PROFILE.md](FIPS_SFTP_PROFILE.md); take one only under a FIPS obligation. From the release after 0.9.0-beta.2, the `-fips-ubi9` tags (`X.Y.Z-fips-ubi9`, `X.Y-fips-ubi9`, `latest-fips-ubi9`) are the same program on Red Hat Universal Base Image 9, with that base's own FIPS provider, for an agency that runs on Red Hat's software. Red Hat does not support or certify that image. Which artifact has which posture is in [RELEASES.md](RELEASES.md#which-image-has-which-posture), and what may be claimed of the variant is in [COMPLIANCE.md](COMPLIANCE.md#fips-140). Everything below holds for each, except that the `-fips-ubi9` image has no `smbclient`, so `alcove doctor probe` does not run in it.
 
 ### The user the image runs as
 
-Both roles run unprivileged in both variants. Left alone they run as the image's `node` account, **uid 1000, gid 1000**; both also run as an account you name with `--user` (below). Neither role runs as root, and the program files inside the container belong to `root`, so the running process cannot rewrite its own code. The number 1000 is the base image's default, not an Alcove requirement.
+Both roles run unprivileged in every variant. Left alone they run as the image's `node` account, **uid 1000, gid 1000**; both also run as an account you name with `--user` (below). Neither role runs as root, and the program files inside the container belong to `root`, so the running process cannot rewrite its own code. The number 1000 is the base image's default, not an Alcove requirement.
 
 The CLI also runs as an arbitrary uid with gid 0, as OpenShift starts a container: the image's own `/work` and home directory belong to group 0 with the owner's permissions, and no file under `/app` is writable by group 0 ([Kubernetes and OpenShift](#kubernetes-and-openshift)).
 
@@ -616,7 +616,7 @@ Pass `serve` as the first argument to run the console server as PID 1 in place o
 
 ### Building on your agency's FIPS base image
 
-If your agency has approved its own FIPS base image, build Alcove on it instead of running the published `-fips` image. The build puts a released Alcove on your base, leaves your base's FIPS module as it is, and clears the setuid and setgid bits of the files on it.
+If your agency has approved its own FIPS base image, build Alcove on it instead of running a published FIPS image. If it is Red Hat Universal Base Image 9, look first at the published `-fips-ubi9` image, which is this same build on Red Hat's minimal Node 26 image, signed and scanned by the project ([Which image has which posture](RELEASES.md#which-image-has-which-posture)). The build puts a released Alcove on your base, leaves your base's FIPS module as it is, and clears the setuid and setgid bits of the files on it.
 
 **Which bases work.** The base needs a glibc userland (not Alpine), `dnf` or `microdnf`, and its vendor's FIPS provider at `/usr/lib64/ossl-modules/fips.so`. The project's CI builds and runs it on Amazon Linux 2023 with the certified module, on Red Hat UBI 9 and 10, and on Red Hat's minimal Node 26 image on UBI 9. A base with no FIPS provider stops the build with a message saying what to install.
 
@@ -691,7 +691,9 @@ On 2026-12-26, on a Red Hat Enterprise Linux 9.9 virtual machine (x86_64) in FIP
 - each image named "Red Hat Enterprise Linux 9 - OpenSSL FIPS Provider", 3.0.7-cda111b5812c30d4, at startup;
 - on each, two containers completed a quick exchange and an authenticated exchange over a shared folder.
 
-Those images were built from an earlier form of the recipe, with `podman build --security-opt label=disable`. Red Hat's certificate for RHEL 9 [lists Dell PowerEdge and IBM POWER10 machines](notes/fips-provider-surface.md#no-certificate-covers-the-base-that-ships), not a virtual machine. All the measurements, and what they do not cover, are in [fips-variant-image.md](notes/fips-variant-image.md#on-an-agencys-own-base-image).
+Those images were built from an earlier form of the recipe, with `podman build --security-opt label=disable`. Red Hat's certificate for RHEL 9 [lists Dell PowerEdge and IBM POWER10 machines](notes/fips-provider-surface.md#no-certificate-covers-the-base-that-ships), not a virtual machine. The published `-fips-ubi9` image itself has not been measured on a host in FIPS mode. All the measurements, and what they do not cover, are in [fips-variant-image.md](notes/fips-variant-image.md#on-an-agencys-own-base-image).
+
+Red Hat is a trademark of Red Hat, LLC, registered in the United States and other countries.
 
 ### Restricting the container's outbound network access
 

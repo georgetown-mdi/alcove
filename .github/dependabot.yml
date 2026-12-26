@@ -222,7 +222,7 @@ updates:
       # ecosystems; the semver-*-days keys are supported for npm only.
       default-days: 7
 
-  # The Red Hat image CI builds the UBI 9 FIPS image on. A bump here fails
+  # The Red Hat image the published UBI 9 FIPS image is built on. A bump here fails
   # fips_base_image.yaml until NOTICE-os-packages-fips-ubi9.tsv is regenerated
   # in the same pull request. Whether Dependabot can read Red Hat's registry is
   # unverified; docs/spec/DEPENDENCY_PINS.md gives the move by hand.
