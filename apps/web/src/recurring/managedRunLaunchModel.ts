@@ -87,7 +87,9 @@ import { meetingPointFromSecret } from "@psi/managed/managedMeetingPoint";
 import { recordedPartnerCertificateTrust } from "@psi/managed/managedRecordPartnerCertificate";
 
 import {
+  NO_DIRECT_CONNECTION_TITLE,
   RELAY_KEY_NOT_REGISTERED_TITLE,
+  noDirectConnectionMessage,
   webFailureMessage,
   webRemedyForCause,
 } from "@exchange/webFailureRemedy";
@@ -697,9 +699,10 @@ export function withShownCause(
  *
  * Whatever state it lands on, the launch error reaches the operator only
  * through {@link managedRunCausePlacement}. The transport state of a connection
- * that did not open with this site's relay switched off
- * (`failedWithDefaultRelayOff`) adds {@link MANAGED_DEFAULT_RELAY_OFF_REMEDY}
- * to its own copy.
+ * that did not open though both sides were online states that and each side's
+ * way to a relay; any other that did not open with this site's relay switched
+ * off (`failedWithDefaultRelayOff`) adds
+ * {@link MANAGED_DEFAULT_RELAY_OFF_REMEDY} to its own copy.
  */
 export function classifyManagedRunFailure(
   error: unknown,
@@ -720,7 +723,16 @@ export function classifyManagedRunFailure(
     error,
     managedRunCausePlacement(state.kind),
   );
-  return state.kind === "transport" && failedWithDefaultRelayOff(error)
+  if (state.kind !== "transport") return shown;
+  const switchedOff = failedWithDefaultRelayOff(error);
+  const cause = failureCauseOf(error);
+  if (cause?.kind === "no-direct-connection")
+    return {
+      ...shown,
+      title: NO_DIRECT_CONNECTION_TITLE,
+      message: noDirectConnectionMessage(cause, "saved", switchedOff),
+    };
+  return switchedOff
     ? {
         ...shown,
         message: `${shown.message} ${MANAGED_DEFAULT_RELAY_OFF_REMEDY}`,

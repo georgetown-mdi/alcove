@@ -107,8 +107,10 @@ import { quickExchangeSftpRefusalCopy } from "@console/quickExchangeSftpRefusal"
 
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
+  NO_DIRECT_CONNECTION_TITLE,
   PARTNER_CHANNEL_NOT_RELIABLE_TITLE,
   UNREAD_MESSAGES_OVER_LIMIT_TITLE,
+  noDirectConnectionMessage,
   relayFailureTitle,
   sftpFailureTitle,
   webFailureMessage,
@@ -1355,6 +1357,12 @@ function securityContent(
   };
 }
 
+/** What the inviter does where the partner, not this side, turns on a relay:
+ * the partner can use the same invitation while this page waits on it. */
+const PARTNER_RELAY_RETRY_STEP =
+  "If only your partner turns on a relay, they can use the same invitation: " +
+  "choose Try again and keep this page open.";
+
 /** A partner who never connected, or a connection that failed or stopped for a
  * cause this browser can name. */
 function connectionContent(
@@ -1454,6 +1462,22 @@ function connectionContent(
       title: COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
       message: `${failureCauseSentence(ownCause)} ${COORDINATION_SERVER_CONNECTION_FAILED_REMEDY}`,
     };
+  // Both sides were online and no path between them opened: the catalog's
+  // sentence and each side's way to a relay, with what the attempt itself
+  // reported in the report.
+  if (ownCause?.kind === "no-direct-connection") {
+    const switchedOff = failedWithDefaultRelayOff(error);
+    return {
+      category,
+      title: NO_DIRECT_CONNECTION_TITLE,
+      message: noDirectConnectionMessage(ownCause, seat, switchedOff),
+      ...((switchedOff || !ownCause.turnRelay) && {
+        freshInvitationBesideRetry: true as const,
+        ...(seat === "inviter" && { retryStep: PARTNER_RELAY_RETRY_STEP }),
+      }),
+      ...reportedCauseFields(sanitizedFailureMessage(error)),
+    };
+  }
   // The coordination server refused this browser's key: the connection copy
   // below would call it a temporary problem, which a retry does not clear. The
   // `config` category withholds the retry, and each seat offers the fresh

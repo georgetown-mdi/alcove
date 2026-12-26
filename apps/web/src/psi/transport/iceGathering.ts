@@ -1,4 +1,5 @@
 import { ConnectionError } from "@alcove/errors/errors";
+import { markFailureCause } from "@alcove/failure-causes/failureCause";
 
 import { ALLOWED_RELAYS_REMEDY } from "./relayRestriction";
 
@@ -42,6 +43,9 @@ export interface IceGatheringRecord {
   /** Whether the run left out the build's default relay because the
    * exchange has it switched off. */
   defaultRelayOff: boolean;
+  /** Whether the partner's session description arrived, which only a partner
+   * who is online sends. */
+  partnerDescribed: () => boolean;
 }
 
 /** What a run left out of the relays it lists. */
@@ -137,6 +141,11 @@ export function watchIceGathering(conn: DataConnection): void {
     relayGathered: false,
     gatheringComplete: pc.iceGatheringState === "complete",
     turnErrors: [],
+    // Read off the peer connection held here, since PeerJS drops its own
+    // before a failed open is reported. A test double may lack the property.
+    partnerDescribed: () =>
+      ((pc.remoteDescription as RTCSessionDescription | null | undefined) ??
+        null) !== null,
     ...relaysLeftOutOf(conn),
   };
   records.set(conn, record);
@@ -323,8 +332,39 @@ function gatheringFailureMessage(
   return `${lead} ${subject} ${RELAY_REMEDY}`;
 }
 
+/** Whether `failure` is PeerJS's report that ICE gave up on a connection. */
+function isNegotiationFailure(failure: Error): boolean {
+  return (
+    (failure as { type?: unknown }).type ===
+    ("negotiation-failed" satisfies `${BaseConnectionErrorType.NegotiationFailed}`)
+  );
+}
+
 /**
- * `failure` as the error an unopened `conn` rejects with: a `transport`
+ * `failure` as the error an unopened `conn` rejects with
+ * ({@link unopenedFailure}), marked with the catalog's `no-direct-connection`
+ * cause where the partner's session description arrived and the open then ran
+ * out its time or ICE gave up: both parties were online and no path opened.
+ */
+export function withIceServerFailure(
+  conn: DataConnection,
+  failure: Error,
+  timedOut: boolean,
+): Error {
+  const shown = unopenedFailure(conn, failure, timedOut);
+  const record = records.get(conn);
+  return record !== undefined &&
+    record.partnerDescribed() &&
+    (timedOut || isNegotiationFailure(failure))
+    ? markFailureCause(shown, {
+        kind: "no-direct-connection",
+        turnRelay: record.turnUrls.length > 0,
+      })
+    : shown;
+}
+
+/**
+ * `failure` with what the run's relays add to it: a `transport`
  * {@link ConnectionError} naming the failed relay where
  * {@link relayFailureMessage} finds one; else `failure` with the relays the
  * allowed relays left out and {@link ALLOWED_RELAYS_REMEDY} added to its
@@ -335,7 +375,7 @@ function gatheringFailureMessage(
  * `failure` is not kept as a cause: a PeerJS negotiation error names the
  * remote rendezvous id, and the callers redact only the error they throw.
  */
-export function withIceServerFailure(
+function unopenedFailure(
   conn: DataConnection,
   failure: Error,
   timedOut: boolean,

@@ -9,12 +9,16 @@ import {
   MATCHES_OVER_LIMIT_REMEDY,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   PARTNER_LEFT_BEFORE_START_REMEDY,
+  PARTNER_RELAY_STEP,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
+  RELAY_GETS_ROUND_IT,
   SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
+  WEB_INVITER_SENDS_A_NEW_ONE,
   failureCauseOf,
+  failureCauseSentence,
   relayConnectionFailedRemedy,
   relayProofExpiredRemedy,
   relayRegistrarUnreachableRemedy,
@@ -35,9 +39,13 @@ import {
   SFTP_CONNECTIONS_REFUSED_WEB_REMEDY,
   managedRelayKeyNotRegisteredRemedy,
 } from "@psi/managed/managedFailureCopy";
+import {
+  SET_RELAY_LABEL,
+  WEBSOCKET_RELAY_URL_SETTING,
+} from "@psi/transport/ownRelaySetting";
+import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
 import { FINAL_MESSAGE_UNCONFIRMED_WEB_REMEDY } from "@psi/runWarnings";
 import { RETAIN_FILES_LABEL } from "@console/exchangeFilesModel";
-import { WEBSOCKET_RELAY_URL_SETTING } from "@psi/transport/ownRelaySetting";
 import { turnKeyFailureText } from "@psi/transport/providerTurn";
 
 import type {
@@ -63,6 +71,57 @@ export const COORDINATION_SERVER_CONNECTION_FAILED_TITLE =
  * console. */
 export const NO_DIRECT_CONNECTION_TITLE =
   "Your networks did not allow a direct connection";
+
+/** The page a run whose networks let no direct connection open was started
+ * from, which decides where its relay is turned on. */
+export type NoDirectConnectionSeat = "inviter" | "acceptor" | "saved";
+
+/** What each seat does to use a relay of its own, `turnOn` standing for the
+ * control its Connection settings offer. */
+const OWN_RELAY_STEPS: {
+  readonly [Seat in NoDirectConnectionSeat]: (turnOn: string) => string;
+} = {
+  inviter: (turnOn) =>
+    `choose Start over with a fresh invitation, ${turnOn} under Connection ` +
+    "settings, and send your partner the new invitation.",
+  acceptor: (turnOn) =>
+    `reload this page, ${turnOn} under Connection settings, and accept the ` +
+    "invitation again.",
+  saved: (turnOn) =>
+    `${turnOn} under Connection settings on this exchange's page, then try ` +
+    "again.",
+};
+
+/**
+ * The catalog's sentence for a run whose networks let no direct connection
+ * open, then what each side does to use a relay. `switchedOff` says the build
+ * offers its relay server and this run left it off, so the step names that
+ * switch; a run with no relay in a build with no such switch sets its own.
+ */
+export function noDirectConnectionMessage(
+  cause: FailureCauseOfKind<"no-direct-connection">,
+  seat: NoDirectConnectionSeat,
+  switchedOff: boolean,
+): string {
+  const newInvitation =
+    seat === "acceptor" ? ` ${WEB_INVITER_SENDS_A_NEW_ONE}` : "";
+  const sentence = failureCauseSentence(cause);
+  if (cause.turnRelay && !switchedOff)
+    return (
+      `${sentence} Ask your partner to use a relay too: ` +
+      `${PARTNER_RELAY_STEP}.${newInvitation} Then try again.`
+    );
+  const turnOn = switchedOff
+    ? `turn on "${DEFAULT_RELAY_SWITCH_LABEL}"`
+    : `choose "${SET_RELAY_LABEL}"`;
+  const lead = cause.turnRelay
+    ? "Another relay may get round this."
+    : RELAY_GETS_ROUND_IT;
+  return (
+    `${sentence} ${lead} On your side, ${OWN_RELAY_STEPS[seat](turnOn)} On ` +
+    `your partner's side: ${PARTNER_RELAY_STEP}.${newInvitation}`
+  );
+}
 
 /** The title over a run whose TURN provider refused the key id or its API
  * token; shared by the web app's runs and the console. */
@@ -218,8 +277,8 @@ const WEB_FAILURE_REMEDIES: {
   // cannot tell a certificate that did not verify from any other failure.
   "coordination-certificate-unverified": undefined,
   "partner-left-before-start": () => PARTNER_LEFT_BEFORE_START_REMEDY,
-  // Each run states this in copy of its own, which names where that run's
-  // relay is turned on.
+  // Each seat states this in noDirectConnectionMessage, which names where that
+  // run's relay is turned on.
   "no-direct-connection": undefined,
   // A saved exchange's, whose key is set on its own page. A one-off run states
   // this in its own copy (oneOffTurnKeyFailure).

@@ -4,6 +4,7 @@ import { default as EventEmitter } from "eventemitter3";
 
 import { ConnectionError } from "@alcove/errors/errors";
 import { classifyFailure } from "@alcove/core/failureClass";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import {
@@ -27,6 +28,7 @@ const RELAY_URL = "turns:relay.example.org:443";
 /** A peer connection holding only what the watch reads. */
 class FakePeerConnection extends EventTarget {
   iceGatheringState: RTCIceGatheringState = "new";
+  remoteDescription: { type: "answer" } | null = null;
   constructor(private readonly iceServers: Array<RTCIceServer>) {
     super();
   }
@@ -37,6 +39,10 @@ class FakePeerConnection extends EventTarget {
     this.dispatchEvent(
       Object.assign(new Event("icecandidate"), { candidate: { type } }),
     );
+  }
+  /** The partner's session description arrives. */
+  partnerAnswers(): void {
+    this.remoteDescription = { type: "answer" };
   }
   finishGathering(): void {
     this.iceGatheringState = "complete";
@@ -439,6 +445,86 @@ describe("dialAsAcceptor with a relay configured", () => {
       `Relay server ${RELAY_URL} did not give a relay address.`,
     );
   });
+
+  const STUN_ONLY = [{ urls: ["stun:stun.example.org:3478"] }];
+
+  test.each([
+    { servers: STUN_ONLY, turnRelay: false },
+    { servers: undefined, turnRelay: true },
+  ])(
+    "a partner who answered and an open that ran out its time is the no-direct-connection cause, with turnRelay $turnRelay",
+    async ({ servers, turnRelay }) => {
+      const error = await dialFailure(
+        (pc) => {
+          pc.partnerAnswers();
+          pc.gather(turnRelay ? "relay" : "host");
+        },
+        undefined,
+        [],
+        servers,
+      );
+      expect(failureCauseOf(error)).toEqual({
+        kind: "no-direct-connection",
+        turnRelay,
+      });
+      expect((error as Error).message).toBe(
+        "timed out opening a connection to the inviter",
+      );
+    },
+  );
+
+  test("a partner who answered with a relay that gave no address keeps the relay's own account beside the cause", async () => {
+    const error = await dialFailure((pc) => {
+      pc.partnerAnswers();
+      pc.fail(RELAY_URL, 401, "Unauthorized");
+    });
+    expect((error as Error).message).toContain("(error 401: Unauthorized)");
+    expect(failureCauseOf(error)).toEqual({
+      kind: "no-direct-connection",
+      turnRelay: true,
+    });
+  });
+
+  test("an open that ran out its time with no answer from the partner names no cause", async () => {
+    const error = await dialFailure(
+      (pc) => pc.gather("host"),
+      undefined,
+      [],
+      STUN_ONLY,
+    );
+    expect(failureCauseOf(error)).toBeUndefined();
+  });
+
+  test("an attempt the total budget cut short names no cause", async () => {
+    const error = await dialFailure(
+      (pc) => pc.partnerAnswers(),
+      { openTimeoutMs: 1000, totalTimeoutMs: 20 },
+      [],
+      STUN_ONLY,
+    );
+    expect(failureCauseOf(error)).toBeUndefined();
+  });
+
+  test.each([
+    { type: "negotiation-failed", named: true },
+    { type: "connection-closed", named: false },
+  ])(
+    "a $type connection error after the partner answered names the cause: $named",
+    async ({ type, named }) => {
+      const pc = new FakePeerConnection(STUN_ONLY);
+      pc.partnerAnswers();
+      const fake = new FakeConn(pc);
+      const opening = waitForConnectionOpen(fake as unknown as DataConnection);
+      fake.emit("error", new FakePeerError(type, "Negotiation failed."));
+      // PeerJS drops its peer connection in the turn it reports the failure.
+      Object.assign(fake, { peerConnection: null });
+      const error: unknown = await opening.catch((err: unknown) => err);
+      expect(failureCauseOf(error)).toEqual(
+        named ? { kind: "no-direct-connection", turnRelay: false } : undefined,
+      );
+      expect((error as Error).message).toBe("Negotiation failed.");
+    },
+  );
 
   test("a failed open names the relays the allowed relays left out, and the remedy, after any relay failure", async () => {
     const leftOut = "turn:partner.example.net:3478";

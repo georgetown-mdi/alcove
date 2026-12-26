@@ -11,6 +11,7 @@ import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/connection/frameSize";
 import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
 import { buildOutputTable } from "@alcove/core/payloadExchange";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
+import { markFailureCause } from "@alcove/failure-causes/failureCause";
 import { prepareForExchange } from "@alcove/core/exchange";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
@@ -49,6 +50,7 @@ import {
 } from "@psi/transport/iceGathering";
 import { AcceptedSignalingServerUnsetError } from "@psi/jobClient/signalingServerClient";
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
+import { NO_DIRECT_CONNECTION_TITLE } from "@exchange/webFailureRemedy";
 import { keptWorkingFolderFilesSteps } from "@console/consoleInvitationModel";
 
 import type { CSVRow } from "@alcove/csv/file";
@@ -347,6 +349,98 @@ describe("failureFor", () => {
         expect(failure.freshInvitationBesideRetry).toBe(true);
       },
     );
+
+    const noPath = (turnRelay: boolean, defaultRelayOff: boolean) => {
+      const peer = {};
+      recordRelaysLeftOut(peer, [], defaultRelayOff);
+      return markFailureCause(
+        withPeerRelaysLeftOut(
+          peer,
+          Object.assign(new Error("Negotiation of connection failed."), {
+            type: "webrtc",
+          }),
+        ),
+        { kind: "no-direct-connection", turnRelay },
+      );
+    };
+    const partnerStep =
+      'in the web app, they turn on "Use this site\'s relay server" under ' +
+      "Connection settings; on the command line, they set connection.turn.";
+    const newInvitation =
+      " A partner who just invited you from the web app then sends you a new " +
+      "invitation.";
+    const bothOnline =
+      "You and your partner were both online, but your networks did not let " +
+      "you connect directly";
+
+    test.each([
+      [
+        "inviter",
+        true,
+        'choose Start over with a fresh invitation, turn on "Use this ' +
+          "site's relay server\" under Connection settings, and send your " +
+          "partner the new invitation.",
+        "",
+      ],
+      [
+        "inviter",
+        false,
+        'choose Start over with a fresh invitation, choose "Set a relay" ' +
+          "under Connection settings, and send your partner the new " +
+          "invitation.",
+        "",
+      ],
+      [
+        "acceptor",
+        true,
+        'reload this page, turn on "Use this site\'s relay server" under ' +
+          "Connection settings, and accept the invitation again.",
+        newInvitation,
+      ],
+      [
+        "acceptor",
+        false,
+        'reload this page, choose "Set a relay" under Connection settings, ' +
+          "and accept the invitation again.",
+        newInvitation,
+      ],
+    ] as const)(
+      "the %s's networks let no direct connection open, with this site's relay switched off %s: both sides' way to a relay",
+      (seat, switchedOff, ownStep, ending) => {
+        const failure = failureFor("exchange", noPath(false, switchedOff), {
+          channel: "browser",
+          seat,
+        });
+        expect(failure.title).toBe(NO_DIRECT_CONNECTION_TITLE);
+        expect(failure.message).toBe(
+          `${bothOnline}. A relay usually gets round this, and a relay on ` +
+            `one side is often enough. On your side, ${ownStep} On your ` +
+            `partner's side: ${partnerStep}${ending}`,
+        );
+        expect(failure.reportedCause).toBe("Negotiation of connection failed.");
+        expect(failure.retry).toBe("offered");
+        expect(failure.freshInvitationBesideRetry).toBe(true);
+        expect(failure.retryStep).toBe(
+          seat === "inviter"
+            ? "If only your partner turns on a relay, they can use the same " +
+                "invitation: choose Try again and keep this page open."
+            : undefined,
+        );
+      },
+    );
+
+    test("a run whose own relay opened no connection asks for the partner's", () => {
+      const failure = failureFor("exchange", noPath(true, false), {
+        channel: "browser",
+        seat: "acceptor",
+      });
+      expect(failure.message).toBe(
+        `${bothOnline}, and no connection opened through this side's relay ` +
+          `either. Ask your partner to use a relay too: ${partnerStep}` +
+          `${newInvitation} Then try again.`,
+      );
+      expect(failure.freshInvitationBesideRetry).toBeUndefined();
+    });
 
     test("each remedy points at the exchange's Connection settings", () => {
       expect(INVITER_DEFAULT_RELAY_OFF_REMEDY).toBe(

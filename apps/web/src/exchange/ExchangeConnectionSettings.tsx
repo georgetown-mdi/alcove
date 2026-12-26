@@ -12,6 +12,7 @@ import {
 
 import {
   RELAY_URL_FIELD_LABELS,
+  SET_RELAY_LABEL,
   WEBSOCKET_RELAY_URL_LABEL,
 } from "@psi/transport/ownRelaySetting";
 import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
@@ -177,7 +178,7 @@ export function RelayFields({
       summary={summary ?? (turnKeySet ? NO_RELAY_URLS_SET : NO_RELAY_SET)}
       isSet={summary !== undefined}
       settingName="relay"
-      setLabel="Set a relay"
+      setLabel={SET_RELAY_LABEL}
       actionRef={actionRef}
       actions={!fixed}
       onOpen={() => {

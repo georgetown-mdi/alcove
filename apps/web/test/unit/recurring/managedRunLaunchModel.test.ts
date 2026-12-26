@@ -56,6 +56,7 @@ import { ManagedExchangeNotRunnableError } from "@psi/managed/managedExchangeRun
 import { ManagedRelayRegistrationError } from "@psi/managed/managedRelayRegistration";
 import { ManagedRunStoppedError } from "@psi/managed/managedWindowRuns";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
+import { NO_DIRECT_CONNECTION_TITLE } from "@exchange/webFailureRemedy";
 import { NO_STANDING_CONDITION } from "@psi/managed/managedExchangeRecord";
 import { PartnerNoShowError } from "@psi/transport/waitForConnection";
 import { RUN_SUCCEEDED_SINCE_SAME_SECRET } from "@psi/managed/managedFailureCopy";
@@ -2017,6 +2018,55 @@ describe("classifyManagedRunFailure: the recorded tiers from the record's bookke
     ).toHaveLength(2);
     expect(failure.reportedCause).toBe("Negotiation of connection failed.");
   });
+});
+
+describe("classifyManagedRunFailure: no direct connection between the two networks", () => {
+  test.each([
+    [
+      true,
+      'turn on "Use this site\'s relay server" under Connection settings on ' +
+        "this exchange's page, then try again.",
+    ],
+    [
+      false,
+      'choose "Set a relay" under Connection settings on this exchange\'s ' +
+        "page, then try again.",
+    ],
+  ])(
+    "states both sides' way to a relay once, with this site's relay switched off %s",
+    (switchedOff, ownStep) => {
+      const peer = {};
+      recordRelaysLeftOut(peer, [], switchedOff);
+      const error = markFailureCause(
+        withPeerRelaysLeftOut(
+          peer,
+          Object.assign(new Error("connection open timed out"), {
+            type: "webrtc",
+          }),
+        ),
+        { kind: "no-direct-connection", turnRelay: false },
+      );
+      const failure = classifyAgainstOneRecord(
+        error,
+        record({ lastRun: failed("transport") }),
+        undefined,
+        NOW,
+        false,
+      );
+      expect(failure.kind).toBe("transport");
+      expect(failure.recovery).toBe("retry");
+      expect(failure.title).toBe(NO_DIRECT_CONNECTION_TITLE);
+      expect(failure.message).toBe(
+        "You and your partner were both online, but your networks did not " +
+          "let you connect directly. A relay usually gets round this, and a " +
+          `relay on one side is often enough. On your side, ${ownStep} On ` +
+          "your partner's side: in the web app, they turn on \"Use this " +
+          "site's relay server\" under Connection settings; on the command " +
+          "line, they set connection.turn.",
+      );
+      expect(failure.reportedCause).toBe("connection open timed out");
+    },
+  );
 });
 
 describe("classifyManagedRunFailure: the derived benign tiers take this run's boundary", () => {

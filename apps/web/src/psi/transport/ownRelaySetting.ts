@@ -31,6 +31,9 @@ import type { TurnProviderEntry } from "@alcove/connection-settings/connection";
 export const RELAY_URL_FIELD_LABELS: Readonly<Record<"turn" | "stun", string>> =
   { turn: "TURN server urls", stun: "STUN server urls" };
 
+/** The control that opens the relay fields where no relay is set. */
+export const SET_RELAY_LABEL = "Set a relay";
+
 /** The Connection settings field holding an exchange's own WebSocket relay
  * url. */
 export const WEBSOCKET_RELAY_URL_LABEL = "WebSocket relay url";
