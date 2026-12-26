@@ -656,7 +656,7 @@ Limits:
 
 - Only a run reports a `payload.send` column the input lacks: `alcove check` takes no input file.
 - A `payload.send` column that the input has and the metadata does not send draws no warning: the run lists it as held back.
-- `algorithms` is checked only for being a map, not for what its lists hold.
+- `algorithms` is checked only for being a map, not for what its lists hold. A name the SFTP library does not know fails a run before it reaches the server, with an error naming `connection.provider_options.algorithms`; `alcove check` does not report it.
 - A negative `keepaliveInterval` or `keepaliveCountMax` is neither refused nor warned of.
 - `alcove check` gives no line for an empty `stun` list where a `turn` entry names a provider, whose answer decides whether the run uses the built-in server.
 - The warning that `connection.allowed_relays` left out every TURN url quotes the urls it left out, those the partner's invitation set included, which no rule here refuses.

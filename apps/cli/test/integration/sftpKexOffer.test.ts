@@ -390,6 +390,55 @@ describe("what ssh2 makes of a kex value Alcove must not forward", () => {
   });
 });
 
+describe("an algorithm name ssh2 does not know", () => {
+  const dialFailure = async (
+    port: number,
+    algorithms: Record<string, unknown>,
+  ): Promise<Error> => {
+    const adapter = new SSH2SFTPClientAdapter();
+    try {
+      await adapter.connect(dialOptions(port, algorithms));
+    } catch (err) {
+      return err as Error;
+    } finally {
+      await adapter.end().catch(() => {});
+    }
+    throw new Error("the dial connected");
+  };
+
+  test.each([
+    { cipher: ["no-such-name"] },
+    { hmac: { append: ["no-such-name"] } },
+    { kex: { prepend: "no-such-name" } },
+    { compress: ["no-such-name"] },
+  ])("fails the dial naming the setting, for %j", async (algorithms) => {
+    const error = await dialFailure(1, algorithms);
+    expect(error.message).toBe(
+      "connection.provider_options.algorithms names an algorithm the SFTP " +
+        "library does not know. Correct or remove that name.",
+    );
+    // ssh2's own words, which hold the name.
+    expect((error.cause as Error).message).toBe(
+      "Unsupported algorithm: no-such-name",
+    );
+  });
+
+  test("is not read from a server that writes the same words", async () => {
+    const hostile = createDisconnectingServer(
+      "Unsupported algorithm: no-such-name",
+    );
+    try {
+      const error = await dialFailure(await hostile.port, {
+        kex: ["ecdh-sha2-nistp256"],
+      });
+      expect(error.message).toContain("Unsupported algorithm: no-such-name");
+      expect(error.message).not.toContain("provider_options");
+    } finally {
+      hostile.close();
+    }
+  });
+});
+
 describe("the constrained offer against a real SFTP server", () => {
   serverOffersAPerformableKex(
     "negotiates and connects with no operator configuration",
