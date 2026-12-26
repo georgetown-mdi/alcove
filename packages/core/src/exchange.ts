@@ -1176,8 +1176,9 @@ export interface RunExchangeOptions {
    * The mode is passed rather than assumed: it is generated into the engine's key
    * material, so an engine built for the other mode refuses the match this run needs
    * instead of quietly producing the other disclosure. `roundSizes` bounds both
-   * parties' sets in every round the engine runs, so a factory can size the engine
-   * before the first one.
+   * parties' sets in every round the engine runs, for a partner that keeps to the
+   * terms, so a factory can size the engine before the first one. A cascade set
+   * from a partner that does not can be larger.
    */
   psiEngineFactory?: (
     role: "starter" | "joiner",
