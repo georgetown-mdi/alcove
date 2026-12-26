@@ -2911,6 +2911,8 @@ export async function runProtocol(
         auth.keyStore.kind === "file" &&
         auth.saveKeyFileExclusively !== true &&
         auth.keyFileWrittenThisRun !== true,
+      accepting:
+        connection.channel === "webrtc" && connection.role === "acceptor",
     });
     if (auth !== null) markKeyStoreKind(err, auth.keyStore.kind, onlineSetup);
     markInactivityLimitRun(err, {

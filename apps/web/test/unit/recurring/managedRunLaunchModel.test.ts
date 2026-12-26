@@ -14,7 +14,6 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 import { z } from "zod";
 
 import {
-  MANAGED_DEFAULT_RELAY_OFF_REMEDY,
   classifyManagedRunFailure,
   managedReinviteRecoveryCopy,
   managedRunCausePlacement,
@@ -40,6 +39,11 @@ import {
   managedInputLastRun,
 } from "@psi/managed/managedInputGuard";
 import {
+  NO_DIRECT_CONNECTION_TITLE,
+  defaultRelayOffStep,
+  noDirectConnectionStep,
+} from "@exchange/webFailureRemedy";
+import {
   RotationPersistError,
   missedRun,
   storageFailureRun,
@@ -49,6 +53,7 @@ import {
   withPeerRelaysLeftOut,
 } from "@psi/transport/iceGathering";
 import { BrowserSshConnectionsRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
+import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { ManagedExchangeExpiredError } from "@psi/managed/managedExpiry";
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
@@ -56,7 +61,6 @@ import { ManagedExchangeNotRunnableError } from "@psi/managed/managedExchangeRun
 import { ManagedRelayRegistrationError } from "@psi/managed/managedRelayRegistration";
 import { ManagedRunStoppedError } from "@psi/managed/managedWindowRuns";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
-import { NO_DIRECT_CONNECTION_TITLE } from "@exchange/webFailureRemedy";
 import { NO_STANDING_CONDITION } from "@psi/managed/managedExchangeRecord";
 import { PartnerNoShowError } from "@psi/transport/waitForConnection";
 import { RUN_SUCCEEDED_SINCE_SAME_SECRET } from "@psi/managed/managedFailureCopy";
@@ -1990,7 +1994,7 @@ describe("classifyManagedRunFailure: the recorded tiers from the record's bookke
     expect(failure.kind).toBe("transport");
     expect(failure.recovery).toBe("retry");
     expect(failure.message).not.toMatch(/attack|tamper|desync/i);
-    expect(failure.message).not.toContain(MANAGED_DEFAULT_RELAY_OFF_REMEDY);
+    expect(failure.message).not.toContain(DEFAULT_RELAY_SWITCH_LABEL);
   });
 
   test("a connection that did not open with this site's relay switched off names the switch in the state's own copy, not the report", () => {
@@ -2010,31 +2014,19 @@ describe("classifyManagedRunFailure: the recorded tiers from the record's bookke
       false,
     );
     expect(failure.kind).toBe("transport");
-    expect(
-      failure.message.endsWith(` ${MANAGED_DEFAULT_RELAY_OFF_REMEDY}`),
-    ).toBe(true);
-    expect(
-      failure.message.split(MANAGED_DEFAULT_RELAY_OFF_REMEDY),
-    ).toHaveLength(2);
+    expect(failure.message.endsWith(` ${defaultRelayOffStep("saved")}`)).toBe(
+      true,
+    );
+    expect(failure.message.split(defaultRelayOffStep("saved"))).toHaveLength(2);
     expect(failure.reportedCause).toBe("Negotiation of connection failed.");
   });
 });
 
 describe("classifyManagedRunFailure: no direct connection between the two networks", () => {
-  test.each([
-    [
-      true,
-      'turn on "Use this site\'s relay server" under Connection settings on ' +
-        "this exchange's page, then try again.",
-    ],
-    [
-      false,
-      'choose "Set a relay" under Connection settings on this exchange\'s ' +
-        "page, then try again.",
-    ],
-  ])(
-    "states both sides' way to a relay once, with this site's relay switched off %s",
-    (switchedOff, ownStep) => {
+  test.each([true, false])(
+    "states what happened, then this page's step, with this site's relay switched off %s",
+    (switchedOff) => {
+      const cause = { kind: "no-direct-connection", relay: "none" } as const;
       const peer = {};
       recordRelaysLeftOut(peer, [], switchedOff);
       const error = markFailureCause(
@@ -2044,7 +2036,7 @@ describe("classifyManagedRunFailure: no direct connection between the two networ
             type: "webrtc",
           }),
         ),
-        { kind: "no-direct-connection", turnRelay: false },
+        cause,
       );
       const failure = classifyAgainstOneRecord(
         error,
@@ -2057,12 +2049,8 @@ describe("classifyManagedRunFailure: no direct connection between the two networ
       expect(failure.recovery).toBe("retry");
       expect(failure.title).toBe(NO_DIRECT_CONNECTION_TITLE);
       expect(failure.message).toBe(
-        "You and your partner were both online, but your networks did not " +
-          "let you connect directly. A relay usually gets round this, and a " +
-          `relay on one side is often enough. On your side, ${ownStep} On ` +
-          "your partner's side: in the web app, they turn on \"Use this " +
-          "site's relay server\" under Connection settings; on the command " +
-          "line, they set connection.turn.",
+        `${failureCauseSentence(cause)} ` +
+          noDirectConnectionStep(cause, "saved", switchedOff),
       );
       expect(failure.reportedCause).toBe("connection open timed out");
     },

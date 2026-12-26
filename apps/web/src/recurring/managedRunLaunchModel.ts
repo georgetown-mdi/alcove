@@ -89,7 +89,8 @@ import { recordedPartnerCertificateTrust } from "@psi/managed/managedRecordPartn
 import {
   NO_DIRECT_CONNECTION_TITLE,
   RELAY_KEY_NOT_REGISTERED_TITLE,
-  noDirectConnectionMessage,
+  defaultRelayOffStep,
+  noDirectConnectionStep,
   webFailureMessage,
   webRemedyForCause,
 } from "@exchange/webFailureRemedy";
@@ -702,7 +703,7 @@ export function withShownCause(
  * that did not open though both sides were online states that and each side's
  * way to a relay; any other that did not open with this site's relay switched
  * off (`failedWithDefaultRelayOff`) adds
- * {@link MANAGED_DEFAULT_RELAY_OFF_REMEDY} to its own copy.
+ * {@link defaultRelayOffStep} to its own copy.
  */
 export function classifyManagedRunFailure(
   error: unknown,
@@ -730,22 +731,17 @@ export function classifyManagedRunFailure(
     return {
       ...shown,
       title: NO_DIRECT_CONNECTION_TITLE,
-      message: noDirectConnectionMessage(cause, "saved", switchedOff),
+      message:
+        `${failureCauseSentence(cause)} ` +
+        noDirectConnectionStep(cause, "saved", switchedOff),
     };
   return switchedOff
     ? {
         ...shown,
-        message: `${shown.message} ${MANAGED_DEFAULT_RELAY_OFF_REMEDY}`,
+        message: `${shown.message} ${defaultRelayOffStep("saved")}`,
       }
     : shown;
 }
-
-/** What the transport state of a run that did not connect adds where the
- * exchange leaves this site's relay server off and could use it. */
-export const MANAGED_DEFAULT_RELAY_OFF_REMEDY =
-  "This exchange does not use this site's relay server. If a network " +
-  "blocks direct connections, turn it on under Connection settings on this " +
-  "exchange's page, then try again.";
 
 /** The state a launch failure lands on, before the launch error is offered to
  * it ({@link classifyManagedRunFailure}, which is the whole of this function's

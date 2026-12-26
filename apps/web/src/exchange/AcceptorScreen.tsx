@@ -2759,9 +2759,15 @@ function AcceptorInvitationScreen({
                   }
                 : {})}
               onTryAgain={tryAgain}
-              onTryAgainWithDefaultRelay={() =>
-                dispatch({ type: "default-relay-turned-on-for-retry" })
-              }
+              onTryAgainWithDefaultRelay={() => {
+                if (
+                  acceptorRetryAllowed(
+                    launch?.invitation.terms.expires,
+                    new Date(),
+                  )
+                )
+                  dispatch({ type: "default-relay-turned-on-for-retry" });
+              }}
               onFixColumns={backToColumns}
               onChangeConnectionSettings={() => leaveRunFor("review")}
               onPartnerCertificateAnswered={partnerCertificateAnswered}

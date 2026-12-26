@@ -16,11 +16,12 @@ import {
   watchIceGathering,
 } from "../../../src/psi/transport/iceGathering.js";
 import { ALLOWED_RELAYS_REMEDY } from "../../../src/psi/transport/relayRestriction.js";
-import { INVITER_DEFAULT_RELAY_OFF_REMEDY } from "../../../src/psi/transport/defaultRelaySwitch.js";
+import { DEFAULT_RELAY_SWITCH_LABEL } from "../../../src/psi/transport/defaultRelaySwitch.js";
 import { dialAsAcceptor } from "../../../src/psi/transport/rendezvous.js";
 import { waitForConnectionOpen } from "../../../src/psi/transport/waitForOpen.js";
 
 import type { DataConnection } from "peerjs";
+import type { NoDirectConnectionRelay } from "@alcove/failure-causes/failureCause";
 import type Peer from "peerjs";
 
 const RELAY_URL = "turns:relay.example.org:443";
@@ -245,9 +246,7 @@ describe("waitForConnectionOpen with a relay configured", () => {
     const error: unknown = await opening.catch((err: unknown) => err);
     expect(error).toBeInstanceOf(ConnectionError);
     expect(failedWithDefaultRelayOff(error)).toBe(true);
-    expect((error as Error).message).not.toContain(
-      INVITER_DEFAULT_RELAY_OFF_REMEDY,
-    );
+    expect((error as Error).message).not.toContain(DEFAULT_RELAY_SWITCH_LABEL);
   });
 
   test("a close in a run that listed the default relay, or names none, is not marked", async () => {
@@ -391,6 +390,9 @@ describe("dialAsAcceptor with a relay configured", () => {
       { urls: [RELAY_URL], username: "u", credential: "c" },
     ],
     defaultRelayOff = false,
+    websocketRelays?: NonNullable<
+      Parameters<typeof dialAsAcceptor>[2]
+    >["websocketRelays"],
   ): Promise<unknown> {
     const fake = new FakePeer(gather, iceServers);
     const dialing = dialAsAcceptor(
@@ -400,6 +402,7 @@ describe("dialAsAcceptor with a relay configured", () => {
         peerFactory: () => fake as unknown as Peer,
         relaysLeftOut,
         defaultRelayOff,
+        websocketRelays,
         ...timeouts,
       },
     ).catch((err: unknown) => err);
@@ -448,26 +451,59 @@ describe("dialAsAcceptor with a relay configured", () => {
 
   const STUN_ONLY = [{ urls: ["stun:stun.example.org:3478"] }];
 
-  test.each([
-    { servers: STUN_ONLY, turnRelay: false },
-    { servers: undefined, turnRelay: true },
+  const A_WEBSOCKET_RELAY = [
+    {
+      url: "wss://relay.example.org/relay",
+      source: "own",
+      exchangeId: "exchange",
+      relayKey: "0".repeat(64),
+    },
+  ] as const;
+
+  test.each<{
+    run: string;
+    servers?: Array<RTCIceServer>;
+    leftOut?: Array<string>;
+    websocketRelays?: typeof A_WEBSOCKET_RELAY;
+    relay: NoDirectConnectionRelay;
+  }>([
+    { run: "a STUN server", servers: STUN_ONLY, relay: "none" },
+    {
+      run: "a TURN server beside a WebSocket relay",
+      websocketRelays: A_WEBSOCKET_RELAY,
+      relay: "turn",
+    },
+    {
+      run: "a WebSocket relay",
+      servers: STUN_ONLY,
+      websocketRelays: A_WEBSOCKET_RELAY,
+      relay: "websocket",
+    },
+    {
+      run: "a relay its allowed relays left out",
+      servers: STUN_ONLY,
+      leftOut: ["turn:partner.example.net:3478"],
+      relay: "left-out",
+    },
   ])(
-    "a partner who answered and an open that ran out its time is the no-direct-connection cause, with turnRelay $turnRelay",
-    async ({ servers, turnRelay }) => {
+    "a partner who answered and an open that ran out its time is the no-direct-connection cause with relay $relay for a run with $run",
+    async ({ servers, leftOut, websocketRelays, relay }) => {
       const error = await dialFailure(
         (pc) => {
           pc.partnerAnswers();
-          pc.gather(turnRelay ? "relay" : "host");
+          pc.gather(relay === "turn" ? "relay" : "host");
         },
         undefined,
-        [],
+        leftOut,
         servers,
+        false,
+        websocketRelays,
       );
       expect(failureCauseOf(error)).toEqual({
         kind: "no-direct-connection",
-        turnRelay,
+        relay,
       });
-      expect((error as Error).message).toBe(
+      expect((error as Error).message).toContain(
         "timed out opening a connection to the inviter",
       );
     },
@@ -481,7 +517,7 @@ describe("dialAsAcceptor with a relay configured", () => {
     expect((error as Error).message).toContain("(error 401: Unauthorized)");
     expect(failureCauseOf(error)).toEqual({
       kind: "no-direct-connection",
-      turnRelay: true,
+      relay: "turn",
     });
   });
 
@@ -520,7 +556,7 @@ describe("dialAsAcceptor with a relay configured", () => {
       Object.assign(fake, { peerConnection: null });
       const error: unknown = await opening.catch((err: unknown) => err);
       expect(failureCauseOf(error)).toEqual(
-        named ? { kind: "no-direct-connection", turnRelay: false } : undefined,
+        named ? { kind: "no-direct-connection", relay: "none" } : undefined,
       );
       expect((error as Error).message).toBe("Negotiation failed.");
     },

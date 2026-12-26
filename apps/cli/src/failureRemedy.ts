@@ -27,11 +27,10 @@ import {
   MATCHES_OVER_LIMIT_REMEDY,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   PARTNER_LEFT_BEFORE_START_REMEDY,
-  PARTNER_RELAY_STEP,
+  PARTNER_RELAY_SETTINGS,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
   RELAY_GETS_ROUND_IT,
-  WEB_INVITER_SENDS_A_NEW_ONE,
   relayConnectionFailedRemedy,
   relayProofExpiredRemedy,
   relayRegistrarUnreachableRemedy,
@@ -47,6 +46,7 @@ import {
   type FailureCauseKind,
   type FailureCauseOfKind,
   type InactivityWait,
+  type NoDirectConnectionRelay,
 } from "@alcove/failure-causes/failureCause";
 import {
   keepOperatorSuppliedText,
@@ -71,6 +71,7 @@ import {
   keyStoreWords,
   newInvitationRemedy,
   newSetupRemedy,
+  sentenceStart,
   VAULT_SECRET_FOR_NEW_KEY,
   vaultSecretForNewKeyStep,
   type KeyStoreKind,
@@ -92,6 +93,8 @@ export interface RemedyContext {
    * command wrote, which may be an older copy than the partner's.
    */
   readonly fromKeyFile?: boolean;
+  /** The run is the accepting party's of a WebRTC exchange. */
+  readonly accepting?: boolean;
   /** The store the run keeps its key in; the key file where absent. */
   readonly keyStoreKind?: KeyStoreKind;
   /**
@@ -424,33 +427,67 @@ const partnerNeverArrived = (
     : remedy;
 };
 
-// An online invitation's secret is only in its run's memory, so the run that
-// tries a relay makes a new one; every other run's configuration and key file
-// were written before it dialed and still hold.
+// The accepting side turns on a relay first, since its invitation still works
+// then; the inviting side's own is for a partner who cannot. An accepting run
+// cannot tell whether its partner's invitation outlasted the run: an online
+// one does not, its secret being only in memory, and nor does a web page's
+// whose relays changed.
+const OWN_RELAY_CHECKS = {
+  turn: "correct connection.turn if it fails",
+  websocket:
+    "correct connection.websocket_relay if it fails, or add a TURN relay as " +
+    "connection.turn",
+} as const;
+
+const NEW_INVITATION_IN_SAME_FOLDER =
+  "If they send a new invitation, accept it in the same folder instead: your " +
+  "configuration keeps its relay.";
+
+const onlineInvitationNoDirectConnection = (
+  relay: NoDirectConnectionRelay,
+): string =>
+  relay === "turn"
+    ? "This invitation ended with this run. Check the address of the relay " +
+      "--turn names, then run 'alcove invite' again, send your partner the " +
+      "new invitation, and ask them to use a relay too when they accept it: " +
+      `${PARTNER_RELAY_SETTINGS}.`
+    : `${RELAY_GETS_ROUND_IT} This invitation ended with this run: run ` +
+      "'alcove invite' again, send your partner the new invitation, and ask " +
+      `them to turn on a relay when they accept it: ${PARTNER_RELAY_SETTINGS}. ` +
+      "If they cannot, name a relay of your own with --turn, as " +
+      `${TURN_RELAY_DOC_URL} shows.`;
+
 const noDirectConnection = (
-  { turnRelay }: FailureCauseOfKind<"no-direct-connection">,
-  { arrivalWait }: RemedyContext,
+  { relay }: FailureCauseOfKind<"no-direct-connection">,
+  { arrivalWait, accepting }: RemedyContext,
 ): string => {
   if (arrivalWait === "online-invitation")
-    return turnRelay
-      ? "Check that this device can reach the relay --turn names, then run " +
-          "'alcove invite' again and send your partner the new invitation. " +
-          "They can also use a relay of their own when they accept it: " +
-          `${PARTNER_RELAY_STEP}.`
-      : `${RELAY_GETS_ROUND_IT} This invitation ended with this run, so ` +
-          "run 'alcove invite' again and send your partner the new one. For " +
-          `a relay on your side, see ${TURN_RELAY_DOC_URL} and name the ` +
-          "relay with --turn. On your partner's side, when they accept: " +
-          `${PARTNER_RELAY_STEP}.`;
-  return turnRelay
-    ? "Run 'alcove relay check' to test this side's relay. If it passes, ask " +
-        `your partner to use a relay too: ${PARTNER_RELAY_STEP}. Then both ` +
-        "of you run the exchange again."
-    : `${RELAY_GETS_ROUND_IT} On your side, set connection.turn in your ` +
-        `configuration, as ${TURN_RELAY_DOC_URL} shows, then run 'alcove ` +
-        "exchange' again when your partner runs theirs; you need no new " +
-        `invitation. On your partner's side: ${PARTNER_RELAY_STEP}. ` +
-        WEB_INVITER_SENDS_A_NEW_ONE;
+    return onlineInvitationNoDirectConnection(relay);
+  if (relay === "turn" || relay === "websocket")
+    return (
+      "Run 'alcove relay check' to test this side's relay, and " +
+      `${OWN_RELAY_CHECKS[relay]}. If it passes, ask your partner to use a ` +
+      `relay too: ${PARTNER_RELAY_SETTINGS}. Then run 'alcove exchange' when ` +
+      "they start again" +
+      (accepting === true
+        ? `. ${NEW_INVITATION_IN_SAME_FOLDER}`
+        : "; they need no new invitation.")
+    );
+  const ownRelay =
+    relay === "left-out"
+      ? "add your relay's host to connection.allowed_relays, or remove that " +
+        "setting"
+      : `set connection.turn in your configuration, as ${TURN_RELAY_DOC_URL} ` +
+        "shows";
+  return accepting === true
+    ? `${RELAY_GETS_ROUND_IT} ${sentenceStart(ownRelay)}, then run 'alcove ` +
+        "exchange' when your partner starts again. " +
+        `${NEW_INVITATION_IN_SAME_FOLDER} If you cannot use a relay, ask ` +
+        `your partner to turn one on: ${PARTNER_RELAY_SETTINGS}.`
+    : `${RELAY_GETS_ROUND_IT} Ask your partner to turn one on: ` +
+        `${PARTNER_RELAY_SETTINGS}. Then run 'alcove exchange' again when ` +
+        `they try again. If they cannot, ${ownRelay}, then both of you run ` +
+        "the exchange again. They need no new invitation.";
 };
 
 /**
@@ -619,11 +656,13 @@ export function remedyForCause(
 
 const ARRIVAL_WAIT = annotationKey<ArrivalWait>("arrival wait");
 const FROM_KEY_FILE = annotationKey<true>("run from a key file");
+const ACCEPTING = annotationKey<true>("accepting party's run");
 
 /**
  * Record on `err` which flag bounded this run's wait for the partner, so the
- * command boundary that renders it names that flag, and whether the run
- * authenticated with a key file ({@link RemedyContext.fromKeyFile}). Only an
+ * command boundary that renders it names that flag, whether the run
+ * authenticated with a key file ({@link RemedyContext.fromKeyFile}), and
+ * whether it is the accepting party's ({@link RemedyContext.accepting}). Only an
  * error whose remedy reads it is annotated, one carrying the
  * partner-never-arrived or no-direct-connection cause; any other error is
  * returned unchanged.
@@ -631,13 +670,14 @@ const FROM_KEY_FILE = annotationKey<true>("run from a key file");
 export function markArrivalWait<E>(
   err: E,
   arrivalWait: ArrivalWait,
-  options: { fromKeyFile?: boolean } = {},
+  options: { fromKeyFile?: boolean; accepting?: boolean } = {},
 ): E {
   if (typeof err !== "object" || err === null) return err;
   const kind = failureCauseOf(err)?.kind;
   if (kind === "partner-never-arrived" || kind === "no-direct-connection") {
     annotate(err, ARRIVAL_WAIT, arrivalWait);
     if (options.fromKeyFile === true) annotate(err, FROM_KEY_FILE, true);
+    if (options.accepting === true) annotate(err, ACCEPTING, true);
   }
   return err;
 }
@@ -703,6 +743,7 @@ export function failureRemedy(err: unknown): string | undefined {
     : remedyForCause(cause, {
         arrivalWait: arrivalWaitOf(err),
         fromKeyFile: annotationOf(err, FROM_KEY_FILE) === true,
+        accepting: annotationOf(err, ACCEPTING) === true,
         keyStoreKind: annotationOf(err, KEY_STORE_KIND),
         noConfiguration: annotationOf(err, NO_CONFIGURATION) === true,
         hostKeyTrustForRunOnly:

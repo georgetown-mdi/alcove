@@ -64,7 +64,7 @@ function expectNamesRelay(error: unknown): void {
   expect(message).not.toContain("timed out");
   expect(failureCauseOf(error)).toEqual({
     kind: "no-direct-connection",
-    turnRelay: true,
+    relay: "turn",
   });
 }
 
@@ -178,7 +178,7 @@ test(
       });
       expect(alert.title).toBe(NO_DIRECT_CONNECTION_TITLE);
       expect(alert.retryStep).toContain(
-        `turn on "${DEFAULT_RELAY_SWITCH_LABEL}" here`,
+        `Turn on "${DEFAULT_RELAY_SWITCH_LABEL}" below`,
       );
       expect(alert.reportedCause).toBe(
         "timed out opening a connection to the inviter",

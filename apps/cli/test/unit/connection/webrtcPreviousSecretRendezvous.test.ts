@@ -204,6 +204,8 @@ async function startRendezvous(options: {
   sharedSecret: string;
   previousSharedSecret?: string;
   rendezvousTimeoutMs?: number;
+  channelOpenTimeoutMs?: number;
+  attemptMs?: number;
   held?: Record<string, number>;
   refusalDelayMs?: number;
   refuseKeyUnder?: string;
@@ -253,7 +255,8 @@ async function startRendezvous(options: {
     iceServers: options.iceServers ?? [{ urls: "stun:127.0.0.1:3478" }],
     relaysLeftOut: options.relaysLeftOut,
     rendezvousTimeoutMs: options.rendezvousTimeoutMs ?? 10_000,
-    channelOpenTimeoutMs: 10_000,
+    channelOpenTimeoutMs: options.channelOpenTimeoutMs ?? 10_000,
+    attemptMs: options.attemptMs,
     signal:
       options.signal === undefined
         ? teardown.signal
@@ -444,6 +447,39 @@ test("a wait no partner arrives at under either secret ends as a partner who nev
   expect(failure).toBeInstanceOf(ConnectionError);
   expect(failureCauseOf(failure)?.kind).toBe("partner-never-arrived");
 });
+
+test.each([
+  ["current", CURRENT],
+  ["previous", PREVIOUS],
+])(
+  "a wait that runs out after the partner was reached under the %s secret alone reports no direct connection",
+  async (_which, secret) => {
+    const { inviter, acceptor } = await idsOf(secret);
+    const { session, legUnder } = await startRendezvous({
+      role: "acceptor",
+      sharedSecret: CURRENT,
+      previousSharedSecret: PREVIOUS,
+      rendezvousTimeoutMs: 600,
+      channelOpenTimeoutMs: 100,
+      attemptMs: 200,
+      expectedRegistrations: 2,
+    });
+    legUnder(acceptor).socket.deliver({
+      type: BROKER_MESSAGE.answer,
+      src: inviter,
+      payload: { sdp: { type: "answer", sdp: "v=0\r\nanswer\r\n" } },
+    });
+
+    const failure = await session.catch((err: unknown) => err);
+    expect(failureCauseOf(failure)).toEqual({
+      kind: "no-direct-connection",
+      relay: "none",
+    });
+    expect(((failure as Error).cause as Error).message).toContain(
+      "this run's wait of",
+    );
+  },
+);
 
 describe("an id the coordination server still holds from a dropped run", () => {
   const BROKER_HOLD_MS = 90_000;

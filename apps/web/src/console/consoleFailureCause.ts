@@ -12,14 +12,12 @@ import {
   MATCHES_OVER_LIMIT_REMEDY,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   PARTNER_LEFT_BEFORE_START_REMEDY,
-  PARTNER_RELAY_STEP,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
   RELAY_GETS_ROUND_IT,
   SFTP_CONNECTIONS_REFUSED_REMEDY,
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
-  WEB_INVITER_SENDS_A_NEW_ONE,
   failureCauseSentence,
   relayConnectionFailedRemedy,
   relayProofExpiredRemedy,
@@ -75,9 +73,12 @@ import {
   WRITE_WITHOUT_RENAMING_LABEL,
 } from "./exchangeFilesModel";
 import { RUN_SIGNED, consoleStartOverStep } from "./partnerCertificateRefusal";
+import {
+  moveOutOfWorkingFolderStep,
+  upperFirst,
+} from "./consoleInvitationModel";
 import { OPEN_CONFIGURATION_LABEL } from "./mountedConfiguration";
 import { RELAY_CHECK_OPEN_LABEL } from "./relayCheckModel";
-import { moveOutOfWorkingFolderStep } from "./consoleInvitationModel";
 
 import type {
   FailureCause,
@@ -317,25 +318,52 @@ const CONSOLE_INVITATION_RELAY_KEY_REFUSED_REMEDIES = {
 // A retry is refused once the working folder's alcove.yaml changes, so a relay
 // set there is used by opening that configuration, which runs the exchange the
 // invitation set up. The relay check has a control on the inviter's screens
-// alone.
+// alone. The accepting side turns on a relay first, as in the other apps, and
+// the CLI takes a new invitation into the same alcove.yaml, relay included.
+const OPEN_THE_CONFIGURATION =
+  "choose Create an invitation on the start page and " +
+  `"${OPEN_CONFIGURATION_LABEL}"`;
+
+const OWN_RELAY_SETTINGS = {
+  turn: "connection.turn",
+  websocket: "connection.websocket_relay",
+} as const;
+
 const noDirectConnection = (
-  { turnRelay }: FailureCauseOfKind<"no-direct-connection">,
+  { relay }: FailureCauseOfKind<"no-direct-connection">,
   { seat }: ConsoleRunContext,
-): ConsoleFailureRemedy => ({
-  title: NO_DIRECT_CONNECTION_TITLE,
-  remedy: turnRelay
-    ? (seat === "acceptor"
-        ? "Run alcove relay check in the working folder to test this side's relay. "
-        : `Choose "${RELAY_CHECK_OPEN_LABEL}" to test this side's relay. `) +
-      `If it passes, ask your partner to use a relay too: ${PARTNER_RELAY_STEP}. ` +
-      "Then try again."
-    : `${RELAY_GETS_ROUND_IT} On your side, set connection.turn ` +
-      `${IN_WORKING_FOLDER_CONFIGURATION}, then choose ` +
-      `"${OPEN_CONFIGURATION_LABEL}" on the first step of a new exchange; ` +
-      "you need no new invitation. On your partner's side: " +
-      `${PARTNER_RELAY_STEP}.` +
-      (seat === "acceptor" ? ` ${WEB_INVITER_SENDS_A_NEW_ONE}` : ""),
-});
+): ConsoleFailureRemedy => {
+  const title = NO_DIRECT_CONNECTION_TITLE;
+  if (relay === "turn" || relay === "websocket")
+    return {
+      title,
+      remedy:
+        (seat === "acceptor"
+          ? "Run alcove relay check in your working folder. "
+          : `Choose "${RELAY_CHECK_OPEN_LABEL}". `) +
+        `If it fails, correct ${OWN_RELAY_SETTINGS[relay]} in alcove.yaml, ` +
+        `then ${OPEN_THE_CONFIGURATION}. If it passes, ask your partner to ` +
+        "use a relay too, then choose Try again" +
+        (seat === "acceptor" ? " or accept their new invitation." : "."),
+    };
+  const ownRelay =
+    relay === "left-out"
+      ? "add your relay's host to connection.allowed_relays in alcove.yaml"
+      : `set connection.turn ${IN_WORKING_FOLDER_CONFIGURATION}`;
+  return {
+    title,
+    remedy:
+      (relay === "none" ? `${RELAY_GETS_ROUND_IT} ` : "") +
+      (seat === "acceptor"
+        ? `${upperFirst(ownRelay)}, then ${OPEN_THE_CONFIGURATION}. Start ` +
+          "when your partner does. If they send a new invitation, accept it " +
+          "instead; it uses the same relay."
+        : `Ask your partner to turn ${relay === "none" ? "one" : "a relay"} on, ` +
+          "then choose Try again. If they " +
+          `cannot, ${ownRelay}, then ${OPEN_THE_CONFIGURATION}. They need no ` +
+          "new invitation."),
+  };
+};
 
 const partnerNeverArrived = (
   {

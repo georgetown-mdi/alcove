@@ -160,7 +160,7 @@ With **Over SFTP, in this browser**, a reload ends the wait, and the page does n
 
 The exchange starts when your partner chooses **Start exchange**.
 
-If the page shows **Your networks did not allow a direct connection**, turn on a relay on one side. If your partner turns one on, choose **Try again** and keep the page open: the same invitation works. To use one on your side, choose **Start over with a fresh invitation**, turn it on as in step 4, and send the new invitation.
+If the page shows **Your networks did not allow a direct connection**, ask your partner to turn on a relay, then choose **Try again** and keep the page open: the same invitation works. If they cannot, choose **Start over with a fresh invitation**, turn one on as in step 4, and send the new invitation.
 
 You should see: **Exchange complete** with the downloads below.
 

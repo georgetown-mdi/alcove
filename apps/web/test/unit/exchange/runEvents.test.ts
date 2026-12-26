@@ -204,7 +204,7 @@ describe("buildRunEvents", () => {
 
     events.onPartnerReached?.();
     expect(currentStageLabel(state.run)).toBe(
-      "Your partner is online. Trying to connect to them",
+      "Reached your partner. Trying to connect to them",
     );
 
     events.onStage(CONFIRMING_PROTOCOL_STAGE_ID);

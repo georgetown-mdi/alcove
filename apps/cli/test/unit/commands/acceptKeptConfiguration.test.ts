@@ -1876,6 +1876,34 @@ describe("alcove accept over a kept configuration and its key file", () => {
     expect(context).not.toHaveProperty("connection");
   });
 
+  test("a new webrtc invitation keeps the relay the configuration sets, so an acceptor who turned one on after a failed run still has it", async () => {
+    const turn = [
+      {
+        url: "turn:relay.agency-b.example:3478",
+        username: "agency-b",
+        credential: "relay-credential",
+      },
+    ];
+    const files = keptFiles({
+      webrtc: true,
+      extra: {
+        connection: {
+          channel: "webrtc",
+          role: "acceptor",
+          server: { ...KEPT_SERVER },
+          turn,
+        },
+      },
+    });
+    const token = takeToken({
+      connectionEndpoint: { channel: "webrtc", ...KEPT_SERVER },
+    });
+    const { exitCalls } = await accept(files, token);
+    expect(exitCalls).toEqual([]);
+    expect(storedKey(files).sharedSecret).toBe(token.sharedSecret);
+    expect(keptConfig(files).connection).toMatchObject({ turn });
+  });
+
   test("an offline webrtc acceptance with an input over a kept configuration with no key file writes one, then runs", async () => {
     const files = keptFiles({ webrtc: true, keyFile: false });
     const token = takeToken({

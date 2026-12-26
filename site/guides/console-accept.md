@@ -112,14 +112,14 @@ Nothing to set. Your working folder must not already hold `alcove.yaml` or `.alc
 
 Check that your partner's side is running, or will start within your console's wait. If your partner invited with the server's address on the command, their command is already waiting: start as soon as you accept.
 Choose **Start exchange**.
-The status panel shows **Getting ready**, over WebRTC **Your partner is online. Trying to connect to them** once your partner is reached, **Checking settings match**, then **Matching records (key 1 of 30)** and on through each key. You can leave the page: the run keeps going, and the start page brings you back to it.
+The status panel shows **Getting ready**, over WebRTC **Reached your partner. Trying to connect to them** once your partner is reached, **Checking settings match**, then **Matching records (key 1 of 30)** and on through each key. You can leave the page: the run keeps going, and the start page brings you back to it.
 
 You should see: **Exchange complete - 41 matched records**, with **Download result** below it. 41 is the count for the sample files.
 If the terms give you no result, you see **Exchange complete** and **Results withheld by the terms**, with no list and no count.
 
 If your partner does not start within the wait, the screen shows **Your partner did not arrive** with **Try again**.
 
-If the screen shows **Your networks did not allow a direct connection**, turn on a relay on one side. On your side, set `connection.turn` in the `alcove.yaml` the console wrote in your working folder ([TURN](../../docs/CLI.md#turn)), then choose **Open configuration in my folder** on the first step of a new exchange. You need no new invitation. A partner in the web app who turns one on sends you a new invitation.
+If the screen shows **Your networks did not allow a direct connection**, turn on a relay on your side first. Set `connection.turn` in the `alcove.yaml` the console wrote in your working folder ([TURN](../../docs/CLI.md#turn)), then choose **Create an invitation** on the start page and **Open configuration in my folder**. Start when your partner does. If they send a new invitation, accept it instead; it uses the same relay.
 
 ## What you get
 

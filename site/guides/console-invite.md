@@ -116,7 +116,7 @@ To change the terms before your partner connects, choose **Replace this invitati
 
 Your console starts waiting as soon as you choose **Create invitation**. It waits 1 hour over SFTP or a shared folder, 10 minutes over WebRTC, so agree on the time.
 Keep the console running. You can leave the page: the run keeps going, and the start page brings you back to it.
-The status panel shows **Getting ready**, over WebRTC **Your partner is online. Trying to connect to them** once your partner is reached, **Checking settings match**, then **Matching records (key 1 of 30)** and on through each key.
+The status panel shows **Getting ready**, over WebRTC **Reached your partner. Trying to connect to them** once your partner is reached, **Checking settings match**, then **Matching records (key 1 of 30)** and on through each key.
 
 You should see: **Exchange complete - 41 matched records**, with **Download result** below it. 41 is the count for the sample files.
 If the terms give you no result, you see **Exchange complete** and **Results withheld by the terms**, with no list and no count.
@@ -124,7 +124,7 @@ Once the exchange is done, the last step along the top, **Schedule it**, is the 
 
 If your partner does not start within the wait, the screen shows **Your partner did not arrive** with **Try again**. Once the invitation has expired, create a new one.
 
-If the screen shows **Your networks did not allow a direct connection**, turn on a relay on one side. If your partner turns one on, choose **Try again**. To use one on your side, set `connection.turn` in your working folder's `alcove.yaml`, then choose **Open configuration in my folder** on the first step of a new exchange. You need no new invitation.
+If the screen shows **Your networks did not allow a direct connection**, ask your partner to turn on a relay, then choose **Try again**. If they cannot, set `connection.turn` in your working folder's `alcove.yaml`, then choose **Create an invitation** on the start page and **Open configuration in my folder**. They need no new invitation.
 
 ## What you get
 

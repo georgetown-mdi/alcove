@@ -152,7 +152,7 @@ async function failWithNoPath(index: number, defaultRelayOff: boolean) {
         type: "negotiation-failed",
       }),
     ),
-    { kind: "no-direct-connection", turnRelay: false },
+    { kind: "no-direct-connection", relay: "none" },
   );
   lifecycleCall(index).onError({ category: "exchange", error });
   await expect
@@ -177,6 +177,9 @@ describe("an acceptor's run that found no direct connection", () => {
     await failWithNoPath(0, true);
 
     await expect.element(relaySwitch()).not.toBeChecked();
+    await expect
+      .element(page.getByText("accept that one instead"))
+      .toBeVisible();
     await expect
       .element(page.getByText(DEFAULT_RELAY_SWITCH_HELP))
       .toBeVisible();
@@ -234,8 +237,23 @@ describe("an acceptor's run that found no direct connection", () => {
       .toBeInTheDocument();
     expect(relaySwitch().query()).toBeNull();
     expect(button("Try again").query()).toBeNull();
-    expect(document.body.textContent).not.toContain("On your side");
+    expect(document.body.textContent).not.toContain("ask your partner to");
   });
+
+  test.each([true, false])(
+    "a click on a retry the page still shows starts no run once the invitation has expired, with the relay turned on: %s",
+    async (turnedOn) => {
+      offerSiteRelay();
+      await startExchange();
+      await failWithNoPath(0, true);
+      if (turnedOn) await userEvent.click(relaySwitch());
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(Date.now() + 365 * 24 * 60 * 60 * 1000);
+      await button("Try again").click();
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(lifecycleCalls).toHaveLength(1);
+    },
+  );
 
   test("on a site with no relay to switch on, goes back to the Connection settings with the name and file kept", async () => {
     await startExchange();

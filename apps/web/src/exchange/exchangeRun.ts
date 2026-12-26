@@ -52,8 +52,7 @@ const WAITING_STAGE_LABEL: Record<ExchangeSeat, string> = {
 };
 
 const GETTING_READY_LABEL = "Getting ready";
-const PARTNER_REACHED_LABEL =
-  "Your partner is online. Trying to connect to them";
+const PARTNER_REACHED_LABEL = "Reached your partner. Trying to connect to them";
 const CHECKING_SETTINGS_LABEL = "Checking settings match";
 
 /** The label the run screen shows for a stage core describes, so the protocol

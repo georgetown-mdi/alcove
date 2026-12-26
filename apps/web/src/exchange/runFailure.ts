@@ -33,10 +33,6 @@ import { partnerDidNotAnswerAtRelay } from "@alcove/core/connection/relayFallbac
 import { termsDifferenceRefusedBy } from "@alcove/core/protocolSetup";
 
 import {
-  ACCEPTOR_DEFAULT_RELAY_OFF_REMEDY,
-  INVITER_DEFAULT_RELAY_OFF_REMEDY,
-} from "@psi/transport/defaultRelaySwitch";
-import {
   BrowserSftpFileHandlingMismatchError,
   SFTP_FILE_HANDLING_MISMATCH_TITLE,
 } from "@psi/transport/browserSftpFileHandlingMismatch";
@@ -110,8 +106,8 @@ import {
   NO_DIRECT_CONNECTION_TITLE,
   PARTNER_CHANNEL_NOT_RELIABLE_TITLE,
   UNREAD_MESSAGES_OVER_LIMIT_TITLE,
-  acceptorNoDirectConnectionStep,
-  noDirectConnectionMessage,
+  defaultRelayOffStep,
+  noDirectConnectionStep,
   relayFailureTitle,
   sftpFailureTitle,
   webFailureMessage,
@@ -167,8 +163,6 @@ import type {
 } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ExchangeErrorCategory } from "@psi/exchangeLifecycle";
 import type { ExchangeSeat } from "./exchangeRun";
-
-import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
 
 import type {
   JobCreateRefusalReason,
@@ -247,9 +241,8 @@ export interface RunFailure {
    * retry. */
   offersDefaultRelay?: true;
   /** Set on the acceptor's run in this browser that found no direct
-   * connection and listed no relay, where the site offers none to switch on:
-   * the seat offers its way back to the Connection settings beside its
-   * retry. */
+   * connection, where the site offers no relay to switch on: the seat offers
+   * its way back to the Connection settings beside its retry. */
   offersConnectionSettings?: true;
   /** What to do before the retry. Each seat states it beside the retry alone,
    * so an alert whose invitation has expired does not. */
@@ -1369,16 +1362,12 @@ function securityContent(
   };
 }
 
-/** What the inviter does where the partner, not this side, turns on a relay:
- * the partner can use the same invitation while this page waits on it. */
-const PARTNER_RELAY_RETRY_STEP =
-  "If only your partner turns on a relay, they can use the same invitation: " +
-  "choose Try again and keep this page open.";
-
-/** What each seat's alert states and offers beside its retry where no direct
- * connection opened. */
-function noDirectConnectionRetry(
-  cause: FailureCauseOfKind<"no-direct-connection">,
+/** The step each seat's alert states beside its retry where the run did not
+ * connect and a relay may help, and what the alert offers with it: the
+ * inviter's own relay takes a fresh invitation, and the acceptor's is the
+ * site's switch where the run left it off, else its Connection settings. */
+function relayRetry(
+  retryStep: string,
   seat: "inviter" | "acceptor",
   switchedOff: boolean,
 ): Pick<
@@ -1388,14 +1377,10 @@ function noDirectConnectionRetry(
   | "offersDefaultRelay"
   | "offersConnectionSettings"
 > {
-  if (!switchedOff && cause.turnRelay) return {};
   if (seat === "inviter")
-    return {
-      retryStep: PARTNER_RELAY_RETRY_STEP,
-      freshInvitationBesideRetry: true,
-    };
+    return { retryStep, freshInvitationBesideRetry: true };
   return {
-    retryStep: acceptorNoDirectConnectionStep(switchedOff),
+    retryStep,
     ...(switchedOff
       ? { offersDefaultRelay: true as const }
       : { offersConnectionSettings: true as const }),
@@ -1509,8 +1494,12 @@ function connectionContent(
     return {
       category,
       title: NO_DIRECT_CONNECTION_TITLE,
-      message: noDirectConnectionMessage(ownCause, seat, switchedOff),
-      ...noDirectConnectionRetry(ownCause, seat, switchedOff),
+      message: failureCauseSentence(ownCause),
+      ...relayRetry(
+        noDirectConnectionStep(ownCause, seat, switchedOff),
+        seat,
+        switchedOff,
+      ),
       ...reportedCauseFields(sanitizedFailureMessage(error)),
     };
   }
@@ -1599,17 +1588,9 @@ function unattributedFailureContent(
         ? "The exchange through the shared folder stopped before it " +
           `finished. ${SHARED_FOLDER_SYNC_STEP}`
         : "The exchange could not be completed - usually " +
-          `${TEMPORARY_CONNECTION_PROBLEM}.` +
-          (failedWithDefaultRelayOff(error) && seat === "inviter"
-            ? ` ${INVITER_DEFAULT_RELAY_OFF_REMEDY}`
-            : ""),
+          `${TEMPORARY_CONNECTION_PROBLEM}.`,
     ...(failedWithDefaultRelayOff(error) &&
-      (seat === "inviter"
-        ? { freshInvitationBesideRetry: true as const }
-        : {
-            retryStep: ACCEPTOR_DEFAULT_RELAY_OFF_REMEDY,
-            offersDefaultRelay: true as const,
-          })),
+      relayRetry(defaultRelayOffStep(seat), seat, true)),
     // A rejection that is not an `Error` has no chain to attribute, and its
     // `String()` form displays as `undefined` or `[object Object]` under a label
     // promising the exchange's own account of the failure. The fixed copy above

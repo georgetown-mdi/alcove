@@ -9,16 +9,12 @@ import {
   MATCHES_OVER_LIMIT_REMEDY,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   PARTNER_LEFT_BEFORE_START_REMEDY,
-  PARTNER_RELAY_STEP,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
-  RELAY_GETS_ROUND_IT,
   SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
-  WEB_INVITER_SENDS_A_NEW_ONE,
   failureCauseOf,
-  failureCauseSentence,
   relayConnectionFailedRemedy,
   relayProofExpiredRemedy,
   relayRegistrarUnreachableRemedy,
@@ -41,6 +37,7 @@ import {
 } from "@psi/managed/managedFailureCopy";
 import {
   SET_RELAY_LABEL,
+  WEBSOCKET_RELAY_URL_LABEL,
   WEBSOCKET_RELAY_URL_SETTING,
 } from "@psi/transport/ownRelaySetting";
 import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
@@ -52,6 +49,7 @@ import type {
   FailureCause,
   FailureCauseKind,
   FailureCauseOfKind,
+  NoDirectConnectionRelay,
 } from "@alcove/failure-causes/failureCause";
 
 /** The title over a run whose partner's messages arrived faster than this
@@ -76,78 +74,108 @@ export const NO_DIRECT_CONNECTION_TITLE =
  * from, which decides where its relay is turned on. */
 export type NoDirectConnectionSeat = "inviter" | "acceptor" | "saved";
 
-/** What a seat whose relay is turned on away from the alert does to use one,
- * `turnOn` standing for the control its Connection settings offer. The
- * acceptor's step stands beside its retry
- * ({@link acceptorNoDirectConnectionStep}). */
-const OWN_RELAY_STEPS: {
-  readonly [Seat in Exclude<NoDirectConnectionSeat, "acceptor">]: (
-    turnOn: string,
-  ) => string;
-} = {
-  inviter: (turnOn) =>
-    `choose Start over with a fresh invitation, ${turnOn} under Connection ` +
-    "settings, and send your partner the new invitation.",
-  saved: (turnOn) =>
-    `${turnOn} under Connection settings on this exchange's page, then try ` +
-    "again.",
-};
-
 /** The label of the acceptor's control that goes back to the review step,
  * where the Connection settings are. */
 export const CHANGE_CONNECTION_SETTINGS_LABEL = "Change connection settings";
 
-/**
- * What the acceptor does to use a relay on their side, stated above its retry:
- * the alert shows the site's relay switch where the run left it off, and
- * otherwise the way back to the Connection settings.
- */
-export function acceptorNoDirectConnectionStep(switchedOff: boolean): string {
-  if (switchedOff)
-    return (
-      `On your side, turn on "${DEFAULT_RELAY_SWITCH_LABEL}" here, ask your ` +
-      "partner to start their side again, then choose Try again."
-    );
+/** What an exchange's own relay needs before its next run: `site-relay-off`
+ * where the build offers its relay server and the run left it off, which
+ * comes before the cause's own account of the run's relays. */
+type RelayFix = NoDirectConnectionRelay | "site-relay-off";
+
+/** What each {@link RelayFix} takes on the page that holds the exchange's
+ * Connection settings. */
+const RELAY_FIXES: Record<RelayFix, string> = {
+  "site-relay-off": `turn on "${DEFAULT_RELAY_SWITCH_LABEL}" under Connection settings`,
+  none: `choose "${SET_RELAY_LABEL}" under Connection settings`,
+  turn: "check your relay's address under Connection settings or set another",
+  websocket:
+    `check the ${WEBSOCKET_RELAY_URL_LABEL} under Connection settings or add ` +
+    "a TURN server",
+  "left-out": "add your relay's host to Allowed relays",
+};
+
+// The accepting side turns on a relay first: its invitation still works, so
+// the inviting side only tries again. The inviting side's own relay takes a
+// new invitation, so it is for a partner who cannot.
+function inviterRelayStep(fix: RelayFix): string {
+  const another = fix === "turn" || fix === "websocket" ? " too" : "";
   return (
-    `On your side, choose ${CHANGE_CONNECTION_SETTINGS_LABEL}, then ` +
-    `"${SET_RELAY_LABEL}". Ask your partner to start their side again when ` +
-    "you start yours."
+    `Ask your partner to turn on a relay${another}, then choose Try again and ` +
+    "keep this page open. If they cannot, choose Start over with a fresh " +
+    `invitation, ${RELAY_FIXES[fix]}, and send the new invitation.`
   );
 }
 
+const ACCEPTOR_START_TOGETHER =
+  "Ask your partner to start their side again when you start yours.";
+
+const ACCEPTOR_RELAY_FIXES: Record<
+  Exclude<RelayFix, "site-relay-off">,
+  string
+> = {
+  none: `then "${SET_RELAY_LABEL}". ${ACCEPTOR_START_TOGETHER}`,
+  turn:
+    "then check your relay's address. If it is right, ask your partner to " +
+    "use a relay too. Start again when they do.",
+  websocket:
+    `then check the ${WEBSOCKET_RELAY_URL_LABEL}. If it is right, add a TURN ` +
+    "server or ask your partner to use a relay too. Start again when they do.",
+  "left-out":
+    "then add your relay's host to Allowed relays. " + ACCEPTOR_START_TOGETHER,
+};
+
+function acceptorRelayStep(fix: RelayFix): string {
+  if (fix === "site-relay-off")
+    return (
+      `Turn on "${DEFAULT_RELAY_SWITCH_LABEL}" below, ask your partner to ` +
+      "start their side again, then choose Try again. If they send a new " +
+      "invitation, accept that one instead and turn the relay on there."
+    );
+  return (
+    `Choose ${CHANGE_CONNECTION_SETTINGS_LABEL}, ${ACCEPTOR_RELAY_FIXES[fix]} ` +
+    "If they send a new invitation, accept that one instead and set your " +
+    "relay there."
+  );
+}
+
+// A saved exchange holds each side's relay from run to run, so neither side
+// waits for the other's.
+function savedRelayStep(fix: RelayFix): string {
+  const save =
+    fix === "left-out" ? "save it" : "choose Save connection settings";
+  return (
+    `On this exchange's page, ${RELAY_FIXES[fix]}, ${save}, then choose Run ` +
+    "exchange when your partner runs theirs. If that does not connect you, " +
+    "ask them to turn on a relay too."
+  );
+}
+
+const RELAY_STEPS: Record<NoDirectConnectionSeat, (fix: RelayFix) => string> = {
+  inviter: inviterRelayStep,
+  acceptor: acceptorRelayStep,
+  saved: savedRelayStep,
+};
+
 /**
- * The catalog's sentence for a run whose networks let no direct connection
- * open, then what each side does to use a relay. `switchedOff` says the build
- * offers its relay server and this run left it off, so the step names that
- * switch; a run with no relay in a build with no such switch sets its own.
+ * What the person at `seat` does to connect through a relay after a run whose
+ * networks let no direct connection open. `switchedOff` says the build offers
+ * its relay server and this run left it off.
  */
-export function noDirectConnectionMessage(
+export function noDirectConnectionStep(
   cause: FailureCauseOfKind<"no-direct-connection">,
   seat: NoDirectConnectionSeat,
   switchedOff: boolean,
 ): string {
-  const newInvitation =
-    seat === "acceptor" ? ` ${WEB_INVITER_SENDS_A_NEW_ONE}` : "";
-  const sentence = failureCauseSentence(cause);
-  if (cause.turnRelay && !switchedOff)
-    return (
-      `${sentence} Ask your partner to use a relay too: ` +
-      `${PARTNER_RELAY_STEP}.${newInvitation} Then try again.`
-    );
-  const turnOn = switchedOff
-    ? `turn on "${DEFAULT_RELAY_SWITCH_LABEL}"`
-    : `choose "${SET_RELAY_LABEL}"`;
-  const lead = cause.turnRelay
-    ? "Another relay may get round this."
-    : RELAY_GETS_ROUND_IT;
-  const ownStep =
-    seat === "acceptor"
-      ? ""
-      : ` On your side, ${OWN_RELAY_STEPS[seat](turnOn)}`;
-  return (
-    `${sentence} ${lead}${ownStep} On your partner's side: ` +
-    `${PARTNER_RELAY_STEP}.${newInvitation}`
-  );
+  return RELAY_STEPS[seat](switchedOff ? "site-relay-off" : cause.relay);
+}
+
+/**
+ * The same step for a run that did not connect for a cause this browser cannot
+ * name, in a build that offers its relay server and with it left off.
+ */
+export function defaultRelayOffStep(seat: NoDirectConnectionSeat): string {
+  return `A network may have blocked a direct connection. ${RELAY_STEPS[seat]("site-relay-off")}`;
 }
 
 /** The title over a run whose TURN provider refused the key id or its API
@@ -304,7 +332,7 @@ const WEB_FAILURE_REMEDIES: {
   // cannot tell a certificate that did not verify from any other failure.
   "coordination-certificate-unverified": undefined,
   "partner-left-before-start": () => PARTNER_LEFT_BEFORE_START_REMEDY,
-  // Each seat states this in noDirectConnectionMessage, which names where that
+  // Each seat states this in noDirectConnectionStep, which names where that
   // run's relay is turned on.
   "no-direct-connection": undefined,
   // A saved exchange's, whose key is set on its own page. A one-off run states

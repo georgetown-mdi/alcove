@@ -1254,10 +1254,13 @@ What the relay's operator sees: [What supporting services can observe](../PRIVAC
 
 #### When a WebRTC exchange does not connect
 
-When you and your partner are both online and no connection opens between you, the run says so and exits 69. A relay usually gets round this, and a relay on one side is often enough:
+When you and your partner are both online and no connection opens between you, the run says so and exits 69. A relay usually gets round this. The side that accepted the invitation turns one on first, so that both of you try again on the same invitation:
 
-- **On your side,** [configure a relay](#turn) and run `alcove exchange` again. The configuration and key file are as they were, so you need no new invitation. An online `alcove invite` keeps its secret in memory only, so run it again with [`--turn`](#inviting-over-webrtc) and send the new invitation.
-- **On your partner's side,** a partner in the web app turns on **Use this site's relay server** under **Connection settings**, and sends you a new invitation if they had just made yours; a partner on the command line sets `connection.turn`.
+- **If you accepted,** [configure a relay](#turn) and run `alcove exchange` when your partner starts again. If they send a new invitation, accept it in the same folder instead: [your configuration keeps its relay](#taking-a-new-invitation-into-a-kept-configuration).
+- **If you invited,** ask your partner to turn one on: **Use this site's relay server** in the web app, or `connection.turn` on the command line. Then run `alcove exchange` again when they try again. If they cannot, configure a relay of your own; they need no new invitation.
+- **If you ran an online `alcove invite`,** its secret was in memory only and its invitation ended with the run. Run it again, send the new invitation, and ask your partner to turn on a relay when they accept it, or name one of your own with [`--turn`](#inviting-over-webrtc).
+
+A run that already had a relay asks you to test it first with [`alcove relay check`](#checking-the-relay-of-a-webrtc-exchange).
 
 Beneath that, the failure names what ICE found, so the failures that look alike from the outside can be told apart:
 
@@ -1266,7 +1269,7 @@ Beneath that, the failure names what ICE found, so the failures that look alike 
 - **A relay candidate was gathered and no candidate pair succeeded.** Both sides had addresses to try and none of the pairs worked. This is a path problem between the two parties, so the partner's side is where to look next.
 - **Any of these, with relays left out by [`allowed_relays`](#using-only-the-relays-you-choose).** The failure also names the TURN and WebSocket relay urls the setting left out and the remedy: add a host both sides can reach to `allowed_relays`, or remove the setting.
 
-The failure states whether a relay candidate was gathered, how many remote candidates the partner sent, and how many pairs were tried. A report of no relay candidate is the first case or the second according to your own `turn` configuration and the `invitation_relay` beside it; in the second, the failure's first sentence says no connection opened through this side's relay either. A completed exchange reports the candidate pair it settled on at `--log-level debug`, which is what tells you whether a run that worked went direct or through the relay.
+The failure states whether a relay candidate was gathered, how many remote candidates the partner sent, and how many pairs were tried. A report of no relay candidate is the first case or the second according to your own `turn` configuration and the `invitation_relay` beside it; in the second, the failure's first sentence says this side's relay did not connect you. A completed exchange reports the candidate pair it settled on at `--log-level debug`, which is what tells you whether a run that worked went direct or through the relay.
 
 To learn whether this host reaches the relay a run allocates on before the run that needs it, run [`alcove relay check`](#checking-the-relay-of-a-webrtc-exchange).
 

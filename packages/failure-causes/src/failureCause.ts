@@ -327,6 +327,34 @@ export const MEETING_SERVERS = ["coordination-server", "relay"] as const;
 export type MeetingServer = (typeof MEETING_SERVERS)[number];
 
 /**
+ * What a run whose networks let no direct connection open had of a relay on
+ * its own side: a TURN relay it listed, its own or its invitation's; WebSocket
+ * relays alone; none, though its allowed relays left one out; or none at all.
+ */
+export const NO_DIRECT_CONNECTION_RELAYS = [
+  "turn",
+  "websocket",
+  "left-out",
+  "none",
+] as const;
+
+/** One of {@link NO_DIRECT_CONNECTION_RELAYS}. */
+export type NoDirectConnectionRelay =
+  (typeof NO_DIRECT_CONNECTION_RELAYS)[number];
+
+/** Which of {@link NO_DIRECT_CONNECTION_RELAYS} a run is, by the kinds of
+ * relay url it listed and whether its allowed relays left any out. */
+export function noDirectConnectionRelay(run: {
+  turn: boolean;
+  websocket: boolean;
+  leftOut: boolean;
+}): NoDirectConnectionRelay {
+  if (run.turn) return "turn";
+  if (run.websocket) return "websocket";
+  return run.leftOut ? "left-out" : "none";
+}
+
+/**
  * Whether the coordination server's TLS certificate was checked: it did not
  * verify (`failed`), or no check was made because the connection went through
  * a proxy the check does not use (`skipped-proxy`).
@@ -717,8 +745,8 @@ export type FailureCause =
        * network path between them opened a data channel.
        */
       readonly kind: "no-direct-connection";
-      /** Whether this side's run listed a TURN relay of its own or its invitation's. */
-      readonly turnRelay: boolean;
+      /** What this side's run had of a relay. */
+      readonly relay: NoDirectConnectionRelay;
     }
   | {
       /** A TURN provider refused the key id or API token this side's run sent. */
@@ -1325,9 +1353,9 @@ const FROM_UNTRUSTED: {
     oneOf(MEETING_SERVERS, at)
       ? { kind: "partner-left-before-start", at }
       : undefined,
-  "no-direct-connection": ({ turnRelay }) =>
-    typeof turnRelay === "boolean"
-      ? { kind: "no-direct-connection", turnRelay }
+  "no-direct-connection": ({ relay }) =>
+    oneOf(NO_DIRECT_CONNECTION_RELAYS, relay)
+      ? { kind: "no-direct-connection", relay }
       : undefined,
   "turn-key-refused": ({ provider, status }) => {
     if (!oneOf(TURN_PROVIDERS, provider)) return undefined;
@@ -1936,6 +1964,18 @@ function inactivityLimitReachedSentence({
   }
 }
 
+const NO_DIRECT_CONNECTION_SENTENCE_ENDS: Record<
+  NoDirectConnectionRelay,
+  string
+> = {
+  turn: "neither a direct connection nor this side's relay connected you.",
+  websocket: "neither a direct connection nor this side's relay connected you.",
+  "left-out":
+    "your networks blocked a direct connection, and this side's allowed " +
+    "relays left out its relay.",
+  none: "your networks blocked a direct connection.",
+};
+
 const SENTENCES: {
   readonly [K in FailureCauseKind]: (cause: FailureCauseOfKind<K>) => string;
 } = {
@@ -2034,12 +2074,9 @@ const SENTENCES: {
       ? "Your partner left the WebSocket relay before the exchange started."
       : "Your partner left the coordination server before the connection " +
         "to them opened.",
-  "no-direct-connection": ({ turnRelay }) =>
-    "You and your partner were both online, but your networks did not let " +
-    "you connect directly" +
-    (turnRelay
-      ? ", and no connection opened through this side's relay either."
-      : "."),
+  "no-direct-connection": ({ relay }) =>
+    "You and your partner were both online, but " +
+    NO_DIRECT_CONNECTION_SENTENCE_ENDS[relay],
   "turn-key-refused": ({ provider, status }) =>
     `${TURN_PROVIDER_NAMES[provider]} refused the TURN key id or its API ` +
     `token: it answered HTTP ${status}.`,
@@ -2176,23 +2213,14 @@ export const PARTNER_LEFT_BEFORE_START_REMEDY =
   "Agree on a time with your partner, then both of you run the exchange " +
   "again.";
 
-/**
- * What a relay does for two parties whose networks let no direct connection
- * open, which every app's remedy for that failure starts with.
- */
-export const RELAY_GETS_ROUND_IT =
-  "A relay usually gets round this, and a relay on one side is often enough.";
+/** What a relay does for two parties whose networks let no direct connection
+ * open. */
+export const RELAY_GETS_ROUND_IT = "A relay usually gets round this.";
 
-/** How the partner turns on a relay on their side, whichever app they use. */
-export const PARTNER_RELAY_STEP =
-  'in the web app, they turn on "Use this site\'s relay server" under ' +
-  "Connection settings; on the command line, they set connection.turn";
-
-/** What {@link PARTNER_RELAY_STEP} takes of a partner whose invitation, not
- * yet used, fixed the relays its exchange uses. */
-export const WEB_INVITER_SENDS_A_NEW_ONE =
-  "A partner who just invited you from the web app then sends you a new " +
-  "invitation.";
+/** What a partner sets to use a relay, whichever app they use. */
+export const PARTNER_RELAY_SETTINGS =
+  '"Use this site\'s relay server" in the web app, or connection.turn on the ' +
+  "command line";
 
 /**
  * The remedy for a partner data channel that can lose or reorder messages:

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { authenticateConnection } from "@alcove/core/auth";
 import {
+  ConnectionError,
   markStatesItsOwnNextStep,
   OperatorConfigError,
   PeerAbortError,
@@ -19,8 +20,13 @@ import {
   type FailureCause,
   type FailureCauseKind,
   type FailureCauseOfKind,
+  type NoDirectConnectionRelay,
   type RelaySource,
 } from "@alcove/failure-causes/failureCause";
+import {
+  relayStepFaults,
+  type RelayStepReader,
+} from "@alcove/failure-causes/testing/relayStepRule";
 import {
   PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
   PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
@@ -63,6 +69,7 @@ import {
   remedyForCause,
   type ArrivalWait,
   type OnlineSetupState,
+  type RemedyContext,
   type RunEnding,
 } from "../../src/failureRemedy";
 import type { KeyStoreKind } from "../../src/keyStore";
@@ -291,8 +298,10 @@ const SAMPLES: {
     { kind: "partner-left-before-start", at: "relay" },
   ],
   "no-direct-connection": [
-    { kind: "no-direct-connection", turnRelay: false },
-    { kind: "no-direct-connection", turnRelay: true },
+    { kind: "no-direct-connection", relay: "none" },
+    { kind: "no-direct-connection", relay: "turn" },
+    { kind: "no-direct-connection", relay: "websocket" },
+    { kind: "no-direct-connection", relay: "left-out" },
   ],
   "turn-key-refused": [
     { kind: "turn-key-refused", provider: "cloudflare", status: 401 },
@@ -1038,57 +1047,214 @@ test("a partner channel that can lose or reorder messages asks the partner to co
   );
 });
 
-const NO_DIRECT_SENTENCE =
-  "You and your partner were both online, but your networks did not let you " +
-  "connect directly";
+// The text of each no-direct-connection remedy: which party ran, over which
+// invitation, and what its run had of a relay.
+const PARTNER_RELAY_SWITCHES =
+  '"Use this site\'s relay server" in the web app, or connection.turn on the ' +
+  "command line";
+const NO_DIRECT_CONNECTION_REMEDIES: Array<{
+  run: string;
+  reader: RelayStepReader;
+  relay: NoDirectConnectionRelay;
+  context: RemedyContext;
+  remedy: string;
+}> = [
+  {
+    run: "an inviting run of alcove exchange",
+    reader: "inviting",
+    relay: "none",
+    context: { arrivalWait: "exchange", accepting: false },
+    remedy:
+      "A relay usually gets round this. Ask your partner to turn one " +
+      "on: " +
+      PARTNER_RELAY_SWITCHES +
+      ". Then run 'alcove exchange' again when they try again. If " +
+      "they cannot, set connection.turn in your configuration, as " +
+      "https://alcoveproject.org/docs/CLI#turn shows, then both of " +
+      "you run the exchange again. They need no new invitation.",
+  },
+  {
+    run: "an inviting run of alcove exchange",
+    reader: "inviting",
+    relay: "left-out",
+    context: { arrivalWait: "exchange", accepting: false },
+    remedy:
+      "A relay usually gets round this. Ask your partner to turn one " +
+      "on: " +
+      PARTNER_RELAY_SWITCHES +
+      ". Then run 'alcove exchange' again when they try again. If " +
+      "they cannot, add your relay's host to " +
+      "connection.allowed_relays, or remove that setting, then both " +
+      "of you run the exchange again. They need no new invitation.",
+  },
+  {
+    run: "an inviting run of alcove exchange",
+    reader: "inviting",
+    relay: "turn",
+    context: { arrivalWait: "exchange", accepting: false },
+    remedy:
+      "Run 'alcove relay check' to test this side's relay, and " +
+      "correct connection.turn if it fails. If it passes, ask your " +
+      "partner to use a relay too: " +
+      PARTNER_RELAY_SWITCHES +
+      ". Then run 'alcove exchange' when they start again; they need " +
+      "no new invitation.",
+  },
+  {
+    run: "an inviting run of alcove exchange",
+    reader: "inviting",
+    relay: "websocket",
+    context: { arrivalWait: "exchange", accepting: false },
+    remedy:
+      "Run 'alcove relay check' to test this side's relay, and " +
+      "correct connection.websocket_relay if it fails, or add a TURN " +
+      "relay as connection.turn. If it passes, ask your partner to " +
+      "use a relay too: " +
+      PARTNER_RELAY_SWITCHES +
+      ". Then run 'alcove exchange' when they start again; they need " +
+      "no new invitation.",
+  },
+  {
+    run: "an accepting run of alcove exchange",
+    reader: "accepting",
+    relay: "none",
+    context: { arrivalWait: "exchange", accepting: true },
+    remedy:
+      "A relay usually gets round this. Set connection.turn in your " +
+      "configuration, as https://alcoveproject.org/docs/CLI#turn " +
+      "shows, then run 'alcove exchange' when your partner starts " +
+      "again. If they send a new invitation, accept it in the same " +
+      "folder instead: your configuration keeps its relay. If you " +
+      "cannot use a relay, ask your partner to turn one on: " +
+      PARTNER_RELAY_SWITCHES +
+      ".",
+  },
+  {
+    run: "an accepting run of alcove exchange",
+    reader: "accepting",
+    relay: "left-out",
+    context: { arrivalWait: "exchange", accepting: true },
+    remedy:
+      "A relay usually gets round this. Add your relay's host to " +
+      "connection.allowed_relays, or remove that setting, then run " +
+      "'alcove exchange' when your partner starts again. If they send " +
+      "a new invitation, accept it in the same folder instead: your " +
+      "configuration keeps its relay. If you cannot use a relay, ask " +
+      "your partner to turn one on: " +
+      PARTNER_RELAY_SWITCHES +
+      ".",
+  },
+  {
+    run: "an accepting run of alcove exchange",
+    reader: "accepting",
+    relay: "turn",
+    context: { arrivalWait: "exchange", accepting: true },
+    remedy:
+      "Run 'alcove relay check' to test this side's relay, and " +
+      "correct connection.turn if it fails. If it passes, ask your " +
+      "partner to use a relay too: " +
+      PARTNER_RELAY_SWITCHES +
+      ". Then run 'alcove exchange' when they start again. If they " +
+      "send a new invitation, accept it in the same folder instead: " +
+      "your configuration keeps its relay.",
+  },
+  {
+    run: "an accepting run of alcove exchange",
+    reader: "accepting",
+    relay: "websocket",
+    context: { arrivalWait: "exchange", accepting: true },
+    remedy:
+      "Run 'alcove relay check' to test this side's relay, and " +
+      "correct connection.websocket_relay if it fails, or add a TURN " +
+      "relay as connection.turn. If it passes, ask your partner to " +
+      "use a relay too: " +
+      PARTNER_RELAY_SWITCHES +
+      ". Then run 'alcove exchange' when they start again. If they " +
+      "send a new invitation, accept it in the same folder instead: " +
+      "your configuration keeps its relay.",
+  },
+  {
+    run: "an online alcove invite",
+    reader: "inviting-with-an-ended-invitation",
+    relay: "none",
+    context: { arrivalWait: "online-invitation", accepting: false },
+    remedy:
+      "A relay usually gets round this. This invitation ended with " +
+      "this run: run 'alcove invite' again, send your partner the new " +
+      "invitation, and ask them to turn on a relay when they accept " +
+      "it: " +
+      PARTNER_RELAY_SWITCHES +
+      ". If they cannot, name a relay of your own with --turn, as " +
+      "https://alcoveproject.org/docs/CLI#turn shows.",
+  },
+  {
+    run: "an online alcove invite",
+    reader: "inviting-with-an-ended-invitation",
+    relay: "left-out",
+    context: { arrivalWait: "online-invitation", accepting: false },
+    remedy:
+      "A relay usually gets round this. This invitation ended with " +
+      "this run: run 'alcove invite' again, send your partner the new " +
+      "invitation, and ask them to turn on a relay when they accept " +
+      "it: " +
+      PARTNER_RELAY_SWITCHES +
+      ". If they cannot, name a relay of your own with --turn, as " +
+      "https://alcoveproject.org/docs/CLI#turn shows.",
+  },
+  {
+    run: "an online alcove invite",
+    reader: "inviting-with-an-ended-invitation",
+    relay: "turn",
+    context: { arrivalWait: "online-invitation", accepting: false },
+    remedy:
+      "This invitation ended with this run. Check the address of the " +
+      "relay --turn names, then run 'alcove invite' again, send your " +
+      "partner the new invitation, and ask them to use a relay too " +
+      "when they accept it: " +
+      PARTNER_RELAY_SWITCHES +
+      ".",
+  },
+  {
+    run: "an online alcove invite",
+    reader: "inviting-with-an-ended-invitation",
+    relay: "websocket",
+    context: { arrivalWait: "online-invitation", accepting: false },
+    remedy:
+      "A relay usually gets round this. This invitation ended with " +
+      "this run: run 'alcove invite' again, send your partner the new " +
+      "invitation, and ask them to turn on a relay when they accept " +
+      "it: " +
+      PARTNER_RELAY_SWITCHES +
+      ". If they cannot, name a relay of your own with --turn, as " +
+      "https://alcoveproject.org/docs/CLI#turn shows.",
+  },
+];
 
-test("no direct connection with no relay names connection.turn, the partner's switch, and no new invitation for this side", () => {
-  expect(rendered(SAMPLES["no-direct-connection"][0]!)).toBe(
-    `${NO_DIRECT_SENTENCE}.\n` +
-      "A relay usually gets round this, and a relay on one side is often " +
-      "enough. On your side, set connection.turn in your configuration, as " +
-      "https://alcoveproject.org/docs/CLI#turn shows, then run 'alcove " +
-      "exchange' again when your partner runs theirs; you need no new " +
-      "invitation. On your partner's side: in the web app, they turn on " +
-      '"Use this site\'s relay server" under Connection settings; on the ' +
-      "command line, they set connection.turn. A partner who just invited " +
-      "you from the web app then sends you a new invitation.",
-  );
-});
+test.each(NO_DIRECT_CONNECTION_REMEDIES)(
+  "no direct connection, $run with relay $relay: the remedy reads as expected and agrees with the partner's",
+  ({ reader, relay, context, remedy }) => {
+    const step = remedyForCause(
+      { kind: "no-direct-connection", relay },
+      context,
+    );
+    expect(step).toBe(remedy);
+    expect(step).toMatch(/^[A-Z][\x20-\x7e]*\.$/);
+    expect(step?.match(/--[a-z-]+/g) ?? []).toHaveLength(
+      context.arrivalWait === "online-invitation" ? 1 : 0,
+    );
+    expect(relayStepFaults(reader, step ?? "")).toEqual([]);
+  },
+);
 
-test("no direct connection with a relay set asks to check it, then for one on the partner's side", () => {
-  expect(rendered(SAMPLES["no-direct-connection"][1]!)).toBe(
-    `${NO_DIRECT_SENTENCE}, and no connection opened through this side's ` +
-      "relay either.\n" +
-      "Run 'alcove relay check' to test this side's relay. If it passes, " +
-      "ask your partner to use a relay too: in the web app, they turn on " +
-      '"Use this site\'s relay server" under Connection settings; on the ' +
-      "command line, they set connection.turn. Then both of you run the " +
-      "exchange again.",
-  );
-});
-
-test("no direct connection on an online invitation asks for a new invitation, with --turn for this side's relay", () => {
-  const [without, withRelay] = SAMPLES["no-direct-connection"];
-  expect(rendered(without!, "online-invitation")).toBe(
-    `${NO_DIRECT_SENTENCE}.\n` +
-      "A relay usually gets round this, and a relay on one side is often " +
-      "enough. This invitation ended with this run, so run 'alcove invite' " +
-      "again and send your partner the new one. For a relay on your side, " +
-      "see https://alcoveproject.org/docs/CLI#turn and name the relay with " +
-      "--turn. On your partner's side, when they accept: in the web app, " +
-      'they turn on "Use this site\'s relay server" under Connection ' +
-      "settings; on the command line, they set connection.turn.",
-  );
-  expect(rendered(withRelay!, "online-invitation")).toBe(
-    `${NO_DIRECT_SENTENCE}, and no connection opened through this side's ` +
-      "relay either.\n" +
-      "Check that this device can reach the relay --turn names, then run " +
-      "'alcove invite' again and send your partner the new invitation. They " +
-      "can also use a relay of their own when they accept it: in the web " +
-      'app, they turn on "Use this site\'s relay server" under Connection ' +
-      "settings; on the command line, they set connection.turn.",
-  );
+test("an accepting run's failure is told apart from an inviting one's", () => {
+  const failure = (accepting: boolean) => {
+    const cause = { kind: "no-direct-connection", relay: "none" } as const;
+    const err = markFailureCause(new ConnectionError("no path"), cause);
+    markArrivalWait(err, "exchange", { accepting });
+    return failureRemedy(err);
+  };
+  expect(failure(true)).toContain("If they send a new invitation");
+  expect(failure(false)).toContain("They need no new invitation.");
 });
 
 test("a partner who left before the start asks both parties to agree on a time", () => {

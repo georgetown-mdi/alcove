@@ -144,6 +144,7 @@ export async function openWebRtcWithRelayFallback(
       openWebRtc: ({ signal, onPathFailed }) =>
         openWebRtcMessageConnection({
           ...options,
+          webSocketRelayListed: true,
           signal,
           onPathFailed,
           onIdTaken: () => {

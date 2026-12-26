@@ -11,6 +11,7 @@ import {
 import {
   failureCauseOf,
   failureCauseSentence,
+  type NoDirectConnectionRelay,
 } from "@alcove/failure-causes/failureCause";
 import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
 import { setDiagnosticSink, setLogLevel } from "@alcove/untrusted-text/logger";
@@ -341,6 +342,8 @@ async function startRendezvous(options: {
   /** The ICE servers the harness configures; absent is the harness's one STUN entry. */
   iceServers?: Array<ScriptedIceServer>;
   relaysLeftOut?: string[];
+  webSocketRelayListed?: boolean;
+  webSocketRelaysLeftOut?: string[];
   signal?: AbortSignal;
   /**
    * Whether the broker confirms the registration with `OPEN`. A test of the
@@ -413,6 +416,8 @@ async function startRendezvous(options: {
     attemptOfferQuietMs: options.attemptOfferQuietMs,
     idTakenRetryWindowMs: options.idTakenRetryWindowMs,
     relaysLeftOut: options.relaysLeftOut,
+    webSocketRelayListed: options.webSocketRelayListed,
+    webSocketRelaysLeftOut: options.webSocketRelaysLeftOut,
     signal:
       options.signal === undefined
         ? teardown.signal
@@ -1743,23 +1748,56 @@ test("a relay gathered that still found no path is reported apart", async () => 
   expect(rendered).toContain("candidate pairs: 1 tried, none succeeded");
 });
 
-test.each([
-  ["none", undefined, false],
-  ["only STUN", [{ urls: "stun:stun.example.org" }], false],
-  [
-    "a TURN url",
-    [{ urls: "turn:relay.example.org", username: "u", credential: "c" }],
-    true,
-  ],
-] as const)(
-  "both ways no path forms name the no-direct-connection cause, with whether the run listed a relay: %s",
-  async (_servers, iceServers, turnRelay) => {
-    const cause = { kind: "no-direct-connection", turnRelay } as const;
+const A_TURN_SERVER = [
+  { urls: "turn:relay.example.org", username: "u", credential: "c" },
+];
+
+test.each<{
+  relay: NoDirectConnectionRelay;
+  run: string;
+  options: Pick<
+    Parameters<typeof failureWithUnreadableStats>[0],
+    | "iceServers"
+    | "relaysLeftOut"
+    | "webSocketRelayListed"
+    | "webSocketRelaysLeftOut"
+  >;
+}>([
+  { relay: "none", run: "no server", options: {} },
+  {
+    relay: "none",
+    run: "a STUN server",
+    options: { iceServers: [{ urls: "stun:stun.example.org" }] },
+  },
+  {
+    relay: "turn",
+    run: "a TURN server beside a WebSocket relay",
+    options: { iceServers: A_TURN_SERVER, webSocketRelayListed: true },
+  },
+  {
+    relay: "websocket",
+    run: "a WebSocket relay",
+    options: { webSocketRelayListed: true },
+  },
+  {
+    relay: "left-out",
+    run: "a TURN server its allowed relays left out",
+    options: { relaysLeftOut: ["turn:relay.example.org"] },
+  },
+  {
+    relay: "left-out",
+    run: "a WebSocket relay its allowed relays left out",
+    options: { webSocketRelaysLeftOut: ["wss://relay.example.org"] },
+  },
+])(
+  "both ways no path forms name the no-direct-connection cause with relay $relay for a run with $run",
+  async ({ relay, options }) => {
+    const cause = { kind: "no-direct-connection", relay } as const;
     for (const path of ["connection-failed", "channel-open-ceiling"] as const) {
       const { error } = await failureWithUnreadableStats({
         statsAnswer: "throws",
         path,
-        iceServers: iceServers === undefined ? undefined : [...iceServers],
+        ...options,
       });
       expect(failureCauseOf(error)).toEqual(cause);
       expect(error.message).toBe(failureCauseSentence(cause));
@@ -1799,6 +1837,8 @@ async function failureWithUnreadableStats(options: {
   statsAnswer: Exclude<ScriptedPeer["statsAnswer"], "never-settles">;
   path: "connection-failed" | "channel-open-ceiling";
   relaysLeftOut?: string[];
+  webSocketRelayListed?: boolean;
+  webSocketRelaysLeftOut?: string[];
   iceServers?: Array<ScriptedIceServer>;
 }): Promise<{ error: ConnectionError; elapsedMs: number }> {
   const { socket, peer, session, inviterId } = await startRendezvous({
@@ -1806,6 +1846,8 @@ async function failureWithUnreadableStats(options: {
     channelOpenTimeoutMs: 100,
     rendezvousTimeoutMs: 30_000,
     relaysLeftOut: options.relaysLeftOut,
+    webSocketRelayListed: options.webSocketRelayListed,
+    webSocketRelaysLeftOut: options.webSocketRelaysLeftOut,
     iceServers: options.iceServers,
   });
   peer.statsAnswer = options.statsAnswer;
@@ -1826,7 +1868,7 @@ async function failureWithUnreadableStats(options: {
 
 const NO_DIRECT_CONNECTION = {
   kind: "no-direct-connection",
-  turnRelay: false,
+  relay: "none",
 } as const;
 
 /** What every failure reporting no candidate report at all has in common. */
@@ -2840,7 +2882,7 @@ test("an inviter offered a new connection after answering answers it in a new at
   expect(lines.some((line) => line.includes("has not connected"))).toBe(false);
 });
 
-test("a partner that starts over past the deadline, in the last attempt's channel-open budget, ends the wait as one that never arrived", async () => {
+test("a partner that starts over past the deadline, in the last attempt's channel-open budget, ends the wait as no direct connection", async () => {
   holdAttemptClock();
   const { socket, sockets, session, acceptorId } = await startRendezvous({
     role: "inviter",
@@ -2861,12 +2903,49 @@ test("a partner that starts over past the deadline, in the last attempt's channe
     () => expect.unreachable("the wait should have failed"),
     (err: unknown) => err,
   );
-  expect(failureCauseOf(failure)).toEqual({
-    kind: "partner-never-arrived",
-    channel: "webrtc",
-    waitedMs: ONE_MINUTE_MS,
-  });
+  expect(failureCauseOf(failure)).toEqual(NO_DIRECT_CONNECTION);
+  expect((failure as Error).message).toBe(
+    failureCauseSentence(NO_DIRECT_CONNECTION),
+  );
+  expect(((failure as Error).cause as Error).message).toContain(
+    "this run's wait of 1 minute then ended with no connection",
+  );
   expect(sockets).toHaveLength(1);
+});
+
+test("a wait that runs out after an attempt reached the partner reports that attempt, not a partner who never arrived", async () => {
+  holdAttemptClock();
+  const { socket, sockets, peers, session, inviterId } = await startRendezvous({
+    role: "acceptor",
+    attemptMs: ONE_MINUTE_MS,
+    rendezvousTimeoutMs: 2 * ONE_MINUTE_MS,
+    channelOpenTimeoutMs: 10_000,
+  });
+  peers[0].stats = iceStats([
+    { type: "local-candidate", id: "L1", candidateType: "host" },
+  ]);
+  answer(socket, inviterId, offeredConnectionIds(socket)[0]);
+  await waitFor(
+    () => peers[0].remoteDescriptions.length === 1,
+    NEGOTIATION_POLL,
+  );
+  await vi.advanceTimersByTimeAsync(11_000);
+  await settleRegistration(sockets, 2);
+  expect(await settlementOf(session)).toBe("waiting");
+  await vi.advanceTimersByTimeAsync(2 * ONE_MINUTE_MS);
+
+  const failure = await session.then(
+    () => expect.unreachable("the wait should have failed"),
+    (err: unknown) => err,
+  );
+  expect(failureCauseOf(failure)).toEqual(NO_DIRECT_CONNECTION);
+  expect(peers.slice(1).flatMap((peer) => peer.remoteDescriptions)).toEqual([]);
+  const report = sanitizeErrorForDisplay(failure);
+  expect(report).toContain("did not open within 10s");
+  expect(report).toContain(
+    "this run's wait of 2 minutes then ended with no connection",
+  );
+  expect(report).toContain("no relay candidate gathered; 1 (host)");
 });
 
 test("a later attempt of an inviter whose partner never offered names the wait", async () => {

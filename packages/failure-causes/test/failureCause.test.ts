@@ -354,8 +354,10 @@ const SAMPLES: {
     { kind: "partner-left-before-start", at: "relay" },
   ],
   "no-direct-connection": [
-    { kind: "no-direct-connection", turnRelay: false },
-    { kind: "no-direct-connection", turnRelay: true },
+    { kind: "no-direct-connection", relay: "none" },
+    { kind: "no-direct-connection", relay: "turn" },
+    { kind: "no-direct-connection", relay: "websocket" },
+    { kind: "no-direct-connection", relay: "left-out" },
   ],
   "turn-key-refused": [
     { kind: "turn-key-refused", provider: "cloudflare", status: 401 },
@@ -687,14 +689,16 @@ describe("the failure-cause catalog", () => {
     ]);
   });
 
-  test("the no-direct-connection cause reads as expected, with and without a relay", () => {
+  test("the no-direct-connection cause reads as expected, by what the run had of a relay", () => {
     expect(
       SAMPLES["no-direct-connection"].map((cause) =>
         failureCauseSentence(cause),
       ),
     ).toEqual([
-      "You and your partner were both online, but your networks did not let you connect directly.",
-      "You and your partner were both online, but your networks did not let you connect directly, and no connection opened through this side's relay either.",
+      "You and your partner were both online, but your networks blocked a direct connection.",
+      "You and your partner were both online, but neither a direct connection nor this side's relay connected you.",
+      "You and your partner were both online, but neither a direct connection nor this side's relay connected you.",
+      "You and your partner were both online, but your networks blocked a direct connection, and this side's allowed relays left out its relay.",
     ]);
   });
 
@@ -1621,12 +1625,12 @@ describe("failureCauseFromUntrusted", () => {
       { kind: "partner-left-before-start" },
     ],
     [
-      "no direct connection without saying whether a relay was listed",
+      "no direct connection without what the run had of a relay",
       { kind: "no-direct-connection" },
     ],
     [
-      "no direct connection with the relay as text",
-      { kind: "no-direct-connection", turnRelay: "turn:relay.example.org" },
+      "no direct connection with a relay off the list",
+      { kind: "no-direct-connection", relay: "turn:relay.example.org" },
     ],
     [
       "a refused TURN key from a provider off the list",

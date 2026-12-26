@@ -86,11 +86,11 @@ test("a partner reached with no connection open replaces Getting ready in the an
   );
   await vi.waitFor(() =>
     expect(label?.textContent).toBe(
-      "Your partner is online. Trying to connect to them",
+      "Reached your partner. Trying to connect to them",
     ),
   );
   expect(app.container.querySelector("ol")?.textContent).toBe(
-    "Your partner is online. Trying to connect to them",
+    "Reached your partner. Trying to connect to them",
   );
 });
 
