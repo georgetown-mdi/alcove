@@ -1432,6 +1432,35 @@ describe("an acceptance whose create names files already in the working folder",
   });
 });
 
+test("a create states the alcove.yaml its run uses before the run's events", async () => {
+  const signal = new AbortController().signal;
+  const answer = vi.fn(() =>
+    Promise.resolve(
+      new Response(
+        JSON.stringify({
+          id: "job-1",
+          filesKept: [],
+          openedConfiguration: { keyStoreNamed: true },
+          keptConfiguration: "yes",
+        }),
+        { status: 201, headers: { "content-type": "application/json" } },
+      ),
+    ),
+  ) as unknown as typeof fetch;
+  const client: JobApiClient = {
+    ...scriptedClient([result(true)]).client,
+    createJob: createFetchJobApiClient(answer).createJob,
+  };
+  const events = { ...driverEvents(signal), onRunConfiguration: vi.fn() };
+  await createServerJobExchangeDriver(driverConfig(), client).run(events);
+  expect(events.onRunConfiguration.mock.calls).toEqual([
+    [{ openedConfiguration: { keyStoreNamed: true } }],
+  ]);
+  expect(events.onRunConfiguration.mock.invocationCallOrder[0]).toBeLessThan(
+    events.onResult.mock.invocationCallOrder[0],
+  );
+});
+
 test("the fetch client reads why an acceptance's choices were not saved off the 400 body", async () => {
   const intent = { mode: "exchange" } as unknown as Parameters<
     JobApiClient["createJob"]
@@ -2562,6 +2591,22 @@ describe("createFetchJobApiClient deleteJob and fetchJobStatus", () => {
         kind: "live",
         status: "failed",
       });
+  });
+
+  test("fetchJobStatus reads a run over a kept alcove.yaml, and nothing from a value it cannot read", async () => {
+    const statusOf = (keptConfiguration: unknown) =>
+      createFetchJobApiClient(
+        statusFetch({ status: "failed", keptConfiguration }),
+      ).fetchJobStatus("job-1", new AbortController().signal);
+    await expect(statusOf(true)).resolves.toEqual({
+      kind: "live",
+      status: "failed",
+      keptConfiguration: true,
+    });
+    await expect(statusOf("yes")).resolves.toEqual({
+      kind: "live",
+      status: "failed",
+    });
   });
 
   test("a 200 with no recognizable status is live, defaulting to running (never gone)", async () => {

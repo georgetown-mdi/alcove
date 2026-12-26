@@ -67,6 +67,10 @@ import {
   PEER_TIMEOUT_LABEL,
 } from "./connectionTuningModel";
 import {
+  EDIT_CONNECTION_LABEL,
+  READ_FINGERPRINT_LABEL,
+} from "./sftpConnectionForm";
+import {
   EXCHANGE_FILES_HEADING,
   LOCKLESS_RENDEZVOUS_LABEL,
   PEER_ID_LABEL,
@@ -87,7 +91,7 @@ import type {
   FailureCauseOfKind,
   InactivityWait,
 } from "@alcove/failure-causes/failureCause";
-import type { OpenedConfigurationRun } from "@alcove/console-job-api/openedConfigurationRun";
+import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 
 import type { ExchangeSeat } from "@exchange/exchangeRun";
 
@@ -97,17 +101,15 @@ interface ConsoleFailureRemedy {
   remedy: string;
 }
 
-/** What a remedy needs to know about the run beyond the cause's own facts. */
-interface ConsoleRunContext {
+/** What a remedy needs to know about the run beyond the cause's own facts. Try
+ * again and Start over both read an opened `alcove.yaml` again. */
+interface ConsoleRunContext extends RunConfiguration {
   /** This side set a name for itself under the exchange-files card. */
   readonly thisSideNamed?: boolean;
   /** The run cleared leftover files at entry in delete mode, not retain mode. */
   readonly deleteModeSweep?: boolean;
   /** The screen that ran the exchange; the inviter's where unset. */
   readonly seat?: ExchangeSeat;
-  /** Present on a run of the alcove.yaml the operator opened, where Try again
-   * and Start over both read the file again. */
-  readonly openedConfiguration?: OpenedConfigurationRun;
 }
 
 const PICK_PINNED_IDENTITY = `copy its file into your secrets folder and choose it under '${SIGNING_IDENTITY_LOCATION_HEADING}'`;
@@ -229,10 +231,22 @@ const NEW_INVITATION_STEP =
 
 const IN_WORKING_FOLDER_CONFIGURATION = "in your working folder's alcove.yaml";
 
+// The stopped run holds the console's one exchange until it is discarded, so a
+// start before that returns to it. The discard leaves alcove.yaml and
+// .alcove.key in place.
+const DISCARD_AND_OPEN_THE_CONFIGURATION =
+  "discard this run on the start page, choose Create an invitation there, " +
+  `and choose "${OPEN_CONFIGURATION_LABEL}"`;
+
 // A retry of a run the console set up is refused once alcove.yaml changes, so
 // that run takes the edited file by opening it.
-const afterFileEdit = ({ openedConfiguration }: ConsoleRunContext): string =>
-  openedConfiguration !== undefined ? "try again" : OPEN_THE_CONFIGURATION;
+const afterFileEdit = (
+  { openedConfiguration }: ConsoleRunContext,
+  openedStep: "try again" | "start over" = "try again",
+): string =>
+  openedConfiguration !== undefined
+    ? openedStep
+    : DISCARD_AND_OPEN_THE_CONFIGURATION;
 
 // The console's CLI processes take NODE_EXTRA_CA_CERTS from the console's own
 // environment, which docker run sets on a container.
@@ -384,6 +398,37 @@ const noDirectConnection = (
   };
 };
 
+// The run's settings came from a file of the operator's, opened or already in
+// the working folder, rather than from the console's steps.
+const usesOperatorsFile = ({
+  openedConfiguration,
+  keptConfiguration,
+}: ConsoleRunContext): boolean =>
+  openedConfiguration !== undefined || keptConfiguration === true;
+
+const folderMissingRemedy = (
+  code: FailureCauseOfKind<"folder-missing">["code"],
+  context: ConsoleRunContext,
+): string => {
+  if (!usesOperatorsFile(context))
+    return code === "ENOENT"
+      ? "Check that the shared folder is in place, and mounted if the " +
+          "console runs in a container, then try again."
+      : "Check that the shared folder is a folder rather than a file, " +
+          "then try again.";
+  if (code !== "ENOENT")
+    return (
+      `Correct the path ${IN_WORKING_FOLDER_CONFIGURATION} so it names a ` +
+      `folder, then ${afterFileEdit(context)}.`
+    );
+  return context.openedConfiguration !== undefined
+    ? "Create or mount the folder, or correct its path " +
+        `${IN_WORKING_FOLDER_CONFIGURATION}, then try again.`
+    : "Create or mount the folder, then try again. If its path is wrong, " +
+        `correct it ${IN_WORKING_FOLDER_CONFIGURATION}, then ` +
+        `${DISCARD_AND_OPEN_THE_CONFIGURATION}.`;
+};
+
 const partnerNeverArrived = (
   {
     channel,
@@ -436,20 +481,9 @@ const CONSOLE_FAILURE_REMEDIES: {
     | undefined;
 } = {
   "partner-never-arrived": partnerNeverArrived,
-  "folder-missing": ({ code }, { openedConfiguration }) => ({
+  "folder-missing": ({ code }, context) => ({
     title: "The shared folder is not available",
-    remedy:
-      openedConfiguration !== undefined
-        ? code === "ENOENT"
-          ? "Create or mount the folder, or correct its path " +
-            `${IN_WORKING_FOLDER_CONFIGURATION}, then try again.`
-          : `Correct the path ${IN_WORKING_FOLDER_CONFIGURATION} so it names ` +
-            "a folder, then try again."
-        : code === "ENOENT"
-          ? "Check that the shared folder is in place, and mounted if the " +
-            "console runs in a container, then try again."
-          : "Check that the shared folder is a folder rather than a file, " +
-            "then try again.",
+    remedy: folderMissingRemedy(code, context),
   }),
   "relay-registrar-unreachable": (cause) => ({
     title: "The relay registrar could not be reached",
@@ -559,14 +593,14 @@ const CONSOLE_FAILURE_REMEDIES: {
       "your partner that one of you created the invitation and the other " +
       "accepted it, then try again.",
   }),
-  "coordination-key-refused": (_cause, { openedConfiguration }) => ({
+  "coordination-key-refused": (_cause, context) => ({
     title: "The coordination server refused the API key",
-    remedy:
-      openedConfiguration !== undefined
-        ? `Set connection.server.key ${IN_WORKING_FOLDER_CONFIGURATION} to ` +
-          "the API key this coordination server takes, then start over."
-        : "Set a coordination server this console can use, such as the one " +
-          "the public Alcove web app names, then start over.",
+    remedy: usesOperatorsFile(context)
+      ? `Set connection.server.key ${IN_WORKING_FOLDER_CONFIGURATION} to ` +
+        "the API key this coordination server takes, then " +
+        `${afterFileEdit(context, "start over")}.`
+      : "Set a coordination server this console can use, such as the one " +
+        "the public Alcove web app names, then start over.",
   }),
   "coordination-certificate-unverified": ({ check }) => ({
     title:
@@ -628,13 +662,13 @@ const CONSOLE_FAILURE_REMEDIES: {
   }),
   // A connection the console authors is saved with the server's key, so only
   // an opened or kept alcove.yaml reaches this.
-  "sftp-host-key-not-pinned": (_cause, context) => ({
+  "sftp-host-key-not-pinned": () => ({
     title: "The SFTP server's key is not saved",
     remedy:
-      "Read the server's key with alcove doctor host-key " +
-      "sftp://HOST[:PORT], confirm it with the server's administrator, set " +
-      "it as connection.server.host_key_fingerprint " +
-      `${IN_WORKING_FOLDER_CONFIGURATION}, then ${afterFileEdit(context)}.`,
+      `${upperFirst(DISCARD_AND_OPEN_THE_CONFIGURATION)}. On the Review & create step, ` +
+      `choose "${EDIT_CONNECTION_LABEL}", then "${READ_FINGERPRINT_LABEL}". ` +
+      "Confirm the fingerprint with the server's administrator before you " +
+      "use it, then start the exchange.",
   }),
   // The command-line tool runs with no terminal here, so it never asks
   // whether to trust a key, and reads none to ask about.

@@ -312,20 +312,27 @@ describe("when the run starts", () => {
     expect(handoff?.template.kind).toBe("workingFolder");
   });
 
-  test("a create alcove accept took into kept files names them, and one into files it wrote names none", async () => {
+  test("a create alcove accept took into kept files names them and states the kept alcove.yaml, and one into files it wrote does neither", async () => {
     const kept = await managerFor({ STUB_FD3_EVENTS: JSON.stringify([]) });
     fs.writeFileSync(configPathIn(kept.dataRoot), acceptedConfigDocument());
     const over = await kept.manager.createJobWithFilesKept(
       validWebrtcAcceptanceIntent(),
     );
-    expect(over.filesKept).toEqual([JOB_FILE_NAMES.config]);
+    expect(over).toEqual({
+      id: over.id,
+      filesKept: [JOB_FILE_NAMES.config],
+      keptConfiguration: true,
+    });
+    expect(kept.manager.getJobView(over.id)?.configuration).toEqual({
+      keptConfiguration: true,
+    });
     await exited(kept.manager, over.id);
 
     const fresh = await managerFor({ STUB_FD3_EVENTS: JSON.stringify([]) });
     const written = await fresh.manager.createJobWithFilesKept(
       validWebrtcAcceptanceIntent(),
     );
-    expect(written.filesKept).toEqual([]);
+    expect(written).toEqual({ id: written.id, filesKept: [] });
     await exited(fresh.manager, written.id);
   });
 

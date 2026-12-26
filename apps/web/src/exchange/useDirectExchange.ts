@@ -25,6 +25,7 @@ import type {
 import type { DirectTransport } from "./directExchangeModel";
 import type { ExchangeErrorCategory } from "@psi/exchangeLifecycle";
 import type { ExchangeRun } from "./exchangeRun";
+import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 import type { RunDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
 import type { RunFailure } from "./runFailure";
 import type { RunOutputs } from "@psi/runOutputs";
@@ -201,7 +202,11 @@ export function useDirectExchange({
 
     // Raise a failure's alert and freeze the run: the terminal path for every
     // error except a busy (409) create, which re-attaches instead.
-    const raiseFailure = (category: ExchangeErrorCategory, error: unknown) => {
+    const raiseFailure = (
+      category: ExchangeErrorCategory,
+      error: unknown,
+      configuration: RunConfiguration,
+    ) => {
       setFailure(
         failureFor(category, error, {
           inputSource,
@@ -210,6 +215,7 @@ export function useDirectExchange({
           thisSideNamed: options?.peerId !== undefined,
           sweepExchangeFiles: runDiagnostics?.sweepExchangeFiles === true,
           retainFiles: options?.retainFiles === true,
+          ...configuration,
         }),
       );
       setRun((current) => runWithFailure(current));

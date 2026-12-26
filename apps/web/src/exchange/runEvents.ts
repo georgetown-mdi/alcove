@@ -28,6 +28,7 @@ import type { ConsoleJobSeat } from "@psi/jobClient/consoleJobAttachment";
 import type { ExchangeDriverEvents } from "@psi/exchangeDriver";
 import type { ExchangeErrorCategory } from "@psi/exchangeLifecycle";
 import type { ExchangeRun } from "./exchangeRun";
+import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 import type { RunOutputs } from "@psi/runOutputs";
 
 /** What one run's callbacks are built over: the run state each console hook
@@ -46,8 +47,15 @@ interface RunEventsConfig {
   /** Show this seat's alert for a failed run and freeze the run. The failure is
    * composed at the seat, which alone knows the input source its copy names and
    * the recovery it offers, and handed straight to that seat's own `setFailure`
-   * -- the pass-through `scripts/run-failure-passthrough.test.mjs` reads. */
-  raiseFailure: (category: ExchangeErrorCategory, error: unknown) => void;
+   * -- the pass-through `scripts/run-failure-passthrough.test.mjs` reads.
+   * `configuration` is what the console stated of the run that failed, which
+   * after a re-attach is not the run this seat's screen asked for; empty for a
+   * run in this browser and one refused before its job existed. */
+  raiseFailure: (
+    category: ExchangeErrorCategory,
+    error: unknown,
+    configuration: RunConfiguration,
+  ) => void;
   setRun: Dispatch<SetStateAction<ExchangeRun>>;
   setOutputs: Dispatch<SetStateAction<RunOutputs | undefined>>;
   /** Hold the secret a completed in-browser run rotated to, for the seat's
@@ -96,8 +104,12 @@ export function buildRunEvents({
   setJobId,
   offerRunRecord,
 }: RunEventsConfig): ExchangeDriverEvents<RunOutputs> {
+  let configuration: RunConfiguration = {};
   const events: ExchangeDriverEvents<RunOutputs> = {
     signal,
+    onRunConfiguration: (stated) => {
+      configuration = stated;
+    },
     onStages: (stages) => setRun((current) => runWithStages(current, stages)),
     onStage: (stageId) =>
       setRun((current) => runWithStage(current, stageId, new Date())),
@@ -152,12 +164,12 @@ export function buildRunEvents({
         }).then((didReattach) => {
           if (!didReattach) {
             setReattaching(false);
-            raiseFailure(category, error);
+            raiseFailure(category, error, configuration);
           }
         });
         return;
       }
-      raiseFailure(category, error);
+      raiseFailure(category, error, configuration);
     },
   };
   return events;

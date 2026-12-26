@@ -93,6 +93,7 @@ import type { GeneratedInvitation, InviterRunBasis } from "@psi/invitation";
 import type { JobExchangeOptions } from "@alcove/console-job-api/intentSchemas";
 
 import type { ReceiptsIntentFields } from "@psi/receiptsModel";
+import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 import type { RunDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
 import type { Transport } from "@psi/transportChooser";
 
@@ -171,7 +172,6 @@ export function useInviterExchange({
   receipts,
   signer,
   mountedConfigurationOpened,
-  openedKeyStoreNamed,
   hostedSftp,
   turnToken,
 }: {
@@ -211,8 +211,6 @@ export function useInviterExchange({
    * and the key file beside it or the key store it names, in place; unused on
    * the browser path, which has no working folder. */
   mountedConfigurationOpened?: boolean;
-  /** Whether that file names a `key_store`, which a failure's advice reads. */
-  openedKeyStoreNamed?: boolean;
   /** A hosted SFTP run's connection; unused on every other run. */
   hostedSftp?: HostedSftpRun;
   /** The API token of the TURN key a browser WebRTC run mints from; unused
@@ -605,7 +603,11 @@ export function useInviterExchange({
     // error except a busy (409) create, which re-attaches instead. Whether this
     // party's own file read as a single column, which chooses a failure's copy,
     // is taken from the columns the mint bound.
-    const raiseFailure = (category: ExchangeErrorCategory, error: unknown) => {
+    const raiseFailure = (
+      category: ExchangeErrorCategory,
+      error: unknown,
+      configuration: RunConfiguration,
+    ) => {
       setFailure(
         failureFor(category, error, {
           inputSource,
@@ -615,13 +617,7 @@ export function useInviterExchange({
           thisSideNamed: options?.peerId !== undefined,
           sweepExchangeFiles: runDiagnostics?.sweepExchangeFiles === true,
           retainFiles: options?.retainFiles === true,
-          ...(mountedConfigurationOpened === true
-            ? {
-                openedConfiguration: {
-                  keyStoreNamed: openedKeyStoreNamed === true,
-                },
-              }
-            : {}),
+          ...configuration,
         }),
       );
       setRun((current) => runWithFailure(current));

@@ -250,6 +250,10 @@ import type {
   OpenedMountedConfiguration,
   RunSharedFolders,
 } from "./configLoad";
+import type {
+  OpenedConfigurationRun,
+  RunConfiguration,
+} from "@alcove/console-job-api/runConfiguration";
 import type { RelayCheckOffer, RelayCheckResult } from "./relayCheck";
 import type { AcceptChildResult } from "./acceptChild";
 import type { AcceptedConnection } from "./intentConfig";
@@ -263,7 +267,6 @@ import type { HeldInvitation } from "./heldInvitations";
 import type { JobFolderView } from "@alcove/console-job-api/jobFolderContents";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 import type { JsonLineChildResult } from "./jsonLineChild";
-import type { OpenedConfigurationRun } from "@alcove/console-job-api/openedConfigurationRun";
 import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 import type { RecordUnavailableReason } from "@alcove/console-job-api/recordUnavailableReason";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
@@ -556,9 +559,8 @@ interface JobView {
    * exit is reconciled, since the report comes after the run's own terminal
    * event ({@link JobRecord.transportTeardownOverran}). */
   transportTeardownOverran: boolean;
-  /** Present on a run of the opened `alcove.yaml`
-   * ({@link JobRecord.openedConfiguration}). */
-  openedConfiguration?: OpenedConfigurationRun;
+  /** The `alcove.yaml` the run used ({@link runConfigurationOf}). */
+  configuration: RunConfiguration;
   /** The five servable file paths (result, record, keys, log, receipt) inside the
    * workdir. The four run artifacts are this run's stamped names
    * ({@link runArtifactsOf}), each null until the workdir holds an artifact of
@@ -1372,7 +1374,7 @@ export class JobManager {
         await this.setPairAllowedRelays(pairToRunOver, intent.allowedRelays);
       const created = await createWorkdir(this.dataRoot, id);
       workdir = created.workdir;
-      const started = this.startJobInWorkdir({
+      const record = this.startJobInWorkdir({
         intent,
         id,
         workdir: created.workdir,
@@ -1387,7 +1389,11 @@ export class JobManager {
       });
       if (workingFolderPair !== undefined && isAcceptanceIntent(intent))
         this.takeHeldInvitation(workingFolderPair, intent.invitationReference);
-      return { id: started, filesKept: [...filesKept] };
+      return {
+        id: record.id,
+        filesKept: [...filesKept],
+        ...runConfigurationOf(record),
+      };
     } catch (error) {
       // spawnExchangeJob is the final fallible step of startJobInWorkdir, so
       // this catch is reachable only before any child was spawned. A slot
@@ -2666,7 +2672,7 @@ export class JobManager {
     workingFolderPair,
     sharedFolders,
     settingsWarnings,
-  }: RunPlan): string {
+  }: RunPlan): JobRecord {
     // An exchange runs over the working folder's files; a zero-setup run has
     // neither. The workdir holds the input (when inline) and the run's own
     // artifacts.
@@ -2837,7 +2843,7 @@ export class JobManager {
       handlers,
     });
 
-    return id;
+    return record;
   }
 
   /**
@@ -4284,6 +4290,18 @@ function runArtifactsOf(record: JobRecord): RunArtifactPaths | null {
     : runArtifactPaths(record.workdir, record.runStamp);
 }
 
+/** Which `alcove.yaml` a run used. */
+function runConfigurationOf(record: JobRecord): RunConfiguration {
+  return {
+    ...(record.openedConfiguration !== null
+      ? { openedConfiguration: record.openedConfiguration }
+      : {}),
+    ...(record.workingFolderPair?.overKeptFiles === true
+      ? { keptConfiguration: true as const }
+      : {}),
+  };
+}
+
 /** The live view of an in-memory record, mirroring what the routes report. */
 function liveJobView(record: JobRecord): JobView {
   const artifacts = runArtifactsOf(record);
@@ -4311,9 +4329,7 @@ function liveJobView(record: JobRecord): JobView {
     receiptRequested: record.receiptRequested,
     receiptAvailable: receiptPath !== null && jobFileExists(receiptPath),
     transportTeardownOverran: record.transportTeardownOverran,
-    ...(record.openedConfiguration !== null
-      ? { openedConfiguration: record.openedConfiguration }
-      : {}),
+    configuration: runConfigurationOf(record),
     outputPath: artifacts?.result ?? null,
     recordPath: artifacts?.record ?? null,
     keysPath: artifacts?.keys ?? null,

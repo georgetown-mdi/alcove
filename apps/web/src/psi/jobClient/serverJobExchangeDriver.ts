@@ -90,10 +90,10 @@ import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingC
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { OlderVersionSide } from "@alcove/errors/errors";
-import type { OpenedConfigurationRun } from "@alcove/console-job-api/openedConfigurationRun";
 import type { ReceiptsIntentFields } from "../receiptsModel";
 import type { RefusedColumnName } from "@psi/columnNames";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
+import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 import type { RunDiagnosticsIntentFields } from "../runDiagnosticsModel";
 import type { RunOutputs } from "@psi/runOutputs";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
@@ -254,8 +254,8 @@ export type RecordAvailability =
 export interface JobApiClient {
   /** `POST /api/jobs` with the intent body; resolves the created job's id,
    * with the exchange files an acceptance took the invitation into where they
-   * were already in the working folder, or throws {@link JobApiRequestError}
-   * on a non-2xx, or a network error as-is.
+   * were already in the working folder and the `alcove.yaml` the run uses, or
+   * throws {@link JobApiRequestError} on a non-2xx, or a network error as-is.
    * Accepts either mode's intent -- an exchange intent from
    * {@link createServerJobExchangeDriver} or a zero-setup intent from
    * {@link createServerJobZeroSetupDriver} -- since the create route parses the
@@ -263,10 +263,12 @@ export interface JobApiClient {
   createJob: (
     intent: JobCreateIntent,
     signal: AbortSignal,
-  ) => Promise<{
-    id: string;
-    filesKept: ReadonlyArray<WorkingFolderExchangeFileName>;
-  }>;
+  ) => Promise<
+    {
+      id: string;
+      filesKept: ReadonlyArray<WorkingFolderExchangeFileName>;
+    } & RunConfiguration
+  >;
   /** `GET /api/jobs/:id/events` as an async iterable of already-validated
    * {@link RelayEvent}s; the iterator completes when the server closes the
    * stream after the terminal event (or when `signal` aborts). A stream dropped
@@ -330,14 +332,12 @@ export interface FinalRunStatus {
 export type JobRunStatus = "running" | "succeeded" | "failed" | "cancelled";
 
 /** The status body a recovery probe or a discard poll needs off
- * `GET /api/jobs/:id`: the run status, and the opened `alcove.yaml` a run
+ * `GET /api/jobs/:id`: the run status, and the `alcove.yaml` a run
  * used, which its events do not state. The endpoint returns more (terminal,
  * record availability), but re-attachment reconstructs the run from the event
  * stream, so the status view stays minimal. */
-interface JobStatusView {
+interface JobStatusView extends RunConfiguration {
   status: JobRunStatus;
-  /** Present on a run of the opened `alcove.yaml`. */
-  openedConfiguration?: OpenedConfigurationRun;
 }
 
 /** The outcome of a `GET /api/jobs/:id` probe, distinguishing a CONFIRMED-gone
@@ -635,7 +635,11 @@ export function createFetchJobApiClient(
           response.status,
           "POST /api/jobs returned no job id",
         );
-      return { id, filesKept: createdJobFilesKeptOf(body) };
+      return {
+        id,
+        filesKept: createdJobFilesKeptOf(body),
+        ...runConfigurationOf(body),
+      };
     },
     openEventStream: (jobId, signal) =>
       streamJobEvents(fetchImpl, jobId, signal),
@@ -760,12 +764,21 @@ function finalRunStatusOf(body: unknown): FinalRunStatus {
  * exchange is present; erring toward `running` keeps the discard poll waiting for
  * a graceful cancel rather than deleting under a live child. */
 function jobStatusViewOf(body: unknown): JobStatusView {
-  const { status, openedConfiguration } = isRecord(body) ? body : {};
+  const status = isRecord(body) ? body.status : undefined;
   return {
     status:
       status === "succeeded" || status === "failed" || status === "cancelled"
         ? status
         : "running",
+    ...runConfigurationOf(body),
+  };
+}
+
+/** Read the `alcove.yaml` a run used off a create's or a status's body,
+ * leaving out a field whose value it cannot read. */
+function runConfigurationOf(body: unknown): RunConfiguration {
+  const { openedConfiguration, keptConfiguration } = isRecord(body) ? body : {};
+  return {
     ...(isRecord(openedConfiguration) &&
     typeof openedConfiguration.keyStoreNamed === "boolean"
       ? {
@@ -774,6 +787,7 @@ function jobStatusViewOf(body: unknown): JobStatusView {
           },
         }
       : {}),
+    ...(keptConfiguration === true ? { keptConfiguration: true as const } : {}),
   };
 }
 
@@ -1676,9 +1690,9 @@ function refusedIntentColumns(
 }
 
 /**
- * Create the job, fire `onJobCreated`, and `onFilesKept` where the create
- * names files it kept, then fold its SSE event stream onto the
- * lifecycle events -- the run body shared by both server-job drivers, differing
+ * Create the job, fire `onJobCreated`, `onFilesKept` where the create names
+ * files it kept, and the lifecycle's `onRunConfiguration`, then fold its SSE
+ * event stream onto the lifecycle events -- the run body shared by both server-job drivers, differing
  * only in the {@link JobCreateIntent} the caller composed.
  *
  * Cancellation stays on the run's signal: an already-aborted signal starts
@@ -1716,8 +1730,13 @@ async function runCreatedJob(
 
   let jobId: string;
   let filesKept: ReadonlyArray<WorkingFolderExchangeFileName>;
+  let configuration: RunConfiguration;
   try {
-    ({ id: jobId, filesKept } = await client.createJob(intent, signal));
+    ({
+      id: jobId,
+      filesKept,
+      ...configuration
+    } = await client.createJob(intent, signal));
   } catch (error) {
     if (aborted()) return;
     events.onError({ category: createJobFailureCategory(error), error });
@@ -1729,6 +1748,7 @@ async function runCreatedJob(
   // close between here and the terminal can still re-attach.
   onJobCreated?.(jobId);
   if (filesKept.length > 0) onFilesKept?.(filesKept);
+  events.onRunConfiguration?.(configuration);
 
   await consumeJobStream(client, jobId, events);
 }

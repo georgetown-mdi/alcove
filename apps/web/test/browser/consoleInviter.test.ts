@@ -78,6 +78,7 @@ import { reachReviewCreate as reachSharedReviewCreate } from "./acceptFixtures";
 
 import type { CapturedDownload } from "./captureDownloads";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
+import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 import type { SharedSigningKey } from "@psi/jobClient/signingIdentityClient";
 
 // The exchange screens touch the router boundary.
@@ -174,7 +175,12 @@ interface StubOptions {
    * re-attach to it. `holdProbe` withholds the FIRST status GET (the liveness
    * probe) until `resolveProbe()` is called, so a test can observe the reconnecting
    * interim before the recovery view lands. */
-  conflict?: { jobId: string; status?: string; holdProbe?: boolean };
+  conflict?: {
+    jobId: string;
+    status?: string;
+    holdProbe?: boolean;
+    configuration?: RunConfiguration;
+  };
   /** The body `GET /api/jobs/:id/handoff` serves (the recurring-run hand-off); a
    * 404 when unset, so the panel renders nothing. */
   handoff?: unknown;
@@ -442,6 +448,7 @@ function stubJobApi(options: StubOptions = {}): {
           const respond = () =>
             jsonResponse({
               status: options.conflict?.status ?? "running",
+              ...options.conflict?.configuration,
               recordAvailable: false,
               recordUnavailableReason: options.recordUnavailable ?? "no-record",
             });
@@ -3039,6 +3046,46 @@ describe("console inviter re-attaches on a busy create", () => {
     await expect
       .element(
         page.getByRole("heading", { name: "Run this exchange on a schedule" }),
+      )
+      .toBeInTheDocument();
+  });
+
+  test("a run of the opened alcove.yaml re-attached to on a 409 is sent to that file when it fails", async () => {
+    expectConsole(
+      "error",
+      "JobApiRequestError: POST /api/jobs failed with status 409",
+    );
+    expectConsole("error", "RelayedTerminalError: the folder is missing");
+    const api = stubJobApi({
+      sftp: { configured: true, host: "dr.example.gov", port: 2222 },
+      conflict: {
+        jobId: "job-live",
+        configuration: { openedConfiguration: { keyStoreNamed: false } },
+      },
+    });
+    app.render(createElement(InviterScreen));
+    await reachReviewCreate();
+    await page
+      .getByRole("button", { name: "Create invitation", exact: true })
+      .click();
+    await vi.waitFor(() =>
+      expect(
+        api.captured.some((r) => r.url === "/api/jobs/job-live/events"),
+      ).toBe(true),
+    );
+    api.emitEvent({
+      v: 1,
+      type: "error",
+      category: "exchange",
+      message: "the folder is missing",
+      cause: { kind: "folder-missing", path: "/data/drop", code: "ENOENT" },
+    });
+    api.closeEvents();
+    await expect
+      .element(
+        page.getByText(
+          "correct its path in your working folder's alcove.yaml, then try again.",
+        ),
       )
       .toBeInTheDocument();
   });

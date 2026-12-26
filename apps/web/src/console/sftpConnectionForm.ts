@@ -38,6 +38,13 @@ import type { PastedSftpAddress } from "@psi/sftpServerFields";
  * three sources.
  */
 
+/** The review step's control that opens an opened file's SFTP connection in
+ * the form. */
+export const EDIT_CONNECTION_LABEL = "Edit connection";
+
+/** The form's control that reads the server's host-key fingerprint. */
+export const READ_FINGERPRINT_LABEL = "Read fingerprint from server";
+
 /** Which primary auth method the credential feeds; the radio enforces at-most-one
  * primary at the control level. */
 export type SftpCredentialMethod = "password" | "private_key";

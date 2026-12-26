@@ -173,7 +173,7 @@ describe("a run of the shared-folder configuration the operator opened", () => {
     expect(fs.readFileSync(keyPathIn(dataRoot), "utf8")).toBe(ORIGINAL_KEY);
   });
 
-  test("is told apart in the job's view, with whether the file named a key store, which no other run states", async () => {
+  test("is told apart in the create's answer and the job's view, with whether the file named a key store, which no other run states", async () => {
     const settings = [
       {},
       {
@@ -191,11 +191,19 @@ describe("a run of the shared-folder configuration the operator opened", () => {
         failingRunEnv(argvFile),
         operatorConfiguration({ path: scratchDir("partner-drop") }, stated),
       );
-      const id = await manager.createJob(openedRun);
-      await exited(manager, id);
-      expect(manager.getJobView(id)?.openedConfiguration).toEqual({
-        keyStoreNamed: index === 1,
+      const created = await manager.createJobWithFilesKept(openedRun);
+      await exited(manager, created.id);
+      const configuration = {
+        openedConfiguration: { keyStoreNamed: index === 1 },
+      };
+      expect(created).toEqual({
+        id: created.id,
+        filesKept: [],
+        ...configuration,
       });
+      expect(manager.getJobView(created.id)?.configuration).toEqual(
+        configuration,
+      );
     }
     const { manager } = opened(
       failingRunEnv(argvFile),
@@ -204,7 +212,7 @@ describe("a run of the shared-folder configuration the operator opened", () => {
     );
     const id = await manager.createJob(validZeroSetupIntent());
     await exited(manager, id);
-    expect(manager.getJobView(id)).not.toHaveProperty("openedConfiguration");
+    expect(manager.getJobView(id)?.configuration).toEqual({});
   });
 
   test("is refused once the file is gone", async () => {

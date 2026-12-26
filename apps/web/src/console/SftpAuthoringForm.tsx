@@ -41,6 +41,7 @@ import { sftpPortError } from "@psi/sftpServerFields";
 import styles from "@styles/app.module.css";
 
 import {
+  READ_FINGERPRINT_LABEL,
   buildAuthoringRequest,
   passphraseChosen,
   sftpDirectoriesMismatch,
@@ -749,7 +750,7 @@ function HostKeyProbe({
               disabled={host === undefined || state.phase === "probing"}
               onClick={() => void runProbe()}
             >
-              Read fingerprint from server
+              {READ_FINGERPRINT_LABEL}
             </Button>
             {host === undefined &&
               disabledReason !== undefined &&

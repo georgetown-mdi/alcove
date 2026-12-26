@@ -717,13 +717,15 @@ describe("a file-drop invitation", () => {
       "--outbound-folder-name=out",
     ]);
 
-    const id = await manager.createJob({
+    const { id, ...stated } = await manager.createJobWithFilesKept({
       channel: "filedrop",
       side: "inviter",
       linkageTerms: validLinkageTerms(),
       sharedSecret: VALID_SHARED_SECRET,
       inputFile: { name: TEST_INVITE_INPUT_NAME },
     });
+    // The mint named the kept file, so the run's create names none.
+    expect(stated).toEqual({ filesKept: [], keptConfiguration: true });
     await vi.waitFor(
       () => expect(manager.getJob(id)?.terminal).not.toBeNull(),
       { timeout: 20_000 },

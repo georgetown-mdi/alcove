@@ -192,8 +192,6 @@ export interface LoadedConfigurationResponse {
   suppliedCredentials?: Array<string>;
   /** The block's own settings are not sent ({@link namesRelayRegistrar}). */
   relayRegistrarNamed?: true;
-  /** The file names a `key_store`. The store's own settings are not sent. */
-  keyStoreNamed?: true;
   /** The identity file a configuration run in place signs with, as the
    * file spells it ({@link inPlaceSigningIdentityFile}). Absent where the file
    * names none, and for any other configuration. */
@@ -635,9 +633,6 @@ function responseFor(document: ExchangeSpec): LoadedConfigurationResponse {
     warnings: [],
     ...(namesRelayRegistrar(document)
       ? { relayRegistrarNamed: true as const }
-      : {}),
-    ...(document.keyStore !== undefined
-      ? { keyStoreNamed: true as const }
       : {}),
   };
 }

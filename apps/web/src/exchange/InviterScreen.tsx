@@ -1692,9 +1692,6 @@ export function InviterScreen() {
     receipts: receiptsIntentFields(receipts),
     signer: transport === "browser" ? browserSigner(browserSigning) : undefined,
     mountedConfigurationOpened: runsOpenedConfiguration(mountedConfiguration),
-    openedKeyStoreNamed:
-      mountedConfiguration.status === "opened" &&
-      mountedConfiguration.keyStoreNamed === true,
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
     turnToken: {
       token: turnKeyText.token,

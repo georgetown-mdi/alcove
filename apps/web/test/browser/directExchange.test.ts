@@ -56,6 +56,7 @@ import { expectCommittedText, openDisclosure } from "./collapsePanels";
 import { expectConsole } from "./expectedConsole";
 
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
+import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 import type { SharedSigningKey } from "@psi/jobClient/signingIdentityClient";
 
 // The exchange screens touch the router boundary.
@@ -161,6 +162,7 @@ interface StubOptions {
     status?: string;
     holdProbe?: boolean;
     probeStatus?: number;
+    configuration?: RunConfiguration;
   };
   /** The body `GET /api/jobs/:id/handoff` serves (the recurring-run hand-off); a 404
    * when unset, so the panel renders nothing. */
@@ -298,6 +300,7 @@ function stubJobApi(options: StubOptions = {}): {
           const respond = () =>
             jsonResponse({
               status: options.conflict?.status ?? "running",
+              ...options.conflict?.configuration,
               recordAvailable: false,
             });
           if (options.conflict.holdProbe === true && !firstProbeHeld) {
@@ -1362,6 +1365,45 @@ describe("console direct re-attaches on a busy create", () => {
     await expect
       .element(
         page.getByRole("heading", { name: "Run this exchange on a schedule" }),
+      )
+      .toBeInTheDocument();
+  });
+
+  test("a run of the opened alcove.yaml re-attached to on a 409 is sent to that file when it fails", async () => {
+    expectConsole(
+      "error",
+      "JobApiRequestError: POST /api/jobs failed with status 409",
+    );
+    expectConsole("error", "RelayedTerminalError: the folder is missing");
+    const api = stubJobApi({
+      sftp: CONFIGURED_SFTP,
+      conflict: {
+        jobId: "job-live",
+        configuration: { openedConfiguration: { keyStoreNamed: false } },
+      },
+    });
+    app.render(createElement(DirectExchangeScreen));
+    await reachConfirm();
+    await trustAffirmation().click();
+    await page.getByRole("button", { name: "Start exchange" }).click();
+    await vi.waitFor(() =>
+      expect(
+        api.captured.some((r) => r.url === "/api/jobs/job-live/events"),
+      ).toBe(true),
+    );
+    api.emitEvent({
+      v: 1,
+      type: "error",
+      category: "exchange",
+      message: "the folder is missing",
+      cause: { kind: "folder-missing", path: "/data/drop", code: "ENOENT" },
+    });
+    api.closeEvents();
+    await expect
+      .element(
+        page.getByText(
+          "correct its path in your working folder's alcove.yaml, then try again.",
+        ),
       )
       .toBeInTheDocument();
   });

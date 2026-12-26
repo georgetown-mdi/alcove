@@ -97,6 +97,7 @@ import { mintedInvitationResponse } from "./consoleMint";
 import type { CheckProblem } from "@alcove/cli-contract";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { OtherSetting } from "@alcove/console-job-api/otherSettings";
+import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 import type { SharedSigningKey } from "@psi/jobClient/signingIdentityClient";
 
 // The load offer as the operator meets it on the file step: the three states the
@@ -441,6 +442,8 @@ function stubConfigRoute(
     check?: unknown;
     /** The `error` event the run ends on; the run stays open by default. */
     runError?: object;
+    /** The `alcove.yaml` the created run used, which the create states. */
+    runConfiguration?: RunConfiguration;
   } = {},
 ): void {
   const realFetch = window.fetch.bind(window);
@@ -640,7 +643,7 @@ function stubConfigRoute(
         writes.push("create");
         if (mount.createRefusal !== undefined)
           return json({ reason: mount.createRefusal }, 400);
-        return json({ id: "job-7" }, 201);
+        return json({ id: "job-7", ...mount.runConfiguration }, 201);
       }
       if (url === "/api/jobs/job-7/events")
         return Promise.resolve(
@@ -1284,7 +1287,6 @@ describe("the open configuration over the files it is derived across", () => {
     relayTurnUrls: Array<string>;
     relayRegistrarNamed?: true;
     allowedRelays?: Array<string>;
-    keyStoreNamed?: true;
   }
 
   /** The body the console answers a read of the in-place webrtc configuration
@@ -1315,7 +1317,6 @@ describe("the open configuration over the files it is derived across", () => {
       ...(relay.relayRegistrarNamed === true
         ? { relayRegistrarNamed: true }
         : {}),
-      ...(relay.keyStoreNamed === true ? { keyStoreNamed: true } : {}),
       ...(signing?.inPlaceSigningIdentity !== undefined
         ? { inPlaceSigningIdentity: signing.inPlaceSigningIdentity }
         : {}),
@@ -1332,6 +1333,7 @@ describe("the open configuration over the files it is derived across", () => {
       secretsEntries?: Array<{ name: string; kind: "dir" | "file" }>;
       rendezvous?: unknown;
       runError?: object;
+      runConfiguration?: RunConfiguration;
     } = {},
     signing?: { inPlaceSigningIdentity?: unknown },
     afterSave?: Parameters<typeof inPlaceBody>[0],
@@ -1554,33 +1556,26 @@ describe("the open configuration over the files it is derived across", () => {
   });
 
   test.each([
-    { keyStoreNamed: undefined, named: true },
-    { keyStoreNamed: true as const, named: false },
+    { keyStoreNamed: false, named: true },
+    { keyStoreNamed: true, named: false },
   ])(
     "a no-show of an opened configuration names an older key file unless the file names a key store ($keyStoreNamed)",
     async ({ keyStoreNamed, named }) => {
       expectConsole("error", "RelayedTerminalError: no partner came");
-      await reviewInPlaceRun(
-        {
-          runError: {
-            v: 1,
-            type: "error",
-            category: "exchange",
-            message: "no partner came",
-            cause: {
-              kind: "partner-never-arrived",
-              channel: "webrtc",
-              waitedMs: 90_000,
-            },
+      await reviewInPlaceRun({
+        runConfiguration: { openedConfiguration: { keyStoreNamed } },
+        runError: {
+          v: 1,
+          type: "error",
+          category: "exchange",
+          message: "no partner came",
+          cause: {
+            kind: "partner-never-arrived",
+            channel: "webrtc",
+            waitedMs: 90_000,
           },
         },
-        undefined,
-        undefined,
-        {
-          relayTurnUrls: [],
-          ...(keyStoreNamed === true ? { keyStoreNamed } : {}),
-        },
-      );
+      });
       await page
         .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
         .click();

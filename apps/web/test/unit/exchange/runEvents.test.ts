@@ -64,15 +64,18 @@ async function* scriptedStream(
   }
 }
 
-/** A job API that answers the re-attach probe with `probe` and replays one
- * completed run, recording the ids its stream was opened for. */
-function reattachClient(probe: JobStatusProbe) {
+/** A job API that answers the re-attach probe with `probe` and replays `replay`,
+ * one completed run by default, recording the ids its stream was opened for. */
+function reattachClient(
+  probe: JobStatusProbe,
+  replay: Array<RelayEvent> = [{ v: 1, type: "result", resultWritten: true }],
+) {
   const streamedIds: Array<string> = [];
   const client: JobApiClient = {
     createJob: () => Promise.reject(new Error("re-attach never creates")),
     openEventStream: (jobId) => {
       streamedIds.push(jobId);
-      return scriptedStream([{ v: 1, type: "result", resultWritten: true }]);
+      return scriptedStream(replay);
     },
     cancelJob: () => Promise.resolve(),
     deleteJob: () => Promise.resolve(),
@@ -91,8 +94,12 @@ function applied<T>(current: T, update: T | ((current: T) => T)): T {
 }
 
 /** One console seat's run state behind the callbacks, backed by plain values.
- * `probe` is what the busy (409) re-attach finds when it looks for a live job. */
-function seat(probe: JobStatusProbe = { kind: "gone" }) {
+ * `probe` is what the busy (409) re-attach finds when it looks for a live job,
+ * and `replay` that job's events. */
+function seat(
+  probe: JobStatusProbe = { kind: "gone" },
+  replay?: Array<RelayEvent>,
+) {
   const state = {
     run: initialRun(),
     outputs: undefined as RunOutputs | undefined,
@@ -105,7 +112,7 @@ function seat(probe: JobStatusProbe = { kind: "gone" }) {
   };
   const raiseFailure = vi.fn();
   const offerRunRecord = vi.fn();
-  const { client, streamedIds } = reattachClient(probe);
+  const { client, streamedIds } = reattachClient(probe, replay);
   const events = buildRunEvents({
     signal: new AbortController().signal,
     seat: "inviter",
@@ -256,6 +263,38 @@ describe("buildRunEvents", () => {
     );
   });
 
+  test("a failure is raised with the alcove.yaml the console stated for the run", () => {
+    const { events, raiseFailure } = seat();
+    const error = new Error("the run failed");
+    const configuration = { openedConfiguration: { keyStoreNamed: true } };
+
+    events.onRunConfiguration?.(configuration);
+    events.onError({ category: "exchange", error });
+
+    expect(raiseFailure).toHaveBeenCalledWith("exchange", error, configuration);
+  });
+
+  test("a failure of the run a busy create re-attached to is raised with that run's alcove.yaml", async () => {
+    installStorage();
+    const { events, raiseFailure } = seat(
+      { kind: "live", status: "running", keptConfiguration: true },
+      [{ v: 1, type: "error", category: "exchange", message: "it failed" }],
+    );
+
+    events.onError({
+      category: "exchange",
+      error: new JobApiRequestError(409, "busy", "job-live"),
+    });
+
+    await vi.waitFor(() =>
+      expect(raiseFailure).toHaveBeenCalledWith(
+        "exchange",
+        expect.objectContaining({ message: "it failed" }),
+        { keptConfiguration: true },
+      ),
+    );
+  });
+
   test("a result sets the outputs and finishes the run", () => {
     const { state, events } = seat();
     const outputs: RunOutputs = { kind: "withheld" };
@@ -369,7 +408,7 @@ describe("buildRunEvents", () => {
 
     events.onError({ category: "exchange", error });
 
-    expect(raiseFailure).toHaveBeenCalledWith("exchange", error);
+    expect(raiseFailure).toHaveBeenCalledWith("exchange", error, {});
     expect(state.reattaching).toBe(false);
     // The raw error object reaches devtools, where a developer can expand its
     // cause chain; the operator's alert is composed separately at the seat.
@@ -387,7 +426,7 @@ describe("buildRunEvents", () => {
     events.onError({ category: "exchange", error, record });
 
     expect(offerRunRecord).toHaveBeenCalledExactlyOnceWith(record);
-    expect(raiseFailure).toHaveBeenCalledWith("exchange", error);
+    expect(raiseFailure).toHaveBeenCalledWith("exchange", error, {});
   });
 
   test("a failure holding no record offers none", () => {
@@ -411,7 +450,7 @@ describe("buildRunEvents", () => {
 
     events.onError({ category: "exchange", error });
 
-    expect(raiseFailure).toHaveBeenCalledWith("exchange", error);
+    expect(raiseFailure).toHaveBeenCalledWith("exchange", error, {});
     expect(devtoolsSink).not.toHaveBeenCalled();
   });
 
@@ -444,7 +483,7 @@ describe("buildRunEvents", () => {
     await vi.waitFor(() => expect(raiseFailure).toHaveBeenCalled());
 
     expect(streamedIds).toEqual([]);
-    expect(raiseFailure).toHaveBeenCalledWith("exchange", error);
+    expect(raiseFailure).toHaveBeenCalledWith("exchange", error, {});
     expect(state.reattaching).toBe(false);
     expect(state.jobId).toBeUndefined();
   });

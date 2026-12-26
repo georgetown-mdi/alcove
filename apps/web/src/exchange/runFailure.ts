@@ -172,7 +172,7 @@ import type {
   JobCreateRefusalReason,
   RefusedSftpServer,
 } from "@alcove/console-job-api/jobCreateRefusal";
-import type { OpenedConfigurationRun } from "@alcove/console-job-api/openedConfigurationRun";
+import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 import type { Transport } from "@psi/transportChooser";
 
 /** A failed run, ready to render: the lifecycle's category (which decides the
@@ -379,7 +379,7 @@ function quickExchangeSftpFailure(): JobCreateRefusalFailure {
 
 /** What a failure's copy reads beyond its category and error. Each field is
  * optional; `seat` defaults to the inviter, the flags to false. */
-export interface FailureContext {
+export interface FailureContext extends RunConfiguration {
   /** Where the run's input came from. */
   inputSource?: JobInputSource;
   /** The channel the run used. */
@@ -395,8 +395,6 @@ export interface FailureContext {
   /** Whether the run kept its exchange files, which turns the sweep's
    * deletion off. */
   retainFiles?: boolean;
-  /** The opened `alcove.yaml` a console run used, absent on any other. */
-  openedConfiguration?: OpenedConfigurationRun;
 }
 
 /** @internal */
@@ -711,7 +709,8 @@ type FailureContent = Omit<RunFailure, "retry">;
 type ResolvedFailureContext = Pick<FailureContext, OptionalFailureContext> &
   Required<Omit<FailureContext, OptionalFailureContext>>;
 
-type OptionalFailureContext = "inputSource" | "channel" | "openedConfiguration";
+type OptionalFailureContext =
+  "inputSource" | "channel" | keyof RunConfiguration;
 
 /** The alert of one family of failures, or undefined for a failure outside
  * it. */
@@ -1048,6 +1047,7 @@ function relayedTerminalContent(
     sweepExchangeFiles,
     retainFiles,
     openedConfiguration,
+    keptConfiguration,
   }: ResolvedFailureContext,
 ): FailureContent | undefined {
   if (error instanceof RelayedTerminalError && error.cancelled)
@@ -1096,6 +1096,7 @@ function relayedTerminalContent(
           deleteModeSweep: sweepExchangeFiles && !retainFiles,
           seat,
           openedConfiguration,
+          keptConfiguration,
         })
       : undefined;
   if (
@@ -1642,6 +1643,7 @@ function failureContentFor(
     sweepExchangeFiles = false,
     retainFiles = false,
     openedConfiguration,
+    keptConfiguration,
   }: FailureContext = {},
 ): FailureContent {
   const context: ResolvedFailureContext = {
@@ -1653,6 +1655,7 @@ function failureContentFor(
     sweepExchangeFiles,
     retainFiles,
     openedConfiguration,
+    keptConfiguration,
   };
   for (const familyContent of FAILURE_FAMILIES) {
     const content = familyContent(category, error, context);

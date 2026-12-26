@@ -89,8 +89,7 @@ export type MountedConfigurationState =
    * credential for its own `turn` entries ({@link RELAY_OWNER_ENROLLMENT_NOTICE}), and
    * `inPlaceSigningIdentity` the identity file it signs with, where it names
    * one ({@link inPlaceSigningIdentityShown}). `relayEnrollment` is a file
-   * naming `connection.relay_registrar` ({@link RELAY_ENROLLMENT_NOTICE}),
-   * and `keyStoreNamed` one naming a `key_store`.
+   * naming `connection.relay_registrar` ({@link RELAY_ENROLLMENT_NOTICE}).
    * `check` is what `alcove check` last found in the file, absent until it
    * first answers ({@link keyFileFault}, `configurationCheck.ts`).
    * `sharedFolderHoldsWorkingFolder` is a
@@ -116,7 +115,6 @@ export type MountedConfigurationState =
       unreadableCredentials?: Array<string>;
       suppliedCredentials?: Array<string>;
       relayEnrollment?: true;
-      keyStoreNamed?: true;
       check?: ConfigurationCheck;
       sharedFolderHoldsWorkingFolder?: true;
       sharedFolderHoldsKeyFolder?: true;
@@ -1472,9 +1470,6 @@ export function mountedConfigurationRead(answer: MountedConfigurationAnswer): {
             : {}),
           ...(answer.relayRegistrarNamed === true
             ? { relayEnrollment: true as const }
-            : {}),
-          ...(answer.keyStoreNamed === true
-            ? { keyStoreNamed: true as const }
             : {}),
           ...(inPlace ? { runsInPlace: true as const } : {}),
           ...(inPlace && answer.sharedFolderHoldsWorkingFolder === true

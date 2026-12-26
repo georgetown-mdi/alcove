@@ -11,6 +11,7 @@ import type {
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { PsiProgress } from "@alcove/core/psi/participant";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
+import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 import type { ShownStepProgress } from "@alcove/core/exchange/stepTimeLeft";
 import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
 
@@ -87,6 +88,10 @@ export interface ExchangeDriverEvents<
    * once the step ends. Reported by the console driver alone, from the CLI's
    * `ownProgress` event. Optional on both sides and never terminal. */
   onOwnProgress?: (shown: ShownStepProgress | undefined) => void;
+  /** Which `alcove.yaml` the run uses, as the console states it of the job
+   * this run created or re-attached to, before any of that job's events.
+   * Reported for a console run alone. Optional, and never terminal. */
+  onRunConfiguration?: (configuration: RunConfiguration) => void;
   /** The partner is online and no connection to it has opened yet. Reported by
    * the console driver alone, from the CLI's `partnerReached` event. Optional
    * on both sides and never terminal. */

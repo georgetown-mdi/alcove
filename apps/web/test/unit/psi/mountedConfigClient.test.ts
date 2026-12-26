@@ -185,37 +185,19 @@ describe("a definitive answer", () => {
       });
   });
 
-  test("a configuration naming a key store says so", async () => {
+  test("a relay registrar flag that is not true is a body it cannot read", async () => {
     const { fetchImpl } = answering(200, {
       configured: true,
       present: true,
       document: DOCUMENT,
       carriedThrough: [],
       warnings: [],
-      keyStoreNamed: true,
+      relayRegistrarNamed: "yes",
     });
-    expect(await fetchMountedConfiguration(fetchImpl)).toMatchObject({
-      kind: "opened",
-      keyStoreNamed: true,
+    expect(await fetchMountedConfiguration(fetchImpl)).toEqual({
+      kind: "unavailable",
     });
   });
-
-  test.each(["relayRegistrarNamed", "keyStoreNamed"])(
-    "a %s that is not true is a body it cannot read",
-    async (flag) => {
-      const { fetchImpl } = answering(200, {
-        configured: true,
-        present: true,
-        document: DOCUMENT,
-        carriedThrough: [],
-        warnings: [],
-        [flag]: "yes",
-      });
-      expect(await fetchMountedConfiguration(fetchImpl)).toEqual({
-        kind: "unavailable",
-      });
-    },
-  );
 
   test("a refusal keeps the console's own text", async () => {
     const error = "This configuration runs over ftp.";

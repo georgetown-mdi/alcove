@@ -36,8 +36,9 @@ export function isExchangeBusyError(error: unknown): boolean {
  * contains none. The resolved id is confirmed LIVE before re-attaching and
  * recorded in the persisted attachment, so the orphan is also recoverable from
  * the strand-recovery surface. It then folds the existing run's SSE stream onto
- * the passed run callbacks ({@link createServerJobReattachDriver}) under
- * recovery-style copy the caller flips via {@link onReattaching}.
+ * the passed run callbacks ({@link createServerJobReattachDriver}), after the
+ * `alcove.yaml` that run used, under recovery-style copy the caller flips via
+ * {@link onReattaching}.
  *
  * Returns true when it re-attached (the caller must not raise the alert), false
  * when no live job could be discovered (the caller falls back to the alert). An
@@ -78,7 +79,9 @@ export async function reattachOnBusy({
   // Record the resolved id so a server-created job whose recovery record was
   // never written becomes recoverable.
   writeAttachment({ jobId, seat, channel });
-  onReattaching(jobId, probe.status);
+  const { kind, status, ...configuration } = probe;
+  events.onRunConfiguration?.(configuration);
+  onReattaching(jobId, status);
   await createServerJobReattachDriver(jobId, client).run(events);
   return true;
 }

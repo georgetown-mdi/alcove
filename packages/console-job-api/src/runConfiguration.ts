@@ -1,0 +1,20 @@
+/**
+ * Which `alcove.yaml` a job's run used, stated by the `201` body of
+ * `POST /api/jobs` and by a job's status. The advice for a failure reads it. A
+ * run over a file the console composed, and a quick exchange, state neither.
+ */
+export interface RunConfiguration {
+  /** Present on a run of the `alcove.yaml` the operator opened. */
+  openedConfiguration?: OpenedConfigurationRun;
+  /** Present on a run of an invitation created or accepted over an
+   * `alcove.yaml` already in the working folder, whose own settings the run
+   * uses. */
+  keptConfiguration?: true;
+}
+
+/** The opened `alcove.yaml` a run used. */
+export interface OpenedConfigurationRun {
+  /** The file named a `key_store` when the run started, so the run had no key
+   * file. */
+  keyStoreNamed: boolean;
+}

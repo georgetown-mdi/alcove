@@ -556,14 +556,17 @@ describe("a console run that failed on a catalog cause", () => {
 
   const OPENED = { openedConfiguration: { keyStoreNamed: false } };
   const AFTER_EDIT_ON_A_CREATED_RUN =
-    "choose Create an invitation on the start page and " +
-    `"${OPEN_CONFIGURATION_LABEL}".`;
+    "discard this run on the start page, choose Create an invitation there, " +
+    `and choose "${OPEN_CONFIGURATION_LABEL}".`;
 
-  // A run of the opened alcove.yaml reads the file again on Try again; a run
-  // the console set up does not run over a changed one.
+  // A run of the opened alcove.yaml reads the file again on Try again. A run of
+  // an invitation, over a file already in the working folder too, is refused
+  // once its alcove.yaml changes. `kept` is unset where that file and one the
+  // console composed take the same step.
   test.each<{
     cause: FailureCause;
     opened: string;
+    kept?: string;
     created: string;
   }>([
     {
@@ -571,6 +574,10 @@ describe("a console run that failed on a catalog cause", () => {
       opened:
         "Set connection.server.key in your working folder's alcove.yaml to " +
         "the API key this coordination server takes, then start over.",
+      kept:
+        "Set connection.server.key in your working folder's alcove.yaml to " +
+        "the API key this coordination server takes, then " +
+        AFTER_EDIT_ON_A_CREATED_RUN,
       created:
         "Set a coordination server this console can use, such as the one the " +
         "public Alcove web app names, then start over.",
@@ -580,6 +587,10 @@ describe("a console run that failed on a catalog cause", () => {
       opened:
         "Create or mount the folder, or correct its path in your working " +
         "folder's alcove.yaml, then try again.",
+      kept:
+        "Create or mount the folder, then try again. If its path is wrong, " +
+        "correct it in your working folder's alcove.yaml, then " +
+        AFTER_EDIT_ON_A_CREATED_RUN,
       created:
         "Check that the shared folder is in place, and mounted if the console " +
         "runs in a container, then try again.",
@@ -589,6 +600,9 @@ describe("a console run that failed on a catalog cause", () => {
       opened:
         "Correct the path in your working folder's alcove.yaml so it names a " +
         "folder, then try again.",
+      kept:
+        "Correct the path in your working folder's alcove.yaml so it names a " +
+        `folder, then ${AFTER_EDIT_ON_A_CREATED_RUN}`,
       created:
         "Check that the shared folder is a folder rather than a file, then " +
         "try again.",
@@ -628,19 +642,6 @@ describe("a console run that failed on a catalog cause", () => {
         `token when asked, then ${AFTER_EDIT_ON_A_CREATED_RUN}`,
     },
     {
-      cause: SAMPLES["sftp-host-key-not-pinned"][0],
-      opened:
-        "Read the server's key with alcove doctor host-key " +
-        "sftp://HOST[:PORT], confirm it with the server's administrator, set " +
-        "it as connection.server.host_key_fingerprint in your working " +
-        "folder's alcove.yaml, then try again.",
-      created:
-        "Read the server's key with alcove doctor host-key " +
-        "sftp://HOST[:PORT], confirm it with the server's administrator, set " +
-        "it as connection.server.host_key_fingerprint in your working " +
-        `folder's alcove.yaml, then ${AFTER_EDIT_ON_A_CREATED_RUN}`,
-    },
-    {
       cause: SAMPLES["payload-columns-not-recorded"][0],
       opened:
         "Make your working folder's alcove.yaml writable, or list the " +
@@ -650,8 +651,8 @@ describe("a console run that failed on a catalog cause", () => {
         "Make your working folder's alcove.yaml writable, then try again.",
     },
   ])(
-    "$cause.kind sends a run of the opened alcove.yaml to that file, and a run the console set up to a step it can take",
-    ({ cause, opened, created }) => {
+    "$cause.kind sends a run of an opened or kept alcove.yaml to that file, and a run the console set up to a step it can take",
+    ({ cause, opened, kept, created }) => {
       const messageOf = (context: FailureContext) =>
         failureFor(
           "exchange",
@@ -660,9 +661,25 @@ describe("a console run that failed on a catalog cause", () => {
         ).message;
       const sentence = failureCauseSentence(cause);
       expect(messageOf(OPENED)).toBe(`${sentence} ${opened}`);
+      expect(messageOf({ keptConfiguration: true })).toBe(
+        `${sentence} ${kept ?? created}`,
+      );
       expect(messageOf({})).toBe(`${sentence} ${created}`);
     },
   );
+
+  test("an SFTP server's unsaved key points at the console's own control that reads it", () => {
+    const [cause] = SAMPLES["sftp-host-key-not-pinned"];
+    for (const context of [OPENED, { keptConfiguration: true as const }, {}])
+      expect(consoleFailureForCause(cause, context)?.message).toBe(
+        `${failureCauseSentence(cause)} Discard this run on the start ` +
+          "page, choose Create an invitation there, and choose " +
+          '"Open configuration in my folder". On the Review & create step, ' +
+          'choose "Edit connection", then "Read fingerprint from server". ' +
+          "Confirm the fingerprint with the server's " +
+          "administrator before you use it, then start the exchange.",
+      );
+  });
 
   test("a WebRTC no-show names an older key file only for an opened alcove.yaml that uses one", () => {
     const messageOf = (
@@ -1557,6 +1574,7 @@ describe("a console run that failed on a catalog cause", () => {
 
   test("the SFTP causes the console has a control for name no CLI flag or configuration path", () => {
     for (const kind of [
+      "sftp-host-key-not-pinned",
       "sftp-server-not-ssh",
       "sftp-connections-refused",
       "sftp-key-exchange-unsupported",

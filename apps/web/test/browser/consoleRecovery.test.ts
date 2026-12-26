@@ -21,7 +21,7 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
 
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
-import type { OpenedConfigurationRun } from "@alcove/console-job-api/openedConfigurationRun";
+import type { OpenedConfigurationRun } from "@alcove/console-job-api/runConfiguration";
 
 // The exchange screens touch the router boundary.
 vi.mock("@tanstack/react-router", async () =>

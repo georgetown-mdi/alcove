@@ -279,17 +279,6 @@ describe("a webrtc configuration stating a relay", () => {
     );
   });
 
-  test("one naming a key store keeps that fact and shows no notice about it", () => {
-    const answer = openedWebrtc();
-    if (answer.kind !== "opened") throw new Error("expected an opened answer");
-    const { state } = mountedConfigurationRead({
-      ...answer,
-      keyStoreNamed: true,
-    });
-    expect(state).toMatchObject({ keyStoreNamed: true });
-    expect(mountedConfigurationNotices(state, {}).warnings).toEqual([]);
-  });
-
   test("one with own relay entries and no registrar says the relay's owner registers the key", () => {
     const { state } = mountedConfigurationRead(
       openedWebrtc({ relayCredentialMinted: true }),
