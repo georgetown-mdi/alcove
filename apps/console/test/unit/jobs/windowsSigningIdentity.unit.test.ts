@@ -197,7 +197,7 @@ describe("what covers the account's signing identity on Windows", () => {
     const manager = makeManager(configHome);
     expect(
       manager.signingKeysInSharedFolders({ sharedFolders: "console" }),
-    ).toEqual([{ place: "signingFolder", signs: true }]);
+    ).toEqual([{ place: "signingFolder" }]);
     await expect(manager.createJob(validIntent())).resolves.toBeDefined();
   });
 
@@ -226,7 +226,7 @@ describe("what covers the account's signing identity on Windows", () => {
         makeManager(shared).signingKeysInSharedFolders({
           sharedFolders: "console",
         }),
-      ).toEqual([{ place, signs: true }]);
+      ).toEqual([{ place }]);
     },
   );
 
@@ -294,9 +294,7 @@ describe("what covers the account's signing identity on Windows", () => {
       created: true,
     });
     expect(fs.existsSync(accountKey)).toBe(true);
-    expect(shared("configuration")).toEqual([
-      { place: "signingFolder", signs: true },
-    ]);
+    expect(shared("configuration")).toEqual([{ place: "signingFolder" }]);
     expect(shared("console")).toEqual([]);
     await expect(manager.createJob(openedRun)).resolves.toBeDefined();
   });
@@ -307,7 +305,7 @@ describe("what covers the account's signing identity on Windows", () => {
     const shared = () =>
       manager.signingKeysInSharedFolders({ sharedFolders: "console" });
     putKey(folderKey, "OTHER");
-    expect(shared()).toEqual([{ place: "workingFolder", signs: false }]);
+    expect(shared()).toEqual([{ place: "workingFolder" }]);
     fs.rmSync(folderKey);
     expect(shared()).toEqual([]);
   });

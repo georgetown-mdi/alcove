@@ -3327,7 +3327,7 @@ describe("POST /api/jobs and the signing identity in the rendezvous", () => {
     const answer = await shared({ sharedFolders: "console" });
     expect(answer.status).toBe(200);
     expect(await answer.json()).toEqual({
-      sharedKeys: [{ place: "workingFolder", signs: true }],
+      sharedKeys: [{ place: "workingFolder" }],
     });
     fs.rmSync(path.join(root, SIGNING_IDENTITY_FILE_NAME));
     const without = await shared({ sharedFolders: "console" });

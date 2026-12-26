@@ -323,7 +323,7 @@ describe("RecurringHandoff panel", () => {
     const noPlace =
       "the default one, or the file you picked or your alcove.yaml names. Copy that key's file";
     await expect.element(step).toMatchTextContent(noPlace);
-    expect(asked).toBe(1);
+    await expect.poll(() => asked).toBe(1);
     fail();
     await expect.poll(() => asked, { timeout: 5000 }).toBe(3);
     await flushPendingUpdates();

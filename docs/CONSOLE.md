@@ -511,22 +511,20 @@ A partner who can read your signing key can sign as you, with every partner. A f
   - In the container, mount a folder of its own, one your partner does not sync, at `/run/signing`, and start the console again.
   - On a native Windows install, start the console again with `ALCOVE_SIGNING_DIR` set to such a folder. This is needed only where the shared folder holds `%LOCALAPPDATA%\alcove`; otherwise a new key goes there by itself.
 - **While a shared-folder exchange is open on the console, it makes and upgrades no key in that exchange's folders**, whichever exchange you are setting up. Wait for the open one to finish and discard it, then make the key.
-- **It warns before you start a shared-folder exchange whose folder holds a key of yours**, above the button that starts it, whether or not the exchange signs. You can start anyway. Your partner may already have a copy, so if it is the key you sign with, or a copy of it, replace it:
-  1. Move the key file, and any other signing key of yours, out of the shared folder. If your signing folder holds the same key, move that file away too, or the console goes on using it.
+- **It warns before you start a shared-folder exchange whose folder holds a key of yours**, above the button that starts it, whether or not the exchange signs. You can start anyway. Move the key file, and any other signing key of yours, out of the shared folder. Your partner may already have a copy, so if you sign with that key, or a copy of it, replace it:
+  1. Move every copy of the key away, such as one in your signing folder, or the console goes on using it.
   2. Give the new key a folder of its own, as above.
   3. Make a new key. If your `alcove.yaml` names the old one in `signing.identity_file`, name the new file there.
   4. Send each partner its new fingerprint. Each must trust it on their side before the next signed exchange with you.
 
-If you sign with another key, no new key is needed: move the file out of the shared folder, or remove it if you do not use it, and ask any partner who trusts its fingerprint to trust the other key's instead.
-
-For a run over an `alcove.yaml` you kept in your folder, the console reads which key the file names. If it cannot tell, it says so: move the key file out of the shared folder, and replace the key if the exchange signs with it.
+If you sign with another key, no new key is needed: move the file out of the shared folder, and ask any partner who trusts its fingerprint to trust the other key's instead.
 
 For the key you sign with, moving it is enough only where it was never in a folder your partner syncs.
 
 What the check reads:
 
 - The console's own shared folders, for an exchange you set up here; the folders the file names, for an `alcove.yaml` you opened; and both, for an invitation created or accepted over an `alcove.yaml` you kept in your folder.
-- The key files the console knows: the one in your working folder, the one in your signing folder, and the one you picked. A file a kept `alcove.yaml` names somewhere else is not among them; `alcove exchange` warns of that one once the run starts, in the same words.
+- The key files the console knows: the one in your working folder, the one in your signing folder, and the one you picked. A file a kept `alcove.yaml` names somewhere else is not among them; `alcove exchange` warns of that one once the run starts.
 - The mount paths, their resolved real paths, and folder identity. One folder mounted twice under two names, a copy of the key under another name, or a folder the console cannot read is not seen. A separate mount is what removes the risk.
 
 ## Graduating to a scheduled run

@@ -1877,7 +1877,7 @@ describe("the open configuration over the files it is derived across", () => {
       },
       undefined,
       undefined,
-      [{ place: "picked", signs: true }],
+      [{ place: "picked" }],
     );
     await expect
       .element(page.getByText(SHARED_SIGNING_KEY_TITLE))

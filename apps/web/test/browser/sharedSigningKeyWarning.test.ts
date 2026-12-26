@@ -29,7 +29,7 @@ afterEach(async () => {
 });
 
 const KEY: SigningKeyInUse = { onWindows: false };
-const SHARED: SharedSigningKey = { place: "workingFolder", signs: true };
+const SHARED: SharedSigningKey = { place: "workingFolder" };
 
 /** Answers each request with `answers` in order, the last one repeating. */
 function stubSharedKeys(...answers: Array<() => Response>): {

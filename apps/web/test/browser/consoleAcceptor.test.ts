@@ -2716,7 +2716,7 @@ describe("console acceptor of an invitation from a partner who signs", () => {
 describe("console acceptor with a signing key in the shared folder", () => {
   test("warns beside Start, which starts the exchange with no confirmation", async () => {
     const { captured } = stubServerJobAccept({
-      sharedKeys: [{ place: "workingFolder", signs: true }],
+      sharedKeys: [{ place: "workingFolder" }],
     });
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
     app.render(createElement(AcceptorScreen));
@@ -2743,7 +2743,7 @@ describe("console acceptor with a signing key in the shared folder", () => {
 
   test("asks nothing for an exchange over SFTP", async () => {
     const { captured } = stubServerJobAccept({
-      sharedKeys: [{ place: "workingFolder", signs: true }],
+      sharedKeys: [{ place: "workingFolder" }],
     });
     window.location.hash = await encodeToken(SFTP_ENDPOINT);
     app.render(createElement(AcceptorScreen));

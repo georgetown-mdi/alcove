@@ -250,9 +250,7 @@ describe("the signing identity and the folders a shared-folder file names", () =
     });
     const warnedOf = (sharedFolders: "console" | "configuration") =>
       manager.signingKeysInSharedFolders({ sharedFolders });
-    expect(warnedOf("configuration")).toEqual([
-      { place: "workingFolder", signs: true },
-    ]);
+    expect(warnedOf("configuration")).toEqual([{ place: "workingFolder" }]);
     expect(warnedOf("console")).toEqual([]);
   });
 
@@ -281,16 +279,12 @@ describe("the signing identity and the folders a shared-folder file names", () =
       configPathIn(atHome),
       operatorConfiguration({ path: atHome }),
     );
-    expect(warnedOf(named.manager)).toEqual([
-      { place: "workingFolder", signs: true },
-    ]);
+    expect(warnedOf(named.manager)).toEqual([{ place: "workingFolder" }]);
     fs.writeFileSync(
       configPathIn(atHome),
       operatorConfiguration({ path: scratchDir("partner-drop") }),
     );
-    expect(warnedOf(mounted.manager)).toEqual([
-      { place: "workingFolder", signs: true },
-    ]);
+    expect(warnedOf(mounted.manager)).toEqual([{ place: "workingFolder" }]);
     expect(warnedOf(apart.manager)).toEqual([]);
   });
 
@@ -318,7 +312,7 @@ describe("the signing identity and the folders a shared-folder file names", () =
     writeIdentity(dataRoot);
     for (const sharedFolders of ["configuration", "keptConfiguration"] as const)
       expect(manager.signingKeysInSharedFolders({ sharedFolders })).toEqual([
-        { place: "workingFolder", signs: true },
+        { place: "workingFolder" },
       ]);
   });
 
@@ -364,7 +358,7 @@ describe("the signing identity and the folders a shared-folder file names", () =
       });
       expect(
         manager.signingKeysInSharedFolders({ sharedFolders: "configuration" }),
-      ).toEqual([{ place: "workingFolder", signs: true }]);
+      ).toEqual([{ place: "workingFolder" }]);
     },
   );
 

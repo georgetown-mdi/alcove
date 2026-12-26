@@ -184,7 +184,7 @@ describe("a key made for a shared-folder exchange", () => {
         makeManager(
           linkIn === "signing" ? signing : work,
         ).signingKeysInSharedFolders({ sharedFolders: "console" }),
-      ).toEqual([{ place, signs: true }]);
+      ).toEqual([{ place }]);
     },
   );
 
@@ -195,7 +195,7 @@ describe("a key made for a shared-folder exchange", () => {
       makeManager(dataRoot).signingKeysInSharedFolders({
         sharedFolders: "console",
       });
-    expect(warnedOf()).toEqual([{ place: "workingFolder", signs: false }]);
+    expect(warnedOf()).toEqual([{ place: "workingFolder" }]);
     fs.rmSync(signingIdentityPath(dataRoot));
     expect(warnedOf()).toEqual([]);
   });

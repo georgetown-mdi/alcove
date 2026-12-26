@@ -141,7 +141,6 @@ import {
 import {
   ConfigurationLoadRefusedError,
   inPlaceSigningIdentityFile,
-  keptFileSigningIdentity,
   mountedConfigurationDocument,
   mountedConfigurationUnchanged,
   mountedInPlaceConfiguration,
@@ -216,16 +215,16 @@ import type {
   TermsUpdatePreview,
   TermsUpdateSource,
 } from "@alcove/console-job-api/termsUpdate";
-import type {
-  KnownSigningIdentityUse,
-  SigningFingerprintResult,
-  SigningKeyRead,
-} from "./signingIdentity";
 import type { OwnSettingsEdit, OwnSettingsEditResult } from "./ownSettingsEdit";
 import type {
   PastedTermsApplyChildResult,
   PastedTermsPreviewChildResult,
 } from "./pastedTermsApply";
+import type {
+  PresentSigningIdentity,
+  SigningFingerprintResult,
+  SigningKeyRead,
+} from "./signingIdentity";
 import type { InvitationReviewAnswer } from "./invitationReview";
 import type { OpenedServerEdit } from "./openedSftpConnection";
 import type { SavedSftpConnection } from "@alcove/console-job-api/disclosedConfiguration";
@@ -1507,11 +1506,8 @@ export class JobManager {
    * `sharedFolders` shares with the partner, for the warning before it starts:
    * each known key that is there ({@link presentSigningIdentities}) in a folder
    * one of the exchange's folders is or holds
-   * ({@link sharedFoldersHoldIdentityDirectory}). A key the run does not sign
-   * with counts, since the partner reads the file either way, and each states
-   * whether the run signs with it. A run over a kept `alcove.yaml` signs with
-   * the key that file names ({@link keptFileSigningIdentity}), whatever
-   * `identityLocation` is.
+   * ({@link sharedFoldersHoldIdentityDirectory}). Which of them the run
+   * signs with is not told: the partner reads the file either way.
    *
    * @throws {SigningIdentityLocationError} when `identityLocation` does not
    *   resolve in its folder.
@@ -1519,15 +1515,12 @@ export class JobManager {
   signingKeysInSharedFolders(args: {
     sharedFolders: JobSharedFolders;
     identityLocation?: JobSigningIdentityLocation;
-  }): Array<KnownSigningIdentityUse> {
+  }): Array<PresentSigningIdentity> {
     const folders = this.exchangeSharedFolders(args.sharedFolders);
     return presentSigningIdentities({
       dataRoot: this.dataRoot,
       secretsDir: this.jobSecretsDir,
       location: args.identityLocation,
-      ...(args.sharedFolders === "keptConfiguration"
-        ? { keptFile: keptFileSigningIdentity(this.dataRoot) }
-        : {}),
       isListed: (identityPath) =>
         sharedFoldersHoldIdentityDirectory(folders, identityPath),
     });

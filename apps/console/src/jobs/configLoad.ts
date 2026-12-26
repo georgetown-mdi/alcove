@@ -125,7 +125,6 @@ import type { CredentialFileField } from "@alcove/printed-run-commands/connectio
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { FileSyncOptions } from "@alcove/connection-settings/connection";
 import type { JobSftpServerEntry } from "@alcove/console-job-api/sftpConnection";
-import type { KeptFileSigningIdentity } from "./signingIdentity";
 import type { RefusedSftpServer } from "@alcove/console-job-api/jobCreateRefusal";
 import type { RendezvousLeg } from "./jobRendezvous";
 
@@ -1100,28 +1099,6 @@ export function inPlaceSigningIdentityFile(
   return identityFile === HANDOFF_SIGNING_IDENTITY_PLACEHOLDER
     ? undefined
     : identityFile;
-}
-
-/**
- * The signing identity a run over the kept `alcove.yaml` signs with, from the
- * file as it is now. `unknown` where no file is there, the schema refuses it, or
- * it names the hand-off's placeholder.
- */
-export function keptFileSigningIdentity(
-  dataRoot: string,
-): KeptFileSigningIdentity {
-  let document: ExchangeSpec | undefined;
-  try {
-    document = mountedExchangeDocument(dataRoot)?.document;
-  } catch (error) {
-    if (!(error instanceof ConfigurationLoadRefusedError)) throw error;
-  }
-  if (document === undefined) return { kind: "unknown" };
-  if (document.signing?.identityFile === undefined) return { kind: "default" };
-  const identityFile = inPlaceSigningIdentityFile(document);
-  return identityFile === undefined
-    ? { kind: "unknown" }
-    : { kind: "named", identityFile };
 }
 
 /**

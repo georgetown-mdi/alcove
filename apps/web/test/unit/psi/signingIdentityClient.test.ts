@@ -402,9 +402,9 @@ describe("the upgrade", () => {
 describe("which signing keys an exchange shares", () => {
   test("POSTs whose folders and which key, and reads the keys named", async () => {
     const sharedKeys = [
-      { place: "workingFolder", signs: false },
+      { place: "workingFolder" },
       { place: "signingFolder" },
-      { place: "picked", signs: true, namedInFile: true },
+      { place: "picked" },
     ];
     const sent: Array<{ url: unknown; body: unknown }> = [];
     const recording: typeof fetch = (url, init) => {
@@ -433,11 +433,7 @@ describe("which signing keys an exchange shares", () => {
     ["no list", answering({})],
     [
       "a key it does not know",
-      answering({ sharedKeys: [{ place: "elsewhere", signs: true }] }),
-    ],
-    [
-      "a use that is not true or false",
-      answering({ sharedKeys: [{ place: "workingFolder", signs: "yes" }] }),
+      answering({ sharedKeys: [{ place: "elsewhere" }] }),
     ],
     ["no answer", () => Promise.reject(new TypeError("offline"))],
   ])("%s is unanswered, never an answer of none", async (_name, answered) => {

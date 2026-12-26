@@ -11,7 +11,6 @@ import { sharedSigningKeyParagraphs } from "@console/sharedSigningKeyModel";
 import { signingIdentityPath } from "@jobs/signingIdentity";
 import { signingKeyInUse } from "@psi/receiptsModel";
 
-import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@alcove/printed-run-commands/handoffBindPaths";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
@@ -35,7 +34,6 @@ const state = globalThis as {
 };
 
 const FILE_NAME = "alcove-signing-identity.json";
-const NOT_IN_USE = "This exchange does not sign with that key.";
 
 let dataRoot: string;
 let signingFolder: string;
@@ -70,13 +68,19 @@ const consoleRoutes: typeof fetch = async (input, init) => {
   return (await handler?.({ request, params: {} })) as Response;
 };
 
-/** What the page is answered, and says, before an exchange over
- * `sharedFolder` that signs with the key at `identityLocation`. */
+/** What the page is answered, and says, before an exchange over the console's
+ * `sharedFolder`, with the key at `identityLocation` on the page. */
 async function warningFor(
   sharedFolder: string,
-  identityLocation?: JobSigningIdentityLocation,
-  jobSecretsDir?: string,
-  sharedFolders: JobSharedFolders = "console",
+  {
+    sharedFolders = "console",
+    identityLocation,
+    jobSecretsDir,
+  }: {
+    sharedFolders?: JobSharedFolders;
+    identityLocation?: JobSigningIdentityLocation;
+    jobSecretsDir?: string;
+  } = {},
 ) {
   vi.stubEnv("JOB_RENDEZVOUS_DIR", sharedFolder);
   state.jobManagerInstance = new JobManager({
@@ -104,171 +108,69 @@ async function warningFor(
   };
 }
 
-describe("which shared key the exchange signs with", () => {
-  test("a key copied to the signing folder is the one left in the shared working folder", async () => {
-    fs.writeFileSync(signingIdentityPath(dataRoot), "KEY");
-    fs.writeFileSync(path.join(signingFolder, FILE_NAME), "KEY");
-    const { sharedKeys, says } = await warningFor(dataRoot);
-    expect(sharedKeys).toEqual([{ place: "workingFolder", signs: true }]);
-    expect(says).not.toContain(NOT_IN_USE);
-    expect(says).toContain(
-      "To replace it, move its file out of the shared folder, and move its " +
-        `copy, ${FILE_NAME} in ${signingFolder}, somewhere else. Then create ` +
-        "a new key.",
-    );
-  });
-
-  test("a different key left in the shared working folder is not", async () => {
-    fs.writeFileSync(signingIdentityPath(dataRoot), "OLD");
-    fs.writeFileSync(path.join(signingFolder, FILE_NAME), "KEY");
-    const { sharedKeys, says } = await warningFor(dataRoot);
-    expect(sharedKeys).toEqual([{ place: "workingFolder", signs: false }]);
-    expect(says).toContain(NOT_IN_USE);
-    expect(says).not.toContain("new key");
-  });
-
-  test("a picked secrets file that is the signing folder's own is in use", async () => {
-    fs.writeFileSync(path.join(signingFolder, FILE_NAME), "KEY");
-    const { sharedKeys, says } = await warningFor(
-      signingFolder,
-      { mount: "secrets", subPath: [FILE_NAME] },
-      signingFolder,
-    );
-    expect(sharedKeys).toEqual([{ place: "signingFolder", signs: true }]);
-    expect(says).not.toContain(NOT_IN_USE);
-    expect(says).toContain(
-      "Make a new key in a folder your partner does not sync, and choose " +
-        "that file.",
-    );
-  });
-
-  test("a picked secrets file that is the working folder's own is in use", async () => {
-    fs.writeFileSync(path.join(signingFolder, FILE_NAME), "OTHER");
-    const workingKey = signingIdentityPath(dataRoot);
-    fs.writeFileSync(workingKey, "KEY");
-    const { sharedKeys, says } = await warningFor(
-      dataRoot,
-      { mount: "secrets", subPath: [path.basename(workingKey)] },
-      dataRoot,
-    );
-    expect(sharedKeys).toEqual([{ place: "workingFolder", signs: true }]);
-    expect(says).not.toContain(NOT_IN_USE);
-  });
-});
-
-describe("which shared key a run over a kept alcove.yaml signs with", () => {
-  const NAME_IT =
-    "Make a new key in a folder your partner does not sync, and name that " +
-    "file in alcove.yaml.";
-  const workingKey = () => signingIdentityPath(dataRoot);
-
-  /** Keep an alcove.yaml in the working folder, which it shares, naming
-   * `identityFile` for its key. */
-  function keep(identityFile?: string): void {
-    fs.writeFileSync(
-      path.join(dataRoot, "alcove.yaml"),
-      stringifyYaml({
-        connection: { channel: "filedrop", path: dataRoot },
-        linkage_terms: snakeizeKeys(validLinkageTerms()),
-        signing: {
-          mode: "certificate",
-          ...(identityFile !== undefined
-            ? { identity_file: identityFile }
-            : {}),
-        },
-      }),
-    );
-  }
-
-  const warned = (identityLocation?: JobSigningIdentityLocation) =>
-    warningFor(dataRoot, identityLocation, signingFolder, "keptConfiguration");
-
-  test.each([
-    ["by its full path", workingKey],
-    ["relative to the file", () => "./.alcove-signing-identity.json"],
-  ])(
-    "the working folder's, which the file names %s",
-    async (_how, identityFile) => {
-      fs.writeFileSync(workingKey(), "KEY");
-      fs.writeFileSync(path.join(signingFolder, FILE_NAME), "OTHER");
-      keep(identityFile());
-      const { sharedKeys, says } = await warned();
-      expect(sharedKeys).toEqual([
-        { place: "workingFolder", signs: true, namedInFile: true },
-      ]);
-      expect(says).not.toContain(NOT_IN_USE);
-      expect(says).not.toContain("remove it");
-      expect(says).not.toContain(signingFolder);
-      expect(says).toContain(NAME_IT);
-    },
+/** Keep an alcove.yaml in the working folder, which it shares, naming
+ * `identityFile` for its key. */
+function writeConfiguration(identityFile: string): void {
+  fs.writeFileSync(
+    path.join(dataRoot, "alcove.yaml"),
+    stringifyYaml({
+      connection: { channel: "filedrop", path: dataRoot },
+      linkage_terms: snakeizeKeys(validLinkageTerms()),
+      signing: { mode: "certificate", identity_file: identityFile },
+    }),
   );
+}
 
-  test("the default, where the file names none", async () => {
-    fs.writeFileSync(workingKey(), "KEY");
-    keep();
-    const alone = await warned();
-    expect(alone.sharedKeys).toEqual([{ place: "workingFolder", signs: true }]);
-    expect(alone.says).toContain("Then create a new key.");
-
+describe("the warning before a shared-folder exchange", () => {
+  test("is the same for the console's exchange, an opened file, and a kept one, whichever key the file names", async () => {
+    fs.writeFileSync(signingIdentityPath(dataRoot), "KEY");
     fs.writeFileSync(path.join(signingFolder, FILE_NAME), "OTHER");
-    const { sharedKeys, says } = await warned();
-    expect(sharedKeys).toEqual([{ place: "workingFolder", signs: false }]);
-    expect(says).toContain(NOT_IN_USE);
-  });
-
-  test("neither default, where the file names a key elsewhere", async () => {
-    const elsewhere = path.join(scratchDir("warning-elsewhere"), "ours.json");
-    fs.writeFileSync(elsewhere, "NAMED");
-    fs.writeFileSync(workingKey(), "KEY");
-    keep(elsewhere);
-    const { sharedKeys, says } = await warned();
-    expect(sharedKeys).toEqual([{ place: "workingFolder", signs: false }]);
-    expect(says).toContain(NOT_IN_USE);
-
-    fs.writeFileSync(workingKey(), "NAMED");
-    expect((await warned()).sharedKeys).toEqual([
-      { place: "workingFolder", signs: true, namedInFile: true },
-    ]);
-  });
-
-  test("the one the file names, whatever key the page has picked", async () => {
-    fs.writeFileSync(workingKey(), "KEY");
-    fs.writeFileSync(path.join(signingFolder, FILE_NAME), "OTHER");
-    keep(workingKey());
-    const { sharedKeys, says } = await warned({
-      mount: "secrets",
-      subPath: [FILE_NAME],
-    });
-    expect(sharedKeys).toEqual([
-      { place: "workingFolder", signs: true, namedInFile: true },
-    ]);
-    expect(says).toContain(NAME_IT);
-  });
-
-  test.each([
-    ["is not YAML", () => "signing: [ unclosed"],
-    ["the schema refuses", () => "signing: { identity_file: 7 }\n"],
-    [
-      "names the hand-off's placeholder",
-      () => {
-        keep(HANDOFF_SIGNING_IDENTITY_PLACEHOLDER);
-        return undefined;
-      },
-    ],
-    ["is not there", () => null],
-  ])("is not told of a file that %s", async (_what, content) => {
-    fs.writeFileSync(workingKey(), "KEY");
-    const text = content();
-    if (typeof text === "string")
-      fs.writeFileSync(path.join(dataRoot, "alcove.yaml"), text);
-    const { sharedKeys, says } = await warned();
-    expect(sharedKeys).toEqual([{ place: "workingFolder" }]);
-    expect(says).not.toContain("does not sign");
-    expect(says).not.toContain("remove it");
-    expect(says).toContain(
-      "The console could not tell which signing key your alcove.yaml names. " +
-        "Move its file out of the shared folder. If this exchange signs with " +
-        "it, make a new key",
+    const seen = [];
+    for (const identityFile of [
+      signingIdentityPath(dataRoot),
+      path.join(signingFolder, FILE_NAME),
+    ]) {
+      writeConfiguration(identityFile);
+      for (const sharedFolders of [
+        "console",
+        "configuration",
+        "keptConfiguration",
+      ] as const)
+        seen.push(await warningFor(dataRoot, { sharedFolders }));
+    }
+    const [first] = seen;
+    expect(first.sharedKeys).toEqual([{ place: "workingFolder" }]);
+    expect(first.says).toContain(
+      "holds your signing key: .alcove-signing-identity.json in your working folder.",
     );
+    expect(seen).toEqual(seen.map(() => first));
+  });
+
+  test("names both files where the folder holds both, copies or not", async () => {
+    const folder = path.join(dataRoot, "signing");
+    fs.mkdirSync(folder);
+    vi.stubEnv("ALCOVE_SIGNING_DIR", folder);
+    fs.writeFileSync(signingIdentityPath(dataRoot), "KEY");
+    const seen = [];
+    for (const content of ["KEY", "OTHER"]) {
+      fs.writeFileSync(path.join(folder, FILE_NAME), content);
+      seen.push(await warningFor(dataRoot));
+    }
+    const [copies, different] = seen;
+    expect(copies.sharedKeys).toEqual([
+      { place: "workingFolder" },
+      { place: "signingFolder" },
+    ]);
+    expect(copies.says).toContain(`${FILE_NAME} in ${folder}.`);
+    expect(different).toEqual(copies);
+  });
+
+  test("names a picked secrets file that is one of those by its place", async () => {
+    fs.writeFileSync(path.join(signingFolder, FILE_NAME), "KEY");
+    const { sharedKeys } = await warningFor(signingFolder, {
+      identityLocation: { mount: "secrets", subPath: [FILE_NAME] },
+      jobSecretsDir: signingFolder,
+    });
+    expect(sharedKeys).toEqual([{ place: "signingFolder" }]);
   });
 });

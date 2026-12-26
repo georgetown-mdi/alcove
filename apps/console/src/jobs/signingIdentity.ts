@@ -10,7 +10,6 @@ import {
 import {
   defaultSigningFolder,
   locateSigningIdentity,
-  sameFileContent,
 } from "@alcove/cli-contract/signing-identity-location";
 import { FINGERPRINT_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
@@ -388,64 +387,34 @@ export function resolveSigningIdentityPath(args: {
  * signing folder's, or the file a location names. */
 export type KnownSigningIdentity = "workingFolder" | "signingFolder" | "picked";
 
-/** Which known signing identity a file is, and whether it is the one an
- * exchange signs with: that file, or a copy of it. */
-export interface KnownSigningIdentityUse {
+/** A signing identity file that is there. */
+export interface PresentSigningIdentity {
   place: KnownSigningIdentity;
-  /** Absent where the console cannot tell which key a kept file names. */
-  signs?: boolean;
-  /** Set where a kept file names the key the exchange signs with, so a new one
-   * has to be named there. */
-  namedInFile?: true;
 }
-
-/**
- * The signing identity a kept `alcove.yaml` signs with: the file it names, as
- * it spells it, the default where it names none, or `unknown` where the console
- * cannot tell.
- */
-export type KeptFileSigningIdentity =
-  | { kind: "named"; identityFile: string }
-  | { kind: "default" }
-  | { kind: "unknown" };
 
 /**
  * The signing identity files that are there among those the console knows: the
  * one `location` names, and its own ({@link consoleSigningIdentityPaths}),
  * keeping the names `isListed` takes. A file two of them name is reported once,
- * under the first name taken. An exchange signs with the one `keptFile` states,
- * for a run over a kept file, else the one `location` names, or the default; a
- * copy is told by its content, as {@link locateSigningIdentity} tells one.
+ * under the first name taken.
  */
 export function presentSigningIdentities(args: {
   dataRoot: string;
   secretsDir: string | undefined;
   location: JobSigningIdentityLocation | undefined;
-  keptFile?: KeptFileSigningIdentity;
   isListed: (identityPath: string) => boolean;
-}): Array<KnownSigningIdentityUse> {
-  const { dataRoot, location, keptFile, isListed } = args;
-  const locatedPath = resolveSigningIdentityPath(args);
+}): Array<PresentSigningIdentity> {
+  const { dataRoot, location, isListed } = args;
   const standard = defaultSigningIdentity(dataRoot);
-  const known: Array<{ place: KnownSigningIdentity; path: string }> = [
+  const known: Array<PresentSigningIdentity & { path: string }> = [
     { place: "workingFolder", path: signingIdentityPath(dataRoot) },
     ...(standard.inSigningFolder
       ? [{ place: "signingFolder" as const, path: standard.path }]
       : []),
     ...(location !== undefined
-      ? [{ place: "picked" as const, path: locatedPath }]
+      ? [{ place: "picked" as const, path: resolveSigningIdentityPath(args) }]
       : []),
   ];
-  const signingPath =
-    keptFile === undefined
-      ? locatedPath
-      : keptFile.kind === "named"
-        ? resolveWrittenPath(dataRoot, keptFile.identityFile)
-        : keptFile.kind === "default"
-          ? standard.path
-          : undefined;
-  const signingReal =
-    signingPath === undefined ? undefined : realOrLexicalPath(signingPath);
   const seen = new Set<string>();
   return known.flatMap(({ place, path: identityPath }) => {
     const real = realOrLexicalPath(identityPath);
@@ -456,16 +425,7 @@ export function presentSigningIdentities(args: {
     )
       return [];
     seen.add(real);
-    if (signingPath === undefined) return [{ place }];
-    const signs =
-      real === signingReal || sameFileContent(identityPath, signingPath);
-    return [
-      {
-        place,
-        signs,
-        ...(signs && keptFile?.kind === "named" && { namedInFile: true }),
-      },
-    ];
+    return [{ place }];
   });
 }
 
