@@ -538,10 +538,9 @@ const RELAY_URL_PORT = /^[a-z]+:(?:\[[^\]]*\]|[^:?]*):([^:?]*)(?:\?|$)/;
  * Why no relay is dialed at a `turn` or `stun` url: its port is not from 1 to
  * 65535, or what follows its scheme is not a host with at most one port.
  * `undefined` for any other. Apart from {@link TurnUrlSchema} and
- * {@link StunUrlSchema}, which take such a url, so that an invitation or a
- * saved web exchange already holding one still opens. The url is named by its
- * `position` in the list, from 0, and never by its text, which may hold a
- * credential.
+ * {@link StunUrlSchema}, which take such a url, so that a saved web exchange
+ * already holding one still opens. The url is named by its `position` in the
+ * list, from 0, and never by its text, which may hold a credential.
  */
 export function relayUrlPortRefusal(
   url: string,

@@ -419,6 +419,7 @@ describe("POST /api/jobs/invitation/file", () => {
     for (const reason of [
       "schema",
       "expired",
+      "unusableSetting",
       "terms",
       "brokerLocation",
     ] as const) {

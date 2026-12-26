@@ -3,7 +3,6 @@ import {
   INVITATION_LIFETIME_SECONDS,
   assertInvitationLifetimeSeconds,
   decodeInvitation,
-  encodeInvitation,
   endpointRequiresRetainedFiles,
   invitationExpires,
   relayLocatorFromOwnRelay,
@@ -15,6 +14,10 @@ import {
   assessLinkageSatisfiability,
   decideLinkageTermsVerdict,
 } from "@alcove/standardization/linkageSatisfiability";
+import {
+  assertInvitationTermsUsable,
+  encodeUsableInvitation,
+} from "@alcove/core/config/unusableInvitation";
 import {
   inferMetadata,
   overlongDisclosedColumnPositions,
@@ -397,7 +400,7 @@ export function deepLinkFor(origin: string, encoded: string): string {
  * The endpoint to put in an invitation: `{ channel: "webrtc" }` for this
  * app's signaling locator, a webrtc endpoint naming its host for a server
  * the console runs against, or an authored sftp or filedrop locator. No
- * endpoint type has a credential field, and `encodeInvitation` re-validates
+ * endpoint type has a credential field, and the encoder re-validates
  * the token through the strict schema.
  */
 export type ConnectionEndpointRequest =
@@ -503,6 +506,8 @@ export interface InviterSettingsInput {
  * secret is generated.
  *
  * @throws as {@link checkInviterSettings} throws.
+ * @throws {UnusableInvitationError} (from core) when the invitation would hold a
+ *   setting no exchange can use.
  */
 export async function generateInvitation(
   params: InviterSettingsInput & {
@@ -549,6 +554,7 @@ export async function generateInvitation(
 
   const settings = await checkInviterSettings(params);
   const { linkageTerms } = settings;
+  assertInvitationTermsUsable(linkageTerms);
 
   if (params.mint !== undefined) {
     const minted = await params.mint({
@@ -573,7 +579,7 @@ export async function generateInvitation(
     };
   }
 
-  // encodeInvitation re-checks that the expiry is in the future.
+  // The encoder re-checks that the expiry is in the future.
   const expires = invitationExpires(lifetimeSeconds, Date.now());
   const sharedSecret = generateSharedSecret();
   const declaresRetainedFiles = invitationDeclaresRetainedFiles({
@@ -601,7 +607,7 @@ export async function generateInvitation(
       : {}),
   };
 
-  const encoded = await encodeInvitation(token);
+  const encoded = await encodeUsableInvitation(token);
   return {
     ...settings,
     encoded,

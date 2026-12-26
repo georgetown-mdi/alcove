@@ -524,29 +524,6 @@ describe("accept --review-only: a refused invitation", () => {
     });
   });
 
-  test("terms whose exchange cannot run print their reason and exit 64", async () => {
-    const base = sampleToken(FUTURE());
-    const key = base.linkageTerms.linkageKeys[0];
-    const run = await refusedRun(
-      await encodeInvitation({
-        ...base,
-        linkageTerms: {
-          ...base.linkageTerms,
-          linkageKeys: [
-            {
-              ...key,
-              elements: [
-                { ...key.elements[0], transform: [{ function: "pad_left" }] },
-              ],
-            },
-          ],
-        },
-      }),
-    );
-
-    expect(outputOf(run)).toMatchObject({ status: "refused", reason: "terms" });
-  });
-
   test("terms whose mirrored form fails the schema print the terms reason and exit 64", async () => {
     const base = sampleToken(FUTURE());
     const run = await refusedRun(
@@ -672,7 +649,7 @@ const BROKER_REFUSED_ENDPOINTS: WebRTCEndpoint[] = [
 
 describe("accept --review-only: a coordination server the dial refuses", () => {
   test.each(BROKER_REFUSED_ENDPOINTS)(
-    "host $host, path $path prints the brokerLocation reason alone and exits 64",
+    "host $host, path $path prints the unusableSetting reason alone and exits 64",
     async (endpoint) => {
       const run = await review(
         await encodeInvitation(sampleToken(FUTURE(), endpoint)),
@@ -682,7 +659,7 @@ describe("accept --review-only: a coordination server the dial refuses", () => {
       expect(outputOf(run)).toEqual({
         version: INVITATION_REVIEW_OUTPUT_VERSION,
         status: "refused",
-        reason: "brokerLocation",
+        reason: "unusableSetting",
       });
       expect(run.stdout).not.toContain("SEKRITX");
       expectNothingWrittenOrDialed(run);

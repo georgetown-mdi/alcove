@@ -17,7 +17,7 @@ export const INVITATION_REVIEW_OUTPUT_VERSION = 2;
  * whitespace), an invitation read from a link is cut off or changed
  * (`cutOffLink`), the decode refused it (the five after that, `tooLong` also
  * for a text too long to read), the schema refused what decoded, it has
- * expired, its terms describe an exchange that cannot run, its WebRTC
+ * expired, it holds a setting no exchange can use, its terms describe an exchange that cannot run, its WebRTC
  * endpoint names a coordination server the dial refuses, or the
  * configuration kept at `--config-file`, or the key stored for it, does not
  * take it (`keptConfiguration`).
@@ -35,6 +35,7 @@ export const INVITATION_REFUSAL_REASONS = [
   "notJson",
   "schema",
   "expired",
+  "unusableSetting",
   "terms",
   "brokerLocation",
   "keptConfiguration",

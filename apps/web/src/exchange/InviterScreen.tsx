@@ -11,6 +11,7 @@ import { Alert, Button, Group, Text, VisuallyHidden } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
 import { FIRST_ROWS_LIMIT } from "@alcove/console-job-api/workInputResponses";
+import { UnusableInvitationError } from "@alcove/core/config/unusableInvitation";
 import { decodeInvitation } from "@alcove/core/config/invitation";
 import { firstRowsOf } from "@alcove/csv/file";
 import { mintExchangeFile } from "@alcove/core/config/exchangeFile";
@@ -2390,7 +2391,10 @@ export function InviterScreen() {
       return invitationFileAlert(error.failure);
     if (error instanceof ConsoleInvitationMintError)
       return consoleInvitationMintAlert(error.refusal);
-    if (error instanceof NoSignalingAddressError)
+    if (
+      error instanceof NoSignalingAddressError ||
+      error instanceof UnusableInvitationError
+    )
       return {
         title: "Could not create the invitation",
         message: error.message,
@@ -2792,6 +2796,14 @@ export function InviterScreen() {
         dispatch({
           type: "save-failed",
           alert: invitationFileAlert(error.failure),
+        });
+      } else if (error instanceof UnusableInvitationError) {
+        dispatch({
+          type: "save-failed",
+          alert: {
+            title: "Could not save the exchange file",
+            message: error.message,
+          },
         });
       } else {
         // The tag is read after the class test here too, for the reason the

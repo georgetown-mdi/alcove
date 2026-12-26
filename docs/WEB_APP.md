@@ -85,6 +85,7 @@ The steps are in [Accept the invitation](../site/guides/web-accept.md#accept-the
 - **"This link looks incomplete or changed in transit."** Copy the whole link from your partner's message again and paste it on the start page, or ask your partner to send it again.
 - **"This invitation could not be read."** Ask your partner for a new one.
 - **The invitation has expired.** Ask your partner to create a new one.
+- **The invitation holds a setting no exchange can use.** The page names the setting, such as the SFTP server's address or a step of a linkage key. Ask your partner for a new invitation.
 
 A partner whose IT staff run the command line app accepts a web invitation with `alcove accept` instead; see [Accepting and running a WebRTC exchange](CLI.md#accepting-and-running-a-webrtc-exchange).
 

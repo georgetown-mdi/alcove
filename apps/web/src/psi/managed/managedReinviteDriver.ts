@@ -16,7 +16,7 @@
  * the replaced secret's ({@link registerReinvitedManagedRelayKey}).
  */
 
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeUsableInvitation } from "@alcove/core/config/unusableInvitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { defaultRelayInUse } from "../transport/defaultRelay";
@@ -66,7 +66,7 @@ interface ManagedReinviteDriverDeps {
   /** Mint a fresh setup secret. */
   generateSecret: () => string;
   /** Encode the composed token to the shareable string. */
-  encode: typeof encodeInvitation;
+  encode: typeof encodeUsableInvitation;
   /** Persist the fresh secret onto the record (the re-invite rotation write). */
   persistRotation: typeof persistManagedExchangeReinvite;
   /** Register the fresh secret's relay key at the record's registrar. */
@@ -107,7 +107,7 @@ const defaultDeps: ManagedReinviteDriverDeps = {
   readRecord: getManagedExchange,
   location: reinviteLocation,
   generateSecret: generateSharedSecret,
-  encode: encodeInvitation,
+  encode: encodeUsableInvitation,
   persistRotation: persistManagedExchangeReinvite,
   registerRelayKey: (replaced, written) =>
     registerReinvitedManagedRelayKey(replaced, written),

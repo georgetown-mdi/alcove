@@ -257,6 +257,25 @@ describe("the re-invite mint", () => {
     });
   });
 
+  test("a mint refused for a setting no exchange can use names it and what to do", () => {
+    const failed = fold([
+      { type: "reinvite-started", site: "recovery" },
+      {
+        type: "reinvite-failed",
+        cause: "unusable-setting",
+        stated: "a setting no exchange can use: the SFTP server's address",
+      },
+    ]);
+    expect(managedReinviteFailureAt(failed, "recovery")).toEqual({
+      title: "Could not create a fresh invitation",
+      message:
+        "The invitation would hold a setting no exchange can use: the SFTP " +
+        "server's address. Your partner's Alcove would refuse it. Correct " +
+        "a coordination, TURN or STUN server under Connection settings on " +
+        "this exchange's page. For anything else, set up a new exchange.",
+    });
+  });
+
   test("a failed mint's alert goes at the next mint or run start", () => {
     const failed = fold([
       { type: "reinvite-started", site: "recovery" },

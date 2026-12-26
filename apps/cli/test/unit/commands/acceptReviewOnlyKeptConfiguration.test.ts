@@ -419,30 +419,21 @@ describe("accept --review-only over a kept configuration", () => {
     },
   );
 
-  test("a kept webrtc configuration exempts the endpoint's coordination server from the dial check, as accept does", async () => {
-    const folder = keptFolder({
-      extra: {
-        connection: {
-          channel: "webrtc",
-          server: { host: "peer.example.org", path: "/psi" },
-        },
-      },
+  test("an endpoint no exchange can use is refused, as accept refuses it, and no file changes", async () => {
+    const folder = keptFolder();
+    const before = snapshot();
+    const token = sampleToken(FUTURE(), {
+      channel: "sftp",
+      host: "sftp://sftp.example.org",
     });
-    const run = await review(
-      folder,
-      sampleToken(FUTURE(), {
-        channel: "webrtc",
-        host: "peer.example.org:9000",
-        path: "/psi",
-      }),
-    );
-    expect(keptConfigurationOf(run).keptSettings).toEqual([
-      {
-        setting: "coordinationServer",
-        invitation: "peer.example.org:9000/psi",
-        kept: "peer.example.org/psi",
-      },
-    ]);
+    const run = await review(folder, token);
+    const accepted = await review(folder, token, { "consent-to-terms": true });
+
+    expect(run.exitCodes).toEqual([64]);
+    expect(outputOf(run)).toMatchObject({ reason: "unusableSetting" });
+    expect(run.stderr).toContain("the SFTP server's address");
+    expect(untimed(run)).toBe(untimed(accepted));
+    expect(snapshot()).toEqual(before);
   });
 
   test("with no key stored, accepting stores the first secret and writes the first pin", async () => {
@@ -628,19 +619,12 @@ describe("accept --review-only over a kept configuration", () => {
     });
     const before = snapshot();
     const base = sampleToken(FUTURE(), SFTP_ENDPOINT);
-    const key = base.linkageTerms.linkageKeys[0];
     const failsTerms: InvitationToken = {
       ...base,
       linkageTerms: {
         ...base.linkageTerms,
-        linkageKeys: [
-          {
-            ...key,
-            elements: [
-              { ...key.elements[0], transform: [{ function: "pad_left" }] },
-            ],
-          },
-        ],
+        output: { expectsOutput: true, shareWithPartner: false },
+        payload: { send: [{ name: "col" }] },
       },
     };
     const failsBoth: InvitationToken = {
@@ -656,7 +640,6 @@ describe("accept --review-only over a kept configuration", () => {
     const bothAccepted = await review(folder, failsBoth, accepting);
 
     expect(outputOf(termsReviewed)).toMatchObject({ reason: "terms" });
-    expect(termsReviewed.stderr).toContain("pad_left");
     expect(untimed(termsReviewed)).toBe(untimed(termsAccepted));
     expect(outputOf(bothReviewed)).toMatchObject({
       status: "refused",

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 
+import { UnusableInvitationError } from "@alcove/core/config/unusableInvitation";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import { triggerBlobDownload } from "@components/blobDownload";
@@ -705,6 +706,12 @@ export function useManagedRunSurface(
           dispatchSurface({
             type: "reinvite-failed",
             ...managedReinviteTermsRefusal(from, error.reasons, Date.now()),
+          });
+        } else if (error instanceof UnusableInvitationError) {
+          dispatchSurface({
+            type: "reinvite-failed",
+            cause: "unusable-setting",
+            stated: error.stated,
           });
         } else {
           whenDiagnostic(() => console.error(error));

@@ -39,9 +39,18 @@ export interface ManagedReinviteTermsRefusal {
   takesTermsUpdate: boolean;
 }
 
-/** A failed mint: its cause, and what a `terms-refused` one holds. */
+/** A mint refused because the invitation would hold a setting no exchange can
+ * use, as core states it (`UnusableInvitationError.stated`). */
+interface ManagedReinviteUnusableSetting {
+  cause: "unusable-setting";
+  stated: string;
+}
+
+/** A failed mint: its cause, and what a refused one holds. */
 export type ManagedReinviteFailure =
-  { cause: ManagedReinviteFailureCause } | ManagedReinviteTermsRefusal;
+  | { cause: ManagedReinviteFailureCause }
+  | ManagedReinviteTermsRefusal
+  | ManagedReinviteUnusableSetting;
 
 /** The failure of a mint refused over `record`'s terms at `now`. */
 export function managedReinviteTermsRefusal(
@@ -94,6 +103,15 @@ export const MANAGED_REINVITE_FAILURE_ALERTS: Readonly<
 function reinviteFailureAlert(
   failure: ManagedReinviteFailure,
 ): ManagedReinviteFailureAlert {
+  if (failure.cause === "unusable-setting")
+    return {
+      title: "Could not create a fresh invitation",
+      message:
+        `The invitation would hold ${failure.stated}. Your partner's Alcove ` +
+        "would refuse it. Correct a coordination, TURN or STUN server under " +
+        "Connection settings on this exchange's page. For anything else, set " +
+        "up a new exchange.",
+    };
   if (failure.cause !== "terms-refused")
     return MANAGED_REINVITE_FAILURE_ALERTS[failure.cause];
   const remedy = failure.takesTermsUpdate

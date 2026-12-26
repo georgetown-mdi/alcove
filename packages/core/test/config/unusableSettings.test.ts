@@ -71,6 +71,24 @@ const PRIVATE_KEY = "connection.server.privateKey";
 describe("a setting no run can use is refused, naming it and the form it takes", () => {
   test.each<[string, object, string, string]>([
     [
+      "a line break in an sftp folder",
+      sftp({ path: "/drop\nin" }),
+      "connection.server.path",
+      "Write its path on one line.",
+    ],
+    [
+      "a NUL in a shared folder",
+      {
+        connection: {
+          channel: "filedrop",
+          path: "/srv/drop\0",
+        },
+        linkage_terms: LINKAGE_TERMS,
+      },
+      "connection.path",
+      "line break or a NUL character",
+    ],
+    [
       "an sftp host as a url",
       sftp({ host: `sftp://bob:${SECRET}@h/x` }),
       HOST,

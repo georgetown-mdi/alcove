@@ -2,6 +2,10 @@ import {
   InvitationDecodeError,
   isInvitationExpired,
 } from "@alcove/core/config/invitation";
+import {
+  refuseUnusableInvitation,
+  UnusableInvitationError,
+} from "@alcove/core/config/unusableInvitation";
 import { UsageError } from "@alcove/errors/errors";
 import { rawDecodeErrorDescription } from "@alcove/untrusted-text/describeDecodeError";
 import type {
@@ -58,8 +62,8 @@ export class InvitationRefusedError extends UsageError {
  * file's text, a web app accept link among other text or a bare invitation
  * alone (see {@link decodeInvitationText}), decode the invitation
  * (verifying the 4-byte checksum and the Zod schema), and reject an expired
- * token by name. All failures raise {@link InvitationRefusedError} (CLI exit
- * 64).
+ * token, and one holding a setting no exchange can use, by name. All failures
+ * raise {@link InvitationRefusedError} (CLI exit 64).
  *
  * Shared by `accept`'s pre-prompt gate, `accept --review-only`, and
  * `exchange --invitation`'s key-file provisioning, so each decodes a
@@ -80,13 +84,14 @@ export async function readAndValidateInvitation(
   rawArg: string,
 ): Promise<{ token: InvitationToken; linkOrigin?: string }> {
   const read = await readInvitation(rawArg);
-  refuseExpiredInvitation(read.token);
+  refuseUnprovidingInvitation(read.token);
   return read;
 }
 
 /**
- * {@link readAndValidateInvitation} without the expiry check, for a caller
- * that takes nothing from the invitation the expiry bounds.
+ * {@link readAndValidateInvitation} without
+ * {@link refuseUnprovidingInvitation}, for a caller that may already hold the key
+ * the invitation provided and then takes nothing else from it.
  */
 export async function readInvitation(
   rawArg: string,
@@ -120,12 +125,21 @@ export async function readInvitation(
   return read;
 }
 
-/** Refuse `token` by name where its expiry has passed. */
-export function refuseExpiredInvitation(token: InvitationToken): void {
+/**
+ * Refuse `token` by name where its expiry has passed, or where it holds a
+ * setting no exchange can use.
+ */
+export function refuseUnprovidingInvitation(token: InvitationToken): void {
   if (isInvitationExpired(token.expires))
     throw new InvitationRefusedError(
       "expired",
       `invitation expired at ${token.expires}; ask your partner for a ` +
         "new invitation",
     );
+  try {
+    refuseUnusableInvitation(token);
+  } catch (err) {
+    if (!(err instanceof UnusableInvitationError)) throw err;
+    throw new InvitationRefusedError("unusableSetting", err.message);
+  }
 }
