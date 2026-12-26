@@ -185,7 +185,7 @@ The exception does not cover the command line application, which every row below
 | 502.2.1 User Control of Accessibility Features | Not Applicable | This applies to platform software, which Alcove is not. |
 | 502.2.2 No Disruption of Accessibility Features | Supports | Alcove changes no accessibility setting of the browser, the terminal, or the operating system. During a long run the command line application redraws one line each second, which can interrupt a screen reader; the documentation says how to turn it off. |
 | 502.3 Accessibility Services | Heading cell - no response required | Heading cell - no response required |
-| 502.3.1 Object Information | Not Applicable | For the web application and the console, the project relies on the exception for web applications, on the basis the notes above state. The command line application has no interface objects; the terminal gives its text to assistive technology. |
+| 502.3.1 Object Information | Not Applicable | For the web application and the console, the project claims the exception for web applications on condition of a screen-reader pass still to come, as the notes above state. The command line application has no interface objects; the terminal gives its text to assistive technology. |
 | 502.3.2 Modification of Object Information | Not Applicable | As for 502.3.1. |
 | 502.3.3 Row, Column, and Headers | Not Applicable | As for 502.3.1. |
 | 502.3.4 Values | Not Applicable | As for 502.3.1. |
