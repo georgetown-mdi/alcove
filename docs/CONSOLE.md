@@ -78,7 +78,7 @@ On a network that intercepts TLS, a WebRTC exchange fails until the console trus
 -v /path/to/ca.pem:/etc/alcove/ca.pem:ro --env NODE_EXTRA_CA_CERTS=/etc/alcove/ca.pem
 ```
 
-Each exchange the console runs gets `NODE_EXTRA_CA_CERTS` and `NODE_OPTIONS` from the container, as the CLI does ([Giving a run more memory](DEPLOYMENT.md#giving-a-run-more-memory)).
+Each exchange the console runs gets `NODE_EXTRA_CA_CERTS` and `NODE_OPTIONS` from the container, as the CLI does ([Giving a run more memory](DEPLOYMENT.md#giving-a-run-more-memory)). It gets no proxy variable, so a run the console starts uses no proxy ([Behind an HTTP proxy, or with only TCP 443 out](DEPLOYMENT.md#behind-an-http-proxy-or-with-only-tcp-443-out)).
 
 `JOB_CLI_BINARY` is pre-set in the image. In the container, setting `JOB_DATA_ROOT` turns the job API on; unset, `serve` runs the web UI only. The account the container runs as, and the ownership each mount needs, are in [The user the image runs as](DEPLOYMENT.md#the-user-the-image-runs-as).
 

@@ -408,7 +408,7 @@ static site with no server framework
 
 ### One listener on 443
 
-_Status: installed on the project's relay host and measured there on 2026-10-12, without a registrar and without a relayed exchange from a 443-only client. The TURN server that terminates TLS in the front (The client's address at coturn, below) and the registrar behind the front were measured there on 2026-12-25._
+_Status: installed on the project's relay host and measured there on 2026-10-12, without a registrar and without a relayed exchange from a 443-only client. The TURN server that terminates TLS in the front (The client's address at coturn, below) and the registrar behind the front were measured there on 2026-12-25. A relayed exchange from a 443-only browser, and one from a 443-only CLI, completed on local containers on 2026-12-25, not on the project's host._
 
 With coturn on 443, the registrar and the broker's front, each on a port of
 its own, are out of reach of a network admitting outbound TCP to 443 only: the
@@ -540,7 +540,10 @@ Not measured, and so owed before the front is called deployed:
   header;
 - a relayed exchange through the front from a browser and from the CLI, each
   on a network admitting outbound TCP to 443 only, which needs a registrar to
-  register the exchange's key.
+  register the exchange's key. On local containers, with the repository's front
+  and a registrar behind it, both completed over TURN over TLS, each with the
+  other party on an open network (2026-12-25,
+  [DEPLOYMENT.md](../DEPLOYMENT.md#behind-an-http-proxy-or-with-only-tcp-443-out)).
 
 ### The WebSocket relay's unit
 
@@ -878,7 +881,7 @@ change to the drop-in.
 | question | the one thing that would determine it |
 | --- | --- |
 | Real partner and agency networks | a run from a machine on one, which the owner scoped as a follow-on rather than a blocker |
-| A restrictive-network browser's registrar path (the browser itself is measured) | on 2026-10-03 a staging web-app browser with outbound UDP refused, TCP admitted only to 443 of the relay and the app, accepted a CLI invitation naming the standing relay and completed over a relayed pair (local relay, relayProtocol tls), with the CLI unrestricted and with the CLI blocked the same way, relay-to-relay. The blocked CLI exited 73 because the registrar on 8443 was unreachable; what remains is the registrar on 443 through [the 443 front](#one-listener-on-443) |
+| A restrictive-network browser's registrar path (the browser itself is measured) | on 2026-10-03 a staging web-app browser with outbound UDP refused, TCP admitted only to 443 of the relay and the app, accepted a CLI invitation naming the standing relay and completed over a relayed pair (local relay, relayProtocol tls), with the CLI unrestricted and with the CLI blocked the same way, relay-to-relay. The blocked CLI exited 73 because the registrar on 8443 was unreachable; what remains is the registrar on 443 through [the 443 front](#one-listener-on-443) on the project's host. On local containers a 443-only browser and a 443-only CLI, each with the other party on an open network, completed through the front with a registrar behind it (2026-12-25) |
 | The standing relay across real NAT | a relayed exchange between two parties on separate networks, rather than the two on the relay host the bring-up ran |
 | A browser party against the standing relay | the same relayed exchange with a browser on one side of it |
 | coturn on Fargate | a credential granted the container service; the one used here is denied it outright |

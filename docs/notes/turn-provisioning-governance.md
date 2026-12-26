@@ -178,7 +178,7 @@ the same kind of connection, over a different path.
 | --- | --- | --- |
 | Port and path | The server's port, usually 22, through the network firewall | TCP 443, through the same egress path as web traffic -- a secure web gateway, where there is one |
 | What a network team reviews | A firewall rule to one host and port | Often nothing, until the gateway's own policy catches it |
-| Where it fails | The rule is not there | The relay's name is uncategorized or newly registered; TLS inspection presents a certificate the CLI does not trust; the network allows only an explicit proxy |
+| Where it fails | The rule is not there | The relay's name is uncategorized or newly registered; TLS inspection presents a certificate the CLI does not trust; the network allows only an explicit proxy, which the CLI's TURN client does not go through |
 | How the far end is authenticated | A pinned host key | A public-authority certificate the CLI verifies, measured in the relay record |
 | What the far end's operator sees | Ciphertext under the application-layer wrap, plus the files outside it | Ciphertext under DTLS, plus addresses, timing, and volume |
 
@@ -207,11 +207,17 @@ What the sources say about each difference:
   media [V2], and Zoom for its domains [V3]. Asking a partner to exempt the
   relay's name is therefore an established kind of request; that it applies to
   an Alcove relay is an inference by analogy.
-- **An explicit proxy moves browser media onto it.** Chrome's
+- **A browser's relayed media goes through an explicit proxy; the CLI's does
+  not.** Chrome's
   `WebRtcIPHandling` policy value `disable_non_proxied_udp` makes WebRTC use UDP
   SOCKS proxying or fall back to TCP proxying [V6], the proxy mode RFC 8828
-  describes [F10]. Whether the CLI's TURN client can reach a relay through an
-  explicit proxy is unmeasured.
+  describes [F10]. Measured 2026-12-25 on local container networks whose only
+  way out was an explicit proxy
+  ([DEPLOYMENT.md](../DEPLOYMENT.md#behind-an-http-proxy-or-with-only-tcp-443-out)):
+  headless Chromium given the proxy, with that policy not set, reached the relay
+  over TURN over TLS through it. The CLI's TURN client did not go through the
+  proxy, with `NODE_USE_ENV_PROXY=1` set; that exchange completed over the
+  WebSocket relay. What the policy changes is unmeasured.
 
 **Advisory:** TLS on 443 usually passes without anyone filing a request, which
 is its advantage over SFTP. When it fails, it fails in the gateway -- a system
@@ -523,8 +529,7 @@ name a Cloudflare TURN key
 
 | question | what would answer it |
 | --- | --- |
-| Whether the CLI's TURN client reaches a relay through an explicit proxy | A relayed run from a host whose only egress is an explicit proxy |
-| Whether a browser under `disable_non_proxied_udp` reaches a relay through the proxy | The same run with a browser party that names a TURN server in its Connection settings |
+| Whether a browser under `disable_non_proxied_udp` reaches a relay through an explicit proxy | A relayed run from a browser with the policy set, whose only egress is the proxy |
 | Whether a gateway gives a new subdomain its parent domain's category | A gateway vendor's statement, or a test against one |
 | Whether a TURN relay's operator is a HIPAA conduit for a given exchange | The deploying agency's own determination; no guidance found names TURN |
 | How long each managed vendor keeps relay metadata | The vendors' answers; none of their documentation states a period |
