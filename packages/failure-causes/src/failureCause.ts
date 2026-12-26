@@ -2421,6 +2421,13 @@ export function singlePassOverLimitRemedy(
   }
 }
 
+/** The remedy for a completed exchange whose result cannot be built from the
+ * partner's payload: this party's records were sent. */
+export const UNUSABLE_PARTNER_DATA_NEXT_STEP =
+  "The exchange completed, but your partner's data could not be used, so " +
+  "there is no result. Contact your partner before running again: a new run " +
+  "sends your records again.";
+
 /** The remedy for more matches than this party can send its partner. */
 export const MATCHES_OVER_LIMIT_REMEDY =
   "This usually means many records on both sides share a key value. Use a " +

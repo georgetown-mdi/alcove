@@ -6,6 +6,7 @@ import {
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
+  UNUSABLE_PARTNER_DATA_NEXT_STEP,
   failureCauseOf,
   failureCauseSentence,
 } from "@alcove/failure-causes/failureCause";
@@ -885,20 +886,30 @@ function consoleApiRefusalContent(
   return undefined;
 }
 
-/** A console run that completed and has no result, since the partner's data
- * could not be used (the CLI's exit 76): the CLI's own next step, or its whole
- * report where the event holds no step apart from it. */
+/** A run that completed and has no result, since the partner's data could not
+ * be used. A run in this browser has the CLI's step for it, and says not to
+ * run again. A console run (the CLI's exit 76) has the CLI's own next step, or
+ * its whole report where the event holds no step apart from it. */
 function unusablePartnerDataContent(
   category: ExchangeErrorCategory,
   error: unknown,
 ): FailureContent | undefined {
+  if (category !== "output") return undefined;
+  const title = "Your partner's data could not be used";
+  if (isPartnerProtocolRefusal(error))
+    return {
+      category,
+      title,
+      message:
+        `${UNUSABLE_PARTNER_DATA_NEXT_STEP} Do not run this exchange again ` +
+        "until you and your partner have found the cause.",
+      ...reportedCauseFields(sanitizedFailureMessage(error)),
+    };
   if (
-    category !== "output" ||
     !(error instanceof RelayedTerminalError) ||
     error.exitCode !== PARTNER_REFUSED_EXIT_CODE
   )
     return undefined;
-  const title = "Your partner's data could not be used";
   return error.nextStep === undefined
     ? { category, title, message: sanitizedFailureMessage(error) }
     : {

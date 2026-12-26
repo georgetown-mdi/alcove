@@ -2315,6 +2315,37 @@ describe("console acceptor of an invitation from a partner who signs", () => {
       saysNothingOf("Allowed relays below");
     });
 
+    test("names the file's own relay as the one the run uses, not the invitation's", async () => {
+      stubServerJobAccept({
+        rendezvous: APART,
+        keptConfiguration: () => KEPT,
+        keptSettings: [
+          ...NAMED,
+          {
+            key: "connection.turn[0].url",
+            source: "file",
+            value: "turn:relay.own.example:3478",
+          },
+        ],
+      });
+      await openHeld(
+        await encodeToken({
+          ...WEBRTC_ENDPOINT,
+          relay: { turn: ["turn:relay.example.org:3478"] },
+        }),
+      );
+      const shown = () =>
+        page.getByRole("group", { name: "How this console connects" }).element()
+          .textContent;
+      await expect
+        .poll(shown)
+        .toContain(
+          "The run uses the TURN server in your alcove.yaml, " +
+            "turn:relay.own.example:3478, rather than your partner's.",
+        );
+      expect(shown()).not.toContain("the relay your partner named");
+    });
+
     test("warns where that file keeps another coordination server than the invitation's", async () => {
       const own = "own.example.org:9000/peers";
       stubServerJobAccept({

@@ -9,7 +9,7 @@ import {
   readJsonOrNull,
 } from "./jobApiBody";
 
-import type { CheckSigning } from "@alcove/cli-contract";
+import type { CheckSigning, CheckUnfinishedRun } from "@alcove/cli-contract";
 import type { LocalCheckCauseKind } from "@alcove/failure-causes/checkProblem";
 
 /**
@@ -39,13 +39,15 @@ export interface ConfigurationProblem {
 }
 
 /** How the check of the opened configuration ended. `signing` is what the file
- * it checked asks for of signed receipts, absent where the answer states
- * nothing this can read. */
+ * it checked asks for of signed receipts, and `unfinishedRun` the note an
+ * earlier run left; each is absent where the answer states nothing this can
+ * read. */
 export type ConfigurationCheck =
   | {
       status: "checked";
       problems: ReadonlyArray<ConfigurationProblem>;
       signing?: CheckSigning;
+      unfinishedRun?: CheckUnfinishedRun;
     }
   /** It did not run, or answered with nothing this can read. `cliMessage` is
    * the CLI's own reason where it refused, null where it gave none. */
@@ -102,6 +104,12 @@ function signingOf(value: unknown): CheckSigning | undefined {
   return typeof identityFile === "string" ? { mode, identityFile } : { mode };
 }
 
+function unfinishedRunOf(value: unknown): CheckUnfinishedRun | undefined {
+  if (!isRecord(value) || typeof value.path !== "string") return undefined;
+  const { path, startedAt } = value;
+  return typeof startedAt === "string" ? { path, startedAt } : { path };
+}
+
 /** Check the working folder's `alcove.yaml`. Every answer but a check line
  * is `not-run`; aborting `signal` stops the check. */
 export async function fetchConfigurationCheck(
@@ -138,12 +146,14 @@ export async function fetchConfigurationCheck(
       return { status: "not-run" };
     const problems = body.problems.map(problemOf);
     const signing = signingOf(body.signing);
+    const unfinishedRun = unfinishedRunOf(body.unfinishedRun);
     return problems.some((problem) => problem === undefined)
       ? { status: "not-run" }
       : {
           status: "checked",
           problems: problems as Array<ConfigurationProblem>,
           ...(signing !== undefined ? { signing } : {}),
+          ...(unfinishedRun !== undefined ? { unfinishedRun } : {}),
         };
   } catch {
     return { status: "not-run" };

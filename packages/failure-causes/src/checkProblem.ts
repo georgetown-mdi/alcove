@@ -141,6 +141,28 @@ export function grantAccessStep(cause: string, shown: string): string {
 export const UPDATE_ALCOVE_STEP =
   "run the newer version of Alcove that wrote it.";
 
+/**
+ * What the next run (`run`), or `alcove check` and the console's page
+ * (`check`), says of the note at `shown` that an earlier run left: that run
+ * may have sent its data at `startedAt`, and saved no exchange record.
+ */
+export function unfinishedRunSentences(
+  shown: string,
+  startedAt: string | undefined,
+  reader: "run" | "check",
+): string {
+  const at = startedAt === undefined ? "" : ` at ${startedAt}`;
+  return (
+    `An earlier run may have sent your data to your partner${at}, and no ` +
+    "exchange record of it was saved. If that run is still going, it saves " +
+    "its record when it ends. If not, and you keep an account of what you " +
+    `disclose, add that run to it. Its note is at ${shown}, ` +
+    (reader === "run"
+      ? "and this run's own note replaces it when this run starts sending."
+      : "and the next run reports it and then replaces it.")
+  );
+}
+
 /** The step that makes a new shared secret with the partner. */
 export const NEW_SHARED_SECRET_STEP =
   "make a new shared secret with your partner: one of you runs alcove " +

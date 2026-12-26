@@ -5,6 +5,7 @@ import path from "node:path";
 import { pathInFolder } from "@alcove/cli-contract/config-paths";
 import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
 import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
+import { unfinishedRunSentences } from "@alcove/failure-causes/checkProblem";
 import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
 import type { getLogger } from "@alcove/untrusted-text/logger";
 import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
@@ -148,18 +149,10 @@ export function unfinishedRunNotice(
   note: UnfinishedRunNote,
   reader: "run" | "check",
 ): string {
-  const at = note.startedAt === undefined ? "" : ` at ${note.startedAt}`;
-  const location = redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(note.path),
-  );
-  return (
-    `An earlier run may have sent your data to your partner${at}, and no ` +
-    "exchange record of it was saved. If that run is still going, it saves " +
-    "its record when it ends. If not, and you keep an account of what you " +
-    `disclose, add that run to it. Its note is at ${location}, ` +
-    (reader === "run"
-      ? "and this run's own note replaces it when this run starts sending."
-      : "and the next run reports it and then replaces it.")
+  return unfinishedRunSentences(
+    redactAndRenderOperatorSuppliedText(operatorSuppliedText(note.path)),
+    note.startedAt,
+    reader,
   );
 }
 

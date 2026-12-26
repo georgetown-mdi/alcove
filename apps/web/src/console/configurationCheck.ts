@@ -11,6 +11,7 @@ import {
   grantAccessStep,
   mountFolderStep,
   mountPointStep,
+  unfinishedRunSentences,
 } from "@alcove/failure-causes/checkProblem";
 import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@alcove/printed-run-commands/handoffBindPaths";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -253,6 +254,23 @@ export function configurationCheckClean(
     (receipts.mode !== "certificate" ||
       cardReadRunKey(state, receipts) ||
       checkJudgedRunKey(state.check, context))
+  );
+}
+
+/** What the page says of an earlier run that may have sent data with no record
+ * saved, in the CLI's words; undefined where the check reports none. */
+export function configurationCheckUnfinishedRun(
+  state: MountedConfigurationState,
+): string | undefined {
+  if (state.status !== "opened" || state.check?.status !== "checked")
+    return undefined;
+  const { unfinishedRun } = state.check;
+  if (unfinishedRun === undefined) return undefined;
+  const { path, startedAt } = unfinishedRun;
+  return unfinishedRunSentences(
+    shownPath(path),
+    startedAt === undefined ? undefined : sanitizeForDisplay(startedAt),
+    "check",
   );
 }
 

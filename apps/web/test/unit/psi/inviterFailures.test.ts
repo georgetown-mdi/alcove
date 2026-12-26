@@ -9,6 +9,7 @@ import {
 } from "@alcove/errors/errors";
 import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/connection/frameSize";
 import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
+import { buildOutputTable } from "@alcove/core/payloadExchange";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { prepareForExchange } from "@alcove/core/exchange";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
@@ -115,6 +116,20 @@ const ceilingRefusal = (): unknown => {
   throw new Error(
     "expected the single-pass ceiling refusal, got a prepared exchange",
   );
+};
+
+/** Core's refusal of a partner payload with no row for a matched record. */
+const unusablePartnerDataRefusal = (): unknown => {
+  try {
+    buildOutputTable([[0], [4]], [{ id: "1" }], [], {
+      columns: ["note"],
+      rowIndices: [],
+      rows: [],
+    });
+  } catch (err) {
+    return err;
+  }
+  throw new Error("expected a refusal of the partner payload, got a table");
 };
 
 describe("failureFor", () => {
@@ -248,6 +263,23 @@ describe("failureFor", () => {
     expect(failureFor("output", error).message).toBe(
       "the partner's payload names a column its terms do not",
     );
+  });
+
+  test("this browser's own refusal of the partner's data is no failed write", () => {
+    const failure = failureFor("output", unusablePartnerDataRefusal());
+    expect(failure).toStrictEqual({
+      category: "output",
+      title: "Your partner's data could not be used",
+      message:
+        "The exchange completed, but your partner's data could not be used, " +
+        "so there is no result. Contact your partner before running again: a " +
+        "new run sends your records again. Do not run this exchange again " +
+        "until you and your partner have found the cause.",
+      reportedCause:
+        "partner payload is missing rows for association table indices: 4 " +
+        "(1 missing)",
+      retry: "withheld",
+    });
   });
 
   test("the output message states a rejection of either shape", () => {

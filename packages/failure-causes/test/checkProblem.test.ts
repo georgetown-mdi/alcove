@@ -6,6 +6,7 @@ import {
   LOCAL_CHECK_CAUSE_SENTENCES,
   mountFolderStep,
   mountPointStep,
+  unfinishedRunSentences,
 } from "../src/checkProblem.ts";
 
 const SUBJECT = "/work/subject";
@@ -19,6 +20,16 @@ describe("the sentence of each cause", () => {
       expect(text.includes(SUBJECT)).toBe(kind !== "connectionRoleMissing");
     },
   );
+});
+
+test("the note of an earlier run says when it may have sent, where known, and what becomes of the note", () => {
+  const startedAt = "2026-11-02T09:00:00Z";
+  const checked = unfinishedRunSentences(SUBJECT, startedAt, "check");
+  expect(checked).toContain(`to your partner at ${startedAt}, and no `);
+  expect(checked).toContain(`Its note is at ${SUBJECT}, and the next run`);
+  const undated = unfinishedRunSentences(SUBJECT, undefined, "run");
+  expect(undated).toContain("to your partner, and no ");
+  expect(undated).toContain(`Its note is at ${SUBJECT}, and this run's own`);
 });
 
 describe("the steps", () => {
