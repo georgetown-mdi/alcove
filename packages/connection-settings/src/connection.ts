@@ -82,16 +82,25 @@ export interface ServerProvision {
 /** How a `server.provision` endpoint is used; see {@link ServerProvision.mode}. */
 export type ServerProvisionMode = "start" | "create";
 
+const AcceptedProvisionModeSchema = z.enum(["start", "create"]);
+
+// Raised ahead of the enum, whose own refusal would offer `create` too: the web
+// app and console tell the operator to set a value the issue names.
+const ServerProvisionModeSchema = z.preprocess((mode, ctx) => {
+  if (!AcceptedProvisionModeSchema.safeParse(mode).success)
+    ctx.addIssue({
+      code: "invalid_value",
+      values: ["start"],
+      input: mode,
+      message:
+        `unknown mode ${JSON.stringify(mode)}; use start, which wakes a ` +
+        "server at a fixed address",
+    });
+  return mode;
+}, AcceptedProvisionModeSchema);
+
 const ServerProvisionSchema: z.ZodType<ServerProvision> = z.strictObject({
-  // A union, not an enum: the web app and console offer an enum's every value
-  // in their refusal of a wrong one.
-  mode: z
-    .union([z.literal("start"), z.literal("create")], {
-      error: (issue) =>
-        `unknown mode ${JSON.stringify(issue.input)}; use start, which wakes ` +
-        "a server at a fixed address",
-    })
-    .optional(),
+  mode: ServerProvisionModeSchema.optional(),
   host: z.string().min(1),
   port: DialPortSchema.optional(),
   path: z.string().optional(),

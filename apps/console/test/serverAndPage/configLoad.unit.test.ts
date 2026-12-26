@@ -1060,6 +1060,25 @@ describe("what the load refuses", () => {
     },
   );
 
+  test.each(["strat", 5])(
+    "a provision mode of %j, naming start as the only value to set",
+    (mode) => {
+      expect(
+        refusal(
+          createModeDocument("sftp", {
+            host: "sftp-from-file.example.org",
+            provision: { mode, host: "provisioner-from-file.example.org" },
+          }),
+        ),
+      ).toBe(
+        "The alcove.yaml in your working folder is not a valid Alcove " +
+          "configuration. Fix this setting in the file, then open it again: " +
+          "connection.server.provision.mode. Set " +
+          "connection.server.provision.mode to start.",
+      );
+    },
+  );
+
   test("an sftp server with a provision block and its host opens, the block kept in the file", () => {
     const document = createModeDocument("sftp", {
       host: "sftp-from-file.example.org",

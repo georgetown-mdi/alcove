@@ -640,6 +640,25 @@ describe("refusing what this app cannot hold", () => {
     expect(message).toContain("import it again");
   });
 
+  test.each(["strat", 5])(
+    "a provision mode of %j is refused naming start as the only value to set",
+    (mode) => {
+      expect(
+        refusal(
+          configText(
+            sftpDocumentWithServerLine({
+              provision: { mode, host: "provisioner-from-file.example.org" },
+            }),
+          ),
+        ),
+      ).toBe(
+        "This file is not a valid Alcove configuration. Fix this setting in " +
+          "the file and import it again: connection.server.provision.mode. " +
+          "Set connection.server.provision.mode to start.",
+      );
+    },
+  );
+
   test("an sftp server with mode create and no host is refused naming the host, echoing nothing", () => {
     const document = sftpDocumentWithServerLine({
       path: "/relay-path-from-file/",

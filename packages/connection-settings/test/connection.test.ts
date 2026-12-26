@@ -779,6 +779,7 @@ test("a provision block's unknown mode is refused naming the value", () => {
   });
   expect(result.success).toBe(false);
   if (result.success) return;
+  expect(result.error.issues).toHaveLength(1);
   expect(result.error.issues[0].path).toEqual(["server", "provision", "mode"]);
   expect(result.error.issues[0].message).toBe(
     'unknown mode "allocate"; use start, which wakes a server at a fixed address',

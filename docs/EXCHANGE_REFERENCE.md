@@ -763,7 +763,7 @@ alcove config set --unset connection.server.provision
 
 Take out the whole block, as that command does. Until you do, a missing file that its `auth` names stops nothing. A block with only its `mode` removed is a `start` block, so every run would call its endpoint.
 
-Where such a configuration has no `connection.server.host`, every command that reads it exits 64. Put the server's address there, in the file.
+Where such a configuration has no `connection.server.host`, a command that validates it, such as `alcove exchange` or `alcove invite`, exits 64. Put the server's address there, in the file.
 
 ### `connection.sftp_relay`
 
