@@ -31,8 +31,10 @@ import type {
  * byte cap. `201 { token, filesKept, locklessRendezvous? }`, `filesKept`
  * naming the exchange files already in the working folder before the CLI ran,
  * and `locklessRendezvous`, over a kept `alcove.yaml`, whether that file turns
- * the lockless rendezvous on. A child that exited non-zero is a `400 { reason:
- * "invitation-refused", cliMessage, filesLeft, filesKept }`, `filesLeft`
+ * the lockless rendezvous on. Over a kept `alcove.yaml` the console first asks
+ * `alcove config show` for the file's settings, and that command's refusal
+ * answers as `alcove invite`'s does. A child that exited non-zero is a `400 {
+ * reason: "invitation-refused", cliMessage, filesLeft, filesKept }`, `filesLeft`
  * naming the exchange files the console could not remove after it and
  * `filesKept` those already there before it ran. Any other failure
  * that left such files is a `500 { filesLeft }`. Every refusal about console

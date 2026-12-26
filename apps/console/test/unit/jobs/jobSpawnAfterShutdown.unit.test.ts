@@ -20,8 +20,10 @@ import {
   TEST_HOST_KEY_FINGERPRINT,
   TEST_SIGNALING_ADDRESS,
   VALID_SHARED_SECRET,
+  inviteInputDir,
   validIntent,
   validLinkageTerms,
+  validWebrtcInvitationRequest,
 } from "../../utils/jobFixtures";
 
 import type * as WorkdirModule from "@jobs/workdir";
@@ -283,6 +285,33 @@ describe("a manager that has begun its shutdown", () => {
 
     await expect(answer).rejects.toBeInstanceOf(ConsoleShuttingDownError);
     await stopped;
+  });
+
+  test("refuses a mint whose kept alcove.yaml is being shown, and starts no alcove invite", async () => {
+    const dataRoot = scratchDir("mid-shutdown-root");
+    fs.writeFileSync(
+      path.join(dataRoot, JOB_FILE_NAMES.config),
+      "connection: { channel: webrtc }\n",
+    );
+    const argvFile = path.join(scratchDir("mid-shutdown-argv"), "argv.json");
+    const jobs = new JobManager({
+      dataRoot,
+      binaryPath: STUB_CLI_PATH,
+      jobInputDir: inviteInputDir(scratchDir),
+      childEnv: { STUB_SHOW_DELAY_MS: "10000", STUB_ARGV_FILE: argvFile },
+    });
+
+    const answer = jobs.mintInvitation(validWebrtcInvitationRequest());
+    answer.catch(() => {});
+    await waitFor(() => fs.existsSync(argvFile), {
+      timeoutMs: 10_000,
+      message: "alcove config show did not start",
+    });
+    const stopped = jobs.shutdown();
+
+    await expect(answer).rejects.toBeInstanceOf(ConsoleShuttingDownError);
+    await stopped;
+    expect(fs.readFileSync(argvFile, "utf8")).not.toContain('"invite"');
   });
 
   test("refuses a terms apply whose preview is running, and starts no apply child", async () => {

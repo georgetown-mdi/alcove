@@ -6,7 +6,8 @@
 
 import { JOB_FILE_NAMES } from "./intentSchemas.ts";
 
-/** The refusal a mint answers when `alcove invite` exited non-zero; the body
+/** The refusal a mint answers when `alcove invite`, or the `alcove config
+ * show` run over a kept `alcove.yaml` before it, exited non-zero; the body
  * holds the CLI's message beside it ({@link InvitationRefusedBody}). */
 export const INVITATION_REFUSED_REASON = "invitation-refused";
 
@@ -72,7 +73,7 @@ export interface InvitationFailedBody {
  * as they are; an `alcove.yaml` there set the invitation's terms.
  * `locklessRendezvous`, given only for a mint over such an `alcove.yaml`, is
  * whether that file turns the lockless rendezvous on, which the token does
- * not state; it is absent where the console could not read the file. */
+ * not state. */
 export interface MintedConsoleInvitation {
   token: string;
   filesKept: Array<WorkingFolderExchangeFileName>;

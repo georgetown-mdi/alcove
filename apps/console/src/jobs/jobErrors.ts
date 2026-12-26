@@ -131,8 +131,9 @@ export class InvitationMintBusyError extends Error {
 }
 
 /**
- * Thrown by {@link JobManager.mintInvitation} when `alcove invite`
- * exited non-zero. `cliMessage` is the cause link naming what the CLI wrote on
+ * Thrown by {@link JobManager.mintInvitation} when `alcove invite`, or the
+ * `alcove config show` run over a kept `alcove.yaml` before it, exited
+ * non-zero. `cliMessage` is the cause link naming what the CLI wrote on
  * stderr, labelled, redacted and control-replaced with its line breaks kept,
  * and raw otherwise: the one sink showing it escapes it. Null where it wrote
  * nothing.

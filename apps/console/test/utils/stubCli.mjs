@@ -6,7 +6,7 @@
 // scenarios without a separate script per case.
 //
 // It also emulates the `doctor host-key`, `fingerprint`, `terms apply`,
-// `relay check`, `invite`, `accept`, `terms update`, and
+// `relay check`, `config show`, `invite`, `accept`, `terms update`, and
 // `record verify` subcommands the console spawns (self-contained branches
 // that never touch the exchange emulation).
 //
@@ -151,6 +151,12 @@
 //                     When set, the `fingerprint` subcommand first overwrites the
 //                     file --identity-file names with this content, whatever
 //                     STUB_EXIT_CODE says, as an upgrade does before its export.
+//   STUB_SHOW_STDOUT, STUB_SHOW_STDERR, STUB_SHOW_EXIT_CODE,
+//   STUB_SHOW_DELAY_MS
+//                     The `config show` subcommand's stdout (default: a line
+//                     listing the settings the --config-file states), stderr,
+//                     exit code (default 0, or 64 where that file is no YAML
+//                     mapping), and wait before exiting.
 //   STUB_INVITE_TOKEN When the `invite` subcommand exits 0, this token is
 //                     printed on stdout with a line break.
 //   STUB_INVITE_KEY   When set, the `invite` subcommand writes this content to
@@ -218,7 +224,9 @@ import path from "node:path";
 
 import YAML from "yaml";
 
+import { CONFIG_SHOW_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 // The token STUB_FD3_EVENTS spells the --config-file value with, paired with
 // STUB_CONFIG_FILE_TOKEN in ./jobFixtures.ts (this file is spawned as a
@@ -405,6 +413,9 @@ if (process.argv[2] === "doctor" && process.argv[3] === "host-key") {
     process.env.STUB_DOCTOR_STDOUT ?? DEFAULT_DOCTOR_RELAY_LINE,
   );
   exitAfterDelay(Number.parseInt(process.env.STUB_EXIT_CODE ?? "0", 10));
+} else if (process.argv[2] === "config" && process.argv[3] === "show") {
+  prepareSubcommand();
+  runConfigShowStub();
 } else if (process.argv[2] === "invite") {
   prepareSubcommand();
   runInviteStub();
@@ -430,6 +441,34 @@ if (process.argv[2] === "doctor" && process.argv[3] === "host-key") {
   exitAfterDelay(Number.parseInt(process.env.STUB_EXIT_CODE ?? "0", 10));
 } else {
   runExchangeStub();
+}
+
+// The `config show --json` subcommand: list each setting the --config-file
+// states, by its snake_case key, as the file's own. The real command also
+// validates the file and lists defaults.
+function runConfigShowStub() {
+  const config = readConfigMapping(flagValue(process.argv, "--config-file"));
+  const settings = [];
+  const list = (value, key) => {
+    if (typeof value === "object" && value !== null && !Array.isArray(value))
+      for (const [name, item] of Object.entries(value))
+        list(item, key === "" ? name : `${key}.${name}`);
+    else settings.push({ key, source: "file", value });
+  };
+  if (config !== undefined) list(snakeizeKeys(config), "");
+  if (process.env.STUB_SHOW_STDERR !== undefined)
+    writeStdio(process.stderr, process.env.STUB_SHOW_STDERR);
+  const exitCode = Number.parseInt(
+    process.env.STUB_SHOW_EXIT_CODE ?? (config === undefined ? "64" : "0"),
+    10,
+  );
+  if (exitCode === 0)
+    writeStdio(
+      process.stdout,
+      process.env.STUB_SHOW_STDOUT ??
+        `${JSON.stringify({ version: CONFIG_SHOW_OUTPUT_VERSION, settings })}\n`,
+    );
+  exitAfterDelay(exitCode, "STUB_SHOW_DELAY_MS");
 }
 
 // The offline `invite` subcommand the console's invitation mint spawns:

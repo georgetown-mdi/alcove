@@ -64,11 +64,10 @@ function keptAcceptKitEndpoint(
 /**
  * The accept kit's exchange for an invitation minted over a kept
  * `alcove.yaml`: `token` as the CLI printed it decoded, `locklessRendezvous`
- * as the console read it from that file, and the console's own `rendezvous`,
+ * as the mint reported it from that file, and the console's own `rendezvous`,
  * which decides only whether a folder name is printed. Undefined where the
- * token names no file-sync endpoint, which has no sheet, or where the
- * console could not read the lockless rendezvous, which the sheet would then
- * state wrongly.
+ * token names no file-sync endpoint, which has no sheet, or where the mint
+ * reported no lockless rendezvous, which the sheet would then state wrongly.
  */
 export function keptConfigurationAcceptKitExchange({
   token,

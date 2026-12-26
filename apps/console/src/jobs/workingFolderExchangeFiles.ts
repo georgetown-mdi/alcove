@@ -369,7 +369,7 @@ export function workingFolderServerCredentials(
  * not held to any schema. Undefined where no regular file within the size
  * bound is at the name, or its bytes are not a YAML mapping with that block.
  */
-export function workingFolderConnection(
+function workingFolderConnection(
   dataRoot: string,
 ): Record<string, unknown> | undefined {
   const connection = workingFolderDocument(dataRoot)?.connection;
@@ -409,25 +409,6 @@ export function workingFolderRetainFiles(dataRoot: string): boolean {
   return (
     isMapping(options) &&
     (options.retain_files === true || options.retainFiles === true)
-  );
-}
-
-/**
- * Whether the `connection.options` block of the working folder's
- * `alcove.yaml` turns the lockless rendezvous on, under either spelling of
- * its key, read once without following a link: no invitation states the
- * setting. Undefined where no YAML mapping is there to read.
- */
-export function workingFolderLocklessRendezvous(
-  dataRoot: string,
-): boolean | undefined {
-  const document = workingFolderDocument(dataRoot);
-  if (document === undefined) return undefined;
-  const connection = document.connection;
-  const options = isMapping(connection) ? connection.options : undefined;
-  if (!isMapping(options)) return false;
-  return (
-    options.lockless_rendezvous === true || options.locklessRendezvous === true
   );
 }
 

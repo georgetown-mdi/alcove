@@ -24,6 +24,7 @@ import {
 import { invitationTokenOf, inviteArgv } from "@jobs/inviteChild";
 import { AuthoredResources } from "@jobs/authoredResources";
 import { CAPTURED_STDERR_CAP } from "@jobs/capturedCliChild";
+import { CONFIG_SHOW_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { HANDOFF_CREDENTIAL_PATH_PLACEHOLDER } from "@jobs/handoff";
 import { JobManager } from "@jobs/jobManager";
 import { WorkingFolderFilesRefusedError } from "@jobs/workingFolderExchangeFiles";
@@ -433,6 +434,67 @@ describe("an sftp invitation", () => {
   });
 });
 
+describe("a kept alcove.yaml that alcove config show does not list", () => {
+  const KEPT =
+    "connection:\n  channel: sftp\n  server:\n    host: kept.sftp.test\n";
+
+  async function mintOverKept(childEnv: Record<string, string>) {
+    const argvFile = path.join(scratchDir("invite-argv"), "argv.json");
+    const { manager, dataRoot } = await mintingManager({
+      ...(await inviteStubEnv()),
+      ...childEnv,
+      STUB_ARGV_FILE: argvFile,
+    });
+    fs.writeFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), KEPT);
+    const error: unknown = await manager
+      .mintInvitation(sftpInvitationRequest())
+      .catch((thrown: unknown) => thrown);
+    expect(argvOf(argvFile)).not.toContain("invite");
+    expect(fs.readdirSync(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
+    expect(
+      fs.readFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), "utf8"),
+    ).toBe(KEPT);
+    return error;
+  }
+
+  test("is refused with the command's reason, and alcove invite does not run", async () => {
+    const error = await mintOverKept({
+      STUB_SHOW_EXIT_CODE: "64",
+      STUB_SHOW_STDERR: "connection.server.port: expected number\n",
+    });
+    expect(error).toBeInstanceOf(InvitationRefusedError);
+    const refused = error as InvitationRefusedError;
+    expect(refused.cliMessage).toContain("expected number");
+    expect(refused.filesLeft).toEqual([]);
+    expect(refused.filesKept).toEqual([JOB_FILE_NAMES.config]);
+  });
+
+  test.each([
+    ["prints nothing", ""],
+    ["prints no JSON", "settings\n"],
+    [
+      "lists no channel",
+      `${JSON.stringify({ version: CONFIG_SHOW_OUTPUT_VERSION, settings: [] })}\n`,
+    ],
+    [
+      "lists a channel the console does not run",
+      `${JSON.stringify({
+        version: CONFIG_SHOW_OUTPUT_VERSION,
+        settings: [
+          { key: "connection.channel", source: "file", value: "pigeon" },
+        ],
+      })}\n`,
+    ],
+  ])(
+    "fails the mint where the command %s, and alcove invite does not run",
+    async (_case, stdout) => {
+      const error = await mintOverKept({ STUB_SHOW_STDOUT: stdout });
+      expect(error).toBeInstanceOf(Error);
+      expect(error).not.toBeInstanceOf(InvitationRefusedError);
+    },
+  );
+});
+
 describe("a file-drop invitation", () => {
   async function filedropManager(
     folderNames: { folderName?: string; outboundFolderName?: string },
@@ -625,7 +687,7 @@ describe("a file-drop invitation", () => {
     await expect(
       manager.mintInvitation(filedropInvitationRequest()),
     ).rejects.toBeInstanceOf(JobRendezvousUnavailableError);
-    expect(fs.existsSync(argvFile)).toBe(false);
+    expect(argvOf(argvFile)).not.toContain("invite");
     expect(fs.readdirSync(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
     expect(
       fs.readFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), "utf8"),
@@ -645,7 +707,7 @@ describe("a file-drop invitation", () => {
     await expect(
       manager.mintInvitation(sftpInvitationRequest()),
     ).rejects.toBeInstanceOf(JobRendezvousUnavailableError);
-    expect(fs.existsSync(argvFile)).toBe(false);
+    expect(argvOf(argvFile)).not.toContain("invite");
     expect(fs.readdirSync(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
   });
 
