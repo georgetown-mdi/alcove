@@ -171,9 +171,9 @@ export function authorityMovingSignalingField(location: {
  */
 export const WEBRTC_BROKER_HOST_REFUSED =
   "this webrtc connection's server `host` could move the signaling socket to " +
-  "another server: it must include none of @ / ? # \\, whitespace or a control " +
-  "character. Set `host` to the hostname alone, with the port in `port` and the " +
-  "mount point in `path`.";
+  "another server or make an address the browser cannot dial: it must include " +
+  "none of @ / ? # \\, whitespace or a control character. Set `host` to the " +
+  "hostname alone, with the port in `port` and the mount point in `path`.";
 
 /** The refusal a `server.path` whose shape could move the signaling socket gets. */
 export const WEBRTC_BROKER_PATH_REFUSED =

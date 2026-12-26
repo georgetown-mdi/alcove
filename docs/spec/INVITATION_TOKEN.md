@@ -351,6 +351,7 @@ It holds no text of the token.
 The CLI applies it with the expiry check, and the web application in `prepareAcceptedInvitation` and where a saved exchange takes a new invitation from the partner (`apps/web/src/psi/managed/managedReinviteAcceptDriver.ts`).
 `alcove exchange --invitation` applies it only where it writes the key, so a run over a key an earlier invitation provided is not refused for it.
 `decodeInvitation` does not apply it, and neither does a run of an exchange two parties already set up.
+An exchange whose agreed terms hold such a step, for example one with a parameter its function ignores, keeps running, but it cannot take a new invitation in place of a lost or expired secret: the two parties set up a new exchange.
 
 Not refused by it: a relative shared folder, which the accepting party replaces with its own path for the folder.
 
