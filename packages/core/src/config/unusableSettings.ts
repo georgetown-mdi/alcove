@@ -19,7 +19,7 @@ import {
   stunEntryWrittenIndexes,
   turnEntryWrittenIndexes,
 } from "@alcove/connection-settings/connection";
-import type { ConnectionConfigAwaitingAddress } from "@alcove/connection-settings/connection";
+import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import { peerIdFileNameRefusal } from "@alcove/connection-settings/peerIdTemplate";
 import { isBareSftpHost } from "@alcove/connection-settings/sftpUrl";
 import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
@@ -29,11 +29,12 @@ import { unusableStandardizationParts } from "@alcove/standardization/unusableSt
 import { isBareSignalingHost, signalingServerRefusal } from "../rendezvous.ts";
 import { CONFIG_PLACEHOLDER_PREFIX } from "./configPlaceholder.ts";
 import { parseExchangeSpec } from "./exchangeSpec.ts";
-import type {
-  ExchangeSpec,
-  ExchangeSpecAwaitingAddress,
-} from "./exchangeSpec.ts";
-import { provisionRequest, serverProvisionOf } from "./serverProvision.ts";
+import type { ExchangeSpec } from "./exchangeSpec.ts";
+import {
+  provisionModeOf,
+  provisionRequest,
+  serverProvisionOf,
+} from "./serverProvision.ts";
 import { mistypedSftpProviderOptions } from "./sftpProviderOptions.ts";
 
 /** One setting no run can use. */
@@ -46,10 +47,7 @@ export interface UnusableSetting {
 
 /** The parts of a configuration a command reads. */
 export type SettingsRead = Partial<
-  Pick<
-    ExchangeSpecAwaitingAddress,
-    "connection" | "linkageTerms" | "standardization"
-  >
+  Pick<ExchangeSpec, "connection" | "linkageTerms" | "standardization">
 >;
 
 /** What {@link unusableSettings} leaves out, and the file it names places in. */
@@ -107,15 +105,15 @@ function sentence(message: string): string {
   return message.endsWith(".") ? message : `${message}.`;
 }
 
-/** Each field of `server.provision` the wake or create call would be refused
- * for, by {@link provisionRequest}'s own rules, each judged with the others
- * known good. An unread `@path` stands in for the content a run reads from
- * it. */
-function unusableProvision(
-  connection: ConnectionConfigAwaitingAddress,
-): UnusableSetting[] {
+/** Each field of `server.provision` the wake call would be refused for, by
+ * {@link provisionRequest}'s own rules, each judged with the others known good,
+ * and each credential that is an `@` alone. An unread `@path` stands in for the
+ * content a run reads from it. A block with `mode: create` has none: nothing
+ * calls its endpoint. */
+function unusableProvision(connection: ConnectionConfig): UnusableSetting[] {
   const provision = serverProvisionOf(connection);
-  if (provision === undefined) return [];
+  if (provision === undefined || provisionModeOf(provision) === "create")
+    return [];
   const { host, path, auth } = provision;
   const unread = (value: string | undefined) =>
     value?.startsWith("@") === true ? "unread" : value;
@@ -131,15 +129,19 @@ function unusableProvision(
       block: { host: KNOWN_HOST, auth: { ...auth, bearer } },
     },
   ];
-  return fields.flatMap(({ field, block }) => {
-    try {
-      provisionRequest(block);
-      return [];
-    } catch (err) {
-      if (!(err instanceof UsageError)) throw err;
-      return [{ path: [...PROVISION_PATH, ...field], message: err.message }];
-    }
-  });
+  return [
+    ...fields.flatMap(({ field, block }) => {
+      try {
+        provisionRequest(block);
+        return [];
+      } catch (err) {
+        if (!(err instanceof UsageError)) throw err;
+        return [{ path: [...PROVISION_PATH, ...field], message: err.message }];
+      }
+    }),
+    ...emptyReference([...PROVISION_PATH, "auth", "bearer"], auth?.bearer),
+    ...emptyReference([...PROVISION_PATH, "auth", "password"], auth?.password),
+  ];
 }
 
 function emptyReference(
@@ -156,12 +158,12 @@ function unusableSftpServer({
   privateKey,
   privateKeyPassphrase,
 }: Extract<
-  ConnectionConfigAwaitingAddress,
+  ConnectionConfig,
   { channel: "sftp" }
 >["server"]): UnusableSetting[] {
   const at = (field: string) => ["connection", "server", field];
   const found: UnusableSetting[] = [];
-  if (host !== undefined && !isBareSftpHost(host))
+  if (!isBareSftpHost(host))
     found.push({ path: at("host"), message: SFTP_HOST_REFUSAL });
   if (username === undefined || username === "")
     found.push({
@@ -185,12 +187,12 @@ function unusableSftpServer({
 }
 
 function unusableSignalingServer({
-  host = KNOWN_HOST,
+  host,
   port,
   path,
   secure,
 }: Extract<
-  ConnectionConfigAwaitingAddress,
+  ConnectionConfig,
   { channel: "webrtc" }
 >["server"]): UnusableSetting[] {
   const refusals = [
@@ -216,10 +218,7 @@ function unusableSignalingServer({
 /** The unusable entries of `turn` and `stun`, each named at the entry of
  * `document` it was read from, once however many urls that entry joins. */
 function unusableRelays(
-  {
-    turn = [],
-    stun = [],
-  }: Extract<ConnectionConfigAwaitingAddress, { channel: "webrtc" }>,
+  { turn = [], stun = [] }: Extract<ConnectionConfig, { channel: "webrtc" }>,
   document: unknown,
 ): UnusableSetting[] {
   const written = (
@@ -265,10 +264,9 @@ function unusableRelays(
 }
 
 function unusableConnectionSettings(
-  connection: ConnectionConfigAwaitingAddress,
+  connection: ConnectionConfig,
   document: unknown,
 ): UnusableSetting[] {
-  const auth = serverProvisionOf(connection)?.auth;
   const peerId =
     connection.channel !== "webrtc" && connection.options?.peerId !== undefined
       ? peerIdFileNameRefusal(connection.options.peerId)
@@ -294,8 +292,6 @@ function unusableConnectionSettings(
       ? []
       : [{ path: ["connection", "options", "peerId"], message: peerId }]),
     ...unusableProvision(connection),
-    ...emptyReference([...PROVISION_PATH, "auth", "bearer"], auth?.bearer),
-    ...emptyReference([...PROVISION_PATH, "auth", "password"], auth?.password),
   ];
 }
 

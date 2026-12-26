@@ -1248,6 +1248,7 @@ describe("alcove check, the auth file of a provision block", () => {
         ...connection,
         server: {
           host: "server.example.org",
+          username: "agency",
           provision: { mode, host: "api.example.org", auth },
         },
       },

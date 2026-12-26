@@ -285,18 +285,15 @@ describe("a setting a run can use is taken", () => {
       sftp({ provision: { host: "h.example", auth: { bearer: "@./token" } } }),
     ],
     [
-      "a create-mode server with no host",
-      {
-        ...sftp({}),
-        connection: {
-          channel: "sftp",
-          server: {
-            username: "u",
-            host: "h",
-            provision: { host: "h.example", mode: "create" },
-          },
+      "a create-mode provision block no call could be made with",
+      sftp({
+        provision: {
+          mode: "create",
+          host: "https://h/x",
+          path: "no-slash",
+          auth: { bearer: "@" },
         },
-      },
+      }),
     ],
     [
       "a bracketed webrtc host",
