@@ -106,23 +106,36 @@ export function browserHeldKeyNotice(
   };
 }
 
-/** The notice for a saved exchange that takes the invitation.
- * `hasReceiptSetting` is whether the exchange's own page can choose its key. */
+/** Where a saved exchange's receipt setting is, seen from the page that offers
+ * it an invitation: on that page, on the exchange's own page, or nowhere, as
+ * on the console. */
+export type ReceiptSettingPlace = "this-page" | "exchange-page" | "none";
+
+const CHOOSE_ANOTHER_KEY_FIRST: Readonly<
+  Record<ReceiptSettingPlace, ReadonlyArray<string>>
+> = {
+  "this-page": [
+    "To sign with another key, choose it under Signed receipt on this page " +
+      "and save it before you use the invitation.",
+  ],
+  "exchange-page": [
+    "To sign with another key, choose it under Signed receipt in this " +
+      "exchange's own settings first, then open the invitation again.",
+  ],
+  none: [],
+};
+
+/** The notice for a saved exchange that takes the invitation. */
 export function savedExchangeHeldKeyNotice(
   keys: ReadonlyArray<NamedSigningKey>,
-  hasReceiptSetting: boolean,
+  receiptSetting: ReceiptSettingPlace,
 ): HeldSigningKeyNotice {
   return {
     lines: [
       PARTNER_SIGNS,
       "This saved exchange does not sign them. If you use this invitation for " +
         `it, it signs with ${keys.length === 1 ? "the signing key" : "the key you choose"} below from then on.`,
-      ...(keys.length === 1 && hasReceiptSetting
-        ? [
-            "To sign with another key, choose it under Signed receipt in this " +
-              "exchange's own settings first, then open the invitation again.",
-          ]
-        : []),
+      ...(keys.length === 1 ? CHOOSE_ANOTHER_KEY_FIRST[receiptSetting] : []),
     ],
     keys,
   };

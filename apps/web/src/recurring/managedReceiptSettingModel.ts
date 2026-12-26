@@ -18,13 +18,9 @@ import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalE
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 /** Whether the exchange's page shows the receipt setting: a record this app
- * runs over webrtc, on a build other than the console. */
+ * runs, over webrtc or SFTP, on a build other than the console. */
 export function showsReceiptSetting(record: ManagedExchangeRecord): boolean {
-  return (
-    runnableManagedExchange(record) &&
-    !isConsoleBuild() &&
-    record.exchangeFile.connection.channel === "webrtc"
-  );
+  return runnableManagedExchange(record) && !isConsoleBuild();
 }
 
 /** How a choice differs from what the exchange stores: no change, signing

@@ -474,7 +474,9 @@ cannot spawn a process. They live in the browser project rather than the interop
 suite because the browser party's SSH client takes the WebCrypto path only in a
 page. Without a built CLI they fail, naming the build to run, rather than skip:
 the run's prerequisite gate is shared by every project, so it cannot require
-the CLI build of this suite alone.
+the CLI build of this suite alone. `managedSftpReceiptSetting.test.ts` runs a
+saved exchange against the same parties after each change of its receipt
+setting.
 
 ```sh
 npm run build -w apps/cli           # the CLI party is the built program

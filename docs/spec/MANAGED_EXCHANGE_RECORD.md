@@ -233,8 +233,8 @@ a pair stating it imports runnable, the record holds it beside a secret, and
 both exports -- the command-line configuration and the backup artifact --
 write it back unchanged. It is held as any other setting without an editor.
 The page's list of those settings leaves it out where two things hold: the
-page shows the receipt setting (a record this app runs over webrtc on a
-build other than the console), and the block states nothing beyond its mode
+page shows the receipt setting (a record this app runs, on a build other
+than the console), and the block states nothing beyond its mode
 and a partner pin, the form signing off leaves, with the pin or without it.
 Elsewhere the list names it.
 

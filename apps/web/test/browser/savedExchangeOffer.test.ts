@@ -330,6 +330,10 @@ const CHOOSE_ANOTHER_KEY =
   "To sign with another key, choose it under Signed receipt in this " +
   "exchange's own settings first, then open the invitation again.";
 
+const CHOOSE_ANOTHER_KEY_ON_THIS_PAGE =
+  "To sign with another key, choose it under Signed receipt on this page and " +
+  "save it before you use the invitation.";
+
 describe("the offer of an invitation from a partner who signs", () => {
   const signCheckbox = () =>
     page.getByRole("checkbox", { name: "Sign a receipt" });
@@ -357,6 +361,9 @@ describe("the offer of an invitation from a partner who signs", () => {
     } else {
       await expect
         .element(page.getByText(earlier.fingerprint))
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByText(CHOOSE_ANOTHER_KEY))
         .toBeInTheDocument();
       expect(signCheckbox().query()).toBeNull();
     }
@@ -585,7 +592,9 @@ describe("the SFTP exchange page's fresh-invitation box", () => {
           .element(page.getByText(earlier.fingerprint))
           .toBeInTheDocument();
         expect(signs().query()).toBeNull();
-        expect(page.getByText(CHOOSE_ANOTHER_KEY).query()).toBeNull();
+        await expect
+          .element(page.getByText(CHOOSE_ANOTHER_KEY_ON_THIS_PAGE))
+          .toBeInTheDocument();
       }
       await expect.element(use()).toBeEnabled();
       await use().click();

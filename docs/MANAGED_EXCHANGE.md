@@ -112,12 +112,12 @@ relay they list.
 
 ### The receipt setting
 
-A saved exchange that runs in this browser has its own **Signed receipt**
-setting, on its page. It starts from how the run you saved it from signed, and
-offers the choices of the invite and accept screens: turn on **Sign a receipt**,
-which makes your signing key if this browser has none, and chooses the key under
-your party name if there is exactly one that you have not upgraded; choose,
-make, or load another; or turn it off.
+A saved exchange that runs in this browser, over WebRTC or SFTP, has its own
+**Signed receipt** setting, on its page. It starts from how the run you saved
+it from signed, and offers the choices of the invite and accept screens: turn on
+**Sign a receipt**, which makes your signing key if this browser has none, and
+chooses the key under your party name if there is exactly one that you have not
+upgraded; choose, make, or load another; or turn it off.
 **Save receipt setting** applies the change to later runs, scheduled ones
 included. The console does not show it.
 
@@ -136,10 +136,18 @@ included. The console does not show it.
   partner, so turning signing back on checks the same certificate. A
   re-invite keeps it too.
 - **Choosing another key.** Your partner's runs check the key this
-  exchange signed with before, and refuse another. After saving, an inviter
-  re-invites the partner, so their runs take the new one. On an acceptor,
-  the partner's next run stops and shows them the new fingerprint: ask them
-  to check it with you and trust it.
+  exchange signed with before, and refuse another. After saving:
+  - **You invited:** re-invite your partner, so their runs take the new one.
+    In the web app they open the invitation, or, over SFTP, can paste it on
+    their saved exchange's page, and confirm the change of fingerprint shown
+    there. On the command line, `alcove accept` names both fingerprints, asks,
+    and writes the new one as `signing.partner_fingerprint` ([CLI.md](CLI.md#taking-a-new-invitation-into-a-kept-configuration)).
+    Over SFTP the re-invite names the server, folder, and relay the exchange
+    already has.
+  - **You accepted:** your partner's next run stops and shows them the new
+    fingerprint: ask them to check it with you and trust it. On the command
+    line, the message prints the `alcove config set
+    signing.partner_fingerprint=...` command that trusts it.
 - **A signing key that is not in this browser.** The setting names its
   fingerprint and says to load it from its file or choose another; its runs
   stop before connecting until you do (see [An exchange that signs
@@ -202,9 +210,8 @@ current limit, and its page says what to do instead:
   first contact with the message that the two handle the exchange files
   differently, and has to set it in the command-line tool's configuration and
   run the exchange there.
-- **No Connection settings, Allowed relays, or Signed receipt setting on its
-  page.** Its runs use the SFTP relay they were saved with, and sign a receipt
-  as the exchange was saved or imported to.
+- **No Connection settings or Allowed relays on its page.** Its runs use the
+  SFTP relay they were saved with.
 
 Its backup and its export to the command line carry the SFTP relay; the
 export writes it as `connection.sftp_relay`, which Alcove keeps and does not
@@ -823,10 +830,8 @@ offers a retry:
   connecting and nothing leaves the device. The run screen and the next visit
   name the key's fingerprint and say to load it from its file under
   **Signing keys**; without the file, choose another key in the
-  receipt setting, then, on an inviter, re-invite your partner, or, on an
-  acceptor, run the exchange with your partner, whose run stops and shows
-  them the new fingerprint to check with you and trust.
-  The notification says to load it from its file. The saved exchanges list marks
+  receipt setting, then have your partner take the new key as [The receipt
+  setting](#the-receipt-setting) describes. The notification says to load it from its file. The saved exchanges list marks
   an exchange whose key is not in this browser before any run meets it.
 - **Your partner did not sign.** Their run presented no certificate, so
   they no longer sign receipts for this exchange. The run stops at the terms

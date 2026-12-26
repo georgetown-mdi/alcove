@@ -127,7 +127,7 @@ export function PartnerReinvite({
     partnerFingerprint:
       view.pending?.stated ??
       (pastedSigning?.takeable === true ? pastedSigning.stated : undefined),
-    hasReceiptSetting: showsReceiptSetting(record),
+    receiptSetting: showsReceiptSetting(record) ? "this-page" : "none",
   });
   const takeHeld = reading || signing.held;
 
