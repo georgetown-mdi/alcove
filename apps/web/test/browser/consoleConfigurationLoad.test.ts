@@ -49,6 +49,12 @@ import {
   unreadableCredentialPrompt,
 } from "@console/mountedConfiguration";
 import {
+  CONFIGURATION_CHECK_CLEAN,
+  CONFIGURATION_CHECK_NOT_RUN,
+  CONFIGURATION_CHECK_RUNNING,
+  configurationProblemsTitle,
+} from "@console/configurationCheck";
+import {
   OWN_FOLDER_LABEL,
   PARTNER_FOLDER_LABEL,
 } from "@recurring/managedDetailModel";
@@ -81,10 +87,12 @@ import {
   SAVE_AND_MAKE_TERMS_UPDATE_LABEL,
 } from "@psi/termsUpdateLabels";
 
+import { checkBody, keyFileProblem } from "../utils/configurationCheckFixtures";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { disclosureToggle, openDisclosure } from "./collapsePanels";
 import { mintedInvitationResponse } from "./consoleMint";
 
+import type { CheckProblem } from "@alcove/cli-contract";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 
 // The load offer as the operator meets it on the file step: the three states the
@@ -338,6 +346,16 @@ const serverAddresses: Array<string> = [];
 /** The writes the job API received, in the order they arrived. */
 const writes: Array<"save" | "create"> = [];
 
+/** `alcove check` finding no key file beside the configuration. */
+const KEYLESS_CHECK = checkBody([keyFileProblem("absent")]);
+
+/** The answers `GET /api/jobs/config/check` gives before the stub's own, in
+ * order, and the signal of each request. */
+const checkRoute: {
+  answers: Array<() => Promise<Response>>;
+  signals: Array<AbortSignal>;
+} = { answers: [], signals: [] };
+
 /** Each read of `GET /api/jobs/config`. */
 const configReads: Array<string> = [];
 
@@ -385,6 +403,9 @@ function stubConfigRoute(
     secretsEntries?: Array<{ name: string; kind: "dir" | "file" }>;
     /** The body `GET /api/jobs/config/show` answers, no file by default. */
     configShow?: unknown;
+    /** The body `GET /api/jobs/config/check` answers, no problems by
+     * default. */
+    check?: unknown;
   } = {},
 ): void {
   const realFetch = window.fetch.bind(window);
@@ -480,6 +501,12 @@ function stubConfigRoute(
             applied = true;
           return json(applyAnswer);
         });
+      }
+      if (url === "/api/jobs/config/check") {
+        const held = checkRoute.answers.shift();
+        const signal = init?.signal ?? undefined;
+        if (signal !== undefined) checkRoute.signals.push(signal);
+        return held === undefined ? json(mount.check ?? checkBody()) : held();
       }
       if (url === "/api/jobs/config") {
         configReads.push(url);
@@ -582,6 +609,8 @@ afterEach(() => {
   mintedBodies.splice(0);
   serverAddresses.splice(0);
   writes.splice(0);
+  checkRoute.answers.splice(0);
+  checkRoute.signals.splice(0);
   configReads.splice(0);
   fingerprintRequests.splice(0);
   termsUpdateHold.gate = undefined;
@@ -742,6 +771,132 @@ describe("the load offer on the file step", () => {
   });
 });
 
+describe("what alcove check finds in the opened configuration", () => {
+  const SHARED_FOLDER_MISSING: CheckProblem = {
+    setting: "connection.path",
+    cause: { kind: "folderMissing", path: "/srv/exchange" },
+    remedy: { kind: "mountFolder", folder: "/srv/exchange" },
+  };
+  const FOUND = /connection\.path: There is no folder at \/srv\/exchange\./;
+  const BODY = openedBody({
+    channel: "filedrop",
+    linkageTerms: CONFIG_DOCUMENT.linkageTerms,
+    metadata: STATED_COLUMNS,
+  });
+  const start = () =>
+    page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL });
+
+  /** An answer of `body` that waits for the returned release. */
+  function heldAnswer(body: unknown): () => void {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    checkRoute.answers.push(() =>
+      gate.then(() => new Response(JSON.stringify(body))),
+    );
+    return () => release();
+  }
+
+  async function toReview(): Promise<void> {
+    await commitFile();
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+  }
+
+  test("a problem is shown with its remedy on the file step and beside Start, which stays available", async () => {
+    stubConfigRoute(
+      { status: 200, body: BODY },
+      { check: checkBody([SHARED_FOLDER_MISSING]), files: [CLIENTS_FILE] },
+    );
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    await expect.element(page.getByText(FOUND)).toBeInTheDocument();
+    await expect
+      .element(page.getByText(/To fix, mount \/srv\/exchange so this process/))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByTestId("mounted-configuration-announcement"))
+      .toHaveTextContent(configurationProblemsTitle(1));
+    await toReview();
+    await expect.element(page.getByText(FOUND)).toBeInTheDocument();
+    await expect.element(start()).toBeEnabled();
+  });
+
+  test("the settings show before the check answers", async () => {
+    stubConfigRoute({ status: 200, body: BODY });
+    const release = heldAnswer(checkBody());
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    await expect
+      .element(page.getByText(CONFIGURATION_CHECK_RUNNING))
+      .toBeInTheDocument();
+    release();
+    await expect
+      .element(page.getByText(CONFIGURATION_CHECK_CLEAN))
+      .toBeInTheDocument();
+  });
+
+  test("a check that fails says so and withholds nothing", async () => {
+    stubConfigRoute({ status: 200, body: BODY }, { files: [CLIENTS_FILE] });
+    checkRoute.answers.push(() =>
+      Promise.resolve(new Response(null, { status: 500 })),
+    );
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    await expect
+      .element(page.getByText(CONFIGURATION_CHECK_NOT_RUN).last())
+      .toBeInTheDocument();
+    await toReview();
+    await expect
+      .element(page.getByText(CONFIGURATION_CHECK_NOT_RUN))
+      .toBeInTheDocument();
+    await expect.element(start()).toBeEnabled();
+  });
+
+  test("a late answer for an earlier open is dropped, and its request given up", async () => {
+    stubConfigRoute({ status: 200, body: BODY });
+    const release = heldAnswer(checkBody([SHARED_FOLDER_MISSING]));
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    await vi.waitFor(() => expect(checkRoute.signals).toHaveLength(1));
+    await page.getByRole("button", { name: CLOSE_CONFIGURATION_LABEL }).click();
+    expect(checkRoute.signals[0].aborted).toBe(true);
+    await openConfiguration();
+    await expect
+      .element(page.getByText(CONFIGURATION_CHECK_CLEAN))
+      .toBeInTheDocument();
+    release();
+    await flushPendingUpdates();
+    await expect.element(page.getByText(FOUND)).not.toBeInTheDocument();
+    await expect
+      .element(page.getByText(CONFIGURATION_CHECK_CLEAN))
+      .toBeInTheDocument();
+  });
+
+  test("a save runs the check again", async () => {
+    stubConfigRoute({ status: 200, body: BODY }, { files: [CLIENTS_FILE] });
+    checkRoute.answers.push(() =>
+      Promise.resolve(
+        new Response(JSON.stringify(checkBody([SHARED_FOLDER_MISSING]))),
+      ),
+    );
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    await toReview();
+    await expect.element(page.getByText(FOUND)).toBeInTheDocument();
+    await page
+      .getByRole("button", { name: "Save changes to alcove.yaml" })
+      .click();
+    await expect.element(page.getByText(FOUND)).not.toBeInTheDocument();
+    expect(checkRoute.signals).toHaveLength(2);
+  });
+});
+
 async function reviewKeylessWebrtcRun(): Promise<void> {
   stubConfigRoute(
     {
@@ -753,10 +908,10 @@ async function reviewKeylessWebrtcRun(): Promise<void> {
           linkageTerms: CONFIG_DOCUMENT.linkageTerms,
           metadata: STATED_COLUMNS,
         }) as Record<string, unknown>),
-        keyFileFault: "absent",
       },
     },
     {
+      check: KEYLESS_CHECK,
       files: [CLIENTS_FILE],
       sftp: {
         configured: true,
@@ -919,10 +1074,13 @@ describe("the open configuration over the files it is derived across", () => {
             linkageTerms: CONFIG_DOCUMENT.linkageTerms,
             metadata: STATED_COLUMNS,
           }) as Record<string, unknown>),
-          keyFileFault: "absent",
         },
       },
-      { files: [CLIENTS_FILE], saveRefusal: { error: refusal } },
+      {
+        check: KEYLESS_CHECK,
+        files: [CLIENTS_FILE],
+        saveRefusal: { error: refusal },
+      },
     );
     app.render(createElement(InviterScreen));
     await openConfiguration();
@@ -1905,6 +2063,7 @@ describe("an opened configuration over an input no built-in key covers", () => {
     answered: Record<string, unknown> = {},
     profile: unknown = UNCOVERED_PROFILE,
     sftp?: unknown,
+    check?: unknown,
   ): Promise<void> {
     stubConfigRoute(
       {
@@ -1918,6 +2077,7 @@ describe("an opened configuration over an input no built-in key covers", () => {
         files: [CLIENTS_FILE],
         profile,
         ...(sftp !== undefined ? { sftp } : {}),
+        ...(check !== undefined ? { check } : {}),
       },
     );
     app.render(createElement(InviterScreen));
@@ -2313,7 +2473,13 @@ describe("an opened configuration over an input no built-in key covers", () => {
   );
 
   test("a file whose run is held is still saved, with no terms", async () => {
-    await openOverUncoveredInput("webrtc", { keyFileFault: "absent" });
+    await openOverUncoveredInput(
+      "webrtc",
+      {},
+      UNCOVERED_PROFILE,
+      undefined,
+      KEYLESS_CHECK,
+    );
     await continueToReview();
     await page
       .getByRole("button", { name: "Save changes to alcove.yaml" })

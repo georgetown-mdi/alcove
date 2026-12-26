@@ -19,6 +19,10 @@ import {
 import { passphraseChosen } from "./sftpConnectionForm";
 
 import type {
+  ConfigurationCheck,
+  ConfigurationProblem,
+} from "@psi/jobClient/configurationCheckClient";
+import type {
   ConfigurationHandBackAnswer,
   MountedConfigurationAnswer,
 } from "@psi/jobClient/mountedConfigClient";
@@ -90,8 +94,9 @@ export type MountedConfigurationState =
    * `inPlaceSigningIdentity` the identity file it signs with, where it names
    * one ({@link inPlaceSigningIdentityShown}). `relayEnrollment` is a file
    * naming `connection.relay_registrar` ({@link RELAY_ENROLLMENT_NOTICE}).
-   * `keyFileFault` is why the `.alcove.key` beside the file would refuse its
-   * run ({@link keyFileNotice}). `sharedFolderHoldsWorkingFolder` is a
+   * `check` is what `alcove check` last found in the file, absent until it
+   * first answers ({@link keyFileFault}, `configurationCheck.ts`).
+   * `sharedFolderHoldsWorkingFolder` is a
    * filedrop file one of whose shared folders is or holds the working folder
    * ({@link openedSharedFolderHoldsWorkingFolder}), and
    * `sharedFolderHoldsKeyFolder` one that is or holds the folder of the
@@ -114,7 +119,7 @@ export type MountedConfigurationState =
       unreadableCredentials?: Array<string>;
       suppliedCredentials?: Array<string>;
       relayEnrollment?: true;
-      keyFileFault?: "absent" | "invalid" | "newer";
+      check?: ConfigurationCheck;
       sharedFolderHoldsWorkingFolder?: true;
       sharedFolderHoldsKeyFolder?: true;
       runsInPlace?: true;
@@ -342,6 +347,62 @@ export const OPENED_SETTINGS_UNREADY = {
     "again, then start the run.",
 };
 
+/** The setting `alcove check` reports a problem of the key file at. */
+export const KEY_FILE_SETTING = "key_store";
+
+/** Why the `.alcove.key` beside an opened configuration refuses its run: none
+ * is there, the file is not a key file Alcove can read, or a newer Alcove
+ * wrote it. */
+export type KeyFileFault = "absent" | "invalid" | "newer";
+
+/** The key-file causes of `alcove check` that withhold the run. */
+const KEY_FILE_FAULTS: Partial<
+  Record<NonNullable<ConfigurationProblem["found"]>["cause"], KeyFileFault>
+> = {
+  fileMissing: "absent",
+  notAFile: "invalid",
+  fileUnreadable: "invalid",
+  keyMalformed: "invalid",
+  keyFormatNewer: "newer",
+};
+
+function keyFileFaultOf({
+  setting,
+  found,
+}: ConfigurationProblem): KeyFileFault | undefined {
+  return setting === KEY_FILE_SETTING && found !== undefined
+    ? KEY_FILE_FAULTS[found.cause]
+    : undefined;
+}
+
+/** Whether `problem` is one the run is withheld for, which
+ * {@link keyFileNotice} states. */
+export function withholdsTheRun(problem: ConfigurationProblem): boolean {
+  return keyFileFaultOf(problem) !== undefined;
+}
+
+/** Why the key file beside the opened configuration refuses its run, as
+ * `alcove check` found it, or undefined where it does not, or no check has
+ * said so. */
+export function keyFileFault(
+  state: MountedConfigurationState,
+): KeyFileFault | undefined {
+  if (state.status !== "opened" || state.check?.status !== "checked")
+    return undefined;
+  return state.check.problems
+    .map(keyFileFaultOf)
+    .find((fault) => fault !== undefined);
+}
+
+/** The opened state with what `alcove check` found. Any other state is
+ * returned unchanged. */
+export function withConfigurationCheck(
+  state: MountedConfigurationState,
+  check: ConfigurationCheck,
+): MountedConfigurationState {
+  return state.status === "opened" ? { ...state, check } : state;
+}
+
 /** The title of the notice of a `.alcove.key` a newer Alcove wrote. */
 export const NEWER_KEY_FILE_TITLE =
   "The .alcove.key in your folder was written by a newer version of Alcove";
@@ -360,15 +421,15 @@ export const NEWER_KEY_FILE_REMEDY =
 export function keyFileNotice(
   state: MountedConfigurationState,
 ): { title: string; message: string } | undefined {
-  if (state.status !== "opened" || state.keyFileFault === undefined)
-    return undefined;
-  if (state.keyFileFault === "newer")
+  const fault = keyFileFault(state);
+  if (fault === undefined) return undefined;
+  if (fault === "newer")
     return { title: NEWER_KEY_FILE_TITLE, message: NEWER_KEY_FILE_REMEDY };
   const choice =
     "or, if the key file is somewhere else, run the configuration with " +
     "Alcove on the command line there. If the key file is lost, start " +
     "again with alcove invite.";
-  if (state.keyFileFault === "absent")
+  if (fault === "absent")
     return {
       title: "Your folder has no .alcove.key for this configuration",
       message:
@@ -447,16 +508,16 @@ export const RELAY_OWNER_ENROLLMENT_NOTICE =
 /**
  * Why the review step withholds its run control, or undefined where nothing
  * open withholds it: a configuration it runs in place whose key file would
- * refuse the run. Read off the state the load derived once, so no run starts
- * and then fails on it. The steps can still be saved back.
+ * refuse the run. The steps can still be saved back.
  */
 export function runWithheldReason(
   state: MountedConfigurationState,
 ): string | undefined {
-  if (state.status !== "opened") return undefined;
-  if (state.runsInPlace === true && state.keyFileFault === "newer")
+  if (!opensInPlace(state)) return undefined;
+  const fault = keyFileFault(state);
+  if (fault === "newer")
     return `${NEWER_KEY_FILE_TITLE}. ${NEWER_KEY_FILE_REMEDY}`;
-  if (state.runsInPlace === true && state.keyFileFault !== undefined)
+  if (fault !== undefined)
     return (
       "The console cannot run this configuration without a usable " +
       ".alcove.key beside it. Put that key file back and open the " +
@@ -649,7 +710,7 @@ export function editedTermsWarning(
 ): EditedTermsWarning | undefined {
   if (state.status !== "opened" || !termsEdited) return undefined;
   if (!continuesOpenedExchange) return undefined;
-  const savesAndMakesUpdate = state.keyFileFault === undefined;
+  const savesAndMakesUpdate = keyFileFault(state) === undefined;
   const wayBack = termsPlacedInPart(state)
     ? "close the configuration and open it again"
     : "undo the change";
@@ -1313,9 +1374,6 @@ export function mountedConfigurationRead(answer: MountedConfigurationAnswer): {
             : {}),
           ...(answer.relayRegistrarNamed === true
             ? { relayEnrollment: true as const }
-            : {}),
-          ...(answer.keyFileFault !== undefined
-            ? { keyFileFault: answer.keyFileFault }
             : {}),
           ...(inPlace ? { runsInPlace: true as const } : {}),
           ...(inPlace && answer.sharedFolderHoldsWorkingFolder === true

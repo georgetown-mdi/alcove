@@ -4,6 +4,10 @@ import path from "node:path";
 
 import { pathInFolder } from "@alcove/cli-contract/config-paths";
 import { UsageError } from "@alcove/errors/errors";
+import {
+  INSTEAD_OF_THE_KEY_FILE,
+  KEY_FILE_MOUNT_POINT_FACT,
+} from "@alcove/failure-causes/checkProblem";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   keepOperatorSuppliedText,
@@ -24,18 +28,11 @@ const FAILS_AFTER_KEY_EXCHANGE =
   "otherwise saving the rotated key would fail after the key exchange and " +
   "both parties would need to re-invite";
 
-/** What a run says a key file that is a mount point of its own cannot do. */
-export const KEY_FILE_MOUNT_POINT_FACT =
-  "is a mount point of its own, and saving the rotated key renames a new " +
-  "file over it, which a mount point refuses";
-
 /**
  * What follows the folder to mount, in the instruction to mount the folder
  * that holds a key file that is a mount point of its own.
  */
-export const INSTEAD_OF_THE_KEY_FILE_ALONE =
-  " instead of the key file alone, and name the key file inside it with " +
-  "--key-file";
+export const INSTEAD_OF_THE_KEY_FILE_ALONE = `${INSTEAD_OF_THE_KEY_FILE}, and name the key file inside it with --key-file`;
 
 /** The refusal for `message`, keeping the spans the operator supplied. */
 function refusal(message: ReturnType<typeof messageWithOperatorText>) {

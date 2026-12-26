@@ -226,8 +226,10 @@ import {
   editedSftpServer,
   openedServerChange,
 } from "@console/sftpConnectionForm";
+import { ConfigurationCheckNotice } from "@console/ConfigurationCheckNotice";
 import { MountedConfigurationCard } from "@console/MountedConfigurationCard";
 import { OpenedCredentialCard } from "@console/OpenedCredentialCard";
+import { fetchConfigurationCheck } from "@psi/jobClient/configurationCheckClient";
 
 import {
   CONSOLE_TERMS_APPLY_IDLE,
@@ -1252,6 +1254,20 @@ export function InviterScreen() {
     shownConfigurationGeneration,
     termsPreviewAsked,
   ]);
+  // What `alcove check` finds in the opened configuration, asked for once it
+  // is open and again in each generation of it. The settings show without
+  // waiting for the answer, and one for an earlier generation is dropped.
+  const checksConfiguration =
+    isConsoleBuild() && configurationOpened && !minting && section !== "share";
+  useEffect(() => {
+    if (!checksConfiguration) return;
+    const request = new AbortController();
+    void fetchConfigurationCheck(request.signal).then((check) => {
+      if (!request.signal.aborted)
+        dispatch({ type: "opened-configuration-checked", check });
+    });
+    return () => request.abort();
+  }, [checksConfiguration, shownConfigurationGeneration]);
   const termsUpdateSource = termsUpdateSourceShown(
     chosenTermsUpdateFile,
     pastedTermsUpdate,
@@ -2944,6 +2960,7 @@ export function InviterScreen() {
             state={mountedConfiguration}
             sealed={sealed}
             disclosure={runDisclosure}
+            receipts={receipts}
             onOpen={() => void openMountedConfiguration()}
             onClose={closeMountedConfiguration}
           />
@@ -3148,6 +3165,12 @@ export function InviterScreen() {
                       ),
                     }
                   : {})}
+                configurationCheck={
+                  <ConfigurationCheckNotice
+                    state={mountedConfiguration}
+                    context={{ receipts, onReviewStep: true }}
+                  />
+                }
                 continuesOpenedExchange={continuesOpenedExchange}
                 editedTermsWarning={editedTermsWarning(mountedConfiguration, {
                   termsEdited: openedTermsEdited,

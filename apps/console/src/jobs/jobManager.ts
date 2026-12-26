@@ -178,6 +178,7 @@ import { keptConfigurationFactsOf } from "./keptConfigurationFacts";
 import { mountedRunKeyFilePath } from "./mountedKeyFile";
 import { probeSftpHostKey } from "./sftpProbe";
 import { recordedPartnerFingerprint } from "./partnerPinNotice";
+import { runCheckChild } from "./checkChild";
 import { runConfigShowChild } from "./configShowChild";
 
 import type {
@@ -254,6 +255,7 @@ import type { AcceptChildResult } from "./acceptChild";
 import type { AcceptedConnection } from "./intentConfig";
 import type { AuthoredSignalingServer } from "./signalingServer";
 import type { CapturedChildStop } from "./capturedCliChild";
+import type { CheckChildResult } from "./checkChild";
 import type { ConfigShowChildResult } from "./configShowChild";
 import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
 import type { ExchangeRecordOutcome } from "@alcove/core/records/exchangeRecord";
@@ -3037,6 +3039,40 @@ export class JobManager {
       runConfigShowChild({
         ...this.workingFolderChild(stop),
         configPath: workingFolderExchangeFilePaths(this.dataRoot).configPath,
+      }),
+    );
+    this.refuseAfterShutdown();
+    return result;
+  }
+
+  /**
+   * What `alcove check --json` finds in the working folder's `alcove.yaml`,
+   * for `GET /api/jobs/config/check` ({@link runCheckChild}), or `absent`
+   * where the name holds nothing. It reads only, so it runs beside an
+   * exchange and any other child. `requestSignal` stops it too, with the
+   * request nobody waits for.
+   *
+   * @throws {ConsoleShuttingDownError} after {@link shutdown}, one that
+   *   stopped the child included.
+   */
+  async checkWorkingFolderConfiguration(
+    requestSignal?: AbortSignal,
+  ): Promise<{ kind: "absent" } | CheckChildResult> {
+    this.refuseAfterShutdown();
+    if (
+      !workingFolderExchangeFilesLeft(this.dataRoot).includes(
+        JOB_FILE_NAMES.config,
+      )
+    )
+      return { kind: "absent" };
+    const { configPath, keyPath } = workingFolderExchangeFilePaths(
+      this.dataRoot,
+    );
+    const result = await this.runStoppableChild((stop) =>
+      runCheckChild({
+        ...this.workingFolderChild(withRequestSignal(stop, requestSignal)),
+        configPath,
+        keyPath,
       }),
     );
     this.refuseAfterShutdown();

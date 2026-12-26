@@ -85,7 +85,6 @@ import {
 } from "@alcove/console-job-api/intentSchemas";
 import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@alcove/printed-run-commands/handoffBindPaths";
 
-import { mountedKeyFileFault } from "./mountedKeyFile";
 import { readBoundedMountedFile } from "./boundedMountedFile";
 
 import { composeConfigDocument, composeSftpConfigSpec } from "./intentConfig";
@@ -125,7 +124,6 @@ import type { CredentialFileField } from "@alcove/printed-run-commands/connectio
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { FileSyncOptions } from "@alcove/connection-settings/connection";
 import type { JobSftpServerEntry } from "@alcove/console-job-api/sftpConnection";
-import type { MountedKeyFileFault } from "./mountedKeyFile";
 import type { RefusedSftpServer } from "@alcove/console-job-api/jobCreateRefusal";
 import type { RendezvousLeg } from "./jobRendezvous";
 
@@ -202,10 +200,6 @@ export interface LoadedConfigurationResponse {
    * file spells it ({@link inPlaceSigningIdentityFile}). Absent where the file
    * names none, and for any other configuration. */
   inPlaceSigningIdentity?: InPlaceSigningIdentity;
-  /** Why the `.alcove.key` beside the configuration would refuse its run: no
-   * file at the name, or one that is not a key file. Absent where the key file
-   * is usable. Nothing read from the file is sent. */
-  keyFileFault?: MountedKeyFileFault;
   /** A shared folder the filedrop file names is or holds the working folder
    * ({@link sharedFolderHoldsWorkingFolder}). The folder's path is not sent. */
   sharedFolderHoldsWorkingFolder?: true;
@@ -961,11 +955,6 @@ export function openMountedConfiguration(
       opened: undefined,
     };
   const document = openedConfiguration(source);
-  const { channel } = document.connection;
-  const keyFileFault =
-    isJobChannel(channel) || runsInPlace(channel)
-      ? mountedKeyFileFault(dataRoot, document.keyStore !== undefined)
-      : undefined;
   const identityFile = runsInPlaceHere(document)
     ? inPlaceSigningIdentityFile(document)
     : undefined;
@@ -987,7 +976,6 @@ export function openMountedConfiguration(
       ...(credentials.unreadable.length > 0
         ? { unreadableCredentials: credentials.unreadable }
         : {}),
-      ...(keyFileFault !== undefined ? { keyFileFault } : {}),
       ...(sharedFolderHoldsWorkingFolder(document, dataRoot)
         ? { sharedFolderHoldsWorkingFolder: true as const }
         : {}),

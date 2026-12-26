@@ -31,13 +31,20 @@ import {
   mountedConfigurationNotices,
   mountedConfigurationOfferable,
 } from "./mountedConfiguration";
+import {
+  configurationCheckNotRun,
+  configurationProblemsTitle,
+  shownConfigurationProblems,
+} from "./configurationCheck";
 import { termsSaveNotSavedLine, termsSaveReopens } from "./termsUpdateModel";
+import { ConfigurationCheckNotice } from "./ConfigurationCheckNotice";
 
 import type {
   EditedTermsWarning,
   MountedConfigurationState,
   RunDisclosure,
 } from "./mountedConfiguration";
+import type { ConfigurationCheckContext } from "./configurationCheck";
 import type { TermsSaveAndMakeState } from "./termsUpdateModel";
 
 /**
@@ -63,10 +70,26 @@ const REFUSED_TITLE = "This configuration cannot be opened";
 
 /** What the polite region announces for each state; the empty string announces
  * nothing, which is what an unread offer and an in-flight read are. */
-function announcementFor(state: MountedConfigurationState): string {
+function announcementFor(
+  state: MountedConfigurationState,
+  receipts: ConfigurationCheckContext["receipts"],
+): string {
   switch (state.status) {
-    case "opened":
-      return keyFileNotice(state)?.title ?? OPENED_TITLE;
+    case "opened": {
+      const problems = shownConfigurationProblems(state, {
+        receipts,
+        onReviewStep: false,
+      });
+      const titles = [
+        keyFileNotice(state)?.title,
+        problems.length > 0
+          ? configurationProblemsTitle(problems.length)
+          : undefined,
+      ].filter((title) => title !== undefined);
+      return titles.length > 0
+        ? titles.join(". ")
+        : (configurationCheckNotRun(state) ?? OPENED_TITLE);
+    }
     case "refused":
       return REFUSED_TITLE;
     case "absent":
@@ -242,6 +265,7 @@ export function MountedConfigurationCard({
   state,
   sealed,
   disclosure,
+  receipts,
   onOpen,
   onClose,
 }: {
@@ -252,6 +276,9 @@ export function MountedConfigurationCard({
   /** What the draft below states, which narrows the held settings the notices
    * name. Absent until a file is read. */
   disclosure?: RunDisclosure;
+  /** The run's signing choice, which settles a signing key the check found
+   * missing. */
+  receipts: ConfigurationCheckContext["receipts"];
   /** Read the mounted configuration. Offered while nothing is open, so a read
    * that did not answer can be tried again without a page reload. */
   onOpen: () => void;
@@ -259,7 +286,9 @@ export function MountedConfigurationCard({
    * steps below and returning the offer. */
   onClose: () => void;
 }) {
-  const announcement = useDeferredAnnouncement(announcementFor(state));
+  const announcement = useDeferredAnnouncement(
+    announcementFor(state, receipts),
+  );
   const notices = mountedConfigurationNotices(state, disclosure);
   const offerable = mountedConfigurationOfferable(state, sealed);
   const withheld =
@@ -333,6 +362,10 @@ export function MountedConfigurationCard({
               <Text size="sm">{keyFile.message}</Text>
             </Alert>
           )}
+          <ConfigurationCheckNotice
+            state={state}
+            context={{ receipts, onReviewStep: false }}
+          />
         </>
       )}
       <NoticesAlert notices={notices.warnings} color="warn" />

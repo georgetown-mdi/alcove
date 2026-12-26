@@ -17,6 +17,7 @@ import {
   mountedConfigurationRead,
   opensInPlace,
   termsPlacedInPart,
+  withConfigurationCheck,
   withSavedConnection,
   withSuppliedCredentials,
   withTermsNotApplied,
@@ -67,6 +68,7 @@ import type { ReceiptsDraft } from "@psi/receiptsModel";
 import type { RunDiagnosticsDraft } from "@psi/runDiagnosticsModel";
 import type { SftpConnectionInfo } from "@psi/jobClient/serverJobExchangeDriver";
 
+import type { ConfigurationCheck } from "@psi/jobClient/configurationCheckClient";
 import type { ConnectionTuningDraft } from "@console/connectionTuningModel";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
 import type { ExchangeFilesDraft } from "@console/exchangeFilesModel";
@@ -534,6 +536,8 @@ export type InviterScreenAction =
    * covers in one action, so no step is left showing a value from another
    * configuration; a refusal or an absent mount fills none. */
   | { type: "mounted-configuration-read"; answer: MountedConfigurationAnswer }
+  /** `alcove check` answered for the open configuration. */
+  | { type: "opened-configuration-checked"; check: ConfigurationCheck }
   /** A settings save wrote these own settings into the open configuration,
    * and `sftpEdit`, the edit of its connection sent with them; `connection` is
    * the one the file then names. */
@@ -1153,6 +1157,14 @@ function applyAction(
         openedOwnSettings: openedOwnSettings(loaded),
       };
     }
+    case "opened-configuration-checked":
+      return {
+        ...state,
+        mountedConfiguration: withConfigurationCheck(
+          state.mountedConfiguration,
+          action.check,
+        ),
+      };
     case "opened-settings-saved":
       if (state.openedOwnSettings === undefined) return state;
       return {

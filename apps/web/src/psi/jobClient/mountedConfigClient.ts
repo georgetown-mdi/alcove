@@ -53,9 +53,6 @@ export type MountedConfigurationAnswer =
       /** The fields among those the console holds a credential for. */
       suppliedCredentials?: Array<string>;
       relayRegistrarNamed?: true;
-      /** The `.alcove.key` beside the configuration would refuse its run: none
-       * is there, the file is not a key file, or a newer Alcove wrote it. */
-      keyFileFault?: "absent" | "invalid" | "newer";
       /** A shared folder the filedrop configuration names is or holds the
        * working folder. */
       sharedFolderHoldsWorkingFolder?: true;
@@ -202,7 +199,6 @@ export async function fetchMountedConfiguration(
         : namesOf(body.suppliedCredentials);
     const {
       relayRegistrarNamed,
-      keyFileFault,
       sharedFolderHoldsWorkingFolder,
       sharedFolderHoldsKeyFolder,
     } = body;
@@ -223,11 +219,7 @@ export async function fetchMountedConfiguration(
       (sharedFolderHoldsWorkingFolder !== undefined &&
         sharedFolderHoldsWorkingFolder !== true) ||
       (sharedFolderHoldsKeyFolder !== undefined &&
-        sharedFolderHoldsKeyFolder !== true) ||
-      (keyFileFault !== undefined &&
-        keyFileFault !== "absent" &&
-        keyFileFault !== "invalid" &&
-        keyFileFault !== "newer")
+        sharedFolderHoldsKeyFolder !== true)
     )
       return { kind: "unavailable" };
     return {
@@ -244,7 +236,6 @@ export async function fetchMountedConfiguration(
       ...(relayRegistrarNamed === true
         ? { relayRegistrarNamed: true as const }
         : {}),
-      ...(keyFileFault !== undefined ? { keyFileFault } : {}),
       ...(sharedFolderHoldsWorkingFolder === true
         ? { sharedFolderHoldsWorkingFolder: true as const }
         : {}),

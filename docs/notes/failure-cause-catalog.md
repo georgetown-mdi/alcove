@@ -22,6 +22,8 @@ Messages from the partner that arrived faster than this side read them, past the
 
 A no-show whose cause holds the ignored-hello fact (this run ignored, at start-up, a partner hello nobody had answered, as older than its `ignore_files_older_than_ms`) has the catalog's sentence state that hello's age and the age limit. Its remedy names the two ways to keep a waiting partner's hello from being ignored: in the CLI a longer `ignore_files_older_than_ms` (or `--ignore-files-older-than`) or the same `peer_timeout_ms` on both sides, and the matching Connection tuning controls in the console. The fact holds no file name, so the event stream gains no free text; the CLI's message names the file.
 
+What `alcove check` finds before a run is a separate set of causes, declared in `@alcove/cli-contract` and worded in `packages/failure-causes/src/checkProblem.ts`, which the CLI's report and the console's page both read. The page replaces a remedy only where it has a control of its own, `apps/web/src/console/configurationCheck.ts`.
+
 ## States no cause names
 
 The CLI's remedy module also states the step for a state only the CLI reaches: what an online `alcove invite` or `alcove accept` left when it ended (`OnlineSetupState`). It has six cases:

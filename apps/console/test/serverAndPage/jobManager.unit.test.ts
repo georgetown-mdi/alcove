@@ -3144,7 +3144,7 @@ describe("the key file beside the opened configuration", () => {
       ),
     );
     const { manager, spawned } = capturingManager(root);
-    expect(manager.openMountedConfiguration().keyFileFault).toBeUndefined();
+    manager.openMountedConfiguration();
     const id = await manager.createJob(openedIntent());
     expect(spawned).toHaveLength(1);
     expect(spawned[0].keyPath).toBe(path.join(root, ".alcove.key"));

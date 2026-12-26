@@ -29,6 +29,15 @@ import { reasonTermsCannotStateIdentity } from "@alcove/linkage-terms/linkageTer
 import { unnamedPartyIdentity } from "@alcove/linkage-terms/partyIdentityLabel";
 import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
 import { classifyFailure } from "@alcove/core/failureClass";
+import {
+  changeSettingStep,
+  EXPIRED_KEY_STEP,
+  grantAccessStep,
+  LOCAL_CHECK_CAUSE_SENTENCES,
+  mountFolderStep,
+  NEW_SHARED_SECRET_STEP,
+  UPDATE_ALCOVE_STEP,
+} from "@alcove/failure-causes/checkProblem";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { withTimeout } from "@alcove/connection-settings/promise";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -77,7 +86,6 @@ import {
 } from "../keyFile";
 import {
   INSTEAD_OF_THE_KEY_FILE_ALONE,
-  KEY_FILE_MOUNT_POINT_FACT,
   keyFileIsMountPoint,
 } from "../keyFilePreflight";
 import { classifyKeyPath } from "../keyPathClassification";
@@ -94,19 +102,13 @@ import type {
   WebSocketRelayAnswer,
   WebSocketRelayAsking,
 } from "../doctor/websocketRelay";
-import { sentenceStart } from "../keyStoreWords";
 import {
   addLoggingOptions,
   configFileFlag,
   keyFileFlag,
 } from "../optionDefinitions";
 import { isUnnamedSuppliedIdentity } from "../partyIdentity";
-import {
-  everyExchangeRefused,
-  ownTermsRefusals,
-  ownTermsRemedy,
-} from "../refusedRuns";
-import { WEBRTC_ROLE_MISSING, WEBRTC_ROLE_REMEDY } from "../run/prepare";
+import { ownTermsRefusals } from "../refusedRuns";
 import {
   REGISTRAR_SETTING,
   RELAY_REGISTRAR_SETTING,
@@ -1113,35 +1115,7 @@ export async function configurationProblems(
  */
 const CAUSE_TEXT: Readonly<Record<CheckCauseKind, (shown: string) => string>> =
   {
-    fileMissing: (shown) => `There is no file at ${shown}.`,
-    notAFile: (shown) => `${shown} is not a file.`,
-    fileUnreadable: (shown) => `This process cannot read ${shown}.`,
-    folderMissing: (shown) => `There is no folder at ${shown}.`,
-    notAFolder: (shown) => `${shown} is not a folder.`,
-    folderUnreachable: (shown) =>
-      `This process could not read and write in the folder ${shown}.`,
-    identityMalformed: (shown) =>
-      `${shown} is not a signing identity this version of Alcove can read.`,
-    identityFormatNewer: (shown) =>
-      `The signing identity at ${shown} was written by a newer version of ` +
-      "Alcove, in a format this version cannot read.",
-    identityFormatOlder: (shown) =>
-      `The signing identity at ${shown} is in an older format this version ` +
-      "of Alcove cannot use.",
-    identityKeyUnsupported: (shown) =>
-      `The signing identity at ${shown} has an ML-DSA-87 key, and this ` +
-      "system cannot sign with ML-DSA-87.",
-    identityNameDiffers: (shown) =>
-      `The signing identity at ${shown} is bound to a name other than ` +
-      "linkage_terms.identity, so your partner would refuse it.",
-    keyMalformed: (shown) =>
-      `${shown} is not a key file this version of Alcove can read.`,
-    keyFormatNewer: (shown) =>
-      `The key file at ${shown} was written by a newer version of Alcove, ` +
-      "in a format this version cannot read.",
-    keyExpired: (shown) => `The shared secret in ${shown} has expired.`,
-    keyFileMounted: (shown) =>
-      `The key file ${shown} ${KEY_FILE_MOUNT_POINT_FACT}.`,
+    ...LOCAL_CHECK_CAUSE_SENTENCES,
     relayNotReached: (shown) =>
       `Nothing on this host reached the relay at ${shown}.`,
     relayNoAddress: (shown) =>
@@ -1153,9 +1127,6 @@ const CAUSE_TEXT: Readonly<Record<CheckCauseKind, (shown: string) => string>> =
       "verify on this host.",
     relayUnexpectedAnswer: (shown) =>
       `${shown} did not answer as an Alcove WebSocket relay does.`,
-    connectionRoleMissing: () => sentenceStart(WEBRTC_ROLE_MISSING),
-    termsRefused: (shown) =>
-      sentenceStart(everyExchangeRefused("these terms", [shown]).text),
     relaysNotAsked: (shown) => `The relays were not checked: ${shown}`,
   };
 
@@ -1198,21 +1169,17 @@ function replacesIdentity(remedy: CheckRemedy, cause: CheckCauseKind): boolean {
  * `alcove exchange --invitation`.
  */
 function newInvitationText(cause: CheckCauseKind): string {
-  const invitation =
-    "make a new shared secret with your partner: one of you runs alcove " +
-    "invite, and the other runs alcove accept with that invitation.";
-  if (cause === "keyExpired")
-    return `remove the expired key file and ${invitation}`;
+  if (cause === "keyExpired") return EXPIRED_KEY_STEP;
   if (cause === "fileMissing")
     return (
       "if your key file is elsewhere, name it with --key-file; if your " +
       "partner sent you an invitation, run alcove exchange --invitation " +
       "with it, which saves the key; otherwise " +
-      invitation
+      NEW_SHARED_SECRET_STEP
     );
   return (
     "if your key file is elsewhere, name it with --key-file; otherwise " +
-    `remove what is at that path and ${invitation}`
+    `remove what is at that path and ${NEW_SHARED_SECRET_STEP}`
   );
 }
 
@@ -1262,11 +1229,6 @@ function commandOverGivenFiles(
   return `${command}${words.join("") || "."}`;
 }
 
-/** `sentence` as it follows "To fix, " in the report. */
-function afterToFix(sentence: string): string {
-  return `${sentence.charAt(0).toLowerCase()}${sentence.slice(1)}`;
-}
-
 /** The path, url, reason, or refusal a problem's cause is shown with. */
 function shownCause(
   cause: CheckProblem["cause"],
@@ -1304,21 +1266,19 @@ function remedyText(
         "by your name, organization, and contact."
       );
     case "changeSetting":
-      if (cause.kind === "connectionRoleMissing")
-        return afterToFix(WEBRTC_ROLE_REMEDY);
-      if (cause.kind === "termsRefused")
-        return afterToFix(ownTermsRemedy([{ setting }], newInvitation));
-      return (
-        `set ${sanitizeForDisplay(remedy.setting)} in the config file` +
-        (remedy.setting === RELAY_REGISTRAR_SETTING
-          ? `, then run ${commandOverGivenFiles(
+      return remedy.setting === RELAY_REGISTRAR_SETTING
+        ? `set ${RELAY_REGISTRAR_SETTING} in the config file, then run ` +
+            commandOverGivenFiles(
               replaceRelayKey
                 ? "alcove relay enroll --replace-relay-key"
                 : "alcove relay enroll",
               given,
-            )}`
-          : ".")
-      );
+            )
+        : changeSettingStep(
+            cause.kind,
+            sanitizeForDisplay(remedy.setting),
+            newInvitation,
+          );
     case "runCommand":
       return (
         (cause.kind === "relaysNotAsked" ? "follow that message, then " : "") +
@@ -1344,26 +1304,16 @@ function remedyText(
         );
       if (cause.kind === "keyFileMounted")
         return `mount the folder ${shownPath(remedy.folder)}${INSTEAD_OF_THE_KEY_FILE_ALONE}.`;
-      if (setting === KEY_SETTING && cause.kind === "folderUnreachable")
-        return (
-          `mount the folder ${shownPath(remedy.folder)} that holds the key ` +
-          "file at that path, writable (for example without :ro): the run " +
-          "saves the rotated key there, and this process could not write in it."
-        );
-      return (
-        `mount ${shownPath(remedy.folder)} so this process can reach it; ` +
-        "in a container, mount it at that path."
+      return mountFolderStep(
+        cause.kind,
+        shownPath(remedy.folder),
+        setting === KEY_SETTING,
       );
     }
     case "grantAccess":
-      return (
-        "give the user this process runs as permission to " +
-        `${cause.kind === "folderUnreachable" ? "read and write in" : "read"} ` +
-        `${shownPath(remedy.path)}; in a container, that is the user the ` +
-        "container runs as."
-      );
+      return grantAccessStep(cause.kind, shownPath(remedy.path));
     case "updateAlcove":
-      return "run the newer version of Alcove that wrote it.";
+      return UPDATE_ALCOVE_STEP;
     case "openOutboundAccess":
       return (
         `${outboundAccessStep({

@@ -8,6 +8,10 @@ import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
 import { KEX_MESSAGE_MAX_BYTES } from "@alcove/connection/frameSize";
 import { fromEventConnection } from "@alcove/connection/messageConnection";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
+import {
+  WEBRTC_ROLE_MISSING,
+  WEBRTC_ROLE_REMEDY,
+} from "@alcove/failure-causes/checkProblem";
 import { RUNTIME_ML_DSA_87_SUPPORT } from "@alcove/core/records/mlDsa87";
 import { isDualCertificate } from "@alcove/core/records/signingIdentity";
 import { selectRunRelay } from "@alcove/core/relayCredential";
@@ -103,15 +107,6 @@ export const WEBRTC_RENDEZVOUS_SECRET_REQUIRED =
   "signaling ids they meet at from it, so without one there is no address to " +
   "dial. Establish one with 'alcove invite' and 'alcove accept', then run " +
   "'alcove exchange'.";
-
-/** What a webrtc connection with no `role` is missing, and why it matters. */
-export const WEBRTC_ROLE_MISSING =
-  "this webrtc connection has no `role`: without it, a run cannot tell which " +
-  "side of the exchange this is.";
-
-/** What to do about {@link WEBRTC_ROLE_MISSING}. */
-export const WEBRTC_ROLE_REMEDY =
-  "Set `role: inviter` or `role: acceptor` on the connection block.";
 
 /**
  * The refusal a webrtc connection with no `role` gets.

@@ -50,10 +50,13 @@ import {
   runsOpenedConfiguration,
   termsNotAppliedNotice,
   unsuppliedCredentialWithheldReason,
+  withConfigurationCheck,
   withPendingCredentials,
   withTermsNotApplied,
 } from "@console/mountedConfiguration";
 import { SAVE_AND_MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
+
+import { keyFileFaultCheck } from "../../utils/configurationCheckFixtures";
 
 import type {
   DisclosedExchangeDocument,
@@ -1149,7 +1152,7 @@ describe("the terms of an opened configuration changed here", () => {
 
   test("a key file the update cannot use offers no save and update", () => {
     const warning = editedTermsWarning(
-      { ...conducted, keyFileFault: "absent" } as MountedConfigurationState,
+      withConfigurationCheck(conducted, keyFileFaultCheck("absent")),
       { termsEdited: true, continuesOpenedExchange: true },
     );
     expect(warning?.savesAndMakesUpdate).toBe(false);
@@ -1190,10 +1193,10 @@ describe("an opened configuration whose key file would refuse its run", () => {
     fault: "absent" | "invalid" | "newer" = "absent",
     channel: DisclosedExchangeDocument["channel"] = "filedrop",
   ) {
-    return mountedConfigurationRead({
-      ...opened({ channel }),
-      keyFileFault: fault,
-    } as MountedConfigurationAnswer).state;
+    return withConfigurationCheck(
+      mountedConfigurationRead(opened({ channel })).state,
+      keyFileFaultCheck(fault),
+    );
   }
 
   test.each(["filedrop", "webrtc", "sftp"] as const)(

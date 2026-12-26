@@ -1,0 +1,209 @@
+import fs from "node:fs";
+import path from "node:path";
+
+import { afterEach, expect, test, vi } from "vitest";
+import { stringify as stringifyYaml } from "yaml";
+
+import { cliEntry } from "@alcove/testkit/cliParty";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
+import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
+
+import {
+  keyFileNotice,
+  mountedConfigurationRead,
+  runWithheldReason,
+  withConfigurationCheck,
+} from "@console/mountedConfiguration";
+import { JobManager } from "@jobs/jobManager";
+import { fetchConfigurationCheck } from "@psi/jobClient/configurationCheckClient";
+import { shownConfigurationProblems } from "@console/configurationCheck";
+
+import { route as ConfigCheckRoute } from "../../../src/server/routes/config/check";
+
+import type { MountedConfigurationState } from "@console/mountedConfiguration";
+
+/**
+ * What the page shows of folders the console opens, from the real `alcove
+ * check`'s own answer through the console's route and the page's client.
+ */
+
+const { scratchDir, cleanup } = trackScratchDirs();
+let manager: JobManager | undefined;
+
+afterEach(async () => {
+  await manager?.shutdown();
+  manager = undefined;
+  delete (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance;
+  vi.unstubAllEnvs();
+  cleanup();
+});
+
+const SHARED_SECRET = "A".repeat(43);
+const USABLE_KEY = JSON.stringify({ sharedSecret: SHARED_SECRET });
+
+/** Every file under `folder`, with its text and when it was last written. */
+function filesUnder(folder: string): Array<[string, string, number]> {
+  return fs
+    .readdirSync(folder, { recursive: true, encoding: "utf8" })
+    .sort()
+    .map((name) => path.join(folder, name))
+    .filter((file) => fs.statSync(file).isFile())
+    .map((file) => [
+      file,
+      fs.readFileSync(file, "utf8"),
+      fs.statSync(file).mtimeMs,
+    ]);
+}
+
+/** The state of a working folder holding `document` and `key`, opened and
+ * checked, once the check is seen to have changed no file there. */
+async function checkedFolder(
+  document: (workingFolder: string) => Record<string, unknown>,
+  key: string | undefined,
+): Promise<{ workingFolder: string; state: MountedConfigurationState }> {
+  const workingFolder = scratchDir("config-check");
+  vi.stubEnv("VITE_DEPLOYMENT_PROFILE", "console");
+  vi.stubEnv("JOB_DATA_ROOT", workingFolder);
+  vi.stubEnv("XDG_CONFIG_HOME", scratchDir("config-check-account"));
+  vi.stubEnv("ALCOVE_SIGNING_DIR", "");
+  manager = new JobManager({ dataRoot: workingFolder, binaryPath: cliEntry });
+  (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
+    manager;
+  const linkageTerms = getDefaultLinkageTerms("County Health");
+  fs.writeFileSync(
+    path.join(workingFolder, "alcove.yaml"),
+    stringifyYaml(snakeizeKeys({ linkageTerms, ...document(workingFolder) })),
+  );
+  if (key !== undefined)
+    fs.writeFileSync(path.join(workingFolder, ".alcove.key"), key, {
+      mode: 0o600,
+    });
+  const before = filesUnder(workingFolder);
+  const check = await fetchConfigurationCheck(
+    new AbortController().signal,
+    async (input, init) =>
+      ConfigCheckRoute.handlers.GET!({
+        request: new Request(new URL(String(input), "http://localhost"), {
+          ...init,
+          headers: { host: "localhost" },
+        }),
+        params: {},
+      }),
+  );
+  expect(filesUnder(workingFolder)).toEqual(before);
+  expect(check.status).toBe("checked");
+  const opened = mountedConfigurationRead({
+    kind: "opened",
+    document: { channel: "filedrop", linkageTerms },
+    carriedThrough: [],
+    warnings: [],
+  }).state;
+  return { workingFolder, state: withConfigurationCheck(opened, check) };
+}
+
+function sharedFolderIn(workingFolder: string): Record<string, unknown> {
+  const folder = path.join(workingFolder, "shared");
+  fs.mkdirSync(folder);
+  return { connection: { channel: "filedrop", path: folder } };
+}
+
+function shown(state: MountedConfigurationState) {
+  return shownConfigurationProblems(state, {
+    receipts: RECEIPTS_DEFAULT,
+    onReviewStep: true,
+  });
+}
+
+test("a folder a run can use shows no problem", async () => {
+  const { state } = await checkedFolder(sharedFolderIn, USABLE_KEY);
+  expect(shown(state)).toEqual([]);
+  expect(runWithheldReason(state)).toBeUndefined();
+});
+
+test("an expired shared secret is shown with a new invitation as its remedy, and Start stays", async () => {
+  const { state } = await checkedFolder(
+    sharedFolderIn,
+    JSON.stringify({
+      sharedSecret: SHARED_SECRET,
+      expires: "2020-01-01T00:00:00.000Z",
+    }),
+  );
+  expect(shown(state)).toEqual([
+    {
+      text: expect.stringMatching(
+        /^key_store: The shared secret in .*\.alcove\.key has expired\.$/,
+      ) as string,
+      remedy: expect.stringMatching(
+        /^To fix, remove the expired key file and make a new shared secret/,
+      ) as string,
+    },
+  ]);
+  expect(runWithheldReason(state)).toBeUndefined();
+});
+
+test("a shared folder that is not there is shown with its path", async () => {
+  const { workingFolder, state } = await checkedFolder(
+    (folder) => ({
+      connection: { channel: "filedrop", path: path.join(folder, "gone") },
+    }),
+    USABLE_KEY,
+  );
+  const gone = path.join(workingFolder, "gone");
+  expect(shown(state)).toEqual([
+    {
+      text: `connection.path: There is no folder at ${gone}.`,
+      remedy:
+        `To fix, mount ${gone} so this process can reach it; in a ` +
+        "container, mount it at that path.",
+    },
+  ]);
+  expect(runWithheldReason(state)).toBeUndefined();
+});
+
+test("a key_store whose token file is not there is shown at its setting", async () => {
+  const { workingFolder, state } = await checkedFolder(
+    (folder) => ({
+      ...sharedFolderIn(folder),
+      keyStore: {
+        backend: "vault",
+        address: "https://vault.example.org:8200",
+        path: "alcove/county",
+        auth: {
+          method: "kubernetes",
+          role: "alcove-county",
+          serviceAccountToken: `@${path.join(folder, "tokens", "token")}`,
+        },
+      },
+    }),
+    undefined,
+  );
+  expect(shown(state)).toEqual([
+    {
+      text:
+        "key_store.auth.service_account_token: There is no file at " +
+        `${path.join(workingFolder, "tokens", "token")}.`,
+      remedy: expect.stringContaining(
+        `mount ${path.join(workingFolder, "tokens")}`,
+      ) as string,
+    },
+  ]);
+  expect(keyFileNotice(state)).toBeUndefined();
+});
+
+test.each([
+  ["no key file", undefined, "Your folder has no .alcove.key"],
+  ["a file that is no key file", "not-a-key", "cannot be read"],
+  [
+    "a key file a newer Alcove wrote",
+    JSON.stringify({ version: 98765, sharedSecret: SHARED_SECRET }),
+    "written by a newer version of Alcove",
+  ],
+])("%s withholds Start", async (_case, key, title) => {
+  const { state } = await checkedFolder(sharedFolderIn, key);
+  expect(keyFileNotice(state)?.title).toContain(title);
+  expect(runWithheldReason(state)).toBeDefined();
+  expect(shown(state)).toEqual([]);
+});

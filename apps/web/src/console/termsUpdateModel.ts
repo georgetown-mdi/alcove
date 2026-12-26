@@ -7,6 +7,7 @@ import {
   configurationNotSavedLine,
   configurationSaveWarnings,
   configurationSavedLine,
+  keyFileFault,
   termsPlacedInPart,
 } from "./mountedConfiguration";
 import {
@@ -175,7 +176,7 @@ export function termsUpdateOffered(
 ): boolean {
   return (
     state.status === "opened" &&
-    state.keyFileFault === undefined &&
+    keyFileFault(state) === undefined &&
     !termsEdited
   );
 }

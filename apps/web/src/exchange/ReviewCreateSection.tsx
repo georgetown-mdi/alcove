@@ -172,6 +172,7 @@ export function ReviewCreateSection({
   loadedSftpForm,
   sftpSaveFilePreferred,
   runWithheld,
+  configurationCheck,
   continuesOpenedExchange = false,
   editedTermsWarning,
   termsSaveAndMake,
@@ -264,6 +265,9 @@ export function ReviewCreateSection({
   /** Why the configuration opened from the mounted folder withholds the run,
    * undefined where nothing withholds it (`runWithheldReason`). */
   runWithheld?: string;
+  /** What `alcove check` found in the opened configuration
+   * (`ConfigurationCheckNotice`). */
+  configurationCheck?: ReactNode;
   /** Whether the run continues the exchange the opened configuration set up,
    * under the key file beside it, so the start action makes no invitation. */
   continuesOpenedExchange?: boolean;
@@ -1087,6 +1091,7 @@ export function ReviewCreateSection({
             : startSaveWarnings
         }
       />
+      <div role="status">{configurationCheck}</div>
       <EditedTermsNotice
         warning={editedTermsWarning}
         {...(termsSaveAndMake !== undefined

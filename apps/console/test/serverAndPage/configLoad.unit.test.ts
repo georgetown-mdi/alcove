@@ -828,11 +828,6 @@ describe("a webrtc configuration", () => {
     );
   });
 
-  test("names its key file's fault, as a run in place reads it", () => {
-    const dir = mountHolding(webrtcDocument());
-    expect(loadMountedConfiguration(dir).keyFileFault).toBe("absent");
-  });
-
   test("holds settings outside its connection, and measures nothing in it", () => {
     const response = loadDocument(webrtcDocument());
     expect(response.carriedThrough).toEqual([
@@ -1010,88 +1005,6 @@ describe("an accepted invitation's allowed relays through alcove.yaml", () => {
     const unrestricted = await openedAcceptorRun();
     expect(openedAllowedRelays(unrestricted)).toBeUndefined();
     expect(openedRelayTurnUrls(unrestricted)).toEqual([KEPT_URL, LEFT_OUT_URL]);
-  });
-});
-
-describe("the key file beside an opened configuration", () => {
-  const { scratchDir, cleanup: removeScratchDirs } = trackScratchDirs();
-
-  afterEach(() => {
-    removeScratchDirs();
-  });
-
-  function mountHolding(document: Record<string, unknown>): string {
-    const dir = scratchDir("configload");
-    fs.writeFileSync(path.join(dir, "alcove.yaml"), stringifyYaml(document));
-    return dir;
-  }
-
-  test("names an absent key file on the load of a conducted configuration", () => {
-    const dir = mountHolding(savedSftpDocument());
-    expect(loadMountedConfiguration(dir).keyFileFault).toBe("absent");
-  });
-
-  test("names a key file that is not one, and sends nothing read from it", () => {
-    const dir = mountHolding(savedSftpDocument());
-    fs.writeFileSync(path.join(dir, ".alcove.key"), "not-json-but-a-secret");
-    const response = loadMountedConfiguration(dir);
-    expect(response.keyFileFault).toBe("invalid");
-    expect(JSON.stringify(response)).not.toContain("not-json-but-a-secret");
-  });
-
-  describe("written by a newer Alcove", () => {
-    const SECRET = "Z".repeat(42) + "A";
-
-    test.each([
-      ["a newer format version", { version: 98765, sharedSecret: SECRET }],
-      [
-        "a field this build does not read",
-        { sharedSecret: SECRET, fieldFromNewerAlcove: "valueFromNewerAlcove" },
-      ],
-    ])(
-      "for %s, shows the fixed reason and remedy and nothing from the file",
-      async (_case, keyFile) => {
-        const dir = mountHolding(savedSftpDocument());
-        fs.writeFileSync(
-          path.join(dir, ".alcove.key"),
-          JSON.stringify(keyFile),
-        );
-        const response = loadMountedConfiguration(dir);
-        expect(response.keyFileFault).toBe("newer");
-        const answer = await fetchMountedConfiguration(() =>
-          Promise.resolve(
-            new Response(JSON.stringify(response), {
-              status: 200,
-              headers: { "content-type": "application/json" },
-            }),
-          ),
-        );
-        const notice = keyFileNotice(mountedConfigurationRead(answer).state);
-        expect(notice).toEqual({
-          title:
-            "The .alcove.key in your folder was written by a newer version " +
-            "of Alcove",
-          message: "Update Alcove, then open the configuration again.",
-        });
-        for (const shown of [JSON.stringify(response), JSON.stringify(notice)])
-          for (const content of [
-            SECRET,
-            "98765",
-            "fieldFromNewerAlcove",
-            "valueFromNewerAlcove",
-          ])
-            expect(shown).not.toContain(content);
-      },
-    );
-  });
-
-  test("names nothing where the key file is usable", () => {
-    const dir = mountHolding(savedSftpDocument());
-    fs.writeFileSync(
-      path.join(dir, ".alcove.key"),
-      JSON.stringify({ sharedSecret: "A".repeat(43) }),
-    );
-    expect(loadMountedConfiguration(dir).keyFileFault).toBeUndefined();
   });
 });
 
