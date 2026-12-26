@@ -4477,6 +4477,18 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
           ),
         ].map((file) => fs.readFileSync(file, "utf8"));
 
+      // The key as a full path, since the setting is read from the folder of
+      // the configuration.
+      const keptSigning = (files: KeptFiles) => {
+        const signing = keptConfig(files)["signing"] as Record<string, string>;
+        return {
+          mode: signing["mode"],
+          key:
+            signing["identity_file"] &&
+            path.resolve(dir, signing["identity_file"]),
+        };
+      };
+
       const first = await setUp();
       const flags = {
         ...(identity !== undefined && { identity }),
@@ -4505,6 +4517,10 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
         const taken = await as(first.files, flags);
         expect(taken.exitCalls, taken.stderr).toEqual([]);
         expect(keysAt(first.identityFile)[1]).toBe(before[1]);
+        expect(keptSigning(first.files)).toEqual({
+          mode: "certificate",
+          key: first.identityFile,
+        });
       } else {
         const [, name] =
           /^\s*alcove signing fingerprint --identity-file PATH --identity '([^']+)'$/m.exec(
@@ -4526,12 +4542,21 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
             "log-level": "silent",
           });
         else expect(namedIn, refused.stderr).toBe("--identity-file");
+        const inFlagToo = refused.stderr.includes(
+          "and in --identity-file if you give it",
+        );
         const taken = await as(first.files, {
           ...flags,
-          ...(namedIn === "--identity-file" && { "identity-file": another }),
+          ...((namedIn === "--identity-file" || (inFlagToo && byFlag)) && {
+            "identity-file": another,
+          }),
         });
         expect(taken.exitCalls, taken.stderr).toEqual([]);
         expect(keysAt(first.identityFile)).toEqual(before);
+        expect(keptSigning(first.files)).toEqual({
+          mode: "certificate",
+          key: another,
+        });
       }
 
       // The other step the refusal gives: the name the key is bound to.

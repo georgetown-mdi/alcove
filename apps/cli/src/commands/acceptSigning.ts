@@ -166,9 +166,10 @@ export type SigningKeyOffer =
 type IdentityFileNamedBy =
   "flag" | "keptConfiguration" | "keptDefault" | "default";
 
-/** The flag or setting that takes another path for the identity file. A
- * configuration that signs already takes `--identity-file` only from an
- * invitation stating a fingerprint, so there it is always the setting. */
+/** The flag or setting that takes another path for the identity file. For the
+ * default location of a configuration that signs already it is the setting,
+ * since `--identity-file` applies there only where the invitation states a
+ * fingerprint. */
 function identityFileSetting(
   namedBy: IdentityFileNamedBy,
 ): "--identity-file" | "signing.identity_file" {
@@ -214,7 +215,7 @@ function acceptWrongNameRefusal(params: {
   const { identityFile, namedBy, boundName, termsIdentity, configPath } =
     params;
   const file = namedIdentityFile(identityFile, params.resolvedFile);
-  const create = `create a signing key for "${termsIdentity}" at another path with the command below, with PATH replaced by that path, and name that path in ${identityFileSetting(namedBy)}`;
+  const create = `create a signing key for "${termsIdentity}" at another path with the command below, with PATH replaced by that path, and name that path in ${identityFileSetting(namedBy)}${namedBy === "keptConfiguration" ? ", and in --identity-file if you give it" : ""}`;
   const origin = identityFileOrigin(namedBy, configPath);
   const stateName = params.keptConfiguration
     ? messageWithOperatorText`set linkage_terms.identity in ${operatorSuppliedText(
