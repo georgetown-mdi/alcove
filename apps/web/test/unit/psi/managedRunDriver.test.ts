@@ -661,12 +661,22 @@ describe("runManagedExchangeInBrowser", () => {
         close,
       }));
       const sharedSecret = generateSharedSecret();
+      const onWarning = vi.fn();
+      const onNotice = vi.fn();
 
-      await runDriver(new AbortController().signal, undefined, {
-        ...recordForSide(side),
-        sharedSecret,
+      await runManagedExchangeInBrowser({
+        record: { ...recordForSide(side), sharedSecret },
+        source: SOURCE,
+        signal: new AbortController().signal,
+        urls: URLS,
+        onWarning,
+        onNotice,
       });
 
+      expect(onNotice.mock.calls).toEqual([
+        ["This exchange runs over the WebRTC connection."],
+      ]);
+      expect(onWarning).not.toHaveBeenCalled();
       expect(mockedAuthenticate).toHaveBeenCalledTimes(1);
       expect(vi.mocked(parkWebSocketRelayConnection)).toHaveBeenCalledWith(
         expect.objectContaining({

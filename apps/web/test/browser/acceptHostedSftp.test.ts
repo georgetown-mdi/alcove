@@ -169,6 +169,7 @@ async function acquire(
       onPsiProgress: () => {},
       onStages: () => {},
       onRunNotice: () => {},
+      onExchangePath: () => {},
     })
     .catch((error: unknown) => error);
   if (answer !== undefined) {

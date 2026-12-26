@@ -184,6 +184,9 @@ interface AcquireContext {
   /** Take back a notice {@link onRunNotice} raised that no longer describes the
    * run. */
   onRunNoticeWithdrawn?: (message: string) => void;
+  /** State which path carries the exchange, shown as information rather than
+   * as a warning. */
+  onExchangePath: (message: string) => void;
 }
 
 /**
@@ -436,6 +439,10 @@ interface RunExchangeLifecycleOptions<
   /** A notice raised through {@link onWarning} that no longer describes the
    * run, such as a wait it has come out of. Optional. */
   onWarningWithdrawn?: (message: string) => void;
+  /** A line about the run that asks nothing of the operator: which path carries
+   * the exchange. Optional: an owner that omits it gets the line through
+   * {@link onWarning}, so it is never dropped. */
+  onNotice?: (message: string) => void;
   /** What the two parties' agreed `deduplicate` values resolved to, reported
    * once the terms are agreed on and before the first round -- the earliest point
    * that can name it, since each party's value comes from its own document. It
@@ -507,6 +514,7 @@ export async function runExchangeLifecycle<
     onError,
     onWarning,
     onWarningWithdrawn,
+    onNotice,
     onResolvedMatching,
     onPsiProgress,
     onPartnerProgress,
@@ -550,6 +558,9 @@ export async function runExchangeLifecycle<
   const withdrawRunNotice = ifLive((message: string) =>
     onWarningWithdrawn?.(message),
   );
+  const emitExchangePath = ifLive((message: string) =>
+    (onNotice ?? onWarning)?.(message),
+  );
   const emitResolvedMatching = ifLive((matching: ResolvedMatching) =>
     onResolvedMatching?.(matching),
   );
@@ -577,6 +588,7 @@ export async function runExchangeLifecycle<
       onPsiProgress: emitPsiProgress,
       onRunNotice: emitRunNotice,
       onRunNoticeWithdrawn: withdrawRunNotice,
+      onExchangePath: emitExchangePath,
     });
   } catch (error) {
     // acquire is atomic: it has already torn down anything it built, so there is

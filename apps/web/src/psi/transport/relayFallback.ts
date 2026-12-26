@@ -81,8 +81,8 @@ export const WEB_RELAY_FALLBACK: RelayFallbackAdapter<RunConnection> = {
   displayRefusal: (refusal) => refusal.message,
 };
 
-/** The run notice stating which path carries the exchange. */
-function exchangePathNotice(path: ExchangePath): string {
+/** The line stating which path carries the exchange. */
+function exchangePathStatement(path: ExchangePath): string {
   return path.kind === "webrtc"
     ? "This exchange runs over the WebRTC connection."
     : `This exchange runs over the WebSocket relay at ${relayOrigin(path.url)}.`;
@@ -110,8 +110,9 @@ export interface RunConnectionWithRelayFallbackOptions {
   pairingTimeoutMs?: number;
   /** Reports how a relay connection's flushing close ended. */
   onCloseOutcome: (outcome: PeerCloseOutcome) => void;
-  /** Takes the notice stating which path carries the exchange. */
-  onRunNotice?: (message: string) => void;
+  /** Takes the line stating which path carries the exchange, which is
+   * information and asks nothing of the operator. */
+  onExchangePath?: (message: string) => void;
   /** Open the WebRTC path. */
   openWebRtc: (hooks: WebRtcPathHooks) => Promise<RunConnection>;
   /** Follows each relay's socket until the exchange begins on it. */
@@ -124,7 +125,7 @@ export interface RunConnectionWithRelayFallbackOptions {
  * the run's own signal, and otherwise raced against those relays by
  * {@link raceWebRtcAgainstRelays}, each proven to under the relay key the
  * shared secret derives, or the previous secret for a relay listed under it.
- * A raced run states the path that carries it through `onRunNotice`.
+ * A raced run states the path that carries it through `onExchangePath`.
  *
  * @param relayOptions Tests only.
  * @throws {InternalConsistencyError} if a relay is listed under a previous
@@ -183,6 +184,6 @@ export async function openRunConnectionWithRelayFallback(
   if (signal.aborted) followInterrupt();
   else signal.addEventListener("abort", followInterrupt, { once: true });
   const { connection, path } = await outcome;
-  options.onRunNotice?.(exchangePathNotice(path));
+  options.onExchangePath?.(exchangePathStatement(path));
   return connection;
 }

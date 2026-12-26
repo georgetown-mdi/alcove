@@ -233,8 +233,8 @@ export function useInviterExchange({
    * beside the failure; undefined on every other run. */
   runRecord: AvailableRecordOffer | undefined;
   warnings: ReadonlyArray<string>;
-  /** The relayed CLI lines it logs at information level, escaped as the
-   * warnings are. */
+  /** The driver's `onNotice` lines, which ask nothing of the operator,
+   * escaped as the warnings are. */
   notices: ReadonlyArray<string>;
   /** The console job id of the current server-job run, once created; undefined
    * on a browser run and before the job exists. Drives the completed-run recurring
@@ -467,7 +467,7 @@ export function useInviterExchange({
         relayWatch: watch,
         signal,
         onCloseOutcome,
-        onRunNotice,
+        onExchangePath: context.onExchangePath,
         openWebRtc: async ({ signal: webRtcSignal, onPathFailed }) => {
           const peer = await listenAtInvitationServer(token, {
             signal: webRtcSignal,

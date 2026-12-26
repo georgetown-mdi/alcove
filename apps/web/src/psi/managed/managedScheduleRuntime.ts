@@ -432,6 +432,10 @@ async function runUnattendedAttempt(
         for (const notice of appendSanitizedRunWarning([], message))
           log.warn(UNATTENDED_RUN_NOTICE_PREFIX, notice);
       },
+      onNotice: (message) => {
+        for (const notice of appendSanitizedRunWarning([], message))
+          log.info(UNATTENDED_RUN_NOTICE_PREFIX, notice);
+      },
     });
     if (!result.lastRunSaved)
       log.warn(

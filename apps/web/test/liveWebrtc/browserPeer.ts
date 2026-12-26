@@ -407,7 +407,7 @@ export async function openRelayCaseAcceptor(
       relays: relayPlan.websocketRelays,
       signal,
       onCloseOutcome: () => {},
-      onRunNotice,
+      onExchangePath: onRunNotice,
       openWebRtc: async ({ signal: webRtcSignal, onPathFailed }) => {
         const [peer, conn] = await dialAsAcceptor(
           token.sharedSecret,

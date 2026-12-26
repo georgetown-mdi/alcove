@@ -55,9 +55,8 @@ interface RunEventsConfig {
    * A seat that offers no hand-off omits it. */
   setRotatedSecret?: Dispatch<SetStateAction<string | undefined>>;
   setWarnings: Dispatch<SetStateAction<Array<string>>>;
-  /** Hold the relayed lines the CLI logs at information level
-   * (`isRelayedInformationSource`). A seat that shows none omits it, and those
-   * lines then arrive as warnings. */
+  /** Hold the driver's `onNotice` lines, which ask nothing of the operator. A
+   * seat that shows none omits it, and those lines then arrive as warnings. */
   setNotices?: Dispatch<SetStateAction<Array<string>>>;
   setReattached: Dispatch<SetStateAction<JobRunStatus | undefined>>;
   setReattaching: Dispatch<SetStateAction<boolean>>;

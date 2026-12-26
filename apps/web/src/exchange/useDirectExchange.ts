@@ -88,8 +88,8 @@ export function useDirectExchange({
   outputs: RunOutputs | undefined;
   failure: RunFailure | undefined;
   warnings: ReadonlyArray<string>;
-  /** The relayed CLI lines it logs at information level, escaped as the
-   * warnings are. */
+  /** The driver's `onNotice` lines, which ask nothing of the operator,
+   * escaped as the warnings are. */
   notices: ReadonlyArray<string>;
   started: boolean;
   /** The console job id of the current run, once created; undefined before the

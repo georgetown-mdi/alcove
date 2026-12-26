@@ -60,10 +60,12 @@ export interface ExchangeDriverEvents<
    * run, such as a wait it has come out of. Raised by the in-browser driver
    * alone. Optional. */
   onWarningWithdrawn?: (message: string) => void;
-  /** A relayed CLI line the CLI logs at information level, which the
-   * server-job driver passes here instead of {@link onWarning}
-   * (`isRelayedInformationSource`). Optional: a consumer that omits it gets
-   * the line through `onWarning`, so it is never dropped. */
+  /** A line about the run that asks nothing of the operator, passed here
+   * instead of {@link onWarning}: from the server-job driver, a relayed CLI
+   * line the CLI logs at information level (`isRelayedInformationSource`), and
+   * from the in-browser driver, which path carries the exchange. Optional: a
+   * consumer that omits it gets the line through `onWarning`, so it is never
+   * dropped. */
   onNotice?: (message: string) => void;
   /** What the two parties' agreed `deduplicate` values resolved to, reported
    * once by the in-browser driver at the post-terms, pre-round boundary
@@ -165,6 +167,7 @@ export function createBrowserExchangeDriver<
       onError,
       onWarning,
       onWarningWithdrawn,
+      onNotice,
       onResolvedMatching,
       onPsiProgress,
       onPartnerProgress,
@@ -185,6 +188,7 @@ export function createBrowserExchangeDriver<
         onError,
         onWarning,
         onWarningWithdrawn,
+        onNotice,
         onResolvedMatching,
         onPsiProgress,
         onPartnerProgress,

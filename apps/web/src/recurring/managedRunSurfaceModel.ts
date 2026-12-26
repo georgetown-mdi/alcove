@@ -103,9 +103,12 @@ export type ManagedRunPhase =
 /** The attended run's whole state on the surface. */
 export interface ManagedRunState {
   phase: ManagedRunPhase;
-  /** The run's non-fatal notices, in arrival order. Shown while the run goes on,
+  /** The run's non-fatal warnings, in arrival order. Shown while the run goes on,
    * then beside its outputs or its failure. */
   warnings: ReadonlyArray<Displayable>;
+  /** The run's lines that ask nothing of the operator, shown as information
+   * wherever {@link warnings} are. */
+  notices: ReadonlyArray<Displayable>;
   /** What the agreed `deduplicate` values resolved to, reported once the terms
    * are agreed on, so the running copy can state the pair. */
   matching: ResolvedMatching | undefined;
@@ -118,6 +121,7 @@ export interface ManagedRunState {
 export const MANAGED_RUN_INITIAL: ManagedRunState = {
   phase: { kind: "idle" },
   warnings: [],
+  notices: [],
   matching: undefined,
   partnerMet: false,
   termsChangeQuestion: undefined,
@@ -131,6 +135,8 @@ export type ManagedRunAction =
   | { type: "warning-raised"; escapedWarning: Displayable }
   /** A raised notice that no longer describes the run, as it was composed. */
   | { type: "warning-withdrawn"; message: string }
+  /** Escaped as a warning is, at the `onNotice` call. */
+  | { type: "notice-raised"; escapedNotice: Displayable }
   | { type: "data-exchange-started" }
   | { type: "matching-resolved"; matching: ResolvedMatching }
   | { type: "terms-change-asked"; question: ManagedTermsChangeQuestion }
@@ -173,11 +179,14 @@ export function managedRunReducer(
         ...state,
         phase: { kind: "running" },
         warnings: [],
+        notices: [],
         matching: undefined,
         partnerMet: false,
       };
     case "warning-raised":
       return { ...state, warnings: [...state.warnings, action.escapedWarning] };
+    case "notice-raised":
+      return { ...state, notices: [...state.notices, action.escapedNotice] };
     case "warning-withdrawn":
       return {
         ...state,
@@ -355,6 +364,7 @@ export function managedRunSurfaceReducer(
       };
     case "warning-raised":
     case "warning-withdrawn":
+    case "notice-raised":
     case "data-exchange-started":
     case "matching-resolved":
     case "terms-change-asked":

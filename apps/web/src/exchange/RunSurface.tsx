@@ -1181,10 +1181,11 @@ function runWarningsAnnouncement(count: number): string {
  * would announce each message a second time. Nothing visible renders while no
  * warning has arrived.
  *
- * `notices` are the relayed CLI lines it logs at information level
- * (`isRelayedInformationSource`): they show in an information Alert of their
- * own, with no title and the Alert's polite region, so they add nothing to the
- * warning count.
+ * `notices` are the driver's `onNotice` lines, the relayed CLI lines it logs at
+ * information level (`isRelayedInformationSource`) or, on a run in this
+ * browser, which path carries the exchange: they show in an information Alert
+ * of their own, with no title and the Alert's polite region, so they add
+ * nothing to the warning count.
  */
 export function RunWarningsAlert({
   warnings,

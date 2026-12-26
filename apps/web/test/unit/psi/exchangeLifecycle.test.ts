@@ -655,6 +655,29 @@ describe("runExchangeLifecycle", () => {
     expect(s.onError).toHaveBeenCalledTimes(1);
   });
 
+  test.each([
+    ["onNotice alone, for an owner that offers it", true],
+    ["onWarning, for an owner that offers no onNotice", false],
+  ])("the exchange path reaches %s", async (_case, offersNotice) => {
+    const acquire: Acquire = ({ onExchangePath }) => {
+      onExchangePath("the path");
+      return Promise.reject(new Error("dial failed"));
+    };
+    const s = seams();
+    const onNotice = vi.fn();
+
+    await runExchangeLifecycle({
+      acquire,
+      exchangeRole: "initiator",
+      signal: new AbortController().signal,
+      ...s,
+      ...(offersNotice && { onNotice }),
+    });
+
+    expect(onNotice.mock.calls).toEqual(offersNotice ? [["the path"]] : []);
+    expect(s.onWarning.mock.calls).toEqual(offersNotice ? [] : [["the path"]]);
+  });
+
   test("a notice acquire raises after the run is cancelled is dropped", async () => {
     const controller = new AbortController();
     const acquire: Acquire = ({ onRunNotice }) => {

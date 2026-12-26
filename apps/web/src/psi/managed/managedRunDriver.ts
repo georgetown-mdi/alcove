@@ -323,6 +323,10 @@ export interface ManagedRunDriverConfig {
    * run, such as a wait it has come out of. Optional: a caller with no notice
    * surface omits it. */
   onWarningWithdrawn?: (message: string) => void;
+  /** A line about the run that asks nothing of the operator: which path carries
+   * the exchange. Optional: a caller that omits it gets the line through
+   * {@link onWarning}. */
+  onNotice?: (message: string) => void;
   /** What the two parties' agreed `deduplicate` values resolved to, reported
    * once the terms are agreed on and before the first round. It states the run's
    * own terms rather than raising a notice, so an attended re-run shows it as
@@ -393,6 +397,7 @@ export function runManagedExchangeInBrowser(
     urls,
     onWarning,
     onWarningWithdrawn,
+    onNotice,
     onResolvedMatching,
     onPairTableFactors,
     onDefaultRelayEnrollment,
@@ -422,6 +427,10 @@ export function runManagedExchangeInBrowser(
   const emitRunNotice = (message: string) => {
     if (signal.aborted) return;
     onWarning?.(message);
+  };
+  const emitExchangePath = (message: string) => {
+    if (signal.aborted) return;
+    (onNotice ?? onWarning)?.(message);
   };
 
   // How the operator's cancel reaches the exchange itself: @alcove/connection's
@@ -918,7 +927,7 @@ export function runManagedExchangeInBrowser(
         pairingTimeoutMs: peerWaitTimeoutMs,
       }),
       onCloseOutcome: emitCloseWarning,
-      onRunNotice: emitRunNotice,
+      onExchangePath: emitExchangePath,
       openWebRtc: async ({ signal: webRtcSignal, onPathFailed }) => {
         let heldSince: number | undefined;
         const acquisition = await beginManagedRendezvous(current, {

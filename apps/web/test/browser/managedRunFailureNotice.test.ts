@@ -34,6 +34,7 @@ import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 const raised = vi.hoisted(() => ({
   notice: "",
+  information: "",
   /** Withdraws the notice once it resolves, where one is set. */
   withdraw: undefined as Promise<void> | undefined,
   /** Holds the run before it meets the partner, where one is set. */
@@ -60,10 +61,12 @@ vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
     runManagedExchangeInBrowser: async (config: {
       options?: { onDataExchangeStart?: () => void };
       onWarning?: (message: string) => void;
+      onNotice?: (message: string) => void;
       onWarningWithdrawn?: (message: string) => void;
       urls: { create: (blob: Blob) => string };
     }) => {
       if (raised.notice !== "") config.onWarning?.(raised.notice);
+      if (raised.information !== "") config.onNotice?.(raised.information);
       void raised.withdraw?.then(() =>
         config.onWarningWithdrawn?.(raised.notice),
       );
@@ -161,6 +164,7 @@ function holdRun(): (end: "complete" | "fail") => void {
 
 beforeEach(async () => {
   raised.notice = "";
+  raised.information = "";
   raised.withdraw = undefined;
   raised.meet = undefined;
   raised.hold = undefined;
@@ -171,6 +175,25 @@ afterEach(async () => {
   await flushPendingUpdates();
   app.unmount();
   await clearManagedExchanges();
+});
+
+describe("a line that asks nothing of the operator", () => {
+  test("shows on the completed run as information, with no warning", async () => {
+    raised.information = "This exchange runs over the WebRTC connection.";
+    const end = holdRun();
+
+    await startRun();
+    end("complete");
+
+    await expect
+      .element(page.getByRole("heading", { name: "Run complete" }))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByTestId("run-notices"))
+      .toHaveTextContent(raised.information);
+    expect(copiesOf(raised.information)).toBe(1);
+    expect(app.container.textContent).not.toContain("reported a warning");
+  });
 });
 
 describe("a notice raised by a run that then failed", () => {

@@ -97,7 +97,7 @@ export function RunSectionTail({
   outputs: RunOutputs | undefined;
   failure: RunFailure | undefined;
   warnings: ReadonlyArray<string>;
-  /** The run's relayed information lines, shown beside the warnings. */
+  /** The run's information lines, shown beside the warnings. */
   notices: ReadonlyArray<string>;
   done: boolean;
   /** Whether the console conducts this run rather than this browser. */

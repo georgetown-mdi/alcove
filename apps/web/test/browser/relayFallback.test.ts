@@ -133,7 +133,7 @@ interface Party {
   open: (context: {
     signal: AbortSignal;
     onCloseOutcome: (outcome: PeerCloseOutcome) => void;
-    onRunNotice: (notice: string) => void;
+    onExchangePath: (notice: string) => void;
   }) => Promise<RunConnection>;
 }
 
@@ -255,7 +255,7 @@ function party(
     sockets,
     pathFailures,
     notices,
-    open: ({ signal, onCloseOutcome, onRunNotice }) =>
+    open: ({ signal, onCloseOutcome, onExchangePath }) =>
       openRunConnectionWithRelayFallback(
         {
           role,
@@ -263,9 +263,9 @@ function party(
           relays,
           signal,
           onCloseOutcome,
-          onRunNotice: (notice) => {
+          onExchangePath: (notice) => {
             notices.push(notice);
-            onRunNotice(notice);
+            onExchangePath(notice);
           },
           openWebRtc: (hooks) => openWebRtc(hooks, onCloseOutcome),
         },
@@ -682,7 +682,7 @@ test(
     const context = {
       signal: new AbortController().signal,
       onCloseOutcome: () => {},
-      onRunNotice: () => {},
+      onExchangePath: () => {},
     };
 
     const opened = await Promise.all([

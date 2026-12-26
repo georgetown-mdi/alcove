@@ -1231,6 +1231,26 @@ describe("the notices an unattended run can raise", () => {
     warn.mockRestore();
   });
 
+  test("an information line reaches the diagnostic log as information, never as a warning", async () => {
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
+    const info = vi.spyOn(log, "info").mockImplementation(() => undefined);
+    mockedRun.mockImplementation((config) => {
+      config.onNotice?.("the path");
+      return Promise.resolve(completedRun());
+    });
+
+    await browserScheduleTickSeams(new AbortController().signal).runAttempt(
+      attempt(),
+    );
+
+    expect(warn).not.toHaveBeenCalled();
+    expect(info.mock.calls.map((call) => String(call[1]))).toContain(
+      "the path",
+    );
+    warn.mockRestore();
+    info.mockRestore();
+  });
+
   test("the receive-list fill notice reaches the diagnostic log with the partner's column names escaped once", async () => {
     const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
     mockedRun.mockImplementation((config) => {
