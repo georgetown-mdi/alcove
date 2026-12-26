@@ -259,6 +259,7 @@ Set the release version, following the policy in [Versioning](#versioning):
 - `charts/alcove/Chart.yaml`'s `version` and `appVersion` -- to the same value, without a `v`; `scripts/helm-chart.test.mjs` fails until they match, and the release's `chart` job publishes nothing from a chart whose version is not the tag's.
 - The [Versioning](#versioning) paragraph of this document that names the canonical release version and says what has been published -- restate it for `X.Y.Z`.
 - `support/windows-network-filedrop/README.md`'s download commands and the sentence after them -- to the tag `vX.Y.Z` and the version `X.Y.Z`, so the setup page downloads this release's stamped setup scripts once it is published; until then the links answer 404.
+- `docs/ACCESSIBILITY.md` -- review the self-assessment against what changed since the last release, set its `Report date`, then run `npm run check:accessibility-report -- --write`.
 - Every other `package.json` -- leave unchanged. The root, `apps/web` and `apps/console` manifests are workspace markers, and the private packages under `packages/` have no release version.
 
 `npm version X.Y.Z -w apps/cli --no-git-tag-version`, run from the repository root, sets the first two and nothing else in the tracked tree. It also runs an install, and in a linked worktree whose `node_modules` links into another checkout, that install writes through to the other checkout's `node_modules/.package-lock.json`. Run it in a tree with its own install, or check that file afterwards.

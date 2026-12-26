@@ -143,7 +143,7 @@ export function HostedSftpConnectionFields({
         value={values.username}
         error={errors.username}
         readOnly={fixed}
-        autoComplete="off"
+        autoComplete="username"
         onChange={(event) => onChange({ username: event.currentTarget.value })}
       />
       <PasswordInput

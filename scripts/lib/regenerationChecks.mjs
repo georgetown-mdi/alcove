@@ -4,7 +4,8 @@
 // there, so both owe the working tree its original bytes whatever happens, and
 // both report where the two copies first diverge. Held here rather than beside
 // each check: a correctness fix to either piece has one place to land instead of
-// two that can silently disagree.
+// two that can silently disagree. check-accessibility-report.mjs also uses
+// firstDifference, and writes its generated file only under --write.
 
 /** The signals a {@link withRestoreOnSignal} restore is armed against. */
 export const RESTORE_SIGNALS = ["SIGINT", "SIGTERM"];

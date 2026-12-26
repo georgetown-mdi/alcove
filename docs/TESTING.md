@@ -546,9 +546,10 @@ others cannot. Which WCAG 2.1 criterion each one is evidence for is mapped in
   facts it cannot see there -- each route's title and the page language -- are
   read from source by `test/unit/wcagSourceChecks.test.ts`.
 - The keyboard-only journeys (`keyboardInviteJourney.test.ts`,
-  `keyboardAcceptJourney.test.ts`, `keyboardVerifyJourney.test.ts`) drive the
-  invite, accept, verify, and recurring setup flows by Tab, Enter, and Space
-  alone through `keyboardOnly.ts`, assert where focus lands on each step
+  `keyboardAcceptJourney.test.ts`, `keyboardVerifyJourney.test.ts`,
+  `keyboardHostedSftpJourney.test.ts`) drive the invite and accept flows, each
+  over SFTP as well, and the verify and recurring setup flows by Tab, Enter,
+  and Space alone through `keyboardOnly.ts`, assert where focus lands on each step
   change, and run the rule scan, axe, the control boundary sweep, and the
   layout checks on each step and
   on the result and failure states (`stepChecks.ts`). Every element a Tab

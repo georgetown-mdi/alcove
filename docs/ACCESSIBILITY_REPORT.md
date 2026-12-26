@@ -11,7 +11,7 @@ Revised Section 508 edition, self-assessed.
 | Detail | Value |
 | --- | --- |
 | Product | Alcove |
-| Version | The development version after release 0.9.0-beta.2, as of the report date |
+| Version | The version of Alcove this page comes with; each [release](https://github.com/georgetown-mdi/alcove/releases) has its own copy |
 | Report date | 2026-12-26 |
 | Contact | Open a [GitHub issue](https://github.com/georgetown-mdi/alcove/issues) with "evaluation" in its title ([Getting support](../SUPPORT.md)) |
 
@@ -22,8 +22,7 @@ Revised Section 508 edition, self-assessed.
 **No screen reader has been used yet.** Passes with NVDA on Windows and VoiceOver on a Mac are planned before release 0.9.0 and have not been run.
 A remark says so where a criterion depends on how a screen reader speaks a page.
 
-The report follows the structure of the Section 508 edition of the Voluntary Product Accessibility Template (VPAT), a mark of the Information Technology Industry Council.
-It is not a copy of a numbered version of that template.
+This is an accessibility conformance report that follows the Section 508 edition of the Voluntary Product Accessibility Template (VPAT), a mark of the Information Technology Industry Council, and is not a copy of a numbered version of it.
 
 ## What the report covers
 
@@ -38,7 +37,7 @@ It is open-source software, and the report covers these parts of it:
 ## How it was evaluated
 
 - **Automated tests in a real browser (Chromium).** They run the axe-core accessibility rules and the project's own checks of names, structure, contrast, reflow, and text spacing on the screens of the web application and the console. They run again on changes to those applications.
-- **Keyboard-only tests.** They complete the main tasks of both applications without a pointer and check that focus is visible at every stop.
+- **Keyboard-only tests.** Without a pointer, they create and accept an invitation, directly between browsers and over SFTP, verify a record, save a recurring exchange, and run the console's exchanges, and they check that focus is visible at every stop. No keyboard test reaches these screens of the web application: the home and start pages, the list of recurring exchanges, a recurring exchange's schedule and connection settings, and the optional matching and data cleaning screens.
 - **Reading the code**, for a criterion no automated check can decide and for the command line application.
 - **An automated scan of the documentation site**, on December 26, 2026.
 
@@ -65,7 +64,7 @@ Screen magnifiers, speech input, and the high contrast modes of operating system
 | Table | Supports | Partially Supports | Does Not Support | Not Applicable |
 | --- | --- | --- | --- | --- |
 | WCAG 2.1 Level A | 24 | 0 | 0 | 6 |
-| WCAG 2.1 Level AA | 17 | 1 | 0 | 2 |
+| WCAG 2.1 Level AA | 18 | 0 | 0 | 2 |
 | Chapter 3: Functional Performance Criteria | 4 | 2 | 0 | 3 |
 | Chapter 4: Hardware | 0 | 0 | 0 | 1 |
 | Chapter 5: Software | 2 | 1 | 0 | 24 |
@@ -88,7 +87,7 @@ These tables answer for the web application and the console. The command line ap
 | 1.3.3 Sensory Characteristics | Supports | Instructions name a control by its label, not only by its shape, color, position, or sound. |
 | 1.4.1 Use of Color | Supports | Links are underlined, and status messages and alerts state their meaning in words as well as in color. |
 | 1.4.2 Audio Control | Not Applicable | The applications play no sound. |
-| 2.1.1 Keyboard | Supports | Creating and accepting an invitation, verifying a record, setting up a recurring exchange, and the console's exchanges were each completed in tests with the keyboard alone. The web application's SFTP connection form is built from the same kinds of field but is not yet part of those tests. |
+| 2.1.1 Keyboard | Supports | Creating and accepting an invitation, directly between browsers and over SFTP, verifying a record, setting up a recurring exchange, and the console's exchanges were each completed in tests with the keyboard alone. |
 | 2.1.2 No Keyboard Trap | Supports | Focus can leave every control with the keyboard. Escape closes a dialog and returns focus to the control that opened it. |
 | 2.1.4 Character Key Shortcuts (added in WCAG 2.1) | Not Applicable | The applications define no keyboard shortcuts. |
 | 2.2.1 Timing Adjustable | Supports | The user sets how long an invitation can be accepted, up to one year. During a live exchange the page states the time until which it waits for the partner. That wait cannot be changed on the page, because both parties must be present at the same time, and a run that ends without the partner can be started again without losing the setup. |
@@ -96,7 +95,7 @@ These tables answer for the web application and the console. The command line ap
 | 2.3.1 Three Flashes or Below Threshold | Supports | Nothing in the applications flashes. |
 | 2.4.1 Bypass Blocks | Supports | Each page marks its main content and its navigation as landmarks and has headings, so assistive technology can go straight to the content. |
 | 2.4.2 Page Titled | Supports | Every page has a title that describes it. |
-| 2.4.3 Focus Order | Supports | The keyboard moves through controls in reading order. Focus goes to the new heading when a step changes, and into and back out of dialogs. |
+| 2.4.3 Focus Order | Supports | The keyboard moves through controls in reading order. Focus goes to the new heading when a step changes, and into and back out of the dialogs a user opens. After the web application's question about an SFTP server's key, which opens by itself, the keyboard starts again from the top of the page. |
 | 2.4.4 Link Purpose (In Context) | Supports | Each link's purpose is clear from its text or the sentence it is in. Some links that open a new tab, Help among them, do not say so; the criterion does not require it. |
 | 2.5.1 Pointer Gestures (added in WCAG 2.1) | Supports | No control needs a multi-finger or path-based gesture. A file can be chosen with a button as well as dragged. |
 | 2.5.2 Pointer Cancellation (added in WCAG 2.1) | Supports | Controls act when the pointer is released, so a press can be cancelled by moving off the control. |
@@ -117,8 +116,8 @@ These tables answer for the web application and the console. The command line ap
 | 1.2.4 Captions (Live) | Not Applicable | The applications contain no audio or video. |
 | 1.2.5 Audio Description (Prerecorded) | Not Applicable | The applications contain no audio or video. |
 | 1.3.4 Orientation (added in WCAG 2.1) | Supports | The pages work in portrait and landscape and lock neither. |
-| 1.3.5 Identify Input Purpose (added in WCAG 2.1) | Partially Supports | On the console, the SFTP username field identifies its purpose to the browser, so the browser can fill it in. On the web application's own SFTP form, the Username field asks for the same thing and does not identify its purpose. The other fields about the user, such as the name or agency, match no purpose on the WCAG list. |
-| 1.4.3 Contrast (Minimum) | Supports | Text meets the 4.5:1 contrast ratio (3:1 for large text) in the light and dark color schemes on the screens and states the project measures. A few later steps of the console were measured in the light scheme only, and their dark colors were judged from the same colors measured on other screens. |
+| 1.3.5 Identify Input Purpose (added in WCAG 2.1) | Supports | Every field that asks for the user's own account name on an SFTP server identifies its purpose to the browser, so the browser can fill it in. The other fields about the user, such as the name or agency, match no purpose on the WCAG list. |
+| 1.4.3 Contrast (Minimum) | Supports | Text meets the 4.5:1 contrast ratio (3:1 for large text) in the light and dark color schemes on the screens and states the project measures. Some later steps of both applications were measured in the light scheme only, and their dark colors were judged from the same colors measured on other screens. |
 | 1.4.4 Resize Text | Supports | The browser's zoom is left on, and the pages were checked at a width equal to 400% zoom on a 1280-pixel-wide window without loss of content. |
 | 1.4.5 Images of Text | Supports | The applications show no images of text. |
 | 1.4.10 Reflow (added in WCAG 2.1) | Supports | At a width of 320 CSS pixels the pages need no sideways scrolling, apart from data tables and blocks of commands, which scroll on their own. |
@@ -141,13 +140,13 @@ These tables answer for the web application and the console. The command line ap
 
 | Criteria | Conformance level | Remarks and explanations |
 | --- | --- | --- |
-| 302.1 Without Vision | Partially Supports | The web application and the console can be used with the keyboard alone, and their controls and messages have the names and roles a screen reader needs. The command line application reads and writes plain text; its one line that redraws itself during a long run can be turned off. No screen-reader pass has been run on any of them, so use without vision is not confirmed. |
+| 302.1 Without Vision | Partially Supports | The main tasks of the web application and the console were completed in tests with the keyboard alone, and their controls and messages have the names and roles a screen reader needs. The command line application reads and writes plain text; its one line that redraws itself during a long run can be turned off. No screen-reader pass has been run on any of them, so use without vision is not confirmed. |
 | 302.2 With Limited Vision | Supports | Text and controls meet the minimum contrast ratios, the pages work at 400% zoom and with wider text spacing, and they follow the operating system's light or dark setting. The command line application's text takes the terminal's size and colors. Screen magnifiers and high contrast modes have not been tried. |
 | 302.3 Without Perception of Color | Supports | No information is given by color alone. The command line application prints no color. |
 | 302.4 Without Hearing | Not Applicable | Alcove has no audible mode of operation. Everything it reports is text. |
 | 302.5 With Limited Hearing | Not Applicable | Alcove has no audible mode of operation. |
 | 302.6 Without Speech | Not Applicable | Alcove does not use speech for input, control, or operation. |
-| 302.7 With Limited Manipulation | Supports | Every main task can be done with the keyboard alone. No control needs a gesture, a drag, or keys of Alcove's own held down together. The command line application needs typing; its settings can be saved in a file so that later commands are short. Speech input and switch devices have not been tried. |
+| 302.7 With Limited Manipulation | Supports | The main tasks of the web application and the console were completed in tests with the keyboard alone, and the command line application is used by keyboard. No control needs a gesture, a drag, or keys of Alcove's own held down together. A command's settings can be saved in a file so that later commands are short. Speech input and switch devices have not been tried. |
 | 302.8 With Limited Reach and Strength | Supports | Alcove needs no more reach or strength than the user's own keyboard, pointer, or touch screen does. |
 | 302.9 With Limited Language, Cognitive, and Learning Abilities | Partially Supports | An exchange is split into numbered steps with a review before anything is sent, sample data to practice with, messages that say what to do next, and step-by-step guides. The subject has technical terms, and nobody with these disabilities has tested the applications. |
 

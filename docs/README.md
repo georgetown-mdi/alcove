@@ -62,7 +62,7 @@ Step-by-step instructions for one reader's path through an exchange: agreeing on
 - [SECURITY_DESIGN.md](SECURITY_DESIGN.md) - the PSI privacy guarantee, the threat model, authentication, channel security, and key rotation
 - [SHARED_RESPONSIBILITY.md](SHARED_RESPONSIBILITY.md) - what the project is responsible for and what the deploying agency is, per deployment
 - [COMPLIANCE.md](COMPLIANCE.md) - regulatory framings, data classification, and what a reviewer checks
-- [ACCESSIBILITY_REPORT.md](ACCESSIBILITY_REPORT.md) - the accessibility conformance report (VPAT, Section 508) for procurement offices, self-assessed and generated from ACCESSIBILITY.md
+- [ACCESSIBILITY_REPORT.md](ACCESSIBILITY_REPORT.md) - the accessibility conformance report for procurement offices, self-assessed and generated from ACCESSIBILITY.md, that follows the Section 508 edition of the Voluntary Product Accessibility Template (VPAT) and is not a copy of a numbered version of it
 - [ACCESSIBILITY.md](ACCESSIBILITY.md) - the accessibility self-assessment behind that report: each WCAG 2.1 A and AA criterion and Section 508 provision, its evidence, and the open gaps
 - [SERVICE_FACT_SHEET.md](SERVICE_FACT_SHEET.md) - one page of facts, for counsel, about each service the project runs for the hosted web application
 - [COMMUNICATION.md](COMMUNICATION.md) - how an exchange proceeds: the channels, synchronization, the web invitation and consent screens, message delivery, error handling, and the supporting services
