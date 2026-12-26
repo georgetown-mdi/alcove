@@ -554,10 +554,7 @@ test("console invite: the SFTP connection form, its field error and a refused sa
   await tabTo(control("textbox", "SFTP server address"), { backward: true });
   await userEvent.keyboard("sftp.partner.example");
   await typeInto(control("textbox", "Username"), "linkage");
-  await typeInto(
-    control("textbox", "Server identity fingerprint"),
-    FINGERPRINT,
-  );
+  await typeInto(control("textbox", "Server fingerprint"), FINGERPRINT);
   await typeInto(control("textbox", "File reference"), "@/run/secrets/key");
   await activate(control("button", "Save connection"));
   await expect
@@ -597,7 +594,7 @@ test("console invite: the SFTP form's host-key probe presents a fingerprint, fro
   await expectStepAccessible(app.container);
   await activate(control("button", "Use this fingerprint"));
   await expect
-    .element(page.getByLabelText("Server identity fingerprint"))
+    .element(page.getByLabelText("Server fingerprint"))
     .toHaveValue(FINGERPRINT);
   await expectStepAccessible(app.container);
 });

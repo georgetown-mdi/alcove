@@ -1351,7 +1351,7 @@ describe("console inviter file-handling gate", () => {
         "/to-partner",
       );
       await userEvent.fill(
-        page.getByLabelText("Server identity fingerprint"),
+        page.getByLabelText("Server fingerprint"),
         `SHA256:${"A".repeat(43)}`,
       );
       await userEvent.fill(

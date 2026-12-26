@@ -31,9 +31,11 @@ import {
   writeSftpRelaySetting,
 } from "@psi/transport/sftpRelaySetting";
 import { HostedSftpConnectionFields } from "@exchange/HostedSftpConnectionFields";
+import { UNREADABLE_HOST_PASTE } from "@psi/sftpServerFields";
 import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserHostKeyTrust";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { pasteText, shownAndHeldText } from "./pasteText";
 
 import type {
   BrowserHostKeyServer,
@@ -94,7 +96,7 @@ describe("the hosted SFTP connection form", () => {
     app.render(createElement(Form));
 
     await userEvent.fill(
-      page.getByRole("textbox", { name: "SFTP server" }),
+      page.getByRole("textbox", { name: "SFTP server address" }),
       "sftp.example.org",
     );
     await userEvent.fill(
@@ -120,6 +122,98 @@ describe("the hosted SFTP connection form", () => {
     expect(JSON.stringify(connection)).not.toContain(password);
     expect(persistedText()).not.toContain(password);
   });
+});
+
+describe("an address pasted into the server field", () => {
+  let changes: Array<Partial<HostedSftpConnectionValues>>;
+
+  function renderFields(
+    fixed: { fixed?: boolean; locatorFixed?: boolean } = {},
+  ) {
+    changes = [];
+    function Form() {
+      const [values, setValues] = useState({
+        ...EMPTY_HOSTED_SFTP_CONNECTION,
+        host: "kept.example.org",
+      });
+      return createElement(HostedSftpConnectionFields, {
+        values,
+        errors: hostedSftpConnectionErrors(values),
+        onChange: (change) => {
+          changes.push(change);
+          setValues((now) => ({ ...now, ...change }));
+        },
+        password: "",
+        onPasswordChange: () => undefined,
+        ...fixed,
+      });
+    }
+    app.render(createElement(Form));
+    return page.getByRole("textbox", { name: "SFTP server address" });
+  }
+
+  test("fills the fields it states, without the password in it", async () => {
+    const host = renderFields();
+    await expect.element(host).toBeVisible();
+    expect(
+      pasteText(
+        host.element(),
+        "sftp://ana:hunter2@sftp.example.org:2222/drop",
+      ),
+    ).toBe(false);
+    await expect.element(host).toHaveValue("sftp.example.org");
+    for (const [name, value] of [
+      ["Port", "2222"],
+      ["Folder", "/drop"],
+      ["Username", "ana"],
+    ])
+      await expect
+        .element(page.getByRole("textbox", { name, exact: true }))
+        .toHaveValue(value);
+    await expect
+      .element(page.getByLabelText("Password", { exact: true }))
+      .toHaveValue("");
+    expect(JSON.stringify(changes)).not.toContain("hunter2");
+    expect(shownAndHeldText()).not.toContain("hunter2");
+  });
+
+  test("is cleared where it is refused, with an alert the field is described by until something is typed", async () => {
+    const host = renderFields();
+    await expect.element(host).toBeVisible();
+    const refusal = page
+      .getByRole("alert")
+      .filter({ hasText: UNREADABLE_HOST_PASTE });
+    pasteText(host.element(), "sftp://ana@sftp.example.org/drop\nhunter2");
+    await expect.element(host).toHaveValue("");
+    await expect.element(refusal).toBeVisible();
+    expect(refusal.element().id).not.toBe("");
+    expect(host.element().getAttribute("aria-describedby")).toContain(
+      refusal.element().id,
+    );
+    expect(changes).toEqual([{ host: "" }]);
+    expect(shownAndHeldText()).not.toContain("hunter2");
+
+    await userEvent.fill(host, "s");
+    await expect.element(refusal).not.toBeInTheDocument();
+    await userEvent.clear(host);
+    await expect
+      .element(page.getByText("Enter the SFTP server address."))
+      .toBeVisible();
+    await expect.element(refusal).not.toBeInTheDocument();
+  });
+
+  test.each([{ fixed: true }, { locatorFixed: true }])(
+    "changes nothing where the server is read-only: %j",
+    async (fixed) => {
+      const host = renderFields(fixed);
+      await expect.element(host).toHaveAttribute("readonly");
+      pasteText(host.element(), "sftp://ana@sftp.example.org/drop");
+      pasteText(host.element(), "ana:hunter2@sftp.example.org");
+      await flushPendingUpdates();
+      expect(changes).toEqual([]);
+      await expect.element(host).toHaveValue("kept.example.org");
+    },
+  );
 });
 
 describe("this browser's own SFTP relay", () => {

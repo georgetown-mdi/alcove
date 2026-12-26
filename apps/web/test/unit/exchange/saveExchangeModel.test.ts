@@ -1,6 +1,11 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  BARE_HOST_REQUIREMENT,
+  OWN_FOLDER_LABEL,
+  PARTNER_FOLDER_LABEL,
+} from "@psi/sftpServerFields";
+import {
   EMPTY_HOSTED_SFTP_CONNECTION,
   hostedSftpConnectionErrors,
 } from "@exchange/hostedSftpConnection";
@@ -16,18 +21,14 @@ import {
   saveClosingCopy,
   saveExchangeError,
   saveFieldsFromSftpStep,
+  saveFieldsPasted,
   saveLeadCopy,
   saveRetainsFiles,
 } from "@exchange/saveExchangeModel";
 import {
-  OWN_FOLDER_LABEL,
-  PARTNER_FOLDER_LABEL,
-} from "@recurring/managedDetailModel";
-import {
   PRE_RUN_TRUST_FOOTER,
   settledTrustFooter,
 } from "@exchange/trustFooter";
-import { BARE_HOST_REQUIREMENT } from "@console/sftpConnectionForm";
 import { generateInvitation } from "@psi/invitation";
 
 import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
@@ -216,6 +217,19 @@ describe("save-surface field validation", () => {
         host: "dana@sftp.example.gov",
       }),
     ).toBeUndefined();
+  });
+
+  test("a pasted address fills the fields it states and keeps the others", () => {
+    expect(
+      saveFieldsPasted(typedFields, {
+        host: "other.example.gov",
+        directory: "/drop",
+      }),
+    ).toEqual({
+      ...typedFields,
+      host: "other.example.gov",
+      remoteDirectory: "/drop",
+    });
   });
 
   test("a port or fingerprint the SFTP step refuses is refused in its words", () => {

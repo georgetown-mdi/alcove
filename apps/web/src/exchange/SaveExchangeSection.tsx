@@ -1,10 +1,16 @@
-import { Alert, Button, TextInput } from "@mantine/core";
+import { Alert, Button, Stack, TextInput } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
 import { dateTimeLabel } from "@psi/formatting";
 
-import { OWN_FOLDER_LABEL } from "@recurring/managedDetailModel";
-import { firstFolderLabel } from "@console/SplitDirectoryField";
+import {
+  SftpFolderField,
+  SftpOwnFolderField,
+  SftpPortField,
+  SftpServerAddressField,
+  SftpServerFingerprintField,
+  SftpUsernameField,
+} from "@components/SftpServerFields";
 import styles from "@styles/app.module.css";
 
 import {
@@ -13,12 +19,12 @@ import {
   saveCapabilityCopy,
   saveClosingCopy,
   saveExchangeError,
+  saveFieldsPasted,
   saveLeadCopy,
   saveRetainsFiles,
 } from "./saveExchangeModel";
 import { CopyRow } from "./RunSurface";
 import { InvitationFileDownload } from "./InvitationFileDownload";
-import { PORT_DESCRIPTION } from "./HostedSftpConnectionFields";
 
 import type { CliTransport, SaveExchangeFields } from "./saveExchangeModel";
 import type { AlertContent } from "@components/csvIntake";
@@ -63,6 +69,9 @@ export function SaveExchangeSection({
   onBack: () => void;
 }) {
   const error = saveExchangeError(transport, fields);
+  const separateFolders = fields.outboundDirectory !== undefined;
+  const update = (change: Partial<SaveExchangeFields>): void =>
+    onFields({ ...fields, ...change });
   return (
     <>
       <button type="button" className={styles.backlink} onClick={onBack}>
@@ -72,97 +81,54 @@ export function SaveExchangeSection({
       <p>{saveLeadCopy(transport)}</p>
 
       {transport === "sftp" ? (
-        <>
-          <TextInput
-            label="SFTP server host"
+        <Stack gap="md" mt="md">
+          <SftpServerAddressField
             required
-            classNames={{ input: styles.mono }}
             value={fields.host}
             error={error?.field === "host" ? error.message : undefined}
-            errorProps={{ role: "alert" }}
-            onChange={(event) =>
-              onFields({ ...fields, host: event.currentTarget.value })
+            onChange={(host) => update({ host })}
+            onPastedAddress={(pasted) =>
+              onFields(saveFieldsPasted(fields, pasted))
             }
-            mt="md"
           />
-          <TextInput
-            label="Port"
-            description={PORT_DESCRIPTION}
-            inputMode="numeric"
-            classNames={{ input: styles.mono }}
+          <SftpPortField
             value={fields.port}
             error={error?.field === "port" ? error.message : undefined}
-            errorProps={{ role: "alert" }}
-            onChange={(event) =>
-              onFields({ ...fields, port: event.currentTarget.value })
-            }
-            mt="md"
+            onChange={(port) => update({ port })}
           />
-          <TextInput
-            label={firstFolderLabel(fields.outboundDirectory !== undefined)}
-            required={fields.outboundDirectory !== undefined}
-            classNames={{ input: styles.mono }}
+          <SftpFolderField
+            separate={separateFolders}
+            required={separateFolders}
             value={fields.remoteDirectory}
             error={
               error?.field === "remoteDirectory" ? error.message : undefined
             }
-            errorProps={{ role: "alert" }}
-            onChange={(event) =>
-              onFields({
-                ...fields,
-                remoteDirectory: event.currentTarget.value,
-              })
-            }
-            mt="md"
+            onChange={(remoteDirectory) => update({ remoteDirectory })}
           />
           {fields.outboundDirectory !== undefined && (
-            <TextInput
-              label={OWN_FOLDER_LABEL}
+            <SftpOwnFolderField
               required
-              classNames={{ input: styles.mono }}
               value={fields.outboundDirectory}
               error={
                 error?.field === "outboundDirectory" ? error.message : undefined
               }
-              errorProps={{ role: "alert" }}
-              onChange={(event) =>
-                onFields({
-                  ...fields,
-                  outboundDirectory: event.currentTarget.value,
-                })
-              }
-              mt="md"
+              onChange={(outboundDirectory) => update({ outboundDirectory })}
             />
           )}
-          <TextInput
-            label="Username"
+          <SftpUsernameField
             description="Optional. When blank, add it to the file before you run it."
-            classNames={{ input: styles.mono }}
             value={fields.username}
-            autoComplete="username"
-            onChange={(event) =>
-              onFields({ ...fields, username: event.currentTarget.value })
-            }
-            mt="md"
+            onChange={(username) => update({ username })}
           />
-          <TextInput
-            label="Server fingerprint"
+          <SftpServerFingerprintField
             description="Optional. It starts with SHA256:. Separate several with commas. When blank, run the exchange yourself in a terminal the first time: it shows the server's key and asks you to check it."
-            classNames={{ input: styles.mono }}
             value={fields.hostKeyFingerprint}
             error={
               error?.field === "hostKeyFingerprint" ? error.message : undefined
             }
-            errorProps={{ role: "alert" }}
-            onChange={(event) =>
-              onFields({
-                ...fields,
-                hostKeyFingerprint: event.currentTarget.value,
-              })
-            }
-            mt="md"
+            onChange={(hostKeyFingerprint) => update({ hostKeyFingerprint })}
           />
-        </>
+        </Stack>
       ) : (
         <TextInput
           label="Shared folder"

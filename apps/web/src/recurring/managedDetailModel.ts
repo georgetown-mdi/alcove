@@ -27,6 +27,7 @@ import {
   TERMS_MAY_BE_DISCLOSED,
   tooLargeFailureClause,
 } from "@psi/managed/managedFailureCopy";
+import { OWN_FOLDER_LABEL, PARTNER_FOLDER_LABEL } from "@psi/sftpServerFields";
 import { dateTimeLabel } from "@psi/formatting";
 import { defaultRelayRefusalReason } from "@psi/transport/defaultRelayRefusal";
 import { recentRunsOf } from "@psi/managed/managedRecordLastRun";
@@ -133,12 +134,6 @@ const CHANNEL_ROW_VALUES: Record<
   sftp: displayText`SFTP server`,
   filedrop: displayText`Shared folder`,
 };
-
-/** The label of the folder this party reads, where the two are separate. */
-export const PARTNER_FOLDER_LABEL = "Folder your partner writes to";
-
-/** The label of the folder this party writes, where the two are separate. */
-export const OWN_FOLDER_LABEL = "Folder you write to";
 
 /** The folder rows of a file-sync connection: the one shared folder, or the
  * split pair each party reads from and writes to. Each path crosses the

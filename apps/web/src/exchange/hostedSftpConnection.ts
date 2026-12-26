@@ -11,20 +11,19 @@ import {
   acceptorDirectories,
   withInvitationRetainMode,
 } from "@alcove/core/config/invitationFileHandling";
-import {
-  isBareSftpHost,
-  isSftpPort,
-} from "@alcove/connection-settings/sftpUrl";
 
 import {
-  BARE_HOST_REQUIREMENT,
   SPLIT_DIRECTORY_BOTH_HALVES_REQUIREMENT,
   fingerprintErrorFor,
   hostKeyFingerprintEntries,
+  sftpPortError,
+  sftpServerAddressError,
+  sftpUsernameError,
   splitDirectoryError,
-} from "@console/sftpConnectionForm";
+} from "@psi/sftpServerFields";
 
 import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { PastedSftpAddress } from "@psi/sftpServerFields";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import type { SftpRelayForExchange } from "@psi/transport/sftpRelaySetting";
 
@@ -56,8 +55,14 @@ export const EMPTY_HOSTED_SFTP_CONNECTION: HostedSftpConnectionValues = {
   hostKeyFingerprint: "",
 };
 
-/** A port as typed: `Number` alone also reads "1e1" and "0x16". */
-const DECIMAL_DIGITS = /^[0-9]+$/;
+/** The change an address pasted into the server field makes: the fields it
+ * states. */
+export function hostedSftpPasted({
+  directory,
+  ...stated
+}: PastedSftpAddress): Partial<HostedSftpConnectionValues> {
+  return { ...stated, ...(directory !== undefined && { path: directory }) };
+}
 
 /** Each field's error, where it has one. */
 export type HostedSftpConnectionErrors = Partial<
@@ -82,14 +87,6 @@ export function hostedSftpFolderErrors(
   return errors;
 }
 
-/** The error of a port as typed; none where it is blank. */
-export function hostedSftpPortError(typed: string): string | undefined {
-  const port = typed.trim();
-  return port === "" || (DECIMAL_DIGITS.test(port) && isSftpPort(Number(port)))
-    ? undefined
-    : "Enter a port number between 1 and 65535.";
-}
-
 /** The error of the server fingerprints as typed; none where they are
  * blank. */
 export function hostedSftpFingerprintError(typed: string): string | undefined {
@@ -103,14 +100,13 @@ export function hostedSftpConnectionErrors(
   values: HostedSftpConnectionValues,
 ): HostedSftpConnectionErrors {
   const errors: HostedSftpConnectionErrors = {};
-  const host = values.host.trim();
-  if (host === "") errors.host = "Enter the SFTP server address.";
-  else if (!isBareSftpHost(host)) errors.host = BARE_HOST_REQUIREMENT;
-  const portError = hostedSftpPortError(values.port);
+  const hostError = sftpServerAddressError(values.host);
+  if (hostError !== undefined) errors.host = hostError;
+  const portError = sftpPortError(values.port);
   if (portError !== undefined) errors.port = portError;
   Object.assign(errors, hostedSftpFolderErrors(values));
-  if (values.username.trim() === "")
-    errors.username = "Enter the username for the SFTP account.";
+  const usernameError = sftpUsernameError(values.username);
+  if (usernameError !== undefined) errors.username = usernameError;
   const fingerprintError = hostedSftpFingerprintError(
     values.hostKeyFingerprint,
   );
@@ -209,7 +205,7 @@ export function hostedSftpCreateHeld(
   const errors = hostedSftpConnectionErrors(values);
   const correct = "Correct the SFTP connection above to create the invitation.";
   if (values.host.trim() === "")
-    return "Enter the SFTP server above to create the invitation.";
+    return "Enter the SFTP server address above to create the invitation.";
   if (
     errors.host !== undefined ||
     errors.port !== undefined ||

@@ -38,6 +38,10 @@ import {
 import { ATTACH_AGREEMENT_DESCRIPTION } from "@exchange/AgreementTab";
 import { Lobby } from "@exchange/Lobby";
 
+import {
+  SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
+  UNREADABLE_HOST_PASTE,
+} from "@psi/sftpServerFields";
 import { COUNT_ONLY_CHOICE_CAVEAT } from "@psi/formatting";
 import { InvitationFileError } from "@psi/invitation";
 import { InviterScreen } from "@exchange/InviterScreen";
@@ -48,7 +52,6 @@ import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/br
 import { BrowserSshPasswordRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { RETRY_PASSWORD_LABEL } from "@exchange/useRunSecretRetry";
 import { SFTP_SIGN_IN_REFUSED_TITLE } from "@exchange/runFailure";
-import { SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT } from "@console/sftpConnectionForm";
 import { SPLIT_PAIR_RETAIN_LOCKED_REASON } from "@console/exchangeFilesModel";
 import { runPasswordError } from "@exchange/hostedSftpConnection";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
@@ -60,6 +63,7 @@ import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 import { isolatedColumnName } from "@components/ColumnName";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { pasteText, shownAndHeldText } from "./pasteText";
 import { captureDownloads } from "./captureDownloads";
 import { expectConsole } from "./expectedConsole";
 import { openDisclosure } from "./collapsePanels";
@@ -2143,7 +2147,7 @@ describe("inviter screen", () => {
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Save your exchange file");
     await userEvent.fill(
-      page.getByLabelText("SFTP server host"),
+      page.getByLabelText("SFTP server address"),
       "sftp.riverbend.example.gov",
     );
     const save = page.getByRole("button", { name: "Save exchange file" });
@@ -2262,7 +2266,7 @@ describe("inviter screen", () => {
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Save your exchange file");
     await userEvent.fill(
-      page.getByLabelText("SFTP server host"),
+      page.getByLabelText("SFTP server address"),
       "sftp.riverbend.example.gov",
     );
     const save = page.getByRole("button", { name: "Save exchange file" });
@@ -3240,6 +3244,41 @@ describe("inviter screen", () => {
     );
   });
 
+  test("an address pasted on the SFTP step or the save page never shows its password", async () => {
+    await reachReviewCreate();
+    await page.getByLabelText("Over SFTP, in this browser").click();
+    const host = page.getByLabelText("SFTP server address");
+    await userEvent.fill(host, "sftp.example.org");
+    pasteText(host.element(), "ana:hunter2@sftp.example.org");
+    await expect.element(host).toHaveValue("");
+    await expect.element(page.getByText(UNREADABLE_HOST_PASTE)).toBeVisible();
+    expect(shownAndHeldText()).not.toContain("hunter2");
+    await userEvent.fill(host, "s");
+    await expect
+      .element(page.getByText(UNREADABLE_HOST_PASTE))
+      .not.toBeInTheDocument();
+    await userEvent.clear(host);
+
+    await chooseSftpSaveFile();
+    await page.getByRole("button", { name: "Create invitation" }).click();
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Save your exchange file");
+    pasteText(host.element(), "ana:hunter2@sftp.example.org");
+    await expect.element(page.getByText(UNREADABLE_HOST_PASTE)).toBeVisible();
+    await expect.element(host).toHaveValue("");
+    expect(shownAndHeldText()).not.toContain("hunter2");
+
+    pasteText(host.element(), "sftp://ana:hunter2@sftp.example.org:2222/drop");
+    await expect.element(host).toHaveValue("sftp.example.org");
+    await expect.element(page.getByLabelText("Port")).toHaveValue("2222");
+    await expect
+      .element(page.getByLabelText("Folder", { exact: true }))
+      .toHaveValue("/drop");
+    await expect.element(page.getByLabelText("Username")).toHaveValue("ana");
+    expect(shownAndHeldText()).not.toContain("hunter2");
+  });
+
   test("saving an SFTP exchange downloads a credential-free file and populates the code", async () => {
     const downloads = captureDownloads();
     try {
@@ -3267,7 +3306,7 @@ describe("inviter screen", () => {
       const save = page.getByRole("button", { name: "Save exchange file" });
       await expect.element(save).toBeDisabled();
       await userEvent.fill(
-        page.getByLabelText("SFTP server host"),
+        page.getByLabelText("SFTP server address"),
         "sftp.riverbend.example.gov",
       );
       await userEvent.fill(
@@ -3438,7 +3477,7 @@ describe("inviter screen", () => {
       await chooseSftpSaveFile();
       await page.getByRole("button", { name: "Create invitation" }).click();
       await userEvent.fill(
-        page.getByLabelText("SFTP server host"),
+        page.getByLabelText("SFTP server address"),
         "first.example.gov",
       );
       await page.getByRole("button", { name: "Save exchange file" }).click();
@@ -3455,7 +3494,7 @@ describe("inviter screen", () => {
       // Edit the host and save again: the code re-mints, so the old code is
       // gone -- the code and file update together.
       await userEvent.fill(
-        page.getByLabelText("SFTP server host"),
+        page.getByLabelText("SFTP server address"),
         "second.example.gov",
       );
       await page.getByRole("button", { name: "Save exchange file" }).click();
@@ -3788,7 +3827,7 @@ describe("a hosted SFTP invite run in this tab", () => {
     await userEvent.fill(page.getByLabelText("SFTP relay url"), RELAY_URL);
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await userEvent.fill(
-      page.getByLabelText("SFTP server", { exact: true }),
+      page.getByLabelText("SFTP server address"),
       "sftp.riverbend.example.gov",
     );
     await userEvent.fill(
@@ -4018,7 +4057,7 @@ describe("a hosted SFTP invite run in this tab", () => {
     await reachReviewCreate();
     await page.getByLabelText("Over SFTP, in this browser").click();
     await userEvent.fill(
-      page.getByLabelText("SFTP server", { exact: true }),
+      page.getByLabelText("SFTP server address"),
       "sftp.riverbend.example.gov",
     );
     await userEvent.fill(
@@ -4189,7 +4228,7 @@ describe("a hosted SFTP invite run in this tab", () => {
           .element(page.getByText(FILES_KEPT, { exact: false }))
           .toBeInTheDocument();
         await expect
-          .element(page.getByLabelText("SFTP server host"))
+          .element(page.getByLabelText("SFTP server address"))
           .toHaveValue("sftp.riverbend.example.gov");
         await page.getByRole("button", { name: "Save exchange file" }).click();
         await expect
@@ -4304,7 +4343,7 @@ describe("a hosted SFTP invite run in this tab", () => {
       await chooseSftpSaveFile();
       await page.getByRole("button", { name: "Create invitation" }).click();
       await userEvent.fill(
-        page.getByLabelText("SFTP server host"),
+        page.getByLabelText("SFTP server address"),
         "sftp.riverbend.example.gov",
       );
       await userEvent.fill(page.getByLabelText("Port"), "2222");

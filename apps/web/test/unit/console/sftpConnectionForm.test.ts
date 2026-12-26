@@ -6,22 +6,22 @@ import {
   EMPTY_SFTP_FORM,
   KEYBOARD_INTERACTIVE_REQUIRES_PASSWORD,
   PASSPHRASE_REQUIRES_PRIVATE_KEY,
-  SPLIT_DIRECTORY_BOTH_HALVES_REQUIREMENT,
-  SPLIT_DIRECTORY_DISTINCT_REQUIREMENT,
-  SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
-  UNREADABLE_HOST_PASTE,
   acceptorSftpLocator,
   buildAuthoringRequest,
   credentialSourceError,
   directDirectoryRootRequirement,
-  hostPasted,
-  hostTyped,
   sftpDirectoriesMismatch,
   sftpFieldsBlankedByPrefill,
   sftpFormError,
   sftpFormFromLocator,
   withLocatorDirectories,
+  withPastedAddress,
 } from "@console/sftpConnectionForm";
+import {
+  SPLIT_DIRECTORY_BOTH_HALVES_REQUIREMENT,
+  SPLIT_DIRECTORY_DISTINCT_REQUIREMENT,
+  SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
+} from "@psi/sftpServerFields";
 import { sftpDirectoriesMismatchMessage } from "@console/SftpAuthoringForm";
 
 import type {
@@ -53,82 +53,30 @@ const formError = (values: SftpConnectionFormValues) => sftpFormError(values);
 const authoringRequest = (values: SftpConnectionFormValues) =>
   buildAuthoringRequest(values);
 
-describe("hostTyped", () => {
-  test("keeps a partly typed sftp:// address as typed", () => {
-    for (const raw of ["s", "sftp:", "sftp://", "sftp://u@"]) {
-      const result = hostTyped(EMPTY_SFTP_FORM, raw);
-      expect(result.host, raw).toBe(raw);
-      expect(result.hostPasteUnreadable, raw).toBe(false);
-    }
-  });
-
-  test("reports typed login details through the bare-host check", () => {
-    const result = hostTyped(EMPTY_SFTP_FORM, "sftp://u@host");
-    expect(formError({ ...validForm(), ...result })?.field).toBe("host");
-    expect(formError({ ...validForm(), ...result })?.message).not.toBe(
-      UNREADABLE_HOST_PASTE,
-    );
-  });
-
-  test("clears the paste notice once the operator types a host", () => {
-    const refused = hostPasted(EMPTY_SFTP_FORM, "u:secret@host");
-    expect(refused).toBeDefined();
-    const typed = hostTyped(refused ?? EMPTY_SFTP_FORM, "s");
-    expect(typed.host).toBe("s");
-    expect(typed.hostPasteUnreadable).toBe(false);
-  });
-});
-
-describe("hostPasted", () => {
-  test("empties the host field and shows the notice when core cannot read the paste", () => {
-    for (const raw of [
-      "sftp://",
-      "sftp://u:secret@host/a?b",
-      "sftp://u:se@cret@host/a?b",
-      "sftp://u:se/cret@host/a",
-      "u:secret@host",
-      "sftp://host:0/drop",
-      "sftp://host/bad%zz",
-    ]) {
-      const result = hostPasted(validForm(), raw);
-      expect(result?.host, raw).toBe("");
-      expect(result === undefined ? undefined : formError(result)).toEqual({
-        field: "host",
-        message: UNREADABLE_HOST_PASTE,
-      });
-    }
-  });
-
-  test("splits a pasted sftp URL across the host, port and user fields", () => {
-    const result = hostPasted(
-      EMPTY_SFTP_FORM,
-      "sftp://linkage@sftp.example.gov:2022/drop",
-    );
-    expect(result?.host).toBe("sftp.example.gov");
-    expect(result?.username).toBe("linkage");
-    expect(result?.port).toBe("2022");
-    expect(result?.remoteDirectory).toBe("/drop");
-    expect(result?.hostPasteUnreadable).toBe(false);
-  });
-
-  test("decodes the pasted directory, relative under /~/, as the CLI does", () => {
+describe("withPastedAddress", () => {
+  test("fills the host, port, user and directory fields the address states", () => {
     expect(
-      hostPasted(EMPTY_SFTP_FORM, "sftp://host/my%20dir")?.remoteDirectory,
-    ).toBe("/my dir");
-    expect(
-      hostPasted(EMPTY_SFTP_FORM, "sftp://host/~/in%25box")?.remoteDirectory,
-    ).toBe("in%box");
+      withPastedAddress(EMPTY_SFTP_FORM, {
+        host: "sftp.example.gov",
+        port: "2022",
+        username: "linkage",
+        directory: "/drop",
+      }),
+    ).toEqual({
+      ...EMPTY_SFTP_FORM,
+      host: "sftp.example.gov",
+      port: "2022",
+      username: "linkage",
+      remoteDirectory: "/drop",
+    });
   });
 
-  test("takes an IPv6 literal without its brackets", () => {
-    const result = hostPasted(EMPTY_SFTP_FORM, "sftp://[2001:db8::1]:22/x");
-    expect(result?.host).toBe("2001:db8::1");
-    expect(result?.port).toBe("22");
-  });
-
-  test("leaves text with no sftp scheme and no login details to the input", () => {
-    for (const raw of ["https://example.gov", "sftp.example.gov"])
-      expect(hostPasted(EMPTY_SFTP_FORM, raw), raw).toBeUndefined();
+  test("keeps every field the address does not state", () => {
+    const values = validForm({ port: "2022", remoteDirectory: "/drop" });
+    expect(withPastedAddress(values, { host: "sftp.example.gov" })).toEqual({
+      ...values,
+      host: "sftp.example.gov",
+    });
   });
 });
 
@@ -167,10 +115,21 @@ describe("sftpFormError", () => {
     expect(formError(validForm({ port: "22" }))).toBeUndefined();
   });
 
+  test.each(["1e1", "0x16", "22.0", "+22"])(
+    "refuses the port %s, which is not decimal digits",
+    (port) => {
+      expect(formError(validForm({ port }))).toEqual({
+        field: "port",
+        message: "Enter a port number between 1 and 65535.",
+      });
+      expect(authoringRequest(validForm({ port }))).toBeUndefined();
+    },
+  );
+
   test("requires a literal host-key fingerprint", () => {
     const missing = formError(validForm({ hostKeyFingerprint: "" }));
     expect(missing?.field).toBe("hostKeyFingerprint");
-    expect(missing?.message).toContain("identity fingerprint");
+    expect(missing?.message).toBe("Enter the server fingerprint.");
   });
 
   test("names the signing-fingerprint confusion", () => {

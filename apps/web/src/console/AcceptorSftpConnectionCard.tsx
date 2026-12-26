@@ -146,7 +146,7 @@ export function AcceptorSftpConnectionCard({
             {sanitizeForDisplay(sftpConnectionLabel(locator))}
           </span>
           . Set up your connection before you start - you sign in with your own
-          account and confirm the server&apos;s identity fingerprint.
+          account and confirm the server fingerprint.
         </Text>
         <Button
           size="xs"

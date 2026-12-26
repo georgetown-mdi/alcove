@@ -353,7 +353,7 @@ describe("console SFTP accept: a split-directory invitation", () => {
     await page.getByRole("button", { name: "Set up connection" }).click();
     await userEvent.fill(page.getByLabelText("Username"), "linkage");
     await userEvent.fill(
-      page.getByLabelText("Server identity fingerprint"),
+      page.getByLabelText("Server fingerprint"),
       FINGERPRINT,
     );
     await userEvent.fill(
@@ -463,11 +463,11 @@ describe("console SFTP accept: author-then-launch", () => {
       .element(page.getByLabelText("Folder", { exact: true }))
       .toHaveValue("/drop");
     await expect
-      .element(page.getByLabelText("Server identity fingerprint"))
+      .element(page.getByLabelText("Server fingerprint"))
       .toHaveValue("");
     await userEvent.fill(page.getByLabelText("Username"), "linkage");
     await userEvent.fill(
-      page.getByLabelText("Server identity fingerprint"),
+      page.getByLabelText("Server fingerprint"),
       FINGERPRINT,
     );
     await userEvent.fill(
@@ -546,7 +546,7 @@ describe("console SFTP accept: author-then-launch", () => {
     await page.getByRole("button", { name: "Set up connection" }).click();
     await userEvent.fill(page.getByLabelText("Username"), "linkage");
     await userEvent.fill(
-      page.getByLabelText("Server identity fingerprint"),
+      page.getByLabelText("Server fingerprint"),
       FINGERPRINT,
     );
     await userEvent.fill(
@@ -589,7 +589,7 @@ describe("console SFTP accept: the connection the console holds", () => {
     await page.getByRole("button", { name: "Set up connection" }).click();
     await userEvent.fill(page.getByLabelText("Username"), "linkage");
     await userEvent.fill(
-      page.getByLabelText("Server identity fingerprint"),
+      page.getByLabelText("Server fingerprint"),
       FINGERPRINT,
     );
     await userEvent.fill(

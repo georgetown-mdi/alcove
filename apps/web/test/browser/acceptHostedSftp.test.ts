@@ -195,7 +195,7 @@ function storedAndAddressed(): string {
 describe("a hosted SFTP accept run in this tab", () => {
   test("holds the start until the account is typed, the server fixed from the invitation", async () => {
     await reachColumns();
-    const host = page.getByLabelText("SFTP server", { exact: true });
+    const host = page.getByLabelText("SFTP server address");
     await expect.element(host).toHaveValue(ENDPOINT.host);
     await expect.element(host).toHaveAttribute("readonly");
     await expect
@@ -355,7 +355,7 @@ describe("a hosted SFTP accept run in this tab", () => {
     expect(shownHost).not.toBe(named.host);
     await reachColumns(named);
 
-    const host = page.getByLabelText("SFTP server", { exact: true });
+    const host = page.getByLabelText("SFTP server address");
     const directory = page.getByLabelText("Folder", { exact: true });
     await expect.element(host).toHaveValue(shownHost);
     await expect.element(directory).toHaveValue(shownPath);

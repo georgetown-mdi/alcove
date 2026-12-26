@@ -24,7 +24,7 @@ A command line invitation made while `alcove.yaml` names no server or folder, su
 
 **Agree on a time.** Both of you run at once. Your console waits 1 hour over SFTP or a shared folder, 10 minutes over WebRTC.
 
-**For SFTP, have ready:** your username on your partner's server, your password or private key file, and the server's identity fingerprint from whoever runs the server. It starts with `SHA256:`.
+**For SFTP, have ready:** your username on your partner's server, your password or private key file, and the server's fingerprint from whoever runs the server. It starts with `SHA256:`.
 
 **For a shared folder,** start the console with the shared folder added ([Your working folder](./console-start.md#your-working-folder)).
 
@@ -89,7 +89,7 @@ Under **Connect to your partner's SFTP server**, the screen reads "Your partner 
 The address and **Folder** are fixed by the invitation. Fill in your own sign-in:
 
 - **Username**: your account on the server.
-- **Server identity fingerprint**: the value from whoever runs the server. Or choose **Read fingerprint from server**, compare what it shows with theirs, and choose **Use this fingerprint** only if they match.
+- **Server fingerprint**: the value from whoever runs the server. Or choose **Read fingerprint from server**, compare what it shows with theirs, and choose **Use this fingerprint** only if they match.
 - **How Alcove signs in**: **Password** or **Private key**. Choose **Choose credential file**, then **Use this file** beside your password or key file.
 
 Choose **Save connection**.

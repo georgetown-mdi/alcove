@@ -191,7 +191,7 @@ describe("a hosted SFTP page while its run waits for the partner", () => {
       .click();
     await page.getByLabelText("Over SFTP, in this browser").click();
     await userEvent.fill(
-      page.getByLabelText("SFTP server", { exact: true }),
+      page.getByLabelText("SFTP server address"),
       "sftp.example.org",
     );
     await userEvent.fill(

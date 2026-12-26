@@ -8,6 +8,7 @@ import {
   hostedSftpConnection,
   hostedSftpConnectionErrors,
   hostedSftpCreateHeld,
+  hostedSftpPasted,
   hostedSftpStartHeld,
   invitingHostedSftpConnection,
   runPasswordError,
@@ -16,7 +17,7 @@ import {
   SPLIT_DIRECTORY_BOTH_HALVES_REQUIREMENT,
   SPLIT_DIRECTORY_DISTINCT_REQUIREMENT,
   SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
-} from "@console/sftpConnectionForm";
+} from "@psi/sftpServerFields";
 import { acceptorHostedSftpValues } from "@exchange/AcceptorHostedSftpCard";
 
 import type { SFTPEndpoint } from "@alcove/core/config/invitation";
@@ -61,6 +62,22 @@ describe("hostedSftpConnectionErrors", () => {
     expect(hostedSftpConnectionErrors({ ...FILLED, port: " 2222 " })).toEqual(
       {},
     );
+  });
+});
+
+describe("hostedSftpPasted", () => {
+  test("changes only the fields the address states", () => {
+    expect(
+      hostedSftpPasted({
+        host: "sftp.example.gov",
+        username: "ana",
+        directory: "/drop",
+      }),
+    ).toEqual({
+      host: "sftp.example.gov",
+      username: "ana",
+      path: "/drop",
+    });
   });
 });
 
@@ -195,7 +212,7 @@ describe("hostedSftpCreateHeld", () => {
       values: EMPTY_HOSTED_SFTP_CONNECTION,
       password: "",
       relaySet: true,
-      held: "Enter the SFTP server above to create the invitation.",
+      held: "Enter the SFTP server address above to create the invitation.",
     },
     {
       name: "a server address it refuses",
