@@ -49,11 +49,13 @@ export function sharedSigningKeyParagraphs(
         "already have copies."
       : `A folder this exchange shares holds your signing key: ${places}. ` +
         SHARED_SIGNING_KEY_CONSEQUENCE,
-    `You can still start. Move ${several ? "these files" : "its file"} out of ` +
-      `the shared folder. If you sign with ${several ? "one of these keys" : "this key"} ` +
+    `You can still start. Move ${several ? "these files" : "its file"}, and any ` +
+      "other signing key of yours, out of the shared folder. " +
+      `If you sign with ${several ? "one of these keys" : "this key"} ` +
       `or a copy of ${several ? "one" : "it"}, replace it: move every copy of ` +
       "it away, make a new key in a folder your partner does not sync, and " +
       "name the new file in alcove.yaml if alcove.yaml names the old one. " +
-      NEW_SIGNING_KEY_TRUST,
+      `${NEW_SIGNING_KEY_TRUST} If you sign with another key, ask any partner ` +
+      `who trusts ${several ? "one of these" : "this one"} to trust that key instead.`,
   ];
 }

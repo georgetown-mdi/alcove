@@ -117,9 +117,8 @@ export function sharedFolderHolding(
   );
 }
 
-/** What the key in use risks in the shared folder and how to replace it, as the
- * console says before the run. `copy` is the file the run reads it from, where
- * the shared one is a copy. */
+/** What the key in use risks in the shared folder and how to replace it.
+ * `copy` is the file the run reads it from, where the shared one is a copy. */
 function sharedKeyInUseAccount(copy?: string): string {
   return (
     `${SHARED_SIGNING_KEY_CONSEQUENCE} ${REPLACE_SHARED_SIGNING_KEY}, ` +

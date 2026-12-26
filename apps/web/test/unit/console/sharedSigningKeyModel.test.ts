@@ -44,11 +44,14 @@ describe("what the warning before Start says of a key the partner can read", () 
       `A folder this exchange shares holds your signing key: ${named}. Your ` +
         "partner can read its private key and sign as you, and may already " +
         "have a copy.",
-      "You can still start. Move its file out of the shared folder. If you " +
+      "You can still start. Move its file, and any other signing key of " +
+        "yours, out of the shared folder. If you " +
         "sign with this key or a copy of it, replace it: move every copy of " +
         "it away, make a new key in a folder your partner does not sync, and " +
         "name the new file in alcove.yaml if alcove.yaml names the old one. " +
-        "Each partner must then trust the new key's fingerprint.",
+        "Each partner must then trust the new key's fingerprint. If you sign " +
+        "with another key, ask any partner who trusts this one to trust that " +
+        "key instead.",
     ]);
   });
 
@@ -62,11 +65,14 @@ describe("what the warning before Start says of a key the partner can read", () 
       "A folder this exchange shares holds signing key files of yours: " +
         `${WORKING_PLACE}; ${FOLDER_PLACE}. Your partner can read their ` +
         "private keys and sign as you, and may already have copies.",
-      "You can still start. Move these files out of the shared folder. If " +
+      "You can still start. Move these files, and any other signing key of " +
+        "yours, out of the shared folder. If " +
         "you sign with one of these keys or a copy of one, replace it: move " +
         "every copy of it away, make a new key in a folder your partner does " +
         "not sync, and name the new file in alcove.yaml if alcove.yaml names " +
-        "the old one. Each partner must then trust the new key's fingerprint.",
+        "the old one. Each partner must then trust the new key's " +
+        "fingerprint. If you sign with another key, ask any partner who " +
+        "trusts one of these to trust that key instead.",
     ]);
   });
 });
