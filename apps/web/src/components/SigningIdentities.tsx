@@ -9,6 +9,8 @@ import {
   VisuallyHidden,
 } from "@mantine/core";
 
+import { isDualCertificate } from "@alcove/core/records/signingIdentity";
+
 import { alertRoleFor } from "@theme";
 
 import {
@@ -62,7 +64,8 @@ function keepOffer(current: Outcome): Outcome {
 
 /**
  * The signing identities this browser holds: each one's name and
- * fingerprint, with a copy of the fingerprint and a delete, and the controls
+ * fingerprint, and that it signs with ECDSA P-256 alone where it has no
+ * ML-DSA-87 key, with a copy of the fingerprint and a delete, and the controls
  * that make a new identity or load one from the command line's identity file.
  * A new identity's file is offered until Done, a make or load that succeeds,
  * or the section unmounting; a refused or failed one leaves it offered, its
@@ -314,6 +317,11 @@ function IdentityRow({
             >
               {entry.identity.fingerprint}
             </span>
+            {!isDualCertificate(entry.identity.handle.certificate) && (
+              <span className={styles.small}>
+                Signs with ECDSA P-256 alone.
+              </span>
+            )}
           </>
         ) : (
           <>

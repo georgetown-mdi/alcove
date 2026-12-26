@@ -223,9 +223,9 @@ const EXCHANGE_FILE_WIDTH_BOUNDS: WidthBounds = new Map([
  * than stripped, wherever in the document it sits: a consumer writes the parse
  * result back out, so a dropped key is a setting the operator wrote and the next
  * file does not hold ({@link droppedSettingIssues}; docs/spec/EXCHANGE_FILE.md,
- * "What a consumer does with a setting it cannot honor"), except the one
- * removed setting ({@link withoutRemovedSetting}). One key written in
- * both spellings is refused by the case conversion above
+ * "What a consumer does with a setting it cannot honor"), except the removed
+ * settings ({@link withoutRemovedSettings}). One key written in both
+ * spellings is refused by the case conversion above
  * (`keyFoldCollisionIssue`). Every refusal names its keys as the raw document
  * spells them (`unrecognizedKeysAsWritten`), the schema's own included.
  *

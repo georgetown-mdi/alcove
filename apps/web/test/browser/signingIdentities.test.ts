@@ -328,6 +328,36 @@ describe("the list", () => {
     expect(await rawStored(fingerprint)).toBeUndefined();
   });
 
+  test("a row says a key signs with ECDSA P-256 alone, and says nothing of a dual key", async () => {
+    const [, ecdsaOnly] = certVectors;
+    await loadSigningIdentityFile(
+      serializeSigningIdentity(ecdsaOnly.identityFile),
+    );
+    const dual = await createSigningIdentity("County Health Dept");
+    dual.file.discard();
+    expect(isDualCertificate(ecdsaOnly.identityFile.certificate)).toBe(false);
+    expect(isDualCertificate(dual.identity.handle.certificate)).toBe(true);
+
+    app.render(createElement(SigningIdentities));
+    const row = (fingerprint: string) =>
+      page
+        .getByRole("listitem")
+        .filter({ has: page.getByText(fingerprint, { exact: true }) });
+    const line = "Signs with ECDSA P-256 alone.";
+    await expect
+      .element(
+        row(
+          await computeCertificateFingerprint(
+            ecdsaOnly.identityFile.certificate,
+          ),
+        ).getByText(line, { exact: true }),
+      )
+      .toBeInTheDocument();
+    const dualRow = row(dual.identity.fingerprint);
+    await expect.element(dualRow).toBeInTheDocument();
+    expect(dualRow.getByText(line).query()).toBeNull();
+  });
+
   test("loads an identity file and refuses a mismatched one with what to do", async () => {
     app.render(createElement(SigningIdentities));
     await expect

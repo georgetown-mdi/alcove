@@ -235,7 +235,8 @@ test("fingerprint (regenerated): stdout is the new bare fingerprint value, the -
     process.chdir(dir); // hermetic: no ambient ./alcove.yaml is consulted
     const idPath = path.join(dir, "id.json");
     // Seed an existing identity so the --force run re-keys it (Regenerated).
-    saveSigningIdentity(idPath, await generateSigningIdentity("Party A"));
+    const replaced = await generateSigningIdentity("Party A");
+    saveSigningIdentity(idPath, replaced);
 
     const { stdout, stderr } = await runCapturing(() =>
       fingerprintHandler({
@@ -267,7 +268,10 @@ test("fingerprint (regenerated): stdout is the new bare fingerprint value, the -
       "This is a new signing key with a new fingerprint. A partner who pinned " +
         "the previous one refuses it until they trust this one: their run " +
         "stops and shows both fingerprints, so check this fingerprint with " +
-        "them.",
+        "them. The previous fingerprint is " +
+        `${await computeCertificateFingerprint(replaced.certificate)}. ` +
+        "Receipts the previous key signed verify only with it, so keep a note " +
+        "of it.",
     );
     expect(stderr).toMatch(/\[WARN\]/);
   } finally {

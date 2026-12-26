@@ -107,6 +107,81 @@ async function saveIdentity(
 const v1Identity = (label = "Party A") =>
   generateSigningIdentity(label, { format: "v1" });
 
+describe("the fingerprint a --force run replaces", () => {
+  const noteOf = (fingerprint: string) =>
+    `The previous fingerprint is ${fingerprint}. Receipts the previous key ` +
+    "signed verify only with it, so keep a note of it.";
+
+  test("is stated in the new-key warning, and --json keeps its one line", async () => {
+    const { idPath, fingerprint } = await saveIdentity(
+      "id.json",
+      await v1Identity(),
+    );
+    const forced = await run({
+      "identity-file": idPath,
+      force: true,
+      json: true,
+      "log-level": "warn",
+    });
+    expect(forced.thrown).toBeUndefined();
+    expect(forced.stderr).toContain("This is a new signing key");
+    expect(forced.stderr).toContain(noteOf(fingerprint));
+    const made = await loadSigningIdentity(idPath);
+    expect(JSON.parse(forced.stdout)).toEqual({
+      version: FINGERPRINT_OUTPUT_VERSION,
+      fingerprint: await computeCertificateFingerprint(made!.certificate),
+      boundIdentity: "Party A",
+    });
+  });
+
+  test("is stated for a dual key replaced where the runtime cannot sign with ML-DSA-87", async () => {
+    const { idPath, fingerprint } = await saveIdentity(
+      "id.json",
+      await generateSigningIdentity("Party A", {
+        format: "v2",
+        mlDsa87: SIGNS,
+      }),
+    );
+    const forced = await run(
+      { "identity-file": idPath, force: true, "log-level": "warn" },
+      CANNOT_SIGN,
+    );
+    expect(forced.thrown).toBeUndefined();
+    expect(forced.stderr).toContain("its ML-DSA-87 key cannot sign here");
+    expect(forced.stderr).toContain(noteOf(fingerprint));
+    expect(forced.stderr).not.toContain("This is a new signing key");
+  });
+
+  test.each([
+    {
+      name: "is not JSON",
+      content: async () => "{ not valid json",
+    },
+    {
+      name: "has a certificate whose signature does not verify",
+      content: async () => {
+        const id = await v1Identity();
+        return JSON.stringify({
+          ...id,
+          certificate: { ...id.certificate, identity: "Party B" },
+        });
+      },
+    },
+  ])("is not mentioned where the old file $name", async ({ content }) => {
+    const idPath = path.join(dir, "id.json");
+    fs.writeFileSync(idPath, await content(), { mode: 0o600 });
+    const forced = await run({
+      "identity-file": idPath,
+      identity: "Party A",
+      force: true,
+      "log-level": "warn",
+    });
+    expect(forced.thrown).toBeUndefined();
+    expect(forced.stderr).toContain("Replacing the signing key at ");
+    expect(forced.stderr).not.toContain("previous");
+  });
+});
+
 describe("making an identity", () => {
   test.each([
     { probe: SIGNS, dual: true, signsWith: "ECDSA P-256 and ML-DSA-87" },

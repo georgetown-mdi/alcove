@@ -40,6 +40,7 @@ import { optionalIdentity } from "../partyIdentity";
 import type { SharedFolderConnection } from "../resultFile";
 import {
   ownerOnlySigningFolder,
+  previousFingerprintNote,
   resolveSigningIdentity,
   signingKeyWriteRefusal,
   warnOfKeyFolder,
@@ -101,8 +102,9 @@ export function builder(cmd: Argv): Argv {
         "NEW key with a NEW fingerprint and INVALIDATES any fingerprint a " +
         "partner has already pinned. A partner who pinned the old one " +
         "refuses the new one until they check it with you and trust it on " +
-        "their side. Note the old fingerprint first: receipts signed with the " +
-        "old key verify only with it",
+        "their side. A warning states the old fingerprint where it can be " +
+        "read: keep a note of it, since receipts signed with the old key " +
+        "verify only with it",
     })
     .option("json", {
       type: "boolean",
@@ -213,7 +215,7 @@ function report(
   identity: SigningIdentity,
   fingerprint: string,
   json: boolean,
-  newKeyWarned: boolean,
+  replaced: { newKeyWarned: boolean; previousFingerprint?: string },
 ): void {
   const cert = identity.certificate;
   const where = isDefaultLocation(location)
@@ -233,12 +235,15 @@ function report(
   // The regeneration warning goes through the logger, not an ungated stderr
   // write: it obeys --log-level and --log-file like every other warning, and
   // leaves stdout holding only the value a caller captures.
-  if (action === "Regenerated" && !newKeyWarned)
+  if (action === "Regenerated" && !replaced.newKeyWarned)
     log.warn(
       "This is a new signing key with a new fingerprint. A partner who pinned " +
         "the previous one refuses it until they trust this one: their run " +
         "stops and shows both fingerprints, so check this fingerprint with " +
-        "them.",
+        "them." +
+        (replaced.previousFingerprint === undefined
+          ? ""
+          : ` ${previousFingerprintNote(replaced.previousFingerprint)}`),
     );
   log.info(
     "An invitation you create states this fingerprint, and a partner who " +
@@ -313,16 +318,17 @@ export async function handler(
       if (writeRefusal !== undefined && (force || !fs.existsSync(identityPath)))
         throw writeRefusal;
       warnOfSigningIdentityLocation(location, log);
-      const { identity, action, newKeyWarned } = await resolveSigningIdentity({
-        identityPath,
-        ...(identityFileAsWritten !== undefined && { identityFileAsWritten }),
-        identityArg,
-        configIdentity: hints.identity,
-        force,
-        log,
-        mlDsa87,
-        ownerOnlyFolder: ownerOnlySigningFolder(location),
-      });
+      const { identity, action, newKeyWarned, previousFingerprint } =
+        await resolveSigningIdentity({
+          identityPath,
+          ...(identityFileAsWritten !== undefined && { identityFileAsWritten }),
+          identityArg,
+          configIdentity: hints.identity,
+          force,
+          log,
+          mlDsa87,
+          ownerOnlyFolder: ownerOnlySigningFolder(location),
+        });
       if (action === "Created")
         warnOfKeyFolder(location, hints.connection, log);
 
@@ -330,15 +336,10 @@ export async function handler(
         identity.certificate,
       );
 
-      report(
-        log,
-        action,
-        location,
-        identity,
-        fingerprint,
-        json,
-        newKeyWarned === true,
-      );
+      report(log, action, location, identity, fingerprint, json, {
+        newKeyWarned: newKeyWarned === true,
+        ...(previousFingerprint !== undefined && { previousFingerprint }),
+      });
     });
   } finally {
     closeLogging();

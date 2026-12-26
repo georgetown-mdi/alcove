@@ -658,7 +658,7 @@ Limits:
 Two keys are not settings, but files written while they were hold them:
 
 - `connection.options.unexpected_files`, on `sftp` and `filedrop`
-  (`withoutRemovedSetting`, `packages/core/src/config/exchangeSpec.ts`).
+  (`withoutUnexpectedFiles`, `packages/core/src/config/exchangeSpec.ts`).
 - `signing.partner_predecessor`, which a run of Alcove 0.9.0-beta.2 wrote beside
   the partner's pin (`withoutPartnerPredecessor`, in the same file). What a
   partner's new signing key takes is in

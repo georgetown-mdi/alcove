@@ -39,6 +39,7 @@ import {
   IdentityFormatVersionError,
   loadSigningIdentity,
   readableBoundLabel,
+  readableCertificateFingerprint,
   saveSigningIdentity,
   signingIdentityRefusalReason,
 } from "@alcove/party-files/signingIdentityFile";
@@ -369,6 +370,17 @@ function cannotReplaceUnnamedError(
   );
 }
 
+/**
+ * What a warning that a key is replaced says of the key's own fingerprint,
+ * which nothing keeps once the file is overwritten.
+ */
+export function previousFingerprintNote(fingerprint: string): string {
+  return (
+    `The previous fingerprint is ${fingerprint}. Receipts the previous key ` +
+    "signed verify only with it, so keep a note of it."
+  );
+}
+
 /** The signing-identity action taken by {@link resolveSigningIdentity}. */
 export type SigningIdentityAction = "Created" | "Regenerated" | "Loaded";
 
@@ -403,8 +415,10 @@ interface ResolveSigningIdentityInput {
  * same bound identity unless `--identity` overrides; one that does not load,
  * under the name {@link readableBoundLabel} reads from it, else
  * `configIdentity`, and with a warning that the key is new before it is
- * replaced (`newKeyWarned`). A label from any source that names no party
- * ({@link unnamedPartyIdentity}) counts as none. Every path warns
+ * replaced (`newKeyWarned`), which states the replaced key's fingerprint
+ * where {@link readableCertificateFingerprint} reads it; a regeneration of one
+ * that loads returns it as `previousFingerprint`. A label from any source that
+ * names no party ({@link unnamedPartyIdentity}) counts as none. Every path warns
  * and proceeds when the identity it resolves differs from `configIdentity`, a
  * created binding and a loaded one alike (see
  * {@link warnOnIdentityDivergence}). Returns the identity and the action
@@ -423,6 +437,7 @@ export async function resolveSigningIdentity(
   identity: SigningIdentity;
   action: SigningIdentityAction;
   newKeyWarned?: true;
+  previousFingerprint?: string;
 }> {
   const mlDsa87 = input.mlDsa87 ?? RUNTIME_ML_DSA_87_SUPPORT;
   const configIdentity = namingLabel(input.configIdentity);
@@ -495,12 +510,17 @@ export async function resolveSigningIdentity(
   assertBindableIdentity(identityString);
   const unwritable = identityPathRefusal(input.identityPath);
   if (unwritable !== undefined) throw unwritable;
-  if (unloadable !== undefined)
+  if (unloadable !== undefined) {
+    const previous = await readableCertificateFingerprint(input.identityPath, {
+      mlDsa87,
+    });
     input.log.warn(
       `Replacing the signing key at ${redactAndRenderOperatorSuppliedText(
         operatorSuppliedText(input.identityPath),
-      )}: ${whyNotLoaded(unloadable.error)}. ${FORCE_MAKES_A_NEW_KEY}`,
+      )}: ${whyNotLoaded(unloadable.error)}. ${FORCE_MAKES_A_NEW_KEY}` +
+        (previous === undefined ? "" : ` ${previousFingerprintNote(previous)}`),
     );
+  }
   if (input.ownerOnlyFolder !== undefined) {
     try {
       fs.mkdirSync(input.ownerOnlyFolder, { recursive: true, mode: 0o700 });
@@ -572,6 +592,11 @@ export async function resolveSigningIdentity(
     identity,
     action: "Regenerated",
     ...(unloadable !== undefined && { newKeyWarned: true }),
+    ...(existing !== undefined && {
+      previousFingerprint: await computeCertificateFingerprint(
+        existing.certificate,
+      ),
+    }),
   };
 }
 
