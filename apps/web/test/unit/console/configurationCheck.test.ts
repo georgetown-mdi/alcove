@@ -37,6 +37,12 @@ function opened(
   };
 }
 
+const OFF_WINDOWS: ConfigurationCheckContext = {
+  receipts: SIGNING,
+  onReviewStep: false,
+  onWindows: false,
+};
+
 function lines(
   problem: ConfigurationProblem,
   context: Partial<ConfigurationCheckContext> = {},
@@ -44,7 +50,7 @@ function lines(
 ) {
   return shownConfigurationProblems(
     opened({ status: "checked", problems: [problem] }, overrides),
-    { receipts: SIGNING, onReviewStep: false, onWindows: false, ...context },
+    { ...OFF_WINDOWS, ...context },
   );
 }
 
@@ -59,7 +65,7 @@ const IDENTITY_MISSING: ConfigurationProblem = {
 
 describe("a signing key problem", () => {
   test("a missing key points at the page's card and names no command", () => {
-    const [{ remedy }] = lines(IDENTITY_MISSING);
+    const [{ remedy }] = lines(IDENTITY_MISSING, { onWindows: true });
     expect(remedy).toContain("Receipts and record keeping");
     expect(remedy).not.toContain("alcove signing");
   });
@@ -68,9 +74,12 @@ describe("a signing key problem", () => {
     expect(
       lines(IDENTITY_MISSING, {
         receipts: { ...SIGNING, ownFingerprint: "B".repeat(43) },
+        onWindows: true,
       }),
     ).toEqual([]);
-    expect(lines(IDENTITY_MISSING, { receipts: RECEIPTS_DEFAULT })).toEqual([]);
+    expect(
+      lines(IDENTITY_MISSING, { receipts: RECEIPTS_DEFAULT, onWindows: true }),
+    ).toEqual([]);
   });
 
   const HELD = { ...SIGNING, ownFingerprint: "B".repeat(43) };
@@ -148,7 +157,9 @@ describe("a signing key problem", () => {
         remedy: { kind: "runCommand" },
       },
     };
-    expect(lines(problem)[0].remedy).toContain("About your signing key");
+    expect(lines(problem, { onWindows: true })[0].remedy).toContain(
+      "About your signing key",
+    );
     expect(
       lines(
         problem,
@@ -166,86 +177,102 @@ describe("a signing key problem", () => {
     );
   });
 
-  describe("at the signing folder's key", () => {
-    const at = (subject: string): Array<ConfigurationProblem> =>
-      (
-        ["fileMissing", "identityNameDiffers", "identityMalformed"] as const
-      ).map((cause) => ({
+  describe("where the file names none", () => {
+    const PROBLEMS: Array<ConfigurationProblem> = [
+      { setting: "signing.identity_file" },
+      ...(
+        [
+          "fileMissing",
+          "identityNameDiffers",
+          "identityMalformed",
+          "fileUnreadable",
+        ] as const
+      ).map((cause): ConfigurationProblem => ({
         setting: "signing.identity_file",
-        found: { cause, subject, remedy: { kind: "runCommand" } },
-      }));
-    const IN_FOLDER = at("/run/signing/alcove-signing-identity.json");
-    const IN_ACCOUNT = at(
-      "C:\\Users\\dana\\AppData\\Local\\alcove\\alcove-signing-identity.json",
-    );
+        found: {
+          cause,
+          subject: "/work/.alcove-signing-identity.json",
+          remedy: { kind: "runCommand" },
+        },
+      })),
+    ];
+    // The CLI's own name for its default key, which a picked file can have.
     const PICKED = {
       ...SIGNING,
       identityLocation: {
         mount: "secrets" as const,
-        subPath: ["keys", "id.json"],
+        subPath: [".alcove-signing-identity.json"],
       },
     };
 
-    test("is not shown for a file naming none, whose run signs with another", () => {
-      for (const problem of IN_FOLDER)
-        for (const receipts of [SIGNING, HELD])
+    test("every problem is left to the receipts card", () => {
+      for (const problem of PROBLEMS)
+        for (const receipts of [SIGNING, HELD, PICKED])
           expect(lines(problem, { receipts })).toEqual([]);
     });
 
-    test("is shown on Windows, where the run signs with it", () => {
-      for (const problem of IN_ACCOUNT)
+    test("every problem is shown on Windows while no key is picked", () => {
+      for (const problem of PROBLEMS) {
         expect(lines(problem, { onWindows: true })).toHaveLength(1);
-    });
-
-    test("is not shown where the card holds a picked key, on Windows too", () => {
-      for (const problem of IN_FOLDER)
-        expect(lines(problem, { receipts: PICKED })).toEqual([]);
-      for (const problem of IN_ACCOUNT)
         expect(lines(problem, { receipts: PICKED, onWindows: true })).toEqual(
           [],
         );
+      }
     });
 
-    test("a picked key a save wrote into the file is shown", () => {
-      for (const problem of at("/secrets/keys/id.json"))
-        expect(lines(problem, { receipts: PICKED })).toHaveLength(1);
-    });
-
-    test("is shown for a file that names it", () => {
+    test("every problem is shown for a file that names a key", () => {
       const inPlaceSigningIdentity = {
         identityFile: "/run/signing/alcove-signing-identity.json",
       };
-      for (const problem of IN_FOLDER)
-        expect(lines(problem, {}, { inPlaceSigningIdentity })).toHaveLength(1);
+      for (const problem of PROBLEMS)
+        for (const receipts of [SIGNING, PICKED])
+          expect(
+            lines(problem, { receipts }, { inPlaceSigningIdentity }),
+          ).toHaveLength(1);
     });
   });
 });
 
 describe("whether the page says the check found no problem", () => {
   const CLEAN: ConfigurationCheck = { status: "checked", problems: [] };
+  const HELD = { ...SIGNING, ownFingerprint: "B".repeat(43) };
+  const PICKED = {
+    ...SIGNING,
+    identityLocation: { mount: "secrets" as const, subPath: ["id.json"] },
+  };
+  const clean = (
+    context: Partial<ConfigurationCheckContext> = {},
+    state = opened(CLEAN),
+  ) => configurationCheckClean(state, { ...OFF_WINDOWS, ...context });
 
   test("not for a file naming no signing key while the card has none", () => {
-    expect(configurationCheckClean(opened(CLEAN), SIGNING)).toBe(false);
+    expect(clean()).toBe(false);
+    expect(clean({ receipts: PICKED })).toBe(false);
+    expect(clean({ receipts: PICKED, onWindows: true })).toBe(false);
+  });
+
+  test("on Windows while no key is picked", () => {
+    expect(clean({ onWindows: true })).toBe(true);
   });
 
   test("once the card has the key, or the run signs nothing", () => {
-    const held = { ...SIGNING, ownFingerprint: "B".repeat(43) };
-    expect(configurationCheckClean(opened(CLEAN), held)).toBe(true);
-    expect(configurationCheckClean(opened(CLEAN), RECEIPTS_DEFAULT)).toBe(true);
+    expect(clean({ receipts: HELD })).toBe(true);
+    expect(clean({ receipts: RECEIPTS_DEFAULT })).toBe(true);
   });
 
   test("for a file that names its key, whatever the card has", () => {
     const named = opened(CLEAN, {
       inPlaceSigningIdentity: { identityFile: "/home/operator/id.json" },
     });
-    expect(configurationCheckClean(named, SIGNING)).toBe(true);
+    expect(clean({}, named)).toBe(true);
   });
 
   test("not where the check found a problem the page leaves out, or did not run", () => {
     const found = opened({ status: "checked", problems: [IDENTITY_MISSING] });
-    expect(configurationCheckClean(found, RECEIPTS_DEFAULT)).toBe(false);
+    for (const receipts of [RECEIPTS_DEFAULT, HELD])
+      expect(clean({ receipts }, found)).toBe(false);
     expect(
-      configurationCheckClean(opened({ status: "not-run" }), RECEIPTS_DEFAULT),
+      clean({ receipts: RECEIPTS_DEFAULT }, opened({ status: "not-run" })),
     ).toBe(false);
   });
 });

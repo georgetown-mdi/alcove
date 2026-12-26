@@ -60,7 +60,7 @@ export function ConfigurationCheckNotice({
   if (context.onReviewStep) return null;
   if (state.check === undefined)
     return <Text size="sm">{CONFIGURATION_CHECK_RUNNING}</Text>;
-  return configurationCheckClean(state, context.receipts) ? (
+  return configurationCheckClean(state, context) ? (
     <Text size="sm">{CONFIGURATION_CHECK_CLEAN}</Text>
   ) : null;
 }

@@ -881,6 +881,22 @@ describe("what alcove check finds in the opened configuration", () => {
     },
   );
 
+  test("on Windows, a check of a signing file that names no key is said to be clean", async () => {
+    stubConfigRoute(
+      { status: 200, body: SIGNED_BODY },
+      {
+        files: [CLIENTS_FILE],
+        rendezvous: { configured: false, onWindows: true },
+        check: checkBody([]),
+      },
+    );
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    await expect
+      .element(page.getByText(CONFIGURATION_CHECK_CLEAN))
+      .toBeInTheDocument();
+  });
+
   test("on Windows, a missing default signing key is shown on the file step and beside Start", async () => {
     stubConfigRoute(
       { status: 200, body: SIGNED_BODY },

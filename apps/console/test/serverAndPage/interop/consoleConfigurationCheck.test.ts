@@ -4,12 +4,20 @@ import path from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { stringify as stringifyYaml } from "yaml";
 
+import {
+  generateSigningIdentity,
+  serializeSigningIdentity,
+} from "@alcove/core/records/signingIdentity";
 import { cliEntry } from "@alcove/testkit/cliParty";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
-import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
+import {
+  RECEIPTS_DEFAULT,
+  receiptsWithResolvedIdentity,
+  signingIdentityDivergence,
+} from "@psi/receiptsModel";
 
 import {
   keyFileNotice,
@@ -19,9 +27,11 @@ import {
 } from "@console/mountedConfiguration";
 import { JobManager } from "@jobs/jobManager";
 import { fetchConfigurationCheck } from "@psi/jobClient/configurationCheckClient";
+import { resolveSigningFingerprint } from "@psi/jobClient/signingIdentityClient";
 import { shownConfigurationProblems } from "@console/configurationCheck";
 
 import { route as ConfigCheckRoute } from "../../../src/server/routes/config/check";
+import { route as FingerprintRoute } from "../../../src/server/routes/signing/fingerprint";
 
 import type { ConfigurationCheckContext } from "@console/configurationCheck";
 import type { MountedConfigurationState } from "@console/mountedConfiguration";
@@ -204,16 +214,63 @@ describe("a signing key the file does not name", () => {
     ]);
   });
 
-  test("missing from the working folder, with no signing folder mounted, is the run's", async () => {
-    const { workingFolder, state } = await checkedFolder(
-      signed,
+  /** What the receipts card is told of the working folder's key. */
+  const readByCard = () =>
+    resolveSigningFingerprint("County Health", {}, async (input, init) =>
+      FingerprintRoute.handlers.POST!({
+        request: new Request(new URL(String(input), "http://localhost"), {
+          ...init,
+          headers: { ...init?.headers, host: "localhost" },
+        }),
+        params: {},
+      }),
+    );
+
+  const checkedWithKey = async (key: string) => {
+    const checked = await checkedFolder(
+      (folder) => {
+        fs.writeFileSync(
+          path.join(folder, ".alcove-signing-identity.json"),
+          key,
+          {
+            mode: 0o600,
+          },
+        );
+        return signed(folder);
+      },
       USABLE_KEY,
       path.join(scratchDir("config-check-signing"), "unmounted"),
     );
-    expect(shown(state, { receipts }).map(({ text }) => text)).toEqual([
-      "signing.identity_file: There is no file at " +
-        `${path.join(workingFolder, ".alcove-signing-identity.json")}.`,
-    ]);
+    // The check read that key, and the page leaves what it found to the card.
+    const { state } = checked;
+    expect(shown(state, { receipts, onWindows: true })).toHaveLength(1);
+    expect(shown(state, { receipts })).toEqual([]);
+    return checked;
+  };
+
+  test("malformed in the working folder, with no signing folder mounted, is reported by the receipts card", async () => {
+    await checkedWithKey("not a key");
+    expect(await readByCard()).toEqual({ kind: "refused" });
+  });
+
+  test("bound to another name in the working folder, with no signing folder mounted, is reported by the receipts card", async () => {
+    await checkedWithKey(
+      serializeSigningIdentity(
+        await generateSigningIdentity("County Registrar"),
+      ),
+    );
+    const read = await readByCard();
+    if (read.kind !== "ok") throw new Error(`the card read ${read.kind}`);
+    expect(
+      signingIdentityDivergence(
+        receiptsWithResolvedIdentity(
+          receipts,
+          read.fingerprint,
+          read.boundIdentity,
+        ),
+        "County Health",
+      ),
+    ).toContain('Your signing key is bound to "County Registrar"');
   });
 });
 
