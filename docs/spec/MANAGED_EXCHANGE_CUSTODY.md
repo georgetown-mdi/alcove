@@ -5,7 +5,7 @@ title: "Managed Exchange Custody"
 # Managed exchange custody
 
 This document specifies the **custody of a managed exchange's shared secret** and the exports that take the exchange out of the browser: the single-owner invariant and the lock and compares that hold it, the persist-before-success ordering, the rotation-in-flight marker, the pending relay registration, the export artifact's contents, format and rollback caveats, the backup and import markers stored beside the record, and how an import is reconciled with the exchanges already stored or replaces one of them.
-It does not cover the rest of the record's fields, its versioning, the import of a command-line configuration and key file, or the accounting of disclosures (see [MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md)), the run schedule or the command-line export's scheduled lines (see [MANAGED_EXCHANGE_SCHEDULE.md](MANAGED_EXCHANGE_SCHEDULE.md)), the shared-secret rotation construction (see [SHARED_SECRET_ROTATION.md](SHARED_SECRET_ROTATION.md)), the browser at-rest threat model (see [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#hosted-at-rest-threat-model-for-managed-exchanges)), or the design rationale (see [managed-exchange-design.md](../notes/managed-exchange-design.md)).
+It does not cover the rest of the record's fields, its versioning, or the import of a command-line configuration and key file (see [MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md)), the accounting of disclosures (see [MANAGED_DISCLOSURE_ACCOUNTING.md](MANAGED_DISCLOSURE_ACCOUNTING.md)), the run schedule or the command-line export's scheduled lines (see [MANAGED_EXCHANGE_SCHEDULE.md](MANAGED_EXCHANGE_SCHEDULE.md)), the shared-secret rotation construction (see [SHARED_SECRET_ROTATION.md](SHARED_SECRET_ROTATION.md)), the browser at-rest threat model (see [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#hosted-at-rest-threat-model-for-managed-exchanges)), or the design rationale (see [managed-exchange-design.md](../notes/managed-exchange-design.md)).
 Intended readers are security auditors and implementors.
 
 ## The secret is a linear resource
@@ -42,7 +42,7 @@ partner's invitation [taken in place](MANAGED_EXCHANGE_RECORD.md#a-record-that-r
 relay enrollment and stopping registration ([The pending relay
 registration](#the-pending-relay-registration)), an import's [replace of
 the stored record](#replacing-a-saved-copy), and the [removal of a run that may
-have sent](MANAGED_EXCHANGE_RECORD.md#a-run-whose-record-was-not-filed) take that
+have sent](MANAGED_DISCLOSURE_ACCOUNTING.md#a-run-whose-record-was-not-filed) take that
 lock. Each but the run requests it with `ifAvailable`, so each is refused while a
 run of the exchange holds it in any context; the re-invite, take or enrollment that follows a
 [stop](#stopping-a-waiting-run) queues instead. The run's rotation, the
@@ -97,11 +97,11 @@ local PSI round takes effect when that round next reads or writes. And a run
 nobody cancels holds the lock for as long as the partner takes, up to the
 connection's inactivity budget; a destroyed tab still releases it.
 A cancelled run cut after this party's payload send files its entry in the
-[accounting of disclosures](MANAGED_EXCHANGE_RECORD.md#the-accounting-of-disclosures) like any other run
+[accounting of disclosures](MANAGED_DISCLOSURE_ACCOUNTING.md#the-accounting-of-disclosures) like any other run
 that disclosed, and so does a run a mid-exchange transport drop cuts in the same
 window: the scope is the record-owed region, not how the run ended (see
 **When an entry is written** under [the accounting of
-disclosures](MANAGED_EXCHANGE_RECORD.md#the-accounting-of-disclosures)). One cut before that point files
+disclosures](MANAGED_DISCLOSURE_ACCOUNTING.md#the-accounting-of-disclosures)). One cut before that point files
 nothing, and owes nothing -- no payload frame had reached the transport. Either way the record's own `lastRun` stamps the run `"failed"`, with
 `failureKind` `"cancelled"` or `"transport"`, which does not itself say which
 side of the send the run stopped on; the accounting does. And the cancel does not
@@ -881,9 +881,9 @@ keeping its entry.** A pair replaces a runnable record only, since it completes
 a configuration-only one instead; a backup replaces either, and one holding a
 configuration only runs here afterwards. The `id` is kept, so everything keyed
 by it stays with
-the exchange: the [accounting of disclosures](MANAGED_EXCHANGE_RECORD.md#the-accounting-of-disclosures),
+the exchange: the [accounting of disclosures](MANAGED_DISCLOSURE_ACCOUNTING.md#the-accounting-of-disclosures),
 the [parked results](MANAGED_EXCHANGE_RECORD.md#the-parked-results-of-a-scheduled-run), and the
-[unfiled-record note](MANAGED_EXCHANGE_RECORD.md#a-run-whose-record-was-not-filed). The list holds one
+[unfiled-record note](MANAGED_DISCLOSURE_ACCOUNTING.md#a-run-whose-record-was-not-filed). The list holds one
 entry for the exchange afterwards. The code:
 `replaceManagedExchangeFromImport` (`managedExchangeStore.ts`) and
 `applyManagedExchangeImportReplace` (`managedRecordImport.ts`).
@@ -974,6 +974,7 @@ Stated limit: the replaced record takes the import's document and signing identi
 
 ## See also
 
-- [MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md) - the record the secret is stored in: its fields, its versioning, the run bookkeeping, and the accounting of disclosures
+- [MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md) - the record the secret is stored in: its fields, its versioning, and the run bookkeeping
+- [MANAGED_DISCLOSURE_ACCOUNTING.md](MANAGED_DISCLOSURE_ACCOUNTING.md) - the accounting of disclosures: the exchange records each run files, and the note of a run whose record was not filed
 - [EXCHANGE_FILE.md](EXCHANGE_FILE.md) - the configuration and key file the command-line export writes and the artifact stays separable into
 - [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md) - the guide to backing up, moving, and recovering a recurring exchange

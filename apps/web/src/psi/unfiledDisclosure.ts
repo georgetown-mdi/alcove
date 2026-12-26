@@ -7,8 +7,8 @@
  * run whose tab closed in between leaves it
  * (docs/spec/EXCHANGE_RECORD.md, "A run that is killed"). The note sits in the disclosure store under a key of its
  * own, and keeps one retained exchange record per unfiled run where the run
- * built one (docs/spec/MANAGED_EXCHANGE_RECORD.md, "A run whose record was not
- * filed").
+ * built one (docs/spec/MANAGED_DISCLOSURE_ACCOUNTING.md,
+ * "A run whose record was not filed").
  */
 
 import { z } from "zod";

@@ -8,7 +8,7 @@
 //
 // Rule 1, the bump. A move with no migration step from the version before it
 // leaves every managed accounting of disclosures at rest in a browser
-// unreadable (docs/spec/MANAGED_EXCHANGE_RECORD.md), and its recovery
+// unreadable (docs/spec/MANAGED_DISCLOSURE_ACCOUNTING.md), and its recovery
 // has been driven against RECORD_VERSION_PIN alone. So a literal off the pin
 // fails, naming the steps to take before recording the new value: re-drive the
 // envelope/entries split (apps/web/test/unit/psi/disclosureAccounting.test.ts),
@@ -146,7 +146,7 @@ export function bumpViolations(declared, sources) {
         "That assumption has been driven against the pinned version and no other. Before recording the new one:",
         "  - re-drive the split against the moved format (apps/web/test/unit/psi/disclosureAccounting.test.ts), so the export arm is known to still have entries to hand over;",
         "  - re-check that both arms are reachable from the unreadable state, in order (apps/web/test/browser/managedExchangeDetail.test.ts);",
-        "  - state what the bump does to a stored accounting in docs/spec/MANAGED_EXCHANGE_RECORD.md and docs/MANAGED_EXCHANGE.md if the answer changed;",
+        "  - state what the bump does to a stored accounting in docs/spec/MANAGED_DISCLOSURE_ACCOUNTING.md and docs/MANAGED_EXCHANGE.md if the answer changed;",
         `  - then set RECORD_VERSION_PIN in ${CHECK_SOURCE} to "${declared}".`,
       ].join("\n"),
     });

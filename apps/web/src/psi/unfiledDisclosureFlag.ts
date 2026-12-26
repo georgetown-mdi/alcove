@@ -9,8 +9,8 @@
  * keeps the fact and nothing else: an exchange id, with no instant and no
  * record, so it can be written where a record-sized write was refused. What that
  * costs is recoverability: a run named here can never be filed, which is the
- * stated limit (see docs/spec/MANAGED_EXCHANGE_RECORD.md, "A run whose record
- * was not filed").
+ * stated limit (see docs/spec/MANAGED_DISCLOSURE_ACCOUNTING.md,
+ * "A run whose record was not filed").
  *
  * A flag is cleared where its alert has rendered, and where the exchange is
  * deleted or every exchange is cleared, so nothing keeps the id of an exchange

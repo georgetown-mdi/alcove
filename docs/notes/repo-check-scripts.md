@@ -307,7 +307,7 @@ The literal is read out of the source because this runs before any build, and a 
 A managed web exchange keeps an accounting of disclosures:
 one stored value per exchange, holding its runs' exchange records verbatim,
 and the source an operator draws a HIPAA 164.528 accounting or a FERPA 99.32 disclosure record from
-([MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md), "The accounting of disclosures").
+([MANAGED_DISCLOSURE_ACCOUNTING.md](../spec/MANAGED_DISCLOSURE_ACCOUNTING.md), "The accounting of disclosures").
 The reader migrates an entry at an earlier version only where a step leads from it,
 so moving `EXCHANGE_RECORD_VERSION` with no step from the version before it invalidates, on every device holding one, an accounting nothing else holds a copy of.
 The read refuses the whole value, and so does the append, which re-reads the accounting inside its own transaction:
@@ -359,7 +359,7 @@ so recording one is the diff a reviewer sees, at the moment the decision is take
   A development artifact at rest, a browser-stored accounting or a record file on an operator's disk, is outside the tree.
   A leftover entry numbered above the reset value is worse than unreadable: the accounting orders entry literals ordinally, so it classifies as a stale page,
   whose remedy is a reload that cannot help and which withholds the export-then-reset arms
-  ([MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#what-an-exchange-record-version-bump-does-to-a-stored-accounting)).
+  ([MANAGED_DISCLOSURE_ACCOUNTING.md](../spec/MANAGED_DISCLOSURE_ACCOUNTING.md#what-an-exchange-record-version-bump-does-to-a-stored-accounting)).
   The Release Checklist step the failures name lists that confirm-or-wipe obligation.
 - Whether the record vectors were regenerated. `npm run check:vectors` fails on its own once the literal moves.
 - Whether a recorded discharge was recorded after the decision was taken or instead of taking it.
