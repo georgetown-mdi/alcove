@@ -102,7 +102,7 @@ Nothing to set: the console uses the shared folder it was started with.
 
 == WebRTC
 
-Nothing to set. Your working folder must not already hold `alcove.yaml` or `.alcove.key`: the console writes both there when the exchange starts, and does not start if either is there.
+Nothing to set. The console writes `alcove.yaml` and `.alcove.key` to your working folder when the exchange starts. It uses an `alcove.yaml` already there, and refuses a `.alcove.key` that has none.
 
 **If a firewall may block a direct connection:** your two networks connect directly, and some do not allow it. A relay passes the encrypted exchange between them, and a relay on one side is often enough. Its operator learns both of your network addresses and cannot read the exchange. The easier side is your partner's, before they send the invitation: in the web app, **Use this site's relay server** under **Connection settings**; in the console, **Set a relay**; on the command line, `connection.turn`. Your run uses the relay the invitation names. A relay on your side is set after the first try (step 6).
 

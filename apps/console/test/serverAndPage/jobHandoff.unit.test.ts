@@ -967,8 +967,8 @@ describe("handoffCaveats (the panel's before-you-schedule list)", () => {
     const caveats = handoffCaveats(handoffWith("sftp"));
     expect(caveats).toContain(
       "The connection details and host-key fingerprint are filled in, but " +
-        "the credential path is a placeholder - set it to the credential " +
-        "file on the machine that runs the schedule.",
+        "each credential path is a placeholder - set each to its file on " +
+        "the machine that runs the schedule.",
     );
   });
 
@@ -1033,8 +1033,8 @@ describe("handoffCaveats (the panel's before-you-schedule list)", () => {
     const sftp = handoffCaveats(inWorkingFolder("sftp"));
     expect(sftp).toContain(
       "The connection details and host-key fingerprint are in alcove.yaml, " +
-        "but its credential path is this console's - set it to the " +
-        "credential file on the machine that runs the schedule.",
+        "but each credential path in it is this console's - set each to its " +
+        "file on the machine that runs the schedule.",
     );
     expect(sftp.join(" ")).not.toContain("placeholder");
     expect(handoffCaveats(inWorkingFolder("filedrop"))).toEqual([
@@ -1097,24 +1097,26 @@ describe("handoffCaveats (the panel's before-you-schedule list)", () => {
 
   test("a pasted credential is saved to a file the credential path points at", () => {
     expect(handoffCaveats(handoffWith("sftp", true))).toContain(
-      "A scheduled run cannot read the file the console wrote your pasted " +
-        "SFTP credential to. Save the credential to a file on the " +
-        "scheduling machine and point the credential path at that file.",
+      "A scheduled run cannot read the files the console wrote pasted SFTP " +
+        "credentials to. Save each one you pasted (a private key and its " +
+        "passphrase are two) to its own file on the scheduling machine and " +
+        "point its credential path at that file.",
     );
   });
 
   test.each([
     [
       "account",
-      "An installed Alcove reads that file when your account runs it on this " +
-        "computer. For a container or another machine, save the credential " +
-        "to a file there and set the credential path to that file.",
+      "An installed Alcove reads those files when your account runs it on " +
+        "this computer. For a container or another machine, save each " +
+        "credential to its own file there and set its credential path to " +
+        "that file.",
     ],
     [
       "mount",
-      "A scheduled run reads that file only in a container with the same " +
-        "volume at the same path. Otherwise, save the credential to a file " +
-        "and set the credential path to that file.",
+      "A scheduled run reads those files only in a container with the same " +
+        "volume at the same path. Otherwise, save each credential to its own " +
+        "file and set its credential path to that file.",
     ],
   ] as const)(
     "a pasted credential kept on the %s says which run reads it",

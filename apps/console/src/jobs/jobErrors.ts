@@ -346,7 +346,7 @@ export class JobSftpCredentialConsoleOwnedError extends Error {
 export class MountedSigningIdentityMismatchError extends Error {
   constructor() {
     super(
-      "the configuration run in place signs with an identity file other than the console's",
+      "the configuration run in place signs with a signing key other than the console's",
     );
     this.name = "MountedSigningIdentityMismatchError";
   }
