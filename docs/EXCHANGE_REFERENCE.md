@@ -717,7 +717,7 @@ connection:
 
 When the primary server is started on demand rather than always running, so that it uses no resources between exchanges, a `provision` sub-object can be added to `server`. It names an HTTPS endpoint that Alcove calls to start the server. The server has a fixed, known address: the static `host` and other `server` fields are in both parties' configs beside `provision`, and `alcove exchange` calls the endpoint before every run. An online `alcove invite` or `alcove accept` and a quick exchange call it too, taking the block from `--server-provision`, or, for an `accept`, from a [kept configuration](CLI.md#online-acceptance) for the same server. Both parties may call it independently.
 
-**Alcove waits up to 120 seconds for the endpoint's answer**, and a `2xx` answer means the server accepts connections. Where the server takes longer than that to start, the run stops with exit 69: run it again once the server is up, or call the endpoint from your own script far enough ahead of the run.
+**Alcove waits a limited time for the endpoint's answer** ([SFTP_CONNECTION.md](spec/SFTP_CONNECTION.md#server-provisioning-endpoint-call)), and a `2xx` answer means the server accepts connections. Where no answer arrives in that time, the run stops with exit 69: run it again once the server is up, or call the endpoint from your own script far enough ahead of the run.
 
 Alcove never stops the server: stopping an idle one is the endpoint's or its operator's job.
 
@@ -761,7 +761,7 @@ Version 0.9.0-beta.2 and earlier read a second mode, `create`, in which `alcove 
 alcove config set --unset connection.server.provision
 ```
 
-Take out the whole block, as that command does. A block with only its `mode` removed is a `start` block, so every run would call its endpoint.
+`alcove config show` lists each setting of the block as one a run does not read, and a file its `auth` names need not exist. Take out the whole block, as that command does. A block with only its `mode` removed is a `start` block, so every run would call its endpoint.
 
 Where such a configuration has no `connection.server.host`, every command that reads it exits 64. Put the server's address there, in the file.
 

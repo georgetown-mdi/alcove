@@ -1236,6 +1236,45 @@ describe("alcove check, the signing identity", () => {
   });
 });
 
+describe("alcove check, the auth file of a provision block", () => {
+  const AUTH = "connection.server.provision.auth";
+  const problemSettings = async (
+    connection: object,
+    mode: string,
+    auth: object,
+  ): Promise<string[]> => {
+    writeConfig({
+      connection: {
+        ...connection,
+        server: {
+          host: "server.example.org",
+          provision: { mode, host: "api.example.org", auth },
+        },
+      },
+      linkage_terms: LINKAGE_TERMS,
+    });
+    return (await checkJson()).problems.map(({ setting }) => setting);
+  };
+
+  test.each([
+    ["sftp", { channel: "sftp" }],
+    ["webrtc", { channel: "webrtc", role: "inviter" }],
+  ])(
+    "on %s is reported missing in mode start and not in mode create",
+    async (_channel, connection) => {
+      for (const [field, auth] of [
+        ["bearer", { bearer: "@./absent" }],
+        ["password", { username: "agency", password: "@./absent" }],
+      ] as Array<[string, object]>) {
+        expect(await problemSettings(connection, "start", auth)).toEqual([
+          `${AUTH}.${field}`,
+        ]);
+        expect(await problemSettings(connection, "create", auth)).toEqual([]);
+      }
+    },
+  );
+});
+
 describe("alcove check, a secret", () => {
   const TYPED_PASSWORD = "typed-sftp-password-value";
   const TYPED_SHARED_SECRET = "typed-shared-secret-value";

@@ -244,6 +244,40 @@ describe("alcove config show --json", () => {
     });
   });
 
+  test("marks each setting of a provision block with mode create as unread, and none of a start block", async () => {
+    const problemsWithMode = async (mode: string) => {
+      writeConfig({
+        connection: {
+          channel: "sftp",
+          server: {
+            host: "sftp.example.org",
+            username: "agency",
+            provision: {
+              mode,
+              host: "api.example.org",
+              path: "/sftp",
+              auth: { username: "agency", password: "@./absent" },
+            },
+          },
+        },
+        linkage_terms: LINKAGE_TERMS,
+      });
+      return Object.fromEntries(
+        (await showJson()).settings
+          .filter((setting) => setting.problems !== undefined)
+          .map((setting) => [setting.key, setting.problems]),
+      );
+    };
+    expect(await problemsWithMode("create")).toEqual({
+      "connection.server.provision.mode": ["unread"],
+      "connection.server.provision.host": ["unread"],
+      "connection.server.provision.path": ["unread"],
+      "connection.server.provision.auth.username": ["unread"],
+      "connection.server.provision.auth.password": ["unread"],
+    });
+    expect(await problemsWithMode("start")).toEqual({});
+  });
+
   test("uses only the sources and problems the contract declares", async () => {
     const seen = { sources: new Set<string>(), problems: new Set<string>() };
     for (const config of [SFTP_CONFIG, WEBRTC_CONFIG]) {

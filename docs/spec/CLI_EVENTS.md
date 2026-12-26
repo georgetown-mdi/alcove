@@ -649,7 +649,7 @@ A supervisor that shows a string escapes it for display itself.
 | `placeholder` | The value holds a `REPLACE_WITH_...` placeholder, which `alcove exchange` refuses on a connection setting. |
 | `typedCredential` | A credential of the SFTP server's sign-in, or of its `provision` call, is written as typed rather than as an `@path` reference, the case a command that writes a configuration warns of. |
 | `ignored` | `authentication.shared_secret` or `authentication.expires`: a run reads both from the key file or the key store, never the configuration. |
-| `unread` | A run with the file's other settings does not read it, such as `signing.identity_file` where `signing.mode` is not `certificate`. |
+| `unread` | A run with the file's other settings does not read it, such as `signing.identity_file` where `signing.mode` is not `certificate`, or any setting of a `connection.server.provision` block with `mode: create`. |
 
 ## The configuration check line
 

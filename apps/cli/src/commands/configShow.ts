@@ -223,7 +223,8 @@ function isWithin(field: string, key: string): boolean {
 }
 
 /** The problems the checks below find by key, each at a key the schema names,
- * which holds no colon. A placeholder is found in a setting's own value. */
+ * which holds no colon. One at a block's key is each of its settings'. A
+ * placeholder is found in a setting's own value. */
 function problemsByKey(
   spec: ExchangeSpec,
   injectedKeys: readonly string[],
@@ -318,7 +319,9 @@ export function configSettings(configFile: string): ConfigShowSetting[] {
   return settings.map((shown) => {
     if (shown.source === "default") return shown;
     const own = problems
-      .filter(({ field }) => isWithin(field, shown.key))
+      .filter(
+        ({ field }) => isWithin(field, shown.key) || isWithin(shown.key, field),
+      )
       .map(({ problem }) => problem);
     if (holdingPlaceholder.has(shown)) own.unshift("placeholder");
     return own.length === 0 ? shown : { ...shown, problems: [...new Set(own)] };
