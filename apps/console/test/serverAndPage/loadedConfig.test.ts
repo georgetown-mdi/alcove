@@ -300,7 +300,6 @@ describe("the authoring state a loaded document seeds", () => {
       maxAgeEnabled: RECEIPTS_DEFAULT.maxAgeEnabled,
       maxAgeDays: RECEIPTS_DEFAULT.maxAgeDays,
     });
-    expect(state.records).toEqual({});
   });
 
   test("the receipts card opens on the mode the file states", () => {
@@ -328,17 +327,6 @@ describe("the authoring state a loaded document seeds", () => {
       receiptsIntentFields({ ...RECEIPTS_DEFAULT, ...state.receipts })
         .tokenMaxAgeDays,
     ).toBe(30);
-  });
-
-  test("the enforcement records reach the intent fields verbatim", () => {
-    const state = authoringStateFromDocument(
-      disclosed({
-        expectedPartnerDeduplicate: false,
-      }),
-    );
-    expect(state.records).toEqual({
-      expectedPartnerDeduplicate: false,
-    });
   });
 
   test("a filedrop document seeds no connection form", () => {

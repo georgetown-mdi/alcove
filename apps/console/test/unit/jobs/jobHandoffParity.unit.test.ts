@@ -30,9 +30,10 @@ import type { Standardization } from "@alcove/linkage-terms/standardizationSchem
 
 /**
  * The graduation invariant, pinned against drift: everything the console lets an
- * operator author reaches the recurring-run hand-off -- the exchange mode's
- * portable `alcove.yaml` or the zero-setup mode's command line -- and the
- * composed configuration stays one format with one validator, core's.
+ * operator author reaches the recurring run -- the `alcove.yaml` a mint writes
+ * into the working folder, which the scheduled `alcove exchange` runs on, or
+ * the zero-setup mode's command line -- and the composed configuration stays
+ * one format with one validator, core's.
  *
  * The enumerations below are `Record`s keyed by the authoring surface's own
  * TYPES, so a field added to {@link JobExchangeOptions} or to either intent
@@ -43,7 +44,7 @@ import type { Standardization } from "@alcove/linkage-terms/standardizationSchem
  * first scheduled run.
  */
 
-/** Where one authorable member is passed into the hand-off. */
+/** Where one authorable member is stated for the recurring run. */
 type HandoffRoute =
   /** A top-level key of the composed `alcove.yaml`. */
   | { carries: "configKey"; key: string }
@@ -136,12 +137,12 @@ const MAXIMAL_STANDARDIZATION: Standardization = [
 ];
 
 /** A schema-valid shared secret whose base64 run is distinct from the all-`A`
- * host-key fingerprint, so an absent-from-the-template assertion is neither
+ * host-key fingerprint, so an absent-from-the-document assertion is neither
  * satisfied nor defeated by the pin sitting beside it. */
 const DISTINCT_SECRET = "b".repeat(42) + "A";
 
-/** The container-internal paths the LIVE run composes, none of which may appear
- * in a template the operator sends to another machine. */
+/** The container-internal paths the working folder's `alcove.yaml` names, none
+ * of which may appear in a hand-off read on another machine. */
 const CONTAINER_SIGNING_IDENTITY = "/data/jobs/job-7/signing-identity.json";
 /** The container-internal credential reference the authored server entry holds. */
 const CONTAINER_CREDENTIAL_PATH = "@/etc/alcove/prod-east-password";
@@ -152,7 +153,6 @@ function maximalExchangeIntent(): JobSftpExchangeIntent {
     sharedSecret: DISTINCT_SECRET,
     metadata: MAXIMAL_METADATA,
     standardization: MAXIMAL_STANDARDIZATION,
-    expectedPartnerDeduplicate: false,
     side: "inviter",
     options: MAXIMAL_OPTIONS,
     eventStream: true,
@@ -188,15 +188,15 @@ const EXCHANGE_INTENT_ROUTES: Record<
 > = {
   mode: {
     carries: "nothing",
-    because: "it selects the config template over the command template",
+    because: "it selects a run of the working folder's files",
   },
   channel: { carries: "configKey", key: "connection" },
   linkageTerms: { carries: "configKey", key: "linkage_terms" },
   sharedSecret: {
     carries: "nothing",
     because:
-      "the secret rides the on-disk key file the hand-off tells the operator " +
-      "to copy; no template ever carries it",
+      "alcove invite and alcove accept write it into the key file the hand-off " +
+      "tells the operator to copy; no hand-off carries it",
   },
   inputCsv: {
     carries: "nothing",
@@ -212,19 +212,16 @@ const EXCHANGE_INTENT_ROUTES: Record<
   },
   metadata: { carries: "configKey", key: "metadata" },
   standardization: { carries: "configKey", key: "standardization" },
-  expectedPartnerDeduplicate: {
-    carries: "configKey",
-    key: "expected_partner_deduplicate",
-  },
   side: {
     carries: "nothing",
-    because: "it names this party's side, which no composer reads",
+    because:
+      "it names this party's side, which the files a run reads already fix",
   },
   mountedConfigurationOpened: {
     carries: "nothing",
     because:
-      "it selects a run of the working folder's own files, whose hand-off " +
-      "is those files as they stand",
+      "it says which control started the run of the working folder's files, " +
+      "not what the exchange does",
   },
   options: { carries: "tuningOptions" },
   eventStream: {
@@ -260,7 +257,7 @@ const ZERO_SETUP_INTENT_ROUTES: Record<
 > = {
   mode: {
     carries: "nothing",
-    because: "it selects the command template over the config template",
+    because: "it selects a command line over the working folder's files",
   },
   channel: {
     carries: "nothing",
@@ -301,24 +298,33 @@ const ZERO_SETUP_INTENT_ROUTES: Record<
   csvDelimiter: { carries: "argvToken", token: "--csv-delimiter=|" },
 };
 
-/** The maximal exchange hand-off's template, as YAML text. */
-function maximalExchangeYaml(): string {
-  const handoff = buildJobHandoff(
-    maximalExchangeIntent(),
+/** `intent`'s configuration as a mint hands it to `alcove invite`. */
+function mintedYaml(intent: JobSftpExchangeIntent): string {
+  return composeSftpConfigDocument(
+    intent,
     testSftpServerEntry(),
-    { credentialPasted: false, filedropSplit: false },
+    CONTAINER_SIGNING_IDENTITY,
   );
-  if (handoff.template.kind !== "config")
-    throw new Error("an exchange hand-off composed no config template");
-  return handoff.template.yaml;
 }
+
+/** The maximal exchange's configuration. */
+function maximalExchangeYaml(): string {
+  return mintedYaml(maximalExchangeIntent());
+}
+
+/** What the manager knows of either maximal run. */
+const RUN_FACTS = {
+  credentialPasted: false,
+  filedropSplit: false,
+  credentials: testSftpServerEntry(),
+} as const;
 
 /** The maximal zero-setup hand-off's command tokens. */
 function maximalZeroSetupArgv(): Array<string> {
   const handoff = buildJobHandoff(
     maximalZeroSetupIntent(),
     testSftpServerEntry(),
-    { credentialPasted: false, filedropSplit: false },
+    RUN_FACTS,
   );
   if (handoff.template.kind !== "command")
     throw new Error("a zero-setup hand-off composed no command template");
@@ -337,7 +343,7 @@ describe("every authorable option graduates into the hand-off", () => {
     ).toBe(true);
   });
 
-  test("each tuning option reaches the exchange template's options block", () => {
+  test("each tuning option reaches the exchange configuration's options block", () => {
     const options = (
       parseYaml(maximalExchangeYaml()) as {
         connection: { options: Record<string, unknown> };
@@ -367,9 +373,9 @@ describe("every authorable option graduates into the hand-off", () => {
     }
   });
 
-  test("the exchange template's keys are exactly the routed ones", () => {
-    // Two-way: an authorable field routed to a key the template does not hold
-    // fails, and a key appearing in the template that no authorable field routes
+  test("the exchange configuration's keys are exactly the routed ones", () => {
+    // Two-way: an authorable field routed to a key the file does not hold
+    // fails, and a key appearing in the file that no authorable field routes
     // to fails -- which is what would catch a console-only key. The format
     // version is the writer's, stated in every file whatever was authored.
     const routedKeys = Object.values(EXCHANGE_INTENT_ROUTES)
@@ -429,7 +435,7 @@ describe("every authorable option graduates into the hand-off", () => {
 
   test("the linkage strategy graduates on the exchange mode inside the terms", () => {
     // The exchange mode has no `--linkage-strategy` of its own: the strategy is
-    // part of the linkage terms both parties agreed on, and the template holds
+    // part of the linkage terms both parties agreed on, and the file holds
     // them as they ran.
     // Without the matched-key column, which single-pass terms refuse.
     const { includeMatchingKey: _matchingKey, ...maximal } =
@@ -441,15 +447,12 @@ describe("every authorable option graduates into the hand-off", () => {
         linkageStrategy: "single-pass" as const,
       },
     };
-    const handoff = buildJobHandoff(intent, testSftpServerEntry(), {
-      credentialPasted: false,
-      filedropSplit: false,
-    });
-    const yaml =
-      handoff.template.kind === "config" ? handoff.template.yaml : "";
     expect(
-      (parseYaml(yaml) as { linkage_terms: { linkage_strategy: string } })
-        .linkage_terms.linkage_strategy,
+      (
+        parseYaml(mintedYaml(intent)) as {
+          linkage_terms: { linkage_strategy: string };
+        }
+      ).linkage_terms.linkage_strategy,
     ).toBe("single-pass");
   });
 
@@ -459,10 +462,7 @@ describe("every authorable option graduates into the hand-off", () => {
     // character (`normalizeCsvDelimiter`, packages/csv/src/csvDelimiter.ts).
     const intent = maximalZeroSetupIntent();
     intent.csvDelimiter = "\t";
-    const handoff = buildJobHandoff(intent, testSftpServerEntry(), {
-      credentialPasted: false,
-      filedropSplit: false,
-    });
+    const handoff = buildJobHandoff(intent, testSftpServerEntry(), RUN_FACTS);
     if (handoff.template.kind !== "command")
       throw new Error("a zero-setup hand-off composed no command template");
     expect(handoff.template.argv).toContain("--csv-delimiter=tab");
@@ -474,10 +474,7 @@ describe("every authorable option graduates into the hand-off", () => {
     // value, so a name typed with its own quotes gains a pair for it to take.
     const intent = maximalZeroSetupIntent();
     intent.identity = '"Agency A"';
-    const handoff = buildJobHandoff(intent, testSftpServerEntry(), {
-      credentialPasted: false,
-      filedropSplit: false,
-    });
+    const handoff = buildJobHandoff(intent, testSftpServerEntry(), RUN_FACTS);
     if (handoff.template.kind !== "command")
       throw new Error("a zero-setup hand-off composed no command template");
     expect(handoff.template.argv).toContain('--identity=""Agency A""');
@@ -485,19 +482,19 @@ describe("every authorable option graduates into the hand-off", () => {
 });
 
 describe("the composed config stays one format with one validator", () => {
-  test("the template parses through the same core entry point the CLI loads with", () => {
+  test("the document parses through the same core entry point the CLI loads with", () => {
     // `loadConfig` (apps/cli/src/commands/exchange.ts) parses the operator's
     // alcove.yaml through core's parseExchangeSpec and nothing else, so a
-    // template that survives this parse is one the CLI loads.
+    // document that survives this parse is one the CLI loads.
     expect(() =>
       parseExchangeSpec(parseYaml(maximalExchangeYaml())),
     ).not.toThrow();
   });
 
-  test("the template contains no key outside core's schema", () => {
+  test("the document contains no key outside core's schema", () => {
     // Re-serializing core's own parse of the document through the writer the
     // CLI's saveConfig uses reproduces it byte for byte: nothing in the
-    // template is outside the schema (it would be dropped), nothing the schema
+    // document is outside the schema (it would be dropped), nothing the schema
     // fills in is missing from it, and the guidance comments are the CLI's.
     const yaml = maximalExchangeYaml();
     expect(serializeExchangeDocument(parseExchangeSpec(parseYaml(yaml)))).toBe(
@@ -511,7 +508,6 @@ describe("the composed config stays one format with one validator", () => {
     expect(spec.linkageTerms).toEqual(intent.linkageTerms);
     expect(spec.metadata).toEqual(MAXIMAL_METADATA);
     expect(spec.standardization).toEqual(MAXIMAL_STANDARDIZATION);
-    expect(spec.expectedPartnerDeduplicate).toBe(false);
     expect(spec.retentionDisposition).toBe(intent.retentionDisposition);
     expect(spec.signing?.mode).toBe("certificate");
     expect(spec.signing?.partnerFingerprint).toBeUndefined();
@@ -532,24 +528,25 @@ describe("the composed config stays one format with one validator", () => {
 });
 
 describe("the placeholder invariants hold over every authorable option", () => {
-  test("the maximal exchange template contains no secret and no container path", () => {
+  test("the maximal exchange configuration and hand-off contain no secret, and the hand-off no container path", () => {
+    const intent = maximalExchangeIntent();
     const yaml = maximalExchangeYaml();
-    // The live run's own config, composed from the same intent and the same
-    // authored entry, holds exactly the container paths the template must not.
-    const live = composeSftpConfigDocument(
-      maximalExchangeIntent(),
-      testSftpServerEntry(),
-      CONTAINER_SIGNING_IDENTITY,
-    );
-    expect(live).toContain(CONTAINER_SIGNING_IDENTITY);
-    expect(live).toContain(CONTAINER_CREDENTIAL_PATH);
-
-    expect(yaml).not.toContain(maximalExchangeIntent().sharedSecret);
+    // The file the mint writes names this console's own paths, and the
+    // hand-off a placeholder for each.
+    expect(yaml).toContain(CONTAINER_SIGNING_IDENTITY);
+    expect(yaml).toContain(CONTAINER_CREDENTIAL_PATH);
+    expect(yaml).not.toContain(intent.sharedSecret);
     expect(yaml.toLowerCase()).not.toContain("secret");
-    expect(yaml).not.toContain(CONTAINER_CREDENTIAL_PATH);
-    expect(yaml).not.toContain(CONTAINER_SIGNING_IDENTITY);
-    expect(yaml).toContain(HANDOFF_CREDENTIAL_PATH_PLACEHOLDER);
-    expect(yaml).toContain(HANDOFF_SIGNING_IDENTITY_PLACEHOLDER);
+
+    const handoff = JSON.stringify(
+      buildJobHandoff(intent, undefined, RUN_FACTS),
+    );
+    expect(handoff).not.toContain(intent.sharedSecret);
+    expect(handoff.toLowerCase()).not.toContain("secret");
+    expect(handoff).not.toContain(CONTAINER_CREDENTIAL_PATH.slice(1));
+    expect(handoff).not.toContain(CONTAINER_SIGNING_IDENTITY);
+    expect(handoff).toContain(HANDOFF_CREDENTIAL_PATH_PLACEHOLDER.slice(1));
+    expect(handoff).toContain(HANDOFF_SIGNING_IDENTITY_PLACEHOLDER);
   });
 
   test("the maximal zero-setup command contains no secret and no container path", () => {

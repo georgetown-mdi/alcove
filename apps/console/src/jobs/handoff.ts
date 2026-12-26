@@ -1,6 +1,3 @@
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
-
 import {
   CREDENTIAL_FILE_FIELD_SPELLINGS,
   HANDOFF_CREDENTIAL_PATH_PLACEHOLDER,
@@ -11,34 +8,24 @@ import {
 import {
   HANDOFF_LOG_FILE_NAME,
   HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
-  bindPathsIn,
   credentialBindPaths,
   uniqueAbsoluteBindPaths,
 } from "@alcove/printed-run-commands/handoffBindPaths";
 
 import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
-import { isAcceptanceIntent } from "@alcove/console-job-api/intentSchemas";
 
 import { zeroSetupOptionsArgv, zeroSetupSftpArgv } from "./intentArgv";
 import { identityFlag } from "./capturedCliChild";
 
-import {
-  composeFiledropConfigSpec,
-  composeSftpConfigSpec,
-} from "./intentConfig";
-
 import type {
-  JobAcceptanceIntent,
   JobCreateIntent,
   JobExchangeIntent,
-  JobWebrtcExchangeIntent,
   JobZeroSetupIntent,
 } from "@alcove/console-job-api/intentSchemas";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 import type {
   HandoffKeptCredential,
-  HandoffSigningSetting,
   JobHandoff,
   JobHandoffTemplate,
 } from "@alcove/console-job-api/jobHandoff";
@@ -138,19 +125,11 @@ function placeholderCredentials(
   return placeholdered;
 }
 
-/** An exchange whose hand-off states a recomposed `alcove.yaml`. */
-type TemplatedExchangeIntent = Exclude<
-  JobExchangeIntent,
-  JobWebrtcExchangeIntent | JobAcceptanceIntent
->;
-
 /**
- * The hand-off of a run over the working folder's `alcove.yaml` and
- * `.alcove.key` -- every webrtc run's, a run's of an opened file, an
- * acceptance's, and an inviter's run over its minted pair -- the
- * `alcove exchange` command alone, run on the two files as they
- * stand. The CLI rotates the key and records the partner's pin in them, so no
- * recomposed template states what the next run needs. Each credential and
+ * The hand-off of an exchange, which runs over the working folder's
+ * `alcove.yaml` and `.alcove.key`: the `alcove exchange` command, run on the
+ * two files as they stand, since the CLI rotates the key and records the
+ * partner's pin in them. Each credential and
  * signing identity path the file names on this console is named by the
  * placeholder the panel has the operator set it to, and the shared folders by
  * their fixed mount points. Where `document` is given, the configuration on
@@ -196,7 +175,6 @@ function workingFolderHandoff(
     mode: "exchange",
     channel: intent.channel,
     usedKeyFile: !namesKeyStore,
-    keyFileBesideConfiguration: !namesKeyStore,
     credentialPasted: intent.channel === "sftp" && credentialPasted,
     ...(intent.channel === "sftp" &&
     credentialPasted &&
@@ -215,93 +193,6 @@ function workingFolderHandoff(
       argv: ["alcove", "exchange", ...handoffRunArgs(intent)],
     },
   };
-}
-
-/**
- * The exchange mode's portable template: the `alcove.yaml` text of
- * `handoffSpec` ({@link composedHandoffSpec}), beside the command that runs
- * it. The command ends on the same input/output positionals as the zero-setup
- * command, and names no config or key file: the panel has both copied into the
- * folder the command runs in.
- */
-function buildExchangeHandoffTemplate(
-  intent: JobExchangeIntent,
-  handoffSpec: ExchangeSpec,
-): JobHandoffTemplate {
-  return {
-    kind: "config",
-    yaml: handoffConfigDocument(handoffSpec),
-    argv: ["alcove", "exchange", ...handoffRunArgs(intent)],
-  };
-}
-
-/**
- * The settings a `certificate`-mode signing block in `handoffSpec` lacks, of
- * the two the CLI refuses the block without before it exchanges anything:
- * `linkage_terms.identity` (core's `assertCertificateModeNamesLocalParty`)
- * and `signing.identity_file` (the exchange command's
- * `assertSigningIdentityNamed`). Each test is the one its refusal makes.
- */
-function unsetCertificateSigningSettings(
-  handoffSpec: ExchangeSpec,
-): Array<HandoffSigningSetting> {
-  const { signing, linkageTerms } = handoffSpec;
-  if (signing?.mode !== "certificate") return [];
-  const unset: Array<HandoffSigningSetting> = [];
-  if (linkageTerms.identity === undefined) unset.push("linkage_terms.identity");
-  if (signing.identityFile === undefined) unset.push("signing.identity_file");
-  return unset;
-}
-
-/**
- * The exchange mode's composed blocks as the template states them, through the
- * SAME compose functions the live run used, so linkage terms, metadata,
- * standardization, and connection fields are byte-for-byte what ran, with
- * only the container paths substituted first (a placeholder-credential
- * server entry on sftp, the fixed mount points on filedrop, and
- * {@link HANDOFF_SIGNING_IDENTITY_PLACEHOLDER} as the signing path on both).
- * Recomposing, rather than reading and munging the on-disk file, keeps this
- * console's own container paths out by construction.
- */
-function composedHandoffSpec(
-  intent: TemplatedExchangeIntent,
-  serverEntry: JobSftpServerEntry | undefined,
-  filedropSplit: boolean,
-): ExchangeSpec {
-  if (intent.channel === "sftp") {
-    if (serverEntry === undefined)
-      throw new Error("sftp handoff reached compose without a resolved server");
-    return composeSftpConfigSpec(
-      intent,
-      placeholderServerEntry(serverEntry),
-      HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
-    );
-  }
-  const [inbound, outbound] = sharedFolderMountPoints(filedropSplit);
-  return composeFiledropConfigSpec(
-    intent,
-    inbound,
-    outbound,
-    HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
-  );
-}
-
-/**
- * The template's `alcove.yaml` text: core's
- * {@link serializeExchangeDocument}, the writer the CLI's own `saveConfig`
- * uses, over the composition -- so the file an operator takes to the command
- * line is the file Alcove itself would write for the same settings, guidance
- * comments included.
- *
- * The composition is re-validated before it is written, and the parse fixes
- * the key order: the schema's, which is the order Alcove writes a
- * configuration it loaded. Core's serializer strips
- * `authentication.shared_secret` and `expires` from whatever it is handed.
- *
- * @throws {ZodError} if the composition fails exchange-file validation.
- */
-function handoffConfigDocument(composed: ExchangeSpec): string {
-  return serializeExchangeDocument(parseExchangeSpec(composed));
 }
 
 /**
@@ -408,25 +299,21 @@ interface JobHandoffRunFacts {
    */
   keyStoreNamed?: boolean;
   /**
-   * Present where the run's configuration is the working folder's
-   * `alcove.yaml`, as every webrtc run's, an opened file's run's, and an
-   * inviter's run over its minted pair's are: the credential fields its
-   * server block states, and the file as parsed where the CLI ran over one
-   * already there, whose settings the run uses rather than the intent's.
+   * The credential fields the server block of an exchange's `alcove.yaml`
+   * states. Unread for a zero-setup run, whose server is the entry given.
    */
-  workingFolder?: {
-    credentials: Partial<Record<CredentialFileField, string>>;
-    document?: ExchangeSpec;
-  };
+  credentials: Partial<Record<CredentialFileField, string>>;
+  /**
+   * The working folder's `alcove.yaml` as parsed, where the console ran over
+   * one already there, whose settings the run uses rather than the intent's.
+   */
+  document?: ExchangeSpec;
 }
 
 /**
  * Build the recurring-run hand-off from a job's create intent and the resources it
  * ran against, captured at job creation so it reflects exactly what ran (rather
- * than re-reading authored state that a later action could change). The exchange
- * arm recomposes the config template, except for a run whose own
- * configuration is in the working folder; the zero-setup arm the command
- * template.
+ * than re-reading authored state that a later action could change).
  */
 export function buildJobHandoff(
   intent: JobCreateIntent,
@@ -436,45 +323,26 @@ export function buildJobHandoff(
     credentialKept,
     filedropSplit,
     keyStoreNamed = false,
-    workingFolder,
+    credentials,
+    document,
   }: JobHandoffRunFacts,
 ): JobHandoff {
   const split = intent.channel === "filedrop" && filedropSplit;
-  const credentialPastedOnSftp = intent.channel === "sftp" && credentialPasted;
   if (intent.mode === "zeroSetup")
     return {
       mode: "zeroSetup",
       channel: intent.channel,
       usedKeyFile: false,
-      keyFileBesideConfiguration: false,
-      credentialPasted: credentialPastedOnSftp,
+      credentialPasted: intent.channel === "sftp" && credentialPasted,
       usedSigningIdentity: false,
       ...buildZeroSetupHandoffTemplate(intent, serverEntry, split),
     };
-  if (intent.channel === "webrtc" || workingFolder !== undefined)
-    return workingFolderHandoff(intent, {
-      credentialPasted,
-      credentialKept,
-      filedropSplit,
-      credentials: workingFolder?.credentials ?? {},
-      keyStoreNamed,
-      document: workingFolder?.document,
-    });
-  if (isAcceptanceIntent(intent))
-    throw new Error(
-      "an acceptance's hand-off is of the working folder's files",
-    );
-  const handoffSpec = composedHandoffSpec(intent, serverEntry, split);
-  const signingSettingsToSet = unsetCertificateSigningSettings(handoffSpec);
-  return {
-    mode: "exchange",
-    channel: intent.channel,
-    usedKeyFile: true,
-    keyFileBesideConfiguration: false,
-    credentialPasted: credentialPastedOnSftp,
-    usedSigningIdentity: intent.signing?.mode === "certificate",
-    ...(signingSettingsToSet.length > 0 ? { signingSettingsToSet } : {}),
-    bindPaths: bindPathsIn(handoffSpec),
-    template: buildExchangeHandoffTemplate(intent, handoffSpec),
-  };
+  return workingFolderHandoff(intent, {
+    credentialPasted,
+    credentialKept,
+    filedropSplit,
+    credentials,
+    keyStoreNamed,
+    document,
+  });
 }

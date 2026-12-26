@@ -33,8 +33,8 @@ import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 import {
   STUB_CLI_PATH,
   VALID_SHARED_SECRET,
-  validIntent,
   validLinkageTerms,
+  validWebrtcIntent,
 } from "../../utils/jobFixtures";
 
 import type { RelayCheckOffer, RelayCheckResult } from "@jobs/relayCheck";
@@ -355,7 +355,12 @@ describe("a started check", () => {
       STUB_FD3_EVENTS: "[]",
     });
     const { configurationDigest } = available(manager.relayCheckOffer());
-    await manager.createJob(validIntent());
+    await manager.createJob(
+      validWebrtcIntent({
+        sharedSecret: undefined,
+        mountedConfigurationOpened: true,
+      }),
+    );
 
     expect(await manager.checkRelay({ configurationDigest })).toEqual({
       kind: "exchange-running",

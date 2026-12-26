@@ -40,11 +40,11 @@ import type {
 } from "@alcove/console-job-api/intentSchemas";
 import type { JobRecord } from "@jobs/jobManager";
 
-// Which console runs keep a partner fingerprint adopted at first contact in
+// Every console run keeps a partner fingerprint adopted at first contact in
 // the working folder's alcove.yaml, measured per run kind: the stub CLI writes
 // the adopted value into the configuration it was started with, as the real
 // CLI does, and the test reads the working folder's file and the notice the
-// console relays. A run over the working folder's own configuration saves it.
+// console relays.
 
 const ADOPTED_FINGERPRINT = "E".repeat(42) + "A";
 
@@ -154,14 +154,12 @@ function workingFolderConfig(dataRoot: string): string {
 
 interface RunKind {
   kind: string;
-  saved: boolean;
   run: () => Promise<{ dataRoot: string; record: JobRecord }>;
 }
 
 const RUN_KINDS: Array<RunKind> = [
   {
     kind: "a WebRTC run of an invitation created in the console",
-    saved: true,
     async run() {
       const dataRoot = scratchDir("webrtc-invite");
       const manager = managerOver(dataRoot, await inviteStubEnv(), {
@@ -182,7 +180,6 @@ const RUN_KINDS: Array<RunKind> = [
   },
   {
     kind: "a WebRTC acceptance",
-    saved: true,
     async run() {
       const dataRoot = scratchDir("webrtc-accept");
       const manager = managerOver(dataRoot, acceptStubEnv(), {
@@ -198,7 +195,6 @@ const RUN_KINDS: Array<RunKind> = [
   },
   {
     kind: "a shared-folder acceptance",
-    saved: true,
     async run() {
       const dataRoot = scratchDir("filedrop-accept");
       const manager = managerOver(
@@ -218,7 +214,6 @@ const RUN_KINDS: Array<RunKind> = [
   },
   {
     kind: "an SFTP run of an invitation created in the console",
-    saved: true,
     async run() {
       const dataRoot = scratchDir("sftp-invite");
       const manager = managerOver(dataRoot, await inviteStubEnv(), {
@@ -242,7 +237,6 @@ const RUN_KINDS: Array<RunKind> = [
   },
   {
     kind: "a run of an opened WebRTC alcove.yaml",
-    saved: true,
     async run() {
       const dataRoot = mountedFolder({
         channel: "webrtc",
@@ -271,7 +265,6 @@ const RUN_KINDS: Array<RunKind> = [
   },
   {
     kind: "a run of an opened shared-folder alcove.yaml",
-    saved: true,
     async run() {
       const dataRoot = mountedFolder({
         channel: "filedrop",
@@ -285,7 +278,6 @@ const RUN_KINDS: Array<RunKind> = [
   },
   {
     kind: "a run of an opened SFTP alcove.yaml",
-    saved: true,
     async run() {
       const dataRoot = mountedFolder({
         channel: "sftp",
@@ -306,18 +298,13 @@ const RUN_KINDS: Array<RunKind> = [
 
 describe("where a partner fingerprint adopted at first contact is saved", () => {
   test.each(RUN_KINDS)(
-    "$kind: saved to the working folder is $saved",
-    async ({ run, saved }) => {
+    "$kind: saved to the working folder",
+    async ({ run }) => {
       const { dataRoot, record } = await run();
       expect(relayedNotice(record)).toBe(
-        partnerCertificatePinnedNotice(ADOPTED_FINGERPRINT, saved),
+        partnerCertificatePinnedNotice(ADOPTED_FINGERPRINT),
       );
-      if (saved)
-        expect(workingFolderConfig(dataRoot)).toContain(ADOPTED_FINGERPRINT);
-      else
-        expect(workingFolderConfig(dataRoot)).not.toContain(
-          ADOPTED_FINGERPRINT,
-        );
+      expect(workingFolderConfig(dataRoot)).toContain(ADOPTED_FINGERPRINT);
     },
   );
 });

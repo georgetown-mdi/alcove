@@ -353,7 +353,6 @@ describe("an SFTP or shared-folder acceptance", () => {
           ),
         ),
       );
-      expect(job.runsInWorkingFolder).toBe(true);
       expect(job.workingFolderPair).not.toBeNull();
       const accepted = recordedAccept(record);
       expect(accepted.invitation).toBe(invitation);
@@ -446,7 +445,9 @@ describe("an SFTP acceptance", () => {
       validSftpAcceptanceIntent({ options: { pollIntervalMs: 5000 } }),
     );
     const job = await exited(manager, id);
-    expect(job.runsInWorkingFolder).toBe(true);
+    expect(job.exchangeFiles?.configPath).toBe(
+      path.join(dataRoot, JOB_FILE_NAMES.config),
+    );
     expect(
       fs.readFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), "utf8"),
     ).toContain("poll_interval_ms: 5000");

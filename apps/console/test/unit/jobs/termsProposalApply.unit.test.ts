@@ -28,6 +28,9 @@ import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 import {
   STUB_CLI_PATH,
   VALID_SHARED_SECRET,
+  filedropInvitationRequest,
+  inviteInputDir,
+  inviteStubEnv,
   validIntent,
   validLinkageTerms,
 } from "../../utils/jobFixtures";
@@ -89,6 +92,7 @@ function managerFor(
   const manager = new JobManager({
     dataRoot: root,
     binaryPath: STUB_CLI_PATH,
+    jobInputDir: inviteInputDir(scratchDir),
     jobRendezvousDir: scratchDir("rvz"),
     childEnv: {
       STUB_FD3_EVENTS: JSON.stringify(events),
@@ -186,9 +190,12 @@ describe("applying the terms proposal a run of the opened configuration stopped 
     expect(terminal.termsChange).toEqual(REFUSAL_EVENT.termsChange);
   });
 
-  test("is unavailable to a run composed from the browser's own settings", async () => {
-    const root = mountedRoot();
-    const manager = managerFor(root);
+  test("is unavailable to a run over a minted invitation's pair", async () => {
+    const manager = managerFor(scratchDir("apply-minted"), {
+      ...(await inviteStubEnv()),
+      STUB_EXIT_CODE: "0",
+    });
+    await manager.mintInvitation(filedropInvitationRequest());
     const id = await manager.createJob(validIntent());
     const record = await settledRun(manager, id);
     expect(record.termsProposal).toBe("none");

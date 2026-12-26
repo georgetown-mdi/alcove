@@ -10,8 +10,6 @@ import { waitFor } from "@alcove/testkit/waitFor";
 import { stringify as stringifyYaml } from "yaml";
 
 import { formatLogPrefix } from "@alcove/untrusted-text/logger";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import { ERROR_MESSAGE_CHAIN_FIELD } from "@alcove/console-job-api/relayErrorChain";
@@ -19,6 +17,7 @@ import { ERROR_MESSAGE_CHAIN_FIELD } from "@alcove/console-job-api/relayErrorCha
 import * as cliDriver from "@jobs/cliDriver";
 import {
   ExchangeBusyError,
+  JobIntentUncomposableError,
   JobRendezvousRetainRequiredError,
   JobRendezvousUnavailableError,
   MountedSigningIdentityMismatchError,
@@ -54,6 +53,11 @@ import {
   awaitTerminalEmitted,
   composedConnection,
   composedServer,
+  filedropInvitationRequest,
+  inviteInputDir,
+  inviteStubEnv,
+  openedConfigurationRun,
+  sftpInvitationRequest,
   validInputFileIntent,
   validIntent,
   validLinkageTerms,
@@ -68,6 +72,8 @@ import type { CliDriverHandlers, CliRunDiagnostics } from "@jobs/cliDriver";
 import type {
   JobFiledropExchangeIntent,
   JobInputFileReference,
+  JobInvitationRequest,
+  JobSftpExchangeIntent,
 } from "@alcove/console-job-api/intentSchemas";
 import type { ExchangeErrorCategory } from "@psi/exchangeLifecycle";
 import type { JobApiClient } from "@psi/jobClient/serverJobExchangeDriver";
@@ -77,6 +83,10 @@ vi.mock("@jobs/workdir", { spy: true });
 
 const roots: Array<string> = [];
 const managers: Array<JobManager> = [];
+const folders = new WeakMap<
+  JobManager,
+  { dataRoot: string; sharedFolder: string; outboundSharedFolder?: string }
+>();
 const { scratchDir, cleanup: removeScratchDirs } = trackScratchDirs();
 
 afterEach(() => {
@@ -111,10 +121,12 @@ function makeManager(options: {
   jobSecretsDir?: string;
   credentialScratchDir?: string;
   recordJson?: string;
+  inviteEnv?: Record<string, string>;
 }): JobManager {
   // The stub reads its scenario from the child environment; the driver's
   // sanitized child env drops ambient vars, so pass the config through childEnv.
   const childEnv: NodeJS.ProcessEnv = {
+    ...options.inviteEnv,
     STUB_FD3_EVENTS: JSON.stringify(options.events ?? []),
   };
   if (options.raw !== undefined) childEnv.STUB_FD3_RAW = options.raw;
@@ -158,7 +170,43 @@ function makeManager(options: {
     childEnv,
   });
   managers.push(manager);
+  folders.set(manager, {
+    dataRoot: root,
+    sharedFolder: rendezvousDir,
+    outboundSharedFolder: options.jobRendezvousOutboundDir,
+  });
   return manager;
+}
+
+/** Create `intent` on `manager` as a run of the configuration opened in its
+ * working folder, over its mounted shared folders. */
+function createOpened(
+  manager: JobManager,
+  intent: JobFiledropExchangeIntent | JobSftpExchangeIntent = validIntent(),
+): Promise<string> {
+  const { dataRoot, ...connection } = folders.get(manager)!;
+  return manager.createJob(
+    openedConfigurationRun(dataRoot, intent, connection),
+  );
+}
+
+/** The options of a {@link makeManager} manager that can mint. */
+async function mintingOptions() {
+  return {
+    jobInputDir: inviteInputDir(scratchDir),
+    inviteEnv: await inviteStubEnv(),
+  };
+}
+
+/** The `alcove.yaml` minting `request` on `manager` writes. */
+async function mintedConfiguration(
+  manager: JobManager,
+  request: JobInvitationRequest,
+): Promise<string> {
+  const { dataRoot } = folders.get(manager)!;
+  fs.mkdirSync(dataRoot, { recursive: true });
+  await manager.mintInvitation(request);
+  return fs.readFileSync(path.join(dataRoot, "alcove.yaml"), "utf8");
 }
 
 /** Author a real file-reference SFTP connection on the manager so an sftp job can
@@ -201,12 +249,14 @@ function makeStubSpawnManager(): {
   });
   const root = tempDataRoot("slot-stub");
   roots.push(root);
+  const sharedFolder = scratchDir("rvz");
   const manager = new JobManager({
     dataRoot: root,
     binaryPath: STUB_CLI_PATH,
-    jobRendezvousDir: scratchDir("rvz"),
+    jobRendezvousDir: sharedFolder,
   });
   managers.push(manager);
+  folders.set(manager, { dataRoot: root, sharedFolder });
   return { manager, handlersRef };
 }
 
@@ -240,7 +290,7 @@ describe("JobManager end-to-end via the stub CLI", () => {
     signal,
   }) => {
     const manager = makeManager({ events: [RESULT_EVENT], exitCode: 0 });
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     const record = manager.getJob(id)!;
     await awaitTerminalEmitted(record);
     await awaitChildSettled(() => record.terminal !== null, signal);
@@ -251,7 +301,7 @@ describe("JobManager end-to-end via the stub CLI", () => {
 
   test("an interrupt (exit 130) maps to cancelled distinctly", async () => {
     const manager = makeManager({ exitCode: 130 });
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     const record = manager.getJob(id)!;
     await awaitTerminalEmitted(record);
     expect(record.status).toBe("cancelled");
@@ -261,7 +311,7 @@ describe("JobManager end-to-end via the stub CLI", () => {
 
   test("exit 143 maps to cancelled distinctly", async () => {
     const manager = makeManager({ exitCode: 143 });
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     const record = manager.getJob(id)!;
     await awaitTerminalEmitted(record);
     expect(record.terminal?.exitCode).toBe(143);
@@ -272,7 +322,7 @@ describe("JobManager end-to-end via the stub CLI", () => {
     // Exit 69 (transport failure) with NO fd-3 terminal event: the stream broke,
     // so the manager must synthesize a failure terminal.
     const manager = makeManager({ exitCode: 69 });
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     const record = manager.getJob(id)!;
     await awaitTerminalEmitted(record);
     expect(record.status).toBe("failed");
@@ -289,7 +339,7 @@ describe("JobManager end-to-end via the stub CLI", () => {
       exitCode: 64,
       stderr: "no linkage key satisfied the configured terms\n",
     });
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     const record = manager.getJob(id)!;
     await awaitTerminalEmitted(record);
     const terminal = record.events[record.events.length - 1].event;
@@ -321,7 +371,7 @@ describe("JobManager end-to-end via the stub CLI", () => {
       exitCode: 64,
       stderr: "the partner aborted the exchange\n",
     });
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     const record = manager.getJob(id)!;
     await awaitTerminalEmitted(record);
     await awaitChildSettled(() => record.terminal !== null, signal);
@@ -342,7 +392,7 @@ describe("JobManager end-to-end via the stub CLI", () => {
       exitCode: 64,
       stderr: "\u001b[2J\u0007\u202eevil\r\nconfig load failed",
     });
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     const record = manager.getJob(id)!;
     await awaitTerminalEmitted(record);
     const terminal = record.events[record.events.length - 1].event;
@@ -373,7 +423,7 @@ describe("JobManager end-to-end via the stub CLI", () => {
         exitCode: 64,
         stderr: line("ERROR", "an early one") + PROGRESS_LINES + after,
       });
-      const id = await manager.createJob(validIntent());
+      const id = await createOpened(manager);
       const record = manager.getJob(id)!;
       await awaitTerminalEmitted(record);
       const terminal = record.events[record.events.length - 1].event;
@@ -398,7 +448,7 @@ describe("JobManager end-to-end via the stub CLI", () => {
       exitCode: 73,
       outputFile: "a,b\n1,2\n",
     });
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     const record = manager.getJob(id)!;
     await awaitTerminalEmitted(record);
     await awaitChildSettled(() => record.terminal !== null, signal);
@@ -440,7 +490,7 @@ describe("JobManager end-to-end via the stub CLI", () => {
       ],
       exitCode: 73,
     });
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     const record = manager.getJob(id)!;
     await awaitTerminalEmitted(record);
     await awaitChildSettled(() => record.terminal !== null, signal);
@@ -458,7 +508,7 @@ describe("JobManager end-to-end via the stub CLI", () => {
       exitCode: 73,
       stderr: "ENOSPC: no space left on device\n",
     });
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     const record = manager.getJob(id)!;
     await awaitTerminalEmitted(record);
     await awaitChildSettled(() => record.terminal !== null, signal);
@@ -482,7 +532,7 @@ describe("JobManager end-to-end via the stub CLI", () => {
 
   test("an interrupt without a terminal event synthesizes a cancelled error", async () => {
     const manager = makeManager({ exitCode: 130 });
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     const record = manager.getJob(id)!;
     await awaitTerminalEmitted(record);
     const terminal = record.events[record.events.length - 1].event;
@@ -496,7 +546,7 @@ describe("JobManager end-to-end via the stub CLI", () => {
       raw: "this is not json\n",
       exitCode: 0,
     });
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     const record = manager.getJob(id)!;
     await awaitTerminalEmitted(record);
     const degraded = record.events.some(
@@ -570,7 +620,7 @@ describe("a synthesized persistence-loss terminal reaches the operator's alert",
     // is replayed, so a reworded synthesized message is re-composed here rather
     // than asserted against a copy of itself.
     const manager = makeManager({ exitCode: 73 });
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     const record = manager.getJob(id)!;
     await awaitTerminalEmitted(record);
 
@@ -599,7 +649,7 @@ describe("a run that exits with no terminal event, by the CLI's exit-code table"
       exitCode: 70,
       stderr: "a check on the run's own state failed\n",
     });
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     const record = manager.getJob(id)!;
     await awaitTerminalEmitted(record);
     await awaitChildSettled(() => record.terminal !== null, signal);
@@ -630,7 +680,7 @@ describe("a run that exits with no terminal event, by the CLI's exit-code table"
 
   test("exit 70 from a run that wrote nothing to stderr names no report below", async () => {
     const manager = makeManager({ exitCode: 70 });
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     const record = manager.getJob(id)!;
     await awaitTerminalEmitted(record);
     const terminal = record.events[record.events.length - 1].event;
@@ -643,7 +693,10 @@ describe("a run that exits with no terminal event, by the CLI's exit-code table"
 
   test("exit 70 from a run that captured a diagnostic log names that log", async () => {
     const { manager, handlersRef } = makeStubSpawnManager();
-    const id = await manager.createJob(validIntent({ diagnosticRun: true }));
+    const id = await createOpened(
+      manager,
+      validIntent({ diagnosticRun: true }),
+    );
     const record = manager.getJob(id)!;
     fs.writeFileSync(record.logPath!, "debug lines\n");
     handlersRef.current!.onTerminal(
@@ -664,7 +717,7 @@ describe("a run that exits with no terminal event, by the CLI's exit-code table"
       exitCode: 69,
       stderr: "the connection to the server was reset\n",
     });
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     const record = manager.getJob(id)!;
     await awaitTerminalEmitted(record);
     await awaitChildSettled(() => record.terminal !== null, signal);
@@ -687,7 +740,7 @@ describe("SSE replay", () => {
       events: [{ v: 1, type: "stage", id: "s1", label: "one" }, RESULT_EVENT],
       exitCode: 0,
     });
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     const record = manager.getJob(id)!;
     await awaitTerminalEmitted(record);
     const { replay } = manager.subscribe(record, 0, () => undefined);
@@ -704,7 +757,7 @@ describe("SSE replay", () => {
       ],
       exitCode: 0,
     });
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     const record = manager.getJob(id)!;
     await awaitTerminalEmitted(record);
     const { replay } = manager.subscribe(record, 1, () => undefined);
@@ -713,7 +766,7 @@ describe("SSE replay", () => {
 
   test("a live subscriber receives events appended after subscribe", async () => {
     const manager = makeManager({ events: [RESULT_EVENT], delayMs: 60 });
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     const record = manager.getJob(id)!;
     const seen: Array<BufferedEvent> = [];
     manager.subscribe(record, 0, (entry) => seen.push(entry));
@@ -741,8 +794,9 @@ describe("SSE replay", () => {
       jobRendezvousDir: scratchDir("rvz"),
     });
     managers.push(manager);
+    folders.set(manager, { dataRoot: root, sharedFolder: scratchDir("rvz") });
 
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     const record = manager.getJob(id)!;
     const healthy: Array<BufferedEvent> = [];
     manager.subscribe(record, 0, () => {
@@ -771,7 +825,7 @@ describe("event cap fails the job", () => {
     }));
     // Cap below the emitted count so the buffer overflows before the terminal.
     const manager = makeManager({ events, exitCode: 0, eventBufferCap: 3 });
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     const record = manager.getJob(id)!;
     await awaitTerminalEmitted(record);
     expect(record.status).toBe("failed");
@@ -802,8 +856,9 @@ describe("event cap fails the job", () => {
       jobRendezvousDir: scratchDir("rvz"),
     });
     managers.push(manager);
+    folders.set(manager, { dataRoot: root, sharedFolder: scratchDir("rvz") });
 
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     const record = manager.getJob(id)!;
     for (let i = 0; i < 5; i++)
       handlers.onEvent({
@@ -845,7 +900,8 @@ describe("progress in the event buffer", () => {
       jobRendezvousDir: scratchDir("rvz"),
     });
     managers.push(manager);
-    const id = await manager.createJob(validIntent());
+    folders.set(manager, { dataRoot: root, sharedFolder: scratchDir("rvz") });
+    const id = await createOpened(manager);
     return {
       record: manager.getJob(id)!,
       manager,
@@ -965,7 +1021,7 @@ describe("progress in the event buffer", () => {
 describe("cancellation and deletion", () => {
   test("cancelling a running job drives it to a cancelled terminal", async () => {
     const manager = makeManager({ delayMs: 5000 });
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     const record = manager.getJob(id)!;
     // Let the child come up, then cancel.
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -990,7 +1046,7 @@ describe("cancellation and deletion", () => {
       readyFile,
       cancelSigkillGraceMs: 4000,
     });
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     const record = manager.getJob(id)!;
     await waitFor(() => fs.existsSync(readyFile));
     manager.cancelJob(record);
@@ -1014,7 +1070,7 @@ describe("cancellation and deletion", () => {
       readyFile,
       ...options,
     });
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     const record = manager.getJob(id)!;
     await waitFor(() => fs.existsSync(readyFile));
     manager.cancelJob(record);
@@ -1106,7 +1162,7 @@ describe("cancellation and deletion", () => {
 
   test("the same exit with no cancel asked for is a failure", async () => {
     const manager = makeManager({ exitCode: 134 });
-    const record = manager.getJob(await manager.createJob(validIntent()))!;
+    const record = manager.getJob(await createOpened(manager))!;
     await waitFor(() => record.terminal !== null);
     expect(record.status).toBe("failed");
     expect(record.terminal?.outcome).toBe("failed");
@@ -1114,7 +1170,7 @@ describe("cancellation and deletion", () => {
 
   test("delete removes the record and the workdir", async () => {
     const manager = makeManager({ events: [RESULT_EVENT], exitCode: 0 });
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     const record = manager.getJob(id)!;
     await awaitTerminalEmitted(record);
     const workdir = record.workdir;
@@ -1130,7 +1186,7 @@ describe("cancellation and deletion", () => {
       exitCode: 0,
       outputFile: "id1,id2\n1,2\n",
     });
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     const record = manager.getJob(id)!;
     await awaitTerminalEmitted(record);
     expect(record.status).toBe("succeeded");
@@ -1143,7 +1199,7 @@ describe("cancellation and deletion", () => {
 
 test("the security error terminal is classified and closes the stream", async () => {
   const manager = makeManager({ events: [ERROR_EVENT], exitCode: 69 });
-  const id = await manager.createJob(validIntent());
+  const id = await createOpened(manager);
   const record = manager.getJob(id)!;
   await awaitTerminalEmitted(record);
   const terminal = record.events[record.events.length - 1].event;
@@ -1159,10 +1215,10 @@ describe("createJob failure cleanup", () => {
     vi.mocked(writeJobFile).mockImplementationOnce(() => {
       throw new Error("disk full");
     });
-    await expect(manager.createJob(validIntent())).rejects.toThrow("disk full");
-    expect(fs.readdirSync(root)).toEqual([]);
+    await expect(createOpened(manager)).rejects.toThrow("disk full");
+    expect(fs.readdirSync(root).sort()).toEqual([".alcove.key", "alcove.yaml"]);
     // The slot did not leak: a fresh job is immediately acceptable and runs.
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     const record = manager.getJob(id)!;
     await awaitTerminalEmitted(record);
     expect(record.status).toBe("succeeded");
@@ -1178,12 +1234,12 @@ describe("createJob failure cleanup", () => {
     vi.mocked(writeJobFile).mockImplementationOnce(() => {
       throw new Error("disk full");
     });
-    await expect(manager.createJob(validSftpIntent())).rejects.toThrow(
+    await expect(createOpened(manager, validSftpIntent())).rejects.toThrow(
       "disk full",
     );
-    expect(fs.readdirSync(root)).toEqual([]);
+    expect(fs.readdirSync(root).sort()).toEqual([".alcove.key", "alcove.yaml"]);
     // The slot did not leak: a subsequent job is accepted and runs.
-    const id = await manager.createJob(validSftpIntent());
+    const id = await createOpened(manager, validSftpIntent());
     const record = manager.getJob(id)!;
     await awaitTerminalEmitted(record);
     expect(record.status).toBe("succeeded");
@@ -1217,9 +1273,9 @@ describe("mounted work input read in place at create", () => {
         return { signal: () => true, isRunning: () => true };
       });
 
-    const inlineId = await manager0(dir).createJob(validIntent());
+    const inlineId = await createOpened(manager0(dir), validIntent());
     const managerB = manager0(dir);
-    const fileId = await managerB.createJob(validInputFileIntent(ref));
+    const fileId = await createOpened(managerB, validInputFileIntent(ref));
 
     const inline = captured.find((c) => c.workdir.endsWith(inlineId))!;
     const mounted = captured.find((c) => c.workdir.endsWith(fileId))!;
@@ -1244,7 +1300,7 @@ describe("mounted work input read in place at create", () => {
       exitCode: 0,
       jobInputDir: dir,
     });
-    const id = await manager.createJob(validInputFileIntent(ref));
+    const id = await createOpened(manager, validInputFileIntent(ref));
     const record = manager.getJob(id)!;
     await awaitTerminalEmitted(record);
     expect(record.status).toBe("succeeded");
@@ -1255,9 +1311,9 @@ describe("mounted work input read in place at create", () => {
     const manager = makeManager({ jobInputDir: dir });
     const root = roots[roots.length - 1]; // makeManager pushes the data root last
     await expect(
-      manager.createJob(validInputFileIntent({ name: "absent.csv" })),
+      createOpened(manager, validInputFileIntent({ name: "absent.csv" })),
     ).rejects.toBeInstanceOf(JobInputNotFoundError);
-    expect(fs.existsSync(root)).toBe(false);
+    expect(fs.readdirSync(root).sort()).toEqual([".alcove.key", "alcove.yaml"]);
   });
 
   test("an inputFile intent with no directory configured is JobInputNotFoundError", async () => {
@@ -1266,7 +1322,7 @@ describe("mounted work input read in place at create", () => {
     fs.mkdirSync(rvz, { recursive: true });
     const manager = makeManager({ jobRendezvousDir: rvz });
     await expect(
-      manager.createJob(validInputFileIntent()),
+      createOpened(manager, validInputFileIntent()),
     ).rejects.toBeInstanceOf(JobInputNotFoundError);
   });
 
@@ -1288,11 +1344,14 @@ describe("mounted work input read in place at create", () => {
       const manager = makeManager({ jobInputDir: dir });
 
       await expect(
-        manager.createJob(validInputFileIntent({ name: consoleWrittenName })),
+        createOpened(
+          manager,
+          validInputFileIntent({ name: consoleWrittenName }),
+        ),
       ).rejects.toBeInstanceOf(JobInputNotFoundError);
       expect(spawned).toEqual([]);
 
-      await manager.createJob(validInputFileIntent(ref));
+      await createOpened(manager, validInputFileIntent(ref));
       expect(spawned).toEqual([path.join(dir, ref.name)]);
       spy.mockRestore();
     },
@@ -1300,40 +1359,20 @@ describe("mounted work input read in place at create", () => {
 });
 
 describe("sftp server resolution", () => {
-  test("an absent server rejects every sftp intent and creates NO workdir", async () => {
-    const manager = makeManager({});
-    const root = roots[roots.length - 1];
-    await expect(manager.createJob(validSftpIntent())).rejects.toThrow(
-      SftpUnavailableError,
-    );
-    // The server resolves BEFORE the slot is claimed and BEFORE createWorkdir:
-    // nothing touched the disk, not even the data root.
-    expect(fs.existsSync(root)).toBe(false);
-  });
-
-  test("an sftp job completes end-to-end and writes an sftp config", async () => {
+  test("an sftp job completes end-to-end over the folder's alcove.yaml", async () => {
     const manager = makeManager({
       events: [RESULT_EVENT],
       exitCode: 0,
     });
-    const { credentialRef } = armSftpConnection(manager);
-    const id = await manager.createJob(validSftpIntent());
+    const id = await createOpened(manager, validSftpIntent());
     const record = manager.getJob(id)!;
     await awaitTerminalEmitted(record);
     expect(record.status).toBe("succeeded");
-    const configYaml = fs.readFileSync(`${record.workdir}/alcove.yaml`, "utf8");
-    const server = composedServer(configYaml);
-    expect(configYaml).toContain("channel: sftp");
-    expect(server.host).toBe("sftp.example.org");
-    // The authored connection's @path credential reference lands verbatim; no
-    // secret byte reaches the composed config.
-    expect(server.password).toBe(credentialRef);
-    expect(configYaml).not.toContain("s3cret");
   });
 
   test("filedrop jobs are unaffected by an absent sftp server", async () => {
     const manager = makeManager({ events: [RESULT_EVENT], exitCode: 0 });
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     const record = manager.getJob(id)!;
     await awaitTerminalEmitted(record);
     expect(record.status).toBe("succeeded");
@@ -1423,8 +1462,8 @@ describe("the in-app authored sftp connection", () => {
     expect(manager.sftpProjection()).toBeNull();
   });
 
-  test("an sftp job composes the authored connection into its config", async () => {
-    const manager = makeManager({ events: [RESULT_EVENT], exitCode: 0 });
+  test("an sftp mint writes the authored connection into alcove.yaml", async () => {
+    const manager = makeManager(await mintingOptions());
     const dir = tempDataRoot("secrets-compose");
     roots.push(dir);
     fs.mkdirSync(dir, { recursive: true });
@@ -1435,11 +1474,10 @@ describe("the in-app authored sftp connection", () => {
       hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
       credential: { kind: "ref", ref: `@${secretPath}`, credType: "password" },
     });
-    const id = await manager.createJob(validSftpIntent());
-    const record = manager.getJob(id)!;
-    await awaitTerminalEmitted(record);
-    expect(record.status).toBe("succeeded");
-    const configYaml = fs.readFileSync(`${record.workdir}/alcove.yaml`, "utf8");
+    const configYaml = await mintedConfiguration(
+      manager,
+      sftpInvitationRequest(),
+    );
     const server = composedServer(configYaml);
     expect(configYaml).toContain("channel: sftp");
     expect(server.host).toBe("authored.partner.example");
@@ -1447,8 +1485,8 @@ describe("the in-app authored sftp connection", () => {
     expect(configYaml).not.toContain("s3cret");
   });
 
-  test("a split-directory connection reaches the run's config as the pair", async () => {
-    const manager = makeManager({ events: [RESULT_EVENT], exitCode: 0 });
+  test("a split-directory connection reaches the minted alcove.yaml as the pair", async () => {
+    const manager = makeManager(await mintingOptions());
     const dir = tempDataRoot("secrets-split");
     roots.push(dir);
     fs.mkdirSync(dir, { recursive: true });
@@ -1466,28 +1504,25 @@ describe("the in-app authored sftp connection", () => {
     expect(projection.outboundPath).toBe("/exchange/out");
     expect(projection.path).toBeUndefined();
 
-    const id = await manager.createJob(
-      validSftpIntent({
-        options: {
-          retainFiles: true,
-          timestampInFilename: true,
-          locklessRendezvous: true,
-        },
-      }),
-    );
-    const record = manager.getJob(id)!;
-    await awaitTerminalEmitted(record);
-    expect(record.status).toBe("succeeded");
     const server = composedServer(
-      fs.readFileSync(`${record.workdir}/alcove.yaml`, "utf8"),
+      await mintedConfiguration(
+        manager,
+        sftpInvitationRequest({
+          options: {
+            retainFiles: true,
+            timestampInFilename: true,
+            locklessRendezvous: true,
+          },
+        }),
+      ),
     );
     expect(server.inbound_path).toBe("/exchange/in");
     expect(server.outbound_path).toBe("/exchange/out");
     expect(server.path).toBeUndefined();
   });
 
-  test("a split-directory connection refuses a job created without retain mode", async () => {
-    const manager = makeManager({});
+  test("a split-directory connection refuses a mint without retain mode", async () => {
+    const manager = makeManager(await mintingOptions());
     const dir = tempDataRoot("secrets-split-delete");
     roots.push(dir);
     fs.mkdirSync(dir, { recursive: true });
@@ -1500,7 +1535,9 @@ describe("the in-app authored sftp connection", () => {
       hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
       credential: { kind: "ref", ref: `@${secretPath}`, credType: "password" },
     });
-    await expect(manager.createJob(validSftpIntent())).rejects.toThrow();
+    await expect(
+      manager.mintInvitation(sftpInvitationRequest()),
+    ).rejects.toBeInstanceOf(JobIntentUncomposableError);
   });
 
   test("authoring resolves a mountRef against the manager's secrets mount", () => {
@@ -1556,7 +1593,7 @@ describe("the in-app authored sftp connection", () => {
   }) => {
     const manager = makeManager({ events: [RESULT_EVENT], exitCode: 0 });
     const shown = manager.authorSftpServer(authoredBody());
-    const id = await manager.createJob(validSftpIntent());
+    const id = await createOpened(manager, validSftpIntent());
     const record = manager.getJob(id)!;
     await awaitTerminalEmitted(record);
     await awaitChildSettled(() => record.terminal !== null, signal);
@@ -1642,20 +1679,18 @@ describe("the in-app authored sftp connection", () => {
     expect(manager.sftpProjection()?.host).toBe("file.example");
   });
 
-  test("a pasted credential composes into the sftp config as an @path, not a value", async () => {
+  test("a pasted credential reaches the minted alcove.yaml as an @path, not a value", async () => {
     const scratch = scratchDir("cred-scratch");
     const manager = makeManager({
-      events: [RESULT_EVENT],
-      exitCode: 0,
+      ...(await mintingOptions()),
       credentialScratchDir: scratch,
     });
     manager.authorSftpServer(rawBody("s3cret-in-config"));
-    const id = await manager.createJob(validSftpIntent());
-    const record = manager.getJob(id)!;
-    await awaitTerminalEmitted(record);
-    expect(record.status).toBe("succeeded");
-    const configYaml = fs.readFileSync(`${record.workdir}/alcove.yaml`, "utf8");
-    // The composed config holds the @path reference, never the pasted value.
+    const configYaml = await mintedConfiguration(
+      manager,
+      sftpInvitationRequest(),
+    );
+    // The written file holds the @path reference, never the pasted value.
     const server = composedServer(configYaml);
     expect(configYaml).toContain("channel: sftp");
     expect(String(server.password).startsWith(`@${scratch}/`)).toBe(true);
@@ -1666,9 +1701,14 @@ describe("the in-app authored sftp connection", () => {
     signal,
   }) => {
     const scratch = scratchDir("cred-scratch");
-    const manager = makeManager({ exitCode: 1, credentialScratchDir: scratch });
+    const manager = makeManager({
+      ...(await mintingOptions()),
+      events: [ERROR_EVENT],
+      credentialScratchDir: scratch,
+    });
     manager.authorSftpServer(rawBody("s3cret-for-retry"));
     const shown = manager.sftpProjection();
+    await mintedConfiguration(manager, sftpInvitationRequest());
     const failedId = await manager.createJob(validSftpIntent());
     const failed = manager.getJob(failedId)!;
     await awaitTerminalEmitted(failed);
@@ -1679,10 +1719,12 @@ describe("the in-app authored sftp connection", () => {
     expect(manager.sftpProjection()).toEqual(shown);
 
     const retryId = await manager.createJob(validSftpIntent());
-    const retry = manager.getJob(retryId)!;
-    await awaitTerminalEmitted(retry);
+    await awaitTerminalEmitted(manager.getJob(retryId)!);
     const server = composedServer(
-      fs.readFileSync(`${retry.workdir}/alcove.yaml`, "utf8"),
+      fs.readFileSync(
+        path.join(folders.get(manager)!.dataRoot, "alcove.yaml"),
+        "utf8",
+      ),
     );
     expect(server.host).toBe(shown?.host);
     const credentialPath = String(server.password).slice(1);
@@ -1708,24 +1750,25 @@ describe("sftp job driven by a mounted work input", () => {
     const root = roots[roots.length - 1];
     armSftpConnection(manager);
     await expect(
-      manager.createJob(
+      createOpened(
+        manager,
         validSftpIntent({
           inputCsv: undefined,
           inputFile: { name: "absent.csv" },
         }),
       ),
     ).rejects.toBeInstanceOf(JobInputNotFoundError);
-    // The input resolves inside the try, before createWorkdir: nothing on disk,
-    // not even the data root, and the slot is freed by the catch.
-    expect(fs.existsSync(root)).toBe(false);
+    // The input resolves inside the try, before createWorkdir: only the opened
+    // pair is on disk, and the slot is freed by the catch.
+    expect(fs.readdirSync(root).sort()).toEqual([".alcove.key", "alcove.yaml"]);
     // The slot did not leak: a subsequent valid job is accepted and runs.
-    const id = await manager.createJob(validSftpIntent());
+    const id = await createOpened(manager, validSftpIntent());
     const record = manager.getJob(id)!;
     await awaitTerminalEmitted(record);
     expect(record.status).toBe("succeeded");
   });
 
-  test("a valid inputFile reads the mount in place and composes the sftp config", async () => {
+  test("a valid inputFile is read in the mount", async () => {
     const { dir, ref } = writeInputDir("sftp-input-valid");
     const manager = makeManager({
       events: [RESULT_EVENT],
@@ -1733,7 +1776,8 @@ describe("sftp job driven by a mounted work input", () => {
       jobInputDir: dir,
     });
     armSftpConnection(manager);
-    const id = await manager.createJob(
+    const id = await createOpened(
+      manager,
       validSftpIntent({ inputCsv: undefined, inputFile: ref }),
     );
     const record = manager.getJob(id)!;
@@ -1741,20 +1785,22 @@ describe("sftp job driven by a mounted work input", () => {
     expect(fs.existsSync(path.join(record.workdir, "input.csv"))).toBe(false);
     await awaitTerminalEmitted(record);
     expect(record.status).toBe("succeeded");
-    const configYaml = fs.readFileSync(`${record.workdir}/alcove.yaml`, "utf8");
-    expect(configYaml).toContain("channel: sftp");
   });
 });
 
 describe("filedrop rendezvous facilitation", () => {
-  test("composes the configured rendezvous mount as the filedrop connection path", async () => {
+  test("mints the configured rendezvous mount as the filedrop connection path", async () => {
     const rvz = tempDataRoot("rvz-path");
     roots.push(rvz);
     fs.mkdirSync(rvz, { recursive: true });
-    const manager = makeManager({ jobRendezvousDir: rvz });
-    const id = await manager.createJob(validIntent());
-    const record = manager.getJob(id)!;
-    const configYaml = fs.readFileSync(`${record.workdir}/alcove.yaml`, "utf8");
+    const manager = makeManager({
+      ...(await mintingOptions()),
+      jobRendezvousDir: rvz,
+    });
+    const configYaml = await mintedConfiguration(
+      manager,
+      filedropInvitationRequest(),
+    );
     expect(configYaml).toContain("channel: filedrop");
     expect(configYaml).toContain(`path: ${rvz}`);
   });
@@ -1768,9 +1814,9 @@ describe("filedrop rendezvous facilitation", () => {
       childEnv: { STUB_FD3_EVENTS: "[]" },
     });
     managers.push(manager);
-    await expect(manager.createJob(validIntent())).rejects.toBeInstanceOf(
-      JobRendezvousUnavailableError,
-    );
+    await expect(
+      manager.createJob(validZeroSetupIntent()),
+    ).rejects.toBeInstanceOf(JobRendezvousUnavailableError);
     expect(fs.existsSync(root)).toBe(false);
   });
 
@@ -1782,7 +1828,6 @@ describe("filedrop rendezvous facilitation", () => {
     roots.push(root);
     fs.mkdirSync(root, { recursive: true });
     fs.writeFileSync(path.join(root, "patients.csv"), "id\n1\n");
-    fs.writeFileSync(path.join(root, "alcove.yaml"), "");
     const manager = new JobManager({
       dataRoot: root,
       binaryPath: STUB_CLI_PATH,
@@ -1791,7 +1836,8 @@ describe("filedrop rendezvous facilitation", () => {
       childEnv: { STUB_FD3_EVENTS: JSON.stringify([RESULT_EVENT]) },
     });
     managers.push(manager);
-    const id = await manager.createJob(validIntent());
+    folders.set(manager, { dataRoot: root, sharedFolder: root });
+    const id = await createOpened(manager);
     const warnings = manager
       .getJob(id)!
       .events.map((entry) => entry.event)
@@ -1811,7 +1857,7 @@ describe("filedrop rendezvous facilitation", () => {
       exitCode: 0,
       jobRendezvousDir: rvz,
     });
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     const record = manager.getJob(id)!;
     const warnings = record.events.filter(
       (entry) => entry.event.type === "warning",
@@ -1833,7 +1879,7 @@ describe("filedrop rendezvous facilitation", () => {
       exitCode: 0,
       jobRendezvousDir: rvz,
     });
-    const id = await manager.createJob(intent);
+    const id = await createOpened(manager, intent);
     return manager
       .getJob(id)!
       .events.map((logged) => logged.event)
@@ -1893,7 +1939,9 @@ describe("filedrop rendezvous facilitation", () => {
 
 describe("a split-provisioned filedrop console", () => {
   /** A manager mounted with two disjoint, existing rendezvous legs. */
-  function splitManager(options: { events?: Array<unknown> } = {}): {
+  function splitManager(
+    options: Partial<Parameters<typeof makeManager>[0]> = {},
+  ): {
     manager: JobManager;
     inbound: string;
     outbound: string;
@@ -1920,16 +1968,13 @@ describe("a split-provisioned filedrop console", () => {
     locklessRendezvous: true,
   };
 
-  test("composes both mounts as the inbound/outbound pair, never a shared path", async () => {
-    const { manager, inbound, outbound } = splitManager({
-      events: [RESULT_EVENT],
-    });
-    const id = await manager.createJob(
-      validIntent({ options: RETAIN_OPTIONS }),
-    );
-    const record = manager.getJob(id)!;
+  test("mints both mounts as the inbound/outbound pair, never a shared path", async () => {
+    const { manager, inbound, outbound } = splitManager(await mintingOptions());
     const connection = composedConnection(
-      fs.readFileSync(`${record.workdir}/alcove.yaml`, "utf8"),
+      await mintedConfiguration(
+        manager,
+        filedropInvitationRequest({ options: RETAIN_OPTIONS }),
+      ),
     );
     expect(connection.channel).toBe("filedrop");
     expect(connection.inbound_path).toBe(inbound);
@@ -1939,9 +1984,9 @@ describe("a split-provisioned filedrop console", () => {
 
   test("refuses a job created without retain mode, leaving nothing on disk", async () => {
     const { manager } = splitManager();
-    await expect(manager.createJob(validIntent())).rejects.toBeInstanceOf(
-      JobRendezvousRetainRequiredError,
-    );
+    await expect(
+      manager.createJob(validZeroSetupIntent()),
+    ).rejects.toBeInstanceOf(JobRendezvousRetainRequiredError);
     // The refusal lands before the slot is claimed, so the next create is free to
     // take it rather than meeting a busy exchange.
     expect(manager.occupiedSlotId()).toBeNull();
@@ -1953,7 +1998,7 @@ describe("a split-provisioned filedrop console", () => {
         "the two rendezvous folders resolve to one directory",
     });
     await expect(
-      manager.createJob(validIntent({ options: RETAIN_OPTIONS })),
+      manager.createJob(validZeroSetupIntent({ options: RETAIN_OPTIONS })),
     ).rejects.toBeInstanceOf(JobRendezvousUnavailableError);
   });
 
@@ -1967,7 +2012,8 @@ describe("a split-provisioned filedrop console", () => {
       jobRendezvousOutboundDir: outbound,
     });
     fs.writeFileSync(path.join(inbound, "console-partner-lock.json"), "");
-    const id = await manager.createJob(
+    const id = await createOpened(
+      manager,
       validIntent({ options: RETAIN_OPTIONS }),
     );
     const record = manager.getJob(id)!;
@@ -2005,20 +2051,22 @@ describe("a split-provisioned filedrop console", () => {
     expect(connectionArgs).toContain(`--outbound-path=${outbound}`);
   });
 
-  test("names both legs on the hand-off template at the fixed mount points", async () => {
-    const { manager, inbound, outbound } = splitManager({
-      events: [RESULT_EVENT],
-    });
+  test("binds both legs on the hand-off at the fixed mount points", async () => {
+    const { manager, inbound, outbound } = splitManager(await mintingOptions());
+    await mintedConfiguration(
+      manager,
+      filedropInvitationRequest({ options: RETAIN_OPTIONS }),
+    );
     const id = await manager.createJob(
       validIntent({ options: RETAIN_OPTIONS }),
     );
     const handoff = manager.getJobHandoff(id)!;
-    const yaml =
-      handoff.template.kind === "config" ? handoff.template.yaml : "";
-    expect(yaml).toMatch(/inbound_path: "?\/rendezvous"?$/m);
-    expect(yaml).toMatch(/outbound_path: "?\/rendezvous-out"?$/m);
-    expect(yaml).not.toContain(inbound);
-    expect(yaml).not.toContain(outbound);
+    expect(handoff.bindPaths).toEqual([
+      { path: "/rendezvous", readOnly: false },
+      { path: "/rendezvous-out", readOnly: false },
+    ]);
+    expect(JSON.stringify(handoff)).not.toContain(inbound);
+    expect(JSON.stringify(handoff)).not.toContain(outbound);
   });
 
   test("an outbound leg with no inbound one still joins the credential exclusions", () => {
@@ -2217,7 +2265,7 @@ describe("the single exchange slot", () => {
     // The slot occupant's id rides the error so the route can emit it and the
     // browser can re-attach to the running exchange.
     const manager = makeManager({ delayMs: 5000 });
-    const firstId = await manager.createJob(validIntent());
+    const firstId = await createOpened(manager);
     const first = manager.getJob(firstId)!;
 
     const error = await manager
@@ -2235,7 +2283,7 @@ describe("the single exchange slot", () => {
       delayMs: 5000,
     });
     armSftpConnection(manager);
-    const firstId = await manager.createJob(validIntent());
+    const firstId = await createOpened(manager);
     const first = manager.getJob(firstId)!;
 
     await expect(manager.createJob(validIntent())).rejects.toThrow(
@@ -2254,7 +2302,7 @@ describe("the single exchange slot", () => {
       delayMs: 5000,
     });
     armSftpConnection(manager);
-    const firstId = await manager.createJob(validSftpIntent());
+    const firstId = await createOpened(manager, validSftpIntent());
     const first = manager.getJob(firstId)!;
 
     await expect(manager.createJob(validSftpIntent())).rejects.toThrow(
@@ -2272,7 +2320,7 @@ describe("the single exchange slot", () => {
     signal,
   }) => {
     const manager = makeManager({ delayMs: 5000 });
-    const firstId = await manager.createJob(validIntent());
+    const firstId = await createOpened(manager);
     const first = manager.getJob(firstId)!;
 
     // The overflow path SIGKILLs and fails the job, but the exchange was never
@@ -2296,7 +2344,7 @@ describe("the single exchange slot", () => {
 
   test("DELETE of a running job holds the slot until the child's exit", async () => {
     const { manager, handlersRef } = makeStubSpawnManager();
-    const firstId = await manager.createJob(validIntent());
+    const firstId = await createOpened(manager);
 
     expect(await manager.deleteJob(firstId)).toBe(true);
     // Deleted, but the SIGKILLed child has not closed: the slot is still occupied,
@@ -2310,7 +2358,7 @@ describe("the single exchange slot", () => {
       { outcome: "failed", exitCode: null, signal: "SIGKILL" },
       NO_DIAGNOSTICS,
     );
-    const secondId = await manager.createJob(validIntent());
+    const secondId = await createOpened(manager);
     expect(secondId).not.toBe(firstId);
   });
 
@@ -2318,7 +2366,7 @@ describe("the single exchange slot", () => {
     signal,
   }) => {
     const manager = makeManager({ events: [RESULT_EVENT], exitCode: 0 });
-    const firstId = await manager.createJob(validIntent());
+    const firstId = await createOpened(manager);
     const first = manager.getJob(firstId)!;
     await awaitTerminalEmitted(first);
     await awaitChildSettled(() => first.terminal !== null, signal);
@@ -2330,13 +2378,13 @@ describe("the single exchange slot", () => {
 
     expect(await manager.deleteJob(firstId)).toBe(true);
     expect(manager.getJob(firstId)).toBeUndefined();
-    const secondId = await manager.createJob(validIntent());
+    const secondId = await createOpened(manager);
     expect(secondId).not.toBe(firstId);
   });
 
   test("DELETE of a running job 404s the surface immediately", async () => {
     const { manager } = makeStubSpawnManager();
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     expect(manager.getJob(id)).toBeDefined();
     expect(await manager.deleteJob(id)).toBe(true);
     // The slot is still occupied (child not yet closed), but the surface is gone.
@@ -2355,7 +2403,7 @@ describe("occupiedSlotId reports the slot occupant", () => {
     signal,
   }) => {
     const manager = makeManager({ events: [RESULT_EVENT], exitCode: 0 });
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     // Occupied the instant the exchange holds the slot -- exactly when a create
     // would 409 -- and it stays occupied through the settled-but-undeleted state.
     expect(manager.occupiedSlotId()).toBe(id);
@@ -2370,7 +2418,7 @@ describe("occupiedSlotId reports the slot occupant", () => {
 
   test("stays the occupant id while deleted but the child is still dying", async () => {
     const { manager, handlersRef } = makeStubSpawnManager();
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     expect(manager.occupiedSlotId()).toBe(id);
 
     // Deleted, but the SIGKILLed child has not closed: the slot is held under the
@@ -2446,7 +2494,7 @@ describe("the disk-only DELETE arm", () => {
     // The active-matching arm owns the running exchange's id; a re-delete must not
     // fall through to the disk arm and touch a workdir a live or dying child owns.
     const { manager } = makeStubSpawnManager();
-    const id = await manager.createJob(validIntent());
+    const id = await createOpened(manager);
     expect(await manager.deleteJob(id)).toBe(true);
     // The child is still "running", so the slot is held under this id; the disk
     // arm refuses it.
@@ -2481,6 +2529,10 @@ describe("a filedrop run that shares the signing identity", () => {
       jobRendezvousOutboundDir: options.jobRendezvousOutboundDir,
     });
     managers.push(manager);
+    folders.set(manager, {
+      dataRoot: options.dataRoot,
+      sharedFolder: options.jobRendezvousDir ?? options.dataRoot,
+    });
     return manager;
   }
 
@@ -2507,7 +2559,10 @@ describe("a filedrop run that shares the signing identity", () => {
     const manager = makeSigningManager({ dataRoot: root });
     expect(warnedOf(manager)).toEqual([{ place: "workingFolder" }]);
     for (const mode of ["none", "certificate"] as const) {
-      const id = await manager.createJob(validIntent({ signing: { mode } }));
+      const id = await createOpened(
+        manager,
+        validIntent({ signing: { mode } }),
+      );
       await awaitTerminalEmitted(manager.getJob(id)!);
       await manager.deleteJob(id);
     }
@@ -2598,7 +2653,7 @@ describe("a filedrop run that shares the signing identity", () => {
     const manager = makeSigningManager({ dataRoot: root });
     expect(warnedOf(manager)).toEqual([]);
     await expect(
-      manager.createJob(validIntent({ signing: { mode: "none" } })),
+      createOpened(manager, validIntent({ signing: { mode: "none" } })),
     ).resolves.toBeTypeOf("string");
   });
 
@@ -2610,7 +2665,7 @@ describe("a filedrop run that shares the signing identity", () => {
     const root = scratchDir("signing-first-run");
     const manager = makeSigningManager({ dataRoot: root });
     await expect(
-      manager.createJob(validIntent({ signing: { mode: "certificate" } })),
+      createOpened(manager, validIntent({ signing: { mode: "certificate" } })),
     ).resolves.toBeTypeOf("string");
   });
 
@@ -2650,7 +2705,7 @@ describe("a filedrop run that shares the signing identity", () => {
     // exchange on the busy rejection alone.
     const root = scratchDir("signing-busy");
     const manager = makeSigningManager({ dataRoot: root, delayMs: 5000 });
-    const running = await manager.createJob(validIntent());
+    const running = await createOpened(manager);
     writeIdentity(root);
     const error = await manager
       .createJob(validIntent())
@@ -2666,7 +2721,7 @@ describe("a filedrop run that shares the signing identity", () => {
     writeIdentity(root);
     const manager = makeSigningManager({ dataRoot: root });
     armSftpConnection(manager);
-    await expect(manager.createJob(validSftpIntent())).resolves.toBeTypeOf(
+    await expect(createOpened(manager, validSftpIntent())).resolves.toBeTypeOf(
       "string",
     );
   });
@@ -2735,7 +2790,7 @@ describe("a filedrop run that shares the signing identity", () => {
       // written.
       const root = scratchDir("fingerprint-live-filedrop");
       const manager = makeSigningManager({ dataRoot: root, delayMs: 5000 });
-      await manager.createJob(validIntent());
+      await createOpened(manager);
       await expect(
         manager.resolveSigningFingerprint({
           identityLabel: "Agency A",
@@ -2755,7 +2810,7 @@ describe("a filedrop run that shares the signing identity", () => {
       // child below can wait out. The gate is read before that child spawns.
       const manager = makeSigningManager({ dataRoot: root, delayMs: 800 });
       armSftpConnection(manager);
-      await manager.createJob(validSftpIntent());
+      await createOpened(manager, validSftpIntent());
       await expect(
         manager.resolveSigningFingerprint({
           identityLabel: "Agency A",
@@ -2782,7 +2837,7 @@ describe("a filedrop run that shares the signing identity", () => {
       // operator unable to read the one they have.
       const root = scratchDir("fingerprint-live-read");
       const manager = makeSigningManager({ dataRoot: root, delayMs: 800 });
-      await manager.createJob(validIntent());
+      await createOpened(manager);
       writeIdentity(root);
       await expect(
         manager.resolveSigningFingerprint({
@@ -2793,10 +2848,7 @@ describe("a filedrop run that shares the signing identity", () => {
   });
 });
 
-// The hand-off's merge base is the configuration the operator opened, as the
-// open read it. An `alcove.yaml` in the mount that nobody opened is not read at
-// all, so an exchange authored in the console exports only what it composed.
-describe("the mounted configuration as the hand-off's merge base", () => {
+describe("the hand-off of a run of the mounted configuration", () => {
   /** A manager whose mounted working folder holds a command-line configuration
    * naming its own shared folder and a max-age policy, and its key file. */
   function managerOverMountedConfiguration(): {
@@ -2831,23 +2883,6 @@ describe("the mounted configuration as the hand-off's merge base", () => {
     managers.push(manager);
     return { manager, root };
   }
-
-  async function handoffTemplate(
-    manager: JobManager,
-    intent: JobFiledropExchangeIntent,
-  ): Promise<string> {
-    const id = await manager.createJob(intent);
-    const handoff = manager.getJobHandoff(id)!;
-    return handoff.template.kind === "config" ? handoff.template.yaml : "";
-  }
-
-  test("an exchange authored here keeps nothing from the mounted file", async () => {
-    const { manager } = managerOverMountedConfiguration();
-    manager.openMountedConfiguration();
-    expect(await handoffTemplate(manager, validIntent())).not.toContain(
-      "token_max_age_days",
-    );
-  });
 
   // A run of the opened file runs it in place, so its hand-off is the working
   // folder it ran, whatever the file held at the open.
@@ -3011,10 +3046,10 @@ describe("the key file beside the opened configuration", () => {
     expect(
       JSON.parse(fs.readFileSync(path.join(root, ".alcove.key"), "utf8")),
     ).toEqual({ sharedSecret: MOUNTED_SHARED_SECRET });
-    expect(manager.getJobHandoff(id)?.keyFileBesideConfiguration).toBe(true);
+    expect(manager.getJobHandoff(id)?.usedKeyFile).toBe(true);
   });
 
-  test("an opened configuration naming a key_store runs with no key file, its composed configuration naming the same store", async () => {
+  test("an opened configuration naming a key_store runs with no key file, over the file naming the store", async () => {
     const keyStore = {
       backend: "vault",
       address: "https://vault.example.org:8200",
@@ -3041,20 +3076,11 @@ describe("the key file beside the opened configuration", () => {
     const id = await manager.createJob(openedIntent());
     expect(spawned).toHaveLength(1);
     expect(spawned[0].keyPath).toBe(path.join(root, ".alcove.key"));
-    const composed = parseExchangeSpec(
-      parseSensitiveYaml(
-        fs.readFileSync(spawned[0].configPath, "utf8"),
-        "composed configuration",
-      ),
-    );
-    expect(composed.keyStore).toEqual(keyStore);
+    expect(spawned[0].configPath).toBe(path.join(root, "alcove.yaml"));
     const record = manager.getJob(id)!;
     expect(fs.existsSync(path.join(record.workdir, ".alcove.key"))).toBe(false);
     expect(fs.existsSync(path.join(root, ".alcove.key"))).toBe(false);
-    expect(manager.getJobHandoff(id)).toMatchObject({
-      usedKeyFile: false,
-      keyFileBesideConfiguration: false,
-    });
+    expect(manager.getJobHandoff(id)).toMatchObject({ usedKeyFile: false });
   });
 
   test("a signed run of an opened configuration holds the partner pin that file states", async () => {
@@ -3089,7 +3115,7 @@ describe("the key file beside the opened configuration", () => {
     expect(fs.readFileSync(spawned[0].configPath, "utf8")).toContain(
       `partner_fingerprint: ${PARTNER_FINGERPRINT}`,
     );
-    expect(manager.getJob(id)?.runsInWorkingFolder).toBe(true);
+    expect(manager.getJobHandoff(id)?.template.kind).toBe("workingFolder");
   });
 
   // A filedrop run of an opened file runs that file in place, which only a
@@ -3228,22 +3254,6 @@ describe("the key file beside the opened configuration", () => {
     const { manager, spawned } = capturingManager(root);
     await manager.createJob(openedIntent());
     expect(spawned[0].keyPath).toBe(path.join(root, ".alcove.key"));
-  });
-
-  test("an exchange authored here still mints its own key file", async () => {
-    const root = mountWith(
-      JSON.stringify({ sharedSecret: MOUNTED_SHARED_SECRET }),
-    );
-    const { manager, spawned } = capturingManager(root);
-    manager.openMountedConfiguration();
-    const id = await manager.createJob(validIntent());
-    const record = manager.getJob(id)!;
-    const workdirKey = path.join(record.workdir, ".alcove.key");
-    expect(spawned[0].keyPath).toBe(workdirKey);
-    expect(JSON.parse(fs.readFileSync(workdirKey, "utf8"))).toEqual({
-      sharedSecret: VALID_SHARED_SECRET,
-    });
-    expect(manager.getJobHandoff(id)?.keyFileBesideConfiguration).toBe(false);
   });
 
   test.each([

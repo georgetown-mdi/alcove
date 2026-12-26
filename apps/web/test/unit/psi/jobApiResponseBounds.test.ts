@@ -295,13 +295,11 @@ describe("a hand-off body over its cap fails the reader safely", () => {
       mode: "exchange",
       channel: "sftp",
       usedKeyFile: true,
-      keyFileBesideConfiguration: false,
       credentialPasted: false,
       usedSigningIdentity: false,
       bindPaths: [{ path: "/srv/drop", readOnly: false }],
       template: {
-        kind: "config",
-        yaml: "version: 1\n",
+        kind: "workingFolder",
         argv: ["alcove", "exchange", "input.csv", "results.csv"],
       },
     });
@@ -414,13 +412,11 @@ describe("a well-formed body under its cap reaches the client", () => {
       mode: "exchange",
       channel: "sftp",
       usedKeyFile: true,
-      keyFileBesideConfiguration: false,
       credentialPasted: false,
       usedSigningIdentity: false,
       bindPaths: [{ path: "/srv/drop", readOnly: false }],
       template: {
-        kind: "config",
-        yaml: "version: 1\n",
+        kind: "workingFolder",
         argv: ["alcove", "exchange", "input.csv", "results.csv"],
       },
     };

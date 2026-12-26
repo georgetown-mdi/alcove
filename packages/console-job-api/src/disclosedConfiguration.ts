@@ -114,7 +114,6 @@ export interface DisclosedExchangeDocument {
   linkageTerms: ExchangeSpec["linkageTerms"];
   metadata?: ExchangeSpec["metadata"];
   standardization?: ExchangeSpec["standardization"];
-  expectedPartnerDeduplicate?: boolean;
   includeOwnColumns?: ExchangeSpec["includeOwnColumns"];
   includeMatchingKey?: boolean;
   csvDelimiter?: string;

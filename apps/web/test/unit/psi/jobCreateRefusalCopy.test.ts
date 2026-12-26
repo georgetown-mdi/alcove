@@ -22,6 +22,7 @@ describe("a refused job create", () => {
         .createJob(
           {
             channel: "filedrop",
+            side: "inviter",
             linkageTerms: getDefaultLinkageTerms("test-org"),
             sharedSecret: "A".repeat(43),
             inputCsv: "x\n",

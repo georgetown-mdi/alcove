@@ -92,7 +92,6 @@ import type { ExchangeRun } from "./exchangeRun";
 import type { GeneratedInvitation, InviterRunBasis } from "@psi/invitation";
 import type { JobExchangeOptions } from "@alcove/console-job-api/intentSchemas";
 
-import type { LoadedEnforcementRecords } from "@console/loadedConfig";
 import type { ReceiptsIntentFields } from "@psi/receiptsModel";
 import type { RunDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
 import type { Transport } from "@psi/transportChooser";
@@ -171,7 +170,6 @@ export function useInviterExchange({
   runDiagnostics,
   receipts,
   signer,
-  loadedEnforcementRecords,
   mountedConfigurationOpened,
   hostedSftp,
   turnToken,
@@ -207,14 +205,10 @@ export function useInviterExchange({
   /** The signing identity a browser run signs its receipt with; absent, it
    * signs none. Unused on a server-job run. */
   signer?: SigningKeyHandle;
-  /** The enforcement records a configuration opened from the mount stated,
-   * forwarded to the intent unchanged; unused on the browser path, which
-   * composes no configuration. */
-  loadedEnforcementRecords?: LoadedEnforcementRecords;
-  /** Whether the operator opened the mounted configuration for this exchange,
-   * forwarded to the intent so the run's hand-off merges that document rather
-   * than whatever sits in the mount; unused on the browser path, which has no
-   * mount and composes no configuration. */
+  /** Whether the operator opened the working folder's `alcove.yaml` for this
+   * exchange. Forwarded to the intent, where true has the run use that file,
+   * and the key file beside it or the key store it names, in place; unused on
+   * the browser path, which has no working folder. */
   mountedConfigurationOpened?: boolean;
   /** A hosted SFTP run's connection; unused on every other run. */
   hostedSftp?: HostedSftpRun;
@@ -586,7 +580,6 @@ export function useInviterExchange({
           options,
           runDiagnostics,
           receipts,
-          loadedEnforcementRecords,
           mountedConfigurationOpened,
         }),
         // Persist the created job's id so a reload or hard tab close can re-attach

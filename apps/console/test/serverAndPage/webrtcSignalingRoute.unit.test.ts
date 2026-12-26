@@ -1162,7 +1162,7 @@ describe("POST /api/jobs on the webrtc channel and the working folder's files", 
     expect(fs.readdirSync(path.join(root, id))).not.toContain(
       JOB_FILE_NAMES.key,
     );
-    expect(manager.getJobHandoff(id)?.keyFileBesideConfiguration).toBe(true);
+    expect(manager.getJobHandoff(id)?.usedKeyFile).toBe(true);
   });
 
   test("answers alcove accept's refusal over a .alcove.key already there alone, naming it as kept and leaving it", async () => {

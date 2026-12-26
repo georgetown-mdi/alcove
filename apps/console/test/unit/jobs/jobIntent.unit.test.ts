@@ -30,7 +30,6 @@ import {
 
 import {
   composeConfigDocument,
-  composeKeyFileDocument,
   composeSftpConfigDocument,
   composeWebrtcConfigDocument,
 } from "@jobs/intentConfig";
@@ -164,13 +163,14 @@ describe("jobExchangeIntentSchema validates metadata and standardization", () =>
     expect(jobExchangeIntentSchema.safeParse(intent).success).toBe(false);
   });
 
-  test("accepts expectedPartnerDeduplicate, both booleans", () => {
+  test("refuses expectedPartnerDeduplicate, which a run reads from alcove.yaml", () => {
     for (const declared of [false, true])
       expect(
-        jobExchangeIntentSchema.safeParse(
-          validIntent({ expectedPartnerDeduplicate: declared }),
-        ).success,
-      ).toBe(true);
+        jobExchangeIntentSchema.safeParse({
+          ...validIntent(),
+          expectedPartnerDeduplicate: declared,
+        }).success,
+      ).toBe(false);
   });
 
   test("accepts mountedConfigurationOpened, both booleans", () => {
@@ -213,14 +213,6 @@ describe("jobExchangeIntentSchema validates metadata and standardization", () =>
     // truthy string is refused at this boundary rather than running a file
     // the operator never opened.
     const intent = { ...validIntent(), mountedConfigurationOpened: "true" };
-    expect(jobExchangeIntentSchema.safeParse(intent).success).toBe(false);
-  });
-
-  test("rejects a non-boolean expectedPartnerDeduplicate", () => {
-    // A string reaching the composed config would be refused by core's schema at
-    // config-parse time on the console, after the job was created; refusing it
-    // at this boundary keeps it a create-time error instead.
-    const intent = { ...validIntent(), expectedPartnerDeduplicate: "false" };
     expect(jobExchangeIntentSchema.safeParse(intent).success).toBe(false);
   });
 });
@@ -444,18 +436,15 @@ describe("the pattern cap reaches only the params a step compiles", () => {
 });
 
 describe("the side is read by no composition rule", () => {
-  test("the composed config and key file are the same whichever side is stated", () => {
-    const sides = [{}, { side: "inviter" }, { side: "acceptor" }] as const;
+  test("the composed config is the same whichever side is stated", () => {
+    const sides = [{ side: "inviter" }, { side: "acceptor" }] as const;
     const filedrop = sides.map((side) =>
       composeConfigDocument(validIntent(side), "/srv/jobs/abc/exchange"),
     );
     const sftp = sides.map((side) =>
       composeSftpConfigDocument(validSftpIntent(side), testSftpServerEntry()),
     );
-    const keyFiles = sides.map((side) =>
-      composeKeyFileDocument(validIntent(side)),
-    );
-    for (const documents of [filedrop, sftp, keyFiles])
+    for (const documents of [filedrop, sftp])
       expect(new Set(documents).size).toBe(1);
   });
 });
@@ -671,41 +660,6 @@ describe("the composers state the party's max-age policy", () => {
         validIntent({ tokenMaxAgeDays: MAX_TOKEN_MAX_AGE_DAYS }),
       ).success,
     ).toBe(true);
-  });
-});
-
-describe("the composers forward the terms-side commitment", () => {
-  // The console runs `alcove exchange` from this document at a separate
-  // invocation, so an acceptance's declaration binds the run only if it reaches
-  // the YAML. Both composers, because an sftp job assembles its spec directly
-  // rather than through mintExchangeFile.
-  test("forwards expectedPartnerDeduplicate as expected_partner_deduplicate", () => {
-    for (const declared of [false, true]) {
-      const intent = validIntent({ expectedPartnerDeduplicate: declared });
-      const doc = parseYaml(
-        composeConfigDocument(intent, "/srv/jobs/abc/exchange"),
-      ) as Record<string, unknown>;
-      expect(doc.expected_partner_deduplicate).toBe(declared);
-    }
-  });
-
-  test("the sftp composer forwards it too", () => {
-    for (const declared of [false, true]) {
-      const intent = validSftpIntent({
-        expectedPartnerDeduplicate: declared,
-      });
-      const doc = parseYaml(
-        composeSftpConfigDocument(intent, testSftpServerEntry()),
-      ) as Record<string, unknown>;
-      expect(doc.expected_partner_deduplicate).toBe(declared);
-    }
-  });
-
-  test("omits it when the intent holds no declaration (the two-config case)", () => {
-    const doc = parseYaml(
-      composeConfigDocument(validIntent(), "/srv/jobs/abc/exchange"),
-    ) as Record<string, unknown>;
-    expect(doc.expected_partner_deduplicate).toBeUndefined();
   });
 });
 
@@ -1053,11 +1007,11 @@ describe("jobExchangeIntentSchema rejects injection-shaped intents", () => {
   });
 
   test("rejects an unknown channel", () => {
-    const intent = { ...validIntent(), channel: "webrtc" };
+    const intent = { ...validIntent(), channel: "ftp" };
     expect(jobExchangeIntentSchema.safeParse(intent).success).toBe(false);
   });
 
-  test("admits only the two sides, and admits an intent stating none", () => {
+  test("admits only the two sides, and refuses an exchange stating none", () => {
     expect(
       jobExchangeIntentSchema.safeParse({ ...validIntent(), side: "inviter" })
         .success,
@@ -1070,7 +1024,21 @@ describe("jobExchangeIntentSchema rejects injection-shaped intents", () => {
       jobExchangeIntentSchema.safeParse({ ...validIntent(), side: "auditor" })
         .success,
     ).toBe(false);
-    expect(jobExchangeIntentSchema.safeParse(validIntent()).success).toBe(true);
+    for (const exchange of [
+      validIntent(),
+      validSftpIntent(),
+      validWebrtcIntent(),
+    ]) {
+      expect(jobExchangeIntentSchema.safeParse(exchange).success).toBe(true);
+      const { side: _side, ...sideless } = exchange;
+      for (const schema of [jobExchangeIntentSchema, jobCreateIntentSchema]) {
+        const parsed = schema.safeParse(sideless);
+        expect(parsed.success, exchange.channel).toBe(false);
+        expect(parsed.error?.issues.map((issue) => issue.path)).toContainEqual([
+          "side",
+        ]);
+      }
+    }
   });
 
   test("rejects an unknown top-level key (no smuggled path/host)", () => {
@@ -1634,23 +1602,6 @@ describe("composeSftpConfigDocument", () => {
   });
 });
 
-describe("composeKeyFileDocument", () => {
-  test("writes only the shared secret, no expiry", () => {
-    const body = JSON.parse(composeKeyFileDocument(validIntent())) as {
-      sharedSecret: string;
-      expires?: string;
-    };
-    expect(body.sharedSecret).toBe(validIntent().sharedSecret);
-    expect(body.expires).toBeUndefined();
-  });
-
-  test("serializes the sftp arm's secret identically", () => {
-    expect(composeKeyFileDocument(validSftpIntent())).toBe(
-      composeKeyFileDocument(validIntent()),
-    );
-  });
-});
-
 describe("run artifact record/keys/terms pairing", () => {
   // The console cannot import apps/cli's keysPathFor or agreedTermsPathFor, so
   // this pins the same derivation (a trailing `.json` replaced by `.keys.json`
@@ -1692,7 +1643,7 @@ describe("jobZeroSetupIntentSchema accepts the allowed fields", () => {
 
   test("accepts this party's own deduplicate, either way round", () => {
     // The zero-setup mode's own side of the matching cardinality, forwarded to
-    // the CLI's --deduplicate. Not the exchange mode's expectedPartnerDeduplicate,
+    // the CLI's --deduplicate. Not alcove.yaml's expected_partner_deduplicate,
     // which binds the partner's presented value and has no place here.
     for (const deduplicate of [true, false])
       expect(

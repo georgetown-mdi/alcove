@@ -13,7 +13,6 @@ import type {
   ServerJobExchangeDriverConfig,
   ServerJobExchangeTransport,
 } from "@psi/jobClient/serverJobExchangeDriver";
-import type { LoadedEnforcementRecords } from "@console/loadedConfig";
 import type { ReceiptsIntentFields } from "@psi/receiptsModel";
 import type { RunDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
 import type { Transport } from "@psi/transportChooser";
@@ -90,12 +89,6 @@ export interface ServerJobRunChoices {
  * unresolved field is forwarded as absent, matching how the browser path
  * guards these fields.
  *
- * `loadedEnforcementRecords` are the records a configuration opened from the
- * mount states and this console has no control for. An invitation authored here
- * states none of its own, so they ride to the intent as the file stated them
- * and the composed configuration states them back (docs/spec/EXCHANGE_FILE.md,
- * "The record that must survive").
- *
  * Pure and exported so the derivation is the tested boundary, pinned without
  * running the hook.
  *
@@ -109,7 +102,6 @@ export function inviterServerJobConfig({
   options,
   runDiagnostics,
   receipts,
-  loadedEnforcementRecords,
   mountedConfigurationOpened,
 }: {
   minted: Pick<
@@ -123,13 +115,9 @@ export function inviterServerJobConfig({
     Partial<Pick<GeneratedInvitation, "sharedSecret">>;
   inputSource: JobInputSource;
   transport: ServerJobExchangeTransport;
-  /** The enforcement records a loaded configuration stated, forwarded unchanged.
-   * Absent for an exchange authored here, which states none. */
-  loadedEnforcementRecords?: LoadedEnforcementRecords;
   /** Whether the operator opened the mounted configuration for this exchange,
-   * forwarded unchanged. False for an exchange authored here, whose hand-off
-   * then merges nothing from the mount. True sends no secret: the run uses
-   * the key file beside the opened configuration. */
+   * forwarded unchanged. False for an exchange authored here. True sends no
+   * secret: the run uses the key file beside the opened configuration. */
   mountedConfigurationOpened?: boolean;
 } & ServerJobRunChoices): ServerJobExchangeDriverConfig {
   return {
@@ -157,7 +145,6 @@ export function inviterServerJobConfig({
     ...(mountedConfigurationOpened !== undefined
       ? { mountedConfigurationOpened }
       : {}),
-    ...loadedEnforcementRecords,
   };
 }
 
@@ -195,7 +182,6 @@ export function consoleInvitationRequest({
     mode: _mode,
     sharedSecret: _sharedSecret,
     inputCsv: _inputCsv,
-    expectedPartnerDeduplicate: _expectedPartnerDeduplicate,
     mountedConfigurationOpened: _mountedConfigurationOpened,
     ...settings
   } = intent;

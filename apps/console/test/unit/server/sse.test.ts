@@ -7,7 +7,11 @@ import { waitFor } from "@alcove/testkit/waitFor";
 import { JobManager } from "@jobs/jobManager";
 import { SSE_KEEPALIVE_FRAME } from "@jobs/sse";
 
-import { STUB_CLI_PATH, validIntent } from "../../utils/jobFixtures";
+import {
+  STUB_CLI_PATH,
+  openedConfigurationRun,
+  validIntent,
+} from "../../utils/jobFixtures";
 
 import {
   enableJobApi,
@@ -39,7 +43,6 @@ async function startJob(
   const manager = new JobManager({
     dataRoot,
     binaryPath: STUB_CLI_PATH,
-    jobRendezvousDir: scratchDir("console-sse-rvz"),
     childEnv: {
       STUB_FD3_EVENTS: JSON.stringify(events),
       STUB_EXIT_CODE: "0",
@@ -47,7 +50,11 @@ async function startJob(
     },
   });
   globalThis.jobManagerInstance = manager;
-  const id = await manager.createJob(validIntent());
+  const id = await manager.createJob(
+    openedConfigurationRun(dataRoot, validIntent(), {
+      sharedFolder: scratchDir("console-sse-rvz"),
+    }),
+  );
   return { id, record: manager.getJob(id)! };
 }
 

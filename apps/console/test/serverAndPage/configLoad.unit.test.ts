@@ -32,14 +32,10 @@ import {
   opensInPlace,
   runWithheldReason,
 } from "@console/mountedConfiguration";
-import {
-  composeKeyFileDocument,
-  composeSftpConfigSpec,
-  composeWebrtcConfigDocument,
-} from "@jobs/intentConfig";
 import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@alcove/printed-run-commands/handoffBindPaths";
 import { JobManager } from "@jobs/jobManager";
 import { authoringStateFromDocument } from "@console/loadedConfig";
+import { composeWebrtcConfigDocument } from "@jobs/intentConfig";
 import { editOwnSettings } from "@jobs/ownSettingsEdit";
 import { fetchMountedConfiguration } from "@psi/jobClient/mountedConfigClient";
 import { settingsWithNoControl } from "@jobs/otherSettings";
@@ -51,8 +47,6 @@ import {
   STUB_CLI_PATH,
   VALID_SHARED_SECRET,
   acceptedConfigDocument,
-  testSftpServerEntry,
-  validSftpIntent,
   validWebrtcIntent,
 } from "../utils/jobFixtures";
 
@@ -941,7 +935,7 @@ describe("the console's own relay through alcove.yaml", () => {
     );
     fs.writeFileSync(
       path.join(dir, ".alcove.key"),
-      composeKeyFileDocument(validWebrtcIntent()),
+      JSON.stringify({ sharedSecret: VALID_SHARED_SECRET }),
     );
     expect(mountedInPlaceConfiguration(dir, "webrtc")).toBeDefined();
 
@@ -1593,25 +1587,6 @@ key_store:
       );
     },
   );
-});
-
-describe("the record of the partner's deduplication", () => {
-  test("reaches the disclosed document with the value the file states", () => {
-    const { document } = loadDocument(savedSftpDocument());
-    expect(document?.expectedPartnerDeduplicate).toBe(false);
-  });
-
-  test("is stated by a configuration composed from the opened one", () => {
-    const { document } = loadDocument(savedSftpDocument());
-    if (document === undefined)
-      throw new Error("the load disclosed no document");
-    const { records } = authoringStateFromDocument(document);
-    const composed = composeSftpConfigSpec(
-      validSftpIntent({ ...records }),
-      testSftpServerEntry(),
-    );
-    expect(composed.expectedPartnerDeduplicate).toBe(false);
-  });
 });
 
 describe("the disclosed projection", () => {

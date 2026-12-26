@@ -13,12 +13,14 @@ import { cliEntry } from "@alcove/testkit/cliParty";
 
 import {
   TEST_HOST_KEY_FINGERPRINT,
+  openedConfigurationRun,
   validSftpIntent,
   validZeroSetupSftpIntent,
 } from "../utils/jobFixtures";
 
 import type { JobCreateIntent } from "@alcove/console-job-api/intentSchemas";
 import type { JobRecord } from "@jobs/jobManager";
+import type { JobSftpServerEntry } from "@alcove/console-job-api/sftpConnection";
 
 /**
  * The run's credential read is observed through the CLI's refusal of an empty
@@ -40,15 +42,19 @@ const EXIT_UNAVAILABLE = 69;
 
 const MODES: Array<{
   mode: string;
-  intent: () => JobCreateIntent;
+  intent: (dataRoot: string, sftpServer: JobSftpServerEntry) => JobCreateIntent;
 }> = [
   {
     mode: "an exchange",
-    intent: () =>
-      validSftpIntent({
-        inputCsv: INPUT_CSV,
-        options: { maxReconnectAttempts: 0 },
-      }),
+    intent: (dataRoot, sftpServer) =>
+      openedConfigurationRun(
+        dataRoot,
+        validSftpIntent({
+          inputCsv: INPUT_CSV,
+          options: { maxReconnectAttempts: 0 },
+        }),
+        { sftpServer },
+      ),
   },
   {
     mode: "a zero-setup run",
@@ -83,25 +89,32 @@ async function unusedLoopbackPort(): Promise<number> {
 }
 
 /** A manager with a connection authored over a credential file holding
- * `initialContent`, which lives outside the data root as the console guides. */
+ * `initialContent`, which lives outside the data root as the console guides,
+ * and `intent` as a create over that connection. */
 async function authoredManager(
   initialContent: string,
-): Promise<{ manager: JobManager; credentialFile: string }> {
+  intent: (typeof MODES)[number]["intent"],
+): Promise<{
+  manager: JobManager;
+  credentialFile: string;
+  create: JobCreateIntent;
+}> {
   const secretsDir = path.join(root, "secrets");
   mkdirSync(secretsDir);
   const credentialFile = path.join(secretsDir, "partner-password");
   writeFileSync(credentialFile, initialContent);
-  const manager = new JobManager({
-    dataRoot: path.join(root, "data"),
-    binaryPath: cliEntry,
-  });
+  const dataRoot = path.join(root, "data");
+  const manager = new JobManager({ dataRoot, binaryPath: cliEntry });
   managers.push(manager);
-  const projection = manager.authorSftpServer({
+  const connection = {
     host: "127.0.0.1",
     port: await unusedLoopbackPort(),
     username: "linkage",
     path: "/exchange",
     hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+  };
+  const projection = manager.authorSftpServer({
+    ...connection,
     credential: {
       kind: "ref",
       ref: `@${credentialFile}`,
@@ -109,7 +122,14 @@ async function authoredManager(
     },
   });
   expect(projection.credentialWarnings).toEqual([]);
-  return { manager, credentialFile };
+  return {
+    manager,
+    credentialFile,
+    create: intent(dataRoot, {
+      ...connection,
+      password: `@${credentialFile}`,
+    }),
+  };
 }
 
 async function terminalRecord(
@@ -137,13 +157,15 @@ describe("a credential file rotated in place after the connection is authored", 
   test.each(MODES)(
     "$mode reads the emptied file and is refused at configuration load",
     async ({ intent }) => {
-      const { manager, credentialFile } =
-        await authoredManager("first-secret\n");
+      const { manager, credentialFile, create } = await authoredManager(
+        "first-secret\n",
+        intent,
+      );
       writeFileSync(credentialFile, "\n");
 
       const record = await terminalRecord(
         manager,
-        await manager.createJob(intent()),
+        await manager.createJob(create),
       );
 
       expect(record.terminal?.exitCode).toBe(EXIT_USAGE);
@@ -156,12 +178,15 @@ describe("a credential file rotated in place after the connection is authored", 
   test.each(MODES)(
     "$mode reads the filled file and goes on to dial the server",
     async ({ intent }) => {
-      const { manager, credentialFile } = await authoredManager("\n");
+      const { manager, credentialFile, create } = await authoredManager(
+        "\n",
+        intent,
+      );
       writeFileSync(credentialFile, "rotated-secret\n");
 
       const record = await terminalRecord(
         manager,
-        await manager.createJob(intent()),
+        await manager.createJob(create),
       );
 
       expect(record.terminal?.exitCode).toBe(EXIT_UNAVAILABLE);

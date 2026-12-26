@@ -58,15 +58,12 @@ import type {
   Metadata,
   OwnColumnSelection,
 } from "@alcove/linkage-terms/metadata";
-import type {
-  PartnerPredecessor,
-  SigningConfig,
-} from "@alcove/core/config/signing";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { OpenedSftpServerChange } from "./sftpConnection.ts";
 import type { OtherSettingValues } from "./otherSettings.ts";
 import type { PeerIdFieldSource } from "@alcove/connection-settings/peerIdTemplate";
 import type { RelayLocator } from "@alcove/connection-settings/connection";
+import type { SigningConfig } from "@alcove/core/config/signing";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 /** Upper bound on a zero-setup `identity` label, the CLI's `--identity` value. */
@@ -397,22 +394,6 @@ export interface JobSigningChoice {
   identityLocation?: JobSigningIdentityLocation;
 }
 
-/**
- * The signing choice a composition states: the request's, plus a
- * `signing.partner_fingerprint` and `signing.partner_predecessor`, which the
- * configuration-load probe composes to measure the settings a composition
- * writes. An absent pin is a first authenticated contact.
- */
-export interface ComposedJobSigningChoice extends JobSigningChoice {
-  partnerFingerprint?: string;
-  partnerPredecessor?: PartnerPredecessor;
-}
-
-/** An intent as a composition reads it ({@link ComposedJobSigningChoice}). */
-export type ComposedJobIntent<
-  TIntent extends JobCreateIntent = JobCreateIntent,
-> = TIntent & { signing?: ComposedJobSigningChoice };
-
 const jobSigningChoiceSchema: z.ZodType<JobSigningChoice> = z
   .object({
     mode: z.enum(["none", "certificate"]),
@@ -432,14 +413,13 @@ const jobSigningChoiceSchema: z.ZodType<JobSigningChoice> = z
 
 /**
  * The `signing` block a validated intent composes: only `certificate` composes
- * one, and an absent pin or replaced fingerprint composes no key. `identityFile`
- * is the block's `identity_file`, supplied by the caller: the console's own
- * path for a live run, or a placeholder for the hand-off template
- * (`handoff.ts`). Throws when a certificate intent has none. Contract:
+ * one, and it holds no partner fingerprint. `identityFile` is the block's
+ * `identity_file`, supplied by the caller: the console's own path. Throws when
+ * a certificate intent has none. Contract:
  * docs/spec/SERVER_JOB_CONFIGURATION.md, "Composed CLI configuration".
  */
 export function composedSigning(
-  intent: ComposedJobIntent<JobExchangeIntent>,
+  intent: JobExchangeIntent,
   identityFile: string | undefined,
 ): SigningConfig | undefined {
   if (intent.signing?.mode !== "certificate") return undefined;
@@ -451,12 +431,6 @@ export function composedSigning(
   return {
     mode: "certificate",
     identityFile,
-    ...(intent.signing.partnerFingerprint !== undefined
-      ? { partnerFingerprint: intent.signing.partnerFingerprint }
-      : {}),
-    ...(intent.signing.partnerPredecessor !== undefined
-      ? { partnerPredecessor: intent.signing.partnerPredecessor }
-      : {}),
   };
 }
 
@@ -465,9 +439,9 @@ export type JobExchangeSide = "inviter" | "acceptor";
 
 /**
  * The fields shared by every {@link JobExchangeIntent} arm. No field becomes a
- * path, host, credential reference or argv string: `sharedSecret` and
- * `inputCsv` are written to fixed-name files, and the rest are bounded data,
- * enums or booleans. Field contracts: docs/spec/SERVER_JOB_CONFIGURATION.md,
+ * path, host, credential reference or argv string: `sharedSecret` is only
+ * compared, `inputCsv` is written to a fixed-name file, and the rest are
+ * bounded data, enums or booleans. Field contracts: docs/spec/SERVER_JOB_CONFIGURATION.md,
  * "The exchange intent".
  */
 export interface JobExchangeIntentBase {
@@ -475,7 +449,9 @@ export interface JobExchangeIntentBase {
    * ({@link jobCreateIntentSchema}). */
   mode?: "exchange";
   linkageTerms: LinkageTerms;
-  /** Absent exactly when `mountedConfigurationOpened` is true: that run uses
+  /** The secret of the invitation the run is of, which the console compares
+   * with the one its mint left in the working folder and writes nowhere.
+   * Absent exactly when `mountedConfigurationOpened` is true: that run uses
    * the key file beside the opened configuration, which the browser never
    * receives. */
   sharedSecret?: string;
@@ -483,12 +459,6 @@ export interface JobExchangeIntentBase {
   inputFile?: JobInputFileReference;
   metadata?: Metadata;
   standardization?: Standardization;
-  /**
-   * The `deduplicate` the accepted invitation declared for the inviting party,
-   * held against the inviter's presented value before any key or payload
-   * moves. Absent binds nothing; `false` is a declaration and is forwarded.
-   */
-  expectedPartnerDeduplicate?: boolean;
   /** Which of this party's own columns its result file includes (core's
    * `include_own_columns`). Local: nothing of it reaches the partner. */
   includeOwnColumns?: OwnColumnSelection;
@@ -501,8 +471,8 @@ export interface JobExchangeIntentBase {
    * (core's `csv_delimiter`), graded by {@link jobCsvDelimiterSchema}. Absent
    * means commas. */
   csvDelimiter?: string;
-  /** Optional on the wire; the server-job driver's config requires it. */
-  side?: JobExchangeSide;
+  /** Which side of the partnership the run is; on webrtc, its `role`. */
+  side: JobExchangeSide;
   /**
    * Whether this run is of the configuration opened off the mount: it runs
    * the mounted file itself with the `.alcove.key` beside it
@@ -520,9 +490,10 @@ export interface JobExchangeIntentBase {
   tokenMaxAgeDays?: number;
 }
 
-/** A filedrop exchange intent: no host or credential. The server chooses the
- * shared folder, except for a run of the opened configuration, which runs
- * that file in place over the folders it names ({@link runsInPlace}). */
+/** A filedrop exchange intent: no host or credential. A run of an invitation
+ * the console created uses the shared folder its mint wrote, and a run of the
+ * opened configuration runs that file in place over the folders it names
+ * ({@link runsInPlace}). */
 export interface JobFiledropExchangeIntent extends JobExchangeIntentBase {
   channel: "filedrop";
 }
@@ -536,13 +507,11 @@ export interface JobSftpExchangeIntent extends JobExchangeIntentBase {
 
 /**
  * A webrtc exchange intent: the coordination server is the one the operator
- * authored on the server, and `side` is required, since it is the run's
- * `role`. A run of an opened configuration runs that file in place
+ * authored on the server. A run of an opened configuration runs that file in place
  * ({@link runsInPlace}), with the role and server it states.
  */
 export interface JobWebrtcExchangeIntent extends JobExchangeIntentBase {
   channel: "webrtc";
-  side: JobExchangeSide;
   /**
    * The coordination server an inviter's invitation names, which the mint
    * refuses unless it is the one the console holds, so the run dials the
@@ -574,7 +543,6 @@ interface JobAcceptanceIntentBase extends Omit<
   | "sharedSecret"
   | "inputCsv"
   | "inputFile"
-  | "expectedPartnerDeduplicate"
   | "mountedConfigurationOpened"
   | "side"
 > {
@@ -594,7 +562,6 @@ interface JobAcceptanceIntentBase extends Omit<
   linkageTerms?: undefined;
   sharedSecret?: undefined;
   inputCsv?: undefined;
-  expectedPartnerDeduplicate?: undefined;
   mountedConfigurationOpened?: undefined;
 }
 
@@ -642,7 +609,6 @@ type InvitationRequestOf<TIntent extends JobExchangeIntentBase> = Omit<
   | "sharedSecret"
   | "inputCsv"
   | "inputFile"
-  | "expectedPartnerDeduplicate"
   | "mountedConfigurationOpened"
   | "side"
 > & {
@@ -707,7 +673,7 @@ export type JobZeroSetupLinkageStrategy = "cascade" | "single-pass";
  * The fields shared by every {@link JobZeroSetupIntent} arm: no shared secret,
  * linkage terms, metadata or standardization, since the CLI infers the terms
  * from each party's input. `deduplicate` is this party's own side, unlike the
- * exchange mode's `expectedPartnerDeduplicate`. Contract:
+ * `expected_partner_deduplicate` of an `alcove.yaml`. Contract:
  * docs/spec/SERVER_JOB_CONFIGURATION.md, "The zero-setup intent".
  */
 interface JobZeroSetupIntentBase {
@@ -955,11 +921,10 @@ const jobExchangeIntentCommonFields = {
   inputFile: jobInputFileReferenceSchema.optional(),
   metadata: boundedMetadataSchema.optional(),
   standardization: boundedStandardizationSchema.optional(),
-  expectedPartnerDeduplicate: z.boolean().optional(),
   includeOwnColumns: OwnColumnSelectionSchema.optional(),
   includeMatchingKey: z.boolean().optional(),
   csvDelimiter: jobCsvDelimiterSchema.optional(),
-  side: z.enum(["inviter", "acceptor"]).optional(),
+  side: z.enum(["inviter", "acceptor"]),
   mountedConfigurationOpened: z.boolean().optional(),
   eventStream: z.boolean().optional(),
   signing: jobSigningChoiceSchema.optional(),
@@ -1022,7 +987,6 @@ const jobWebrtcExchangeIntentSchema = z
     mode: z.literal("exchange"),
     channel: z.literal("webrtc"),
     ...jobExchangeIntentCommonFields,
-    side: z.enum(["inviter", "acceptor"]),
     signalingServer: jobSignalingServerEndpointSchema.optional(),
     allowedRelays: z.array(AllowedRelaySchema).optional(),
     options: jobWebrtcExchangeOptionsSchema.optional(),
@@ -1043,7 +1007,6 @@ const ACCEPTANCE_OMITTED = {
   linkageTerms: true,
   sharedSecret: true,
   inputCsv: true,
-  expectedPartnerDeduplicate: true,
   mountedConfigurationOpened: true,
 } as const;
 
@@ -1270,7 +1233,6 @@ const INVITATION_REQUEST_OMITTED = {
   linkageTerms: true,
   sharedSecret: true,
   inputCsv: true,
-  expectedPartnerDeduplicate: true,
   mountedConfigurationOpened: true,
 } as const;
 
@@ -1650,13 +1612,14 @@ export const PREVIOUS_CONFIGURATION_FILE_NAME = "alcove.yaml.previous";
 export const CONFIGURATION_CHANGED_SAVE_REFUSAL = "configuration-changed";
 
 /**
- * The fixed, server-chosen file names in a job workdir, so a client string
- * never becomes a file path. The CLI names a run's own artifacts by the run's
+ * The fixed, server-chosen file names of an exchange, so a client string never
+ * becomes a file path: `config` and `key` in the data root, `input` and `log`
+ * in the job's workdir. The CLI names a run's own artifacts by the run's
  * stamp ({@link ./runArtifactNames}). Contract: docs/spec/SERVER_JOB_SUBPROCESS.md,
  * "Workdir layout".
  */
 export const JOB_FILE_NAMES = {
-  /** The composed CLI config document. */
+  /** The exchange's configuration. */
   config: "alcove.yaml",
   /** The CLI key file holding the shared secret. */
   key: ".alcove.key",

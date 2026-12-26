@@ -9,7 +9,6 @@ import { WINDOWS_SHARED_FOLDER_PLACEHOLDERS } from "@alcove/printed-run-commands
 
 import type {
   HandoffKeptCredential,
-  HandoffSigningSetting,
   JobHandoff,
   JobHandoffTemplate,
 } from "@alcove/console-job-api/jobHandoff";
@@ -45,9 +44,8 @@ export async function fetchRecurringHandoff(
 /**
  * Validate a hand-off response body into a {@link JobHandoff}, or null when it is
  * not a well-formed hand-off -- a partial or ill-formed body renders nothing
- * rather than a half-built panel. The template is discriminated on `kind`: a
- * `config` holds a `yaml` string, and every kind holds the command it runs as
- * an `argv` array of strings.
+ * rather than a half-built panel. The template is discriminated on `kind`, and
+ * each kind holds the command it runs as an `argv` array of strings.
  *
  * @internal exported for the unit test.
  */
@@ -58,11 +56,9 @@ export function parseHandoff(body: unknown): JobHandoff | null {
     mode,
     channel,
     usedKeyFile,
-    keyFileBesideConfiguration,
     credentialPasted,
     credentialKept,
     usedSigningIdentity,
-    signingSettingsToSet,
     bindPaths,
     template,
   } = body as Record<string, unknown>;
@@ -70,7 +66,6 @@ export function parseHandoff(body: unknown): JobHandoff | null {
   if (channel !== "sftp" && channel !== "filedrop" && channel !== "webrtc")
     return null;
   if (typeof usedKeyFile !== "boolean") return null;
-  if (typeof keyFileBesideConfiguration !== "boolean") return null;
   if (typeof credentialPasted !== "boolean") return null;
   if (
     credentialKept !== undefined &&
@@ -79,8 +74,6 @@ export function parseHandoff(body: unknown): JobHandoff | null {
   )
     return null;
   if (typeof usedSigningIdentity !== "boolean") return null;
-  const parsedSigningSettings = parseSigningSettings(signingSettingsToSet);
-  if (parsedSigningSettings === null) return null;
   const parsedBindPaths = parseBindPaths(bindPaths);
   if (parsedBindPaths === null) return null;
   const parsedTemplate = parseTemplate(template);
@@ -89,13 +82,9 @@ export function parseHandoff(body: unknown): JobHandoff | null {
     mode,
     channel,
     usedKeyFile,
-    keyFileBesideConfiguration,
     credentialPasted,
     ...(credentialKept === undefined ? {} : { credentialKept }),
     usedSigningIdentity,
-    ...(parsedSigningSettings.length > 0
-      ? { signingSettingsToSet: parsedSigningSettings }
-      : {}),
     bindPaths: parsedBindPaths,
     template: parsedTemplate,
   };
@@ -113,48 +102,6 @@ function parseBindPaths(value: unknown): Array<HandoffBindPath> | null {
     bindPaths.push({ path, readOnly });
   }
   return bindPaths;
-}
-
-/** What the panel asks the operator to set each missing signing setting to. */
-const SIGNING_SETTING_REMEDY: Record<HandoffSigningSetting, string> = {
-  "linkage_terms.identity": "linkage_terms.identity to this party's name",
-  "signing.identity_file":
-    "signing.identity_file to the path of your signing key file",
-};
-
-/** The settings list a hand-off may state, with absent read as none and
- * anything else as a malformed body (null). */
-function parseSigningSettings(
-  value: unknown,
-): Array<HandoffSigningSetting> | null {
-  if (value === undefined) return [];
-  if (!Array.isArray(value)) return null;
-  const settings: Array<HandoffSigningSetting> = [];
-  for (const setting of value) {
-    if (
-      typeof setting !== "string" ||
-      !Object.hasOwn(SIGNING_SETTING_REMEDY, setting)
-    )
-      return null;
-    settings.push(setting as HandoffSigningSetting);
-  }
-  return settings;
-}
-
-/**
- * The caveat for a `certificate`-mode configuration missing settings Alcove
- * refuses to run it without, naming each setting and what to set it to.
- */
-export function unsetSigningSettingsCaveat(
-  settings: ReadonlyArray<HandoffSigningSetting>,
-): string {
-  return (
-    "This configuration signs receipts (signing.mode: " +
-    `certificate) but does not set ${settings.join(" or ")}, so Alcove ` +
-    "refuses to run it. Set " +
-    settings.map((setting) => SIGNING_SETTING_REMEDY[setting]).join(" and ") +
-    ", or set signing.mode to none to run unsigned."
-  );
 }
 
 const { sharedFolder, outboundSharedFolder } = CONSOLE_MOUNT_POINTS;
@@ -216,9 +163,9 @@ function networkFolderCaveat(
 }
 
 /**
- * The panel's "Before you schedule it" list, in order: a signing setting
- * Alcove would refuse to run without, the machine-specific paths to set, a
- * shared folder on a network location, the pasted credential, and the host-key
+ * The panel's "Before you schedule it" list, in order: the machine-specific
+ * paths to set, a shared folder on a network location, the pasted credential,
+ * and the host-key
  * pin. `version` is this build's release, which the setup script is downloaded
  * from.
  */
@@ -228,8 +175,6 @@ export function handoffCaveats(
 ): Array<string> {
   const { channel, credentialPasted, credentialKept } = handoff;
   const caveats: Array<string> = [];
-  if (handoff.signingSettingsToSet !== undefined)
-    caveats.push(unsetSigningSettingsCaveat(handoff.signingSettingsToSet));
   const workingFolder = handoff.template.kind === "workingFolder";
   const split = handoff.bindPaths.some(
     ({ path }) => path === outboundSharedFolder,
@@ -270,15 +215,6 @@ export function handoffCaveats(
         "but each credential path is a placeholder - set each to its file on " +
         "the machine that runs the schedule.",
     );
-  else if (channel === "filedrop" && handoff.template.kind === "config")
-    caveats.push(
-      split
-        ? `alcove.yaml names your two shared folders at ${sharedFolder} and ` +
-            `${outboundSharedFolder}, where the Docker commands mount them. ` +
-            installed
-        : `alcove.yaml names the shared folder at ${sharedFolder}, where the ` +
-            `Docker commands mount it. ${installed}`,
-    );
   else if (channel === "filedrop")
     caveats.push(
       split
@@ -308,12 +244,6 @@ function parseTemplate(value: unknown): JobHandoffTemplate | null {
     return null;
   const { kind, argv } = value as { kind?: unknown; argv?: unknown };
   if (!isCommandArgv(argv)) return null;
-  if (kind === "config") {
-    const { yaml } = value as { yaml?: unknown };
-    return typeof yaml === "string" && yaml.length > 0
-      ? { kind: "config", yaml, argv }
-      : null;
-  }
   if (kind === "workingFolder") return { kind: "workingFolder", argv };
   if (kind === "command") return { kind: "command", argv };
   return null;

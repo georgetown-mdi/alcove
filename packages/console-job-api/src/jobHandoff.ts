@@ -11,18 +11,16 @@ import type { HandoffBindPath } from "@alcove/printed-run-commands/handoffBindPa
  * docs/spec/SERVER_JOB_HANDOFF.md, "The recurring-run hand-off".
  */
 export interface JobHandoff {
-  /** `exchange` (config and key file) or `zeroSetup` (the positional command). */
+  /** `exchange` (over a config and key file) or `zeroSetup` (the positional command). */
   mode: "exchange" | "zeroSetup";
   /** The channel the run used. */
   channel: "sftp" | "filedrop" | "webrtc";
-  /** Whether the run wrote a `.alcove.key` the operator must copy; false for zero-setup. */
-  usedKeyFile: boolean;
   /**
    * Whether the run used the `.alcove.key` beside the working folder's
-   * `alcove.yaml` -- an opened configuration's, or the one a webrtc run wrote
-   * there -- which the run rotated in place. False for zero-setup.
+   * `alcove.yaml`, which it rotated in place and the operator must copy. False
+   * for zero-setup, and where that file names a `key_store`.
    */
-  keyFileBesideConfiguration: boolean;
+  usedKeyFile: boolean;
   /** Whether the SFTP credential was pasted rather than a file the operator owns. */
   credentialPasted: boolean;
   /**
@@ -36,11 +34,6 @@ export interface JobHandoff {
    * fingerprint` creates a key the partner's pin rejects.
    */
   usedSigningIdentity: boolean;
-  /**
-   * The settings a `certificate`-mode signing block lacks and the CLI refuses
-   * to run without, as the file spells them. Absent when there are none.
-   */
-  signingSettingsToSet?: Array<HandoffSigningSetting>;
   /**
    * The absolute paths outside the exchange folder the template names, which
    * the published image reads only when a file or folder is mounted at each.
@@ -58,18 +51,11 @@ export interface JobHandoff {
  */
 export type HandoffKeptCredential = "account" | "mount";
 
-/** A setting a `certificate`-mode signing block requires, as the file spells it. */
-export type HandoffSigningSetting =
-  "linkage_terms.identity" | "signing.identity_file";
-
 /**
- * The exchange mode's `alcove.yaml` with the `alcove exchange` argv that
- * loads it; for a webrtc run, the `alcove exchange` argv alone, run on the
- * working folder's own `alcove.yaml` and `.alcove.key`, which hold the
- * exchange's configuration as the CLI left it; or the zero-setup command's
- * argv.
+ * An exchange's `alcove exchange` argv, run on the working folder's own
+ * `alcove.yaml` and `.alcove.key`, which hold the exchange's configuration as
+ * the CLI left it; or the zero-setup command's argv.
  */
 export type JobHandoffTemplate =
-  | { kind: "config"; yaml: string; argv: Array<string> }
   | { kind: "workingFolder"; argv: Array<string> }
   | { kind: "command"; argv: Array<string> };

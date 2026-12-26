@@ -57,9 +57,9 @@ import {
   validWebrtcIntent,
 } from "../../utils/jobFixtures";
 
-import type { ComposedJobSigningChoice } from "@alcove/console-job-api/intentSchemas";
 import type { HeldInvitations } from "@jobs/heldInvitations";
 import type { JobRecord } from "@jobs/jobManager";
+import type { JobSigningChoice } from "@alcove/console-job-api/intentSchemas";
 
 // A console WebRTC acceptance runs `alcove accept`, which writes its
 // alcove.yaml and .alcove.key into the working folder, then runs the CLI on
@@ -423,9 +423,10 @@ describe("a run over a kept alcove.yaml records its receipt and pin from that fi
   async function recordOver(
     kept: string,
     intent = validWebrtcAcceptanceIntent(),
+    events: ReadonlyArray<unknown> = [],
   ): Promise<JobRecord> {
     const { manager, dataRoot } = await managerFor({
-      STUB_FD3_EVENTS: JSON.stringify([]),
+      STUB_FD3_EVENTS: JSON.stringify(events),
     });
     fs.writeFileSync(configPathIn(dataRoot), kept);
     return exited(manager, await manager.createJob(intent));
@@ -455,6 +456,34 @@ describe("a run over a kept alcove.yaml records its receipt and pin from that fi
     );
     expect(record.partnerFingerprintPinnedAtCreation).toBe(true);
     expect(record.receiptRequested).toBe(false);
+  });
+
+  test("a signing kept file holding a partner pin relays the CLI's pin warning as written", async () => {
+    const message = "Pinned the partner's signing certificate.";
+    const warning = {
+      v: 1,
+      type: "warning",
+      source: "partnerCertificatePinned",
+      message,
+    };
+    const signing = { mode: "certificate", identity_file: "./identity.pem" };
+    const relayed = async (kept: string): Promise<unknown> => {
+      const record = await recordOver(kept, undefined, [warning, RESULT]);
+      return record.events
+        .map(({ event }) => event)
+        .find(({ type }) => type === "warning")?.message;
+    };
+    expect(
+      await relayed(
+        keptWithSigning({
+          ...signing,
+          partner_fingerprint: ADOPTED_FINGERPRINT,
+        }),
+      ),
+    ).toBe(message);
+    expect(await relayed(keptWithSigning(signing))).toBe(
+      partnerCertificatePinnedNotice(undefined),
+    );
   });
 });
 
@@ -1049,7 +1078,7 @@ describe("after the handshake", () => {
       .map((entry) => entry.event)
       .find((event) => event.type === "warning");
     expect(notice?.message).toBe(
-      partnerCertificatePinnedNotice(ADOPTED_FINGERPRINT, true),
+      partnerCertificatePinnedNotice(ADOPTED_FINGERPRINT),
     );
     expect(notice?.message).not.toContain(dataRoot);
     expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toContain(
@@ -1081,7 +1110,7 @@ describe("after the handshake", () => {
         "./",
       ],
     });
-    expect(handoff?.keyFileBesideConfiguration).toBe(true);
+    expect(handoff?.usedKeyFile).toBe(true);
     expect(handoff?.usedSigningIdentity).toBe(true);
     expect(JSON.stringify(handoff)).not.toContain("partner_fingerprint");
   });
@@ -1255,10 +1284,10 @@ describe("alcove accept", () => {
     });
 
     test("no partner pin on the intent replaces it, and the create schema refuses one", async () => {
-      const entered: ComposedJobSigningChoice = {
+      const entered = {
         mode: "certificate",
         partnerFingerprint: "O".repeat(42) + "A",
-      };
+      } satisfies JobSigningChoice & { partnerFingerprint: string };
       expect(
         jobCreateIntentSchema.safeParse(
           validWebrtcAcceptanceIntent({ signing: entered }),
@@ -1450,10 +1479,7 @@ describe("a run of the webrtc configuration the operator opened", () => {
     await exited(manager, id);
     expect(argvFlag(argvFile, "--config-file")).toBe(configPathIn(dataRoot));
     expect(fs.existsSync(keyPathIn(dataRoot))).toBe(false);
-    expect(manager.getJobHandoff(id)).toMatchObject({
-      usedKeyFile: false,
-      keyFileBesideConfiguration: false,
-    });
+    expect(manager.getJobHandoff(id)).toMatchObject({ usedKeyFile: false });
   });
 
   test("is refused once the file is gone", async () => {

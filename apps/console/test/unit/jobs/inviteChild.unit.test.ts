@@ -43,8 +43,10 @@ import {
   TEST_INVITE_INPUT_NAME,
   TEST_SIGNALING_ADDRESS,
   VALID_SHARED_SECRET,
+  filedropInvitationRequest,
   inviteInputDir,
   inviteStubEnv,
+  sftpInvitationRequest,
   validLinkageTerms,
   validSftpIntent,
   validWebrtcInvitationRequest,
@@ -52,8 +54,6 @@ import {
 
 import type {
   JobFiledropExchangeIntent,
-  JobFiledropInvitationRequest,
-  JobSftpInvitationRequest,
   JobWebrtcInvitationRequest,
 } from "@alcove/console-job-api/intentSchemas";
 
@@ -320,20 +320,6 @@ describe("an alcove invite that exits non-zero", () => {
     expect(fs.readdirSync(dataRoot)).toEqual([]);
   });
 });
-
-function sftpInvitationRequest(
-  overrides: Partial<JobSftpInvitationRequest> = {},
-): JobSftpInvitationRequest {
-  const { signalingServer: _server, ...base } = validWebrtcInvitationRequest();
-  return { ...base, channel: "sftp", ...overrides };
-}
-
-function filedropInvitationRequest(
-  overrides: Partial<JobFiledropInvitationRequest> = {},
-): JobFiledropInvitationRequest {
-  const { signalingServer: _server, ...base } = validWebrtcInvitationRequest();
-  return { ...base, channel: "filedrop", ...overrides };
-}
 
 const RETAINED = {
   options: {
@@ -795,7 +781,7 @@ describe("an sftp inviter's run", () => {
       expect(argv[argv.indexOf("--key-file") + 1]).toBe(
         path.join(dataRoot, JOB_FILE_NAMES.key),
       );
-      expect(manager.getJobHandoff(id)?.keyFileBesideConfiguration).toBe(true);
+      expect(manager.getJobHandoff(id)?.template.kind).toBe("workingFolder");
       await discard(manager, id);
       expect(
         fs.readFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), "utf8"),

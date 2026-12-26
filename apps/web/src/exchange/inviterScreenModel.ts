@@ -87,7 +87,6 @@ import type {
   OwnSettings,
 } from "@console/configurationHandBack";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { LoadedEnforcementRecords } from "@console/loadedConfig";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { MountedConfigurationAnswer } from "@psi/jobClient/mountedConfigClient";
 import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
@@ -415,11 +414,6 @@ export interface InviterScreenState {
    * it is kept through a read of the configuration until the read's terms
    * reach the file, and dropped with the configuration. */
   openedConfigurationKeys: string | undefined;
-  /** The enforcement records a loaded configuration states, held so the run's
-   * composed configuration states each as the file did
-   * (docs/spec/EXCHANGE_FILE.md, "The record that must survive"). Empty where
-   * no configuration is open, or the open one states none. */
-  loadedEnforcementRecords: LoadedEnforcementRecords;
   /** The own settings the open of an sftp or filedrop configuration filled
    * in, or its last settings save wrote (`openedOwnSettings`): what a save
    * compares the steps against. Undefined while none such is open. */
@@ -496,7 +490,6 @@ export const INVITER_SCREEN_INITIAL: InviterScreenState = {
   loadedTermsBaseline: undefined,
   loadedStepsText: undefined,
   openedConfigurationKeys: undefined,
-  loadedEnforcementRecords: {},
   openedOwnSettings: undefined,
 };
 
@@ -1314,7 +1307,6 @@ function applyAction(
         loadedTermsFile: undefined,
         loadedTermsBaseline: undefined,
         loadedStepsText: undefined,
-        loadedEnforcementRecords: loaded.records,
         openedOwnSettings: openedOwnSettings(loaded),
       };
     }
@@ -1448,7 +1440,6 @@ function applyAction(
         openedConfigurationKeys: undefined,
         loadedSftpForm: undefined,
         openedSftpEdit: undefined,
-        loadedEnforcementRecords: {},
         openedOwnSettings: undefined,
         connectionTuning: CONNECTION_TUNING_DEFAULT,
         exchangeFiles: EXCHANGE_FILES_DEFAULT,

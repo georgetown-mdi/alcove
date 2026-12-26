@@ -84,16 +84,16 @@
 //                     STUB_IGNORE_SIGTERM and STUB_PID_FILE.
 //   STUB_RECORD_JSON  When set, the record is written with this content, and its
 //                     paired .keys.json alongside it (so the record/keys routes
-//                     have files) as alcove-record-<time>.json in the working
-//                     directory, the real CLI's default. The keys path
+//                     have files) as alcove-record-<time>.json in the folder the
+//                     output positional names, as the real CLI does, or in the
+//                     working directory where it names a file. The keys path
 //                     is the record path with .json replaced by .keys.json,
 //                     matching the CLI's keysPathFor.
 //   STUB_TERMS_JSON   With STUB_RECORD_JSON, the agreed-terms file is written
 //                     beside the record with this content, as
 //                     alcove-record-<time>.terms.json.
 //   STUB_RECEIPT_JSON When set, the receipt is written with this content as
-//                     alcove-receipt-<time>.json in the working directory,
-//                     where the real CLI writes it.
+//                     alcove-receipt-<time>.json beside where the record goes.
 //   STUB_DELAY_MS     Milliseconds to wait before exiting (default 0). During
 //                     the wait the process is interruptible.
 //   STUB_IGNORE_SIGINT  When "1", SIGINT is ignored (to test SIGTERM escalation).
@@ -761,12 +761,11 @@ function runExchangeStub() {
   if (process.env.STUB_CWD_FILE !== undefined)
     fs.writeFileSync(process.env.STUB_CWD_FILE, process.cwd());
   const stamp = runStamp();
+  const output = process.argv[process.argv.length - 1];
+  const artifactFolder = namesFolder(output) ? output : ".";
   let writtenResultPath;
   if (process.env.STUB_OUTPUT_FILE !== undefined) {
-    writtenResultPath = resultFilePath(
-      process.argv[process.argv.length - 1],
-      stamp,
-    );
+    writtenResultPath = resultFilePath(output, stamp);
     fs.writeFileSync(writtenResultPath, process.env.STUB_OUTPUT_FILE);
   }
 
@@ -802,7 +801,7 @@ function runExchangeStub() {
   }
 
   if (process.env.STUB_RECORD_JSON !== undefined) {
-    const recordPath = `./alcove-record-${stamp}.json`;
+    const recordPath = path.join(artifactFolder, `alcove-record-${stamp}.json`);
     const keysPath = recordPath.endsWith(".json")
       ? recordPath.slice(0, -".json".length) + ".keys.json"
       : recordPath + ".keys.json";
@@ -817,7 +816,7 @@ function runExchangeStub() {
 
   if (process.env.STUB_RECEIPT_JSON !== undefined)
     fs.writeFileSync(
-      `./alcove-receipt-${stamp}.json`,
+      path.join(artifactFolder, `alcove-receipt-${stamp}.json`),
       process.env.STUB_RECEIPT_JSON,
     );
 
@@ -954,17 +953,22 @@ function runCreatedAt() {
   return new Date().toISOString();
 }
 
-/** Where the result goes, by the CLI's own rule: a path ending in a separator
- * or naming an existing directory is a folder, and gets a stamped name. */
+/** Whether the output positional names a folder, by the CLI's own rule: a path
+ * ending in a separator or naming an existing directory. */
+function namesFolder(output) {
+  if (output.endsWith("/") || output.endsWith(path.sep)) return true;
+  try {
+    return fs.statSync(output).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** Where the result goes: in a folder it gets a stamped name. */
 function resultFilePath(output, stamp) {
-  let folder = output.endsWith("/") || output.endsWith(path.sep);
-  if (!folder)
-    try {
-      folder = fs.statSync(output).isDirectory();
-    } catch {
-      folder = false;
-    }
-  return folder ? path.join(output, `alcove-results-${stamp}.csv`) : output;
+  return namesFolder(output)
+    ? path.join(output, `alcove-results-${stamp}.csv`)
+    : output;
 }
 
 /** A `result` event as the real CLI emits it: holding the absolute path of the

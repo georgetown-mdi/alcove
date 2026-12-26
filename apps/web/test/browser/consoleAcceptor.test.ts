@@ -2959,14 +2959,12 @@ describe("console acceptor re-attaches on a busy create", () => {
     mode: "exchange",
     channel: "filedrop",
     usedKeyFile: true,
-    keyFileBesideConfiguration: false,
     credentialPasted: false,
     usedSigningIdentity: false,
     bindPaths: [],
     template: {
-      kind: "config",
+      kind: "workingFolder",
       argv: ["alcove", "exchange", "input.csv", "./"],
-      yaml: "connection:\n  channel: filedrop\n  path: /mnt/rendezvous\n",
     },
   } satisfies JobHandoff;
 

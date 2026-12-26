@@ -10,7 +10,11 @@ import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import { route as EventsRoute } from "../../src/server/routes/$jobId/events";
 
-import { STUB_CLI_PATH, validIntent } from "../utils/jobFixtures";
+import {
+  STUB_CLI_PATH,
+  openedConfigurationRun,
+  validIntent,
+} from "../utils/jobFixtures";
 
 import type { AddressInfo } from "node:net";
 import type { BufferedEvent } from "@jobs/jobManager";
@@ -48,7 +52,6 @@ async function completedJob(): Promise<{ manager: JobManager; id: string }> {
   const manager = new JobManager({
     dataRoot,
     binaryPath: STUB_CLI_PATH,
-    jobRendezvousDir: scratchDir("resume-rvz"),
     childEnv: {
       STUB_FD3_EVENTS: JSON.stringify([
         { v: 1, type: "stages", stages: [{ id: "one", label: "One" }] },
@@ -61,7 +64,11 @@ async function completedJob(): Promise<{ manager: JobManager; id: string }> {
   managers.push(manager);
   (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
     manager;
-  const id = await manager.createJob(validIntent());
+  const id = await manager.createJob(
+    openedConfigurationRun(dataRoot, validIntent(), {
+      sharedFolder: scratchDir("resume-rvz"),
+    }),
+  );
   const record = manager.getJob(id)!;
   await new Promise<void>((resolve) => {
     const { unsubscribe } = manager.subscribe(record, 0, (entry) => {

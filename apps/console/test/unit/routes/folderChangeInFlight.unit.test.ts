@@ -18,6 +18,7 @@ import {
   TEST_HOST_KEY_FINGERPRINT,
   TEST_INVITATION_REFERENCE,
   TEST_SIGNALING_ADDRESS,
+  openedConfigurationRun,
   testHeldInvitations,
   validIntent,
   validWebrtcInvitationRequest,
@@ -85,7 +86,6 @@ function serveFirst(
   const manager = new JobManager({
     dataRoot: first,
     binaryPath: STUB_CLI_PATH,
-    jobRendezvousDir: scratchDir("in-flight-shared"),
     credentialScratchDir: globalThis.jobSftpCredentialScratchDir,
     ...options,
   });
@@ -106,7 +106,11 @@ async function serveFirstRunning(): Promise<{
       STUB_READY_FILE: readyFile,
     },
   });
-  const id = await manager.createJob(validIntent());
+  const id = await manager.createJob(
+    openedConfigurationRun(first, validIntent(), {
+      sharedFolder: scratchDir("in-flight-shared"),
+    }),
+  );
   await waitFor(() => fs.existsSync(readyFile));
   return { manager, id };
 }

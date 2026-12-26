@@ -10,7 +10,7 @@ import { useJobManager } from "@jobs/index";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
-import { STUB_CLI_PATH, validIntent } from "../../utils/jobFixtures";
+import { STUB_CLI_PATH, validZeroSetupIntent } from "../../utils/jobFixtures";
 
 import type { JobManager } from "@jobs/jobManager";
 
@@ -70,7 +70,7 @@ describe("the manager the environment builds", () => {
     const inbound = scratchDir("wiring-inbound");
     const manager = managerForSplit(path.join(inbound, "outgoing"), inbound);
     await expect(
-      manager.createJob(validIntent({ options: RETAIN_OPTIONS })),
+      manager.createJob(validZeroSetupIntent({ options: RETAIN_OPTIONS })),
     ).rejects.toBeInstanceOf(JobRendezvousUnavailableError);
   });
 
@@ -83,8 +83,8 @@ describe("the manager the environment builds", () => {
       scratchDir("wiring-outbound"),
       scratchDir("wiring-inbound"),
     );
-    await expect(manager.createJob(validIntent())).rejects.toBeInstanceOf(
-      JobRendezvousRetainRequiredError,
-    );
+    await expect(
+      manager.createJob(validZeroSetupIntent()),
+    ).rejects.toBeInstanceOf(JobRendezvousRetainRequiredError);
   });
 });

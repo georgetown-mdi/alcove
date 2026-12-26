@@ -111,7 +111,7 @@ import type {
   SigningKeyInUse,
 } from "@psi/receiptsModel";
 import type { CertificateBody } from "@alcove/core/records/signingIdentity";
-import type { ComposedJobSigningChoice } from "@alcove/console-job-api/intentSchemas";
+import type { JobSigningChoice } from "@alcove/console-job-api/intentSchemas";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
 import type { WorkingFolderCommandLines } from "@alcove/printed-run-commands/dockerRunCommand";
@@ -134,12 +134,11 @@ const FROM_CONFIGURATION: ReceiptsPartnerFingerprint = {
   fingerprint: PARTNER_FINGERPRINT,
   source: "configuration",
 };
-/** A certificate choice holding that fingerprint, as the server composes a
- * run of an opened configuration stating it; no request can state one. */
-const PINNED_SIGNING: ComposedJobSigningChoice = {
+/** A certificate choice naming that fingerprint, which no request can state. */
+const PINNED_SIGNING = {
   mode: "certificate",
   partnerFingerprint: PARTNER_FINGERPRINT,
-};
+} satisfies JobSigningChoice & { partnerFingerprint: string };
 /** A second canonical value, for the driver's own stdout. */
 const OWN_FINGERPRINT = "B".repeat(42) + "A";
 
@@ -525,10 +524,10 @@ describe("the composed signing block, per mode", () => {
     expect(composed["signing"]).toBeUndefined();
   });
 
-  test("certificate mode composes the mode, the server's paths, and the pin", () => {
+  test("certificate mode composes the mode and the server's path, and no pin", () => {
     const composed = composedSpec(
       composeConfigDocument(
-        validIntent({ signing: PINNED_SIGNING }),
+        validIntent({ signing: { mode: "certificate" } }),
         "/rendezvous",
         undefined,
         SIGNING_IDENTITY_FILE,
@@ -537,14 +536,13 @@ describe("the composed signing block, per mode", () => {
     expect(composed["signing"]).toEqual({
       mode: "certificate",
       identity_file: "/data/.alcove-signing-identity.json",
-      partner_fingerprint: PARTNER_FINGERPRINT,
     });
   });
 
   test("the sftp composer emits the identical block", () => {
     const composed = composedSpec(
       composeSftpConfigDocument(
-        validSftpIntent({ signing: PINNED_SIGNING }),
+        validSftpIntent({ signing: { mode: "certificate" } }),
         testSftpServerEntry(),
         SIGNING_IDENTITY_FILE,
       ),
@@ -552,7 +550,6 @@ describe("the composed signing block, per mode", () => {
     expect(composed["signing"]).toEqual({
       mode: "certificate",
       identity_file: "/data/.alcove-signing-identity.json",
-      partner_fingerprint: PARTNER_FINGERPRINT,
     });
   });
 
@@ -563,35 +560,6 @@ describe("the composed signing block, per mode", () => {
         "/rendezvous",
       ),
     ).toThrow(/identity path/);
-  });
-
-  test("certificate mode with no pinned fingerprint composes the key away", () => {
-    // What makes the run a first authenticated contact: the child reads a
-    // signing block with no pin, adopts the certificate its partner presents,
-    // and records the value back into this same document. Emitting the key with
-    // an empty value instead would be a pin the comparison fails closed on, so
-    // the key is absent rather than blank.
-    for (const composed of [
-      composedSpec(
-        composeConfigDocument(
-          validIntent({ signing: { mode: "certificate" } }),
-          "/rendezvous",
-          undefined,
-          SIGNING_IDENTITY_FILE,
-        ),
-      ),
-      composedSpec(
-        composeSftpConfigDocument(
-          validSftpIntent({ signing: { mode: "certificate" } }),
-          testSftpServerEntry(),
-          SIGNING_IDENTITY_FILE,
-        ),
-      ),
-    ]) {
-      const signing = composed["signing"] as Record<string, unknown>;
-      expect(signing["mode"]).toBe("certificate");
-      expect(signing).not.toHaveProperty("partner_fingerprint");
-    }
   });
 });
 
@@ -621,64 +589,41 @@ describe("the retention note reaches the composed config verbatim", () => {
 });
 
 describe("the graduation hand-off handles the identity path accurately", () => {
-  const handoffYaml = (
-    intent = validIntent({
-      signing: PINNED_SIGNING,
-      retentionDisposition: RETENTION_NOTE,
-    }),
-  ) => {
-    const handoff = buildJobHandoff(intent, undefined, {
-      credentialPasted: false,
-      filedropSplit: false,
-    });
-    expect(handoff.template.kind).toBe("config");
-    if (handoff.template.kind !== "config") throw new Error("unreachable");
-    return { handoff, spec: composedSpec(handoff.template.yaml) };
-  };
+  const FACTS = {
+    credentialPasted: false,
+    filedropSplit: false,
+    credentials: {},
+  } as const;
+  const signedHandoff = () =>
+    buildJobHandoff(
+      validIntent({
+        signing: { mode: "certificate" },
+        retentionDisposition: RETENTION_NOTE,
+      }),
+      undefined,
+      FACTS,
+    );
 
   test("the identity file is a placeholder, never the console's own path", () => {
-    const { spec } = handoffYaml();
-    const signing = spec["signing"] as Record<string, unknown>;
-    expect(signing["identity_file"]).toBe(HANDOFF_SIGNING_IDENTITY_PLACEHOLDER);
-    expect(JSON.stringify(spec)).not.toContain("/data/");
-    expect(JSON.stringify(spec)).not.toContain(SIGNING_IDENTITY_FILE_NAME);
-  });
-
-  test("the signing block names no receipt path and keeps the pin", () => {
-    const { spec } = handoffYaml();
-    const signing = spec["signing"] as Record<string, unknown>;
-    expect(signing["receipt_output"]).toBeUndefined();
-    expect(signing["mode"]).toBe("certificate");
-    // The partner's pin is portable and passes through verbatim.
-    expect(signing["partner_fingerprint"]).toBe(PARTNER_FINGERPRINT);
-  });
-
-  test("the retention note passes through verbatim", () => {
-    const { spec } = handoffYaml();
-    expect(spec["retention_disposition"]).toBe(RETENTION_NOTE);
-  });
-
-  test("the shared folder is named at its fixed mount point in the template", () => {
-    const { handoff } = handoffYaml();
-    if (handoff.template.kind !== "config") throw new Error("unreachable");
-    expect(handoff.template.yaml).toMatch(/^ *path: "?\/rendezvous"?$/m);
+    const handoff = signedHandoff();
+    expect(handoff.bindPaths).toContainEqual({
+      path: HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
+      readOnly: true,
+    });
+    expect(JSON.stringify(handoff)).not.toContain("/data/");
+    expect(JSON.stringify(handoff)).not.toContain(SIGNING_IDENTITY_FILE_NAME);
   });
 
   test("usedSigningIdentity flags the copy-the-key caveat only for a signed run", () => {
-    const { handoff } = handoffYaml();
+    const handoff = signedHandoff();
     expect(handoff.usedSigningIdentity).toBe(true);
     expect(
-      buildJobHandoff(validIntent(), undefined, {
-        credentialPasted: false,
-        filedropSplit: false,
-      }).usedSigningIdentity,
+      buildJobHandoff(validIntent(), undefined, FACTS).usedSigningIdentity,
     ).toBe(false);
-    // A zero-setup run composes no config and signs nothing.
+    // A zero-setup run signs nothing.
     expect(
-      buildJobHandoff(validZeroSetupIntent(), undefined, {
-        credentialPasted: false,
-        filedropSplit: false,
-      }).usedSigningIdentity,
+      buildJobHandoff(validZeroSetupIntent(), undefined, FACTS)
+        .usedSigningIdentity,
     ).toBe(false);
   });
 });

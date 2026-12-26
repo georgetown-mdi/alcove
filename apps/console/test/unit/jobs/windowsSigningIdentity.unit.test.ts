@@ -27,6 +27,7 @@ import {
   acceptStubEnv,
   inviteInputDir,
   inviteStubEnv,
+  openedConfigurationRun,
   testHeldInvitations,
   validFiledropAcceptanceIntent,
   validIntent,
@@ -100,6 +101,12 @@ function makeManager(
   });
   managers.push(manager);
   return manager;
+}
+
+/** A create of the opened configuration, whose shared folder is
+ * `sharedFolder`. */
+function openedOver(sharedFolder: string) {
+  return openedConfigurationRun(dataRoot, validIntent(), { sharedFolder });
 }
 
 /** The linkage terms of {@link validIntent}, as JSON flow lines. */
@@ -198,7 +205,9 @@ describe("what covers the account's signing identity on Windows", () => {
     expect(
       manager.signingKeysInSharedFolders({ sharedFolders: "console" }),
     ).toEqual([{ place: "signingFolder" }]);
-    await expect(manager.createJob(validIntent())).resolves.toBeDefined();
+    await expect(
+      manager.createJob(openedOver(configHome)),
+    ).resolves.toBeDefined();
   });
 
   test.each([
@@ -313,7 +322,7 @@ describe("what covers the account's signing identity on Windows", () => {
     const manager = makeManager(configHome, {
       STUB_DELAY_MS: "5000",
     });
-    await manager.createJob(validIntent());
+    await manager.createJob(openedOver(configHome));
     await expect(
       manager.resolveSigningFingerprint({
         identityLabel: "Agency A",
@@ -325,7 +334,7 @@ describe("what covers the account's signing identity on Windows", () => {
     const manager = makeManager(dataRoot, {
       STUB_DELAY_MS: "300",
     });
-    const id = await manager.createJob(validIntent());
+    const id = await manager.createJob(openedOver(dataRoot));
     await expect(
       manager.resolveSigningFingerprint({
         identityLabel: "Agency A",

@@ -13,6 +13,7 @@ import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 import {
   STUB_CLI_PATH,
   awaitTerminalEmitted,
+  openedConfigurationRun,
   validIntent,
 } from "../../utils/jobFixtures";
 
@@ -51,10 +52,10 @@ function keyBody(lines: number): string {
 
 /** The `caused by` link the manager composes from the child's retained tail. */
 async function stderrLinkFromRun(stderr: string): Promise<string> {
+  const dataRoot = scratchDir("stderr-redaction");
   const manager = new JobManager({
-    dataRoot: scratchDir("stderr-redaction"),
+    dataRoot,
     binaryPath: STUB_CLI_PATH,
-    jobRendezvousDir: scratchDir("stderr-redaction-rvz"),
     childEnv: {
       STUB_FD3_EVENTS: "[]",
       STUB_STDERR: stderr,
@@ -63,7 +64,11 @@ async function stderrLinkFromRun(stderr: string): Promise<string> {
   });
   managers.push(manager);
   const record: JobRecord = manager.getJob(
-    await manager.createJob(validIntent()),
+    await manager.createJob(
+      openedConfigurationRun(dataRoot, validIntent(), {
+        sharedFolder: scratchDir("stderr-redaction-rvz"),
+      }),
+    ),
   )!;
   await awaitTerminalEmitted(record, 10_000);
   const events: Array<RelayEvent> = record.events.map((entry) => entry.event);

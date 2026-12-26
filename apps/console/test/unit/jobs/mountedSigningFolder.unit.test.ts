@@ -12,7 +12,11 @@ import { JobManager } from "@jobs/jobManager";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
-import { STUB_CLI_PATH, validIntent } from "../../utils/jobFixtures";
+import {
+  STUB_CLI_PATH,
+  openedConfigurationRun,
+  validIntent,
+} from "../../utils/jobFixtures";
 
 import { route as FingerprintRoute } from "../../../src/server/routes/signing/fingerprint";
 import { route as RendezvousRoute } from "../../../src/server/routes/rendezvous";
@@ -138,7 +142,11 @@ describe("a key made for a shared-folder exchange", () => {
 
   test("names this exchange's shared folder over an open one's, which closing would not change", async () => {
     const manager = makeManager(signingFolder, { STUB_DELAY_MS: "5000" });
-    await manager.createJob(validIntent());
+    await manager.createJob(
+      openedConfigurationRun(dataRoot, validIntent(), {
+        sharedFolder: signingFolder,
+      }),
+    );
     const make = { identityLabel: "Agency A" };
     await expect(
       manager.resolveSigningFingerprint({ ...make, sharedFolders: "console" }),

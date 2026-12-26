@@ -15,7 +15,6 @@ import { normalizeCsvDelimiter } from "@alcove/csv/csvDelimiter";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
 import { sftpUrlDirectoryFault } from "@alcove/connection-settings/sftpUrl";
 
 import {
@@ -92,10 +91,7 @@ import {
 } from "./acceptChild";
 import {
   composeConfigDocument,
-  composeFiledropConfigSpec,
-  composeKeyFileDocument,
   composeSftpConfigDocument,
-  composeSftpConfigSpec,
   composeWebrtcConfigDocument,
 } from "./intentConfig";
 import {
@@ -190,7 +186,6 @@ import type {
   JobTerminalState,
 } from "./cliDriver";
 import type {
-  ComposedJobIntent,
   JobAcceptanceIntent,
   JobConfigurationHandBack,
   JobConfigurationSettings,
@@ -644,26 +639,21 @@ export interface JobRecord {
    */
   receiptRequested: boolean;
   /**
-   * Whether the configuration the run started with held a pin: the intent
-   * named a partner fingerprint, or for a run over kept files that
-   * `alcove.yaml` named one at run start. A first contact is a run that held
-   * none, which is what the console's own pin notice states
-   * ({@link relayedForConsole}).
+   * Whether the kept `alcove.yaml` the run started over named a partner
+   * fingerprint. Such a run is no first contact, so the console's own pin
+   * notice is not composed for it ({@link relayedForConsole}). False for every
+   * run not over kept files: its file is not read for a pin.
    */
   partnerFingerprintPinnedAtCreation: boolean;
   /**
    * The configuration and key file the CLI was started with, or null for a
-   * zero-setup run, which has neither. A webrtc run's, and an inviter's run
-   * over its minted pair, are the working folder's.
+   * zero-setup run, which has neither: the working folder's `alcove.yaml`
+   * and `.alcove.key`.
    */
   exchangeFiles: ExchangeFilePaths | null;
   /** For a run over the pair the console or its mint wrote, that pair; null
    * for every other run, a run of the opened configuration among them. */
   workingFolderPair: WorkingFolderPair | null;
-  /** Whether the run's configuration is the working folder's `alcove.yaml`,
-   * as every webrtc run's and every minted inviter's is, so what the CLI
-   * records in it stays there. */
-  runsInWorkingFolder: boolean;
   status: JobStatus;
   events: Array<BufferedEvent>;
   /** The id of the last event appended; ids never repeat or reuse a replaced
@@ -764,9 +754,10 @@ type ExchangeSlot = {
 );
 
 /** Where a run takes its configuration from: the opened `alcove.yaml` it runs
- * in place, the console's pair it runs over, or neither, for a run composed
- * from its intent. An acceptance over WebRTC also has the coordination server
- * the console held at its create. */
+ * in place, the console's pair it runs over, or neither, for a quick exchange
+ * and an acceptance whose pair `alcove accept` has yet to write. An acceptance
+ * over WebRTC also has the coordination server the console held at its
+ * create. */
 interface RunSource {
   inPlace?: NonNullable<ReturnType<typeof mountedInPlaceConfiguration>>;
   pairToRunOver?: WorkingFolderPair;
@@ -785,13 +776,12 @@ interface RunCredential {
 
 /** What {@link JobManager.startJobInWorkdir} starts a run from. */
 interface RunPlan {
-  intent: ComposedJobIntent;
+  intent: JobCreateIntent;
   id: string;
   workdir: string;
   serverEntry: JobSftpServerEntry | undefined;
   credential: RunCredential;
   mountedInputPath: string | undefined;
-  identityPath: string;
   mountedKeyPath: string | undefined;
   inPlace: RunSource["inPlace"];
   workingFolderPair: WorkingFolderPair | undefined;
@@ -844,8 +834,8 @@ interface JobManagerOptions {
    * The resolved outbound (self-written) rendezvous leg (from
    * {@link JobRendezvousProvisioning.outboundDir}), present only when
    * `JOB_RENDEZVOUS_OUTBOUND_DIR` names one. Its presence makes every filedrop
-   * exchange this console runs a split one: the composed config has
-   * `inbound_path`/`outbound_path` instead of a single `path`, and the
+   * exchange this console runs a split one: the config an invitation starts
+   * from has `inbound_path`/`outbound_path` instead of a single `path`, and the
    * zero-setup argv gains `--outbound-path`. Never derived from a request.
    */
   jobRendezvousOutboundDir?: string;
@@ -1059,8 +1049,9 @@ export class JobManager {
 
   /**
    * Create and start a job from a validated intent: generates the id, builds
-   * the workdir, writes the composed config, key, and input CSV, and spawns
-   * the CLI. The connection resource is resolved before the slot is claimed
+   * the workdir, writes an inline input CSV into it, and spawns the CLI, an
+   * exchange's over the working folder's `alcove.yaml` and `.alcove.key`. The
+   * connection resource is resolved before the slot is claimed
    * (so an unconfigured target is rejected with nothing on disk), and the
    * slot itself is claimed with no await between the null check and the
    * assignment, so two concurrent POSTs cannot both pass. An `inputFile`
@@ -1113,24 +1104,18 @@ export class JobManager {
       )
         throw new InvitationNotHeldError();
       return { signalingServer, pairToRunOver };
-    } else if (intent.channel === "webrtc") {
-      // The minted pair's alcove.yaml names the coordination server the
-      // invitation sends the partner to, which the run dials whatever the
-      // console holds now.
-      return { pairToRunOver: this.mintedPairToRunOver(intent) };
-    } else if (
-      intent.mode !== "zeroSetup" &&
-      intent.side === "inviter" &&
-      intent.mountedConfigurationOpened !== true
-    ) {
+    } else if (intent.mode !== "zeroSetup") {
+      // The minted pair's alcove.yaml names the connection the invitation
+      // sends the partner to, which the run uses whatever the console holds
+      // now.
       return { pairToRunOver: this.mintedPairToRunOver(intent) };
     }
     return {};
   }
 
-  /** The authored connection a create's sftp run is composed from, if it is
-   * composed, and the credentials it signs in with; any other channel has
-   * neither. Synchronous, as {@link runSource} is. */
+  /** The authored connection of a create's sftp run that has no
+   * `alcove.yaml` yet, and the credentials it signs in with; any other channel
+   * has neither. Synchronous, as {@link runSource} is. */
   private runCredential(
     intent: JobCreateIntent,
     { inPlace, pairToRunOver }: RunSource,
@@ -1145,7 +1130,8 @@ export class JobManager {
     // A run over a minted pair or of the opened configuration runs the
     // connection its alcove.yaml names, whatever the console holds now, except
     // that a retry of an acceptance first writes a changed one there
-    // (changedAcceptanceServer); every other sftp run composes the authored one.
+    // (changedAcceptanceServer); a quick exchange and an acceptance's first
+    // create use the authored one.
     let serverEntry: JobSftpServerEntry | undefined;
     const credential: RunCredential = {
       pastedPaths: [],
@@ -1229,8 +1215,7 @@ export class JobManager {
     // A filedrop run in place uses the folders its file names, as written,
     // whatever this console mounted; the CLI refuses a folder it cannot use.
     // Refused here, before the slot is claimed, so the operator meets a 400
-    // the console can explain rather than a compose failure after a workdir
-    // exists. A run over a kept alcove.yaml takes retain mode from that
+    // the console can explain rather than a failed run. A run over a kept alcove.yaml takes retain mode from that
     // file, as alcove exchange does.
     const overKeptFiles = pairToRunOver?.overKeptFiles === true;
     if (intent.channel === "filedrop" && inPlace === undefined) {
@@ -1386,7 +1371,6 @@ export class JobManager {
         serverEntry,
         credential,
         mountedInputPath,
-        identityPath,
         mountedKeyPath,
         inPlace,
         workingFolderPair,
@@ -2065,8 +2049,8 @@ export class JobManager {
   }
 
   /**
-   * The `alcove.yaml` a mint writes, composed from the request as the run's
-   * own configuration is: a webrtc one dials the coordination server the
+   * The `alcove.yaml` a mint writes, composed from the request: a webrtc one
+   * dials the coordination server the
    * console holds and the page showed; an sftp one names the connection the
    * console holds; a filedrop one names the console's mounted shared folder.
    */
@@ -2106,9 +2090,7 @@ export class JobManager {
         identityPath,
       );
       return composedFromIntent(() =>
-        serializeExchangeDocument(
-          composeSftpConfigSpec(intent, serverEntry, identityPath),
-        ),
+        composeSftpConfigDocument(intent, serverEntry, identityPath),
       );
     }
     const rendezvousDir = this.sharedFolderForRun(
@@ -2116,13 +2098,11 @@ export class JobManager {
     );
     const intent = { mode: "exchange" as const, ...request, linkageTerms };
     return composedFromIntent(() =>
-      serializeExchangeDocument(
-        composeFiledropConfigSpec(
-          intent,
-          rendezvousDir,
-          this.jobRendezvousOutboundDir,
-          identityPath,
-        ),
+      composeConfigDocument(
+        intent,
+        rendezvousDir,
+        this.jobRendezvousOutboundDir,
+        identityPath,
       ),
     );
   }
@@ -2684,37 +2664,25 @@ export class JobManager {
     serverEntry,
     credential,
     mountedInputPath,
-    identityPath,
     mountedKeyPath,
     inPlace,
     workingFolderPair,
     sharedFolders,
     settingsWarnings,
   }: RunPlan): string {
-    // Exchange composes a config document and a key file into the workdir;
-    // zero-setup writes NEITHER -- its connection rides argv and it has no
-    // shared secret, so the workdir holds only input (when inline) and the run's
-    // own artifacts.
-    const runsFileInPlace =
-      intent.mode !== "zeroSetup" &&
-      intent.mountedConfigurationOpened === true &&
-      runsInPlace(intent.channel);
-    const runsInWorkingFolder =
-      intent.channel === "webrtc" ||
-      workingFolderPair !== undefined ||
-      runsFileInPlace;
-    let exchangeDocuments: ExchangeFilePaths | undefined;
-    if (runsInWorkingFolder)
-      exchangeDocuments = workingFolderExchangeFilePaths(this.dataRoot);
-    else if (isAcceptanceIntent(intent))
-      throw new Error("an acceptance reached its run without its pair");
-    else if (intent.mode !== "zeroSetup")
-      exchangeDocuments = this.writeExchangeDocuments(
-        intent,
-        workdir,
-        serverEntry,
-        identityPath,
-      );
+    // An exchange runs over the working folder's files; a zero-setup run has
+    // neither. The workdir holds the input (when inline) and the run's own
+    // artifacts.
+    const exchangeFiles =
+      intent.mode !== "zeroSetup"
+        ? workingFolderExchangeFilePaths(this.dataRoot)
+        : null;
+    if (
+      exchangeFiles !== null &&
+      inPlace === undefined &&
+      workingFolderPair === undefined
+    )
+      throw new Error("an exchange reached its run with no alcove.yaml to run");
 
     const inputPath = this.writeJobInput(intent, workdir, mountedInputPath);
     const logPath =
@@ -2732,41 +2700,28 @@ export class JobManager {
             ),
           )
         : undefined;
-    // Only a certificate-mode exchange writes one. A zero-setup run composes no
-    // config at all, so it has no signing block and never signs. A run over
+    // Only a certificate-mode exchange writes one. A zero-setup run has no
+    // configuration, so no signing block, and never signs. A run over
     // kept files signs, and holds a pin, as that file says at run start.
     const receiptRequested =
       keptDocument !== undefined
         ? keptDocument.signing?.mode === "certificate"
         : intent.mode !== "zeroSetup" && intent.signing?.mode === "certificate";
     const partnerFingerprintPinnedAtCreation =
-      keptDocument !== undefined
-        ? keptDocument.signing?.partnerFingerprint !== undefined
-        : intent.mode !== "zeroSetup" &&
-          intent.signing?.partnerFingerprint !== undefined;
-    const handoff = composedFromIntent(() =>
-      buildJobHandoff(intent, serverEntry, {
-        credentialPasted: credential.pastedPaths.length > 0,
-        credentialKept: this.authoredResources.keptPastedCredentials(
-          credential.pastedPaths,
-        ),
-        filedropSplit:
-          runsFileInPlace && sharedFolders !== undefined
-            ? sharedFolders.legs.some(([, leg]) => leg === "inbound")
-            : this.jobRendezvousOutboundDir !== undefined,
-        ...(runsInWorkingFolder
-          ? {
-              workingFolder: {
-                credentials: credential.fields,
-                ...(keptDocument !== undefined
-                  ? { document: keptDocument }
-                  : {}),
-              },
-            }
-          : {}),
-        keyStoreNamed: inPlace?.namesKeyStore === true,
-      }),
-    );
+      keptDocument?.signing?.partnerFingerprint !== undefined;
+    const handoff = buildJobHandoff(intent, serverEntry, {
+      credentialPasted: credential.pastedPaths.length > 0,
+      credentialKept: this.authoredResources.keptPastedCredentials(
+        credential.pastedPaths,
+      ),
+      filedropSplit:
+        inPlace !== undefined && sharedFolders !== undefined
+          ? sharedFolders.legs.some(([, leg]) => leg === "inbound")
+          : this.jobRendezvousOutboundDir !== undefined,
+      credentials: credential.fields,
+      ...(keptDocument !== undefined ? { document: keptDocument } : {}),
+      keyStoreNamed: inPlace?.namesKeyStore === true,
+    });
 
     const record: JobRecord = {
       id,
@@ -2776,9 +2731,8 @@ export class JobManager {
       logPath,
       receiptRequested,
       partnerFingerprintPinnedAtCreation,
-      exchangeFiles: exchangeDocuments ?? null,
+      exchangeFiles,
       workingFolderPair: workingFolderPair ?? null,
-      runsInWorkingFolder,
       status: "running",
       events: [],
       lastEventId: 0,
@@ -2853,14 +2807,14 @@ export class JobManager {
 
     this.refuseAfterShutdown();
     record.handle = this.spawnForMode(intent, {
-      exchangeDocuments,
+      exchangeFiles,
       serverEntry,
       inputPath,
       workdir,
       // The operator's own file runs from the working folder, as `alcove
       // exchange` run there does, so a relative path it names resolves there;
       // the run's files still go to the job's folder, its output folder.
-      ...(runsFileInPlace ? { cwd: this.dataRoot } : {}),
+      ...(inPlace !== undefined ? { cwd: this.dataRoot } : {}),
       credentialArgs: credential.args,
       eventStream: intent.eventStream ?? true,
       runControls: {
@@ -2874,52 +2828,17 @@ export class JobManager {
   }
 
   /**
-   * Compose and write the exchange mode's config and key files into the workdir,
-   * returning their paths. The connection block is drawn only from the server-side
-   * resources ({@link composeDocumentByChannel}); the key file holds the shared
-   * secret. Not reached on the zero-setup path, which writes neither.
-   */
-  private writeExchangeDocuments(
-    intent: WorkdirComposedExchangeIntent,
-    workdir: string,
-    serverEntry: JobSftpServerEntry | undefined,
-    identityPath: string,
-  ): ExchangeFilePaths {
-    const configDocument = composedFromIntent(() =>
-      composeDocumentByChannel(
-        intent,
-        this.jobRendezvousDir,
-        this.jobRendezvousOutboundDir,
-        serverEntry,
-        identityPath,
-      ),
-    );
-    const configPath = writeJobFile(
-      workdir,
-      JOB_FILE_NAMES.config,
-      configDocument,
-    );
-    const keyPath = writeJobFile(
-      workdir,
-      JOB_FILE_NAMES.key,
-      composeKeyFileDocument(intent),
-    );
-    return { configPath, keyPath };
-  }
-
-  /**
    * Spawn the CLI for the intent's mode: an exchange run driven by the
-   * composed config and key files, or a zero-setup run driven by the literal
-   * positional `$0` form (URL plus, for sftp, `--server-*` flags), with no
-   * `--config-file`, no `--key-file`, and never `--save`. The zero-setup
-   * connection argv is built here from the same server-side resources the
-   * exchange config draws on, so a missing one is a caller bug reported as a
-   * hard error, not a silent fallback.
+   * working folder's config and key files, or a zero-setup run driven by the
+   * literal positional `$0` form (URL plus, for sftp, `--server-*` flags), with
+   * no `--config-file`, no `--key-file`, and never `--save`. The zero-setup
+   * connection argv is built here from the server-side resources, so a missing
+   * one is a caller bug reported as a hard error, not a silent fallback.
    */
   private spawnForMode(
     intent: JobCreateIntent,
     args: {
-      exchangeDocuments: { configPath: string; keyPath: string } | undefined;
+      exchangeFiles: ExchangeFilePaths | null;
       serverEntry: JobSftpServerEntry | undefined;
       inputPath: string;
       workdir: string;
@@ -2954,12 +2873,12 @@ export class JobManager {
         handlers: args.handlers,
       });
 
-    if (args.exchangeDocuments === undefined)
-      throw new Error("exchange job reached spawn with no composed documents");
+    if (args.exchangeFiles === null)
+      throw new Error("exchange job reached spawn with no exchange files");
     return spawnExchangeJob({
       binaryPath: this.binaryPath,
-      configPath: args.exchangeDocuments.configPath,
-      keyPath: args.exchangeDocuments.keyPath,
+      configPath: args.exchangeFiles.configPath,
+      keyPath: args.exchangeFiles.keyPath,
       inputPath: args.inputPath,
       workdir: args.workdir,
       ...(args.cwd !== undefined ? { cwd: args.cwd } : {}),
@@ -4389,13 +4308,6 @@ function liveJobView(record: JobRecord): JobView {
   };
 }
 
-/** An exchange whose configuration is composed into its workdir. A webrtc
- * exchange and an acceptance run on the working folder's files instead. */
-type WorkdirComposedExchangeIntent = Exclude<
-  JobExchangeIntent,
-  JobWebrtcExchangeIntent | JobAcceptanceIntent
->;
-
 /** The refusal of an acceptance in an SFTP directory with no `sftp://` URL
  * form. The inviter uses that directory, so another one would not meet. */
 const ACCEPT_SFTP_DIRECTORY_REFUSAL =
@@ -4428,33 +4340,4 @@ function acceptedConnectionArgv(connection: AcceptedConnection): Array<string> {
       );
     throw error;
   }
-}
-
-/**
- * Compose the CLI config document for the intent's channel: filedrop
- * rendezvous in the operator-configured rendezvous mount; sftp rendezvous at
- * the operator-authored connection. Each arm requires the resource `createJob`
- * already resolved, so a missing one here is a caller bug reported as a hard
- * error, not a silent fallback.
- */
-function composeDocumentByChannel(
-  intent: WorkdirComposedExchangeIntent,
-  rendezvousDir: string | undefined,
-  outboundRendezvousDir: string | undefined,
-  serverEntry: JobSftpServerEntry | undefined,
-  identityFile: string,
-): string {
-  if (intent.channel === "sftp") {
-    if (serverEntry === undefined)
-      throw new Error("sftp job reached compose without a resolved server");
-    return composeSftpConfigDocument(intent, serverEntry, identityFile);
-  }
-  if (rendezvousDir === undefined)
-    throw new Error("filedrop job reached compose without a shared folder");
-  return composeConfigDocument(
-    intent,
-    rendezvousDir,
-    outboundRendezvousDir,
-    identityFile,
-  );
 }

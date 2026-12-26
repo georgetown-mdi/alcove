@@ -90,8 +90,8 @@ The paths are listed in [CONSOLE.md](../CONSOLE.md#running-the-container).
 ## What is removed
 
 - The "Use the console's paths" conversion. Done.
-- The run's own copy of the configuration.
-- Folder substitution.
+- The run's own copy of the configuration and key file. Done: every exchange runs over the working folder's `alcove.yaml` and `.alcove.key`.
+- Folder substitution. Done.
 - Console reads of the signing-identity file. Done: `alcove signing fingerprint --json` states what the console shows of a key. Two reads stay, which keep a key from the partner and show nothing of it: `signingKeysInSharedFolders`, which looks for a key file in a shared folder, and `consoleOwnedCredentialField`, which tells whether a credential file is a signing key.
 - The console's own rules for reading a kept `alcove.yaml` before a mint and after an acceptance. Done: both reads use the code `alcove config show` uses.
 - Per-kind console remedy binding.

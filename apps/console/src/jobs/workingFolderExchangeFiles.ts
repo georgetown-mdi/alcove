@@ -163,39 +163,6 @@ function createOwnerOnly(filePath: string, content: Buffer): void {
 }
 
 /**
- * Write `documents` into the working folder as `alcove.yaml` and
- * `.alcove.key`, each owner-only and created only where nothing is at the
- * name, a link included. Where the key file cannot be created the
- * configuration just written is removed.
- *
- * @returns the digests of the bytes written.
- * @throws {WorkingFolderFilesRefusedError} when either name is taken or the
- *   folder cannot be written.
- */
-export function createWorkingFolderExchangeFiles(
-  dataRoot: string,
-  documents: { config: string; key: string },
-): ExchangeFileDigests {
-  const target = workingFolderExchangeFilePaths(dataRoot);
-  const config = Buffer.from(documents.config, "utf8");
-  const key = Buffer.from(documents.key, "utf8");
-  let configWritten = false;
-  try {
-    createOwnerOnly(target.configPath, config);
-    configWritten = true;
-    createOwnerOnly(target.keyPath, key);
-  } catch (error) {
-    if (configWritten) removeQuietly(target.configPath);
-    throw new WorkingFolderFilesRefusedError(
-      (error as NodeJS.ErrnoException).code === "EEXIST"
-        ? "present"
-        : "unwritable",
-    );
-  }
-  return { config: digestOf(config), key: digestOf(key) };
-}
-
-/**
  * Write `config` into the working folder as `alcove.yaml`, owner-only, for
  * `alcove invite` to mint over and write `.alcove.key` beside. Where anything
  * is already at the name, a link included, it is left as it is, and

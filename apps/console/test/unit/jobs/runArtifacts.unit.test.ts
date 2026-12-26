@@ -5,15 +5,12 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { waitFor } from "@alcove/testkit/waitFor";
 
-import { parse as parseYaml } from "yaml";
-
 import {
   latestRunStamp,
   parseRunArtifactName,
   runArtifactNames,
   stampOfResultPath,
 } from "@alcove/console-job-api/runArtifactNames";
-import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
 import { latestRunStampIn } from "@jobs/runArtifacts";
 import { outputFolderArgument } from "@jobs/cliDriver";
@@ -25,11 +22,15 @@ import {
   STUB_CLI_PATH,
   TEST_RUN_CREATED_AT,
   TEST_RUN_STAMP,
+  openedConfigurationRun,
   validIntent,
   validZeroSetupIntent,
 } from "../../utils/jobFixtures";
 
-import type { JobCreateIntent } from "@alcove/console-job-api/intentSchemas";
+import type {
+  JobFiledropExchangeIntent,
+  JobZeroSetupFiledropIntent,
+} from "@alcove/console-job-api/intentSchemas";
 
 // The console runs the CLI on the output-folder form: the job's workdir is the
 // OUTPUT positional and the folder the child runs in, no `--record-file` and no
@@ -63,7 +64,7 @@ function recordJson(createdAt: string): string {
 /** Run one job against the stub CLI to its terminal event, returning the
  * manager, the job id, its workdir and the argv the stub was spawned with. */
 async function runJob(
-  intent: JobCreateIntent,
+  intent: JobFiledropExchangeIntent | JobZeroSetupFiledropIntent,
   stubEnv: Record<string, string>,
 ): Promise<{
   manager: JobManager;
@@ -73,14 +74,19 @@ async function runJob(
 }> {
   const dataRoot = scratchDir("run-artifacts");
   const argvFile = path.join(scratchDir("run-artifacts-argv"), "argv.json");
+  const sharedFolder = scratchDir("run-artifacts-rvz");
   const manager = new JobManager({
     dataRoot,
     binaryPath: STUB_CLI_PATH,
-    jobRendezvousDir: scratchDir("run-artifacts-rvz"),
+    jobRendezvousDir: sharedFolder,
     childEnv: { STUB_ARGV_FILE: argvFile, ...stubEnv },
   });
   managers.push(manager);
-  const id = await manager.createJob(intent);
+  const id = await manager.createJob(
+    intent.mode === "zeroSetup"
+      ? intent
+      : openedConfigurationRun(dataRoot, intent, { sharedFolder }),
+  );
   await waitFor(() => (manager.getJob(id)?.terminal ?? null) !== null, {
     timeoutMs: 10_000,
     message: "the job did not settle",
@@ -140,7 +146,7 @@ describe("run artifact names", () => {
 });
 
 describe("the console runs the CLI on the output-folder form", () => {
-  test("an exchange run passes the job folder as OUTPUT, no --record-file, and no receipt_output", async () => {
+  test("an exchange run passes the job folder as OUTPUT and no --record-file", async () => {
     const { workdir, argv } = await runJob(
       validIntent({ signing: { mode: "certificate" } }),
       { STUB_FD3_EVENTS: JSON.stringify([RESULT_EVENT]) },
@@ -148,12 +154,6 @@ describe("the console runs the CLI on the output-folder form", () => {
     expect(argv[0]).toBe("exchange");
     expect(argv.some((token) => token.startsWith("--record-file"))).toBe(false);
     expect(argv[argv.length - 1]).toBe(outputFolderArgument(workdir));
-
-    const config = parseYaml(
-      fs.readFileSync(path.join(workdir, JOB_FILE_NAMES.config), "utf8"),
-    ) as { signing?: Record<string, unknown> };
-    expect(config.signing?.mode).toBe("certificate");
-    expect(config.signing).not.toHaveProperty("receipt_output");
   });
 
   test("a zero-setup run passes the job folder as OUTPUT and no --record-file", async () => {

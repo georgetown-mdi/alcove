@@ -13,6 +13,7 @@ import { NewTabLink } from "@components/NewTabLink";
 import { PROJECT_SITE_URL } from "@components/projectLinks";
 import styles from "@styles/app.module.css";
 
+import { DEFAULT_SERVICE_ACCOUNT_TOKEN_REFERENCE } from "@alcove/core/config/keyStore";
 import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@alcove/printed-run-commands/handoffBindPaths";
 import { alcoveVersion } from "@utils/clientConfig";
 import { buildImageReference } from "@alcove/printed-run-commands/dockerRunCommand";
@@ -47,9 +48,9 @@ const RECURRING_EXCHANGE_DOC_URL = `${PROJECT_SITE_URL}/docs/CLI#recurring-excha
  * fetches the job's portable,
  * secret-free hand-off from `GET /api/jobs/:jobId/handoff` and lays out exactly
  * what the operator takes from this prototyped run to a scheduled `alcove`
- * command line: the config or command template (the portable values from this run
- * filled in, machine-specific paths shown as placeholders), the key-file copy step
- * for an invitation run, cron and Windows Task Scheduler examples, and the caveats.
+ * command line: the exchange files to copy, or a quick exchange's command (the
+ * portable values from this run filled in, machine-specific paths shown as
+ * placeholders), cron and Windows Task Scheduler examples, and the caveats.
  *
  * It is purely informational and never blocks anything: while the fetch is in
  * flight, or if the hand-off is unavailable (a browser run, a forgotten job, any
@@ -106,7 +107,6 @@ export function RecurringHandoff({
   const body = (
     <HandoffBody
       handoff={handoff}
-      jobId={jobId}
       registry={consoleImage.registry}
       defaultKeyPlace={defaultKeyPlace}
     />
@@ -162,17 +162,15 @@ function SigningKeyToCopy({
   );
 }
 
-/** The hand-off's content -- template, schedule snippets, and caveats -- shared by
+/** The hand-off's content -- command, schedule snippets, and caveats -- shared by
  * the default expanded panel (under its own heading) and the collapsible
  * disclosure (under the toggle summary). */
 function HandoffBody({
   handoff,
-  jobId,
   registry,
   defaultKeyPlace,
 }: {
   handoff: JobHandoff;
-  jobId: string;
   registry: ImageRegistry;
   /** Where the console keeps its default signing key, as the copy step names
    * it, or undefined while the console has not said. */
@@ -204,21 +202,11 @@ function HandoffBody({
       </p>
       {notice !== undefined && <p className={styles.small}>{notice}</p>}
 
-      {handoff.template.kind === "config" ? (
-        <ConfigSteps
-          yaml={handoff.template.yaml}
-          lines={shown}
-          inputName={inputName}
-          usedKeyFile={handoff.usedKeyFile}
-          keyFileBesideConfiguration={handoff.keyFileBesideConfiguration}
-          usedSigningIdentity={handoff.usedSigningIdentity}
-          defaultKeyPlace={defaultKeyPlace}
-          runFolder={jobId}
-        />
-      ) : handoff.template.kind === "workingFolder" ? (
+      {handoff.template.kind === "workingFolder" ? (
         <WorkingFolderSteps
           lines={shown}
           inputName={inputName}
+          usedKeyFile={handoff.usedKeyFile}
           usedSigningIdentity={handoff.usedSigningIdentity}
           defaultKeyPlace={defaultKeyPlace}
         />
@@ -309,131 +297,98 @@ function ScheduleLines({ lines }: { lines: ShownRunLines }) {
   );
 }
 
-/** The exchange-mode (invitation) steps: save the config, copy the key file, run
- * the exchange command. */
-function ConfigSteps({
-  yaml,
-  lines,
-  inputName,
-  usedKeyFile,
-  keyFileBesideConfiguration,
-  usedSigningIdentity,
-  defaultKeyPlace,
-  runFolder,
-}: {
-  yaml: string;
-  lines: ShownRunLines | undefined;
-  inputName: string;
-  usedKeyFile: boolean;
-  keyFileBesideConfiguration: boolean;
-  usedSigningIdentity: boolean;
-  defaultKeyPlace: string | undefined;
-  /** The name of this run's own folder in the console's working directory. */
-  runFolder: string;
-}) {
+/** The step copying the working folder's alcove.yaml and .alcove.key, which the
+ * CLI keeps current. */
+function CopyBothFilesStep() {
   return (
-    <ol className={styles.handoffSteps}>
-      <li>
-        <p className={styles.handoffStepLabel}>
-          Save this as alcove.yaml in a folder on the scheduling machine
-        </p>
-        <CopyableCode code={yaml} ariaLabel="alcove.yaml configuration" />
-      </li>
-      <InputStep inputName={inputName} />
-      {usedKeyFile && (
-        <li>
-          <p className={styles.handoffStepLabel}>
-            Copy the shared secret into that folder
-          </p>
-          <p className={styles.small}>
-            {keyFileBesideConfiguration
-              ? "This run used the .alcove.key beside alcove.yaml in your " +
-                "working folder and wrote its new shared secret back to that " +
-                "file."
-              : "This run writes its shared secret to .alcove.key in the " +
-                `folder ${runFolder} in your working folder, ` +
-                "which discarding the run deletes."}{" "}
-            Copy that file into the same folder as alcove.yaml, readable only by
-            you (chmod 600 on Linux/macOS). The secret rotates at each run's
-            terms exchange, before any data moves: a run that failed after that
-            point has usually rotated it, and a run refused at the terms
-            exchange leaves it unchanged. Take your copy from the file as it
-            stands after your last run here, never from an earlier one.
-          </p>
-        </li>
-      )}
-      {usedSigningIdentity && (
-        <li>
-          <p className={styles.handoffStepLabel}>
-            Copy your signing key into that folder
-          </p>
-          <p className={styles.small}>
-            <SigningKeyToCopy defaultKeyPlace={defaultKeyPlace} /> Copy that
-            key&apos;s file to the scheduling machine, readable only by you
-            (chmod 600 on Linux/macOS), and set signing.identity_file to where
-            you put it - the path in the configuration above is a placeholder.
-            Copy it; do not run alcove signing fingerprint there to make a new
-            one. That mints a different key with a different fingerprint, and
-            your partner has pinned the old one.
-          </p>
-        </li>
-      )}
-      {lines !== undefined && (
-        <li>
-          <p className={styles.handoffStepLabel}>Run the exchange</p>
-          <RunCommandLines
-            lines={lines}
-            ariaLabel="recurring exchange command"
-          />
-          {usedSigningIdentity && (
-            <p className={styles.small}>
-              Each scheduled run writes its own timestamped receipt into the
-              folder it runs in, beside its result, so the schedule accumulates
-              a trail rather than overwriting one file.
-            </p>
-          )}
-        </li>
-      )}
-    </ol>
+    <li>
+      <p className={styles.handoffStepLabel}>
+        Copy alcove.yaml and .alcove.key from your working folder into a folder
+        on the scheduling machine
+      </p>
+      <p className={styles.small}>
+        These two files are this exchange&apos;s configuration as your last run
+        left it. alcove.yaml holds its settings, and your partner&apos;s
+        fingerprint once a run has recorded it. .alcove.key holds the shared
+        secret, which each run replaces at its terms exchange, before any data
+        moves: a run that failed after that point has usually replaced it, and a
+        run refused at the terms exchange leaves it unchanged. Copy both as they
+        stand after your last run here, never an earlier copy, and keep
+        .alcove.key readable only by you (chmod 600 on Linux/macOS).
+      </p>
+      <p className={styles.small}>
+        To schedule it on this computer, do not copy these two files: use your
+        working folder as the exchange folder in the commands below.
+      </p>
+    </li>
   );
 }
 
-/** The steps for a run over the working folder's alcove.yaml and .alcove.key,
- * which the CLI keeps current: copy them, and run the exchange command on
- * them. */
+/** The file a run reads its Vault sign-in token from where alcove.yaml names
+ * none, as a mount states it. */
+const DEFAULT_SERVICE_ACCOUNT_TOKEN_PATH =
+  DEFAULT_SERVICE_ACCOUNT_TOKEN_REFERENCE.slice(1);
+
+/** The step copying alcove.yaml alone, for a file whose key_store holds the
+ * shared secret. */
+function CopyConfigurationStep() {
+  return (
+    <li>
+      <p className={styles.handoffStepLabel}>
+        Copy alcove.yaml from your working folder into a folder on the
+        scheduling machine
+      </p>
+      <p className={styles.small}>
+        This file is this exchange&apos;s configuration as your last run left
+        it. It holds the exchange&apos;s settings, and your partner&apos;s
+        fingerprint once a run has recorded it. Copy it as it stands after your
+        last run here, never an earlier copy.
+      </p>
+      <p className={styles.small}>
+        There is no key file to copy: the shared secret is in the Vault secret
+        that key_store in alcove.yaml names. Each run reads it there and saves
+        its replacement there, so the scheduled run must be able to sign in to
+        that Vault.
+      </p>
+      <p className={styles.small}>
+        To check, run alcove doctor key-store in that folder the way the
+        scheduled run runs: with the installed Alcove, or in a container started
+        with the same options as the command below. Run it as the account the
+        schedule uses.
+      </p>
+      <p className={styles.small}>
+        A container also needs the file holding the Vault sign-in token mounted
+        in it, which the commands below do not do. That file is the one
+        key_store.auth.service_account_token in alcove.yaml names, or{" "}
+        {DEFAULT_SERVICE_ACCOUNT_TOKEN_PATH} where it names none.
+      </p>
+      <p className={styles.small}>
+        To schedule it on this computer, do not copy this file: use your working
+        folder as the exchange folder in the commands below.
+      </p>
+    </li>
+  );
+}
+
+/** The steps for a run over the working folder's files: copy them, and run the
+ * exchange command on them. */
 function WorkingFolderSteps({
   lines,
   inputName,
+  usedKeyFile,
   usedSigningIdentity,
   defaultKeyPlace,
 }: {
   lines: ShownRunLines | undefined;
   inputName: string;
+  /** Whether the shared secret is in .alcove.key, not in a key store. */
+  usedKeyFile: boolean;
   usedSigningIdentity: boolean;
   defaultKeyPlace: string | undefined;
 }) {
   return (
     <ol className={styles.handoffSteps}>
-      <li>
-        <p className={styles.handoffStepLabel}>
-          Copy alcove.yaml and .alcove.key from your working folder into a
-          folder on the scheduling machine
-        </p>
-        <p className={styles.small}>
-          These two files are this exchange&apos;s configuration as your last
-          run left it. alcove.yaml holds its settings, and your partner&apos;s
-          fingerprint once a run has recorded it. .alcove.key holds the shared
-          secret, which each run replaces at its terms exchange, before any data
-          moves: a run that failed after that point has usually replaced it, and
-          a run refused at the terms exchange leaves it unchanged. Copy both as
-          they stand after your last run here, never an earlier copy, and keep
-          .alcove.key readable only by you (chmod 600 on Linux/macOS).
-        </p>
-        <p className={styles.small}>
-          To schedule it on this computer, do not copy these two files: use your
-          working folder as the exchange folder in the commands below.
-        </p>
-      </li>
+      {usedKeyFile ? <CopyBothFilesStep /> : <CopyConfigurationStep />}
       <InputStep inputName={inputName} />
       {usedSigningIdentity && (
         <li>

@@ -2928,14 +2928,12 @@ describe("console inviter re-attaches on a busy create", () => {
     mode: "exchange",
     channel: "sftp",
     usedKeyFile: true,
-    keyFileBesideConfiguration: false,
     credentialPasted: false,
     usedSigningIdentity: false,
     bindPaths: [],
     template: {
-      kind: "config",
+      kind: "workingFolder",
       argv: ["alcove", "exchange", "input.csv", "./"],
-      yaml: "connection:\n  channel: sftp\n  server:\n    host: sftp.example.gov\n",
     },
   } satisfies JobHandoff;
 
@@ -3323,14 +3321,12 @@ describe("console inviter recurring hand-off availability", () => {
     mode: "exchange",
     channel: "sftp",
     usedKeyFile: true,
-    keyFileBesideConfiguration: false,
     credentialPasted: false,
     usedSigningIdentity: false,
     bindPaths: [],
     template: {
-      kind: "config",
+      kind: "workingFolder",
       argv: ["alcove", "exchange", "input.csv", "./"],
-      yaml: "connection:\n  channel: sftp\n  server:\n    host: sftp.example.gov\n",
     },
   } satisfies JobHandoff;
 

@@ -15,7 +15,6 @@ import {
   ERROR_MESSAGE_CHAIN_FIELD,
   ERROR_NEXT_STEP_FIELD,
 } from "@alcove/console-job-api/relayErrorChain";
-import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 
 import {
   PARTNER_CERTIFICATE_MOVED_SOURCE,
@@ -27,7 +26,6 @@ import {
   recordedPartnerFingerprint,
 } from "./partnerPinNotice";
 import { withConsolePayloadReceiveTakenNotice } from "./payloadReceiveTakenNotice";
-import { workdirArtifactPath } from "./workdir";
 
 import type { JobRecord } from "./jobManager";
 import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
@@ -177,10 +175,7 @@ export function relayedForConsole(
         record,
         rewrittenPartnerPinNotice(record, event),
       ),
-      {
-        mode: record.handoff.mode,
-        runsInWorkingFolder: record.runsInWorkingFolder,
-      },
+      record.handoff.mode,
     );
   if (event.type === "error")
     return rewrittenTermsProposalRefusal(
@@ -215,8 +210,8 @@ export const TERMS_PROPOSAL_REFUSAL =
   "the configuration as it is.";
 
 /** The console's account of any other run that stopped on a partner terms
- * change and wrote it as a proposal: its configuration is composed per run,
- * so there is nothing on the mount to apply the change to. */
+ * change and wrote it as a proposal: the run of an invitation created or
+ * accepted here, to which the console does not offer to apply the change. */
 export const TERMS_CHANGE_REFUSAL =
   "Your partner's linkage terms differ from the terms this run was given, " +
   "so it stopped before any linkage key or payload was sent. Review the change " +
@@ -224,7 +219,7 @@ export const TERMS_CHANGE_REFUSAL =
 
 /**
  * Replace the CLI's refusal of a partner terms change it wrote as a proposal,
- * whose wording names the container paths of the job's composed configuration
+ * whose wording names the container paths of the run's configuration
  * and an `alcove terms apply` command for them, with the console's own account.
  * Every other event passes through untouched.
  */
@@ -260,10 +255,10 @@ function withConsoleErrorMessage(
  * inside this container: every other console surface holds paths back, and a
  * relayed warning is no exception. The value is read out of the configuration
  * the CLI was started with rather than out of the sentence
- * ({@link recordedPartnerFingerprint}); for a webrtc run that is the working
- * folder's `alcove.yaml`, where the pin stays for the next exchange.
+ * ({@link recordedPartnerFingerprint}): the working folder's `alcove.yaml`,
+ * where the pin stays for the next exchange.
  *
- * A run whose composed configuration already named a partner fingerprint had no
+ * A run whose configuration already named a partner fingerprint had no
  * first contact to report, so its warning relays in the CLI's own words rather
  * than taking console copy stating a pin was adopted
  * ({@link JobRecord.partnerFingerprintPinnedAtCreation}).
@@ -280,14 +275,14 @@ function rewrittenPartnerPinNotice(
   if (
     event.source !== PARTNER_CERTIFICATE_PINNED_SOURCE ||
     !record.receiptRequested ||
+    record.exchangeFiles === null ||
     record.partnerFingerprintPinnedAtCreation
   )
     return event;
   return {
     ...event,
     message: partnerCertificatePinnedNotice(
-      recordedPartnerFingerprint(runConfigurationPath(record)),
-      record.runsInWorkingFolder,
+      recordedPartnerFingerprint(record.exchangeFiles.configPath),
       statesMlDsa87NotChecked(event),
     ),
   };
@@ -302,10 +297,7 @@ function statesMlDsa87NotChecked(event: RelayEvent): boolean {
 /**
  * Replace the CLI's notice of a moved pin, which names a path inside this
  * container, with the console's own ({@link partnerCertificateMoveNotice}).
- * The move is saved only where the CLI recorded it in the working folder's
- * `alcove.yaml`; a run composed into its own folder recorded it in a file no
- * later run reads. Gated on the run signing receipts, as the first-contact
- * rebuild is.
+ * Gated on the run signing receipts, as the first-contact rebuild is.
  */
 function rewrittenPartnerCertificateMoveNotice(
   record: JobRecord,
@@ -322,24 +314,11 @@ function rewrittenPartnerCertificateMoveNotice(
     ...event,
     message: partnerCertificateMoveNotice(
       isWarningEventPartnerCertificateMove(move) ? move : undefined,
-      !record.runsInWorkingFolder
-        ? "composed"
-        : event.source === PARTNER_CERTIFICATE_MOVED_SOURCE
-          ? "saved"
-          : "unsaved",
+      event.source === PARTNER_CERTIFICATE_MOVED_SOURCE ? "saved" : "unsaved",
       new Date().toISOString().slice(0, 10),
       statesMlDsa87NotChecked(event),
     ),
   };
-}
-
-/** The configuration the CLI was started with: the working folder's for a
- * webrtc run, the one composed into the workdir for any other exchange. */
-function runConfigurationPath(record: JobRecord): string {
-  return (
-    record.exchangeFiles?.configPath ??
-    workdirArtifactPath(record.workdir, JOB_FILE_NAMES.config)
-  );
 }
 
 /**
@@ -349,7 +328,7 @@ function runConfigurationPath(record: JobRecord): string {
  * mount of it, neither of which a console operator can act on.
  *
  * The failure is identified from what this server knows rather than from the
- * child's wording: the run signs receipts, its composed configuration holds no
+ * child's wording: the run signs receipts, its configuration holds no
  * pin, so no first contact has been recorded, and the message states the path
  * of that configuration, which is the whole of what must not cross. Both the
  * flat field and the derived chain are read, since the path may sit in either,
@@ -369,8 +348,13 @@ function rewrittenPartnerPinFailure(
   record: JobRecord,
   event: RelayEvent,
 ): RelayEvent {
-  if (event.category !== "config" || !record.receiptRequested) return event;
-  const configPath = runConfigurationPath(record);
+  if (
+    event.category !== "config" ||
+    !record.receiptRequested ||
+    record.exchangeFiles === null
+  )
+    return event;
+  const { configPath } = record.exchangeFiles;
   const searchedPath = configPathAsRelayed(configPath);
   if (
     !errorDisplayStrings(event).some((text) => text.includes(searchedPath)) ||

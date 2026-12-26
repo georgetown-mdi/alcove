@@ -1225,24 +1225,6 @@ describe("createServerJobExchangeDriver intent and cancellation", () => {
     const intent = createdIntents[0] as Record<string, unknown>;
     expect(intent.metadata).toBeUndefined();
     expect(intent.standardization).toBeUndefined();
-    expect(intent.expectedPartnerDeduplicate).toBeUndefined();
-  });
-
-  test("forwards expectedPartnerDeduplicate into the intent, false included", async () => {
-    // The terms-side commitment must reach the intent as-is: `false` is a real
-    // declaration and must not be collapsed into the absent state, which binds
-    // nothing at the run the console conducts.
-    for (const declared of [false, true]) {
-      const scripted = scriptedClient([result(true)]);
-      await createServerJobExchangeDriver(
-        { ...driverConfig(), expectedPartnerDeduplicate: declared },
-        scripted.client,
-      ).run(driverEvents(new AbortController().signal));
-      expect(
-        (scripted.createdIntents[0] as { expectedPartnerDeduplicate?: unknown })
-          .expectedPartnerDeduplicate,
-      ).toBe(declared);
-    }
   });
 
   test("an already-aborted signal starts no job", async () => {
@@ -1856,6 +1838,7 @@ describe("createFetchJobApiClient over an injected fetch", () => {
       client.createJob(
         {
           channel: "filedrop",
+          side: "inviter",
           linkageTerms: validLinkageTerms(),
           sharedSecret: VALID_SHARED_SECRET,
           inputCsv: "x\n",
@@ -1882,6 +1865,7 @@ describe("createFetchJobApiClient over an injected fetch", () => {
       .createJob(
         {
           channel: "filedrop",
+          side: "inviter",
           linkageTerms: validLinkageTerms(),
           sharedSecret: VALID_SHARED_SECRET,
           inputCsv: "x\n",
@@ -1906,6 +1890,7 @@ describe("createFetchJobApiClient over an injected fetch", () => {
       .createJob(
         {
           channel: "filedrop",
+          side: "inviter",
           linkageTerms: validLinkageTerms(),
           sharedSecret: VALID_SHARED_SECRET,
           inputCsv: "x\n",
@@ -1935,6 +1920,7 @@ describe("createFetchJobApiClient over an injected fetch", () => {
       .createJob(
         {
           channel: "filedrop",
+          side: "inviter",
           linkageTerms: validLinkageTerms(),
           sharedSecret: VALID_SHARED_SECRET,
           inputCsv: "x\n",
@@ -1960,6 +1946,7 @@ describe("createFetchJobApiClient over an injected fetch", () => {
         .createJob(
           {
             channel: "filedrop",
+            side: "inviter",
             linkageTerms: validLinkageTerms(),
             sharedSecret: VALID_SHARED_SECRET,
             inputCsv: "x\n",
@@ -1999,6 +1986,7 @@ describe("createFetchJobApiClient over an injected fetch", () => {
         .createJob(
           {
             channel: "filedrop",
+            side: "inviter",
             linkageTerms: validLinkageTerms(),
             sharedSecret: VALID_SHARED_SECRET,
             inputCsv: "x\n",
@@ -2026,6 +2014,7 @@ describe("createFetchJobApiClient over an injected fetch", () => {
         .createJob(
           {
             channel: "filedrop",
+            side: "inviter",
             linkageTerms: validLinkageTerms(),
             sharedSecret: VALID_SHARED_SECRET,
             inputCsv: "x\n",
