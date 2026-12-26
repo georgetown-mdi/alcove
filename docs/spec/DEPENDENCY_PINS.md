@@ -107,6 +107,10 @@ These resolve at build or run time, so they have no pin to route:
 - The `macos-latest` and `windows-latest` runners. On `windows-latest`, the
   runner image's MSVC toolchain builds the `win32-x64` prebuild in
   `psi_engine_build.yaml`.
+- The Visual C++ runtime files of the native Windows tree, the newest version in
+  the Visual Studio of the `windows-latest` runner that builds the tree. The
+  controls on them are in
+  [THIRD_PARTY_CODE.md](THIRD_PARTY_CODE.md#the-visual-c-runtime-in-the-native-windows-install).
 - The `node:26-bookworm-slim` and `node:26-alpine` images the `validate-linux`
   job of `psi_engine_build.yaml` loads the Linux prebuilds in. The libc floor
   is the one `check-libc-floor.sh` holds in the same workflow's build legs.

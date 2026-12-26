@@ -68,19 +68,17 @@ This installs Alcove in `%ProgramFiles%\Alcove`.
 
 To install with no window, as a deployment tool does, add `/qn` to either command.
 
-### The Visual C++ runtime
+### If matching is slow
 
-Alcove's fast matching engine needs the Microsoft Visual C++ runtime, which the installer does not include.
-Without it, exchanges still complete, but matching is slower.
-
-To tell, look in the output of an exchange for a line that contains:
+When Windows does not load Alcove's fast matching engine, exchanges still complete, but with a slower one.
+To tell, look in the output of an exchange for a line that contains this, followed by the reason:
 
 ```text
-native PSI addon failed to load, using WASM: The specified module could not be found.
+native PSI addon failed to load, using WASM:
 ```
 
-If it is there, install the X64 runtime from [Microsoft's download page](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
-Installing it has not been tested as a fix, so run an exchange again and check that the line is gone.
+If the reason is `The specified module could not be found.`, a file is missing from the install.
+Uninstall Alcove and install it again.
 
 ### If your computer restricts which programs run
 
@@ -189,7 +187,7 @@ What the checks mean: [Checking a network shared folder](CLI.md#checking-a-netwo
 
 ## Update or remove Alcove
 
-- **Update:** install the newer version the same way, for your account or for every user, as before. Alcove does not update itself.
+- **Update:** install the newer version the same way, for your account or for every user, as before. Alcove does not update itself, and neither does the Microsoft Visual C++ runtime in its folder: a newer Alcove brings a newer one.
 - **Remove:** stop every running console first, because uninstalling does not stop it. To stop one that has no window, end `alcove.exe` in Task Manager, as an administrator if another account runs it. Then uninstall Alcove from Windows' list of installed apps.
 
 Removing Alcove leaves your working folders and `%LOCALAPPDATA%\alcove`.
