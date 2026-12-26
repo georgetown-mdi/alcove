@@ -64,24 +64,22 @@ case "$CHALLENGE" in
   *) die "ALCOVE_RELAY_ACME_CHALLENGE is '$CHALLENGE' in $ACME_ENV; set it to tls-alpn-01 or dns-01" ;;
 esac
 
-# The registrar's own name and the WebSocket relay's, where the host's 443
-# front routes each, are further names on the same certificate. The realm
-# stays the first, which names the client's stored files. A certificate issued
-# before a name was set does not cover it until a forced renewal
-# (ALCOVE_RELAY_RENEW_FORCE=1) reissues it; verify.sh's probe of that service
-# fails until then.
-LEGO_DOMAINS=(--domains "$REALM")
-ACMESH_DOMAINS=(-d "$REALM")
-NAMES="$REALM"
-for name in "${ALCOVE_RELAY_REGISTRAR_NAME:-}" "${ALCOVE_RELAY_WEBSOCKET_NAME:-}"; do
-  if [ -n "$name" ] && [ "$name" != "$REALM" ]; then
-    LEGO_DOMAINS+=(--domains "$name")
-    ACMESH_DOMAINS+=(-d "$name")
-    NAMES="$NAMES and $name"
+# The registrar's names, the WebSocket relay's and TURN's further ones are on
+# the same certificate as the realm. The realm stays the first, which names the
+# client's stored files. Either client reissues the certificate, due or not, on
+# the first run whose names it does not cover.
+NAMES=("$REALM")
+LISTED="$REALM"
+read -r -a FURTHER <<< "${ALCOVE_RELAY_REGISTRAR_NAME:-} ${ALCOVE_RELAY_WEBSOCKET_NAME:-} ${ALCOVE_RELAY_TURN_NAMES:-}"
+for name in ${FURTHER[@]+"${FURTHER[@]}"}; do
+  if [ "$name" != "$REALM" ]; then
+    NAMES+=("$name")
+    LISTED="$LISTED and $name"
   fi
 done
+RENEW_WINDOW=30
 case "${ALCOVE_RELAY_RENEW_FORCE:-}" in
-  '') RENEW_DAYS=30; ACMESH_FORCE=() ;;
+  '') RENEW_DAYS="$RENEW_WINDOW"; ACMESH_FORCE=() ;;
   1) RENEW_DAYS=365; ACMESH_FORCE=(--force) ;;
   *) die "ALCOVE_RELAY_RENEW_FORCE is '${ALCOVE_RELAY_RENEW_FORCE}'; set it to 1 to force a renewal, or leave it unset" ;;
 esac
@@ -91,48 +89,16 @@ install -d -m 700 "$ACME_HOME"
 case "$CLIENT" in
   lego)
     command -v lego >/dev/null 2>&1 || die "lego is not installed; see Certificates in infra/relay/README.md"
-    # lego v5's `run` covers both the first issuance and every later renewal:
-    # it reads the stored certificate and renews only when due (--renew-days),
-    # so the timer needs no branch and no state of its own. Measured against
-    # lego v5.4.1: the v4 top-level flags moved under `run`, and the v4
-    # `renew` command is gone.
-    if [ -f "$ACME_HOME/certificates/$REALM.crt" ]; then
-      log "renewing the certificate for $NAMES $VIA (renew-days $RENEW_DAYS; no-op outside the window)"
-    else
-      log "issuing a first certificate for $NAMES $VIA"
-    fi
+    SRC_CRT="$ACME_HOME/certificates/$REALM.crt"
+    SRC_KEY="$ACME_HOME/certificates/$REALM.key"
     if [ "$CHALLENGE" = tls-alpn-01 ]; then
       LEGO_SOLVER=(--tls --tls.address "$TLS_ADDRESS")
     else
       LEGO_SOLVER=(--dns "$PROVIDER")
     fi
-    # For DNS-01 the provider credential must reach lego's process
-    # environment: a plain `.` sets shell variables the client never sees, so
-    # export-all around a second sourcing, scoped to this subshell, the client
-    # invocation alone. Measured 2026-09-03 (lego saw no token without it).
-    (
-      if [ "$CHALLENGE" = dns-01 ]; then
-        set -a
-        # shellcheck disable=SC1090
-        . "$ACME_ENV"
-        set +a
-      fi
-      lego run --accept-tos --email "$EMAIL" "${LEGO_SOLVER[@]}" "${LEGO_DOMAINS[@]}" \
-        --path "$ACME_HOME" --renew-days "$RENEW_DAYS"
-    )
-    SRC_CRT="$ACME_HOME/certificates/$REALM.crt"
-    SRC_KEY="$ACME_HOME/certificates/$REALM.key"
     ;;
   acme.sh)
     command -v acme.sh >/dev/null 2>&1 || die "acme.sh is not installed; see Certificates in infra/relay/README.md"
-    (
-      set -a
-      # shellcheck disable=SC1090
-      . "$ACME_ENV"
-      set +a
-      acme.sh --home "$ACME_HOME" --issue --server letsencrypt --dns "dns_$PROVIDER" "${ACMESH_DOMAINS[@]}" \
-        --accountemail "$EMAIL" ${ACMESH_FORCE[@]+"${ACMESH_FORCE[@]}"}
-    ) || [ $? -eq 2 ] # 2 is acme.sh for "not due for renewal"
     SRC_CRT="$ACME_HOME/$REALM/fullchain.cer"
     SRC_KEY="$ACME_HOME/$REALM/$REALM.key"
     ;;
@@ -141,6 +107,87 @@ case "$CLIENT" in
     ;;
 esac
 
+# issue <name>...: runs the client for these names, a no-op where the stored
+# certificate covers them and is not due.
+#
+# lego v5's `run` covers both the first issuance and every later renewal: it
+# reads the stored certificate and renews only when due (--renew-days), so the
+# timer needs no branch and no state of its own. Measured against lego v5.4.1:
+# the v4 top-level flags moved under `run`, and the v4 `renew` command is gone.
+#
+# For DNS-01 the provider credential must reach the client's process
+# environment: a plain `.` sets shell variables the client never sees, so
+# export-all around a second sourcing, scoped to this subshell, the client
+# invocation alone. Measured 2026-09-03 (lego saw no token without it).
+issue() {
+  local name
+  local -a domains=()
+  if [ "$CLIENT" = lego ]; then
+    for name; do domains+=(--domains "$name"); done
+    (
+      if [ "$CHALLENGE" = dns-01 ]; then
+        set -a
+        # shellcheck disable=SC1090
+        . "$ACME_ENV"
+        set +a
+      fi
+      lego run --accept-tos --email "$EMAIL" "${LEGO_SOLVER[@]}" "${domains[@]}" \
+        --path "$ACME_HOME" --renew-days "$RENEW_DAYS" ${LEGO_FLAGS[@]+"${LEGO_FLAGS[@]}"}
+    )
+  else
+    for name; do domains+=(-d "$name"); done
+    (
+      set -a
+      # shellcheck disable=SC1090
+      . "$ACME_ENV"
+      set +a
+      acme.sh --home "$ACME_HOME" --issue --server letsencrypt --dns "dns_$PROVIDER" "${domains[@]}" \
+        --accountemail "$EMAIL" ${ACMESH_FORCE[@]+"${ACMESH_FORCE[@]}"}
+    ) || [ $? -eq 2 ] # 2 is acme.sh for "not due for renewal"
+  fi
+}
+
+LEGO_FLAGS=()
+if [ -f "$SRC_CRT" ]; then
+  log "renewing the certificate for $LISTED $VIA (renew-days $RENEW_DAYS; no-op outside the window)"
+else
+  log "issuing a first certificate for $LISTED $VIA"
+fi
+STATUS=0
+issue "${NAMES[@]}" || STATUS=$?
+
+# An authority issues for every name in one order or for none, so a name just
+# added that fails would also stop the renewal of the names the certificate
+# has. After such a failure those are renewed without it.
+HELD=()
+MISSING=()
+if [ "$STATUS" != 0 ]; then
+  COVERED="$(openssl x509 -noout -text -in "$SRC_CRT" 2>/dev/null | tr ',' '\n' | sed -n 's/^[[:space:]]*DNS://p' | tr '\n' ' ')" || true
+  for name in "${NAMES[@]}"; do
+    case " $COVERED" in
+      *" $(printf '%s' "${name%.}" | tr '[:upper:]' '[:lower:]') "*) HELD+=("$name") ;;
+      *) MISSING+=("$name") ;;
+    esac
+  done
+  # Nothing to fall back to: no certificate, or one that already has every name.
+  [ "${#HELD[@]}" -gt 0 ] && [ "${#MISSING[@]}" -gt 0 ] || exit "$STATUS"
+  # The window is checked here because acme.sh reissues whenever its last
+  # attempt named other names, due or not, which would use up the authority's
+  # weekly limit on duplicate certificates.
+  if openssl x509 -noout -checkend $((RENEW_WINDOW * 86400)) -in "$SRC_CRT" >/dev/null 2>&1; then
+    log "could not add ${MISSING[*]}; the certificate for ${HELD[*]} is not due and stays"
+  else
+    log "could not add ${MISSING[*]}; renewing the certificate for ${HELD[*]} alone"
+    # lego waits up to 8 minutes before a due renewal, which would run into the
+    # unit's 10-minute bound after the first attempt.
+    LEGO_FLAGS=(--no-random-sleep)
+    issue "${HELD[@]}"
+  fi
+fi
+
 [ -s "$SRC_CRT" ] && [ -s "$SRC_KEY" ] || die "$CLIENT reported success but left no certificate at $SRC_CRT"
 
 ALCOVE_RELAY_CERT_SOURCE="$SRC_CRT" ALCOVE_RELAY_KEY_SOURCE="$SRC_KEY" "$HERE/deploy-hook.sh"
+
+[ "${#MISSING[@]}" -eq 0 ] \
+  || die "the certificate does not cover ${MISSING[*]}, which $ENV_FILE names: $CLIENT could not issue for every name (its output is above). It still covers ${HELD[*]}. Check that each missing name's DNS record holds this host's address with no proxy in front and run renew.sh again, or take the name out of $ENV_FILE"

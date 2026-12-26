@@ -254,6 +254,14 @@ describe("websocket-pair.py against the relay", { timeout: 60000 }, () => {
     );
   });
 
+  it("pairs again under the same key straight after, as verify.sh does at each of the relay's names", async () => {
+    const port = await startTlsServer();
+    for (const attempt of [1, 2]) {
+      const result = await probe(port);
+      expect(result.status, `run ${attempt}: ${result.stderr}`).toBe(0);
+    }
+  });
+
   it.each([
     ["an exchange id with no key", { id: "never-registered" }, "4003"],
     ["a proof under another key", { key: OTHER_KEY }, "4004"],

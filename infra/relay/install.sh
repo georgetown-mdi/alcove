@@ -580,7 +580,7 @@ elif [ -n "$WEBSOCKET_NAME" ]; then
     sleep 1
   done
   if [ "$websocket_answered" = 1 ]; then
-    log "alcove-relay-websocket.service started on 127.0.0.1 port $WEBSOCKET_PORT, and on 443 as wss://$WEBSOCKET_NAME/relay through the front"
+    log "alcove-relay-websocket.service started on 127.0.0.1 port $WEBSOCKET_PORT, and on 443 through the front, at the path /relay of: $WEBSOCKET_NAME"
   elif [ -e /var/lib/alcove-relay-budget/paused ]; then
     log "the WebSocket relay is paused at the daily traffic budget, so it was not started"
   else
@@ -594,13 +594,15 @@ if [ "$SKIP_VERIFY" = 1 ]; then
 fi
 
 log "verifying"
-# EC2 does not hairpin an instance's traffic back to its own Elastic IP:
-# verify.sh's TCP probes get connection-refused when run on the relay box
-# against the public name, even while the relay serves correctly to everyone
-# else. Measured on the relay instance 2026-09-03. render-config.sh already
-# derived this host's private address from ALCOVE_RELAY_EXTERNAL_IP_HELPER to
-# render relay-ip=; read it back from there rather than asking the helper
-# again. The front listens on every address, so the probes reach it there.
+# This run connects to the host's private address, so it checks what was just
+# installed and depends on neither the DNS records nor whether the host can
+# reach its own public address: the hand-built instance was refused there on
+# 2026-09-03, and the OpenTofu-managed one, whose verify.sh passed against the
+# public names on 2026-12-14, was not. The daily timer checks the public path.
+# render-config.sh already derived the address from
+# ALCOVE_RELAY_EXTERNAL_IP_HELPER to render relay-ip=; read it back from there
+# rather than asking the helper again. The front listens on every address, so
+# the probes reach it there.
 CONF="${ALCOVE_RELAY_CONF:-$ETC/turnserver.conf}"
 PRIVATE_IP="$(sed -n 's/^relay-ip=//p' "$CONF" | head -1)"
 [ -n "$PRIVATE_IP" ] || die "could not read relay-ip from $CONF; render-config.sh should have written it"

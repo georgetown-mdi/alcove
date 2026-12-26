@@ -161,7 +161,8 @@ other repository-level coupling is the docker Dependabot entry for
 
 1. Hold an elastic address, create the DNS A record for the relay's name, and
    one for the registrar's name and the WebSocket relay's where each gets one,
-   and launch the instance. On the project's AWS account,
+   and launch the instance. A name added later is
+   [Adding a name](#adding-a-name). On the project's AWS account,
    [`infra/relay-cloud`](../relay-cloud/README.md) declares all three, and
    [`aws/provision.md`](aws/provision.md) holds the host-side steps. A host
    that runs the WebSocket relay also needs Node and the signed archive's
@@ -544,7 +545,9 @@ below are the host's side.
   including the header's `UNKNOWN` form, which names no client and which
   nginx does not send for a TCP connection. The port listens on
   loopback only, so only a process on the host can name an address there.
-  The certificate is issued for the name beside the realm.
+  The certificate is issued for the name beside the realm. It answers at more
+  than one name where the variable lists several
+  ([Adding a name](#adding-a-name)).
 - **Who must reach it.** Every machine that registers: the machine
   `alcove relay enroll` runs on, and every CLI or browser that runs an
   exchange through this relay, since each run registers its rotated key. At
@@ -641,10 +644,10 @@ TCP to coturn on loopback, which opens no TLS listener and holds no key.
 
   | the connection asks for | it goes to |
   | --- | --- |
-  | `ALCOVE_RELAY_REGISTRAR_NAME` | the registrar, on `127.0.0.1` at `ALCOVE_RELAY_REGISTRAR_FRONT_PORT`, with a PROXY header naming the client |
-  | `ALCOVE_RELAY_WEBSOCKET_NAME` | the front's WebSocket relay server on `127.0.0.1:5351`, which terminates the TLS, then the WebSocket relay on `127.0.0.1` at `ALCOVE_RELAY_WEBSOCKET_PORT`, with no PROXY header |
-  | a name in `ALCOVE_RELAY_FRONT_ROUTES` (`name=port` pairs) | that port on `127.0.0.1`, through the route hop |
-  | the realm, any other name, no name, or bytes that are not TLS | the front's TURN server on `127.0.0.1:5347`, then coturn's proxy port, `127.0.0.1:5350` |
+  | a name in `ALCOVE_RELAY_REGISTRAR_NAME` | the registrar, on `127.0.0.1` at `ALCOVE_RELAY_REGISTRAR_FRONT_PORT`, with a PROXY header naming the client |
+  | a name in `ALCOVE_RELAY_WEBSOCKET_NAME` | the front's WebSocket relay server on `127.0.0.1:5351`, which terminates the TLS, then the WebSocket relay on `127.0.0.1` at `ALCOVE_RELAY_WEBSOCKET_PORT`, with no PROXY header |
+  | a name in `ALCOVE_RELAY_FRONT_ROUTES` (`name=port`, or `name,name=port` for one service under several names) | that port on `127.0.0.1`, through the route hop |
+  | the realm, a name in `ALCOVE_RELAY_TURN_NAMES`, any other name, no name, or bytes that are not TLS | the front's TURN server on `127.0.0.1:5347`, then coturn's proxy port, `127.0.0.1:5350` |
 
   One rule comes before the server name: a connection offering ALPN
   `acme-tls/1` alone, the offer RFC 8737 has the authority make for a
@@ -657,9 +660,9 @@ TCP to coturn on loopback, which opens no TLS listener and holds no key.
   coturn whatever name it sends, or none; one that sends bytes that are not
   TLS fails the TURN server's handshake. A route names a port on `127.0.0.1`
   and never another host. `render-front.sh` compares names in lowercase, as
-  nginx's map matches them, and refuses a route for the realm, a name two
-  routes claim, a name that is not a lowercase DNS name, a name nginx's map
-  reads as a keyword (`default`, `include`, `hostnames`, `volatile`), port
+  nginx's map matches them, and refuses a route for the realm or a further TURN
+  name, a name two routes claim, a name that is not a lowercase DNS name, a
+  name nginx's map reads as a keyword (`default`, `include`, `hostnames`, `volatile`), port
   443, and a port another route, the registrar, the front's own servers,
   coturn or the ACME client's listener already uses; `install.sh`
   runs it before it installs or restarts anything. `install.sh` then builds
@@ -840,9 +843,8 @@ stops and disables it where that is unset.
 - **Its name.** A DNS name of its own, whose record points at this host and
   is DNS-only; nothing defaults it. It cannot be the realm or the
   registrar's name. The relay's certificate is issued for it beside the
-  realm ([Certificates](#certificates)), so a certificate issued before the
-  name was set needs a forced renewal, and `verify.sh`'s probe fails until
-  then.
+  realm ([Certificates](#certificates)). The variable takes several names,
+  each of which the relay answers at ([Adding a name](#adding-a-name)).
 - **Its route.** The front sends a connection asking for the name to its
   WebSocket relay server, which terminates the TLS at the TURN server's
   settings and passes the connection to the relay on `127.0.0.1` at
@@ -1091,9 +1093,12 @@ its maximum run time:
 - **The maximums.** The pull's hour is the bound `pull.sh`'s own timeouts are
   sized to (its header). The OS update's hour is more than twice the 23-minute
   upgrade measured under [OS updates](#os-updates). The verification's 30
-  minutes are above the sum of `verify.sh`'s own timeouts, about 24 minutes
-  with one front route and about four minutes more with the WebSocket relay. The renewals' 10 minutes are a working value, not a
-  measured one: neither `renew.sh` bounds its ACME client.
+  minutes are a working value. `verify.sh`'s own timeouts, were each reached,
+  sum to about 26 minutes with one front route, five more where the registrar
+  enrolls without a token and four more with the WebSocket relay, and each
+  service's [further name](#adding-a-name) adds up to two and a half. The
+  renewals' 10 minutes are a working value, not a measured one: neither
+  `renew.sh` bounds its ACME client.
 - **A host that was down** at a job's start runs the renewals and the
   verification when it boots, under the lock below; the OS update and the pull
   skip the day.
@@ -1167,15 +1172,75 @@ is to answer the challenge.
   they never hold the port at once. A run by hand outside the lock while
   the other renews fails to listen; run it under the lock.
 
-The certificate names the realm, and `ALCOVE_RELAY_REGISTRAR_NAME` and
-`ALCOVE_RELAY_WEBSOCKET_NAME` beside it where each is set, since the
-registrar presents the same certificate under its own name and the front
-presents it under the WebSocket relay's. A certificate issued before a name
-was set does not cover that name until a forced renewal reissues it:
-`ALCOVE_RELAY_RENEW_FORCE=1 /opt/alcove-relay/certs/renew.sh`, which widens
-lego's window to 365 days or passes acme.sh `--force`. Until then `verify.sh`'s
-probe of that service fails on the name. Each forced renewal counts against Let's
-Encrypt's limit of five duplicate certificates a week.
+The certificate names the realm, and beside it each name in
+`ALCOVE_RELAY_REGISTRAR_NAME`, `ALCOVE_RELAY_WEBSOCKET_NAME` and
+`ALCOVE_RELAY_TURN_NAMES`, since the registrar presents the same certificate
+under its own names and the front presents it under the WebSocket relay's.
+`renew.sh` reissues a certificate that lacks one of them on its next run, due or
+not ([Adding a name](#adding-a-name)).
+`ALCOVE_RELAY_RENEW_FORCE=1 /opt/alcove-relay/certs/renew.sh` reissues one that
+has them all, by widening lego's window to 365 days or passing acme.sh `--force`. Each forced renewal
+counts against Let's Encrypt's limit of five duplicate certificates a week.
+
+### Adding a name
+
+Each service here, and [the broker](../broker/README.md#adding-a-name), answers
+at more than one name, so a host can move to a new one while the clients that
+hold the old one keep working. The realm stays one name and does not change: a
+registered key belongs to it, and coturn names it to every client, whichever
+name the client dialed. A credential does not depend on the dialed name either.
+Measured 2026-12-26 with coturn 4.19.2 behind this front, the same username and
+password allocated at the realm's name and at a further one.
+
+1. **Create the DNS record.** An A record for the new name with this host's
+   address, DNS-only, with no proxy in front. Go on once it resolves
+   (`dig +short <new name>`), since the authority validates the name there. A
+   CAA record on the new name's domain, if there is one, must allow
+   `letsencrypt.org`.
+2. **Add it to the list** in `/etc/alcove-relay/relay.env`, after the names
+   already there. The lists are quoted, with spaces between the names:
+
+   ```sh
+   ALCOVE_RELAY_TURN_NAMES="turn.example.net"
+   ALCOVE_RELAY_REGISTRAR_NAME="registrar.example.org registrar.example.net"
+   ALCOVE_RELAY_WEBSOCKET_NAME="relay.example.org relay.example.net"
+   ALCOVE_RELAY_FRONT_ROUTES="signal.example.org,signal.example.net=8443"
+   ```
+
+   `ALCOVE_RELAY_TURN_NAMES` holds only the relay's names beside the realm. A
+   routed service's names share one `name,name=port` entry, with commas and no
+   spaces; the service has its own list too, `ALCOVE_BROKER_NAME` for the broker.
+3. **Renew, then install**, as root. The renewal needs no force, and reaches
+   the authority before the front routes the name:
+
+   ```sh
+   flock /run/alcove-maintenance/lock /opt/alcove-relay/certs/renew.sh
+   flock /run/alcove-maintenance/lock /opt/alcove-broker/src/infra/relay/install.sh
+   ```
+
+   Both restart services, which cuts the connections through them. For a routed
+   service's new name, renew that service's own certificate between the two, as
+   [the broker's steps](../broker/README.md#adding-a-name) do: `install.sh` ends
+   with `verify.sh`, which checks the certificate at every routed name. On a host
+   installed from a checkout, `install.sh` is that checkout's.
+4. **Check** with `/opt/alcove-relay/verify.sh`, which connects to each name at
+   the address its DNS record gives, as `install.sh`'s own run does not.
+
+**A name that fails to issue.** The authority issues for every name in one order
+or for none. When the new name fails, `renew.sh` renews the names the stored
+certificate has, if it is due, deploys it, and then fails naming each name the
+certificate lacks. So the services keep a current certificate, and
+`alcove-relay-cert.service` stays failed until the name's DNS record is right or
+the name is out of `relay.env`. Of two names added at once, one that fails keeps
+the other off the certificate. `verify.sh` fails too, and with it `install.sh`
+and the host pull.
+
+**Taking a name out.** lego keeps every name the stored certificate has when it
+renews, listed or not (measured 2026-12-26, v5.4.1). Removing a name from the
+list stops its route, but it stays on the certificate, and each renewal still
+validates it: leave its DNS record in place. A run of lego with
+`--force-cert-domains` reissued for the listed names alone; `renew.sh` does not
+pass it.
 
 **The production host renews by TLS-ALPN-01.** Its `acme.env` sets
 `ALCOVE_RELAY_ACME_CHALLENGE=tls-alpn-01` and holds no DNS provider or

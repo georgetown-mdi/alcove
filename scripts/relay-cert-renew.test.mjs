@@ -52,7 +52,14 @@ const writeStub = (path, body) => {
   chmodSync(path, 0o755);
 };
 
-const fixtureHost = ({ client, challenge }) => {
+const fixtureHost = ({
+  client,
+  challenge,
+  names = [
+    `ALCOVE_RELAY_REGISTRAR_NAME=${REGISTRAR}`,
+    `ALCOVE_RELAY_WEBSOCKET_NAME=${WEBSOCKET}`,
+  ],
+}) => {
   const root = mkdtempSync(join(tmpdir(), "relay-cert-renew-"));
   tmpDirs.push(root);
   const bin = join(root, "bin");
@@ -89,12 +96,7 @@ const fixtureHost = ({ client, challenge }) => {
   const envFile = join(root, "relay.env");
   writeFileSync(
     envFile,
-    [
-      `ALCOVE_RELAY_REALM=${REALM}`,
-      `ALCOVE_RELAY_REGISTRAR_NAME=${REGISTRAR}`,
-      `ALCOVE_RELAY_WEBSOCKET_NAME=${WEBSOCKET}`,
-      "",
-    ].join("\n"),
+    [`ALCOVE_RELAY_REALM=${REALM}`, ...names, ""].join("\n"),
   );
   const acmeEnv = join(root, "acme.env");
   writeFileSync(
@@ -134,6 +136,10 @@ const fixtureHost = ({ client, challenge }) => {
 
   return {
     attempt,
+    bin,
+    root,
+    acmeHome,
+    hookRan: () => existsSync(hookRan),
     /** The token the client's environment held, or "unset". */
     clientToken: () => readFileSync(token, "utf8").trim(),
     run: (extraEnv) => {
@@ -199,6 +205,26 @@ describe("the relay certificate renewal by TLS-ALPN-01", () => {
     }
   });
 
+  it("gives lego every name of a list and TURN's further names, each once and the realm first", () => {
+    const args = fixtureHost({
+      client: "lego",
+      challenge: "tls-alpn-01",
+      names: [
+        `ALCOVE_RELAY_REGISTRAR_NAME="${REGISTRAR} registrar.example.net"`,
+        `ALCOVE_RELAY_WEBSOCKET_NAME="${WEBSOCKET}  relay.example.net"`,
+        `ALCOVE_RELAY_TURN_NAMES="${REALM} turn.example.net"`,
+      ],
+    }).run();
+    expect(namesAfter(args, "--domains")).toEqual([
+      REALM,
+      REGISTRAR,
+      "registrar.example.net",
+      WEBSOCKET,
+      "relay.example.net",
+      "turn.example.net",
+    ]);
+  });
+
   it("refuses TLS-ALPN-01 through acme.sh before it runs the client", () => {
     const { result, args } = fixtureHost({
       client: "acme.sh",
@@ -217,5 +243,123 @@ describe("the relay certificate renewal by TLS-ALPN-01", () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("ALCOVE_RELAY_ACME_CHALLENGE is 'http-01'");
     expect(args).toEqual([]);
+  });
+});
+
+// The authority issues for every name in one order or for none, so one name it
+// cannot validate fails the client's whole run.
+describe("the relay certificate renewal where one name fails", () => {
+  const NEW = "registrar.example.net";
+  const LISTED = [
+    `ALCOVE_RELAY_REGISTRAR_NAME="${REGISTRAR} ${NEW}"`,
+    `ALCOVE_RELAY_WEBSOCKET_NAME=${WEBSOCKET}`,
+  ];
+
+  /**
+   * A host whose client fails any run naming one of `failing`, logging the
+   * names of each run, and which holds a certificate for `covered` with `days`
+   * left, or none.
+   */
+  const hostWithFailure = ({ client, covered, days, failing = [NEW] }) => {
+    const host = fixtureHost({ client, names: LISTED });
+    const { root, bin, acmeHome } = host;
+    const runs = join(root, "client-runs");
+    writeFileSync(runs, "");
+    const lego = client === "lego";
+    const crt = lego
+      ? join(acmeHome, "certificates", `${REALM}.crt`)
+      : join(acmeHome, REALM, "fullchain.cer");
+    const key = lego
+      ? join(acmeHome, "certificates", `${REALM}.key`)
+      : join(acmeHome, REALM, `${REALM}.key`);
+    if (covered !== undefined) {
+      mkdirSync(dirname(crt), { recursive: true });
+      const made = spawnSync(
+        "openssl",
+        [
+          ...["req", "-x509", "-newkey", "rsa:2048", "-nodes"],
+          ...["-keyout", key, "-out", crt, "-days", `${days}`],
+          ...["-subj", `/CN=${REALM}`, "-addext"],
+          `subjectAltName=${covered.map((name) => `DNS:${name}`).join(",")}`,
+        ],
+        { encoding: "utf8" },
+      );
+      expect(made.status, made.stderr).toBe(0);
+    }
+    writeStub(
+      join(bin, client),
+      [
+        `echo "$*" >> '${runs}'`,
+        ...failing.map(
+          (name) => `case " $* " in *" ${name} "*) exit 1 ;; esac`,
+        ),
+        "exit 0",
+      ].join("\n"),
+    );
+    return {
+      ...host,
+      runs: () =>
+        readFileSync(runs, "utf8")
+          .trimEnd()
+          .split("\n")
+          .map((line) => line.split(" ")),
+    };
+  };
+  const flag = { lego: "--domains", "acme.sh": "-d" };
+  const HELD = [REALM, REGISTRAR, WEBSOCKET];
+  const ALL = [REALM, REGISTRAR, NEW, WEBSOCKET];
+
+  it.each(["lego", "acme.sh"])(
+    "renews a due certificate through %s for the names it has, and fails naming the one it lacks",
+    (client) => {
+      const host = hostWithFailure({ client, covered: HELD, days: 29 });
+      const { result } = host.attempt();
+      const runs = host.runs();
+      expect(runs.map((args) => namesAfter(args, flag[client]))).toEqual([
+        ALL,
+        HELD,
+      ]);
+      expect(runs[0]).not.toContain("--no-random-sleep");
+      expect(runs[1].includes("--no-random-sleep")).toBe(client === "lego");
+      expect(host.hookRan()).toBe(true);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(`does not cover ${NEW},`);
+    },
+  );
+
+  it.each(["lego", "acme.sh"])(
+    "leaves a certificate that is not due as it is through %s, and fails naming the name it lacks",
+    (client) => {
+      const host = hostWithFailure({ client, covered: HELD, days: 31 });
+      const { result } = host.attempt();
+      expect(host.runs()).toHaveLength(1);
+      expect(host.hookRan()).toBe(true);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(`does not cover ${NEW},`);
+    },
+  );
+
+  it("fails where a name the certificate has cannot be renewed either", () => {
+    const host = hostWithFailure({
+      client: "lego",
+      covered: HELD,
+      days: 29,
+      failing: [NEW, WEBSOCKET],
+    });
+    const { result } = host.attempt();
+    expect(host.runs()).toHaveLength(2);
+    expect(result.status).not.toBe(0);
+    expect(host.hookRan()).toBe(false);
+  });
+
+  it.each([
+    ["the certificate has every name", { covered: ALL, days: 29 }],
+    ["there is no certificate", {}],
+  ])("fails after one run where %s", (_label, stored) => {
+    const host = hostWithFailure({ client: "lego", ...stored });
+    const { result } = host.attempt();
+    expect(host.runs()).toHaveLength(1);
+    expect(result.status).toBe(1);
+    expect(host.hookRan()).toBe(false);
   });
 });

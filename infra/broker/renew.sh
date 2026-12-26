@@ -46,12 +46,47 @@ fi
 # shellcheck source=unit-state.sh
 . "$(dirname "$0")/unit-state.sh"
 
+# issue <name>...: runs lego for these names, a no-op where the stored
+# certificate covers them and is not due. It and split_names use
+# renew_certificate's locals.
+issue() {
+  local name
+  local -a domains=()
+  for name; do domains+=(--domains "$name"); done
+  (
+    if [ "$challenge" = dns-01 ]; then
+      set -a
+      # shellcheck disable=SC1090
+      . "$acme_env"
+      set +a
+    fi
+    # shellcheck disable=SC2086
+    lego run --accept-tos --email "$email" "${solver[@]}" "${domains[@]}" \
+      --path "$ACME_HOME" --renew-days "$DAYS" ${lego_flags[@]+"${lego_flags[@]}"} ${ALCOVE_BROKER_LEGO_EXTRA:-}
+  )
+}
+
+# split_names <certificate> <name>...: sorts the names into held, those the
+# certificate covers, and missing.
+split_names() {
+  local covered name
+  covered="$(openssl x509 -noout -text -in "$1" 2>/dev/null | tr ',' '\n' | sed -n 's/^[[:space:]]*DNS://p' | tr '\n' ' ')" || true
+  shift
+  for name; do
+    case " $covered" in
+      *" $(printf '%s' "${name%.}" | tr '[:upper:]' '[:lower:]') "*) held+=("$name") ;;
+      *) missing+=("$name") ;;
+    esac
+  done
+}
+
 renew_certificate() {
   [ -f "$ENV_FILE" ] || die "no $ENV_FILE; copy broker.env.example there and set ALCOVE_BROKER_NAME"
   # shellcheck disable=SC1090
   . "$ENV_FILE"
-  local name="${ALCOVE_BROKER_NAME:-}"
-  [ -n "$name" ] || die "ALCOVE_BROKER_NAME is unset in $ENV_FILE; refusing to guess a name"
+  local -a names
+  read -r -a names <<< "${ALCOVE_BROKER_NAME:-}"
+  [ "${#names[@]}" -gt 0 ] || die "ALCOVE_BROKER_NAME is unset in $ENV_FILE; refusing to guess a name"
   local acme_env="${ALCOVE_BROKER_ACME_ENV:-/etc/alcove-relay/acme.env}"
 
   [ -f "$acme_env" ] || die "no $acme_env; copy infra/relay/certs/env.example there at mode 600 and fill it in"
@@ -85,19 +120,23 @@ renew_certificate() {
   install -d -m 700 "$ACME_HOME"
   install -d -m 755 "$TLS"
 
-  log "renewing the certificate for $name $via (no-op outside the window, renew-days $DAYS)"
-  (
-    if [ "$challenge" = dns-01 ]; then
-      set -a
-      # shellcheck disable=SC1090
-      . "$acme_env"
-      set +a
-    fi
-    # shellcheck disable=SC2086
-    lego run --accept-tos --email "$email" "${solver[@]}" --domains "$name" \
-      --path "$ACME_HOME" --renew-days "$DAYS" ${ALCOVE_BROKER_LEGO_EXTRA:-}
-  ) || die "lego did not renew the certificate for $name; its output is above"
-  local crt="$ACME_HOME/certificates/$name.crt" key="$ACME_HOME/certificates/$name.key"
+  # lego names its stored files for the first name.
+  local crt="$ACME_HOME/certificates/${names[0]}.crt" key="$ACME_HOME/certificates/${names[0]}.key"
+  local -a held=() missing=() lego_flags=()
+  log "renewing the certificate for ${names[*]} $via (no-op outside the window, renew-days $DAYS)"
+  if ! issue "${names[@]}"; then
+    # An authority issues for every name in one order or for none, so a name
+    # just added that fails would also stop the renewal of the names the
+    # certificate has. After such a failure those are renewed without it.
+    split_names "$crt" "${names[@]}"
+    [ "${#held[@]}" -gt 0 ] && [ "${#missing[@]}" -gt 0 ] \
+      || die "lego did not renew the certificate for ${names[*]}; its output is above"
+    log "could not add ${missing[*]}; renewing the certificate for ${held[*]} alone, where it is due"
+    # lego waits up to 8 minutes before a due renewal, which would run into the
+    # unit's 10-minute bound after the first attempt.
+    lego_flags=(--no-random-sleep)
+    issue "${held[@]}" || die "lego did not renew the certificate for ${held[*]}; its output is above"
+  fi
   [ -s "$crt" ] && [ -s "$key" ] || die "lego reported success but left no certificate at $crt"
 
   if cmp -s "$crt" "$TLS/fullchain.pem" && cmp -s "$key" "$TLS/privkey.pem"; then
@@ -114,6 +153,8 @@ renew_certificate() {
     go_live "$staged_key" "$TLS/privkey.pem" "$staged_crt" "$TLS/fullchain.pem"
     log "installed a new certificate"
   fi
+  [ "${#missing[@]}" -eq 0 ] \
+    || die "the certificate does not cover ${missing[*]}, which $ENV_FILE names: lego could not issue for every name (its output is above). It still covers ${held[*]}. Check that each missing name's DNS record holds this host's address with no proxy in front and run renew.sh again, or take the name out of $ENV_FILE"
 }
 
 if [ "$NO_RESTART" = 1 ]; then
