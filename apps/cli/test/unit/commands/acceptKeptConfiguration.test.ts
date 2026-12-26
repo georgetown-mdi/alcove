@@ -1444,7 +1444,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
             keyFile: false,
             server: { provision: keptWake() },
           });
-          const calls = answerWakeCall(503);
+          const calls = answerWakeCall(500);
           const { exitCalls } = await acceptFirst(files, false);
           expect(exitCalls).toEqual([[69]]);
           expect(calls).toEqual([KEPT_CALL]);

@@ -5825,7 +5825,7 @@ describe("runOnlineBootstrap: the server.provision wake call", () => {
   );
 
   test.each([
-    [503, 69, ConnectionError],
+    [500, 69, ConnectionError],
     [401, 64, UsageError],
   ])(
     "a wake call answered HTTP %s rejects with exit %s before the host-key step, writing nothing",

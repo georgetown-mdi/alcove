@@ -2,9 +2,11 @@
  * The HTTPS call a connection's `server.provision` block states. `alcove
  * exchange` sends it before the run connects, to wake a primary server kept
  * down between exchanges; a 2xx answer means the server now accepts
- * connections. Every other outcome stops the command, classified so the exit
- * code says whether a retry can help. The contract the endpoint meets:
- * docs/EXCHANGE_REFERENCE.md, "On-demand server provisioning".
+ * connections. An answer or a cut connection that means the server may still
+ * be starting has the call sent again, up to a limit; every other outcome stops
+ * the command, classified so the exit code says whether a retry can help. The
+ * contract the endpoint meets: docs/EXCHANGE_REFERENCE.md, "On-demand server
+ * provisioning".
  *
  * Only the status is read: the body is network content the operator cannot
  * inspect, and is cancelled unread. Neither the path (which may hold a token)
@@ -18,6 +20,7 @@ import {
   ConnectionError,
 } from "@alcove/errors/errors";
 import { enc } from "@alcove/crypto-primitives/crypto";
+import { formatWaitDuration } from "@alcove/failure-causes/failureCause";
 import { isBareIpv6Address } from "@alcove/connection-settings/sftpUrl";
 import type {
   ConnectionConfig,
@@ -29,11 +32,45 @@ import type {
 export const DEFAULT_PROVISION_PORT = 443;
 
 /**
- * How long the wake call may take before the run stops with a transport
- * failure. Arbitrary working value: long enough for a serverless instance's
- * cold start, short enough that an unattended run does not hang.
+ * How long the run waits in all for the endpoint to say the server is up. A
+ * working value: ten minutes for the start, and one for the ask that follows
+ * it. Its sources: docs/spec/SFTP_CONNECTION.md, "How long the run waits".
+ */
+export const PROVISION_WAIT_LIMIT_MS = 660_000;
+
+/**
+ * How long one ask may go unanswered before it is given up and sent again.
+ * Arbitrary working value.
  */
 export const PROVISION_REQUEST_TIMEOUT_MS = 120_000;
+
+/** The pause between two asks. Arbitrary working value. */
+export const PROVISION_ASK_PAUSE_MS = 15_000;
+
+/** The statuses that say the server may still be starting: a service that is
+ * not ready, or a gateway that gave up before the service answered. */
+const ASK_AGAIN_STATUSES: ReadonlySet<number> = new Set([
+  408, 502, 503, 504, 524,
+]);
+
+/** The codes `fetch` gives, in its rejection's cause, for a connection closed
+ * before the answer. */
+const CUT_OFF_CODES: ReadonlySet<string> = new Set([
+  "ECONNRESET",
+  "EPIPE",
+  "UND_ERR_SOCKET",
+]);
+
+/** The codes for a request that got no connection. */
+const NO_CONNECTION_CODES: ReadonlySet<string> = new Set([
+  "EAI_AGAIN",
+  "ECONNREFUSED",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "ENOTFOUND",
+  "ETIMEDOUT",
+  "UND_ERR_CONNECT_TIMEOUT",
+]);
 
 /** A DNS label: 1-63 characters of letters, digits and hyphens, neither
  * leading nor trailing with a hyphen. */
@@ -61,8 +98,19 @@ export interface ProvisionRequest {
 export interface CallProvisionEndpointOptions {
   /** The fetch implementation; `globalThis.fetch` when unset. */
   fetch?: typeof globalThis.fetch;
+  /** Defaults to {@link PROVISION_WAIT_LIMIT_MS}. */
+  limitMs?: number;
   /** Defaults to {@link PROVISION_REQUEST_TIMEOUT_MS}. */
-  timeoutMs?: number;
+  requestTimeoutMs?: number;
+  /** Defaults to {@link PROVISION_ASK_PAUSE_MS}. */
+  pauseMs?: number;
+  /** A clock in milliseconds that never goes back; `performance.now` when
+   * unset. */
+  now?: () => number;
+  /** Waits out a pause; a timer when unset. */
+  sleep?: (ms: number) => Promise<void>;
+  /** Called before each pause with what the last ask met, such as `HTTP 503`. */
+  onAskAgain?: (met: string) => void;
 }
 
 /**
@@ -225,9 +273,10 @@ async function discardBody(response: Response): Promise<void> {
 }
 
 /**
- * The failure a non-2xx answer means: a server-side or rate-limit status is a
- * transport failure a later retry can clear; a refused credential, a redirect,
- * or any other client-error status is a configuration the operator corrects.
+ * The failure a non-2xx answer outside {@link ASK_AGAIN_STATUSES} means: a
+ * server-side or rate-limit status is a transport failure a later run can
+ * clear; a refused credential, a redirect, or any other client-error status is
+ * a configuration the operator corrects.
  */
 function failureForStatus(
   provision: ServerProvision,
@@ -247,7 +296,7 @@ function failureForStatus(
       `${label} refused the credentials in connection.server.provision.auth ` +
         `(HTTP ${status}); check the token or password the configuration names.`,
     );
-  if (status === 408 || status === 429 || status >= 500)
+  if (status === 429 || status >= 500)
     return new ConnectionError(
       `${label} could not start the server (HTTP ${status}); try the ` +
         "run again later.",
@@ -259,43 +308,119 @@ function failureForStatus(
   );
 }
 
-function timeoutFailure(label: string, timeoutMs: number): ConnectionError {
-  return new ConnectionError(
-    `${label} did not answer within ${timeoutMs}ms; check that it is ` +
-      "reachable and try again.",
-    "transport",
-  );
+/** What one ask met that has the call sent again. */
+interface AskAgain {
+  met: string;
+  cause?: unknown;
+}
+
+function causeCodeOf(err: unknown): string | undefined {
+  const cause = err instanceof Error ? err.cause : undefined;
+  if (typeof cause !== "object" || cause === null || !("code" in cause))
+    return undefined;
+  return typeof cause.code === "string" ? cause.code : undefined;
 }
 
 /**
- * Send the wake call and resolve once the endpoint answers 2xx. Rejects with a
- * `transport`-kind {@link ConnectionError} (exit 69) on a network or TLS
- * failure, a timeout, or a 408, 429, or 5xx answer, and with a
- * {@link UsageError} (exit 64) on any other answer or on a block that cannot
- * form a request.
+ * What a rejected request met, where that leaves the server possibly still
+ * starting. A request that got no connection counts only on a later ask: on
+ * the first, the address is as likely to be wrong.
  */
-export async function callProvisionEndpoint(
+function askAgainAfterRejection(
+  err: unknown,
+  firstAsk: boolean,
+): AskAgain | undefined {
+  if (isTimeout(err)) return { met: "no answer" };
+  const code = causeCodeOf(err);
+  if (code === undefined) return undefined;
+  if (CUT_OFF_CODES.has(code))
+    return { met: "connection closed before an answer", cause: err };
+  if (!firstAsk && NO_CONNECTION_CODES.has(code))
+    return { met: "no connection", cause: err };
+  return undefined;
+}
+
+/** Send one ask: resolves to `undefined` once the endpoint answers 2xx, and
+ * rejects on an outcome that ends the run. */
+async function askOnce(
   provision: ServerProvision,
-  options: CallProvisionEndpointOptions = {},
-): Promise<void> {
-  const { url, init } = provisionRequest(provision);
-  const fetchImpl = options.fetch ?? globalThis.fetch;
-  const timeoutMs = options.timeoutMs ?? PROVISION_REQUEST_TIMEOUT_MS;
-  const label = provisionEndpointLabel(provision);
-  const signal = AbortSignal.timeout(timeoutMs);
+  { url, init }: ProvisionRequest,
+  fetchImpl: typeof globalThis.fetch,
+  timeoutMs: number,
+  firstAsk: boolean,
+): Promise<AskAgain | undefined> {
   let response: Response;
   try {
-    response = await fetchImpl(url, { ...init, signal });
+    response = await fetchImpl(url, {
+      ...init,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
   } catch (err) {
-    if (isTimeout(err)) throw timeoutFailure(label, timeoutMs);
+    const again = askAgainAfterRejection(err, firstAsk);
+    if (again !== undefined) return again;
     throw new ConnectionError(
-      `could not reach ${label}; check the host and port in ` +
-        "connection.server.provision and the network path to it.",
+      `could not reach ${provisionEndpointLabel(provision)}; check the host ` +
+        "and port in connection.server.provision and the network path to it.",
       "transport",
       { cause: err },
     );
   }
   await discardBody(response);
+  if (ASK_AGAIN_STATUSES.has(response.status))
+    return { met: `HTTP ${response.status}` };
   const failure = failureForStatus(provision, response);
   if (failure !== undefined) throw failure;
+  return undefined;
+}
+
+/**
+ * Send the wake call, again after a pause while the server may still be
+ * starting, and resolve once the endpoint answers 2xx. Each ask is the same
+ * request. Rejects with a `transport`-kind {@link ConnectionError} (exit 69)
+ * once the limit is reached, on a network or TLS failure that is not waited
+ * out, or on a 429 or other 5xx answer, and with a {@link UsageError} (exit 64)
+ * on any other answer or on a block that cannot form a request.
+ */
+export async function callProvisionEndpoint(
+  provision: ServerProvision,
+  options: CallProvisionEndpointOptions = {},
+): Promise<void> {
+  const request = provisionRequest(provision);
+  const fetchImpl = options.fetch ?? globalThis.fetch;
+  const limitMs = options.limitMs ?? PROVISION_WAIT_LIMIT_MS;
+  const requestTimeoutMs =
+    options.requestTimeoutMs ?? PROVISION_REQUEST_TIMEOUT_MS;
+  const pauseMs = options.pauseMs ?? PROVISION_ASK_PAUSE_MS;
+  const now = options.now ?? (() => performance.now());
+  const sleep =
+    options.sleep ??
+    ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const deadline = now() + limitMs;
+  for (let firstAsk = true; ; firstAsk = false) {
+    // AbortSignal.timeout refuses a fraction or a negative, and a pause can
+    // outlast the limit on a computer that slept.
+    const timeoutMs = Math.max(
+      1,
+      Math.ceil(Math.min(requestTimeoutMs, deadline - now())),
+    );
+    const again = await askOnce(
+      provision,
+      request,
+      fetchImpl,
+      timeoutMs,
+      firstAsk,
+    );
+    if (again === undefined) return;
+    if (deadline - now() <= pauseMs)
+      throw new ConnectionError(
+        `${provisionEndpointLabel(provision)} did not say within ` +
+          `${formatWaitDuration(limitMs)} that the server is up (last ask: ` +
+          `${again.met}). Check that the server is starting and that the ` +
+          "service answers once it is up, then run the command again.",
+        "transport",
+        { cause: again.cause },
+      );
+    options.onAskAgain?.(again.met);
+    await sleep(pauseMs);
+  }
 }

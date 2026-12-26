@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
+import { PROVISION_WAIT_LIMIT_MS } from "@alcove/core/config/serverProvision";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 
 import {
@@ -7,6 +8,7 @@ import {
   wakeServerThrough,
   wakeProvisionedServer,
 } from "../../src/serverProvision";
+import { exitCodeForError } from "../../src/util/exit";
 
 /** Stub the global fetch the wake call sends through, answering `status`. */
 function stubProvisionFetch(status: number) {
@@ -19,6 +21,7 @@ function stubProvisionFetch(status: number) {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -36,7 +39,7 @@ function mockLog() {
   return { info: vi.fn() };
 }
 
-test("a refused host produces no waking log line", async () => {
+test("a refused host produces no log line", async () => {
   // "127.1" is a shortened IPv4 form the URL parser would rewrite to
   // "127.0.0.1", which provisionRequest refuses before a request is ever
   // built -- the same refusal callProvisionEndpoint raises internally.
@@ -47,7 +50,7 @@ test("a refused host produces no waking log line", async () => {
   expect(log.info).not.toHaveBeenCalled();
 });
 
-test("a valid provision block logs the waking line before sending the request", async () => {
+test("a valid provision block logs the wait and its limit before sending the request", async () => {
   const log = mockLog();
   const fetch = stubProvisionFetch(200);
   await wakeProvisionedServer(
@@ -56,11 +59,34 @@ test("a valid provision block logs the waking line before sending the request", 
   );
   expect(log.info).toHaveBeenCalledTimes(1);
   expect(log.info.mock.calls[0][0]).toContain(
-    "waking the server through the provisioning endpoint at wake.example.org:443",
+    "starting the server through the provisioning endpoint at wake.example.org:443, and waiting up to 11 minutes for it to be up",
   );
   const [logged] = log.info.mock.invocationCallOrder;
   const [sent] = fetch.mock.invocationCallOrder;
   expect(logged).toBeLessThan(sent);
+});
+
+test("a server that never comes up is said once to be waited for, then exits 69", async () => {
+  vi.useFakeTimers();
+  const log = mockLog();
+  const fetch = stubProvisionFetch(503);
+  const outcome = wakeProvisionedServer(
+    sftpConnectionWithProvision("wake.example.org"),
+    log,
+  ).then(
+    () => undefined,
+    (err: unknown) => err,
+  );
+  await vi.advanceTimersByTimeAsync(PROVISION_WAIT_LIMIT_MS);
+  const err = await outcome;
+  expect(exitCodeForError(err)).toBe(69);
+  expect((err as Error).message).toContain("then run the command again");
+  expect(fetch.mock.calls.length).toBeGreaterThan(2);
+  expect(log.info).toHaveBeenCalledTimes(2);
+  expect(log.info.mock.calls[1][0]).toBe(
+    "the server is not up yet (HTTP 503); asking again until it is, or until " +
+      "the 11 minutes are over",
+  );
 });
 
 test("a connection stating no provision block is a no-op", async () => {

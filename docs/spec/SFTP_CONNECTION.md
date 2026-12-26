@@ -17,30 +17,61 @@ Every change that adds or modifies a control specified here is subject to the ex
 This section specifies the wire contract `callProvisionEndpoint` implements (`packages/core/src/config/serverProvision.ts`).
 
 **The request.**
-One `POST` with an empty body to `https://host:port/path` (`DEFAULT_PROVISION_PORT` = 443 when `port` is unset), sending `Accept: application/json` and, when `auth` is set, an `Authorization` header -- `Bearer <token>` for a `bearer` credential, `Basic <base64(username:password)>` for a `username`/`password` pair.
+Each ask is one `POST` with an empty body to `https://host:port/path` (`DEFAULT_PROVISION_PORT` = 443 when `port` is unset), sending `Accept: application/json` and, when `auth` is set, an `Authorization` header -- `Bearer <token>` for a `bearer` credential, `Basic <base64(username:password)>` for a `username`/`password` pair.
 The request sets `redirect: "manual"`, so a 3xx answer (or the `fetch` implementation's own `opaqueredirect` result type) is not followed and the credential in `Authorization` never reaches a second host.
 The response body is never read: once the status is in hand it is cancelled unread, since it is network content the operator cannot inspect.
 Before any request, `host` is refused when it holds a character outside a host name (letters, digits, hyphens, dots) or an IPv6 address (hex digits, colons, dots, optional brackets) -- the URL parser drops a tab, CR or LF anywhere in its input, so `a.com<LF>evil.com` would otherwise reach `a.comevil.com` -- and when the parsed URL's host differs from it as written (lowercased, an IPv6 address bracketed), as a numeric form such as `0x7f.1` does.
 The refusal names the field, not the value.
 
-**Timeout.**
-`PROVISION_REQUEST_TIMEOUT_MS` = 120,000 (120 s) bounds the call via `AbortSignal.timeout`, independent of every other connection or liveness bound.
-It is an arbitrary working value: long enough for a serverless instance's cold start, short enough that an unattended run does not hang.
+**How long the run waits.**
+The run asks, and asks again after a pause while the server may still be starting, until a `2xx` answer or a limit on the whole wait.
+Three constants bound it, independent of every other connection or liveness bound:
+
+| Constant | Value | Bounds |
+|----------|-------|--------|
+| `PROVISION_WAIT_LIMIT_MS` | 660,000 (11 min) | The whole wait: every ask and every pause |
+| `PROVISION_REQUEST_TIMEOUT_MS` | 120,000 (120 s) | One ask, via `AbortSignal.timeout`, or the time left of the whole wait where that is shorter |
+| `PROVISION_ASK_PAUSE_MS` | 15,000 (15 s) | The pause between two asks |
+
+The run ends when the time left after an ask is no longer than one pause.
+All three are working values.
+The limit is ten minutes for the start and one more for the ask that follows it.
+
+- **Providers state little about how long a start takes.**
+  Amazon EC2: "[It can take a few minutes for the instance to enter the running state](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/Stop_Start.html)".
+  AWS Transfer Family: "[It can take a couple of minutes for a server to switch from offline to online](https://docs.aws.amazon.com/transfer/latest/userguide/edit-server-config.html)".
+  The pages read for [Google Compute Engine](https://docs.cloud.google.com/compute/docs/instances/instance-lifecycle), [Azure Virtual Machines](https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing), and [Azure Container Instances](https://learn.microsoft.com/en-us/azure/container-instances/container-instances-stop-start) state no time.
+- **Ten minutes on one request does not get through most gateways at their defaults**, so the run asks again rather than holding one request open.
+
+| In front of the service | Gives up by default after | Answers |
+|-------------------------|---------------------------|---------|
+| [API Gateway, REST](https://docs.aws.amazon.com/apigateway/latest/api/API_PutIntegration.html) | 29 s | [504](https://docs.aws.amazon.com/apigateway/latest/developerguide/supported-gateway-response-types.html) |
+| [API Gateway, HTTP](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-quotas.html) | 30 s | not stated |
+| [Cloud Functions, 1st generation](https://docs.cloud.google.com/functions/1stgendocs/configuring/timeout) | 60 s | "generally 408" |
+| [Cloudflare](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-5xx-errors/error-524/) | 125 s | 524 |
+| [Azure Functions](https://learn.microsoft.com/en-us/azure/azure-functions/functions-bindings-http-webhook-trigger) | 230 s | 502, while the function goes on running |
+| [Cloud Run](https://docs.cloud.google.com/run/docs/configuring/request-timeout) | 300 s | 504 |
+
+The providers' pages were read on 26 December 2026.
+
+`wakeServerThrough` logs, at `info`, that the run is waiting and for how long at most, before the first ask, and once more the first time it asks again, with what the ask met.
 
 **Status-to-exit-code classification.**
 Only the response status is read:
 
 | Answer | Exit | Reasoning |
 |--------|------|-----------|
-| No answer -- a network, DNS, or TLS failure, or the timeout above -- or `408`, `429`, or `5xx` | 69 (`ConnectionError`, kind `transport`) | A retry can succeed |
+| `408`, `502`, `503`, `504`, or `524`; no answer within the time for one ask; or a connection closed before an answer | none until the limit, then 69 (`ConnectionError`, kind `transport`) | The server may still be starting: asked again |
+| No connection -- the name did not resolve, or the connection was refused or timed out | 69 on the first ask; on a later one, as the row above | On the first, `host` or `port` may be wrong; a later one follows an ask that got through |
+| `429`, any other `5xx`, a TLS failure, or an answer that is not HTTP | 69, at once | A later run can succeed |
 | `401` or `403` | 64 (`UsageError`) | The endpoint refused the credential in `auth` |
 | A redirect (3xx, or `opaqueredirect`), or any other non-2xx status | 64 (`UsageError`) | Fix `host`, `port`, or `path` |
-| `2xx` | none | The server now accepts connections |
+| `2xx`, `202` included | none | The server now accepts connections |
 
 Every failure message names the endpoint by host and port alone (`provisionEndpointLabel`) -- never the path, which may hold a token, and never the credential.
 
 **When the call runs.**
-`alcove exchange` sends the call once (`wakeProvisionedServer`), after every refusal decided from local inputs alone and before the first-use host-key probe.
+`alcove exchange` makes the call (`wakeProvisionedServer`) after every refusal decided from local inputs alone and before the first-use host-key probe.
 Ahead of it run the `--event-stream` fd-3 preflight, the configuration and key-file load, the dataset preparation and its linkage-terms checks, the signing-identity load, the non-interactive refusal of an unpinned SFTP host (`assertHostKeyTrustCanBeEstablished`), and `runProtocol`'s own local checks through `preflightRun`: the output folder, the shared secret's format and expiry, the key-file path, the memory the run needs against what the process has (a report that refuses nothing), the first round's size against the protocol's per-set maximum, and the WebRTC rendezvous resolution.
 After it run the checks that need the network -- the first-use host-key probe and the operator's confirmation, then the protocol run, whose connect verifies a pinned host key and whose key exchange and terms agreement involve the partner.
 `runProtocol` repeats its local checks before it connects, so an input that changes after the call, such as a shared secret expiring in the interval, is refused after it.
@@ -55,8 +86,21 @@ The online paths run `preflightRun` and `assertHostKeyTrustCanBeEstablished` ins
 
 An offline `alcove invite` or `alcove accept` sends no call.
 
-**Two calls per exchange.**
-Each party's run sends its own call independently, in either order and possibly at the same time, so the endpoint must answer `2xx` to a wake call that lands while another already has the server coming up, and to one that lands after the server is already live.
+**After the `2xx` answer.**
+The run connects at once, and each connection waits only its own short time, so a `2xx` answer sent while the server is still starting can end the run with exit 69:
+
+- **An SFTP connect** with a pinned host key is tried `max_reconnect_attempts` + 1 times, a second apart, each try bounded by `server_connect_timeout_ms`: about 3 seconds at the defaults where the port refuses the connection, and about 2 minutes where nothing answers.
+- **The first-use host-key probe** connects once, bounded by `server_connect_timeout_ms` (30 s by default).
+- **A WebRTC run's first registration** with the coordination server is tried once, bounded by `BROKER_OPEN_TIMEOUT_MS` (30 s).
+
+**Repeated calls.**
+Each party's run asks independently, in either order and possibly at the same time, and each may ask many times: at most one ask every 15 seconds for 11 minutes.
+An ask Alcove gave up on may still be running in the service when the next arrives.
+So the endpoint must accept an ask that lands while the server is already starting, without starting it a second time or restarting it, and must answer `2xx` to one that lands once the server is live.
+
+**Against the partner's wait.**
+The limit is shorter than the default wait for the partner on `sftp` and `filedrop`, one hour, and one minute longer than the default on `webrtc`, 10 minutes ([Shared options](../EXCHANGE_REFERENCE.md#shared-options)).
+Both parties connect to the server being started, so a partner's own wait begins only once that server is up.
 
 ## SFTP fatal-packet crash safety
 

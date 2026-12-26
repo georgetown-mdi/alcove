@@ -1,4 +1,5 @@
 import {
+  PROVISION_WAIT_LIMIT_MS,
   callProvisionEndpoint,
   provisionEndpointLabel,
   provisionModeOf,
@@ -6,6 +7,7 @@ import {
   serverProvisionOf,
 } from "@alcove/core/config/serverProvision";
 import { InternalConsistencyError } from "@alcove/errors/errors";
+import { formatWaitDuration } from "@alcove/failure-causes/failureCause";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type {
   ConnectionConfig,
@@ -50,8 +52,9 @@ export function startModeProvisionAsRead(
 }
 
 /**
- * Send the wake call a start-mode block states, once, before the run's first
- * connection to the server; a no-op on `undefined`. The block's auth must
+ * Send the wake call a start-mode block states before the run's first
+ * connection to the server, and wait until the server is up, saying for how
+ * long at most; a no-op on `undefined`. The block's auth must
  * already hold values rather than `@path` references. Rejects with the
  * classified failure {@link callProvisionEndpoint} raises, which the caller's
  * exit boundary maps to 64 or 69.
@@ -66,10 +69,22 @@ export async function wakeServerThrough(
   // way; callProvisionEndpoint's own call to this is redundant but cheap and
   // pure, and keeps the request-building logic in one place.
   provisionRequest(provision);
+  const limit = formatWaitDuration(PROVISION_WAIT_LIMIT_MS);
   log.info(
-    `waking the server through ${redactAndSanitizeForDisplay(provisionEndpointLabel(provision))}`,
+    `starting the server through ${redactAndSanitizeForDisplay(provisionEndpointLabel(provision))}, ` +
+      `and waiting up to ${limit} for it to be up`,
   );
-  await callProvisionEndpoint(provision);
+  let saidAskingAgain = false;
+  await callProvisionEndpoint(provision, {
+    onAskAgain: (met) => {
+      if (saidAskingAgain) return;
+      saidAskingAgain = true;
+      log.info(
+        `the server is not up yet (${met}); asking again until it is, or ` +
+          `until the ${limit} are over`,
+      );
+    },
+  });
 }
 
 /**

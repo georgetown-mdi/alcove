@@ -4281,7 +4281,7 @@ test("handler: a config with no provision block sends no wake call", async () =>
 });
 
 test.each([
-  [503, 69, "could not start the server (HTTP 503)"],
+  [500, 69, "could not start the server (HTTP 500)"],
   [429, 69, "could not start the server (HTTP 429)"],
   [401, 64, "refused the credentials in connection.server.provision.auth"],
   [404, 64, "refused the request (HTTP 404)"],
