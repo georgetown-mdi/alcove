@@ -13,6 +13,7 @@ import {
   type UnusablePathForm,
 } from "@alcove/cli-contract/config-paths";
 import { isTurnProviderEntry } from "@alcove/connection-settings/connection";
+import { serverProvisionOf } from "@alcove/core/config/serverProvision";
 import { UsageError } from "@alcove/errors/errors";
 import { keyNameForMessage } from "@alcove/untrusted-text/describeDecodeError";
 import { getLogger } from "@alcove/untrusted-text/logger";
@@ -38,7 +39,8 @@ import { CONFIG_SET_WORDS, type EditWords } from "./editWords.ts";
 // (`@alcove/cli-contract/config-paths`); a writer copying a command-line path
 // into a file rebases it there.
 
-const PROVISION_AUTH_SETTING = "connection.server.provision.auth";
+const PROVISION_SETTING = "connection.server.provision";
+const PROVISION_AUTH_SETTING = `${PROVISION_SETTING}.auth`;
 const HOST_KEY_PIN_SETTING = "connection.server.host_key_fingerprint";
 
 /** The setting each SFTP credential field is written at. */
@@ -70,13 +72,15 @@ export function credentialSettingsReplacedBy(flags: {
 /**
  * The settings of `spec` a run under `flags` does not read: the SFTP
  * credentials and username a `--server-*` flag replaces, the
- * `server.provision` block `--server-provision` replaces, the `peer_id`
- * `--peer-id` replaces, and the signing identity file of a mode that signs
- * with none. A path at one of them is neither resolved nor refused, and
- * neither is a value no run can use (core's `unusableSettings`).
+ * `server.provision` block `--server-provision` replaces or that states
+ * `mode: create`, the `peer_id` `--peer-id` replaces, and the signing
+ * identity file of a mode that signs with none. A block is named by its own
+ * key, with each setting in it that names a path beside it. A path at one of
+ * them is neither resolved nor refused, and neither is a value no run can use
+ * (core's `unusableSettings`).
  */
 export function settingsUnreadBy(
-  spec: Pick<ExchangeSpec, "signing">,
+  spec: Pick<ExchangeSpec, "connection" | "signing">,
   flags: Parameters<typeof credentialSettingsReplacedBy>[0] & {
     serverUsername?: unknown;
     serverProvision?: unknown;
@@ -87,8 +91,11 @@ export function settingsUnreadBy(
   if (flags.serverUsername !== undefined)
     unread.add("connection.server.username");
   if (flags.peerId !== undefined) unread.add("connection.options.peer_id");
-  if (flags.serverProvision !== undefined) {
-    unread.add("connection.server.provision");
+  if (
+    flags.serverProvision !== undefined ||
+    serverProvisionOf(spec.connection)?.mode === "create"
+  ) {
+    unread.add(PROVISION_SETTING);
     unread.add(`${PROVISION_AUTH_SETTING}.bearer`);
     unread.add(`${PROVISION_AUTH_SETTING}.password`);
   }

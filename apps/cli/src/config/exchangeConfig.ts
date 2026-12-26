@@ -327,11 +327,11 @@ function configLoadFailure(err: unknown, configFile: string): unknown {
  * schema sees it, and the document as read, less what `stripInjected`
  * removed.
  */
-function parseConfigSpec<S>(
+function parseConfigSpec(
   configFile: string,
   stripInjected: (rawAuth: Record<string, unknown>) => void,
-  parse: (raw: unknown) => S,
-): { document: unknown; spec: S } {
+  parse: (raw: unknown) => ExchangeSpec,
+): { document: unknown; spec: ExchangeSpec } {
   const rawConfig = readConfigDocument(configFile, {
     whenMissing: "refuse",
     refusal: (failure) => configReadRefusal(configFile, failure),
@@ -349,10 +349,10 @@ function parseConfigSpec<S>(
 }
 
 /** What {@link readConfigAsWritten} returns. */
-export interface ConfigAsWritten<S = ExchangeSpec> {
+export interface ConfigAsWritten {
   /** The document as the file writes it, less {@link injectedAuth}. */
   document: unknown;
-  spec: S;
+  spec: ExchangeSpec;
   /**
    * The settings of the top-level `authentication` block a run ignores in
    * the file, the shared secret and its expiry, each once by its snake_case
@@ -387,10 +387,10 @@ export function readUsableConfigAsWritten(
   );
 }
 
-function readAsWritten<S>(
+function readAsWritten(
   configFile: string,
-  parse: (raw: unknown) => S,
-): ConfigAsWritten<S> {
+  parse: (raw: unknown) => ExchangeSpec,
+): ConfigAsWritten {
   let injectedAuth: ConfigAsWritten["injectedAuth"] = [];
   try {
     const { document, spec } = parseConfigSpec(

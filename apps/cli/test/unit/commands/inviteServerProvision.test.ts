@@ -146,10 +146,11 @@ test.each([
     { channel: "webrtc", host: "peers-4.example.org", path: "/" },
   ],
 ] as Array<[string, ExchangeSpec["connection"], object]>)(
-  "handler: a %s configuration with mode create makes an invitation for the server it states, calls nothing, and says once how to take the block out",
+  "handler: a %s configuration with mode create makes an invitation for the server it states, calls nothing, reads no token file, and says once how to take the block out",
   async (_, connection, endpoint) => {
     const dir = scratch();
     const configPath = writeConfig(dir, connection);
+    fs.rmSync(path.join(dir, "provision.token"));
     const before = fs.readFileSync(configPath, "utf8");
     const fetch = stubFetch("{}");
     const printed: string[] = [];
