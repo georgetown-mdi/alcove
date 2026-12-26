@@ -1367,9 +1367,10 @@ export interface FileSyncOptions extends SharedOptions {
    * The two parties must use distinct ids, and neither may be the other's id
    * extended by `-` (`"site"` and `"site-2"` are rejected:
    * `"site-2".startsWith("site-")` breaks prefix routing). Spaces and `-` are
-   * otherwise permitted; `"temp"` is reserved. Filesystem-unsafe characters
-   * (`/` and NUL everywhere; `<>:"\|?*` on Windows NTFS) are not validated but
-   * may error at the transport layer.
+   * otherwise permitted; `"temp"` is reserved. This schema takes an id that
+   * holds a `/` or NUL or starts with `._`, and a run refuses it
+   * (`peerIdFileNameRefusal`). The characters Windows NTFS does not take
+   * (`<>:"\|?*`) are not validated but may error at the transport layer.
    *
    * The value may hold fields filled in each time the connection opens, for a
    * partner's file-transfer system that never passes the same file name

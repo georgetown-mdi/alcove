@@ -83,11 +83,18 @@ export function parsePeerIdTemplate(peerId: string): PeerIdParse {
 }
 
 /**
- * Why `peerId` cannot be part of a file name, or `undefined`. Apart from the
+ * Why `peerId` cannot be part of a protocol file's name, or `undefined`. No
+ * field fills in `.` or `_`, so a template is judged as written. Apart from the
  * connection schema, which takes such a value, so that a saved web exchange
  * already holding one still opens.
  */
 export function peerIdFileNameRefusal(peerId: string): string | undefined {
+  if (peerId.startsWith("._"))
+    return (
+      "peer_id is part of each file's name, so it cannot start with ._: " +
+      "macOS gives its own files such names, and Alcove ignores them. Start " +
+      "it with a letter or digit, for example site-a."
+    );
   return peerId.includes("/") || peerId.includes("\0")
     ? "peer_id is part of each file's name, so it cannot hold a / or a NUL " +
         "character. Use letters, digits, hyphens and underscores, for " +

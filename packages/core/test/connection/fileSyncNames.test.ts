@@ -4,7 +4,9 @@ import { v4 as uuidv4 } from "uuid";
 import {
   LOCK_SUFFIX,
   ackMarkerName,
+  helloTempName,
   isHelloOrJoiningNameOf,
+  isMacCompanionName,
   isMessageName,
   isProtocolGrammarName,
   parseMessageByteCount,
@@ -186,6 +188,32 @@ describe("control file names with no byte count", () => {
       expect(isProtocolGrammarName(name)).toBe(false);
       expect(isMessageName(name)).toBe(false);
       expect(parseSizedControlName(name)).toBeUndefined();
+    }
+  });
+});
+
+describe("the companion macOS writes beside a protocol file", () => {
+  test("is not a protocol-grammar name, whichever file it is beside", () => {
+    const [a, b] = [uuidv4(), uuidv4()];
+    const names = [
+      ...TYPES.map((type) => sizedControlName(a, type, 97)),
+      `${a}-${b}${LOCK_SUFFIX}`,
+      ackMarkerName(b, `${a}-hello-97`),
+      `${a}-1048576.json`,
+      `temp-${a}.tmp`,
+      helloTempName(),
+    ];
+    for (const name of names) {
+      expect(isProtocolGrammarName(name)).toBe(true);
+      expect(isProtocolGrammarName(`._${name}`)).toBe(false);
+    }
+  });
+
+  test("is told by its first two characters, so a leading dot alone is not one", () => {
+    expect(isMacCompanionName("._site-hello-48.json")).toBe(true);
+    for (const name of [".site-hello-48.json", "_site-hello-48.json"]) {
+      expect(isMacCompanionName(name)).toBe(false);
+      expect(isProtocolGrammarName(name)).toBe(true);
     }
   });
 });
