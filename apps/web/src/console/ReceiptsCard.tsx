@@ -208,8 +208,8 @@ function fingerprintFailureMessage(
  * The CLI's reason is on the stderr the console discards, so the refusal and
  * the failure name the command the console ran, which upgrades the identity
  * or prints why it cannot; the other outcomes are the fingerprint request's
- * own. An upgrade that replaced the identity is an `ok` outcome, whatever
- * the child's exit. */
+ * own. An upgrade the console read as having replaced the identity is an
+ * `ok` outcome, whatever the child's exit. */
 function upgradeFailureMessage(
   outcome: Exclude<SigningFingerprintOutcome, { kind: "ok" }>,
   exportCertificate: boolean,

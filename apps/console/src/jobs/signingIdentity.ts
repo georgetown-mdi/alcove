@@ -394,14 +394,15 @@ const FINGERPRINT_STDOUT_CAP = 6 * MAX_TEXT_LENGTH + 1024;
  *   identity, and names the one it replaced. An upgrade whose child did not
  *   succeed after replacing the identity file is `ok` too, with
  *   `certificateExportFailed` set where an export was asked for
- *   ({@link upgradedDespiteFailure}).
+ *   ({@link failedUpgradeResult}).
  * - `refused`: the CLI exited 64 (usage error). The request is schema-valid
  *   and every path is server-composed, so the cause is a condition in the
  *   console's mounted working directory (an unreadable or unparsable
  *   identity file, a create/delete race, a failed certificate-export
  *   write, or a malformed default `alcove.yaml`; see
  *   {@link runSigningFingerprint}) -- not distinguishable here since stderr
- *   is discarded, so all are reported as one category.
+ *   is discarded, so all are reported as one category. An upgrade answers it
+ *   only as {@link failedUpgradeResult} allows.
  * - `syncing`: no child ran. Creating the identity would have written the
  *   private key into a folder a live file-drop exchange is syncing to the
  *   partner ({@link JobManager.resolveSigningFingerprint}).
@@ -410,8 +411,8 @@ const FINGERPRINT_STDOUT_CAP = 6 * MAX_TEXT_LENGTH + 1024;
  *   its default location, so a configured one is read and its absence
  *   reported ({@link JobManager.resolveSigningFingerprint}).
  * - `timeout`: the watchdog killed the child.
- * - `error`: any other non-zero exit, no valid fingerprint line, or the
- *   child could not be spawned.
+ * - `error`: any other non-zero exit, no valid fingerprint line, the child
+ *   could not be spawned, or a failed upgrade whose outcome is not known.
  */
 export type SigningFingerprintResult =
   | {
@@ -670,7 +671,7 @@ export async function readSigningKey(
  * successful upgrade replaced are the child's own report on its `--json`
  * line. An upgrade's child that does not succeed prints no line, so the key is
  * read before every upgrade and again after one that failed
- * ({@link upgradedDespiteFailure}).
+ * ({@link failedUpgradeResult}).
  *
  * The child's cwd is `dataRoot` rather than inherited, and rather than the
  * identity's own directory: an inherited cwd would let an unmounted
@@ -709,31 +710,36 @@ type SigningFingerprintRun = FingerprintChildRun & {
 } & FingerprintAction;
 
 /**
- * The upgraded result for an upgrade child that did not succeed, where it
- * had already replaced the identity file: the CLI replaces the identity
- * before it writes the certificate export, so an export that fails exits
- * non-zero with the identity changed. Undefined where the file is as it was.
+ * The result for an upgrade child that did not succeed, from the key as read
+ * before it and as read now. The CLI replaces the identity before it writes
+ * the certificate export, so an export that fails exits non-zero with the
+ * identity changed: two fingerprints that differ are the upgraded result.
+ * `failed` stands where the two are the same, or no file was there either
+ * time. Any other pair leaves the outcome unknown, which is `error` unless the
+ * child timed out.
  */
-async function upgradedDespiteFailure(
+async function failedUpgradeResult(
   args: SigningFingerprintRun,
-  fingerprintBefore: string | undefined,
-): Promise<SigningFingerprintResult | undefined> {
-  if (args.upgrade !== true || fingerprintBefore === undefined)
-    return undefined;
-  const now = await readSigningKey(args);
-  if (now.kind !== "ok" || now.fingerprint === fingerprintBefore)
-    return undefined;
-  return {
-    kind: "ok",
-    fingerprint: now.fingerprint,
-    created: false,
-    certificateExported: false,
-    boundIdentity: now.boundIdentity,
-    replacedFingerprint: fingerprintBefore,
-    ...(args.exportPath !== undefined && {
-      certificateExportFailed: true as const,
-    }),
-  };
+  before: SigningKeyRead,
+  failed: SigningFingerprintResult,
+): Promise<SigningFingerprintResult> {
+  const after = await readSigningKey(args);
+  if (before.kind === "ok" && after.kind === "ok") {
+    if (after.fingerprint === before.fingerprint) return failed;
+    return {
+      kind: "ok",
+      fingerprint: after.fingerprint,
+      created: false,
+      certificateExported: false,
+      boundIdentity: after.boundIdentity,
+      replacedFingerprint: before.fingerprint,
+      ...(args.exportPath !== undefined && {
+        certificateExportFailed: true as const,
+      }),
+    };
+  }
+  if (before.kind === "absent" && after.kind === "absent") return failed;
+  return failed.kind === "timeout" ? failed : { kind: "error" };
 }
 
 /** The child half of {@link runSigningFingerprint}, once its checks passed. */
@@ -744,8 +750,6 @@ async function runFingerprintChild(
 ): Promise<SigningFingerprintResult> {
   const before = args.upgrade === true ? await readSigningKey(args) : undefined;
   if (args.stop?.signal.aborted === true) return { kind: "error" };
-  const fingerprintBefore =
-    before?.kind === "ok" ? before.fingerprint : undefined;
 
   const outcome = await spawnFingerprintChild(
     args,
@@ -760,7 +764,7 @@ async function runFingerprintChild(
           created,
           exportRequested: args.exportPath !== undefined,
         });
-  return result.kind === "ok"
+  return before === undefined || result.kind === "ok"
     ? result
-    : ((await upgradedDespiteFailure(args, fingerprintBefore)) ?? result);
+    : failedUpgradeResult(args, before, result);
 }

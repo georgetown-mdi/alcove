@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { parse as parseYaml } from "yaml";
 
@@ -1337,6 +1337,96 @@ describe("the fingerprint driver", () => {
       });
     expect(await run("64")).toEqual({ kind: "refused" });
     expect(await run("1")).toEqual({ kind: "error" });
+  });
+
+  test.each([
+    { failingRead: "the read before", call: 0 },
+    { failingRead: "the read after", call: 1 },
+  ])(
+    "a failed upgrade is an error where $failingRead fails, though the key was replaced",
+    async ({ call }) => {
+      const root = scratchDir("receipts");
+      const identityPath = signingIdentityPath(root);
+      fs.writeFileSync(
+        identityPath,
+        serializeSigningIdentity(
+          await generateSigningIdentity("Agency A", { format: "v1" }),
+        ),
+      );
+      const replacement = serializeSigningIdentity(
+        await generateSigningIdentity("Agency A", {
+          format: "v2",
+          mlDsa87: SIGNS,
+        }),
+      );
+      // Each read makes one temporary folder, and fails where it cannot.
+      const mkdtemp = fs.mkdtempSync;
+      let reads = 0;
+      const spy = vi.spyOn(fs, "mkdtempSync").mockImplementation(((
+        prefix: string,
+      ) => {
+        if (reads++ === call) throw new Error("no temporary directory");
+        return mkdtemp(prefix);
+      }) as typeof fs.mkdtempSync);
+      const result = await runSigningFingerprint({
+        binaryPath: STUB_CLI_PATH,
+        dataRoot: root,
+        identityPath,
+        upgrade: true,
+        childEnv: {
+          STUB_EXIT_CODE: "64",
+          STUB_FINGERPRINT_REPLACE_IDENTITY: replacement,
+        },
+      });
+      spy.mockRestore();
+      expect(result).toEqual({ kind: "error" });
+      expect(reads).toBe(2);
+      expect(fs.readFileSync(identityPath, "utf8")).toBe(replacement);
+    },
+  );
+
+  test("a failed upgrade of a key file that cannot be read is an error", async () => {
+    const root = scratchDir("receipts");
+    const identityPath = signingIdentityPath(root);
+    fs.writeFileSync(identityPath, "not a signing key");
+    const result = await runSigningFingerprint({
+      binaryPath: STUB_CLI_PATH,
+      dataRoot: root,
+      identityPath,
+      upgrade: true,
+      childEnv: { STUB_EXIT_CODE: "64" },
+    });
+    expect(result).toEqual({ kind: "error" });
+  });
+
+  test("a failed upgrade with no key before or after stays refused", async () => {
+    const root = scratchDir("receipts");
+    const identityPath = signingIdentityPath(root);
+    const result = await runSigningFingerprint({
+      binaryPath: STUB_CLI_PATH,
+      dataRoot: root,
+      identityPath,
+      upgrade: true,
+      // Exit 64 with nothing written at the path.
+      childEnv: { STUB_EXIT_CODE: "64" },
+    });
+    expect(result).toEqual({ kind: "refused" });
+    expect(fs.existsSync(identityPath)).toBe(false);
+  });
+
+  test("an upgrade that timed out on a key file that cannot be read stays a timeout", async () => {
+    const root = scratchDir("receipts");
+    const identityPath = signingIdentityPath(root);
+    fs.writeFileSync(identityPath, "not a signing key");
+    const result = await runSigningFingerprint({
+      binaryPath: STUB_CLI_PATH,
+      dataRoot: root,
+      identityPath,
+      upgrade: true,
+      sigtermMs: 1_000,
+      childEnv: { STUB_DELAY_MS: "30000" },
+    });
+    expect(result).toEqual({ kind: "timeout" });
   });
 
   test("an upgrade that failed after replacing the identity, with no export asked for, names no export failure", async () => {
