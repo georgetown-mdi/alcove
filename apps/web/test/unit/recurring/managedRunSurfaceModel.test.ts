@@ -828,6 +828,10 @@ const ROUTING: {
     action: { type: "warning-withdrawn", message: "notice" },
     owns: ["run"],
   },
+  "notice-raised": {
+    action: { type: "notice-raised", escapedNotice: displayText`notice` },
+    owns: ["run"],
+  },
   "data-exchange-started": {
     action: { type: "data-exchange-started" },
     owns: ["run"],

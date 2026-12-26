@@ -133,6 +133,7 @@ async function dialOf(index: number) {
       onStages: () => undefined,
       onPsiProgress: () => undefined,
       onRunNotice: () => undefined,
+      onExchangePath: () => {},
     })
     .catch(() => undefined);
   const dial = vi.mocked(dialAsAcceptor).mock.lastCall;

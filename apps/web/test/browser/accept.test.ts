@@ -3408,6 +3408,7 @@ describe("acceptor screen: run and completion", () => {
           onStages: () => undefined,
           onPsiProgress: () => undefined,
           onRunNotice: () => undefined,
+          onExchangePath: () => {},
         })
         .catch(() => undefined);
       expect(vi.mocked(dialAsAcceptor)).toHaveBeenCalledTimes(1);
