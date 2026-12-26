@@ -21,7 +21,11 @@ name: Native Package
 # itself, completes an exchange between it and a terminal alcove, cancels a run,
 # changes its folder, and stops the server with a run waiting:
 # scripts/packaged-console-smoke.mjs. It then uninstalls it, and installs and
-# uninstalls it once per machine: native/windows/installer/smoke.ps1.
+# uninstalls it once per machine: native/windows/installer/smoke.ps1. It
+# installs it as a new account without administrator rights, since the runner's
+# own has them: native/windows/installer/standard-account-smoke.ps1. Last, it
+# installs it over an earlier version, which it builds from the first install:
+# native/windows/installer/upgrade-smoke.ps1.
 #
 # Not a required check, as native_launcher.yaml is not, so it runs only on
 # pull requests that change the packaging or what the staging reads, nightly,
@@ -243,6 +247,11 @@ jobs:
         run: |
           $env:Path += ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
           node scripts\packaged-console-smoke.mjs alcove serve -- alcove
+      # From the install the steps above used, so before its uninstall.
+      - name: Build an earlier version for the upgrade
+        timeout-minutes: 5
+        shell: pwsh
+        run: native\windows\installer\upgrade-smoke.ps1 prepare "$env:RUNNER_TEMP\upgrade"
       # Longer than smoke.ps1's own limit on msiexec, which prints the log.
       - name: Uninstall the MSI
         timeout-minutes: 5
@@ -257,6 +266,22 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "alcove --help exited with code $LASTEXITCODE." }
           $usage | Select-Object -First 2
       - name: Uninstall per machine
+        id: uninstalled
         timeout-minutes: 5
         shell: pwsh
         run: native\windows\installer\smoke.ps1 uninstall "$env:RUNNER_TEMP\download\alcove-windows-x64.msi" -PerMachine
+      # In Windows PowerShell, which the module that makes accounts is part of.
+      # Its time limit is above the script's own on the account's process.
+      - name: Install without administrator rights
+        timeout-minutes: 10
+        shell: powershell
+        run: |
+          $version = (Get-Content -Raw apps\cli\package.json | ConvertFrom-Json).version
+          native\windows\installer\standard-account-smoke.ps1 "$env:RUNNER_TEMP\download\alcove-windows-x64.msi" $version
+      # Runs when the step above failed too: that one uses another account.
+      # Longer than smoke.ps1's limit on each of its three runs of msiexec.
+      - name: Install over an earlier version
+        if: ${{ !cancelled() && steps.uninstalled.outcome == 'success' }}
+        timeout-minutes: 10
+        shell: pwsh
+        run: native\windows\installer\upgrade-smoke.ps1 run "$env:RUNNER_TEMP\upgrade" "$env:RUNNER_TEMP\download\alcove-windows-x64.msi"

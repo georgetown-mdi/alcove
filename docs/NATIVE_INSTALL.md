@@ -17,8 +17,8 @@ Until one does, use the container image, or the [web app](WEB_APP.md), which nee
 
 - **It is a preview.** The installer is not signed, so Windows will warn you when you install it.
 - **It is for x64 computers**, those with an Intel or AMD processor.
-- **It is tested on GitHub's Windows machines**, with command line exchanges over SFTP, a shared folder on the same machine, and WebRTC.
-- **Not tested yet:** a Windows desktop, Windows on ARM, an exchange through a network folder, an exchange completed from the console, an install by an account that is not an administrator, and an upgrade over an earlier version.
+- **It is tested on GitHub's Windows machines**, with command line exchanges over SFTP, a shared folder on the same machine, and WebRTC, an exchange between the console and the command line, an install by an account that is not an administrator, and an upgrade over an earlier version.
+- **Not tested yet:** a Windows desktop, Windows on ARM, and an exchange through a network folder.
 
 ## What you give up
 

@@ -1,6 +1,6 @@
 <!--
   The native Windows install's MSI, built by scripts/build-native-windows-msi.mjs,
-  which sets ProductVersion and TreeDir. TreeDir is the tree
+  which sets ProductVersion, TreeDir and CompressionLevel. TreeDir is the tree
   scripts/assemble-native-windows-tree.mjs assembles, packaged file for file.
 
     msiexec /i alcove-windows-x64.msi               for the current user
@@ -26,7 +26,7 @@
       Schedule="afterInstallInitialize"
       AllowSameVersionUpgrades="yes"
       DowngradeErrorMessage="A newer version of Alcove is installed. To install this version, uninstall the newer one first, then run this installer again." />
-    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="$(CompressionLevel)" />
     <!-- There is one feature, so Windows' Change button would have nothing to offer. -->
     <Property Id="ARPNOMODIFY" Value="1" />
 
