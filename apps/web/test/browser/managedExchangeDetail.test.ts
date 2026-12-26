@@ -1713,6 +1713,7 @@ describe("managed exchange detail document settings", () => {
         .click();
       await vi.waitFor(() => expect(saved).toHaveLength(1));
       expect(saved[0].ownRelay?.provider?.keyId).toBe("new-key");
+      read.mockRestore();
     });
 
     test("its relay check says it leaves out Cloudflare's relay", async () => {

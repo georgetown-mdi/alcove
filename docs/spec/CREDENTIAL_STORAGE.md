@@ -1133,12 +1133,12 @@ code is `apps/web/src/psi/managed/managedExchangeStore.ts` and
   and when the operator leaves it by the page's own controls. A retry, a run
   resumed after a reload and an accept started again after its token was
   cleared each take it again
-  (`apps/web/src/exchange/useRunSecretRetry.tsx`). A browser Back from an
-  accept's run under way keeps the token in the page's memory, and the next
-  Start sends it again without asking. Each asks for it, as the
+  (`apps/web/src/exchange/useRunSecretRetry.tsx`). Each asks for it, as the
   settings do, only where the run mints from the key: the exchange's allowed
   relays keep the provider's TURN host (`runNeedsTurnToken` in
-  `apps/web/src/psi/transport/providerTurn.ts`). Saving the exchange as
+  `apps/web/src/psi/transport/providerTurn.ts`). A browser Back from an
+  accept's run under way keeps the token in the page's memory, and the next
+  Start sends it again without asking. Saving the exchange as
   recurring stores no token.
 - **Removal.** `deleteManagedExchange` deletes the token in the same
   transaction as the record, and `clearManagedExchanges` clears every token.

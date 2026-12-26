@@ -161,13 +161,8 @@ export function oneOffTurnKeyFailure(
     return {
       category: "exchange",
       title: turnCredentialNotMintedTitle(provider),
-      ...changeKeyStep(
-        [stated, cause && webRemedyForCause(cause)]
-          .filter((part) => part !== undefined)
-          .join(" "),
-        seat,
-        OTHER_KEY_OR_NONE_STEP,
-      ),
+      ...changeKeyStep(`${stated}`, seat, OTHER_KEY_OR_NONE_STEP),
+      ...(cause !== undefined && { retryStep: webRemedyForCause(cause) }),
       freshInvitationBesideRetry: true,
     };
   if (keyFailure.reason === 404)

@@ -236,6 +236,8 @@ describe("the alert of a one-off run its TURN key stopped", () => {
           retry: "offered",
           freshInvitationBesideRetry: true,
         });
+        expect(failure.retryStep).toMatch(/run the exchange again/i);
+        expect(failure.message).not.toMatch(/run the exchange again/i);
         expect(changeStep(failure, seat)).toContain("another TURN key or none");
         expect(changeStep(failure, seat)).toContain(control);
       }

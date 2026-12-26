@@ -689,6 +689,7 @@ describe("an acceptor's Cloudflare TURN key", () => {
       expect(document.body.textContent).not.toContain(
         CHANGE_CONNECTION_SETTINGS_LABEL,
       );
+      expect(document.body.textContent).not.toMatch(/run the exchange again/i);
     },
   );
 
