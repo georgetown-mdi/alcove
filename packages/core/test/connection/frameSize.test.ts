@@ -75,7 +75,8 @@ test("the reply's response term is the request's bytes where they are given", ()
   const sender = { effectiveKeyCount: 70, recordCount: 150_000 };
   const receiver = { effectiveKeyCount: 70, recordCount: 5_000 };
   const requestCap = singlePassRequestByteCap(receiver);
-  // The worked figure docs/spec/PROTOCOL.md states for the limits over file-sync.
+  // The worked figure docs/spec/SINGLE_PASS_CEILING.md states for the
+  // limits over file-sync.
   expect(singlePassReplyByteCap(25, sender, receiver, requestCap)).toBe(
     641_150_256,
   );

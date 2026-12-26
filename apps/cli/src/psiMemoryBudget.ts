@@ -54,8 +54,9 @@ export const INPUT_BYTES_PER_RECORD = 1_060;
 /**
  * The peak memory a single-pass party reached per value slot of the two
  * parties, in bytes, in the runs that fill the declared width
- * (docs/spec/PROTOCOL.md, What the file-sync limits were measured at): at most
- * 9.78 GB over 10,850,000 slots, on macOS, rounded up. The run
+ * (docs/spec/SINGLE_PASS_CEILING.md, What the file-sync
+ * limits were measured at): at most 9.78 GB over 10,850,000 slots, on
+ * macOS, rounded up. The run
  * {@link SINGLE_PASS_WORST_SECONDS_PER_MILLION_SLOTS} is from took 456 bytes a
  * slot on Linux.
  */

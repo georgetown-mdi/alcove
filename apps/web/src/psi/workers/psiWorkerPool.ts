@@ -281,8 +281,8 @@ export function startPsiWorkerPool(
  * hold for a partner that keeps to the terms, so the pool answers a request of
  * more elements than that on its primary alone. The starter runs one worker in
  * the count-only-permuted mode, whose answer no helper takes a part of
- * (docs/spec/PROTOCOL.md, "The browser runs its masking across a pool of PSI
- * workers").
+ * (docs/spec/SINGLE_PASS_CEILING.md, "The browser runs its masking
+ * across a pool of PSI workers").
  */
 export function createPooledBrowserPsiEngineFactory(
   spawn: SpawnPsiCryptoWorker,

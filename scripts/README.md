@@ -109,7 +109,8 @@ check off it. Beside them:
   regex golden cases, with its reference program `re2-reference.py`, which
   `re2js_reference.yaml` runs on a pull request that moves re2js's version;
 - `single-pass-bench.mjs`, the single-pass PSI measurement harness behind the
-  dataset ceiling in docs/spec/PROTOCOL.md, run by hand and not a check;
+  dataset ceiling in docs/spec/SINGLE_PASS_CEILING.md, run by hand and not a
+  check;
 - `eslint-strip-type-aware-layer.mjs`, the helper the eslint meta-tests share
   to lint through the repository config without its type-aware layer;
 - the helper modules the checks import, in [`lib/`](lib).

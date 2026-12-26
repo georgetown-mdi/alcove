@@ -77,6 +77,7 @@ Step-by-step instructions for one reader's path through an exchange: agreeing on
 ### Technical specifications ([`docs/spec/`](spec/README.md))
 
 - [PROTOCOL.md](spec/PROTOCOL.md) - the PSI algorithm, linkage, and the steps after linkage
+- [SINGLE_PASS_CEILING.md](spec/SINGLE_PASS_CEILING.md) - what bounds a single-pass exchange (receiver memory, masking compute, the dataset ceiling), the masking chunks and worker pool both strategies use, and the progress timeout
 - [SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md) - the signed receipt: the signing identity and certificate pinning, the signed-receipt step, and the verification of a stored receipt
 - [DEDUPLICATING_MATCHES.md](spec/DEDUPLICATING_MATCHES.md) - the deduplicating cardinalities: the per-side rules, the association table derived from the exchanged maps, the both-sided table's bound, the disclosure a deduplicating match pays, and the `many-to-many` entity closure
 - [FAN_OUT_MATCHING.md](spec/FAN_OUT_MATCHING.md) - matching multiplicity and fan-out matching: the (record, value) incidence, a record's several candidate values for one key and their resolution, the width bound, where the expansion runs, the wire-format deltas, the disclosure a fan-out pays, and the combinations that stay unsupported

@@ -14,15 +14,15 @@ shipped arm is built: the engine that splits a round's request and response
 across engines holding one key (`packages/core/src/psi/shardedPsiEngine.ts`),
 the browser shard count (`apps/web/src/psi/workers/psiShardPolicy.ts`), and the
 worker pool the web exchange runs for both parties
-(`apps/web/src/psi/workers/psiWorkerPool.ts`), specified in [PROTOCOL.md](../spec/PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute),
+(`apps/web/src/psi/workers/psiWorkerPool.ts`), specified in [SINGLE_PASS_CEILING.md](../spec/SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute),
 "The browser runs its masking across a pool of PSI workers". The measurement
 prototype lives under two `test/bench` directories.
 
 The quantity being attacked is the masking cost the protocol spec sets the
 expectation for: one elliptic-curve scalar multiplication per distinct value,
 linear in the value count, single-threaded on the WebAssembly backend. See
-[PROTOCOL.md, The single-pass dataset ceiling: receiver memory and masking
-compute](../spec/PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute).
+[SINGLE_PASS_CEILING.md, The single-pass dataset ceiling: receiver memory and masking
+compute](../spec/SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute).
 
 ## The two arms
 
@@ -378,7 +378,7 @@ defects in Alcove's own code.
 ## Decision (2026-10-19): the key path and a stopped worker
 
 What each rule is in the shipped pool:
-[PROTOCOL.md](../spec/PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute),
+[SINGLE_PASS_CEILING.md](../spec/SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute),
 "The browser runs its masking across a pool of PSI workers".
 
 - **The key goes worker to worker.** The first worker keeps generating the
@@ -410,7 +410,7 @@ browser's largest set. The first worker merges instead: the helpers take
 their parts from it and answer it over the channels the key took, so the page
 holds only the merged message, as on one worker, and the first worker's heap
 grows about as the one worker's does. The figures:
-[PROTOCOL.md](../spec/PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute),
+[SINGLE_PASS_CEILING.md](../spec/SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute),
 "The browser runs its masking across a pool of PSI workers".
 
 ## Decision (2026-10-20): the party answering keeps one worker
@@ -431,7 +431,7 @@ pool may not lower it.
   measurement can pool the answer again once the crash is understood.
 
 The figures:
-[PROTOCOL.md](../spec/PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute),
+[SINGLE_PASS_CEILING.md](../spec/SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute),
 "The browser runs its masking across a pool of PSI workers".
 
 ## The answer on the P-384 engine (2026-12-26)
@@ -449,5 +449,5 @@ was measured again.
   cause of the earlier crash is still not established.
 
 The figures:
-[PROTOCOL.md](../spec/PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute),
+[SINGLE_PASS_CEILING.md](../spec/SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute),
 "The starter's pooled answer on the P-384 suite".

@@ -46,7 +46,7 @@
  * threads them into its `get()` read gate instead): a single-pass message
  * whose cap passes this envelope is sent in parts, each a frame within it
  * (`singlePassMessageInParts`). See docs/spec/TRANSPORT_BOUNDS.md and
- * docs/spec/PROTOCOL.md.
+ * docs/spec/SINGLE_PASS_CEILING.md.
  */
 export const MAX_WEBRTC_FRAME_BYTES = 256 * 1024 * 1024;
 

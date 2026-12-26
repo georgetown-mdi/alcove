@@ -1,7 +1,8 @@
 // A both-sided table's partner rows paired with one of this party's rows are
-// checked in one V8 Set, which holds 2^24 entries (docs/spec/PROTOCOL.md, The
-// limits over file-sync). Driven at the real bound: a run past it is checked
-// for a repeat in a sorted copy, not the Set. The run at the bound, which
+// checked in one V8 Set, which holds 2^24 entries
+// (docs/spec/SINGLE_PASS_CEILING.md, The limits over file-sync). Driven at
+// the real bound: a run past it is checked for a repeat in a sorted copy, not
+// the Set. The run at the bound, which
 // fills one Set to 2^24 entries, and a run past it repeating only its last
 // entry, whose sort takes over a second, are in
 // test/stress/partnerPairTableAtBound.stress.test.ts.

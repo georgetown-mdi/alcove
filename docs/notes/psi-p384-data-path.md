@@ -72,13 +72,13 @@ Where the bytes go:
 - **The curve itself adds 16 bytes a point.**
   Every other byte above is the per-element string, protobuf and copy pipeline, on either curve.
 - **The heap need does not grow with the set size** on either backend.
-  The figures in [PROTOCOL.md](../spec/PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute) that rise from 2^18 to 2^20 elements are a fixed 16.58 MB of initial module memory spread over more elements.
+  The figures in [SINGLE_PASS_CEILING.md](../spec/SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute) that rise from 2^18 to 2^20 elements are a fixed 16.58 MB of initial module memory spread over more elements.
 
 Not measured:
 
 - The CLI's musl build and its allocator.
 - The engine's streamed match (`createMatch`), which Alcove runs in place of the unstreamed intersection call profiled above.
-- Alcove's own JavaScript protobuf objects when it reads a request, about 211 bytes an entry ([PROTOCOL.md](../spec/PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)).
+- Alcove's own JavaScript protobuf objects when it reads a request, about 211 bytes an entry ([SINGLE_PASS_CEILING.md](../spec/SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)).
 - Long values.
   Every input fit inline in its string object; a value over 10 characters on wasm32 or 22 on native adds a heap block an element to each input copy.
 

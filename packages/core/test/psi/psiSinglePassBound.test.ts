@@ -15,8 +15,8 @@ import type { PsiElementBounds } from "../../src/internal/psi/singlePassSizing.t
 // A single-pass setup or request arrives whole in its message, so the element
 // scan is the one check on its count: it is held to the least of the
 // authenticated bound, the single-pass set maximum and this party's receive
-// ceiling (docs/spec/PROTOCOL.md, The limits over file-sync). A cascade
-// round's request is not held to the single-pass figure.
+// ceiling (docs/spec/SINGLE_PASS_CEILING.md, The limits over file-sync). A
+// cascade round's request is not held to the single-pass figure.
 
 afterEach(() => {
   vi.restoreAllMocks();

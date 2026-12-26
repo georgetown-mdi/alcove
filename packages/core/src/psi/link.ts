@@ -1812,12 +1812,12 @@ export async function linkViaCountOnlyPSI(
 /**
  * Refuses a single-pass run whose declared sizes pass `ceiling`, the
  * value-slot ceiling where a browser is a party, as a {@link UsageError}
- * tagged with the `single-pass-over-limit` cause (docs/spec/PROTOCOL.md, The
- * single-pass dataset ceiling). Both parties call it on the same authenticated
- * counts before either sends a single-pass frame, so both stop and neither
- * waits. The exchange calls it at the terms exchange, ahead of the memory
- * checks. The partner's cleaning is invisible here, so its fan-out fact rests
- * on the agreed width alone.
+ * tagged with the `single-pass-over-limit` cause
+ * (docs/spec/SINGLE_PASS_CEILING.md, The single-pass dataset ceiling). Both
+ * parties call it on the same authenticated counts before either sends a
+ * single-pass frame, so both stop and neither waits. The exchange calls it at
+ * the terms exchange, ahead of the memory checks. The partner's cleaning is
+ * invisible here, so its fan-out fact rests on the agreed width alone.
  */
 export function refuseSinglePassOverCeiling(
   numLinkageKeys: number,
@@ -1952,9 +1952,10 @@ function singlePassReplyOverCapMessage(
 }
 
 // Forces a major collection where the runtime exposes a global gc, lowering
-// the single-pass peak RSS (docs/spec/PROTOCOL.md, The single-pass dataset
-// ceiling). Called only at coarse phase boundaries, never per element or per
-// key, so its pause is negligible beside the curve operations it follows.
+// the single-pass peak RSS
+// (docs/spec/SINGLE_PASS_CEILING.md, The single-pass dataset ceiling). Called
+// only at coarse phase boundaries, never per element or per key, so its pause
+// is negligible beside the curve operations it follows.
 function relieveTransientMemory(): void {
   (globalThis as typeof globalThis & { gc?: () => void }).gc?.();
 }

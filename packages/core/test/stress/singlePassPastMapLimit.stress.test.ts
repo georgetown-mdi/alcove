@@ -10,8 +10,9 @@ import { stressMemory } from "./stressMemory.ts";
 
 // The single-pass structures that hold one entry a distinct value or a row,
 // past the 2^24 entries one V8 Map holds: 2^24 + 1 of them, so the last opens
-// a second shard (docs/spec/PROTOCOL.md, The limits over file-sync). Each
-// case is its own process, so the peak resident set it reports is its own.
+// a second shard (docs/spec/SINGLE_PASS_CEILING.md, The limits over
+// file-sync). Each case is its own process, so the peak resident set it
+// reports is its own.
 // Minutes and up to about 11 GB resident, which is why it is the opt-in tier.
 
 const PROBE = fileURLToPath(
@@ -52,7 +53,8 @@ function measure(probe: ProbeCase): ProbeResult {
 }
 
 // The free memory a case needs before it spawns: its peak resident set as
-// measured on 2026-11-04 (docs/spec/PROTOCOL.md, The limits over file-sync),
+// measured on 2026-11-04
+// (docs/spec/SINGLE_PASS_CEILING.md, The limits over file-sync),
 // rounded up to whole GiB.
 const cases: ReadonlyArray<[ProbeCase, number]> = [
   ["distinctValues", 3],

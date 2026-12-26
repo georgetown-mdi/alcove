@@ -8,8 +8,9 @@ import {
 import { stressMemory } from "./stressMemory.ts";
 
 // A both-sided table's partner rows paired with one of this party's rows are
-// checked in one V8 Set, which holds 2^24 entries (docs/spec/PROTOCOL.md, The
-// limits over file-sync). The run at the bound fills one Set to 2^24 entries
+// checked in one V8 Set, which holds 2^24 entries
+// (docs/spec/SINGLE_PASS_CEILING.md, The limits over file-sync). The run at
+// the bound fills one Set to 2^24 entries
 // on the running engine: a few seconds and about 0.7 GB. A run past the bound
 // is checked in a sorted copy instead: repeating only its last entry, about
 // 1.1 s and 67 MB beside its 0.3 GB of input; naming a row past 2^32, about
