@@ -451,9 +451,12 @@ export interface WebRtcPeerOptions {
   previousSecretKeptIn?: KeyStoreKind;
   /**
    * Whether the run's key store still holds what it did when the run loaded
-   * {@link sharedSecret} and {@link previousSharedSecret}. Read only in a run
-   * the coordination server refused as `ID-TAKEN`: another run may have held
-   * the id, and replaced the secrets since this one loaded them.
+   * {@link sharedSecret} and {@link previousSharedSecret}. Read in two cases,
+   * in each of which another run may have replaced the secrets since this one
+   * loaded them: once the coordination server has refused the run as
+   * `ID-TAKEN`, since another run may have held the id; and once the partner
+   * has not answered at a WebSocket relay, since the run then goes on waiting,
+   * before each later relay dial and when a relay opens.
    */
   loadedSecretsStored?: () => Promise<boolean>;
   /** Called each time a registration is refused as `ID-TAKEN`. */
