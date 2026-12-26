@@ -121,6 +121,7 @@ two operational findings the bring-up revealed are in
 
 What the deployment does not yet cover is the field: the driven exchange ran
 between two parties on the relay host rather than across two separate networks
-behind real NAT, and no browser party has been exercised against the standing
-instance. A relayed exchange is verified against the standing relay; the
-real-NAT and browser scenarios remain to be driven.
+behind real NAT. On 2026-12-25 a browser limited to relay candidates completed a
+relayed exchange with a CLI party through the standing relay
+([standing-relay-record.md](standing-relay-record.md)). The real-NAT scenario
+remains to be driven.

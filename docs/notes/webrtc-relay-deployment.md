@@ -408,7 +408,7 @@ static site with no server framework
 
 ### One listener on 443
 
-_Status: installed on the project's relay host and measured there on 2026-10-12, without a registrar and without a relayed exchange from a 443-only client. The TURN server that terminates TLS in the front (The client's address at coturn, below) was measured there on 2026-12-25._
+_Status: installed on the project's relay host and measured there on 2026-10-12, without a registrar and without a relayed exchange from a 443-only client. The TURN server that terminates TLS in the front (The client's address at coturn, below) and the registrar behind the front were measured there on 2026-12-25._
 
 With coturn on 443, the registrar and the broker's front, each on a port of
 its own, are out of reach of a network admitting outbound TCP to 443 only: the

@@ -972,7 +972,9 @@ host uses 10 GB, $0.90. Unset, there is no budget.
 - **How far past it.** At the relays' own limits, 128 MB a second, 2 seconds is
   0.26 GB. With the restart, a 10 GB budget ends at about 10.5 GB, $0.94
   (arithmetic, not measured). A budget of 11 GB or more does not act before the
-  shutoff alarms do.
+  shutoff alarms do. Those alarms read AWS's own count, and in the one run on the
+  project's relay host this service's count was the lower of the two
+  ([the record](../../docs/notes/standing-relay-record.md#the-traffic-budget)).
 - **What it does not stop.** A flood of STUN requests, or of the front, the
   broker or the registrar, goes on through a pause and still reaches the
   shutoff alarms.

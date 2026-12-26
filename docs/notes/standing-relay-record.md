@@ -22,7 +22,7 @@ See [docs/notes/README.md](README.md)._
 
 ## The 443 front
 
-- [The 443 front](../../infra/relay/README.md#the-443-front) is installed on the project's relay host and passed `verify.sh` through it (13 checks), with signaling answering on 443, in its one-hop form.
+- **On the project's relay host, 2026-10-12**, in its one-hop form: [the 443 front](../../infra/relay/README.md#the-443-front) was installed and passed `verify.sh` through it (13 checks), with signaling answering on 443.
 - **On the project's relay host, 2026-12-25**, in its two-hop form:
   - The route hop held one address to 32 connections through 443 to the broker.
   - `verify.sh`'s STUN Binding through the TURN server was answered with the client's own address, so that server terminated TLS and passed the address to coturn.
