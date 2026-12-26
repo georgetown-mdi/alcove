@@ -50,7 +50,7 @@ export const VERIFY_FILE_FLAGS: Readonly<Record<VerifyFlagFileField, string>> =
 
 /** A verify request: each file as its path segments under the working
  * folder, or the input as a file the input folder's listing offers, the
- * partner's pinned fingerprints, and the CSV delimiter. */
+ * fingerprints of one or both parties, and the CSV delimiter. */
 export interface JobVerifyRequest {
   files: Partial<Record<VerifyFileField, Array<string>>> & {
     record: Array<string>;

@@ -1011,7 +1011,7 @@ describe("pinnedFingerprintProblem", () => {
 });
 
 describe("verifySignedRecord: both certificates anchored", () => {
-  test("a pinned partner and our own certificate reach the verified verdict, naming both anchors", async () => {
+  test("a fingerprint for each party reaches the verified verdict, naming both anchors", async () => {
     const { record } = await fixtures();
     const { signed, ourFingerprint, partnerFingerprint } =
       await signedFixture(record);
@@ -1019,7 +1019,7 @@ describe("verifySignedRecord: both certificates anchored", () => {
       signed,
       {
         pinnedFingerprint: partnerFingerprint,
-        ownCertificateFingerprint: ourFingerprint,
+        ownFingerprint: ourFingerprint,
       },
       { record },
     );
@@ -1029,10 +1029,10 @@ describe("verifySignedRecord: both certificates anchored", () => {
     expect(view.headline.title).toBe("Signed receipt verified");
     // The verdict speaks for both slots, so it states what anchored each.
     expect(view.headline.detail).toContain(
-      "the initiator's by the certificate you supplied as your own",
+      "the initiator's by the value under Your fingerprint",
     );
     expect(view.headline.detail).toContain(
-      "the responder's by a fingerprint you entered",
+      "the responder's by the value under Your partner's fingerprint",
     );
     expect(view.guidance).toEqual([]);
     for (const party of view.parties)
@@ -1060,7 +1060,7 @@ describe("verifySignedRecord: both certificates anchored", () => {
       signed,
       {
         pinnedFingerprint: partnerFingerprint,
-        ownCertificateFingerprint: ourFingerprint,
+        ownFingerprint: ourFingerprint,
       },
       { record },
     );
@@ -1105,7 +1105,7 @@ describe("verifySignedRecord: both certificates anchored", () => {
       signed,
       {
         pinnedFingerprint: partnerFingerprint,
-        ownCertificateFingerprint: ourFingerprint,
+        ownFingerprint: ourFingerprint,
       },
       { localTerms: LOCAL_TERMS, partnerTerms: PARTNER_TERMS },
     );
@@ -1133,7 +1133,7 @@ describe("verifySignedRecord: both certificates anchored", () => {
       signed,
       {
         pinnedFingerprint: partnerFingerprint,
-        ownCertificateFingerprint: ourFingerprint,
+        ownFingerprint: ourFingerprint,
       },
       { record: { ...record, receiptBinder: "b3RoZXJSdW5CaW5kZXI" } },
     );
@@ -1163,7 +1163,7 @@ describe("verifySignedRecord: both certificates anchored", () => {
       signed,
       {
         pinnedFingerprint: partnerFingerprint,
-        ownCertificateFingerprint: ourFingerprint,
+        ownFingerprint: ourFingerprint,
       },
       { record: { ...record, receiptBinder: undefined } },
     );
@@ -1179,6 +1179,83 @@ describe("verifySignedRecord: both certificates anchored", () => {
     expect(view.runBinding.explanation).toContain(
       "pair them by that timestamp",
     );
+  });
+});
+
+describe("verifySignedRecord: a verifier who is neither party", () => {
+  test("two right fingerprints verify the receipt, whichever box each is in", async () => {
+    const { record } = await fixtures();
+    const { signed, ourFingerprint, partnerFingerprint } =
+      await signedFixture(record);
+    for (const [ownFingerprint, pinnedFingerprint] of [
+      [ourFingerprint, partnerFingerprint],
+      [partnerFingerprint, ourFingerprint],
+    ]) {
+      const report = await verifySignedRecord(
+        signed,
+        { ownFingerprint, pinnedFingerprint },
+        { record },
+      );
+      expect(report.outcome).toBe("verified");
+      const view = signedVerdictViewModel(report);
+      expect(view.headline.title).toBe("Signed receipt verified");
+      expect(view.guidance).toEqual([]);
+    }
+  });
+
+  test.each(["ownFingerprint", "pinnedFingerprint"] as const)(
+    "a wrong %s fails, and a missing one is incomplete",
+    async (box) => {
+      const { record } = await fixtures();
+      const { signed, ourFingerprint, partnerFingerprint } =
+        await signedFixture(record);
+      const right = {
+        ownFingerprint: ourFingerprint,
+        pinnedFingerprint: partnerFingerprint,
+      };
+      const wrong = signedVerdictViewModel(
+        await verifySignedRecord(
+          signed,
+          { ...right, [box]: await successorFingerprint() },
+          { record },
+        ),
+      );
+      expect(wrong.headline.tone).toBe("failed");
+      expect(wrong.guidance[0]?.unmatched).toBe(true);
+      expect(wrong.guidance[0]?.sentence).toMatch(
+        box === "ownFingerprint"
+          ? /^The value under Your fingerprint matches neither/
+          : /^The value under Your partner's fingerprint matches neither/,
+      );
+
+      const missing = signedVerdictViewModel(
+        await verifySignedRecord(signed, { ...right, [box]: "" }, { record }),
+      );
+      expect(missing.headline.tone).toBe("incomplete");
+      expect(missing.guidance).toEqual([
+        {
+          sentence: expect.stringContaining(
+            "from its owner and not from this report",
+          ) as string,
+          unmatched: false,
+        },
+      ]);
+    },
+  );
+
+  test("one fingerprint in both boxes anchors one certificate, never both", async () => {
+    const { record } = await fixtures();
+    const { signed, partnerFingerprint } = await signedFixture(record);
+    const report = await verifySignedRecord(
+      signed,
+      {
+        ownFingerprint: partnerFingerprint,
+        pinnedFingerprint: partnerFingerprint,
+      },
+      { record },
+    );
+    expect(report.outcome).toBe("incomplete");
+    expect(report.initiator.certificateAnchor).toBe("unanchored");
   });
 });
 
@@ -1209,13 +1286,13 @@ describe("verifySignedRecord: one certificate anchored", () => {
     // support saying no pinned value matches this one -- and says nothing about
     // an own-certificate check that never ran.
     expect(anchorRow.explanation).toContain(
-      "no fingerprint you entered matches it",
+      "the value under Your partner's fingerprint does not match it",
     );
     expect(anchorRow.explanation).not.toContain(
-      "the certificate you supplied as your own",
+      "the value under Your fingerprint",
     );
     expect(responder.rows[0].status).toBe(
-      "Matches the fingerprint you entered",
+      "Matches the value under Your partner's fingerprint",
     );
 
     expect(view.guidance).toHaveLength(1);
@@ -1281,7 +1358,7 @@ describe("verifySignedRecord: an anchoring value matching neither certificate", 
         pinnedFingerprint: await computeCertificateFingerprint(
           stranger.certificate,
         ),
-        ownCertificateFingerprint: ourFingerprint,
+        ownFingerprint: ourFingerprint,
       },
       { record },
     );
@@ -1292,8 +1369,9 @@ describe("verifySignedRecord: an anchoring value matching neither certificate", 
     // A finding that the receipt is not tied to the pinned party, so a warning.
     expect(view.guidance[0]).toEqual({
       sentence:
-        "The fingerprint you entered matches neither certificate in this " +
-        "signed receipt, so this receipt is not from that party.",
+        "The value under Your partner's fingerprint matches neither " +
+        "certificate in this signed receipt, so this receipt is not from " +
+        "that party.",
       unmatched: true,
     });
   });
@@ -1308,7 +1386,7 @@ describe("verifySignedRecord: an anchoring value matching neither certificate", 
       signed,
       {
         pinnedFingerprint: partnerFingerprint,
-        ownCertificateFingerprint: await computeCertificateFingerprint(
+        ownFingerprint: await computeCertificateFingerprint(
           rotated.certificate,
         ),
       },
@@ -1321,13 +1399,15 @@ describe("verifySignedRecord: an anchoring value matching neither certificate", 
 
     const view = signedVerdictViewModel(report);
     expect(view.parties[1]?.rows[0]?.status).toBe(
-      "Matches the fingerprint you entered",
+      "Matches the value under Your partner's fingerprint",
     );
     expect(view.guidance).toEqual([
       {
         sentence:
-          "The certificate you supplied as your own matches neither " +
-          "certificate in this signed receipt, so it is not a receipt you signed.",
+          "The value under Your fingerprint matches neither certificate in " +
+          "this signed receipt, so the key it belongs to did not sign it. If " +
+          "the page filled it in and another key signed, enter that key's " +
+          "fingerprint.",
         unmatched: true,
       },
     ]);
@@ -1339,9 +1419,13 @@ describe("verifySignedRecord: an anchoring value matching neither certificate", 
     // for a fault in the typed value. The surface gates it; this refuses it.
     const { record } = await fixtures();
     const { signed } = await signedFixture(record);
-    await expect(
-      verifySignedRecord(signed, { pinnedFingerprint: "nope" }, { record }),
-    ).rejects.toThrow(/not a fingerprint/);
+    for (const anchors of [
+      { pinnedFingerprint: "nope" },
+      { ownFingerprint: "nope" },
+    ])
+      await expect(
+        verifySignedRecord(signed, anchors, { record }),
+      ).rejects.toThrow(/not a fingerprint/);
   });
 });
 
@@ -1354,7 +1438,7 @@ describe("verifySignedRecord: what the record cannot attest to itself", () => {
       signed,
       {
         pinnedFingerprint: partnerFingerprint,
-        ownCertificateFingerprint: ourFingerprint,
+        ownFingerprint: ourFingerprint,
       },
       {},
     );
@@ -1402,7 +1486,7 @@ describe("verifySignedRecord: what the record cannot attest to itself", () => {
         signed,
         {
           pinnedFingerprint: partnerFingerprint,
-          ownCertificateFingerprint: ourFingerprint,
+          ownFingerprint: ourFingerprint,
         },
         sources,
       );
@@ -1436,7 +1520,7 @@ describe("verifySignedRecord: what the record cannot attest to itself", () => {
       altered,
       {
         pinnedFingerprint: partnerFingerprint,
-        ownCertificateFingerprint: ourFingerprint,
+        ownFingerprint: ourFingerprint,
       },
       { record },
     );
@@ -1733,7 +1817,7 @@ describe("verifySignedRecord: from a saved exchange", () => {
           replacedOn: REPLACED_ON,
         },
       },
-      ownCertificateFingerprint: ourFingerprint,
+      ownFingerprint: ourFingerprint,
     };
     expect(partnerAnchorSource(anchors)).toBe("saved-exchange");
     const report = await verifySignedRecord(signed, anchors, { record });
@@ -1778,7 +1862,7 @@ describe("verifySignedRecord: from a saved exchange", () => {
           replacedOn: REPLACED_ON,
         },
       },
-      ownCertificateFingerprint: ourFingerprint,
+      ownFingerprint: ourFingerprint,
     };
     const report = await verifySignedRecord(signed, anchors, { record });
     expect(report.outcome).toBe("verified");
@@ -1816,7 +1900,7 @@ describe("verifySignedRecord: from a saved exchange", () => {
           replacedOn: REPLACED_ON,
         },
       },
-      ownCertificateFingerprint: ourFingerprint,
+      ownFingerprint: ourFingerprint,
     };
     expect(partnerAnchorSource(anchors)).toBe("entered");
     const report = await verifySignedRecord(signed, anchors, { record });
@@ -1832,8 +1916,9 @@ describe("verifySignedRecord: from a saved exchange", () => {
     );
     expect(view.guidance[0]).toEqual({
       sentence:
-        "The fingerprint you entered matches neither certificate in this " +
-        "signed receipt, so this receipt is not from that party.",
+        "The value under Your partner's fingerprint matches neither " +
+        "certificate in this signed receipt, so this receipt is not from " +
+        "that party.",
       unmatched: true,
     });
   });
@@ -1853,14 +1938,14 @@ describe("verifySignedRecord: from a saved exchange", () => {
             replacedOn: REPLACED_ON,
           },
         },
-        ownCertificateFingerprint: ourFingerprint,
+        ownFingerprint: ourFingerprint,
       },
       { record },
     );
     expect(report.partnerPredecessor).toBeUndefined();
     expect(report.responder.certificateAnchor).toBe("partner-pin");
     expect(signedVerdictViewModel(report).parties[1]?.rows[0]?.status).toBe(
-      "Matches the fingerprint you entered",
+      "Matches the value under Your partner's fingerprint",
     );
   });
 
@@ -1894,7 +1979,7 @@ describe("verifySignedRecord: from a saved exchange", () => {
       if (values === undefined) throw new Error("the saved exchange pins none");
       return {
         savedExchange: values,
-        ownCertificateFingerprint: ourFingerprint,
+        ownFingerprint: ourFingerprint,
       };
     };
     const before = await verifySignedRecord(signed, anchorsFrom(saved), {
@@ -1927,7 +2012,7 @@ describe("verifySignedRecord: from a saved exchange", () => {
           replacedOn: REPLACED_ON,
         },
       },
-      ownCertificateFingerprint: ourFingerprint,
+      ownFingerprint: ourFingerprint,
     };
     const report = await verifySignedRecord(signed, anchors, { record });
     expect(report.outcome).toBe("failed");

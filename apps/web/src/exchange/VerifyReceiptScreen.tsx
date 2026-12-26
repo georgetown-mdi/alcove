@@ -6,7 +6,6 @@ import {
   NativeSelect,
   Stack,
   Text,
-  TextInput,
   VisuallyHidden,
 } from "@mantine/core";
 import {
@@ -31,6 +30,7 @@ import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { resultCsvDelimiter } from "@alcove/csv/csvDelimiter";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { verificationTerms } from "@alcove/core/records/verificationTerms";
 
 import {
@@ -38,11 +38,16 @@ import {
   resolveCsvDelimiter,
 } from "@components/csvDelimiterChoice";
 import {
+  fingerprintStart,
+  listSigningIdentities,
+} from "@psi/signingIdentityStore";
+import {
   getManagedExchange,
   listManagedExchanges,
 } from "@psi/managed/managedExchangeStore";
 import { CsvDelimiterField } from "@components/CsvDelimiterField";
 import { DisclosureSection } from "@components/DisclosureSection";
+import { PartyFingerprintFields } from "@components/PartyFingerprintFields";
 import { fileRejectionMessage } from "@components/csvIntake";
 import { loadCSVFileOffMainThread } from "@psi/workers/csvParseController";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
@@ -52,10 +57,8 @@ import { useRequestGeneration } from "@utils/requestGeneration";
 import styles from "@styles/app.module.css";
 
 import {
-  OWN_CERTIFICATE_HINT,
   pageSignedVerdict,
   parseAgreedTermsDocument,
-  parseCertificateDocument,
   parseKeysDocument,
   parseRecordDocument,
   parseSignedRecordDocument,
@@ -96,10 +99,9 @@ const log = getLogger("VerifyReceiptScreen");
  * record and its keys, and optionally the agreed-terms file to re-derive the
  * agreed-terms hash and their retained input and result to open the commitments.
  * When the exchange was signed, the signed receipt is
- * checked in the same run, anchored by the partner's pinned fingerprint and by this
- * party's own EXPORTED certificate -- no private signing key is accepted, required,
- * or used here. The verdicts are accurate -- a mismatch is stated as "altered or
- * the wrong file", never as tamper alone, and an unanchored certificate holds the
+ * checked in the same run, anchored by one fingerprint for each party -- no private
+ * signing key is accepted, required, or used here. The verdicts are accurate -- a
+ * mismatch is stated as "altered or the wrong file", never as tamper alone, and an unanchored certificate holds the
  * signed verdict short of verified (see {@link verifyReceiptModel}) -- and nothing
  * is uploaded.
  *
@@ -167,18 +169,6 @@ interface ParsedSignedRecordState {
   file: ChosenFile;
   record?: DualSignedRecord;
   carriedTermsSetAside?: boolean;
-  alert?: string;
-}
-
-// Only the fingerprint recomputed from the certificate is retained: it is the
-// whole of what anchors the verifier's own slot, so neither the parsed
-// certificate nor the document it came from is held past the parse. The file
-// dropped here can be a signing identity file, which holds a private key
-// beside the certificate and is refused -- keeping only the name means a
-// refused one leaves no key material in component state.
-interface ParsedCertificateState {
-  file: ChosenFile;
-  fingerprint?: string;
   alert?: string;
 }
 
@@ -327,6 +317,40 @@ interface SavedExchangeChoice {
   label: string;
 }
 
+/** A signing key this browser holds, as the page offers its fingerprint. */
+interface HeldSigningKey {
+  fingerprint: string;
+  name: string;
+}
+
+type HeldSigningKeys =
+  { kind: "read"; keys: Array<HeldSigningKey> } | { kind: "unreadable" };
+
+async function readHeldSigningKeys(): Promise<HeldSigningKeys> {
+  try {
+    const entries = await listSigningIdentities();
+    return {
+      kind: "read",
+      keys: entries.flatMap((entry) =>
+        entry.kind === "usable"
+          ? [
+              {
+                fingerprint: entry.identity.fingerprint,
+                name: sanitizeForDisplay(entry.identity.name),
+              },
+            ]
+          : [],
+      ),
+    };
+  } catch (error) {
+    log.warn(
+      "the signing keys could not be read:",
+      error instanceof Error ? error.name : typeof error,
+    );
+    return { kind: "unreadable" };
+  }
+}
+
 type SavedExchangeChoices =
   | { kind: "read"; choices: Array<SavedExchangeChoice> }
   | { kind: "unreadable" };
@@ -359,6 +383,82 @@ function logSavedExchangeFault(error: unknown): void {
   );
 }
 
+/** The line under the box for this side's fingerprint. */
+function ownFingerprintDescription(held: HeldSigningKey | undefined): string {
+  return held === undefined
+    ? "Your side's fingerprint is beside its key under Signing keys on the recurring exchanges page, or run alcove signing fingerprint."
+    : `This is the fingerprint of ${held.name}, a signing key in this browser. Replace it if another key signed this receipt, or if you are neither party.`;
+}
+
+/** The choice among the signing keys this browser holds, shown with several:
+ * the page fills in a single one itself. */
+function HeldKeyChoice({
+  held,
+  chosen,
+  onChoose,
+}: {
+  held: HeldSigningKeys | undefined;
+  chosen: HeldSigningKey | undefined;
+  onChoose: (fingerprint: string) => void;
+}) {
+  if (held?.kind === "unreadable")
+    return (
+      <Text size="xs" c="dimmed">
+        Your signing keys in this browser could not be read, so your fingerprint
+        is not filled in. Enter it instead.
+      </Text>
+    );
+  if (held === undefined || held.keys.length < 2) return null;
+  return (
+    <NativeSelect
+      label="Signing key in this browser"
+      description="Choose the key that signed for you to fill in your fingerprint."
+      value={chosen?.fingerprint ?? ""}
+      data={[
+        { value: "", label: "None" },
+        ...held.keys.map(({ fingerprint, name }) => ({
+          value: fingerprint,
+          label: `${name} (${fingerprintStart(fingerprint)})`,
+        })),
+      ]}
+      onChange={(event) => onChoose(event.currentTarget.value)}
+    />
+  );
+}
+
+/** The choice of a saved exchange whose partner fingerprint is used where
+ * none is entered. */
+function SavedExchangeChoice({
+  saved,
+  chosenId,
+  onChoose,
+}: {
+  saved: SavedExchangeChoices | undefined;
+  chosenId: string;
+  onChoose: (id: string) => void;
+}) {
+  if (saved?.kind === "unreadable")
+    return (
+      <Text size="xs" c="dimmed">
+        Your saved exchanges could not be read, so none can be chosen here.
+        Enter your partner&apos;s fingerprint instead.
+      </Text>
+    );
+  if (saved === undefined || saved.choices.length === 0) return null;
+  return (
+    <NativeSelect
+      label="Saved exchange"
+      description="Choose the saved exchange this receipt is from to check it against the partner fingerprint that exchange holds. A fingerprint you enter below is used instead."
+      value={chosenId}
+      data={[
+        { value: "", label: "None" },
+        ...saved.choices.map(({ id, label }) => ({ value: id, label })),
+      ]}
+      onChange={(event) => onChoose(event.currentTarget.value)}
+    />
+  );
+}
+
 export function VerifyReceiptScreen() {
   const [record, setRecord] = useState<ParsedRecordState>();
   const [keys, setKeys] = useState<ParsedKeysState>();
@@ -381,21 +481,25 @@ export function VerifyReceiptScreen() {
   );
 
   // The signed leg (optional): the signed receipt, and the two anchoring
-  // values -- the partner's pinned fingerprint, typed, and this party's own
-  // exported certificate (never its signing identity, which holds the key).
+  // values, one fingerprint for each party.
   const [signedOpen, setSignedOpen] = useState(false);
   const [signedRecord, setSignedRecord] = useState<ParsedSignedRecordState>();
+  const [ownFingerprint, setOwnFingerprint] = useState("");
+  const [heldKeys, setHeldKeys] = useState<HeldSigningKeys>();
   const [pinnedFingerprint, setPinnedFingerprint] = useState("");
   // The saved exchange whose pin and replaced fingerprint anchor the partner's
   // certificate where no fingerprint is typed; "" for none.
   const [savedExchanges, setSavedExchanges] = useState<SavedExchangeChoices>();
   const [savedExchangeId, setSavedExchangeId] = useState("");
-  const [certificate, setCertificate] = useState<ParsedCertificateState>();
 
   const [verdict, setVerdict] = useState<VerdictViewModel>();
   const [signedVerdict, setSignedVerdict] = useState<SignedVerdictViewModel>();
   const [verifyError, setVerifyError] = useState<string>();
   const [verifying, setVerifying] = useState(false);
+  const heldKeyChoices = heldKeys?.kind === "read" ? heldKeys.keys : [];
+  const heldOwnKey = heldKeyChoices.find(
+    (key) => key.fingerprint === ownFingerprint.trim(),
+  );
   // The loaded files and the verdicts are held only in this page.
   useAppShellUpdateHold(
     [
@@ -405,10 +509,10 @@ export function VerifyReceiptScreen() {
       inputCsv,
       resultCsv,
       signedRecord,
-      certificate,
       verdict,
       signedVerdict,
     ].some((held) => held !== undefined) ||
+      (ownFingerprint !== "" && heldOwnKey === undefined) ||
       pinnedFingerprint !== "" ||
       savedExchangeId !== "",
     "file",
@@ -434,7 +538,6 @@ export function VerifyReceiptScreen() {
   const keysReads = useRequestGeneration();
   const agreedTermsReads = useRequestGeneration();
   const signedRecordReads = useRequestGeneration();
-  const certificateReads = useRequestGeneration();
 
   const headingRef = useRef<HTMLHeadingElement>(null);
   const verdictRef = useRef<HTMLDivElement>(null);
@@ -479,6 +582,23 @@ export function VerifyReceiptScreen() {
     setResultCsv(undefined);
     setSignedRecord(undefined);
   }
+
+  // One key held is filled in on its own; with several, the operator chooses,
+  // since nothing outside the receipt says which of them signed it.
+  useEffect(() => {
+    let current = true;
+    void readHeldSigningKeys().then((read) => {
+      if (!current) return;
+      setHeldKeys(read);
+      if (read.kind !== "read" || read.keys.length !== 1) return;
+      const [{ fingerprint }] = read.keys;
+      invalidateVerdicts();
+      setOwnFingerprint((typed) => (typed === "" ? fingerprint : typed));
+    });
+    return () => {
+      current = false;
+    };
+  }, []);
 
   async function onRecordFile(file: File) {
     const read = recordReads.next();
@@ -533,16 +653,9 @@ export function VerifyReceiptScreen() {
     invalidateVerdicts();
   }
 
-  async function onCertificateFile(file: File) {
-    const read = certificateReads.next();
+  function onOwnFingerprint(value: string) {
     invalidateVerdicts();
-    const parsed = await readAndParse(file, parseCertificateDocument);
-    if (!certificateReads.isCurrent(read)) return;
-    const chosen = { name: file.name };
-    if (parsed.kind === "ok")
-      setCertificate({ file: chosen, fingerprint: parsed.fingerprint });
-    else setCertificate({ file: chosen, alert: parsed.message });
-    invalidateVerdicts();
+    setOwnFingerprint(value);
   }
 
   function onPinnedFingerprint(value: string) {
@@ -560,11 +673,12 @@ export function VerifyReceiptScreen() {
     set(file);
   }
 
+  const ownProblem = pinnedFingerprintProblem(ownFingerprint);
   const pinProblem = pinnedFingerprintProblem(pinnedFingerprint);
   const recordReady = record?.record !== undefined && keys?.keys !== undefined;
   const signedReady = signedRecord?.record !== undefined;
-  // A malformed pin gates the run rather than reaching the verification, where
-  // it would be reported as a partner certificate that does not match.
+  // A malformed fingerprint gates the run rather than reaching the verification, where
+  // it would be reported as a certificate that does not match.
   // A delimiter the rule refuses gates the run rather than reading the files by
   // a delimiter nobody chose, which would report every commitment as unopened.
   const delimiterResolution = resolveCsvDelimiter(delimiterChoice);
@@ -573,6 +687,7 @@ export function VerifyReceiptScreen() {
     : undefined;
   const canVerify =
     (recordReady || signedReady) &&
+    ownProblem === undefined &&
     pinProblem === undefined &&
     delimiterResolution.ok &&
     !verifying;
@@ -658,7 +773,7 @@ export function VerifyReceiptScreen() {
         const anchors: SignedRecordAnchors = {
           pinnedFingerprint,
           ...(savedExchange !== undefined && { savedExchange }),
-          ownCertificateFingerprint: certificate?.fingerprint,
+          ownFingerprint,
         };
         signedView = await pageSignedVerdict({
           receipt: signedRecord.record,
@@ -962,8 +1077,7 @@ export function VerifyReceiptScreen() {
               prove only that the holders of the two certificates inside it
               signed, and anyone can make two certificates of their own. So each
               certificate must be tied to a party you know by something outside
-              the receipt. Enter your partner&apos;s fingerprint and load your
-              own exported certificate for your side.
+              the receipt. Enter one fingerprint for each party.
             </Text>
             <FileDropzone
               kind="json"
@@ -978,54 +1092,35 @@ export function VerifyReceiptScreen() {
                 message={signedRecord.alert}
               />
             )}
-            {savedExchanges?.kind === "read" &&
-              savedExchanges.choices.length > 0 && (
-                <NativeSelect
-                  label="Saved exchange"
-                  description="Choose the saved exchange this receipt is from to check it against the partner fingerprint that exchange holds. A fingerprint you enter below is used instead."
-                  value={savedExchangeId}
-                  data={[
-                    { value: "", label: "None" },
-                    ...savedExchanges.choices.map((choice) => ({
-                      value: choice.id,
-                      label: choice.label,
-                    })),
-                  ]}
-                  onChange={(event) =>
-                    onSavedExchange(event.currentTarget.value)
-                  }
+            <PartyFingerprintFields
+              own={{
+                value: ownFingerprint,
+                onChange: onOwnFingerprint,
+                description: ownFingerprintDescription(heldOwnKey),
+                problem: ownProblem,
+              }}
+              partner={{
+                value: pinnedFingerprint,
+                onChange: onPinnedFingerprint,
+                description:
+                  "If your side pinned your partner's fingerprint, a signed run's results show it as Your partner's fingerprint, and alcove.yaml holds it as signing.partner_fingerprint.",
+                problem: pinProblem,
+              }}
+              beforeOwn={
+                <HeldKeyChoice
+                  held={heldKeys}
+                  chosen={heldOwnKey}
+                  onChoose={onOwnFingerprint}
                 />
-              )}
-            {savedExchanges?.kind === "unreadable" && (
-              <Text size="xs" c="dimmed">
-                Your saved exchanges could not be read, so none can be chosen
-                here. Enter your partner&apos;s fingerprint instead.
-              </Text>
-            )}
-            <TextInput
-              label="Your partner's certificate fingerprint"
-              description="The fingerprint your side's exchange holds for your partner: a signed run's results show it as Your partner's fingerprint, and alcove.yaml holds it as signing.partner_fingerprint. It anchors their certificate. Without it, nothing outside the receipt confirms whose certificate it is."
-              classNames={{ input: styles.mono }}
-              value={pinnedFingerprint}
-              error={pinProblem}
-              errorProps={{ role: "alert" }}
-              onChange={(event) =>
-                onPinnedFingerprint(event.currentTarget.value)
+              }
+              beforePartner={
+                <SavedExchangeChoice
+                  saved={savedExchanges}
+                  chosenId={savedExchangeId}
+                  onChoose={onSavedExchange}
+                />
               }
             />
-            <FileDropzone
-              kind="json"
-              label="Your exported certificate"
-              hint={OWN_CERTIFICATE_HINT}
-              chosenName={certificate?.file.name}
-              onFile={(file) => void onCertificateFile(file)}
-            />
-            {certificate?.alert !== undefined && (
-              <ParseAlert
-                title="This certificate could not be used"
-                message={certificate.alert}
-              />
-            )}
             <div>
               <Button
                 onClick={() => void runVerify()}

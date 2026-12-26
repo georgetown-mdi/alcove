@@ -178,7 +178,8 @@ describe("consoleVerifyRequest", () => {
       consoleVerifyRequest({
         files: { record, result },
         inputFolderFile: "clients.csv",
-        fingerprint: " fp ",
+        ownFingerprint: "",
+        partnerFingerprint: " fp ",
         delimiter: { ok: true, delimiter: ";" },
       }),
     ).toEqual({
@@ -189,12 +190,38 @@ describe("consoleVerifyRequest", () => {
     });
   });
 
+  test.each([
+    [" own ", "partner", ["own", "partner"]],
+    ["own", " ", ["own"]],
+    ["", "partner", ["partner"]],
+  ])(
+    "sends each fingerprint entered to the child as its own flag (%j, %j)",
+    (ownFingerprint, partnerFingerprint, sent) => {
+      const request = consoleVerifyRequest({
+        files: { record },
+        inputFolderFile: undefined,
+        ownFingerprint,
+        partnerFingerprint,
+        delimiter: { ok: true, delimiter: undefined },
+      });
+      expect(request.partnerFingerprints).toEqual(sent);
+      expect(
+        verifyReceiptArgv({
+          binaryPath: "/app/cli.js",
+          files: { record: "./r.json" },
+          partnerFingerprints: request.partnerFingerprints ?? [],
+        }).filter((arg) => arg.startsWith("--partner-fingerprint=")),
+      ).toEqual(sent.map((value) => `--partner-fingerprint=${value}`));
+    },
+  );
+
   test("sends a working-folder input by path, and no delimiter without an input", () => {
     expect(
       consoleVerifyRequest({
         files: { record, input: ["clients.csv"], result },
         inputFolderFile: undefined,
-        fingerprint: "",
+        ownFingerprint: "",
+        partnerFingerprint: "",
         delimiter: { ok: true, delimiter: undefined },
       }),
     ).toEqual({ files: { record, input: ["clients.csv"], result } });
@@ -202,7 +229,8 @@ describe("consoleVerifyRequest", () => {
       consoleVerifyRequest({
         files: { record },
         inputFolderFile: undefined,
-        fingerprint: "",
+        ownFingerprint: "",
+        partnerFingerprint: "",
         delimiter: { ok: true, delimiter: ";" },
       }),
     ).toEqual({ files: { record } });

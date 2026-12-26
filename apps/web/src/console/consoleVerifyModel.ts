@@ -113,24 +113,28 @@ const VERDICT_VIEWS = {
 } as const;
 
 /** What the page holds for one check: the working-folder files by path, the
- * input-folder file by name when the input was chosen there, the typed
- * fingerprint, and the delimiter choice resolved. */
+ * input-folder file by name when the input was chosen there, the fingerprint
+ * typed for each party, and the delimiter choice resolved. */
 export interface ConsoleVerifySelection {
   files: Partial<Record<VerifyFileField, Array<string>>> & {
     record: Array<string>;
   };
   inputFolderFile: string | undefined;
-  fingerprint: string;
+  ownFingerprint: string;
+  partnerFingerprint: string;
   delimiter: ReturnType<typeof verifyCsvDelimiter>;
 }
 
 /** The request body for `selection`: an input-folder file is sent as
- * `inputFile` by name, never as a path, and the delimiter only with an input. */
+ * `inputFile` by name, never as a path, and the delimiter only with an input.
+ * `alcove record verify` takes either party's fingerprint from the one flag. */
 export function consoleVerifyRequest(
   selection: ConsoleVerifySelection,
 ): JobVerifyRequest {
   const { files, inputFolderFile, delimiter } = selection;
-  const fingerprint = selection.fingerprint.trim();
+  const fingerprints = [selection.ownFingerprint, selection.partnerFingerprint]
+    .map((fingerprint) => fingerprint.trim())
+    .filter((fingerprint) => fingerprint !== "");
   const inputChosen =
     files.input !== undefined || inputFolderFile !== undefined;
   return {
@@ -138,7 +142,7 @@ export function consoleVerifyRequest(
     ...(inputFolderFile !== undefined
       ? { inputFile: { name: inputFolderFile } }
       : {}),
-    ...(fingerprint !== "" ? { partnerFingerprints: [fingerprint] } : {}),
+    ...(fingerprints.length > 0 ? { partnerFingerprints: fingerprints } : {}),
     ...(inputChosen && delimiter.ok && delimiter.delimiter !== undefined
       ? { csvDelimiter: delimiter.delimiter }
       : {}),
