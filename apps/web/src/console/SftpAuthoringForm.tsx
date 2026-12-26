@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import {
   Alert,
+  Box,
   Button,
   Checkbox,
   Collapse,
@@ -9,7 +10,6 @@ import {
   Radio,
   Stack,
   Text,
-  TextInput,
   Textarea,
   VisuallyHidden,
 } from "@mantine/core";
@@ -19,22 +19,27 @@ import {
   SFTP_CONNECTIONS_REFUSED_REMEDY,
   failureCauseSentence,
 } from "@alcove/failure-causes/failureCause";
-import {
-  isBareSftpHost,
-  isSftpPort,
-} from "@alcove/connection-settings/sftpUrl";
+import { isBareSftpHost } from "@alcove/connection-settings/sftpUrl";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
+import {
+  SftpFolderField,
+  SftpPortField,
+  SftpServerAddressField,
+  SftpServerFingerprintField,
+  SftpUsernameField,
+  SplitDirectoryField,
+} from "@components/SftpServerFields";
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 
 import {
   probeSftpHostKey,
   putSftpConnection,
 } from "@psi/jobClient/sftpAuthoringClient";
+import { sftpPortError } from "@psi/sftpServerFields";
 
 import styles from "@styles/app.module.css";
 
-import { SplitDirectoryField, firstFolderLabel } from "./SplitDirectoryField";
 import {
   buildAuthoringRequest,
   hostPasted,
@@ -218,59 +223,40 @@ export function SftpAuthoringForm({
             " A field is blank because the invitation's value for it has a character this form cannot fill in. Type that value from the invitation your partner sent."}
         </Text>
       )}
-      <TextInput
+      <SftpServerAddressField
         ref={usernameFirst ? undefined : firstFieldRef}
-        label="SFTP server address"
-        description="The host you connect to. You can paste an sftp://user@host/path address and it will be split for you."
         required
-        classNames={{ input: styles.mono }}
         value={values.host}
         error={fieldError("host")}
-        errorProps={{ role: "alert" }}
-        onChange={(event) => {
-          const typed = event.currentTarget.value;
-          setValues((current) => hostTyped(current, typed));
-        }}
-        onPaste={(event) => {
-          const pasted = event.clipboardData.getData("text");
-          if (hostPasted(values, pasted) === undefined) return;
-          event.preventDefault();
-          setValues((current) => hostPasted(current, pasted) ?? current);
-        }}
+        onChange={(typed) => setValues((current) => hostTyped(current, typed))}
+        onPastedAddress={(pasted) =>
+          setValues((current) => hostPasted(current, pasted))
+        }
       />
-      <TextInput
+      <SftpUsernameField
         ref={usernameFirst ? firstFieldRef : undefined}
-        label="Username"
         description="The account you sign in as on the SFTP server."
         required
-        autoComplete="username"
-        classNames={{ input: styles.mono }}
         value={values.username}
         error={fieldError("username")}
-        errorProps={{ role: "alert" }}
-        onChange={(event) => update({ username: event.currentTarget.value })}
+        onChange={(username) => update({ username })}
       />
-      <TextInput
-        label={firstFolderLabel(separateFolders)}
+      <SftpFolderField
+        separate={separateFolders}
         description={
           separateFolders
             ? undefined
             : "Optional. The folder on the server both parties exchange through."
         }
         required={separateFolders}
-        classNames={{ input: styles.mono }}
         value={values.remoteDirectory}
         error={fieldError("remoteDirectory")}
-        errorProps={{ role: "alert" }}
-        onChange={(event) =>
-          update({ remoteDirectory: event.currentTarget.value })
-        }
+        onChange={(remoteDirectory) => update({ remoteDirectory })}
       />
       <SplitDirectoryField
         value={values.outboundDirectory}
         error={fieldError("outboundDirectory")}
         required
-        classNames={{ input: styles.mono }}
         onChange={(outboundDirectory) => update({ outboundDirectory })}
       />
       {invitation !== undefined && directoriesMismatch !== undefined && (
@@ -282,22 +268,17 @@ export function SftpAuthoringForm({
           }}
         />
       )}
-      <TextInput
+      <SftpServerFingerprintField
         ref={fingerprintRef}
-        label="Server identity fingerprint"
         description={
           directExchange
-            ? "The server's identity fingerprint - ask whoever runs the SFTP server. It starts with SHA256:."
-            : "The server's identity fingerprint - ask whoever runs the SFTP server. It starts with SHA256:. While the server's key is being changed, enter each fingerprint it may present, separated by commas."
+            ? "Ask whoever runs the SFTP server for it. It starts with SHA256:."
+            : "Ask whoever runs the SFTP server for it. It starts with SHA256:. While the server's key is being changed, enter each fingerprint it may present, separated by commas."
         }
         required
-        classNames={{ input: styles.mono }}
         value={values.hostKeyFingerprint}
         error={fieldError("hostKeyFingerprint")}
-        errorProps={{ role: "alert" }}
-        onChange={(event) =>
-          update({ hostKeyFingerprint: event.currentTarget.value })
-        }
+        onChange={(hostKeyFingerprint) => update({ hostKeyFingerprint })}
       />
 
       <HostKeyProbe
@@ -329,16 +310,13 @@ export function SftpAuthoringForm({
           {advancedOpen ? "Hide advanced" : "Advanced"}
         </Button>
         <Collapse expanded={advancedOpen}>
-          <TextInput
-            label="Port"
-            description="Optional. Defaults to 22."
-            classNames={{ input: styles.mono }}
-            value={values.port}
-            error={fieldError("port")}
-            errorProps={{ role: "alert" }}
-            onChange={(event) => update({ port: event.currentTarget.value })}
-            mt="xs"
-          />
+          <Box mt="xs">
+            <SftpPortField
+              value={values.port}
+              error={fieldError("port")}
+              onChange={(port) => update({ port })}
+            />
+          </Box>
         </Collapse>
       </div>
 
@@ -543,9 +521,9 @@ function probeTargetOf(values: SftpConnectionFormValues): {
     };
   const portText = values.port.trim();
   if (portText === "") return { host };
-  const port = Number(portText);
-  if (!isSftpPort(port)) return { disabledReason: "Enter a valid port first." };
-  return { host, port };
+  if (sftpPortError(portText) !== undefined)
+    return { disabledReason: "Enter a valid port first." };
+  return { host, port: Number(portText) };
 }
 
 type ProbeState =

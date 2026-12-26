@@ -316,7 +316,7 @@ async function fillSftpStep(
   await userEvent.fill(page.getByLabelText("SFTP relay url"), target.relayUrl);
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await userEvent.fill(
-    page.getByLabelText("SFTP server", { exact: true }),
+    page.getByLabelText("SFTP server address"),
     target.serverHost,
   );
   await userEvent.fill(page.getByLabelText("Port"), String(target.serverPort));
@@ -398,7 +398,7 @@ async function saveFileInScreen(
     .click();
   await page.getByRole("button", { name: "Create invitation" }).click();
   await expect
-    .element(page.getByLabelText("SFTP server host"))
+    .element(page.getByLabelText("SFTP server address"))
     .toHaveValue(target.serverHost);
   const downloads = captureDownloads();
   try {

@@ -1,15 +1,14 @@
+import { ConnectionConfigSchema } from "@alcove/connection-settings/connection";
+import { sftpUrlDirectoryFault } from "@alcove/connection-settings/sftpUrl";
+
 import {
-  ConnectionConfigSchema,
-  HOST_KEY_FINGERPRINT_REGEX,
-  withRetainModeImplications,
-} from "@alcove/connection-settings/connection";
-import {
-  isBareSftpHost,
-  isSftpPort,
-  parseSftpUrl,
-  sftpUrlDirectoryFault,
-} from "@alcove/connection-settings/sftpUrl";
-import type { SftpUrlFields } from "@alcove/connection-settings/sftpUrl";
+  fingerprintErrorFor,
+  hostKeyFingerprintEntries,
+  sftpPortError,
+  sftpServerAddressError,
+  sftpUsernameError,
+  splitDirectoryError,
+} from "@psi/sftpServerFields";
 
 import type {
   AuthoredCredential,
@@ -21,14 +20,16 @@ import type {
   CredentialMount,
 } from "@psi/jobClient/sftpAuthoringClient";
 import type { DisclosedSftpServer } from "@alcove/console-job-api/disclosedConfiguration";
+import type { PastedSftpAddress } from "@psi/sftpServerFields";
 
 /**
  * The pure model behind the console's SFTP connection authoring form: the field
  * set, its validation (a required host and username, an optional port, a required
- * literal host-key fingerprint, and exactly one credential source), the
- * pasted-`sftp://`-URL split, and the single derivation that turns valid fields
- * into the `PUT /api/jobs/sftp` body. No React, no I/O -- the tested boundary for
- * "the form only submits a valid authoring request".
+ * literal host-key fingerprint, and exactly one credential source), and the
+ * single derivation that turns valid fields into the `PUT /api/jobs/sftp` body.
+ * The checks of the server's own fields are `@psi/sftpServerFields`. No React,
+ * no I/O -- the tested boundary for "the form only submits a valid authoring
+ * request".
  *
  * The credential is a FILE by default -- one the operator picked from the secrets
  * mount (a locator the server resolves) or a typed `@path` reference -- with a
@@ -85,8 +86,8 @@ export interface SftpConnectionFormValues {
    * password (password only, optional). Not a second credential: the same
    * password, offered over a different SSH authentication method. */
   keyboardInteractive: boolean;
-  /** Set when the last host input was a pasted address core could not read: the
-   * host field was cleared rather than keep text that may hold a password. */
+  /** Set when the last host input was a refused paste: the host field was
+   * cleared rather than keep text that may hold a password. */
   hostPasteUnreadable?: boolean;
 }
 
@@ -314,48 +315,6 @@ interface SftpFormError {
   message: string;
 }
 
-/** A blocking error over a split directory pair, on one of its two fields. */
-interface SftpDirectoryError extends SftpFormError {
-  field: "remoteDirectory" | "outboundDirectory";
-}
-
-// The shape of a signing partner_fingerprint (43 base64url characters, no
-// prefix): a UX heuristic used only to name the "you pasted a signing
-// fingerprint" confusion. It is NOT the security control -- the authoritative
-// host-key format check is HOST_KEY_FINGERPRINT_REGEX (imported from @alcove/connection-settings, so it
-// cannot drift), re-run server-side on every PUT.
-const SIGNING_FINGERPRINT_SHAPE = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
-
-/**
- * The fingerprints the fingerprint field holds, in the order written. Neither a
- * comma nor whitespace is in the base64 alphabet a fingerprint is written in, so
- * either separates two entries without ambiguity.
- */
-export function hostKeyFingerprintEntries(value: string): Array<string> {
-  return value.split(/[\s,]+/).filter((entry) => entry !== "");
-}
-
-/** The fingerprint field's text for the fingerprints a configuration states. */
-export function hostKeyFingerprintField(
-  stated: string | ReadonlyArray<string> | undefined,
-): string {
-  if (stated === undefined) return "";
-  return typeof stated === "string" ? stated : stated.join(", ");
-}
-
-const SFTP_URL_SCHEME = /^(sftp|ssh):\/\//i;
-
-/** The connection fields a pasted `sftp://` or `ssh://` URL states, or null when
- * the input is not such a URL or its parser refuses it. */
-function sftpUrlFieldsOf(input: string): SftpUrlFields | null {
-  if (!SFTP_URL_SCHEME.test(input.trim())) return null;
-  try {
-    return parseSftpUrl(input);
-  } catch {
-    return null;
-  }
-}
-
 /** Apply a typed change to the host field: the text is kept as typed, and a
  * value that is not a bare host is reported by the form's bare-host check. */
 export function hostTyped(
@@ -365,42 +324,23 @@ export function hostTyped(
   return { ...values, host: raw, hostPasteUnreadable: false };
 }
 
-/** Apply a paste into the host field: a full `sftp://` URL is split across the
- * host, username, port, and remote-directory fields. An `sftp://` or `ssh://`
- * address core refuses, or any text holding login details (`@`), clears the
- * field and flags it, since the text may hold a password. Returns `undefined`
- * for any other text, which the input then inserts as typed. A password in the
- * URL is not read: the credential is chosen as a file. */
+/** Apply an address pasted into the host field: the fields it states replace
+ * the form's, and a refused one clears the host and flags it. */
 export function hostPasted(
   values: SftpConnectionFormValues,
-  raw: string,
-): SftpConnectionFormValues | undefined {
-  const parsed = sftpUrlFieldsOf(raw);
-  if (parsed === null) {
-    if (!SFTP_URL_SCHEME.test(raw.trim()) && !raw.includes("@"))
-      return undefined;
+  pasted: PastedSftpAddress,
+): SftpConnectionFormValues {
+  if (pasted.kind === "refused")
     return { ...values, host: "", hostPasteUnreadable: true };
-  }
   return {
     ...values,
     hostPasteUnreadable: false,
-    host: parsed.host,
-    ...(parsed.username !== undefined ? { username: parsed.username } : {}),
-    port: parsed.port !== undefined ? String(parsed.port) : values.port,
-    remoteDirectory: parsed.path ?? values.remoteDirectory,
+    host: pasted.host,
+    username: pasted.username ?? values.username,
+    port: pasted.port ?? values.port,
+    remoteDirectory: pasted.directory ?? values.remoteDirectory,
   };
 }
-
-/** What the form says when the host field holds more than a bare host. */
-export const BARE_HOST_REQUIREMENT =
-  "Enter just the server address (like sftp.example.org) - not a full URL " +
-  "or login details.";
-
-/** What the console says when a pasted address could not be read and the host
- * field was cleared. */
-export const UNREADABLE_HOST_PASTE =
-  "The pasted address could not be read and was cleared. " +
-  BARE_HOST_REQUIREMENT;
 
 /** Whether a typed credential reference is an `@`-prefixed path. */
 function isAtPath(value: string): boolean {
@@ -467,106 +407,6 @@ export const SFTP_CREDENTIAL_CONSOLE_FILE_EDIT_STEP =
 export const SFTP_CREDENTIAL_CONSOLE_FILE_REMEDY =
   `${SFTP_CREDENTIAL_CONSOLE_FILE_FAULT} Start over, choose ` +
   SFTP_CREDENTIAL_CONSOLE_FILE_EDIT_STEP;
-
-/**
- * What both SFTP forms say when a split pair names only its outbound half. It
- * lands on the empty INBOUND field, the one the operator has to fill, and offers
- * the other way out of the state -- dropping back to one shared directory.
- */
-export const SPLIT_DIRECTORY_BOTH_HALVES_REQUIREMENT =
-  "Enter the folder your partner writes to, or choose Use one folder.";
-
-/** What both SFTP forms say, on the OUTBOUND field, while separate folders are
- * chosen and it is blank. */
-export const SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT =
-  "Enter the folder you write to, or choose Use one folder.";
-
-/**
- * What the console says when the two halves name one directory. Worded as
- * different folders rather than as differing text, because core
- * refuses only the pairs its own textual comparison can see as one directory
- * -- a trailing slash or a "." segment makes two different strings one
- * folder. Core under-collapses by design: a pair that differs only
- * through ".." segments, case, or the login-home expansion of a relative
- * path is the operator's own to keep distinct, per `pathsResolveToSameDir`'s
- * stated design.
- */
-export const SPLIT_DIRECTORY_DISTINCT_REQUIREMENT =
-  "Choose two different folders.";
-
-/**
- * The console's wording for core's split-directory verdicts, keyed by the
- * message core produces, each with the field the operator fills to resolve it.
- * Core's refines stay the single statement of WHEN a pair is wrong; these say it
- * in the labels this form shows, because core words its rules over
- * `inbound_path` and `outbound_path` -- configuration keys the console never
- * puts in front of an operator.
- *
- * An unmapped verdict falls through in core's own words rather than being
- * swallowed; the form-model tests drive every pair shape this form can compose
- * and hold each one to a mapped message.
- */
-const SPLIT_DIRECTORY_CONSOLE_ERRORS = new Map<string, SftpDirectoryError>([
-  [
-    "inbound_path and outbound_path must be set together; a split " +
-      "directory needs both halves",
-    {
-      field: "remoteDirectory",
-      message: SPLIT_DIRECTORY_BOTH_HALVES_REQUIREMENT,
-    },
-  ],
-  [
-    "inbound_path and outbound_path must differ",
-    {
-      field: "outboundDirectory",
-      message: SPLIT_DIRECTORY_DISTINCT_REQUIREMENT,
-    },
-  ],
-]);
-
-/**
- * Core's own verdict on a split directory pair, in the console's words and on
- * the field that resolves it, or undefined when the pair is coherent. The rules
- * over the pair -- both halves set together, the two resolving to different
- * directories -- are core's single statement, so this composes the connection
- * core would parse and asks core rather than restating any rule of its own.
- *
- * `retain_files` is set on the composed options because separate folders turn
- * retain mode on for the run; leaving it off would fire the schema's retain
- * refine. A blank
- * inbound half is OMITTED rather than sent as an empty string, so an outbound
- * directory named without an inbound one meets the both-halves-together rule
- * instead of a min-length complaint. A blank outbound half is asked for first:
- * core would read the pair without it as one shared directory. The host is a
- * stand-in, as each form checks its own.
- */
-export function splitDirectoryError(
-  inbound: string,
-  outbound: string,
-): SftpDirectoryError | undefined {
-  if (outbound === "")
-    return {
-      field: "outboundDirectory",
-      message: SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
-    };
-  const parsed = ConnectionConfigSchema.safeParse({
-    channel: "sftp",
-    server: {
-      host: "sftp.example.org",
-      ...(inbound === "" ? {} : { inboundPath: inbound }),
-      outboundPath: outbound,
-    },
-    options: withRetainModeImplications({ retainFiles: true }),
-  });
-  if (parsed.success) return undefined;
-  const coreMessage = parsed.error.issues[0].message;
-  return (
-    SPLIT_DIRECTORY_CONSOLE_ERRORS.get(coreMessage) ?? {
-      field: "outboundDirectory",
-      message: coreMessage,
-    }
-  );
-}
 
 /**
  * What the console says when a key passphrase is set while the connection signs
@@ -683,17 +523,14 @@ export function sftpFormError(
   directExchange = false,
   kept?: KeptCredential,
 ): SftpFormError | undefined {
-  if (values.host.trim() === "" && values.hostPasteUnreadable === true)
-    return { field: "host", message: UNREADABLE_HOST_PASTE };
-  if (values.host.trim() === "")
-    return { field: "host", message: "Enter the SFTP server address." };
-  if (!isBareSftpHost(values.host.trim()))
-    return { field: "host", message: BARE_HOST_REQUIREMENT };
-  if (values.username.trim() === "")
-    return {
-      field: "username",
-      message: "Enter the username for the SFTP account.",
-    };
+  const hostError = sftpServerAddressError(
+    values.host,
+    values.hostPasteUnreadable,
+  );
+  if (hostError !== undefined) return { field: "host", message: hostError };
+  const usernameError = sftpUsernameError(values.username);
+  if (usernameError !== undefined)
+    return { field: "username", message: usernameError };
   const outboundDirectory = values.outboundDirectory?.trim();
   if (directExchange) {
     const directoryError = directDirectoryError(
@@ -709,14 +546,8 @@ export function sftpFormError(
     );
     if (splitError !== undefined) return splitError;
   }
-  const port = values.port.trim();
-  if (port !== "") {
-    if (!isSftpPort(Number(port)))
-      return {
-        field: "port",
-        message: "Enter a port number between 1 and 65535.",
-      };
-  }
+  const portError = sftpPortError(values.port);
+  if (portError !== undefined) return { field: "port", message: portError };
   const fingerprintError = fingerprintErrorFor(values.hostKeyFingerprint);
   if (fingerprintError !== undefined)
     return { field: "hostKeyFingerprint", message: fingerprintError };
@@ -810,49 +641,6 @@ export function credentialSourceError(
   if (source.kind === "raw" && source.value === "")
     return "Enter the pasted credential value, or choose a file instead.";
   return undefined;
-}
-
-/** The fingerprint field's error message, or undefined when every entry it holds
- * is a valid literal OpenSSH SHA256 host-key fingerprint. */
-export function fingerprintErrorFor(value: string): string | undefined {
-  const entries = hostKeyFingerprintEntries(value);
-  if (entries.length === 0) return "Enter the server's identity fingerprint.";
-  for (const [index, entry] of entries.entries()) {
-    const error = fingerprintEntryError(entry);
-    if (error === undefined) continue;
-    return entries.length === 1
-      ? error
-      : `Fingerprint ${index + 1} (${fingerprintPreview(entry)}): ${error}`;
-  }
-  return undefined;
-}
-
-// Long enough to tell entries apart by their start, short enough that a pasted
-// value is not echoed back whole.
-const FINGERPRINT_PREVIEW_LENGTH = 16;
-
-/** The start of a fingerprint entry, for naming it in a message. */
-function fingerprintPreview(entry: string): string {
-  return entry.length <= FINGERPRINT_PREVIEW_LENGTH
-    ? entry
-    : `${entry.slice(0, FINGERPRINT_PREVIEW_LENGTH)}...`;
-}
-
-/** One fingerprint entry's error message, or undefined when it is valid. */
-function fingerprintEntryError(fingerprint: string): string | undefined {
-  if (HOST_KEY_FINGERPRINT_REGEX.test(fingerprint)) return undefined;
-  if (fingerprint.startsWith("@"))
-    return "Enter a literal fingerprint, not an @-file reference.";
-  if (SIGNING_FINGERPRINT_SHAPE.test(fingerprint))
-    return (
-      "This looks like a signing fingerprint (43 characters, no prefix), not " +
-      "the server's identity fingerprint. A server identity fingerprint starts " +
-      "with SHA256: - ask whoever runs the SFTP server for it."
-    );
-  return (
-    "Enter the server's identity fingerprint in SHA256: form (SHA256: " +
-    "followed by 43 characters)."
-  );
 }
 
 /**

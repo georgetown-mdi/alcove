@@ -1,16 +1,18 @@
-import { PasswordInput, Stack, TextInput } from "@mantine/core";
+import { PasswordInput, Stack } from "@mantine/core";
 
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
-  OWN_FOLDER_LABEL,
-  PARTNER_FOLDER_LABEL,
-} from "@recurring/managedDetailModel";
-
-import {
+  SftpFolderField,
+  SftpOwnFolderField,
+  SftpPortField,
+  SftpServerAddressField,
+  SftpServerFingerprintField,
+  SftpUsernameField,
   SplitDirectoryField,
-  firstFolderLabel,
-} from "@console/SplitDirectoryField";
+} from "@components/SftpServerFields";
+
+import { hostedSftpPasted } from "./hostedSftpConnection";
 
 import type { EndpointDirectories } from "@alcove/core/config/invitationFileHandling";
 
@@ -22,9 +24,6 @@ import type {
 /** The password field's description. */
 export const RUN_PASSWORD_DESCRIPTION =
   "Used for this run only. Alcove does not save it.";
-
-/** The port field's description. */
-export const PORT_DESCRIPTION = "Optional. 22 when blank.";
 
 /** The fingerprint field's description. */
 const SERVER_FINGERPRINT_DESCRIPTION =
@@ -71,34 +70,24 @@ export function HostedSftpConnectionFields({
   const separate = values.outboundPath !== undefined;
   return (
     <Stack gap="sm">
-      <TextInput
-        label="SFTP server"
-        description={
-          locatorFixed
-            ? FROM_INVITATION_DESCRIPTION
-            : "For example: sftp.example.org"
-        }
+      <SftpServerAddressField
+        {...(locatorFixed && { description: FROM_INVITATION_DESCRIPTION })}
         value={locatorFixed ? sanitizeForDisplay(values.host) : values.host}
         error={errors.host}
         readOnly={fixed || locatorFixed}
-        autoComplete="off"
-        onChange={(event) => onChange({ host: event.currentTarget.value })}
+        onChange={(host) => onChange({ host, hostPasteUnreadable: false })}
+        onPastedAddress={(pasted) => onChange(hostedSftpPasted(pasted))}
       />
-      <TextInput
-        label="Port"
-        description={
-          locatorFixed ? FROM_INVITATION_DESCRIPTION : PORT_DESCRIPTION
-        }
-        inputMode="numeric"
+      <SftpPortField
+        {...(locatorFixed && { description: FROM_INVITATION_DESCRIPTION })}
         value={locatorFixed && values.port === "" ? "22" : values.port}
         error={errors.port}
         readOnly={fixed || locatorFixed}
-        autoComplete="off"
-        onChange={(event) => onChange({ port: event.currentTarget.value })}
+        onChange={(port) => onChange({ port })}
       />
       {directories === undefined ? (
-        <TextInput
-          label={firstFolderLabel(separate)}
+        <SftpFolderField
+          separate={separate}
           description={
             locatorFixed
               ? values.path === ""
@@ -111,19 +100,17 @@ export function HostedSftpConnectionFields({
           value={locatorFixed ? sanitizeForDisplay(values.path) : values.path}
           error={errors.path}
           readOnly={fixed || locatorFixed}
-          autoComplete="off"
-          onChange={(event) => onChange({ path: event.currentTarget.value })}
+          onChange={(path) => onChange({ path })}
         />
       ) : (
         <>
-          <TextInput
-            label={PARTNER_FOLDER_LABEL}
+          <SftpFolderField
+            separate
             description={FROM_INVITATION_DESCRIPTION}
             value={sanitizeForDisplay(directories.inboundPath)}
             readOnly
           />
-          <TextInput
-            label={OWN_FOLDER_LABEL}
+          <SftpOwnFolderField
             description={FROM_INVITATION_DESCRIPTION}
             value={sanitizeForDisplay(directories.outboundPath)}
             readOnly
@@ -138,13 +125,11 @@ export function HostedSftpConnectionFields({
           onChange={(outboundPath) => onChange({ outboundPath })}
         />
       )}
-      <TextInput
-        label="Username"
+      <SftpUsernameField
         value={values.username}
         error={errors.username}
         readOnly={fixed}
-        autoComplete="username"
-        onChange={(event) => onChange({ username: event.currentTarget.value })}
+        onChange={(username) => onChange({ username })}
       />
       <PasswordInput
         label="Password"
@@ -156,16 +141,12 @@ export function HostedSftpConnectionFields({
         visibilityToggleFocusable
         onChange={(event) => onPasswordChange(event.currentTarget.value)}
       />
-      <TextInput
-        label="Server fingerprint"
+      <SftpServerFingerprintField
         description={SERVER_FINGERPRINT_DESCRIPTION}
         value={values.hostKeyFingerprint}
         error={errors.hostKeyFingerprint}
         readOnly={fixed}
-        autoComplete="off"
-        onChange={(event) =>
-          onChange({ hostKeyFingerprint: event.currentTarget.value })
-        }
+        onChange={(hostKeyFingerprint) => onChange({ hostKeyFingerprint })}
       />
     </Stack>
   );

@@ -1,17 +1,16 @@
 import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
 import { RETAIN_MODE_OPTIONS } from "@alcove/core/config/invitationFileHandling";
-import { isBareSftpHost } from "@alcove/connection-settings/sftpUrl";
 
 import {
-  BARE_HOST_REQUIREMENT,
   hostKeyFingerprintEntries,
-} from "@console/sftpConnectionForm";
+  sftpPortError,
+  sftpServerAddressError,
+} from "@psi/sftpServerFields";
 
 import { PRE_RUN_TRUST_FOOTER, settledTrustFooter } from "./trustFooter";
 import {
   hostedSftpFingerprintError,
   hostedSftpFolderErrors,
-  hostedSftpPortError,
 } from "./hostedSftpConnection";
 
 import type {
@@ -25,6 +24,7 @@ import type {
 import type { GeneratedInvitation } from "@psi/invitation";
 import type { HostedSftpConnectionValues } from "./hostedSftpConnection";
 import type { PartnerResult } from "./trustFooter";
+import type { PastedSftpAddress } from "@psi/sftpServerFields";
 import type { Transport } from "@psi/transportChooser";
 
 /**
@@ -55,8 +55,11 @@ export type CliTransport = Extract<Transport, "sftp" | "filedrop">;
  * fields their transport requires.
  */
 export interface SaveExchangeFields {
-  /** SFTP server host (SFTP only). */
+  /** SFTP server address (SFTP only). */
   host: string;
+  /** Set when the last server input was a refused paste: the field was cleared
+   * rather than keep text that may hold a password. */
+  hostPasteUnreadable?: boolean;
   /** The SFTP server's port as typed (SFTP only). This, the
    * {@link username}, and the {@link hostKeyFingerprint} are optional: a blank
    * one is left out of the file and the invitation. */
@@ -89,6 +92,24 @@ export const EMPTY_SAVE_FIELDS: SaveExchangeFields = {
   retainFiles: false,
   sharedDirectory: "",
 };
+
+/** `fields` with an address pasted into the server field: the fields it states,
+ * or a refused one's cleared server field. */
+export function saveFieldsPasted(
+  fields: SaveExchangeFields,
+  pasted: PastedSftpAddress,
+): SaveExchangeFields {
+  if (pasted.kind === "refused")
+    return { ...fields, host: "", hostPasteUnreadable: true };
+  return {
+    ...fields,
+    host: pasted.host,
+    hostPasteUnreadable: false,
+    port: pasted.port ?? fields.port,
+    username: pasted.username ?? fields.username,
+    remoteDirectory: pasted.directory ?? fields.remoteDirectory,
+  };
+}
 
 /** `fields` with the connection and the file handling the SFTP step holds for
  * a run in the browser. Where the step names no host, a host, port, username,
@@ -253,12 +274,12 @@ export function saveExchangeError(
   fields: SaveExchangeFields,
 ): SaveExchangeError | undefined {
   if (transport === "sftp") {
-    const host = fields.host.trim();
-    if (host === "")
-      return { field: "host", message: "Enter the SFTP server host." };
-    if (!isBareSftpHost(host))
-      return { field: "host", message: BARE_HOST_REQUIREMENT };
-    const portError = hostedSftpPortError(fields.port);
+    const hostError = sftpServerAddressError(
+      fields.host,
+      fields.hostPasteUnreadable,
+    );
+    if (hostError !== undefined) return { field: "host", message: hostError };
+    const portError = sftpPortError(fields.port);
     if (portError !== undefined) return { field: "port", message: portError };
     if (fields.outboundDirectory !== undefined) {
       if (fields.remoteDirectory.trim() === "")

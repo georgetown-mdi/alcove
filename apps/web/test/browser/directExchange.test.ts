@@ -44,7 +44,7 @@ import {
 } from "@console/exchangeFilesModel";
 import { DirectExchangeScreen } from "@exchange/DirectExchangeScreen";
 import { SHARED_SIGNING_KEY_TITLE } from "@console/sharedSigningKeyModel";
-import { SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT } from "@console/sftpConnectionForm";
+import { SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT } from "@psi/sftpServerFields";
 import { SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT } from "@console/filedropRendezvousChoice";
 import { UNDESCRIBABLE_RECORD_LEAD } from "@exchange/RecordDownload";
 import { useDirectExchange } from "@exchange/useDirectExchange";
@@ -1917,7 +1917,7 @@ describe("direct exchange host-key probe (direct ceremony)", () => {
     await expect.element(useButton).toBeEnabled();
     await useButton.click();
     await expect
-      .element(page.getByLabelText("Server identity fingerprint"))
+      .element(page.getByLabelText("Server fingerprint"))
       .toHaveValue(PROBE_FINGERPRINT);
   });
 });

@@ -1,0 +1,109 @@
+import { describe, expect, test } from "vitest";
+
+import {
+  BARE_HOST_REQUIREMENT,
+  UNREADABLE_HOST_PASTE,
+  readPastedSftpAddress,
+  sftpPortError,
+  sftpServerAddressError,
+} from "@psi/sftpServerFields";
+
+describe("readPastedSftpAddress", () => {
+  test.each([
+    "sftp://",
+    "sftp://u:secret@host/a?b",
+    "sftp://u:se@cret@host/a?b",
+    "sftp://u:se/cret@host/a",
+    "u:secret@host",
+    "sftp://host:0/drop",
+    "sftp://host/bad%zz",
+  ])("refuses %s, which the parser does not take", (pasted) => {
+    expect(readPastedSftpAddress(pasted)).toEqual({ kind: "refused" });
+  });
+
+  test.each([
+    "sftp://u:22/secret@host/drop",
+    "sftp://u:a@22/secret@host/drop",
+    "ssh://u:/secret@host",
+    "  SFTP://u:22/secret@host",
+    "sftp://u:22/sec\nret@host",
+  ])(
+    "refuses %j, whose password would be split into the other fields",
+    (pasted) => {
+      expect(readPastedSftpAddress(pasted)).toEqual({ kind: "refused" });
+    },
+  );
+
+  test("splits an sftp URL into the server, port, user and directory", () => {
+    expect(
+      readPastedSftpAddress("sftp://linkage@sftp.example.gov:2022/drop"),
+    ).toEqual({
+      kind: "fields",
+      host: "sftp.example.gov",
+      username: "linkage",
+      port: "2022",
+      directory: "/drop",
+    });
+  });
+
+  test("leaves a password in the address out of what the form is given", () => {
+    expect(
+      readPastedSftpAddress("sftp://linkage:hunter2@sftp.example.gov/drop"),
+    ).toEqual({
+      kind: "fields",
+      host: "sftp.example.gov",
+      username: "linkage",
+      directory: "/drop",
+    });
+  });
+
+  test("decodes the directory, relative under /~/, as the CLI does", () => {
+    expect(readPastedSftpAddress("sftp://host/my%20dir")).toMatchObject({
+      directory: "/my dir",
+    });
+    expect(readPastedSftpAddress("sftp://host/~/in%25box")).toMatchObject({
+      directory: "in%box",
+    });
+  });
+
+  test("takes an IPv6 literal without its brackets", () => {
+    expect(readPastedSftpAddress("sftp://[2001:db8::1]:22/x")).toMatchObject({
+      host: "2001:db8::1",
+      port: "22",
+    });
+  });
+
+  test("leaves text with no sftp scheme and no login details to the input", () => {
+    for (const pasted of ["https://example.gov", "sftp.example.gov"])
+      expect(readPastedSftpAddress(pasted), pasted).toBeUndefined();
+  });
+});
+
+describe("sftpServerAddressError", () => {
+  test("asks for a server, and says why a refused paste was cleared", () => {
+    expect(sftpServerAddressError(" ")).toBe("Enter the SFTP server address.");
+    expect(sftpServerAddressError("", true)).toBe(UNREADABLE_HOST_PASTE);
+  });
+
+  test("takes a bare address alone", () => {
+    expect(sftpServerAddressError(" sftp.example.org ")).toBeUndefined();
+    expect(sftpServerAddressError("ana@sftp.example.org")).toBe(
+      BARE_HOST_REQUIREMENT,
+    );
+  });
+});
+
+describe("sftpPortError", () => {
+  test.each(["", " ", "22", " 2222 ", "65535"])("takes %j", (typed) => {
+    expect(sftpPortError(typed)).toBeUndefined();
+  });
+
+  test.each(["1e1", "0x16", "22.0", "+22", "-22", "0", "65536", "ssh"])(
+    "refuses %j",
+    (typed) => {
+      expect(sftpPortError(typed)).toBe(
+        "Enter a port number between 1 and 65535.",
+      );
+    },
+  );
+});

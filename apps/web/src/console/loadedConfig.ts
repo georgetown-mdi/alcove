@@ -48,6 +48,7 @@ import {
 } from "@psi/authoring/advancedInviteTerms";
 import { OPT_IN_TOKEN_MAX_AGE_DAYS } from "@psi/tokenMaxAge";
 import { OWN_COLUMNS_DEFAULT } from "@psi/ownColumnsModel";
+import { hostKeyFingerprintField } from "@psi/sftpServerFields";
 
 import { disclosureOf, setColumnDisclosure } from "@psi/metadataEditing";
 import {
@@ -61,7 +62,7 @@ import {
   byTimeoutField,
   durationFieldForMs,
 } from "./connectionTuningModel";
-import { EMPTY_SFTP_FORM, hostKeyFingerprintField } from "./sftpConnectionForm";
+import { EMPTY_SFTP_FORM } from "./sftpConnectionForm";
 import { EXCHANGE_FILES_DEFAULT } from "./exchangeFilesModel";
 
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";

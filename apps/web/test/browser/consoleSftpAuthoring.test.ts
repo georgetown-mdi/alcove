@@ -14,14 +14,17 @@ import { decodeInvitation } from "@alcove/core/config/invitation";
 import {
   EMPTY_PASSPHRASE_PASTE,
   PASSPHRASE_REQUIRES_PRIVATE_KEY,
+} from "@console/sftpConnectionForm";
+import {
   SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
   UNREADABLE_HOST_PASTE,
-} from "@console/sftpConnectionForm";
+} from "@psi/sftpServerFields";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { SftpCredentialWarnings } from "@console/SftpCredentialWarnings";
 import styles from "@styles/app.module.css";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { pasteText, shownAndHeldText } from "./pasteText";
 import { mintedInvitationResponse } from "./consoleMint";
 import { reachReviewCreate as reachSharedReviewCreate } from "./acceptFixtures";
 
@@ -264,10 +267,7 @@ async function openAndFillForm() {
     "sftp.partner.example",
   );
   await userEvent.fill(page.getByLabelText("Username"), "linkage");
-  await userEvent.fill(
-    page.getByLabelText("Server identity fingerprint"),
-    FINGERPRINT,
-  );
+  await userEvent.fill(page.getByLabelText("Server fingerprint"), FINGERPRINT);
 }
 
 /** Mount the screen, walk to the authoring form, and run one probe the console
@@ -490,20 +490,52 @@ describe("console SFTP connection authoring", () => {
     await reachReviewCreate();
     await page.getByRole("button", { name: "Add connection" }).click();
     const host = page.getByLabelText("SFTP server address");
-    await userEvent.click(host);
-    const clipboardData = new DataTransfer();
-    clipboardData.setData("text/plain", "sftp://u:se@cret@host/a?b");
-    host.element().dispatchEvent(
-      new ClipboardEvent("paste", {
-        clipboardData,
-        bubbles: true,
-        cancelable: true,
-      }),
-    );
+    expect(pasteText(host.element(), "sftp://u:se@cret@host/a?b")).toBe(false);
     await expect.element(host).toHaveValue("");
     await expect
       .element(page.getByText(UNREADABLE_HOST_PASTE))
       .toBeInTheDocument();
+  });
+
+  test("a password in a pasted address is left out of every field", async () => {
+    stubJobApi();
+    app.render(createElement(InviterScreen));
+    await reachReviewCreate();
+    await page.getByRole("button", { name: "Add connection" }).click();
+    const host = page.getByLabelText("SFTP server address");
+    pasteText(host.element(), "sftp://ana:hunter2@sftp.example.org:2222/drop");
+    await expect.element(host).toHaveValue("sftp.example.org");
+    await expect.element(page.getByLabelText("Username")).toHaveValue("ana");
+    await expect
+      .element(page.getByLabelText("Folder", { exact: true }))
+      .toHaveValue("/drop");
+    expect(shownAndHeldText()).not.toContain("hunter2");
+
+    pasteText(host.element(), "sftp://ana:22/hunter2@sftp.example.org");
+    await expect.element(host).toHaveValue("");
+    expect(shownAndHeldText()).not.toContain("hunter2");
+  });
+
+  test("a port that is not decimal digits is refused, and is not read from", async () => {
+    stubJobApi();
+    app.render(createElement(InviterScreen));
+    await reachReviewCreate();
+    await openAndFillForm();
+    await userEvent.fill(
+      page.getByLabelText("File reference"),
+      "@/run/secrets/partner-key",
+    );
+    await page.getByRole("button", { name: "Advanced", exact: true }).click();
+    await userEvent.fill(page.getByLabelText("Port"), "1e1");
+    await expect
+      .element(
+        page.getByRole("button", { name: "Read fingerprint from server" }),
+      )
+      .toBeDisabled();
+    await page.getByRole("button", { name: "Save connection" }).click();
+    await expect
+      .element(page.getByText("Enter a port number between 1 and 65535."))
+      .toBeVisible();
   });
 
   test("separate folders are not saved until the folder to write to is entered", async () => {
@@ -904,7 +936,7 @@ describe("console SFTP connection authoring", () => {
     await userEvent.fill(page.getByLabelText("Username"), "linkage");
     // A 43-char base64url value with no SHA256: prefix is a signing fingerprint.
     await userEvent.fill(
-      page.getByLabelText("Server identity fingerprint"),
+      page.getByLabelText("Server fingerprint"),
       "A".repeat(43),
     );
     await page.getByRole("button", { name: "Save connection" }).click();
@@ -1098,7 +1130,7 @@ describe("console SFTP connection authoring", () => {
     await page.getByRole("button", { name: "Use this fingerprint" }).click();
     // The field now holds the probed value (comparison, then fill).
     await expect
-      .element(page.getByLabelText("Server identity fingerprint"))
+      .element(page.getByLabelText("Server fingerprint"))
       .toHaveValue(PROBE_FINGERPRINT);
 
     await userEvent.fill(
@@ -1136,7 +1168,7 @@ describe("console SFTP connection authoring", () => {
     expect(document.querySelector(`.${styles.peerBytes}`)).toBeNull();
     // Paste stays primary: the operator types the fingerprint and saves.
     await userEvent.fill(
-      page.getByLabelText("Server identity fingerprint"),
+      page.getByLabelText("Server fingerprint"),
       FINGERPRINT,
     );
     await userEvent.fill(
@@ -1274,7 +1306,7 @@ describe("console SFTP connection authoring", () => {
     await expect.element(trigger).toBeDisabled();
     // The probe runs for as long as ~15s; the operator carries on filling the
     // form in the meantime.
-    const fingerprintField = page.getByLabelText("Server identity fingerprint");
+    const fingerprintField = page.getByLabelText("Server fingerprint");
     fingerprintField.element().focus();
 
     gate.settle();

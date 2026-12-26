@@ -144,7 +144,7 @@ async function expectQuestionClosed(): Promise<void> {
 test("invite over SFTP: the connection form and the server key question, from the keyboard", async () => {
   await reachSftpFormByKeyboard();
   await expectStepAccessible(app.container);
-  await typeInto(control("textbox", "SFTP server"), "sftp.example.org");
+  await typeInto(control("textbox", "SFTP server address"), "sftp.example.org");
   await typeInto(control("textbox", "Folder"), "/exchange");
   await typeAccountByKeyboard();
   await expectStepAccessible(app.container);
@@ -167,7 +167,7 @@ test("invite over SFTP: the Save your exchange file screen, from the keyboard", 
 
   await expectHeadingFocused("Save your exchange file");
   await expectStepAccessible(app.container);
-  await typeInto(control("textbox", "SFTP server host"), "sftp.example.org");
+  await typeInto(control("textbox", "SFTP server address"), "sftp.example.org");
   await typeInto(control("textbox", "Username"), "sam");
   expect(document.activeElement?.getAttribute("autocomplete")).toBe("username");
 

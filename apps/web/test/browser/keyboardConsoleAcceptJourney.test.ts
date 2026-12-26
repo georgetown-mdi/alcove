@@ -101,10 +101,7 @@ async function openConnectionFormByKeyboard(): Promise<void> {
 async function runByKeyboard(api: ConsoleJobApi): Promise<void> {
   await openConnectionFormByKeyboard();
   await userEvent.keyboard("linkage");
-  await typeInto(
-    control("textbox", "Server identity fingerprint"),
-    FINGERPRINT,
-  );
+  await typeInto(control("textbox", "Server fingerprint"), FINGERPRINT);
   await typeInto(control("textbox", "File reference"), "@/run/secrets/key");
   await activate(control("button", "Save connection"));
   await expect.element(page.getByText("Ready to try")).toBeInTheDocument();
@@ -164,10 +161,7 @@ test("console accept over SFTP: the connection form's field errors and a refused
 
   await tabTo(control("textbox", "Username"), { backward: true });
   await userEvent.keyboard("linkage");
-  await typeInto(
-    control("textbox", "Server identity fingerprint"),
-    FINGERPRINT,
-  );
+  await typeInto(control("textbox", "Server fingerprint"), FINGERPRINT);
   await typeInto(control("textbox", "File reference"), "@/run/secrets/key");
   await activate(control("button", "Save connection"));
   await expect

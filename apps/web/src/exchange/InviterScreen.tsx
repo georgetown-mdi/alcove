@@ -545,7 +545,7 @@ function transformRefusalAlert(refusal: TransformRefusal): AlertContent {
 /** The SFTP connection fields' errors, for the fields typed in so far: an
  * empty required field holds the create without an error under it. The two
  * folders show theirs while blank, since choosing separate folders is what
- * makes them required. */
+ * makes them required, and so does the server after a refused paste. */
 function typedFieldErrors(
   values: HostedSftpConnectionValues,
 ): HostedSftpConnectionErrors {
@@ -555,7 +555,8 @@ function typedFieldErrors(
       ([field]) =>
         field === "path" ||
         field === "outboundPath" ||
-        values[field as keyof HostedSftpConnectionValues]?.trim() !== "",
+        (field === "host" && values.hostPasteUnreadable === true) ||
+        values[field as keyof HostedSftpConnectionErrors]?.trim() !== "",
     ),
   );
 }

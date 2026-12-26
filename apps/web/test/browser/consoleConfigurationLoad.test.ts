@@ -53,10 +53,7 @@ import {
   CONFIGURATION_CHECK_RUNNING,
   configurationProblemsTitle,
 } from "@console/configurationCheck";
-import {
-  OWN_FOLDER_LABEL,
-  PARTNER_FOLDER_LABEL,
-} from "@recurring/managedDetailModel";
+import { OWN_FOLDER_LABEL, PARTNER_FOLDER_LABEL } from "@psi/sftpServerFields";
 import {
   RETAIN_FILES_LABEL,
   SPLIT_PAIR_RETAIN_LOCKED_REASON,
