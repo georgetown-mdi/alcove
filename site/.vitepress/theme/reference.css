@@ -5,16 +5,6 @@
   --vp-code-lang-color: var(--vp-c-text-2);
 }
 
-/* On a highlighted or diff line two colors fall under 4.5:1 (1.4.3): the
-   themes' comment gray, and the default text of a block with no language. */
-.vp-code span[style*="--shiki-light:#66707B"] {
-  --shiki-light: #57606a !important;
-  --shiki-dark: #9da5ae !important;
-}
-.vp-doc [class*="language-"] code .line:is(.highlighted, .diff) {
-  color: var(--vp-c-text-1);
-}
-
 /* An indented code block gets no scrolling wrapper from VitePress, so it wraps
    (1.4.10). A fenced one scrolls. */
 .vp-doc :not([class*="language-"]) > pre > code {
@@ -37,4 +27,10 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
+}
+
+/* The out-of-sight note on a new-tab link is positioned against its link, so
+   one in a table that scrolls does not widen the page (1.4.10). */
+a:has(> .visually-hidden) {
+  position: relative;
 }

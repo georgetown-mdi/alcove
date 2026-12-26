@@ -175,6 +175,27 @@ function dropHtmlComments(md) {
   );
 }
 
+// The end of the accessible name of a link that opens a new tab, out of sight.
+// `ignore-header` keeps it out of the page outline.
+const NEW_TAB_NOTE =
+  '<span class="visually-hidden ignore-header"> (opens in a new tab)</span>';
+
+// VitePress opens a Markdown link to another site, a mailto: address included,
+// in a new tab.
+function announceNewTabs(md) {
+  const render =
+    md.renderer.rules.link_close ??
+    ((tokens, index, options, env, self) =>
+      self.renderToken(tokens, index, options));
+  md.renderer.rules.link_close = (tokens, index, ...rest) => {
+    const opening = tokens
+      .slice(0, index)
+      .findLast((token) => token.type === "link_open");
+    const note = opening?.attrGet("target") === "_blank" ? NEW_TAB_NOTE : "";
+    return `${note}${render(tokens, index, ...rest)}`;
+  };
+}
+
 /** A sidebar entry for a page, refusing one whose file does not exist. */
 function page(text, path) {
   if (!isSitePage(path)) {
@@ -225,11 +246,12 @@ export default {
     // every `#anchor` link against, so a link that resolves there resolves here.
     anchor: { slugify },
     // A pair whose colors meet 4.5:1 on the code block in both schemes
-    // (WCAG 1.4.3); theme/reference.css corrects what the pair leaves under it.
+    // (WCAG 1.4.3).
     theme: { light: "github-light-high-contrast", dark: "github-dark-default" },
     config: (md) => {
       dropHtmlComments(md);
       linkRepositoryFiles(md);
+      announceNewTabs(md);
       escapeTemplateDelimiters(md);
       guideMarkdown(md);
     },
@@ -244,7 +266,17 @@ export default {
     // name is the button's content.
     search: {
       provider: "local",
-      options: { translations: { button: { buttonAriaLabel: "" } } },
+      options: {
+        translations: { button: { buttonAriaLabel: "" } },
+        // A result's title is the heading's text, so the note on a link in a
+        // heading would show in the results.
+        _render: (source, env, md) => {
+          const html = md.render(source, env);
+          return env.frontmatter?.search === false
+            ? ""
+            : html.replaceAll(NEW_TAB_NOTE, "");
+        },
+      },
     },
     // The reference pages' title leads to the documentation index; the nav's
     // Home and Guides entries are their links to the project pages and the
@@ -255,9 +287,15 @@ export default {
       { text: "Guides", link: "/guides" },
       { text: "Changelog", link: "/CHANGELOG" },
       { text: "Security", link: "/SECURITY" },
-      { text: "Web app", link: WEB_APP_URL },
+      { text: `Web app${NEW_TAB_NOTE}`, link: WEB_APP_URL },
     ],
-    socialLinks: [{ icon: "github", link: REPOSITORY_URL }],
+    socialLinks: [
+      {
+        icon: "github",
+        link: REPOSITORY_URL,
+        ariaLabel: "GitHub (opens in a new tab)",
+      },
+    ],
     repositoryUrl: REPOSITORY_URL,
     webAppUrl: WEB_APP_URL,
     // The menu of the guides and the project pages, drawn by
@@ -307,7 +345,7 @@ export default {
           page("How an exchange communicates", "docs/COMMUNICATION.md"),
           page("Technical specifications", "docs/spec/README.md"),
           {
-            text: "Design notes on GitHub",
+            text: `Design notes on GitHub${NEW_TAB_NOTE}`,
             link: `${REPOSITORY_URL}/tree/main/docs/notes`,
           },
         ],
@@ -316,7 +354,10 @@ export default {
         text: "Project",
         items: [
           page("Changelog", "CHANGELOG.md"),
-          { text: "Releases on GitHub", link: `${REPOSITORY_URL}/releases` },
+          {
+            text: `Releases on GitHub${NEW_TAB_NOTE}`,
+            link: `${REPOSITORY_URL}/releases`,
+          },
           page("Release process", "docs/RELEASES.md"),
           page("Roadmap", "docs/ROADMAP.md"),
           page("Security policy", "SECURITY.md"),

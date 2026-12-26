@@ -65,6 +65,22 @@ describe("zoom (WCAG 1.4.4)", () => {
   });
 });
 
+describe("links that open a new tab (WCAG 2.4.4)", () => {
+  // An element whose opening tag names the target and whose content holds the
+  // note that says so.
+  const announced =
+    /<([A-Za-z][\w.]*)\b[^<]*?target="_blank"[^<>]*(?<!\/)>(?:(?!<\/\1>)[\s\S])*?<NewTabNote \/>\s*<\/\1>/g;
+
+  test("every link that opens one says so in its name", () => {
+    const silent = sourceFiles()
+      .filter((file) =>
+        readFileSync(file, "utf8").replace(announced, "").includes("_blank"),
+      )
+      .map((file) => path.relative(webRoot, file));
+    expect(silent).toEqual([]);
+  });
+});
+
 describe("what the app does not have", () => {
   test("no audio or video, so the time-based media criteria do not apply (WCAG 1.2, 1.4.2)", () => {
     expect(filesMatching(/<(audio|video)\b|new Audio\(|autoPlay/)).toEqual([]);
