@@ -232,7 +232,9 @@ import {
 import { ConfigurationCheckNotice } from "@console/ConfigurationCheckNotice";
 import { MountedConfigurationCard } from "@console/MountedConfigurationCard";
 import { OpenedCredentialCard } from "@console/OpenedCredentialCard";
+import { OtherSettingsCard } from "@console/OtherSettingsCard";
 import { fetchConfigurationCheck } from "@psi/jobClient/configurationCheckClient";
+import { useOtherSettings } from "@console/useOtherSettings";
 
 import {
   CONSOLE_TERMS_APPLY_IDLE,
@@ -410,6 +412,7 @@ import type { ConfigurationHandBackAnswer } from "@psi/jobClient/mountedConfigCl
 import type { ConfigurationTerms } from "@console/configurationHandBack";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { MintedConsoleInvitation } from "@alcove/console-job-api/consoleInvitation";
+import type { OtherSettingsSend } from "@console/useOtherSettings";
 import type { PageMint } from "./keptConfigurationSettingsModel";
 import type { PendingInvitation } from "./pendingInvitation";
 import type { Section } from "./stepRestore";
@@ -692,16 +695,6 @@ export function InviterScreen() {
     };
   }, []);
 
-  // The settings of an alcove.yaml in the working folder, which an invitation
-  // made here takes in place of these steps', read from alcove config show
-  // each time the operator reaches a step before the run, and when the tab
-  // regains focus. A read started on return does not overlap one in flight,
-  // and keeps the held answer where it fails.
-  const workingFolderSettings = useWorkingFolderSettings(
-    isConsoleBuild() && section !== "share",
-    section,
-  );
-
   // Each open and each close of the mounted configuration starts a generation,
   // and so does each answer that says the console wrote it and opened it
   // again: a written save, a made update and an applied one. What an action
@@ -720,6 +713,40 @@ export function InviterScreen() {
   function markConfigurationRewritten(): void {
     nextConfigurationGeneration();
     dispatch({ type: "opened-configuration-rewritten" });
+  }
+  // The settings of an alcove.yaml in the working folder, which an invitation
+  // made here takes in place of these steps', read from alcove config show
+  // each time the operator reaches a step before the run, each time an open
+  // configuration's file is opened or written, and when the tab regains
+  // focus. A read started on return does not overlap one in flight, and keeps
+  // the held answer where it fails.
+  const workingFolderSettings = useWorkingFolderSettings(
+    isConsoleBuild() && section !== "share",
+    section,
+    shownConfigurationGeneration,
+  );
+  // The settings of the open configuration none of the steps' cards edit.
+  const otherSettings = useOtherSettings(
+    isConsoleBuild() &&
+      section === "review" &&
+      mountedConfiguration.status === "opened",
+    openedChannel(mountedConfiguration),
+    workingFolderSettings,
+  );
+  const otherSettingsBlocked = Object.keys(otherSettings.problems).length > 0;
+  // A written save's other settings, and what the page shows of the file as
+  // the console opened it again after writing them.
+  function otherSettingsWritten(
+    answer: ConfigurationHandBackAnswer,
+    sent: OtherSettingsSend | undefined,
+  ): void {
+    if (answer.kind !== "written" || sent === undefined) return;
+    otherSettings.onSaved(sent);
+    if (answer.reopened !== undefined)
+      dispatch({
+        type: "opened-configuration-reopened",
+        answer: answer.reopened,
+      });
   }
   // A terms update the operator pasted, or the file they chose for one, held
   // here rather than in the intake so that opening the configuration again
@@ -774,6 +801,7 @@ export function InviterScreen() {
     await readMountedConfiguration();
   }
   async function readMountedConfiguration(): Promise<void> {
+    otherSettings.reset();
     dispatch({ type: "mounted-configuration-reading" });
     dispatch({
       type: "mounted-configuration-read",
@@ -878,6 +906,14 @@ export function InviterScreen() {
     });
   }, [handsBackInPlace, editor, openedTermsUnedited, csvDelimiter, receipts]);
 
+  const otherSettingsShown =
+    openedRunsInPlace && mountedConfiguration.status === "opened";
+  // A webrtc configuration's steps are saved at the start; an edit of its
+  // other settings can also be saved on its own, as its run may need one.
+  const savesOtherSettingsHere =
+    handsBackInPlace &&
+    (otherSettings.toSave !== undefined || configurationSave.status !== "idle");
+
   // Write the settings these steps edit into the opened configuration's file,
   // for a channel the console does not conduct: the console keeps the file's
   // connection itself, so the save sends only what the steps hold.
@@ -920,8 +956,9 @@ export function InviterScreen() {
     const sent = currentHandBack;
     const { terms, saved } = termsToSave(editor, savesTerms);
     const generation = configurationGeneration.current;
-    const answer = await saveOpenedConfiguration(
-      terms !== undefined
+    const others = otherSettings.toSave;
+    const answer = await saveOpenedConfiguration({
+      ...(terms !== undefined
         ? { ...sent, ...terms }
         : handBackWithoutTerms(
             sent,
@@ -931,9 +968,11 @@ export function InviterScreen() {
               stepsTerms: sent.linkageTerms,
               fileTerms: loadedConfiguration?.linkageTerms,
             }),
-          ),
-    );
+          )),
+      ...(others !== undefined ? { otherSettings: others.values } : {}),
+    });
     if (answer.kind === "unavailable") return saveUnconfirmed();
+    otherSettingsWritten(answer, others);
     return {
       save: configurationSaveState(answer, sent),
       termsTaken: afterSave(answer, saved, generation),
@@ -973,6 +1012,7 @@ export function InviterScreen() {
     if (isConsoleBuild()) void dropSuppliedCredentials();
     setPastedTermsUpdate("");
     setChosenTermsUpdateFile(undefined);
+    otherSettings.reset();
     dispatch({
       type: "loaded-configuration-discarded",
       ...(acquired !== undefined
@@ -1440,12 +1480,17 @@ export function InviterScreen() {
           receipts,
         }
       : undefined;
+  // An edit of the other settings still to be saved, as a written save is
+  // compared against what the steps hold.
+  const otherSettingsEdited =
+    otherSettings.toSave === undefined ? {} : { otherSettingsEdited: true };
   const currentOwnSettings =
     ownSettingsDrafts === undefined
       ? undefined
       : {
           ...ownSettings(ownSettingsDrafts),
           ...(openedSftpEdit !== undefined ? { connectionEdited: true } : {}),
+          ...otherSettingsEdited,
         };
   const ownSettingsSaveHeld =
     ownSettingsDrafts !== undefined &&
@@ -1484,8 +1529,9 @@ export function InviterScreen() {
       includeMatchingKey: choices.includeMatchingKey,
     });
     const generation = configurationGeneration.current;
-    const answer = await saveOpenedConfigurationSettings(
-      ownSettingsSave(
+    const others = otherSettings.toSave;
+    const answer = await saveOpenedConfigurationSettings({
+      ...ownSettingsSave(
         openedOwnSettings,
         sent,
         terms,
@@ -1494,8 +1540,10 @@ export function InviterScreen() {
           ? openedServerChange(loadedSftpForm, openedSftpEdit)
           : undefined,
       ),
-    );
+      ...(others !== undefined ? { otherSettings: others.values } : {}),
+    });
     if (answer.kind === "unavailable") return saveUnconfirmed();
+    otherSettingsWritten(answer, others);
     const connection =
       answer.kind === "written" ? answer.connection : undefined;
     if (answer.kind === "written")
@@ -3327,6 +3375,7 @@ export function InviterScreen() {
                   disabled:
                     writeUnconfirmed ||
                     openProblems.length > 0 ||
+                    otherSettingsBlocked ||
                     configurationSave.status === "saving" ||
                     termsUpdate.status === "making" ||
                     (ownSettingsDrafts !== undefined
@@ -3339,12 +3388,26 @@ export function InviterScreen() {
                 {...(createAlert !== undefined ? { startSaveWarnings } : {})}
                 configurationSave={configurationSaveShown(
                   configurationSave,
-                  currentOwnSettings ?? currentHandBack,
+                  currentOwnSettings ??
+                    (currentHandBack && {
+                      ...currentHandBack,
+                      ...otherSettingsEdited,
+                    }),
                 )}
-                {...(saveBackOffered
+                {...(otherSettingsShown
                   ? {
-                      termsNotSaved: openedTermsEdited,
-                      configurationSaveHeld: writeUnconfirmed,
+                      otherSettings: (
+                        <OtherSettingsCard otherSettings={otherSettings} />
+                      ),
+                      otherSettingsBlocked,
+                      savesOtherSettings: savesOtherSettingsHere,
+                    }
+                  : {})}
+                {...(saveBackOffered || savesOtherSettingsHere
+                  ? {
+                      termsNotSaved: saveBackOffered && openedTermsEdited,
+                      configurationSaveHeld:
+                        writeUnconfirmed || otherSettingsBlocked,
                       onSaveConfiguration: () => void saveConfiguration(),
                       onReopenConfiguration: () =>
                         void openMountedConfiguration(),
@@ -3359,6 +3422,7 @@ export function InviterScreen() {
                       configurationSaveHeld:
                         writeUnconfirmed ||
                         ownSettingsSaveHeld ||
+                        otherSettingsBlocked ||
                         termsSaveAndMake.status === "saving",
                     }
                   : {})}

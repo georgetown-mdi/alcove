@@ -21,6 +21,7 @@ import {
   receiptsWithoutOpenedIdentity,
   termsPlacedInPart,
   withConfigurationCheck,
+  withReopenedFile,
   withRewrittenFile,
   withSavedConnection,
   withSuppliedCredentials,
@@ -656,6 +657,12 @@ export type InviterScreenAction =
   /** The console may have rewritten the open configuration's file, and the
    * check of the file as it is has yet to answer. */
   | { type: "opened-configuration-rewritten" }
+  /** A save wrote a setting no card edits, and the console opened the file
+   * again: what the page shows of it follows, and no step is filled again. */
+  | {
+      type: "opened-configuration-reopened";
+      answer: Extract<MountedConfigurationAnswer, { kind: "opened" }>;
+    }
   /** The answer to `write`, sent for the open configuration, did not say
    * whether it was made. */
   | { type: "configuration-write-unconfirmed"; write: ConfigurationWrite }
@@ -1323,6 +1330,14 @@ function applyAction(
       return {
         ...state,
         mountedConfiguration: withRewrittenFile(state.mountedConfiguration),
+      };
+    case "opened-configuration-reopened":
+      return {
+        ...state,
+        mountedConfiguration: withReopenedFile(
+          state.mountedConfiguration,
+          action.answer,
+        ),
       };
     case "configuration-write-unconfirmed":
       return withUnconfirmedWrite(state, action.write);

@@ -883,6 +883,7 @@ describe("the create gate and the two sentences that state it", () => {
     connectionTuningBlocked: false,
     runDiagnosticsBlocked: false,
     receiptsBlocked: false,
+    otherSettingsBlocked: false,
     signingIdentityDivergence: undefined,
     problemCount: 0,
   };
@@ -986,6 +987,14 @@ describe("the create gate and the two sentences that state it", () => {
         "Resolve the receipts-and-record-keeping settings above to continue.",
       announcement:
         "Resolve the receipts-and-record-keeping settings above before you can create.",
+    },
+    {
+      gate: "otherSettingsBlocked",
+      gates: { ...clearGates, otherSettingsBlocked: true },
+      statusLine:
+        "Correct the other settings in alcove.yaml above to continue.",
+      announcement:
+        "Correct the other settings in alcove.yaml above before you can create.",
     },
     {
       gate: "signingIdentityDivergence",

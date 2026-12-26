@@ -145,6 +145,80 @@ function inPlaceSigningIdentityOf(
   return { identityFile, consoleLocation: { mount, subPath } };
 }
 
+/** The answer a read's body gives, `unavailable` for one this cannot
+ * narrow. */
+function mountedConfigurationOf(body: unknown): MountedConfigurationAnswer {
+  if (!isRecord(body) || typeof body.present !== "boolean")
+    return { kind: "unavailable" };
+  if (!body.present) return { kind: "absent" };
+  const document = documentOf(body.document);
+  const carriedThrough = namesOf(body.carriedThrough);
+  const warnings = namesOf(body.warnings);
+  const inlineCredentials =
+    body.inlineCredentials === undefined
+      ? undefined
+      : namesOf(body.inlineCredentials);
+  const consoleOwnedCredentials =
+    body.consoleOwnedCredentials === undefined
+      ? undefined
+      : namesOf(body.consoleOwnedCredentials);
+  const unreadableCredentials =
+    body.unreadableCredentials === undefined
+      ? undefined
+      : namesOf(body.unreadableCredentials);
+  const suppliedCredentials =
+    body.suppliedCredentials === undefined
+      ? undefined
+      : namesOf(body.suppliedCredentials);
+  const {
+    relayRegistrarNamed,
+    sharedFolderHoldsWorkingFolder,
+    sharedFolderHoldsKeyFolder,
+  } = body;
+  const inPlaceSigningIdentity =
+    body.inPlaceSigningIdentity === undefined
+      ? undefined
+      : inPlaceSigningIdentityOf(body.inPlaceSigningIdentity);
+  if (
+    inPlaceSigningIdentity === null ||
+    document === null ||
+    carriedThrough === null ||
+    warnings === null ||
+    inlineCredentials === null ||
+    consoleOwnedCredentials === null ||
+    unreadableCredentials === null ||
+    suppliedCredentials === null ||
+    (relayRegistrarNamed !== undefined && relayRegistrarNamed !== true) ||
+    (sharedFolderHoldsWorkingFolder !== undefined &&
+      sharedFolderHoldsWorkingFolder !== true) ||
+    (sharedFolderHoldsKeyFolder !== undefined &&
+      sharedFolderHoldsKeyFolder !== true)
+  )
+    return { kind: "unavailable" };
+  return {
+    kind: "opened",
+    document,
+    carriedThrough,
+    warnings,
+    ...(inlineCredentials !== undefined ? { inlineCredentials } : {}),
+    ...(consoleOwnedCredentials !== undefined
+      ? { consoleOwnedCredentials }
+      : {}),
+    ...(unreadableCredentials !== undefined ? { unreadableCredentials } : {}),
+    ...(suppliedCredentials !== undefined ? { suppliedCredentials } : {}),
+    ...(relayRegistrarNamed === true
+      ? { relayRegistrarNamed: true as const }
+      : {}),
+    ...(sharedFolderHoldsWorkingFolder === true
+      ? { sharedFolderHoldsWorkingFolder: true as const }
+      : {}),
+    ...(sharedFolderHoldsKeyFolder === true
+      ? { sharedFolderHoldsKeyFolder: true as const }
+      : {}),
+    ...(inPlaceSigningIdentity !== undefined ? { inPlaceSigningIdentity } : {}),
+  };
+}
+
 /**
  * Read the configuration mounted beside the console's working directory.
  *
@@ -176,77 +250,7 @@ export async function fetchMountedConfiguration(
       response,
       MAX_JOB_LISTING_RESPONSE_BYTES,
     );
-    if (!isRecord(body) || typeof body.present !== "boolean")
-      return { kind: "unavailable" };
-    if (!body.present) return { kind: "absent" };
-    const document = documentOf(body.document);
-    const carriedThrough = namesOf(body.carriedThrough);
-    const warnings = namesOf(body.warnings);
-    const inlineCredentials =
-      body.inlineCredentials === undefined
-        ? undefined
-        : namesOf(body.inlineCredentials);
-    const consoleOwnedCredentials =
-      body.consoleOwnedCredentials === undefined
-        ? undefined
-        : namesOf(body.consoleOwnedCredentials);
-    const unreadableCredentials =
-      body.unreadableCredentials === undefined
-        ? undefined
-        : namesOf(body.unreadableCredentials);
-    const suppliedCredentials =
-      body.suppliedCredentials === undefined
-        ? undefined
-        : namesOf(body.suppliedCredentials);
-    const {
-      relayRegistrarNamed,
-      sharedFolderHoldsWorkingFolder,
-      sharedFolderHoldsKeyFolder,
-    } = body;
-    const inPlaceSigningIdentity =
-      body.inPlaceSigningIdentity === undefined
-        ? undefined
-        : inPlaceSigningIdentityOf(body.inPlaceSigningIdentity);
-    if (
-      inPlaceSigningIdentity === null ||
-      document === null ||
-      carriedThrough === null ||
-      warnings === null ||
-      inlineCredentials === null ||
-      consoleOwnedCredentials === null ||
-      unreadableCredentials === null ||
-      suppliedCredentials === null ||
-      (relayRegistrarNamed !== undefined && relayRegistrarNamed !== true) ||
-      (sharedFolderHoldsWorkingFolder !== undefined &&
-        sharedFolderHoldsWorkingFolder !== true) ||
-      (sharedFolderHoldsKeyFolder !== undefined &&
-        sharedFolderHoldsKeyFolder !== true)
-    )
-      return { kind: "unavailable" };
-    return {
-      kind: "opened",
-      document,
-      carriedThrough,
-      warnings,
-      ...(inlineCredentials !== undefined ? { inlineCredentials } : {}),
-      ...(consoleOwnedCredentials !== undefined
-        ? { consoleOwnedCredentials }
-        : {}),
-      ...(unreadableCredentials !== undefined ? { unreadableCredentials } : {}),
-      ...(suppliedCredentials !== undefined ? { suppliedCredentials } : {}),
-      ...(relayRegistrarNamed === true
-        ? { relayRegistrarNamed: true as const }
-        : {}),
-      ...(sharedFolderHoldsWorkingFolder === true
-        ? { sharedFolderHoldsWorkingFolder: true as const }
-        : {}),
-      ...(sharedFolderHoldsKeyFolder === true
-        ? { sharedFolderHoldsKeyFolder: true as const }
-        : {}),
-      ...(inPlaceSigningIdentity !== undefined
-        ? { inPlaceSigningIdentity }
-        : {}),
-    };
+    return mountedConfigurationOf(body);
   } catch {
     return { kind: "unavailable" };
   }
@@ -319,13 +323,15 @@ export type ConfigurationHandBackAnswer =
    * `warnings` where the edit warns of something, each raw apart from redacted
    * key material. `reopenRefusal` where it wrote the file but could not open
    * it again: the console's reason, in its own words. `connection` where the
-   * save changed the SFTP connection: the one the file then names. */
+   * save changed the SFTP connection: the one the file then names. `reopened`
+   * where it changed a setting no card edits: the file as opened again. */
   | {
       kind: "written";
       unchanged?: true;
       warnings?: Array<string>;
       reopenRefusal?: string;
       connection?: SavedSftpConnection;
+      reopened?: Extract<MountedConfigurationAnswer, { kind: "opened" }>;
     }
   /** The console refused, in its own words: what stopped it and what to do.
    * `changedSinceOpened` where the file is not the one the console opened or
@@ -431,7 +437,7 @@ async function sendConfigurationSave(
     if (!response.ok) return { kind: "unavailable" };
     const body: unknown = await readJsonOrNull(
       response,
-      MAX_JOB_STATUS_RESPONSE_BYTES,
+      MAX_JOB_LISTING_RESPONSE_BYTES,
     );
     if (!isRecord(body) || body.written !== true)
       return { kind: "unavailable" };
@@ -440,6 +446,7 @@ async function sendConfigurationSave(
       ? body.warnings.filter((warning) => typeof warning === "string")
       : [];
     const connection = savedConnectionOf(body.connection);
+    const reopened = mountedConfigurationOf(body.reopened);
     return {
       kind: "written",
       ...(body.unchanged === true ? { unchanged: true as const } : {}),
@@ -448,6 +455,7 @@ async function sendConfigurationSave(
         ? { reopenRefusal }
         : {}),
       ...(connection !== undefined ? { connection } : {}),
+      ...(reopened.kind === "opened" ? { reopened } : {}),
     };
   } catch {
     return { kind: "unavailable" };

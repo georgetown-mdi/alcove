@@ -92,6 +92,7 @@ import { mintedInvitationResponse } from "./consoleMint";
 
 import type { CheckProblem } from "@alcove/cli-contract";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { OtherSetting } from "@alcove/console-job-api/otherSettings";
 import type { SharedSigningKey } from "@psi/jobClient/signingIdentityClient";
 
 // The load offer as the operator meets it on the file step: the three states the
@@ -399,6 +400,7 @@ function stubConfigRoute(
       unchanged?: true;
       warnings?: Array<string>;
       connection?: unknown;
+      reopened?: unknown;
     };
     createRefusal?: string;
     /** The body `GET /api/jobs/rendezvous` answers, no mount by default. */
@@ -413,6 +415,10 @@ function stubConfigRoute(
     secretsEntries?: Array<{ name: string; kind: "dir" | "file" }>;
     /** The body `GET /api/jobs/config/show` answers, no file by default. */
     configShow?: unknown;
+    /** What that route answers once a save was written. */
+    configShowAfterSave?: unknown;
+    /** The settings `GET /api/jobs/config/settings` lists; none by default. */
+    otherSettings?: Array<OtherSetting>;
     /** The body `GET /api/jobs/config/check` answers, no problems by
      * default. */
     check?: unknown;
@@ -562,7 +568,12 @@ function stubConfigRoute(
         });
       }
       if (url === "/api/jobs/config/show")
-        return json(mount.configShow ?? { present: false });
+        return json(
+          (saved ? mount.configShowAfterSave : undefined) ??
+            mount.configShow ?? { present: false },
+        );
+      if (url === "/api/jobs/config/settings")
+        return json({ settings: mount.otherSettings ?? [] });
       if (url === "/api/jobs/invitation" && init?.method === "POST") {
         mintedBodies.push(JSON.parse(String(init.body)) as unknown);
         return mintedInvitationResponse(String(init.body));
@@ -1054,7 +1065,7 @@ async function reviewKeylessWebrtcRun(): Promise<void> {
     .toBeInTheDocument();
   expect(serverAddresses).toEqual([]);
   await expect
-    .element(page.getByText(/WebRTC connection, its tuning included/))
+    .element(page.getByText(/WebRTC connection as your file states it/))
     .toBeInTheDocument();
   await expect
     .element(disclosureToggle(/Connection tuning/))
@@ -1295,6 +1306,141 @@ describe("the open configuration over the files it is derived across", () => {
       .click();
   }
 
+  /** Open a webrtc configuration naming a coordination server, whose other
+   * settings are that server's name and the run's timeout, and enter
+   * `host` for the first. A save answers the file opened again. */
+  async function editOtherHost(host: string): Promise<void> {
+    const shown = (value: string) => ({
+      present: true,
+      version: CONFIG_SHOW_OUTPUT_VERSION,
+      settings: [
+        { key: "connection.channel", source: "file", value: "webrtc" },
+        { key: "connection.server.host", source: "file", value },
+      ],
+    });
+    const { document, ...reopened } = inPlaceBody();
+    stubConfigRoute(
+      { status: 200, body: inPlaceBody() },
+      {
+        files: [CLIENTS_FILE],
+        otherSettings: [
+          {
+            name: "connection.server.host",
+            channels: ["webrtc"],
+            forms: [{ kind: "text" }],
+            help: "The server both parties connect through.",
+          },
+          {
+            name: "connection.options.peer_timeout_ms",
+            channels: ["webrtc"],
+            forms: [{ kind: "integer", minimum: 1 }],
+            help: "How long a run waits.",
+          },
+          {
+            name: "connection.path",
+            channels: ["filedrop"],
+            forms: [{ kind: "text" }],
+            help: "The shared folder.",
+          },
+        ],
+        configShow: shown("signal.example.org"),
+        configShowAfterSave: shown(host),
+        saveAnswer: {
+          written: true,
+          reopened: {
+            ...reopened,
+            document: {
+              ...(document as Record<string, unknown>),
+              signalingServer: `wss://${host}/api/`,
+            },
+          },
+        },
+      },
+    );
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    await commitFile();
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+    expect(
+      page.getByRole("button", { name: "Save changes to alcove.yaml" }).query(),
+    ).toBeNull();
+    await openDisclosure(/^Other settings in alcove\.yaml/);
+    await openDisclosure(/^Server/);
+    await expect
+      .element(page.getByLabelText("connection.server.host", { exact: true }))
+      .toHaveValue("signal.example.org");
+    await page
+      .getByLabelText("connection.server.host", { exact: true })
+      .fill(host);
+  }
+
+  test("a webrtc configuration's other setting is saved on its own, and the step then shows the file as it is", async () => {
+    await editOtherHost("signal2.example.org");
+    await page
+      .getByRole("button", { name: "Save changes to alcove.yaml" })
+      .click();
+    await expect.element(page.getByText(SETTINGS_SAVED)).toBeInTheDocument();
+    expect(savedBodies).toHaveLength(1);
+    expect(savedBodies[0]).toMatchObject({
+      otherSettings: { "connection.server.host": "signal2.example.org" },
+    });
+    await expect
+      .element(page.getByText("wss://signal2.example.org/api/"))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByLabelText("connection.server.host", { exact: true }))
+      .toHaveValue("signal2.example.org");
+    await expect
+      .element(page.getByLabelText("connection.server.host", { exact: true }))
+      .toHaveAccessibleDescription(/Set in alcove\.yaml\.$/);
+    await expect.element(page.getByText(SETTINGS_SAVED)).toBeInTheDocument();
+    expect(page.getByText("connection.path").query()).toBeNull();
+  });
+
+  test("starting the exchange saves an edited other setting first", async () => {
+    await editOtherHost("signal2.example.org");
+    await page
+      .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
+      .click();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+    expect(writes).toEqual(["save", "create"]);
+    expect(savedBodies[0]).toMatchObject({
+      otherSettings: { "connection.server.host": "signal2.example.org" },
+    });
+  });
+
+  test("a value an other setting cannot take holds the save and the start until it is corrected", async () => {
+    await editOtherHost("signal2.example.org");
+    await openDisclosure(/^Timeouts and retries/);
+    const timeout = page.getByLabelText("connection.options.peer_timeout_ms", {
+      exact: true,
+    });
+    await timeout.fill("soon");
+    for (const name of [
+      "Save changes to alcove.yaml",
+      START_OPENED_EXCHANGE_LABEL,
+    ])
+      await expect.element(page.getByRole("button", { name })).toBeDisabled();
+    await expect
+      .element(
+        page
+          .getByText("Correct the other settings in alcove.yaml above", {
+            exact: false,
+          })
+          .first(),
+      )
+      .toBeInTheDocument();
+    await timeout.fill("60000");
+    await expect
+      .element(page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }))
+      .toBeEnabled();
+  });
+
   test("a webrtc configuration stating no relay is saved and then run in place", async () => {
     await reviewInPlaceRun();
     await expect
@@ -1313,7 +1459,9 @@ describe("the open configuration over the files it is derived across", () => {
       .element(page.getByText(OPENED_EXCHANGE_RUNS_IN_PLACE).first())
       .toBeInTheDocument();
     await expect
-      .element(page.getByText(/the run uses it as it is/).first())
+      .element(
+        page.getByText(/WebRTC connection as your file states it/).first(),
+      )
       .toBeInTheDocument();
     await page
       .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
@@ -1533,7 +1681,7 @@ describe("the open configuration over the files it is derived across", () => {
     expect(app.container.textContent).toContain(
       `Allowed relays: relay.example.org, other.example.net:443. ${OPENED_ALLOWED_RELAYS_ONLY}`,
     );
-    expect(OPENED_SIGNALING_SERVER_NOTE).toContain("connection.allowed_relays");
+    expect(OPENED_SIGNALING_SERVER_NOTE).toContain("allowed relays");
     await expect
       .element(page.getByText(OPENED_SIGNALING_SERVER_NOTE))
       .toBeInTheDocument();
@@ -1980,6 +2128,64 @@ describe("the open configuration over the files it is derived across", () => {
       .toBeInTheDocument();
     expect(savedBodies).toEqual([]);
   }
+
+  test("an sftp file's other settings save with the steps', and none a card edits is among them", async () => {
+    stubConfigRoute(
+      {
+        status: 200,
+        body: openedBody({ ...CONFIG_DOCUMENT, metadata: STATED_COLUMNS }),
+      },
+      {
+        files: [CLIENTS_FILE],
+        otherSettings: [
+          {
+            name: "signing.partner_fingerprint",
+            channels: ["sftp", "filedrop", "webrtc"],
+            forms: [{ kind: "text" }],
+            help: "The partner's fingerprint.",
+          },
+          {
+            name: "connection.options.peer_timeout_ms",
+            channels: ["webrtc"],
+            forms: [{ kind: "integer" }],
+            help: "How long a run waits.",
+          },
+        ],
+        configShow: {
+          present: true,
+          version: CONFIG_SHOW_OUTPUT_VERSION,
+          settings: [
+            { key: "connection.channel", source: "file", value: "sftp" },
+          ],
+        },
+      },
+    );
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    await commitFile();
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+    await openDisclosure(/^Other settings in alcove\.yaml/);
+    await openDisclosure(/^Signing/);
+    const pin = `${"C".repeat(42)}A`;
+    await page
+      .getByLabelText("signing.partner_fingerprint", { exact: true })
+      .fill(pin);
+    expect(
+      page.getByText("connection.options.peer_timeout_ms").query(),
+    ).toBeNull();
+    await page
+      .getByRole("button", { name: "Save changes to alcove.yaml" })
+      .click();
+    await expect.element(page.getByText(SETTINGS_SAVED)).toBeInTheDocument();
+    expect(savedBodies).toEqual([
+      { otherSettings: { "signing.partner_fingerprint": pin } },
+    ]);
+  });
 
   test("a changed connection is saved with the other settings, and only what changed", async () => {
     await editOpenedHost(

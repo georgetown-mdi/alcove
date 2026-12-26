@@ -462,13 +462,13 @@ describe("a webrtc configuration stating a relay", () => {
     expect(CONFIGURATION_ALREADY_SAVED).toContain("nothing was written");
   });
 
-  test("its connection settings are held from the file, with a sentence", () => {
+  test("its connection settings are not on the cards, with a sentence naming where they are", () => {
     const notice = connectionSettingsHeldNotice(
       mountedConfigurationRead(openedWebrtc()).state,
     );
     expect(notice).toContain("WebRTC connection");
-    expect(notice).toMatch(/exactly as your file states it/);
-    expect(notice).toMatch(/Edit those settings in alcove\.yaml itself/);
+    expect(notice).toMatch(/as your file states it/);
+    expect(notice).toMatch(/open Other settings in alcove\.yaml below/);
   });
 
   test("a channel the console conducts holds no connection setting", () => {
@@ -926,7 +926,7 @@ describe("a webrtc configuration stating no relay settings", () => {
   test("its connection settings are held from the file, as the run uses them", () => {
     const notice = connectionSettingsHeldNotice(state);
     expect(notice).toContain("WebRTC connection");
-    expect(notice).toMatch(/the run uses it as it is/);
+    expect(notice).toMatch(/The run uses .* as your file states it/);
   });
 
   test("the invitation of its run names the server the file names", () => {

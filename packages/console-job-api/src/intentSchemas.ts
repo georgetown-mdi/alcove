@@ -64,6 +64,7 @@ import type {
 } from "@alcove/core/config/signing";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { OpenedSftpServerChange } from "./sftpConnection.ts";
+import type { OtherSettingValues } from "./otherSettings.ts";
 import type { PeerIdFieldSource } from "@alcove/connection-settings/peerIdTemplate";
 import type { RelayLocator } from "@alcove/connection-settings/connection";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
@@ -1389,6 +1390,13 @@ export const jobCreateIntentSchema: z.ZodType<JobCreateIntent> = z
     UNNAMED_CERTIFICATE_PARTY_ISSUE,
   );
 
+/** The settings no card edits that a save changes. The edit judges each name
+ * and value (`otherSettingRequests` in `apps/console/src/jobs`). */
+const otherSettingValuesSchema: z.ZodType<OtherSettingValues> = z.record(
+  z.string(),
+  z.union([z.string(), z.number(), z.boolean(), z.array(z.string()), z.null()]),
+);
+
 const TERMS_BLOCKS_NEED_TERMS_ISSUE = {
   message: "metadata and standardization are only admissible with linkageTerms",
   path: ["linkageTerms"],
@@ -1425,6 +1433,7 @@ export interface JobConfigurationHandBack {
    * is the one written into a file that names no identity. */
   signing: JobSigningChoice;
   retentionDisposition?: string;
+  otherSettings?: OtherSettingValues;
 }
 
 /** Zod schema for a {@link JobConfigurationHandBack}: strict, and each field
@@ -1440,6 +1449,7 @@ export const jobConfigurationHandBackSchema: z.ZodType<JobConfigurationHandBack>
       csvDelimiter: jobExchangeIntentCommonFields.csvDelimiter,
       signing: jobSigningChoiceSchema,
       retentionDisposition: jobExchangeIntentCommonFields.retentionDisposition,
+      otherSettings: otherSettingValuesSchema.optional(),
     })
     .refine(certificateModeNamesThisParty, UNNAMED_CERTIFICATE_PARTY_ISSUE)
     .refine(termsBlocksNeedLinkageTerms, TERMS_BLOCKS_NEED_TERMS_ISSUE);
@@ -1485,7 +1495,8 @@ export interface JobConfigurationSettings {
  * file's; neither is admissible without it. `server` is the change to an sftp
  * file's connection. `identityLocation` is where the
  * identity a signed run in place signs with is kept, written only into an
- * sftp file naming no identity file. Contract:
+ * sftp file naming no identity file. `otherSettings` are the settings no card
+ * edits. Contract:
  * docs/spec/SERVER_JOB_CONFIGURATION.md, "Saving settings to an opened
  * configuration".
  */
@@ -1495,6 +1506,7 @@ export interface JobConfigurationSettingsSave extends JobConfigurationSettings {
   standardization?: Standardization;
   server?: OpenedSftpServerChange;
   identityLocation?: JobSigningIdentityLocation;
+  otherSettings?: OtherSettingValues;
 }
 
 const hostKeyFingerprintSchema = z
@@ -1600,6 +1612,7 @@ export const jobConfigurationSettingsSaveSchema: z.ZodType<JobConfigurationSetti
       standardization: jobExchangeIntentCommonFields.standardization,
       server: openedSftpServerChangeSchema.optional(),
       identityLocation: jobSigningIdentityLocationSchema.optional(),
+      otherSettings: otherSettingValuesSchema.optional(),
     })
     .refine(termsBlocksNeedLinkageTerms, TERMS_BLOCKS_NEED_TERMS_ISSUE);
 

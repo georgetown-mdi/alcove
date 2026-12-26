@@ -215,6 +215,9 @@ export function ReviewCreateSection({
   savesOwnSettings = false,
   termsNotSaved = false,
   configurationSaveHeld = false,
+  otherSettings,
+  otherSettingsBlocked = false,
+  savesOtherSettings = false,
   onReopenConfiguration,
   allowedRelays,
   connectionSettings,
@@ -382,6 +385,14 @@ export function ReviewCreateSection({
    * which its card reports as a problem, or the edited-terms warning's own
    * save is running. */
   configurationSaveHeld?: boolean;
+  /** The opened configuration's settings no card here edits
+   * (`OtherSettingsCard`). */
+  otherSettings?: ReactNode;
+  /** One of them holds a value a save cannot send. */
+  otherSettingsBlocked?: boolean;
+  /** A save of them is offered, or was made, on a configuration whose steps
+   * are otherwise saved only at the start. */
+  savesOtherSettings?: boolean;
   /** Open the configuration again, offered beside a save refused over a file
    * that changed since it was opened. */
   onReopenConfiguration?: () => void;
@@ -635,6 +646,7 @@ export function ReviewCreateSection({
       connectionTuningBlocked,
       runDiagnosticsBlocked,
       receiptsBlocked: receiptsHeldOn === "settings",
+      otherSettingsBlocked,
       signingIdentityDivergence: identityDivergence,
       problemCount: problems.length,
     },
@@ -647,7 +659,7 @@ export function ReviewCreateSection({
   // present when the section mounts still announces.
   const readiness = useDeferredAnnouncement(createStatus.announcement);
   const saveOffered =
-    (runWithheld !== undefined || savesOwnSettings) &&
+    (runWithheld !== undefined || savesOwnSettings || savesOtherSettings) &&
     onSaveConfiguration !== undefined;
   const configurationSaving = configurationSave?.status === "saving";
   const saveReopenRefused =
@@ -949,6 +961,7 @@ export function ReviewCreateSection({
           />
         </>
       )}
+      {otherSettings}
       {hostedSftpShown !== undefined && (
         <ExchangeFilesCard
           draft={exchangeFiles}
@@ -1073,8 +1086,10 @@ export function ReviewCreateSection({
             }
           >
             {configurationSave?.status === "saved"
-              ? configurationSavedLine(configurationSave, savesOwnSettings) +
-                (termsNotSaved ? ` ${CONFIGURATION_TERMS_NOT_SAVED}` : "")
+              ? configurationSavedLine(
+                  configurationSave,
+                  runWithheld === undefined || savesOwnSettings,
+                ) + (termsNotSaved ? ` ${CONFIGURATION_TERMS_NOT_SAVED}` : "")
               : configurationSave?.status === "failed"
                 ? configurationNotSavedLine(configurationSave)
                 : ""}

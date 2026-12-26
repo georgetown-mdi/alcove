@@ -4,6 +4,7 @@ import { route as ConfigApplyTermsRoute } from "./routes/config/apply-terms";
 import { route as ConfigCheckRoute } from "./routes/config/check";
 import { route as ConfigPreviewTermsRoute } from "./routes/config/preview-terms";
 import { route as ConfigRoute } from "./routes/config";
+import { route as ConfigSettingsRoute } from "./routes/config/settings";
 import { route as ConfigShowRoute } from "./routes/config/show";
 import { route as ConsoleIdRoute } from "./routes/console-id";
 import { route as CoverageRoute } from "./routes/inputs/coverage";
@@ -55,6 +56,7 @@ export const jobRoutes: ReadonlyArray<JobRouteDefinition> = [
   JobsRoute,
   ConfigRoute,
   ConfigShowRoute,
+  ConfigSettingsRoute,
   ConfigCheckRoute,
   TermsUpdateRoute,
   ConfigApplyTermsRoute,

@@ -428,7 +428,8 @@ export function handBackSettings(
  * - `saved`: the file was changed; `warnings` holds what the edit warns of,
  *   and `reopenRefusal`, where the console could not open what it wrote, the
  *   refusal's own words. `connection` is the SFTP connection the reopened
- *   file names, where the save changed it.
+ *   file names, where the save changed it, and `reopened` the reopened file
+ *   whole, as a `GET` states it, where the save changed a setting no card edits.
  * - `unchanged`: there was nothing to change, or the file already stated it.
  * - `busy`: another save is running.
  * - `refused`: the console refused before editing anything; `message` says
@@ -441,6 +442,7 @@ export type ConfigurationSettingsSaveResult =
       warnings: Array<string>;
       reopenRefusal?: string;
       connection?: SavedSftpConnection;
+      reopened?: LoadedConfigurationResponse;
     }
   | { kind: "unchanged" }
   | { kind: "busy" }
@@ -3159,6 +3161,9 @@ export class JobManager {
                 }),
               }
             : {}),
+          ...(handBack.otherSettings !== undefined
+            ? { otherSettings: handBack.otherSettings }
+            : {}),
         },
       };
     });
@@ -3196,6 +3201,7 @@ export class JobManager {
       standardization,
       identityLocation,
       server,
+      otherSettings,
       ...settings
     } = save;
     const terms =
@@ -3234,6 +3240,7 @@ export class JobManager {
           settings,
           ...(serverEdit !== undefined ? { server: serverEdit.server } : {}),
           ...(terms !== undefined ? { terms } : {}),
+          ...(otherSettings !== undefined ? { otherSettings } : {}),
           ...(runsInPlaceHere(document) &&
           signingMode === "certificate" &&
           inPlaceSigningIdentityFile(document) === undefined
@@ -3316,8 +3323,9 @@ export class JobManager {
         save.edit.server ?? {},
       );
       let connection: SavedSftpConnection | undefined;
+      let reopened: LoadedConfigurationResponse;
       try {
-        const reopened = this.openAndKeepConfiguration();
+        reopened = this.openAndKeepConfiguration();
         if (save.edit.server !== undefined)
           connection = savedSftpConnection(reopened);
       } catch (error) {
@@ -3329,6 +3337,7 @@ export class JobManager {
         kind: "saved",
         warnings,
         ...(connection !== undefined ? { connection } : {}),
+        ...(save.edit.otherSettings !== undefined ? { reopened } : {}),
       };
     });
   }

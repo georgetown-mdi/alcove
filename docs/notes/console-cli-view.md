@@ -42,10 +42,12 @@ Each is the console deciding something the CLI also decides, so a change to the 
 The CLI exposes an interface for the console, declared once in `@alcove/cli-contract` beside the event stream and usable by command-line users too:
 
 - `alcove config show --json`: every setting, its value, its source (file, default, invitation), and any problem.
-- `alcove config describe --json`: the settings themselves (type, allowed values, help, editable).
 - `alcove check --json`: everything a run needs, checked against this file (files present, folders reachable inside the container, signing identity, the relay if asked), each problem with a cause and a remedy.
 - Remedies as data: change setting X, run command Y, ask your partner, mount folder Z. Each app keeps one wording per remedy kind.
 - The action commands as they are (`invite`, `accept`, `exchange`, `verify`, `signing fingerprint`) and their event stream.
+
+What each setting is (type, allowed values, help, whether it can be edited) comes from no command: it is one list in code both apps use, `@alcove/party-files/changeableSettings`.
+`alcove config set` judges a name by it, and the console's server hands the page the part its cards do not edit.
 
 ### 2. A server that decides nothing
 
@@ -96,7 +98,7 @@ The paths are listed in [CONSOLE.md](../CONSOLE.md#running-the-container).
 1. `alcove config show` and `alcove check`, with structured remedies. This step stands alone: the CLI gains a check of a configuration, useful without the console. Whether the check is its own command or an `alcove doctor` subcommand on doctor's verdict contract ([CLI_DOCTOR.md](../spec/CLI_DOCTOR.md)) is settled when this step is built.
 2. Point the console's open and review screens at them, and delete the console's own checks one small pull request at a time.
 3. Move each app's remedy maps onto structured remedies.
-4. Draw the less-used settings forms from `config describe`, and keep the hand-built create and accept forms.
+4. Draw the less-used settings forms from the shared list of settings, and keep the hand-built create and accept forms. Done: the review step of an opened configuration shows them under **Other settings in alcove.yaml** ([CONSOLE.md](../CONSOLE.md#opening-a-configuration-from-your-folder)).
 5. Move the console's page into `apps/console`, beside its server, and the screens both apps show into a shared package.
 
 ## Costs

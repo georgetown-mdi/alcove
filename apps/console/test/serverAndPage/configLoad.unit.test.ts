@@ -836,11 +836,9 @@ describe("a webrtc configuration", () => {
     );
   });
 
-  test("holds settings outside its connection, and measures nothing in it", () => {
+  test("holds no setting its cards or its other settings edit, and measures nothing in its connection", () => {
     const response = loadDocument(webrtcDocument());
-    expect(response.carriedThrough).toEqual([
-      "authentication.token_max_age_days",
-    ]);
+    expect(response.carriedThrough).toEqual([]);
     expect(response.warnings).toEqual([]);
   });
 
@@ -1417,7 +1415,7 @@ describe("the settings the console holds without an editor", () => {
     },
   );
 
-  test("a key_store block is held and named, on a composed and an in-place channel alike", () => {
+  test("a key_store block, whose settings the other settings edit, is not reported as held", () => {
     const keyStore = {
       backend: "vault",
       address: "https://vault.example.org:8200",
@@ -1426,14 +1424,14 @@ describe("the settings the console holds without an editor", () => {
     };
     expect(
       loadDocument(savedSftpDocument({ key_store: keyStore })).carriedThrough,
-    ).toEqual(["key_store"]);
+    ).toEqual([]);
     expect(
       loadDocument({
         connection: { channel: "webrtc", server: { host: "broker.example" } },
         linkage_terms: snakeizeKeys(terms()),
         key_store: keyStore,
       }).carriedThrough,
-    ).toEqual(["key_store"]);
+    ).toEqual([]);
   });
 
   test("a setting the console composes is not reported as held", () => {
@@ -1467,12 +1465,9 @@ describe("the settings the console holds without an editor", () => {
     const spec = {
       connection: { channel: "webrtc", server: { host: "broker.example" } },
       linkageTerms: terms(),
-      authentication: { tokenMaxAgeDays: 30 },
+      about: { note: "agreed in March" },
     } as unknown as ExchangeSpec;
-    expect(carriedThroughFields(spec)).toEqual([
-      "authentication.token_max_age_days",
-    ]);
-    expect(JSON.stringify(carriedThroughFields(spec))).not.toContain("30");
+    expect(carriedThroughFields(spec)).toEqual(["about"]);
   });
 });
 
