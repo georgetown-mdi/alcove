@@ -582,9 +582,9 @@ anything.
   through the same code, read a file holding such a value. A result holding one
   that `alcove config set` can change is refused, naming every such setting and
   no other, so one command corrects them all. A `standardization` step or output
-  and an entry of `connection.turn` are corrected by hand. They never refuse an
-  edit: where no other is left, the edit goes through and each of them is warned
-  of.
+  and an entry of `connection.turn`, which that command cannot change, never
+  refuse an edit, also where a console save itself writes the step: where no
+  other is left, the edit goes through and each of them is warned of.
 - **What a refusal names.** An entry of `connection.turn` or `connection.stun` by
   its place in the file, or by the list alone where the place is not known.
 - **What a refusal holds.** Never a host, a relay url, a private key, or any part

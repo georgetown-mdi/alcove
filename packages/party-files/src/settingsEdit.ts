@@ -136,8 +136,9 @@ export interface OwnSettingsWrite {
   blockChanges: TermsBlockChange[];
   before: ExchangeSpec;
   spec: ExchangeSpec;
-  /** Each setting no run can use that the file still holds, all corrected only
-   * by hand: its name, what is wrong and the form it takes. Unescaped. */
+  /** Each setting no run can use that the file still holds, none of which
+   * `alcove config set` can change: its name, what is wrong and the form it
+   * takes. Unescaped. */
   unusable: string[];
 }
 
@@ -296,16 +297,16 @@ function loadOrRefuse(
   }
 }
 
-/** Whether a settings edit cannot correct the setting at `path`: a cleaning
- * step, or one entry of the relay list. */
-function correctedByHandOnly({ path }: UnusableSetting): boolean {
+/** Whether `alcove config set` cannot change the setting at `path`: a cleaning
+ * step or output, or one entry of the relay list. */
+function configSetCannotChange({ path }: UnusableSetting): boolean {
   return path[0] === "standardization" || path[1] === "turn";
 }
 
 /**
  * The settings no run can use that an edit leaves in the file, `left`, each in
- * words, where all are corrected only by hand. Otherwise the edit is refused,
- * naming each of the others.
+ * words, where `alcove config set` can change none of them. Otherwise the edit
+ * is refused, naming each of the others.
  */
 function settingsLeftUnusable(
   configPath: string,
@@ -314,12 +315,16 @@ function settingsLeftUnusable(
 ): string[] {
   const inWords = (setting: UnusableSetting) =>
     `${describeConfigSchemaError(unusableSettingsError([setting]))}.`;
-  const refused = left.filter((setting) => !correctedByHandOnly(setting));
+  const refused = left.filter((setting) => !configSetCannotChange(setting));
   if (refused.length === 0) return left.map(inWords);
   // The names come first: a long refusal is cut at its end when shown.
+  // An entry's place is left out: `alcove config set` takes the list whole.
   const names = new Set(
     refused.map(({ path }) =>
-      path.map((key) => snakeizeKey(String(key))).join("."),
+      path
+        .filter((key) => typeof key !== "number")
+        .map((key) => snakeizeKey(String(key)))
+        .join("."),
     ),
   );
   throw configFileRefusal(

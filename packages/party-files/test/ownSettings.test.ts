@@ -235,6 +235,18 @@ test("an identity file that is not there does not replace a stated one", async (
   expect(read()).toBe(stated);
 });
 
+test("an unusable STUN url is refused under the list's name", async () => {
+  fs.writeFileSync(
+    configPath,
+    "connection:\n  channel: webrtc\n  server:\n    host: a.example.org\n" +
+      '  stun:\n    - "stun:s.example.org:0"\n' +
+      FILEDROP.slice(FILEDROP.indexOf("linkage_terms:")),
+  );
+  await expect(
+    changeOwnSettings({ configPath, requests: [], words: WORDS }),
+  ).rejects.toThrow("Correct connection.stun, then try again. ");
+});
+
 const cleaning = (output: string) => ({
   output,
   input: output.toUpperCase(),
