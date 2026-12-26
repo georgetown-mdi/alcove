@@ -52,6 +52,7 @@ import {
   importManagedExchangeArtifact,
   serializeManagedExchangeArtifact,
 } from "@psi/managed/managedExchangeArtifact";
+import { heldSettingsNotice } from "@recurring/managedConfigurationModel";
 import { savedExchangeRow } from "@recurring/savedExchangesModel";
 
 import type {
@@ -59,6 +60,7 @@ import type {
   WebRTCExchangeLocator,
 } from "@alcove/core/config/exchangeFile";
 import type {
+  FileSyncOptions,
   SFTPConnectionConfig,
   WebRTCConnectionConfig,
 } from "@alcove/connection-settings/connection";
@@ -230,6 +232,22 @@ const filedropLocator: ExchangeLocator = {
   },
 };
 
+/** A value for every option of a file-sync connection. */
+const FILE_SYNC_OPTIONS = {
+  peerTimeoutMs: 60_000,
+  inactivityTimeoutMs: 60_000,
+  serverConnectTimeoutMs: 10_000,
+  maxReconnectAttempts: 5,
+  pollIntervalMs: 2_000,
+  retainFiles: true,
+  ignoreFilesOlderThanMs: 7_200_000,
+  timestampInFilename: true,
+  locklessRendezvous: true,
+  peerId: "county",
+  connectionPerPoll: true,
+  writeWithoutRenaming: true,
+} satisfies Required<FileSyncOptions>;
+
 /** A hand-written file's document on a channel this app does not run: the
  * credential-free connection its locator expands to, with the SFTP username an
  * operator fills in, and no `role`, which neither channel has. */
@@ -280,6 +298,28 @@ describe("accepting a configuration on a channel this app does not run", () => {
       expect(runnableManagedExchange(record)).toBe(false);
     },
   );
+
+  describe.each([
+    ["sftp", sftpLocator],
+    ["filedrop", filedropLocator],
+  ] as const)("a %s file's connection options", (_channel, locator) => {
+    test.each(Object.entries(FILE_SYNC_OPTIONS))(
+      "%s is kept unchanged, and the notice names connection.options",
+      (option, value) => {
+        const document = documentOn(locator);
+        const options = { ...filedropLocator.options, [option]: value };
+        const record = readManagedCommandLineConfiguration(
+          configText({
+            ...document,
+            connection: { ...(document.connection as object), options },
+          }),
+        );
+
+        expect(record.exchangeFile.connection).toMatchObject({ options });
+        expect(heldSettingsNotice(record)).toContain("connection.options");
+      },
+    );
+  });
 
   test("a role on a connection that has none is refused by name", () => {
     const document = documentOn(sftpLocator);

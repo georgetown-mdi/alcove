@@ -137,6 +137,7 @@ import {
   TERMS_DIFFERENCE_PROBLEM,
   TERMS_DIFFERENCE_TITLE,
   earlierAttemptFileCopy,
+  otherRunFilesCopy,
   partnerFileTooOldCopy,
   partnerProtocolRefusalCopy,
   partnerProtocolRefusalMessage,
@@ -1401,6 +1402,8 @@ function connectionContent(
   const earlierAttemptFile = earlierAttemptFileCopy(error);
   if (earlierAttemptFile !== undefined)
     return { category, ...earlierAttemptFile };
+  const otherRunFiles = otherRunFilesCopy(error);
+  if (otherRunFiles !== undefined) return { category, ...otherRunFiles };
   // The partner never arrived in the time this page waited: nothing connected,
   // so nothing was sent, and the same invitation can be waited on again.
   if (!(error instanceof RelayedTerminalError) && isPartnerNoShow(error)) {

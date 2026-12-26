@@ -10,6 +10,10 @@
  */
 
 import {
+  OtherRunFilesAtEntryError,
+  UnfinishedHelloAtEntryError,
+} from "@alcove/errors/errors";
+import {
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
   SFTP_CONNECTIONS_REFUSED_REMEDY,
@@ -25,7 +29,6 @@ import {
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/connection/binaryPackBounds";
 import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/core/psi/psiProgressTimeout";
-import { UnfinishedHelloAtEntryError } from "@alcove/errors/errors";
 import { isConsoleBuild } from "@utils/clientConfig";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { shardStalledError } from "@alcove/core/psi/shardedPsiEngine";
@@ -518,6 +521,56 @@ export function earlierAttemptFileCopy(
         : `Try again once ${one ? "it is" : "they are"} more than ` +
           `${formatWaitDuration(ignoredPastAgeMs)} old, or delete ` +
           `${one ? "it" : "them"} on the server and try again.`),
+  };
+}
+
+/** How many file names {@link otherRunFilesCopy} lists before it counts the
+ * rest: an arbitrary working value, since a server chooses how many there
+ * are. */
+const LISTED_FILE_NAMES = 6;
+
+function folderOnServer(folder: string): string {
+  return folder === ""
+    ? "the account's home folder"
+    : `the folder ${redactAndSanitizeForDisplay(folder)}`;
+}
+
+/** The copy for a browser SFTP run refused because the exchange folder holds
+ * files of another run. The web app deletes no such file, so the steps are the
+ * wait and the server. `undefined` for any other failure.
+ */
+export function otherRunFilesCopy(
+  error: unknown,
+): { title: string; message: string } | undefined {
+  if (!(error instanceof OtherRunFilesAtEntryError)) return undefined;
+  const { folders, fileNames, removedAtClose, ignoredPastAgeMs } = error;
+  const one = fileNames.length === 1;
+  const them = one ? "it" : "them";
+  const listed = fileNames
+    .slice(0, LISTED_FILE_NAMES)
+    .map((name) => redactAndSanitizeForDisplay(name))
+    .join(", ");
+  const unlisted = fileNames.length - LISTED_FILE_NAMES;
+  const byHand =
+    "check that neither you nor your partner has an exchange running in " +
+    `${folders.length === 1 ? "this folder" : "these folders"}, delete ` +
+    `${them} on the server or ask whoever runs the server to, then try again.`;
+  const steps =
+    ignoredPastAgeMs !== undefined
+      ? `Try again once ${one ? "it is" : "they are"} more than ` +
+        `${formatWaitDuration(ignoredPastAgeMs)} old. To run sooner, ${byHand}`
+      : removedAtClose
+        ? "A run that has just stopped can take about a minute to clear its " +
+          `files, so wait a minute, then try again. If this happens again, ${byHand}`
+        : `To clear ${them}, ${byHand}`;
+  return {
+    title: one
+      ? "A file from another run is in the way"
+      : "Files from another run are in the way",
+    message:
+      `${one ? "A file" : "Files"} from another run ${one ? "is" : "are"} ` +
+      `still in ${folders.map(folderOnServer).join(" or ")} on the server: ` +
+      `${listed}${unlisted > 0 ? ` and ${unlisted} more` : ""}. ${steps}`,
   };
 }
 

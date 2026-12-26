@@ -41,6 +41,7 @@ import {
   UsageError,
   BilateralModeMismatchError,
   FrameSizeExceededError,
+  OtherRunFilesAtEntryError,
   PartnerProtocolRefusalError,
   TransportWriteIndeterminateError,
   UnfinishedHelloAtEntryError,
@@ -1552,7 +1553,17 @@ export class FileSyncRendezvous {
           unexpectedProtocol.map((e) => e.file.name),
         );
         if (holdsOwnPatternHello) throw markFailureCause(refusal, sharedName);
-        if (!onlyOutboundHellos) throw refusal;
+        if (!onlyOutboundHellos)
+          throw new OtherRunFilesAtEntryError(refusal.message, {
+            cause: refusal.cause,
+            folders: split ? [inboundPath, outboundPath] : [inboundPath],
+            fileNames: [
+              ...unexpectedProtocol.map(({ file }) => file.name),
+              ...peerHellos.map((file) => file.name),
+            ],
+            removedAtClose: true,
+            ignoredPastAgeMs: undefined,
+          });
         throw new UnfinishedHelloAtEntryError(refusal.message, {
           cause: refusal.cause,
           folder: outboundPath,
@@ -1561,8 +1572,9 @@ export class FileSyncRendezvous {
         });
       }
 
-      if (peerHellos.length > 1)
-        throw entryGuardRefusal(
+      if (peerHellos.length > 1) {
+        const fileNames = peerHellos.map((file) => file.name);
+        const refusal = entryGuardRefusal(
           "a shared folder serves one partner, but several partner " +
             "hello files are present. Check whether another session is using " +
             "this path. If none is, " +
@@ -1577,8 +1589,16 @@ export class FileSyncRendezvous {
                 "other starts."),
           "peer hello files",
           scope.inboundPath,
-          peerHellos.map((f) => f.name),
+          fileNames,
         );
+        throw new OtherRunFilesAtEntryError(refusal.message, {
+          cause: refusal.cause,
+          folders: [inboundPath],
+          fileNames,
+          removedAtClose: !deps.options().retainFiles,
+          ignoredPastAgeMs: windowMs,
+        });
+      }
 
       if (leftoverAbortFiles.length > 0) {
         deps

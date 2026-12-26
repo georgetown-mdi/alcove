@@ -12,6 +12,7 @@ import {
   UsageError,
   ConnectionClosedError,
   FrameSizeExceededError,
+  OtherRunFilesAtEntryError,
   TransportOperationStalledError,
   isPeerWaitTimeout,
   statesItsOwnNextStep,
@@ -2682,7 +2683,13 @@ test("synchronize() default: an unexpected protocol file is exit-64 and points a
     () => undefined,
     (e: unknown) => e,
   );
-  expect(err).toBeInstanceOf(UsageError);
+  expect(err).toBeInstanceOf(OtherRunFilesAtEntryError);
+  expect(err).toMatchObject({
+    folders: ["/test"],
+    fileNames: [staleAck],
+    removedAtClose: true,
+    ignoredPastAgeMs: undefined,
+  });
   // Asserted on the rendered string, not the raw message: the display boundary
   // truncates each cause-chain link, so a raw-message assertion passes on text
   // the operator is never shown.

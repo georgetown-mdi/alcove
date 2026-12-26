@@ -85,7 +85,7 @@ Free-form. Capture non-obvious context a contributor would otherwise have to red
 - Known gotchas from the codebase or prior PRs.
 - Pointers to relevant existing patterns (e.g. "follow the FileSyncConnection injection pattern").
 
-Point rather than narrate: reference the mechanism's code or doc home ("see FILE_SYNC.md, Disclosed-columns subset on the token") instead of re-explaining it inline. Implementing agents measurably transcribe issue prose into durable comments and docs; a pointer can only be followed.
+Point rather than narrate: reference the mechanism's code or doc home ("see EXCHANGE_FILE.md, Payload-disclosure consent") instead of re-explaining it inline. Implementing agents measurably transcribe issue prose into durable comments and docs; a pointer can only be followed.
 
 When the input already contains an analysis -- options with trade-offs, a problem statement, a scope estimate -- carry that substance forward into the task. You may evaluate it: note risks or gaps in specific approaches, add context the submitter missed, critique assumptions. But do not select an implementation approach on the submitter's behalf when they have not selected one.
 

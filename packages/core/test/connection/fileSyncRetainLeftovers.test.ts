@@ -23,6 +23,7 @@ import {
 import { serializeEnvelope } from "../../src/internal/connection/controlEnvelope.ts";
 import { helloEnvelope } from "../../src/connection/fileSyncRendezvous.ts";
 import {
+  OtherRunFilesAtEntryError,
   UnfinishedHelloAtEntryError,
   UsageError,
   isPeerWaitTimeout,
@@ -606,8 +607,13 @@ describe("an own hello nobody answered, in a separate outbound folder", () => {
     const conn = await openParty(files, {}, modifyTimes, -1, {}, A);
     const err = await rejectionOf(conn.synchronize());
     await conn.close();
-    expect(err).toBeInstanceOf(UsageError);
-    expect(err).not.toBeInstanceOf(UnfinishedHelloAtEntryError);
+    expect(err).toBeInstanceOf(OtherRunFilesAtEntryError);
+    expect(err).toMatchObject({
+      folders: [A.inboundPath, A.outboundPath],
+      fileNames: expect.arrayContaining(["me-peer-lock.json"]) as unknown,
+      removedAtClose: true,
+      ignoredPastAgeMs: undefined,
+    });
   });
 });
 
@@ -669,7 +675,13 @@ describe("a rerun after a bilateral-mode mismatch", () => {
     for (const err of first) expect(err).toBeInstanceOf(UsageError);
     expect(acks).toEqual([]);
     for (const err of rerun) {
-      expect(err).toBeInstanceOf(UsageError);
+      expect(err).toBeInstanceOf(OtherRunFilesAtEntryError);
+      expect(err).toMatchObject({
+        folders: [DIR],
+        removedAtClose: false,
+        ignoredPastAgeMs: 2_000,
+      });
+      expect((err as OtherRunFilesAtEntryError).fileNames).toHaveLength(2);
       expect(sanitizeErrorForDisplay(err)).toContain(
         "several partner hello files are present",
       );
@@ -702,6 +714,7 @@ describe("a rerun after a bilateral-mode mismatch", () => {
       { ignoreFilesOlderThanMs: "infinite" },
     );
     for (const err of rerun) {
+      expect(err).toMatchObject({ ignoredPastAgeMs: undefined });
       expect((err as Error).message).toBe(
         "a shared folder serves one partner, but several partner hello " +
           "files are present. Check whether another session is using this " +

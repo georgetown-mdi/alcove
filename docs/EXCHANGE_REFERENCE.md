@@ -2002,18 +2002,18 @@ The cells:
 | `connection.relay_registrar` | authored (`alcove config set`) | authored (under Other settings; a notice names the enrollment step) | authored (enrolled under Relay registration; read from a file imported with its key file, refused in one imported alone) |
 | `connection.allowed_relays` | authored (`alcove config set`) | authored (under Other settings, and Allowed relays when accepting an invitation; the console writes it on acceptance and on a retry) | authored (Allowed relays on a saved exchange's page) |
 | `connection.websocket_relay` | authored (`alcove config set`) | authored (under Other settings) | refused |
-| `connection.options.peer_timeout_ms` | authored | authored | refused |
-| `connection.options.inactivity_timeout_ms` | authored | authored | refused |
-| `connection.options.server_connect_timeout_ms` | authored | authored | refused |
-| `connection.options.max_reconnect_attempts` | authored | authored | refused |
-| `connection.options.poll_interval_ms` | authored | authored | not applicable |
-| `connection.options.retain_files` | authored | authored | not applicable |
-| `connection.options.ignore_files_older_than_ms` | authored | authored | carried |
-| `connection.options.timestamp_in_filename` | authored | authored | not applicable |
-| `connection.options.lockless_rendezvous` | authored | authored | not applicable |
-| `connection.options.peer_id` | authored | authored (a value holding [fields](#fields-in-peer_id) opens and is carried; the name control takes none) | not applicable |
-| `connection.options.connection_per_poll` | authored | authored | not applicable |
-| `connection.options.write_without_renaming` | authored | authored | not applicable |
+| `connection.options.peer_timeout_ms` | authored | authored | carried with a notice on `sftp` and `filedrop`; refused on `webrtc` |
+| `connection.options.inactivity_timeout_ms` | authored | authored | carried with a notice on `sftp` and `filedrop`; refused on `webrtc` |
+| `connection.options.server_connect_timeout_ms` | authored | authored | carried with a notice on `sftp` and `filedrop`; refused on `webrtc` |
+| `connection.options.max_reconnect_attempts` | authored | authored | carried with a notice on `sftp` and `filedrop` (a browser run does not use it); refused on `webrtc` |
+| `connection.options.poll_interval_ms` | authored | authored | carried with a notice |
+| `connection.options.retain_files` | authored | authored | carried with a notice |
+| `connection.options.ignore_files_older_than_ms` | authored | authored | carried with a notice |
+| `connection.options.timestamp_in_filename` | authored | authored | carried with a notice |
+| `connection.options.lockless_rendezvous` | authored | authored | carried with a notice |
+| `connection.options.peer_id` | authored | authored (a value holding [fields](#fields-in-peer_id) opens and is carried; the name control takes none) | carried with a notice |
+| `connection.options.connection_per_poll` | authored | authored | carried with a notice (a browser run does not use it) |
+| `connection.options.write_without_renaming` | authored | authored | carried with a notice |
 | `connection.provider_options` (sftp) | carried | carried (shown under Other settings, which can remove it) | not applicable |
 | `connection.provider_options` (webrtc) | not applicable | not applicable | refused |
 | **[Authentication](#authentication)** | | | |

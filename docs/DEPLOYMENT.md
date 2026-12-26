@@ -123,6 +123,7 @@ Not measured:
 - an SFTP or shared-folder exchange behind a proxy;
 - a proxy that opens TLS or asks for a password;
 - both parties restricted at once;
+- an exchange from a real restricted network, such as an agency's, through the project's own relay;
 - `HTTPS_PROXY` with no WebSocket relay in the exchange;
 - a command line party that invites, a browser that accepts, or a browser other than Chromium;
 - the command line app's other HTTPS requests: a web app's `/alcove.json`, a provisioning endpoint, and Cloudflare's TURN credential API;
