@@ -25,3 +25,7 @@ registrar_port_source_cidrs = []
 
 network_out_alarm_bytes = "<the largest hourly NetworkOut sum in the last full month, in bytes>"
 relay_total_quota       = 40
+
+# The demo SFTP server's instance. Turn it on only once infra/account is applied
+# with the role alcove-demo-instance (README.md, The demo box).
+# demo_box = true

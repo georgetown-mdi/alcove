@@ -28,6 +28,7 @@ const HOUR = "alcove-relay-shutoff-hour";
 const DECLARED = 11_000_000_000;
 const SENT = 12_000_000_000;
 const INSTANCE = "i-00000000000000000";
+const PROFILE = "arn:aws:iam::000000000000:instance-profile/";
 
 const alarm = (name, period, state) => ({
   AlarmName: name,
@@ -155,7 +156,13 @@ const run = ({ args = [], input = "", ...overrides } = {}) => {
     "instances.json": {
       Reservations: instances.map((instance) => ({
         Instances: [
-          { InstanceId: instance.id, State: { Name: instance.state } },
+          {
+            InstanceId: instance.id,
+            State: { Name: instance.state },
+            IamInstanceProfile: {
+              Arn: PROFILE + (instance.profile ?? "alcove-relay-instance"),
+            },
+          },
         ],
       })),
     },
@@ -280,6 +287,22 @@ describe("turn-on.sh", () => {
     expect(Math.abs(seconds - 86400)).toBeLessThan(60);
   });
 
+  it("starts the relay and not the demo box, which has the same tag", () => {
+    const demo = {
+      id: "i-1",
+      state: "stopped",
+      profile: "alcove-demo-instance",
+    };
+    const result = run({
+      args: ["--yes"],
+      instances: [demo, { id: INSTANCE, state: "stopped" }],
+    });
+    expect(result.status).toBe(0);
+    const start = result.commands[result.names.indexOf(START)];
+    expect(start).toContain(INSTANCE);
+    expect(start).not.toContain("i-1");
+  });
+
   it("keeps every field of the alarm but the threshold", () => {
     const { put } = run({ args: ["--yes"] });
     expect(put).toEqual({
@@ -306,9 +329,9 @@ describe("turn-on.sh", () => {
   });
 
   it.each([
-    ["no instance is tagged", { instances: [] }],
+    ["no instance tagged", { instances: [] }],
     [
-      "more than one instance is tagged",
+      "more than one instance tagged",
       {
         instances: [
           { id: INSTANCE, state: "stopped" },

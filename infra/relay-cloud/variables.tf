@@ -99,6 +99,12 @@ variable "network_out_alarm_bytes" {
   description = "The alcove-relay-network-out threshold: the largest hourly NetworkOut sum of the relay instance in the last full month (infra/relay/README.md, The alarms)."
 }
 
+variable "demo_box" {
+  type        = bool
+  default     = false
+  description = "Whether the demo SFTP server's instance is declared. Set it to true only once infra/account, with the role alcove-demo-instance, is applied: a plan fails without that role. Setting it back to false deletes the instance."
+}
+
 variable "relay_total_quota" {
   type        = number
   description = "ALCOVE_RELAY_TOTAL_QUOTA in the host's relay.env. The full-relay alarm fires at it, and the tokenless-enrollment alarm above 30 times it (infra/relay/README.md, The alarms)."

@@ -63,6 +63,18 @@ const instances = (state) => ({
           InstanceId: "i-0abc123",
           LaunchTime: "2026-12-01T00:00:00+00:00",
           State: { Name: state },
+          IamInstanceProfile: {
+            Arn: "arn:aws:iam::000000000000:instance-profile/alcove-relay-instance",
+          },
+        },
+        // The demo box, with the relay's tag: running, and started later.
+        {
+          InstanceId: "i-0de30000",
+          LaunchTime: "2026-12-20T00:00:00+00:00",
+          State: { Name: "running" },
+          IamInstanceProfile: {
+            Arn: "arn:aws:iam::000000000000:instance-profile/alcove-demo-instance",
+          },
         },
       ],
     },

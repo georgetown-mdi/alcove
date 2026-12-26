@@ -2,16 +2,15 @@
 # Start the demo box, wait for it, and print the address it came back on. It has
 # no DNS name, and the address changes on every start.
 #
-# The demo box carries the demo SFTP server. It is not the relay: the relay has a
-# dedicated instance provisioned from this directory's reference (../README.md),
-# and these two scripts must never be pointed at it -- stopping a relay drops
-# every allocation on it, and a relay that is stopped between exchanges is not a
-# standing relay.
+# The demo box has the demo SFTP server (provision.md, The demo box). It is not
+# the relay, which has a dedicated instance and is never stopped between
+# exchanges.
 #
 # Safe to run twice. An instance that is already running is waited for and
 # reported, not started again.
 #
-# Run against the live account on 2026-10-13.
+# Run on 2026-10-13 against the earlier, hand-made demo box. The lookup by tag
+# has not run against a live account.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -24,43 +23,54 @@ log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 # shellcheck disable=SC1090
 . "$ENV_FILE"
 
-for required in ALCOVE_DEMO_INSTANCE_ID ALCOVE_DEMO_REGION ALCOVE_DEMO_PROFILE; do
+for required in ALCOVE_DEMO_REGION ALCOVE_DEMO_PROFILE; do
   eval "value=\${$required:-}"
-  [ -n "$value" ] || die "$required is unset in $ENV_FILE; refusing to guess which instance to start"
+  [ -n "$value" ] || die "$required is unset in $ENV_FILE"
 done
 
 aws_demo() {
   aws --profile "$ALCOVE_DEMO_PROFILE" --region "$ALCOVE_DEMO_REGION" "$@"
 }
 
+# The demo box, by the tags infra/relay-cloud gives it. The relay has no Name.
+INSTANCE="$(aws_demo ec2 describe-instances --filters \
+  "Name=tag:alcove:root,Values=relay" "Name=tag:Name,Values=sftp-demo" \
+  "Name=instance-state-name,Values=pending,running,stopping,stopped" \
+  --query 'Reservations[].Instances[].InstanceId' --output text)" \
+  || die "could not list the instances in $ALCOVE_DEMO_REGION; check the profile, and sign in again if its session has expired"
+case "$INSTANCE" in
+  "") die "no instance named sftp-demo in $ALCOVE_DEMO_REGION; check that the profile is the member account's, and that infra/relay-cloud is applied with demo_box = true" ;;
+  *[[:space:]]*) die "more than one instance is named sftp-demo; refusing to guess which to start" ;;
+esac
+
 state() {
-  aws_demo ec2 describe-instances --instance-ids "$ALCOVE_DEMO_INSTANCE_ID" \
+  aws_demo ec2 describe-instances --instance-ids "$INSTANCE" \
     --query 'Reservations[0].Instances[0].State.Name' --output text
 }
 
-BEFORE="$(state)" || die "could not read $ALCOVE_DEMO_INSTANCE_ID in $ALCOVE_DEMO_REGION"
+BEFORE="$(state)" || die "could not read $INSTANCE in $ALCOVE_DEMO_REGION"
 case "$BEFORE" in
   running)
-    log "$ALCOVE_DEMO_INSTANCE_ID is already running"
+    log "$INSTANCE is already running"
     ;;
   stopped)
-    log "starting $ALCOVE_DEMO_INSTANCE_ID"
-    aws_demo ec2 start-instances --instance-ids "$ALCOVE_DEMO_INSTANCE_ID" >/dev/null
+    log "starting $INSTANCE"
+    aws_demo ec2 start-instances --instance-ids "$INSTANCE" >/dev/null
     ;;
   pending)
-    log "$ALCOVE_DEMO_INSTANCE_ID is already starting"
+    log "$INSTANCE is already starting"
     ;;
   *)
-    die "$ALCOVE_DEMO_INSTANCE_ID is '$BEFORE'; start it by hand or wait for it to settle"
+    die "$INSTANCE is '$BEFORE'; start it by hand or wait for it to settle"
     ;;
 esac
 
 log "waiting for it to run"
-aws_demo ec2 wait instance-running --instance-ids "$ALCOVE_DEMO_INSTANCE_ID"
+aws_demo ec2 wait instance-running --instance-ids "$INSTANCE"
 
-PUBLIC_IP="$(aws_demo ec2 describe-instances --instance-ids "$ALCOVE_DEMO_INSTANCE_ID" \
+PUBLIC_IP="$(aws_demo ec2 describe-instances --instance-ids "$INSTANCE" \
   --query 'Reservations[0].Instances[0].PublicIpAddress' --output text)"
 [ -n "$PUBLIC_IP" ] && [ "$PUBLIC_IP" != "None" ] \
   || die "the instance is running but has no public address"
-log "$ALCOVE_DEMO_INSTANCE_ID is running on $PUBLIC_IP"
+log "$INSTANCE is running on $PUBLIC_IP"
 printf '%s\n' "$PUBLIC_IP"

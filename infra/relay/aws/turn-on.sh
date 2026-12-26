@@ -79,15 +79,19 @@ confirm() {
 command -v aws >/dev/null || die "the AWS CLI is not installed. Nothing was changed."
 command -v jq >/dev/null || die "jq is not installed. Nothing was changed."
 
+# The demo box has the same tag, so the relay is told apart by its instance
+# profile (infra/relay-cloud/instance.tf).
 INSTANCES="$(aws ec2 describe-instances --output json --filters \
   "Name=tag:alcove:root,Values=relay" \
   "Name=instance-state-name,Values=pending,running,stopping,stopped" \
-  | jq -c '[.Reservations[].Instances[] | {id: .InstanceId, state: .State.Name}]')" \
+  | jq -c '[.Reservations[].Instances[]
+      | select(.IamInstanceProfile.Arn // "" | endswith(":instance-profile/alcove-relay-instance"))
+      | {id: .InstanceId, state: .State.Name}]')" \
   || die "could not list the account's instances. Nothing was changed. Check AWS_PROFILE and AWS_REGION, and sign in again if the session has expired."
 case "$(jq length <<<"$INSTANCES")" in
   1) ;;
-  0) die "no instance is tagged alcove:root = relay. Nothing was changed. Check that AWS_PROFILE and AWS_REGION name the relay's account and region." ;;
-  *) die "more than one instance is tagged alcove:root = relay. Nothing was changed. Remove the one that is not the relay, or its tag." ;;
+  0) die "no instance tagged alcove:root = relay has the instance profile alcove-relay-instance. Nothing was changed. Check that AWS_PROFILE and AWS_REGION name the relay's account and region." ;;
+  *) die "more than one instance tagged alcove:root = relay has the instance profile alcove-relay-instance. Nothing was changed. Remove the one that is not the relay, or its tag." ;;
 esac
 INSTANCE="$(jq -r '.[0].id' <<<"$INSTANCES")"
 STATE="$(jq -r '.[0].state' <<<"$INSTANCES")"

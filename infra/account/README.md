@@ -4,7 +4,7 @@ This root declares what the project's AWS member account, `alcove-prod`, needs b
 the bucket that holds every root's state,
 GitHub's OIDC identity provider,
 the roles the infrastructure workflows assume,
-and the relay instance's role and instance profile.
+and the roles and instance profiles of the relay instance and the demo box.
 The relay's own resources are not here: they belong to the relay's root.
 
 The maintainer applies it by hand, from his own machine, after its pull request merges.
@@ -23,6 +23,7 @@ No role it declares can write IAM or read this root's state.
 | `relay_apply_role.tf` | The relay apply role, `alcove-relay-apply`, and the reads it shares with the plan role |
 | `hosted_apply_role.tf` | The hosted apply role, `alcove-hosted-apply` |
 | `relay_instance_role.tf` | The relay instance's role and instance profile, both `alcove-relay-instance` |
+| `demo_instance_role.tf` | The demo box's role and instance profile, both `alcove-demo-instance` |
 | `alarm_actions_role.tf` | AWS's own role for an alarm that stops an instance, `AWSServiceRoleForCloudWatchEvents` |
 | `variables.tf` | The member account's id and the bucket's name, with no default |
 | `providers.tf` | The AWS provider, in `us-west-2`, refusing any account but `account_id`, and tagging every resource `alcove:root = account` |
@@ -66,7 +67,7 @@ None of these roles has a long-lived key, and none can write IAM or reach `alcov
   - `s3:ListBucket` on the bucket, only where `s3:prefix` matches `alcove/relay/*` or `alcove/hosted/*`.
   - `ec2:Describe*`, on every resource.
   - `ssm:GetParameter` and `ssm:GetParameters` on AWS's public parameters under `/aws/service/ami-amazon-linux-latest/`, in any region, for the relay's AMI.
-  - `iam:GetRole` and `iam:GetInstanceProfile` on `alcove-relay-instance` alone, the role and its instance profile.
+  - `iam:GetRole` and `iam:GetInstanceProfile` on `alcove-relay-instance` and `alcove-demo-instance` alone, each role and its instance profile.
   - `cloudwatch:DescribeAlarms` and `cloudwatch:ListTagsForResource`, on every resource.
   - `sns:GetTopicAttributes`, `sns:GetSubscriptionAttributes`, `sns:ListSubscriptionsByTopic` and `sns:ListTagsForResource`, on every resource.
 - **Scope:** no write of any kind, the lock object included: a plan runs with `-lock=false`. No read of `alcove/account/` or of any other object in the bucket. The EC2, alarm and topic reads are on every resource in the account.
@@ -84,7 +85,7 @@ None of these roles has a long-lived key, and none can write IAM or reach `alcov
   - Creating: `ec2:RunInstances`, `ec2:CreateVpc`, `ec2:CreateSubnet`, `ec2:CreateInternetGateway`, `ec2:CreateRouteTable`, `ec2:CreateSecurityGroup`, `ec2:AllocateAddress`, `ec2:CreateVolume` and `ec2:CreateNetworkInterface`, and `ec2:AssociateAddress` and `ec2:DisassociateAddress`.
   - Tagging as a resource is created: `ec2:CreateTags` only where `ec2:CreateAction` is one of the create actions above, `AuthorizeSecurityGroupIngress` or `AuthorizeSecurityGroupEgress`.
   - Changing and deleting, only on a resource tagged `alcove:root = relay`: the instance (`ec2:StartInstances`, `ec2:StopInstances`, `ec2:RebootInstances`, `ec2:TerminateInstances`, `ec2:ModifyInstanceAttribute`, `ec2:ModifyInstanceMetadataOptions`, `ec2:ModifyInstanceCreditSpecification`, and associating, replacing and disassociating its instance profile); volumes (`ec2:AttachVolume`, `ec2:DetachVolume`, `ec2:ModifyVolume`, `ec2:DeleteVolume`); the VPC, subnets, internet gateway and route tables (their `Delete`, `Modify` and attribute actions, associating and disassociating a CIDR block of a VPC (IPv4 or IPv6) or of a subnet, gateway attachment, route-table association, `ec2:CreateRoute`, `ec2:ReplaceRoute`, `ec2:DeleteRoute`); security groups (`ec2:DeleteSecurityGroup`, and authorizing, revoking and modifying rules and their descriptions); network interfaces (`ec2:ModifyNetworkInterfaceAttribute`, `ec2:DeleteNetworkInterface`); Elastic IPs (`ec2:ReleaseAddress`); and `ec2:CreateTags` and `ec2:DeleteTags`. The exact list is `ChangeRelayEC2Resources` in `relay_apply_role.tf`.
-  - `iam:PassRole` on `alcove-relay-instance` alone, only where `iam:PassedToService` is `ec2.amazonaws.com`.
+  - `iam:PassRole` on `alcove-relay-instance` and `alcove-demo-instance` alone, only where `iam:PassedToService` is `ec2.amazonaws.com`.
   - `cloudwatch:PutMetricAlarm`, `cloudwatch:DeleteAlarms`, `cloudwatch:TagResource` and `cloudwatch:UntagResource`.
   - `sns:CreateTopic`, `sns:DeleteTopic`, `sns:SetTopicAttributes`, `sns:Subscribe`, `sns:Unsubscribe`, `sns:SetSubscriptionAttributes`, `sns:TagResource` and `sns:UntagResource`.
 - **Scope:** the member account holds only the project's workloads, and `infra/hosted` holds no AWS resource, so the account, no IAM write and no state but the relay's are the main limit.
@@ -116,6 +117,15 @@ None of these roles has a long-lived key, and none can write IAM or reach `alcov
 - **Scope:** `PutMetricData` takes no resource, so the namespace is its only limit. The role exists before the instance, so its policy cannot name the instance's ARN.
 - **Expiry:** EC2 issues the instance short-lived credentials and replaces them before they expire.
 - **Storage:** nothing to store: the instance reads them from its instance metadata service.
+
+### Demo instance role
+
+- **Name:** `alcove-demo-instance`, the role and its instance profile.
+- **Provider:** AWS IAM, assumed by EC2 (`ec2.amazonaws.com`) for [the demo box](../relay/aws/provision.md#the-demo-box), which the relay root launches with the profile.
+- **Permissions:** the AWS managed policy `AmazonSSMManagedInstanceCore`, for administration over SSM, and nothing else.
+- **Denied:** the same parameter reads as the [relay instance role](#relay-instance-role).
+- **Order:** this root is applied before the relay root's `demo_box` is turned on ([infra/relay-cloud/README.md, The demo box](../relay-cloud/README.md#the-demo-box)).
+- **Expiry and storage:** as the relay instance role's.
 
 ### Role for alarm actions
 

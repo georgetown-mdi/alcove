@@ -82,8 +82,8 @@ otherwise allow and administration through SSM does not need. The role
 needs nothing else for the alarms: CloudWatch reads the instance's own metrics
 without it.
 
-Only the demo box's instance profile uses the role `always-on-ssm`; the
-relay does not.
+The demo box has a role of its own, `alcove-demo-instance`
+([infra/account/README.md](../../account/README.md#demo-instance-role)).
 
 ## Alarms
 
@@ -120,19 +120,11 @@ refuse, and admitting IMDSv1 would restore the surface those rules close.
 
 ## Retiring what the old box carried
 
-The relay measurement's coturn ran as a user-space build on the demo box,
-behind a self-signed certificate. On 2026-10-13 that box still listened on TCP
-2222 and 443. To retire it:
-
-- Stop and remove that user-space coturn build and its unit or launch script.
-- Delete its self-signed certificate and key. Nothing should be able to start a
-  second TURN server on that box by accident, and a self-signed certificate is
-  one an Alcove party refuses to gather a relay candidate against anyway.
-- Close 443/tcp, 3478, and the old relay range in that box's security group. Its
-  remaining duty is the demo SFTP server.
-- Leave the box itself: it keeps its demo duty, the demo SFTP server, and
-  [`demo-up.sh`](demo-up.sh) and [`demo-down.sh`](demo-down.sh) stop and start
-  it around a demonstration so it is not paid for between them.
+The relay measurement's coturn ran as a user-space build, behind a self-signed
+certificate, on the earlier demo box, made by hand in the management account.
+On 2026-10-13 that box still listened on TCP 2222 and 443. [The demo
+box](#the-demo-box) is a new instance that has never had that build. The earlier
+box is deleted whole once the new one has run a demo.
 
 ## After the install
 
@@ -140,34 +132,105 @@ behind a self-signed certificate. On 2026-10-13 that box still listened on TCP
 whether the result carries an exchange rather than merely starting. Read its
 output; a relay that starts and cannot allocate looks identical from the console.
 
-## Demo box: start and stop
+## The demo box
 
-The demo box is the EC2 instance `sftp-demo` in us-west-2. It has the demo SFTP
-server and is not the relay.
+The demo box is the EC2 instance `sftp-demo` in us-west-2, in the member
+account. It has the demo SFTP server and is not the relay.
+[`infra/relay-cloud`](../../relay-cloud/README.md#the-demo-box) declares it, its
+network, and its security group, which admits TCP 22 from any address, and says
+how it is created. It is created stopped, with no SFTP accounts.
+
+### Starting and stopping it
 
 - **Env file.** Copy [`env.example`](env.example) to `env` (gitignored) and set
-  the instance id, region `us-west-2`, and profile `alcove`. The profile has no
-  default region, so the region must be in the file.
+  the profile to the member account's. The scripts find the box by its tags,
+  so no instance id is needed.
 - **Start.** `infra/relay/aws/demo-up.sh` starts the instance and prints its
   public address. There is no DNS name, and the address changes on every start,
   so give the partner the printed address each time.
-- **Port 22.** The instance's security group `sftp-demo` must allow inbound TCP
-  22 from anywhere so a partner can connect. This is a standing rule, added once
-  (added on 2026-10-14 with this command):
+- **Update it before a demonstration.** Nothing updates the box while it is
+  stopped, and its port is open to any address. Once it has started, take
+  [steps 1 and 2 of Setting it up](#setting-it-up) before giving out the address.
+- **Accounts.** `usera` and `userb` log in by password only and get SFTP only.
+  Both see one folder, `/exchange`: use it as the exchange's directory. The
+  passwords are not in the repository.
+- **Stop.** `infra/relay/aws/demo-down.sh` stops the instance. Only the root
+  volume still bills.
 
-  ```
-  aws ec2 authorize-security-group-ingress --profile alcove --region us-west-2 \
-    --group-id "$(aws ec2 describe-security-groups --profile alcove \
-      --region us-west-2 --filters Name=group-name,Values=sftp-demo \
-      --query 'SecurityGroups[0].GroupId' --output text)" \
-    --protocol tcp --port 22 --cidr 0.0.0.0/0
-  ```
+### Setting it up
 
-- **Accounts.** `usera` and `userb` log in by password only and get SFTP only,
-  chrooted under `/srv/sftp`. The passwords are not in the repository.
-- **Many keys in the ssh agent.** A client with several keys can fail with "Too
-  many authentication failures" before the password prompt. The box's sshd has
-  `PubkeyAuthentication no` in its `Match Group sftpusers` block to prevent
-  this; it is a box-local setting, so a rebuilt box needs it again.
-- **Stop.** `infra/relay/aws/demo-down.sh` stops the instance. That ends
-  instance-hour charges only; the root volume still bills.
+Once, on a new or replaced box. Its disk keeps the result across stops.
+
+1. Start it with `demo-up.sh`, which also logs the instance id, and open a shell
+   on it. There is no key pair:
+
+   ```sh
+   aws ssm start-session --profile <member-account profile> \
+     --region us-west-2 --target <instance id>
+   ```
+
+2. On the box, become root. Run this command by itself: it opens a new shell.
+
+   ```sh
+   sudo -i
+   ```
+
+   Check that `swapon --show` lists `/swapfile`, which the box adds at each
+   start: without it, `dnf` runs out of memory. If it does not, stop and start
+   the box and look again. Then install the updates:
+
+   ```sh
+   dnf -y upgrade --releasever=latest && reboot
+   ```
+
+   Amazon Linux 2023 locks `dnf` to the release the box was launched from;
+   `--releasever=latest` moves it to the newest. The reboot starts the new
+   kernel, ends the session, and keeps the public address.
+
+3. Open a session again as in step 1, and run `sudo -i` by itself. Make the
+   accounts and their folder:
+
+   ```sh
+   groupadd sftpusers
+   useradd -M -d / -s /sbin/nologin -g sftpusers usera
+   useradd -M -d / -s /sbin/nologin -g sftpusers userb
+   install -d -m 755 /srv/sftp
+   install -d -m 2770 -g sftpusers /srv/sftp/exchange
+   ```
+
+   Set the two passwords, running one command at a time: each asks for the
+   password. Use long, random ones: the port is open to any address.
+
+   ```sh
+   passwd usera
+   ```
+
+   ```sh
+   passwd userb
+   ```
+
+4. Limit the accounts to SFTP. `PubkeyAuthentication no` is there for a client
+   with several keys in its agent, which would otherwise fail with "Too many
+   authentication failures" before the password prompt.
+
+   ```sh
+   cat >> /etc/ssh/sshd_config <<'EOF'
+   Match Group sftpusers
+     ChrootDirectory /srv/sftp
+     ForceCommand internal-sftp -u 0007
+     PasswordAuthentication yes
+     PubkeyAuthentication no
+     DisableForwarding yes
+     X11Forwarding no
+     AllowAgentForwarding no
+   EOF
+   sshd -t && systemctl restart sshd
+   ```
+
+   Paste it without this list's indentation: `EOF` ends the text only at the
+   start of a line.
+
+5. From your own machine, `sftp usera@<address>` asks for the password, and `ls`
+   shows `exchange`. Then stop the box with `demo-down.sh`.
+
+These steps have not been run on the box.
