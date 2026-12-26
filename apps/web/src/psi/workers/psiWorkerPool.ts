@@ -19,6 +19,7 @@ import type {
 import type {
   BrowserPsiEngineFactory,
   PsiCryptoWorker,
+  PsiRoundSizes,
   PsiShardSplitMessage,
   SpawnPsiCryptoWorker,
 } from "./psiCryptoController";
@@ -264,8 +265,6 @@ export function startPsiWorkerPool(
     progressTimeoutMs,
   );
 }
-
-type PsiRoundSizes = Parameters<BrowserPsiEngineFactory>[3];
 
 /**
  * The {@link RunExchangeOptions.psiEngineFactory} of a web exchange. The

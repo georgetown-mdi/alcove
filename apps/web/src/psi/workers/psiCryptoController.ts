@@ -10,7 +10,6 @@ import type {
   PsiWorkerRequest,
   PsiWorkerResponse,
 } from "@alcove/core/psi/psiWorkerEngine";
-import type { RunExchangeOptions } from "@alcove/core/exchange";
 import type { WorkerFailureEvents } from "./workerEventError";
 
 /**
@@ -177,10 +176,19 @@ export function createPsiCryptoWorkerHandle(
   };
 }
 
+/** The most values each party's set may hold in one round of the exchange. */
+export interface PsiRoundSizes {
+  readonly local: number;
+  readonly partner: number;
+}
+
 /** The engine factory core's `runExchange` takes as `psiEngineFactory`. */
-export type BrowserPsiEngineFactory = NonNullable<
-  RunExchangeOptions["psiEngineFactory"]
->;
+export type BrowserPsiEngineFactory = (
+  role: "starter" | "joiner",
+  id: string,
+  mode: PsiEngineMode,
+  roundSizes: PsiRoundSizes,
+) => PsiEngine;
 
 /** A {@link BrowserPsiEngineFactory} that runs one worker at every set size. */
 export type SingleWorkerPsiEngineFactory = (
