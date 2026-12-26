@@ -109,15 +109,15 @@ function readOnOffFlag(token: string, parsed: OnOffFlagToken): string {
 /** `token`, a count flag, without the value yargs would not read. */
 function readCountFlag(token: string, parsed: OnOffFlagToken): string {
   const { flag, negated, repeated, value } = parsed;
-  if (repeated && value !== undefined)
-    throw new UsageError(
-      `${flag} does not take a value. Write ${flag} on its own.`,
-    );
   const meaning = value === undefined ? true : wordMeaning(value);
   if (negated || meaning === false)
     throw new UsageError(
       `${token} does not turn verbose logging off. ` +
         "Leave out --verbose and -v for normal logging.",
+    );
+  if (repeated && value !== undefined)
+    throw new UsageError(
+      `${flag} does not take a value. Write ${flag} on its own.`,
     );
   if (meaning === undefined)
     throw new UsageError(
@@ -169,7 +169,7 @@ export function readOnOffFlags(
     const toName = `./${next} for a file or folder named ${next}.`;
     if (isCount)
       throw new UsageError(
-        `${flag} takes no word after it. Leave out "${next}"` +
+        `${flag} does not take "${next}" after a space. Leave it out` +
           (takesPaths ? `, or write ${toName}` : "."),
       );
     throw new UsageError(

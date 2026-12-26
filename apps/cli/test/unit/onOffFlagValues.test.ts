@@ -137,8 +137,8 @@ describe.each(RUNNABLE_COMMANDS)("$name", ({ words: allWords }) => {
         [[`--${flag}`, `--no-${flag}`], "does not turn verbose logging off"],
         [[`--${flag}=on`], `--${flag} was given "on"`],
         [[`--${flag}=`], `--${flag} was given an empty value`],
-        [[`--${flag}`, "no"], `--${flag} takes no word after it`],
-        [[`--${flag}`, "off"], `--${flag} takes no word after it`],
+        [[`--${flag}`, "no"], `--${flag} does not take "no" after a space`],
+        [[`--${flag}`, "off"], `--${flag} does not take "off" after a space`],
       ] as const) {
         stderr = [];
         const { exit } = await parse([...words, ...typed]);
@@ -203,22 +203,20 @@ test.each([
     '--verbose was given "maybe". ' +
       "Write --verbose on its own, or leave it out for normal logging.",
   ],
-  ...["--verbose=no", "-v=no", "--no-verbose"].map(
+  ...["--verbose=no", "-v=no", "-vv=no", "-vvv=0", "--no-verbose"].map(
     (typed): [string[], string] => [
       [typed],
       `${typed} does not turn verbose logging off. ` +
         "Leave out --verbose and -v for normal logging.",
     ],
   ),
-  ...["-vv=no", "-vvv=0", "-vv=yes", "-vv="].map(
-    (typed): [string[], string] => {
-      const flag = typed.slice(0, typed.indexOf("="));
-      return [
-        [typed],
-        `${flag} does not take a value. Write ${flag} on its own.`,
-      ];
-    },
-  ),
+  ...["-vv=yes", "-vv="].map((typed): [string[], string] => {
+    const flag = typed.slice(0, typed.indexOf("="));
+    return [
+      [typed],
+      `${flag} does not take a value. Write ${flag} on its own.`,
+    ];
+  }),
   ...(
     [
       ["--verbose", "yes"],
@@ -228,7 +226,7 @@ test.each([
     ] as const
   ).map(([flag, word]): [string[], string] => [
     [flag, word],
-    `${flag} takes no word after it. Leave out "${word}", ` +
+    `${flag} does not take "${word}" after a space. Leave it out, ` +
       `or write ./${word} for a file or folder named ${word}.`,
   ]),
   [
@@ -344,7 +342,9 @@ test("-v and -vv count as yargs counts them", async () => {
 
 test("a count flag refusal names no file where the positional is a server", async () => {
   await parse(["doctor", "host-key", "-vv", "off"]);
-  expect(stderr).toEqual(['-vv takes no word after it. Leave out "off".']);
+  expect(stderr).toEqual([
+    '-vv does not take "off" after a space. Leave it out.',
+  ]);
 });
 
 test("a value of a flag that takes text is not read as an on/off word", async () => {
