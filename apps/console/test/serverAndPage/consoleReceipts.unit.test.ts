@@ -1362,12 +1362,12 @@ describe("the fingerprint driver", () => {
       // Each read makes one temporary folder, and fails where it cannot.
       const mkdtemp = fs.mkdtempSync;
       let reads = 0;
-      const spy = vi.spyOn(fs, "mkdtempSync").mockImplementation(((
-        prefix: string,
-      ) => {
-        if (reads++ === call) throw new Error("no temporary directory");
-        return mkdtemp(prefix);
-      }) as typeof fs.mkdtempSync);
+      const spy = vi
+        .spyOn(fs, "mkdtempSync")
+        .mockImplementation((prefix: string) => {
+          if (reads++ === call) throw new Error("no temporary directory");
+          return mkdtemp(prefix);
+        });
       const result = await runSigningFingerprint({
         binaryPath: STUB_CLI_PATH,
         dataRoot: root,
