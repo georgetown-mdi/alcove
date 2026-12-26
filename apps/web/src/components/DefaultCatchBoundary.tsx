@@ -7,6 +7,7 @@ import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorFor
 import { Link, useRouter } from "@tanstack/react-router";
 
 import { AppPage } from "@components/AppPage";
+import { isConsoleBuild } from "@utils/clientConfig";
 import styles from "@styles/app.module.css";
 import { whenDiagnostic } from "@utils/diagnostics";
 
@@ -50,8 +51,9 @@ export function DefaultCatchBoundary({
         </h1>
         {/* The error alone ("Failed to fetch") does not say the browser is
             offline, the likeliest cause here, so name that state and its
-            recovery. */}
-        {online ? (
+            recovery. The console's page comes from this machine and is not
+            stored, so neither holds there. */}
+        {online || isConsoleBuild() ? (
           <p>
             Alcove ran into an unexpected error. Try again. If that does not
             help, go back or start over.

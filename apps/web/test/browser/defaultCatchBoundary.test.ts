@@ -26,6 +26,14 @@ vi.mock("@tanstack/react-router", async () =>
   }),
 );
 
+const build = vi.hoisted(() => ({ console: false }));
+
+vi.mock("@utils/clientConfig", async (importOriginal) =>
+  (await import("../utils/clientConfigMock")).clientConfigMock(importOriginal, {
+    isConsoleBuild: () => build.console,
+  }),
+);
+
 // Mock the diagnostic gate so both of its states are testable here: the default
 // implementation (set in beforeEach) runs the sink -- the development /
 // diagnostics-on case the suite otherwise assumes -- and the gated-off test
@@ -52,6 +60,7 @@ beforeEach(() => {
 afterEach(() => {
   app.unmount();
   restoreConnectivity();
+  build.console = false;
   vi.restoreAllMocks();
   routerMock.invalidate.mockReset();
   vi.mocked(whenDiagnostic).mockReset();
@@ -99,6 +108,16 @@ describe("DefaultCatchBoundary", () => {
       .element(errorMessage)
       .not.toMatchTextContent("BEGIN PRIVATE KEY");
     await expect.element(errorMessage).not.toMatchTextContent("MIIBVgIBADAN");
+  });
+
+  test("shows no part of the error's stack", async () => {
+    const error = new Error("boom");
+    error.stack = "Error: boom\n    at openInvitation (/assets/accept.js:1:2)";
+    mountBoundary(error);
+
+    await expect.element(page.getByTestId("error-message")).toBeVisible();
+    expect(app.container.textContent).toContain("boom");
+    expect(app.container.textContent).not.toContain("openInvitation");
   });
 
   test("sanitizes a non-Error thrown value without crashing", async () => {
@@ -225,6 +244,20 @@ describe("DefaultCatchBoundary", () => {
       await expect
         .element(page.getByText(/This device is offline/))
         .toBeInTheDocument();
+    });
+
+    test("does not blame the connection on the console, served from this machine", async () => {
+      build.console = true;
+      setConnectivity(false);
+
+      mountBoundary(new Error("boom"));
+
+      await expect
+        .element(page.getByText(/Alcove ran into an unexpected error/))
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByText(/This device is offline/))
+        .not.toBeInTheDocument();
     });
 
     test("says nothing about a connection while there is one", async () => {
