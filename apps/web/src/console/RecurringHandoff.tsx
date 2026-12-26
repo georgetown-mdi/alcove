@@ -13,6 +13,7 @@ import { NewTabLink } from "@components/NewTabLink";
 import { PROJECT_SITE_URL } from "@components/projectLinks";
 import styles from "@styles/app.module.css";
 
+import { DEFAULT_SERVICE_ACCOUNT_TOKEN_REFERENCE } from "@alcove/core/config/keyStore";
 import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@alcove/printed-run-commands/handoffBindPaths";
 import { alcoveVersion } from "@utils/clientConfig";
 import { buildImageReference } from "@alcove/printed-run-commands/dockerRunCommand";
@@ -323,6 +324,11 @@ function CopyBothFilesStep() {
   );
 }
 
+/** The file a run reads its Vault sign-in token from where alcove.yaml names
+ * none, as a mount states it. */
+const DEFAULT_SERVICE_ACCOUNT_TOKEN_PATH =
+  DEFAULT_SERVICE_ACCOUNT_TOKEN_REFERENCE.slice(1);
+
 /** The step copying alcove.yaml alone, for a file whose key_store holds the
  * shared secret. */
 function CopyConfigurationStep() {
@@ -340,11 +346,21 @@ function CopyConfigurationStep() {
       </p>
       <p className={styles.small}>
         There is no key file to copy: the shared secret is in the Vault secret
-        that key_store in alcove.yaml names, and each run reads it there and
-        saves its replacement there. The scheduled run must be able to sign in
-        to that Vault as key_store states. To check, run alcove doctor key-store
-        in that folder on the scheduling machine, as the account the schedule
-        uses.
+        that key_store in alcove.yaml names. Each run reads it there and saves
+        its replacement there, so the scheduled run must be able to sign in to
+        that Vault.
+      </p>
+      <p className={styles.small}>
+        To check, run alcove doctor key-store in that folder the way the
+        scheduled run runs: with the installed Alcove, or in a container started
+        with the same options as the command below. Run it as the account the
+        schedule uses.
+      </p>
+      <p className={styles.small}>
+        A container also needs the file holding the Vault sign-in token mounted
+        in it, which the commands below do not do. That file is the one
+        key_store.auth.service_account_token in alcove.yaml names, or{" "}
+        {DEFAULT_SERVICE_ACCOUNT_TOKEN_PATH} where it names none.
       </p>
       <p className={styles.small}>
         To schedule it on this computer, do not copy this file: use your working

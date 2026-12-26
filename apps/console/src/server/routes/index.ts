@@ -210,8 +210,9 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
   answering(InvitationNotHeldError, () =>
     refusalAnswer(INVITATION_NOT_HELD_REFUSAL),
   ),
-  // Core refused a mint's composed configuration, a run's allowed-relays edit
-  // or an acceptance's authored connection; the body states why.
+  // Core refused a mint's composed configuration, a run's allowed-relays edit,
+  // an acceptance's authored connection or the alcove.yaml it wrote; the body
+  // states why.
   answering(JobIntentUncomposableError, (error) =>
     answerJson({ error: error.detail }, 400),
   ),
@@ -291,7 +292,9 @@ export function createErrorResponse(error: unknown): Response | undefined {
  * A schema-valid intent whose allowed relays core refuses for the working
  * folder's `alcove.yaml`, or an sftp acceptance whose authored remote
  * directory, host or port cannot be given to `alcove accept`, is a 400
- * `{ "error" }` stating why. Refused acceptance choices answer the
+ * `{ "error" }` stating why, as is an acceptance where core refuses the
+ * `alcove.yaml` that `alcove accept` wrote, which stays in the working folder
+ * with its key file. Refused acceptance choices answer the
  * `acceptance-choices-refused` token instead.
  */
 export const route = defineJobRoute({

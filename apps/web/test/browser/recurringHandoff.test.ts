@@ -290,9 +290,23 @@ describe("RecurringHandoff panel", () => {
         "names",
     );
     expect(text()).toContain(
-      "The scheduled run must be able to sign in to that Vault as key_store " +
-        "states. To check, run alcove doctor key-store in that folder",
+      "so the scheduled run must be able to sign in to that Vault.",
     );
+    expect(text()).toContain(
+      "To check, run alcove doctor key-store in that folder the way the " +
+        "scheduled run runs: with the installed Alcove, or in a container " +
+        "started with the same options as the command below. Run it as the " +
+        "account the schedule uses.",
+    );
+    expect(text()).toContain(
+      "A container also needs the file holding the Vault sign-in token " +
+        "mounted in it, which the commands below do not do. That file is the " +
+        "one key_store.auth.service_account_token in alcove.yaml names, or " +
+        "/var/run/secrets/kubernetes.io/serviceaccount/token where it names " +
+        "none.",
+    );
+    for (const block of app.container.querySelectorAll("pre"))
+      expect(block.textContent).not.toContain("serviceaccount");
     expect(text()).toContain(
       "To schedule it on this computer, do not copy this file:",
     );
