@@ -235,17 +235,111 @@ test("an identity file that is not there does not replace a stated one", async (
   expect(read()).toBe(stated);
 });
 
-test("an unusable STUN url is refused under the list's name", async () => {
+const settingRequest = (name: string, value: SettingValue | undefined) => ({
+  setting: settingToChange(name),
+  label: name,
+  value,
+});
+
+const writeConnection = (connection: object): void =>
   fs.writeFileSync(
     configPath,
-    "connection:\n  channel: webrtc\n  server:\n    host: a.example.org\n" +
-      '  stun:\n    - "stun:s.example.org:0"\n' +
+    YAML.stringify({ connection }) +
       FILEDROP.slice(FILEDROP.indexOf("linkage_terms:")),
   );
+
+test("an unusable STUN url is refused under the list's name where the edit writes it, and else warned of", async () => {
+  writeConnection({
+    channel: "webrtc",
+    server: { host: "a.example.org" },
+    stun: ["stun:s.example.org:0"],
+  });
   await expect(
-    changeOwnSettings({ configPath, requests: [], words: WORDS }),
+    changeOwnSettings({
+      configPath,
+      requests: [settingRequest("connection.stun", ["stun:t.example.org:0"])],
+      words: WORDS,
+    }),
   ).rejects.toThrow("Correct connection.stun, then try again. ");
+  const { unusable } = await changeOwnSettings({
+    configPath,
+    requests: [settingRequest("connection.server.port", 9000)],
+    words: WORDS,
+  });
+  expect(unusable).toEqual([expect.stringMatching(/^connection\.stun\.0: /)]);
 });
+
+test.each([
+  [
+    "a value the file states already",
+    { peer_id: "a/b", timestamp_in_filename: true },
+    ["connection.options.peer_id", "a/b"],
+    "connection.options.peer_id",
+  ],
+  [
+    "a mode that puts an unusable host to use",
+    undefined,
+    ["connection.server.provision.mode", undefined],
+    "connection.server.provision.host",
+  ],
+] as const)(
+  "an edit is refused over %s",
+  async (_, options, [name, value], refused) => {
+    writeConnection({
+      channel: "sftp",
+      server: {
+        host: "sftp.example.org",
+        provision: { mode: "create", host: "https://wake.example.org" },
+      },
+      ...(options !== undefined && { options }),
+    });
+    const before = read();
+    await expect(
+      changeOwnSettings({
+        configPath,
+        requests: [settingRequest(name, value)],
+        words: WORDS,
+      }),
+    ).rejects.toThrow(`Correct ${refused}, then try again. `);
+    expect(read()).toBe(before);
+  },
+);
+
+test.each(["sftp", "webrtc"])(
+  "on %s, provision mode create is refused, and a file holding it is still edited",
+  async (channel) => {
+    writeConnection({
+      channel,
+      server: {
+        host: "server.example.org",
+        provision: { mode: "create", host: "wake.example.org" },
+      },
+    });
+    const before = read();
+    await expect(
+      changeOwnSettings({
+        configPath,
+        requests: [
+          settingRequest("connection.server.provision.mode", "create"),
+        ],
+        words: WORDS,
+      }),
+    ).rejects.toThrow(
+      "connection.server.provision.mode cannot be create: no command calls " +
+        "the endpoint of such a block. Use start, which wakes a server at a " +
+        "fixed address. Nothing was written.",
+    );
+    expect(read()).toBe(before);
+    const { unusable } = await changeOwnSettings({
+      configPath,
+      requests: [request("connection.options.peer_timeout_ms", 90000)],
+      words: WORDS,
+    });
+    expect(unusable).toEqual([]);
+    expect(read()).toContain("mode: create");
+    expect(read()).toContain("peer_timeout_ms: 90000");
+  },
+);
 
 const cleaning = (output: string) => ({
   output,

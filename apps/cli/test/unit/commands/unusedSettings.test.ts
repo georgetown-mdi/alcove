@@ -295,12 +295,16 @@ test("a configuration that uses all it writes draws no warning", async () => {
   expect(lines).toEqual([]);
 });
 
-test("a provision block with mode: create draws no warning", async () => {
+test("a provision block with mode: create does nothing", async () => {
   const provision = {
     mode: "create",
     host: "api.invalid",
     auth: { bearer: "@absent.token" },
   };
+  const message =
+    "connection.server.provision does nothing with mode: create: the run " +
+    "calls no endpoint and uses the server in connection.server. Remove the " +
+    "whole block.";
   for (const connection of [
     sftp({
       server: { host: "sftp.invalid", username: "agency-a", provision },
@@ -308,11 +312,13 @@ test("a provision block with mode: create draws no warning", async () => {
     webrtc({}, { provision }),
   ]) {
     writeConfig(connection);
-    expect(await checkWarnings()).toBeUndefined();
+    expect(await checkWarnings()).toEqual([
+      { setting: "connection.server.provision", message },
+    ]);
     const { lines } = await warningsOf(() =>
       loadConfig({ configFile, keyFile }),
     );
-    expect(lines).toEqual([]);
+    expect(lines).toEqual([expect.stringContaining(message)]);
   }
 });
 

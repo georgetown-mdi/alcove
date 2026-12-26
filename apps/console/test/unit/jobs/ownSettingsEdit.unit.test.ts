@@ -350,6 +350,49 @@ test.each([
   },
 );
 
+test("a card's edit warns of an unusable setting it leaves alone, and is refused over one it writes", async () => {
+  fs.writeFileSync(
+    configPath,
+    acceptedConfigDocument({
+      connection: {
+        channel: "sftp",
+        server: {
+          host: "sftp.example.org:22",
+          username: "",
+          private_key: "typed-key-value",
+        },
+      },
+    }),
+  );
+  expect(
+    await editOwnSettings(configPath, {
+      settings: { pollIntervalMs: 5000 },
+      server: { username: "agency-a" },
+    }),
+  ).toEqual({
+    kind: "set",
+    warnings: [
+      expect.stringMatching(
+        /^No run can use the configuration until you correct connection\.server\.host: /,
+      ),
+      expect.stringMatching(
+        /^No run can use the configuration until you correct connection\.server\.private_key: (?!.*typed-key-value)/,
+      ),
+    ],
+  });
+  expect(
+    await editOwnSettings(configPath, {
+      settings: {},
+      server: { host: "other.example.org:22" },
+    }),
+  ).toEqual({
+    kind: "refused",
+    reason: expect.stringContaining(
+      "Correct connection.server.host, then try again. ",
+    ) as string,
+  });
+});
+
 test("a cleaning step no run can use does not stop an edit, which warns of it", async () => {
   fs.appendFileSync(
     configPath,

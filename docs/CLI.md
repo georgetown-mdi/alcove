@@ -868,7 +868,7 @@ alcove config set connection.options.poll_interval_ms=30000 \
   retention_disposition="Records office, kept 7 years"
 ```
 
-- **`NAME`** is the setting as `alcove.yaml` holds it, with a dot between levels. [`alcove config show`](#showing-a-configurations-settings) prints the names, and [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) describes each setting. A value for a setting the file's channel does not take is refused. Where the same command sets `connection.channel`, the new channel is the one checked. A result still holding [a setting no run can use](spec/EXCHANGE_FILE.md#settings-no-run-can-use) that this command can change is refused, naming each one so that one command can correct them all. A `standardization` step or output, or an entry of `connection.turn`, is corrected by hand: it does not stop a change, which warns of it. `--unset` removes a setting on any channel.
+- **`NAME`** is the setting as `alcove.yaml` holds it, with a dot between levels. [`alcove config show`](#showing-a-configurations-settings) prints the names, and [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) describes each setting. A value for a setting the file's channel does not take is refused. Where the same command sets `connection.channel`, the new channel is the one checked. A value [no run can use](spec/EXCHANGE_FILE.md#settings-no-run-can-use) is refused. One the file already holds in another setting does not stop the change, which warns of it, so several can be corrected one at a time. A `standardization` step or output, or an entry of `connection.turn`, is corrected by hand. `--unset` removes a setting on any channel.
 - **`VALUE`** is what the file would hold, so a wait is in milliseconds and a yes-or-no setting is `true` or `false`.
 - **A list** is given whole, in brackets and quoted for the shell: `"connection.allowed_relays=[relay.example.org, relay.example.org:443]"`. `[]` writes an empty list.
 - **A credential** is given as the file that holds it, `connection.server.password=@sftp-password`, and one given as itself is refused.
@@ -900,13 +900,14 @@ Each of these is refused (exit 64), and nothing is written:
 - **The terms**: anything under `linkage_terms`, `metadata`, or `standardization`, and `expected_partner_deduplicate`. Edit them in `alcove.yaml`, then run `alcove terms update` ([Changing the terms](#changing-the-terms-of-an-established-partnership)).
 - **The shared secret** and its expiry, which are kept in the key file or the `key_store` secret, and the `authentication` block named whole. `authentication.token_max_age_days` can be set and removed.
 - **`connection.server.key`**, the coordination server's key, and **the relay lists**, `connection.turn` and the `stun` and `turn` lists of `connection.invitation_relay`, which can only be removed whole. Edit them in `alcove.yaml`.
+- **`connection.server.provision.mode=create`**, a mode [whose endpoint nothing calls](EXCHANGE_REFERENCE.md#configurations-with-mode-create).
 - **A misspelled name**, and a value the file would not load with. The refusal of a name repeats only the part of it that is a setting, such as `connection.server`.
 - **A setting given twice** as `NAME=VALUE`.
 
 ### How it writes
 
 - The command reads no key file and resolves no `@path` reference, so it runs where the credentials are not present.
-- It refuses a file that does not load as `alcove exchange` loads it, and loads the edited file again before writing it. If one setting is refused, none is written.
+- It refuses a file that does not load as `alcove exchange` loads it, such as one with an unknown key or a value of the wrong type, even where the change would correct that: correct it in the file. It loads the edited file again before writing it. If one setting is refused, none is written.
 - It edits the file in place as the other commands do ([Configuration](#configuration)): every line it does not change keeps its bytes and comments, and the file keeps its permissions.
 - Where the file already states every value given, `alcove.yaml` is not changed.
 - Where `alcove.yaml` is a link, the command writes the file the link names, and the link stays in place.

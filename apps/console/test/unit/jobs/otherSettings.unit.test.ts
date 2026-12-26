@@ -302,7 +302,45 @@ describe("saving them", () => {
     });
   });
 
+  test("a save warns of an unusable setting it leaves alone, and one that writes it is refused", async () => {
+    const { root, manager } = opened("webrtc");
+    fs.writeFileSync(
+      path.join(root, "alcove.yaml"),
+      fileText(root).replace(
+        "    host: signal.example\n",
+        "    host: signal.example:9000\n    path: peers\n",
+      ),
+    );
+    manager.openMountedConfiguration();
+    expect(
+      await saveOver("webrtc", manager, { "connection.server.path": "/peers" }),
+    ).toMatchObject({
+      kind: "saved",
+      warnings: [
+        expect.stringMatching(
+          /^No run can use the configuration until you correct connection\.server\.host: /,
+        ),
+      ],
+    });
+    expect(
+      await saveOver("webrtc", manager, {
+        "connection.server.host": "other.example:9000",
+      }),
+    ).toMatchObject({
+      kind: "edit-refused",
+      detail: expect.stringContaining(
+        "Correct connection.server.host, then try again. ",
+      ) as string,
+    });
+  });
+
   test.each<[string, "filedrop" | "webrtc", OtherSettingValues, string]>([
+    [
+      "a provision mode that does nothing",
+      "webrtc",
+      { "connection.server.provision.mode": "create" },
+      "no command calls the endpoint of such a block",
+    ],
     [
       "a credential given as itself, which the refusal does not repeat",
       "webrtc",

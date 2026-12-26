@@ -136,9 +136,9 @@ export interface OwnSettingsWrite {
   blockChanges: TermsBlockChange[];
   before: ExchangeSpec;
   spec: ExchangeSpec;
-  /** Each setting no run can use that the file still holds, none of which
-   * `alcove config set` can change: its name, what is wrong and the form it
-   * takes. Unescaped. */
+  /** Each setting no run can use that the file still holds, by
+   * {@link settingsLeftUnusable}: its name, what is wrong and the form it takes.
+   * Unescaped. */
   unusable: string[];
 }
 
@@ -251,11 +251,19 @@ export function persistOwnSettings(
   );
   const unusableIn = (after: ExchangeSpec, document: unknown): string[] =>
     options.refuseUnusable === true
-      ? settingsLeftUnusable(
+      ? settingsLeftUnusable({
           configPath,
-          unusableSettings(after, { document, usernameMayBeAbsent: true }),
-          words.again,
-        )
+          before: unusableSettings(loaded, {
+            document: raw,
+            usernameMayBeAbsent: true,
+          }),
+          left: unusableSettings(after, {
+            document,
+            usernameMayBeAbsent: true,
+          }),
+          edited: edits.map(({ keyPath }) => keyPath),
+          again: words.again,
+        })
       : [];
   if (changes.length === 0 && blockChanges.length === 0)
     return {
@@ -307,19 +315,42 @@ function configSetCannotChange({ path }: UnusableSetting): boolean {
   );
 }
 
+/** The path of `setting` as the file spells it in snake_case. */
+function writtenPath({ path }: UnusableSetting): string[] {
+  return path.map((key) => snakeizeKey(String(key)));
+}
+
+/** Whether one of two paths is the other, or a setting under it. */
+function pathsOverlap(a: readonly string[], b: readonly string[]): boolean {
+  const shared = Math.min(a.length, b.length);
+  return samePath(a.slice(0, shared), b.slice(0, shared));
+}
+
 /**
  * The settings no run can use that an edit leaves in the file, `left`, each in
- * words, where `alcove config set` can change none of them. Otherwise the edit
- * is refused, naming each of the others.
+ * words. The edit is refused, naming each of them that `alcove config set` can
+ * change and that is either at a path of `edited`, even where the file held the
+ * same value, or not among those unusable `before` the edit. So each of several
+ * is corrected in an edit of its own.
  */
-function settingsLeftUnusable(
-  configPath: string,
-  left: readonly UnusableSetting[],
-  again: string,
-): string[] {
+function settingsLeftUnusable(params: {
+  configPath: string;
+  before: readonly UnusableSetting[];
+  left: readonly UnusableSetting[];
+  edited: ReadonlyArray<readonly string[]>;
+  again: string;
+}): string[] {
+  const { configPath, before, left, edited, again } = params;
   const inWords = (setting: UnusableSetting) =>
     `${describeConfigSchemaError(unusableSettingsError([setting]))}.`;
-  const refused = left.filter((setting) => !configSetCannotChange(setting));
+  const refused = left.filter((setting) => {
+    if (configSetCannotChange(setting)) return false;
+    const at = writtenPath(setting);
+    return (
+      edited.some((keyPath) => pathsOverlap(keyPath, at)) ||
+      !before.some((held) => samePath(writtenPath(held), at))
+    );
+  });
   if (refused.length === 0) return left.map(inWords);
   // The names come first: a long refusal is cut at its end when shown.
   // An entry's place is left out: `alcove config set` takes the list whole.

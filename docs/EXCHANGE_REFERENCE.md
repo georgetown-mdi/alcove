@@ -762,13 +762,13 @@ An online `alcove invite` or `alcove accept`, and a quick exchange, take the blo
 
 ##### Configurations with `mode: create`
 
-Version 0.9.0-beta.2 and earlier read a second mode, `create`, in which `alcove invite` had the endpoint make a new server and wrote its address into `server`. A configuration with `mode: create` loads, and nothing calls the endpoint it names: `alcove exchange` and `alcove invite` use the address in `connection.server`, and `alcove invite` prints a warning with the command that takes the block out:
+Version 0.9.0-beta.2 and earlier read a second mode, `create`, in which `alcove invite` had the endpoint make a new server and wrote its address into `server`. A configuration with `mode: create` loads, and nothing calls the endpoint it names: `alcove exchange` and `alcove invite` use the address in `connection.server`. `alcove check` and a run warn that the block does nothing, and `alcove invite` prints a warning with the command that takes the block out:
 
 ```sh
 alcove config set --unset connection.server.provision
 ```
 
-Take out the whole block, as that command does. Until you do, a missing file that its `auth` names stops nothing. A block with only its `mode` removed is a `start` block, so every run would call its endpoint.
+`alcove config set` refuses to write `mode: create`, and still edits the other settings of a file that holds it. Take out the whole block, as that command does. Until you do, a missing file that its `auth` names stops nothing. A block with only its `mode` removed is a `start` block, so every run would call its endpoint.
 
 Where such a configuration has no `connection.server.host`, a command that validates it, such as `alcove exchange` or `alcove invite`, exits 64. Put the server's address there, in the file.
 

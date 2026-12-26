@@ -21,8 +21,9 @@ import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
 
 // A setting no run can use gets one answer from every command that reads the
-// file: `alcove check` lists it, and `config set`, `exchange` and an offline
-// `invite` refuse the file in the same words, before anything is written.
+// file: `alcove check` lists it, and `exchange` and an offline `invite` refuse
+// the file in the same words, before anything is written. `config set` warns of
+// one its edit leaves alone and refuses to write one.
 
 const SECRET = "hunter2";
 
@@ -186,7 +187,7 @@ describe.each(CASES)("every command agrees on $name", ({ config, setting }) => {
     return cause.kind === "settingUnusable" ? cause.reason.slice(0, -1) : "";
   }
 
-  test("check lists it, and config set and exchange refuse it in those words", async () => {
+  test("check lists it, config set warns of it, and exchange refuses it in those words", async () => {
     writeConfig(config);
     writeKey();
     const before = fs.readFileSync(configFile, "utf8");
@@ -198,25 +199,17 @@ describe.each(CASES)("every command agrees on $name", ({ config, setting }) => {
       `--config-file=${configFile}`,
       "connection.options.poll_interval_ms=30000",
     );
-    // An edit cannot correct a cleaning step or a provider option, so one the
-    // file holds is let by.
-    const left =
-      setting.startsWith("standardization") ||
-      setting === "connection.provider_options";
-    if (left) {
-      expect(set.exit).toBe("");
-      expect(fs.readFileSync(configFile, "utf8")).toContain("30000");
-      writeConfig(config);
-    }
+    expect(set.exit).toBe("");
+    expect(fs.readFileSync(configFile, "utf8")).toContain("30000");
+    writeConfig(config);
     const exchange = await run(
       "exchange",
       `--config-file=${configFile}`,
       input,
       path.join(dir, "out.csv"),
     );
-    expect(set.stderr).toContain(refusal);
-    for (const { exit, stderr } of [...(left ? [] : [set]), exchange]) {
-      expect(exit).toBe("exit:64");
+    expect(exchange.exit).toBe("exit:64");
+    for (const { stderr } of [set, exchange]) {
       expect(stderr).toContain(refusal);
       expect(stderr).not.toContain(SECRET);
       expect(stderr).not.toMatch(/[^.]\.\.(?:[^./]|$)/m);
@@ -266,38 +259,80 @@ describe("alcove config set", () => {
     options: { peer_id: "a/b", timestamp_in_filename: true },
   });
 
-  test("names every setting to correct, so one command can correct them", async () => {
+  const CORRECTIONS = [
+    ["connection.server.host", "sftp.invalid"],
+    ["connection.server.username", "agency-a"],
+    ["connection.server.private_key", "@id"],
+    ["connection.server.private_key_passphrase", "@phrase"],
+    ["connection.server.provision.host", "h.invalid"],
+    ["connection.options.peer_id", "site-a"],
+  ];
+  const warnedOf = (stderr: string): string[] =>
+    CORRECTIONS.map(([name]) => name).filter((name) =>
+      stderr
+        .replace("connection.options: peer_id", "connection.options.peer_id")
+        .match(new RegExp(`correct this in the file: ${name}\\b`)),
+    );
+
+  test("corrects several one at a time, warning of each one left", async () => {
     writeConfig(everyKind);
+    for (const [index, [name, value]] of CORRECTIONS.entries()) {
+      const { exit, stderr } = await run(
+        "config",
+        "set",
+        `--config-file=${configFile}`,
+        `${name}=${value}`,
+      );
+      expect(exit, stderr).toBe("");
+      expect(warnedOf(stderr)).toEqual(
+        CORRECTIONS.slice(index + 1).map(([left]) => left),
+      );
+      expect(stderr).not.toContain("/keys/id");
+    }
+  });
+
+  test("refuses the unusable value it writes, naming it and none it leaves alone", async () => {
+    writeConfig(everyKind);
+    const before = fs.readFileSync(configFile, "utf8");
     const { exit, stderr } = await run(
       "config",
       "set",
       `--config-file=${configFile}`,
-      "connection.options.poll_interval_ms=30000",
+      "connection.server.host=other.invalid:22",
     );
     expect(exit).toBe("exit:64");
-    for (const setting of [
-      "server.host",
-      "server.username",
-      "server.private_key",
-      "server.private_key_passphrase",
-      "server.provision.host",
-      "options.peer_id",
-    ])
-      expect(stderr).toMatch(
-        new RegExp(`Correct .*connection\\.${setting}\\b.* together, then run`),
-      );
-    const corrected = await run(
-      "config",
-      "set",
-      `--config-file=${configFile}`,
-      "connection.server.host=sftp.invalid",
-      "connection.server.username=agency-a",
-      "connection.server.private_key=@id",
-      "connection.server.private_key_passphrase=@phrase",
-      "connection.server.provision.host=h.invalid",
-      "connection.options.peer_id=site-a",
+    expect(stderr).toContain(
+      "Correct connection.server.host, then run the command again.",
     );
-    expect(corrected.exit, corrected.stderr).toBe("");
+    expect(stderr).not.toContain("connection.server.username");
+    expect(fs.readFileSync(configFile, "utf8")).toBe(before);
+  });
+
+  test("refuses every edit of a file the schema refuses, the correction included", async () => {
+    for (const [setting, value] of [
+      ["poll_interval", 5000],
+      ["poll_interval_ms", "soon"],
+    ] as const) {
+      const config = sftpConfig({}) as { connection: object };
+      Object.assign(config.connection, { options: { [setting]: value } });
+      writeConfig(config);
+      const before = fs.readFileSync(configFile, "utf8");
+      for (const edit of [
+        ["retention_disposition=Kept 7 years"],
+        ["--unset", "connection.options.poll_interval_ms"],
+      ]) {
+        const { exit, stderr } = await run(
+          "config",
+          "set",
+          `--config-file=${configFile}`,
+          ...edit,
+        );
+        expect(exit).toBe("exit:64");
+        expect(stderr).toContain("does not load");
+        expect(stderr).toContain(setting);
+        expect(fs.readFileSync(configFile, "utf8")).toBe(before);
+      }
+    }
   });
 
   test("corrects one beside a cleaning step it cannot, and names the step", async () => {
@@ -687,6 +722,16 @@ describe("a run with a Vault key store", () => {
 
   test.each([
     ["server-username", "--server-username is empty; give your account name"],
+    [
+      "server-password",
+      "--server-password is empty; give @ and the path of the file that holds " +
+        "your password, or omit the flag.",
+    ],
+    [
+      "server-private-key",
+      "--server-private-key is empty; give @ and the path of your private key " +
+        "file, or omit the flag.",
+    ],
     ["peer-id", "--peer-id is empty; give this party's id"],
     ["server-provision", "--server-provision must be an https URL"],
   ])(
@@ -704,4 +749,38 @@ describe("a run with a Vault key store", () => {
       expect(fetch).not.toHaveBeenCalled();
     },
   );
+
+  test("takes an empty --server-private-key-passphrase", async () => {
+    const fetch = writeVaultConfig(sftpConfig({}));
+    const { exit } = await run(
+      "exchange",
+      `--config-file=${configFile}`,
+      "--server-private-key-passphrase=",
+      input,
+    );
+    expect(exit).toBe("exit:69");
+    expect(fetch).toHaveBeenCalled();
+  });
 });
+
+describe.each(["server-password", "server-private-key"])(
+  "an empty --%s is refused by",
+  (flag) => {
+    const url = "sftp://agency-a@sftp.invalid/drop";
+    test.each([
+      ["invite", ["invite", url]],
+      ["accept", ["accept", url, "--consent-to-terms"]],
+      ["a quick exchange", [url]],
+    ])("%s", async (_, args) => {
+      const { exit, stderr } = await run(
+        ...args,
+        ...(args[0] === "accept" ? ["an-invitation"] : []),
+        input,
+        "--identity=Agency A",
+        `--${flag}=`,
+      );
+      expect(exit).toBe("exit:64");
+      expect(stderr).toContain(`--${flag} is empty; give @ and the path of `);
+    });
+  },
+);

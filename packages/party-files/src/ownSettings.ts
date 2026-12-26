@@ -104,6 +104,7 @@ export type OwnSettingName = keyof typeof RULES;
 
 const IDENTITY_FILE: OwnSettingName = "signing.identity_file";
 const CHANNEL = "connection.channel";
+const PROVISION_MODE = "connection.server.provision.mode";
 
 /** The own setting at `name`. */
 export function ownSetting(name: OwnSettingName): OwnSettingKey {
@@ -243,6 +244,18 @@ function refusePartSecond({ setting, label, value }: OwnSettingRequest): void {
   );
 }
 
+/** Refuse the provision mode whose endpoint nothing calls. The schema takes it,
+ * so a file already holding it loads. */
+function refuseCreateMode({ setting, label, value }: OwnSettingRequest): void {
+  if (setting.keyPath.join(".") !== PROVISION_MODE || value !== "create")
+    return;
+  throw new UsageError(
+    `${label} cannot be create: no command calls the endpoint of such a ` +
+      "block. Use start, which wakes a server at a fixed address. Nothing was " +
+      "written.",
+  );
+}
+
 /** What {@link changeOwnSettings} wrote, and the identity it read. */
 export interface OwnSettingsChange extends OwnSettingsWrite {
   /** The signing identity file asked for, and what reading it found. */
@@ -253,9 +266,9 @@ export interface OwnSettingsChange extends OwnSettingsWrite {
  * Change this party's own settings in the configuration file `configPath`, as
  * {@link persistOwnSettings} writes them: each of `requests` in order, and the
  * terms `blocks`. Refused are a value for a setting that the channel the file
- * will have does not take, a result holding a setting no run can use that is
- * not corrected by hand, and an identity file in place of a stated one where no
- * identity loads from it.
+ * will have does not take, `mode: create`, a setting no run can use that
+ * `requests` give or put to use, and an identity file in place of a stated one
+ * where no identity loads from it.
  *
  * @throws {UsageError} for a refused change, with nothing written.
  */
@@ -274,7 +287,10 @@ export async function changeOwnSettings(params: {
   beforeWrite?: (changed: ExchangeSpec) => Promise<void>;
 }): Promise<OwnSettingsChange> {
   const { configPath, requests, blocks, words, log, beforeWrite } = params;
-  for (const request of requests) refusePartSecond(request);
+  for (const request of requests) {
+    refusePartSecond(request);
+    refuseCreateMode(request);
+  }
   const file = requests
     .filter(({ setting }) => setting.keyPath.join(".") === IDENTITY_FILE)
     .at(-1)?.value;
