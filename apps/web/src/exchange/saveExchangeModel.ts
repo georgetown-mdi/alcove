@@ -58,13 +58,13 @@ export interface SaveExchangeFields {
   /** SFTP server host (SFTP only). */
   host: string;
   /** The SFTP server's port as typed (SFTP only). This, the
-   * {@link username} and the {@link hostKeyFingerprint} are undefined where
-   * the SFTP step left them blank, and the surface then shows no field. */
-  port: string | undefined;
+   * {@link username}, and the {@link hostKeyFingerprint} are optional: a blank
+   * one is left out of the file and the invitation. */
+  port: string;
   /** This party's SFTP account (SFTP only), for the file alone. */
-  username: string | undefined;
+  username: string;
   /** The server's fingerprints as typed (SFTP only), for the file alone. */
-  hostKeyFingerprint: string | undefined;
+  hostKeyFingerprint: string;
   /** Remote directory on the SFTP server (SFTP only). With an
    * {@link outboundDirectory} it is the one the partner writes to. */
   remoteDirectory: string;
@@ -81,9 +81,9 @@ export interface SaveExchangeFields {
  * authors the locator. */
 export const EMPTY_SAVE_FIELDS: SaveExchangeFields = {
   host: "",
-  port: undefined,
-  username: undefined,
-  hostKeyFingerprint: undefined,
+  port: "",
+  username: "",
+  hostKeyFingerprint: "",
   remoteDirectory: "",
   outboundDirectory: undefined,
   retainFiles: false,
@@ -91,27 +91,28 @@ export const EMPTY_SAVE_FIELDS: SaveExchangeFields = {
 };
 
 /** `fields` with the connection and the file handling the SFTP step holds for
- * a run in the browser. A host left blank there keeps the one in `fields`. */
+ * a run in the browser. Where the step names no host, a host, port, username,
+ * or fingerprint left blank there keeps the one in `fields`. */
 export function saveFieldsFromSftpStep(
   fields: SaveExchangeFields,
   values: HostedSftpConnectionValues,
   retainFiles: boolean,
 ): SaveExchangeFields {
+  const namesHost = values.host.trim() !== "";
+  const stepOrKept = (
+    key: "host" | "port" | "username" | "hostKeyFingerprint",
+  ): string =>
+    namesHost || values[key].trim() !== "" ? values[key] : fields[key];
   return {
     ...fields,
-    host: typedOrAbsent(values.host) ?? fields.host,
-    port: typedOrAbsent(values.port),
-    username: typedOrAbsent(values.username),
-    hostKeyFingerprint: typedOrAbsent(values.hostKeyFingerprint),
+    host: stepOrKept("host"),
+    port: stepOrKept("port"),
+    username: stepOrKept("username"),
+    hostKeyFingerprint: stepOrKept("hostKeyFingerprint"),
     remoteDirectory: values.path,
     outboundDirectory: values.outboundPath,
     retainFiles,
   };
-}
-
-/** `value`, or undefined where it is absent or blank. */
-function typedOrAbsent(value: string | undefined): string | undefined {
-  return value === undefined || value.trim() === "" ? undefined : value;
 }
 
 /** Whether the saved file keeps every exchange file: chosen on the SFTP step,
@@ -152,7 +153,7 @@ export function credentialAlertCopy(
     );
   const credential =
     'add private_key: "@/path/to/key" or password: "@/path/to/password-file"';
-  return typedOrAbsent(fields.username) !== undefined
+  return fields.username.trim() !== ""
     ? "What is left to add to the file is your SFTP key or password: under " +
         `server, ${credential}.`
     : "What is left to add to the file is your SFTP username and your key or " +
@@ -257,7 +258,7 @@ export function saveExchangeError(
       return { field: "host", message: "Enter the SFTP server host." };
     if (!isBareSftpHost(host))
       return { field: "host", message: BARE_HOST_REQUIREMENT };
-    const portError = hostedSftpPortError(fields.port ?? "");
+    const portError = hostedSftpPortError(fields.port);
     if (portError !== undefined) return { field: "port", message: portError };
     if (fields.outboundDirectory !== undefined) {
       if (fields.remoteDirectory.trim() === "")
@@ -280,7 +281,7 @@ export function saveExchangeError(
     if (folders.outboundPath !== undefined)
       return { field: "outboundDirectory", message: folders.outboundPath };
     const fingerprintError = hostedSftpFingerprintError(
-      fields.hostKeyFingerprint ?? "",
+      fields.hostKeyFingerprint,
     );
     if (fingerprintError !== undefined)
       return { field: "hostKeyFingerprint", message: fingerprintError };
@@ -326,8 +327,8 @@ const DEFAULT_SFTP_PORT = 22;
 
 /** The port typed, or undefined where none is. */
 function typedPort(fields: SaveExchangeFields): number | undefined {
-  const port = typedOrAbsent(fields.port);
-  return port === undefined ? undefined : Number(port);
+  const port = fields.port.trim();
+  return port === "" ? undefined : Number(port);
 }
 
 /**
@@ -369,13 +370,11 @@ function sftpFileFields(
   "port" | "username" | "hostKeyFingerprint"
 > {
   const port = typedPort(fields);
-  const username = typedOrAbsent(fields.username)?.trim();
-  const fingerprints = hostKeyFingerprintEntries(
-    fields.hostKeyFingerprint ?? "",
-  );
+  const username = fields.username.trim();
+  const fingerprints = hostKeyFingerprintEntries(fields.hostKeyFingerprint);
   return {
     ...(port !== undefined ? { port } : {}),
-    ...(username !== undefined ? { username } : {}),
+    ...(username !== "" ? { username } : {}),
     ...(fingerprints.length > 0
       ? {
           hostKeyFingerprint:

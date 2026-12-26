@@ -3222,8 +3222,7 @@ describe("inviter screen", () => {
         .element(page.getByRole("heading", { level: 1 }))
         .toMatchTextContent("Save your exchange file");
 
-      // Nothing was typed on the SFTP step, so the username is left to add too,
-      // and the page has no field for what the step left blank.
+      // Nothing was typed on the SFTP step, so the username is left to add too.
       await expect
         .element(
           page.getByText(
@@ -3234,7 +3233,7 @@ describe("inviter screen", () => {
         )
         .toBeInTheDocument();
       for (const label of ["Port", "Username", "Server fingerprint"])
-        expect(page.getByLabelText(label).query()).toBeNull();
+        await expect.element(page.getByLabelText(label)).toHaveValue("");
 
       // Save is gated on the required host until it is filled.
       const save = page.getByRole("button", { name: "Save exchange file" });
@@ -3288,6 +3287,8 @@ describe("inviter screen", () => {
       expect(yaml).toContain("channel: sftp");
       expect(yaml).toContain("sftp.riverbend.example.gov");
       expect(yaml).toContain("/exchanges/alcove");
+      expect(yaml).toContain("username: REPLACE_WITH_SSH_USERNAME");
+      expect(yaml).not.toMatch(/port:|host_key_fingerprint/);
       expect(yaml).not.toMatch(/password/i);
       expect(yaml).not.toMatch(/private_key/i);
       expect(yaml).not.toMatch(/authentication/i);
@@ -3301,11 +3302,11 @@ describe("inviter screen", () => {
         document.querySelector(`.${styles.revealArea}`) as HTMLTextAreaElement
       ).value;
       const token = await decodeInvitation(encoded);
-      const endpoint = token.connectionEndpoint;
-      expect(endpoint?.channel).toBe("sftp");
-      expect((endpoint as { host?: string }).host).toBe(
-        "sftp.riverbend.example.gov",
-      );
+      expect(token.connectionEndpoint).toEqual({
+        channel: "sftp",
+        host: "sftp.riverbend.example.gov",
+        path: "/exchanges/alcove",
+      });
 
       // Back to Review & create preserves state (terms stay sealed), and the
       // saved artifacts survive the round trip.
@@ -4001,6 +4002,11 @@ describe("a hosted SFTP invite run in this tab", () => {
       PASSWORD,
     );
     await page.getByRole("button", { name: "How files are handled" }).click();
+    // The box slides down the page while its panel opens, and a click aimed at
+    // it then can miss. Mantine's Collapse clips the panel until it is open.
+    await vi.waitFor(() =>
+      expect(keep().element().closest('[style*="overflow"]')).toBeNull(),
+    );
   }
 
   const keep = () => page.getByLabelText("Keep every exchange file");
@@ -4089,7 +4095,10 @@ describe("a hosted SFTP invite run in this tab", () => {
     "going back to one folder restores keeping every file %s, as the person had it",
     async (_label, chosen) => {
       await fillHostedSftpCard();
-      if (chosen) await keep().click();
+      if (chosen) {
+        await keep().click();
+        await expect.element(keep()).toBeChecked();
+      }
       await page.getByRole("button", { name: "Use separate folders" }).click();
       await userEvent.fill(
         page.getByLabelText("Folder you write to"),
@@ -4257,6 +4266,52 @@ describe("a hosted SFTP invite run in this tab", () => {
         path: "/exchanges/from-partner",
       });
       expect(JSON.stringify(token)).not.toContain(PASSWORD);
+    } finally {
+      downloads.restore();
+    }
+  });
+
+  test("a server typed on the save page alone is in the file and the invitation with its port", async () => {
+    const downloads = captureDownloads();
+    try {
+      await reachReviewCreate();
+      await chooseSftpSaveFile();
+      await page.getByRole("button", { name: "Create invitation" }).click();
+      await userEvent.fill(
+        page.getByLabelText("SFTP server host"),
+        "sftp.riverbend.example.gov",
+      );
+      await userEvent.fill(page.getByLabelText("Port"), "2222");
+      await userEvent.fill(page.getByLabelText("Username"), "ana");
+      await expect
+        .element(
+          page.getByText(
+            "What is left to add to the file is your SFTP key or password",
+            { exact: false },
+          ),
+        )
+        .toBeVisible();
+      await page.getByRole("button", { name: "Save exchange file" }).click();
+      await expect
+        .element(page.getByText("Saved to your downloads"))
+        .toBeInTheDocument();
+      await downloads.settled();
+      const yaml = downloads.captured.find((entry) =>
+        entry.fileName.endsWith(".yaml"),
+      )?.text;
+      expect(yaml).toContain("port: 2222");
+      expect(yaml).toContain("username: ana");
+
+      await page.getByRole("button", { name: "Show full invitation" }).click();
+      const token = await decodeInvitation(
+        (document.querySelector(`.${styles.revealArea}`) as HTMLTextAreaElement)
+          .value,
+      );
+      expect(token.connectionEndpoint).toEqual({
+        channel: "sftp",
+        host: "sftp.riverbend.example.gov",
+        port: 2222,
+      });
     } finally {
       downloads.restore();
     }

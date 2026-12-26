@@ -8,6 +8,10 @@ import { firstFolderLabel } from "@console/SplitDirectoryField";
 import styles from "@styles/app.module.css";
 
 import {
+  PORT_DESCRIPTION,
+  SERVER_FINGERPRINT_DESCRIPTION,
+} from "./HostedSftpConnectionFields";
+import {
   credentialAlertCopy,
   runCommand,
   saveCapabilityCopy,
@@ -84,20 +88,19 @@ export function SaveExchangeSection({
             }
             mt="md"
           />
-          {fields.port !== undefined && (
-            <TextInput
-              label="Port"
-              inputMode="numeric"
-              classNames={{ input: styles.mono }}
-              value={fields.port}
-              error={error?.field === "port" ? error.message : undefined}
-              errorProps={{ role: "alert" }}
-              onChange={(event) =>
-                onFields({ ...fields, port: event.currentTarget.value })
-              }
-              mt="md"
-            />
-          )}
+          <TextInput
+            label="Port"
+            description={PORT_DESCRIPTION}
+            inputMode="numeric"
+            classNames={{ input: styles.mono }}
+            value={fields.port}
+            error={error?.field === "port" ? error.message : undefined}
+            errorProps={{ role: "alert" }}
+            onChange={(event) =>
+              onFields({ ...fields, port: event.currentTarget.value })
+            }
+            mt="md"
+          />
           <TextInput
             label={firstFolderLabel(fields.outboundDirectory !== undefined)}
             required={fields.outboundDirectory !== undefined}
@@ -134,38 +137,34 @@ export function SaveExchangeSection({
               mt="md"
             />
           )}
-          {fields.username !== undefined && (
-            <TextInput
-              label="Username"
-              classNames={{ input: styles.mono }}
-              value={fields.username}
-              autoComplete="off"
-              onChange={(event) =>
-                onFields({ ...fields, username: event.currentTarget.value })
-              }
-              mt="md"
-            />
-          )}
-          {fields.hostKeyFingerprint !== undefined && (
-            <TextInput
-              label="Server fingerprint"
-              classNames={{ input: styles.mono }}
-              value={fields.hostKeyFingerprint}
-              error={
-                error?.field === "hostKeyFingerprint"
-                  ? error.message
-                  : undefined
-              }
-              errorProps={{ role: "alert" }}
-              onChange={(event) =>
-                onFields({
-                  ...fields,
-                  hostKeyFingerprint: event.currentTarget.value,
-                })
-              }
-              mt="md"
-            />
-          )}
+          <TextInput
+            label="Username"
+            description="Optional. When blank, add it to the file before you run it."
+            classNames={{ input: styles.mono }}
+            value={fields.username}
+            autoComplete="off"
+            onChange={(event) =>
+              onFields({ ...fields, username: event.currentTarget.value })
+            }
+            mt="md"
+          />
+          <TextInput
+            label="Server fingerprint"
+            description={SERVER_FINGERPRINT_DESCRIPTION}
+            classNames={{ input: styles.mono }}
+            value={fields.hostKeyFingerprint}
+            error={
+              error?.field === "hostKeyFingerprint" ? error.message : undefined
+            }
+            errorProps={{ role: "alert" }}
+            onChange={(event) =>
+              onFields({
+                ...fields,
+                hostKeyFingerprint: event.currentTarget.value,
+              })
+            }
+            mt="md"
+          />
         </>
       ) : (
         <TextInput

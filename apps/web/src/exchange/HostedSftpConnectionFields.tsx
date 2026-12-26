@@ -23,6 +23,9 @@ import type {
 export const RUN_PASSWORD_DESCRIPTION =
   "Used for this run only. Alcove does not save it.";
 
+/** The port field's description. */
+export const PORT_DESCRIPTION = "Optional. 22 when blank.";
+
 /** The fingerprint field's description. */
 export const SERVER_FINGERPRINT_DESCRIPTION =
   "Optional. It starts with SHA256:. Separate several with commas. Leave it " +
@@ -84,9 +87,7 @@ export function HostedSftpConnectionFields({
       <TextInput
         label="Port"
         description={
-          locatorFixed
-            ? FROM_INVITATION_DESCRIPTION
-            : "Optional. 22 when blank."
+          locatorFixed ? FROM_INVITATION_DESCRIPTION : PORT_DESCRIPTION
         }
         inputMode="numeric"
         value={locatorFixed && values.port === "" ? "22" : values.port}

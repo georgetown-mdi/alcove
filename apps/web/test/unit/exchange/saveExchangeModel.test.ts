@@ -101,7 +101,7 @@ const typedFields: SaveExchangeFields = {
 };
 
 describe("the SFTP step's choices on the save surface", () => {
-  test("what was typed there starts the save fields, and a blank field is absent", () => {
+  test("what was typed there replaces the save fields, blank fields included", () => {
     expect(
       saveFieldsFromSftpStep(
         EMPTY_SAVE_FIELDS,
@@ -116,6 +116,20 @@ describe("the SFTP step's choices on the save surface", () => {
         false,
       ),
     ).toEqual(typedFields);
+    expect(
+      saveFieldsFromSftpStep(
+        typedFields,
+        {
+          ...EMPTY_HOSTED_SFTP_CONNECTION,
+          host: "sftp.riverbend.example.gov",
+          path: "/exchanges/alcove",
+        },
+        false,
+      ),
+    ).toEqual(sftpFields);
+  });
+
+  test("a step naming no host keeps the server typed on the save page", () => {
     for (const blank of ["", "  "])
       expect(
         saveFieldsFromSftpStep(
@@ -124,12 +138,12 @@ describe("the SFTP step's choices on the save surface", () => {
             ...EMPTY_HOSTED_SFTP_CONNECTION,
             host: blank,
             port: blank,
-            username: blank,
+            username: "ben",
             hostKeyFingerprint: blank,
           },
           false,
         ),
-      ).toEqual({ ...sftpFields, remoteDirectory: "" });
+      ).toEqual({ ...typedFields, username: "ben", remoteDirectory: "" });
   });
 
   test("its folders and file handling replace the save fields' own, and a host typed only there stays", () => {
@@ -229,13 +243,13 @@ describe("save-surface field validation", () => {
     expect(saveExchangeError("sftp", typedFields)).toBeUndefined();
   });
 
-  test("a carried field cleared on the page is not required", () => {
+  test("a blank port, username, or fingerprint is not required", () => {
     expect(
       saveExchangeError("sftp", {
         ...sftpFields,
-        port: "",
-        username: "",
-        hostKeyFingerprint: "",
+        port: " ",
+        username: " ",
+        hostKeyFingerprint: " ",
       }),
     ).toBeUndefined();
   });
@@ -365,7 +379,7 @@ describe("copy is transport-specific", () => {
         'server, add private_key: "@/path/to/key" or password: ' +
         '"@/path/to/password-file".',
     );
-    for (const username of [undefined, "", " "])
+    for (const username of ["", " "])
       expect(credentialAlertCopy("sftp", { ...typedFields, username })).toBe(
         "What is left to add to the file is your SFTP username and your key " +
           "or password: under server, replace REPLACE_WITH_SSH_USERNAME with " +
@@ -518,7 +532,7 @@ describe("endpoint and config derive from one locator", () => {
     expect(blank).not.toMatch(/port:|host_key_fingerprint/);
   });
 
-  test("the invitation gains the port and no other field", async () => {
+  test("an invitation from every field differs from one from the host and folder in the port alone", async () => {
     const tokenFor = async (fields: SaveExchangeFields) =>
       decodeInvitation(
         (
@@ -532,24 +546,27 @@ describe("endpoint and config derive from one locator", () => {
           })
         ).encoded,
       );
-    // The host and the folder are what the invitation named before the page
-    // took the rest from the SFTP step.
-    const before = await tokenFor(sftpFields);
-    const after = await tokenFor(typedFields);
+    const fromHostAndFolder = await tokenFor(sftpFields);
+    const fromEveryField = await tokenFor(typedFields);
 
-    expect(before.connectionEndpoint).toEqual({
+    expect(fromHostAndFolder.connectionEndpoint).toEqual({
       channel: "sftp",
       host: "sftp.riverbend.example.gov",
       path: "/exchanges/alcove",
     });
-    expect(after.connectionEndpoint).toEqual({
-      ...before.connectionEndpoint,
+    expect(fromEveryField.connectionEndpoint).toEqual({
+      ...fromHostAndFolder.connectionEndpoint,
       port: 2222,
     });
-    expect(Object.keys(after).sort()).toEqual(Object.keys(before).sort());
+    expect(Object.keys(fromEveryField).sort()).toEqual(
+      Object.keys(fromHostAndFolder).sort(),
+    );
     // The secret and the expiry are made fresh for each invitation.
     const minted = { sharedSecret: "", expires: "", connectionEndpoint: {} };
-    expect({ ...after, ...minted }).toEqual({ ...before, ...minted });
+    expect({ ...fromEveryField, ...minted }).toEqual({
+      ...fromHostAndFolder,
+      ...minted,
+    });
   });
 
   test("kept files in one folder are in the config alone", () => {
