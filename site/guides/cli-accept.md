@@ -143,6 +143,15 @@ The path is read inside the container, where the shared folder goes at `/rendezv
 
 Nothing to fill in: accepting wrote the connection.
 
+**If a firewall may block a direct connection:** your two networks connect directly on WebRTC, and some do not allow it. A relay passes the encrypted exchange between them, and a relay on one side is often enough. Its operator learns both of your network addresses and cannot read the exchange. If your partner's invitation names one, your run uses it. To use one of your own, add it to the `connection:` block:
+
+```yaml
+  turn:
+    - url: turns:relay.example.org:443?transport=tcp
+```
+
+Which relays work and what each needs: [TURN](../../docs/CLI.md#turn).
+
 :::
 
 ### 5. Both of you: run the first exchange
@@ -160,6 +169,7 @@ On SFTP with no `host_key_fingerprint` in `alcove.yaml`, the run shows the serve
 You should see: `exchange complete: 10 records matched, result written to` the results file, with your own count, and the command exits 0. If the terms give you no result, you see `exchange complete: no result file for you under the agreed terms; exchange record written to ...` instead, also with exit 0.
 
 - **Your partner never arrives:** after 1 hour (10 minutes on WebRTC) the run exits 69 and says your partner did not arrive. The key file is unchanged; run again.
+- **No direct connection (WebRTC):** the run exits 69 and says you were both online but your networks did not let you connect directly. Turn on a relay on one side, then both of you run again. On your side, add `turn` as in step 4; you need no new invitation. On your partner's side: on the command line or the console, `turn` in their `alcove.yaml`; in the web app, **Use this site's relay server** under **Connection settings** of a new invitation, which they then send you.
 - **The server refuses your password or key:** after 3 retries the run exits 69 with `All configured authentication methods failed`. Fix the credential; running again unchanged does not help.
 - **The run is interrupted:** it may print `Retry the exchange with the same key file; if authentication fails on retry, ask your partner for a new invitation.` Either way, run again with the same key file. If this run's results file is already there, the exchange had completed: do not run it again.
 - **Any other failure** prints the error and the next step, and exits with a code from [Exit codes](./cli-schedule.md#exit-codes).

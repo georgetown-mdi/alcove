@@ -88,6 +88,8 @@ Choose **Over a shared folder, run here**. It uses the shared folder you added w
 Choose **Over WebRTC, run here**, then **Use the Alcove web app's server**. It fills in `https://psi.alcoveproject.org`: your partner can accept in the web app there, and the server sees both of your network addresses, not your data.
 To use another coordination server, type its `wss://` address under **Coordination server or web app address** and choose **Set address and relay**.
 
+**If a firewall may block a direct connection:** your two networks connect directly, and some do not allow it. A relay passes the encrypted exchange between them, and a relay on one side is often enough. Its operator learns both of your network addresses and cannot read the exchange. To use one, choose **Set a relay** here and enter its address before you create the invitation, which then names it for your partner too ([Running a WebRTC exchange](../../docs/CONSOLE.md#running-a-webrtc-exchange)). Your partner can turn one on from their side instead: in the web app, **Use this site's relay server** under **Connection settings**; on the command line, `connection.turn`.
+
 :::
 
 Check each line under **Exchange proposal**, then choose **Create invitation**. After that, to change the terms, choose **Replace this invitation** on the next screen.
@@ -114,13 +116,15 @@ To change the terms before your partner connects, choose **Replace this invitati
 
 Your console starts waiting as soon as you choose **Create invitation**. It waits 1 hour over SFTP or a shared folder, 10 minutes over WebRTC, so agree on the time.
 Keep the console running. You can leave the page: the run keeps going, and the start page brings you back to it.
-The status panel shows **Getting ready**, **Checking settings match**, then **Matching records (key 1 of 30)** and on through each key.
+The status panel shows **Getting ready**, over WebRTC **Your partner is online. Trying to connect to them** once your partner is reached, **Checking settings match**, then **Matching records (key 1 of 30)** and on through each key.
 
 You should see: **Exchange complete - 41 matched records**, with **Download result** below it. 41 is the count for the sample files.
 If the terms give you no result, you see **Exchange complete** and **Results withheld by the terms**, with no list and no count.
 Once the exchange is done, the last step along the top, **Schedule it**, is the current one. Under **Run this exchange on a schedule**, the result screen fills in this exchange's settings and the commands that run it from a scheduler. To move the exchange to a schedule, follow [Move it to a schedule](./console-schedule.md).
 
 If your partner does not start within the wait, the screen shows **Your partner did not arrive** with **Try again**. Once the invitation has expired, create a new one.
+
+If the screen shows **Your networks did not allow a direct connection**, turn on a relay on one side. If your partner turns one on, choose **Try again**. To use one on your side, set `connection.turn` in your working folder's `alcove.yaml`, then choose **Open configuration in my folder** on the first step of a new exchange. You need no new invitation.
 
 ## What you get
 

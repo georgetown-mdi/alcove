@@ -126,6 +126,8 @@ If you agreed to name your data sharing agreement in the invitation, choose **Le
 
 The invitation states both, so your partner sets neither. An exchange file you save for the command line keeps both.
 
+**If a firewall may block a direct connection:** with **Live, in this browser**, your two networks connect directly, and some do not allow it. A relay passes the encrypted exchange between them, and a relay on one side is often enough. Its operator learns both of your network addresses and cannot read the exchange. To use one, before you create the invitation, turn on **Use this site's relay server** under **Connection settings**, or choose **Set a relay** to name another ([Connection settings](../../docs/WEB_APP.md#connection-settings)). The invitation names it for your partner too. Your partner can turn one on from their side instead: in the web app, the same switch; on the command line or the console, `connection.turn` in their `alcove.yaml`.
+
 Check each line under **Exchange proposal**, then choose **Create invitation**.
 
 > [!WARNING]
@@ -157,6 +159,8 @@ If you reload the page with **Live, in this browser**, it shows **Your invitatio
 With **Over SFTP, in this browser**, a reload ends the wait, and the page does not offer the invitation again: create a new one and send it.
 
 The exchange starts when your partner chooses **Start exchange**.
+
+If the page shows **Your networks did not allow a direct connection**, turn on a relay on one side. If your partner turns one on, choose **Try again** and keep the page open: the same invitation works. To use one on your side, choose **Start over with a fresh invitation**, turn it on as in step 4, and send the new invitation.
 
 You should see: **Exchange complete** with the downloads below.
 
