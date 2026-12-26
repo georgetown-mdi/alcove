@@ -9,6 +9,7 @@ import { MS_PER_DAY } from "../utils/msPerDay.ts";
 import { NEW_INVITATION_REMEDY } from "../auth.ts";
 import { SHARED_SECRET_REGEX } from "@alcove/connection-settings/connection";
 import { migrateOnRead } from "@alcove/document-schema/formatMigration";
+import { unreadKeyNameForMessage } from "@alcove/document-schema/camelizeKeys";
 import {
   newerFormatMemberMessage,
   newerFormatVersionMessage,
@@ -153,10 +154,12 @@ const SECRET_SHAPED_RUN = /[A-Za-z0-9_-]{32,}/;
 const KEY_FILE_NEWER_REMEDY =
   "Use the version of Alcove that wrote the key file, or a newer one.";
 
-/** A member name as a refusal shows it: the name, or a stand-in where it
- * contains a run that could be a shared secret. */
+/** A member name as a refusal shows it: the name, cut after a colon
+ * ({@link unreadKeyNameForMessage}), or a stand-in where it contains a run that
+ * could be a shared secret. */
 export function keyFileFieldNameForDisplay(name: string): string {
-  return SECRET_SHAPED_RUN.test(name) ? KEY_FILE_REDACTED_FIELD_NAME : name;
+  const named = unreadKeyNameForMessage(name);
+  return SECRET_SHAPED_RUN.test(named) ? KEY_FILE_REDACTED_FIELD_NAME : named;
 }
 
 const KeyFileVersionSchema = z.looseObject({

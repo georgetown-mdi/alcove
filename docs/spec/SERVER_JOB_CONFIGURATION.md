@@ -192,8 +192,6 @@ Limit: whether the page sends a request for its own connection or for the kept f
 
 Limit: the create refuses a key file over 10,000 bytes, which the check does not report.
 
-Limit: the refusal of a file with a setting Alcove does not recognize repeats that setting's name as the file writes it, so a password typed with no space after its colon, as in `{ password:your-password }`, appears in the refusal the operator's own page shows for the check, the listing, and the open.
-
 ### Running an opened configuration in place
 
 A webrtc, sftp or filedrop run of the opened configuration (`mountedConfigurationOpened: true`) runs the data root's own `alcove.yaml` and `.alcove.key`, as `alcove exchange` runs them in that folder, rather than writing a pair: the browser first saves the operator's edits into that file, through [the hand-back](#saving-an-opened-configuration-back) for a webrtc file and [a settings save](#saving-settings-to-an-opened-configuration) for an sftp or filedrop one, then creates the run.

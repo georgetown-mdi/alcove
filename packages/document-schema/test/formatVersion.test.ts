@@ -143,6 +143,9 @@ describe("newerFormatMemberMessage", () => {
       'The file has the fields "x", "y", which this version of Alcove does ' +
         "not read: it was made by a newer version of Alcove. Update.",
     );
+    expect(newerFormatMemberMessage("The file", ["x:held"], "")).toContain(
+      'the field "x:", which',
+    );
     expect(
       newerFormatMemberMessage("The file", ["z".repeat(5000)], "").length,
     ).toBeLessThan(1000);

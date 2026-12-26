@@ -32,6 +32,10 @@ import {
   snakeizeKey,
   snakeizeKeyForDisplay,
 } from "@alcove/document-schema/camelizeKeys";
+import {
+  SPACE_AFTER_COLON_STEP,
+  lacksSpaceAfterColon,
+} from "@alcove/document-schema/unreadKeys";
 import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 /**
@@ -212,6 +216,18 @@ export function allowedValueSentences(error: ZodError): Array<string> {
       );
       return `Set ${fields.size > 1 ? "each of " : ""}${listed} to ${values}.`;
     });
+}
+
+/** The step for a setting written with no space after its colon, where a
+ * schema refusal holds one. */
+export function spaceAfterColonSentences(error: ZodError): Array<string> {
+  return error.issues.some(
+    (issue) =>
+      issue.code === "unrecognized_keys" &&
+      issue.keys.some(lacksSpaceAfterColon),
+  )
+    ? [`${SPACE_AFTER_COLON_STEP}.`]
+    : [];
 }
 
 /**

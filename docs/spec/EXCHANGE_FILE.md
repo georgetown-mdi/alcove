@@ -418,7 +418,10 @@ An unknown-key refusal worded by the schema ("Unrecognized key") ends with a
 fixed sentence: if the spelling is intended, the file was made by a newer
 version of Alcove, so use that version or a newer one
 (`NEWER_EXCHANGE_FILE_HINT`). The key it names comes from the file and is
-printed as the refusal's other operator-written text is.
+printed as the refusal's other operator-written text is. A key holding a colon,
+as YAML reads a setting typed with no space after its colon, is named only up to
+and including that colon, with the step to put a space there in place of the
+newer-version sentence.
 
 ### Writing at the lowest version
 

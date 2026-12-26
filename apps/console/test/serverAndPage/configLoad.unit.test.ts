@@ -236,6 +236,15 @@ describe("what the load discloses", () => {
     ).toMatch(/: connection\.surprise_nested\. If the spelling is intended/);
   });
 
+  test("a setting with no space after its colon is named up to the colon", () => {
+    expect(refusal(savedSftpDocument({ "password:held_Value": null }))).toBe(
+      "The alcove.yaml in your working folder is not a valid Alcove " +
+        "configuration. Fix this setting in the file, then open it again: " +
+        "password:. Put a space after the colon, between the setting's name " +
+        "and its value.",
+    );
+  });
+
   test("a setting to fix is named apart from one that may be from a newer Alcove", () => {
     expect(
       refusal(

@@ -665,6 +665,16 @@ describe("refusing what this app cannot hold", () => {
     );
   });
 
+  test("a key with no space after its colon is named up to the colon", () => {
+    expect(
+      refusal(configText(commandLineDocument({ "password:held_Value": null }))),
+    ).toBe(
+      "This file is not a valid Alcove configuration. Fix this setting in " +
+        "the file and import it again: password:. Put a space after the " +
+        "colon, between the setting's name and its value.",
+    );
+  });
+
   test("a key outside the schema is named as possibly from a newer version", () => {
     const message = refusal(
       configText(commandLineDocument({ surprise_field: "hand-edited line" })),

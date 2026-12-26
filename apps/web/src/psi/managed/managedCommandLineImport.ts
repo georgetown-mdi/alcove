@@ -83,6 +83,7 @@ import {
   refusedDocumentFields,
   refusesUnallocatedServerHost,
   relayUrlRefusalSentences,
+  spaceAfterColonSentences,
 } from "@alcove/core/config/exchangeDocumentRefusal";
 import {
   exchangeFileRefusedAsNewer,
@@ -242,6 +243,7 @@ function schemaRefusal(
               ".",
           ]
         : []),
+      ...spaceAfterColonSentences(error),
       ...allowedValueSentences(error),
       ...relayUrlRefusalSentences(error),
       ...(possiblyNewer.length > 0

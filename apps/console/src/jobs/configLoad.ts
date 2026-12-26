@@ -67,6 +67,7 @@ import {
   refusedDocumentFields,
   refusesUnallocatedServerHost,
   relayUrlRefusalSentences,
+  spaceAfterColonSentences,
 } from "@alcove/core/config/exchangeDocumentRefusal";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
@@ -524,6 +525,7 @@ function parsedDocument(raw: unknown): ExchangeSpec {
               ` in the file, then open it again: ${namedFieldList(toFix)}.`,
           ]
         : []),
+      ...spaceAfterColonSentences(parsed.error),
       ...allowedValueSentences(parsed.error),
       ...relayUrlRefusalSentences(parsed.error),
       ...(possiblyNewer.length > 0

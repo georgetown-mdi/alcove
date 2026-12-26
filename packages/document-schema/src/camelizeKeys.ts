@@ -59,12 +59,23 @@ function collisionPathText(path: ReadonlyArray<PropertyKey>): string {
 }
 
 /**
+ * A key a message names as one nothing reads. YAML reads `name:value`, typed
+ * with no space, as one key, so a name holding a colon is cut after its first
+ * one: what follows can be a credential.
+ */
+export function unreadKeyNameForMessage(name: string): string {
+  const colon = name.indexOf(":");
+  return colon < 0 ? name : name.slice(0, colon + 1);
+}
+
+/**
  * Thrown by {@link camelizeKeys} when one object holds two keys that fold to
  * one name (`my_param` beside `myParam`): keeping either would decide the
  * agreed-terms hash (docs/spec/CANONICAL_ENCODING.md, "Object member
  * ordering"). On the partner path every key and path segment is partner-chosen,
  * so each is fitted ({@link fittedPathSegment}) and composed raw for the
- * display sink to escape; the fields hold them unfitted.
+ * display sink to escape; the fields hold them unfitted. A key is named by
+ * {@link unreadKeyNameForMessage}.
  */
 export class KeyFoldCollisionError extends UsageError {
   /** The path of the object holding both keys, each segment as folded. */
@@ -80,10 +91,12 @@ export class KeyFoldCollisionError extends UsageError {
     foldedKey: string,
   ) {
     const at = path.length > 0 ? `, at ${collisionPathText(path)}` : "";
+    const [first, second, folded] = [...keys, foldedKey].map((key) =>
+      fittedPathSegment(unreadKeyNameForMessage(key)),
+    );
     super(
-      `keys "${fittedPathSegment(keys[0])}" and ` +
-        `"${fittedPathSegment(keys[1])}" are read as the same key, ` +
-        `"${fittedPathSegment(foldedKey)}"${at}`,
+      `keys "${first}" and "${second}" are read as the same key, ` +
+        `"${folded}"${at}`,
     );
     this.name = "KeyFoldCollisionError";
     this.path = [...path];
