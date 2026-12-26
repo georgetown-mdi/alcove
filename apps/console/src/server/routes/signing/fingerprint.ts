@@ -81,7 +81,7 @@ const fingerprintBodySchema = z.strictObject({
 });
 
 /**
- * The strict upgrade body: `alcove identity fingerprint --upgrade` on the
+ * The strict upgrade body: `alcove signing fingerprint --upgrade` on the
  * identity at the console's default location, which keeps the name it is bound
  * to, so the body holds no label and no location.
  */
@@ -185,7 +185,7 @@ function identityPlace(
  * (`{ upgrade: true }`, which partners' pins follow), and export the PUBLIC
  * certificate, but cannot regenerate --
  * re-keying invalidates every partner-pinned fingerprint, so that coordinated
- * action stays on the command line (`alcove identity fingerprint --force`).
+ * action stays on the command line (`alcove signing fingerprint --force`).
  *
  * The request contains an identity label, a boolean, and a mount locator ONLY;
  * the response contains a fingerprint, a created flag, file names, the default

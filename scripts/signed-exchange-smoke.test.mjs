@@ -47,7 +47,7 @@ if (args[0] === "wait") console.log(answers.exchangeStatus);
 else if (args[0] === "logs") console.error(answers.identityLine);
 else if (args[0] === "run" && args.includes("sh"))
   console.log([...answers.kept, answers.lines].join("\\n"));
-else if (args[0] === "run" && command[0] === "receipt")
+else if (args[0] === "run" && command[0] === "record")
   process.exitCode = answers.verifyStatus;
 `;
 
@@ -108,16 +108,16 @@ describe("signed-exchange-smoke.mjs", () => {
     expect(status).toBe(0);
     const commands = alcoveCommands(calls);
     expect(commands.map(([first]) => first)).toEqual([
-      "identity",
-      "identity",
+      "signing",
+      "signing",
       "--save",
       "--save",
       "config",
       "config",
       "exchange",
       "exchange",
-      "receipt",
-      "receipt",
+      "record",
+      "record",
     ]);
     expect(commands.flat()).not.toContain("--identity-file");
     for (const args of calls.filter((call) => call[0] === "run")) {
@@ -128,7 +128,7 @@ describe("signed-exchange-smoke.mjs", () => {
         expect(signing).toMatch(/:\/run\/signing:ro$/);
     }
     expect(commands.at(-1)).toEqual([
-      "receipt",
+      "record",
       "verify",
       `signed/alcove-record-${STAMP}.json`,
       "/input/input.csv",

@@ -938,29 +938,34 @@ describe("parseCertificateDocument", () => {
     if (parsed.kind === "signing-identity") {
       expect(parsed.message).toContain("private signing key");
       expect(parsed.message).toContain(
-        "'alcove identity fingerprint --export-certificate <path>', or " +
-          "'alcove fingerprint --export-certificate <path>' on Alcove " +
-          "0.9.0-beta.1.",
+        "'alcove signing fingerprint --export-certificate <path>', " +
+          "'alcove identity fingerprint --export-certificate <path>' on " +
+          "Alcove 0.9.0-beta.2, or 'alcove fingerprint " +
+          "--export-certificate <path>' on Alcove 0.9.0-beta.1.",
       );
       expect(parsed.message).not.toContain(identity.privateKey.d);
     }
   });
 
-  test("a certificate that does not parse names the export in both versions' words", async () => {
+  test("a certificate that does not parse names the export in each version's words", async () => {
     const parsed = await parseCertificateDocument("{ not json");
     expect(parsed.kind).toBe("malformed");
     if (parsed.kind === "malformed")
       expect(parsed.message).toContain(
-        "exported with 'alcove identity fingerprint --export-certificate " +
-          "<path>', or 'alcove fingerprint --export-certificate <path>' on " +
+        "exported with 'alcove signing fingerprint --export-certificate " +
+          "<path>', 'alcove identity fingerprint --export-certificate <path>' " +
+          "on Alcove 0.9.0-beta.2, or 'alcove fingerprint " +
+          "--export-certificate <path>' on " +
           "Alcove 0.9.0-beta.1, and that it has not been edited since.",
       );
   });
 
-  test("the certificate hint names the export command in both versions' words, each whole", () => {
+  test("the certificate hint names the export command in each version's words, each whole", () => {
     expect(OWN_CERTIFICATE_HINT).toContain(
-      "They run the command for their version of Alcove: 'alcove identity " +
-        "fingerprint --export-certificate <path>', or 'alcove fingerprint " +
+      "They run the command for their version of Alcove: 'alcove signing " +
+        "fingerprint --export-certificate <path>', 'alcove identity " +
+        "fingerprint --export-certificate <path>' on Alcove 0.9.0-beta.2, " +
+        "or 'alcove fingerprint " +
         "--export-certificate <path>' on Alcove 0.9.0-beta.1.",
     );
   });

@@ -161,7 +161,7 @@ export function assertSignedReceiptNamesBothParties(
  * Refuse a run whose own signing certificate does not authorize the
  * identity in this party's agreed terms: a certificate bound to
  * any other name signs a receipt that verifies nowhere, including its own
- * `receipt verify`. Applied at the terms exchange, before any linkage key
+ * `record verify`. Applied at the terms exchange, before any linkage key
  * or payload row crosses, and again at the swap
  * ({@link assertReceiptBindingsOrAbort}). An {@link OperatorConfigError},
  * not {@link ReceiptVerificationError}: both disagreeing values are this
@@ -186,7 +186,7 @@ export function assertLocalCertificateAuthorizesAgreedIdentity(
     throw new OperatorConfigError(
       "your signing certificate is bound to a name linkage terms cannot " +
         `hold (${unstatable}), so your partner cannot accept it. Create a ` +
-        "new signing identity with 'alcove identity fingerprint --force " +
+        "new signing identity with 'alcove signing fingerprint --force " +
         "--identity' under a name linkage_terms.identity can hold, then have " +
         "every partner pin the new fingerprint. The agreed terms name " +
         `"${agreedIdentity}".`,
@@ -223,7 +223,7 @@ export function assertPartnerReadsLocalCertificate(
       "this run stopped before sending your linkage terms or any data. Its " +
       "identity is longer than linkage terms admit, or the certificate is " +
       "damaged. Make a new signing " +
-      "identity with 'alcove identity fingerprint --force', then have every " +
+      "identity with 'alcove signing fingerprint --force', then have every " +
       "partner pin the new fingerprint.",
   );
 }

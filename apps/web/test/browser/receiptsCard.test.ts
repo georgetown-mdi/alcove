@@ -234,7 +234,7 @@ const ACCOUNT_KEY: AccountSigningIdentity = {
   inSharedFolderUncertain: false,
   alsoInWorkingFolder: false,
 };
-const ACCOUNT_COMMAND = `alcove identity fingerprint --identity-file "${ACCOUNT_FOLDER}\\${ACCOUNT_FILE}"`;
+const ACCOUNT_COMMAND = `alcove signing fingerprint --identity-file "${ACCOUNT_FOLDER}\\${ACCOUNT_FILE}"`;
 
 /** A native Windows console with the key in the account's folder. */
 const ACCOUNT_RENDEZVOUS: JobRendezvousConfig = {
@@ -597,7 +597,7 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
     await pickIdentityLocation(PICKED_IDENTITY);
 
     const createArgs =
-      "identity fingerprint --identity-file /path/to/your/secrets-folder/FILE " +
+      "signing fingerprint --identity-file /path/to/your/secrets-folder/FILE " +
       "--identity NAME";
     const createBlocks = () =>
       Array.from(app.container.querySelectorAll("pre")).filter((block) =>
@@ -661,7 +661,7 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
     );
     const blocks = expectWorkingFolderCommandPerShell(
       app.container,
-      "identity fingerprint --identity-file /path/to/your/secrets-folder/FILE " +
+      "signing fingerprint --identity-file /path/to/your/secrets-folder/FILE " +
         "--identity NAME",
     );
     expect(blocks.posix).toContain(
@@ -695,7 +695,7 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
     );
     expectWorkingFolderCommandPerShell(
       app.container,
-      "identity fingerprint --identity-file .alcove-signing-identity.json --force " +
+      "signing fingerprint --identity-file .alcove-signing-identity.json --force " +
         "--identity NAME",
     );
 
@@ -710,7 +710,7 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
       .toBeInTheDocument();
     const picked = expectWorkingFolderCommandPerShell(
       app.container,
-      "identity fingerprint --identity-file /path/to/your/secrets-folder/FILE " +
+      "signing fingerprint --identity-file /path/to/your/secrets-folder/FILE " +
         "--force --identity NAME",
     );
     expect(picked.posix).toContain(
@@ -721,7 +721,7 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
     // shell too.
     expectWorkingFolderCommandPerShell(
       app.container,
-      "identity fingerprint --identity-file /path/to/your/secrets-folder/FILE " +
+      "signing fingerprint --identity-file /path/to/your/secrets-folder/FILE " +
         "--identity NAME",
     );
     expect(app.container.textContent).not.toContain(" -it ");
@@ -1907,7 +1907,7 @@ describe("ReceiptsCard: a failed request", () => {
     );
     expectWorkingFolderCommandPerShell(
       app.container,
-      " identity fingerprint --identity-file .alcove-signing-identity.json",
+      " signing fingerprint --identity-file .alcove-signing-identity.json",
     );
     expect(app.container.textContent).not.toContain(" -it ");
 
@@ -1963,7 +1963,7 @@ describe("ReceiptsCard: a failed request", () => {
     );
     const read = expectWorkingFolderCommandPerShell(
       app.container,
-      " identity fingerprint --identity-file /path/to/your/secrets-folder/FILE",
+      " signing fingerprint --identity-file /path/to/your/secrets-folder/FILE",
     );
     expect(read.posix).toContain(
       '--mount "type=bind,src=/path/to/your/secrets-folder,' +
@@ -2101,7 +2101,7 @@ describe("ReceiptsCard: upgrading the signing identity", () => {
       .toBeInTheDocument();
     expectWorkingFolderCommandPerShell(
       app.container,
-      "identity fingerprint --identity-file .alcove-signing-identity.json --upgrade",
+      "signing fingerprint --identity-file .alcove-signing-identity.json --upgrade",
     );
     expect(latestDraft.ownFingerprint).toBe(FINGERPRINT);
     expect(app.container.textContent).toContain(
@@ -2128,7 +2128,7 @@ describe("ReceiptsCard: upgrading the signing identity", () => {
       .toBeInTheDocument();
     expectWorkingFolderCommandPerShell(
       app.container,
-      "identity fingerprint --identity-file .alcove-signing-identity.json --upgrade " +
+      "signing fingerprint --identity-file .alcove-signing-identity.json --upgrade " +
         "--export-certificate alcove-certificate.json",
     );
     expect(latestDraft.ownFingerprint).toBe(FINGERPRINT);
@@ -2173,7 +2173,7 @@ describe("ReceiptsCard: upgrading the signing identity", () => {
     expect(app.container.textContent).not.toContain("was not upgraded");
     expectWorkingFolderCommandPerShell(
       app.container,
-      "identity fingerprint --identity-file .alcove-signing-identity.json " +
+      "signing fingerprint --identity-file .alcove-signing-identity.json " +
         "--export-certificate alcove-certificate.json",
     );
     expect(latestDraft.ownFingerprint).toBe(UPGRADED);
@@ -2195,7 +2195,7 @@ describe("ReceiptsCard: upgrading the signing identity", () => {
     expect(upgradeButton().query()).toBeNull();
     const picked = expectWorkingFolderCommandPerShell(
       app.container,
-      `identity fingerprint --identity-file /path/to/your/secrets-folder/${PICKED_IDENTITY} --upgrade`,
+      `signing fingerprint --identity-file /path/to/your/secrets-folder/${PICKED_IDENTITY} --upgrade`,
     );
     expect(picked.posix).toContain(
       '--mount "type=bind,src=/path/to/your/secrets-folder,' +
@@ -2222,7 +2222,7 @@ describe("ReceiptsCard: upgrading the signing identity", () => {
       .toBeInTheDocument();
     expectWorkingFolderCommandPerShell(
       app.container,
-      "identity fingerprint --identity-file /path/to/your/secrets-folder/FILE --upgrade",
+      "signing fingerprint --identity-file /path/to/your/secrets-folder/FILE --upgrade",
     );
     expect(app.container.textContent).toContain(
       "with FILE the file you picked",

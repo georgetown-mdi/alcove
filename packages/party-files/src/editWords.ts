@@ -103,7 +103,7 @@ export const CONFIG_SET_WORDS: EditWords = {
     return withCommandsToCopy(
       keepOperatorSuppliedText(new UsageError(message.text), message),
       [
-        `alcove identity fingerprint --identity-file=${shownCommandArgument(
+        `alcove signing fingerprint --identity-file=${shownCommandArgument(
           given,
         )}${configFileArgument(configPath)}`,
       ],
@@ -111,11 +111,11 @@ export const CONFIG_SET_WORDS: EditWords = {
   },
   reconcileIdentity:
     "Set linkage_terms.identity to the name the identity is bound to, or " +
-    "create a new identity with 'alcove identity fingerprint --force " +
+    "create a new identity with 'alcove signing fingerprint --force " +
     "--identity' under the terms identity; a new identity changes your " +
     "fingerprint, so your partner must pin the new one.",
   rekeyIdentity:
-    "Create a new signing identity with 'alcove identity fingerprint --force " +
+    "Create a new signing identity with 'alcove signing fingerprint --force " +
     "--identity' under a name linkage_terms.identity can hold, then have " +
     "every partner pin the new fingerprint.",
   partnerTrusts:

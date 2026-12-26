@@ -73,9 +73,9 @@ test("exchange with no INPUT before or after `--` exits 64 naming it", async () 
   }
 });
 
-test("receipt verify reads its three paths after `--`", async () => {
+test("record verify reads its three paths after `--`", async () => {
   const { parsed, exit } = await parsedArgv([
-    "receipt",
+    "record",
     "verify",
     "--",
     "-record.json",
@@ -89,8 +89,8 @@ test("receipt verify reads its three paths after `--`", async () => {
   expect(parsed?.["result-file"]).toBe("-out.csv");
 });
 
-test("receipt verify with no record exits 64 naming it", async () => {
-  const { exit, stderr } = await parsedArgv(["receipt", "verify", "--"]);
+test("record verify with no record exits 64 naming it", async () => {
+  const { exit, stderr } = await parsedArgv(["record", "verify", "--"]);
   expect(exit).toBe("exit:64");
   expect(stderr).toContain("Missing required argument: record");
 });
@@ -259,8 +259,8 @@ test.each([
   ["exchange", ["exchange", "in.csv", "out", "extra"], "INPUT_FILE"],
   ["exchange", ["exchange", "in.csv", "--", "out", "extra"], "INPUT_FILE"],
   [
-    "receipt verify",
-    ["receipt", "verify", "r.json", "in.csv", "out.csv", "extra"],
+    "record verify",
+    ["record", "verify", "r.json", "in.csv", "out.csv", "extra"],
     "<record>",
   ],
   ["doctor host-key", ["doctor", "host-key", "sftp://h", "extra"], "SFTP_URL"],
@@ -269,8 +269,8 @@ test.each([
   ["terms update", ["terms", "update", "extra"], "[options]"],
   ["terms update", ["terms", "update", "--", "extra"], "[options]"],
   [
-    "identity fingerprint",
-    ["identity", "fingerprint", "extra.json"],
+    "signing fingerprint",
+    ["signing", "fingerprint", "extra.json"],
     "[options]",
   ],
   ["relay enroll", ["relay", "enroll", "extra"], "[options]"],
@@ -289,7 +289,7 @@ test.each([
 test.each([
   ["exchange", ["exchange", "in.csv", "out"]],
   ["exchange", ["exchange", "--", "in.csv", "out"]],
-  ["receipt verify", ["receipt", "verify", "r.json", "in.csv", "out.csv"]],
+  ["record verify", ["record", "verify", "r.json", "in.csv", "out.csv"]],
   ["doctor mount", ["doctor", "mount", "dir"]],
   ["terms update", ["terms", "update"]],
 ])("%s takes as many positionals as it declares", async (_command, argv) => {

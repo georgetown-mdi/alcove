@@ -269,7 +269,7 @@ interface RunningRequest {
  *
  * The operator's choice of the signed receipt asks the console for the signing
  * key, before any run, since the invitation states its fingerprint. The request
- * drives the CLI's own `identity fingerprint` command, which is
+ * drives the CLI's own `signing fingerprint` command, which is
  * create-or-reuse, so the button that sends it again shows the same value. A
  * draft that arrives with the mode on sends nothing until that button is
  * pressed, and neither does a choice where the exchange has no party name, the

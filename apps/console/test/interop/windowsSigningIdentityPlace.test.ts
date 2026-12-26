@@ -59,7 +59,7 @@ const run = () =>
 function cliFingerprint(): string {
   return execFileSync(
     process.execPath,
-    [cliEntry, "identity", "fingerprint", "--identity=Agency A"],
+    [cliEntry, "signing", "fingerprint", "--identity=Agency A"],
     { cwd: dataRoot, env: childEnv, encoding: "utf8" },
   ).trim();
 }
@@ -104,7 +104,7 @@ test("the console uses a key left in the working folder where it is, as the CLI 
     process.execPath,
     [
       cliEntry,
-      "identity",
+      "signing",
       "fingerprint",
       "--identity=Agency A",
       `--identity-file=${left}`,

@@ -34,9 +34,9 @@ import {
 } from "./commands/check";
 import { builder as configBuilder } from "./commands/config";
 import { builder as doctorBuilder } from "./commands/doctor";
-import { builder as identityBuilder } from "./commands/identity";
-import { builder as receiptBuilder } from "./commands/receipt";
+import { builder as recordBuilder } from "./commands/record";
 import { builder as relayBuilder } from "./commands/relay";
+import { builder as signingBuilder } from "./commands/signing";
 import { builder as termsBuilder } from "./commands/terms";
 import { registerMovedCommands } from "./movedCommands";
 import {
@@ -174,17 +174,17 @@ export function buildCli(argv: string[]): Argv {
       )
       // Registered with a builder and no handler, as `doctor` is.
       .command(
-        "identity",
+        "signing",
         "Print the fingerprint of this party's signing key, making the key " +
-          "if there is none (identity fingerprint)",
-        identityBuilder,
+          "if there is none (signing fingerprint)",
+        signingBuilder,
       )
       // Registered with a builder and no handler, as `doctor` is.
       .command(
-        "receipt",
+        "record",
         "Verify a stored exchange record and open its commitments, " +
-          "read-only (receipt verify)",
-        receiptBuilder,
+          "read-only (record verify)",
+        recordBuilder,
       )
       // Registered with a builder and no handler, as `doctor` is.
       .command(

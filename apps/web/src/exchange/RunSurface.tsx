@@ -747,7 +747,7 @@ export function RecordPurposeNote({ withTerms }: { withTerms: boolean }) {
       </Link>{" "}
       with the keys{withTerms && " and the agreed terms"}.
       {withTerms &&
-        " To check it with the command line's alcove receipt verify, keep " +
+        " To check it with the command line's alcove record verify, keep " +
           "the agreed terms in the same folder as the record."}
     </p>
   );

@@ -330,7 +330,7 @@ const DIVERGENCE_CONSEQUENCE =
   "rejects one signed under any other, so this run is refused before it " +
   "connects.";
 
-/** The `alcove identity fingerprint` flags that write the identity file. */
+/** The `alcove signing fingerprint` flags that write the identity file. */
 const IDENTITY_WRITING_ARGS: ReadonlySet<string> = new Set([
   "--identity",
   "--force",
@@ -342,7 +342,7 @@ const IDENTITY_WRITING_ARGS: ReadonlySet<string> = new Set([
 const PICKED_IDENTITY_FILE_PLACEHOLDER = `${SECRETS_FOLDER_PLACEHOLDER}/FILE`;
 
 /**
- * `alcove identity fingerprint` with `args`, as the command over the operator's
+ * `alcove signing fingerprint` with `args`, as the command over the operator's
  * working folder, on the identity this card uses: the console's default file in
  * that folder, or, where `picked`, the file they picked in their secrets
  * folder, that folder mounted at its own path: read-write for a command that
@@ -361,7 +361,7 @@ export function fingerprintCommand(
   return picked
     ? workingFolderCommand(
         [
-          "identity",
+          "signing",
           "fingerprint",
           "--identity-file",
           pickedSubPath === undefined
@@ -382,7 +382,7 @@ export function fingerprintCommand(
       )
     : workingFolderCommand(
         [
-          "identity",
+          "signing",
           "fingerprint",
           "--identity-file",
           SIGNING_IDENTITY_FILE_NAME,
@@ -402,7 +402,7 @@ export interface InstalledCommandLine {
 export type IdentityCommand = WorkingFolderCommandLines | InstalledCommandLine;
 
 /**
- * `alcove identity fingerprint` with `args` on the default identity: the file
+ * `alcove signing fingerprint` with `args` on the default identity: the file
  * in the account's folder where the console reports one, for the installed
  * Alcove that console is part of, and the working folder's otherwise
  * ({@link fingerprintCommand}).
@@ -417,7 +417,7 @@ export function defaultFingerprintCommand(
     installedCommand: powerShellJoinCommand(
       [
         "alcove",
-        "identity",
+        "signing",
         "fingerprint",
         "--identity-file",
         `${folder}${folder.endsWith("\\") ? "" : "\\"}${fileName}`,
@@ -1173,7 +1173,7 @@ export function identityUpgradedStatement(
 }
 
 /**
- * The `alcove identity fingerprint --upgrade` command the console ran at its
+ * The `alcove signing fingerprint --upgrade` command the console ran at its
  * default location, with the certificate export where one was asked for.
  */
 export function upgradeIdentityCommand(

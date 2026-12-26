@@ -57,7 +57,7 @@ test("a dual identity is refused for signing where ML-DSA-87 signing is unavaila
   expect((err as Error).message).toBe(expected);
   expect(sanitizeErrorForDisplay(err)).toBe(expected);
   expect(nextStepBeneathFailure(err)).toBe(
-    `  alcove identity fingerprint --identity-file=${pathAsShellWord(idPath)} --force --identity NAME`,
+    `  alcove signing fingerprint --identity-file=${pathAsShellWord(idPath)} --force --identity NAME`,
   );
   expect(await loadSigningCertificate(idPath)).toEqual(id.certificate);
 });

@@ -125,7 +125,7 @@ vi.mock("node:v8", async (importActual) => {
 
 const tempDirectories: string[] = [];
 const tmp = () => {
-  const dir = mkdtempSync(join(tmpdir(), "receipt verify-"));
+  const dir = mkdtempSync(join(tmpdir(), "record verify-"));
   tempDirectories.push(dir);
   return dir;
 };
@@ -989,7 +989,7 @@ describe("formatSignedRecordReport", () => {
     expect(out).toContain("the ML-DSA-87 signature was not checked");
     expect(out).toContain(
       "verify the receipt where ML-DSA-87 is verified: with alcove " +
-        "receipt verify from the standard Alcove image, not the -fips one",
+        "record verify from the standard Alcove image, not the -fips one",
     );
     expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
   });
@@ -1743,7 +1743,7 @@ describe("handler", () => {
     expect(
       stderr
         .split("\n")
-        .some((line) => line.startsWith("  alcove identity fingerprint ")),
+        .some((line) => line.startsWith("  alcove signing fingerprint ")),
     ).toBe(false);
     expect(stdout).toContain("SIGNED RECEIPT INCOMPLETE");
     expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
@@ -1769,7 +1769,7 @@ describe("handler", () => {
     );
     expect(warning).toBeGreaterThanOrEqual(0);
     expect(lines[warning + 1]).toBe(
-      `  alcove identity fingerprint --identity-file=${pathAsShellWord(identityPath)} --force --identity NAME`,
+      `  alcove signing fingerprint --identity-file=${pathAsShellWord(identityPath)} --force --identity NAME`,
     );
   });
 
@@ -3038,7 +3038,7 @@ describe("handler", () => {
   });
 
   test("with no identity path named, no signing identity file but the one at the default location is read", async () => {
-    // A run naming no identity looks only where `alcove identity fingerprint` would
+    // A run naming no identity looks only where `alcove signing fingerprint` would
     // have put one: a read anywhere else would open a file holding a private
     // key that the operator never named.
     const { signedPath, identityPath, pin } = await exchangeArtifacts();
@@ -3158,7 +3158,7 @@ describe("handler", () => {
       );
       expect(warning).toBeGreaterThanOrEqual(0);
       expect(lines[warning + 1]).toBe(
-        `  alcove identity fingerprint --identity-file=${pathAsShellWord(beside)} --force --identity NAME`,
+        `  alcove signing fingerprint --identity-file=${pathAsShellWord(beside)} --force --identity NAME`,
       );
     });
 
@@ -3564,7 +3564,7 @@ describe("handler", () => {
   describe("a partner certificate whose ML-DSA-87 self-signature does not verify", () => {
     // Measured for the wording of the pin notices: a run that cannot verify
     // ML-DSA-87 pins such a certificate and writes the receipt as received,
-    // and receipt verify, on a runtime that verifies ML-DSA-87, checks it.
+    // and record verify, on a runtime that verifies ML-DSA-87, checks it.
     test("fails the receipt where this runtime verifies ML-DSA-87", async () => {
       expect(await RUNTIME_ML_DSA_87_SUPPORT.verifies()).toBe(true);
       const dir = tmp();
@@ -3711,7 +3711,7 @@ describe("handler", () => {
     expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
   });
 
-  test("a receipt signed before 'alcove identity fingerprint --upgrade' still verifies against the upgraded identity file", async () => {
+  test("a receipt signed before 'alcove signing fingerprint --upgrade' still verifies against the upgraded identity file", async () => {
     const { recordPath, signedPath, pin } = await exchangeArtifacts();
     const before = await generateSigningIdentity("Party A", {
       privateKey: {

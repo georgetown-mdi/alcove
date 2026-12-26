@@ -17,7 +17,7 @@ import { captureProcessExit } from "../../exitCapture";
 // Configurations `alcove init INPUT_FILE` wrote hold the built-in rule set's
 // lists at the 95% floor, narrowed to that file. Two such configurations
 // exchange, as written and with the 95% keys deleted to run only the 99%
-// rules, and receipt verify given the configuration re-derives the terms
+// rules, and record verify given the configuration re-derives the terms
 // the run agreed on, so the record verifies.
 //
 // filedrop only, like verifyReceiptDefaultExchange.test.ts beside it.
@@ -85,7 +85,7 @@ async function verify(
   const previousExitCode = process.exitCode;
   process.exitCode = undefined;
   try {
-    await runCli(["receipt", "verify", ...args, "--log-level", "silent"]);
+    await runCli(["record", "verify", ...args, "--log-level", "silent"]);
     return { stdout: lines.join("\n"), exitCode: process.exitCode };
   } finally {
     process.exitCode = previousExitCode;
@@ -138,7 +138,7 @@ async function initConfig(
   return keys.items.map((key) => String(key.get("name")));
 }
 
-describe("receipt verify of a run from configurations alcove init wrote", () => {
+describe("record verify of a run from configurations alcove init wrote", () => {
   test.each([{ only99: false }, { only99: true }] as const)(
     "with only the 99% rules $only99",
     async ({ only99 }) => {

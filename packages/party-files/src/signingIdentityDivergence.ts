@@ -7,7 +7,7 @@ import { CONFIG_SET_WORDS, type EditWords } from "./editWords.ts";
 
 // Compares the identity a signing certificate is bound to against
 // `linkage_terms.identity`, with the partner's own predicate: `alcove exchange`
-// refuses a divergence, `alcove identity fingerprint` warns
+// refuses a divergence, `alcove signing fingerprint` warns
 // (docs/CLI.md#signing-identity-and-the-agreed-terms,
 // docs/CLI.md#the-identity-bound-into-the-certificate).
 
@@ -29,7 +29,7 @@ function divergesFromAgreedTerms(
 }
 
 /**
- * `alcove identity fingerprint`'s disposition, and an edit's of the
+ * `alcove signing fingerprint`'s disposition, and an edit's of the
  * configuration: warn when {@link divergesFromAgreedTerms}, naming both values
  * and the remedy. A label the terms cannot state is not named. Both values are
  * shown as `words` shows a name, since neither becomes an `Error`.

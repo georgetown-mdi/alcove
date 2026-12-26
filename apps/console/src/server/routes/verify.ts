@@ -18,10 +18,10 @@ import type {
   VerifyFileNotInFolderBody,
 } from "@alcove/console-job-api/verifyReceipt";
 
-const VERIFY_CAUSE_HEAD = "alcove receipt verify";
+const VERIFY_CAUSE_HEAD = "alcove record verify";
 
 /**
- * `POST /api/jobs/verify` -- run `alcove receipt verify` over files in the
+ * `POST /api/jobs/verify` -- run `alcove record verify` over files in the
  * working folder, and an input in the input folder, and answer its verdict
  * and report, or the CLI's message when it gave none
  * (docs/spec/SERVER_JOB_API.md, Verifying an exchange record). `400`

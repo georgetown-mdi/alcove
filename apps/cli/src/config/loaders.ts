@@ -87,7 +87,7 @@ export interface ConfigLinkageSource {
  * no file at the path, a file that defines no `linkage_terms` block, or the
  * loaded source. The two absences are separate outcomes because what each one
  * means belongs to the caller -- `invite` treats a config defining no terms as a
- * broken invitation source, while `receipt verify` reads the same file for its
+ * broken invitation source, while `record verify` reads the same file for its
  * `signing.partner_fingerprint` and proceeds without terms.
  */
 export type ConfigLinkageSourceResult =

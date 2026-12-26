@@ -54,14 +54,14 @@ function flagsTheCommandNames(): string[] {
 }
 
 async function optionsHelp(): Promise<string> {
-  const { exit, stdout } = await parse(["receipt", "verify", "--help"]);
+  const { exit, stdout } = await parse(["record", "verify", "--help"]);
   expect(exit).toBe("exit:0");
   const options = stdout.split("\nOptions:\n")[1];
   expect(options).toBeDefined();
   return options!;
 }
 
-test("every flag the receipt verify report names is an option its help lists", async () => {
+test("every flag the record verify report names is an option its help lists", async () => {
   const options = await optionsHelp();
   const named = flagsTheCommandNames();
   expect(named.length).toBeGreaterThan(0);
@@ -75,7 +75,7 @@ test.each(["--input-file", "--result-file"])(
     // option parsing and stops at the command's own both-or-neither check;
     // the flag still appears nowhere in help for an operator to find.
     const { exit, stderr } = await parse([
-      "receipt",
+      "record",
       "verify",
       path.join(__dirname, "no-such-record.json"),
       flag,

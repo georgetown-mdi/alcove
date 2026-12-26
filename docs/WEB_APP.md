@@ -95,7 +95,7 @@ When the exchange finishes, the screen shows **Exchange complete** and the numbe
 - **Download result** - `results.csv`, the matched records the terms let you receive. Its columns are described in [Output](spec/PROTOCOL.md#output). If the terms give you no result, there is nothing to download, and the screen says so.
 - **Download record (safe to share)** - `alcove-record-<date>.json`, the exchange record.
 - **Download verification keys (keep private)** - `alcove-record-<date>.keys.json`, the keys that go with the record.
-- **Download agreed terms (holds your partner's linkage terms)** - `alcove-record-<date>.terms.json`, both parties' linkage terms. It lets the Verify page check the record's agreed-terms hash, and so does the command line's `alcove receipt verify` when it is saved beside the record.
+- **Download agreed terms (holds your partner's linkage terms)** - `alcove-record-<date>.terms.json`, both parties' linkage terms. It lets the Verify page check the record's agreed-terms hash, and so does the command line's `alcove record verify` when it is saved beside the record.
 - **Download signed receipt (holds your partner's linkage terms)** - `alcove-receipt-<date>.json`, offered when the exchange signed a receipt, with **Your fingerprint** and **Your partner's fingerprint** listed under it. The file is specified in [EXCHANGE_RECORD.md](spec/EXCHANGE_RECORD.md#signed-receipt).
 
 Under the downloads, a note says to check the record with the keys and the agreed terms on the Verify page. Its **Verify page** link opens the Verify page in a new tab, leaving this page and its downloads in place.
@@ -121,7 +121,7 @@ The Verify page, at [https://psi.alcoveproject.org/verify](https://psi.alcovepro
 The page reports **Verified**, **Incomplete** (some checks could not run, for example without your files), or **Verification failed**. A failure means the record was changed or one of the files is not from this exchange; the page cannot tell which, so check that you chose the right files first. The section on a signed receipt checks the receipt of an exchange that signed one, against your partner's fingerprint and your own exported certificate; without the certificate, the page reports the receipt **Incomplete**. Instead of entering your partner's fingerprint, you can choose one of your saved exchanges under **Saved exchange**: the page uses the fingerprint it holds for your partner, and, for a receipt signed before your partner's certificate changed, the replaced one it keeps ([An exchange that signs receipts](MANAGED_EXCHANGE.md#an-exchange-that-signs-receipts)). A fingerprint you enter is used instead of the saved exchange's.
 
 - **A signing key in this browser.** Choose **Save certificate** beside it under **Signing keys** on the recurring exchanges page, or beside **Sign as** while you set up an exchange. The file holds the public certificate only, never the private key.
-- **A signing key file.** `alcove identity fingerprint --identity-file FILE --export-certificate PATH` exports the certificate from it.
+- **A signing key file.** `alcove signing fingerprint --identity-file FILE --export-certificate PATH` exports the certificate from it.
 
 ## Running it again
 

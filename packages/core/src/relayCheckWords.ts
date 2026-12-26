@@ -95,7 +95,9 @@ function askPartnerToEnrollRelayKey(then: string): PartnerCommandStep {
       "Ask your partner to enroll this exchange's relay key at their " +
       "relay's registrar with their relay-owner token, which this side " +
       "does not hold",
-    commands: partnerCommands("relay enroll", "enroll-relay"),
+    commands: partnerCommands("relay enroll", {
+      "0.9.0-beta.1": "enroll-relay",
+    }),
     then,
   };
 }
@@ -232,7 +234,7 @@ export function webSocketRelayRefusalWords(
             "their relay-owner token, which this side does not hold",
           commands: partnerCommands(
             "relay enroll",
-            "enroll-relay",
+            { "0.9.0-beta.1": "enroll-relay" },
             "--replace-relay-key",
           ),
           then: "run this check again.",

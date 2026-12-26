@@ -2798,7 +2798,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       expect(stderr).toContain(
         "or name a path in a folder that is mounted with signing.identity_file.",
       );
-      expect(stderr).not.toContain("alcove identity fingerprint");
+      expect(stderr).not.toContain("alcove signing fingerprint");
       expect(stderr).toContain(
         " signing.identity_file=PATH signing.mode=certificate\n",
       );

@@ -271,7 +271,7 @@ export async function probeHostKeyLines(
 export async function handler(argv: Arguments): Promise<void> {
   // Resolve and apply the log level before the logger exists (a bad --log-level
   // or a repeated --log-file is a UsageError mapped to stderr + exit 64 here),
-  // the same bootstrap boundary as `alcove identity fingerprint`.
+  // the same bootstrap boundary as `alcove signing fingerprint`.
   const logLevel = parseOrExit(() => logLevelFlag(argv));
   const { log, close: closeLogging } = parseOrExit(() =>
     configureLogging({
@@ -308,7 +308,7 @@ export async function handler(argv: Arguments): Promise<void> {
         throw err;
       });
       // The --json line is the command's sole result, so it goes to stdout via
-      // console.log (like `alcove identity fingerprint`), keeping a
+      // console.log (like `alcove signing fingerprint`), keeping a
       // capture/pipe clean; the human summary is a diagnostic and routes
       // through the logger to stderr.
       if (result.stdout !== undefined) console.log(result.stdout);

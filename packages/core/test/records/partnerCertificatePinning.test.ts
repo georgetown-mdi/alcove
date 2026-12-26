@@ -990,7 +990,7 @@ describe("every terms-time pin refusal states its own next step and condition", 
         PARTNER_CERTIFICATE_REFUSAL_MESSAGES[
           kind as PartnerCertificateRefusalKind
         ];
-      if (message.includes("alcove identity fingerprint"))
+      if (message.includes("alcove signing fingerprint"))
         expect(message).toContain(
           "the web app shows it under 'Signed receipt'",
         );
@@ -1009,8 +1009,9 @@ describe("every terms-time pin refusal states its own next step and condition", 
     );
     expect(message).toContain(
       "(the web app shows it under 'Signed receipt', and the command line " +
-        "prints it with 'alcove identity fingerprint', or 'alcove " +
-        "fingerprint' on Alcove 0.9.0-beta.1)",
+        "prints it with 'alcove signing fingerprint', 'alcove identity " +
+        "fingerprint' on Alcove 0.9.0-beta.2, or 'alcove fingerprint' on " +
+        "Alcove 0.9.0-beta.1)",
     );
     expect(message).not.toContain(pinned + "'");
     expect(message).not.toMatch(/invit/);

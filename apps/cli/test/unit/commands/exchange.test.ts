@@ -2304,7 +2304,7 @@ test("handler: an attended fill writes no notice of columns taken without asking
 test("handler: the configuration a fill wrote re-derives the run's agreed-terms hash", async () => {
   // The run hashes this party's terms as it stated them on the wire, receive
   // unset and send stated from the metadata inferred from the input header;
-  // receipt verify later hashes the configuration the fill wrote, stating the
+  // record verify later hashes the configuration the fill wrote, stating the
   // send set from that same header.
   await delimiterReachingTheRun("|", undefined);
   const inputHeader = {
@@ -3878,7 +3878,7 @@ test("handler: certificate mode with no identity at the default location exits 6
   // A configuration naming no identity file signs with the one at its default
   // location; none there is refused as a named path holding none is, before
   // the first-use host-key step, whose probe connects and writes an accepted
-  // pin into alcove.yaml. Only `alcove identity fingerprint` creates an identity, so
+  // pin into alcove.yaml. Only `alcove signing fingerprint` creates an identity, so
   // the refusal leaves the signing folder uncreated.
   fs.writeFileSync(
     configFile,

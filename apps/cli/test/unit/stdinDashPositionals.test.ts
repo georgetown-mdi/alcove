@@ -94,9 +94,9 @@ test.each([
   );
 });
 
-test("receipt verify takes `-` as its INPUT_FILE", async () => {
+test("record verify takes `-` as its INPUT_FILE", async () => {
   const { parsed, exit } = await parsedArgv([
-    "receipt",
+    "record",
     "verify",
     "record.json",
     "-",
@@ -170,9 +170,9 @@ test("exchange's OUTPUT_FOLDER takes no `-`: it is the empty string", async () =
   expect(parsed?.["output"]).toBe("");
 });
 
-test("receipt verify's RESULT_FILE takes no `-`: it is the empty string", async () => {
+test("record verify's RESULT_FILE takes no `-`: it is the empty string", async () => {
   const { parsed, exit } = await parsedArgv([
-    "receipt",
+    "record",
     "verify",
     "record.json",
     "in.csv",

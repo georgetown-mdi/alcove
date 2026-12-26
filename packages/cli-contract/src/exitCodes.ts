@@ -34,7 +34,7 @@ export const PARTNER_REFUSED_EXIT_CODE = 76;
 export const AUTHENTICATION_FAILED_EXIT_CODE = 77;
 
 /**
- * `EX_DATAERR` (65): `alcove receipt verify` reached a definite verification
+ * `EX_DATAERR` (65): `alcove record verify` reached a definite verification
  * failure. `worseReceiptVerdictExitCode` reports it when either half of a
  * record fails.
  */
@@ -48,7 +48,7 @@ export const RECEIPT_VERIFICATION_FAILED_EXIT_CODE = 65;
 export const STALE_KEY_FILE_EXIT_CODE = 65;
 
 /**
- * `EX_NOINPUT` (66): `alcove receipt verify` found nothing wrong but could not
+ * `EX_NOINPUT` (66): `alcove record verify` found nothing wrong but could not
  * run a check for want of an input.
  */
 export const RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE = 66;

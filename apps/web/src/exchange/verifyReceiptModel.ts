@@ -205,7 +205,7 @@ const MALFORMED_SIGNED_RECORD_MESSAGE =
   "exchange record or another document.";
 
 // The commands that export a certificate on the command line. Whoever ran a
-// side there may still run 0.9.0-beta.1, so each version's is named.
+// side there may still run an earlier release, so each version's is named.
 const EXPORT_CERTIFICATE_COMMANDS = partnerFingerprintCommands(
   "--export-certificate <path>",
 );
@@ -819,7 +819,7 @@ export interface SavedExchangePartnerValues {
 }
 
 /**
- * The partner values `record`'s signing block holds, read as `alcove receipt
+ * The partner values `record`'s signing block holds, read as `alcove record
  * verify --config-file` reads `signing.partner_fingerprint` and
  * `signing.partner_predecessor`; `undefined` where it pins no partner, since
  * the replaced fingerprint is compared only beside a pin.
@@ -1511,7 +1511,7 @@ function guidanceLine(
         sentence:
           "This browser cannot verify ML-DSA-87, so the ML-DSA-87 signatures " +
           "were not checked. To check them, verify the receipt where " +
-          "ML-DSA-87 is verified: in Chromium, or with alcove receipt verify " +
+          "ML-DSA-87 is verified: in Chromium, or with alcove record verify " +
           "from the standard Alcove image, not the -fips one.",
         unmatched: false,
       };
@@ -1657,7 +1657,7 @@ export function statedTermsForVerification(
  * The agreed terms one verification on this page checks the hash with: the
  * pasted terms as their runs stated them, then the signed receipt's copy of
  * the partner's, then the loaded agreed-terms file, resolved by core's
- * `verificationTerms` exactly as `alcove receipt verify` resolves its own
+ * `verificationTerms` exactly as `alcove record verify` resolves its own
  * sources, with the file compared against each half another source supplied.
  */
 export function pageVerificationTerms(sources: {

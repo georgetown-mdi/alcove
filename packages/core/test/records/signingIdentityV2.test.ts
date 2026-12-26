@@ -479,7 +479,7 @@ describe("a v1 identity file through the migration step", () => {
       /The file was not changed\. Make a new identity, which every partner must pin again\.$/,
     );
     expect((refusal as Error).message).not.toMatch(
-      /alcove (identity )?fingerprint/,
+      /alcove ((identity|signing) )?fingerprint/,
     );
   });
 

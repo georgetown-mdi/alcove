@@ -415,7 +415,7 @@ describe("RecurringHandoff panel", () => {
     // Copy the identity rather than minting a new one: a fresh key would have a
     // fingerprint the partner has not pinned.
     expect(text()).toContain("Copy your signing key into that folder");
-    expect(text()).toContain("do not run alcove identity fingerprint there");
+    expect(text()).toContain("do not run alcove signing fingerprint there");
     // The schedule accumulates a receipt trail rather than overwriting one file.
     expect(text()).toContain("timestamped receipt");
   });

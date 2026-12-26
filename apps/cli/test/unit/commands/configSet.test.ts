@@ -1244,7 +1244,7 @@ describe("signing.identity_file", () => {
         `no signing identity file is at ${missing}, the path given for ` +
           "signing.identity_file, so nothing was written. Create one there " +
           "with the command below, then run this command again.\n" +
-          `  alcove identity fingerprint --identity-file=${pathAsShellWord(missing)} ` +
+          `  alcove signing fingerprint --identity-file=${pathAsShellWord(missing)} ` +
           `--config-file=${pathAsShellWord(configFile)}`,
       );
       expect(fs.readFileSync(configFile, "utf8")).toBe(text);
@@ -1375,7 +1375,7 @@ describe("signing.identity_file", () => {
 });
 
 describe("a ~/ path with a .. through a linked folder", () => {
-  /** The fingerprint `alcove identity fingerprint args` prints. */
+  /** The fingerprint `alcove signing fingerprint args` prints. */
   async function fingerprintOf(args: readonly string[]): Promise<string> {
     const printed: string[] = [];
     vi.spyOn(console, "log").mockImplementation((...parts: unknown[]) => {
@@ -1384,7 +1384,7 @@ describe("a ~/ path with a .. through a linked folder", () => {
     const exitSpy = captureProcessExit();
     const stdio = captureStdio();
     try {
-      await buildCli(["identity", "fingerprint", ...args]).parseAsync();
+      await buildCli(["signing", "fingerprint", ...args]).parseAsync();
     } finally {
       stdio.restore();
       exitSpy.mockRestore();

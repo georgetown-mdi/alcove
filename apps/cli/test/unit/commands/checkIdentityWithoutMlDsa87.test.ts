@@ -82,7 +82,7 @@ test("a dual identity this runtime cannot sign with is reported, with the comman
   );
   const command = [
     "alcove",
-    "identity",
+    "signing",
     "fingerprint",
     `--config-file=${configFile}`,
     "--force",

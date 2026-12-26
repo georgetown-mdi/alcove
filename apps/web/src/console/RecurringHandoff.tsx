@@ -378,7 +378,7 @@ function ConfigSteps({
             key&apos;s file to the scheduling machine, readable only by you
             (chmod 600 on Linux/macOS), and set signing.identity_file to where
             you put it - the path in the configuration above is a placeholder.
-            Copy it; do not run alcove identity fingerprint there to make a new
+            Copy it; do not run alcove signing fingerprint there to make a new
             one. That mints a different key with a different fingerprint, and
             your partner has pinned the old one.
           </p>
@@ -456,7 +456,7 @@ function WorkingFolderSteps({
             {HANDOFF_SIGNING_IDENTITY_PLACEHOLDER}, the path the command mounts
             it at. If you run an installed Alcove instead, set
             signing.identity_file to the real path of the copy. Copy the key; do
-            not run alcove identity fingerprint there to make a new one. That
+            not run alcove signing fingerprint there to make a new one. That
             mints a different key with a different fingerprint, and your partner
             has pinned the old one.
           </p>

@@ -254,7 +254,7 @@ test(
 );
 
 test(
-  "after the inviter runs 'alcove identity fingerprint --upgrade', the acceptor's next signed run moves its pin to the new fingerprint and keeps the replaced one",
+  "after the inviter runs 'alcove signing fingerprint --upgrade', the acceptor's next signed run moves its pin to the new fingerprint and keeps the replaced one",
   async () => {
     const { inviterIdentityFile, inviterFingerprint, invitationFile } =
       await mintSigningInvitation();
@@ -287,7 +287,7 @@ test(
     fs.writeFileSync(path.join(work, "b.yaml"), acceptorConfig.toString());
 
     const upgrade = await runCli([
-      "identity",
+      "signing",
       "fingerprint",
       "--identity-file",
       inviterIdentityFile,

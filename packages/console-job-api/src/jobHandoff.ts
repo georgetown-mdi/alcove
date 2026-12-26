@@ -32,7 +32,7 @@ export interface JobHandoff {
   credentialKept?: HandoffKeptCredential;
   /**
    * Whether the run signed under a long-lived identity (`certificate` mode).
-   * The scheduled run must load the same key file: a fresh `alcove identity
+   * The scheduled run must load the same key file: a fresh `alcove signing
    * fingerprint` creates a key the partner's pin rejects.
    */
   usedSigningIdentity: boolean;

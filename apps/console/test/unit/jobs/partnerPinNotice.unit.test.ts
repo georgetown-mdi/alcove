@@ -214,7 +214,7 @@ describe("the notice states the pin without naming a file", () => {
     // comparison over another one.
     expect(notice).not.toMatch(/compare|channel|out of band|out-of-band/i);
     // A partner may be a web party, whose fingerprint no command prints.
-    expect(notice).not.toMatch(/alcove (identity )?fingerprint/);
+    expect(notice).not.toMatch(/alcove ((identity|signing) )?fingerprint/);
     // An adopted pin is not written back into the configuration in the mounted
     // folder, so the next run accepts any certificate again unless the
     // operator adds it to that file by hand: no screen holds a field for it.
@@ -288,7 +288,7 @@ describe("a pinned certificate whose ML-DSA-87 self-signature was not checked", 
     "it cannot verify ML-DSA-87. To check its ML-DSA-87 signature, open " +
     "this run's receipt on the Verify an exchange " +
     "record page of the Alcove web app in Chromium, or run 'alcove " +
-    "receipt verify' on it from the standard Alcove image, not the -fips " +
+    "record verify' on it from the standard Alcove image, not the -fips " +
     "one. If this run writes no receipt, check the first receipt from this " +
     "partner that way before you rely on them.";
 
@@ -528,7 +528,7 @@ describe("the relayed first-contact failure states no container path", () => {
       /a new one from your partner also works/,
     );
     expect(PARTNER_PIN_UNRECORDABLE_FAILURE).not.toMatch(
-      /alcove (identity )?fingerprint/,
+      /alcove ((identity|signing) )?fingerprint/,
     );
     // The run stopped at or before the terms exchange, so no row of the
     // operator's file moved (packages/core/src/exchange/signingChecks.ts, the

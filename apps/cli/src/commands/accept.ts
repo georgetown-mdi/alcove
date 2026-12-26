@@ -421,11 +421,11 @@ function builderWithoutKeyStore(cmd: Argv): Argv {
         type: "string",
         describe:
           "your signing identity file (not your name, which is --identity), " +
-          "in place of the one 'alcove identity fingerprint' keeps for you. " +
+          "in place of the one 'alcove signing fingerprint' keeps for you. " +
           "Where the invitation states your partner's signing fingerprint, " +
           "the configuration signs receipts with it (signing.mode: " +
           "certificate, and signing.identity_file). The file must exist; " +
-          "'alcove identity fingerprint --identity-file PATH' creates one",
+          "'alcove signing fingerprint --identity-file PATH' creates one",
       })
       .option("include-matching-key", INCLUDE_MATCHING_KEY_OPTION)
       .option("keep-url-folder", {

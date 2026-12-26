@@ -4,7 +4,7 @@
 // operator: each party makes its signing identity in the folder mounted at
 // /run/signing, a quick exchange with --save sets the partnership up, both
 // turn signing on, and `alcove exchange` signs. No command names an identity
-// file. Then each party runs `alcove receipt verify` on what it kept, which
+// file. Then each party runs `alcove record verify` on what it kept, which
 // exits 0 only when both signatures verify, its own certificate is the default
 // location's and its partner's is the one the exchange pinned.
 //
@@ -172,7 +172,7 @@ async function signedExchange(session, image) {
       "-v",
       `${party.signing}:/run/signing`,
       image,
-      "identity",
+      "signing",
       "fingerprint",
       "--identity",
       party.identity,
@@ -232,7 +232,7 @@ async function signedExchange(session, image) {
       return `signed/${found[0]}`;
     };
     const { stdout } = alcove(party, [
-      "receipt",
+      "record",
       "verify",
       file(/^alcove-record-[^.]*\.json$/),
       "/input/input.csv",
