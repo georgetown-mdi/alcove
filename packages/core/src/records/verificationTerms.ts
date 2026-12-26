@@ -77,7 +77,8 @@ function sameHalf(
 // Whether the receipt's copy states the half the verifier named. With no
 // partner's half to resolve against, a receive list the named document alone
 // sets may be the one a recurring first run filled in, so it is left out of
-// the comparison. A match then leaves the hash not checked, never verified.
+// the comparison. A match then, where neither pair verificationTerms hashes
+// gives the signed hash, leaves the hash not checked, never verified.
 function receiptStatesNamedHalf(
   named: LinkageTerms,
   receiptTerms: LinkageTerms,
