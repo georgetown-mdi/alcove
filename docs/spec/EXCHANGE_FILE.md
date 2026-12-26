@@ -210,9 +210,12 @@ that promises, and what it does not, is bounded:
   an anchor that an alias outside that value uses, and the refusal names the
   anchor's line. A run that records a value into its configuration after
   making contact makes the same check on that value's key path before it
-  connects (`assertRunConfigWritesUnanchored`), except for a partner's changed
-  linkage terms taken on at a terminal, which are checked when the change
-  arrives, inside the terms exchange and before any linkage key or payload moves.
+  connects (`assertRunConfigWritesUnanchored`), with two exceptions. A
+  partner's changed linkage terms taken on at a terminal are checked when the
+  change arrives, inside the terms exchange and before any linkage key or
+  payload moves. A partner's certificate move is not checked before the run
+  connects: an anchor on its path leaves the move unrecorded, and the run goes
+  on (`persistPartnerCertificateMove`).
   `alcove invite` keeping a configuration makes the check before it creates a
   server or an invitation.
 
@@ -1103,9 +1106,11 @@ import.
 `keyFileFromInvitation` and `saveInvitedKeyFile` (`apps/cli/src/keyFile.ts`)
 are the ordering authority for that path, and it is fail-closed at each step:
 
-1. **Decode before the configuration loads.** The code is decoded and checked
-   for checksum and schema (`readInvitation`), so a malformed code raises its
-   `UsageError` with nothing written and no connection attempted.
+1. **Decode before the partner is contacted or anything is written.** The code
+   is decoded and checked for checksum and schema (`readInvitation`), so a
+   malformed code raises its `UsageError` with nothing written and no
+   connection to the partner attempted. The key store opens first, and a Vault
+   store signs in as it opens, so that sign-in precedes the decode.
 2. **Compare with a stored key.** Where the key store holds a key, nothing is
    ever written over it. A key whose `invitationVerifier` is the verifier of
    the decoded secret, compared in constant time over the 32 derived bytes

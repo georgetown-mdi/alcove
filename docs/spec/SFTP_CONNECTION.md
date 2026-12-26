@@ -9,7 +9,7 @@ It is the implementation-level complement to the host-key pinning in [SECURITY_D
 It does not cover the recovery of a session the server drops mid-exchange (see [SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md)) or the memory and liveness bounds on the transport operations (see [TRANSPORT_BOUNDS.md](TRANSPORT_BOUNDS.md) and [TRANSPORT_LIVENESS.md](TRANSPORT_LIVENESS.md)).
 Intended readers are security auditors and implementors.
 
-Every net-new control specified here is subject to the explicit pre-release security review required by [CONTRIBUTING](../../CONTRIBUTING.md#dependency-policy); the per-section notes below repeat this only where a control has an extra scope nuance (an internet-facing surface, a new security-relevant dependency, or a modification layered on an existing control).
+Every net-new control specified here is subject to the explicit security review required by [CONTRIBUTING](../../CONTRIBUTING.md#dependency-policy) before merging; the per-section notes below repeat this only where a control has an extra scope nuance (an internet-facing surface, a new security-relevant dependency, or a modification layered on an existing control).
 
 ## Server-provisioning endpoint call
 
@@ -65,7 +65,7 @@ Every failure message names the endpoint by host and port alone (`provisionEndpo
 
 **When the call runs.**
 `alcove exchange` sends a start-mode call once (`wakeProvisionedServer`), after every refusal decided from local inputs alone and before the first-use host-key probe.
-Ahead of it run the `--event-stream` fd-3 preflight, the configuration and key-file load, the dataset preparation and its linkage-terms checks, the signing-identity load, the non-interactive refusal of an unpinned SFTP host (`assertHostKeyTrustCanBeEstablished`), and `runProtocol`'s own local checks through `preflightRun`: the shared secret's format and expiry, the key-file path, the first round's size against the protocol's per-set maximum, and the WebRTC rendezvous resolution.
+Ahead of it run the `--event-stream` fd-3 preflight, the configuration and key-file load, the dataset preparation and its linkage-terms checks, the signing-identity load, the non-interactive refusal of an unpinned SFTP host (`assertHostKeyTrustCanBeEstablished`), and `runProtocol`'s own local checks through `preflightRun`: the output folder, the shared secret's format and expiry, the key-file path, the memory the run needs against what the process has (a report that refuses nothing), the first round's size against the protocol's per-set maximum, and the WebRTC rendezvous resolution.
 After it run the checks that need the network -- the first-use host-key probe and the operator's confirmation, then the protocol run, whose connect verifies a pinned host key and whose key exchange and terms agreement involve the partner.
 `runProtocol` repeats its local checks before it connects, so an input that changes after the call, such as a shared secret expiring in the interval, is refused after it.
 A create-mode block sends nothing at exchange time: the run connects to the static fields the invite wrote.
@@ -74,7 +74,7 @@ A create-mode `server` stating no `host` has had no invite write one, and the co
 An online `alcove invite` or `alcove accept`, and a zero-setup run, send the same start-mode call (`wakeServerThrough`) from the block `--server-provision` states, its auth `@path` references read at argument parsing, before an invitation is printed or any file written.
 Without that flag, an online `alcove accept` over a kept configuration whose SFTP host and port are the ones it connects to (`namesKeptSftpServer`) sends the call from that configuration's start-mode block, its auth `@path` references read before the terms are shown.
 No part of the block comes from the invitation.
-The online paths run `preflightRun` and `assertHostKeyTrustCanBeEstablished` inside `runOnlineBootstrap` ahead of it; the zero-setup run has no shared secret or key file, so its local checks are the dataset preparation, the first round's size, and the host-key refusal.
+The online paths run `preflightRun` and `assertHostKeyTrustCanBeEstablished` inside `runOnlineBootstrap` ahead of it; the zero-setup run has no shared secret or key file, so its local checks are the dataset preparation, the memory report, the first round's size, the output folder, and the host-key refusal.
 
 An offline `alcove invite` from a configuration sends a create-mode call once (`createProvisionedServer`), after the configuration, key-file conflict, input, and linkage-terms checks and before the invitation is minted, so a failed call leaves no invitation printed and no key file written.
 The returned address is written into the configuration with the key file, before the invitation is printed.
@@ -323,7 +323,7 @@ That drop is silent toward the protocol, but `exchangeTerms` still distinguishes
 The CLI logs the malformed case at debug, so an operator can tell a non-conforming peer from one that simply observed no host key (a file-drop or proxy path), while the benign no-host-key path stays quiet and the level stays low enough that a version-skew does not warn on every exchange.
 The dropped bytes are not logged -- they are unusable and partner-controlled, so echoing them would widen disclosure and risk log injection.
 Both parties' key types are the server's choice, and each of the four values the warning names is redacted and fitted to the per-value display budget before it enters the warning, which is composed raw and escaped once at each sink that shows it (see [Display sanitization escape format](DISPLAY_ESCAPE.md#display-sanitization-escape-format)): the locally observed key type has passed the charset and length bound above, while the partner's advertised one is bounded in length alone.
-As net-new security behavior layered on the host-key control, this reconciliation is in scope for the explicit security review required by [CONTRIBUTING](../../CONTRIBUTING.md#dependency-policy) before release.
+As security behavior layered on the host-key control, this reconciliation is in scope for the explicit security review required by [CONTRIBUTING](../../CONTRIBUTING.md#dependency-policy) before merging.
 
 **The browser SFTP path.**
 A browser party reaches an SFTP server through an [SFTP relay](INVITATION_TOKEN.md#the-sftp-relay-url), with SSH running end to end through it, and its host-key rules are the CLI's above apart from the differences stated here.
@@ -373,7 +373,7 @@ A limit: a file name the server lists is used as the server gives it, joined to 
   A mismatch is refused with core's message and the browser's own recovery step in place of the CLI's: if the server's administrator confirms the key was changed, enter the new fingerprint in the SFTP connection, then run the exchange again.
   The run connection (`apps/web/src/psi/transport/sftpRunConnection.ts`) gives core that step (`hostKeyMismatchGuidance`); the CLI's, which names a configuration edit or an interactive re-run, is core's default.
   The run connection marks that refusal as stating its own next step (`markStatesItsOwnNextStep`), so the inviter's and the acceptor's alerts show the refusal with the browser's step as their message, in place of the fixed copy for a failed partner check.
-  Both alerts take the title "The SFTP server's key does not match" (`HOST_KEY_MISMATCH_TITLE`, `isBrowserHostKeyMismatch` in `apps/web/src/psi/transport/browserSsh/browserHostKeyMismatch.ts`).
+  Both alerts take the title "The SFTP server's key does not match" (`HOST_KEY_MISMATCH_TITLE` in `apps/web/src/exchange/runFailure.ts`, `isBrowserHostKeyMismatch` in `apps/web/src/psi/transport/browserSsh/browserHostKeyMismatch.ts`).
   Each offers one action, "Change SFTP connection" (`CHANGE_SFTP_CONNECTION_LABEL`), back to where that party's SFTP connection is set, and no Try again.
   The inviter's goes to Review & create and replaces the invitation, whose link then stops working.
   The acceptor's goes to the columns step and keeps the invitation, which stays valid until it expires.

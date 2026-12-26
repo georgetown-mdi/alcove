@@ -332,7 +332,7 @@ something checkable:
 | --- | --- |
 | The relay forwards DTLS without terminating it, and sees addresses, timing, and volume | [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#channel-security) and the relay measurement |
 | Peer ranges are denied, so the relay cannot reach its own network | `verify.sh`, which passes only on an observed refusal ([`infra/relay/`](../../infra/relay/README.md)) |
-| Credentials are minted per exchange and expire in an hour | `mint-credential.sh` and the rendered configuration |
+| Credentials are minted per exchange and expire in an hour, which bounds opening an allocation, not one already open | [RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md#relay-credential-derivation), `mint-credential.sh` and the rendered configuration |
 | The relay logs no successful session, and its journal is kept about 90 days | The README's statement and `scripts/relay-logging-posture.test.mjs` |
 | The relay is patched | The deployed image's version against the project's advisories, below |
 
@@ -472,10 +472,10 @@ whether that vendor signs a BAA, even though the partner contracts nothing.
 | Lifetime | Vendor-dependent; set at or below one hour |
 | How it reaches the partner | It does not: the acceptor's own entry serves only the acceptor |
 
-A browser party in this posture has no relay at all: the web client builds its
-peer connection with a fixed STUN set and no TURN entry
-([EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md#connectionstun)), so a
-browser's relay entry can come only from the deployment.
+A browser party has relay settings of its own: each exchange's Connection
+settings take TURN, STUN and WebSocket relay urls, and a saved exchange can
+name a Cloudflare TURN key
+([WEB_APP.md](../WEB_APP.md#connection-settings)).
 
 ## Which shape helps each profile most
 
@@ -514,8 +514,8 @@ browser's relay entry can come only from the deployment.
   ([RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md#the-invitations-relay-locator)).
   How a credential-service endpoint would authenticate a partner is not
   decided, and no configuration field names one.
-- **The browser-side relay entry**, a disclosure decision the relay record
-  raises.
+- **The browser-side relay entry**, built separately as each exchange's
+  Connection settings ([WEB_APP.md](../WEB_APP.md#connection-settings)).
 - **Delivery at rendezvous**, which would be a protocol change and belongs to
   the specification if it is pursued.
 
@@ -524,7 +524,7 @@ browser's relay entry can come only from the deployment.
 | question | what would answer it |
 | --- | --- |
 | Whether the CLI's TURN client reaches a relay through an explicit proxy | A relayed run from a host whose only egress is an explicit proxy |
-| Whether a browser under `disable_non_proxied_udp` reaches a relay through the proxy | The same run with a browser party, once the web client has a TURN entry |
+| Whether a browser under `disable_non_proxied_udp` reaches a relay through the proxy | The same run with a browser party that names a TURN server in its Connection settings |
 | Whether a gateway gives a new subdomain its parent domain's category | A gateway vendor's statement, or a test against one |
 | Whether a TURN relay's operator is a HIPAA conduit for a given exchange | The deploying agency's own determination; no guidance found names TURN |
 | How long each managed vendor keeps relay metadata | The vendors' answers; none of their documentation states a period |

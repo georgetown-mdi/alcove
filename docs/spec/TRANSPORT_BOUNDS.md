@@ -9,6 +9,9 @@ It is the implementation-level complement to the **Channel security** overview i
 It does not cover how long a transport operation may take (see [TRANSPORT_LIVENESS.md](TRANSPORT_LIVENESS.md)), the application-layer encryption (see [CHANNEL_SECURITY.md](CHANNEL_SECURITY.md)), the bounds on partner-parsed input (see [PARSED_INPUT_BOUNDS.md](PARSED_INPUT_BOUNDS.md)), or the coordination server's bounds (see [SIGNALING_SERVER_BOUNDS.md](SIGNALING_SERVER_BOUNDS.md)).
 Intended readers are security auditors and implementors.
 
+No bound in this document is a configurable option.
+Each is a fixed constant, or is computed from fixed constants, the agreed terms, the record counts and, for the memory checks, the memory available: a setting could be raised high enough to reintroduce the denial of service the bound prevents.
+
 ## Inbound frame-size bound
 
 The first of these transport bounds caps inbound frame size.
@@ -56,8 +59,6 @@ A partner that stops sending is still caught by the receive deadline, since a re
 A message file over the read gate is left unread in the same way while no receive waits on the next message, since the consumer may yet set a per-exchange cap for it; once a receive waits with nothing queued, the file is the message asked for, and one still over the gate is refused.
 A peer's abort marker is read while such a file waits.
 
-The bound is a fixed constant rather than a configurable option: a configurable bound risks an operator raising it high enough to reintroduce the DoS.
-
 ### Single-pass per-exchange cap
 
 The single-pass reply (message 2 of the single-pass strategy) holds both parties' encrypted value sets and the sender's index table in one message, whose legitimate size grows with the dataset.
@@ -84,7 +85,6 @@ The security-relevant properties here:
 - **Where a browser is a party the real ceiling is a memory budget, fixed and non-configurable.**
   An exchange aborts when either party's `effectiveKeyCount * recordCount` -- its value slot count, the upper bound on its distinct-value count, over the effective key count both parties derive from the agreed terms and the record count that party declared, which for a width-free party is its `keyCount * recordCount` -- exceeds the browser party's stated receive ceiling, `BROWSER_PSI_SET_MAX_ELEMENTS` ([PROTOCOL.md](PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)).
   Its value and its derivation from the rounds measured in a browser tab are specified there, under the single-pass dataset ceiling.
-  It is a fixed constant, not an operator-configurable option, for the same reason as the frame-size bound: a configurable maximum risks being raised high enough to reintroduce the memory-exhaustion DoS.
 - **Between two command-line parties over WebRTC no value-slot budget applies.**
   The limits are the derived caps, each message past the per-frame bound sent in parts, the set maximums, and the memory check before the PSI worker takes a partner's set ([FILE_SYNC_MEMORY.md, Memory an inbound frame takes](FILE_SYNC_MEMORY.md#memory-an-inbound-frame-takes)).
   At the terms exchange each party weighs the message it reads and the message it sends ([Memory a message in parts takes](#memory-a-message-in-parts-takes)), and a shortfall there is a warning.
@@ -115,7 +115,7 @@ The security-relevant properties here:
   The third, on a cascade or count-only setup or request, which hold the partner's own set, is this party's receive ceiling, the figure it stated on the terms exchange ([PROTOCOL.md, The receive ceiling](PROTOCOL.md#the-receive-ceiling)).
   On every path the length check counts every element at 49 bytes, so the engine's memory for a set follows the set's byte length; an element of that length that is not a canonical compressed P-384 point is refused by the engine.
 
-As net-new security behavior modifying the channel-hardening frame-size control, this is subject to the explicit security review required by [CONTRIBUTING](../../CONTRIBUTING.md#dependency-policy) before release.
+As security behavior modifying the channel-hardening frame-size control, this is subject to the explicit security review required by [CONTRIBUTING](../../CONTRIBUTING.md#dependency-policy) before merging.
 
 ### PSI set parts: the combined bound
 
@@ -216,7 +216,6 @@ The web app's SFTP client (`apps/web/src/psi/transport/browserSsh/sftp/sftpClien
 Each packet declares its own length in its first four bytes, up to 4 GiB, so without a cap a hostile SFTP server admin -- an adversary under the threat model (see [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#threat-model)) -- would choose the allocation.
 The client refuses a packet whose declared length exceeds **262,144 bytes** (`SFTP_MAX_INBOUND_PACKET_LENGTH`).
 It checks the four length bytes before it allocates any of the packet, and ends the session with an `SftpPacketTooLargeError`: every outstanding request rejects with it, and the channel is closed.
-The cap is a fixed constant, for the same reason as the frame-size bound.
 
 **The value is the longest packet OpenSSH's own `sftp` client accepts.**
 
@@ -286,7 +285,6 @@ The **255-byte** filename cap is the POSIX `NAME_MAX`, the per-path-component li
 It is measured in UTF-8 bytes rather than as a JavaScript string length, which counts UTF-16 code units and would admit a name of multi-byte characters up to three times the limit.
 The longest filename a legitimate exchange writes - the ack marker of a timestamped message - is on the order of 120 characters, and a name longer than 255 cannot exist on a conformant filesystem.
 So it is necessarily synthetic: the SFTP protocol imposes no name-length limit, so a hostile server can return such a name in a READDIR response even though its own filesystem could not hold it.
-Both bounds are fixed constants rather than configurable options, for the same reason as the frame-size bound: a configurable cap risks an operator raising it high enough to reintroduce the DoS.
 
 The bound is enforced at the transport `list()` layer in both adapters - the point before the listing is materialized - not at a higher layer that has already consumed it.
 The local-filesystem adapter streams entries through `fs.opendir` (which yields entries in bounded batches) rather than `fs.readdir` (which materializes the whole directory into one array, on top of the per-file `stat` fan-out that follows).
@@ -348,7 +346,7 @@ The control is one reassembler on every inbound path.
 The fixed constants below and the `scanFrameStructure` structural pre-scan they parameterize live in `@alcove/connection` (`packages/connection/src/binaryPackBounds.ts`); the reassembler that applies them, `BoundedInboundFrames`, is in `@alcove/core` (`packages/core/src/connection/webrtcInboundBounds.ts`), takes no limit from its caller and decodes through core's PeerJS framing (`packages/core/src/connection/peerjsWire.ts`).
 Both applications read every datagram of the PeerJS wire through it, on a data channel and on a WebSocket relay path alike, so every WebRTC transport enforces one implementation of the bounds rather than a per-transport re-derivation.
 What hands it datagrams stays with each transport: the werift socket with the CLI transport (`apps/cli/src/connection/webrtc/`), and the read installed over a PeerJS internal, described below, with the web transport (`apps/web/src/psi/transport/boundedReassembly.ts`).
-The control bounds the receive path on several axes, each a fixed constant (not a configurable option, since a configurable bound risks being raised to reintroduce the denial of service) and each fail-closed with a terminal `protocol` `ConnectionError`, since every bound sits far above any legitimate frame so an over-bound frame is never benign.
+The control bounds the receive path on several axes, each fail-closed with a terminal `protocol` `ConnectionError`, since every bound sits far above any legitimate frame so an over-bound frame is never benign.
 Each refusal names the rule that fired -- the nesting-depth cap, the per-string cap, the byte-backed-elements check, the cumulative element rule, or the map-key rule -- so the failure an operator (or a support thread) reads identifies the control that refused the frame.
 The wording of those five rules is rendered once in `@alcove/connection` (`describeFrameStructureRefusal`), so every receive path words each of them identically, and is composed from that rule's own fixed limit: no length, count, depth, or byte the peer chose reaches an operator through it.
 (The wire-byte and chunk-count caps below compose their own predicates in the reassembler, from the same fixed limits.)

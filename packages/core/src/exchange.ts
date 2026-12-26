@@ -1669,10 +1669,10 @@ export async function runExchange(
 
   // Fail closed when certificate mode pins no partner and this run cannot
   // establish one: a run that signs in band pins at the terms exchange, while
-  // one that does not would reach a signature swap that rejects any
-  // certificate against an absent pin, after the payloads had crossed. Held
-  // here rather than at prepare time because only this boundary knows whether
-  // the run signs in band. See assertCertificateModePinsPartner.
+  // one that does not skips the signature swap and would complete with no
+  // signed receipt. Held here rather than at prepare time because only this
+  // boundary knows whether the run signs in band. See
+  // assertCertificateModePinsPartner.
   assertCertificateModePinsPartner(prepared.signing, willSignReceipt);
   // A certificate the partner's bounded parse would refuse is refused here,
   // before the terms exchange sends it, rather than by the partner after.

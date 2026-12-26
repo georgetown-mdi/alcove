@@ -613,7 +613,8 @@ export async function loadCSVFirstRows(
  *
  * With `sampleLimit` set to {@link inferDateFormat}'s scan cap, the sample is the
  * exact prefix a full-column scan sees (inferDateInputFormat.test.ts). Rejects
- * as {@link loadCSVFile} does.
+ * a byte-ceiling breach and a read error as {@link loadCSVFile} does, but does
+ * not refuse a row-level parse fault.
  */
 export function loadCSVColumnSample(
   file: LocalFile,

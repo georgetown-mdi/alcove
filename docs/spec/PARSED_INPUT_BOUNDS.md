@@ -9,7 +9,7 @@ It is the implementation-level complement to the **Channel security** overview i
 It does not cover the memory bounds on what a transport reads (see [TRANSPORT_BOUNDS.md](TRANSPORT_BOUNDS.md)), the regular-expression dialect a transform pattern runs under (see [TRANSFORM_REGEX_DIALECT.md](TRANSFORM_REGEX_DIALECT.md)), the bounds on transform-parameter values (see [TRANSFORM_PARAMETER_BOUNDS.md](TRANSFORM_PARAMETER_BOUNDS.md)), or the display sanitization escape format (see [DISPLAY_ESCAPE.md](DISPLAY_ESCAPE.md#display-sanitization-escape-format)).
 Intended readers are security auditors and implementors.
 
-Every net-new control specified here is subject to the explicit pre-release security review required by [CONTRIBUTING](../../CONTRIBUTING.md#dependency-policy); the per-section notes below repeat this only where a control has an extra scope nuance (an internet-facing surface, a new security-relevant dependency, or a modification layered on an existing control).
+Every net-new control specified here is subject to the explicit security review required by [CONTRIBUTING](../../CONTRIBUTING.md#dependency-policy) before merging; the per-section notes below repeat this only where a control has an extra scope nuance (an internet-facing surface, a new security-relevant dependency, or a modification layered on an existing control).
 
 ## Application-layer parsed-input bounds
 
@@ -46,7 +46,7 @@ One bounded schema (`boundedWireCertificateSchema`, `packages/core/src/records/s
 The `identity` must also be well-formed UTF-16: an unpaired surrogate has no canonical encoding, so the pin match and the self-signature check could not read it, and the parse refuses it like an over-bound value, with the abort frame the terms-time refusal sends.
 The bound runs at the parse, before any fingerprint or signature work reads the value, so a frame within the frame-size cap cannot drive a hash or a curve operation proportional to a field above it.
 The shared on-disk certificate schema, which parses an operator's own identity file, is unbounded by design; these two wire frames never use it.
-The v2 certificate, specified but not implemented, adds an ML-DSA-87 public key and self-signature, which the same schema bounds at 3,456 and 6,170 characters, the one length each has; the terms exchange's succession statement is bounded by the same schema for its certificate and at 256 characters for its signature ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#bounds-on-the-v2-fields)).
+The v2 certificate adds an ML-DSA-87 public key and self-signature, which the same schema bounds on both frames at 3,456 and 6,170 characters, the one length each has; the terms exchange's succession statement is bounded by the same schema for its certificate and at 256 characters for its signature ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#bounds-on-the-v2-fields)).
 
 Independently of the count/CPU-burn class above, the partner-supplied payload **column names** have a per-element length bound (`MAX_NAME_LENGTH` = 256, in `packages/linkage-terms/src/linkageTermsSchema.ts`), checked by the same payload part read (`readPayloadPartBody`, `packages/core/src/internal/psi/payloadRowParts.ts`; `packages/core/test/psi/payloadRowParts.test.ts`) so it adds no per-element issue accumulation.
 This is not a DoS control - the part read already bounds a column list of any size, at most `MAX_PAYLOAD_ENTRIES` names - but a data-hygiene one: a received column name flows verbatim into this party's local exchange-record file (the `governance.payloadReceived` categories of the audit artifact in [EXCHANGE_RECORD.md](EXCHANGE_RECORD.md)).
@@ -195,6 +195,7 @@ The cost is one unbounded shape -- a single logical CSV row that is one enormous
 That shape is bounded not by this ceiling but by the input being operator-local (the CLI sets no file-size cap) or, on the web, by the web app's `MAX_CSV_FILE_BYTES` intake cap; it is not a regression, since the read was unbounded for that shape before this ceiling existed too.
 Being operator-local and non-gating rather than a partner- or transport-reachable vulnerability, it is recorded openly here, not withheld.
 The caveat also lives in the code (the `guardStreamLineByteCeiling` JSDoc and an inline comment in `assertLeadingLineWithinByteCeiling`); this note exists so spec and code agree on what the bound does not cover.
+A second limit is not about this ceiling: the date-format sample `alcove init --input` reads (`loadCSVColumnSample`) does not refuse a row-level parse fault, so it can infer a format from shifted cells or infer none; the exchange's own read refuses that file ([What the CSV read refuses](../CLI.md#what-the-csv-read-refuses)).
 Unlike the partner-parsed bounds in this family, the ceiling is not net-new security behavior gated on the explicit security review -- it is operator-local robustness, so it has no such gate.
 
 ## CSV header sanitation at ingestion

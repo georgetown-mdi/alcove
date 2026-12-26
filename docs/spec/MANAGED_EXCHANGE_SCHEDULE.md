@@ -239,8 +239,10 @@ where no attempt was made. A
 [re-invite](MANAGED_EXCHANGE_RECORD.md#a-re-invite-while-a-run-is-in-flight) can land while a window is
 occupied, between its attempts or after one it stopped, dropping `lastRun`
 and clearing the standing condition.
-The window's write then advances the plan alone, since the window was used,
-and the record keeps what the re-invite wrote.
+The window's write then advances the plan, since the window was used, and,
+where the window made an attempt, sets `heldAppUpdate` and
+`defaultRelayRefusal`, which are about the page's code and the relay rather
+than the secret. The record otherwise keeps what the re-invite wrote.
 
 The import path is the rule's second consumer: an imported backup holds the
 snapshot's `nextWindow`, typically in the past by the time the artifact is
@@ -553,7 +555,7 @@ network error.
 | `OWN_ORIGIN_WATCH_INTERVAL_MS` | 15 seconds | How often the page asks while it is visible. A working value, not a measured one. |
 
 A network error records offline; any HTTP answer records a reach and clears
-it. The page asks at once and then every `OWN_ORIGIN_WATCH_INTERVAL_MS` while
+it, as the browser's `online` event does. The page asks at once and then every `OWN_ORIGIN_WATCH_INTERVAL_MS` while
 it is visible, at once again when it becomes visible or the window regains
 focus, and on each press of **Run exchange**; never while the browser reports
 no network. A press's request goes out in the same click as the run's folder

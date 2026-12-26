@@ -284,7 +284,7 @@ No plan file or state is uploaded, since a plan file holds every value in state.
 
 A reader of the log or the summary still sees every resource's address, type and change, and every value of another shape: names, tags, DNS names, ports, instance types, the region, private CIDRs and `0.0.0.0/0`. ARNs show with their account id masked. GitHub masks the state bucket's name, which is a secret.
 
-None of these workflows has run yet. Not yet seen: a job's environment taken from its caller's input, the masking of the run summary, and every identifier shape a real plan prints.
+These workflows first ran on 2026-12-14, for the relay root ([Not yet observed](#not-yet-observed)). The log of an apply that day shows the job taking its environment from its caller's input and the identifiers in the output masked. Not yet seen: the masking of the run summary, and every identifier shape a real plan prints.
 
 ## Not yet observed
 
