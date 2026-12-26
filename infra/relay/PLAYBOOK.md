@@ -179,6 +179,9 @@ Run these [as root on the host](#a-root-shell-on-the-host).
      other names renewed. That name was added and could not be issued: correct
      its DNS record as above, or take the name out of the file the message
      gives. This alone does not cause the email.
+   - **The log ends by saying a listed name is not a DNS name.** The other names
+     renewed. Correct the name in the file the message gives. This alone does
+     not cause the email.
    - **The run ended with no output from the renewal.** Another daily job held
      the maintenance lock for two hours
      ([README.md, The daily schedule](README.md#the-daily-schedule)).

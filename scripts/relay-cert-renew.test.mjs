@@ -250,6 +250,46 @@ describe("the relay certificate renewal by TLS-ALPN-01", () => {
     ]);
   });
 
+  it.each([
+    ["lego", "--domains"],
+    ["acme.sh", "-d"],
+  ])(
+    "gives %s every name of lists written over several lines",
+    (client, flag) => {
+      const args = fixtureHost({
+        client,
+        names: [
+          `ALCOVE_RELAY_REGISTRAR_NAME="${REGISTRAR}\nregistrar.example.net"`,
+          `ALCOVE_RELAY_WEBSOCKET_NAME="\n  ${WEBSOCKET}\n  relay.example.net\n"`,
+          `ALCOVE_RELAY_TURN_NAMES="turn.example.net\nturn.example.com"`,
+        ],
+      }).run();
+      expect(namesAfter(args, flag)).toEqual([
+        REALM,
+        REGISTRAR,
+        "registrar.example.net",
+        WEBSOCKET,
+        "relay.example.net",
+        "turn.example.net",
+        "turn.example.com",
+      ]);
+    },
+  );
+
+  it.each(["turn.example.org,turn.example.net", "t\u00fcrn.example.org"])(
+    "refuses the realm %s before it runs the client",
+    (realm) => {
+      const { result, args } = fixtureHost({
+        client: "lego",
+        realm,
+      }).attempt();
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(`ALCOVE_RELAY_REALM is '${realm}'`);
+      expect(result.stderr).toContain("not a DNS name");
+      expect(args).toEqual([]);
+    },
+  );
+
   it("gives lego further names in lower case with no trailing dot, and the realm as given", () => {
     const realm = "TURN.example.org";
     const host = fixtureHost({
@@ -331,9 +371,10 @@ describe("the relay certificate renewal where one name fails", () => {
     covered,
     days,
     failing = [NEW],
+    names = LISTED,
     rsa = false,
   }) => {
-    const host = fixtureHost({ client, challenge, names: LISTED });
+    const host = fixtureHost({ client, challenge, names });
     const { root, bin, acmeHome } = host;
     const runs = join(root, "client-runs");
     writeFileSync(runs, "");
@@ -473,6 +514,62 @@ describe("the relay certificate renewal where one name fails", () => {
         const host = failedOnce();
         const { result } = host.attempt();
         expect(result.status).toBe(1);
+        expect(result.stderr).toContain(`does not cover ${NEW},`);
+      });
+    },
+  );
+
+  // The client would issue for these, under names the certificate then holds
+  // spelled another way.
+  describe.each(["lego", "acme.sh"])(
+    "through %s, where a listed name is not a DNS name",
+    (client) => {
+      const hostListing = (names, options) =>
+        hostWithFailure({
+          client,
+          covered: HELD,
+          names: [
+            `ALCOVE_RELAY_REGISTRAR_NAME="${REGISTRAR} ${names}"`,
+            `ALCOVE_RELAY_WEBSOCKET_NAME=${WEBSOCKET}`,
+          ],
+          ...options,
+        });
+      const ordered = (host) =>
+        host.runs().map((args) => namesAfter(args, flag[client]));
+
+      it.each(["a.example.net,b.example.net", "b\u00fccher.example.net"])(
+        "leaves %s out of every order, deploys, and fails naming it",
+        (bad) => {
+          const host = hostListing(bad, { days: 60, failing: [] });
+          const before = host.certificate();
+          for (const run of [1, 2]) {
+            const { result } = host.attempt();
+            expect(result.status, `run ${run}`).toBe(1);
+            expect(result.stderr).toContain(`lists ${bad}, `);
+            expect(result.stderr).toContain("not a DNS name");
+          }
+          expect(ordered(host)).toEqual([HELD, HELD]);
+          expect(host.runs().flat()).not.toContain("--force");
+          expect(host.certificate()).toBe(before);
+          expect(host.hookRan()).toBe(true);
+        },
+      );
+
+      it("still renews a due certificate for the names it has", () => {
+        const host = hostListing("a_b.example.net", { days: 29, failing: [] });
+        const before = host.certificate();
+        expect(host.attempt().result.status).toBe(1);
+        expect(ordered(host)).toEqual([HELD]);
+        expect(host.certificate()).not.toBe(before);
+        expect(host.hookRan()).toBe(true);
+      });
+
+      it("names it beside a DNS name that could not be issued", () => {
+        const host = hostListing(`a,b ${NEW}`, { days: 60 });
+        const { result } = host.attempt();
+        expect(result.status).toBe(1);
+        expect(ordered(host)[0]).toEqual(ALL);
+        expect(result.stderr).toContain("lists a,b, ");
         expect(result.stderr).toContain(`does not cover ${NEW},`);
       });
     },

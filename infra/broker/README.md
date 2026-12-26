@@ -227,8 +227,8 @@ Each forced renewal counts against Let's Encrypt's limit of five duplicate certi
 
 ### Adding a name
 
-The broker answers at each name `ALCOVE_BROKER_NAME` lists, on one certificate.
-The relay's [Adding a name](../relay/README.md#adding-a-name) says what a name that fails to issue does and how one is taken out; both hold here.
+The broker answers at each name `ALCOVE_BROKER_NAME` lists, with spaces or line breaks between them, on one certificate.
+The relay's [Adding a name](../relay/README.md#adding-a-name) says what a name that fails to issue and an entry that is not a DNS name do, and how a name is taken out; all of it applies here.
 
 1. Create the new name's DNS record with this host's address, DNS-only, and wait until it resolves.
 2. Add the name after the first in `/etc/alcove-broker/broker.env`, which names the stored certificate:

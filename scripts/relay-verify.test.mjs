@@ -891,7 +891,12 @@ describe.skipIf(runningAsRoot)(
       "wsrelay.example.net",
     ];
 
-    const verifyNames = ({ connect, failing = [], websocketExit = 2 }) => {
+    const verifyNames = ({
+      connect,
+      failing = [],
+      names = NAMES,
+      websocketExit = 2,
+    }) => {
       const host = fixtureHost();
       const stubDir = join(host.root, "names-stub");
       mkdirSync(stubDir);
@@ -940,7 +945,7 @@ describe.skipIf(runningAsRoot)(
         chmodSync(join(stubDir, tool), 0o755);
       }
       const result = host.verify({
-        ...NAMES,
+        ...names,
         ALCOVE_RELAY_REGISTRAR_TOKEN_FILE:
           registrarEnv(host).ALCOVE_RELAY_REGISTRAR_TOKEN_FILE,
         ALCOVE_RELAY_VERIFY_CONNECT: connect,
@@ -977,6 +982,25 @@ describe.skipIf(runningAsRoot)(
           expect.stringMatching(/^ +PASS /),
         ]);
       }
+    });
+
+    it("dials every name of lists written over several lines", () => {
+      const names = {
+        ...NAMES,
+        ALCOVE_RELAY_FRONT_ROUTES: `${NAMES.ALCOVE_RELAY_FRONT_ROUTES} ws.example=9500`,
+      };
+      const oneLine = verifyNames({ connect: "", names });
+      expect([...oneLine.dialed]).toContain(`openssl ${REALM}:443 ws.example`);
+      const severalLines = verifyNames({
+        connect: "",
+        names: Object.fromEntries(
+          Object.entries(names).map(([name, value]) => [
+            name,
+            value.replaceAll(" ", "\n"),
+          ]),
+        ),
+      });
+      expect(severalLines.dialed).toEqual(oneLine.dialed);
     });
 
     it("dials the address ALCOVE_RELAY_VERIFY_CONNECT gives for every name", () => {

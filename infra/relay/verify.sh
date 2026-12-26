@@ -282,7 +282,7 @@ esac
 # The front sends every name no route claims to coturn, so what can fail here
 # is the name's DNS record and the certificate. Exit 5 is a loopback client
 # address, which the probe above judges.
-read -r -a TURN_NAMES <<< "${ALCOVE_RELAY_TURN_NAMES:-}"
+read -r -d '' -a TURN_NAMES <<< "${ALCOVE_RELAY_TURN_NAMES:-}" || true
 for name in ${TURN_NAMES[@]+"${TURN_NAMES[@]}"}; do
   name="$(printf '%s' "${name%.}" | tr '[:upper:]' '[:lower:]')"
   TURN_NAME_STATUS=0
@@ -327,7 +327,7 @@ fi
 # Each name ALCOVE_RELAY_FRONT_ROUTES routes must reach a service that presents
 # a certificate verifying for that name. One the front did not route is
 # answered with the realm's certificate and fails here.
-read -r -a FRONT_ROUTES <<< "${ALCOVE_RELAY_FRONT_ROUTES:-}"
+read -r -d '' -a FRONT_ROUTES <<< "${ALCOVE_RELAY_FRONT_ROUTES:-}" || true
 for route in ${FRONT_ROUTES[@]+"${FRONT_ROUTES[@]}"}; do
   IFS=, read -r -a ROUTE_NAMES <<< "${route%%=*}"
   ROUTE_TARGET="$CONNECT"
@@ -557,7 +557,7 @@ fi
 # response text. A proxy in the environment is bypassed: the probe tests the
 # address it names.
 REGISTRAR_TOKEN_FILE="${ALCOVE_RELAY_REGISTRAR_TOKEN_FILE:-$ETC/registrar-token}"
-read -r -a REGISTRAR_NAMES <<< "${ALCOVE_RELAY_REGISTRAR_NAME:-}"
+read -r -d '' -a REGISTRAR_NAMES <<< "${ALCOVE_RELAY_REGISTRAR_NAME:-}" || true
 if [ "${#REGISTRAR_NAMES[@]}" -gt 0 ]; then
   REGISTRAR_HOST="${REGISTRAR_NAMES[0]}"
   REGISTRAR_PORT=443
@@ -666,7 +666,7 @@ fi
 # --- the WebSocket relay ---------------------------------------------------------
 # Configured where relay.env names the relay. Both sockets go through the front
 # on 443 under the relay's name, and the key reaches the probe on stdin.
-read -r -a WEBSOCKET_NAMES <<< "${ALCOVE_RELAY_WEBSOCKET_NAME:-}"
+read -r -d '' -a WEBSOCKET_NAMES <<< "${ALCOVE_RELAY_WEBSOCKET_NAME:-}" || true
 WEBSOCKET_NAME="${WEBSOCKET_NAMES[0]:-}"
 WEBSOCKET_NAME="${WEBSOCKET_NAME%.}"
 # front.conf.tmpl's limit_conn_zone for the WebSocket relay server, whose

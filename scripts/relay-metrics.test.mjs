@@ -861,14 +861,17 @@ describe("publish-metrics.sh", () => {
       expect(host.run().awsCalls).toHaveLength(1);
     });
 
-    it("are asked for under the first name of a service with several", () => {
+    it.each([
+      ["on one line", " "],
+      ["over several lines", "\n"],
+    ])("are asked for under the first name of a list %s", (_label, space) => {
       const host = fixtureHost();
       host.readCertificates({
         relay: at(ports.front),
         registrarPort: ports.olderRegistrar,
         broker: at(ports.broker),
-        registrarNames: "registrar.example.org registrar.example.net",
-        brokerNames: "signal.example.org signal.example.net",
+        registrarNames: `${space}registrar.example.org${space}registrar.example.net`,
+        brokerNames: `${space}signal.example.org${space}signal.example.net`,
       });
       expect(host.run().awsCalls).toEqual([
         call(

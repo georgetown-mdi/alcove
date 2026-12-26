@@ -1179,7 +1179,7 @@ The certificate names the realm, and beside it each name in
 `ALCOVE_RELAY_TURN_NAMES`, since the registrar presents the same certificate
 under its own names and the front presents it under the WebSocket relay's.
 `renew.sh` reissues a certificate that lacks one of them on its next run, due or
-not ([Adding a name](#adding-a-name)).
+not, unless the entry is not a DNS name ([Adding a name](#adding-a-name)).
 `ALCOVE_RELAY_RENEW_FORCE=1 /opt/alcove-relay/certs/renew.sh` reissues one that
 has them all, by widening lego's window to 365 days or passing acme.sh `--force`. Each forced renewal
 counts against Let's Encrypt's limit of five duplicate certificates a week.
@@ -1200,7 +1200,8 @@ password allocated at the realm's name and at a further one.
    CAA record on the new name's domain, if there is one, must allow
    `letsencrypt.org`.
 2. **Add it to the list** in `/etc/alcove-relay/relay.env`, after the names
-   already there. The lists are quoted, with spaces between the names:
+   already there. The lists are quoted, with spaces or line breaks between the
+   names:
 
    ```sh
    ALCOVE_RELAY_TURN_NAMES="turn.example.net"
@@ -1225,8 +1226,11 @@ password allocated at the realm's name and at a further one.
    [the broker's steps](../broker/README.md#adding-a-name) do: `install.sh` ends
    with `verify.sh`, which checks the certificate at every routed name. On a host
    installed from a checkout, `install.sh` is that checkout's.
-4. **Check** with `/opt/alcove-relay/verify.sh`, which connects to each name at
-   the address its DNS record gives, as `install.sh`'s own run does not.
+4. **Check** with `/opt/alcove-relay/verify.sh`. It connects to each name in
+   `ALCOVE_RELAY_TURN_NAMES`, and to each name after the first of the registrar,
+   the WebSocket relay and a route, at the address its own DNS record gives, and
+   to the first of each at the realm's address. `install.sh`'s own run connects
+   to every name at this host.
 
 **A name that fails to issue.** The authority issues for every name in one order
 or for none. When the new name fails, `renew.sh` renews the names the stored
@@ -1237,6 +1241,13 @@ certificate lacks. So the services keep a current certificate, and
 `acme.env` covers its zone. Of two names added at once, one that fails keeps the
 other off the certificate. `verify.sh` fails too, and with it `install.sh` and
 the host pull.
+
+**An entry that is not a DNS name**, such as two names joined by a comma or a
+name with letters outside a-z, is left out of the order. `renew.sh` renews and
+deploys for the others, and then fails naming the entry. The authority can issue
+for such an entry under another spelling, which `renew.sh` would not find on the
+certificate, so each daily run would issue again, past the limit of five
+duplicate certificates a week.
 
 **Taking a name out.** lego keeps every name the stored certificate has when it
 renews, listed or not (measured 2026-12-26, v5.4.1). Removing a name from the

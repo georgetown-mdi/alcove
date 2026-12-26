@@ -47,6 +47,13 @@ fi
 . "$(dirname "$0")/unit-state.sh"
 
 spelled() { printf '%s' "${1%.}" | tr '[:upper:]' '[:lower:]'; }
+# The names render-config.sh takes. An ACME client splits a name at a comma and
+# issues for a non-ASCII one in its xn-- form, so the certificate never lists
+# either as written, and each run would order again.
+is_dns_name() {
+  local LC_ALL=C
+  [[ "$1" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]]
+}
 
 # issue <name>...: runs lego for these names, a no-op where the stored
 # certificate covers them and is not due. It and split_names use
@@ -86,19 +93,26 @@ renew_certificate() {
   [ -f "$ENV_FILE" ] || die "no $ENV_FILE; copy broker.env.example there and set ALCOVE_BROKER_NAME"
   # shellcheck disable=SC1090
   . "$ENV_FILE"
-  local -a listed names
-  read -r -a listed <<< "${ALCOVE_BROKER_NAME:-}"
+  local -a listed names invalid=()
+  read -r -d '' -a listed <<< "${ALCOVE_BROKER_NAME:-}" || true
   [ "${#listed[@]}" -gt 0 ] || die "ALCOVE_BROKER_NAME is unset in $ENV_FILE; refusing to guess a name"
   # The first name stays as given, since it names lego's stored files.
-  local name first
+  local given name first
   first="$(spelled "${listed[0]}")"
+  is_dns_name "$first" || die "the first name in ALCOVE_BROKER_NAME is '${listed[0]}' in $ENV_FILE, which is not a DNS name; correct it there and run install.sh again"
   names=("${listed[0]}")
-  for name in ${listed[@]+"${listed[@]:1}"}; do
+  for given in ${listed[@]+"${listed[@]:1}"}; do
     # The form a certificate holds a name in: lego gets no certificate for one
     # spelled any other way.
-    name="$(spelled "$name")"
-    [ "$name" = "$first" ] || names+=("$name")
+    name="$(spelled "$given")"
+    if ! is_dns_name "$name"; then
+      invalid+=("$given")
+    elif [ "$name" != "$first" ]; then
+      names+=("$name")
+    fi
   done
+  local invalid_report="$ENV_FILE lists ${invalid[*]:-}, which is not a DNS name, so the certificate is ordered without it. Correct it there and run install.sh again: put spaces, not commas, between names, and write a name with letters outside a-z in its xn-- form"
+  [ "${#invalid[@]}" -eq 0 ] || log "$invalid_report"
   local acme_env="${ALCOVE_BROKER_ACME_ENV:-/etc/alcove-relay/acme.env}"
 
   [ -f "$acme_env" ] || die "no $acme_env; copy infra/relay/certs/env.example there at mode 600 and fill it in"
@@ -170,6 +184,7 @@ renew_certificate() {
       || remedy="Check that the DNS provider credential in $acme_env covers each missing name's zone"
     die "the certificate does not cover ${missing[*]}, which $ENV_FILE names: lego could not issue for every name (its output is above). It still covers ${held[*]}. $remedy and run renew.sh again, or take the name out of $ENV_FILE"
   fi
+  [ "${#invalid[@]}" -eq 0 ] || die "$invalid_report"
 }
 
 if [ "$NO_RESTART" = 1 ]; then

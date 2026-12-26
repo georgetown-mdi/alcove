@@ -12,7 +12,8 @@ die() { printf 'ABORTING: %s\n' "$*" >&2; exit 1; }
 [ -f "$ENV_FILE" ] || die "no $ENV_FILE; copy broker.env.example there and set ALCOVE_BROKER_NAME"
 # shellcheck disable=SC1090
 . "$ENV_FILE"
-NAME="${ALCOVE_BROKER_NAME:-}"
+read -r -d '' -a NAMES <<< "${ALCOVE_BROKER_NAME:-}" || true
+NAME="${NAMES[*]:-}"
 [ -n "$NAME" ] || die "ALCOVE_BROKER_NAME is unset in $ENV_FILE; refusing to guess a name"
 # DNS names and the spaces between them only, so the value cannot end the
 # directive it is written into.

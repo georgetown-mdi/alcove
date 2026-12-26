@@ -65,6 +65,13 @@ case "$CHALLENGE" in
 esac
 
 spelled() { printf '%s' "${1%.}" | tr '[:upper:]' '[:lower:]'; }
+# The names render-front.sh takes. An ACME client splits a name at a comma and
+# issues for a non-ASCII one in its xn-- form, so the certificate never lists
+# either as written, and each run would order again.
+is_dns_name() {
+  local LC_ALL=C
+  [[ "$1" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]]
+}
 
 # The registrar's names, the WebSocket relay's and TURN's further ones are on
 # the same certificate as the realm. The realm stays the first, as given, since
@@ -73,16 +80,22 @@ spelled() { printf '%s' "${1%.}" | tr '[:upper:]' '[:lower:]'; }
 NAMES=("$REALM")
 LISTED="$REALM"
 REALM_SPELLED="$(spelled "$REALM")"
-read -r -a FURTHER <<< "${ALCOVE_RELAY_REGISTRAR_NAME:-} ${ALCOVE_RELAY_WEBSOCKET_NAME:-} ${ALCOVE_RELAY_TURN_NAMES:-}"
-for name in ${FURTHER[@]+"${FURTHER[@]}"}; do
+is_dns_name "$REALM_SPELLED" || die "ALCOVE_RELAY_REALM is '$REALM' in $ENV_FILE, which is not a DNS name; correct it there and run renew.sh again"
+INVALID=()
+read -r -d '' -a FURTHER <<< "${ALCOVE_RELAY_REGISTRAR_NAME:-} ${ALCOVE_RELAY_WEBSOCKET_NAME:-} ${ALCOVE_RELAY_TURN_NAMES:-}" || true
+for given in ${FURTHER[@]+"${FURTHER[@]}"}; do
   # The form a certificate holds a name in: lego gets no certificate for one
   # spelled any other way.
-  name="$(spelled "$name")"
-  if [ "$name" != "$REALM_SPELLED" ]; then
+  name="$(spelled "$given")"
+  if ! is_dns_name "$name"; then
+    INVALID+=("$given")
+  elif [ "$name" != "$REALM_SPELLED" ]; then
     NAMES+=("$name")
     LISTED="$LISTED and $name"
   fi
 done
+INVALID_REPORT="$ENV_FILE lists ${INVALID[*]:-}, which is not a DNS name, so the certificate is ordered without it. Correct it there and run renew.sh again: put spaces, not commas, between names, and write a name with letters outside a-z in its xn-- form"
+[ "${#INVALID[@]}" -eq 0 ] || log "$INVALID_REPORT"
 RENEW_WINDOW=30
 case "${ALCOVE_RELAY_RENEW_FORCE:-}" in
   '') RENEW_DAYS="$RENEW_WINDOW"; ACMESH_FORCE=() ;;
@@ -235,3 +248,4 @@ if [ "${#MISSING[@]}" -gt 0 ]; then
   fi
   die "the certificate does not cover ${MISSING[*]}, which $ENV_FILE names: $CLIENT could not issue for every name (its output is above). It still covers ${HELD[*]}. $REMEDY and run renew.sh again, or take the name out of $ENV_FILE"
 fi
+[ "${#INVALID[@]}" -eq 0 ] || die "$INVALID_REPORT"

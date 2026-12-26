@@ -224,14 +224,14 @@ certificate() {
 # The registrar reads the relay's certificate itself, at its start, so it can
 # serve an older one than the front does. A service's names are on one
 # certificate, so it is asked for its first.
-read -r REGISTRAR_NAME _ <<< "${ALCOVE_RELAY_REGISTRAR_NAME:-}"
+read -r -d '' REGISTRAR_NAME _ <<< "${ALCOVE_RELAY_REGISTRAR_NAME:-}" || true
 certificate relay_certificate_days_left \
   alcove-relay-front.service "$RELAY_CERTIFICATE_ADDRESS" "${ALCOVE_RELAY_REALM:-}" \
   alcove-relay-registrar.service "127.0.0.1:${ALCOVE_RELAY_REGISTRAR_PORT:-8443}" \
   "${REGISTRAR_NAME:-${ALCOVE_RELAY_REALM:-}}"
 if [ -f "$BROKER_ENV_FILE" ]; then
   # shellcheck disable=SC1090
-  read -r BROKER_NAME _ <<< "$(. "$BROKER_ENV_FILE"; printf '%s' "${ALCOVE_BROKER_NAME:-}")"
+  read -r -d '' BROKER_NAME _ <<< "$(. "$BROKER_ENV_FILE"; printf '%s' "${ALCOVE_BROKER_NAME:-}")" || true
   if [ -n "$BROKER_NAME" ]; then
     certificate broker_certificate_days_left \
       alcove-broker-tls.service "$BROKER_CERTIFICATE_ADDRESS" "$BROKER_NAME"

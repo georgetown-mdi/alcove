@@ -49,7 +49,7 @@ fi
 [ -f "$ENV_FILE" ] || die "no $ENV_FILE. Copy broker.env.example there at mode 600, set ALCOVE_BROKER_NAME, and run again"
 # shellcheck disable=SC1090
 . "$ENV_FILE"
-read -r -a NAMES <<< "${ALCOVE_BROKER_NAME:-}"
+read -r -d '' -a NAMES <<< "${ALCOVE_BROKER_NAME:-}" || true
 # Renders before anything is written, so a bad name stops the run here.
 RENDERED="$(ALCOVE_BROKER_ENV_FILE="$ENV_FILE" "$HERE/render-config.sh")"
 ACME_ENV="${ALCOVE_BROKER_ACME_ENV:-/etc/alcove-relay/acme.env}"

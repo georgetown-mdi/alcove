@@ -365,6 +365,37 @@ describe("render-front.sh", () => {
     expect(renderedServerBlocks(result.stdout)).toHaveLength(4);
   });
 
+  it("renders lists written over several lines as the same lists on one line", () => {
+    const lists = [
+      [
+        "ALCOVE_RELAY_REGISTRAR_NAME",
+        "registrar.example.org registrar.example.net",
+      ],
+      [
+        "ALCOVE_RELAY_WEBSOCKET_NAME",
+        "wsrelay.example.org wsrelay.example.net",
+      ],
+      ["ALCOVE_RELAY_TURN_NAMES", "turn.example.net turn.example.com"],
+      [
+        "ALCOVE_RELAY_FRONT_ROUTES",
+        "signal.example.org,signal.example.net=8443 ws.example.org=9500",
+      ],
+    ];
+    const renderLists = (separator) =>
+      render([
+        "ALCOVE_RELAY_REGISTRAR_PORT=8444",
+        ...lists.map(
+          ([name, value]) => `${name}="${value.replaceAll(" ", separator)}"`,
+        ),
+      ]);
+    const oneLine = renderLists(" ");
+    expect(oneLine.status, oneLine.stderr).toBe(0);
+    expect(hopEntries(oneLine.stdout)).toHaveLength(8);
+    const severalLines = renderLists("\n  ");
+    expect(severalLines.status, severalLines.stderr).toBe(0);
+    expect(severalLines.stdout).toBe(oneLine.stdout);
+  });
+
   const LISTS = [
     'ALCOVE_RELAY_REGISTRAR_NAME="registrar.example.org registrar.example.net"',
     "ALCOVE_RELAY_REGISTRAR_PORT=8444",
@@ -440,6 +471,10 @@ describe("render-front.sh", () => {
     [
       ['ALCOVE_RELAY_WEBSOCKET_NAME="wsrelay.example.org turn.example.net"'],
       "ALCOVE_RELAY_WEBSOCKET_NAME routes turn.example.net elsewhere",
+    ],
+    [
+      ['ALCOVE_RELAY_REGISTRAR_NAME="registrar.example.org\nturn.example.net"'],
+      "ALCOVE_RELAY_REGISTRAR_NAME routes turn.example.net elsewhere",
     ],
   ])("refuses a TURN name given to another service: %j", (lines, message) => {
     const result = render([

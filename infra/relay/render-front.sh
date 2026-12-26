@@ -57,7 +57,7 @@ ACME_TLS_PORT=444
 WEBSOCKET_TLS_PORT=5351
 PORT_NUMBERS=("$TURN_PORT" "$HOP_PORT" "$COTURN_PORT" "$ACME_TLS_PORT")
 PORT_OWNERS=("the front's TURN server" "the front's route hop" "coturn" "the ACME client's TLS-ALPN-01 listener")
-read -r -a WEBSOCKET_NAMES <<< "$(lowercase "${ALCOVE_RELAY_WEBSOCKET_NAME:-}")"
+read -r -d '' -a WEBSOCKET_NAMES <<< "$(lowercase "${ALCOVE_RELAY_WEBSOCKET_NAME:-}")" || true
 WEBSOCKET_PORT="${ALCOVE_RELAY_WEBSOCKET_PORT:-8446}"
 if [ "${#WEBSOCKET_NAMES[@]}" -gt 0 ]; then
   PORT_NUMBERS+=("$WEBSOCKET_TLS_PORT")
@@ -81,7 +81,7 @@ check_name() {
 # TURN's further names need no route, since the front sends every name no route
 # claims to coturn, but no route may take one.
 TURN_NAMES=" "
-read -r -a FURTHER_TURN_NAMES <<< "$(lowercase "${ALCOVE_RELAY_TURN_NAMES:-}")"
+read -r -d '' -a FURTHER_TURN_NAMES <<< "$(lowercase "${ALCOVE_RELAY_TURN_NAMES:-}")" || true
 for name in ${FURTHER_TURN_NAMES[@]+"${FURTHER_TURN_NAMES[@]}"}; do
   check_name "${name%.}" ALCOVE_RELAY_TURN_NAMES
   TURN_NAMES="$TURN_NAMES${name%.} "
@@ -134,7 +134,7 @@ add_route() {
 # The registrar listens on its port on every address wherever the host holds
 # its token, or has a name, so that port is taken either way; with a name it
 # also listens on its front port on loopback.
-read -r -a REGISTRAR_NAMES <<< "$(lowercase "${ALCOVE_RELAY_REGISTRAR_NAME:-}")"
+read -r -d '' -a REGISTRAR_NAMES <<< "$(lowercase "${ALCOVE_RELAY_REGISTRAR_NAME:-}")" || true
 REGISTRAR_PORT="${ALCOVE_RELAY_REGISTRAR_PORT:-8443}"
 REGISTRAR_FRONT_PORT="${ALCOVE_RELAY_REGISTRAR_FRONT_PORT:-8445}"
 REGISTRAR_TOKEN_FILE="${ALCOVE_RELAY_REGISTRAR_TOKEN_FILE:-/etc/alcove-relay/registrar-token}"
@@ -151,7 +151,7 @@ fi
 if [ "${#WEBSOCKET_NAMES[@]}" -gt 0 ]; then
   add_service "$WEBSOCKET_PORT" ALCOVE_RELAY_WEBSOCKET_NAME websocket "${WEBSOCKET_NAMES[@]}"
 fi
-read -r -a PAIRS <<< "${ALCOVE_RELAY_FRONT_ROUTES:-}"
+read -r -d '' -a PAIRS <<< "${ALCOVE_RELAY_FRONT_ROUTES:-}" || true
 for pair in ${PAIRS[@]+"${PAIRS[@]}"}; do
   case "$pair" in
     *=*)

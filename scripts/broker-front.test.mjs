@@ -396,8 +396,23 @@ describe("render-config.sh", () => {
     ]);
   });
 
+  it("prints for a list over several lines what the same list on one line gives", () => {
+    const oneLine = render("broker.example.org broker.example.net");
+    expect(oneLine.status, oneLine.stderr).toBe(0);
+    for (const list of [
+      "broker.example.org\nbroker.example.net",
+      "\n  broker.example.org\n  broker.example.net\n",
+    ]) {
+      const result = render(list);
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout).toBe(oneLine.stdout);
+    }
+  });
+
   it.each([
     [""],
+    ["\n"],
+    ["broker.example.org\nbroker.example.net;"],
     ["broker.example.org; access_log /x combined"],
     ["broker.example.org broker.example.net;"],
     ["broker.example.org _"],
@@ -1037,14 +1052,50 @@ describeOnScriptHost("renew.sh", { timeout: SCRIPT_TIMEOUT }, () => {
 
   const NEW_NAME = "broker.example.net";
 
-  it("gives lego every name of a list, the first first", () => {
+  it.each([
+    ["on one line", `${NAME} ${NEW_NAME}`],
+    ["over several lines", `\n${NAME}\n${NEW_NAME}\n`],
+  ])("gives lego every name of a list %s, the first first", (_label, names) => {
     const host = brokerHost();
-    host.setNames(`${NAME} ${NEW_NAME}`);
+    host.setNames(names);
     const result = host.runRenew();
     expect(result.status, result.stderr).toBe(0);
     const [args] = legoArgs(result);
     expect(args).toContain(`--domains ${NAME} --domains ${NEW_NAME} `);
   });
+
+  it.each(["a.example.net,b.example.net", "b\u00fccher.example.net"])(
+    "leaves %s out of the order, installs the certificate, and fails naming it",
+    (bad) => {
+      const host = brokerHost();
+      host.setNames(`${NAME} ${bad} ${NEW_NAME}`);
+      host.startFront();
+      const result = host.runRenew();
+      const runs = legoArgs(result);
+      expect(runs).toHaveLength(1);
+      expect(runs[0]).toContain(
+        `--domains ${NAME} --domains ${NEW_NAME} --path`,
+      );
+      expect(existsSync(join(host.tls, "fullchain.pem"))).toBe(true);
+      expect(result.calls).toContain(`systemctl try-restart ${FRONT_UNIT}`);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(`lists ${bad}, `);
+      expect(result.stderr).toContain("not a DNS name");
+    },
+  );
+
+  it.each([`${NAME},${NEW_NAME}`, "br\u00f6ker.example.org"])(
+    "refuses the first name %s before running lego",
+    (first) => {
+      const host = brokerHost();
+      host.setNames(`${first} ${NEW_NAME}`);
+      const result = host.runRenew();
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(first);
+      expect(result.stderr).toContain("not a DNS name");
+      expect(legoArgs(result)).toEqual([]);
+    },
+  );
 
   it("gives lego further names in lower case with no trailing dot, each once beside the first", () => {
     const host = brokerHost();
@@ -1098,7 +1149,7 @@ describeOnScriptHost("renew.sh", { timeout: SCRIPT_TIMEOUT }, () => {
       { encoding: "utf8" },
     );
     expect(made.status, made.stderr).toBe(0);
-    host.setNames(`${NAME} ${NEW_NAME}`);
+    host.setNames(`${NAME} ${NEW_NAME} a,b`);
     host.failName(NEW_NAME);
     host.startFront();
     const result = host.runRenew();
@@ -1115,6 +1166,7 @@ describeOnScriptHost("renew.sh", { timeout: SCRIPT_TIMEOUT }, () => {
     expect(result.calls).toContain(`systemctl try-restart ${FRONT_UNIT}`);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(`does not cover ${NEW_NAME},`);
+    expect(result.stderr).toContain("lists a,b, ");
   });
 
   it("fails after one run where a failing lego has no certificate to renew alone", () => {
@@ -1152,9 +1204,9 @@ describeOnScriptHost("install.sh", { timeout: SCRIPT_TIMEOUT }, () => {
     ]);
   });
 
-  it("checks the front's health under every name of a list", () => {
+  it("checks the front's health under every name of a list over several lines", () => {
     const host = brokerHost();
-    host.setNames(`${NAME} broker.example.net`);
+    host.setNames(`${NAME}\nbroker.example.net`);
     const result = host.run();
     expect(result.status, result.stderr).toBe(0);
     for (const name of [NAME, "broker.example.net"]) {
