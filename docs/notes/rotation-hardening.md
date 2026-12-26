@@ -83,7 +83,7 @@ The key establishment was then built to an approved scheme ([The build, 2026-10-
   SP 800-57 section 8.1.5.2.3 says keying material from a key agreement "shall not be used to protect and send information" until its assurances, key confirmation among them, have been obtained, and the responder, sending message 2, has not yet confirmed the initiator.
 - **`N_R` is sent after key confirmation, in terms message 2.**
   The responder holds key confirmation once message 3's tag verifies, so that is the first point at which it may send keying material under the session key.
-  It draws `N_R` only once it has read terms message 1 and agreed on the terms, and sends it wrapped, as one field of terms message 2, its reply in the terms exchange every run makes after the handshake (`exchangeTerms` in `packages/core/src/protocolSetup.ts`; [PROTOCOL.md](../spec/PROTOCOL.md#a-terms-change-at-the-terms-exchange)).
+  It draws `N_R` only once it has read terms message 1 and agreed on the terms, and sends it wrapped, as one field of terms message 2, its reply in the terms exchange every run makes after the handshake (`exchangeTerms` in `packages/core/src/protocolSetup.ts`; [TERMS_EXCHANGE.md](../spec/TERMS_EXCHANGE.md#a-terms-change-at-the-terms-exchange)).
   The initiator already waits for that message before it sends terms message 3, so the design adds no message and no round trip.
   Terms message 2 is a frame the AEAD layer opens, under the responder-to-initiator key and its sequence number, so a frame replayed from another run, reflected, or reordered fails there ([CHANNEL_SECURITY.md](../spec/CHANNEL_SECURITY.md#associated-data-is-not-bound)).
 - **The field's rules.** On an authenticated run the field is required on a `proceed`: a `proceed` without a readable `N_R` ends the run on the initiator, as an omitted record count does.
@@ -354,7 +354,7 @@ A missing or unopenable responder value leaves nothing stored on either side, so
   The command line's save-failure message, which says the partner may already hold the rotated secret, is chosen by role: the initiator's failure leaves nothing stored anywhere, and the responder's leaves the initiator ahead, which the next run heals.
   The browser's storage failure keeps its meaning at its new point in the run.
 - **The online `alcove invite` and `alcove accept`.** They write the configuration in `runExchange`'s `onTermsExchanged` step, after the save inside the terms exchange ([SHARED_SECRET_ROTATION.md](../spec/SHARED_SECRET_ROTATION.md#the-rotation-at-the-terms-exchange), The caller's step after the terms exchange).
-  A run refused over the terms leaves no key file on either side, and its step is to agree on the terms and set the exchange up again from a fresh invitation ([PROTOCOL.md](../spec/PROTOCOL.md#a-terms-change-at-the-terms-exchange), Each side's next step).
+  A run refused over the terms leaves no key file on either side, and its step is to agree on the terms and set the exchange up again from a fresh invitation ([TERMS_EXCHANGE.md](../spec/TERMS_EXCHANGE.md#a-terms-change-at-the-terms-exchange), Each side's next step).
 - **The rotation-in-flight marker after a refusal.** A run refused before either store rotated nothing, so the refusal is a recorded outcome that supersedes the marker ([EXCHANGE_FILE.md](../spec/EXCHANGE_FILE.md#the-rotation-in-flight-marker)); otherwise the next run would warn that the partner may hold a newer secret after a plain terms disagreement.
   In the browser the `"terms-change"` failure kind is among the outcomes that remove the marker ([MANAGED_EXCHANGE_CUSTODY.md](../spec/MANAGED_EXCHANGE_CUSTODY.md#the-rotation-in-flight-marker)).
 
@@ -506,7 +506,7 @@ Core stage 1 amended this note, core stage 2 built the independent next secret, 
 
 - **The handshake's fields, tags, labels and vectors**, and the acceptor's two rendezvous ids: [KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md).
 - **The two values, the next secret, the store order, `expires`, the previous secret and the history**: [SHARED_SECRET_ROTATION.md](../spec/SHARED_SECRET_ROTATION.md).
-- **The terms exchange**: [PROTOCOL.md](../spec/PROTOCOL.md#role-resolution-and-work-minimization), and its refusals under [A terms change at the terms exchange](../spec/PROTOCOL.md#a-terms-change-at-the-terms-exchange).
+- **The terms exchange**: [TERMS_EXCHANGE.md](../spec/TERMS_EXCHANGE.md#role-resolution-and-work-minimization), and its refusals under [A terms change at the terms exchange](../spec/TERMS_EXCHANGE.md#a-terms-change-at-the-terms-exchange).
 - **The relays**: [RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md) and [WEBSOCKET_RELAY.md](../spec/WEBSOCKET_RELAY.md#a-one-sided-allocation).
 - **What each application stores**: [EXCHANGE_FILE.md](../spec/EXCHANGE_FILE.md#the-previous-secret-and-the-rotation-history) and [MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#persisted-across-runs).
 - **Why the AEAD layer still binds no associated data**: [CHANNEL_SECURITY.md](../spec/CHANNEL_SECURITY.md#associated-data-is-not-bound).

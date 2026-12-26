@@ -11,8 +11,8 @@
 // envelope beside `linkageTerms` -- the record count, the receive ceiling, the
 // declared effective key count, the protocol version, the save intent, the payload-intent flag, the
 // observed host key, the signing certificate a party that will sign
-// presents, and the succession statement beside it (docs/spec/PROTOCOL.md,
-// The counts ride the terms exchange).
+// presents, and the succession statement beside it
+// (docs/spec/TERMS_EXCHANGE.md, The counts ride the terms exchange).
 // A partner reads that envelope by field name, so adding, renaming, dropping, or
 // re-ordering one is a wire-format delta. Nothing pinned it: the suites around it
 // assert what a field MEANS, never the whole set a frame holds. This file is

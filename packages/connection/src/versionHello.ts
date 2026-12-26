@@ -17,8 +17,8 @@ import {
 
 // The exchange-protocol version this build writes at the terms exchange and
 // offers in its hello. Bumping it is a change to the hello's offer, made
-// against docs/spec/PROTOCOL.md ("Protocol-version reconcile at the terms
-// exchange"); scripts/check-protocol-version-bump.mjs reads this literal.
+// against docs/spec/TERMS_EXCHANGE.md ("Protocol-version reconcile at the
+// terms exchange"); scripts/check-protocol-version-bump.mjs reads this literal.
 // Version 2 masks under P-384 with packed sets (docs/spec/PROTOCOL.md, PSI
 // set framing); version 1, P-256 in the engine's protobuf sets, is not
 // offered.

@@ -25,7 +25,7 @@ Every driven figure below comes from real exchanges between two in-process parti
 the path the suites under `packages/core/test/` drive.
 Where a section says a claim was read from code or is pinned by a suite, it was not driven here.
 Both parties expect output and, except where section 5 adds a row, hold equal declared counts,
-so the initiator becomes the receiver, the tie broken on no names ([Role resolution and work minimization](../spec/PROTOCOL.md#role-resolution-and-work-minimization)),
+so the initiator becomes the receiver, the tie broken on no names ([Role resolution and work minimization](../spec/TERMS_EXCHANGE.md#role-resolution-and-work-minimization)),
 and swapping which party initiates swaps the roles with the data unchanged.
 Where the records under test are uneven, a party is padded with a row that matches nothing (labelled `xF` or `yF`) to even the counts;
 each section lists every row it drove, in row order, padding included.
@@ -190,7 +190,7 @@ Sources 1 to 4 are differences between the two role assignments.
 They become run-to-run differences when the assignment moves between runs over the same records, which three things do:
 
 - **A count change.**
-  With both parties expecting output, the smaller declared count receives (`resolveRole` and `pickRole`, `packages/core/src/protocolSetup.ts`; [Role resolution](../spec/PROTOCOL.md#role-resolution-and-work-minimization)).
+  With both parties expecting output, the smaller declared count receives (`resolveRole` and `pickRole`, `packages/core/src/protocolSetup.ts`; [Role resolution](../spec/TERMS_EXCHANGE.md#role-resolution-and-work-minimization)).
   Driven: adding a fourth row, `Xray`, which matches nothing, to party A in the cycle input above made A the sender in 20 of 20 runs whichever party initiated,
   and all three of the cycle's pairs moved.
   A recurring exchange whose counts cross therefore changes the pairs of records that did not change.
@@ -211,7 +211,7 @@ That removes sources 1 to 4 from run to run, though not from a comparison betwee
 - Disclosure: none; the counts are still exchanged for the bounds that read them.
 - Traffic: the work minimization is given up.
   Where the fixed assignment is the heavier one, the cost is the spec's gap, up to about `49 * (D_large - D_small)` bytes per cascade round plus the matching curve operations
-  ([The two strategies' cost terms](../spec/PROTOCOL.md#role-resolution-and-work-minimization)).
+  ([The two strategies' cost terms](../spec/TERMS_EXCHANGE.md#role-resolution-and-work-minimization)).
 - Other cost: whether every channel keeps such an attribute for the life of an exchange is unverified here.
 
 A narrower rule breaks only the equal-count tie on such an attribute instead of on the handshake role.
@@ -220,7 +220,7 @@ It costs nothing and removes the file-sync timing dependence; a count change sti
 **The narrow rule, built on the names.**
 At equal declared counts on file-sync and SFTP, the party whose `identity` sorts first becomes the receiver, whichever party arrives first;
 where either name is absent or the two are equal, the tie goes to the initiator as before
-([Role resolution and work minimization](../spec/PROTOCOL.md#role-resolution-and-work-minimization); `breaksRoleTieOnIdentity` and `resolveRole`, `packages/core/src/protocolSetup.ts`).
+([Role resolution and work minimization](../spec/TERMS_EXCHANGE.md#role-resolution-and-work-minimization); `breaksRoleTieOnIdentity` and `resolveRole`, `packages/core/src/protocolSetup.ts`).
 WebRTC keeps the initiator's tie, which the invitation already fixes.
 [`roleTieIdentity.test.ts`](../../packages/core/test/roleTieIdentity.test.ts) drives the cycle input above in each arrival order and gets one receiver and one table.
 - Why the names rather than a hash of each terms document: the two documents are identical where both parties run one configuration,

@@ -72,7 +72,7 @@ export const MAX_RECORD_COUNT = 1_000_000_000_000;
 
 // Each party's declared record count, which rides the terms-exchange envelope
 // and feeds the role decision and every derived single-pass bound
-// (docs/spec/PROTOCOL.md, "The counts ride the terms exchange"). The
+// (docs/spec/TERMS_EXCHANGE.md, "The counts ride the terms exchange"). The
 // `.max(MAX_RECORD_COUNT)` bound is what keeps those bounds' products exact,
 // not input hygiene, so it is not relaxed without re-deriving them.
 /** Exported for the record-count decode-bound test. */

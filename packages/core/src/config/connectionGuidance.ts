@@ -47,7 +47,7 @@ const TUNING_LINES = [
  * What the poll interval costs, for both config sites that document it: the
  * guidance attached to a written connection block and the `init` template's
  * entry for the field. What the PSI masking costs beside it is the spec's to
- * state (docs/spec/PROTOCOL.md), so neither site states it.
+ * state (docs/spec/SINGLE_PASS_CEILING.md), so neither site states it.
  */
 export const POLL_INTERVAL_LINES = [
   "Every wait for the partner's next file costs up to one poll_interval_ms, and",
