@@ -1366,33 +1366,6 @@ const MORE_COMMAND_LINES: readonly SinkCase<LineOutcome>[] = [
     },
   },
   {
-    name: "record verify: a --partner-terms file that does not exist",
-    says: ["partner-terms file", "does not exist"],
-    drive: async () => {
-      const filePath = backslashedPath("partner.yaml");
-      const record = path.join(dir, "receipt.json");
-      await writeSignedRecord(record);
-      const lines = await stderrLinesOf(() =>
-        verifyReceiptHandler(argvOf({ record, "partner-terms": filePath })),
-      );
-      return { filePath, lines };
-    },
-  },
-  {
-    name: "record verify: a --partner-terms file defining no linkage terms",
-    says: ["defines no linkage_terms"],
-    drive: async () => {
-      const filePath = backslashedPath("partner.yaml");
-      fs.writeFileSync(filePath, YAML.stringify({ connection: {} }));
-      const record = path.join(dir, "receipt.json");
-      await writeSignedRecord(record);
-      const lines = await stderrLinesOf(() =>
-        verifyReceiptHandler(argvOf({ record, "partner-terms": filePath })),
-      );
-      return { filePath, lines };
-    },
-  },
-  {
     name: "record verify: an --identity-file that does not exist",
     says: ["signing key file", "does not exist"],
     drive: async () => {

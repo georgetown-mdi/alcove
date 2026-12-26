@@ -52,7 +52,6 @@ describe("the alcove record verify argv", () => {
           result: "./run/alcove-results-1.csv",
           signedRecord: "./run/alcove-receipt-1.json",
           configFile: "./alcove.yaml",
-          partnerTerms: "./partner.json",
           identityFile: "./alcove-signing-identity.json",
         },
         partnerFingerprints: ["A".repeat(43)],
@@ -66,7 +65,6 @@ describe("the alcove record verify argv", () => {
       "--keys=./run/k.json",
       "--signed-record=./run/alcove-receipt-1.json",
       "--config-file=./alcove.yaml",
-      "--partner-terms=./partner.json",
       "--identity-file=./alcove-signing-identity.json",
       `--partner-fingerprint=${"A".repeat(43)}`,
       "--csv-delimiter=\t",
@@ -136,9 +134,9 @@ describe("resolveVerifyFiles", () => {
     expect(
       resolveVerifyFiles(root, {
         record: ["run", "-record.json"],
-        partnerTerms: [path.basename(outside), "record.json"],
+        configFile: [path.basename(outside), "record.json"],
       }),
-    ).toEqual({ kind: "file-not-in-folder", field: "partnerTerms" });
+    ).toEqual({ kind: "file-not-in-folder", field: "configFile" });
   });
 
   test("refuses a path naming a folder or nothing", () => {

@@ -355,7 +355,7 @@ sharply:
   absence is a valid state (`expected_partner_deduplicate`), so stripping a
   misspelling of it would silently disable the control it names; that hazard
   governs the whole top level rather than being spot-checked key by key.
-  `alcove invite`, `alcove terms update` and `alcove record verify --partner-terms`
+  `alcove invite`, `alcove terms update` and `alcove record verify --config-file`
   read only the blocks they use, so they do not run this check: an unknown
   top-level key, a retired one included, is refused by the file's next
   whole-file load (`alcove exchange`, `alcove terms apply`), not by them.

@@ -85,7 +85,7 @@ export type RecordWriteResult =
 
 // Written only after the record: the file is a convenience for
 // record verify, so a failed write leaves the record whole and costs only
-// the flags that supply the same terms.
+// this source of the terms.
 function writeAgreedTermsBesideRecord(
   recordFilePath: string,
   agreedTerms: AgreedTerms,
@@ -97,8 +97,9 @@ function writeAgreedTermsBesideRecord(
     operatorSuppliedText(termsFilePath),
   );
   const remedy =
-    "to check the record's agreed-terms hash, pass alcove record verify " +
-    "--config-file and --partner-terms";
+    "to check the record's agreed-terms hash, save your partner's copy of " +
+    "the file at that path, or, if the exchange signed a receipt, pass " +
+    "alcove record verify --signed-record and --config-file";
   try {
     writeFileOwnerOnly(termsFilePath, serializeAgreedTerms(agreedTerms));
     log.info(

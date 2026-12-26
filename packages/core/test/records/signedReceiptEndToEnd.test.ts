@@ -25,7 +25,6 @@ import {
   verifyReceiptSignature,
 } from "../../src/records/signedReceipt.ts";
 import {
-  partnerTermsForVerification,
   signedRecordExpectations,
   verifyDualSignedRecord,
 } from "../../src/records/signedReceiptVerification.ts";
@@ -1029,7 +1028,7 @@ const initiatorOwnTerms: LinkageTerms = {
 
 describe("the partner terms the receipt retains", () => {
   test("re-derive the agreed-terms hash both signatures cover", async () => {
-    const carried = partnerTermsForVerification(undefined, firstReceipt);
+    const carried = firstReceipt.partnerTerms;
     expect(carried?.identity).toBe("Responder Co");
     expect(await computeTermsHash(initiatorOwnTerms, carried!)).toBe(
       firstReceipt.content.termsHash,
@@ -1046,7 +1045,7 @@ describe("the partner terms the receipt retains", () => {
       recordReceiptBinder: firstRecord.receiptBinder,
       ...(await signedRecordExpectations({
         localTerms: initiatorOwnTerms,
-        partnerTerms: partnerTermsForVerification(undefined, firstReceipt),
+        partnerTerms: firstReceipt.partnerTerms,
       })),
     });
     expect(report.termsHash).toBe("verified");
@@ -1066,7 +1065,7 @@ describe("the partner terms the receipt retains", () => {
       recordReceiptBinder: firstRecord.receiptBinder,
       ...(await signedRecordExpectations({
         localTerms: initiatorOwnTerms,
-        partnerTerms: partnerTermsForVerification(undefined, substituted),
+        partnerTerms: substituted.partnerTerms,
       })),
     });
     expect(report.termsHash).toBe("mismatch");

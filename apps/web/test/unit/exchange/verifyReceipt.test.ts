@@ -36,9 +36,7 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 
 import {
   OWN_CERTIFICATE_HINT,
-  PARTNER_SEND_SET_UNKNOWN_NOTE,
   SAVED_EXCHANGE_UNREADABLE_MESSAGE,
-  SEND_SET_UNKNOWN_NOTE,
   parseCertificateDocument,
   parseKeysDocument,
   parseRecordDocument,
@@ -49,7 +47,6 @@ import {
   receiptTermsCauses,
   savedExchangePartnerValues,
   signedVerdictViewModel,
-  statedTermsForVerification,
   unreadableFileMessage,
   verdictViewModel,
   verifySignedRecord,
@@ -75,7 +72,6 @@ import type {
 } from "@alcove/core/records/signedReceiptVerification";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
-import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { RecordVerificationReport } from "@alcove/core/records/recordVerification";
 import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
 
@@ -349,76 +345,6 @@ describe("verdictViewModel: wrong keys (missing salt is distinct from tamper)", 
   });
 });
 
-describe("statedTermsForVerification: an unset payload.send", () => {
-  // Each party's terms as stated at the exchange, and as its configuration
-  // holds them: send unset, stated from the metadata beside it.
-  const wireLocal: LinkageTerms = {
-    ...LOCAL_TERMS,
-    payload: { send: [{ name: "dose" }] },
-  };
-  const wirePartner: LinkageTerms = {
-    ...PARTNER_TERMS,
-    payload: { send: [{ name: "clinic" }] },
-  };
-  const configuredLocal = { ...LOCAL_TERMS, payload: {} };
-  const configuredPartner = { ...PARTNER_TERMS, payload: {} };
-  const localMetadata: Metadata = [
-    { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
-    { name: "dose", type: "other", role: "payload", isPayload: true },
-  ];
-  const partnerMetadata: Metadata = [
-    { name: "ssn", type: "ssn", role: "linkage", isPayload: false },
-    { name: "clinic", type: "other", role: "payload", isPayload: true },
-  ];
-  const statedRecord = () =>
-    buildExchangeRecord({
-      ...baseInputs,
-      localTerms: wireLocal,
-      partnerTerms: wirePartner,
-    });
-
-  test("pasted partner terms with a metadata block are stated from it", async () => {
-    const { record, keys } = await statedRecord();
-    const stated = statedTermsForVerification(
-      { terms: configuredLocal, metadata: localMetadata },
-      { terms: configuredPartner, metadata: partnerMetadata },
-    );
-    expect(stated.notes).toEqual([]);
-    const report = await verifyExchangeRecord(record, keys, {
-      localTerms: stated.localTerms,
-      partnerTerms: stated.partnerTerms,
-    });
-    expect(report.termsHash).toBe("verified");
-  });
-
-  test("pasted partner terms with no metadata block are noted, and do not match", async () => {
-    const { record, keys } = await statedRecord();
-    const stated = statedTermsForVerification(
-      { terms: configuredLocal, metadata: localMetadata },
-      { terms: configuredPartner },
-    );
-    expect(stated.notes).toEqual([
-      sanitizeForDisplay(PARTNER_SEND_SET_UNKNOWN_NOTE),
-    ]);
-    const report = await verifyExchangeRecord(record, keys, {
-      localTerms: stated.localTerms,
-      partnerTerms: stated.partnerTerms,
-    });
-    expect(report.termsHash).toBe("mismatch");
-  });
-
-  test("each party's unknown send set is noted on its own", () => {
-    const stated = statedTermsForVerification(
-      { terms: configuredLocal },
-      { terms: configuredPartner },
-    );
-    expect(stated.notes).toEqual([
-      sanitizeForDisplay(SEND_SET_UNKNOWN_NOTE),
-      sanitizeForDisplay(PARTNER_SEND_SET_UNKNOWN_NOTE),
-    ]);
-  });
-});
-
 describe("verdictViewModel: no re-supply", () => {
   test("without data or terms, the incomplete with per-row supply-your-files copy", async () => {
     const { record, keys } = await fixtures();
@@ -435,19 +361,24 @@ describe("verdictViewModel: no re-supply", () => {
       );
     }
     expect(view.termsHash.status).toBe("Not checked");
-    expect(view.termsHash.explanation).toContain("both parties' linkage terms");
+    expect(view.termsHash.explanation).toContain(
+      "Load the agreed-terms file from this exchange, your copy or your " +
+        "partner's",
+    );
     // The unsigned-record caveat is always stated.
     expect(view.signatureNote).toContain(
       "Your partner's signatures are not checked",
     );
   });
 
-  test("with no receipt loaded, the not-checked terms row points at one", async () => {
+  test("with no receipt loaded, the not-checked terms row names the command that reads one", async () => {
     const { record, keys } = await fixtures();
     const report = await verifyExchangeRecord(record, keys, {});
     const view = verdictViewModel(report, [], false, false);
     expect(view.termsHash.explanation).toContain(
-      "a loaded signed receipt holds",
+      "With neither copy, if the exchange signed a receipt, alcove record " +
+        "verify can check it from the signed receipt (--signed-record) and " +
+        "your configuration (--config-file)",
     );
   });
 
@@ -458,7 +389,7 @@ describe("verdictViewModel: no re-supply", () => {
     expect(view.termsHash.explanation).toBe(
       "The copy of your partner's terms in the signed receipt you loaded " +
         "could not be read, so it was not used. Load the agreed-terms file " +
-        "saved beside the record, or paste both parties' terms to check the " +
+        "from this exchange, your copy or your partner's, to check the " +
         "agreed-terms hash.",
     );
   });
@@ -488,9 +419,9 @@ describe("verdictViewModel: no re-supply", () => {
       return { parsed, report, signed };
     }
 
-    test("is named while no partner terms were supplied for the run", async () => {
+    test("is named while the hash is not checked", async () => {
       const { parsed, report } = await receiptWithUnreadableTerms();
-      const causes = receiptTermsCauses(parsed, false);
+      const causes = receiptTermsCauses(parsed);
       const view = verdictViewModel(
         report,
         [],
@@ -503,17 +434,18 @@ describe("verdictViewModel: no re-supply", () => {
       );
     });
 
-    test("is not named once the partner's terms were supplied", async () => {
-      const { parsed, report, signed } = await receiptWithUnreadableTerms();
+    test("is not named once the hash is checked", async () => {
+      const { record, keys } = await fixtures();
+      const { parsed, signed } = await receiptWithUnreadableTerms();
+      const report = await verifyExchangeRecord(record, keys, {
+        localTerms: LOCAL_TERMS,
+        partnerTerms: PARTNER_TERMS,
+      });
       for (const receipt of [
         parsed,
         { record: { ...signed, partnerTerms: undefined } },
       ]) {
-        const causes = receiptTermsCauses(receipt, true);
-        expect(causes).toEqual({
-          receiptHoldsNoPartnerTerms: false,
-          receiptTermsSetAside: false,
-        });
+        const causes = receiptTermsCauses(receipt);
         const view = verdictViewModel(
           report,
           [],
@@ -521,8 +453,8 @@ describe("verdictViewModel: no re-supply", () => {
           causes.receiptHoldsNoPartnerTerms,
           causes.receiptTermsSetAside,
         );
-        expect(view.termsHash.explanation).not.toContain("could not be read");
-        expect(view.termsHash.explanation).not.toContain("holds no copy");
+        expect(view.termsHash.tone).toBe("verified");
+        expect(view.termsHash.explanation).toBeUndefined();
       }
     });
   });
@@ -711,7 +643,7 @@ describe("verdictViewModel: the recorded result size", () => {
     const view = verdictViewModel(report, reconstructed.warnings);
     expect(view.headline.title).toBe("Verification failed");
     expect(view.headline.detail).toContain(
-      "the exchange record was altered, or a file",
+      "the exchange record was altered, or one of the files",
     );
     expect(view.headline.detail).toContain("This check cannot tell which");
   });
@@ -732,7 +664,7 @@ describe("verdictViewModel: the recorded result size", () => {
     const view = verdictViewModel(report, reconstructed.warnings);
     expect(view.headline.title).toBe("Verification failed");
     expect(view.headline.detail).toContain(
-      "the exchange record was altered, or a file",
+      "the exchange record was altered, or one of the files",
     );
     expect(view.headline.detail).toContain("This check cannot tell which");
   });
@@ -1163,7 +1095,7 @@ describe("verifySignedRecord: both certificates anchored", () => {
 
   test("both parties' linkage terms stand in for the record, but pair nothing", async () => {
     // The auditor's route to the identities and the agreed-terms hash: no exchange
-    // record, both parties' terms restated instead. Terms belong to a partnership
+    // record, the terms an agreed-terms file states instead. Terms belong to a partnership
     // and repeat across every run of it, so they supply no pairing -- which holds
     // the verdict short of verified without failing it.
     const { record } = await fixtures();
@@ -1438,7 +1370,7 @@ describe("verifySignedRecord: what the record cannot attest to itself", () => {
     for (const party of view.parties) {
       expect(party.rows[3]?.status).toBe("Not checked");
       expect(party.rows[3]?.explanation).toContain(
-        "paste both parties' linkage terms",
+        "or its agreed-terms file, to supply it",
       );
     }
     expect(view.guidance).toEqual([]);
@@ -1610,37 +1542,32 @@ describe("signedVerdictViewModel: over a report built by hand", () => {
     ).toBe("Matches your partner's replaced fingerprint");
   });
 
-  test("a not-checked agreed-terms hash names only the document the run lacks", () => {
+  test("a not-checked agreed-terms hash names the terms the loaded receipt lacks", () => {
     const report = signedReport({
       outcome: "incomplete",
       termsHash: "not-checked",
     });
-    // The receipt's unsigned envelope supplied the partner's half, so asking for
-    // both parties' terms would send the reader after a document the file they
-    // loaded already holds.
+    // With the partner's half in the receipt, the command line can check the
+    // hash from this party's configuration; without it, it cannot.
     const ownTermsMissing = signedVerdictViewModel(report, {
-      localTerms: false,
       partnerTerms: true,
     });
-    expect(ownTermsMissing.termsHash.explanation).toContain(
-      "Paste your own linkage terms",
-    );
-    expect(ownTermsMissing.termsHash.explanation).not.toContain("both parties");
-
-    const partnerTermsMissing = signedVerdictViewModel(report, {
-      localTerms: true,
-      partnerTerms: false,
-    });
-    expect(partnerTermsMissing.termsHash.explanation).toContain(
-      "Paste your partner's terms",
+    expect(ownTermsMissing.termsHash.explanation).toBe(
+      "The signed receipt you loaded holds your partner's linkage terms but " +
+        "not yours. Load the agreed-terms file from this exchange, your copy " +
+        "or your partner's, or this exchange's record, to check the " +
+        "agreed-terms hash. With neither, alcove record verify can check it " +
+        "from the receipt and your configuration (--config-file).",
     );
 
     const neitherSupplied = signedVerdictViewModel(report, {
-      localTerms: false,
       partnerTerms: false,
     });
-    expect(neitherSupplied.termsHash.explanation).toContain(
-      "Paste both parties' terms",
+    expect(neitherSupplied.termsHash.explanation).toBe(
+      "The signed receipt you loaded holds no copy of your partner's linkage " +
+        "terms. Load the agreed-terms file from this exchange, your copy or " +
+        "your partner's, or this exchange's record, to check the " +
+        "agreed-terms hash.",
     );
   });
 
@@ -1650,22 +1577,21 @@ describe("signedVerdictViewModel: over a report built by hand", () => {
       termsHash: "not-checked",
     });
     const view = signedVerdictViewModel(report, {
-      localTerms: true,
       partnerTerms: false,
       carriedTermsSetAside: true,
     });
     expect(view.termsHash.status).toBe("Not checked");
     expect(view.termsHash.explanation).toBe(
       "The copy of your partner's terms in the signed receipt you loaded " +
-        "could not be read, so it was not used. Paste your partner's terms " +
-        "to check the agreed-terms hash, or load this exchange's record.",
+        "could not be read, so it was not used. Load the agreed-terms file " +
+        "from this exchange, your copy or your partner's, or this exchange's " +
+        "record, to check the agreed-terms hash.",
     );
     expect(view.termsHash.explanation).not.toContain("holds no copy");
   });
 
   test("a checked agreed-terms hash states no remediation", () => {
     const view = signedVerdictViewModel(signedReport(), {
-      localTerms: true,
       partnerTerms: true,
     });
     expect(view.termsHash.status).toBe(

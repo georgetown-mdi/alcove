@@ -31,6 +31,7 @@ import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { resultCsvDelimiter } from "@alcove/csv/csvDelimiter";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { verificationTerms } from "@alcove/core/records/verificationTerms";
 
 import {
   INITIAL_CSV_DELIMITER_CHOICE,
@@ -43,7 +44,6 @@ import {
 import { CsvDelimiterField } from "@components/CsvDelimiterField";
 import { DisclosureSection } from "@components/DisclosureSection";
 import { fileRejectionMessage } from "@components/csvIntake";
-import { importLinkageTermsDocument } from "@psi/linkageTermsIO";
 import { loadCSVFileOffMainThread } from "@psi/workers/csvParseController";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
@@ -54,7 +54,6 @@ import styles from "@styles/app.module.css";
 import {
   OWN_CERTIFICATE_HINT,
   pageSignedVerdict,
-  pageVerificationTerms,
   parseAgreedTermsDocument,
   parseCertificateDocument,
   parseKeysDocument,
@@ -74,7 +73,6 @@ import type {
   VerificationKeys,
 } from "@alcove/core/records/exchangeRecord";
 import type {
-  PastedTerms,
   SavedExchangePartnerValues,
   SignedRecordAnchors,
   SignedVerdictViewModel,
@@ -95,9 +93,9 @@ const log = getLogger("VerifyReceiptScreen");
 /**
  * The console's "Verify an exchange record" surface: a read-only, browser-only
  * check of the artifacts an exchange leaves behind. The user loads the exchange
- * record and its keys, and optionally re-supplies their retained input, result, and
- * both parties' linkage terms to open the commitments and re-derive the
- * agreed-terms hash. When the exchange was signed, the signed receipt is
+ * record and its keys, and optionally the agreed-terms file to re-derive the
+ * agreed-terms hash and their retained input and result to open the commitments.
+ * When the exchange was signed, the signed receipt is
  * checked in the same run, anchored by the partner's pinned fingerprint and by this
  * party's own EXPORTED certificate -- no private signing key is accepted, required,
  * or used here. The verdicts are accurate -- a mismatch is stated as "altered or
@@ -322,78 +320,6 @@ function ParseAlert({ title, message }: { title: string; message: string }) {
   );
 }
 
-/** The linkage-terms re-supply idiom, paste-based, mirroring TermsImportExport:
- * a textarea whose Import validates through importLinkageTermsDocument and
- * reports a value-free error inline. */
-function TermsInput({
-  label,
-  description,
-  terms,
-  onTerms,
-}: {
-  label: string;
-  description: string;
-  terms: PastedTerms | undefined;
-  onTerms: (terms: PastedTerms | undefined) => void;
-}) {
-  const [text, setText] = useState("");
-  const [error, setError] = useState<string>();
-  function handleImport() {
-    const result = importLinkageTermsDocument(text);
-    if (!result.success) {
-      setError(result.error);
-      onTerms(undefined);
-      return;
-    }
-    setError(undefined);
-    onTerms(
-      result.metadata === undefined
-        ? { terms: result.terms }
-        : { terms: result.terms, metadata: result.metadata },
-    );
-  }
-  return (
-    <Stack gap="xs">
-      <Text size="sm" fw={600}>
-        {label}
-      </Text>
-      <Text size="xs" c="dimmed">
-        {description}
-      </Text>
-      <textarea
-        aria-label={label}
-        value={text}
-        onChange={(event) => {
-          setText(event.currentTarget.value);
-          setError(undefined);
-          // The parse belongs to the text it was made from: editing the buffer
-          // withdraws it, so neither the "Loaded." badge nor a verdict computed
-          // from it can describe a document that was never imported.
-          if (terms !== undefined) onTerms(undefined);
-        }}
-        rows={4}
-        style={{ fontFamily: "monospace", width: "100%" }}
-        placeholder="{ ... }"
-      />
-      {error !== undefined && (
-        <Text role="alert" c="error" size="sm">
-          {error}
-        </Text>
-      )}
-      {terms !== undefined && error === undefined && (
-        <Text size="xs" c="success">
-          Loaded.
-        </Text>
-      )}
-      <div>
-        <Button size="xs" onClick={handleImport} disabled={text.trim() === ""}>
-          Load these terms
-        </Button>
-      </div>
-    </Stack>
-  );
-}
-
 /** A saved exchange whose partner values a verification can read: one that
  * pins its partner. */
 interface SavedExchangeChoice {
@@ -438,8 +364,7 @@ export function VerifyReceiptScreen() {
   const [keys, setKeys] = useState<ParsedKeysState>();
   const [agreedTerms, setAgreedTerms] = useState<ParsedAgreedTermsState>();
 
-  // Re-supply (optional): the retained input and result files, and both parties'
-  // linkage terms.
+  // Re-supply (optional): the retained input and result files.
   const [resupplyOpen, setResupplyOpen] = useState(false);
   // The original File, never its contents: unlike the JSON record and keys
   // (parsed and dropped on load), a re-supplied CSV is only parsed at verify
@@ -454,8 +379,6 @@ export function VerifyReceiptScreen() {
   const [delimiterChoice, setDelimiterChoice] = useState(
     INITIAL_CSV_DELIMITER_CHOICE,
   );
-  const [localTerms, setLocalTerms] = useState<PastedTerms>();
-  const [partnerTerms, setPartnerTerms] = useState<PastedTerms>();
 
   // The signed leg (optional): the signed receipt, and the two anchoring
   // values -- the partner's pinned fingerprint, typed, and this party's own
@@ -473,8 +396,7 @@ export function VerifyReceiptScreen() {
   const [signedVerdict, setSignedVerdict] = useState<SignedVerdictViewModel>();
   const [verifyError, setVerifyError] = useState<string>();
   const [verifying, setVerifying] = useState(false);
-  // The loaded files, the pasted terms and the verdicts are held only in this
-  // page.
+  // The loaded files and the verdicts are held only in this page.
   useAppShellUpdateHold(
     [
       record,
@@ -482,8 +404,6 @@ export function VerifyReceiptScreen() {
       agreedTerms,
       inputCsv,
       resultCsv,
-      localTerms,
-      partnerTerms,
       signedRecord,
       certificate,
       verdict,
@@ -504,10 +424,6 @@ export function VerifyReceiptScreen() {
     };
   }, []);
 
-  // Which exchange the loaded inputs belong to: bumped when the record or keys
-  // change, and used as the terms inputs' key so their paste buffers are the
-  // previous exchange's no more than the parsed terms are.
-  const [exchangeGeneration, setExchangeGeneration] = useState(0);
   // Which set of inputs a verdict may be written from: superseded by every
   // input event, and checked by a run to decide whether its own inputs still
   // stand.
@@ -546,10 +462,9 @@ export function VerifyReceiptScreen() {
   }
 
   // A newly loaded record or keys file starts a possibly different exchange, so
-  // every input belonging to the previous one is cleared: the re-supplied files,
-  // the agreed-terms file and pasted terms (which open that record's
-  // commitments and re-derive its hash), and the
-  // signed receipt -- its verification consults values that repeat across
+  // every input belonging to the previous one is cleared: the re-supplied files
+  // and the agreed-terms file (which open that record's commitments and
+  // re-derive its hash), and the signed receipt -- its verification consults values that repeat across
   // every run of the same partnership and are reported rather than compared,
   // so a stale receipt would otherwise be consumed beside the wrong record
   // without saying so. The two anchoring values stay: the operator reuses them
@@ -562,10 +477,7 @@ export function VerifyReceiptScreen() {
     setAgreedTerms(undefined);
     setInputCsv(undefined);
     setResultCsv(undefined);
-    setLocalTerms(undefined);
-    setPartnerTerms(undefined);
     setSignedRecord(undefined);
-    setExchangeGeneration((generation) => generation + 1);
   }
 
   async function onRecordFile(file: File) {
@@ -648,16 +560,6 @@ export function VerifyReceiptScreen() {
     set(file);
   }
 
-  function onLocalTerms(terms: PastedTerms | undefined) {
-    invalidateVerdicts();
-    setLocalTerms(terms);
-  }
-
-  function onPartnerTerms(terms: PastedTerms | undefined) {
-    invalidateVerdicts();
-    setPartnerTerms(terms);
-  }
-
   const pinProblem = pinnedFingerprintProblem(pinnedFingerprint);
   const recordReady = record?.record !== undefined && keys?.keys !== undefined;
   const signedReady = signedRecord?.record !== undefined;
@@ -708,34 +610,20 @@ export function VerifyReceiptScreen() {
         savedExchange = saved.values;
       }
       const parsedRecord = record?.record;
-      const inputReadBy =
-        csvDelimiter !== undefined ? { delimiter: csvDelimiter } : {};
-      const inputParse =
-        inputCsv === undefined
-          ? undefined
-          : await loadCSVFileOffMainThread(inputCsv, inputReadBy);
-      const { terms, notes } = pageVerificationTerms({
-        local: localTerms,
-        partner: partnerTerms,
-        ...(inputParse !== undefined
-          ? {
-              inputHeader: {
-                columns: inputParse.meta.fields ?? [],
-                sanitizedColumnPositions:
-                  inputParse.meta.sanitizedColumnPositions,
-              },
-            }
-          : {}),
+      const terms = verificationTerms({
         receipt: signedRecord?.record,
         agreedTermsFile: agreedTerms?.agreedTerms,
       });
-      const partnerTermsForRun = terms.partnerTerms;
       let recordReport: RecordVerificationReport | undefined;
-      let recordWarnings: Array<Displayable> = notes;
+      let recordWarnings: Array<Displayable> = [];
       if (parsedRecord !== undefined && keys?.keys !== undefined) {
         let data: Awaited<ReturnType<typeof reconstructCommittedData>>["data"] =
           {};
-        if (inputParse !== undefined && resultCsv !== undefined) {
+        if (inputCsv !== undefined && resultCsv !== undefined) {
+          const inputParse = await loadCSVFileOffMainThread(
+            inputCsv,
+            csvDelimiter !== undefined ? { delimiter: csvDelimiter } : {},
+          );
           const resultParse = await loadCSVFileOffMainThread(resultCsv, {
             delimiter: resultCsvDelimiter(csvDelimiter),
           });
@@ -751,7 +639,7 @@ export function VerifyReceiptScreen() {
             ourIdColumn,
           });
           data = reconstructed.data;
-          recordWarnings = [...recordWarnings, ...reconstructed.warnings];
+          recordWarnings = [...reconstructed.warnings];
         }
         recordReport = await verifyExchangeRecord(parsedRecord, keys.keys, {
           data,
@@ -790,10 +678,7 @@ export function VerifyReceiptScreen() {
       // standing note points at the signed panel on the strength of the verdict
       // rendered beside it, never of the input supplied to produce it.
       if (recordReport !== undefined) {
-        const causes = receiptTermsCauses(
-          signedRecord,
-          partnerTermsForRun !== undefined,
-        );
+        const causes = receiptTermsCauses(signedRecord);
         setVerdict(
           verdictViewModel(
             recordReport,
@@ -880,7 +765,7 @@ export function VerifyReceiptScreen() {
         <FileDropzone
           kind="terms"
           label="Agreed terms"
-          hint="Optional. Both parties' linkage terms: alcove-record-<time>.terms.json"
+          hint="Optional. Both parties' linkage terms, your copy or your partner's: alcove-record-<time>.terms.json"
           chosenName={agreedTerms?.file.name}
           onFile={(file) => void onAgreedTermsFile(file)}
         />
@@ -1018,9 +903,8 @@ export function VerifyReceiptScreen() {
             <Text size="sm" c="dimmed">
               Without your retained files, the record is checked for structure
               and version only, and each commitment is reported as not opened.
-              Re-supply the input and result you kept to open the commitments,
-              and both parties&apos; linkage terms to check the agreed-terms
-              hash. Supply the input and result together, or neither.
+              Re-supply the input and result you kept to open the commitments.
+              Supply them together, or neither.
             </Text>
             <FileDropzone
               kind="csv"
@@ -1044,22 +928,6 @@ export function VerifyReceiptScreen() {
               }}
             />
             {oneCsvSupplied && <OneCsvNotice />}
-            {/* Keyed by the exchange: a new record or keys file remounts these,
-                dropping the pasted text with the terms parsed from it. */}
-            <TermsInput
-              key={`local-terms-${exchangeGeneration}`}
-              label="Your linkage terms"
-              description="Paste your exchange config or exported linkage-terms document. Its linkage_terms are read, and a config's metadata block names the payload columns you sent, as your exchange stated them; with no metadata block, those are read from your input CSV's header."
-              terms={localTerms}
-              onTerms={onLocalTerms}
-            />
-            <TermsInput
-              key={`partner-terms-${exchangeGeneration}`}
-              label="Your partner's linkage terms"
-              description="Paste your partner's config or exported terms, read the same way, except that their payload columns come from their metadata block alone; without one, a stated payload.send is taken as written. A loaded receipt holds them already; what you paste here is used in its place."
-              terms={partnerTerms}
-              onTerms={onPartnerTerms}
-            />
             <div>
               <Button
                 onClick={() => void runVerify()}

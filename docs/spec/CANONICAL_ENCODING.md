@@ -287,16 +287,17 @@ string, which is what RFC 8785 requires:
   refusal; a well-formed surrogate pair is unaffected and emits its raw UTF-8
   bytes, as the `astral-emoji` vector fixes. A linkage terms document an
   earlier build accepted over such a value is refused before
-  `alcove record verify` reaches a verdict: its `--config-file` and
-  `--partner-terms` inputs both load their document through the linkage terms
+  `alcove record verify` reaches a verdict: its `--config-file`
+  input loads its document through the linkage terms
   parse, which refuses it and reports the CLI's own invalid-linkage-terms
   usage error, naming the field that holds the value (`config file <path> has
   invalid linkage_terms: legal_agreement.reference: a linkage terms text value
   must not contain an unpaired UTF-16 surrogate`) rather than a terms-hash
   mismatch. The partner's terms a signed receipt
-  retains in its envelope are read under that same parse, so a record
-  holding such a document is refused as an unreadable artifact rather than
-  verified against terms the encoder cannot reproduce.
+  retains in its envelope are read under that same parse, and a copy it
+  refuses is set aside: the receipt's signatures are verified without it,
+  and the agreed-terms hash is not recomputed from it
+  ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#verifying-a-stored-signed-receipt)).
 
 A linkage terms document MUST be well-formed UTF-16 throughout -- every string
 value, every array element, and every object key, the partner-named

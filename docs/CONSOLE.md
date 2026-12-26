@@ -565,7 +565,7 @@ Discarding a run deletes its folder. When the console can read the folder, the c
 **Verify an exchange record**, linked from the start page, runs `alcove record verify` in your working folder, as you would on the command line ([Verifying a receipt](CLI.md#verifying-a-receipt)). Your browser reads none of the files and checks nothing itself.
 
 - **Choose each file from your working folder** (`JOB_DATA_ROOT`), and your input from it or from your input folder. The exchange record or signed receipt is in its run's folder ([Where a run's files land](#where-a-runs-files-land)). A file the CLI reads from a flag has the flag beside its label, for example "Your signing key (--identity-file)". The other files are optional:
-  - The verification keys and your partner's terms are read from beside the record when you choose none.
+  - The verification keys are read from beside the record when you choose none, and the agreed-terms file is always read from there.
   - Your input and your result, chosen together, open the commitments.
   - A signed receipt beside an exchange record, your `alcove.yaml`, and your signing key check the signatures. Choose your `alcove.yaml` when your key is in the secrets folder: the CLI reads it from the path the file names.
 - **Choose your input from either folder.** On a console with a separate input folder (mounted at `/input`), your input has a second button, "Choose from input folder", offering the files [the input step](#the-input-folder) lists there. The CLI reads the file you choose where it is, so nothing is copied. Without a separate input folder, your input is chosen from the working folder like the other files.

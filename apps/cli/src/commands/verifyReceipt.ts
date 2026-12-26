@@ -102,7 +102,6 @@ import {
   configPartnerPredecessor,
   configSigningFields,
   readConfigDocument,
-  readConfigLinkageSource,
   type ConfigLinkageSource,
 } from "../config";
 import { checkInputFiles, checkInputRecords } from "../inputHeapCheck";
@@ -198,14 +197,6 @@ export function builder(cmd: Argv): Argv {
         "this party's exchange config, for its signing settings and its " +
         "linkage terms, used for the agreed-terms hash and compared with the " +
         "copy in the record's agreed-terms file. Not auto-loaded.",
-    })
-    .option("partner-terms", {
-      type: "string",
-      describe:
-        "the partner's linkage terms (config or exported terms), for the " +
-        "agreed-terms hash check, compared with the copy in the record's " +
-        "agreed-terms file (<record>.terms.json); a signed receipt holds " +
-        "them too, and this stands in for a record with neither",
     });
   return addLoggingOptions(beforeLogging);
 }
@@ -236,7 +227,7 @@ const RECEIPT_VERSION_FAMILY = SIGNED_RECEIPT_MIGRATIONS.current.slice(
 // says where to go rather than stopping at the version.
 const OTHER_RECEIPT_FORMAT_REMEDY =
   ". A signed receipt of another format is not read: verify that run from " +
-  "its exchange record, passing the partner's terms with --partner-terms";
+  "its exchange record, with either party's agreed-terms file beside it";
 
 function otherReceiptFormatRemedy(version: unknown): string {
   return typeof version === "string" &&
@@ -427,10 +418,11 @@ const RESULT_SIZE_WORD: Record<ResultSizeStatus, string> = {
 export interface SuppliedVerificationInputs {
   /** The `--config-file` path, when one was named. */
   configFile?: string;
-  /** Whether that config defined `linkage_terms`. */
+  /** Whether this party's terms were in hand: defined by that config, or
+   * stated by the agreed-terms file. */
   localTerms: boolean;
   /** Whether the partner's terms were in hand: carried by the signed
-   * receipt, or supplied on `--partner-terms`. */
+   * receipt, or stated by the agreed-terms file. */
   partnerTerms: boolean;
   /** Whether the signed receipt carried partner terms this version could not
    * read and set aside, so that "not checked" names the cause. */
@@ -455,39 +447,68 @@ const NOTHING_SUPPLIED: SuppliedVerificationInputs = {
   partnerTerms: false,
 };
 
-// The inputs the agreed-terms hash is still waiting on. A config that was named
-// but defines no linkage_terms is not re-named as `--config-file` -- the operator
-// passed one; what is missing is terms in it.
-function missingTermsInputs(supplied: SuppliedVerificationInputs): string[] {
-  const missing: string[] = [];
-  if (!supplied.localTerms)
-    missing.push(
-      supplied.configFile === undefined
-        ? "--config-file"
-        : "a --config-file that defines linkage_terms",
-    );
-  if (!supplied.partnerTerms) missing.push("--partner-terms");
-  return missing;
+// The flag this party's half of the agreed terms is asked for with. A config
+// that was named but defines no linkage_terms is not re-named as
+// `--config-file` -- the operator passed one; what is missing is terms in it.
+function localTermsFlag(supplied: SuppliedVerificationInputs): string {
+  return supplied.configFile === undefined
+    ? "--config-file"
+    : "a --config-file that defines linkage_terms";
 }
 
-// The agreed-terms hash is reported as not checked only when one of the two terms
-// documents is missing, so there is always an input to name. An empty remediation
-// would display as "pass" and send the operator nowhere, so it is refused rather
-// than rendered.
-function termsRemediation(supplied: SuppliedVerificationInputs): string {
-  const missing = missingTermsInputs(supplied);
-  if (missing.length === 0)
+// The agreed-terms hash is reported as not checked only when a party's terms are
+// missing, so there is always an input to name. An empty remediation would send
+// the operator nowhere, so it is refused rather than rendered.
+function refuseCompleteTerms(supplied: SuppliedVerificationInputs): void {
+  if (supplied.localTerms && supplied.partnerTerms)
     throw new InternalConsistencyError(
       "the agreed-terms hash is reported as not checked while both parties' " +
         "terms were supplied",
     );
-  return missing.join(" and ");
+}
+
+// What supplies the terms a record's hash is still waiting on: the agreed-terms
+// file at the path this command reads it from, or the flags for the halves not
+// in hand. A signed receipt in hand without the partner's terms leaves the file
+// as the one source.
+function recordTermsRemediation(
+  supplied: SuppliedVerificationInputs,
+  signedRecordSupplied: boolean,
+): string {
+  refuseCompleteTerms(supplied);
+  const place =
+    supplied.agreedTermsFile === undefined
+      ? "beside the record"
+      : `as ${redactAndRenderOperatorSuppliedText(
+          operatorSuppliedText(supplied.agreedTermsFile),
+        )}`;
+  const file = `save either party's agreed-terms file ${place}`;
+  if (signedRecordSupplied && !supplied.partnerTerms) return file;
+  if (supplied.partnerTerms)
+    return `${file}, or pass ${localTermsFlag(supplied)}`;
+  const flags = [
+    "--signed-record",
+    ...(supplied.localTerms ? [] : [localTermsFlag(supplied)]),
+  ];
+  return (
+    `${file}, or, if the exchange signed a receipt, pass ` + flags.join(" and ")
+  );
+}
+
+// What supplies the terms a signed receipt verified alone is still waiting on.
+// The exchange record holds the hash outright; this party's configuration
+// serves only beside the partner's terms the receipt itself holds.
+function receiptTermsRemediation(supplied: SuppliedVerificationInputs): string {
+  refuseCompleteTerms(supplied);
+  return supplied.partnerTerms
+    ? `pass the exchange record, or ${localTermsFlag(supplied)}`
+    : "pass the exchange record";
 }
 
 // Why a hash that would have been re-derived from the receipt's own copy of the
 // partner's terms is not checked: the copy was unreadable, so a receipt that
 // carries terms reads as one that carries none. Stated only where the partner's
-// terms are still missing, since a supplied document takes the copy's place.
+// terms are still missing, since the agreed-terms file takes the copy's place.
 function carriedTermsCause(supplied: SuppliedVerificationInputs): string {
   return supplied.carriedTermsSetAside === true && !supplied.partnerTerms
     ? "the copy of your partner's terms in the signed receipt could not be " +
@@ -498,10 +519,11 @@ function carriedTermsCause(supplied: SuppliedVerificationInputs): string {
 function termsWord(
   status: TermsHashStatus,
   supplied: SuppliedVerificationInputs,
+  signedRecordSupplied: boolean,
 ): string {
   if (status === "verified") return "re-derives and matches";
   if (status === "mismatch") return "DOES NOT MATCH";
-  return `not checked (${carriedTermsCause(supplied)}pass ${termsRemediation(supplied)})`;
+  return `not checked (${carriedTermsCause(supplied)}${recordTermsRemediation(supplied, signedRecordSupplied)})`;
 }
 
 // The note a config defining no linkage_terms earns: it names a path the
@@ -552,9 +574,7 @@ function agreedTermsFileLine(
   const source =
     difference.source === "receipt"
       ? "the copy in the signed receipt"
-      : difference.half === "localTerms"
-        ? "the terms in --config-file"
-        : "the terms in --partner-terms";
+      : "the terms in --config-file";
   return `  ${file}: its copy of ${whose} DOES NOT MATCH ${source}`;
 }
 
@@ -590,15 +610,9 @@ export function formatVerificationReport(
             "so the record was altered. The files you supplied check out."
         : !signatureFailed && resuppliedFilesAreFromAnotherRun(report)
           ? RESULT_FROM_ANOTHER_RUN_HEADLINE
-          : report.agreedTermsFileDifferences !== undefined
-            ? "VERIFICATION FAILED: a check below did not match. Either the " +
-              "exchange record was altered, or the agreed-terms file beside " +
-              "it, or an input, result, or terms file you supplied, is not " +
-              "from this exchange; this check cannot tell which."
-            : "VERIFICATION FAILED: a check below did not match. Either the " +
-              "exchange record was altered, or an input, result, or terms " +
-              "file you supplied is not from this exchange; this check " +
-              "cannot tell which.",
+          : "VERIFICATION FAILED: a check below did not match. Either the " +
+            "exchange record was altered, or one of the files it was checked " +
+            "with is not from this exchange; this check cannot tell which.",
     );
   else if (report.outcome === "incomplete")
     lines.push(
@@ -619,7 +633,9 @@ export function formatVerificationReport(
   // records one, and a line reporting the absence would be treated as a gap.
   if (report.resultSize !== undefined)
     lines.push(`  result size: ${RESULT_SIZE_WORD[report.resultSize]}`);
-  lines.push(`  agreed-terms hash: ${termsWord(report.termsHash, supplied)}`);
+  lines.push(
+    `  agreed-terms hash: ${termsWord(report.termsHash, supplied, signedRecordSupplied)}`,
+  );
   // Directly under the line it explains: a config supplying no terms is why that
   // line reads "not checked", and the two are unreadable apart.
   const configNote = configTermsNote(supplied);
@@ -725,9 +741,7 @@ function signedTermsWord(
   if (status === "verified") return "matches the terms this exchange agreed on";
   if (status === "mismatch")
     return "DOES NOT MATCH the terms this exchange agreed on";
-  // The exchange record holds the hash outright, so it is the shorter route to
-  // this check than restating both parties' terms.
-  return `not checked (${carriedTermsCause(supplied)}pass the exchange record, or ${termsRemediation(supplied)})`;
+  return `not checked (${carriedTermsCause(supplied)}${receiptTermsRemediation(supplied)})`;
 }
 
 // What pairing this receipt to one run says. The `not-checked` remediation names
@@ -764,8 +778,8 @@ function assertedIdentityWord(
   if (status !== "not-checked") return ASSERTED_IDENTITY_WORD[status];
   if (supplied.unnamedParty === true) return UNNAMED_PARTY_IDENTITIES;
   return (
-    "not checked (no expected identities; pass the exchange record, or " +
-    `${termsRemediation(supplied)})`
+    "not checked (no expected identities; " +
+    `${receiptTermsRemediation(supplied)})`
   );
 }
 
@@ -972,14 +986,6 @@ export const SEND_SET_UNKNOWN_WARNING =
   "result files after the record, or add the metadata block the exchange " +
   "ran with";
 
-/** What the command says when the partner's payload send set cannot be
- * stated from the `--partner-terms` file. */
-export const PARTNER_SEND_SET_UNKNOWN_WARNING =
-  "the partner-terms file leaves payload.send unset and has no metadata " +
-  "block, so the payload columns the partner stated at the exchange are not " +
-  "known here and the agreed-terms hash will not match; add the metadata " +
-  "block the partner's exchange ran with to that file";
-
 /**
  * This party's terms as its run stated them at the terms exchange, which the
  * agreed-terms hash covers: an unset `payload.send` stands for the columns the
@@ -1010,52 +1016,11 @@ function localTermsAsTheRunStatedThem(
 }
 
 /**
- * The partner's linkage terms, from the file named by `--partner-terms`, which
- * stand in for the copy a signed receipt holds. That file has the one
- * purpose, so unlike `--config-file` a file defining no `linkage_terms` is
- * refused rather than noted, and a path that does not exist is refused as well:
- * either would otherwise leave the agreed-terms hash reported as not checked,
- * which is what a run with no partner terms at all looks like.
- *
- * Read as the partner wrote it, so the hash is computed over the partner's
- * own terms. An unset `payload.send` is stated from the file's metadata block
- * where it has one, as the partner's run stated it; with none, the terms are
- * used as written and the command says the hash cannot match.
- */
-function partnerTermsFrom(
-  partnerTermsFile: string | undefined,
-  log: { warn: (message: string) => void },
-): LinkageTerms | undefined {
-  if (partnerTermsFile === undefined) return undefined;
-  const source = readConfigLinkageSource(expandTilde(partnerTermsFile));
-  if (source.status === "no-config-file") {
-    const message = messageWithOperatorText`partner-terms file ${operatorSuppliedText(
-      partnerTermsFile,
-    )} does not exist`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
-  }
-  if (source.status === "no-linkage-terms") {
-    const message = messageWithOperatorText`partner-terms file ${operatorSuppliedText(
-      partnerTermsFile,
-    )} defines no linkage_terms; pass the partner's exported linkage terms, or a configuration file that defines them`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
-  }
-  const stated = termsAsTheRunStatedThem(
-    source.source.linkageTerms,
-    source.source.metadata !== undefined
-      ? { metadata: source.source.metadata }
-      : {},
-  );
-  if (stated.sendSetUnknown) log.warn(PARTNER_SEND_SET_UNKNOWN_WARNING);
-  return stated.terms;
-}
-
-/**
  * The agreed-terms file the exchange wrote beside the record, read when
  * present. The operator did not name it on this command line, so an absent
  * file is no source at all, and an unreadable or invalid one is reported and
- * left out rather than refused: the terms hash then waits on the flags that
- * supply the same terms.
+ * left out rather than refused: the terms hash then waits on the other sources
+ * of the same terms.
  */
 function agreedTermsBesideRecord(
   recordPath: string,
@@ -1427,8 +1392,6 @@ export async function handler(argv: Arguments): Promise<void> {
       const resultFile = singleValue(argv, "result-file") as string | undefined;
       const keysArg = singleValue(argv, "keys") as string | undefined;
       const configFile = namedConfigFileFlag(argv);
-      const partnerTermsFile = singleValue(argv, "partner-terms") as
-        string | undefined;
       const signedRecordArg = singleValue(argv, "signed-record") as
         string | undefined;
       const identityFileArg = singleValue(argv, "identity-file") as
@@ -1497,7 +1460,6 @@ export async function handler(argv: Arguments): Promise<void> {
         localSource === undefined
           ? undefined
           : localTermsAsTheRunStatedThem(localSource, inputParse?.meta, log);
-      const suppliedPartnerTerms = partnerTermsFrom(partnerTermsFile, log);
       const signedRead =
         artifact.kind === "signed"
           ? artifact.signed
@@ -1507,7 +1469,6 @@ export async function handler(argv: Arguments): Promise<void> {
       const signedRecord = signedRead?.record;
       const terms = verificationTerms({
         namedLocalTerms,
-        namedPartnerTerms: suppliedPartnerTerms,
         receipt: signedRecord,
         agreedTermsFile: agreedTerms,
       });

@@ -25,7 +25,6 @@ export const VERIFY_FILE_FIELDS = [
   "result",
   "signedRecord",
   "configFile",
-  "partnerTerms",
   "identityFile",
 ] as const;
 
@@ -46,7 +45,6 @@ export const VERIFY_FILE_FLAGS: Readonly<Record<VerifyFlagFileField, string>> =
     keys: "--keys",
     signedRecord: "--signed-record",
     configFile: "--config-file",
-    partnerTerms: "--partner-terms",
     identityFile: "--identity-file",
   };
 
@@ -86,7 +84,6 @@ export const jobVerifyRequestSchema: z.ZodType<JobVerifyRequest> = z
       result: verifyPathSchema.optional(),
       signedRecord: verifyPathSchema.optional(),
       configFile: verifyPathSchema.optional(),
-      partnerTerms: verifyPathSchema.optional(),
       identityFile: verifyPathSchema.optional(),
     }),
     inputFile: jobInputFileReferenceSchema.optional(),

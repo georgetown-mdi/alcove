@@ -15,6 +15,10 @@ import { page, userEvent } from "vitest/browser";
 import { createElement } from "react";
 
 import {
+  AGREED_TERMS_VERSION,
+  serializeAgreedTerms,
+} from "@alcove/core/records/agreedTerms";
+import {
   SIGNED_RECEIPT_V2_VERSION,
   SIGNED_RECEIPT_VERSION,
   serializeDualSignedRecord,
@@ -87,17 +91,6 @@ const PARTNER_TERMS: LinkageTerms = {
   ...LOCAL_TERMS,
   identity: PARTNER_IDENTITY,
   payload: { send: [{ name: "clinic" }] },
-};
-
-// The hash covers the send set the run stated from its metadata, so the
-// pasted configuration discloses the column LOCAL_TERMS names.
-const LOCAL_CONFIG = {
-  linkage_terms: LOCAL_TERMS,
-  metadata: [
-    { name: "pid", type: "other", role: "identifier", is_payload: false },
-    { name: "ssn", type: "ssn", role: "linkage", is_payload: false },
-    { name: "dose", type: "other", role: "payload", is_payload: true },
-  ],
 };
 
 const localPayloadSent: CommittedPayload = {
@@ -230,6 +223,17 @@ function jsonFile(name: string, content: string): File {
 }
 function csvFile(name: string, content: string): File {
   return new File([content], name, { type: "text/csv" });
+}
+/** The file the exchange's run saved both parties' terms in. */
+function agreedTermsFile(name: string, partnerTerms = PARTNER_TERMS): File {
+  return jsonFile(
+    name,
+    serializeAgreedTerms({
+      version: AGREED_TERMS_VERSION,
+      localTerms: LOCAL_TERMS,
+      partnerTerms,
+    }),
+  );
 }
 
 const app = createAppMount();
@@ -445,21 +449,8 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     await uploadAt(3, csvFile("input.csv", INPUT_CSV));
     await uploadAt(4, csvFile("result.csv", RESULT_CSV));
 
-    // Paste both parties' linkage terms so the agreed-terms hash is checked too.
-    await userEvent.fill(
-      page.getByLabelText("Your linkage terms"),
-      JSON.stringify(LOCAL_CONFIG),
-    );
-    await clickSettled(
-      page.getByRole("button", { name: "Load these terms" }).first(),
-    );
-    await userEvent.fill(
-      page.getByLabelText("Your partner's linkage terms"),
-      JSON.stringify(PARTNER_TERMS),
-    );
-    await clickSettled(
-      page.getByRole("button", { name: "Load these terms" }).nth(1),
-    );
+    // Load the agreed-terms file so the agreed-terms hash is checked too.
+    await uploadTo("Agreed terms", agreedTermsFile("x.terms.json"));
 
     // Re-run with the re-supply: the verdict updates to verified.
     await clickSettled(
@@ -592,58 +583,6 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
 
     expect(app.container.textContent).toContain("second-record.json");
     expect(app.container.textContent).not.toContain("first-record.json");
-  });
-
-  test("a first run's record re-derives its hash from the configuration the fill wrote", async () => {
-    // The run stated its send set from the metadata and left receive unset; the
-    // configuration pasted here is the one the fill wrote afterwards, receive
-    // recorded and send still unset.
-    const { record, keys } = await buildFixture();
-    await mountVerifyScreen();
-    await uploadAt(
-      0,
-      jsonFile("alcove-record-x.json", serializeExchangeRecord(record)),
-    );
-    await uploadAt(
-      1,
-      jsonFile("alcove-record-x.keys.json", serializeVerificationKeys(keys)),
-    );
-    await clickSettled(
-      page.getByRole("button", {
-        name: "Re-supply your files to open the commitments",
-      }),
-    );
-    const postFillConfig = {
-      linkage_terms: {
-        ...LOCAL_TERMS,
-        payload: { receive: [{ name: "clinic" }] },
-      },
-      metadata: [
-        { name: "pid", type: "other", role: "identifier", is_payload: false },
-        { name: "ssn", type: "ssn", role: "linkage", is_payload: false },
-        { name: "dose", type: "other", role: "payload", is_payload: true },
-      ],
-    };
-    await userEvent.fill(
-      page.getByLabelText("Your linkage terms"),
-      JSON.stringify(postFillConfig),
-    );
-    await clickSettled(
-      page.getByRole("button", { name: "Load these terms" }).first(),
-    );
-    await userEvent.fill(
-      page.getByLabelText("Your partner's linkage terms"),
-      JSON.stringify(PARTNER_TERMS),
-    );
-    await clickSettled(
-      page.getByRole("button", { name: "Load these terms" }).nth(1),
-    );
-    await clickSettled(
-      page.getByRole("button", { name: "Verify with these files" }),
-    );
-    await expect
-      .element(page.getByText("Re-derives and matches"))
-      .toBeInTheDocument();
   });
 
   test("a tampered record renders the accurate altered-or-wrong-file failed state", async () => {
@@ -997,7 +936,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     await expect.element(announcement).toBeEmptyDOMElement();
   });
 
-  test("loading different partner terms after a verdict clears the stale verdict", async () => {
+  test("loading another agreed-terms file after a verdict clears it, and the next run reads that file", async () => {
     const { record, keys } = await buildFixture();
     await mountVerifyScreen();
 
@@ -1013,20 +952,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     );
     await uploadAt(3, csvFile("input.csv", INPUT_CSV));
     await uploadAt(4, csvFile("result.csv", RESULT_CSV));
-    await userEvent.fill(
-      page.getByLabelText("Your linkage terms"),
-      JSON.stringify(LOCAL_CONFIG),
-    );
-    await clickSettled(
-      page.getByRole("button", { name: "Load these terms" }).first(),
-    );
-    await userEvent.fill(
-      page.getByLabelText("Your partner's linkage terms"),
-      JSON.stringify(PARTNER_TERMS),
-    );
-    await clickSettled(
-      page.getByRole("button", { name: "Load these terms" }).nth(1),
-    );
+    await uploadTo("Agreed terms", agreedTermsFile("rec.terms.json"));
     await clickSettled(
       page.getByRole("button", { name: "Verify with these files" }),
     );
@@ -1035,27 +961,31 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       .element(page.getByText("Re-derives and matches"))
       .toBeInTheDocument();
 
-    // Loading different partner terms changes what a re-run would consume, so
-    // the stale verdict (still claiming "Re-derives and matches") must not be
-    // left on screen -- it must disappear until Verify runs again.
-    const otherPartnerTerms: LinkageTerms = {
-      ...PARTNER_TERMS,
-      identity: "Party C",
-    };
-    await userEvent.fill(
-      page.getByLabelText("Your partner's linkage terms"),
-      JSON.stringify(otherPartnerTerms),
-    );
-    await clickSettled(
-      page.getByRole("button", { name: "Load these terms" }).nth(1),
+    // Another file changes what a re-run would consume, so the stale verdict
+    // (still claiming "Re-derives and matches") must not be left on screen: it
+    // must disappear until Verify runs again.
+    await uploadTo(
+      "Agreed terms",
+      agreedTermsFile("other.terms.json", {
+        ...PARTNER_TERMS,
+        identity: "Party C",
+      }),
     );
     await expect.element(page.getByText("Verified")).not.toBeInTheDocument();
     await expect
       .element(page.getByText("Re-derives and matches"))
       .not.toBeInTheDocument();
+
+    await clickSettled(
+      page.getByRole("button", { name: "Verify with these files" }),
+    );
+    await expect
+      .element(page.getByText("Verification failed"))
+      .toBeInTheDocument();
+    await expect.element(page.getByText("Does not match")).toBeInTheDocument();
   });
 
-  test("loading a new record file clears previously re-supplied files and terms", async () => {
+  test("loading a new record file clears the previous exchange's files", async () => {
     const { record, keys } = await buildFixture();
     await mountVerifyScreen();
 
@@ -1071,101 +1001,15 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     );
     await uploadAt(3, csvFile("input.csv", INPUT_CSV));
     await uploadAt(4, csvFile("result.csv", RESULT_CSV));
+    await uploadTo("Agreed terms", agreedTermsFile("rec.terms.json"));
 
-    // Swap in a different (still valid) record: the stale re-supply state from
-    // the previous exchange must not silently feed the next verify.
+    // Swap in a different (still valid) record: the stale files from the
+    // previous exchange must not silently feed the next verify.
     await uploadAt(0, jsonFile("rec2.json", serializeExchangeRecord(record)));
     await expect.element(page.getByText("input.csv")).not.toBeInTheDocument();
     await expect.element(page.getByText("result.csv")).not.toBeInTheDocument();
-  });
-
-  test("loading a new record file empties the terms paste buffers", async () => {
-    const { record, keys } = await buildFixture();
-    await mountVerifyScreen();
-
-    await uploadAt(0, jsonFile("rec.json", serializeExchangeRecord(record)));
-    await uploadAt(
-      1,
-      jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
-    );
-    await clickSettled(
-      page.getByRole("button", {
-        name: "Re-supply your files to open the commitments",
-      }),
-    );
-    await userEvent.fill(
-      page.getByLabelText("Your partner's linkage terms"),
-      JSON.stringify(PARTNER_TERMS),
-    );
-    await clickSettled(
-      page.getByRole("button", { name: "Load these terms" }).nth(1),
-    );
     await expect
-      .element(page.getByText("Loaded.", { exact: true }))
-      .toBeInTheDocument();
-
-    // The parsed terms are dropped with the rest of the previous exchange's
-    // re-supply, so the text they were parsed from must go with them: left
-    // behind, it invites re-importing the previous partnership's terms against
-    // this record.
-    await uploadAt(0, jsonFile("rec2.json", serializeExchangeRecord(record)));
-    await expect
-      .element(page.getByLabelText("Your partner's linkage terms"))
-      .toHaveValue("");
-    await expect
-      .element(page.getByText("Loaded.", { exact: true }))
-      .not.toBeInTheDocument();
-  });
-
-  test("editing a terms buffer after a verdict withdraws that parse and the verdict", async () => {
-    const { record, keys } = await buildFixture();
-    await mountVerifyScreen();
-
-    await uploadAt(0, jsonFile("rec.json", serializeExchangeRecord(record)));
-    await uploadAt(
-      1,
-      jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
-    );
-    await clickSettled(
-      page.getByRole("button", {
-        name: "Re-supply your files to open the commitments",
-      }),
-    );
-    await uploadAt(3, csvFile("input.csv", INPUT_CSV));
-    await uploadAt(4, csvFile("result.csv", RESULT_CSV));
-    await userEvent.fill(
-      page.getByLabelText("Your linkage terms"),
-      JSON.stringify(LOCAL_CONFIG),
-    );
-    await clickSettled(
-      page.getByRole("button", { name: "Load these terms" }).first(),
-    );
-    await userEvent.fill(
-      page.getByLabelText("Your partner's linkage terms"),
-      JSON.stringify(PARTNER_TERMS),
-    );
-    await clickSettled(
-      page.getByRole("button", { name: "Load these terms" }).nth(1),
-    );
-    await clickSettled(
-      page.getByRole("button", { name: "Verify with these files" }),
-    );
-    await expect.element(page.getByText("Verified")).toBeInTheDocument();
-    const loadedBadges = page.getByText("Loaded.", { exact: true });
-    await expect.element(loadedBadges.nth(1)).toBeInTheDocument();
-
-    // Typing over the imported document leaves a value on screen that was never
-    // imported: the badge and the verdict computed from the previous parse must
-    // not describe it.
-    await userEvent.fill(
-      page.getByLabelText("Your partner's linkage terms"),
-      JSON.stringify({ ...PARTNER_TERMS, identity: "Party C" }),
-    );
-    await expect.element(loadedBadges.nth(1)).not.toBeInTheDocument();
-    await expect.element(loadedBadges.first()).toBeInTheDocument();
-    await expect.element(page.getByText("Verified")).not.toBeInTheDocument();
-    await expect
-      .element(page.getByText("What was checked"))
+      .element(page.getByText("rec.terms.json"))
       .not.toBeInTheDocument();
   });
 
@@ -1354,10 +1198,9 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     ).toBeNull();
   });
 
-  // A run whose receipt holds the partner's terms and whose operator pastes only
-  // its own: the record, its keys, the retained CSVs, this party's terms, and
-  // the receipt with both certificates anchored.
-  async function verifyWithTermsFromTheReceipt(): Promise<void> {
+  // A run whose receipt holds the partner's terms: the record, its keys, the
+  // agreed-terms file, and the receipt with both certificates anchored.
+  async function verifyWithTermsInTheReceipt(termsFile: File): Promise<void> {
     const { record, keys } = await buildFixture();
     const { signed, ourCertificate, partnerFingerprint } =
       await buildSignedFixture(record, PARTNER_TERMS);
@@ -1368,20 +1211,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       1,
       jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
     );
-    await clickSettled(
-      page.getByRole("button", {
-        name: "Re-supply your files to open the commitments",
-      }),
-    );
-    await uploadAt(3, csvFile("input.csv", INPUT_CSV));
-    await uploadAt(4, csvFile("result.csv", RESULT_CSV));
-    await userEvent.fill(
-      page.getByLabelText("Your linkage terms"),
-      JSON.stringify(LOCAL_CONFIG),
-    );
-    await clickSettled(
-      page.getByRole("button", { name: "Load these terms" }).first(),
-    );
+    await uploadTo("Agreed terms", termsFile);
     await clickSettled(
       page.getByRole("button", {
         name: "Check the partner's signatures with the signed receipt",
@@ -1404,10 +1234,8 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     );
   }
 
-  test("the terms a loaded receipt holds check the agreed-terms hash", async () => {
-    // Nothing is pasted into the partner's box: the half it would supply is the
-    // copy the receipt's unsigned envelope holds.
-    await verifyWithTermsFromTheReceipt();
+  test("an agreed-terms file matching the receipt's copy checks the agreed-terms hash", async () => {
+    await verifyWithTermsInTheReceipt(agreedTermsFile("rec.terms.json"));
 
     await expect
       .element(page.getByText("Re-derives and matches"))
@@ -1417,29 +1245,25 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       .toBeInTheDocument();
   });
 
-  test("pasted partner terms are used in place of the receipt's copy", async () => {
-    await verifyWithTermsFromTheReceipt();
+  test("an agreed-terms file whose copy of the partner's terms differs from the receipt's fails", async () => {
+    await verifyWithTermsInTheReceipt(
+      agreedTermsFile("rec.terms.json", {
+        ...PARTNER_TERMS,
+        date: "2025-02-02",
+      }),
+    );
+
     await expect
-      .element(page.getByText("Re-derives and matches"))
+      .element(page.getByText("Verification failed"))
       .toBeInTheDocument();
-
-    // A document that is not this exchange's: it is what the re-run reads, so
-    // the line the receipt's own copy had verified reports a mismatch.
-    await userEvent.fill(
-      page.getByLabelText("Your partner's linkage terms"),
-      JSON.stringify({ ...PARTNER_TERMS, date: "2025-02-02" }),
-    );
-    await clickSettled(
-      page.getByRole("button", { name: "Load these terms" }).nth(1),
-    );
-    await clickSettled(
-      page.getByRole("button", { name: "Verify with these files" }),
-    );
-
-    await expect.element(page.getByText("Does not match")).toBeInTheDocument();
     await expect
-      .element(page.getByText("Re-derives and matches"))
-      .not.toBeInTheDocument();
+      .element(
+        page.getByText(
+          "Its copy of your partner's terms differs from the copy in the " +
+            "signed receipt.",
+        ),
+      )
+      .toBeInTheDocument();
   });
 
   test("an unanchored partner leaves the signed verdict incomplete, naming the slot", async () => {

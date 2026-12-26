@@ -13,12 +13,10 @@ import {
 } from "@alcove/document-schema/camelizeKeys";
 import { JsonStructureBoundError } from "@alcove/untrusted-text/boundedJson";
 import { safeParseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import { safeParseMetadata } from "@alcove/linkage-terms/metadata";
 import { safeParseStandardizationTheReaderWrote } from "@alcove/linkage-terms/standardizationSchema";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import type { ZodError } from "zod";
 
@@ -62,14 +60,6 @@ interface LinkageTermsImportSuccess {
   standardization?: Standardization;
 }
 
-/** Imported terms, with the `metadata` block of the configuration that
- * wrapped them where it held one. */
-interface LinkageTermsDocumentImportSuccess {
-  success: true;
-  terms: LinkageTerms;
-  metadata?: Metadata;
-}
-
 /** A rejected import, with a readable, value-free reason for the editor to show
  * inline. The message never echoes a parsed value (an imported document is
  * untrusted free text), consistent with the no-echo parse-error contract the
@@ -81,9 +71,6 @@ interface LinkageTermsImportFailure {
 
 type LinkageTermsImportResult =
   LinkageTermsImportSuccess | LinkageTermsImportFailure;
-
-type LinkageTermsDocumentImportResult =
-  LinkageTermsDocumentImportSuccess | LinkageTermsImportFailure;
 
 /**
  * Serialize linkage terms to a snake_case `format` document. JSON is pretty-
@@ -138,10 +125,7 @@ export function importLinkageTerms(text: string): LinkageTermsImportResult {
   if (!parsed.success)
     return { success: false, error: readableTermsError(parsed.error) };
 
-  const rawStandardization = configurationBlockWithin(
-    document.raw,
-    "standardization",
-  );
+  const rawStandardization = standardizationWithin(document.raw);
   if (rawStandardization === undefined)
     return { success: true, terms: parsed.data };
   const standardization =
@@ -158,38 +142,7 @@ export function importLinkageTerms(text: string): LinkageTermsImportResult {
   };
 }
 
-/**
- * {@link importLinkageTerms}, also returning the `metadata` block of an
- * exchange configuration that wraps the terms, validated by
- * {@link safeParseMetadata}: a receipt verifier needs it to state an unset
- * `payload.send` as the run stated it. A terms document, or a configuration
- * holding no such block, returns no metadata; an invalid block is refused.
- */
-export function importLinkageTermsDocument(
-  text: string,
-): LinkageTermsDocumentImportResult {
-  const document = readImportDocument(text);
-  if (!document.success) return document;
-  const raw = document.raw;
-
-  const parsed = safeParseLinkageTerms(linkageTermsWithin(raw));
-  if (!parsed.success)
-    return { success: false, error: readableTermsError(parsed.error) };
-
-  const rawMetadata = configurationBlockWithin(raw, "metadata");
-  if (rawMetadata === undefined) return { success: true, terms: parsed.data };
-  const metadata = safeParseMetadata(rawMetadata);
-  if (!metadata.success)
-    return {
-      success: false,
-      error:
-        "The metadata block in this configuration is not valid. Check it " +
-        "against the configuration the exchange ran with.",
-    };
-  return { success: true, terms: parsed.data, metadata: metadata.data };
-}
-
-/** The bounded JSON-then-YAML parse both imports share, refusing an oversize
+/** The bounded JSON-then-YAML parse of an import, refusing an oversize
  * or unparseable document with value-free copy. */
 function readImportDocument(
   text: string,
@@ -230,12 +183,9 @@ function readImportDocument(
   return { success: true, raw };
 }
 
-/** A top-level block of an exchange configuration that wraps its terms in
- * `linkage_terms`; undefined for a bare terms document. */
-function configurationBlockWithin(
-  raw: unknown,
-  block: "metadata" | "standardization",
-): unknown {
+/** The `standardization` block of an exchange configuration that wraps its
+ * terms in `linkage_terms`; undefined for a bare terms document. */
+function standardizationWithin(raw: unknown): unknown {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw))
     return undefined;
   const document = raw as Record<string, unknown>;
@@ -244,7 +194,7 @@ function configurationBlockWithin(
     document["linkageTerms"] === undefined
   )
     return undefined;
-  return document[block];
+  return document["standardization"];
 }
 
 /**
