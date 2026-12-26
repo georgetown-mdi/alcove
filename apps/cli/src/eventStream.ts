@@ -16,6 +16,7 @@ import {
   olderVersionOf,
 } from "@alcove/core/failureClass";
 import { getLogger } from "@alcove/untrusted-text/logger";
+import { onProxyNotice } from "@alcove/connection-settings/environmentProxy";
 import {
   redactAndSanitizeForDisplay,
   redactAndFitUnescaped,
@@ -794,6 +795,12 @@ export function openEventStream(
     reportLogFileLoss(emitter);
     writer.emit(buildErrorEvent(error, "prepare", exitCode));
   });
+  onProxyNotice(({ level, text }) =>
+    emitter.warning(
+      level === "info" ? "networkProxy" : "networkProxyUnusable",
+      text,
+    ),
+  );
   return emitter;
 }
 

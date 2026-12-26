@@ -2,6 +2,7 @@ import type { Argv, Arguments } from "yargs";
 import logLibrary from "loglevel";
 
 import { UsageError } from "@alcove/errors/errors";
+import { proxyFailureSteps } from "@alcove/connection-settings/environmentProxy";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
@@ -193,6 +194,27 @@ export function builder(cmd: Argv): Argv {
 }
 
 /**
+ * `report` with what to check about the network's proxy after the action of
+ * each failed check whose host was not reached through it: the relay or
+ * registrar a `relay` check names, and Vault for a `key-store` one.
+ */
+function withProxySteps(report: DoctorReport): DoctorReport {
+  if (report.mode !== "relay" && report.mode !== "key-store") return report;
+  return {
+    ...report,
+    checks: report.checks.map((check) => {
+      const steps =
+        check.status === "fail"
+          ? proxyFailureSteps(check.url ?? check.registrar)
+          : [];
+      return steps.length === 0
+        ? check
+        : { ...check, action: [check.action, ...steps].join(" ").trim() };
+    }),
+  };
+}
+
+/**
  * Run one doctor check and print its verdict: the human check lines, or the
  * `--json` document with `--json`. `check` is handed the writer for lines a
  * check states before it contacts anything, which is written at every log
@@ -234,7 +256,7 @@ export async function runDoctorChecks(
   // rather than a throw. exitCodeForError classifies whichever arrives.
   try {
     await runOrExit(log, async () => {
-      const report = await check(writeLine);
+      const report = withProxySteps(await check(writeLine));
       emit(
         report,
         argv["json"] === true,

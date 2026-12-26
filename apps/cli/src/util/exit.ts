@@ -26,6 +26,7 @@ import {
   annotationOf,
 } from "@alcove/errors/failureAnnotation";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
+import { proxyFailureSteps } from "@alcove/connection-settings/environmentProxy";
 import {
   classifyFailure,
   firstLinkBehindTransportWraps,
@@ -34,7 +35,10 @@ import {
 import { ISSUES_URL } from "@alcove/errors/projectLinks";
 import { partnerCertificateCondition } from "@alcove/core/records/signingIdentity";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import {
+  redactAndSanitizeForDisplay,
+  sanitizeErrorForDisplay,
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { OlderVersionSide } from "@alcove/errors/errors";
 import type { FailureClass } from "@alcove/core/failureClass";
 
@@ -174,6 +178,21 @@ export function withCommandsToCopyBeneath(
 }
 
 /**
+ * What to check about the network's proxy ({@link proxyFailureSteps}), escaped,
+ * where `err` can be a connection that failed: none for a run the partner
+ * refused, a fault in Alcove, or an exchange that completed.
+ */
+function proxySteps(err: unknown): string[] {
+  const failureClass = classifyFailure(err);
+  if (
+    (failureClass !== "unavailable" && failureClass !== "usage-error") ||
+    isExchangeCompleted(err)
+  )
+    return [];
+  return proxyFailureSteps().map((step) => redactAndSanitizeForDisplay(step));
+}
+
+/**
  * The next step shown beneath `err`: the command lines
  * {@link withCommandsToCopy} attached, one per line, then
  * {@link fixedNextStep} when that applies,
@@ -189,7 +208,8 @@ export function withCommandsToCopyBeneath(
  * acceptance into a kept configuration that stopped because the partner does
  * not sign takes the setup step with its `partnerUnsigned` option. A
  * configuration a failed key write left on disk
- * ({@link configLeftWithoutKeyOf}) adds its step last.
+ * ({@link configLeftWithoutKeyOf}) adds its step, and a connection that
+ * failed through the network's proxy adds {@link proxySteps} last.
  */
 export function nextStepBeneathFailure(err: unknown): string | undefined {
   const leftConfig = configLeftWithoutKeyOf(err);
@@ -197,6 +217,7 @@ export function nextStepBeneathFailure(err: unknown): string | undefined {
     commandsToCopyBeneath(err),
     nextStepForRun(err),
     leftConfig === undefined ? undefined : configLeftWithoutKeyStep(leftConfig),
+    ...proxySteps(err),
   ].filter((step) => step !== undefined);
   return steps.length === 0 ? undefined : steps.join("\n");
 }

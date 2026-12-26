@@ -301,20 +301,18 @@ export const SIGNALING_CERTIFICATE_FAILED_MESSAGE =
   failureCauseSentence(CERTIFICATE_FAILED);
 
 /**
- * The cause a failed `wss://` signaling socket reports on a run that turns
- * Node's environment proxying on, where no check is made at all: the check
- * dials the signaling server directly and never through a proxy, so it cannot
- * tell which path the failed connection took -- `NO_PROXY` decides that per
- * dial -- and any verdict it reached might be about a connection the run never
- * made. Its remedy names the same step as its sibling above, an intercepting
- * proxy being at least as likely the cause here.
+ * The cause a failed `wss://` signaling socket reports when it went through
+ * the network's proxy, where no check is made at all: the check dials the
+ * signaling server directly and never through a proxy, so its verdict would be
+ * about a connection the run never made. Its remedy names the same step as its
+ * sibling above, an intercepting proxy being at least as likely the cause.
  */
 const CERTIFICATE_NOT_CHECKED: FailureCause = {
   kind: "coordination-certificate-unverified",
   check: "skipped-proxy",
 };
 
-/** What a failed `wss://` signaling socket reports on a run that turns Node's environment proxying on. */
+/** What a failed `wss://` signaling socket reports when it went through the network's proxy. */
 export const SIGNALING_PROXIED_FAILED_MESSAGE = failureCauseSentence(
   CERTIFICATE_NOT_CHECKED,
 );

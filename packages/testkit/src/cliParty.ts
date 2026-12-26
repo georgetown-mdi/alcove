@@ -5,6 +5,8 @@ import { spawn } from "node:child_process";
 
 import { parseSensitiveJson } from "@alcove/document-schema/sensitiveFile";
 
+import { withoutProxyVariables } from "./connectProxy.ts";
+
 /**
  * The built `alcove` entry an app's suites drive. The CLI is a separate
  * workspace no other app may import, so its party is the real command-line
@@ -31,7 +33,7 @@ export interface CliRun {
 }
 
 /** Spawn one `alcove` invocation, with `env` added to this process's
- * environment, and collect everything it wrote. */
+ * environment less its proxy variables, and collect everything it wrote. */
 export function startCli(params: {
   args: Array<string>;
   cwd: string;
@@ -47,7 +49,7 @@ export function startCli(params: {
     const child = spawn(program, [...leading, ...args], {
       cwd,
       stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, ...env },
+      env: { ...withoutProxyVariables(process.env), ...env },
     });
     let output = "";
     let timedOut = false;

@@ -495,7 +495,8 @@ export const CLI_FAILURE_REMEDIES: {
       : `${interceptedTlsStep("the proxy")}; otherwise check that this ` +
         "computer can reach connection.server.host on " +
         "connection.server.port. To check whether the certificate is the " +
-        "cause, run without NODE_USE_ENV_PROXY or --use-env-proxy.",
+        "cause, run with NODE_USE_ENV_PROXY=0, which connects without the " +
+        "proxy.",
   "partner-left-before-start": () => PARTNER_LEFT_BEFORE_START_REMEDY,
   "turn-key-refused": ({ provider, status }) =>
     status === 404

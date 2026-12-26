@@ -16,6 +16,7 @@ const RELAYED_INFORMATION_SOURCES = [
   "undeclaredColumns",
   "writeWithoutRenaming",
   "invitationRelayEnrollment",
+  "networkProxy",
 ] as const satisfies ReadonlyArray<WarningSource>;
 
 /** Whether a relayed `warning` event of this `source` is shown as information. */

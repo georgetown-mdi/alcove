@@ -9,6 +9,7 @@
   "exports": {
     "./benchMeasurement": "./src/benchMeasurement.ts",
     "./cliParty": "./src/cliParty.ts",
+    "./connectProxy": "./src/connectProxy.ts",
     "./loopbackTlsCert": "./src/loopbackTlsCert.ts",
     "./mulberry32": "./src/mulberry32.ts",
     "./nativeSshd": "./src/nativeSshd.ts",

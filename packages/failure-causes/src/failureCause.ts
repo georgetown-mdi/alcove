@@ -328,8 +328,8 @@ export type MeetingServer = (typeof MEETING_SERVERS)[number];
 
 /**
  * Whether the coordination server's TLS certificate was checked: it did not
- * verify (`failed`), or no check was made because the run's connections may
- * go through a proxy the check does not use (`skipped-proxy`).
+ * verify (`failed`), or no check was made because the connection went through
+ * a proxy the check does not use (`skipped-proxy`).
  */
 export const COORDINATION_CERTIFICATE_CHECKS = [
   "failed",

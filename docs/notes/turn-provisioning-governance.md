@@ -216,7 +216,7 @@ What the sources say about each difference:
   ([DEPLOYMENT.md](../DEPLOYMENT.md#behind-an-http-proxy-or-with-only-tcp-443-out)):
   headless Chromium given the proxy, with that policy not set, reached the relay
   over TURN over TLS through it. The CLI's TURN client did not go through the
-  proxy, with `NODE_USE_ENV_PROXY=1` set; that exchange completed over the
+  proxy, with `HTTPS_PROXY` in use; that exchange completed over the
   WebSocket relay. What the policy changes is unmeasured.
 
 **Advisory:** TLS on 443 usually passes without anyone filing a request, which

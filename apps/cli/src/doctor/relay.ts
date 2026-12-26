@@ -829,9 +829,9 @@ function webSocketRelayCheckRecord(
           id,
           status: "fail",
           meaning: answer.certificateNotChecked
-            ? `${WEBSOCKET_NOT_REACHED_MEANING} This run has Node's ` +
-              "environment proxying turned on, so the relay's TLS " +
-              "certificate was not checked."
+            ? `${WEBSOCKET_NOT_REACHED_MEANING} The connection went through ` +
+              "the network's proxy, so the relay's TLS certificate was not " +
+              "checked."
             : WEBSOCKET_NOT_REACHED_MEANING,
           action: answer.certificateNotChecked
             ? `${reach} If a proxy intercepts TLS, ${TRUST_THE_NETWORK_CA}.`

@@ -1,6 +1,8 @@
 import { isIP } from "node:net";
 import { connect } from "node:tls";
 
+import { connectedThroughProxy } from "@alcove/connection-settings/environmentProxy";
+
 import type { BrokerLocation } from "./brokerClient";
 import type { TLSSocket } from "node:tls";
 
@@ -8,8 +10,8 @@ import type { TLSSocket } from "node:tls";
  * Why a TLS signaling socket would not come up, answered after it failed. Node's
  * `WebSocket` reports a failed `wss://` handshake as an empty `TypeError`, so
  * this handshakes with the endpoint once more, verification on and nothing
- * written, and reports what the certificate check said. `tls.connect` reads no
- * proxy environment, so a proxied run is told no check was made:
+ * written, and reports what the certificate check said. `tls.connect` uses no
+ * proxy, so a dial that went through one is told no check was made:
  * docs/CLI.md#when-a-webrtc-exchange-does-not-connect.
  */
 
@@ -42,64 +44,9 @@ export type SignalingCertificateProbe = (
 export type SignalingCertificateAnswer =
   /** The certificate did not verify, under this verification failure code. */
   | { kind: "verification-failed"; code: string }
-  /** No check was made: the dial this run makes is not the one a check makes. */
+  /** No check was made: the dial went through a proxy, and a check would not. */
   | { kind: "not-checked-proxied" }
   | undefined;
-
-/** The one value `NODE_USE_ENV_PROXY` opts in with. */
-const ENVIRONMENT_PROXY_OPT_IN = "1";
-
-/**
- * The variables Node reads the proxy for a `wss://` dial from. Every spelling
- * here and above is driven against a real proxy in
- * test/integration/webrtc/signalingCertificate.test.ts.
- */
-const PROXY_ENVIRONMENT_VARIABLES = [
-  "HTTPS_PROXY",
-  "https_proxy",
-  "HTTP_PROXY",
-  "http_proxy",
-];
-
-/**
- * Whether `token` is the Node flag turning environment proxying on, the flag
- * turning it off, or neither. Node treats an underscore as a hyphen, drops a
- * double quote and ignores `=` onward, so `--use-env-proxy=false` turns it on.
- */
-function environmentProxyingFlag(token: string): boolean | undefined {
-  const name = token.replaceAll('"', "").split("=")[0]?.replaceAll("_", "-");
-  if (name === "--use-env-proxy") return true;
-  if (name === "--no-use-env-proxy") return false;
-  return undefined;
-}
-
-/**
- * The Node flags this run started under, in the order Node applies them:
- * `NODE_OPTIONS` first, then the command line. A space is the only
- * `NODE_OPTIONS` separator; a tab or newline stops the process before it runs.
- */
-function nodeFlags(): Array<string> {
-  return [...(process.env.NODE_OPTIONS ?? "").split(" "), ...process.execArgv];
-}
-
-/**
- * Whether this run has the environment proxying configured that a `wss://`
- * dial follows and {@link probeSignalingCertificate} does not, from
- * `NODE_USE_ENV_PROXY` or the last `--use-env-proxy` flag. It answers for the
- * run and ignores `NO_PROXY`. Node reads these at startup, so a later
- * `process.env` write changes this answer but not the dial.
- */
-export function environmentProxyingConfigured(): boolean {
-  let optedIn = process.env.NODE_USE_ENV_PROXY === ENVIRONMENT_PROXY_OPT_IN;
-  for (const token of nodeFlags()) {
-    const flag = environmentProxyingFlag(token);
-    if (flag !== undefined) optedIn = flag;
-  }
-  if (!optedIn) return false;
-  return PROXY_ENVIRONMENT_VARIABLES.some(
-    (variable) => (process.env[variable] ?? "") !== "",
-  );
-}
 
 /**
  * The host to hand `tls.connect`: the URL parser's, so it matches the
@@ -181,8 +128,8 @@ export const probeSignalingCertificate: SignalingCertificateProbe = (
 /**
  * What to tell a failed signaling dial to `location` about the endpoint's
  * certificate, the one place this is decided. A `ws://` dial is told nothing;
- * a proxied run is told no check was made, since the probe would not reach
- * the endpoint its dial did.
+ * one that went through the proxy is told no check was made, since the probe
+ * would not reach the endpoint the dial did.
  */
 export async function askSignalingCertificate(
   location: TlsEndpoint,
@@ -190,7 +137,7 @@ export async function askSignalingCertificate(
   signal?: AbortSignal,
 ): Promise<SignalingCertificateAnswer> {
   if (!location.secure) return undefined;
-  if (environmentProxyingConfigured()) return { kind: "not-checked-proxied" };
+  if (connectedThroughProxy(location)) return { kind: "not-checked-proxied" };
   const code = await probe(location, signal);
   return code === undefined ? undefined : { kind: "verification-failed", code };
 }

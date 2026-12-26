@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { NATIVE_LAUNCHER_ENV, jobDirectory } from "@jobs/jobEnv";
 import { JobManager } from "@jobs/jobManager";
+import { PROXY_VARIABLES } from "@alcove/testkit/connectProxy";
 import { materializeSftpCredential } from "@jobs/sftpScratch";
 import { recordNaming } from "@jobs/keptCredentials";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -103,6 +104,7 @@ beforeEach(async () => {
       process.listeners(event) as Array<unknown>,
     ]),
   );
+  for (const name of PROXY_VARIABLES) vi.stubEnv(name, undefined);
   printed = [];
   opened = [];
   const base = fs.realpathSync.native(scratchDir("native-start"));

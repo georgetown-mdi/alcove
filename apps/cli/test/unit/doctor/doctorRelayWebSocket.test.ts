@@ -1346,7 +1346,7 @@ test("a relay whose certificate does not verify under this host's trust names tr
   );
 });
 
-test("a run with environment proxying on is told the certificate was not checked", async () => {
+test("a relay dialed through the proxy is told the certificate was not checked", async () => {
   writeConfig(webrtcConnection({ websocket_relay: OWN_WEBSOCKET }));
 
   const { report } = await check({
@@ -1363,7 +1363,7 @@ test("a run with environment proxying on is told the certificate was not checked
 });
 
 test.each([false, true])(
-  "the invitation's WebSocket relay not reached names the host and port to open outbound access to, proxying on: %s",
+  "the invitation's WebSocket relay not reached names the host and port to open outbound access to, dialed through a proxy: %s",
   async (certificateNotChecked) => {
     writeConfig(
       webrtcConnection({

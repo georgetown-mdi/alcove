@@ -1,11 +1,24 @@
 import { hideBin } from "yargs/helpers";
 
+import {
+  onProxyNotice,
+  useEnvironmentProxy,
+} from "@alcove/connection-settings/environmentProxy";
+import { getLogger } from "@alcove/untrusted-text/logger";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+
 import { buildCli } from "./cliParser";
 import { isRunEnded, reportUncaughtError } from "./util/exit";
 import { armProcessReturnGate } from "./util/exitGate";
 import { armStdinStopRequest } from "./util/stdinStopRequest";
 
 armStdinStopRequest();
+
+useEnvironmentProxy();
+// At info, the default level, so a scheduled run's log holds the proxy in use.
+onProxyNotice(({ level, text }) =>
+  getLogger("proxy")[level](redactAndSanitizeForDisplay(text)),
+);
 
 // An async function, so an error yargs throws synchronously out of
 // parseAsync -- a usage fault its fail handler ends the run on -- arrives as

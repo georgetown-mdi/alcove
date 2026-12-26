@@ -38,6 +38,8 @@ export const WARNING_SOURCES = [
   "runFilesInSharedFolder",
   "unfinishedRun",
   "coordinationIdHeld",
+  "networkProxy",
+  "networkProxyUnusable",
 ] as const;
 
 /** One {@link WARNING_SOURCES} value; see that list. */

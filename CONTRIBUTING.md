@@ -29,7 +29,7 @@ Alcove is organized as an npm workspaces monorepo. The workspaces and the suppor
 | `packages/document-schema/` | Reading, checking and re-encoding the documents Alcove writes (`@alcove/document-schema`): bounded Zod schemas, format versions, canonical JSON, and YAML that may hold a secret |
 | `packages/linkage-terms/` | The linkage terms two parties agree on (`@alcove/linkage-terms`): their schema and the columns, keys and standardization they name, the regular-expression dialect, and the rules that refuse terms |
 | `packages/csv/` | Reading and writing CSV files (`@alcove/csv`), and the delimiters a party may name |
-| `packages/connection-settings/` | Where and how two parties connect (`@alcove/connection-settings`): the connection schema, SFTP and relay addresses, per-run party names, and default waits |
+| `packages/connection-settings/` | Where and how two parties connect (`@alcove/connection-settings`): the connection schema, SFTP and relay addresses, per-run party names, default waits, and the HTTP proxy the environment names |
 | `packages/failure-causes/` | What can fail in an exchange, by cause (`@alcove/failure-causes`): the causes, the sentence that states each, how one is read back from an error, and the remedies that are the same in every application |
 | `packages/standardization/` | Turning a party's columns into the values linkage keys compare (`@alcove/standardization`): cleaning steps, the built-in linkage terms and standardization, the terms an acceptor mirrors, and whether a party's data can meet the terms |
 | `packages/connection/` | The connection an exchange runs over, whatever the channel (`@alcove/connection`): message queueing, framing and size bounds, the version hello, and the abort a party sends its partner |

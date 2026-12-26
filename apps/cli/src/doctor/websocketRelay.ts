@@ -1,12 +1,12 @@
 import { lookup } from "node:dns/promises";
 
+import { connectedThroughProxy } from "@alcove/connection-settings/environmentProxy";
 import { RELAY_REGISTRAR_NAME_NOT_RESOLVED_CODES } from "@alcove/failure-causes/failureCause";
 import { isWebSocketRelayRefusal } from "@alcove/core/relayCheck";
 import { WebSocketRelayCloseCode } from "@alcove/relay-protocol/websocketRelayCloseCodes";
 
 import {
   askSignalingCertificate,
-  environmentProxyingConfigured,
   probeSignalingCertificate,
 } from "../connection/webrtc/signalingTls";
 import type {
@@ -54,7 +54,7 @@ export type WebSocketRelayAnswer =
        * and the bound ran out, with no answer (`no-answer`).
        */
       failure: UnreachableFailure;
-      /** The run has environment proxying on, so no certificate was checked. */
+      /** The socket went through a proxy, so no certificate was checked. */
       certificateNotChecked: boolean;
     }
   | { outcome: "certificate_not_verified" };
@@ -120,8 +120,8 @@ function tlsEndpointOf(url: string): TlsEndpoint | undefined {
 /**
  * The answer for a socket that closed before it opened: what the certificate
  * check says about the relay's endpoint, as a failed signaling socket is told,
- * after whether its host name resolves. Where Node's environment proxying is
- * on, the proxy resolves the name, so none is looked up.
+ * after whether its host name resolves. Where the socket went through the
+ * network's proxy, the proxy resolves the name, so none is looked up.
  */
 async function unopenedAnswer(
   url: string,
@@ -136,7 +136,7 @@ async function unopenedAnswer(
       failure: "no-connection",
       certificateNotChecked: false,
     };
-  if (!environmentProxyingConfigured()) {
+  if (!connectedThroughProxy(endpoint)) {
     const resolves = await nameResolves(endpoint.host, signal);
     if (resolves === "aborted")
       return {
