@@ -195,7 +195,7 @@ describe("the agreed-terms file on the Verify page", () => {
         status: "Does not match",
         tone: "failed",
         explanation:
-          "Its copy of your partner's terms differs from the copy in the " +
+          "Its copy of one party's terms differs from the copy in the " +
           "signed receipt.",
       },
     ]);
@@ -272,7 +272,7 @@ describe("the agreed-terms file beside a signed receipt with no record", () => {
     });
   }
 
-  test("a partner half differing from the receipt's copy fails the signed verdict and names the half", async () => {
+  test("a partner half differing from the receipt's copy fails the signed verdict and names both documents", async () => {
     const view = await signedVerdictWith(
       agreedTermsFile({ ...PARTNER_TERMS, identity: "Party C" }),
     );
@@ -290,7 +290,7 @@ describe("the agreed-terms file beside a signed receipt with no record", () => {
         status: "Does not match",
         tone: "failed",
         explanation:
-          "Its copy of your partner's terms differs from the copy in the " +
+          "Its copy of one party's terms differs from the copy in the " +
           "signed receipt.",
       },
     ]);
@@ -321,7 +321,7 @@ describe("the agreed-terms file beside a signed receipt with no record", () => {
     expect(view.headline.tone).toBe("incomplete");
   });
 
-  test("a changed half of the partner's file fails the verdict and names the half", async () => {
+  test("a changed half of the partner's file fails the verdict and names both documents", async () => {
     const view = await signedVerdictWith({
       ...partnersAgreedTermsFile(),
       localTerms: { ...PARTNER_TERMS, date: "2020-02-02" },
@@ -329,7 +329,7 @@ describe("the agreed-terms file beside a signed receipt with no record", () => {
     expect(view.headline.tone).toBe("failed");
     expect(view.termsHash.tone).toBe("verified");
     expect(view.agreedTermsFile.map((row) => row.explanation)).toEqual([
-      "Its copy of your partner's terms differs from the copy in the signed " +
+      "Its copy of one party's terms differs from the copy in the signed " +
         "receipt.",
     ]);
   });
@@ -433,6 +433,20 @@ describe("the agreed-terms file beside a signed receipt with no record", () => {
       expect(verdict.signed.headline.tone).toBe("verified");
     });
 
+    test("a file that differs from the receipt's copy fails, without saying whose terms they are", async () => {
+      const { record: verdict } = await partnersReceiptVerdict({
+        file: {
+          ...agreedTermsFile(),
+          localTerms: { ...LOCAL_TERMS, date: "2020-02-02" },
+        },
+      });
+      expect(verdict.headline.tone).toBe("failed");
+      expect(verdict.agreedTermsFile.map((row) => row.explanation)).toEqual([
+        "Its copy of one party's terms differs from the copy in the signed " +
+          "receipt.",
+      ]);
+    });
+
     test("an altered copy of the terms and a receipt from another exchange fail", async () => {
       const altered = await partnersReceiptVerdict({
         file: agreedTermsFile(),
@@ -485,7 +499,7 @@ describe("the agreed-terms file beside a signed receipt with no record", () => {
     );
     expect(view.termsHash.tone).toBe("verified");
     expect(view.agreedTermsFile.map((row) => row.explanation)).toEqual([
-      "Its copy of your partner's terms differs from the copy in the signed " +
+      "Its copy of one party's terms differs from the copy in the signed " +
         "receipt.",
     ]);
   });

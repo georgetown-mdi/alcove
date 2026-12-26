@@ -1409,7 +1409,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     await expect
       .element(
         page.getByText(
-          "Its copy of your partner's terms differs from the copy in the " +
+          "Its copy of one party's terms differs from the copy in the " +
             "signed receipt.",
         ),
       )

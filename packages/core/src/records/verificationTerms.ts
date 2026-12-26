@@ -20,7 +20,8 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
  * A half of the agreed terms that the agreed-terms file states differently
  * from the source the verification took it from: for this party's half, the
  * document the verifier named; for the partner's, the copy a signed receipt
- * holds.
+ * holds. The receipt may be the partner's, so a difference from it is worded
+ * without saying whose terms they are.
  */
 export type AgreedTermsFileDifference =
   | { half: "localTerms"; source: "named" }
@@ -89,18 +90,6 @@ function receiptStatesNamedHalf(
       ? { ...receiptTerms, payload: { ...receiptTerms.payload, receive } }
       : receiptTerms;
   return sameHalf(named, receiptHalf, partnerTerms);
-}
-
-async function isSignedPair(
-  a: LinkageTerms,
-  b: LinkageTerms,
-  receipt: DualSignedRecord,
-): Promise<boolean> {
-  try {
-    return (await computeTermsHash(a, b)) === receipt.content.termsHash;
-  } catch {
-    return false;
-  }
 }
 
 type AgreedTermsHalves = Pick<AgreedTerms, "localTerms" | "partnerTerms">;
@@ -197,7 +186,8 @@ export async function verificationTerms(
         receiptTerms,
         withoutReceipt.partnerTerms,
       ) &&
-      !(await isSignedPair(namedLocalTerms, receiptTerms, receipt))
+      (await computeTermsHash(namedLocalTerms, receiptTerms)) !==
+        receipt.content.termsHash
     )
       return { ...withoutReceipt, receiptStatesLocalTerms: true };
   }

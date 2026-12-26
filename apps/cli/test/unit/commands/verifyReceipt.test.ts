@@ -929,8 +929,9 @@ describe("formatSignedRecordReport", () => {
     );
     const out = lines.join("\n");
     expect(out).toContain(
-      "agreed-terms hash: not checked (pass the exchange record, or a " +
-        "--config-file that defines linkage_terms)",
+      "agreed-terms hash: not checked (pass the exchange record, or your terms " +
+        "with a --config-file that defines linkage_terms beside your own " +
+        "copy of the signed receipt)",
     );
     expect(out).not.toContain("or --config-file and");
     // The note explaining that config sits with the line it explains.
@@ -1923,7 +1924,7 @@ describe("handler", () => {
           "MATCH the terms in --config-file",
       );
       expect(named.stdout).toContain(
-        `agreed-terms file ${termsPath}: its copy of the partner's terms ` +
+        `agreed-terms file ${termsPath}: its copy of one party's terms ` +
           "DOES NOT MATCH the copy in the signed receipt",
       );
       expect(named.exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
@@ -2082,7 +2083,7 @@ describe("handler", () => {
       expect(stdout).not.toContain("agreed-terms hash: DOES NOT MATCH");
       expect(stdout).toContain(
         `agreed-terms file ${recordPath.replace(/\.json$/, ".terms.json")}: ` +
-          "its copy of the partner's terms DOES NOT MATCH the copy in the " +
+          "its copy of one party's terms DOES NOT MATCH the copy in the " +
           "signed receipt",
       );
       expect(stdout).not.toContain("its copy of your terms");
@@ -2282,6 +2283,43 @@ describe("handler", () => {
         );
         expect(stdout).not.toContain("DOES NOT MATCH");
         expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
+      });
+
+      test("without a configuration, offers one only beside your own copy", async () => {
+        const { recordPath, signedPath } = await partnersArtifacts();
+        const beside = await runVerify({
+          record: recordPath,
+          "signed-record": signedPath,
+        });
+        expect(beside.stdout).toContain(
+          `agreed-terms hash: not checked (${saveTermsFile(recordPath)}, or ` +
+            "pass your own copy of the signed receipt with --signed-record " +
+            "and your terms with --config-file)",
+        );
+        const alone = await runVerify({ record: signedPath });
+        expect(alone.stdout).toContain(
+          "agreed-terms hash: not checked (pass the exchange record, or your " +
+            "terms with --config-file beside your own copy of the signed " +
+            "receipt)",
+        );
+      });
+
+      test("without a configuration, a terms file that differs is not said to state either party's half", async () => {
+        const { recordPath, signedPath } = await partnersArtifacts();
+        writeAgreedTerms(recordPath, {
+          localTerms: changed(localTerms),
+          partnerTerms,
+        });
+        const { stdout, exitCode } = await runVerify({
+          record: recordPath,
+          "signed-record": signedPath,
+        });
+        expect(stdout).toContain(
+          `agreed-terms file ${recordPath.replace(/\.json$/, ".terms.json")}: ` +
+            "its copy of one party's terms DOES NOT MATCH the copy in the " +
+            "signed receipt",
+        );
+        expect(exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
       });
 
       test("verified alone, says what would supply the partner's half", async () => {
@@ -2871,7 +2909,7 @@ describe("handler", () => {
         "receipt signature: verifies over this receipt's",
       );
       expect(stdout).toContain(
-        "agreed-terms hash: not checked (the copy of your partner's terms in " +
+        "agreed-terms hash: not checked (the copy of one party's terms in " +
           "the signed receipt could not be read, so it was not used; pass " +
           "the exchange record)",
       );
@@ -2889,7 +2927,7 @@ describe("handler", () => {
       };
       const without = await runVerify(args);
       expect(without.stdout).toContain(
-        "agreed-terms hash: not checked (the copy of your partner's terms in " +
+        "agreed-terms hash: not checked (the copy of one party's terms in " +
           "the signed receipt could not be read, so it was not used; save " +
           "either party's agreed-terms file as " +
           `${recordPath.replace(/\.json$/, ".terms.json")})`,
@@ -3033,7 +3071,8 @@ describe("handler", () => {
     });
     expect(unsourced).toContain(
       "asserted identity: not checked (no expected identities; pass the " +
-        "exchange record, or --config-file)",
+        "exchange record, or your terms with --config-file beside your own " +
+        "copy of the signed receipt)",
     );
   });
 

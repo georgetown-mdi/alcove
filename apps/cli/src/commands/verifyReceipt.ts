@@ -489,11 +489,14 @@ function recordTermsRemediation(
   if (supplied.receiptStatesLocalTerms === true)
     return `${file}, or pass your own copy of the signed receipt with --signed-record`;
   if (signedRecordSupplied && !supplied.partnerTerms) return file;
-  if (supplied.partnerTerms)
-    return `${file}, or pass ${localTermsFlag(supplied)}`;
   const yourTerms = supplied.localTerms
     ? ""
     : ` and your terms with ${localTermsFlag(supplied)}`;
+  if (supplied.partnerTerms)
+    return (
+      `${file}, or pass your own copy of the signed receipt with ` +
+      `--signed-record${yourTerms}`
+    );
   return (
     `${file}, or, if the exchange signed a receipt, pass your own copy of ` +
     `it with --signed-record${yourTerms}`
@@ -502,13 +505,15 @@ function recordTermsRemediation(
 
 // What supplies the terms a signed receipt verified alone is still waiting on.
 // The exchange record holds the hash outright; this party's configuration
-// serves only beside the partner's terms the receipt itself holds.
+// serves only beside this party's own copy of the receipt, and without the
+// configuration nothing says whose copy is in hand.
 function receiptTermsRemediation(supplied: SuppliedVerificationInputs): string {
   refuseCompleteTerms(supplied);
   if (supplied.receiptStatesLocalTerms === true)
     return "pass the exchange record, or your own copy of the signed receipt";
   return supplied.partnerTerms
-    ? `pass the exchange record, or ${localTermsFlag(supplied)}`
+    ? `pass the exchange record, or your terms with ` +
+        `${localTermsFlag(supplied)} beside your own copy of the signed receipt`
     : "pass the exchange record";
 }
 
@@ -521,7 +526,7 @@ function receiptTermsCause(supplied: SuppliedVerificationInputs): string {
   if (supplied.receiptStatesLocalTerms === true)
     return "the signed receipt holds your terms, not your partner's; ";
   return supplied.carriedTermsSetAside === true
-    ? "the copy of your partner's terms in the signed receipt could not be " +
+    ? "the copy of one party's terms in the signed receipt could not be " +
         "read, so it was not used; "
     : "";
 }
@@ -579,13 +584,11 @@ function agreedTermsFileLine(
       : `agreed-terms file ${redactAndRenderOperatorSuppliedText(
           operatorSuppliedText(agreedTermsFile),
         )}`;
-  const whose =
-    difference.half === "localTerms" ? "your terms" : "the partner's terms";
-  const source =
-    difference.source === "receipt"
-      ? "the copy in the signed receipt"
-      : "the terms in --config-file";
-  return `  ${file}: its copy of ${whose} DOES NOT MATCH ${source}`;
+  return difference.source === "receipt"
+    ? `  ${file}: its copy of one party's terms DOES NOT MATCH the copy in ` +
+        "the signed receipt"
+    : `  ${file}: its copy of your terms DOES NOT MATCH the terms in ` +
+        "--config-file";
 }
 
 /** The headline of a failure that re-supplied files from another run of the

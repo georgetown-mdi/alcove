@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import { AGREED_TERMS_VERSION } from "../../src/records/agreedTerms.ts";
 import {
@@ -344,6 +344,42 @@ describe("verificationTerms with the partner's copy of the receipt", () => {
     });
     expect(resolved.receiptStatesLocalTerms).toBeUndefined();
     expect(resolved.agreedTermsFileDifferences).not.toEqual([]);
+  });
+
+  test("terms the canonical encoding refuses resolve to a pair the verdict fails", async () => {
+    const { record, keys } = await buildExchangeRecord({
+      localTerms,
+      partnerTerms,
+      contributedLinkageFields: ["ssn"],
+      outcome: "completed",
+      certificateMismatchObserved: false,
+      recordsExposed: 1,
+      localPayloadSent: { columns: [], rows: [] },
+      partnerPayloadReceived: { columns: [], rows: [] },
+      createdAt: "2026-01-02T03:04:05.000Z",
+    });
+    const unencodable = { ...localTerms, identity: "Party \ud800" };
+    const report = await verifyExchangeRecord(record, keys, {
+      ...(await verificationTerms({
+        namedLocalTerms: unencodable,
+        receipt: receiptHolding(unencodable, record.termsHash),
+      })),
+    });
+    expect(report.termsHash).toBe("mismatch");
+  });
+
+  test("a fault while hashing surfaces rather than deciding whose copy it is", async () => {
+    const receipt = await partnersReceipt();
+    const digest = vi
+      .spyOn(crypto.subtle, "digest")
+      .mockRejectedValue(new Error("digest fault"));
+    try {
+      await expect(
+        verificationTerms({ namedLocalTerms: localTerms, receipt }),
+      ).rejects.toThrow("digest fault");
+    } finally {
+      digest.mockRestore();
+    }
   });
 
   test("two parties whose terms are identical keep the receipt's copy as the partner's half", async () => {
