@@ -586,7 +586,9 @@ What it is for: the image vulnerability scan reads every language package in
 the image, and an npm CLI in one brings a bundled dependency tree that no pin in
 this repository moves. Without a package manager that scan has exactly two
 remedies, and the package path in the report says which. A system package moves
-with the base pin, by the procedure in the two sections below. A package under
+with the base pin, by the procedure in
+[Bumping the default base image](#bumping-the-default-base-image) or
+[Bumping the FIPS base image](#bumping-the-fips-base-image). A package under
 `/app` moves with `package-lock.json`. A finding in a tree neither reaches is
 one this repository cannot clear at all, which leaves exempting it or switching
 the gate off as the only ways past it.

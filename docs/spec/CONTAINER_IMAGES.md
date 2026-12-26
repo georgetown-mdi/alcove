@@ -1014,15 +1014,17 @@ One generated list per image sits beside `NOTICE`:
 SFTP relay image (`packages/sftp-relay/Dockerfile`),
 [`NOTICE-os-packages-sftp-relay.tsv`](../../NOTICE-os-packages-sftp-relay.tsv).
 [`NOTICE-os-packages-fips-ubi9.tsv`](../../NOTICE-os-packages-fips-ubi9.tsv) is
-the list of the image on Red Hat's UBI 9, which no release publishes.
+the list of the image on Red Hat's UBI 9.
 Each holds
 one tab-separated row per installed package -- package, version, declared
 license -- under a commented header stating the image, the base pin in force at
 generation, the query the rows came from, and the architectures compared.
 `NOTICE` covers this repository's npm tree by construction and `npm sbom`
 reaches no OS package, so these files are where an image's OS layer is
-attributed. The default and FIPS images carry them, with `NOTICE` and
-`NOTICE-os-packages.md`, in `/app/`; the SFTP relay image carries none of them.
+attributed. The default and FIPS images carry those two images' lists, with
+`NOTICE` and `NOTICE-os-packages.md`, in `/app/`; the SFTP relay image carries
+none of them. The list of the image on Red Hat's UBI 9 is in the repository only,
+while no release publishes that image.
 
 The relay image `infra/relay/Dockerfile` pins has a list of its own,
 [`NOTICE-os-packages-relay.tsv`](../../NOTICE-os-packages-relay.tsv): package,

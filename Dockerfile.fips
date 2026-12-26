@@ -314,7 +314,7 @@ WORKDIR /app
 COPY --from=builder /runtime ./
 # The attributions, among them the notice of a package the CLI loads that ships
 # no license file, and the OS-package lists and source terms NOTICE points at.
-COPY NOTICE NOTICE-os-packages.md NOTICE-os-packages-default.tsv NOTICE-os-packages-fips.tsv NOTICE-os-packages-fips-ubi9.tsv /app/
+COPY NOTICE NOTICE-os-packages.md NOTICE-os-packages-default.tsv NOTICE-os-packages-fips.tsv /app/
 
 # The profile the job-API gate reads at runtime, and the bind the published
 # port reaches.

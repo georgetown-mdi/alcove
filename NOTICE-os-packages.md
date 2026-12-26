@@ -51,7 +51,7 @@ It does not reach three things:
   [`docs/spec/CONTAINER_IMAGES.md`](docs/spec/CONTAINER_IMAGES.md) records.
 - The image built on Red Hat's UBI 9 from `support/fips-base/Dockerfile`, at the
   base `support/fips-ubi9/Dockerfile` pins. Its packages, Node.js among them,
-  are in [`NOTICE-os-packages-fips-ubi9.tsv`](NOTICE-os-packages-fips-ubi9.tsv).
+  are in the repository's [`NOTICE-os-packages-fips-ubi9.tsv`](NOTICE-os-packages-fips-ubi9.tsv).
   No release publishes this image, and nothing below names where the source of
   its packages is published.
 - This repository's own npm tree, its vendored components, and their upstreams.

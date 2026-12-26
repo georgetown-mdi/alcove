@@ -53,7 +53,6 @@ export const ATTRIBUTION_FILES = [
   "NOTICE-os-packages.md",
   "NOTICE-os-packages-default.tsv",
   "NOTICE-os-packages-fips.tsv",
-  "NOTICE-os-packages-fips-ubi9.tsv",
 ];
 
 /** The files the tree takes from the Node.js release zip, into node\. */

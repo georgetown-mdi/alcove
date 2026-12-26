@@ -260,9 +260,6 @@ The container images this repository publishes also redistribute their base
 distributions' operating-system packages, which no entry above reaches. Those
 packages are listed beside this file, one list per image, in
 NOTICE-os-packages-default.tsv, NOTICE-os-packages-fips.tsv and
-NOTICE-os-packages-sftp-relay.tsv.
-NOTICE-os-packages-fips-ubi9.tsv lists those of an image on Red Hat's UBI 9,
-which this repository builds and does not publish.
-NOTICE-os-packages.md states where the corresponding source for the published
-images' packages is published, and that the project makes no separate offer of
-source.
+NOTICE-os-packages-sftp-relay.tsv;
+NOTICE-os-packages.md states where the corresponding source for them is
+published, and that the project makes no separate offer of source.
