@@ -23,6 +23,9 @@ All three run the same protocol, so you and your partner do not have to pick the
   It writes the configuration and runs one exchange for you, so you can try an exchange with test data before moving it to the command line.
   Read [the console guide](CONSOLE.md).
 
+For the command line app and the console, the Docker image is the recommended default.
+For a Windows computer with no container engine: [Installing Alcove on Windows without a container](NATIVE_INSTALL.md).
+
 How many records each one handles, and roughly how long an exchange takes: [How large an exchange can be](DEPLOYMENT.md#how-large-an-exchange-can-be).
 
 ## User guides

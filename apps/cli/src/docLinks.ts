@@ -66,6 +66,15 @@ export const DECLARE_COLUMN_TYPE_DOC_URL = docsSectionUrl(
 );
 
 /**
+ * The native install page's section on a file server `alcove doctor probe`
+ * cannot find or connect to.
+ */
+export const NATIVE_FILE_SERVER_DOC_URL = docsSectionUrl(
+  "NATIVE_INSTALL",
+  "when-the-file-server-cannot-be-reached",
+);
+
+/**
  * The Windows file-drop troubleshooting page. It lives under `support/`, which
  * the project site does not publish, so it is linked in the repository.
  */

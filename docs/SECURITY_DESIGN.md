@@ -125,7 +125,7 @@ An `alcove.yaml` written with `@path` references to credentials rather than the 
 
 ### Single-party console trust boundary
 
-The console is a container that drives the party's own `alcove` exchange behind a server-side job API, so an operator runs a single exchange (config, secret, input, and results in one mounted working folder) without invoking the CLI by hand. It serves one party, inside that party's trust boundary, and is never a shared rendezvous between the two parties, who still meet only over the exchange channel itself. The invariant is single-operator:
+The console is a server on the operator's own machine, in the container image or the [Windows install without a container](NATIVE_INSTALL.md), that drives the party's own `alcove` exchange behind a job API, so an operator runs a single exchange (config, secret, input, and results in one working folder) without invoking the CLI by hand. It serves one party, inside that party's trust boundary, and is never a shared rendezvous between the two parties, who still meet only over the exchange channel itself. The invariant is single-operator:
 
 - **Dark unless turned on.** The job API does nothing unless the deployment is a console build with a data root configured; the hosted `apps/web` deployment serves every job route disabled (`404`). Outbound SFTP exists only when the operator authors an SFTP connection for the single exchange.
 - **One operator, no tenants.** The API has no per-request authentication and no per-tenant isolation. Its reach is bounded by the deployment -- container isolation, the publish binding, and the host and agency firewall -- not by an app-level check.
@@ -133,6 +133,11 @@ The console is a container that drives the party's own `alcove` exchange behind 
 - **The server composes every CLI input.** The operator submits a typed, schema-validated intent, and the server builds every connection path, directory, and credential file from it. Only schema-validated values from the run intent and the authored connection, in fixed flag positions (such as `--peer-id=`, `--server-username=`, and `--outbound-path=`), reach the CLI as arguments, so a run can only reach the one server the operator authored.
 - **State is memory-only.** Job state lives in server memory and is never persisted; a restart forgets it, cancelling any in-flight run. The completed job's working directory survives and still holds that job's key file and config -- a finished SFTP job's directory pairs the current shared secret with a partner-reachable rendezvous locator, so delete it promptly after retrieving the result.
 - **Mounted directories are trusted local data.** The only untrusted input is the remote partner's material arriving over the rendezvous channel, which the exchange protocol protects (see [Channel security](#channel-security)).
+
+**On the Windows install without a container**, two of those bounds differ:
+
+- **No container isolation.** The console and the exchanges it runs can reach every file and network address the operator's Windows account can.
+- **Loopback is shared by everyone signed in to the machine.** On a Remote Desktop or virtual-desktop host, other signed-in users can reach the API at `127.0.0.1`, and through it the operator's files. Run the console only on a computer the operator alone uses.
 
 **What violates the invariant** is any deployment that lets a second party reach the API. Publishing the port beyond host loopback, or fronting it with a reverse proxy that routes a second party to it, does exactly that, and because the API is unauthenticated any such exposure re-exposes it unauthenticated. The publish binding is in [CONSOLE.md](CONSOLE.md#reachable-only-where-you-publish-it) and the mount guidance in [CONSOLE.md](CONSOLE.md#turning-the-job-api-on); the wire contract and validation rules are in [SERVER_JOB_API.md](spec/SERVER_JOB_API.md), [SERVER_JOB_CONNECTIONS.md](spec/SERVER_JOB_CONNECTIONS.md), [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md), and [SERVER_JOB_HANDOFF.md](spec/SERVER_JOB_HANDOFF.md).
 

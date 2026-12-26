@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 
 import {
   DECLARE_COLUMN_TYPE_DOC_URL,
+  NATIVE_FILE_SERVER_DOC_URL,
   OUT_OF_SYNC_TOKENS_DOC_URL,
   OWN_SETTINGS_DOC_URL,
   RELAY_CHECK_DOC_URL,
@@ -59,6 +60,15 @@ describe("the CLI's documentation links are full URLs", () => {
   ])("%s names a section docs/CLI.md has", (url, expected, heading) => {
     expect(url).toBe(expected);
     expect(headingsOf("docs/CLI.md")).toContain(heading);
+  });
+
+  test("the file-server link names a section docs/NATIVE_INSTALL.md has", () => {
+    expect(NATIVE_FILE_SERVER_DOC_URL).toBe(
+      "https://alcoveproject.org/docs/NATIVE_INSTALL#when-the-file-server-cannot-be-reached",
+    );
+    expect(headingsOf("docs/NATIVE_INSTALL.md")).toContain(
+      "When the file server cannot be reached",
+    );
   });
 
   test("the troubleshooting page is linked where the repository holds it", () => {

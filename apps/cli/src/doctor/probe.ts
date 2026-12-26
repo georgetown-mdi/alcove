@@ -8,9 +8,13 @@ import {
   stripExtendedAcls,
   writeFileOwnerOnly,
 } from "@alcove/party-files/fileUtils";
+import { defaultSigningFolder } from "@alcove/cli-contract/signing-identity-location";
 import { shellWord } from "@alcove/party-files/commandLine";
 
-import { windowsTroubleshootingSection } from "../docLinks";
+import {
+  NATIVE_FILE_SERVER_DOC_URL,
+  windowsTroubleshootingSection,
+} from "../docLinks";
 import { MAX_DIRECTORY_ENTRIES } from "../connection/listingGuard";
 import { writeStderrLine } from "../util/exitGate";
 import type { CommandResult, CommandRunner } from "./runner";
@@ -604,6 +608,31 @@ function freeSpaceCheck(listing: CommandResult): DoctorCheckRecord {
   return ok("free_space", summary);
 }
 
+/** The failure of the port check, in the container image or outside it. */
+function unreachableCheck(server: string, inImage: boolean): DoctorCheckRecord {
+  const summary = `cannot reach ${server}:${SMB_PORT}.`;
+  if (!inImage)
+    return fail(
+      "tcp_445",
+      summary,
+      "a VPN that is not connected, a firewall, or a server that is off or " +
+        "refuses this computer can each be the cause.",
+      "check that the shared folder opens on this computer, in File Explorer " +
+        `on Windows. See ${NATIVE_FILE_SERVER_DOC_URL}`,
+    );
+  return fail(
+    "tcp_445",
+    summary,
+    "this machine may reach the network through address translation, as a " +
+      "container runtime does, so to the file server it can look like a " +
+      "different machine than Windows does. A VPN that routes only the " +
+      "Windows side, a host firewall rule, or a server-side address " +
+      "restriction blocks it while File Explorer keeps working.",
+    "if you are on a VPN, that is the likely cause. See " +
+      windowsTroubleshootingSection("The container cannot reach the server"),
+  );
+}
+
 /**
  * Run the userspace SMB checks and report a verdict. Performs no mount and
  * changes nothing on the share except the probe files it creates and removes,
@@ -614,6 +643,7 @@ export async function runProbe(
   deps: ProbeDeps = REAL_PROBE_DEPS,
 ): Promise<DoctorReport> {
   const checks: DoctorCheckRecord[] = [];
+  const { inImage } = defaultSigningFolder();
   const finish = (): DoctorReport => ({
     mode: "probe",
     checks: padSkipped(checks, PROBE_CHECK_IDS, PROBE_CHECK_NAMES),
@@ -636,9 +666,11 @@ export async function runProbe(
             "can fail here.",
           `on Windows, run Resolve-DnsName ${input.server} and use the full ` +
             "name or the address it prints. See " +
-            windowsTroubleshootingSection(
-              "The container cannot find the server",
-            ),
+            (inImage
+              ? windowsTroubleshootingSection(
+                  "The container cannot find the server",
+                )
+              : NATIVE_FILE_SERVER_DOC_URL),
         ),
       );
       return finish();
@@ -647,21 +679,7 @@ export async function runProbe(
   }
 
   if (!(await deps.connectTcp(input.server, SMB_PORT, TCP_PROBE_TIMEOUT_MS))) {
-    checks.push(
-      fail(
-        "tcp_445",
-        `cannot reach ${input.server}:${SMB_PORT}.`,
-        "this machine may reach the network through address translation, as a " +
-          "container runtime does, so to the file server it can look like a " +
-          "different machine than Windows does. A VPN that routes only the " +
-          "Windows side, a host firewall rule, or a server-side address " +
-          "restriction blocks it while File Explorer keeps working.",
-        "if you are on a VPN, that is the likely cause. See " +
-          windowsTroubleshootingSection(
-            "The container cannot reach the server",
-          ),
-      ),
-    );
+    checks.push(unreachableCheck(input.server, inImage));
     return finish();
   }
   checks.push(ok("tcp_445", `port ${SMB_PORT} is open.`));
