@@ -141,6 +141,10 @@ import {
 } from "../refusedRuns";
 import { assertNoConnectionPlaceholder } from "../config/exchangeConfig";
 import {
+  unusedConnectionSettings,
+  warnUnusedSettings,
+} from "../config/unusedSettings";
+import {
   assertMatchingKeyAvailable,
   runExchangeFromConfiguration,
 } from "./exchange";
@@ -243,6 +247,7 @@ import {
   warnLowPollingFrequency,
   warnOptionsOverridesIgnoredOffline,
   warnServerOverridesIgnoredOffline,
+  warnSharedFolderServerFlags,
   warnUnsupportedFileSyncFlags,
   type CommonBootstrapOptions,
 } from "../optionDefinitions";
@@ -2126,6 +2131,9 @@ async function validateOnlineAccept(
       },
       log,
     );
+    warnSharedFolderServerFlags(connection.channel, options, log);
+    // A kept SFTP server's provider options are read without loadConfig.
+    warnUnusedSettings(unusedConnectionSettings(connection), log);
     // Warn when --connection-per-poll is paired with a short poll interval. Built
     // from the URL (endpoint-seeded), so `connection` has the effective mode
     // and interval; a no-op off sftp (the mode is SFTP-only).

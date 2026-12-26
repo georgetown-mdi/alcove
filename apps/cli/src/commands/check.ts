@@ -15,6 +15,7 @@ import {
   type CheckRemedy,
   type CheckSigning,
   type CheckUnfinishedRun,
+  type CheckWarning,
 } from "@alcove/cli-contract";
 import { defaultSigningFolder } from "@alcove/cli-contract/signing-identity-location";
 import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
@@ -80,10 +81,19 @@ import {
   type ConfigAsWritten,
 } from "../config/exchangeConfig";
 import {
+  repeatedPayloadSend,
+  shownWarning,
+  unusedAuthentication,
+  unusedConnectionSettings,
+} from "../config/unusedSettings";
+import {
   assertFolderLists,
   checkFiledropDirectory,
 } from "../connection/localFSClient";
-import { gatherRelayCandidate } from "../connection/webrtc/weriftPeer";
+import {
+  emptyStunListWarning,
+  gatherRelayCandidate,
+} from "../connection/webrtc/weriftPeer";
 import { CHECK_DOC_URL } from "../docLinks";
 import {
   checkKeyFileExpiry,
@@ -881,6 +891,7 @@ async function prepareRelays(
   try {
     return await prepareRelayCheck({
       ...files,
+      unusedReported: true,
       writeStatementLine: asking.writeStatementLine,
       ...(asking.fetch !== undefined && { fetch: asking.fetch }),
       ...(asking.now !== undefined && { now: asking.now }),
@@ -1029,6 +1040,31 @@ function statedProblems({
   ];
 }
 
+/** The settings the configuration writes that a run does not use, in the words
+ * a run warns with. */
+function unusedSettings({
+  spec,
+  document,
+  injectedAuth,
+}: ConfigAsWritten): CheckWarning[] {
+  const { connection } = spec;
+  const stun =
+    connection.channel === "webrtc"
+      ? emptyStunListWarning(connection)
+      : undefined;
+  return [
+    ...unusedAuthentication(
+      injectedAuth.map(({ key }) => key),
+      spec.keyStore === undefined ? "file" : "vault",
+    ),
+    ...repeatedPayloadSend(document),
+    ...unusedConnectionSettings(connection),
+    ...(stun === undefined
+      ? []
+      : [{ setting: "connection.stun", message: stun }]),
+  ];
+}
+
 /** What {@link configurationProblems} checks beyond the files and folders. */
 export interface CheckOptions {
   /** The key file a run reads; unset, the one beside the configuration. */
@@ -1048,7 +1084,8 @@ export interface CheckOptions {
  * its time limit, and what was learned of the relays where a run uses them and
  * they were to be asked. The common ID columns no linkage key reads are
  * returned beside the problems, not as one, as is what to report of signed
- * receipts and the note an earlier run left beside the key file.
+ * receipts, the note an earlier run left beside the key file, and the settings
+ * a run does not use.
  * Each file and folder is checked under the connection's
  * `server_connect_timeout_ms`, the bound a run's folder check has. Nothing is
  * written, and the signing identity is loaded only where the configuration
@@ -1071,8 +1108,10 @@ export async function configurationProblems(
   unusedCommonIds: string[];
   signedReceipts?: SignedReceipts;
   unfinishedRun?: CheckUnfinishedRun;
+  warnings: CheckWarning[];
 }> {
-  const { spec, document } = readConfigAsWritten(configFile);
+  const asWritten = readConfigAsWritten(configFile);
+  const { spec, document } = asWritten;
   const timeoutMs =
     spec.connection.options?.serverConnectTimeoutMs ??
     DEFAULT_SERVER_CONNECT_TIMEOUT_MS;
@@ -1167,6 +1206,7 @@ export async function configurationProblems(
     unusedCommonIds: commonIdsInNoKey(spec),
     ...(signedReceipts !== undefined && { signedReceipts }),
     ...(unfinishedRun !== undefined && { unfinishedRun }),
+    warnings: unusedSettings(asWritten),
   };
 }
 
@@ -1433,7 +1473,8 @@ const WRITE_UNCHECKED_LINE = "Write access to folders was not checked.";
  * line naming the file and the count, then each problem as its setting and
  * cause, with the remedy on a line under it, and under a remedy that replaces
  * the signing identity, what that means for partners. Where the relays were
- * asked, a line then names each that answered. A line then says of
+ * asked, a line then names each that answered. Each of `warnings` then gets a
+ * line. A line then says of
  * `signedReceipts` whether they are on or off, where the signing key is, and
  * for off the command that turns them on; for a key missing from a named
  * path, how to make one goes under that problem. `given` holds the files the
@@ -1453,6 +1494,7 @@ export function problemsReport(
   unusedCommonIds: readonly string[] = [],
   signedReceipts?: SignedReceipts,
   unfinishedRun?: CheckUnfinishedRun,
+  warnings: readonly CheckWarning[] = [],
 ): string {
   const file = shownPath(configFile);
   const count =
@@ -1504,6 +1546,7 @@ export function problemsReport(
       ),
       `For more on each relay, run ${commandOverGivenFiles("alcove relay check", given)}`,
     );
+  lines.push(...warnings.map(({ message }) => shownWarning(message)));
   lines.push(...signedReceiptsLines(signedReceipts, configFile));
   if (unfinishedRun !== undefined)
     lines.push(unfinishedRunNotice(unfinishedRun, "check"));
@@ -1539,11 +1582,12 @@ export function builder(cmd: Argv): Argv {
           "every exchange is refused under: an expired legal agreement, or\n" +
           "no result for either party. On Windows, write access to folders\n" +
           "is not checked. Also say where an earlier run left a note that\n" +
-          "it may have sent data and saved no exchange record, which is not\n" +
-          "a problem. With --relay, also ask each relay a run uses whether\n" +
-          "it answers, as alcove relay check does. Each problem is printed\n" +
-          "with its setting, its cause, and what to do, and the command\n" +
-          "then exits 78. Runs no exchange and writes no file.\n" +
+          "it may have sent data and saved no exchange record, and name each\n" +
+          "setting a run does not use. Neither is a problem. With --relay,\n" +
+          "also ask each relay a run uses whether it answers, as alcove\n" +
+          "relay check does. Each problem is printed with its setting, its\n" +
+          "cause, and what to do, and the command then exits 78. Runs no\n" +
+          "exchange and writes no file.\n" +
           "--relay can enroll the exchange's relay key at the registrar\n" +
           "your partner's invitation names, as a run does; without it, the\n" +
           "command contacts no host, and reads no credential file's\n" +
@@ -1609,6 +1653,7 @@ export async function handler(argv: Arguments): Promise<void> {
         unusedCommonIds,
         signedReceipts,
         unfinishedRun,
+        warnings,
       } = await configurationProblems(configPath, {
         keyFile,
         ...(argv["relay"] === true && {
@@ -1628,6 +1673,7 @@ export async function handler(argv: Arguments): Promise<void> {
         problems,
         signing,
         ...(unfinishedRun !== undefined && { unfinishedRun }),
+        ...(warnings.length > 0 && { warnings }),
       };
       const unchecked =
         process.platform === "win32" ? `${WRITE_UNCHECKED_LINE}\n` : "";
@@ -1647,6 +1693,7 @@ export async function handler(argv: Arguments): Promise<void> {
               unusedCommonIds,
               signedReceipts,
               unfinishedRun,
+              warnings,
             )}\n${unchecked}`,
       );
       // Not process.exit: the report may still be draining to a pipe.

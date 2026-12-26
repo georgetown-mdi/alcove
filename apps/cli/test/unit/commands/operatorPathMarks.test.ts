@@ -45,10 +45,7 @@ import {
   certificateModeIdentityLocation,
   resolveSigningPersist,
 } from "../../../src/commands/exchange";
-import {
-  loadConfig,
-  warnAndStripInjectedAuthFields,
-} from "../../../src/config/exchangeConfig";
+import { loadConfig } from "../../../src/config/exchangeConfig";
 import {
   handler as fingerprintHandler,
   readConfigHints,
@@ -624,16 +621,6 @@ test("an in-place config edit that cannot read the file names the path once, wit
 // --- log and prompt lines ----------------------------------------------------
 
 const LINES: readonly SinkCase<LineOutcome>[] = [
-  {
-    name: "exchange: an injected authentication field it ignores",
-    says: ["is ignored; the shared secret comes from"],
-    drive: async () => {
-      const filePath = backslashedPath("alcove.yaml");
-      const { log, lines } = stubLog();
-      warnAndStripInjectedAuthFields({ shared_secret: "x" }, filePath, log);
-      return { filePath, lines };
-    },
-  },
   {
     name: "exchange: the spec it loaded",
     says: ["loaded exchange spec from"],

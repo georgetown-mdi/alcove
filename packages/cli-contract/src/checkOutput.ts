@@ -212,13 +212,25 @@ export interface CheckSigning {
 }
 
 /**
+ * A setting the configuration writes that a run does not use: the `setting`, as
+ * the configuration file spells it, and in `message` the line a run warns with,
+ * which says what the run does instead.
+ */
+export interface CheckWarning {
+  setting: string;
+  message: string;
+}
+
+/**
  * The object `alcove check --json` prints as one JSON line. `signing` is absent
  * from a line an earlier version printed. `unfinishedRun` is present only where
- * such a note is there, and is not a problem.
+ * such a note is there, and `warnings` only where there is one; neither is a
+ * problem.
  */
 export interface CheckOutput {
   version: typeof CHECK_OUTPUT_VERSION;
   problems: CheckProblem[];
   signing?: CheckSigning;
   unfinishedRun?: CheckUnfinishedRun;
+  warnings?: CheckWarning[];
 }

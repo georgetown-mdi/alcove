@@ -80,6 +80,7 @@ import {
   parseCommonBootstrapArgs,
   warnConnectionPerPollShortInterval,
   warnLowPollingFrequency,
+  warnSharedFolderServerFlags,
   warnUnsupportedFileSyncFlags,
   type CommonBootstrapOptions,
   type ConnectionOverrideOptions,
@@ -823,8 +824,10 @@ export async function handler(argv: Arguments): Promise<void> {
       // dataset read, so nothing else is reported or done on the way to it.
       if (channel === "webrtc")
         throw new UsageError(QUICK_EXCHANGE_WEBRTC_REFUSED);
-      if (channel !== undefined)
+      if (channel !== undefined) {
         warnUnsupportedFileSyncFlags(channel, options, log);
+        warnSharedFolderServerFlags(channel, options, log);
+      }
       // Warn when the --polling-frequency override is set aggressively low (a
       // sub-second poll can trip an SFTP server's anti-flood protection); no-op when
       // the flag was not passed. Pass the resolved channel so this is silent on a
@@ -872,8 +875,7 @@ export async function handler(argv: Arguments): Promise<void> {
       if (options.save) assertPathsSavable({ connection }, options.configFile);
       // The quick path asks nothing and requires nothing: `--identity` rides
       // into the terms when it names this party, and the terms have none when
-      // it does not. A blank value is what a scripted `--identity "$ORG"` sends
-      // with ORG unset, so it is treated as absent rather than as an empty label.
+      // it does not.
       const prepared = await prepareDataset(
         optionalIdentity(options.identity),
         input,

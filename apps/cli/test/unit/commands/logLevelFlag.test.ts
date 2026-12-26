@@ -51,9 +51,15 @@ test("logLevelFlag: an absent --log-level resolves to info", () => {
   expect(logLevelFlag(argv({}))).toBe(logLibrary.levels.INFO);
 });
 
-test("logLevelFlag: an empty --log-level resolves to info", () => {
-  expect(logLevelFlag(argv({ "log-level": "" }))).toBe(logLibrary.levels.INFO);
-});
+test.each(["", "  "])(
+  "logLevelFlag: an empty --log-level is refused",
+  (given) => {
+    expect(() => logLevelFlag(argv({ "log-level": given }))).toThrow(
+      "--log-level is empty; give silent, error, warn, info, debug, trace, or " +
+        "omit the flag to use info.",
+    );
+  },
+);
 
 test.each([
   ["silent", logLibrary.levels.SILENT],

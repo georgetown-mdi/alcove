@@ -34,6 +34,7 @@ import type {
   ExchangeSpecAwaitingAddress,
 } from "./exchangeSpec.ts";
 import { provisionRequest, serverProvisionOf } from "./serverProvision.ts";
+import { mistypedSftpProviderOptions } from "./sftpProviderOptions.ts";
 
 /** One setting no run can use. */
 export interface UnusableSetting {
@@ -274,7 +275,14 @@ function unusableConnectionSettings(
       : undefined;
   return [
     ...(connection.channel === "sftp"
-      ? unusableSftpServer(connection.server)
+      ? [
+          ...unusableSftpServer(connection.server),
+          // The path stops at the map: its keys keep the casing they are
+          // written in, which a path in snake_case would misname.
+          ...mistypedSftpProviderOptions(connection.providerOptions).map(
+            (message) => ({ path: ["connection", "providerOptions"], message }),
+          ),
+        ]
       : []),
     ...(connection.channel === "webrtc"
       ? [

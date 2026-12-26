@@ -68,6 +68,8 @@ export interface RelayCheckOptions {
   fetch?: typeof globalThis.fetch;
   now?: Date;
   boundMs?: number;
+  /** The caller reports the settings the file writes and a run does not use. */
+  unusedReported?: boolean;
 }
 
 /**
@@ -124,7 +126,11 @@ export async function prepareRelayCheck(
   const { connection: loaded, authentication } =
     await loadConfigOpeningKeyStore(
       { configFile: options.configFile, keyFile: options.keyFile },
-      { unread: settingsUnreadByRelayCommands() },
+      {
+        unread: settingsUnreadByRelayCommands(),
+        flagsReported: options.unusedReported,
+        unusedReported: options.unusedReported,
+      },
       (connection, keyStore) => {
         relayCheckConnection(connection);
         if (keyStore.kind === "vault")

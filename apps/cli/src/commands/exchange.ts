@@ -106,6 +106,10 @@ import {
   checkLinkageSatisfiability,
   RUN_BLOCK_CONSEQUENCE,
 } from "./linkagePreflight";
+import {
+  payloadSendNotInInput,
+  warnUnusedSettings,
+} from "../config/unusedSettings";
 import { warnOnValueConstraints } from "./valueConstraintWarnings";
 import {
   runProtocol,
@@ -516,6 +520,10 @@ export async function prepareDataset(
     sanitizedColumnPositions,
   );
   warnOnValueConstraints(prepared, log);
+  warnUnusedSettings(
+    payloadSendNotInInput(exchangeDataSpec.linkageTerms, columns),
+    log,
+  );
   // The terms-side enforcement of an acceptance: the `deduplicate`
   // the invitation declared for the inviting party's own side, written by the
   // accept paths into the config this run loads. Restored so the partner's

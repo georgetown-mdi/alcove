@@ -29,6 +29,7 @@ import {
 import {
   durationFlagMs,
   durationFlagSeconds,
+  identityFlag,
   MAX_TIMEOUT_HELP,
   MAX_TIMEOUT_SECONDS,
   nonNegativeIntFlag,
@@ -874,7 +875,7 @@ export function parseCommonBootstrapArgs(
   return {
     configFile: configFileFlag(argv),
     keyFile: keyFileFlag(argv),
-    identity: singleValue(argv, "identity") as string | undefined,
+    identity: identityFlag(argv),
     serverPort: serverPortFlag(argv),
     serverUsername: replacingFlag(
       argv,
@@ -1193,6 +1194,27 @@ export function warnUnsupportedFileSyncFlags(
     log.info(
       `${flag} has no effect on the ${channel} channel and will be ignored; ` +
         "it is only supported on sftp and filedrop",
+    );
+}
+
+/**
+ * Warn of each server sign-in flag and `--server-port` given for a shared
+ * folder, which has no server. A no-op on every other channel. Names the flag
+ * alone: a value can be a secret.
+ */
+export function warnSharedFolderServerFlags(
+  channel: ConnectionConfig["channel"],
+  flags: ConnectionFlagsWhere<{ webrtcNotice: string }>,
+  log: { warn: (message: string) => void },
+): void {
+  if (channel !== "filedrop") return;
+  for (const flag of flagsSet(
+    flags,
+    (entry) => entry.webrtcNotice !== undefined,
+  ))
+    log.warn(
+      `${flag} is not used: the exchange runs over a shared folder, which ` +
+        "has no server to sign in to. Leave the flag out.",
     );
 }
 

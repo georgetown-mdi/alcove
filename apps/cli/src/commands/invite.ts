@@ -166,6 +166,7 @@ import {
   warnLowPollingFrequency,
   warnOptionsOverridesIgnoredOffline,
   warnServerOverridesIgnoredOffline,
+  warnSharedFolderServerFlags,
   warnUnsupportedFileSyncFlags,
   warnUnsupportedWebRTCServerFlags,
   type CommonBootstrapOptions,
@@ -1159,6 +1160,7 @@ async function validateOnlineInvite(
   // that sub-group on sftp alone, so every --server-* flag typed at this
   // command's ws:/wss: URL is dropped, credentials included.
   warnUnsupportedWebRTCServerFlags(connection.channel, options, log, "url");
+  warnSharedFolderServerFlags(connection.channel, options, log);
   // A webrtc endpoint holds no scheme, so a plaintext coordination server is
   // one thing this invitation cannot convey: the acceptor seeded from it
   // resolves TLS and would meet nobody. Name it where the operator can still

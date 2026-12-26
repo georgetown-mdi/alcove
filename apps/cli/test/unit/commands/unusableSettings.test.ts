@@ -141,6 +141,18 @@ const CASES: Array<{ name: string; config: object; setting: string }> = [
     setting: "standardization.0.steps.0.params",
   },
   {
+    name: "a provider option",
+    config: {
+      connection: {
+        channel: "sftp",
+        server: { host: "sftp.invalid", username: "agency-a" },
+        provider_options: { keepaliveInterval: SECRET },
+      },
+      linkage_terms: LINKAGE_TERMS,
+    },
+    setting: "connection.provider_options",
+  },
+  {
     name: "the date format",
     config: stepConfig({
       function: "parse_date",
@@ -186,9 +198,12 @@ describe.each(CASES)("every command agrees on $name", ({ config, setting }) => {
       `--config-file=${configFile}`,
       "connection.options.poll_interval_ms=30000",
     );
-    // An edit cannot correct a cleaning step, so one the file holds is let by.
-    const stepLeft = setting.startsWith("standardization");
-    if (stepLeft) {
+    // An edit cannot correct a cleaning step or a provider option, so one the
+    // file holds is let by.
+    const left =
+      setting.startsWith("standardization") ||
+      setting === "connection.provider_options";
+    if (left) {
       expect(set.exit).toBe("");
       expect(fs.readFileSync(configFile, "utf8")).toContain("30000");
       writeConfig(config);
@@ -200,7 +215,7 @@ describe.each(CASES)("every command agrees on $name", ({ config, setting }) => {
       path.join(dir, "out.csv"),
     );
     expect(set.stderr).toContain(refusal);
-    for (const { exit, stderr } of [...(stepLeft ? [] : [set]), exchange]) {
+    for (const { exit, stderr } of [...(left ? [] : [set]), exchange]) {
       expect(exit).toBe("exit:64");
       expect(stderr).toContain(refusal);
       expect(stderr).not.toContain(SECRET);

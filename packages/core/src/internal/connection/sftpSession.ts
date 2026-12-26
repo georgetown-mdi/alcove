@@ -35,11 +35,10 @@ import {
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import { sftpDialHost } from "@alcove/connection-settings/sftpUrl";
 import {
-  hostKeyBlob,
-  settleVerify,
-  SFTP_PROVIDER_OPTIONS_ALLOWLIST,
   SFTP_ALGORITHMS_ALLOWED_SUBKEYS,
-} from "./sftpConnect.ts";
+  SFTP_PROVIDER_OPTIONS_ALLOWLIST,
+} from "../../config/sftpProviderOptions.ts";
+import { hostKeyBlob, settleVerify } from "./sftpConnect.ts";
 import type { PresentedHostKey } from "../../utils/sshHostKey.ts";
 import type { FileTransportClient } from "../../connection/fileSyncConnection.ts";
 
@@ -201,8 +200,8 @@ export class SftpSession {
   /**
    * Copy the operator's opaque `providerOptions` into `connectOptions`, filtered
    * through {@link SFTP_PROVIDER_OPTIONS_ALLOWLIST}. A non-allowlisted key is
-   * dropped with an info line (so an operator who relied on it can see why it had no
-   * effect); `algorithms` passes through with its sub-object filtered by
+   * dropped with a debug line (the CLI warns of it once, on reading the
+   * configuration); `algorithms` passes through with its sub-object filtered by
    * {@link filterAlgorithms}. Called before the security-critical fields are
    * assigned, so an allowlisted key that ever collided with one of Alcove's own
    * host/credential fields would still lose to the structured value assigned
@@ -229,7 +228,7 @@ export class SftpSession {
       if (!SFTP_PROVIDER_OPTIONS_ALLOWLIST.has(key)) {
         this.deps
           .log()
-          .info(
+          .debug(
             `[${this.deps.role()}] ignoring connection.providerOptions.` +
               `${redactAndSanitizeForDisplay(keyNameForMessage(key))}: not in the allowed set of SFTP ` +
               `transport-tuning options. The connection target, credentials, ` +
@@ -251,7 +250,7 @@ export class SftpSession {
   /**
    * Filter an operator-supplied ssh2 `algorithms` value to the allowed
    * sub-categories (see {@link SFTP_ALGORITHMS_ALLOWED_SUBKEYS}), dropping
-   * `serverHostKey` and any unrecognized sub-key with an info line. Returns the
+   * `serverHostKey` and any unrecognized sub-key with a debug line. Returns the
    * filtered object, or `undefined` when the value is not a plain object or
    * nothing survives the filter -- so the `algorithms` key is omitted entirely
    * rather than forwarded as an empty object.
@@ -262,7 +261,7 @@ export class SftpSession {
     if (typeof value !== "object" || value === null || Array.isArray(value)) {
       this.deps
         .log()
-        .info(
+        .debug(
           `[${this.deps.role()}] ignoring connection.providerOptions.algorithms: ` +
             `expected an object of algorithm categories`,
         );
@@ -275,7 +274,7 @@ export class SftpSession {
       } else {
         this.deps
           .log()
-          .info(
+          .debug(
             `[${this.deps.role()}] ignoring connection.providerOptions.algorithms.` +
               `${redactAndSanitizeForDisplay(keyNameForMessage(subKey))}: only ` +
               `${[...SFTP_ALGORITHMS_ALLOWED_SUBKEYS].join("/")} may be tuned ` +

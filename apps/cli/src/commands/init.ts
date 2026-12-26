@@ -46,6 +46,7 @@ import { runOrExit } from "../util/exit";
 import {
   assertNoUnknownOptions,
   csvDelimiterFlag,
+  identityFlag,
   singleValue,
 } from "../util/flags";
 import {
@@ -146,7 +147,7 @@ export async function handler(argv: Arguments): Promise<void> {
       // error before any question is asked or any file is written; what the
       // value means is decided below, once it is known whether this run can ask
       // for one instead.
-      const identityFlag = singleValue(argv, "identity") as string | undefined;
+      const typedIdentity = identityFlag(argv);
       // Read with the other flags so a malformed value is a usage error before
       // anything is read or written. It reads the input file below AND is
       // written into the template, so the next run against that file needs no
@@ -206,7 +207,7 @@ export async function handler(argv: Arguments): Promise<void> {
       // scaffold to hand-edit, not a runnable config.
       const identity =
         (await identityFromFlagOrPrompt(
-          identityFlag,
+          typedIdentity,
           interactive
             ? () => askIdentityAtPrompt(INIT_IDENTITY_QUESTION)
             : undefined,

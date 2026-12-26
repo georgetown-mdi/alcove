@@ -429,3 +429,49 @@ describe("what a command leaves out", () => {
     ).toHaveLength(1);
   });
 });
+
+describe("connection.provider_options", () => {
+  const withOptions = (channel: "sftp" | "webrtc", options: object): object => {
+    const config = (channel === "sftp" ? sftp({}) : webrtc({})) as {
+      connection: object;
+    };
+    Object.assign(config.connection, { provider_options: options });
+    return config;
+  };
+
+  test.each<[string, unknown, string]>([
+    ["keepaliveInterval", "often", "is not a number"],
+    ["keepaliveInterval", null, "is not a number"],
+    ["keepaliveInterval", "@interval", "is not a number"],
+    ["keepaliveCountMax", true, "is not a number"],
+    ["strictVendor", "yes", "is not true or false"],
+    ["algorithms", "aes256-ctr", "does not name the kinds"],
+    ["algorithms", ["aes256-ctr"], "does not name the kinds"],
+  ])("refuses %s: %j", (name, value, reason) => {
+    const refusals = found(withOptions("sftp", { [name]: value }));
+    expect(refusals).toHaveLength(1);
+    expect(refusals[0]).toContain(
+      `connection.providerOptions: ${name} ${reason}`,
+    );
+  });
+
+  test("takes each option in its own type, and a name it does not know", () => {
+    expect(
+      found(
+        withOptions("sftp", {
+          keepaliveInterval: 10000,
+          keepaliveCountMax: 3,
+          strictVendor: false,
+          algorithms: { cipher: ["aes256-ctr"] },
+          readyTimeout: "often",
+        }),
+      ),
+    ).toEqual([]);
+  });
+
+  test("judges nothing on webrtc, where nothing reads the map", () => {
+    expect(
+      found(withOptions("webrtc", { keepaliveInterval: "often" })),
+    ).toEqual([]);
+  });
+});

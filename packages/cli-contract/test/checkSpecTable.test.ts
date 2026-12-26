@@ -18,6 +18,7 @@ import {
   type CheckRemedy,
   type CheckSigning,
   type CheckUnfinishedRun,
+  type CheckWarning,
 } from "../src/checkOutput.ts";
 import { expectSpecTableLists, specTableRows } from "../src/testSupport.ts";
 
@@ -30,6 +31,7 @@ const OUTPUT_FIELDS: Record<keyof CheckOutput, true> = {
   problems: true,
   signing: true,
   unfinishedRun: true,
+  warnings: true,
 };
 
 const SIGNING_MEMBERS: Record<keyof CheckSigning, true> = {
@@ -40,6 +42,11 @@ const SIGNING_MEMBERS: Record<keyof CheckSigning, true> = {
 const UNFINISHED_RUN_MEMBERS: Record<keyof CheckUnfinishedRun, true> = {
   path: true,
   startedAt: true,
+};
+
+const WARNING_MEMBERS: Record<keyof CheckWarning, true> = {
+  setting: true,
+  message: true,
 };
 
 const PROBLEM_MEMBERS: Record<keyof CheckProblem, true> = {
@@ -132,6 +139,14 @@ describe("the CLI_EVENTS.md configuration check tables", () => {
       SPEC_PATH,
       "### An unfinished run",
       Object.keys(UNFINISHED_RUN_MEMBERS),
+    );
+  });
+
+  it("lists exactly the members CheckWarning declares", () => {
+    expectSpecTableLists(
+      SPEC_PATH,
+      "### A setting a run does not use",
+      Object.keys(WARNING_MEMBERS),
     );
   });
 

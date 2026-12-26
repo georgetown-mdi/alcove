@@ -73,10 +73,7 @@ import {
   warnThresholdDaysForPolicy,
   EXPIRY_WARN_THRESHOLD_DIVISOR,
 } from "../../../src/commands/exchange";
-import {
-  loadConfig,
-  warnAndStripInjectedAuthFields,
-} from "../../../src/config/exchangeConfig";
+import { loadConfig } from "../../../src/config/exchangeConfig";
 import { PLACEHOLDER_IDENTITY } from "../../../src/partyIdentity";
 import { renderConfigTemplate } from "../../../src/configTemplate";
 import { streamOf, ttyStream, withStdin } from "../../stdinStream";
@@ -1287,7 +1284,7 @@ test("a persisted connection_per_poll: true in an sftp config does not warn it i
 // in alcove.yaml, the invariant that the key-file value always wins, and that an
 // operator-policy (non-injected) field is admitted through. The check runs before
 // schema parsing so any token format (valid or not) triggers the line rather
-// than a ZodError. The secret is a warning, since its value stays in the file.
+// than a ZodError.
 
 test("shared_secret set in the top-level authentication block does not override the key file token", () => {
   const configWithToken = {
@@ -1300,7 +1297,7 @@ test("shared_secret set in the top-level authentication block does not override 
   expect(result.authentication.sharedSecret).toBe(TOKEN_B);
   expect(
     mockState.warnings.some((m) =>
-      m.includes("authentication.shared_secret is ignored"),
+      m.includes("authentication.shared_secret is not used"),
     ),
   ).toBe(true);
 });
@@ -1318,7 +1315,7 @@ test("camelCase sharedSecret in the top-level authentication block does not over
   expect(result.authentication.sharedSecret).toBe(TOKEN_B);
   expect(
     mockState.warnings.some((m) =>
-      m.includes("authentication.sharedSecret is ignored"),
+      m.includes("authentication.shared_secret is not used"),
     ),
   ).toBe(true);
 });
@@ -1336,7 +1333,9 @@ test("expires set in the top-level authentication block does not override the ke
   const result = loadConfig(baseOptions());
   expect(result.authentication.expires).toBe("2030-01-01T00:00:00.000Z");
   expect(
-    mockState.infos.some((m) => m.includes("authentication.expires is set")),
+    mockState.warnings.some((m) =>
+      m.includes("authentication.expires is not used"),
+    ),
   ).toBe(true);
 });
 
@@ -1354,43 +1353,6 @@ test("loadConfig refuses signing.receipt_output as an unrecognized key", () => {
     'Unrecognized key: "receipt_output"',
   );
   expect(mockState.warnings).toEqual([]);
-});
-
-test("warnAndStripInjectedAuthFields admits an operator-policy field and warns on nothing", () => {
-  // An operator-policy field (token_max_age_days) is NOT an injected field, so the
-  // loader must leave it untouched -- no strip, no warning -- and let schema
-  // validation decide its fate. This is a focused check on the loader's strip
-  // step; the end-to-end path (token_max_age_days reaching result.authentication,
-  // and a typo being rejected by the strict schema) is covered by the loadConfig
-  // tests below.
-  const log = getLogger("test");
-  const rawAuth: Record<string, unknown> = { token_max_age_days: 30 };
-  warnAndStripInjectedAuthFields(rawAuth, configFile, log);
-  expect(rawAuth.token_max_age_days).toBe(30);
-  expect(mockState.warnings).toHaveLength(0);
-});
-
-test("warnAndStripInjectedAuthFields strips injected fields but keeps a policy field beside them", () => {
-  const log = getLogger("test");
-  const rawAuth: Record<string, unknown> = {
-    shared_secret: TOKEN_A,
-    expires: "2099-01-01T00:00:00.000Z",
-    token_max_age_days: 30,
-  };
-  warnAndStripInjectedAuthFields(rawAuth, configFile, log);
-  expect(rawAuth.shared_secret).toBeUndefined();
-  expect(rawAuth.expires).toBeUndefined();
-  expect(rawAuth.token_max_age_days).toBe(30);
-  expect(mockState.warnings).toEqual([
-    `${configFile}: authentication.shared_secret is ignored; the shared ` +
-      "secret comes from the key file. Remove the line: a secret written " +
-      "here stays readable by anyone with a copy of this file.",
-  ]);
-  expect(mockState.infos).toEqual([
-    `${configFile}: authentication.expires is set and will be ignored; ` +
-      "expiration is always loaded from the key file (any @-file reference " +
-      "in this field was also not resolved)",
-  ]);
 });
 
 test("a setting nested under a block, which nothing reads, is refused by name", () => {
@@ -2671,29 +2633,6 @@ test("handler takes the run's identity from the configuration", async () => {
     "config-file": configFile,
     "key-file": keyFile,
     "log-level": "silent",
-  } as unknown as Arguments);
-  expect(vi.mocked(prepareForExchange).mock.calls[0][1]).toBe("Test Party");
-});
-
-test("handler treats a blank --identity as absent, falling back to the config", async () => {
-  fs.writeFileSync(configFile, YAML.stringify(minimalFiledropConfig));
-  saveKeyFile(keyFile, {
-    sharedSecret: TOKEN_A,
-    expires: new Date(Date.now() + 365 * 86_400_000).toISOString(),
-  });
-  const input = path.join(dir, "in.csv");
-  fs.writeFileSync(input, "ssn\n123456789\n");
-  vi.mocked(prepareForExchange).mockClear();
-  vi.mocked(runProtocol).mockReset();
-  vi.mocked(runProtocol).mockResolvedValueOnce({ outcome: "completed" });
-  await handler({
-    _: [],
-    $0: "alcove",
-    input,
-    "config-file": configFile,
-    "key-file": keyFile,
-    "log-level": "silent",
-    identity: "   ",
   } as unknown as Arguments);
   expect(vi.mocked(prepareForExchange).mock.calls[0][1]).toBe("Test Party");
 });

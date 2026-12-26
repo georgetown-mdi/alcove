@@ -1,3 +1,4 @@
+import type { CheckWarning } from "@alcove/cli-contract";
 import { anchoredPath } from "@alcove/cli-contract/config-paths";
 import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
 import {
@@ -52,16 +53,13 @@ import {
   type KeyFile,
 } from "../keyFile";
 import { fileKeyStore, type KeyStore } from "../keyStore";
-import {
-  keyStoreWords,
-  VAULT_RE_INVITE_CLAUSE,
-  type KeyStoreKind,
-} from "../keyStoreWords";
+import { VAULT_RE_INVITE_CLAUSE, type KeyStoreKind } from "../keyStoreWords";
 import { configFileVaultKeyStore, type VaultKeyStore } from "../vaultKeyStore";
 import {
   connectionOverridesFrom,
   warnConnectionPerPollShortInterval,
   warnLowPollingFrequency,
+  warnSharedFolderServerFlags,
   warnUnsupportedFileSyncFlags,
   warnUnsupportedWebRTCServerFlags,
   type CommonBootstrapOptions,
@@ -71,6 +69,12 @@ import type { AuthPersist, ProtocolConnectionConfig } from "../protocol";
 import { resolveExchangeSpecRefsReadBy } from "../util/atSignRefs";
 
 import { loadConfigKeyStore } from "./loaders";
+import {
+  repeatedPayloadSend,
+  unusedAuthentication,
+  unusedConnectionSettings,
+  warnUnusedSettings,
+} from "./unusedSettings";
 
 // The recurring-exchange configuration loader: `alcove exchange` reads its
 // configuration and key file through here, and so do `doctor` and
@@ -87,85 +91,32 @@ export type ExchangeConfigOptions = Omit<
   "logLevel" | "logFile" | "verbosity" | "eventStream" | "record"
 >;
 
-// The runtime-injected authentication fields: their values come only from
-// `.alcove.key`, so an operator who sets them in the top-level `authentication`
-// block of alcove.yaml is told so and the value is stripped. Each entry lists
-// the user-input spellings (snake_case and camelCase) a field can appear as
-// before `camelizeKeys` runs, the level of its line, and the line's text after
-// the file and field. The stripped secret stays in the file on disk, so its
-// line is a warning; an ignored expiry discloses nothing, so its line is info.
-const INJECTED_AUTH_FIELDS: Record<
-  string,
-  {
-    forms: string[];
-    level: "warn" | "info";
-    rest: (noun: string) => string;
-  }
-> = {
-  sharedSecret: {
-    forms: ["shared_secret", "sharedSecret"],
-    level: "warn",
-    rest: (noun) =>
-      `is ignored; the shared secret comes from the ${noun}. Remove the ` +
-      "line: a secret written here stays readable by anyone with a copy of " +
-      "this file.",
-  },
-  expires: {
-    forms: ["expires"],
-    level: "info",
-    rest: (noun) =>
-      `is set and will be ignored; expiration is always loaded from the ${noun} ` +
-      "(any @-file reference in this field was also not resolved)",
-  },
-};
-
-const INJECTED_AUTH_FORMS: ReadonlySet<string> = new Set(
-  Object.values(INJECTED_AUTH_FIELDS).flatMap(({ forms }) => forms),
-);
+// The authentication fields whose values come only from the key store, in each
+// spelling the file may write them before `camelizeKeys` runs.
+const INJECTED_AUTH_FORMS: ReadonlySet<string> = new Set([
+  "shared_secret",
+  "sharedSecret",
+  "expires",
+]);
 
 /**
- * Report and strip the runtime-injected authentication fields
- * (`shared_secret`/`expires`) from a raw top-level `authentication` block, in
- * place. Their values come only from the key store of `keyStoreKind`, so a
- * value set in YAML is ignored; reporting rather than silently dropping lets
- * the operator see why their setting did nothing. Operator-policy fields (e.g. `token_max_age_days`) are NOT
- * touched -- they pass through to schema validation, which is the authority on
- * which policy fields are valid (and, being strict, rejects an unrecognized one).
- * Runs on the raw config before `parseExchangeSpec` (which applies `camelizeKeys`
- * then Zod), so it matches both the snake_case and camelCase spelling of each
- * injected field.
- *
- * @internal exported for testing
+ * Remove the {@link INJECTED_AUTH_FORMS} fields from a raw top-level
+ * `authentication` block, in place, and return them as
+ * {@link ConfigAsWritten.injectedAuth}. Every other field is left for the
+ * schema to take or refuse.
  */
-export function warnAndStripInjectedAuthFields(
+function takeInjectedAuth(
   rawAuth: Record<string, unknown>,
-  configFile: string,
-  log: ReturnType<typeof getLogger>,
-  keyStoreKind: KeyStoreKind = "file",
-): void {
-  // Map every accepted spelling straight to its entry, so matching a key both
-  // identifies it as injected and yields the message in one lookup (no second
-  // indexed access that could interpolate `undefined` if the tables drifted).
-  const { noun } = keyStoreWords(keyStoreKind);
-  const formToLine = new Map<
-    string,
-    { level: "warn" | "info"; rest: string }
-  >();
-  for (const { forms, level, rest } of Object.values(INJECTED_AUTH_FIELDS))
-    for (const form of forms) formToLine.set(form, { level, rest: rest(noun) });
-
+): ConfigAsWritten["injectedAuth"] {
+  const injectedAuth: ConfigAsWritten["injectedAuth"] = [];
   for (const key of Object.keys(rawAuth)) {
-    const line = formToLine.get(key);
-    // An operator-policy field (or an unrecognized one): leave it for the schema
-    // to accept or strip, the same treatment any other config key gets.
-    if (line === undefined) continue;
-    const message = `${redactAndRenderOperatorSuppliedText(
-      operatorSuppliedText(configFile),
-    )}: authentication.${key} ${line.rest}`;
-    if (line.level === "warn") log.warn(message);
-    else log.info(message);
+    if (!INJECTED_AUTH_FORMS.has(key)) continue;
+    const name = snakeizeKey(key);
+    if (!injectedAuth.some((found) => found.key === name))
+      injectedAuth.push({ key: name, value: rawAuth[key] });
     delete rawAuth[key];
   }
+  return injectedAuth;
 }
 
 /**
@@ -290,6 +241,8 @@ interface LoadConfigSettings {
    * connection this returns.
    */
   flagsReported?: boolean;
+  /** The caller reports the settings the file writes and a run does not use. */
+  unusedReported?: boolean;
   /**
    * The settings the command does not read, in place of those
    * {@link settingsUnreadBy} names for a run.
@@ -456,18 +409,12 @@ function readAsWritten<S>(
   configFile: string,
   parse: (raw: unknown) => S,
 ): ConfigAsWritten<S> {
-  const injectedAuth: ConfigAsWritten["injectedAuth"] = [];
+  let injectedAuth: ConfigAsWritten["injectedAuth"] = [];
   try {
     const { document, spec } = parseConfigSpec(
       configFile,
       (rawAuth) => {
-        for (const key of Object.keys(rawAuth)) {
-          if (!INJECTED_AUTH_FORMS.has(key)) continue;
-          const name = snakeizeKey(key);
-          if (!injectedAuth.some((found) => found.key === name))
-            injectedAuth.push({ key: name, value: rawAuth[key] });
-          delete rawAuth[key];
-        }
+        injectedAuth = takeInjectedAuth(rawAuth);
       },
       parse,
     );
@@ -521,14 +468,15 @@ export async function openExchangeKeyStore(
 }
 
 /**
- * Report the connection flags `connection`'s channel ignores and the polling
- * advisories for the values it runs with, as {@link loadConfig} does before
- * a run. A caller that reported them already passes `flagsReported` there.
+ * Report the connection flags `connection`'s channel ignores, the settings a
+ * run on it does not use, and the polling advisories for the values it runs
+ * with, as {@link loadConfig} does before a run. A caller that reported them
+ * already passes `flagsReported` there.
  */
 export function reportConnectionFlags(
   connection: ConnectionConfig,
   options: ExchangeConfigOptions,
-  log: { info: (message: string) => void },
+  log: Record<"info" | "warn", (message: string) => void>,
 ): void {
   // The channel here comes from the loaded config (post-override), checked
   // against the channel allowlist only after this report.
@@ -572,6 +520,8 @@ export function reportConnectionFlags(
     // of.
     "configuration",
   );
+  warnSharedFolderServerFlags(connection.channel, options, log);
+  warnUnusedSettings(unusedConnectionSettings(connection), log);
   warnLowPollingFrequency(connection.channel, options.pollingFrequencyMs, log);
 
   // Warn when connection-per-poll is paired with a short poll interval, so a
@@ -621,29 +571,29 @@ interface ReadExchangeConfig {
 function readExchangeConfig(
   options: ExchangeConfigOptions,
   keyStoreKind: KeyStoreKind,
-  { flagsReported, unread: unreadGiven }: LoadConfigSettings,
+  { flagsReported, unusedReported, unread: unreadGiven }: LoadConfigSettings,
 ): ReadExchangeConfig {
   const log = getLogger("exchange");
   const unreadBy = (spec: ExchangeSpec) =>
     unreadGiven ?? settingsUnreadBy(spec, options);
+  const reportUnused = (unused: readonly CheckWarning[]) => {
+    if (unusedReported !== true) warnUnusedSettings(unused, log);
+  };
 
-  // Warn about and strip the runtime-injected fields from the top-level
-  // `authentication` block (their values come only from the key file). Operator-
-  // policy fields under the same block are left for schema validation. Runs on
-  // the raw config before parseExchangeSpec applies camelizeKeys + Zod.
-  const parsedSpec = parseConfigSpec(
+  const { document, spec: parsedSpec } = parseConfigSpec(
     options.configFile,
     (rawAuth) =>
-      warnAndStripInjectedAuthFields(
-        rawAuth,
-        options.configFile,
-        log,
-        keyStoreKind,
+      reportUnused(
+        unusedAuthentication(
+          takeInjectedAuth(rawAuth).map(({ key }) => key),
+          keyStoreKind,
+        ),
       ),
     (raw) =>
       parseUsableExchangeSpec(raw, (spec) => ({ unread: unreadBy(spec) })),
-  ).spec;
+  );
   const unread = unreadBy(parsedSpec);
+  reportUnused(repeatedPayloadSend(document));
 
   // Resolve @-file references in the supported credential/opaque fields after
   // schema validation: a missing or unreadable referenced file is a UsageError

@@ -2,6 +2,7 @@ import logLibrary from "loglevel";
 
 import {
   DEFAULT_WEBRTC_PEER_TIMEOUT_MS,
+  isTurnProviderEntry,
   turnUrlStunUrl,
 } from "@alcove/connection-settings/connection";
 import { PEERJS_SERIALIZATION } from "@alcove/core/connection/peerjsWire";
@@ -970,6 +971,29 @@ export function buildPeerConfiguration(
   return used.length === 0
     ? incomingCheckVerification()
     : { iceServers: used, ...incomingCheckVerification() };
+}
+
+/**
+ * The line {@link buildPeerConfiguration} warns with for a run of `connection`
+ * whose `stun` list is written and empty. `undefined` where the run gives none,
+ * and where `turn` names a provider, whose answer decides it.
+ */
+export function emptyStunListWarning(
+  connection: Pick<
+    WebRTCConnectionConfig,
+    "stun" | "turn" | "invitationRelay" | "allowedRelays"
+  >,
+): string | undefined {
+  if (connection.stun?.length !== 0) return undefined;
+  if (connection.turn?.some(isTurnProviderEntry)) return undefined;
+  const { stun = [], turn = [], turnLeftOut = [] } = selectRunRelay(connection);
+  let warning: string | undefined;
+  buildPeerConfiguration(
+    [...stun, ...turn.map(({ url }) => url)].map((urls) => ({ urls })),
+    { warn: (message) => (warning = message), info: () => {} },
+    turnLeftOut.map(({ url }) => url),
+  );
+  return warning;
 }
 
 /**
