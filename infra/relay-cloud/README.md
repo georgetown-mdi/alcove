@@ -72,8 +72,14 @@ To turn it on, in this order:
 
 1. Give both Cloudflare tokens the second zone ([Cloudflare plan token](#cloudflare-plan-token), [Cloudflare apply token](#cloudflare-apply-token)).
 2. Check that no name to be added has a record there (`dig +short <name>` prints nothing). The records are created, not imported, and a second `A` record on a name would send some clients to its address.
-3. Store the value in `TFVARS_RELAY` in all three environments that hold it ([infra/account/README.md, Secrets](../account/README.md#secrets)). A commit whose root does not declare `second_zone` plans no change with it, only a warning.
-4. Start a run on `staging` (`gh workflow run infra_relay.yaml --ref staging`), or merge a change to this root, and approve its apply. The plan adds four records and changes none.
+3. Add the value to `terraform.tfvars`, store it in `TFVARS_RELAY` of the environment the drift plan reads, plan it, and read the plan. It adds four records and changes none, and the run fails on that difference. A commit whose root does not declare `second_zone` plans no change with it, only a warning.
+
+   ```sh
+   gh secret set TFVARS_RELAY --env infra-drift --repo georgetown-mdi/alcove < infra/relay-cloud/terraform.tfvars
+   gh workflow run infra_drift.yaml --ref main
+   ```
+
+4. Store it in `infra-plan` and `infra-relay-apply` with the same command ([infra/account/README.md, Secrets](../account/README.md#secrets)). Then start a run on `staging` (`gh workflow run infra_relay.yaml --ref staging`), or merge a change to this root, and approve its apply.
 
 The zone's CAA records, at its apex, admit `letsencrypt.org` (`infra/hosted`'s `second_zone.tf`), which issues the relay host's certificates. The records alone change nothing on the host: it answers at the new names, and has certificates for them, after [Adding a name](../relay/README.md#adding-a-name).
 
