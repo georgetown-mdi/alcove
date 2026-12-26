@@ -1,15 +1,22 @@
 /// <reference types="vite/client" />
 
-import { onTestFinished } from "vitest";
+import { Fragment, createElement } from "react";
+import { expect, onTestFinished } from "vitest";
 
-import { createElement } from "react";
+import { page } from "vitest/browser";
 
-import { encodeInvitation } from "@alcove/core/config/invitation";
-import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-
+import {
+  AppShellStatus,
+  resetAutomaticApplyNotice,
+} from "@components/AppShellStatus";
 import { SavedExchanges, SavedExchangesHome } from "@recurring/SavedExchanges";
 import {
+  announceAppShellReload,
+  noteAutomaticAppShellUpdate,
+  resetAppShellUpdate,
+} from "@utils/appShellUpdate";
+import {
+  clearManagedExchanges,
   createManagedExchange,
   recordManagedExchangeLastRun,
 } from "@psi/managed/managedExchangeStore";
@@ -17,7 +24,18 @@ import {
   createSigningIdentity,
   deleteSigningIdentity,
 } from "@psi/signingIdentityStore";
+import {
+  holdAppShellUpdateHere,
+  resetAppShellUpdateHold,
+} from "@utils/appShellUpdateHold";
+import { APP_UPDATE_HOLDERS } from "@utils/appUpdateHolder";
+import { AUTOMATIC_UPDATE_APPLIED_TEXT } from "@components/appShellUpdateCopy";
+import { encodeInvitation } from "@alcove/core/config/invitation";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
+import { DefaultCatchBoundary } from "@components/DefaultCatchBoundary";
 import { DirectExchangeScreen } from "@exchange/DirectExchangeScreen";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { Lobby } from "@exchange/Lobby";
@@ -27,14 +45,20 @@ import { VerifyReceiptScreen } from "@exchange/VerifyReceiptScreen";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { createManagedSftpExchange } from "@psi/managed/managedSftpClientKey";
 
+import { restoreConnectivity, setConnectivity } from "./connectivity";
+import { flushPendingUpdates } from "./renderApp";
+import { pageWithUpdateWaiting } from "./waitingAppUpdate";
+
+import type { AppMount } from "./renderApp";
 import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { ReactNode } from "react";
 
-// The state each route the app declares lands in, plus the error states a route
-// can land in instead, on the hosted profile: what the accessibility rule scan
-// and the contrast sweep both mount. A suite using these mocks the router, the
-// rendezvous and the run lifecycle (moduleMocks.ts), and clears the managed
-// store, the hash and local storage between states.
+// The state each route the app declares lands in, the error states a route can
+// land in instead, and what the root shows above or in place of any route, on
+// the hosted profile: what the accessibility rule scan, the contrast sweep and
+// the layout suites mount. A suite using these mocks the router, the rendezvous
+// and the run lifecycle (moduleMocks.ts), and calls leaveRouteState after each
+// state.
 
 /** A ready invitation whose terms review is the acceptor route's landing state. */
 export async function acceptToken(): Promise<string> {
@@ -166,7 +190,75 @@ export interface RouteState {
   /** The heading the state shows once it has settled. */
   heading: string | RegExp;
   node: () => Promise<ReactNode>;
+  /** Text that shows the state has settled, where its heading does not. */
+  settled?: string;
 }
+
+/** Mounts `state` and waits until it has settled. */
+export async function showRouteState(
+  app: AppMount,
+  { heading, node, settled }: Pick<RouteState, "heading" | "node" | "settled">,
+): Promise<void> {
+  app.render(await node());
+  await expect
+    .element(page.getByRole("heading", { level: 1, name: heading }))
+    .toBeInTheDocument();
+  if (settled !== undefined)
+    await expect.element(page.getByText(settled).first()).toBeInTheDocument();
+  await flushPendingUpdates();
+}
+
+/** Unmounts the state `app` shows and undoes what its `node` set up. */
+export async function leaveRouteState(app: AppMount): Promise<void> {
+  await flushPendingUpdates();
+  app.unmount();
+  window.location.hash = "";
+  window.localStorage.clear();
+  restoreConnectivity();
+  resetAppShellUpdate();
+  resetAppShellUpdateHold();
+  resetAutomaticApplyNotice();
+  await clearManagedExchanges();
+}
+
+/** The status strip as the root renders it, above a page. */
+function stripAbovePage(): ReactNode {
+  return createElement(
+    Fragment,
+    null,
+    createElement(AppShellStatus),
+    createElement(NotFound),
+  );
+}
+
+/** The strip over a browser with no connection. */
+export const OFFLINE_STRIP_STATE: RouteState = {
+  route: "(status strip)",
+  state: "offline",
+  heading: "Page not found",
+  settled: "Running an exchange needs a connection.",
+  node: () => {
+    setConnectivity(false);
+    return Promise.resolve(stripAbovePage());
+  },
+};
+
+/** The error page, its message longer than a line and without a space to break
+ * at. The message is open, as a development build opens it. */
+export const ERROR_PAGE_STATE: RouteState = {
+  route: "(unexpected error)",
+  state: "online, a long message",
+  heading: "This page could not be shown",
+  settled: "Failed to fetch dynamically imported module",
+  node: () =>
+    Promise.resolve(
+      createElement(DefaultCatchBoundary, {
+        error: new Error(
+          `Failed to fetch dynamically imported module: https://alcove.example.org/assets/${"verify-".repeat(60)}.js`,
+        ),
+      }),
+    ),
+};
 
 /** Every declared route's landing state on the hosted profile, and the error
  * states a route can land in instead. */
@@ -277,6 +369,58 @@ export const ROUTE_STATES: ReadonlyArray<RouteState> = [
     state: "an address no route matches",
     heading: "Page not found",
     node: () => Promise.resolve(createElement(NotFound)),
+  },
+  OFFLINE_STRIP_STATE,
+  {
+    route: "(status strip)",
+    state: "a new version ready",
+    heading: "Page not found",
+    settled: "Reload to use it.",
+    node: async () => {
+      await pageWithUpdateWaiting();
+      return stripAbovePage();
+    },
+  },
+  {
+    route: "(status strip)",
+    state: "a new version held back",
+    heading: "Page not found",
+    settled: "Then reload to use it.",
+    node: async () => {
+      await pageWithUpdateWaiting();
+      for (const holder of APP_UPDATE_HOLDERS) holdAppShellUpdateHere(holder);
+      return stripAbovePage();
+    },
+  },
+  {
+    route: "(status strip)",
+    state: "a new version being applied",
+    heading: "Page not found",
+    settled: "The page reloads in a moment.",
+    node: async () => {
+      await pageWithUpdateWaiting();
+      announceAppShellReload();
+      return stripAbovePage();
+    },
+  },
+  {
+    route: "(status strip)",
+    state: "a new version applied before a scheduled run",
+    heading: "Page not found",
+    settled: AUTOMATIC_UPDATE_APPLIED_TEXT,
+    node: () => {
+      noteAutomaticAppShellUpdate();
+      return Promise.resolve(stripAbovePage());
+    },
+  },
+  ERROR_PAGE_STATE,
+  {
+    ...ERROR_PAGE_STATE,
+    state: "offline, a long message",
+    node: () => {
+      setConnectivity(false);
+      return ERROR_PAGE_STATE.node();
+    },
   },
 ];
 

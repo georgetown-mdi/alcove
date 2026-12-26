@@ -26,7 +26,11 @@ import {
 
 import { checkBody } from "../utils/configurationCheckFixtures";
 
-import { acceptToken } from "./routeStates";
+import {
+  ERROR_PAGE_STATE,
+  OFFLINE_STRIP_STATE,
+  acceptToken,
+} from "./routeStates";
 import { mintedInvitationResponse } from "./consoleMint";
 
 import type {
@@ -391,8 +395,6 @@ export const COHORT_PROFILE = {
 export interface ConsoleState extends RouteState {
   /** What the job API answers in this state; unset, the defaults. */
   jobApi?: ConsoleJobApiOptions;
-  /** Text the state shows once its cards have read the job API. */
-  settled?: string;
 }
 
 /** Every declared route's landing state on the console profile. The `/saved`
@@ -462,6 +464,8 @@ export const CONSOLE_ROUTE_STATES: ReadonlyArray<ConsoleState> = [
     heading: "Page not found",
     node: () => Promise.resolve(createElement(NotFound)),
   },
+  OFFLINE_STRIP_STATE,
+  ERROR_PAGE_STATE,
 ];
 
 function inviterScreen(): Promise<ReactNode> {

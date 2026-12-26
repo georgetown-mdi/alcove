@@ -15,8 +15,8 @@ import {
   CONSOLE_ROUTE_STATES,
   stubConsoleJobApi,
 } from "./consoleStates";
-import { createAppMount, flushPendingUpdates } from "./renderApp";
-import { declaredRoutes } from "./routeStates";
+import { declaredRoutes, leaveRouteState, showRouteState } from "./routeStates";
+import { createAppMount } from "./renderApp";
 import { expectStepAccessible } from "./stepChecks";
 
 // The checks the keyboard journeys run at each step (stepChecks.ts: the rule
@@ -46,10 +46,7 @@ vi.mock("@psi/exchangeLifecycle", async (importOriginal) =>
 const app = createAppMount();
 
 afterEach(async () => {
-  await flushPendingUpdates();
-  app.unmount();
-  window.location.hash = "";
-  window.localStorage.clear();
+  await leaveRouteState(app);
   vi.unstubAllGlobals();
 });
 
@@ -84,15 +81,7 @@ describe("console accessibility (WCAG 2.1 AA)", () => {
   for (const state of [...CONSOLE_ROUTE_STATES, ...CONSOLE_CARD_STATES])
     test(`${state.route}: ${state.state}`, async () => {
       stubConsoleJobApi(state.jobApi);
-      app.render(await state.node());
-      await expect
-        .element(page.getByRole("heading", { level: 1, name: state.heading }))
-        .toBeInTheDocument();
-      if (state.settled !== undefined)
-        await expect
-          .element(page.getByText(state.settled).first())
-          .toBeInTheDocument();
-      await flushPendingUpdates();
+      await showRouteState(app, state);
       await expectStepAccessible(app.container);
     });
 });

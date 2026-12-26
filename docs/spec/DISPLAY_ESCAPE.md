@@ -26,6 +26,8 @@ Every escape doubles a literal backslash, so a value escaped at two altitudes re
 The two altitudes are therefore assigned rather than left to each call site: a fragment interpolated into an `Error` message or `cause` is composed raw and escaped once by `sanitizeErrorForDisplay` where the error is rendered (which also caps each cause-chain link and strips PEM/OpenSSH private-key blocks).
 A value that reaches a log, a console, or a UI element without ever becoming an `Error` is escaped by `sanitizeForDisplay` at that call site, which is its sink.
 A fragment bound for a log or prompt sink takes both halves in one call, `redactAndSanitizeForDisplay`, which redacts and then escapes -- the same single escape, not a second altitude.
+The page the web app shows after an unexpected error (`apps/web/src/components/DefaultCatchBoundary.tsx`) shows the error only as `sanitizeErrorForDisplay` renders it: its message and cause chain, escaped and with private-key blocks redacted, and never its stack.
+`apps/web/test/browser/defaultCatchBoundary.test.ts` pins the escape, the redaction, and the absence of the stack.
 
 **The escape applies to the side of the fragment boundary the operator did not choose.**
 Doubling a literal backslash is what keeps the `\xHH` tokens unambiguous over bytes somebody else chose, and it is wrong over a path the operator typed: `C:\data\in.csv` reaches them as `C:\\data\\in.csv`, a path they cannot copy back into a command.

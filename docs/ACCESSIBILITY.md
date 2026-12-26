@@ -137,6 +137,8 @@ The keyboard-only journeys reach the states that need a run or a loaded file, an
 | Recurring exchanges (`/saved`) | a saved exchange | route states |
 | A recurring exchange (`/saved/$id`) | ready to run; recorded runs and a relay; on a schedule; not stored; after saving from an accepted exchange | route states, accept journey |
 | Page not found | an address no route matches | route states |
+| The strip above every page (`AppShellStatus`) | offline; a new version ready; one held back by each thing that can hold it; being applied; applied before a scheduled run | route states; Reload and Dismiss from the keyboard, `browser/appShellUpdateHold.test.ts` |
+| The page shown after an unexpected error (`DefaultCatchBoundary`) | online and offline, each with a long error message open; the message closed | route states, `browser/defaultCatchBoundary.test.ts` |
 | Confirm dialogs | open, then closed with Escape | `browser/dialogKeyboard.test.ts` |
 | The chosen file's first rows (`FirstRows`), in both apps | open over a wide table; could not be read | `browser/firstRows.test.ts` |
 
@@ -163,6 +165,8 @@ The console keyboard-only journeys reach the states that need input, and run the
 | Quick exchange (`/direct`) | file step | stopped, with Start over | the agreed server; confirm and start; in progress; complete | console states, quick exchange journey |
 | A run the console conducts, inviting | not applicable | failed, with Try again; stopped on the partner's changed terms; a run of the opened configuration stopped on them, with the control that applies them, and an apply refused with its command lines | invitation ready; in progress; a warning; complete, with the recurring hand-off; the partner's changed terms applied to alcove.yaml | invite journey |
 | A run the console conducts, accepting | not applicable | failed | in progress; complete | accept journey |
+| The strip above every page (`AppShellStatus`), which reports no new version on the console | not shown while online | not applicable | offline | console states |
+| The page shown after an unexpected error (`DefaultCatchBoundary`) | not applicable | online, with a long error message open | not applicable | console states |
 
 ## The checks
 
@@ -179,10 +183,11 @@ The console keyboard-only journeys reach the states that need input, and run the
 | Reflow and text spacing | no content past the viewport edge and no clipped text, at 320 CSS pixels and under the WCAG text-spacing overrides, on every route state, each console state, and each journey step | `browser/reflowChecks.ts`, `browser/reflow.test.ts`, `browser/textSpacing.test.ts`, `browser/consoleAccessibility.test.ts`, the keyboard journeys |
 | Hover and focus content | tooltips dismiss with Escape and stay open while the pointer moves onto them; the cleaning preview's badges open their detail on focus | `browser/hoverContent.test.ts` |
 | Dialogs | a confirm opened from the keyboard holds focus, passes both scans, and closes with Escape back to its trigger | `browser/dialogKeyboard.test.ts` |
+| Unexpected-error page | a heading that takes focus and a page title that say what happened; each action and the message's show and hide control from the keyboard; on the built site, the language, title, and viewport setting of the document that replaces the failed one | `browser/defaultCatchBoundary.test.ts`, `integration/unexpectedErrorPage.test.ts` |
 | Source checks | page titles, page language, zoom, links that open a new tab, and what the app does not have (media, shortcuts, motion input, dialogs Escape cannot close) | `unit/wcagSourceChecks.test.ts` |
 
 axe runs inside the mounted page, not the whole document, because the test runner owns the document.
-The document-level facts axe would check there (title, language, viewport) are read from source by `unit/wcagSourceChecks.test.ts` instead.
+The document-level facts axe would check there (title, language, viewport) are read from source by `unit/wcagSourceChecks.test.ts` instead, and for the page shown after an unexpected error from the built site.
 Those source checks read every file under `apps/web/src`, the console's cards included, so a criterion they decide holds for both builds.
 
 ## Criteria added in WCAG 2.1
@@ -239,7 +244,7 @@ They are answered in the tables below with the rest. The [WCAG 2.1 report](ACCES
 | 2.2.2 Pause, Stop, Hide | A | Judgment: the only motion is a run's spinner and progress stripes, shown only while the run is live, which is the content the user waits on. Both stop when the run ends and under the reduced-motion setting (`apps/web/src/styles/app.module.css`). | Judgment | Supports | The only moving content is the spinner and progress bar of a run in progress. They stop when the run ends, and do not move when the operating system is set to reduce motion. |
 | 2.3.1 Three Flashes or Below Threshold | A | Judgment: nothing flashes. The spinner turns once every 0.9 seconds with no change in brightness. | Judgment | Supports | Nothing in the applications flashes. |
 | 2.4.1 Bypass Blocks | A | The rule scan's `page-main` rule holds one main landmark per page; the exchange screens' top bar is a named navigation landmark. | New check | Supports | Each page marks its main content and its navigation as landmarks and has headings, so assistive technology can go straight to the content. |
-| 2.4.2 Page Titled | A | `unit/wcagSourceChecks.test.ts` requires a title on every route; it found the recurring exchange page without one. | New check | Supports | Every page has a title that describes it. |
+| 2.4.2 Page Titled | A | `unit/wcagSourceChecks.test.ts` requires a title on every route; it found the recurring exchange page without one. `integration/unexpectedErrorPage.test.ts` does the same for the page shown after an unexpected error, and found it without one. | New check | Supports | Every page has a title that describes it. |
 | 2.4.3 Focus Order | A | The rule scan's `positive-tabindex` rule; the journeys assert where focus lands at each step; `browser/useOpenCloseFocus.test.ts`; `browser/dialogKeyboard.test.ts`. The question about an SFTP server's key opens by itself during a run: a yes returns focus to the run's heading, and a no or Escape puts it on the failure (`browser/keyboardHostedSftpJourney.test.ts`). | Test | Supports | The keyboard moves through controls in reading order. Focus goes to the new heading when a step changes, and into and back out of dialogs. |
 | 2.4.4 Link Purpose (In Context) | A | The rule scan's `control-name` rule and axe's `link-name`. A link that opens a new tab ends its name with "(opens in a new tab)" (`apps/web/src/components/NewTabLink.tsx`); `unit/wcagSourceChecks.test.ts` fails on one that does not. | New check | Supports | Each link's purpose is clear from its text or the sentence it is in. A link that opens a new tab says so in its name. |
 | 2.4.5 Multiple Ways | AA | Each page outside an exchange's steps has more than one way in. The start page links to the verify and recurring exchange pages (`browser/accessibilityRuleScan.test.ts`). A finished run's record note (`apps/web/src/exchange/RunSurface.tsx`) and a recurring exchange's run accounting (`apps/web/src/recurring/ManagedExchangeDetail.tsx`) also link to the verify page. The confirmation after saving an exchange links to the recurring exchanges (`apps/web/src/exchange/ManageExchangeOffer.tsx`). The console has no recurring exchange pages; its start page links to the verify page and quick exchange (`apps/web/src/exchange/Lobby.tsx`), which `browser/consoleAccessibility.test.ts` asserts. Every other page is a step of an exchange, which the criterion excepts. | New check | Supports | Each page outside the steps of an exchange can be reached in more than one way. The other pages are steps in a process, which the criterion excepts. |
@@ -254,7 +259,7 @@ They are answered in the tables below with the rest. The [WCAG 2.1 report](ACCES
 
 | Criterion | Level | Evidence | Kind | Conformance | Remarks |
 | --- | --- | --- | --- | --- | --- |
-| 3.1.1 Language of Page | A | `unit/wcagSourceChecks.test.ts`: each document declares `lang="en"`. | New check | Supports | Every page states that its language is English. |
+| 3.1.1 Language of Page | A | `unit/wcagSourceChecks.test.ts`: each document declares `lang="en"`. `integration/unexpectedErrorPage.test.ts` checks the page shown after an unexpected error, and found it without one when the error came after the first page had loaded. | New check | Supports | Every page states that its language is English. |
 | 3.1.2 Language of Parts | AA | Judgment: the interface is English throughout. Text a partner supplies, such as an agency name or column label, is shown as data in whatever language the partner wrote it, which the app cannot know. | Judgment | Supports | The interface is in English throughout. Text a partner supplies, such as an agency or column name, is shown as the partner wrote it, and its language is not known to the application. |
 | 3.2.1 On Focus | A | Judgment: focus never navigates or submits. The journeys tab across every stop of each screen, and would leave the screen if one did. | Judgment | Supports | Moving focus to a control never changes the page or submits anything. |
 | 3.2.2 On Input | A | Judgment: choosing a file or an option updates the current step in place. A step changes only when the user presses its Continue button. | Judgment | Supports | Choosing a file or an option updates the current step. The step changes only when the user presses a button. |
@@ -311,7 +316,7 @@ For the second, the project relies on the exception on the basis of its own asse
 A failure found later would end the exception, and 502 and 503 would then need answers for both applications.
 The exception does not cover the command line application, which every row below answers for.
 - **Conformance level**: every row of Tables 1 and 2 is Supports or Not Applicable.
-- **Full pages**: the automated checks ran on whole screens, with no part left out, and the title, language, and zoom setting of the pages were checked in the code. Not checked as part of a page: the strip that says the browser is offline or a new version is ready, and the page shown after an unexpected error.
+- **Full pages**: the automated checks ran on whole screens, with no part left out, and the title, language, and zoom setting of the pages were checked in the code.
 - **Complete processes**: browser tests followed creating and accepting an invitation directly between browsers, verifying a record, and the console's exchanges from the first step to the result, and checked the screens on the way. Over SFTP in the web application they stop before the result. They did not follow running a saved recurring exchange or resuming an open invitation, or open the other screens Evaluation Methods Used lists as not reached.
 - **Only accessibility-supported ways of using technologies**: the pages are built from HTML and ARIA, and their names, roles, and states were checked in one browser, Chromium. That assistive technology can use them has not been shown, because no screen reader has been used.
 - **Non-interference**: the four criteria that apply to all content on a page are answered in Table 1: 1.4.2 is Not Applicable, since nothing plays sound, and 2.1.2, 2.2.2, and 2.3.1 are Supports.
@@ -383,7 +388,6 @@ These are known and not yet closed:
 - **The documentation site (602.3).** The search results and menus are not scanned, and the criteria a scan cannot decide are not assessed.
 - **The guides (602.2).** None describes the accessibility features of the web application or the console.
 - **The command line (501.1).** Its output has no criterion-by-criterion WCAG assessment.
-- **Parts of a page outside the screen checks.** The strip that says the browser is offline or a new version is ready (`apps/web/src/components/AppShellStatus.tsx`) and the page shown after an unexpected error (`apps/web/src/components/DefaultCatchBoundary.tsx`) are not scanned.
 - **High contrast modes, screen magnifiers, and speech input.** None has been tried.
 - **Screen-reader passes.** Each criterion above that rests on an accessible name or announcement is checked in the DOM, not heard through NVDA or VoiceOver. A full pass comes before the 0.9.0 release, and a second screen-reader pass over the screens the 1.0.0 review changes comes during that review.
 

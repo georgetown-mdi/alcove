@@ -26,16 +26,12 @@ export const Route = createRootRoute({
     meta: [...rootDocumentHead.meta],
     links: [...rootDocumentHead.links],
   }),
-  // The root's error component replaces RootComponent, so it is rendered
-  // outside RootDocument's provider and needs its own.
+  // The root's error component replaces RootComponent, document included, so
+  // it renders a document of its own.
   errorComponent: (props) => (
-    <MantineProvider
-      theme={mantineTheme}
-      cssVariablesResolver={cssVariablesResolver}
-      defaultColorScheme={APP_COLOR_SCHEME}
-    >
+    <DocumentShell head={<ErrorDocumentHead />}>
       <DefaultCatchBoundary {...props} />
-    </MantineProvider>
+    </DocumentShell>
   ),
   notFoundComponent: () => <NotFound />,
   component: RootComponent,
@@ -54,24 +50,51 @@ function RootComponent() {
 
 function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
   return (
+    <DocumentShell head={<HeadContent />}>
+      <AppShellStatus />
+      <ScheduledExchangeRunner />
+      <PendingInvitationPrune />
+      {children}
+      <TanStackRouterDevtools position="bottom-right" />
+      <Scripts />
+    </DocumentShell>
+  );
+}
+
+/** The document every page renders in: its language, head, and theme. */
+function DocumentShell({
+  head,
+  children,
+}: Readonly<{ head: ReactNode; children: ReactNode }>) {
+  return (
     <html lang="en" {...mantineHtmlProps}>
-      <head>
-        <HeadContent />
-      </head>
+      <head>{head}</head>
       <body>
         <MantineProvider
           theme={mantineTheme}
           cssVariablesResolver={cssVariablesResolver}
           defaultColorScheme={APP_COLOR_SCHEME}
         >
-          <AppShellStatus />
-          <ScheduledExchangeRunner />
-          <PendingInvitationPrune />
           {children}
-          <TanStackRouterDevtools position="bottom-right" />
-          <Scripts />
         </MantineProvider>
       </body>
     </html>
+  );
+}
+
+/** The app's own head without its title, which DefaultCatchBoundary supplies:
+ * HeadContent would give the title of the page that failed. */
+function ErrorDocumentHead() {
+  return (
+    <>
+      {rootDocumentHead.meta
+        .filter((entry) => !("title" in entry))
+        .map((entry) => (
+          <meta key={JSON.stringify(entry)} {...entry} />
+        ))}
+      {rootDocumentHead.links.map((entry) => (
+        <link key={JSON.stringify(entry)} {...entry} />
+      ))}
+    </>
   );
 }

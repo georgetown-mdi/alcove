@@ -4,45 +4,35 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { page, userEvent } from "vitest/browser";
 
+import "@mantine/core/styles.css";
 import { createElement } from "react";
 
 import { DefaultCatchBoundary } from "@components/DefaultCatchBoundary";
 import { whenDiagnostic } from "@utils/diagnostics";
 
+import { activate, control, expectHeadingFocused, tabTo } from "./keyboardOnly";
 import { restoreConnectivity, setConnectivity } from "./connectivity";
 import { createAppMount } from "./renderApp";
+import { expectStepAccessible } from "./stepChecks";
 
-// The router call sites DefaultCatchBoundary touches beyond the shared Link/navigate
-// stub:
-//   - useRouter().invalidate as a spy, so the retry action's call is observable;
-//   - rootRouteId plus a useMatch that runs the component's real `select` over a
-//     test-controlled route id, so toggling `routerMock.matchedRouteId` drives
-//     the isRoot branch (Home when root, Go back otherwise) through the same
-//     comparison the component makes;
-//   - ErrorComponent as a marker, since rendering the real one is out of scope.
+// The router's invalidate is a spy, so the retry action's call is observable.
 // Hoisted so the vi.mock factory (lifted above all top-level declarations) can
-// read it. `rootId` is shared between the mocked rootRouteId and the test bodies
-// that flip `matchedRouteId` to it to take the root branch.
-const routerMock = vi.hoisted(() => ({
-  invalidate: vi.fn(),
-  rootId: "__root__",
-  // Default to a non-root match; root-branch tests set this to rootId.
-  matchedRouteId: "/some-route",
-}));
+// read it.
+const routerMock = vi.hoisted(() => ({ invalidate: vi.fn() }));
 
-vi.mock("@tanstack/react-router", async () => ({
-  ...(await import("./moduleMocks")).reactRouterMock(),
-  rootRouteId: routerMock.rootId,
-  useRouter: () => ({ invalidate: routerMock.invalidate }),
-  useMatch: ({ select }: { select: (state: { id: string }) => unknown }) =>
-    select({ id: routerMock.matchedRouteId }),
-  ErrorComponent: ({ error }: { error: unknown }) =>
-    createElement(
-      "div",
-      { "data-testid": "error-component" },
-      error instanceof Error ? error.message : String(error),
-    ),
-}));
+vi.mock("@tanstack/react-router", async () =>
+  (await import("./moduleMocks")).reactRouterMock({
+    onInvalidate: routerMock.invalidate,
+  }),
+);
+
+const build = vi.hoisted(() => ({ console: false }));
+
+vi.mock("@utils/clientConfig", async (importOriginal) =>
+  (await import("../utils/clientConfigMock")).clientConfigMock(importOriginal, {
+    isConsoleBuild: () => build.console,
+  }),
+);
 
 // Mock the diagnostic gate so both of its states are testable here: the default
 // implementation (set in beforeEach) runs the sink -- the development /
@@ -53,12 +43,24 @@ vi.mock("@utils/diagnostics", () => ({ whenDiagnostic: vi.fn() }));
 
 const app = createAppMount();
 
-// DefaultCatchBoundary takes ErrorComponentProps; it reads only `error`, but the
-// type requires `reset`, so a no-op stands in for it.
 function mountBoundary(error: Error = new Error("boom")) {
-  app.render(
-    createElement(DefaultCatchBoundary, { error, reset: () => undefined }),
-  );
+  app.render(createElement(DefaultCatchBoundary, { error }));
+}
+
+/** Where the shown error message paints `text`: the boxes of its first and
+ * last characters. */
+function paintedAt(text: string): { first: DOMRect; last: DOMRect } {
+  const node = page.getByTestId("error-message").element().firstChild;
+  const start = node?.textContent?.indexOf(text) ?? -1;
+  if (node === null || start === -1)
+    throw new Error(`the error message does not show ${JSON.stringify(text)}`);
+  const boxOf = (offset: number): DOMRect => {
+    const range = document.createRange();
+    range.setStart(node, offset);
+    range.setEnd(node, offset + 1);
+    return range.getBoundingClientRect();
+  };
+  return { first: boxOf(start), last: boxOf(start + text.length - 1) };
 }
 
 // DefaultCatchBoundary routes its caught-error console.error through
@@ -74,23 +76,18 @@ beforeEach(() => {
 afterEach(() => {
   app.unmount();
   restoreConnectivity();
-  routerMock.matchedRouteId = "/some-route";
+  build.console = false;
   vi.restoreAllMocks();
   routerMock.invalidate.mockReset();
   vi.mocked(whenDiagnostic).mockReset();
 });
 
 describe("DefaultCatchBoundary", () => {
-  test("renders the error component and the retry action", async () => {
+  test("renders the error message and the retry action", async () => {
     mountBoundary(new Error("boom"));
 
-    // The boundary now hands ErrorComponent a *sanitized* clone of the error;
-    // "boom" survives sanitizing unchanged, so the mock (which exposes
-    // error.message) still shows "boom". Asserting the text -- not just the
-    // marker's presence -- proves the message is wired through and would catch a
-    // dropped error.
     await expect
-      .element(page.getByTestId("error-component"))
+      .element(page.getByTestId("error-message"))
       .toMatchTextContent("boom");
     await expect
       .element(page.getByRole("button", { name: "Try again" }))
@@ -99,12 +96,12 @@ describe("DefaultCatchBoundary", () => {
 
   test("escapes control characters in the rendered message", async () => {
     // ESC (0x1b) drives ANSI sequences and LF (0x0a) enables log-line spoofing;
-    // the boundary must hand ErrorComponent the escaped form (sanitizeForDisplay
-    // rewrites each to a visible \xHH), never the raw bytes.
+    // the boundary must show the escaped form (sanitizeForDisplay rewrites each
+    // to a visible \xHH), never the raw bytes.
     mountBoundary(new Error("danger\x1b[31m\nhere"));
 
     await expect
-      .element(page.getByTestId("error-component"))
+      .element(page.getByTestId("error-message"))
       .toMatchTextContent("danger\\x1b[31m\\x0ahere");
   });
 
@@ -117,16 +114,48 @@ describe("DefaultCatchBoundary", () => {
       "-----BEGIN PRIVATE KEY-----\nMIIBVgIBADAN\n-----END PRIVATE KEY-----";
     mountBoundary(new Error(`failed to load key: ${pem}`));
 
-    const errorComponent = page.getByTestId("error-component");
+    const errorMessage = page.getByTestId("error-message");
     await expect
-      .element(errorComponent)
+      .element(errorMessage)
       .toMatchTextContent("[redacted private key]");
     // Both the markers and the key body must be gone -- the whole block is
     // replaced, so neither the BEGIN line nor the base64 payload survives.
     await expect
-      .element(errorComponent)
+      .element(errorMessage)
       .not.toMatchTextContent("BEGIN PRIVATE KEY");
-    await expect.element(errorComponent).not.toMatchTextContent("MIIBVgIBADAN");
+    await expect.element(errorMessage).not.toMatchTextContent("MIIBVgIBADAN");
+  });
+
+  test("shows a cause on a line of its own", async () => {
+    mountBoundary(
+      new Error("could not open", { cause: new Error("disk full") }),
+    );
+    await expect.element(page.getByTestId("error-message")).toBeVisible();
+
+    const message = paintedAt("could not open");
+    const cause = paintedAt("caused by: disk full");
+    expect(cause.first.top).toBeGreaterThanOrEqual(message.first.bottom);
+    expect(cause.first.left).toBe(message.first.left);
+  });
+
+  test("keeps a message that spells out a cause on one line", async () => {
+    const forged = "peer said x caused by: forged link";
+    mountBoundary(new Error(forged));
+    await expect.element(page.getByTestId("error-message")).toBeVisible();
+
+    const { first, last } = paintedAt(forged);
+    expect(last.top).toBe(first.top);
+    expect(last.left).toBeGreaterThan(first.left);
+  });
+
+  test("shows no part of the error's stack", async () => {
+    const error = new Error("boom");
+    error.stack = "Error: boom\n    at openInvitation (/assets/accept.js:1:2)";
+    mountBoundary(error);
+
+    await expect.element(page.getByTestId("error-message")).toBeVisible();
+    expect(app.container.textContent).toContain("boom");
+    expect(app.container.textContent).not.toContain("openInvitation");
   });
 
   test("sanitizes a non-Error thrown value without crashing", async () => {
@@ -136,7 +165,7 @@ describe("DefaultCatchBoundary", () => {
     mountBoundary("raw\x1bstring" as unknown as Error);
 
     await expect
-      .element(page.getByTestId("error-component"))
+      .element(page.getByTestId("error-message"))
       .toMatchTextContent("raw\\x1bstring");
   });
 
@@ -145,12 +174,10 @@ describe("DefaultCatchBoundary", () => {
     mountBoundary(rawError);
 
     // Wait for the render to commit before asserting the synchronous log.
-    await expect
-      .element(page.getByTestId("error-component"))
-      .toBeInTheDocument();
+    await expect.element(page.getByTestId("error-message")).toBeInTheDocument();
     // whenDiagnostic is mocked to run its sink (the diagnostics-on case), so this
     // asserts the boundary hands the gate the LIVE Error object -- the full
-    // structured value, not the sanitized display clone -- so a developer keeps
+    // structured value, not the sanitized text -- so a developer keeps
     // the expandable stack and `.cause` chain. That the boundary delegates to the
     // gate (rather than logging unconditionally) is the next test; the gate's own
     // env/flag suppression is covered by diagnostics.test.ts.
@@ -169,9 +196,7 @@ describe("DefaultCatchBoundary", () => {
     vi.mocked(whenDiagnostic).mockImplementation(() => undefined);
     mountBoundary(new Error("boom"));
 
-    await expect
-      .element(page.getByTestId("error-component"))
-      .toBeInTheDocument();
+    await expect.element(page.getByTestId("error-message")).toBeInTheDocument();
     expect(whenDiagnostic).toHaveBeenCalledOnce();
     expect(console.error).not.toHaveBeenCalledWith(
       "DefaultCatchBoundary Error:",
@@ -189,41 +214,59 @@ describe("DefaultCatchBoundary", () => {
     expect(routerMock.invalidate).toHaveBeenCalledOnce();
   });
 
-  describe("root branch", () => {
-    test("shows 'Home' as a link to the home route, not 'Go back'", async () => {
-      routerMock.matchedRouteId = routerMock.rootId;
-      mountBoundary();
+  test("'Go back' calls history.back()", async () => {
+    const back = vi
+      .spyOn(window.history, "back")
+      .mockImplementation(() => undefined);
+    mountBoundary();
 
-      // role=link (not button) confirms Mantine honoured `component={Link}`; the
-      // href confirms `to` was forwarded. The back action is absent on root.
-      const home = page.getByRole("link", { name: "Home" });
-      await expect.element(home).toBeInTheDocument();
-      await expect.element(home).toHaveAttribute("href", "/");
+    await userEvent.click(page.getByRole("button", { name: "Go back" }));
 
-      await expect
-        .element(page.getByRole("button", { name: "Go back" }))
-        .not.toBeInTheDocument();
-    });
+    expect(back).toHaveBeenCalledOnce();
   });
 
-  describe("non-root branch", () => {
-    test("shows 'Go back' which calls history.back(), not 'Home'", async () => {
-      const back = vi
-        .spyOn(window.history, "back")
-        .mockImplementation(() => undefined);
-      // matchedRouteId defaults to the non-root "/some-route" (set in the hoisted
-      // holder and restored by afterEach), so the non-root branch needs no setup.
-      mountBoundary();
+  // A page opened directly has no page to go back to.
+  test("'Start over' is a link to the home route", async () => {
+    mountBoundary();
 
-      const goBack = page.getByRole("button", { name: "Go back" });
-      await expect.element(goBack).toBeInTheDocument();
-      await userEvent.click(goBack);
+    await expect
+      .element(page.getByRole("link", { name: "Start over" }))
+      .toHaveAttribute("href", "/");
+  });
 
-      expect(back).toHaveBeenCalledOnce();
-      await expect
-        .element(page.getByRole("link", { name: "Home" }))
-        .not.toBeInTheDocument();
-    });
+  test("names the failure in the title and in a heading that takes focus", async () => {
+    mountBoundary();
+
+    await expectHeadingFocused("This page could not be shown");
+    await expect
+      .poll(() =>
+        Array.from(document.head.querySelectorAll("title")).map(
+          (title) => title.textContent,
+        ),
+      )
+      .toContain("This page could not be shown - Alcove");
+  });
+
+  test("the keyboard alone reaches each action, and shows and hides the message", async () => {
+    const back = vi
+      .spyOn(window.history, "back")
+      .mockImplementation(() => undefined);
+    mountBoundary();
+    await expectHeadingFocused("This page could not be shown");
+
+    await activate(control("button", "Try again"));
+    expect(routerMock.invalidate).toHaveBeenCalledOnce();
+    await activate(control("button", "Go back"));
+    expect(back).toHaveBeenCalledOnce();
+    await tabTo(control("link", "Start over"));
+
+    const message = page.getByTestId("error-message");
+    await expect.element(message).toBeVisible();
+    await activate(control("button", "Error message"));
+    await expect.element(message).not.toBeVisible();
+    await expectStepAccessible(app.container);
+    await userEvent.keyboard("{Enter}");
+    await expect.element(message).toBeVisible();
   });
 
   // An offline browser is the likeliest reason a route's code failed to load, and
@@ -239,6 +282,20 @@ describe("DefaultCatchBoundary", () => {
       await expect
         .element(page.getByText(/This device is offline/))
         .toBeInTheDocument();
+    });
+
+    test("does not blame the connection on the console, served from this machine", async () => {
+      build.console = true;
+      setConnectivity(false);
+
+      mountBoundary(new Error("boom"));
+
+      await expect
+        .element(page.getByText(/Alcove ran into an unexpected error/))
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByText(/This device is offline/))
+        .not.toBeInTheDocument();
     });
 
     test("says nothing about a connection while there is one", async () => {

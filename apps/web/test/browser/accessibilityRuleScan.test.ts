@@ -10,12 +10,17 @@ import { Lobby } from "@exchange/Lobby";
 import { clearManagedExchanges } from "@psi/managed/managedExchangeStore";
 import { createElement } from "react";
 
-import { ROUTE_STATES, declaredRoutes } from "./routeStates";
-import { createAppMount, flushPendingUpdates } from "./renderApp";
+import {
+  ROUTE_STATES,
+  declaredRoutes,
+  leaveRouteState,
+  showRouteState,
+} from "./routeStates";
 import {
   expectNoAccessibilityViolations,
   scanAccessibility,
 } from "./accessibilityRules";
+import { createAppMount } from "./renderApp";
 import { expectNoAxeViolations } from "./axeScan";
 
 // The rule scan (accessibilityRules.ts) over every route the app declares, at the
@@ -42,11 +47,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await flushPendingUpdates();
-  app.unmount();
-  window.location.hash = "";
-  window.localStorage.clear();
-  await clearManagedExchanges();
+  await leaveRouteState(app);
 });
 
 describe("accessibility rule scan", () => {
@@ -108,13 +109,9 @@ describe("accessibility rule scan", () => {
         .toBeInTheDocument();
   });
 
-  for (const { route, state, heading, node } of ROUTE_STATES)
-    test(`${route}: ${state}`, async () => {
-      app.render(await node());
-      await expect
-        .element(page.getByRole("heading", { level: 1, name: heading }))
-        .toBeInTheDocument();
-      await flushPendingUpdates();
+  for (const state of ROUTE_STATES)
+    test(`${state.route}: ${state.state}`, async () => {
+      await showRouteState(app, state);
       expectNoAccessibilityViolations(app.container, { page: true });
       await expectNoAxeViolations(app.container);
     });
