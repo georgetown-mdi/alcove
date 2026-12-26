@@ -608,11 +608,11 @@ describe("the notices name the settings and say what happens to them", () => {
     expect(notice).toContain("Edit connection on the review step");
   });
 
-  test("a pending passphrase reference leaves only the primary credential to ask for", () => {
+  test("a pending passphrase leaves only the primary credential to ask for", () => {
     const state = pendingCredentialsState();
     const edited = withPendingCredentials(state, {
       source: undefined,
-      passphrasePath: "@/secrets/phrase.txt",
+      passphrase: { kind: "path", ref: "@/secrets/phrase.txt" },
     });
     expect(credentialsToSupply(edited)).toEqual([
       "connection.server.private_key",
@@ -623,7 +623,7 @@ describe("the notices name the settings and say what happens to them", () => {
     ["no pending edit", undefined],
     [
       "an edit naming no credential",
-      { source: undefined, passphrasePath: " " },
+      { source: undefined, passphrase: { kind: "raw", value: "" } as const },
     ],
   ])("%s leaves every unreadable credential to ask for", (_label, edit) => {
     expect(
@@ -639,7 +639,7 @@ describe("the notices name the settings and say what happens to them", () => {
   test("a pending primary credential leaves nothing to ask for", () => {
     const edited = withPendingCredentials(pendingCredentialsState(), {
       source: { kind: "path", ref: "@/secrets/id_key" },
-      passphrasePath: "",
+      passphrase: undefined,
     });
     expect(edited).not.toHaveProperty("unreadableCredentials");
     expect(unsuppliedCredentialWithheldReason(edited)).toBeUndefined();

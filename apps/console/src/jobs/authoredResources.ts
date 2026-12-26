@@ -92,13 +92,13 @@ export class AuthoredResources {
    */
   private authoredCredentialWarnings: Array<string> = [];
   /**
-   * The server-owned scratch file the authored connection's PASTED credential was
-   * materialized to, when it arrived that way. Tracked so it is deleted with the
+   * The server-owned scratch files the authored connection's PASTED credential
+   * and key passphrase were materialized to. Tracked so each is deleted with the
    * connection (clear, or a re-author that replaces it), unless an
-   * `alcove.yaml` names it; absent when the authored credential is a file
-   * reference the operator owns.
+   * `alcove.yaml` names it; empty when both are file references the operator
+   * owns.
    */
-  authoredMaterializedCredentialPath: string | undefined;
+  authoredMaterializedCredentialPaths: ReadonlyArray<string> = [];
   /** The pasted credentials a write in progress names in `alcove.yaml`
    * ({@link holdWhileNamed}). */
   private readonly credentialsBeingNamed = new Set<string>();
@@ -153,7 +153,7 @@ export class AuthoredResources {
    * throws before the slot is touched, so a rejected body never replaces a
    * previously authored connection. A `mountRef` credential locator is
    * resolved against the secrets mount here, and a `raw` (pasted) credential
-   * is materialized to the server-owned scratch file. Returns the
+   * is materialized to a server-owned scratch file. Returns the
    * credential-free projection of the now-effective connection.
    */
   authorSftpServer(rawBody: unknown): SftpConnectionProjection {
@@ -166,7 +166,8 @@ export class AuthoredResources {
     );
     this.authoredSftpServer = result.entry;
     this.authoredCredentialWarnings = result.credentialWarnings;
-    this.authoredMaterializedCredentialPath = result.materializedCredentialPath;
+    this.authoredMaterializedCredentialPaths =
+      result.materializedCredentialPaths;
     this.releasePastedCredentials();
     return this.sftpProjection()!;
   }
@@ -229,7 +230,7 @@ export class AuthoredResources {
   clearAuthoredSftpServer(): void {
     this.authoredSftpServer = undefined;
     this.authoredCredentialWarnings = [];
-    this.authoredMaterializedCredentialPath = undefined;
+    this.authoredMaterializedCredentialPaths = [];
     this.releasePastedCredentials();
   }
 
@@ -385,7 +386,7 @@ export class AuthoredResources {
       this.credentialScratchDir,
       this.dataRoot,
       [
-        this.authoredMaterializedCredentialPath,
+        ...this.authoredMaterializedCredentialPaths,
         ...this.credentialsBeingNamed,
         ...[...this.suppliedServerCredentials.values()].map(
           ({ materializedPath }) => materializedPath,
@@ -396,20 +397,31 @@ export class AuthoredResources {
 
   /**
    * Record that the working folder's `alcove.yaml` names the pasted
-   * credential at `filePath`, before the write that makes it so, and hold the
-   * file until the function returned is called once that write has ended. That
-   * call drops the record where the file does not name it, and releases what
-   * nothing holds ({@link releasePastedCredentials}).
+   * credentials at `filePaths`, before the write that makes it so, and hold the
+   * files until the function returned is called once that write has ended. That
+   * call drops each record whose credential the file does not name, and releases
+   * what nothing holds ({@link releasePastedCredentials}). Where one cannot be
+   * recorded, none is held and the error is thrown.
    */
-  holdWhileNamed(filePath: string | undefined): () => void {
-    if (filePath === undefined) return () => this.releasePastedCredentials();
-    const recordedHere = recordNaming(filePath, this.dataRoot);
-    this.credentialsBeingNamed.add(filePath);
-    return () => {
-      this.credentialsBeingNamed.delete(filePath);
-      endNaming(filePath, this.dataRoot, recordedHere);
+  holdWhileNamed(filePaths: ReadonlyArray<string>): () => void {
+    const recordedHere = new Map<string, boolean>();
+    const end = (): void => {
+      for (const [filePath, recorded] of recordedHere) {
+        this.credentialsBeingNamed.delete(filePath);
+        endNaming(filePath, this.dataRoot, recorded);
+      }
       this.releasePastedCredentials();
     };
+    try {
+      for (const filePath of filePaths) {
+        recordedHere.set(filePath, recordNaming(filePath, this.dataRoot));
+        this.credentialsBeingNamed.add(filePath);
+      }
+    } catch (error) {
+      end();
+      throw error;
+    }
+    return end;
   }
 
   /** {@link pastedCredentialPlace}, or undefined where a paste is refused. */
@@ -420,35 +432,34 @@ export class AuthoredResources {
       : pastedCredentialPlace(this.credentialScratchDir);
   }
 
-  /** The first credential `@path` among `credentials`, opened from
-   * `referenceBase` ({@link credentialReferencePath}), that is in the
-   * pasted-credential scratch directory, else undefined. */
-  namedPastedCredential(
+  /** The files that the credential `@path`s among `credentials` name, opened
+   * from `referenceBase` ({@link credentialReferencePath}), that are in the
+   * pasted-credential scratch directory. */
+  namedPastedCredentials(
     credentials: Partial<Record<CredentialFileField, string>>,
     referenceBase: string,
-  ): string | undefined {
+  ): Array<string> {
     const scratchDir = this.credentialScratchDir;
-    if (scratchDir === undefined) return undefined;
-    for (const field of CREDENTIAL_FILE_FIELDS) {
+    if (scratchDir === undefined) return [];
+    return CREDENTIAL_FILE_FIELDS.flatMap((field) => {
       const filePath = credentialReferencePath(
         credentials[field],
         referenceBase,
       );
-      if (
-        filePath !== undefined &&
+      return filePath !== undefined &&
         isPathWithin(scratchDir, filePath, "strictly-under")
-      )
-        return filePath;
-    }
-    return undefined;
+        ? [filePath]
+        : [];
+    });
   }
 
-  /** Where the pasted credential at `filePath` is kept, undefined where no
-   * regular file is there or it goes with the container. */
-  keptPastedCredential(
-    filePath: string | undefined,
+  /** Where the pasted credentials at `filePaths` are kept, undefined where
+   * there is none, one is no regular file, or they go with the container. */
+  keptPastedCredentials(
+    filePaths: ReadonlyArray<string>,
   ): HandoffKeptCredential | undefined {
-    if (filePath === undefined || !isRegularFile(filePath)) return undefined;
+    if (filePaths.length === 0 || !filePaths.every(isRegularFile))
+      return undefined;
     const place = this.pastedCredentialPlace();
     return place === "container" ? undefined : place;
   }

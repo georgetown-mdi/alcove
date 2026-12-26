@@ -632,6 +632,31 @@ describe("an SFTP acceptance", () => {
       expect(fs.existsSync(operatorCredential)).toBe(true);
     });
 
+    test("on a private key with a pasted passphrase writes both paths, and a key without one removes it", async () => {
+      const held = sftpConsole();
+      await run(held);
+      const key = { ...pasted("pasted-key"), credType: "private_key" as const };
+      held.manager.authorSftpServer({
+        ...AUTHORED,
+        credential: key,
+        privateKeyPassphrase: { kind: "raw", value: "pasted-phrase" },
+      });
+      await run(held);
+      const written = serverIn(held);
+      expect(written).not.toHaveProperty("password");
+      expect(
+        pastedFiles(held)
+          .map((file) => `@${file}`)
+          .sort(),
+      ).toEqual([written.private_key, written.private_key_passphrase].sort());
+      expect(configText(held)).not.toMatch(/pasted-(key|phrase)/);
+
+      held.manager.authorSftpServer({ ...AUTHORED, credential: key });
+      await run(held);
+      expect(serverIn(held)).not.toHaveProperty("private_key_passphrase");
+      expect(pastedFiles(held)).toHaveLength(1);
+    });
+
     test("on a directory pair the file's retain mode does not allow is refused, with the file and its credential as they were", async () => {
       const held = sftpConsole();
       await run(held);

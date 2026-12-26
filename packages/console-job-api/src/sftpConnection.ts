@@ -66,10 +66,17 @@ export interface AuthoredRawCredential {
 export type AuthoredCredential =
   AuthoredCredentialRef | AuthoredMountRefCredential | AuthoredRawCredential;
 
+/** A credential for a field the request names: a private key's passphrase, or
+ * one supplied for an opened configuration's run. The three forms of
+ * {@link AuthoredCredential}, without the sign-in method. */
+export type FieldCredential =
+  | Omit<AuthoredCredentialRef, "credType">
+  | Omit<AuthoredMountRefCredential, "credType">
+  | Omit<AuthoredRawCredential, "credType">;
+
 /**
- * The `PUT /api/jobs/sftp` authoring body. `privateKeyPassphrase` is always an
- * `@path`. The directory fields are optional siblings as in @alcove/connection-settings's
- * `SFTPServer`, which owns the rules over them.
+ * The `PUT /api/jobs/sftp` authoring body. The directory fields are optional
+ * siblings as in @alcove/connection-settings's `SFTPServer`, which owns the rules over them.
  */
 export interface AuthoredSftpServerRequest {
   host: string;
@@ -80,7 +87,7 @@ export interface AuthoredSftpServerRequest {
   outboundPath?: string;
   hostKeyFingerprint: string | Array<string>;
   credential: AuthoredCredential;
-  privateKeyPassphrase?: string;
+  privateKeyPassphrase?: FieldCredential;
   keyboardInteractive?: boolean;
 }
 
@@ -103,7 +110,7 @@ export interface OpenedSftpServerChange {
   hostKeyFingerprint?: string | Array<string>;
   keyboardInteractive?: boolean | null;
   credential?: AuthoredCredential;
-  privateKeyPassphrase?: string;
+  privateKeyPassphrase?: FieldCredential;
 }
 
 /**

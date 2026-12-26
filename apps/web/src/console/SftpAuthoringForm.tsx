@@ -39,6 +39,7 @@ import {
   buildAuthoringRequest,
   hostPasted,
   hostTyped,
+  passphraseChosen,
   sftpDirectoriesMismatch,
   sftpFieldsBlankedByPrefill,
   sftpFormError,
@@ -118,7 +119,6 @@ export function SftpAuthoringForm({
   const [values, setValues] = useState<SftpConnectionFormValues>(initial);
   const [attempted, setAttempted] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(initial.port !== "");
-  const [pickerOpen, setPickerOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string>();
   const separateFolders = values.outboundDirectory !== undefined;
@@ -201,8 +201,10 @@ export function SftpAuthoringForm({
       )}
       {openedFile !== undefined && (
         <Text size="sm" c="dimmed">
-          The credential your alcove.yaml names is kept unless you choose
-          another. Choosing another also replaces the key passphrase reference.
+          The credential and key passphrase your alcove.yaml names are kept
+          unless you choose others. Choosing another credential removes the
+          file&apos;s key passphrase, so choose the new key&apos;s passphrase
+          too if it has one.
         </Text>
       )}
       {invitation !== undefined && !isEdit && (
@@ -314,9 +316,6 @@ export function SftpAuthoringForm({
         error={fieldError("credential")}
         passphraseError={fieldError("passphrase")}
         keyboardInteractiveError={fieldError("keyboardInteractive")}
-        pickerOpen={pickerOpen}
-        onPickerOpen={() => setPickerOpen(true)}
-        onPickerClose={() => setPickerOpen(false)}
         onChange={update}
       />
 
@@ -432,28 +431,25 @@ export function DirectoriesMismatchWarning({
 }
 
 /** The credential sub-section: the method radio (at-most-one primary at the
- * control level), the picked file (or the secrets picker), and the typed `@path`
- * alternative plus each method's companion -- the optional passphrase reference
- * for a private key, the keyboard-interactive toggle for a password. */
+ * control level), where the credential comes from, and each method's companion --
+ * the optional passphrase of a private key, taken as the credential is, and the
+ * keyboard-interactive toggle for a password. */
 function CredentialField({
   values,
   error,
   passphraseError,
   keyboardInteractiveError,
-  pickerOpen,
-  onPickerOpen,
-  onPickerClose,
   onChange,
 }: {
   values: SftpConnectionFormValues;
   error: string | undefined;
   passphraseError: string | undefined;
   keyboardInteractiveError: string | undefined;
-  pickerOpen: boolean;
-  onPickerOpen: () => void;
-  onPickerClose: () => void;
   onChange: (patch: Partial<SftpConnectionFormValues>) => void;
 }) {
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [passphrasePickerOpen, setPassphrasePickerOpen] = useState(false);
+  const passphraseLabelId = useId();
   return (
     <Stack gap="xs">
       <Radio.Group
@@ -475,26 +471,34 @@ function CredentialField({
         source={values.source}
         error={error}
         pickerOpen={pickerOpen}
-        onPickerOpen={onPickerOpen}
-        onPickerClose={onPickerClose}
+        onPickerOpen={() => setPickerOpen(true)}
+        onPickerClose={() => setPickerOpen(false)}
         onChange={(source) => onChange({ source })}
       />
 
       {/* Each companion belongs to one sign-in method, but stays on screen while
           it holds a value the operator set under the other one: hiding it would
           make the blocking error point at a control that is not there. */}
-      {(values.method === "private_key" || values.passphrasePath !== "") && (
-        <TextInput
-          label="Key passphrase reference"
-          description="Optional. If your private key is encrypted, type an @-file reference to the passphrase file."
-          classNames={{ input: styles.mono }}
-          value={values.passphrasePath}
-          error={passphraseError}
-          errorProps={{ role: "alert" }}
-          onChange={(event) =>
-            onChange({ passphrasePath: event.currentTarget.value })
-          }
-        />
+      {(values.method === "private_key" ||
+        passphraseChosen(values.passphrase)) && (
+        <Stack gap="xs" role="group" aria-labelledby={passphraseLabelId}>
+          <div>
+            <Text size="sm" fw={500} id={passphraseLabelId}>
+              Key passphrase
+            </Text>
+            <Text size="sm" c="dimmed">
+              Optional. Choose one only if your private key is encrypted.
+            </Text>
+          </div>
+          <CredentialSourceField
+            source={values.passphrase}
+            error={passphraseError}
+            pickerOpen={passphrasePickerOpen}
+            onPickerOpen={() => setPassphrasePickerOpen(true)}
+            onPickerClose={() => setPassphrasePickerOpen(false)}
+            onChange={(passphrase) => onChange({ passphrase })}
+          />
+        </Stack>
       )}
 
       {(values.method === "password" || values.keyboardInteractive) && (

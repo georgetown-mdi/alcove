@@ -11,24 +11,28 @@ import {
 import { unusablePathForm } from "@alcove/cli-contract/config-paths";
 
 import { JobApiConfigError } from "./gate";
+import { removeSftpCredentialFile } from "./sftpScratch";
 import { validateSuppliedCredential } from "./sftpServer";
 
+import type {
+  FieldCredential,
+  OpenedSftpServerChange,
+} from "@alcove/console-job-api/sftpConnection";
 import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { LoadedConfigurationResponse } from "./configLoad";
-import type { OpenedSftpServerChange } from "@alcove/console-job-api/sftpConnection";
 import type { OwnServerSettings } from "./ownSettingsEdit";
 import type { SavedSftpConnection } from "@alcove/console-job-api/disclosedConfiguration";
 
 /** Where a change's credentials are looked for and kept. */
 export type CredentialPlaces = Parameters<typeof validateSuppliedCredential>[2];
 
-/** The edit a change makes, what its credentials warn of, and the file its
- * pasted one was written to. */
+/** The edit a change makes, what its credentials warn of, and the files its
+ * pasted ones were written to. */
 export interface OpenedServerEdit {
   server: OwnServerSettings;
   warnings: Array<string>;
-  materializedPath?: string;
+  materializedPaths: Array<string>;
 }
 
 type SftpServer = Extract<
@@ -67,32 +71,31 @@ export function openedServerEdit(
 ): OpenedServerEdit {
   const server: OwnServerSettings = { ...connection };
   const warnings: Array<string> = [];
-  let materializedPath: string | undefined;
-  // The passphrase is a file reference, so it is checked before a pasted
-  // credential is written to a file.
-  if (privateKeyPassphrase !== undefined) {
-    refuseCurrentDrivePath("privateKeyPassphrase", privateKeyPassphrase);
-    const checked = validateSuppliedCredential(
-      "privateKeyPassphrase",
-      { kind: "ref", ref: privateKeyPassphrase },
-      places,
-    );
-    server.privateKeyPassphrase = checked.reference;
-    warnings.push(...checked.warnings);
-  }
-  if (credential !== undefined) {
-    const { credType, ...source } = credential;
-    const [field, replaced] =
-      credType === "password"
-        ? (["password", "privateKey"] as const)
-        : (["privateKey", "password"] as const);
+  const materializedPaths: Array<string> = [];
+  const write = (field: CredentialFileField, source: FieldCredential): void => {
     if (source.kind === "ref") refuseCurrentDrivePath(field, source.ref);
     const checked = validateSuppliedCredential(field, source, places);
     server[field] = checked.reference;
-    server[replaced] = null;
-    server.privateKeyPassphrase ??= null;
     warnings.push(...checked.warnings);
-    materializedPath = checked.materializedPath;
+    if (checked.materializedPath !== undefined)
+      materializedPaths.push(checked.materializedPath);
+  };
+  try {
+    if (privateKeyPassphrase !== undefined)
+      write("privateKeyPassphrase", privateKeyPassphrase);
+    if (credential !== undefined) {
+      const { credType, ...source } = credential;
+      const [field, replaced] =
+        credType === "password"
+          ? (["password", "privateKey"] as const)
+          : (["privateKey", "password"] as const);
+      write(field, source);
+      server[replaced] = null;
+      server.privateKeyPassphrase ??= null;
+    }
+  } catch (error) {
+    materializedPaths.forEach(removeSftpCredentialFile);
+    throw error;
   }
   return {
     server: Object.fromEntries(
@@ -102,7 +105,7 @@ export function openedServerEdit(
       ),
     ),
     warnings,
-    ...(materializedPath !== undefined ? { materializedPath } : {}),
+    materializedPaths,
   };
 }
 

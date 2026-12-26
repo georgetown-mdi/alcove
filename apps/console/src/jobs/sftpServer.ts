@@ -36,9 +36,10 @@ import { resolveMountFile } from "./mountBrowse";
 import { unreadableCredentialFields } from "./credentialReadability";
 
 import type {
-  AuthoredCredentialRef,
+  AuthoredCredential,
   AuthoredMountRefCredential,
   AuthoredSftpServerRequest,
+  FieldCredential,
   JobSftpServerEntry,
 } from "@alcove/console-job-api/sftpConnection";
 import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
@@ -102,8 +103,8 @@ const rawCredentialSchema = z.strictObject({
   credType: credTypeSchema,
 });
 
-// The connection fields minus the credential. The credential is pulled aside and
-// validated per-kind (ref vs mountRef) after a kind branch, so an unaccepted kind
+// The connection fields minus the credential and the key passphrase, which are
+// pulled aside and validated per-kind after a kind branch, so an unaccepted kind
 // reaches a dedicated rejection rather than a generic union error.
 const authoredConnectionFieldsSchema = z.strictObject({
   host: z.string().min(1),
@@ -118,7 +119,6 @@ const authoredConnectionFieldsSchema = z.strictObject({
       .array(z.string())
       .min(1, "host_key_fingerprint must list at least one fingerprint"),
   ]),
-  privateKeyPassphrase: z.string().optional(),
   keyboardInteractive: z.boolean().optional(),
 });
 
@@ -230,17 +230,17 @@ function validateServerEntry(
 /**
  * The outcome of validating a request-sourced authoring body: the resolved server
  * entry, the non-blocking credential warnings (empty when every credential
- * resolves safely outside the excluded directories), and, when the credential was
- * a PASTED value, the server-owned scratch file it was materialized to. The
- * manager tracks that path to delete the file on clear, delete, or a re-author
- * that replaces it -- a pasted secret must not outlive the connection it belongs
- * to. Absent for a file-reference credential (`ref`/`mountRef`), whose file is the
- * operator's own and is never touched.
+ * resolves safely outside the excluded directories), and the server-owned scratch
+ * file of each PASTED value, the credential's or its passphrase's. The manager
+ * tracks those paths to delete the files on clear, delete, or a re-author that
+ * replaces them -- a pasted secret must not outlive the connection it belongs to.
+ * A file reference (`ref`/`mountRef`) adds none: its file is the operator's own
+ * and is never touched.
  */
 interface ValidatedAuthoredSftpServer {
   entry: JobSftpServerEntry;
   credentialWarnings: Array<string>;
-  materializedCredentialPath?: string;
+  materializedCredentialPaths: Array<string>;
 }
 
 /**
@@ -248,14 +248,13 @@ interface ValidatedAuthoredSftpServer {
  * into a {@link JobSftpServerEntry} -- the strict field allowlist, mandatory
  * literal fingerprint, credential-must-be-an-existing-`@path`, and core-schema
  * compose -- by folding the resolved credential into a server block and running
- * it through {@link validateServerEntry}. The credential (a typed `@path`, a
- * secrets-mount locator resolved against `secretsDir`, or a pasted value
- * materialized under `scratchDir`) always lands as an `@path` that runs the same
- * checks. A credential resolving inside the data root or rendezvous mount is a
- * non-blocking warning (naming the field and directory only), not a rejection: a
+ * it through {@link validateServerEntry}. The credential and the key passphrase
+ * (each a typed `@path`, a mount locator, or a pasted value materialized under
+ * `scratchDir`) always land as an `@path` that runs the same checks. A credential
+ * resolving inside the data root or rendezvous mount is a non-blocking warning (naming the field and directory only), not a rejection: a
  * single-mount prototyping operator may reference a credential in their one
  * folder. A validation failure AFTER materialization deletes the just-written
- * file, so a rejected paste leaves nothing at rest. Every failure is a
+ * files, so a rejected paste leaves nothing at rest. Every failure is a
  * {@link JobApiConfigError} naming a field path only -- never a submitted value,
  * a resolved path, or a secret.
  */
@@ -270,10 +269,11 @@ export function validateAuthoredSftpServer(
     throw new JobApiConfigError(
       "connection must be a mapping of connection fields",
     );
-  const { credential: rawCredential, ...rawConnection } = rawBody as Record<
-    string,
-    unknown
-  >;
+  const {
+    credential: rawCredential,
+    privateKeyPassphrase: rawPassphrase,
+    ...rawConnection
+  } = rawBody as Record<string, unknown>;
 
   const parsed = authoredConnectionFieldsSchema.safeParse(rawConnection);
   if (!parsed.success)
@@ -281,69 +281,132 @@ export function validateAuthoredSftpServer(
       formatIssues(parsed.error.issues, "connection"),
     );
   const body = parsed.data;
-
-  const resolved = resolveAuthoredCredential(
+  const { credType, ...credential } = parseCredentialForm(
     rawCredential,
-    { secrets: secretsDir, folder: dataRoot },
-    scratchDir,
+    AUTHORED_CREDENTIAL_SCHEMAS,
+    "connection.credential",
   );
-  const credentialField =
-    resolved.credential.credType === "password" ? "password" : "privateKey";
-  const rawEntry: Record<string, unknown> = {
-    host: body.host,
-    ...(body.port !== undefined ? { port: body.port } : {}),
-    ...(body.username !== undefined ? { username: body.username } : {}),
-    ...(body.path !== undefined ? { path: body.path } : {}),
-    ...(body.inboundPath !== undefined
-      ? { inboundPath: body.inboundPath }
-      : {}),
-    ...(body.outboundPath !== undefined
-      ? { outboundPath: body.outboundPath }
-      : {}),
-    [credentialField]: resolved.credential.ref,
-    ...(body.privateKeyPassphrase !== undefined
-      ? { privateKeyPassphrase: body.privateKeyPassphrase }
-      : {}),
-    ...(body.keyboardInteractive !== undefined
-      ? { keyboardInteractive: body.keyboardInteractive }
-      : {}),
-    hostKeyFingerprint: body.hostKeyFingerprint,
+  const passphrase =
+    rawPassphrase === undefined
+      ? undefined
+      : parseCredentialForm(
+          rawPassphrase,
+          FIELD_CREDENTIAL_SCHEMAS,
+          "connection.privateKeyPassphrase",
+        );
+
+  const materializedCredentialPaths: Array<string> = [];
+  const referenceOf = (
+    chosen: FieldCredential,
+    field: CredentialFileField,
+    fieldPath: string,
+  ): string => {
+    const { reference, materializedPath } = resolveFieldCredential(
+      chosen,
+      field,
+      fieldPath,
+      { secrets: secretsDir, folder: dataRoot },
+      scratchDir,
+    );
+    if (materializedPath !== undefined)
+      materializedCredentialPaths.push(materializedPath);
+    return reference;
   };
   try {
+    const field = credType === "password" ? "password" : "privateKey";
+    const rawEntry: Record<string, unknown> = {
+      host: body.host,
+      ...(body.port !== undefined ? { port: body.port } : {}),
+      ...(body.username !== undefined ? { username: body.username } : {}),
+      ...(body.path !== undefined ? { path: body.path } : {}),
+      ...(body.inboundPath !== undefined
+        ? { inboundPath: body.inboundPath }
+        : {}),
+      ...(body.outboundPath !== undefined
+        ? { outboundPath: body.outboundPath }
+        : {}),
+      [field]: referenceOf(credential, field, "connection.credential"),
+      ...(passphrase !== undefined
+        ? {
+            privateKeyPassphrase: referenceOf(
+              passphrase,
+              "privateKeyPassphrase",
+              "connection.privateKeyPassphrase",
+            ),
+          }
+        : {}),
+      ...(body.keyboardInteractive !== undefined
+        ? { keyboardInteractive: body.keyboardInteractive }
+        : {}),
+      hostKeyFingerprint: body.hostKeyFingerprint,
+    };
     const { entry, credentialWarnings } = validateServerEntry(
       rawEntry,
       credentialRefExclusions(dataRoot, rendezvousDirs),
       { folder: dataRoot, secrets: secretsDir },
     );
-    return resolved.materializedPath !== undefined
-      ? {
-          entry,
-          credentialWarnings,
-          materializedCredentialPath: resolved.materializedPath,
-        }
-      : { entry, credentialWarnings };
+    return { entry, credentialWarnings, materializedCredentialPaths };
   } catch (error) {
-    if (resolved.materializedPath !== undefined)
-      removeSftpCredentialFile(resolved.materializedPath);
+    materializedCredentialPaths.forEach(removeSftpCredentialFile);
     throw error;
   }
 }
 
-/**
- * A credential resolved to an `@path` reference, paired with the server-owned
- * scratch file it was materialized to when (and only when) it arrived as a pasted
- * value. The path lets the caller delete the file if a later validation step
- * rejects the entry, and lets the manager delete it when the connection is
- * cleared or replaced.
- */
-interface ResolvedAuthoredCredential {
-  credential: AuthoredCredentialRef;
+/** The schema of each form a credential arrives in, by its `kind`. */
+interface CredentialFormSchemas<TForm> {
+  ref: z.ZodType<TForm>;
+  mountRef: z.ZodType<TForm>;
+  raw: z.ZodType<TForm>;
+}
+
+const AUTHORED_CREDENTIAL_SCHEMAS: CredentialFormSchemas<AuthoredCredential> = {
+  ref: refCredentialSchema,
+  mountRef: mountRefCredentialSchema,
+  raw: rawCredentialSchema,
+};
+
+/** The three forms without the sign-in method, for a request that names the
+ * field. */
+const FIELD_CREDENTIAL_SCHEMAS: CredentialFormSchemas<FieldCredential> = {
+  ref: refCredentialSchema.omit({ credType: true }),
+  mountRef: mountRefCredentialSchema.omit({ credType: true }),
+  raw: rawCredentialSchema.omit({ credType: true }),
+};
+
+/** Parse a credential in the form its `kind` names. A refusal names
+ * `fieldPath` only, never a submitted value. */
+function parseCredentialForm<TForm>(
+  rawCredential: unknown,
+  schemas: CredentialFormSchemas<TForm>,
+  fieldPath: string,
+): TForm {
+  const kind =
+    rawCredential !== null &&
+    typeof rawCredential === "object" &&
+    !Array.isArray(rawCredential)
+      ? (rawCredential as { kind?: unknown }).kind
+      : undefined;
+  if (kind !== "ref" && kind !== "mountRef" && kind !== "raw")
+    throw new JobApiConfigError(
+      `${fieldPath}.kind must be "ref", "mountRef", or "raw"`,
+    );
+  const parsed = schemas[kind].safeParse(rawCredential);
+  if (!parsed.success)
+    throw new JobApiConfigError(formatIssues(parsed.error.issues, fieldPath));
+  return parsed.data;
+}
+
+/** A credential as an `@path` reference, with the server-owned scratch file it
+ * was materialized to when it arrived as a pasted value, for the caller to
+ * delete once nothing uses it. */
+interface ResolvedCredential {
+  reference: string;
   materializedPath?: string;
 }
 
 /**
- * Resolve an authoring body's credential to an `@path` file reference,
- * whichever form it arrived in:
+ * Resolve a credential to an `@path` file reference, whichever form it arrived
+ * in:
  * - `kind: "ref"` -- a typed `@path`, passed through verbatim (the documented
  *   exception for a credential outside any listable mount).
  * - `kind: "mountRef"` -- a locator resolved server-side against the mount it
@@ -351,81 +414,44 @@ interface ResolvedAuthoredCredential {
  * - `kind: "raw"` -- a pasted value, materialized ONCE to a server-owned 0600
  *   file under `scratchDir` and rewritten to `@<that file>`; the value is
  *   written and dropped, never returned, logged, or placed in argv/env.
- * The rewritten reference then runs the SAME `collectCredentialRefWarnings`
- * checks the typed form does. The scratch dir is asserted outside the excluded
+ * The reference then runs the SAME `collectCredentialRefWarnings` checks
+ * whatever its form. The scratch dir is asserted outside the excluded
  * directories at boot, so a materialized paste never warns. Every failure names
- * the credential field only -- never a subPath value, a resolved path, or a
+ * `fieldPath` or the mount only -- never a subPath value, a resolved path, or a
  * secret.
  */
-function resolveAuthoredCredential(
-  rawCredential: unknown,
+function resolveFieldCredential(
+  credential: FieldCredential,
+  field: CredentialFileField,
+  fieldPath: string,
   mounts: CredentialMounts,
   scratchDir: string | undefined,
-): ResolvedAuthoredCredential {
-  const kind =
-    rawCredential !== null &&
-    typeof rawCredential === "object" &&
-    !Array.isArray(rawCredential)
-      ? (rawCredential as { kind?: unknown }).kind
-      : undefined;
-
-  if (kind === "ref") {
-    const parsed = refCredentialSchema.safeParse(rawCredential);
-    if (!parsed.success)
-      throw new JobApiConfigError(
-        formatIssues(parsed.error.issues, "connection.credential"),
+): ResolvedCredential {
+  switch (credential.kind) {
+    case "ref":
+      return { reference: credential.ref };
+    case "mountRef":
+      return {
+        reference: `@${resolveMountRefPath(credential, mounts, field, fieldPath)}`,
+      };
+    case "raw": {
+      const materializedPath = materializePastedValue(
+        credential.value,
+        scratchDir,
+        fieldPath,
       );
-    return { credential: parsed.data };
+      return { reference: `@${materializedPath}`, materializedPath };
+    }
   }
-  if (kind === "mountRef") {
-    const parsed = mountRefCredentialSchema.safeParse(rawCredential);
-    if (!parsed.success)
-      throw new JobApiConfigError(
-        formatIssues(parsed.error.issues, "connection.credential"),
-      );
-    return { credential: resolveMountRefCredential(parsed.data, mounts) };
-  }
-  if (kind === "raw") {
-    const parsed = rawCredentialSchema.safeParse(rawCredential);
-    if (!parsed.success)
-      throw new JobApiConfigError(
-        formatIssues(parsed.error.issues, "connection.credential"),
-      );
-    return materializeRawCredential(parsed.data, scratchDir);
-  }
-  throw new JobApiConfigError(
-    'connection.credential.kind must be "ref", "mountRef", or "raw"',
-  );
 }
 
 /**
- * Materialize a pasted credential to a server-owned 0600 file under the scratch
- * directory and rewrite it to an `@path`. The scratch directory is required: a
- * console without it (the API disabled, or boot setup skipped) refuses a paste
- * rather than composing an inline value. A write failure is swallowed into a
- * generic error holding neither the value nor the path.
+ * Write a pasted credential to a server-owned 0600 file under the scratch
+ * directory and return its path. The scratch directory is required: a console
+ * without it (the API disabled, or boot setup skipped) refuses a paste rather
+ * than composing an inline value. A write failure is swallowed into a generic
+ * error naming `fieldPath` and holding neither the value nor the path.
  */
-function materializeRawCredential(
-  credential: z.infer<typeof rawCredentialSchema>,
-  scratchDir: string | undefined,
-): ResolvedAuthoredCredential {
-  const filePath = materializePastedValue(
-    credential.value,
-    scratchDir,
-    "connection.credential",
-  );
-  return {
-    credential: {
-      kind: "ref",
-      ref: `@${filePath}`,
-      credType: credential.credType,
-    },
-    materializedPath: filePath,
-  };
-}
-
-/** {@link materializeRawCredential}'s write of `value`, its refusals naming
- * `fieldPath`. */
 function materializePastedValue(
   value: string,
   scratchDir: string | undefined,
@@ -460,36 +486,16 @@ const CREDENTIAL_MOUNT_LABELS: Record<
 > = { secrets: "the secrets folder", folder: "your folder" };
 
 /**
- * Turn a credential locator into an `@path` reference: resolve `subPath` under
- * the mount it names to a confined regular file's realpath (never reading its
- * bytes) and tag it with the credential's auth method. Both mounts are
- * server-side config; the secrets mount has no data-root fallback, so a
+ * Resolve a credential locator to the absolute path of the `field` credential
+ * file it names: `subPath` under the mount it names, to a confined regular
+ * file's realpath (never reading its bytes). Both mounts are server-side
+ * config; the secrets mount has no data-root fallback, so a
  * `secrets` locator on a console without one is refused rather than resolved
  * in the folder. An unset mount, or a subPath naming no readable regular file
  * (or escaping the mount), is a {@link JobApiConfigError} naming the field and
  * the mount only -- never a path. A `folder` credential takes the same
  * containment warning a typed reference into the folder does.
  */
-function resolveMountRefCredential(
-  credential: AuthoredMountRefCredential,
-  mounts: CredentialMounts,
-): AuthoredCredentialRef {
-  const absolutePath = resolveMountRefPath(
-    credential,
-    mounts,
-    credential.credType === "password" ? "password" : "privateKey",
-    "connection.credential",
-  );
-  return {
-    kind: "ref",
-    ref: `@${absolutePath}`,
-    credType: credential.credType,
-  };
-}
-
-/** {@link resolveMountRefCredential}'s resolution of a locator to the
- * absolute path of the `field` credential file it names, its refusals naming
- * `fieldPath`. */
 function resolveMountRefPath(
   locator: {
     mount: AuthoredMountRefCredential["mount"];
@@ -508,8 +514,9 @@ function resolveMountRefPath(
   const resolved = resolveMountFile(mountRoot, locator.subPath);
   if (resolved === null)
     throw new JobApiConfigError(
-      "The credential file you chose is no longer a readable file in " +
-        `${CREDENTIAL_MOUNT_LABELS[locator.mount]}. Choose it again.`,
+      `The ${CREDENTIAL_FIELD_LABELS[field]} file you chose is no longer a ` +
+        `readable file in ${CREDENTIAL_MOUNT_LABELS[locator.mount]}. Choose ` +
+        "it again.",
     );
   const owned = consoleOwnedMountPath(
     locator.mount,
@@ -533,14 +540,6 @@ export interface SuppliedServerCredential {
   materializedPath?: string;
 }
 
-/** The credential forms a supplied credential arrives in: the authoring
- * body's three, without the sign-in method, which the file states. */
-const suppliedCredentialSchema = z.discriminatedUnion("kind", [
-  refCredentialSchema.omit({ credType: true }),
-  mountRefCredentialSchema.omit({ credType: true }),
-  rawCredentialSchema.omit({ credType: true }),
-]);
-
 /**
  * Validate a credential supplied for the `field` of an opened configuration
  * into an `@path` the run can read: a typed absolute `@path`, a locator in
@@ -563,34 +562,24 @@ export function validateSuppliedCredential(
   },
 ): SuppliedServerCredential {
   const fieldPath = CREDENTIAL_FILE_FIELD_SPELLINGS[field].yamlPath;
-  const parsed = suppliedCredentialSchema.safeParse(rawCredential);
-  if (!parsed.success)
-    throw new JobApiConfigError(formatIssues(parsed.error.issues, fieldPath));
-  const credential = parsed.data;
+  const credential = parseCredentialForm(
+    rawCredential,
+    FIELD_CREDENTIAL_SCHEMAS,
+    fieldPath,
+  );
   const { dataRoot, secretsDir, scratchDir } = places;
-  let materializedPath: string | undefined;
-  let reference: string;
-  if (credential.kind === "ref") reference = credential.ref;
-  else if (credential.kind === "mountRef")
-    reference = `@${resolveMountRefPath(
-      credential,
-      { secrets: secretsDir, folder: dataRoot },
-      field,
-      fieldPath,
-    )}`;
-  else {
-    if (credential.value.trim() === "")
-      throw new JobApiConfigError(
-        `The pasted ${CREDENTIAL_FIELD_LABELS[field]} is empty. Paste the ` +
-          `${CREDENTIAL_FIELD_LABELS[field]}, or choose the file that holds it.`,
-      );
-    materializedPath = materializePastedValue(
-      credential.value,
-      scratchDir,
-      fieldPath,
+  if (credential.kind === "raw" && credential.value.trim() === "")
+    throw new JobApiConfigError(
+      `The pasted ${CREDENTIAL_FIELD_LABELS[field]} is empty. Paste the ` +
+        `${CREDENTIAL_FIELD_LABELS[field]}, or choose the file that holds it.`,
     );
-    reference = `@${materializedPath}`;
-  }
+  const { reference, materializedPath } = resolveFieldCredential(
+    credential,
+    field,
+    fieldPath,
+    { secrets: secretsDir, folder: dataRoot },
+    scratchDir,
+  );
   try {
     const warnings = collectCredentialRefWarnings(
       field,

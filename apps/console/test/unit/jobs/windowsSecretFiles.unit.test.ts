@@ -327,8 +327,8 @@ describe("the credential folder on Windows", () => {
       },
     );
     expect(
-      resources.namedPastedCredential({ password: `@${swept}` }, dataRoot),
-    ).toBe(swept);
+      resources.namedPastedCredentials({ password: `@${swept}` }, dataRoot),
+    ).toEqual([swept]);
 
     const running = path.join(shared, String(process.ppid), "credential");
     fs.mkdirSync(path.dirname(running));

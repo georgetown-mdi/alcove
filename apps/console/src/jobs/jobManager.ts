@@ -755,8 +755,8 @@ interface RunSource {
 
 /** The credentials a run signs in to its SFTP server with. */
 interface RunCredential {
-  /** The one that is a credential pasted into the console, if one is. */
-  pastedPath: string | undefined;
+  /** The files of those pasted into the console. */
+  pastedPaths: ReadonlyArray<string>;
   fields: Partial<Record<CredentialFileField, string>>;
   /** The `--server-*` tokens for supplied credentials
    * ({@link AuthoredResources.suppliedCredentialArgv}). */
@@ -1128,7 +1128,7 @@ export class JobManager {
     // (changedAcceptanceServer); every other sftp run composes the authored one.
     let serverEntry: JobSftpServerEntry | undefined;
     const credential: RunCredential = {
-      pastedPath: undefined,
+      pastedPaths: [],
       fields: {},
       args: [],
     };
@@ -1143,7 +1143,7 @@ export class JobManager {
         inPlace !== undefined
           ? inPlace.serverCredentials
           : workingFolderServerCredentials(this.dataRoot);
-      credential.pastedPath = this.authoredResources.namedPastedCredential(
+      credential.pastedPaths = this.authoredResources.namedPastedCredentials(
         credential.fields,
         referenceBase,
       );
@@ -1158,8 +1158,8 @@ export class JobManager {
         throw new SftpUnavailableError();
       serverEntry = this.authoredResources.authoredSftpServer;
       credential.fields = serverEntry;
-      credential.pastedPath =
-        this.authoredResources.authoredMaterializedCredentialPath;
+      credential.pastedPaths =
+        this.authoredResources.authoredMaterializedCredentialPaths;
     }
     return { serverEntry, credential };
   }
@@ -1297,13 +1297,15 @@ export class JobManager {
     let workdir: string | null = null;
     let filesKept: ReadonlyArray<WorkingFolderExchangeFileName> = [];
     let settingsWarnings: ReadonlyArray<string> = [];
-    const acceptanceCredentialPath =
+    const acceptanceCredentialPaths =
       isAcceptanceIntent(intent) && writtenServer !== undefined
-        ? this.authoredResources.authoredMaterializedCredentialPath
-        : undefined;
-    let endHold = this.authoredResources.holdWhileNamed(undefined);
+        ? this.authoredResources.authoredMaterializedCredentialPaths
+        : [];
+    let endHold = this.authoredResources.holdWhileNamed([]);
     try {
-      endHold = this.authoredResources.holdWhileNamed(acceptanceCredentialPath);
+      endHold = this.authoredResources.holdWhileNamed(
+        acceptanceCredentialPaths,
+      );
       // Resolve the mounted input before creating the workdir, inside the try so a
       // rejection frees the slot and leaves nothing on disk.
       const mountedInputPath =
@@ -1339,8 +1341,8 @@ export class JobManager {
             intent.channel === "sftp"
           ) {
             credential.fields = workingFolderServerCredentials(this.dataRoot);
-            credential.pastedPath =
-              this.authoredResources.namedPastedCredential(
+            credential.pastedPaths =
+              this.authoredResources.namedPastedCredentials(
                 credential.fields,
                 this.dataRoot,
               );
@@ -1357,7 +1359,7 @@ export class JobManager {
           );
         if (changedServer !== undefined) {
           credential.fields = workingFolderServerCredentials(this.dataRoot);
-          credential.pastedPath = acceptanceCredentialPath;
+          credential.pastedPaths = acceptanceCredentialPaths;
         }
       } else if (
         pairToRunOver !== undefined &&
@@ -1953,13 +1955,15 @@ export class JobManager {
       secretsDir: this.jobSecretsDir,
       location: request.signing?.identityLocation,
     });
-    const pastedCredentialPath =
+    const pastedCredentialPaths =
       request.channel === "sftp"
-        ? this.authoredResources.authoredMaterializedCredentialPath
-        : undefined;
+        ? this.authoredResources.authoredMaterializedCredentialPaths
+        : [];
     const inputPath = this.resolveWorkInputPath(request.inputFile);
     const { lifetimeSeconds } = request;
-    const endHold = this.authoredResources.holdWhileNamed(pastedCredentialPath);
+    const endHold = this.authoredResources.holdWhileNamed(
+      pastedCredentialPaths,
+    );
     try {
       return await this.mintOverConfiguration(
         () => this.mintedConfiguration(request, identityPath),
@@ -2680,9 +2684,9 @@ export class JobManager {
           intent.signing?.partnerFingerprint !== undefined;
     const handoff = composedFromIntent(() =>
       buildJobHandoff(intent, serverEntry, {
-        credentialPasted: credential.pastedPath !== undefined,
-        credentialKept: this.authoredResources.keptPastedCredential(
-          credential.pastedPath,
+        credentialPasted: credential.pastedPaths.length > 0,
+        credentialKept: this.authoredResources.keptPastedCredentials(
+          credential.pastedPaths,
         ),
         filedropSplit:
           runsFileInPlace && sharedFolders !== undefined
@@ -3113,7 +3117,7 @@ export class JobManager {
             standardization: standardization ?? null,
           };
     let serverEdit: OpenedServerEdit | undefined;
-    let endHold = this.authoredResources.holdWhileNamed(undefined);
+    let endHold = this.authoredResources.holdWhileNamed([]);
     const compose = (document: ExchangeSpec): OpenedConfigurationSave => {
       const { connection } = document;
       if (!isJobChannel(connection.channel))
@@ -3127,7 +3131,7 @@ export class JobManager {
           this.authoredResources.credentialPlaces(),
         );
         endHold = this.authoredResources.holdWhileNamed(
-          serverEdit.materializedPath,
+          serverEdit.materializedPaths,
         );
       }
       const signingMode =

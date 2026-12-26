@@ -12,6 +12,8 @@ import "@mantine/core/styles.css";
 import { decodeInvitation } from "@alcove/core/config/invitation";
 
 import {
+  EMPTY_PASSPHRASE_PASTE,
+  PASSPHRASE_REQUIRES_PRIVATE_KEY,
   SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
   UNREADABLE_HOST_PASTE,
 } from "@console/sftpConnectionForm";
@@ -775,6 +777,119 @@ describe("console SFTP connection authoring", () => {
       ref: "@/run/secrets/partner-key",
       credType: "password",
     });
+  });
+
+  test("a private key's passphrase is chosen or pasted as the key is", async () => {
+    const api = stubJobApi();
+    app.render(createElement(InviterScreen));
+    await reachReviewCreate();
+    await openAndFillForm();
+    const passphrase = page.getByRole("group", { name: "Key passphrase" });
+    expect(passphrase.query()).toBeNull();
+    await userEvent.fill(
+      page.getByLabelText("File reference"),
+      "@/run/secrets/partner-key",
+    );
+    await page.getByRole("radio", { name: "Private key" }).click();
+
+    await passphrase
+      .getByRole("button", { name: "Choose credential file" })
+      .click();
+    await passphrase
+      .getByRole("button", { name: "Use partner-password" })
+      .click();
+    await expect
+      .element(passphrase.getByText("secrets / partner-password"))
+      .toBeInTheDocument();
+    // Only the passphrase took the file.
+    await expect
+      .element(page.getByLabelText("File reference").first())
+      .toHaveValue("@/run/secrets/partner-key");
+    await page.getByRole("button", { name: "Save connection" }).click();
+    await expect.element(page.getByText("Ready to try")).toBeInTheDocument();
+
+    const passphrasesSent = () =>
+      api.captured
+        .filter(
+          (request) =>
+            request.url === "/api/jobs/sftp" && request.method === "PUT",
+        )
+        .map(
+          (request) =>
+            (JSON.parse(request.body ?? "{}") as Record<string, unknown>)
+              .privateKeyPassphrase,
+        );
+    expect(passphrasesSent()).toEqual([
+      { kind: "mountRef", mount: "secrets", subPath: ["partner-password"] },
+    ]);
+
+    await resetMountedScreen();
+    const second = stubJobApi();
+    app.render(createElement(InviterScreen));
+    await reachReviewCreate();
+    await openAndFillForm();
+    await userEvent.fill(
+      page.getByLabelText("File reference"),
+      "@/run/secrets/partner-key",
+    );
+    await page.getByRole("radio", { name: "Private key" }).click();
+    await passphrase
+      .getByRole("button", { name: "Or paste the value instead" })
+      .click();
+    const save = page.getByRole("button", { name: "Save connection" });
+    await save.click();
+    await expect
+      .element(
+        passphrase
+          .getByRole("alert")
+          .filter({ hasText: EMPTY_PASSPHRASE_PASTE }),
+      )
+      .toBeVisible();
+    await userEvent.fill(
+      passphrase.getByLabelText("Paste value"),
+      "placeholder phrase",
+    );
+    await save.click();
+    await expect.element(page.getByText("Ready to try")).toBeInTheDocument();
+    const put = second.captured.find(
+      (request) => request.url === "/api/jobs/sftp" && request.method === "PUT",
+    );
+    expect(JSON.parse(put?.body ?? "{}")).toMatchObject({
+      privateKeyPassphrase: { kind: "raw", value: "placeholder phrase" },
+    });
+  });
+
+  test("a chosen passphrase stays on screen under a password, with what to do about it", async () => {
+    const api = stubJobApi();
+    app.render(createElement(InviterScreen));
+    await reachReviewCreate();
+    await openAndFillForm();
+    await userEvent.fill(
+      page.getByLabelText("File reference"),
+      "@/run/secrets/partner-key",
+    );
+    await page.getByRole("radio", { name: "Private key" }).click();
+    const passphrase = page.getByRole("group", { name: "Key passphrase" });
+    await passphrase
+      .getByRole("button", { name: "Choose credential file" })
+      .click();
+    await passphrase
+      .getByRole("button", { name: "Use partner-password" })
+      .click();
+    await page.getByRole("radio", { name: "Password" }).click();
+    await page.getByRole("button", { name: "Save connection" }).click();
+    await expect
+      .element(
+        passphrase
+          .getByRole("alert")
+          .filter({ hasText: PASSPHRASE_REQUIRES_PRIVATE_KEY }),
+      )
+      .toBeVisible();
+    expect(api.captured.some((request) => request.method === "PUT")).toBe(
+      false,
+    );
+    await passphrase.getByRole("button", { name: "Clear" }).click();
+    await expect.element(passphrase).not.toBeInTheDocument();
   });
 
   test("a signing fingerprint is caught before any PUT", async () => {

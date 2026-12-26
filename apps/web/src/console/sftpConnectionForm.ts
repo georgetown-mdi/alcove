@@ -13,6 +13,7 @@ import type { SftpUrlFields } from "@alcove/connection-settings/sftpUrl";
 
 import type {
   AuthoredCredential,
+  FieldCredential,
   OpenedSftpServerChange,
 } from "@alcove/console-job-api/sftpConnection";
 import type {
@@ -32,8 +33,8 @@ import type { DisclosedSftpServer } from "@alcove/console-job-api/disclosedConfi
  * The credential is a FILE by default -- one the operator picked from the secrets
  * mount (a locator the server resolves) or a typed `@path` reference -- with a
  * de-emphasized fallback to paste the value, which the server materializes to a
- * file on the console. The optional passphrase is always an `@path`, never a
- * pasted value.
+ * file on the console. A private key's optional passphrase comes from the same
+ * three sources.
  */
 
 /** Which primary auth method the credential feeds; the radio enforces at-most-one
@@ -41,7 +42,7 @@ import type { DisclosedSftpServer } from "@alcove/console-job-api/disclosedConfi
 export type SftpCredentialMethod = "password" | "private_key";
 
 /**
- * Where the primary credential comes from:
+ * Where a credential, the primary one or a private key's passphrase, comes from:
  * - `mount`: a file the operator picked in the credential browser -- under the
  *   secrets directory, or under the working folder when none is mounted -- as
  *   its path segments under that mount; the server resolves them to an
@@ -77,9 +78,9 @@ export interface SftpConnectionFormValues {
   method: SftpCredentialMethod;
   /** The chosen primary credential file, or undefined until one is picked/typed. */
   source: SftpCredentialSource | undefined;
-  /** A typed `@path` to the private key's passphrase file (private_key only,
-   * optional); it is also a file reference, never a pasted secret. */
-  passphrasePath: string;
+  /** The private key's passphrase (private_key only, optional), or undefined
+   * where none is chosen. */
+  passphrase: SftpCredentialSource | undefined;
   /** Answer the server's keyboard-interactive prompts with the configured
    * password (password only, optional). Not a second credential: the same
    * password, offered over a different SSH authentication method. */
@@ -99,7 +100,7 @@ export const EMPTY_SFTP_FORM: SftpConnectionFormValues = {
   hostKeyFingerprint: "",
   method: "password",
   source: undefined,
-  passphrasePath: "",
+  passphrase: undefined,
   keyboardInteractive: false,
 };
 
@@ -401,7 +402,7 @@ export const UNREADABLE_HOST_PASTE =
   "The pasted address could not be read and was cleared. " +
   BARE_HOST_REQUIREMENT;
 
-/** Whether a typed credential/passphrase reference is an `@`-prefixed path. */
+/** Whether a typed credential reference is an `@`-prefixed path. */
 function isAtPath(value: string): boolean {
   return value.startsWith("@") && value.length > 1;
 }
@@ -573,11 +574,11 @@ export function splitDirectoryError(
  * privateKey` rule -- the same one the CLI raises against
  * `--server-private-key-passphrase` -- over the two controls the operator has:
  * the sign-in choice and the passphrase field. Showing it here is what keeps a
- * typed passphrase from being silently dropped on the way to the console.
+ * chosen passphrase from being silently dropped on the way to the console.
  */
 export const PASSPHRASE_REQUIRES_PRIVATE_KEY =
   'A key passphrase only decrypts a private key: choose "Private key" under ' +
-  '"How Alcove signs in", or clear the passphrase reference.';
+  '"How Alcove signs in", or clear the passphrase.';
 
 /**
  * What the console says when keyboard-interactive is armed while the connection
@@ -637,7 +638,6 @@ const CREDENTIAL_PROBE_REF = "@/credential-file";
 function credentialCoherenceError(
   values: SftpConnectionFormValues,
 ): SftpFormError | undefined {
-  const passphrase = values.passphrasePath.trim();
   const parsed = ConnectionConfigSchema.safeParse({
     channel: "sftp",
     server: {
@@ -645,7 +645,9 @@ function credentialCoherenceError(
       ...(values.method === "password"
         ? { password: CREDENTIAL_PROBE_REF }
         : { privateKey: CREDENTIAL_PROBE_REF }),
-      ...(passphrase === "" ? {} : { privateKeyPassphrase: passphrase }),
+      ...(passphraseChosen(values.passphrase)
+        ? { privateKeyPassphrase: CREDENTIAL_PROBE_REF }
+        : {}),
       ...(values.keyboardInteractive ? { keyboardInteractive: true } : {}),
     },
   });
@@ -662,7 +664,8 @@ function credentialCoherenceError(
 /**
  * The first blocking error on the form, or undefined when the fields are savable.
  * Host, username, a literal fingerprint, and a credential source are required, as
- * is each folder of a split pair; the port is optional but bounded; a typed credential/passphrase must be an `@path`.
+ * is each folder of a split pair; the port is optional but bounded; a typed
+ * credential or passphrase must be an `@path`.
  * Each fingerprint is validated against @alcove/connection-settings's `HOST_KEY_FINGERPRINT_REGEX`, and a
  * value shaped like a signing fingerprint gets the confusion message. The two
  * companions of a sign-in method -- the key passphrase and keyboard-interactive
@@ -731,18 +734,39 @@ export function sftpFormError(
   const coherenceError = credentialCoherenceError(values);
   if (coherenceError !== undefined) return coherenceError;
 
-  if (
-    values.passphrasePath.trim() !== "" &&
-    !isAtPath(values.passphrasePath.trim())
-  )
-    return {
-      field: "passphrase",
-      message:
-        "Enter the passphrase as an @-file reference to an absolute path " +
-        "inside the console, e.g. @/secrets/key-passphrase.txt.",
-    };
-  return undefined;
+  const passphraseError =
+    values.method === "private_key" && values.passphrase !== undefined
+      ? passphraseSourceError(values.passphrase)
+      : undefined;
+  return passphraseError === undefined
+    ? undefined
+    : { field: "passphrase", message: passphraseError };
 }
+
+/** Whether `passphrase` names or holds one: an opened paste field with nothing
+ * in it does not. */
+export function passphraseChosen(
+  passphrase: SftpCredentialSource | undefined,
+): passphrase is SftpCredentialSource {
+  return (
+    passphrase !== undefined &&
+    !(passphrase.kind === "raw" && passphrase.value === "")
+  );
+}
+
+/** {@link credentialSourceError} for the passphrase, which can be left out. */
+function passphraseSourceError(
+  passphrase: SftpCredentialSource,
+): string | undefined {
+  return passphraseChosen(passphrase)
+    ? credentialSourceError(passphrase)
+    : EMPTY_PASSPHRASE_PASTE;
+}
+
+/** What the form says of a passphrase paste field opened and left empty. */
+export const EMPTY_PASSPHRASE_PASTE =
+  "Paste the passphrase or choose its file. If your key has no passphrase, " +
+  "choose Hide paste-the-value fallback.";
 
 /** The credential an opened configuration names, known here only by the
  * sign-in method it feeds: undefined where the file states none. */
@@ -776,8 +800,8 @@ export function credentialSourceError(
     );
   if (source.kind === "path" && !isAtPath(source.ref.trim()))
     return (
-      "Enter the credential as an @-file reference to an absolute path " +
-      "inside the console, e.g. @/secrets/sftp-password.txt."
+      "Type an @ and the file's absolute path inside the console's " +
+      "container, such as @/secrets/my-file.txt."
     );
   // A pasted value must be non-empty; whitespace is significant in a secret, so
   // it is not trimmed. An opened paste with an empty value is a raw source with an
@@ -834,10 +858,10 @@ function fingerprintEntryError(fingerprint: string): string | undefined {
 /**
  * Build the `PUT /api/jobs/sftp` body from valid form values, or undefined when
  * the form still has a blocking error (so the caller never submits an invalid
- * request). The credential is a secrets-mount locator, a typed `@path`, or a
- * pasted value (`kind: "raw"`), the last of which the server materializes to a
- * file. A pasted value is sent verbatim (whitespace is significant in a secret),
- * never trimmed.
+ * request). The credential, and the key passphrase where there is one, is a
+ * mount locator, a typed `@path`, or a pasted value (`kind: "raw"`), the last of
+ * which the server materializes to a file. A pasted value is sent verbatim
+ * (whitespace is significant in a secret), never trimmed.
  *
  * The remote directory travels in ONE of its two forms and never both: a named
  * outbound directory makes the request a split pair (`inbound_path`/
@@ -858,11 +882,12 @@ export function buildAuthoringRequest(
   const source = values.source;
   // sftpFormError guarantees a defined source; narrow for the type system.
   if (source === undefined) return undefined;
-  const passphrase = values.passphrasePath.trim();
   return {
     ...connectionFields(values),
     credential: authoredCredential(source, values.method),
-    ...(passphrase !== "" ? { privateKeyPassphrase: passphrase } : {}),
+    ...(passphraseChosen(values.passphrase)
+      ? { privateKeyPassphrase: fieldCredential(values.passphrase) }
+      : {}),
   };
 }
 
@@ -890,31 +915,31 @@ function connectionFields(
   };
 }
 
-/** A chosen credential as a request states it. */
+/** A chosen credential as a request naming its field states it. */
+export function fieldCredential(source: SftpCredentialSource): FieldCredential {
+  switch (source.kind) {
+    case "mount":
+      return { kind: "mountRef", mount: source.mount, subPath: source.subPath };
+    case "path":
+      return { kind: "ref", ref: source.ref.trim() };
+    case "raw":
+      return { kind: "raw", value: source.value };
+  }
+}
+
+/** A chosen primary credential as a request states it. */
 function authoredCredential(
   source: SftpCredentialSource,
   credType: SftpCredentialMethod,
 ): AuthoredCredential {
-  switch (source.kind) {
-    case "mount":
-      return {
-        kind: "mountRef",
-        mount: source.mount,
-        subPath: source.subPath,
-        credType,
-      };
-    case "path":
-      return { kind: "ref", ref: source.ref.trim(), credType };
-    case "raw":
-      return { kind: "raw", value: source.value, credType };
-  }
+  return { ...fieldCredential(source), credType };
 }
 
 /**
  * The change a save sends for an opened configuration's connection: each
  * setting `edited` states otherwise than `opened`, the form the file filled
- * in, `null` for one it leaves out, and a credential only where one was
- * chosen. Undefined where the two state the same connection.
+ * in, `null` for one it leaves out, and a credential or key passphrase only
+ * where one was chosen. Undefined where the two state the same connection.
  */
 export function openedServerChange(
   opened: SftpConnectionFormValues,
@@ -930,8 +955,8 @@ export function openedServerChange(
   }
   if (edited.source !== undefined)
     change.credential = authoredCredential(edited.source, edited.method);
-  const passphrase = edited.passphrasePath.trim();
-  if (passphrase !== "") change.privateKeyPassphrase = passphrase;
+  if (passphraseChosen(edited.passphrase))
+    change.privateKeyPassphrase = fieldCredential(edited.passphrase);
   return Object.keys(change).length === 0 ? undefined : change;
 }
 

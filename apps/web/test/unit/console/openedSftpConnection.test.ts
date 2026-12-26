@@ -86,7 +86,7 @@ describe("the change a save sends for an opened connection", () => {
       {
         method: "private_key",
         source: { kind: "mount", mount: "secrets", subPath: ["id_key"] },
-        passphrasePath: "@/secrets/phrase",
+        passphrase: { kind: "path", ref: " @/secrets/phrase " },
       },
       {
         credential: {
@@ -95,8 +95,31 @@ describe("the change a save sends for an opened connection", () => {
           subPath: ["id_key"],
           credType: "private_key",
         },
-        privateKeyPassphrase: "@/secrets/phrase",
+        privateKeyPassphrase: { kind: "ref", ref: "@/secrets/phrase" },
       },
+    ],
+    [
+      "a passphrase file for the key it names",
+      {
+        passphrase: { kind: "mount", mount: "folder", subPath: ["phrase"] },
+      },
+      {
+        privateKeyPassphrase: {
+          kind: "mountRef",
+          mount: "folder",
+          subPath: ["phrase"],
+        },
+      },
+    ],
+    [
+      "a pasted passphrase",
+      { passphrase: { kind: "raw", value: " pasted " } },
+      { privateKeyPassphrase: { kind: "raw", value: " pasted " } },
+    ],
+    [
+      "nothing for an empty passphrase paste",
+      { passphrase: { kind: "raw", value: "" } },
+      undefined,
     ],
     [
       "a pasted password",

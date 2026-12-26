@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import {
   DIRECT_DIRECTORY_DOT_SEGMENT_REQUIREMENT,
+  EMPTY_PASSPHRASE_PASTE,
   EMPTY_SFTP_FORM,
   KEYBOARD_INTERACTIVE_REQUIRES_PASSWORD,
   PASSPHRASE_REQUIRES_PRIVATE_KEY,
@@ -11,6 +12,7 @@ import {
   UNREADABLE_HOST_PASTE,
   acceptorSftpLocator,
   buildAuthoringRequest,
+  credentialSourceError,
   directDirectoryRootRequirement,
   hostPasted,
   hostTyped,
@@ -25,6 +27,7 @@ import { sftpDirectoriesMismatchMessage } from "@console/SftpAuthoringForm";
 import type {
   SftpConnectionFormValues,
   SftpCredentialMethod,
+  SftpCredentialSource,
   SftpEndpointLocator,
   SftpFormField,
 } from "@console/sftpConnectionForm";
@@ -281,7 +284,7 @@ describe("sftpFormError", () => {
       validForm({ source: { kind: "path", ref: "/run/secrets/key" } }),
     );
     expect(error?.field).toBe("credential");
-    expect(error?.message).toContain("@-file");
+    expect(error?.message).toContain("Type an @ and the file's absolute path");
     expect(
       formError(
         validForm({ source: { kind: "path", ref: "@/run/secrets/key" } }),
@@ -295,19 +298,34 @@ describe("sftpFormError", () => {
     ).toBeUndefined();
   });
 
-  test("a private-key passphrase must be an @path when set", () => {
+  test.each<[string, SftpCredentialSource | undefined]>([
+    ["none", undefined],
+    ["a typed @path", { kind: "path", ref: "@/run/secrets/key.pass" }],
+    ["a chosen file", { kind: "mount", mount: "secrets", subPath: ["pass"] }],
+    ["a pasted value", { kind: "raw", value: "hunter2" }],
+  ])("a private key takes %s as its passphrase", (_name, passphrase) => {
     expect(
-      formError(validForm({ method: "private_key", passphrasePath: "hunter2" }))
-        ?.field,
-    ).toBe("passphrase");
-    expect(
-      formError(
-        validForm({
-          method: "private_key",
-          passphrasePath: "@/run/secrets/key.pass",
-        }),
-      ),
+      formError(validForm({ method: "private_key", passphrase })),
     ).toBeUndefined();
+  });
+
+  test("a typed passphrase that is no @path is refused as a typed credential is", () => {
+    const typed = { kind: "path", ref: "hunter2" } as const;
+    expect(
+      formError(validForm({ method: "private_key", passphrase: typed })),
+    ).toEqual({ field: "passphrase", message: credentialSourceError(typed) });
+  });
+
+  test("an opened, empty passphrase paste is asked about under a private key and ignored under a password", () => {
+    const passphrase = { kind: "raw", value: "" } as const;
+    expect(formError(validForm({ method: "private_key", passphrase }))).toEqual(
+      { field: "passphrase", message: EMPTY_PASSPHRASE_PASTE },
+    );
+    const underPassword = validForm({ method: "password", passphrase });
+    expect(formError(underPassword)).toBeUndefined();
+    expect(authoringRequest(underPassword)).not.toHaveProperty(
+      "privateKeyPassphrase",
+    );
   });
 });
 
@@ -340,7 +358,9 @@ describe("sftpFormError (credential combination, core's rules)", () => {
   const formFor = ([method, passphrase, keyboardInteractive]: Combination) =>
     validForm({
       method,
-      passphrasePath: passphrase ? "@/run/secrets/key.pass" : "",
+      passphrase: passphrase
+        ? { kind: "path", ref: "@/run/secrets/key.pass" }
+        : undefined,
       keyboardInteractive,
     });
 
@@ -377,7 +397,7 @@ describe("sftpFormError (credential combination, core's rules)", () => {
     // sign-in method. The request must not be built without it.
     const values = validForm({
       method: "password",
-      passphrasePath: "@/run/secrets/key.pass",
+      passphrase: { kind: "path", ref: "@/run/secrets/key.pass" },
     });
     expect(formError(values)?.message).toBe(PASSPHRASE_REQUIRES_PRIVATE_KEY);
     expect(authoringRequest(values)).toBeUndefined();
@@ -399,8 +419,12 @@ describe("sftpFormError (credential combination, core's rules)", () => {
     // A passphrase that is neither an @path nor allowed under this method draws
     // the rule that explains why it does not belong, not a format complaint.
     expect(
-      formError(validForm({ method: "password", passphrasePath: "junk" }))
-        ?.message,
+      formError(
+        validForm({
+          method: "password",
+          passphrase: { kind: "path", ref: "junk" },
+        }),
+      )?.message,
     ).toBe(PASSPHRASE_REQUIRES_PRIVATE_KEY);
   });
 });
@@ -588,12 +612,12 @@ describe("buildAuthoringRequest", () => {
     });
   });
 
-  test("builds a typed ref credential and includes a passphrase reference", () => {
+  test("builds a typed ref credential and its typed passphrase", () => {
     const body = authoringRequest(
       validForm({
         method: "private_key",
         source: { kind: "path", ref: "@/run/secrets/id" },
-        passphrasePath: "@/run/secrets/id.pass",
+        passphrase: { kind: "path", ref: " @/run/secrets/id.pass " },
       }),
     );
     expect(body?.credential).toEqual({
@@ -601,7 +625,23 @@ describe("buildAuthoringRequest", () => {
       ref: "@/run/secrets/id",
       credType: "private_key",
     });
-    expect(body?.privateKeyPassphrase).toBe("@/run/secrets/id.pass");
+    expect(body?.privateKeyPassphrase).toEqual({
+      kind: "ref",
+      ref: "@/run/secrets/id.pass",
+    });
+  });
+
+  test("states a chosen passphrase file as a locator and a pasted one untrimmed", () => {
+    const passphraseSent = (passphrase: SftpCredentialSource) =>
+      authoringRequest(validForm({ method: "private_key", passphrase }))
+        ?.privateKeyPassphrase;
+    expect(
+      passphraseSent({ kind: "mount", mount: "folder", subPath: ["a", "b"] }),
+    ).toEqual({ kind: "mountRef", mount: "folder", subPath: ["a", "b"] });
+    expect(passphraseSent({ kind: "raw", value: " two words " })).toEqual({
+      kind: "raw",
+      value: " two words ",
+    });
   });
 
   test("includes an armed keyboard-interactive toggle", () => {
@@ -696,7 +736,7 @@ describe("sftpFormFromLocator (accept-side pre-fill)", () => {
     expect(seeded.username).toBe("");
     expect(seeded.hostKeyFingerprint).toBe("");
     expect(seeded.source).toBeUndefined();
-    expect(seeded.passphrasePath).toBe("");
+    expect(seeded.passphrase).toBeUndefined();
     expect(seeded.method).toBe("password");
   });
 
