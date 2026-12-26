@@ -123,6 +123,7 @@ function okBody(
     fingerprint: FINGERPRINT,
     created: true,
     identityFileName: IDENTITY_FILE,
+    boundIdentity: IDENTITY,
     ...overrides,
   };
 }
@@ -461,7 +462,7 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
 
   test("says nothing about a bound name that matches this exchange", async () => {
     stubSigningApi({
-      responses: [{ body: okBody({ boundIdentity: IDENTITY }) }],
+      responses: [{ body: okBody() }],
     });
     await renderCard();
     await chooseCertificateMode();

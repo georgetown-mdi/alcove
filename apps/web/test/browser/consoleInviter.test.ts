@@ -376,6 +376,7 @@ function stubJobApi(options: StubOptions = {}): {
             fingerprint: "B".repeat(42) + "A",
             created: true,
             identityFileName: ".alcove-signing-identity.json",
+            boundIdentity: "Dana Okafor",
           }),
         );
       if (url === "/api/jobs/config/show") {

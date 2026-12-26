@@ -1346,6 +1346,7 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
               fingerprint: OWN_FINGERPRINT,
               created: true,
               identityFileName: ".alcove-signing-identity.json",
+              boundIdentity: "Sam Alvarez",
             },
           ),
         );
@@ -2112,6 +2113,7 @@ describe("console acceptor of an invitation from a partner who signs", () => {
               fingerprint: OWN_FINGERPRINT,
               created: true,
               identityFileName: ".alcove-signing-identity.json",
+              boundIdentity: "Harbor Clinic",
             };
           },
           heldReview: (answer: () => Promise<Response>) => {

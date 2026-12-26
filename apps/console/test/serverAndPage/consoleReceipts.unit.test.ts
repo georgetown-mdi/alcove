@@ -2863,19 +2863,6 @@ describe("the signing identity's bound name against the agreed terms", () => {
     expect(problemsFor(unresolved)).toContain(IDENTITY_MISSING_PROBLEM);
   });
 
-  test("an identity whose bound name could not be read states no divergence", () => {
-    // The console reports no name for a file it cannot read one from, which is
-    // nothing to compare rather than disagreement. The run's own refusal, which
-    // reads the file itself, stays the authority.
-    const unread = receiptsWithResolvedIdentity(
-      draft({ mode: "certificate" }),
-      OWN_FINGERPRINT,
-      undefined,
-    );
-    expect(unread.boundIdentity).toBeUndefined();
-    expect(signingIdentityDivergence(unread, THIS_PARTY)).toBeUndefined();
-  });
-
   test("a draft that signs nothing is never held over an identity", () => {
     expect(
       signingIdentityDivergence(RECEIPTS_DEFAULT, THIS_PARTY),

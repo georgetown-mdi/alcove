@@ -69,7 +69,7 @@ export function KeptConfigurationSigning({
     const outcome = await resolveSigningFingerprint(name);
     if (!keyRequests.isCurrent(request)) return;
     setMaking(false);
-    if (outcome.kind === "ok" && (outcome.boundIdentity ?? name) === name)
+    if (outcome.kind === "ok" && outcome.boundIdentity === name)
       onKey(outcome.fingerprint);
     else setFailed(true);
   }

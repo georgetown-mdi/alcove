@@ -5,6 +5,7 @@ import {
 import { fetchHeldSigningKey } from "@psi/jobClient/signingIdentityClient";
 
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
+import type { HeldConsoleSigningKey } from "@psi/jobClient/signingIdentityClient";
 import type { ReceiptsDraft } from "@psi/receiptsModel";
 
 /** The signing keys this side already has: those in this browser, or the
@@ -12,7 +13,7 @@ import type { ReceiptsDraft } from "@psi/receiptsModel";
 export type HeldSigningKeys =
   | { kind: "none" }
   | { kind: "browser"; identities: ReadonlyArray<BrowserSigningIdentity> }
-  | { kind: "console"; key: { fingerprint: string; boundIdentity?: string } };
+  | { kind: "console"; key: HeldConsoleSigningKey };
 
 /** `held`, with the console's default key as the last step's receipts settings
  * have since read it: an upgrade there replaces the key. */
@@ -23,7 +24,8 @@ export function heldKeysAfterReceipts(
   if (
     held.kind !== "console" ||
     identityLocation !== undefined ||
-    ownFingerprint === undefined
+    ownFingerprint === undefined ||
+    boundIdentity === undefined
   )
     return held;
   return {

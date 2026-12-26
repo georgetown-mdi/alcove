@@ -20,6 +20,7 @@ const FINGERPRINT = "B".repeat(42) + "A";
 
 const IDENTITY_FILE = ".alcove-signing-identity.json";
 const CERTIFICATE_FILE = "alcove-certificate.json";
+const BOUND_NAME = "Agency A";
 
 /** A fetch answering the one request with the given JSON body and status. */
 function answering(body: unknown, status = 200): typeof fetch {
@@ -42,6 +43,7 @@ function okBody(
     fingerprint: FINGERPRINT,
     created: true,
     identityFileName: IDENTITY_FILE,
+    boundIdentity: BOUND_NAME,
     ...overrides,
   };
   for (const [key, value] of Object.entries(body))
@@ -119,6 +121,7 @@ describe("the ok body is re-validated field by field", () => {
       fingerprint: FINGERPRINT,
       created: true,
       identityFileName: IDENTITY_FILE,
+      boundIdentity: BOUND_NAME,
       certificateFileName: CERTIFICATE_FILE,
     });
   });
@@ -153,6 +156,7 @@ describe("the ok body is re-validated field by field", () => {
       fingerprint: FINGERPRINT,
       created: false,
       identityFileName: IDENTITY_FILE,
+      boundIdentity: BOUND_NAME,
     });
     expect("certificateFileName" in outcome).toBe(false);
   });
@@ -230,10 +234,7 @@ describe("the ok body is re-validated field by field", () => {
     ).toMatchObject({ kind: "ok", identityFileName });
   });
 
-  test("the bound party name crosses whole, and stays absent when the server reports none", async () => {
-    // It is what the card compares with the run's agreed terms, so an absent one
-    // must stay absent: a bound name invented here would either hold a launch the
-    // run admits or clear one the run refuses.
+  test("the bound party name crosses whole", async () => {
     expect(
       await resolveSigningFingerprint(
         "Agency A",
@@ -241,12 +242,16 @@ describe("the ok body is re-validated field by field", () => {
         answering(okBody({ boundIdentity: "County Registrar" })),
       ),
     ).toMatchObject({ kind: "ok", boundIdentity: "County Registrar" });
-    const unnamed = await resolveSigningFingerprint(
-      "Agency A",
-      {},
-      answering(okBody()),
-    );
-    expect("boundIdentity" in unnamed).toBe(false);
+  });
+
+  test("an answer without a bound party name is an error", async () => {
+    expect(
+      await resolveSigningFingerprint(
+        "Agency A",
+        {},
+        answering(okBody({ boundIdentity: undefined })),
+      ),
+    ).toEqual({ kind: "error" });
   });
 
   test.each([
@@ -333,6 +338,7 @@ describe("the upgrade", () => {
       fingerprint: FINGERPRINT,
       created: false,
       identityFileName: IDENTITY_FILE,
+      boundIdentity: BOUND_NAME,
       replacedFingerprint: REPLACED,
     });
     expect(
