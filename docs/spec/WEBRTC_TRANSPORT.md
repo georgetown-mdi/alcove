@@ -116,7 +116,7 @@ each can otherwise contain the delimiters that move a URL's authority:
 
 | Field | Refused |
 | ----- | ------- |
-| `host` | any of `@ / ? # \` or whitespace, and any value that does not parse as a bare authority (one contributing userinfo, a port, or a path of its own); a port equal to the scheme's default, or an empty one, is refused too, and a bracketed IPv6 literal is a bare authority |
+| `host` | any of `@ / ? # \`, whitespace, or a control character (U+0000 to U+001F, U+007F), and any value that does not parse as a bare authority (one contributing userinfo, a port, or a path of its own); a port equal to the scheme's default, or an empty one, is refused too, and a bracketed IPv6 literal is a bare authority |
 | `path` | a value not beginning with `/`, or containing any of `@ ? # \` or whitespace |
 
 `key` takes no equivalent rule: an invitation endpoint is a strict
@@ -150,9 +150,15 @@ against the real client in real Chromium
 | `path` with `@ ? # \` or whitespace | the dial keeps the named host; the rest of the address is reshaped |
 | `path` without a leading `/` | the client inserts one, so the mount point is whatever follows |
 
-Not one of those shapes fails closed on its own: every one assembles an address
-the browser accepts, so the refusal is the whole of what stands between a
-partner's delimiter and the socket. The browser has no equivalent of the CLI's
+A control character in `host` is refused because the browser client cannot dial
+it. A parse of the host alone drops one at the end, but the address the client
+builds puts the port after it and does not parse, so without the refusal the web
+app would take consent and then could not dial
+(`apps/web/test/unit/psi/openedCoordinationAddress.test.ts`).
+
+Not one of the shapes in the table fails closed on its own: every one assembles
+an address the browser accepts, so the refusal is the whole of what stands
+between a partner's delimiter and the socket. The browser has no equivalent of the CLI's
 second check on the finished address either, since the client builds that
 address and opens it internally with no point in between for the app to read it
 back. What the acceptor relies on instead is that its dial path resolves the

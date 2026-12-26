@@ -419,8 +419,8 @@ describe("POST /api/jobs/invitation/file", () => {
     for (const reason of [
       "schema",
       "expired",
+      "unusableSetting",
       "terms",
-      "brokerLocation",
     ] as const) {
       cliRefuses(reason, `the CLI's reason for ${reason}`);
       const answer = (await readFile(root, `${reason}.txt`, `${token}\n`)) as {

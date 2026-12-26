@@ -97,9 +97,6 @@ export async function reviewInvitationOnly(
       // A placeholder identity: only the invitation's own terms are checked
       // here.
       identity: "you",
-      // No configuration is kept, so the endpoint governs, as it does for an
-      // acceptance writing a new one.
-      checksEndpointBroker: true,
       onRefusal: refused,
     });
   write(

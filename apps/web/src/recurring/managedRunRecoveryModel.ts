@@ -8,6 +8,7 @@ import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedReinvite } from "@psi/managed/managedReinvite";
 import type { ManagedRunFailure } from "./managedRunLaunchModel";
 import type { ManagedStandingConditionView } from "./managedStandingConditionModel";
+import type { UnusableSettingKind } from "@alcove/core/config/unusableInvitation";
 
 /**
  * The managed run surface's failure recovery: the confirmation gate a live failure
@@ -39,9 +40,20 @@ export interface ManagedReinviteTermsRefusal {
   takesTermsUpdate: boolean;
 }
 
-/** A failed mint: its cause, and what a `terms-refused` one holds. */
+/** A mint refused because the invitation would hold a setting no exchange can
+ * use, as core states it, and the kinds of setting it holds
+ * (`UnusableInvitationError`). */
+interface ManagedReinviteUnusableSetting {
+  cause: "unusable-setting";
+  stated: string;
+  kinds: ReadonlyArray<UnusableSettingKind>;
+}
+
+/** A failed mint: its cause, and what a refused one holds. */
 export type ManagedReinviteFailure =
-  { cause: ManagedReinviteFailureCause } | ManagedReinviteTermsRefusal;
+  | { cause: ManagedReinviteFailureCause }
+  | ManagedReinviteTermsRefusal
+  | ManagedReinviteUnusableSetting;
 
 /** The failure of a mint refused over `record`'s terms at `now`. */
 export function managedReinviteTermsRefusal(
@@ -91,9 +103,29 @@ export const MANAGED_REINVITE_FAILURE_ALERTS: Readonly<
   },
 };
 
+/** Connection settings edits the servers of a WebRTC exchange and nothing else
+ * an invitation holds. */
+function unusableSettingRemedy(
+  kinds: ReadonlyArray<UnusableSettingKind>,
+): string {
+  if (!kinds.includes("webrtc")) return "Set up a new exchange.";
+  const server =
+    "Correct the server under Connection settings on this exchange's page.";
+  return kinds.includes("transformStep")
+    ? `${server} To correct a transform step, set up a new exchange.`
+    : `${server} Then try again.`;
+}
+
 function reinviteFailureAlert(
   failure: ManagedReinviteFailure,
 ): ManagedReinviteFailureAlert {
+  if (failure.cause === "unusable-setting")
+    return {
+      title: "Could not create a fresh invitation",
+      message:
+        `The invitation would hold ${failure.stated}. Your partner's Alcove ` +
+        `would refuse it. ${unusableSettingRemedy(failure.kinds)}`,
+    };
   if (failure.cause !== "terms-refused")
     return MANAGED_REINVITE_FAILURE_ALERTS[failure.cause];
   const remedy = failure.takesTermsUpdate

@@ -5,7 +5,8 @@
  * that a saved web exchange or a backup already holding one still opens;
  * linkage terms, which both parties agree, and `invitation_relay`, which the
  * partner's invitation sets, are not read here (docs/spec/EXCHANGE_FILE.md,
- * "Settings no run can use").
+ * "Settings no run can use"). `unusableInvitation.ts` applies the same rules to
+ * an invitation.
  *
  * No message holds a credential or any part of one: a host, a private key, and
  * a relay url are named by their setting and never quoted.
@@ -20,6 +21,7 @@ import {
   turnEntryWrittenIndexes,
 } from "@alcove/connection-settings/connection";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
+import type { FileSyncDirectories } from "@alcove/connection-settings/fileSyncDirectories";
 import { peerIdFileNameRefusal } from "@alcove/connection-settings/peerIdTemplate";
 import { isBareSftpHost } from "@alcove/connection-settings/sftpUrl";
 import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
@@ -89,6 +91,10 @@ const EMPTY_REFERENCE_REFUSAL =
   "this is an @ with no file after it. Write @ followed by the path of the " +
   "file that holds the credential.";
 
+const FOLDER_REFUSAL =
+  "the folder holds a NUL character, which no folder name can hold. Write its " +
+  "path without it.";
+
 // The first line of every private key format the SFTP client reads.
 const PRIVATE_KEY_TEXT = /^\s*(?:-----BEGIN |PuTTY-User-Key-File-)/;
 
@@ -149,6 +155,17 @@ function emptyReference(
   value: string | undefined,
 ): UnusableSetting[] {
   return value === "@" ? [{ path, message: EMPTY_REFERENCE_REFUSAL }] : [];
+}
+
+function unusableFolders(
+  at: string[],
+  folders: FileSyncDirectories,
+): UnusableSetting[] {
+  return (["path", "inboundPath", "outboundPath"] as const).flatMap((field) =>
+    folders[field]?.includes("\0")
+      ? [{ path: [...at, field], message: FOLDER_REFUSAL }]
+      : [],
+  );
 }
 
 function unusableSftpServer({
@@ -275,12 +292,16 @@ function unusableConnectionSettings(
     ...(connection.channel === "sftp"
       ? [
           ...unusableSftpServer(connection.server),
+          ...unusableFolders(["connection", "server"], connection.server),
           // The path stops at the map: its keys keep the casing they are
           // written in, which a path in snake_case would misname.
           ...mistypedSftpProviderOptions(connection.providerOptions).map(
             (message) => ({ path: ["connection", "providerOptions"], message }),
           ),
         ]
+      : []),
+    ...(connection.channel === "filedrop"
+      ? unusableFolders(["connection"], connection)
       : []),
     ...(connection.channel === "webrtc"
       ? [

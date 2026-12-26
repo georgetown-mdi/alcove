@@ -364,17 +364,6 @@ export const BROKER_ADDRESS_REFUSED =
   "the coordination server address is not a valid WebSocket URL; check the " +
   "webrtc connection's `host`, `port`, and `path`";
 
-/**
- * The same refusal for a location the partner's invitation supplied, where the
- * operator authored no connection block and has none to check: it names the
- * source the locator came from and the one remedy that is theirs, a further
- * invitation. Value-free for the same reason as its sibling above.
- */
-export const INVITATION_BROKER_ADDRESS_REFUSED =
-  "the coordination server this invitation names is not a valid WebSocket " +
-  "address, so this acceptance cannot dial it; ask the party that sent the " +
-  "invitation for one naming a server it can reach";
-
 /** The refusal a registration URL naming some other authority gets. */
 export const BROKER_AUTHORITY_REFUSED =
   "the coordination server address does not name the configured host, so nothing " +
@@ -398,17 +387,13 @@ export const BROKER_AUTHORITY_REFUSED =
  * The refusal is a {@link UsageError} rather than a transport failure, and so
  * exits 64 wherever it is raised, because it is decided by the location alone:
  * every retry of the same locator reaches it again, and a 69 would set an
- * unattended supervisor re-running a run that cannot succeed. `refusal` selects
- * which wording the caller's own source of the locator warrants.
+ * unattended supervisor re-running a run that cannot succeed.
  *
  * @throws {UsageError} if `host` is not a bare authority.
  */
-function brokerAuthority(
-  location: BrokerLocation,
-  refusal: string = BROKER_ADDRESS_REFUSED,
-): URL {
+function brokerAuthority(location: BrokerLocation): URL {
   const authority = bareSignalingAuthority(location.host, location.secure);
-  if (authority === undefined) throw new UsageError(refusal);
+  if (authority === undefined) throw new UsageError(BROKER_ADDRESS_REFUSED);
   authority.port = String(location.port);
   return authority;
 }
@@ -458,14 +443,14 @@ export interface DialedBrokerHostAndPort {
  * test/unit/commands/accept.test.ts, which holds it as a check rather than
  * leaving it to prose.
  *
- * @throws {UsageError} if `host` is not a bare authority, naming the invitation
- *   as the locator's source ({@link INVITATION_BROKER_ADDRESS_REFUSED}).
+ * @throws {UsageError} if `host` is not a bare authority, which an opened
+ *   invitation's never is (`refuseUnusableInvitation`).
  */
 export function dialedBrokerHostAndPort(
   location: BrokerLocation,
 ): DialedBrokerHostAndPort {
   return {
-    host: brokerAuthority(location, INVITATION_BROKER_ADDRESS_REFUSED).hostname,
+    host: brokerAuthority(location).hostname,
     port: location.port,
   };
 }

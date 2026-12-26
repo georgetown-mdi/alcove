@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import YAML from "yaml";
 
 import { encodeInvitation } from "@alcove/core/config/invitation";
+import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
@@ -15,6 +16,7 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
 import { handler } from "../../../src/commands/exchange";
+import { saveKeyFile } from "../../../src/keyFile";
 import { runProtocol } from "../../../src/protocol";
 import { captureProcessExit } from "../../exitCapture";
 
@@ -321,6 +323,49 @@ test("the inviting side, whose own fingerprint the invitation states, pins nothi
   ).toBeUndefined();
   expect(pinOnFile()).toBeUndefined();
   expect(logged.infos.join("\n")).not.toContain("pinned your partner's");
+});
+
+const UNUSABLE_TERMS = {
+  ...INVITER_TERMS,
+  linkageKeys: [
+    {
+      name: "SSN",
+      elements: [
+        {
+          field: "ssn",
+          transform: [{ function: "trim_whitespace", params: { chars: "x" } }],
+        },
+      ],
+    },
+  ],
+} as LinkageTerms;
+
+test("an invitation holding a setting no exchange can use is refused before the key is written", async () => {
+  await seedSignedConfig(ACCEPTOR_TERMS);
+  const before = fs.readFileSync(configFile, "utf8");
+  const reported = await refusedRun(
+    argvWith(await invitationFor(UNUSABLE_TERMS, STATED_FINGERPRINT)),
+  );
+  expect(reported).toContain(
+    "This invitation holds a setting no exchange can use: a setting " +
+      "Alcove does not have in a transform step of linkage key 1. Ask your " +
+      "partner for a new invitation.",
+  );
+  expect(fs.readFileSync(configFile, "utf8")).toBe(before);
+});
+
+test("a run over the key such an invitation already provided is not refused for it", async () => {
+  await seedSignedConfig({
+    ...ACCEPTOR_TERMS,
+    linkageKeys: UNUSABLE_TERMS.linkageKeys,
+  } as LinkageTerms);
+  saveKeyFile(keyFile, {
+    sharedSecret: INVITE_SECRET,
+    invitationVerifier: await deriveHistoryVerifier(INVITE_SECRET),
+  });
+  await handler(argvWith(await invitationFor(UNUSABLE_TERMS)));
+  expect(logged.errors).toEqual([]);
+  expect(vi.mocked(runProtocol)).toHaveBeenCalledOnce();
 });
 
 test("terms the run would refuse are refused before connecting, and nothing is written", async () => {

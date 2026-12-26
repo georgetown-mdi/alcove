@@ -317,8 +317,8 @@ function inviterSignalingLocation(endpoint: WebRTCEndpoint): SignalingLocation {
 export const WEBRTC_ENDPOINT_HOST_REFUSED =
   "this invitation's endpoint names a host that is not a host name or IP " +
   "address alone (IPv6 in square brackets), so this app does not connect " +
-  "to it: it must carry no port and none of @ / ? # \\ or whitespace. " +
-  "Ask your partner to send a new invitation.";
+  "to it: it must hold no port, space, control character or " +
+  "@ / ? # \\. Ask your partner to send a new invitation.";
 
 /**
  * The refusal an invitation endpoint whose `path` could move the dialed address

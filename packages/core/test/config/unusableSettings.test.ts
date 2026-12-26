@@ -71,6 +71,24 @@ const PRIVATE_KEY = "connection.server.privateKey";
 describe("a setting no run can use is refused, naming it and the form it takes", () => {
   test.each<[string, object, string, string]>([
     [
+      "a NUL in an sftp folder",
+      sftp({ path: "/drop\0in" }),
+      "connection.server.path",
+      "Write its path without it.",
+    ],
+    [
+      "a NUL in a shared folder",
+      {
+        connection: {
+          channel: "filedrop",
+          path: "/srv/drop\0",
+        },
+        linkage_terms: LINKAGE_TERMS,
+      },
+      "connection.path",
+      "the folder holds a NUL character",
+    ],
+    [
       "an sftp host as a url",
       sftp({ host: `sftp://bob:${SECRET}@h/x` }),
       HOST,
@@ -266,6 +284,14 @@ describe("a setting a run can use is taken", () => {
     ["a host name", sftp({ host: "sftp-1.example.org" })],
     ["an IPv4 address", sftp({ host: "192.0.2.7" })],
     ["an IPv6 address", sftp({ host: "2001:db8::7" })],
+    ["a line break in an sftp folder", sftp({ path: "/drop\r\nin" })],
+    [
+      "a line break in a shared folder",
+      {
+        connection: { channel: "filedrop", path: "/srv/drop\nin" },
+        linkage_terms: LINKAGE_TERMS,
+      },
+    ],
     ["a key file", sftp({ private_key: "@~/.ssh/id_ed25519" })],
     [
       "an OpenSSH key",

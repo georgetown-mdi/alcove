@@ -26,7 +26,10 @@ import {
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { OUT_OF_SYNC_TOKENS_DOC_URL } from "./docLinks";
-import { readInvitation, refuseExpiredInvitation } from "./invitationDecode";
+import {
+  readInvitation,
+  refuseUnprovidingInvitation,
+} from "./invitationDecode";
 import { parseSensitiveJson } from "./sensitiveFile";
 
 import type { InvitationToken } from "@alcove/core/config/invitation";
@@ -640,9 +643,10 @@ export type InvitationProvisioning =
  * `@path`-capable) and decide what `exchange --invitation` does with
  * `keyStore`. Writes nothing: the store's `saveInvited` writes a key to write.
  *
- * - An empty store: the invitation's expiry is checked, and the key it
- *   provides ({@link invitedKeyContents}) is returned to write, beside the
- *   decoded invitation.
+ * - An empty store: the invitation is refused where it has expired or holds a
+ *   setting no exchange can use, and the key it provides
+ *   ({@link invitedKeyContents}) is returned to write, beside the decoded
+ *   invitation.
  * - A store whose `invitationVerifier` is the verifier of this invitation's
  *   secret, compared in constant time: `stored`, and nothing of the
  *   invitation is used past that comparison, its expiry included. So is a
@@ -666,7 +670,7 @@ export async function keyFileFromInvitation(
   if (stored === undefined) {
     if (holdsEntry)
       throw invitationKeyRefusalError(keyStore, "unreadable-entry");
-    refuseExpiredInvitation(token);
+    refuseUnprovidingInvitation(token);
     return {
       kind: "write",
       keyFile: await invitedKeyContents(token.sharedSecret, token.expires),

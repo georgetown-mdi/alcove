@@ -187,7 +187,11 @@ describe("prepareAcceptedInvitation", () => {
 
     expect(raised).toBeInstanceOf(Error);
     const message = (raised as Error).message;
-    expect(message).toContain("pad_left");
+    expect(message).toBe(
+      "This invitation holds a setting no exchange can use: a transform step " +
+        "of its linkage keys that Alcove cannot run. Ask your partner for a " +
+        "new invitation.",
+    );
     for (const authored of [
       "Partner Authored Identity",
       "partner_given",
@@ -395,8 +399,9 @@ describe("prepareAcceptedInvitation", () => {
       profile: "hosted",
     }).catch((error: unknown) => error);
     expect(refusal).toBeInstanceOf(Error);
-    expect((refusal as Error).message).toMatch(
-      /Accept it with the Alcove command-line tool instead\.$/,
+    expect((refusal as Error).message).toBe(
+      "This invitation holds a setting no exchange can use: the SFTP " +
+        "server's address. Ask your partner for a new invitation.",
     );
   });
 

@@ -16,7 +16,6 @@ import {
   lastPathSegment,
 } from "@alcove/core/config/folderName";
 import {
-  encodeInvitation,
   INVITATION_ACCEPT_ROUTE_PATH,
   INVITATION_LIFETIME_SECONDS,
   MAX_INVITATION_LIFETIME_SECONDS,
@@ -27,6 +26,10 @@ import { serverProvisionOf } from "@alcove/core/config/serverProvision";
 import { sftpRelayUrlRefusal } from "@alcove/connection-settings/sftpRelayUrl";
 import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
+import {
+  assertInvitationTermsUsable,
+  encodeUsableInvitation,
+} from "@alcove/core/config/unusableInvitation";
 import { assertTermsRunnable } from "@alcove/core/exchange";
 import { assertDisclosedNamesCarriable } from "@alcove/core/payloadExchange";
 import { computeCertificateFingerprint } from "@alcove/core/records/signingIdentity";
@@ -1346,8 +1349,9 @@ async function validateInviteFromConfig(
 
   // Fail closed, before the token is minted, on terms this config's own
   // exchange would refuse, so the partner never accepts an invitation the
-  // first run refuses.
+  // first run refuses, or that the partner's side would refuse on opening it.
   assertTermsRunnable(configTerms, linkageSource);
+  assertInvitationTermsUsable(configTerms);
   const inviterSigningFingerprint = await configuredSigningFingerprint(
     configSource.signing(),
     options.configFile,
@@ -1611,7 +1615,7 @@ function authorTermsFromInput(params: {
     if (note !== undefined) log.info(note);
   }
   // Before the mint, so an over-long disclosed name is refused by position
-  // rather than as encodeInvitation's raw schema error.
+  // rather than as the encoder's raw schema error.
   assertDisclosedNamesCarriable(
     builtDataSpec.metadata,
     builtDataSpec.linkageTerms.output,
@@ -1638,7 +1642,7 @@ async function mintInvitation(
   const { linkageTerms, ...declarations } = token;
   const expires = invitationExpires(lifetimeSeconds, Date.now());
   const sharedSecret = generateSharedSecret();
-  const invitation = await encodeInvitation({
+  const invitation = await encodeUsableInvitation({
     version: "1",
     linkageTerms,
     sharedSecret,

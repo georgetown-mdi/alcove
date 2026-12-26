@@ -6,7 +6,7 @@ import {
 import { adoptedTermsRefusals } from "@alcove/core/linkageTermsNegotiation";
 import { countOnlyShapeViolation } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
-import { isBareSftpHost } from "@alcove/connection-settings/sftpUrl";
+import { refuseUnusableInvitation } from "@alcove/core/config/unusableInvitation";
 import { resolveLinkageCardinality } from "@alcove/core/exchange";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
@@ -95,7 +95,8 @@ export type DecodedInvitation = Extract<
 /**
  * Decode and validate an encoded invitation for acceptance, failing closed
  * before the consent screen or any connection: an expired token (or an
- * unparseable `expires`), an endpoint this build cannot drive, a `deduplicate`
+ * unparseable `expires`), a setting no exchange can use, an endpoint this
+ * build cannot drive, a `deduplicate`
  * the run cannot honor, a linkage-key transform that does not compile, and
  * terms every run refuses are each refused.
  *
@@ -107,6 +108,7 @@ export type DecodedInvitation = Extract<
  * @throws {Error} on an expired token, an endpoint this build cannot drive, or
  *   terms under which neither party expects output or whose legal agreement
  *   has expired.
+ * @throws {UnusableInvitationError} on a setting no exchange can use.
  * @throws {UsageError} from `deriveAcceptedLinkageTerms`, on terms no run can
  *   use.
  * @throws whatever `decodeInvitation` throws; the accept route renders every
@@ -121,14 +123,11 @@ export async function prepareAcceptedInvitation(
 
   if (isInvitationExpired(token.expires, now))
     throw new Error(INVITATION_EXPIRED_REFUSAL);
+  refuseUnusableInvitation(token);
 
   const endpoint = token.connectionEndpoint;
   if (endpoint === undefined || !endpointDrivableHere(endpoint, profile))
     throw new Error(NO_DRIVABLE_ENDPOINT_REFUSAL);
-  if (endpoint.channel === "sftp" && profile !== "console") {
-    const refusal = browserSftpEndpointRefusal(endpoint);
-    if (refusal !== undefined) throw new Error(refusal);
-  }
 
   const refusals = invitationEveryRunRefusals(token.linkageTerms);
   if (refusals.length > 0)
@@ -191,22 +190,6 @@ export function endpointDrivableHere(
     case "filedrop":
       return profile === "console";
   }
-}
-
-/**
- * Why this browser cannot run an SFTP invitation, or undefined where it can:
- * it reaches a server named by a plain address.
- */
-function browserSftpEndpointRefusal(
-  endpoint: SFTPEndpoint,
-): string | undefined {
-  if (!isBareSftpHost(endpoint.host))
-    return (
-      "This invitation names an SFTP server that is not a plain address, so " +
-      "this browser cannot run it. Accept it with the Alcove command-line " +
-      "tool instead."
-    );
-  return undefined;
 }
 
 /**

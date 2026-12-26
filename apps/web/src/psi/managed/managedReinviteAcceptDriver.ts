@@ -13,6 +13,10 @@
  */
 
 import {
+  UnusableInvitationError,
+  refuseUnusableInvitation,
+} from "@alcove/core/config/unusableInvitation";
+import {
   decodeInvitation,
   readInvitationText,
 } from "@alcove/core/config/invitation";
@@ -109,8 +113,9 @@ const defaultDeps: PartnerReinviteDriverDeps = {
  * `new-exchange` holds the invitation as extracted, for the accept page to
  * open, and `signing-change` holds it for the take once the operator
  * confirms the change; neither wrote anything. `unreadable` holds the
- * reader's refusal, a full sentence with its own instruction, where
- * `readerRefusal` is set, and the decoder's description otherwise. */
+ * reader's refusal, or that of a setting no exchange can use, a full sentence
+ * with its own instruction, where `readerRefusal` is set, and the decoder's
+ * description otherwise. */
 export type PartnerReinviteResult =
   | {
       kind: "taken";
@@ -215,11 +220,12 @@ export async function takePartnerReinvite(
   let token;
   try {
     token = await deps.decode(encoded);
+    refuseUnusableInvitation(token);
   } catch (error) {
     return {
       kind: "unreadable",
       detail: describeDecodeError(error),
-      readerRefusal: false,
+      readerRefusal: error instanceof UnusableInvitationError,
     };
   }
   return deps.withLock(
@@ -285,8 +291,8 @@ export async function takePartnerReinvite(
  * to the pin and to signing before the take: `stated`, undefined where it
  * names none, and `takeable`, whether {@link takePartnerReinvite} would take it
  * or ask for a changed fingerprint. `undefined` where `input` holds no
- * invitation this page can decode. Nothing is read from or written to the
- * store.
+ * invitation this page can decode, or one with a setting no exchange can use.
+ * Nothing is read from or written to the store.
  */
 export async function pastedInvitationSigning(
   input: string,
@@ -300,6 +306,7 @@ export async function pastedInvitationSigning(
   if (read.kind === "refused") return undefined;
   try {
     const token = await deps.decode(read.invitation);
+    refuseUnusableInvitation(token);
     const refusedLink =
       deps.refuseDemoSiteLinks() && isDemoSiteLinkOrigin(read.linkOrigin);
     const { kind } = readPartnerReinvite(record, token, deps.now());

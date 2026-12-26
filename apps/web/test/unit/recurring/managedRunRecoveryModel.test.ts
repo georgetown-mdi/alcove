@@ -15,6 +15,12 @@ import {
   managedRunLiveFailure,
   managedRunSurfaceReducer,
 } from "@recurring/managedRunSurfaceModel";
+import {
+  UnusableInvitationError,
+  encodeUsableInvitation,
+} from "@alcove/core/config/unusableInvitation";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { termsChangeTakenOnFailure } from "@recurring/managedRunLaunchModel";
 
 import { managedRecordFixture as record } from "../../utils/managedRecordFixture";
@@ -23,6 +29,7 @@ import type {
   ManagedRecoveryAction,
   ManagedRecoveryState,
 } from "@recurring/managedRunRecoveryModel";
+import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
 import type { ManagedReinvite } from "@psi/managed/managedReinvite";
 import type { ManagedRunFailure } from "@recurring/managedRunLaunchModel";
 import type { ManagedStandingConditionView } from "@recurring/managedStandingConditionModel";
@@ -66,6 +73,38 @@ function fold(
   from: ManagedRecoveryState = MANAGED_RECOVERY_INITIAL,
 ): ManagedRecoveryState {
   return actions.reduce(managedRecoveryReducer, from);
+}
+
+const BAD_SERVERS: ConnectionEndpoint = {
+  channel: "webrtc",
+  host: "peers.example.org/x",
+  path: "x",
+  relay: { turn: ["turn:relay.example.org:0"] },
+};
+
+/** Core's refusal to make an invitation holding `connectionEndpoint` and,
+ * where `badStep`, a transform step that cannot run. */
+async function mintRefusal(
+  connectionEndpoint: ConnectionEndpoint,
+  badStep: boolean,
+): Promise<UnusableInvitationError> {
+  const linkageTerms = structuredClone(getDefaultLinkageTerms("Agency A"));
+  if (badStep)
+    linkageTerms.linkageKeys[0].elements[0].transform = [
+      { function: "pad_left" },
+    ];
+  try {
+    await encodeUsableInvitation({
+      version: "1",
+      linkageTerms,
+      sharedSecret: generateSharedSecret(),
+      connectionEndpoint,
+    });
+  } catch (error) {
+    if (error instanceof UnusableInvitationError) return error;
+    throw error;
+  }
+  throw new Error("the invitation was made");
 }
 
 describe("the confirmation gate", () => {
@@ -256,6 +295,67 @@ describe("the re-invite mint", () => {
         "this exchange's page. Then try again.",
     });
   });
+
+  test.each<{
+    form: string;
+    endpoint: ConnectionEndpoint;
+    badStep: boolean;
+    message: string;
+  }>([
+    {
+      form: "servers alone",
+      endpoint: BAD_SERVERS,
+      badStep: false,
+      message:
+        "The invitation would hold settings no exchange can use: the " +
+        "coordination server's address; the coordination server's path; the " +
+        "address of a TURN server. Your partner's Alcove would refuse it. " +
+        "Correct the server under Connection settings on this exchange's " +
+        "page. Then try again.",
+    },
+    {
+      form: "a transform step alone",
+      endpoint: { channel: "webrtc", host: "peers.example.org" },
+      badStep: true,
+      message:
+        "The invitation would hold a setting no exchange can use: a " +
+        "transform step of its linkage keys that Alcove cannot run. Your " +
+        "partner's Alcove would refuse it. Set up a new exchange.",
+    },
+    {
+      form: "servers, and a transform step past those named",
+      endpoint: BAD_SERVERS,
+      badStep: true,
+      message:
+        "The invitation would hold settings no exchange can use: the " +
+        "coordination server's address; the coordination server's path; the " +
+        "address of a TURN server; and 1 more. Your partner's Alcove would " +
+        "refuse it. Correct the server under Connection settings on this " +
+        "exchange's page. To correct a transform step, set up a new exchange.",
+    },
+    {
+      form: "an SFTP server, which Connection settings does not edit",
+      endpoint: { channel: "sftp", host: "sftp://sftp.example.org" },
+      badStep: false,
+      message:
+        "The invitation would hold a setting no exchange can use: the SFTP " +
+        "server's address. Your partner's Alcove would refuse it. Set up a " +
+        "new exchange.",
+    },
+  ])(
+    "a mint refused for $form gives the remedy that corrects it",
+    async ({ endpoint, badStep, message }) => {
+      const { stated, kinds } = await mintRefusal(endpoint, badStep);
+      const failed = fold([
+        { type: "reinvite-started", site: "recovery" },
+        { type: "reinvite-failed", cause: "unusable-setting", stated, kinds },
+      ]);
+      expect(managedReinviteFailureAt(failed, "recovery")).toEqual({
+        title: "Could not create a fresh invitation",
+        message,
+      });
+    },
+  );
 
   test("a failed mint's alert goes at the next mint or run start", () => {
     const failed = fold([

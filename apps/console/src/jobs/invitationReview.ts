@@ -272,8 +272,8 @@ const REFUSAL_ANSWER = {
   notJson: "unreadable-code",
   schema: "refused",
   expired: "refused",
+  unusableSetting: "refused",
   terms: "refused",
-  brokerLocation: "refused",
   keptConfiguration: "refused",
 } as const satisfies Record<
   InvitationRefusalReason,

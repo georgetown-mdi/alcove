@@ -283,6 +283,8 @@ Alcove's inviters compute `expires` with `invitationExpires`: the moment the sha
 The lifetime is `INVITATION_LIFETIME_SECONDS` (**3600**, one hour) unless the inviter sets one, and `assertInvitationLifetimeSeconds` refuses a lifetime that is not a finite positive number of seconds or exceeds `MAX_INVITATION_LIFETIME_SECONDS` (**31,536,000**, 365 days).
 That ceiling binds Alcove's inviters only: `encodeInvitation` checks that `expires` is in the future and nothing more, and `decodeInvitation` does not check the lifetime.
 
+Alcove's inviters encode through `encodeUsableInvitation` (`packages/core/src/config/unusableInvitation.ts`), which first refuses a token the partner's Alcove would refuse for [a setting no exchange can use](#accepting), so that no such invitation is made.
+
 Limit: replacing or discarding an invitation from the inviter's screen stops its link connecting at once, with no confirmation step, as the screen says before the click.
 A partner already holding the old link is not told: their app keeps trying to connect until its wait for the inviter runs out, ten minutes by default (`--peer-timeout` sets it on the CLI), and then reports only that the inviter did not connect.
 The web app's advice is then to have the inviter open their invitation page again and wait on the same link, or to ask for a new invitation if the inviter no longer has it; the CLI's is to check that the inviter has started their side and run again.
@@ -329,13 +331,29 @@ The fixed messages keep partner bytes out of the decode refusals; how a schema r
 ## Accepting
 
 Decoding establishes only that the string is a well-formed token.
-The accepting paths apply these further checks after the decode, before anything is written or any connection is made, each on the paths named with it.
+The accepting paths apply these further checks after the decode, before anything is written or any connection to the partner is made, each on the paths named with it.
+`alcove exchange --invitation` opens the key store before the decode, so a configuration with a Vault `key_store` has signed in to the operator's own Vault before any of these refusals ([EXCHANGE_FILE.md](EXCHANGE_FILE.md#exchange---invitation-fail-closed-ordering)).
 
 **Expiry.**
 `isInvitationExpired(expires, now)` refuses a token whose `expires` is at or before `now`: a token whose `expires` equals `now` is expired.
 An `expires` that does not parse, or a `now` that does not, is treated as expired.
 A token with no `expires` does not expire.
 The CLI applies it in `decodeAndValidateInvitation` (`apps/cli/src/invitationDecode.ts`), the one decode `alcove accept` and `alcove exchange --invitation` share, and the web application in `prepareAcceptedInvitation` (`apps/web/src/psi/acceptInvitation.ts`).
+
+**Settings no exchange can use.**
+`refuseUnusableInvitation` (`packages/core/src/config/unusableInvitation.ts`) refuses a token holding any of these:
+
+- a connection setting `unusableSettings` refuses in an `alcove.yaml` ([EXCHANGE_FILE.md](EXCHANGE_FILE.md#settings-no-run-can-use)): the SFTP host, the coordination server's host or path, a shared folder, or the url of a TURN or STUN server;
+- a transform step of the linkage keys that the same rule refuses in a `standardization` step: a `parse_date` format that reads or writes no date, a parameter the function does not take, a `substring` that reads nothing from any value, or a step that cannot be built.
+
+The refusal names each setting in words, a step by the position of its linkage key, up to three and then their number, and says to ask the partner for a new invitation.
+It holds no text of the token.
+The CLI applies it with the expiry check, and the web application in `prepareAcceptedInvitation` and where a saved exchange takes a new invitation from the partner (`apps/web/src/psi/managed/managedReinviteAcceptDriver.ts`).
+`alcove exchange --invitation` applies it only where it writes the key, so a run over a key an earlier invitation provided is not refused for it.
+`decodeInvitation` does not apply it, and neither does a run of an exchange two parties already set up.
+An exchange whose agreed terms hold such a step, for example one with a parameter its function ignores, keeps running, but it cannot take a new invitation in place of a lost or expired secret: the two parties set up a new exchange.
+
+Not refused by it: a relative shared folder, which the accepting party replaces with its own path for the folder.
 
 **Endpoint.**
 The web application refuses a token with no `connectionEndpoint`, and one whose channel this build cannot drive (`endpointDrivableHere`): `webrtc` on every build, `filedrop` and `sftp` on a console build only.
@@ -363,4 +381,4 @@ A run over the key that token already provided takes nothing from it but the com
 
 **Depends on**: the token reaching the partner over a channel the two parties trust, since anyone who reads it has the setup secret ([SECURITY_DESIGN.md](../SECURITY_DESIGN.md#invitation-contents-and-confidentiality)).
 
-**Held by**: `packages/core/test/config/invitation.test.ts` ("isInvitationExpired: equal to now fails closed (expired at the boundary)", "isInvitationExpired: an unparseable expires fails closed (rejected)", "decodeInvitation succeeds on a token with a past expires"); `apps/cli/test/unit/commands/accept.test.ts` ("an expired invitation is rejected, naming the expiry time", "a web app accept link decodes to the token its fragment holds", "a hard-wrapped invitation paste decodes at the command level"); `apps/cli/test/unit/commands/exchangeInvitationProvisioning.test.ts` ("terms the run would refuse are refused before connecting, and nothing is written"); `apps/web/test/unit/psi/acceptInvitation.test.ts` ("rejects an expired invitation (before any connect)", "rejects an invitation with no connection endpoint", "rejects an element transform that cannot compile, before the consent screen").
+**Held by**: `packages/core/test/config/invitation.test.ts` ("isInvitationExpired: equal to now fails closed (expired at the boundary)", "isInvitationExpired: an unparseable expires fails closed (rejected)", "decodeInvitation succeeds on a token with a past expires"); `apps/cli/test/unit/commands/accept.test.ts` ("an expired invitation is rejected, naming the expiry time", "a web app accept link decodes to the token its fragment holds", "a hard-wrapped invitation paste decodes at the command level"); `apps/cli/test/unit/commands/exchangeInvitationProvisioning.test.ts` ("terms the run would refuse are refused before connecting, and nothing is written"); `apps/web/test/unit/psi/acceptInvitation.test.ts` ("rejects an expired invitation (before any connect)", "rejects an invitation with no connection endpoint", "rejects an element transform that cannot compile, before the consent screen"); `packages/core/test/config/unusableInvitation.test.ts`; `apps/cli/test/unit/commands/acceptUnusableInvitation.test.ts`; `apps/web/test/unit/psi/unusableInvitation.test.ts`.

@@ -3,7 +3,7 @@ import http from "node:http";
 import path from "node:path";
 
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { parseDocument } from "yaml";
+import { parse, parseDocument } from "yaml";
 
 import {
   InvitationRefusedError,
@@ -182,6 +182,28 @@ test("over a kept file the command refuses, it is refused with the command's rea
   const refused = error as InvitationRefusedError;
   expect(refused.cliMessage).toContain("path must be an absolute path");
   expect(refused.filesKept).toEqual([JOB_FILE_NAMES.config]);
+  expect(fs.readdirSync(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
+  expect(fs.readFileSync(configPath)).toEqual(before);
+});
+
+test("over a kept file whose terms no exchange can use, it is refused naming the setting and writes nothing", async () => {
+  const { linkage_terms: terms } = parse(
+    fs.readFileSync(configPath, "utf8"),
+  ) as {
+    linkage_terms: { linkage_keys: Array<{ elements: Array<object> }> };
+  };
+  const [first] = terms.linkage_keys;
+  first.elements[0] = {
+    ...first.elements[0],
+    transform: [{ function: "trim_whitespace", params: { chars: "x" } }],
+  };
+  keep({ linkage_terms: terms });
+  const before = fs.readFileSync(configPath);
+  const error: unknown = await mint().catch((thrown: unknown) => thrown);
+  expect(error).toBeInstanceOf(InvitationRefusedError);
+  expect((error as InvitationRefusedError).cliMessage).toContain(
+    "a setting Alcove does not have in a transform step of linkage key 1",
+  );
   expect(fs.readdirSync(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
   expect(fs.readFileSync(configPath)).toEqual(before);
 });

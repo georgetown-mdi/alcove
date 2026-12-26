@@ -8,7 +8,6 @@ import {
   BROKER_AUTHORITY_REFUSED,
   BROKER_MESSAGE,
   BrokerSocketDroppedError,
-  INVITATION_BROKER_ADDRESS_REFUSED,
   assertDialsConfiguredBroker,
   connectToBroker,
   dialedBrokerHostAndPort,
@@ -328,9 +327,8 @@ test("the consent-surface authority normalizes the host and always shows the por
       port: 9000,
     });
   // The same refusal the dial makes: a host that could move the authority is not
-  // rendered on a consent surface either. It names the invitation the locator
-  // came from rather than a connection block this operator never authored, and
-  // exits 64 as the delimiter refusal ahead of it does.
+  // rendered on a consent surface either, and it exits 64 as the delimiter
+  // refusal ahead of it does.
   let refusal: unknown;
   try {
     dialedBrokerHostAndPort({ ...LOCATION, host: "signal.example:9000@evil" });
@@ -338,7 +336,7 @@ test("the consent-surface authority normalizes the host and always shows the por
     refusal = err;
   }
   expect(refusal).toBeInstanceOf(UsageError);
-  expect((refusal as Error).message).toBe(INVITATION_BROKER_ADDRESS_REFUSED);
+  expect((refusal as Error).message).toBe(BROKER_ADDRESS_REFUSED);
   expect(exitCodeForError(refusal)).toBe(64);
 });
 

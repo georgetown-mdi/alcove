@@ -103,7 +103,6 @@ import {
 } from "../../../src/commands/accept";
 import { prepareDataset } from "../../../src/commands/exchange";
 import { validateInvite } from "../../../src/commands/invite";
-import { INVITATION_BROKER_ADDRESS_REFUSED } from "../../../src/connection/webrtc/brokerClient";
 import { decodeAndValidateInvitation } from "../../../src/invitationDecode";
 import {
   displayInvitation,
@@ -564,7 +563,7 @@ describe("validateAccept (the no-commit phase, before the prompt)", () => {
     // A `pad_left` with no `length` parses, decodes, and prepares: the factory
     // reads its params only when the pipeline is built, which on a run is key
     // realization. validateAccept compiles the invitation's element transforms
-    // where it derives this party's terms, ahead of the input, the connection,
+    // as it opens the invitation, ahead of the input, the connection,
     // and the consent display, so the operator is never asked to consent to an
     // exchange the run cannot start.
     const base = sampleToken(FUTURE());
@@ -594,7 +593,11 @@ describe("validateAccept (the no-commit phase, before the prompt)", () => {
         options: testOptions(),
         log: silentLog,
       }),
-    ).rejects.toThrow(/pad_left/);
+    ).rejects.toThrow(
+      "This invitation holds a setting no exchange can use: a transform step " +
+        "of its linkage keys that Alcove cannot run. Ask your partner for a " +
+        "new invitation.",
+    );
     expect(promptConfirmMock).not.toHaveBeenCalled();
   });
 
@@ -1314,11 +1317,8 @@ describe("linkage pre-flight (block vs warn)", () => {
         token,
       });
       expect(rendered).toContain(
-        "linkage key that drops every record: member number + dob",
-      );
-      expect(rendered.split("\n")).toContain(
-        "To fix: correct the cleaning steps those keys declare, or ask your " +
-          "partner for an invitation with different linkage terms.",
+        "the input date format in a transform step of linkage key 1. Ask " +
+          "your partner for a new invitation.",
       );
     });
 
@@ -2233,6 +2233,10 @@ describe("an sftp invitation naming its SFTP relay", () => {
 // inside its accept timeout. Everything else -- another channel's endpoint, no
 // endpoint, no input file, a kept configuration -- keeps the two-command shape.
 
+const UNUSABLE_BROKER_ADDRESS =
+  "This invitation holds a setting no exchange can use: the coordination " +
+  "server's address. Ask your partner for a new invitation.";
+
 /** A webrtc endpoint pointing at a coordination server, host and mount both. */
 const WEBRTC_ENDPOINT: ConnectionEndpoint = {
   channel: "webrtc",
@@ -2571,9 +2575,7 @@ describe("accepting and running a webrtc exchange in one command", () => {
           refusal = err;
         }
         expect(refusal).toBeInstanceOf(UsageError);
-        expect((refusal as Error).message).toBe(
-          INVITATION_BROKER_ADDRESS_REFUSED,
-        );
+        expect((refusal as Error).message).toBe(UNUSABLE_BROKER_ADDRESS);
         expect(exitCodeForError(refusal)).toBe(64);
         // The refusal lands before the terms are displayed, so an unusable
         // endpoint costs neither a confirmation nor a written file.
@@ -2603,9 +2605,7 @@ describe("accepting and running a webrtc exchange in one command", () => {
         refusal = err;
       }
       expect(refusal).toBeInstanceOf(UsageError);
-      expect((refusal as Error).message).toBe(
-        INVITATION_BROKER_ADDRESS_REFUSED,
-      );
+      expect((refusal as Error).message).toBe(UNUSABLE_BROKER_ADDRESS);
       expect(exitCodeForError(refusal)).toBe(64);
       expect(shown).toEqual([]);
       expect(fs.existsSync(options.configFile)).toBe(false);
@@ -2613,9 +2613,7 @@ describe("accepting and running a webrtc exchange in one command", () => {
     }
   });
 
-  test("validateAccept: a kept configuration exempts the endpoint from the broker check", async () => {
-    // The kept configuration's own connection block governs its exchange, so
-    // an endpoint the dial would refuse is not checked on this path.
+  test("validateAccept: an endpoint no exchange can use is refused over a kept configuration too", async () => {
     const options = testOptions();
     writeExistingConfig(options.configFile);
     const stdio = captureStdio();
@@ -2625,16 +2623,16 @@ describe("accepting and running a webrtc exchange in one command", () => {
         { ...WEBRTC_ENDPOINT, host: "peer.example.org:9000" },
         { ...WEBRTC_ENDPOINT, path: "/psi?to=elsewhere" },
       ]) {
-        const ready = await validateAccept({
-          resolved: {
-            mode: "offline",
-            invitation: await encodeInvitation(sampleToken(FUTURE(), endpoint)),
-          },
-          options,
-          log: silentLog,
-        });
-        expect(ready.reuseExistingConfig).toBe(true);
-        expect(ready.mode).toBe("offline");
+        const invitation = await encodeInvitation(
+          sampleToken(FUTURE(), endpoint),
+        );
+        await expect(
+          validateAccept({
+            resolved: { mode: "offline", invitation },
+            options,
+            log: silentLog,
+          }),
+        ).rejects.toThrow(/^This invitation holds a setting no exchange/);
       }
     } finally {
       stdio.restore();
