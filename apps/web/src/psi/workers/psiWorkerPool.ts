@@ -2,10 +2,13 @@ import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/core/psi/psiProgressTimeout";
 import { WorkerPsiEngine } from "@alcove/core/psi/psiWorkerEngine";
 
 import {
+  BROWSER_PSI_STARTER_POOL_MAX_ELEMENTS,
+  browserPsiShardCount,
+} from "./psiShardPolicy";
+import {
   createBrowserPsiEngineFactory,
   createPsiCryptoWorkerHandle,
 } from "./psiCryptoController";
-import { browserPsiShardCount } from "./psiShardPolicy";
 
 import type {
   PsiEngine,
@@ -262,24 +265,34 @@ export function startPsiWorkerPool(
   );
 }
 
+type PsiRoundSizes = Parameters<BrowserPsiEngineFactory>[3];
+
 /**
  * The {@link RunExchangeOptions.psiEngineFactory} of a web exchange. The
  * joiner, which creates the request, runs as many PSI workers as
  * {@link browserPsiShardCount} gives for `environment`. The starter, which
- * answers it, runs one worker: a pooled answer at the browser's set ceiling
- * ran the renderer out of memory where one worker did not
+ * answers it, runs as many where neither party's set can pass
+ * `starterPoolMaxElements` in a round, and one worker otherwise. It runs one in
+ * the count-only-permuted mode, whose answer no helper takes a part of
  * (docs/spec/PROTOCOL.md, "The browser runs its masking across a pool of PSI
  * workers").
  */
 export function createPooledBrowserPsiEngineFactory(
   spawn: SpawnPsiCryptoWorker,
   environment: BrowserPsiShardEnvironment,
+  starterPoolMaxElements = BROWSER_PSI_STARTER_POOL_MAX_ELEMENTS,
 ): BrowserPsiEngineFactory {
   const singleWorker = createBrowserPsiEngineFactory(spawn);
   const shardCount = browserPsiShardCount(environment);
   if (shardCount === 1) return singleWorker;
-  return (role, id, mode) =>
-    role === "starter"
+  const poolsTheAnswer = (
+    mode: PsiEngineMode,
+    { local, partner }: PsiRoundSizes,
+  ): boolean =>
+    mode === "identifier-revealing" &&
+    Math.max(local, partner) <= starterPoolMaxElements;
+  return (role, id, mode, roundSizes) =>
+    role === "starter" && !poolsTheAnswer(mode, roundSizes)
       ? singleWorker(role, id, mode)
       : startPsiWorkerPool(
           spawn,

@@ -6,6 +6,14 @@
 export const BROWSER_PSI_SHARD_CAP = 4;
 
 /**
+ * The most values either party's set may hold in a round for the starter to
+ * answer on the pool: the largest round, with this many values a side, whose
+ * pooled answer was measured to complete (docs/spec/PROTOCOL.md, "The browser
+ * runs its masking across a pool of PSI workers").
+ */
+export const BROWSER_PSI_STARTER_POOL_MAX_ELEMENTS = 4_194_304;
+
+/**
  * The parts of `navigator` the shard policy reads; `navigator` itself
  * satisfies it. `userAgentData` is the Chromium client-hints object, absent
  * in other engines.

@@ -53,8 +53,8 @@ import type { PsiEngineMode } from "@alcove/core/psi/psiEngine";
 // EncryptedMessageConnection, so the part framing, the element scan, the
 // receive ceiling and the wrap's copies of each frame all run. The measured
 // page's engine is the web app's own WebAssembly engine, on as many workers as
-// the app runs in this browser: up to four for the joiner off macOS, and one
-// for the starter or on a Mac. The partner is core's participant in a second
+// the app runs in this browser, role and set size (psiShardPolicy.ts), or as
+// many as --workers names. The partner is core's participant in a second
 // Chromium, driving a Node engine on the native addon where one ships. It
 // records what browserSameSizeRound.ts records for each engine operation, the
 // same way, and for the measured page
@@ -79,8 +79,7 @@ import type { PsiEngineMode } from "@alcove/core/psi/psiEngine";
 // --elements is the browser's set, --partner-elements the partner's (the
 // same by default). --strategy single-pass runs a single-pass exchange of one
 // value a record instead of a cascade round, its messages in parts past the
-// per-frame bound. --workers runs the browser's engine on that many PSI
-// workers in place of the app's count. --trace-out keeps the measured browser's output, V8's
+// per-frame bound. --trace-out keeps the measured browser's output, V8's
 // collection trace and any fatal message. Above about 6 million a side, run it as
 // `node --max-old-space-size=19075` (the container images' heap
 // limit, docs/spec/FILE_SYNC_MEMORY.md), as browserSameSizeRound.ts says.

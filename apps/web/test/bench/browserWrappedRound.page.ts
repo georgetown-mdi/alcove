@@ -158,6 +158,9 @@ const probe: MeasuredProbe = {
             side.role,
             side.id,
             side.mode,
+            side.role === "starter"
+              ? { local: side.starterElements, partner: side.joinerElements }
+              : { local: side.joinerElements, partner: side.starterElements },
           )
         : startPsiWorkerPool(
             spawn,

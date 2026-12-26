@@ -10,6 +10,7 @@ import type {
   PsiWorkerRequest,
   PsiWorkerResponse,
 } from "@alcove/core/psi/psiWorkerEngine";
+import type { RunExchangeOptions } from "@alcove/core/exchange";
 import type { WorkerFailureEvents } from "./workerEventError";
 
 /**
@@ -177,7 +178,12 @@ export function createPsiCryptoWorkerHandle(
 }
 
 /** The engine factory core's `runExchange` takes as `psiEngineFactory`. */
-export type BrowserPsiEngineFactory = (
+export type BrowserPsiEngineFactory = NonNullable<
+  RunExchangeOptions["psiEngineFactory"]
+>;
+
+/** A {@link BrowserPsiEngineFactory} that runs one worker at every set size. */
+export type SingleWorkerPsiEngineFactory = (
   role: "starter" | "joiner",
   id: string,
   mode: PsiEngineMode,
@@ -194,7 +200,7 @@ export type BrowserPsiEngineFactory = (
  */
 export function createBrowserPsiEngineFactory(
   spawn: SpawnPsiCryptoWorker,
-): BrowserPsiEngineFactory {
+): SingleWorkerPsiEngineFactory {
   return (role, id, mode) =>
     new WorkerPsiEngine(
       createPsiCryptoWorkerHandle(

@@ -153,6 +153,7 @@ import type { AssociationTable } from "./psi/associationTable.ts";
 import type { PsiRole } from "./internal/exchange/psiRole.ts";
 import type { Algorithm } from "@alcove/linkage-terms/algorithm";
 import { partnerStepWaitMs } from "./internal/connection/partnerStepWait.ts";
+import type { ExchangedSetSizes } from "./internal/connection/partnerStepWait.ts";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PresentedHostKey } from "./utils/sshHostKey.ts";
 import type { ExchangeSpec } from "./config/exchangeSpec.ts";
@@ -1174,12 +1175,15 @@ export interface RunExchangeOptions {
    *
    * The mode is passed rather than assumed: it is generated into the engine's key
    * material, so an engine built for the other mode refuses the match this run needs
-   * instead of quietly producing the other disclosure.
+   * instead of quietly producing the other disclosure. `roundSizes` bounds both
+   * parties' sets in every round the engine runs, so a factory can size the engine
+   * before the first one.
    */
   psiEngineFactory?: (
     role: "starter" | "joiner",
     id: string,
     mode: PsiEngineMode,
+    roundSizes: ExchangedSetSizes,
   ) => PsiEngine;
   /**
    * Called at the start of each protocol stage. The `id` values match those
@@ -1654,7 +1658,7 @@ export async function runExchange(
   // after this party has transmitted the name. See assertDisclosedNamesCarriable.
   assertDisclosedNamesCarriable(prepared.metadata, linkageTerms.output);
 
-  const { psiLibrary } = options;
+  const { psiLibrary, psiEngineFactory } = options;
   const onStage = options.onStage ?? (() => {});
   const onWarning = options.onWarning ?? (() => {});
   const onProtocolConfirmed = options.onProtocolConfirmed ?? (() => {});
@@ -2129,6 +2133,27 @@ export async function runExchange(
     });
   }
 
+  // Sent in parts, a round's sets are held to the receive ceilings; a
+  // single-pass set is held to the value slot ceiling, or without one to the
+  // most a set holds on this connection. A partner count above that is limited
+  // here, not refused, which bounds the wait an overstated one sets.
+  const singlePassMaximum = valueSlotCeiling ?? singlePassOwnSetMaximum(conn);
+  const roundSizes: ExchangedSetSizes = roundsSentInParts
+    ? {
+        local: Math.min(
+          partnerRoundValues(declaredRecordCount, linkageTerms),
+          partnerReceiveCeiling,
+        ),
+        partner: Math.min(
+          partnerRoundValues(partnerRecordCount, linkageTerms),
+          localReceiveCeiling,
+        ),
+      }
+    : {
+        local: Math.min(valueSlots(localSize), singlePassMaximum),
+        partner: Math.min(valueSlots(partnerSize), singlePassMaximum),
+      };
+
   // The payload exchange after the phase reads through the layer too, which
   // drops the partner's still-working frames sent before its own phase ended.
   const stillWorking = stillWorkingLayer(
@@ -2138,30 +2163,7 @@ export async function runExchange(
   );
   if (stillWorking !== undefined) conn = stillWorking.conn;
   else {
-    // Sent in parts, a round's sets are held to the receive ceilings; a
-    // single-pass set is held to the value slot ceiling, or without one to the
-    // most a set holds on this connection. A partner count above that is
-    // limited here, not refused, which bounds the wait an overstated one sets.
-    const singlePassMaximum = valueSlotCeiling ?? singlePassOwnSetMaximum(conn);
-    conn.setPartnerStepWait?.(
-      partnerStepWaitMs(
-        roundsSentInParts
-          ? {
-              local: Math.min(
-                partnerRoundValues(declaredRecordCount, linkageTerms),
-                partnerReceiveCeiling,
-              ),
-              partner: Math.min(
-                partnerRoundValues(partnerRecordCount, linkageTerms),
-                localReceiveCeiling,
-              ),
-            }
-          : {
-              local: Math.min(valueSlots(localSize), singlePassMaximum),
-              partner: Math.min(valueSlots(partnerSize), singlePassMaximum),
-            },
-      ),
-    );
+    conn.setPartnerStepWait?.(partnerStepWaitMs(roundSizes));
     if (options.onPartnerWait !== undefined)
       conn = reportingPartnerWait(conn, options.onPartnerWait);
   }
@@ -2174,7 +2176,9 @@ export async function runExchange(
     conn,
     stillWorking,
     psiLibrary,
-    psiEngineFactory: options.psiEngineFactory,
+    psiEngineFactory:
+      psiEngineFactory &&
+      ((role, id, mode) => psiEngineFactory(role, id, mode, roundSizes)),
     isReceiver,
     countOnly,
     verbosity,

@@ -70,7 +70,13 @@ export function psiParticipantId(isReceiver: boolean): "client" | "server" {
 export async function runPsiPhase(p: {
   conn: MessageConnection;
   psiLibrary: PackedEngine;
-  psiEngineFactory: RunExchangeOptions["psiEngineFactory"];
+  psiEngineFactory:
+    | ((
+        role: "starter" | "joiner",
+        id: string,
+        mode: PsiEngineMode,
+      ) => PsiEngine)
+    | undefined;
   isReceiver: boolean;
   countOnly: boolean;
   verbosity: number;
