@@ -194,7 +194,7 @@ The host must be a server name or an IP address, an IPv6 literal written in brac
 - **`alcove init`** with a `-` input cannot prompt, so when a configuration already exists at the output path it fails closed rather than overwrite.
 - **At an interactive terminal**, `-` with nothing piped in is reported as an error rather than left waiting.
 
-**On/off flags.** A flag that turns something on or off, such as `--retain-files`, takes a value after an equals sign: `yes`, `true`, or `1` for on and `no`, `false`, or `0` for off, in any letter case. The flag alone is on, and its `--no-` form alone is off, so `--retain-files=no` and `--no-retain-files` are the same. `--verbose` takes the same words: `--verbose=no` adds no logging.
+**On/off flags.** A flag that turns something on or off, such as `--retain-files`, takes a value after an equals sign: `yes`, `true`, or `1` for on and `no`, `false`, or `0` for off, in any letter case. The flag alone is on, and its `--no-` form alone is off, so `--retain-files=no` and `--no-retain-files` are the same. `--verbose` cannot be turned off: leave it out for normal logging.
 
 - **Any other value is refused**, an empty one included (exit 64), before anything is read, written, or connected to. `--retain-files="$KEEP"` with `KEEP` unset is therefore an error.
 - **One of those words, `on`, or `off` after a space is refused too**, as in `--retain-files off`: write `--retain-files=no`. To name a file or folder called `off`, write `./off`.

@@ -111,7 +111,7 @@ describe.each(RUNNABLE_COMMANDS)("$name", ({ words: allWords }) => {
     }
   });
 
-  test("every count flag takes the six words, and adds nothing for no", async () => {
+  test("every count flag counts when turned on and cannot be turned off", async () => {
     for (const flag of await countFlagsOf(words)) {
       for (const [typed, count] of [
         [[`--${flag}`], 1],
@@ -119,12 +119,6 @@ describe.each(RUNNABLE_COMMANDS)("$name", ({ words: allWords }) => {
         [[`--${flag}=yes`], 1],
         [[`--${flag}=TRUE`], 1],
         [[`--${flag}=1`], 1],
-        [[`--${flag}=no`], 0],
-        [[`--${flag}=False`], 0],
-        [[`--${flag}=0`], 0],
-        [[`--no-${flag}`], 0],
-        [[`--no-${flag}=no`], 1],
-        [[`--${flag}`, `--${flag}=no`], 1],
       ] as const) {
         const { exit, parsed } = await parse([...words, ...typed]);
         expect({ typed, exit, count: parsed?.[flag] }).toEqual({
@@ -134,10 +128,17 @@ describe.each(RUNNABLE_COMMANDS)("$name", ({ words: allWords }) => {
         });
       }
       for (const [typed, refusal] of [
+        [[`--${flag}=no`], `--${flag}=no does not turn verbose logging off`],
+        [[`--${flag}=False`], "does not turn verbose logging off"],
+        [[`--${flag}=0`], "does not turn verbose logging off"],
+        [[`--no-${flag}`], `--no-${flag} does not turn verbose logging off`],
+        [[`--no-${flag}=no`], "does not turn verbose logging off"],
+        [[`--no-${flag}=maybe`], "does not turn verbose logging off"],
+        [[`--${flag}`, `--no-${flag}`], "does not turn verbose logging off"],
         [[`--${flag}=on`], `--${flag} was given "on"`],
         [[`--${flag}=`], `--${flag} was given an empty value`],
-        [[`--${flag}`, "no"], `--${flag} does not take "no" after a space`],
-        [[`--${flag}`, "off"], `--${flag} does not take "off" after a space`],
+        [[`--${flag}`, "no"], `--${flag} takes no word after it`],
+        [[`--${flag}`, "off"], `--${flag} takes no word after it`],
       ] as const) {
         stderr = [];
         const { exit } = await parse([...words, ...typed]);
@@ -199,13 +200,46 @@ test.each([
   ]),
   [
     ["--verbose=maybe"],
-    '--verbose was given "maybe", which is not yes or no. ' +
-      "Write --verbose=yes or --verbose=no.",
+    '--verbose was given "maybe". ' +
+      "Write --verbose on its own, or leave it out for normal logging.",
+  ],
+  ...["--verbose=no", "-v=no", "--no-verbose"].map(
+    (typed): [string[], string] => [
+      [typed],
+      `${typed} does not turn verbose logging off. ` +
+        "Leave out --verbose and -v for normal logging.",
+    ],
+  ),
+  ...["-vv=no", "-vvv=0", "-vv=yes", "-vv="].map(
+    (typed): [string[], string] => {
+      const flag = typed.slice(0, typed.indexOf("="));
+      return [
+        [typed],
+        `${flag} does not take a value. Write ${flag} on its own.`,
+      ];
+    },
+  ),
+  ...(
+    [
+      ["--verbose", "yes"],
+      ["-v", "no"],
+      ["-vv", "off"],
+      ["-vvv", "1"],
+    ] as const
+  ).map(([flag, word]): [string[], string] => [
+    [flag, word],
+    `${flag} takes no word after it. Leave out "${word}", ` +
+      `or write ./${word} for a file or folder named ${word}.`,
+  ]),
+  [
+    ["--server-port", "--verbose=no", "5000"],
+    "--verbose=no does not turn verbose logging off. " +
+      "Leave out --verbose and -v for normal logging.",
   ],
   [
-    ["-v", "no"],
-    '-v does not take "no" after a space. Write ' +
-      "-v=no, or ./no for a file or folder named no.",
+    ["--verbose", "--no-verbose"],
+    "--no-verbose does not turn verbose logging off. " +
+      "Leave out --verbose and -v for normal logging.",
   ],
   [
     ["--no-record", "yes"],
@@ -299,33 +333,18 @@ test("-v and -vv count as yargs counts them", async () => {
   for (const [typed, count] of [
     [["-v"], 1],
     [["-vv"], 2],
+    [["-vvv"], 3],
     [["-v=yes"], 1],
-    [["-v=no"], 0],
+    [["-v", "--verbose"], 2],
   ] as const) {
     const { parsed } = await parse(["exchange", "in.csv", ...typed]);
     expect({ typed, count: parsed?.["verbose"] }).toEqual({ typed, count });
   }
 });
 
-test("leaving --verbose=no out gives the flag before it nothing new to take", async () => {
-  const text = await parse([
-    "exchange",
-    "in.csv",
-    "--identity",
-    "--verbose=no",
-    "out",
-  ]);
-  expect(text.parsed?.identity).toBe("");
-  expect(text.parsed?.output).toBe("out");
-  const onOff = await parse([
-    "exchange",
-    "in.csv",
-    "--retain-files",
-    "--verbose=no",
-    "false",
-  ]);
-  expect(onOff.parsed?.["retain-files"]).toBe(true);
-  expect(onOff.parsed?.output).toBe("false");
+test("a count flag refusal names no file where the positional is a server", async () => {
+  await parse(["doctor", "host-key", "-vv", "off"]);
+  expect(stderr).toEqual(['-vv takes no word after it. Leave out "off".']);
 });
 
 test("a value of a flag that takes text is not read as an on/off word", async () => {

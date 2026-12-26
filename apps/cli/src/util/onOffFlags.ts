@@ -11,10 +11,8 @@ import { camelCase } from "../usageHints";
 export interface OnOffFlagTable {
   /** The on/off options, by the name each is declared under or an alias. */
   boolean: readonly string[];
-  /** The count flags, which take the same words as the on/off ones. */
+  /** The count flags, which can be turned on and never off. */
   count?: readonly string[];
-  /** The options that take text. */
-  string?: readonly string[];
   alias: Readonly<Record<string, readonly string[]>>;
 }
 
@@ -53,111 +51,130 @@ interface OnOffFlagToken {
   flag: string;
   /** The flag without `no-`, which a rewritten token names. */
   positiveFlag: string;
+  /** The name the table lists it by, without dashes. */
+  name: string;
   negated: boolean;
+  /** A count flag's letter written more than once: `-vv`. */
+  repeated: boolean;
   value: string | undefined;
 }
 
 function onOffFlagToken(
   token: string,
   names: ReadonlySet<string>,
+  counts: ReadonlySet<string>,
 ): OnOffFlagToken | undefined {
-  const match = /^(?:--([^=]+)|-([^-=]))(?:=([\s\S]*))?$/.exec(token);
+  const match = /^(?:--([^=]+)|-([^-=])(\2*))(?:=([\s\S]*))?$/.exec(token);
   if (match === null) return undefined;
-  const [, long, short, value] = match;
-  const name = long ?? short;
-  const dashes = long === undefined ? "-" : "--";
-  const flag = `${dashes}${name}`;
-  if (names.has(name))
-    return { flag, positiveFlag: flag, negated: false, value };
-  const positive = name.replace(/^no-/, "");
-  return long !== undefined && positive !== name && names.has(positive)
-    ? { flag, positiveFlag: `--${positive}`, negated: true, value }
+  const [, long, short, repeats, value] = match;
+  const repeated = long === undefined && repeats !== "";
+  if (repeated && !counts.has(short)) return undefined;
+  const written = long ?? short;
+  const flag = long === undefined ? `-${short}${repeats}` : `--${long}`;
+  if (names.has(written))
+    return {
+      flag,
+      positiveFlag: flag,
+      name: written,
+      negated: false,
+      repeated,
+      value,
+    };
+  const name = written.replace(/^no-/, "");
+  return long !== undefined && name !== written && names.has(name)
+    ? {
+        flag,
+        positiveFlag: `--${name}`,
+        name,
+        negated: true,
+        repeated,
+        value,
+      }
     : undefined;
 }
 
-/**
- * Give the flag ending `read` its value, where it is bare: the token after it
- * is being left out, and the flag must not take the one after that.
- */
-function closeBareFlag(
-  read: string[],
-  onOff: ReadonlySet<string>,
-  strings: ReadonlySet<string>,
-): void {
-  const last = read.at(-1);
-  if (last === undefined) return;
-  const flag = onOffFlagToken(last, onOff);
-  if (flag !== undefined && flag.value === undefined) {
-    read[read.length - 1] = `${flag.positiveFlag}=${String(!flag.negated)}`;
-    return;
-  }
-  const text = onOffFlagToken(last, strings);
-  if (text !== undefined && !text.negated && text.value === undefined)
-    read[read.length - 1] = `${last}=`;
+/** `token`, an on/off flag, with its value written as yargs reads it. */
+function readOnOffFlag(token: string, parsed: OnOffFlagToken): string {
+  const { flag, positiveFlag, negated, value } = parsed;
+  if (value === undefined) return token;
+  const meaning = wordMeaning(value);
+  if (meaning === undefined)
+    throw new UsageError(
+      `${flag} was given ${value === "" ? "an empty value" : `"${value}", which is not yes or no`}. ` +
+        `Write ${flag}=yes or ${flag}=no.`,
+    );
+  return `${positiveFlag}=${String(meaning !== negated)}`;
+}
+
+/** `token`, a count flag, without the value yargs would not read. */
+function readCountFlag(token: string, parsed: OnOffFlagToken): string {
+  const { flag, negated, repeated, value } = parsed;
+  if (repeated && value !== undefined)
+    throw new UsageError(
+      `${flag} does not take a value. Write ${flag} on its own.`,
+    );
+  const meaning = value === undefined ? true : wordMeaning(value);
+  if (negated || meaning === false)
+    throw new UsageError(
+      `${token} does not turn verbose logging off. ` +
+        "Leave out --verbose and -v for normal logging.",
+    );
+  if (meaning === undefined)
+    throw new UsageError(
+      `${flag} was given ${value === "" ? "an empty value" : `"${value}"`}. ` +
+        `Write ${flag} on its own, or leave it out for normal logging.`,
+    );
+  return flag;
 }
 
 /**
  * `args` with the value of each on/off flag in `table` written as the `true` or
  * `false` yargs reads: `--record=NO` becomes `--record=false`, and so does
- * `--no-record=yes`. A count flag turned on is written without a value, and one
- * turned off (`--verbose=no`, `--no-verbose`) is left out. Tokens after a `--`
- * separator are left alone.
+ * `--no-record=yes`. A count flag turned on is written without a value. Each
+ * token is rewritten where it stands, and those after a `--` separator are left
+ * alone.
  *
- * Throws a {@link UsageError} for any other value, an empty one included, and
- * for one of those words, `on`, or `off` standing alone after a flag, which
- * yargs would take as a file. `takesPaths` says whether the command could take
- * it as one, so that the refusal also says how to name a file or folder of that
- * name.
+ * Throws a {@link UsageError} for any other value, an empty one included, for a
+ * count flag turned off (`--verbose=no`, `--no-verbose`) or given a value after
+ * its repeated letter (`-vv=1`), and for a yes, no, `on` or `off` word standing
+ * alone after a flag, which yargs would take as a file. `takesPaths` says
+ * whether the command could take it as one, so that the refusal also says how
+ * to name a file or folder of that name.
  */
 export function readOnOffFlags(
   args: readonly string[],
   table: OnOffFlagTable,
   takesPaths: boolean,
 ): string[] {
-  const onOff = flagNames(table.boolean, table);
   const counts = flagNames(table.count ?? [], table);
-  const strings = flagNames(table.string ?? [], table);
-  const names = new Set([...onOff, ...counts]);
+  const names = new Set([...flagNames(table.boolean, table), ...counts]);
   const separator = args.indexOf("--");
   const end = separator === -1 ? args.length : separator;
-  const read: string[] = [];
-  for (const [index, token] of args.entries()) {
-    const parsed = index < end ? onOffFlagToken(token, names) : undefined;
-    if (parsed === undefined) {
-      read.push(token);
-      continue;
-    }
-    const { flag, positiveFlag, negated, value } = parsed;
-    let on = !negated;
-    if (value === undefined) {
-      const next = index + 1 < end ? args[index + 1] : undefined;
-      if (next !== undefined) {
-        const write =
-          wordMeaning(next) === undefined
-            ? WORD_TO_WRITE_FOR.get(next.toLowerCase())
-            : next;
-        if (write !== undefined)
-          throw new UsageError(
-            `${flag} does not take "${next}" after a space. Write ${flag}=${write}` +
-              (takesPaths
-                ? `, or ./${next} for a file or folder named ${next}.`
-                : "."),
-          );
-      }
-    } else {
-      const meaning = wordMeaning(value);
-      if (meaning === undefined)
-        throw new UsageError(
-          `${flag} was given ${value === "" ? "an empty value" : `"${value}", which is not yes or no`}. ` +
-            `Write ${flag}=yes or ${flag}=no.`,
-        );
-      on = meaning !== negated;
-    }
-    const isCount = counts.has(positiveFlag.replace(/^--?/, ""));
-    if (isCount && on) read.push(positiveFlag);
-    else if (isCount) closeBareFlag(read, onOff, strings);
-    else
-      read.push(value === undefined ? token : `${positiveFlag}=${String(on)}`);
-  }
-  return read;
+  return args.map((token, index) => {
+    const parsed =
+      index < end ? onOffFlagToken(token, names, counts) : undefined;
+    if (parsed === undefined) return token;
+    const { flag, name, value } = parsed;
+    const isCount = counts.has(name);
+    const read = isCount
+      ? readCountFlag(token, parsed)
+      : readOnOffFlag(token, parsed);
+    const next = index + 1 < end ? args[index + 1] : undefined;
+    if (value !== undefined || next === undefined) return read;
+    const write =
+      wordMeaning(next) === undefined
+        ? WORD_TO_WRITE_FOR.get(next.toLowerCase())
+        : next;
+    if (write === undefined) return read;
+    const toName = `./${next} for a file or folder named ${next}.`;
+    if (isCount)
+      throw new UsageError(
+        `${flag} takes no word after it. Leave out "${next}"` +
+          (takesPaths ? `, or write ${toName}` : "."),
+      );
+    throw new UsageError(
+      `${flag} does not take "${next}" after a space. Write ${flag}=${write}` +
+        (takesPaths ? `, or ${toName}` : "."),
+    );
+  });
 }
