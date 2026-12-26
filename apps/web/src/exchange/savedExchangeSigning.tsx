@@ -23,6 +23,7 @@ import { browserHeldKeys } from "./heldSigningKeys";
 
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { ReactNode } from "react";
+import type { ReceiptSettingPlace } from "./partnerSignsOfferModel";
 
 /**
  * The offer of signed receipts for an invitation a saved exchange is about to
@@ -36,7 +37,7 @@ export function useSavedExchangeSigning({
   partyName,
   signs,
   partnerFingerprint,
-  hasReceiptSetting,
+  receiptSetting,
 }: {
   exchangeId: string;
   /** The name the exchange's terms give this party. */
@@ -45,8 +46,8 @@ export function useSavedExchangeSigning({
   signs: boolean;
   /** The signing fingerprint the invitation states for its inviter. */
   partnerFingerprint: string | undefined;
-  /** The exchange's page offers its receipt setting. */
-  hasReceiptSetting: boolean;
+  /** Where the person finds the exchange's receipt setting. */
+  receiptSetting: ReceiptSettingPlace;
 }): {
   /** The offer, or null where there is none to make. */
   offer: ReactNode;
@@ -95,7 +96,7 @@ export function useSavedExchangeSigning({
     return {
       offer: (
         <SigningKeysHeld
-          notice={savedExchangeHeldKeyNotice(own, hasReceiptSetting)}
+          notice={savedExchangeHeldKeyNotice(own, receiptSetting)}
         >
           {own.length > 1 && (
             <NativeSelect

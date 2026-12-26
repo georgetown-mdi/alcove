@@ -3408,6 +3408,41 @@ describe("a run of an exchange that signs its receipts", () => {
     },
   );
 
+  test.each([
+    ["an attended", { confirmPresentedKey: () => Promise.resolve(true) }],
+    [
+      "a scheduled",
+      { peerWaitTimeoutMs: 60_000, options: { lock: { ifAvailable: true } } },
+    ],
+  ])(
+    "%s run over SFTP whose key this browser does not hold stops before the SFTP connection opens",
+    async (_name, launch) => {
+      mockedGetSigningIdentity.mockResolvedValueOnce(undefined);
+      const signing = signingRecord(PARTNER);
+      const record = {
+        ...signing,
+        sftpRelayUrl: "wss://relay.example.org/sftp",
+        exchangeFile: {
+          ...signing.exchangeFile,
+          connection: { channel: "sftp" },
+        },
+      } as unknown as RunnableManagedExchangeRecord;
+
+      await expect(
+        runManagedExchangeInBrowser({
+          record,
+          source: SOURCE,
+          signal: new AbortController().signal,
+          urls: URLS,
+          ...launch,
+        }),
+      ).rejects.toThrow(ManagedSigningIdentityMissingError);
+
+      expect(mockedGetSigningIdentity).toHaveBeenCalledWith(OWN);
+      expect(openManagedSftpRunConnection).not.toHaveBeenCalled();
+    },
+  );
+
   test("a stored identity that fails its check stops the run the same way", async () => {
     mockedGetSigningIdentity.mockRejectedValueOnce(
       new Error("the stored signing key must not be extractable"),

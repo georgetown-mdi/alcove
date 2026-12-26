@@ -368,6 +368,26 @@ export async function rerunCliSftpParty(
   );
 }
 
+/**
+ * Once the CLI party's exchange has ended, run `alcove` with `args` in its
+ * directory, as its operator would between two exchanges, and return what it
+ * wrote. A command that fails is an error.
+ */
+export async function runCliSftpPartyCommand(
+  id: number,
+  args: Array<string>,
+): Promise<string> {
+  const party = running(id);
+  await party.ended;
+  const run = await startCli({
+    args,
+    cwd: party.work,
+    timeoutMs: CLI_DEADLINE_MS,
+  });
+  expectCliSucceeded(run, args[0]);
+  return run.output;
+}
+
 /** Kill the CLI party if it is still running and remove its directory. */
 export async function stopCliSftpParty(id: number): Promise<void> {
   const party = parties.get(id);

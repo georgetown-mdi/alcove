@@ -12,6 +12,7 @@ import {
 
 import {
   IDENTITY_LIST_FAILED_MESSAGE,
+  browserSigningFingerprint,
   browserSigningProblem,
 } from "@psi/browserSigning";
 import {
@@ -158,6 +159,16 @@ export function SignedReceiptCard({
       offer.current = undefined;
     };
   }, [readListing]);
+
+  // The page can choose a key this card did not list, such as one made for a
+  // re-invite taken beside it.
+  const chosenFingerprint = browserSigningFingerprint(choice);
+  const chosenUnlisted =
+    chosenFingerprint !== undefined &&
+    !identities.some(({ fingerprint }) => fingerprint === chosenFingerprint);
+  useEffect(() => {
+    if (chosenUnlisted) void readListing();
+  }, [chosenUnlisted, chosenFingerprint, readListing]);
 
   useEffect(() => {
     if (choice.kind === "off") requests.invalidate();

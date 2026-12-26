@@ -234,8 +234,8 @@ a pair stating it imports runnable, the record holds it beside a secret, and
 both exports -- the command-line configuration and the backup artifact --
 write it back unchanged. It is held as any other setting without an editor.
 The page's list of those settings leaves it out where two things hold: the
-page shows the receipt setting (a record this app runs over webrtc on a
-build other than the console), and the block states nothing beyond its mode
+page shows the receipt setting (a record this app runs, on a build other
+than the console), and the block states nothing beyond its mode
 and a partner pin, the form signing off leaves, with the pin or without it.
 Elsewhere the list names it.
 
@@ -261,6 +261,15 @@ without either the exchange cannot sign on the command line; for a path the
 imported configuration stated, it says to check that the file there holds
 that identity. Run without the file, `alcove exchange` stops before it contacts
 the partner (`apps/web/test/interop/managedSigningExport.test.ts`).
+
+Saving a change to the receipt setting drops an imported `identity_file` path:
+turning receipts on or off, or choosing another key, rebuilds the `signing`
+block from its mode, the partner pin, and the replaced fingerprint
+(`signingWithIdentity`, `apps/web/src/psi/managed/managedRecordLocalEdits.ts`).
+Turning receipts off and on again with the same key does not bring the path
+back, and moving the exchange to an upgraded key drops it too. A later export
+then writes the file name this browser offers, as where the configuration
+stated no path.
 
 **The withheld run is the record's shape, not a flag.** Every path that runs,
 rotates, re-invites, hands off, or backs up an exchange takes the narrowed record

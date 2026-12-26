@@ -1,5 +1,7 @@
 /// <reference types="vite/client" />
 
+import { onTestFinished } from "vitest";
+
 import { createElement } from "react";
 
 import { encodeInvitation } from "@alcove/core/config/invitation";
@@ -11,6 +13,10 @@ import {
   createManagedExchange,
   recordManagedExchangeLastRun,
 } from "@psi/managed/managedExchangeStore";
+import {
+  createSigningIdentity,
+  deleteSigningIdentity,
+} from "@psi/signingIdentityStore";
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { DirectExchangeScreen } from "@exchange/DirectExchangeScreen";
 import { InviterScreen } from "@exchange/InviterScreen";
@@ -19,6 +25,7 @@ import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { NotFound } from "@components/NotFound";
 import { VerifyReceiptScreen } from "@exchange/VerifyReceiptScreen";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
+import { createManagedSftpExchange } from "@psi/managed/managedSftpClientKey";
 
 import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { ReactNode } from "react";
@@ -118,6 +125,36 @@ async function scheduledExchangeId(): Promise<string> {
     },
   });
   return created.id;
+}
+
+/** A saved exchange that runs over SFTP and signs its receipts: the state that
+ * shows the sign-in key and the receipt setting naming its key. */
+async function signingSftpExchangeId(): Promise<string> {
+  const name = "County Health Dept";
+  const { identity, file } = await createSigningIdentity(name);
+  file.discard();
+  onTestFinished(() => deleteSigningIdentity(identity.fingerprint));
+  const { record } = await createManagedSftpExchange({
+    label: "Riverbend quarterly",
+    exchangeFile: composeManagedExchangeFile({
+      connection: {
+        channel: "sftp",
+        server: {
+          host: "sftp.example.org",
+          path: "/exchange",
+          username: "riverbend",
+          hostKeyFingerprint: `SHA256:${"k".repeat(43)}`,
+        },
+      },
+      linkageTerms: getDefaultLinkageTerms(name),
+      signing: { mode: "certificate" },
+    }),
+    side: "inviter",
+    sharedSecret: generateSharedSecret(),
+    sftpRelayUrl: "wss://relay.example.org/sftp",
+    signingIdentity: { kind: "browser", fingerprint: identity.fingerprint },
+  });
+  return record.id;
 }
 
 /** One state a route lands in. */
@@ -220,6 +257,13 @@ export const ROUTE_STATES: ReadonlyArray<RouteState> = [
     heading: "Riverbend quarterly",
     node: async () =>
       createElement(ManagedRunSurface, { id: await scheduledExchangeId() }),
+  },
+  {
+    route: "/saved/$id",
+    state: "an exchange over SFTP that signs receipts",
+    heading: "Riverbend quarterly",
+    node: async () =>
+      createElement(ManagedRunSurface, { id: await signingSftpExchangeId() }),
   },
   {
     route: "/saved/$id",

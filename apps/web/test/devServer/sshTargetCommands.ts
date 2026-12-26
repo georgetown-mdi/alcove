@@ -22,6 +22,7 @@ import { requireFreshCliBundle } from "../../../../scripts/lib/distFreshness.mjs
 import {
   cliSftpPartyOutcome,
   rerunCliSftpParty,
+  runCliSftpPartyCommand,
   startCliSftpParty,
   stopCliSftpParty,
 } from "./sftpCliParty.ts";
@@ -377,6 +378,11 @@ export const sshTargetCommands = {
     id: number,
     options?: CliSftpPartyRerunOptions,
   ): Promise<void> => rerunCliSftpParty(id, options),
+  runCliSftpPartyCommand: (
+    _context: unknown,
+    id: number,
+    args: Array<string>,
+  ): Promise<string> => runCliSftpPartyCommand(id, args),
   stopCliSftpParty: (_context: unknown, id: number): Promise<void> =>
     stopCliSftpParty(id),
 };

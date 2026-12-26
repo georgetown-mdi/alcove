@@ -285,13 +285,14 @@ describe("a signing block whose mode is none", () => {
   const withPin = { ...signing, partnerFingerprint: `${"P".repeat(42)}A` };
 
   test("is left out of the held settings where the receipt setting shows it, pin or not", () => {
-    for (const off of [signing, withPin]) {
-      const record = runnable({ signing: off });
+    for (const run of [runnable, runnableSftp])
+      for (const off of [signing, withPin]) {
+        const record = run({ signing: off });
 
-      expect(showsReceiptSetting(record)).toBe(true);
-      expect(heldSettings(record)).toEqual([]);
-      expect(heldSettingsNotice(record)).toBeUndefined();
-    }
+        expect(showsReceiptSetting(record)).toBe(true);
+        expect(heldSettings(record)).toEqual([]);
+        expect(heldSettingsNotice(record)).toBeUndefined();
+      }
   });
 
   test("is left out of the held settings after a recorded move, as before it", () => {
@@ -309,26 +310,17 @@ describe("a signing block whose mode is none", () => {
     expect(heldSettingsNotice(record)).toBeUndefined();
   });
 
-  test("is named among the held settings of a record this app runs over SFTP, pin or not", () => {
-    for (const off of [signing, withPin]) {
-      const record = runnableSftp({ signing: off });
-
-      expect(showsReceiptSetting(record)).toBe(false);
-      expect(heldSettings(record)).toEqual(["signing"]);
-      expect(heldSettingsNotice(record)).toContain("signing");
-    }
-  });
-
   test("is named among the held settings of a record this app runs on the console build", () => {
     consoleBuild.value = true;
     try {
-      for (const off of [signing, withPin]) {
-        const record = runnable({ signing: off });
+      for (const run of [runnable, runnableSftp])
+        for (const off of [signing, withPin]) {
+          const record = run({ signing: off });
 
-        expect(showsReceiptSetting(record)).toBe(false);
-        expect(heldSettings(record)).toEqual(["signing"]);
-        expect(heldSettingsNotice(record)).toContain("signing");
-      }
+          expect(showsReceiptSetting(record)).toBe(false);
+          expect(heldSettings(record)).toEqual(["signing"]);
+          expect(heldSettingsNotice(record)).toContain("signing");
+        }
     } finally {
       consoleBuild.value = false;
     }
@@ -338,6 +330,7 @@ describe("a signing block whose mode is none", () => {
     for (const off of [signing, withPin]) {
       const record = configuration("webrtc", { signing: off });
 
+      expect(showsReceiptSetting(record)).toBe(false);
       expect(heldSettings(record)).toEqual(["signing"]);
       expect(heldSettingsNotice(record)).toContain("signing");
     }
