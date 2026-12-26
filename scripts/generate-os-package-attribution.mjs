@@ -174,6 +174,27 @@ export function parseApkListInstalled(text) {
 /** How many fields the rpm format string emits, and what each one holds. */
 const RPM_FIELDS = ["NAME", "EPOCH", "VERSION", "RELEASE", "ARCH", "LICENSE"];
 
+/** The name rpm records every vendor signing key under, one row for each. */
+const SIGNING_KEY = "gpg-pubkey";
+
+/**
+ * The rows with an image's signing keys in one, its version naming each key.
+ * Keys declaring different licenses stay apart, which `normalizeRows` refuses.
+ */
+function joinSigningKeys(rows) {
+  const keys = rows.filter((row) => row.name === SIGNING_KEY);
+  if (keys.length < 2 || keys.some((key) => key.license !== keys[0].license))
+    return rows;
+  const version = keys
+    .map((key) => key.version)
+    .sort(compareByCodeUnit)
+    .join(", ");
+  return [
+    ...rows.filter((row) => row.name !== SIGNING_KEY),
+    { ...keys[0], version },
+  ];
+}
+
 /**
  * Rows from the rpm query, whose version is rendered `epoch:version-release`.
  *
@@ -201,7 +222,7 @@ export function parseRpmQueryOutput(text) {
       license,
     });
   }
-  return rows;
+  return joinSigningKeys(rows);
 }
 
 /**

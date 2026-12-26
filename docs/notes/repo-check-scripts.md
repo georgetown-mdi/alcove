@@ -842,6 +842,8 @@ so failing on a version would fail builds nobody changed; a package set or licen
   They state the opposite of the image on Red Hat's UBI 9, whose base installs Node.js as a package, so that list must name it.
 - A license disjunction is a licensing call, not a measurement, and the two distributions mix legacy Fedora shorthand with SPDX expressions, so no string is rewritten.
 - A package recording no license fails rather than landing with an empty cell; rpm's literal "(none)" is the same absence in another shape.
+- A package installed twice fails, because a list has one row per name. The exception is `gpg-pubkey`, the name rpm records every vendor signing key under:
+  a key is not a package, Red Hat's UBI 9 has two, and their one row names both. A change among them is therefore a moved version, which only reports.
 
 ## Pull-request checklist
 

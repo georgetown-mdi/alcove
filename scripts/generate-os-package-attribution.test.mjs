@@ -112,6 +112,47 @@ describe("parsing rpm's query output", () => {
     });
   });
 
+  describe("on an image with two signing keys", () => {
+    // Copied from the image on Red Hat's UBI 9.
+    const KEYS = [
+      "gpg-pubkey\t0\tfd431d51\t4ae0493b\t(none)\tpubkey",
+      "gpg-pubkey\t0\t5a6340b3\t6229229e\t(none)\tpubkey",
+    ];
+    const BOTH = {
+      name: "gpg-pubkey",
+      version: "0:5a6340b3-6229229e, 0:fd431d51-4ae0493b",
+      license: "pubkey",
+    };
+
+    it("states both in one row, whatever order the query reported", () => {
+      for (const keys of [KEYS, [...KEYS].reverse()])
+        expect(normalizeRows(parseRpmQueryOutput(keys.join("\n")))).toEqual([
+          BOTH,
+        ]);
+    });
+
+    it("reads that row back from the list it was written to", () => {
+      const list = renderList("fips", [BOTH], "base@sha256:0");
+      expect(normalizeRows(readListRows(list))).toEqual([BOTH]);
+    });
+
+    it("still refuses keys that declare different licenses", () => {
+      const keys = [KEYS[0], KEYS[1].replace(/pubkey$/, "MIT")];
+      expect(() => normalizeRows(parseRpmQueryOutput(keys.join("\n")))).toThrow(
+        /gpg-pubkey is installed more than once/,
+      );
+    });
+
+    it("still refuses any other package installed twice", () => {
+      const kernels = ["5.14.0", "5.14.1"].map(
+        (version) => `kernel-core\t0\t${version}\t1.el9\tx86_64\tGPLv2`,
+      );
+      expect(() =>
+        normalizeRows(parseRpmQueryOutput([...KEYS, ...kernels].join("\n"))),
+      ).toThrow(/kernel-core is installed more than once/);
+    });
+  });
+
   it("keeps a license expression whole, parentheses and WITH included", () => {
     expect(rows[0].license).toBe("MIT and (BSD or ASL 2.0)");
     expect(rows[4].license).toHaveLength(744);

@@ -104,8 +104,8 @@ jobs:
       - name: Build and smoke it on each FIPS base image
         run: node scripts/fips-base-smoke.mjs alcove:fips-smoke
 
-      # Read from the image's file system on the runner: the base has no `find`.
-      # image_smoke.yaml holds the published images to the same empty set.
+      # Read from the image's exported file system, so it needs no tool of the
+      # base's. image_smoke.yaml holds the published images to the same empty set.
       - name: Assert the UBI 9 image has no setuid or setgid file
         run: |
           set -euo pipefail

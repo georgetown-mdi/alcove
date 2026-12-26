@@ -602,9 +602,9 @@ the CLI entry the same way (`apps/console/src/jobs/cliDriver.ts`).
 **The image on Red Hat's UBI 9 is the exception.** The recipe in
 `support/fips-base/` removes no package from the base it is given, so the image
 built on the base `support/fips-ubi9/Dockerfile` pins keeps that base's
-`microdnf`, and its npm where the base ships one. They are Red Hat's files, so a
-finding in either is cleared by moving that digest. No release publishes this
-image, and the two checks above do not read it.
+`microdnf`, `npm` and `npx`. They are Red Hat's packages, so a finding in any of
+them is cleared by moving that digest. No release publishes this image, and the
+two checks above do not read it.
 
 ## Moving the Red Hat UBI 9 base
 

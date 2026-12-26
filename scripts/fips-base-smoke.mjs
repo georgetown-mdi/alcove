@@ -8,7 +8,8 @@
 // Usage: fips-base-smoke.mjs <-fips image> [--build-only]
 //
 // On the base support/fips-ubi9/Dockerfile pins, it also prints the labels,
-// size, package tools and packages of what it built, and the build's time.
+// size, package tools and packages of what it built, the build's time, and the
+// size of the -fips image.
 // --build-only builds on that base alone, prints those, and checks nothing.
 //
 // Run by fips_base_image.yaml on the -fips image it just built, and with
@@ -167,9 +168,9 @@ async function consoleAnswers(image, container) {
 }
 
 /** Prints what a page about the image, or its package list, is written from. */
-function printReadings(base, image) {
+function printReadings(base, image, alcoveImage) {
   run("docker", ["pull", "--quiet", base.image]);
-  for (const name of [base.image, image])
+  for (const name of [alcoveImage, base.image, image])
     run("docker", [
       "image",
       "inspect",
@@ -212,7 +213,7 @@ function buildOn(base, alcoveImage) {
   ]);
   const seconds = Math.round((performance.now() - started) / 1_000);
   console.log(`${image} built in ${seconds} s`);
-  if (base.packageList !== undefined) printReadings(base, image);
+  if (base.packageList !== undefined) printReadings(base, image, alcoveImage);
   return image;
 }
 

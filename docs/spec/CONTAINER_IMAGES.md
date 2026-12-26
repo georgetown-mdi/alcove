@@ -480,6 +480,21 @@ to the ones the base has, and holds it to more than the others:
 `fips_base_image.yaml` checks these on amd64. The release workflow's dry run
 builds the image on amd64 and arm64 and checks nothing. No release publishes it.
 
+The image has `npm`, `npx` and `microdnf`, which are the base's packages, and no
+`corepack`. Trivy's report has a row for each npm package under `/app` and none
+for the packages inside the base's `npm` and `nodejs-nodemon`, so the scan
+reports a vulnerability there only when it is recorded against those two OS
+packages.
+
+The base's own labels stay on the image, so its `name`, `vendor`, `maintainer`,
+`summary`, `description`, `version` and `org.opencontainers.image.revision`
+describe Red Hat's image and not Alcove.
+
+On 2026-12-26 the dry run's image was 119,568,977 bytes on amd64 and 115,980,332
+on arm64, as `docker image inspect --format '{{.Size}}'` reports it on a runner
+using Docker's containerd image store. That is not the quantity the sizes under
+[Measured inventories](#measured-inventories) record.
+
 **Pins.** `al2023-certified.Dockerfile` installs the provider at the version
 `Dockerfile.fips` pins, which `scripts/fips-base.test.mjs` holds equal.
 `fips_base_image.yaml` builds on the Amazon Linux 2023 digest `Dockerfile.fips`
@@ -894,8 +909,7 @@ measurement holds the outcome, which is the half that also sees the base image's
 own files.
 
 `fips_base_image.yaml` holds the image on Red Hat's UBI 9 to the same empty
-inventory, reading the image's exported file system because the base has no
-`find`.
+inventory, reading the image's exported file system.
 
 An image added to the matrix records its own row the same way rather than
 starting unmeasured: its arm in the step is set to the `@unrecorded` sentinel,
@@ -1064,8 +1078,14 @@ re-measurement builds with `--no-cache` or it measures the cache.
   Amazon Linux signing key is stored as rather than an installed package; it is
   listed as the rpm database reports it, so 170 is the row count and 169 the
   count of real packages.
-- The two architectures of each image produce byte-identical lists: every
-  package agrees on name, version and license, the FIPS variant's 170 included,
+- Image on Red Hat's UBI 9: 116 rows, 6 of which declare a disjunction and 27 of
+  which hold a GPL-3.0 or LGPL-3.0 term. 115 are packages. The other is
+  `gpg-pubkey`, whose version names both of the base's signing keys. The rows are
+  those of the release workflow's dry run on 2026-12-26, whose two architectures
+  agree on every package's name, version and license. That run was not built with
+  `--no-cache`, so the list's header states no comparison.
+- The two architectures of the default and FIPS images produce byte-identical
+  lists: every package agrees on name, version and license, the FIPS variant's 170 included,
   and the only per-architecture difference in either capture is the
   architecture column the lists drop.
 

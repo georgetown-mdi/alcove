@@ -799,7 +799,7 @@ On each it checks that:
 - the console answers;
 - the signed exchange above completes.
 
-On the last of those bases, which `support/fips-ubi9/Dockerfile` pins, the script also prints the image's labels, size, package tools and packages, and the workflow then checks that:
+On the last of those bases, which `support/fips-ubi9/Dockerfile` pins, the script also prints the image's labels, size, package tools and packages, with the `-fips` image's size to compare. The workflow then checks that:
 
 - no file in the image has a setuid or setgid bit;
 - its OS packages are those of `NOTICE-os-packages-fips-ubi9.tsv`;
