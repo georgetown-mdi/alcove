@@ -24,8 +24,9 @@
 //     column, where it has one, the criterion's WCAG level;
 //   - the two-column table under `## Conformance reports` (DETAILS);
 //   - the `###` sections under that heading (SECTIONS), copied whole but for
-//     the parts under a `####` heading, each for the report it names; the first
-//     paragraph of Notes is also printed under each title;
+//     the parts under a `####` heading, each for the report it names or, under
+//     WIDER_PART, for a report with a row at WIDER_LEVEL; the first paragraph of
+//     Notes is also printed under each title;
 //   - the `Notes:` paragraph under each chapter's `###` heading.
 //
 // Fails (exit 1), generating nothing, on a listed criterion with no row or two,
@@ -284,6 +285,15 @@ export const REPORTS = [SECTION_508_REPORT, WCAG_REPORT];
 /** The `####` heading of the source text both reports print after their own. */
 export const SHARED_PART = "In both reports";
 
+/** The level the project uses more widely than the template defines it. */
+export const WIDER_LEVEL = "Partially Supports";
+
+/**
+ * The `####` heading of the source text that a report prints only while one of
+ * its own rows has {@link WIDER_LEVEL}, as it does the pointer above its terms.
+ */
+export const WIDER_PART = `In a report with a "${WIDER_LEVEL}" row`;
+
 /** The source section holding the reports' own details and opening text. */
 export const REPORT_SECTION = "Conformance reports";
 
@@ -368,18 +378,25 @@ function sectionLines(lines, depth, heading) {
 /** The heading of a `####` part, or undefined for any other line. */
 const partHeading = (line) => /^#### (.+)$/.exec(line)?.[1];
 
+/** Whether one of `report`'s own rows has {@link WIDER_LEVEL}. */
+const usesWiderLevel = ({ criteria, chapters }, answers) =>
+  [
+    ...criteria.map(({ name }) => name),
+    ...chapters.flatMap((entry) => entry.criteria),
+  ].some((name) => answers.get(name)?.level === WIDER_LEVEL);
+
 /**
- * What a report whose own part is `part` prints of a section: the text above
- * the first `####` heading, then its own parts and the shared ones, in order. A
- * list that one part begins and the next goes on with stays one list.
+ * What a report prints of a section: the text above the first `####` heading,
+ * then the parts under a heading in `wanted`, in order. A list that one part
+ * begins and the next goes on with stays one list.
  */
-function textForReport(body, part) {
+function textForReport(body, wanted) {
   const parts = [[]];
   let printed = true;
   for (const line of body) {
     const heading = partHeading(line);
     if (heading !== undefined) {
-      printed = heading === part || heading === SHARED_PART;
+      printed = wanted.includes(heading);
       parts.push([]);
     } else if (printed) parts.at(-1).push(line);
   }
@@ -520,7 +537,11 @@ export function readAssessment(markdown) {
       `${SOURCE}: the Report Date "${date}" is not a date written YYYY-MM-DD. Set it to the day the assessment was last revised.`,
     );
   }
-  const partNames = [...REPORTS.map(({ part }) => part), SHARED_PART];
+  const partNames = [
+    ...REPORTS.map(({ part }) => part),
+    SHARED_PART,
+    WIDER_PART,
+  ];
   for (const heading of SECTIONS) {
     const body = sectionLines(opening, 3, heading) ?? [];
     for (const part of body.map(partHeading)) {
@@ -530,8 +551,13 @@ export function readAssessment(markdown) {
         );
       }
     }
-    for (const { path, part } of REPORTS) {
-      const text = textForReport(body, part);
+    for (const report of REPORTS) {
+      const { path, part } = report;
+      const text = textForReport(body, [
+        part,
+        SHARED_PART,
+        ...(usesWiderLevel(report, answers) ? [WIDER_PART] : []),
+      ]);
       if (text === "") {
         problems.push(
           `${SOURCE}: "## ${REPORT_SECTION}" has no text for ${path} under "### ${heading}". Write it; the report copies it whole.`,
@@ -618,7 +644,7 @@ export function renderReport(report, { answers, details, sections, notes }) {
     "",
     "## Terms",
     "",
-    "These are the template's definitions of the conformance levels. [Notes](#notes) says where this report uses one more widely.",
+    `These are the template's definitions of the conformance levels.${usesWiderLevel(report, answers) ? " [Notes](#notes) says where this report uses one more widely." : ""}`,
     "",
     ...levels.map((level) => `- **${level}**: ${LEVELS[level]}`),
     "",

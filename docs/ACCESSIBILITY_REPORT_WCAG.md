@@ -38,7 +38,6 @@ This is a self-assessment, and no screen reader has been used for it yet.
 
 - **Who wrote it.** The project that makes Alcove wrote it, and no third party has audited it. AI agents working for the project read the code, ran the tests, and wrote the answers.
 - **Screen readers.** Passes with NVDA on Windows and VoiceOver on a Mac are planned before release 0.9.0 and have not been run. A remark says so where a criterion depends on how a screen reader speaks a page.
-- **"Partially Supports" is used more widely than the template defines it.** It also marks a criterion that part of the product has not been shown to meet, with no failure known. The remark in each such row says what has not been shown.
 - **What the tables answer for.** Tables 1 and 2 answer for the web application and the console only. The command line application and the documentation have not been assessed against each WCAG criterion.
 - **WCAG versions.** Tables 1 and 2 answer every Level A and Level AA criterion of WCAG 2.1, which include those of WCAG 2.0. WCAG 2.2 is not included, and the template's rows for the criteria it added are left out. 4.1.1 Parsing has the level and remark the template sets for WCAG 2.0 and 2.1.
 - **Section 508.** This report does not answer the Section 508 standards. The [Section 508 report](ACCESSIBILITY_REPORT.md) answers them, with WCAG 2.0, and also covers the command line application, the documentation, and the support channels.
@@ -66,7 +65,7 @@ Screen magnifiers, speech input, and the high contrast modes of operating system
 
 ## Terms
 
-These are the template's definitions of the conformance levels. [Notes](#notes) says where this report uses one more widely.
+These are the template's definitions of the conformance levels.
 
 - **Supports**: The functionality of the product has at least one method that meets the criterion without known defects or meets with equivalent facilitation.
 - **Partially Supports**: Some functionality of the product does not meet the criterion.

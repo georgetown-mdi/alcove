@@ -17,7 +17,7 @@ A full screen-reader pass comes before the 0.9.0 release, and a second screen-re
 ## Conformance reports
 
 This section and the `Conformance` and `Remarks` columns of the criteria tables below are the source of [ACCESSIBILITY_REPORT.md](ACCESSIBILITY_REPORT.md) and [ACCESSIBILITY_REPORT_WCAG.md](ACCESSIBILITY_REPORT_WCAG.md).
-The generator copies the three subsections into both reports, except that text under a heading naming one report goes into that report only.
+The generator copies the three subsections into both reports, except that text under a heading naming one report goes into that report only, and text under a heading naming a level goes into a report only while one of its rows has that level.
 It copies the `Notes:` paragraph under each Section 508 chapter into the Section 508 report.
 The reports use the VPAT® name, which its owner allows only for a report that keeps the template's required fields, field names, level definitions, and mark, and that reports only the standards its edition covers.
 So the field names below are the template's, and the rows for the [criteria added in WCAG 2.1](#criteria-added-in-wcag-21) go into the WCAG 2.1 report only.
@@ -49,6 +49,9 @@ This is a self-assessment, and no screen reader has been used for it yet.
 
 - **Who wrote it.** The project that makes Alcove wrote it, and no third party has audited it. AI agents working for the project read the code, ran the tests, and wrote the answers.
 - **Screen readers.** Passes with NVDA on Windows and VoiceOver on a Mac are planned before release 0.9.0 and have not been run. A remark says so where a criterion depends on how a screen reader speaks a page.
+
+#### In a report with a "Partially Supports" row
+
 - **"Partially Supports" is used more widely than the template defines it.** It also marks a criterion that part of the product has not been shown to meet, with no failure known. The remark in each such row says what has not been shown.
 
 #### In the Section 508 report
@@ -355,7 +358,7 @@ It was run once by hand and is not a check in this repository.
 | Criterion | Evidence | Kind | Conformance | Remarks |
 | --- | --- | --- | --- | --- |
 | 602.2 Accessibility and Compatibility Features | [CLI.md](CLI.md#progress-while-a-long-run-works) explains turning off the redrawn line for a screen reader. No page explains keyboard use, zoom, or the light and dark schemes of the web application or the console. | Judgment | Partially Supports | The command line guide explains how to turn off the line that redraws itself, for use with a screen reader. The guides to the web application and the console do not describe their accessibility features, such as use by keyboard. |
-| 602.3 Electronic Support Documentation | The scan above: no rule failed, no page scrolled sideways, and the text of code samples and their language labels measured 4.5:1 or more. The highlighter themes are chosen for that contrast (`site/.vitepress/config.mjs`), and the reference pages' language label takes a darker color (`site/.vitepress/theme/reference.css`). The search box's results and the menus a narrow screen opens were not scanned. | Judgment | Partially Supports | The documentation is published as web pages. An automated scan of all 100 pages in the light and dark color schemes found no failure and no page that scrolls sideways at high zoom. The scan did not open the search results or menus, and the documentation has not been assessed against the criteria a scan cannot decide. |
+| 602.3 Electronic Support Documentation | The scan above: no rule failed, no page scrolled sideways, and the text of code samples and their language labels measured 4.5:1 or more. The highlighter themes are chosen for that contrast (`site/.vitepress/config.mjs`), and the reference pages' language label takes a darker color (`site/.vitepress/theme/reference.css`). The search box's results and the menus a narrow screen opens were not scanned. | Judgment | Partially Supports | The documentation is published as web pages. An automated scan on December 26, 2026, of all 100 pages published then, in the light and dark color schemes, found no failure and no page that scrolls sideways at high zoom. The scan did not open the search results or menus, and the documentation has not been assessed against the criteria a scan cannot decide. |
 | 602.4 Alternate Formats for Non-Electronic Support Documentation | All documentation is electronic. | Not applicable | Not Applicable | Alcove has no printed documentation. |
 | 603.2 Information on Accessibility and Compatibility Features | [SUPPORT.md](../SUPPORT.md) names no accessibility topic and points to the documentation, which 602.2 finds incomplete. | Judgment | Partially Supports | Questions about accessibility can be asked through the project's public issue page or, by a person who cannot use GitHub, by email. Maintainers answer as time allows. The information they can point to is incomplete, as 602.2 says. |
 | 603.3 Accommodation of Communication Needs | [SUPPORT.md](../SUPPORT.md): GitHub issues, and email for a person who cannot use GitHub, with no service-level agreement. | Judgment | Supports | Support is by text, so it needs no speech or hearing. It is offered through GitHub issues and, for a person who cannot use GitHub, by email, which needs no account on that site. Maintainers respond on a best-effort basis. |

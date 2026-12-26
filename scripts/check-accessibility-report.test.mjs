@@ -204,7 +204,7 @@ describe("the accessibility report's source", () => {
       "opening text for a report there is not",
       () =>
         replaced("\n#### In both reports\n", "\n#### In the European report\n"),
-      '"#### In the European report" under "### Evaluation Methods Used" names no report. Change it to one of "#### In the Section 508 report", "#### In the WCAG report", "#### In both reports".',
+      '"#### In the European report" under "### Evaluation Methods Used" names no report. Change it to one of "#### In the Section 508 report", "#### In the WCAG report", "#### In both reports", "#### In a report with a "Partially Supports" row".',
     ],
     [
       "a chapter with no note",
@@ -315,7 +315,28 @@ describe.each(REPORTS)("the generated $path", (edition) => {
     });
     for (const [level, meaning] of Object.entries(LEVELS))
       expect(fields.get("Terms")).toContain(`- **${level}**: ${meaning}`);
-    expect(fields.get("Notes")).toContain('"Partially Supports" is used more');
+  });
+
+  it("says that it uses a level more widely only while a row has that level", () => {
+    const note = '"Partially Supports" is used more widely than the template';
+    const pointer = "[Notes](#notes) says where this report uses one more";
+    const render = (markdown) => {
+      const changed = readAssessment(markdown);
+      expect(changed.problems).toEqual([]);
+      return fieldsOf(renderReport(edition, changed));
+    };
+    const used = render(
+      withRow("1.1.1 Non-text Content", (cells) => [
+        cells.with(-2, "Partially Supports"),
+      ]),
+    );
+    expect(used.get("Notes")).toContain(note);
+    expect(used.get("Terms")).toContain(pointer);
+    const unused = render(
+      source.replaceAll("| Partially Supports |", "| Supports |"),
+    );
+    expect(unused.get("Notes")).not.toContain(note);
+    expect(unused.get("Terms")).not.toContain(pointer);
   });
 
   it("states whose marks it uses and shows the mark wherever it names them", () => {
@@ -436,6 +457,19 @@ describe("the WCAG edition", () => {
   const assessment = readAssessment(source);
   const report = renderReport(WCAG_REPORT, assessment);
   const fields = fieldsOf(report);
+
+  it("prints no note about a level only a Section 508 provision has", () => {
+    const provision = withRow("302.1 Without Vision", (cells) => [
+      cells.with(-2, "Partially Supports"),
+    ]).replace(
+      /^(\| \d\.\d+\.\d+ .*)\| Partially Supports \|/gm,
+      "$1| Supports |",
+    );
+    const changed = readAssessment(provision);
+    const note = '"Partially Supports" is used more widely';
+    expect(renderReport(WCAG_REPORT, changed)).not.toContain(note);
+    expect(renderReport(SECTION_508_REPORT, changed)).toContain(note);
+  });
 
   it("opens with the template's title, version line, and fields, in order", () => {
     expect(report.slice(0, report.indexOf("\n## "))).toContain(
