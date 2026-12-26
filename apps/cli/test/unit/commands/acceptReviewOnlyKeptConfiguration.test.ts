@@ -698,6 +698,23 @@ describe("accept --review-only over a kept configuration", () => {
         identity: "Agency Z",
       });
       expect(named.exitCodes, named.stderr).toEqual([]);
+      expect(named.stderr).not.toContain("has no effect");
+      const otherwise = await review(folder, token, {
+        "review-only": true,
+        identity: "Agency Y",
+      });
+      expect(otherwise.exitCodes).toEqual([64]);
+      expect(outputOf(otherwise)).toMatchObject({
+        status: "refused",
+        reason: "keptConfiguration",
+      });
+      expect(otherwise.stderr).toContain(
+        "Run this command again with --identity giving the name the key is " +
+          "bound to",
+      );
+      expect(otherwise.stderr).toContain(
+        'The signing key is bound to "Agency Z"; --identity is "Agency Y".',
+      );
       expect(snapshot()).toEqual(before);
       expectNothingAskedOrDialed();
     },

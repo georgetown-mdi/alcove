@@ -972,8 +972,9 @@ interface AcceptValidation {
   /** Undefined unless a configuration and the key its runs read are both
    * there already. */
   keptTake: KeptConfigurationTake | undefined;
-  /** That `--identity` has no effect over the kept configuration. */
-  keptIdentityNotice: string | undefined;
+  /** What `--identity` does over the kept configuration, by whether its
+   * signing key was compared with it ({@link keptConfigurationIdentity}). */
+  keptIdentityNotice: ((comparedKey: boolean) => string) | undefined;
   myIdentity: string;
   /** The columns the invitation requests from this party. */
   requestedColumns: ReadonlyArray<string>;
@@ -2054,19 +2055,23 @@ function refuseUnsavablePaths(
 }
 
 /**
- * Show the notice that `--identity` has no effect. A kept run applies the
- * flag as `alcove exchange` does, so the notice goes only on an acceptance
+ * Show the notice that `--identity` has no effect, or, where the kept signing
+ * key was compared with it (`comparedKey`), no other effect. A kept run applies
+ * the flag as `alcove exchange` does, so the notice goes only on an acceptance
  * that runs none from the kept configuration. It takes the sink the terms
  * display takes, so it reaches the terminal the y/N is asked on wherever the
  * operator routed the log.
  */
-function reportKeptIdentity(validation: AcceptValidation): void {
+function reportKeptIdentity(
+  validation: AcceptValidation,
+  comparedKey: boolean,
+): void {
   if (validation.keptIdentityNotice !== undefined)
     consentSurfaceSink({
       log: validation.log,
       toPromptStream: !validation.consentToTerms,
       level: "warn",
-    })(validation.keptIdentityNotice);
+    })(validation.keptIdentityNotice(comparedKey));
 }
 
 /**
@@ -2217,14 +2222,16 @@ async function validateOnlineAccept(
   // handshake would have, and contacts nothing.
   if (stop !== undefined) {
     // An --identity-file that takes effect replaces the kept file's key.
-    if (keptConfig !== undefined && signing === undefined)
-      await refuseKeptSigningKey(
+    const comparedKey =
+      keptConfig !== undefined &&
+      signing === undefined &&
+      (await refuseKeptSigningKey(
         keptConfig,
         options.configFile,
         options.identity,
-      );
+      ));
     if (output !== undefined) log.info(OUTPUT_FOLDER_UNUSED);
-    reportKeptIdentity(validation);
+    reportKeptIdentity(validation, comparedKey);
     // A kept take writes no connection, so the flags reach nothing.
     reportNoExchange(
       validation,
@@ -2330,7 +2337,7 @@ async function validateOnlineAccept(
   checkExchangeOnly(exchangeOnly, dataSpec.linkageTerms);
   if (exchangeOnly.includeMatchingKey !== undefined)
     prepared.includeMatchingKey = exchangeOnly.includeMatchingKey;
-  reportKeptIdentity(validation);
+  reportKeptIdentity(validation, false);
   const namesKeptServer =
     keptConfig !== undefined &&
     namesKeptSftpServer(keptConfig.connection, connection);
@@ -2520,11 +2527,12 @@ async function validateOfflineAccept(
           log,
         })
       : undefined;
+  let comparedKey = false;
   if (keptRun !== undefined)
     checkExchangeOnly(exchangeOnly, keptRun.dataSpec.linkageTerms);
   else {
     if (keptConfig !== undefined && signing === undefined)
-      await refuseKeptSigningKey(
+      comparedKey = await refuseKeptSigningKey(
         keptConfig,
         options.configFile,
         options.identity,
@@ -2661,7 +2669,7 @@ async function validateOfflineAccept(
       ? undefined
       : endpointDirectoriesOf(connection);
   if (keptRun === undefined) {
-    reportKeptIdentity(validation);
+    reportKeptIdentity(validation, comparedKey);
     reportNoExchange(validation, []);
   }
   return {
@@ -2737,11 +2745,13 @@ async function keptConfigurationTakeFor(params: {
 /**
  * This party's label for an acceptance that keeps the configuration already at
  * the path: that file's own `linkage_terms.identity`. A `--identity` given
- * alongside it has no effect and is reported as such, because the kept file
- * governs every exchange under the partnership -- under `signing.mode:
+ * alongside it does not rename the party and is reported so, because the kept
+ * file governs every exchange under the partnership -- under `signing.mode:
  * certificate` its label is what a receipt is verified against -- so renaming
  * the party is an edit of that file, not a flag (docs/CLI.md, under Existing
- * files).
+ * files). The one thing the flag does is name whom the kept signing key is
+ * checked for ({@link refuseKeptSigningKey}), and the notice says so where the
+ * key was.
  *
  * The kept file's `linkage_terms.identity` itself is never rewritten (see the
  * "handler: accept-reuse leaves the kept configuration's identity untouched"
@@ -2764,24 +2774,31 @@ function keptConfigurationIdentity(params: {
   configured: string | undefined;
   supplied: string | undefined;
   configPath: string;
-}): { identity: string; notice?: string } {
+}): { identity: string; notice?: (comparedKey: boolean) => string } {
   const { configured, supplied, configPath } = params;
   const identity = resolveKeptConfigurationIdentity(configured, configPath);
   const stated = supplied?.trim();
   if (stated === undefined || stated === "" || stated === identity)
     return { identity };
+  const flag = `--identity "${redactAndSanitizeForDisplay(stated)}"`;
+  const label = `("${redactAndSanitizeForDisplay(identity)}")`;
+  const edit =
+    "Edit linkage_terms.identity in " +
+    `${redactAndRenderOperatorSuppliedText(
+      operatorSuppliedText(configPath),
+    )} to change it.`;
   return {
     identity,
-    notice:
-      `--identity "${redactAndSanitizeForDisplay(stated)}" has no effect on an ` +
-      "acceptance that keeps the existing configuration file; that file's " +
-      "linkage_terms.identity " +
-      `("${redactAndSanitizeForDisplay(identity)}") names you in the ` +
-      "terms this acceptance agrees to, and in every exchange the file " +
-      "governs. Edit linkage_terms.identity in " +
-      `${redactAndRenderOperatorSuppliedText(
-        operatorSuppliedText(configPath),
-      )} to change it.`,
+    notice: (comparedKey) =>
+      comparedKey
+        ? `${flag} is used here only to check your signing key. The existing ` +
+          `configuration file keeps its own linkage_terms.identity ${label}, ` +
+          "which names you in the terms this acceptance agrees to, and in " +
+          `every exchange you run from the file without --identity. ${edit}`
+        : `${flag} has no effect on an acceptance that keeps the existing ` +
+          `configuration file; that file's linkage_terms.identity ${label} ` +
+          "names you in the terms this acceptance agrees to, and in every " +
+          `exchange the file governs. ${edit}`,
   };
 }
 

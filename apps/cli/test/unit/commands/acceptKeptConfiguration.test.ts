@@ -88,6 +88,7 @@ vi.mock("../../../src/serverProvision", async () => {
 });
 
 import { handler as acceptHandler } from "../../../src/commands/accept";
+import { handler as fingerprintHandler } from "../../../src/commands/fingerprint";
 import { runExchangeFromConfiguration } from "../../../src/commands/exchange";
 import { saveConfig } from "../../../src/config";
 import { loadKeyFile, saveKeyFile } from "../../../src/keyFile";
@@ -3964,14 +3965,152 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
       });
       const refused = await acceptAs(named("Agency Y"), files);
       expect(refused.exitCalls, refused.stderr).toEqual([[64]]);
-      expect(refused.stderr).toContain('"Agency Z"');
-      expect(refused.stderr).toContain('"Agency Y".');
+      expect(refused.stderr).toContain(
+        'The signing key is bound to "Agency Z"; ' +
+          `${form.runs ? "linkage_terms.identity" : "--identity"} is ` +
+          '"Agency Y".',
+      );
       expectNothingWrittenOrAsked(files);
       const { exitCalls, stderr } = await acceptAs(named("Agency Z"), files);
       expect(exitCalls, stderr).toEqual([]);
       expect(promptConfirmMock).toHaveBeenCalledTimes(1);
+      expect(stderr).not.toContain('--identity "Agency Z" has no effect');
+      expect(
+        stderr.includes(
+          '--identity "Agency Z" is used here only to check your signing ' +
+            "key. The existing configuration file keeps its own " +
+            'linkage_terms.identity ("Agency B"), which names you in the ' +
+            "terms this acceptance agrees to, and in every exchange you run " +
+            "from the file without --identity. Edit linkage_terms.identity " +
+            `in ${files.configFile} to change it.`,
+        ),
+      ).toBe(!form.runs);
     },
   );
+
+  test("a run over the URL's connection, no key stored, signs for the kept name and says --identity has no effect", async () => {
+    const files = keptFiles({
+      extra: {
+        signing: {
+          mode: "certificate",
+          identityFile: await signingKeyFor("Agency B"),
+        },
+      },
+      keyFile: false,
+    });
+    const form = FORMS.find((each) => each.form === "URL, run")!;
+    const { exitCalls, stderr } = await acceptAs(
+      { ...form, flags: { identity: "Agency Y" } },
+      files,
+    );
+    expect(exitCalls, stderr).toEqual([]);
+    expect(runOnlineBootstrapMock).toHaveBeenCalledTimes(1);
+    expect(stderr).toContain('--identity "Agency Y" has no effect on an ');
+  });
+
+  test("a signing key for another name than --identity is refused with steps that pass", async () => {
+    const identityFile = await signingKeyFor("Agency Z");
+    const files = keptFiles({
+      extra: { signing: { mode: "certificate", identityFile } },
+    });
+    const as = (identity: string | undefined) =>
+      accept(files, takeToken(), "yes", undefined, { identity });
+    const refused = await as("Agency Y");
+    expect(refused.exitCalls).toEqual([[64]]);
+    expect(refused.stderr).toContain(
+      "the existing configuration signs receipts (signing.mode: " +
+        "certificate), but the signing key is bound to a name other than the " +
+        "one --identity gives, so your partner would refuse it and nothing " +
+        "was written. Run this command again with --identity giving the name " +
+        "the key is bound to, or create a key for the name you gave with the " +
+        "command below; a new key changes your fingerprint, so your partner " +
+        "must pin the new one. Where linkage_terms.identity is another name, " +
+        "give each 'alcove exchange' the same --identity.",
+    );
+    expect(refused.stderr).toContain(
+      `alcove signing fingerprint --config-file=${files.configFile} --force ` +
+        "--identity 'Agency Y'",
+    );
+    const print = vi.spyOn(console, "log").mockImplementation(() => {});
+    await fingerprintHandler({
+      _: [],
+      $0: "alcove",
+      "config-file": files.configFile,
+      force: true,
+      identity: "Agency Y",
+      "log-level": "silent",
+    });
+    print.mockRestore();
+    const { exitCalls, stderr } = await as("Agency Y");
+    expect(exitCalls, stderr).toEqual([]);
+  });
+
+  test("a signing key for the kept name is refused beside another --identity, and taken without it", async () => {
+    const files = keptFiles({
+      extra: {
+        signing: {
+          mode: "certificate",
+          identityFile: await signingKeyFor("Agency B"),
+        },
+      },
+    });
+    const as = (identity: string | undefined) =>
+      accept(files, takeToken(), "yes", undefined, { identity });
+    const refused = await as("Agency Y");
+    expect(refused.exitCalls).toEqual([[64]]);
+    expect(refused.stderr).toContain(
+      "nothing was written. Run this command again without --identity: the " +
+        "key is for the name in linkage_terms.identity. The signing key is " +
+        'bound to "Agency B"; --identity is "Agency Y".',
+    );
+    const { exitCalls, stderr } = await as(undefined);
+    expect(exitCalls, stderr).toEqual([]);
+  });
+
+  test("a signing key for a name terms cannot hold is refused naming --identity", async () => {
+    const files = keptFiles({
+      extra: {
+        signing: {
+          mode: "certificate",
+          identityFile: await signingKeyFor("Agency\u202eZ"),
+        },
+      },
+    });
+    const { exitCalls, stderr } = await accept(
+      files,
+      takeToken(),
+      "yes",
+      undefined,
+      { identity: "Agency Y" },
+    );
+    expect(exitCalls).toEqual([[64]]);
+    expect(stderr).toContain("is bound to a name linkage terms cannot hold (");
+    expect(stderr).toContain(
+      "Create a key for the name --identity gives with the command below; a " +
+        "new key changes your fingerprint, so your partner must pin the new " +
+        'one. --identity is "Agency Y".',
+    );
+  });
+
+  test("with no signing key there to check, --identity is reported as having no effect", async () => {
+    const files = keptFiles({
+      extra: {
+        signing: {
+          mode: "certificate",
+          identityFile: path.join(dir, "absent.json"),
+        },
+      },
+    });
+    const { exitCalls, stderr } = await accept(
+      files,
+      takeToken(),
+      "yes",
+      undefined,
+      { identity: "Agency Y" },
+    );
+    expect(exitCalls, stderr).toEqual([]);
+    expect(stderr).toContain('--identity "Agency Y" has no effect on an ');
+  });
 
   test.each(FORMS)(
     "$form, $stored: a missing signing key is refused only where the acceptance runs",

@@ -781,26 +781,93 @@ export async function keptConfigurationSigning(params: {
 }
 
 /**
+ * The refusal of a kept configuration's signing key bound to a name other than
+ * `suppliedIdentity`, the one `--identity` gives, so each step is one that
+ * passes with that flag given or left out.
+ */
+function suppliedNameRefusal(params: {
+  boundName: string;
+  suppliedIdentity: string;
+  /** The key is bound to the kept `linkage_terms.identity`. */
+  boundToKeptName: boolean;
+  configPath: string;
+}): UsageError {
+  const { boundName, suppliedIdentity, boundToKeptName, configPath } = params;
+  const unstatable = reasonTermsCannotStateIdentity(boundName);
+  const signs =
+    "the existing configuration signs receipts (signing.mode: certificate), " +
+    "but the signing key is bound to a name ";
+  const refused = "so your partner would refuse it and nothing was written.";
+  const newKey =
+    "a new key changes your fingerprint, so your partner must pin the new one.";
+  const names =
+    `The signing key is bound to "${boundName}"; --identity is ` +
+    `"${suppliedIdentity}".`;
+  if (unstatable === undefined && boundToKeptName)
+    return new UsageError(
+      `${signs}other than the one --identity gives, ${refused} Run this ` +
+        "command again without --identity: the key is for the name in " +
+        `linkage_terms.identity. ${names}`,
+    );
+  return withCommandsToCopy(
+    new UsageError(
+      unstatable === undefined
+        ? `${signs}other than the one --identity gives, ${refused} Run this ` +
+            "command again with --identity giving the name the key is bound " +
+            "to, or create a key for the name you gave with the command " +
+            `below; ${newKey} Where linkage_terms.identity is another name, ` +
+            `give each 'alcove exchange' the same --identity. ${names}`
+        : `${signs}linkage terms cannot hold (${unstatable}), ${refused} ` +
+            "Create a key for the name --identity gives with the command " +
+            `below; ${newKey} --identity is "${suppliedIdentity}".`,
+    ),
+    [
+      `alcove signing fingerprint${configFileArgument(configPath)} --force ` +
+        `--identity ${shownCommandArgument(suppliedIdentity)}`,
+    ],
+  );
+}
+
+/**
  * Refuse an acceptance that runs no exchange over a kept configuration whose
  * runs `alcove exchange` would refuse for their signing key: one for a name
  * other than `suppliedIdentity`, the `--identity` given, or without it
  * `linkage_terms.identity`, or a file that does not load. A key that is not
- * there is left to the run, since it can still be put there.
+ * there is left to the run, since it can still be put there. Resolves to
+ * whether a key was there to compare.
  *
- * @throws {UsageError} for each refusal, worded as `alcove exchange` words it.
+ * @throws {UsageError} for each refusal, worded as `alcove exchange` words it,
+ *   except a key for a name other than the `--identity` given
+ *   ({@link suppliedNameRefusal}).
  */
 export async function refuseKeptSigningKey(
   kept: ExchangeSpec,
   configPath: string,
   suppliedIdentity: string | undefined,
-): Promise<void> {
-  if (kept.signing?.mode !== "certificate") return;
+): Promise<boolean> {
+  if (kept.signing?.mode !== "certificate") return false;
   const { identityFile } = kept.signing;
-  await loadExistingCertificateModeIdentity(
+  const supplied = optionalIdentity(suppliedIdentity);
+  const keptName = kept.linkageTerms.identity;
+  const identity = await loadExistingCertificateModeIdentity(
     acceptIdentityLocation(identityFile, configPath).path,
-    optionalIdentity(suppliedIdentity) ?? kept.linkageTerms.identity,
+    supplied ?? keptName,
     identityFile,
+    supplied === undefined
+      ? undefined
+      : (certificate) => {
+          if (certificateAuthorizesIdentity(certificate, supplied)) return;
+          throw suppliedNameRefusal({
+            boundName: certificate.identity,
+            suppliedIdentity: supplied,
+            boundToKeptName:
+              keptName !== undefined &&
+              certificateAuthorizesIdentity(certificate, keptName),
+            configPath,
+          });
+        },
   );
+  return identity !== undefined;
 }
 
 /**
