@@ -82,7 +82,7 @@ describe("the connection form a loaded server block seeds", () => {
       keyboardInteractive: true,
     });
     expect(form.source).toBeUndefined();
-    expect(form.passphrasePath).toBe("");
+    expect(form.passphrase).toBeUndefined();
   });
 
   test("a split directory pair fills both directory fields", () => {

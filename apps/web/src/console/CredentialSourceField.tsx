@@ -31,8 +31,9 @@ const PASTE_ENDS_WITH_CONTAINER_WARNING =
 /**
  * Where an SFTP credential comes from: the picked file (or the secrets
  * picker), the typed `@path` alternative, and the de-emphasized paste
- * fallback. The SFTP authoring form and the credential an opened
- * configuration's run asks for both take a credential through it.
+ * fallback. The SFTP authoring form takes the password or private key and the
+ * key's passphrase through it, and so does the credential an opened
+ * configuration's run asks for.
  */
 export function CredentialSourceField({
   source,
@@ -53,15 +54,19 @@ export function CredentialSourceField({
   const picked = source?.kind === "mount" ? source.subPath : undefined;
   const pickedFrom = source?.kind === "mount" ? source.mount : undefined;
   const pastedValue = source?.kind === "raw" ? source.value : "";
-  // Paste is the active credential source once it holds a raw value (including an
-  // opened-but-empty one): the blocking credential error then renders on the paste
-  // field, and the file-reference field owns the error only when it is active.
+  // The error renders on the control of the active source: the paste field once
+  // it holds a raw value (an opened-but-empty one included), the file-reference
+  // field where no file is picked. A picked file and a collapsed paste have no
+  // control on screen to hold it, so it then renders on its own.
   const pasteActive = source?.kind === "raw";
 
   // The paste fallback stays collapsed unless the operator is already using it, so
   // the file-reference path is visually primary. Password auth discloses the
   // password in full to a redirected host, so references stay encouraged.
   const [pasteOpen, setPasteOpen] = useState(source?.kind === "raw");
+
+  const errorOnReference = picked === undefined && !pasteActive;
+  const errorOnPaste = pasteActive && pasteOpen;
 
   const [endsWithContainer, setEndsWithContainer] = useState(false);
   useEffect(() => {
@@ -165,7 +170,7 @@ export function CredentialSourceField({
         description="For a file you cannot choose above. Type an @ and the file's absolute path inside the console's container, such as @/secrets/sftp-password.txt for a secrets folder mounted at /secrets. A path on your computer is not found."
         classNames={{ input: styles.mono }}
         value={typedRef}
-        error={picked === undefined && !pasteActive ? error : undefined}
+        error={errorOnReference ? error : undefined}
         errorProps={{ role: "alert" }}
         onChange={(event) => {
           const ref = event.currentTarget.value;
@@ -214,11 +219,12 @@ export function CredentialSourceField({
             label="Paste value"
             description="Discouraged. A pasted secret is written to a file on this console, which keeps it for as long as alcove.yaml names it. Prefer a file reference above."
             classNames={{ input: styles.mono }}
-            // Not current-password: the value is the remote server's password
-            // or a private key, never one the browser saved for this console.
+            // Not current-password: the value is the remote server's password,
+            // a private key or its passphrase, never one the browser saved for
+            // this console.
             autoComplete="new-password"
             value={pastedValue}
-            error={pasteActive ? error : undefined}
+            error={errorOnPaste ? error : undefined}
             errorProps={{ role: "alert" }}
             onChange={(event) =>
               onChange({ kind: "raw", value: event.currentTarget.value })
@@ -227,6 +233,11 @@ export function CredentialSourceField({
           />
         </Collapse>
       </div>
+      {error !== undefined && !errorOnReference && !errorOnPaste && (
+        <Text size="sm" c="error" role="alert">
+          {error}
+        </Text>
+      )}
     </Stack>
   );
 }

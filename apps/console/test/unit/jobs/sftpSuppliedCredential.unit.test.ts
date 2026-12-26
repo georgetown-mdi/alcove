@@ -551,7 +551,9 @@ describe("a credential supplied for an opened sftp configuration", () => {
         private_key_passphrase: "@/no/such/passphrase",
       },
       held: [PRIVATE_KEY, PASSPHRASE],
-      change: (file: string) => ({ privateKeyPassphrase: `@${file}` }),
+      change: (file: string) => ({
+        privateKeyPassphrase: { kind: "ref" as const, ref: `@${file}` },
+      }),
       stillHeld: [PRIVATE_KEY],
     },
   ])(

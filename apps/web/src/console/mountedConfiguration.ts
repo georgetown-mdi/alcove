@@ -16,6 +16,7 @@ import {
   authoringStateFromDocument,
   termsSettingsWithNoControl,
 } from "./loadedConfig";
+import { passphraseChosen } from "./sftpConnectionForm";
 
 import type {
   ConfigurationHandBackAnswer,
@@ -512,20 +513,20 @@ export function withSuppliedCredentials(
  * The opened state with the unreadable credential fields that still stand once
  * `edit`, the pending change of its SFTP connection, is saved: a chosen
  * credential replaces the file's primary one and its passphrase, and a
- * passphrase reference the passphrase alone. What the review step asks for, and
+ * passphrase chosen alone the passphrase. What the review step asks for, and
  * withholds the run over, is read off this. Any other state is returned
  * unchanged.
  */
 export function withPendingCredentials(
   state: MountedConfigurationState,
-  edit: Pick<SftpConnectionFormValues, "source" | "passphrasePath"> | undefined,
+  edit: Pick<SftpConnectionFormValues, "source" | "passphrase"> | undefined,
 ): MountedConfigurationState {
   if (state.status !== "opened" || edit === undefined) return state;
   const { unreadableCredentials = [], ...rest } = state;
   const replaced = (setting: string): boolean =>
     edit.source !== undefined ||
     (setting === "connection.server.private_key_passphrase" &&
-      edit.passphrasePath.trim() !== "");
+      passphraseChosen(edit.passphrase));
   const standing = unreadableCredentials.filter(
     (setting) => !replaced(setting),
   );

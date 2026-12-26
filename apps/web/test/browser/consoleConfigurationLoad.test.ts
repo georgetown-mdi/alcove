@@ -1675,7 +1675,8 @@ describe("the open configuration over the files it is derived across", () => {
 
     await page.getByRole("button", { name: "Edit connection" }).click();
     await page
-      .getByLabelText("Key passphrase reference")
+      .getByRole("group", { name: "Key passphrase" })
+      .getByLabelText("File reference")
       .fill("@/secrets/phrase.txt");
     await page.getByRole("button", { name: "Use this connection" }).click();
     await expect.element(start).toBeEnabled();
@@ -1684,7 +1685,11 @@ describe("the open configuration over the files it is derived across", () => {
     await start.click();
     await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
     expect(savedBodies).toEqual([
-      { server: { privateKeyPassphrase: "@/secrets/phrase.txt" } },
+      {
+        server: {
+          privateKeyPassphrase: { kind: "ref", ref: "@/secrets/phrase.txt" },
+        },
+      },
     ]);
   });
 

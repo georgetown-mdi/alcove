@@ -194,7 +194,10 @@ describe("changing the SFTP connection of an opened configuration", () => {
           subPath: ["id_key"],
           credType: "private_key",
         },
-        privateKeyPassphrase: `@${path.join(secrets, "phrase.txt")}`,
+        privateKeyPassphrase: {
+          kind: "ref",
+          ref: `@${path.join(secrets, "phrase.txt")}`,
+        },
       },
     });
     expect(result.kind).toBe("saved");
@@ -208,12 +211,120 @@ describe("changing the SFTP connection of an opened configuration", () => {
     expect(JSON.stringify(result)).not.toContain(secrets);
   });
 
-  test("another private key drops the passphrase of the one it replaces", async () => {
-    const { manager, server } = opened(
-      (dir) =>
-        `private_key: "@${path.join(dir, "id_key")}"\n` +
-        `private_key_passphrase: "@${path.join(dir, "phrase.txt")}"`,
+  /** A server signing in with a private key and its passphrase. */
+  const keyWithPassphrase = (dir: string) =>
+    `private_key: "@${path.join(dir, "id_key")}"\n` +
+    `private_key_passphrase: "@${path.join(dir, "phrase.txt")}"`;
+
+  test("a passphrase stays in the file, and out of the answer, while none is chosen", async () => {
+    const { manager, secrets, server } = opened(keyWithPassphrase);
+    const saved = await manager.saveOpenedConfigurationSettings({
+      server: { host: "sftp2.example.org" },
+    });
+    expect(server()).toMatchObject({
+      host: "sftp2.example.org",
+      private_key_passphrase: `@${path.join(secrets, "phrase.txt")}`,
+    });
+    for (const answer of [saved, manager.openMountedConfiguration()])
+      expect(JSON.stringify(answer)).not.toContain("phrase.txt");
+  });
+
+  test("a passphrase file chosen alone keeps the private key", async () => {
+    const { manager, root, secrets, server } = opened(keyWithPassphrase);
+    fs.writeFileSync(path.join(root, "phrase-2.txt"), "placeholder-three\n");
+    const result = await manager.saveOpenedConfigurationSettings({
+      server: {
+        privateKeyPassphrase: {
+          kind: "mountRef",
+          mount: "folder",
+          subPath: ["phrase-2.txt"],
+        },
+      },
+    });
+    expect(result).toMatchObject({
+      kind: "saved",
+      warnings: [expect.stringContaining("private key passphrase")],
+    });
+    expect(server()).toMatchObject({
+      private_key: `@${path.join(secrets, "id_key")}`,
+      private_key_passphrase: "@phrase-2.txt",
+    });
+  });
+
+  test("a pasted passphrase is kept while the file names it, beside a pasted key, and each is deleted once replaced", async () => {
+    const { manager, root, pasted, secrets, server, text } =
+      opened(keyWithPassphrase);
+    const phrase = (value: string) => ({ kind: "raw" as const, value });
+    const saved = await manager.saveOpenedConfigurationSettings({
+      server: {
+        credential: { ...phrase("pasted-key"), credType: "private_key" },
+        privateKeyPassphrase: phrase("pasted-phrase"),
+      },
+    });
+    expect(saved.kind).toBe("saved");
+    const held = () =>
+      credentialsIn(pasted)
+        .map((name) => fs.readFileSync(path.join(pasted, name), "utf8"))
+        .sort();
+    expect(held()).toEqual(["pasted-key", "pasted-phrase"]);
+    expect(text() + JSON.stringify(saved)).not.toMatch(/pasted-(key|phrase)/);
+
+    await manager.shutdown();
+    sweepPastedCredentials(pasted, root);
+    setupSftpCredentialScratchDir(pasted, root, []);
+    expect(held()).toEqual(["pasted-key", "pasted-phrase"]);
+    const restarted = new JobManager({
+      dataRoot: root,
+      binaryPath: STUB_CLI_PATH,
+      credentialScratchDir: pasted,
+      childEnv: {},
+    });
+    managers.push(restarted);
+    expect(restarted.openMountedConfiguration()).not.toHaveProperty(
+      "unreadableCredentials",
     );
+
+    await restarted.saveOpenedConfigurationSettings({
+      server: { privateKeyPassphrase: phrase("pasted-again") },
+    });
+    expect(held()).toEqual(["pasted-again", "pasted-key"]);
+    await restarted.saveOpenedConfigurationSettings({
+      server: {
+        credential: {
+          kind: "ref",
+          ref: `@${path.join(secrets, "id_key")}`,
+          credType: "private_key",
+        },
+      },
+    });
+    expect(server()).not.toHaveProperty("private_key_passphrase");
+    expect(fs.readdirSync(pasted)).toEqual([]);
+  });
+
+  test("a passphrase naming one of the console's own files is refused, and a passphrase pasted beside a refused key is deleted", async () => {
+    const { manager, root, pasted, text } = opened(keyWithPassphrase);
+    const before = text();
+    const ownFile = {
+      kind: "ref" as const,
+      ref: `@${path.join(root, ".alcove.key")}`,
+    };
+    const pastedPhrase = { kind: "raw" as const, value: "pasted-phrase" };
+    for (const server of [
+      { privateKeyPassphrase: ownFile },
+      {
+        credential: { ...ownFile, credType: "private_key" as const },
+        privateKeyPassphrase: pastedPhrase,
+      },
+    ])
+      await expect(
+        manager.saveOpenedConfigurationSettings({ server }),
+      ).rejects.toThrow("the exchange's key file");
+    expect(text()).toBe(before);
+    expect(fs.readdirSync(pasted)).toEqual([]);
+  });
+
+  test("another private key drops the passphrase of the one it replaces", async () => {
+    const { manager, server } = opened(keyWithPassphrase);
     await manager.saveOpenedConfigurationSettings({
       server: {
         credential: {
@@ -451,7 +562,7 @@ describe("changing the SFTP connection of an opened configuration", () => {
           "connection.server.private_key",
         ],
         [
-          { privateKeyPassphrase: reference },
+          { privateKeyPassphrase: { kind: "ref", ref: reference } },
           "connection.server.private_key_passphrase",
         ],
       ] as const)

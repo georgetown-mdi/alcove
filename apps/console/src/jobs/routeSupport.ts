@@ -259,9 +259,9 @@ export function jobApiRequestTimeoutMs(
 /**
  * The byte cap on a `PUT /api/jobs/sftp` authoring body: a small memory bound on
  * the streamed read. The body is a handful of connection fields plus a credential
- * -- an `@path` reference, a mount locator, or a pasted value (a password or an
- * SSH private key, both well under this cap) -- so this stays tight; an oversized
- * body is a `413` before any parse.
+ * and a key passphrase -- each an `@path` reference, a mount locator, or a pasted
+ * value (a password, an SSH private key, or its passphrase, all well under this
+ * cap) -- so this stays tight; an oversized body is a `413` before any parse.
  */
 export const MAX_SFTP_AUTHOR_BODY_BYTES = 64 * 1024;
 

@@ -2617,6 +2617,43 @@ describe("PUT/DELETE /api/jobs/sftp (authoring the connection)", () => {
     );
   });
 
+  test("a pasted passphrase is written to its own file and no answer holds it", async () => {
+    enableJobApi();
+    const scratch = bootCredentialScratchDir();
+    const pastedKey = (privateKeyPassphrase: unknown) => ({
+      host: "authored.partner.example",
+      hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+      credential: { kind: "raw", value: "s3cret-key", credType: "private_key" },
+      privateKeyPassphrase,
+    });
+    const put = await putSftp(
+      pastedKey({ kind: "raw", value: "s3cret-phrase" }),
+    );
+    expect(put.status).toBe(200);
+    for (const answer of [await put.text(), await (await getSftp()).text()])
+      expect(JSON.parse(answer)).toEqual({
+        configured: true,
+        host: "authored.partner.example",
+        credentialWarnings: [],
+      });
+    const held = fs.readdirSync(scratch);
+    expect(
+      held
+        .map((name) => fs.readFileSync(path.join(scratch, name), "utf8"))
+        .sort(),
+    ).toEqual(["s3cret-key", "s3cret-phrase"]);
+
+    const refused = await putSftp(pastedKey("s3cret-string"));
+    expect(refused.status).toBe(400);
+    const text = await refused.text();
+    expect(text).toContain("connection.privateKeyPassphrase");
+    expect(text).not.toContain("s3cret");
+    expect(fs.readdirSync(scratch).sort()).toEqual(held.sort());
+
+    expect((await deleteSftp()).status).toBe(204);
+    expect(fs.readdirSync(scratch)).toEqual([]);
+  });
+
   test("a malformed pasted credential is a 400 that never echoes the value", async () => {
     enableJobApi();
     bootCredentialScratchDir();

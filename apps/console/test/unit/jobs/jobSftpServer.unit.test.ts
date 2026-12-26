@@ -345,7 +345,7 @@ describe("validateAuthoredSftpServer (request-sourced authoring path)", () => {
     fs.writeFileSync(passphrase, "x");
     const { entry, credentialWarnings } = validateAuthoredSftpServer(
       authoredBody(
-        { privateKeyPassphrase: `@${passphrase}` },
+        { privateKeyPassphrase: { kind: "ref", ref: `@${passphrase}` } },
         { kind: "ref", ref: `@${keyPath}`, credType: "private_key" },
       ),
       dataRoot,
@@ -770,7 +770,7 @@ describe("validateAuthoredSftpServer raw (pasted) credential path", () => {
       undefined,
       scratch,
     );
-    const materialized = result.materializedCredentialPath!;
+    const materialized = result.materializedCredentialPaths[0];
     expect(materialized).toBeDefined();
     expect(path.dirname(materialized)).toBe(scratch);
     // The entry has the @path, never the value.
@@ -791,7 +791,7 @@ describe("validateAuthoredSftpServer raw (pasted) credential path", () => {
       scratch,
     );
     expect(result.entry.privateKey).toBe(
-      `@${result.materializedCredentialPath!}`,
+      `@${result.materializedCredentialPaths[0]}`,
     );
     expect(result.entry.password).toBeUndefined();
   });
@@ -893,8 +893,178 @@ describe("validateAuthoredSftpServer raw (pasted) credential path", () => {
       undefined,
       scratch,
     );
-    const materialized = result.materializedCredentialPath!;
+    const materialized = result.materializedCredentialPaths[0];
     const relative = path.relative(path.resolve(dataRoot), materialized);
     expect(relative.startsWith("..") || path.isAbsolute(relative)).toBe(true);
+  });
+});
+
+describe("validateAuthoredSftpServer key passphrase", () => {
+  interface Places {
+    dataRoot: string;
+    secrets: string;
+    scratch: string;
+  }
+
+  function places(): Places {
+    const dataRoot = scratchDir("sftp-server");
+    const secrets = scratchDir("sftp-secrets");
+    fs.writeFileSync(path.join(secrets, "id_key"), "KEY\n");
+    fs.writeFileSync(path.join(secrets, "phrase"), "placeholder\n");
+    fs.writeFileSync(path.join(dataRoot, "phrase"), "placeholder\n");
+    return { dataRoot, secrets, scratch: scratchDir("sftp-scratch") };
+  }
+
+  const KEY_FILE = {
+    kind: "mountRef",
+    mount: "secrets",
+    subPath: ["id_key"],
+    credType: "private_key",
+  };
+  const PASTED_KEY = {
+    kind: "raw",
+    value: "pasted-key-value",
+    credType: "private_key",
+  };
+
+  function author(
+    { dataRoot, secrets, scratch }: Places,
+    privateKeyPassphrase: unknown,
+    credential: unknown = KEY_FILE,
+  ) {
+    return validateAuthoredSftpServer(
+      {
+        host: "sftp.partner.example",
+        hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+        credential,
+        privateKeyPassphrase,
+      },
+      dataRoot,
+      [],
+      secrets,
+      scratch,
+    );
+  }
+
+  /** The refusal of `privateKeyPassphrase`, with no pasted file left. */
+  function refusal(
+    at: Places,
+    privateKeyPassphrase: unknown,
+    credential?: unknown,
+  ): string {
+    let caught: unknown;
+    try {
+      author(at, privateKeyPassphrase, credential);
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(JobApiConfigError);
+    expect(fs.readdirSync(at.scratch)).toEqual([]);
+    return (caught as Error).message;
+  }
+
+  test("a typed reference and a file chosen in either mount become its @path", () => {
+    const at = places();
+    const secretFile = path.join(fs.realpathSync(at.secrets), "phrase");
+    const typed = author(at, { kind: "ref", ref: `@${secretFile}` });
+    expect(typed.entry.privateKeyPassphrase).toBe(`@${secretFile}`);
+    const chosen = author(at, {
+      kind: "mountRef",
+      mount: "secrets",
+      subPath: ["phrase"],
+    });
+    expect(chosen.entry.privateKeyPassphrase).toBe(`@${secretFile}`);
+    expect(chosen.credentialWarnings).toEqual([]);
+
+    const inFolder = author(at, {
+      kind: "mountRef",
+      mount: "folder",
+      subPath: ["phrase"],
+    });
+    expect(inFolder.entry.privateKeyPassphrase).toBe(
+      `@${path.join(fs.realpathSync(at.dataRoot), "phrase")}`,
+    );
+    expect(inFolder.credentialWarnings).toHaveLength(1);
+    expect(inFolder.credentialWarnings[0]).toContain("private key passphrase");
+    expect(inFolder.materializedCredentialPaths).toEqual([]);
+  });
+
+  test("a pasted one is written to an owner-only file of its own beside a pasted key's", () => {
+    const at = places();
+    const { entry, materializedCredentialPaths } = author(
+      at,
+      { kind: "raw", value: "pasted-phrase" },
+      PASTED_KEY,
+    );
+    expect(entry.privateKeyPassphrase).not.toBe(entry.privateKey);
+    expect(materializedCredentialPaths.map((file) => `@${file}`)).toEqual([
+      entry.privateKey,
+      entry.privateKeyPassphrase,
+    ]);
+    expect(
+      materializedCredentialPaths.map((file) => fs.readFileSync(file, "utf8")),
+    ).toEqual(["pasted-key-value", "pasted-phrase"]);
+    for (const file of materializedCredentialPaths)
+      expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+    expect(JSON.stringify(entry)).not.toContain("pasted-");
+  });
+
+  test.each(["typed", "chosen"])(
+    "one of the console's own files is refused when %s, and a key pasted beside it is deleted",
+    (form) => {
+      const at = places();
+      const own = path.join(at.dataRoot, ".alcove.key");
+      fs.writeFileSync(own, "{}");
+      const message = refusal(
+        at,
+        form === "typed"
+          ? { kind: "ref", ref: `@${own}` }
+          : { kind: "mountRef", mount: "folder", subPath: [".alcove.key"] },
+        PASTED_KEY,
+      );
+      expect(message).toContain("the exchange's key file");
+      expect(message).toContain("private key passphrase");
+      expect(message).not.toContain(at.dataRoot);
+    },
+  );
+
+  test("a file holding a signing identity is refused under any name", () => {
+    const at = places();
+    const identity = path.join(at.secrets, "phrase");
+    fs.writeFileSync(
+      identity,
+      JSON.stringify({ version: 1, privateKey: { d: "x" }, certificate: {} }),
+    );
+    expect(refusal(at, { kind: "ref", ref: `@${identity}` })).toContain(
+      "your signing key",
+    );
+  });
+
+  test.each([
+    ["a bare string", "@/secrets/leak-me"],
+    ["an unknown form", { kind: "inline", value: "leak-me" }],
+    ["an empty paste", { kind: "raw", value: "" }],
+    [
+      "a paste that is no string",
+      { kind: "raw", value: { nested: "leak-me" } },
+    ],
+    [
+      "a sign-in method",
+      { kind: "raw", value: "leak-me", credType: "password" },
+    ],
+  ])("%s is refused naming the field alone", (_label, passphrase) => {
+    const message = refusal(places(), passphrase, PASTED_KEY);
+    expect(message).toContain("connection.privateKeyPassphrase");
+    expect(message).not.toContain("leak-me");
+    expect(message).not.toContain("pasted-key-value");
+  });
+
+  test("one pasted beside a password is refused and both files are deleted", () => {
+    const message = refusal(
+      places(),
+      { kind: "raw", value: "pasted-phrase" },
+      { kind: "raw", value: "pasted-password", credType: "password" },
+    );
+    expect(message).not.toContain("pasted-");
   });
 });

@@ -1488,6 +1488,16 @@ const hostKeyFingerprintSchema = z
 
 const authoredCredentialTypeSchema = z.enum(["password", "private_key"]);
 
+const credentialFormSchemas = [
+  z.strictObject({ kind: z.literal("ref"), ref: z.string().min(1) }),
+  z.strictObject({
+    kind: z.literal("mountRef"),
+    mount: z.enum(["secrets", "folder"]),
+    subPath: z.array(z.string().min(1)).min(1),
+  }),
+  z.strictObject({ kind: z.literal("raw"), value: z.string().min(1) }),
+] as const;
+
 /** Zod schema for {@link OpenedSftpServerChange}. */
 const openedSftpServerChangeSchema: z.ZodType<OpenedSftpServerChange> =
   z.strictObject({
@@ -1513,25 +1523,20 @@ const openedSftpServerChangeSchema: z.ZodType<OpenedSftpServerChange> =
     keyboardInteractive: z.boolean().nullable().optional(),
     credential: z
       .discriminatedUnion("kind", [
-        z.strictObject({
-          kind: z.literal("ref"),
-          ref: z.string().min(1),
+        credentialFormSchemas[0].extend({
           credType: authoredCredentialTypeSchema,
         }),
-        z.strictObject({
-          kind: z.literal("mountRef"),
-          mount: z.enum(["secrets", "folder"]),
-          subPath: z.array(z.string().min(1)).min(1),
+        credentialFormSchemas[1].extend({
           credType: authoredCredentialTypeSchema,
         }),
-        z.strictObject({
-          kind: z.literal("raw"),
-          value: z.string().min(1),
+        credentialFormSchemas[2].extend({
           credType: authoredCredentialTypeSchema,
         }),
       ])
       .optional(),
-    privateKeyPassphrase: z.string().min(1).optional(),
+    privateKeyPassphrase: z
+      .discriminatedUnion("kind", credentialFormSchemas)
+      .optional(),
   });
 
 const jobConfigurationSettingsFields = {

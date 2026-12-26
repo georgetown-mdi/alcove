@@ -867,6 +867,48 @@ describe("an sftp inviter's run", () => {
     expect(fs.existsSync(pastedPath)).toBe(false);
   });
 
+  test("keeps a pasted key and its pasted passphrase while its alcove.yaml names both", async () => {
+    const { manager, dataRoot, pastedPath } = await pastedCredentialManager();
+    const folder = path.dirname(pastedPath);
+    manager.authorSftpServer({
+      host: "authored.sftp.test",
+      username: "linkage",
+      hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
+      credential: { kind: "raw", value: "s3cret-key", credType: "private_key" },
+      privateKeyPassphrase: { kind: "raw", value: "s3cret-phrase" },
+    });
+    expect(fs.readdirSync(folder)).toHaveLength(2);
+    await manager.mintInvitation(sftpInvitationRequest());
+    manager.clearAuthoredSftpServer();
+    const { server } = (
+      configIn(dataRoot) as {
+        connection: { server: Record<string, string> };
+      }
+    ).connection;
+    const keyFile = server.private_key.slice(1);
+    const phraseFile = server.private_key_passphrase.slice(1);
+    expect(fs.readFileSync(keyFile, "utf8")).toBe("s3cret-key");
+    expect(fs.readFileSync(phraseFile, "utf8")).toBe("s3cret-phrase");
+
+    const placeSpy = vi
+      .spyOn(AuthoredResources.prototype, "pastedCredentialPlace")
+      .mockReturnValue("mount");
+    try {
+      const handoffOfARun = async () => {
+        const id = await manager.createJob(runIntent());
+        await exited(manager, id);
+        const handoff = manager.getJobHandoff(id);
+        await discard(manager, id);
+        return handoff;
+      };
+      expect((await handoffOfARun())?.credentialKept).toBe("mount");
+      fs.rmSync(phraseFile);
+      expect(await handoffOfARun()).not.toHaveProperty("credentialKept");
+    } finally {
+      placeSpy.mockRestore();
+    }
+  });
+
   test("a mint that fails leaves the pasted credential to its connection alone", async () => {
     const { manager, pastedPath } = await pastedCredentialManager({
       STUB_EXIT_CODE: "64",

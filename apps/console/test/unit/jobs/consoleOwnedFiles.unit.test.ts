@@ -331,7 +331,12 @@ describe("validateAuthoredSftpServer refuses the console's own files as credenti
       validateAuthoredSftpServer(
         body(
           { kind: "ref", ref: `@${outside}`, credType: "private_key" },
-          { privateKeyPassphrase: `@${path.join(dataRoot, ".alcove.key")}` },
+          {
+            privateKeyPassphrase: {
+              kind: "ref",
+              ref: `@${path.join(dataRoot, ".alcove.key")}`,
+            },
+          },
         ),
         dataRoot,
         [],

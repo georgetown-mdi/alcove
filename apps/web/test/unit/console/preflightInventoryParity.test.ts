@@ -170,7 +170,7 @@ describe("the credential rules the CLI refuses are refused at the controls", () 
     const error = sftpFormError(
       connectionForm({
         method: "password",
-        passphrasePath: "@/run/secrets/key.pass",
+        passphrase: { kind: "path", ref: "@/run/secrets/key.pass" },
       }),
     );
     expect(error).toEqual({

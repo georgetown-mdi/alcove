@@ -17,6 +17,7 @@ import type {
   JobConfigurationHandBack,
   JobConfigurationSettingsSave,
 } from "@alcove/console-job-api/intentSchemas";
+import type { FieldCredential } from "@alcove/console-job-api/sftpConnection";
 
 /**
  * The browser's read of `GET /api/jobs/config`: the command-line configuration
@@ -259,13 +260,6 @@ export async function fetchMountedConfiguration(
   }
 }
 
-/** A credential supplied for a field of the opened configuration: a typed
- * `@path`, a file chosen in a mount, or a pasted value. */
-export type SuppliedCredentialRequest =
-  | { kind: "ref"; ref: string }
-  | { kind: "mountRef"; mount: "secrets" | "folder"; subPath: Array<string> }
-  | { kind: "raw"; value: string };
-
 /** What supplying a credential answers. */
 export type SuppliedCredentialAnswer =
   /** The fields the console holds a credential for, and the warnings about
@@ -284,7 +278,7 @@ export type SuppliedCredentialAnswer =
  */
 export async function supplyOpenedCredential(
   setting: string,
-  credential: SuppliedCredentialRequest,
+  credential: FieldCredential,
   fetchImpl: typeof fetch = fetch,
 ): Promise<SuppliedCredentialAnswer> {
   try {

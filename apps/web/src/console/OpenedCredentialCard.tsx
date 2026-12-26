@@ -16,13 +16,12 @@ import {
   USE_CREDENTIAL_FOR_RUN_LABEL,
   unreadableCredentialPrompt,
 } from "./mountedConfiguration";
+import { credentialSourceError, fieldCredential } from "./sftpConnectionForm";
 import { CredentialSourceField } from "./CredentialSourceField";
 import { SftpCredentialWarnings } from "./SftpCredentialWarnings";
-import { credentialSourceError } from "./sftpConnectionForm";
 
 import type { SftpCredentialSource } from "./sftpConnectionForm";
 import type { StatusColour } from "@theme";
-import type { SuppliedCredentialRequest } from "@psi/jobClient/mountedConfigClient";
 
 /** What the card says where the console did not answer a credential it was
  * given. */
@@ -59,13 +58,6 @@ export function OpenedCredentialCard({
   );
 }
 
-function requestOf(source: SftpCredentialSource): SuppliedCredentialRequest {
-  if (source.kind === "mount")
-    return { kind: "mountRef", mount: source.mount, subPath: source.subPath };
-  if (source.kind === "path") return { kind: "ref", ref: source.ref.trim() };
-  return { kind: "raw", value: source.value };
-}
-
 function OpenedCredentialPrompt({
   setting,
   held,
@@ -90,7 +82,10 @@ function OpenedCredentialPrompt({
     setRefusal(undefined);
     if (sourceError !== undefined || source === undefined) return;
     setSending(true);
-    const answer = await supplyOpenedCredential(setting, requestOf(source));
+    const answer = await supplyOpenedCredential(
+      setting,
+      fieldCredential(source),
+    );
     setSending(false);
     if (answer.kind === "supplied") {
       setSource(undefined);
