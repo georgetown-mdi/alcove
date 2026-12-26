@@ -41,10 +41,10 @@ async function parse(argv: string[]): Promise<{
   try {
     const cli: Argv = buildCli(argv).middleware((given) => {
       parsed = given;
-      const { boolean, alias } = (
+      const { boolean, count, alias } = (
         cli as unknown as { getOptions(): OnOffFlagTable }
       ).getOptions();
-      table = { boolean: [...boolean], alias };
+      table = { boolean: [...boolean], count: [...count!], alias };
       throw new ParsedBeforeHandler();
     }, true);
     await cli.parseAsync();
@@ -70,6 +70,13 @@ async function onOffFlagsOf(words: string[]): Promise<string[]> {
   return table!.boolean.filter(
     (name) => !["h", "help", "V", "version"].includes(name),
   );
+}
+
+async function countFlagsOf(words: string[]): Promise<string[]> {
+  const { table } = await parse(words.filter((word) => word !== ""));
+  expect(table).toBeDefined();
+  // The table lists each count flag under its long name.
+  return [...table!.count!];
 }
 
 describe.each(RUNNABLE_COMMANDS)("$name", ({ words: allWords }) => {
@@ -104,11 +111,48 @@ describe.each(RUNNABLE_COMMANDS)("$name", ({ words: allWords }) => {
     }
   });
 
+  test("every count flag takes the six words, and adds nothing for no", async () => {
+    for (const flag of await countFlagsOf(words)) {
+      for (const [typed, count] of [
+        [[`--${flag}`], 1],
+        [[`--${flag}`, `--${flag}`], 2],
+        [[`--${flag}=yes`], 1],
+        [[`--${flag}=TRUE`], 1],
+        [[`--${flag}=1`], 1],
+        [[`--${flag}=no`], 0],
+        [[`--${flag}=False`], 0],
+        [[`--${flag}=0`], 0],
+        [[`--no-${flag}`], 0],
+        [[`--no-${flag}=no`], 1],
+        [[`--${flag}`, `--${flag}=no`], 1],
+      ] as const) {
+        const { exit, parsed } = await parse([...words, ...typed]);
+        expect({ typed, exit, count: parsed?.[flag] }).toEqual({
+          typed,
+          exit: undefined,
+          count,
+        });
+      }
+      for (const [typed, refusal] of [
+        [[`--${flag}=on`], `--${flag} was given "on"`],
+        [[`--${flag}=`], `--${flag} was given an empty value`],
+        [[`--${flag}`, "no"], `--${flag} does not take "no" after a space`],
+        [[`--${flag}`, "off"], `--${flag} does not take "off" after a space`],
+      ] as const) {
+        stderr = [];
+        const { exit } = await parse([...words, ...typed]);
+        expect({ typed, exit }).toEqual({ typed, exit: "exit:64" });
+        expect(stderr.join("\n")).toContain(refusal);
+      }
+    }
+  });
+
   test("every on/off flag refuses another value and a word after a space", async () => {
     for (const flag of await onOffFlagsOf(words)) {
       for (const [typed, refusal] of [
         [[`--${flag}=on`], `--${flag} was given "on"`],
         [[`--${flag}`, "no"], `--${flag} does not take "no" after a space`],
+        [[`--${flag}`, "off"], `--${flag} does not take "off" after a space`],
       ] as const) {
         stderr = [];
         const { exit } = await parse([...words, ...typed]);
@@ -142,6 +186,27 @@ test.each([
         `--retain-files=${word}, or ./${word} for a file or folder named ${word}.`,
     ],
   ),
+  ...(
+    [
+      ["on", "yes"],
+      ["off", "no"],
+      ["Off", "no"],
+    ] as const
+  ).map(([word, write]): [string[], string] => [
+    ["--retain-files", word],
+    `--retain-files does not take "${word}" after a space. Write ` +
+      `--retain-files=${write}, or ./${word} for a file or folder named ${word}.`,
+  ]),
+  [
+    ["--verbose=maybe"],
+    '--verbose was given "maybe", which is not yes or no. ' +
+      "Write --verbose=yes or --verbose=no.",
+  ],
+  [
+    ["-v", "no"],
+    '-v does not take "no" after a space. Write ' +
+      "-v=no, or ./no for a file or folder named no.",
+  ],
   [
     ["--no-record", "yes"],
     '--no-record does not take "yes" after a space. Write ' +
@@ -167,6 +232,7 @@ test.each([["--help"], ["-h"], ["--version"], ["-V"]])(
 );
 
 test("the commands declare on/off flags for the tests above to cover", async () => {
+  expect(await countFlagsOf(["exchange"])).toEqual(["verbose"]);
   expect(await onOffFlagsOf(["exchange"])).toEqual(
     expect.arrayContaining(["retain-files", "record", "include-matching-key"]),
   );
@@ -220,6 +286,46 @@ test("the refusal names no file on a command that takes none", async () => {
   expect(stderr).toEqual([
     '--json does not take "no" after a space. Write --json=no.',
   ]);
+});
+
+test("the refusal names no file where the positional is a server", async () => {
+  await parse(["doctor", "host-key", "--json", "yes"]);
+  expect(stderr).toEqual([
+    '--json does not take "yes" after a space. Write --json=yes.',
+  ]);
+});
+
+test("-v and -vv count as yargs counts them", async () => {
+  for (const [typed, count] of [
+    [["-v"], 1],
+    [["-vv"], 2],
+    [["-v=yes"], 1],
+    [["-v=no"], 0],
+  ] as const) {
+    const { parsed } = await parse(["exchange", "in.csv", ...typed]);
+    expect({ typed, count: parsed?.["verbose"] }).toEqual({ typed, count });
+  }
+});
+
+test("leaving --verbose=no out gives the flag before it nothing new to take", async () => {
+  const text = await parse([
+    "exchange",
+    "in.csv",
+    "--identity",
+    "--verbose=no",
+    "out",
+  ]);
+  expect(text.parsed?.identity).toBe("");
+  expect(text.parsed?.output).toBe("out");
+  const onOff = await parse([
+    "exchange",
+    "in.csv",
+    "--retain-files",
+    "--verbose=no",
+    "false",
+  ]);
+  expect(onOff.parsed?.["retain-files"]).toBe(true);
+  expect(onOff.parsed?.output).toBe("false");
 });
 
 test("a value of a flag that takes text is not read as an on/off word", async () => {

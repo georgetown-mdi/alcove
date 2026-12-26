@@ -113,6 +113,19 @@ const HELP_AND_VERSION_FLAGS: OnOffFlagTable = {
 };
 
 /**
+ * Whether a positional of `command`, written as it is registered, can be a file
+ * or folder: one named as a URL cannot.
+ */
+function takesPaths(command: string): boolean {
+  return (
+    command === "$0" ||
+    [...command.matchAll(/[<[]([^\]>]+)[\]>]/g)].some(
+      ([, name]) => !name!.endsWith("url"),
+    )
+  );
+}
+
+/**
  * Have every command and subcommand registered on `cli` read the values of its
  * on/off flags ({@link readOnOffFlags}) once its builder has declared them.
  *
@@ -140,9 +153,8 @@ function readOnOffFlagsOfCommands(cli: Argv, args: string[]): void {
           const table = (
             built as unknown as { getOptions(): OnOffFlagTable }
           ).getOptions();
-          const takesPositionals = command === "$0" || /[<[]/.test(command);
           const read = parseOrExit(() =>
-            readOnOffFlags(args, table, takesPositionals),
+            readOnOffFlags(args, table, takesPaths(command)),
           );
           args.splice(0, args.length, ...read);
         }

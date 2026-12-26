@@ -194,10 +194,10 @@ The host must be a server name or an IP address, an IPv6 literal written in brac
 - **`alcove init`** with a `-` input cannot prompt, so when a configuration already exists at the output path it fails closed rather than overwrite.
 - **At an interactive terminal**, `-` with nothing piped in is reported as an error rather than left waiting.
 
-**On/off flags.** A flag that turns something on or off, such as `--retain-files`, takes a value after an equals sign: `yes`, `true`, or `1` for on and `no`, `false`, or `0` for off, in any letter case. The flag alone is on, and its `--no-` form alone is off, so `--retain-files=no` and `--no-retain-files` are the same.
+**On/off flags.** A flag that turns something on or off, such as `--retain-files`, takes a value after an equals sign: `yes`, `true`, or `1` for on and `no`, `false`, or `0` for off, in any letter case. The flag alone is on, and its `--no-` form alone is off, so `--retain-files=no` and `--no-retain-files` are the same. `--verbose` takes the same words: `--verbose=no` adds no logging.
 
 - **Any other value is refused**, an empty one included (exit 64), before anything is read, written, or connected to. `--retain-files="$KEEP"` with `KEEP` unset is therefore an error.
-- **One of those words after a space is refused too**, as in `--retain-files no`: write `--retain-files=no`. To name a file or folder called `no`, write `./no`.
+- **One of those words, `on`, or `off` after a space is refused too**, as in `--retain-files off`: write `--retain-files=no`. To name a file or folder called `off`, write `./off`.
 
 **Durations and timeouts.** A duration on the command line is a positive integer and a required one-character unit: `s`, `m`, `h`, or `d` (`45s`, `30m`, `2h`, `1d`). A bare number such as `30` is refused, naming the suffixed form to use. This applies to every duration option, including `--expires-in`, `--accept-timeout`, `--connection-timeout`, `--peer-timeout`, and `--inactivity-timeout`. The defaults of `--connection-timeout`, `--peer-timeout`, and `--inactivity-timeout`, and the configuration fields behind them, are in [Shared options](EXCHANGE_REFERENCE.md#shared-options).
 
