@@ -21,7 +21,7 @@ A prerelease publishes a signed build of a version before that version is comple
 - **What it publishes.** The release workflow runs for it with every gate a release has: the signed-tag check, the version check, the scans, and the FIPS probe. The two Alcove images and the SFTP relay image are signed, verified, and attested on ghcr.io and Docker Hub, and the same `cosign verify` command verifies them ([Verifying a Release](#verifying-a-release)). Each image is published under its exact version, such as `0.9.0-beta.1` and `0.9.0-beta.1-fips`. The GitHub Release is a draft marked as a prerelease.
 - **`latest` before the first final release.** Until the repository has a published final release -- a GitHub Release on a `vX.Y.Z` tag, neither a draft nor a prerelease -- a prerelease also moves `latest` and `latest-fips` on both registries, so an operator pulling `latest` gets the newest prerelease. A pushed `vX.Y.Z` tag with no published release, such as `v0.1.0`, does not count, and neither does a final release still a draft, so publish the first final release ([step 10](#10-publish-the-github-release)) before pushing a prerelease of a higher version. A prerelease below a release tag of a higher version, such as a re-run of an older prerelease, leaves them where they are.
 - **What it does not publish.** It never moves `X.Y` or `X.Y-fips` on either registry, and it is never marked the latest GitHub Release.
-- **How long it stays.** A beta is removed 90 days after the version that replaces it is published ([How long a release stays published](#how-long-a-release-stays-published)).
+- **How long it stays.** A beta or release candidate is removed 90 days after the version that replaces it is published ([How long a release stays published](#how-long-a-release-stays-published)).
 - **The hosted web application.** A prerelease deploys it when `main` has been promoted to the prerelease commit ([step 6](#6-open-and-merge-the-release-pr)), so promote `main` before pushing the tag. The release workflow then redeploys production from the tag, as for a release ([step 8](#8-build-and-publish-the-container-image-ci)): the footer shows the prerelease's version, such as `Version 0.9.0-beta.1`, and the accept kit names that exact image. If `main` holds a commit the tag lacks, the upload is skipped. A later push to `main` replaces that build, and its accept kit names `latest`: the prerelease's image before the first final release, and the newest final release's after it.
 
 ### Compatibility policy
@@ -75,9 +75,8 @@ The v2 signing certificate, signing identity and signed receipt add an ML-DSA-87
 
 ## How long a release stays published
 
-- **A beta is removed 90 days after the version that replaces it is published**, whether that is the next beta or the final release. Its images, on ghcr.io and Docker Hub alike, its Helm chart, and its GitHub Release are removed ([step 13](#13-date-the-replaced-beta-and-remove-it-when-due)).
-- **A beta with a serious security problem can be removed sooner**, by the same steps. A beta that `latest` or `latest-fips` still names on either registry is not removed: publish its replacement first, which moves them (before the first final release, [a prerelease does](#prereleases)). The problem itself is handled by the [incident response runbook](INCIDENT_RESPONSE.md).
-- **Release candidates.** This rule covers betas; no release candidate has been published, and the rule for one is to be set before the first.
+- **A beta or release candidate is removed 90 days after the version that replaces it is published.** That version is the next beta, the next release candidate, or the final release: a release candidate replaces the beta or release candidate before it. Its images, on ghcr.io and Docker Hub alike, its Helm chart, and its GitHub Release are removed ([step 13](#13-date-the-replaced-prerelease-and-remove-it-when-due)).
+- **A beta or release candidate with a serious security problem can be removed sooner**, by the same steps. One that `latest` or `latest-fips` still names on either registry is not removed: publish its replacement first, which moves them (before the first final release, [a prerelease does](#prereleases)). The problem itself is handled by the [incident response runbook](INCIDENT_RESPONSE.md).
 - **A finished release is never removed**, 0.9.0 included. A finished release is `X.Y.Z` with no `-beta.N` or `-rc.N`. Its images, chart, GitHub Release, and tag stay.
 - **An old finished release is marked as no longer supported.** When it leaves the [supported versions](../SECURITY.md#supported-versions), add this as the first line of its GitHub Release's notes, with the current version in both places:
 
@@ -85,12 +84,12 @@ The v2 signing certificate, signing identity and signed receipt add an ML-DSA-87
   This release is no longer supported. Use Alcove X.Y.Z: https://github.com/georgetown-mdi/alcove/releases/tag/vX.Y.Z
   ```
 
-| Beta | Replaced by | Remove on or after |
-| ---- | ----------- | ------------------ |
+| Beta or release candidate | Replaced by | Remove on or after |
+| ------------------------- | ----------- | ------------------ |
 | v0.9.0-beta.1 | v0.9.0-beta.2, published 2026-12-17 | 2027-03-17 |
 | v0.9.0-beta.2 | Not replaced yet | 90 days after the version that replaces it is published |
 
-### What stays and what goes when a beta is removed
+### What stays and what goes when a beta or release candidate is removed
 
 - **The git tag.** It stays, signed, and checks as under [Source integrity](#source-integrity).
 - **The GitHub Release's files** go with the release: the setup scripts, the SBOM, and the hosted application's manifest and its bundle.
@@ -458,7 +457,7 @@ The release's builds read and write no GitHub Actions layer cache, which other r
 - After a failed `scan` leg, it scans the same pushed image again, then runs `publish`. That clears a scan that failed to run, such as on a registry error. A vulnerability finding or a failed probe is in the image itself, so it takes a fix and a new version's tag.
 - After a failed `build` leg, it rebuilds that leg alone, then runs `scan` and `publish` with its digest and the ones the passed legs already pushed. If a digest is still missing after that, `scan` or `publish` stops, names the missing build, and nothing is tagged: use "Re-run all jobs", which builds every image again from the same commit.
 
-A run leaves untagged versions in the ghcr.io packages, a failed one included. Do not delete them by hand: the platform images a published index names are untagged too. The one exception is the removal of a beta ([step 13](#13-date-the-replaced-beta-and-remove-it-when-due)), which deletes those its own indexes name.
+A run leaves untagged versions in the ghcr.io packages, a failed one included. Do not delete them by hand: the platform images a published index names are untagged too. The one exception is the removal of a beta or release candidate ([step 13](#13-date-the-replaced-prerelease-and-remove-it-when-due)), which deletes those its own indexes name.
 
 **The hosted web application's production deployment.** The same workflow builds the hosted web application and the demo site from the tag and runs the web suites a `staging` deploy runs. Once the publish job has finished, it uploads both as the production deployment of their Pages projects ([infra/hosted/README.md](../infra/hosted/README.md#deploying-to-cloudflare-pages)), for a release on the newest release line or a prerelease. A tag the publish job refuses deploys nothing. A push to `main` also deploys production, from `pages_deploy.yaml`, so the next push replaces the tag's deployment.
 
@@ -598,25 +597,25 @@ The same workflow publishes at any other time, for a documentation fix between r
 
 Nothing merges back after a release: `main`'s tip is already a `staging` commit. The one exception is a hotfix on an older release line ([Hotfix Releases](#hotfix-releases)), whose tagged commit is on neither `main` nor `staging`. Once it is released, bring the fix into `staging` with an ordinary pull request, unless `staging` already has it.
 
-### 13. Date the replaced beta, and remove it when due
+### 13. Date the replaced prerelease, and remove it when due
 
-This step is for a release that replaces a beta. Nothing removes a release by itself.
+This step is for a release that replaces a beta or release candidate. Nothing removes a release by itself. The commands below are written for a beta: for a release candidate, write `-rc.N` where they read `-beta.N`.
 
-**Once step 10 has published this release**, write the date the replaced beta is due, 90 days after that publication, in the table under [How long a release stays published](#how-long-a-release-stays-published), by a pull request into `staging`.
+**Once step 10 has published this release**, write the date the replaced version is due, 90 days after that publication, in the table under [How long a release stays published](#how-long-a-release-stays-published), by a pull request into `staging`.
 
 **On or after that date**, take the following in order.
 
-1. **Ask whether a pilot partner still runs the beta**, before removing it. If one does, the owner decides whether to postpone the removal, before anything is removed.
+1. **Ask whether a pilot partner still runs the replaced version**, before removing it. If one does, the owner decides whether to postpone the removal, before anything is removed.
 2. **Move what names it.** Search for the version, and for each image digest its GitHub Release notes list:
 
    ```sh
    git grep -n -F -e X.Y.Z-beta.N -e sha256:... -- . ':(exclude)CHANGELOG.md'
    ```
 
-   Move each file that downloads the beta, or checks against it on a registry, to a later release, and merge that before removing anything. A mention in a test, in code that names what an older release did, or in a record of a past run stays as written. For v0.9.0-beta.2, move at least:
+   Move each file that downloads the replaced version, or checks against it on a registry, to a later release, and merge that before removing anything. A mention in a test, in code that names what an older release did, or in a record of a past run stays as written. For v0.9.0-beta.2, move at least:
    - `scripts/release-read-back-live.mjs`, which pins its digests and reads them from both registries on a pull request, and the description of that test under [The release verification](#the-release-verification);
    - `support/windows-network-filedrop/README.md`, whose download commands name its GitHub Release's files. Step 2 moves them at each release.
-3. **The owner removes it**, with the rights to delete from the `georgetown-mdi` packages on ghcr.io and the `gumdi` organization on Docker Hub. Remove no beta that `latest` or `latest-fips` still names on either registry: publish its replacement first.
+3. **The owner removes it**, with the rights to delete from the `georgetown-mdi` packages on ghcr.io and the `gumdi` organization on Docker Hub. Remove no version that `latest` or `latest-fips` still names on either registry: publish its replacement first.
    1. **List what to delete.** Copy the digests from the release notes. For each image, `alcove:X.Y.Z-beta.N`, `alcove:X.Y.Z-beta.N-fips`, and `alcove-sftp-relay:X.Y.Z-beta.N`, also copy the digest of every manifest its index lists:
 
       ```sh
@@ -636,7 +635,7 @@ This step is for a release that replaces a beta. Nothing removes a release by it
    5. **ghcr.io.** Under <https://github.com/orgs/georgetown-mdi/packages>, in each of the packages `alcove`, `alcove-sftp-relay`, and `alcove-chart`, delete the versions tagged `X.Y.Z-beta.N` and, in `alcove`, `X.Y.Z-beta.N-fips`, then the versions of the other digests listed above. Delete no version that also has another tag, such as `latest`, and no manifest that an index being kept lists. Leave the `sha256-<hex>` tags, which hold signatures.
    6. **Docker Hub.** Delete the tag `X.Y.Z-beta.N` at <https://hub.docker.com/r/gumdi/alcove/tags> (there `X.Y.Z-beta.N-fips` too), <https://hub.docker.com/r/gumdi/alcove-sftp-relay/tags>, and <https://hub.docker.com/r/gumdi/alcove-chart/tags>.
    7. **Check both registries.** Run `docker buildx imagetools inspect` on each listed digest, as `ghcr.io/georgetown-mdi/alcove@sha256:...` and `docker.io/gumdi/alcove@sha256:...`, and likewise for the SFTP relay; for the chart, `helm pull oci://ghcr.io/georgetown-mdi/alcove-chart@sha256:...` and the same on `registry-1.docker.io/gumdi`. Each must fail with the registry's not-found answer. Any other error, such as a network failure, a refused login, or a pull limit, does not show the removal: run that check again. No removal from either registry has been tried, so where one succeeds, the manifest is still there. On ghcr.io, delete it too. For Docker Hub, this repository records no way that has been tried to delete an untagged manifest, so while one is still served there, the removal is not finished: whoever does the first removal finds the way and writes it here.
-   8. **Record it.** Once every check fails that way, by a pull request into `staging`, change the beta's row in the table under [How long a release stays published](#how-long-a-release-stays-published) to the date it was removed, and correct each sentence on this page that says it is published.
+   8. **Record it.** Once every check fails that way, by a pull request into `staging`, change its row in the table under [How long a release stays published](#how-long-a-release-stays-published) to the date it was removed, and correct each sentence on this page that says it is published.
 
 ## The post-release checks
 
