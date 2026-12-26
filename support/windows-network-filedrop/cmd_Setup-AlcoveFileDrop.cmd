@@ -428,7 +428,7 @@ echo(
 echo(        Signed receipts are optional: your signing key, a private key, signs a
 echo(        receipt of each exchange, so others can check later what you and your
 echo(        partner agreed. To keep the key in a folder of its own, mount that folder
-echo(        at /run/signing and set signing.identity_file in alcove.yaml to its path.
+echo(        at /run/signing.
 echo(
 echo(  WARN  Alcove writes an alcove-record-....keys.json file in the work folder.
 echo(        It is not a result: it holds the keys to the exchange. Protect it as

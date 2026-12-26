@@ -161,9 +161,18 @@ function isFolder(folder: string): boolean {
   }
 }
 
-function sameContent(first: string, second: string): boolean {
+/**
+ * Whether both paths name regular files with the same bytes, as a key and its
+ * copy are. False where either cannot be read, or is a pipe, which a read
+ * would empty or wait on.
+ */
+export function sameFileContent(first: string, second: string): boolean {
   try {
-    return readFileSync(first).equals(readFileSync(second));
+    return (
+      statSync(first).isFile() &&
+      statSync(second).isFile() &&
+      readFileSync(first).equals(readFileSync(second))
+    );
   } catch {
     return false;
   }
@@ -235,7 +244,7 @@ export function locateSigningIdentity(
     source: "signingFolder",
     folder,
     ...(besideFound !== undefined &&
-      !sameContent(inFolder, besideFound) && {
+      !sameFileContent(inFolder, besideFound) && {
         alsoBesideConfiguration: besideFound,
       }),
   };

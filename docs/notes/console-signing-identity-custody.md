@@ -96,7 +96,7 @@ What the console can still prevent is its own write, so it moves there.
 
 - **The console makes no key in a folder the exchange shares.** The create and the upgrade are refused for a shared-directory exchange, not only while one runs, and the message says to mount a folder at `/run/signing`, or on Windows to set `ALCOVE_SIGNING_DIR`. The CLI does the same for its default location. An SFTP or WebRTC exchange on a one-mount console still makes its key in the working folder, for the reason in [Why the default location stays](#why-the-default-location-stays). An upgrade is included because it writes a new private key.
 - **A key already there is warned of, above the control that starts the run.** The warning says that the partner can sign with it and may have a copy, how to replace it, and that partners must trust the new fingerprint. The run starts on the same press: there is no box to tick, since that would ask for an agreement to something that has already happened.
-- **The page and the CLI give one account.** The CLI warns of the same file during the run, and both take the sentences from one place.
+- **The page and the CLI give one account.** The CLI warns of the same file during the run, and both take the sentences from one place. Both tell the key in use from one left behind by its content, since a key copied to `/run/signing` is still the key in the shared folder, and only the key in use needs a new one.
 
 Two of the limits above go with the refusal.
 No run is refused over a file a partner plants at the key's name: it raises a warning over no key.

@@ -5,9 +5,12 @@ import {
   buildImageReference,
   workingFolderCommand,
 } from "@alcove/printed-run-commands/dockerRunCommand";
+import {
+  openExchangeSharesKeyFolder,
+  signingFolderRemedy,
+} from "@psi/receiptsModel";
 import { alcoveVersion } from "@utils/clientConfig";
 import { resolveSigningFingerprint } from "@psi/jobClient/signingIdentityClient";
-import { signingFolderRemedy } from "@psi/receiptsModel";
 import styles from "@styles/app.module.css";
 import { useRequestGeneration } from "@utils/requestGeneration";
 
@@ -67,7 +70,9 @@ export function KeptConfigurationSigning({
   onReviewAgain: () => void;
 }) {
   const [making, setMaking] = useState(false);
-  const [failed, setFailed] = useState<"sharedFolder" | "other">();
+  const [failed, setFailed] = useState<
+    "sharedFolder" | "openExchange" | "other"
+  >();
   const keyRequests = useRequestGeneration();
 
   async function make(name: string): Promise<void> {
@@ -82,7 +87,12 @@ export function KeptConfigurationSigning({
     setMaking(false);
     if (outcome.kind === "ok" && outcome.boundIdentity === name)
       onKey(outcome.fingerprint);
-    else setFailed(outcome.kind === "sharedFolder" ? outcome.kind : "other");
+    else
+      setFailed(
+        outcome.kind === "sharedFolder" || outcome.kind === "openExchange"
+          ? outcome.kind
+          : "other",
+      );
   }
 
   if (review === "asking")
@@ -130,6 +140,13 @@ export function KeptConfigurationSigning({
           alcove.yaml shares with your partner, who could read it and sign as
           you. {signingFolderRemedy(onWindows)}, then open this invitation
           again.
+        </Text>
+      )}
+      {failed === "openExchange" && (
+        <Text size="sm" c="error" role="alert">
+          The console did not make a signing key.{" "}
+          {openExchangeSharesKeyFolder("the folder the key goes in")}, then open
+          this invitation again.
         </Text>
       )}
       {notTurnedOn && (

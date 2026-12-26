@@ -2505,7 +2505,9 @@ describe("a filedrop run that shares the signing identity", () => {
     const root = scratchDir("signing-shared");
     writeIdentity(root);
     const manager = makeSigningManager({ dataRoot: root });
-    expect(warnedOf(manager)).toEqual(["workingFolder"]);
+    expect(warnedOf(manager)).toEqual([
+      { place: "workingFolder", signs: true },
+    ]);
     for (const mode of ["none", "certificate"] as const) {
       const id = await manager.createJob(validIntent({ signing: { mode } }));
       await awaitTerminalEmitted(manager.getJob(id)!);
@@ -2530,7 +2532,9 @@ describe("a filedrop run that shares the signing identity", () => {
       writeIdentity(root);
       fs.chmodSync(path.join(root, SIGNING_IDENTITY_FILE_NAME), 0o000);
       const manager = makeSigningManager({ dataRoot: root });
-      expect(warnedOf(manager)).toEqual(["workingFolder"]);
+      expect(warnedOf(manager)).toEqual([
+        { place: "workingFolder", signs: true },
+      ]);
     },
   );
 
@@ -2543,7 +2547,9 @@ describe("a filedrop run that shares the signing identity", () => {
       dataRoot: root,
       jobRendezvousDir: rendezvous,
     });
-    expect(warnedOf(manager)).toEqual(["workingFolder"]);
+    expect(warnedOf(manager)).toEqual([
+      { place: "workingFolder", signs: true },
+    ]);
   });
 
   test("is warned of when either folder of a pair holds it", () => {
@@ -2564,7 +2570,7 @@ describe("a filedrop run that shares the signing identity", () => {
             jobRendezvousOutboundDir,
           }),
         ),
-      ).toEqual(["workingFolder"]);
+      ).toEqual([{ place: "workingFolder", signs: true }]);
   });
 
   test("is not warned of with a rendezvous mount beside the identity's folder", () => {
@@ -2744,7 +2750,7 @@ describe("a filedrop run that shares the signing identity", () => {
           identityLabel: "Agency A",
           exportCertificate: false,
         }),
-      ).resolves.toEqual({ kind: "sharedFolder" });
+      ).resolves.toEqual({ kind: "openExchange" });
       expect(fs.existsSync(path.join(root, SIGNING_IDENTITY_FILE_NAME))).toBe(
         false,
       );

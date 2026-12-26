@@ -215,7 +215,7 @@ import type {
   TermsUpdateSource,
 } from "@alcove/console-job-api/termsUpdate";
 import type {
-  KnownSigningIdentity,
+  KnownSigningIdentityUse,
   SigningFingerprintResult,
   SigningKeyRead,
 } from "./signingIdentity";
@@ -1474,26 +1474,30 @@ export class JobManager {
   }
 
   /**
-   * Whether a key written at `identityPath`, the console's default, would land
-   * in a folder shared with the partner: one the exchange this request is for
-   * shares (`sharedFolders`, absent for one over SFTP or WebRTC), or one the
-   * filedrop run in the slot syncs.
+   * Why no key is written at `identityPath`, the console's default, or
+   * undefined where one may be: it would land in a folder shared by the
+   * exchange this request is for (`sharedFolders`, absent for one over SFTP or
+   * WebRTC), or by the filedrop run in the slot. The first is answered where
+   * both hold, since closing the open exchange would not change it.
    *
    * Asked of the default alone: a configured location is read and never
    * created ({@link resolveSigningFingerprint}, apart from the file-removed
    * exception it documents).
    */
-  private keyWouldLandInSharedFolder(
+  private sharedFolderRefusal(
     identityPath: string,
     sharedFolders: JobSharedFolders | undefined,
-  ): boolean {
-    const folders = [
-      ...(sharedFolders === undefined
-        ? []
-        : this.exchangeSharedFolders(sharedFolders)),
-      ...(this.slot?.sharedFolders ?? []),
-    ];
-    return sharedFoldersHoldIdentityDirectory(folders, identityPath);
+  ): "sharedFolder" | "openExchange" | undefined {
+    const holdsKey = (folders: ReadonlyArray<string>): boolean =>
+      sharedFoldersHoldIdentityDirectory(folders, identityPath);
+    if (
+      sharedFolders !== undefined &&
+      holdsKey(this.exchangeSharedFolders(sharedFolders))
+    )
+      return "sharedFolder";
+    return holdsKey(this.slot?.sharedFolders ?? [])
+      ? "openExchange"
+      : undefined;
   }
 
   /**
@@ -1502,7 +1506,8 @@ export class JobManager {
    * each known key that is there ({@link presentSigningIdentities}) in a folder
    * one of the exchange's folders is or holds
    * ({@link sharedFoldersHoldIdentityDirectory}). A key the run does not sign
-   * with counts, since the partner reads the file either way.
+   * with counts, since the partner reads the file either way, and each states
+   * whether the run signs with it.
    *
    * @throws {SigningIdentityLocationError} when `identityLocation` does not
    *   resolve in its folder.
@@ -1510,7 +1515,7 @@ export class JobManager {
   signingKeysInSharedFolders(args: {
     sharedFolders: JobSharedFolders;
     identityLocation?: JobSigningIdentityLocation;
-  }): Array<KnownSigningIdentity> {
+  }): Array<KnownSigningIdentityUse> {
     const folders = this.exchangeSharedFolders(args.sharedFolders);
     return presentSigningIdentities({
       dataRoot: this.dataRoot,
@@ -1520,7 +1525,7 @@ export class JobManager {
       .filter((identity) =>
         sharedFoldersHoldIdentityDirectory(folders, identity.path),
       )
-      .map(({ place }) => place);
+      .map(({ place, signs }) => ({ place, signs }));
   }
 
   /**
@@ -2596,11 +2601,11 @@ export class JobManager {
    * {@link SigningFingerprintBusyError} (a 409) rather than a second child
    * racing the same file.
    *
-   * Creating the identity, or upgrading one, is answered `sharedFolder` --
-   * no child runs -- where the key would be written into a folder shared with
-   * the partner ({@link keyWouldLandInSharedFolder}). `sharedFolders` states
-   * that the request is for a shared-folder exchange, and whose folders it
-   * uses.
+   * Creating the identity, or upgrading one, is answered `sharedFolder` or
+   * `openExchange` -- no child runs -- where the key would be written into a
+   * folder shared with a partner ({@link sharedFolderRefusal}).
+   * `sharedFolders` states that the request is for a shared-folder exchange,
+   * and whose folders it uses.
    *
    * `identityLocation` is the operator's own location, or absent for the
    * console's default. Creation happens at the DEFAULT only: a location the
@@ -2645,11 +2650,13 @@ export class JobManager {
     });
     if (identityLocation !== undefined) {
       if (!signingIdentityTargetExists(identityPath)) return { kind: "absent" };
-    } else if (
-      (args.upgrade === true || !signingIdentityExists(identityPath)) &&
-      this.keyWouldLandInSharedFolder(identityPath, args.sharedFolders)
-    )
-      return { kind: "sharedFolder" };
+    } else if (args.upgrade === true || !signingIdentityExists(identityPath)) {
+      const refusal = this.sharedFolderRefusal(
+        identityPath,
+        args.sharedFolders,
+      );
+      if (refusal !== undefined) return { kind: refusal };
+    }
     return this.runSingleFlight("signingFingerprint", (stop) =>
       runSigningFingerprint({
         binaryPath: this.binaryPath,

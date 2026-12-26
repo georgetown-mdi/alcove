@@ -250,7 +250,9 @@ describe("the signing identity and the folders a shared-folder file names", () =
     });
     const warnedOf = (sharedFolders: "console" | "configuration") =>
       manager.signingKeysInSharedFolders({ sharedFolders });
-    expect(warnedOf("configuration")).toEqual(["workingFolder"]);
+    expect(warnedOf("configuration")).toEqual([
+      { place: "workingFolder", signs: true },
+    ]);
     expect(warnedOf("console")).toEqual([]);
   });
 
@@ -279,12 +281,16 @@ describe("the signing identity and the folders a shared-folder file names", () =
       configPathIn(atHome),
       operatorConfiguration({ path: atHome }),
     );
-    expect(warnedOf(named.manager)).toEqual(["workingFolder"]);
+    expect(warnedOf(named.manager)).toEqual([
+      { place: "workingFolder", signs: true },
+    ]);
     fs.writeFileSync(
       configPathIn(atHome),
       operatorConfiguration({ path: scratchDir("partner-drop") }),
     );
-    expect(warnedOf(mounted.manager)).toEqual(["workingFolder"]);
+    expect(warnedOf(mounted.manager)).toEqual([
+      { place: "workingFolder", signs: true },
+    ]);
     expect(warnedOf(apart.manager)).toEqual([]);
   });
 
@@ -330,7 +336,7 @@ describe("the signing identity and the folders a shared-folder file names", () =
       });
       expect(
         manager.signingKeysInSharedFolders({ sharedFolders: "configuration" }),
-      ).toEqual(["workingFolder"]);
+      ).toEqual([{ place: "workingFolder", signs: true }]);
     },
   );
 
@@ -373,7 +379,7 @@ describe("the signing identity and the folders a shared-folder file names", () =
         identityLabel: "County Health",
         exportCertificate: false,
       }),
-    ).resolves.toEqual({ kind: "sharedFolder" });
+    ).resolves.toEqual({ kind: "openExchange" });
     expect(fs.existsSync(signingIdentityPath(dataRoot))).toBe(false);
   });
 

@@ -45,9 +45,11 @@ import type {
  *   (`SigningFingerprintResult` states which and why), so it is named apart from a
  *   generic error to hold copy that points at that folder.
  * - `sharedFolder`: the identity was not created, or not upgraded, because the
- *   new key would be in a folder shared with the partner. Distinct from
+ *   new key would be in a folder this exchange shares. Distinct from
  *   `refused` because the operator's answer is to give the key a folder of its
  *   own, not to go looking at the folder's contents.
+ * - `openExchange`: the same, for a folder shared by another exchange, the one
+ *   open on this console. The operator's answer is to close that exchange.
  * - `absent`: the operator picked a location of their own and no identity is at
  *   it. The console reads a picked location and never creates there, apart
  *   from a file removed between the check and the read (closed by a
@@ -76,6 +78,7 @@ export type SigningFingerprintOutcome =
     }
   | { kind: "refused" }
   | { kind: "sharedFolder" }
+  | { kind: "openExchange" }
   | { kind: "absent" }
   | { kind: "invalid"; message: string }
   | { kind: "busy" }
@@ -93,6 +96,7 @@ function fingerprintOutcomeOf(body: unknown): SigningFingerprintOutcome {
   const { status } = body;
   if (status === "refused") return { kind: "refused" };
   if (status === "sharedFolder") return { kind: "sharedFolder" };
+  if (status === "openExchange") return { kind: "openExchange" };
   if (status === "absent") return { kind: "absent" };
   if (status === "timeout") return { kind: "timeout" };
   if (status !== "ok") return { kind: "error" };
@@ -281,8 +285,11 @@ export async function fetchHeldSigningKey(
 
 /** A signing key of this party as `POST /api/jobs/signing/shared` names it: the
  * working folder's, the signing folder's, or the one at the location asked
- * about. */
-export type SharedSigningKey = "workingFolder" | "signingFolder" | "picked";
+ * about; and whether it is the key the exchange signs with, or a copy of it. */
+export interface SharedSigningKey {
+  place: "workingFolder" | "signingFolder" | "picked";
+  signs: boolean;
+}
 
 /** Which signing keys a shared-folder exchange shares with the partner, or
  * `unanswered` where the console did not say. */
@@ -291,7 +298,11 @@ export type SharedSigningKeysAnswer =
   | { kind: "unanswered" };
 
 const isSharedSigningKey = (value: unknown): value is SharedSigningKey =>
-  value === "workingFolder" || value === "signingFolder" || value === "picked";
+  isRecord(value) &&
+  typeof value.signs === "boolean" &&
+  (value.place === "workingFolder" ||
+    value.place === "signingFolder" ||
+    value.place === "picked");
 
 /** Ask the console which signing keys an exchange over `sharedFolders`, signing
  * with the key at `identityLocation`, shares with the partner. It changes
@@ -315,7 +326,13 @@ export async function fetchSharedSigningKeys(
     return isRecord(body) &&
       Array.isArray(body.sharedKeys) &&
       body.sharedKeys.every(isSharedSigningKey)
-      ? { kind: "answered", sharedKeys: body.sharedKeys }
+      ? {
+          kind: "answered",
+          sharedKeys: body.sharedKeys.map(({ place, signs }) => ({
+            place,
+            signs,
+          })),
+        }
       : { kind: "unanswered" };
   } catch {
     return { kind: "unanswered" };

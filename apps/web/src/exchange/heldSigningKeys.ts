@@ -43,7 +43,11 @@ export function heldKeysAfterUpgrade(
   before: HeldSigningKeys,
   outcome: SigningFingerprintOutcome,
 ): HeldSigningKeys {
-  if (outcome.kind === "refused" || outcome.kind === "sharedFolder")
+  if (
+    outcome.kind === "refused" ||
+    outcome.kind === "sharedFolder" ||
+    outcome.kind === "openExchange"
+  )
     return before;
   if (outcome.kind !== "ok") return { kind: "none" };
   const { fingerprint, boundIdentity } = outcome;

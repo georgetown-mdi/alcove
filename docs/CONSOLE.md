@@ -505,18 +505,21 @@ Treat the folder your key is in as you treat the results: readable only by you, 
 
 ### A signing key in a shared folder
 
-A partner who can read your signing key can sign as you, with every partner. A folder you share is copied to your partner by your sync tool whether or not an exchange runs, so the console acts at two points.
+A partner who can read your signing key can sign as you, with every partner. A folder you share is copied to your partner by your sync tool whether or not an exchange runs, so the console does three things.
 
 - **It makes no key in a folder a shared-folder exchange shares**, and does not upgrade one there. It says where to put the key instead:
   - In the container, mount a folder of its own, one your partner does not sync, at `/run/signing`, and start the console again.
   - On a native Windows install, start the console again with `ALCOVE_SIGNING_DIR` set to such a folder. This is needed only where the shared folder holds `%LOCALAPPDATA%\alcove`; otherwise a new key goes there by itself.
-- **It warns before you start a shared-folder exchange whose folder holds a key of yours**, above the button that starts it, whether or not the exchange signs. You can start anyway. Your partner may already have a copy, so replace the key:
-  1. Move the key file out of the shared folder.
+- **While a shared-folder exchange is open on the console, it makes and upgrades no key in that exchange's folders**, whichever exchange you are setting up. Wait for the open one to finish and discard it, then make the key.
+- **It warns before you start a shared-folder exchange whose folder holds a key of yours**, above the button that starts it, whether or not the exchange signs. You can start anyway. Your partner may already have a copy, so if it is the key you sign with, or a copy of it, replace it:
+  1. Move the key file out of the shared folder. If your signing folder holds the same key, move that file away too, or the console goes on using it.
   2. Give the new key a folder of its own, as above.
   3. Make a new key.
   4. Send each partner its new fingerprint. Each must trust it on their side before the next signed exchange with you.
 
-Moving the key is enough only where it was never in a folder your partner syncs.
+If you sign with another key, no new key is needed: move the file out of the shared folder, or remove it if you do not use it, and ask any partner who trusts its fingerprint to trust the other key's instead.
+
+For the key you sign with, moving it is enough only where it was never in a folder your partner syncs.
 
 What the check reads:
 

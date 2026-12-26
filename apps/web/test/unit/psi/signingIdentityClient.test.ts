@@ -401,20 +401,20 @@ describe("the upgrade", () => {
 
 describe("which signing keys an exchange shares", () => {
   test("POSTs whose folders and which key, and reads the keys named", async () => {
+    const sharedKeys = [
+      { place: "workingFolder", signs: false },
+      { place: "picked", signs: true },
+    ];
     const sent: Array<{ url: unknown; body: unknown }> = [];
     const recording: typeof fetch = (url, init) => {
       sent.push({ url, body: JSON.parse(String(init?.body)) });
-      return Promise.resolve(
-        new Response(
-          JSON.stringify({ sharedKeys: ["workingFolder", "picked"] }),
-        ),
-      );
+      return Promise.resolve(new Response(JSON.stringify({ sharedKeys })));
     };
     const location = { mount: "secrets" as const, subPath: ["id.json"] };
     await fetchSharedSigningKeys("console", undefined, recording);
     expect(
       await fetchSharedSigningKeys("keptConfiguration", location, recording),
-    ).toEqual({ kind: "answered", sharedKeys: ["workingFolder", "picked"] });
+    ).toEqual({ kind: "answered", sharedKeys });
     expect(sent).toEqual([
       { url: "/api/jobs/signing/shared", body: { sharedFolders: "console" } },
       {
@@ -430,7 +430,14 @@ describe("which signing keys an exchange shares", () => {
   test.each([
     ["a failure status", answering({ sharedKeys: [] }, 500)],
     ["no list", answering({})],
-    ["a key it does not know", answering({ sharedKeys: ["elsewhere"] })],
+    [
+      "a key it does not know",
+      answering({ sharedKeys: [{ place: "elsewhere", signs: true }] }),
+    ],
+    [
+      "a key it does not say signs or not",
+      answering({ sharedKeys: [{ place: "workingFolder" }] }),
+    ],
     ["no answer", () => Promise.reject(new TypeError("offline"))],
   ])("%s is unanswered, never an answer of none", async (_name, answered) => {
     expect(
@@ -443,6 +450,7 @@ describe("the outcome is read from the body's status, not from the HTTP status",
   test.each([
     ["refused", { kind: "refused" }],
     ["sharedFolder", { kind: "sharedFolder" }],
+    ["openExchange", { kind: "openExchange" }],
     ["absent", { kind: "absent" }],
     ["timeout", { kind: "timeout" }],
   ])("a 200 holding status %s is that category", async (status, expected) => {

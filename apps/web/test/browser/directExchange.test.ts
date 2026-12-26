@@ -1525,7 +1525,7 @@ describe("direct exchange transport step", () => {
     stubJobApi({
       sftp: { configured: false },
       rendezvous: { configured: true, locator: "work", sharesDataRoot: true },
-      sharedKeys: ["workingFolder"],
+      sharedKeys: [{ place: "workingFolder", signs: true }],
     });
     app.render(createElement(DirectExchangeScreen));
     await page.getByRole("button", { name: "Select clients.csv" }).click();

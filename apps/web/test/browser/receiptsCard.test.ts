@@ -1916,6 +1916,22 @@ describe("ReceiptsCard: a failed request", () => {
       .toBeInTheDocument();
   });
 
+  test("says another open exchange shares the folder, and to discard that one", async () => {
+    stubSigningApi({ responses: [{ body: { status: "openExchange" } }] });
+    await renderCard();
+    await chooseCertificateMode();
+    await expect
+      .element(
+        page.getByText(
+          "The console did not make a signing key. Another exchange is still open on this console, and it shares your working folder with your partner, who could read the key and sign as you. Wait for that exchange to finish and discard it, then create the key.",
+        ),
+      )
+      .toBeInTheDocument();
+    expect(app.container.textContent).not.toContain(
+      "start the console again, then create",
+    );
+  });
+
   test("names the folder it creates in when the location is the default", async () => {
     stubSigningApi({
       responses: [
@@ -2140,6 +2156,35 @@ describe("ReceiptsCard: upgrading the signing identity", () => {
     );
     expect(app.container.textContent).not.toContain("--export-certificate");
   });
+
+  test.each([
+    {
+      status: "sharedFolder",
+      says: "it is in your working folder, which this exchange shares with your partner, and the upgraded key would be too. The warning beside the button that starts this exchange says how to replace the key.",
+    },
+    {
+      status: "openExchange",
+      says: "Wait for that exchange to finish and discard it, then upgrade the key.",
+    },
+  ])(
+    "an upgrade answering $status says why and keeps the fingerprint",
+    async ({ status, says }) => {
+      stubSigningApi({
+        responses: [
+          { body: okBody({ created: false, upgradable: true }) },
+          { body: { status } },
+        ],
+      });
+      await renderCard();
+      await chooseCertificateMode();
+      await upgradeButton().click();
+      await expect.element(page.getByText(says)).toBeInTheDocument();
+      expect(
+        app.container.textContent.includes("The warning beside the button"),
+      ).toBe(status === "sharedFolder");
+      expect(latestDraft.ownFingerprint).toBe(FINGERPRINT);
+    },
+  );
 
   test.each(["error", "timeout"])(
     "an upgrade answering %s drops the fingerprint until the button is pressed",

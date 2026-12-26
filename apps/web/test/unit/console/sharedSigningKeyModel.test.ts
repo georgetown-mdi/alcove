@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import { sharedSigningKeyParagraphs } from "@console/sharedSigningKeyModel";
 
+import type { SharedSigningKey } from "@psi/jobClient/signingIdentityClient";
 import type { SigningFolderIdentity } from "@psi/jobClient/workInputClient";
 import type { SigningKeyInUse } from "@psi/receiptsModel";
 
@@ -27,59 +28,60 @@ const NEW_FINGERPRINT =
 
 const WORKING_FOLDER: SigningKeyInUse = { onWindows: false };
 
+const signing = (place: SharedSigningKey["place"]): SharedSigningKey => ({
+  place,
+  signs: true,
+});
+
 describe("what the warning before Start says of a key the partner can read", () => {
   test("names the key, what the partner can do, and that a copy may exist", () => {
     expect(
-      sharedSigningKeyParagraphs(["workingFolder"], WORKING_FOLDER)[0],
+      sharedSigningKeyParagraphs([signing("workingFolder")], WORKING_FOLDER)[0],
     ).toBe(
       "A folder this exchange shares holds your signing key: " +
         ".alcove-signing-identity.json in your working folder. Your partner " +
         "can read its private key and sign as you, and may already have a copy.",
     );
     expect(
-      sharedSigningKeyParagraphs(["signingFolder"], {
+      sharedSigningKeyParagraphs([signing("signingFolder")], {
         account: SIGNING_FOLDER,
         onWindows: false,
       })[0],
     ).toContain("alcove-signing-identity.json in /run/signing.");
     expect(
-      sharedSigningKeyParagraphs(["workingFolder", "signingFolder"], {
-        account: SIGNING_FOLDER,
-        onWindows: false,
-      })[0],
+      sharedSigningKeyParagraphs(
+        [{ place: "workingFolder", signs: false }, signing("signingFolder")],
+        {
+          account: SIGNING_FOLDER,
+          onWindows: false,
+        },
+      )[0],
     ).toContain("holds your signing keys: ");
   });
 
-  test.each<
-    [
-      string,
-      SigningKeyInUse,
-      Array<"workingFolder" | "signingFolder" | "picked">,
-      string,
-    ]
-  >([
+  test.each<[string, SigningKeyInUse, SharedSigningKey["place"], string]>([
     [
       "the working folder's key in the container",
       WORKING_FOLDER,
-      ["workingFolder"],
+      "workingFolder",
       "Mount a folder of its own, one your partner does not sync, at /run/signing, and start the console again. Then create a new key.",
     ],
     [
       "the mounted signing folder's key",
       { account: SIGNING_FOLDER, onWindows: false },
-      ["signingFolder"],
+      "signingFolder",
       "Mount a folder of its own, one your partner does not sync, at /run/signing, and start the console again. Then create a new key.",
     ],
     [
       "the working folder's key on Windows, whose account folder takes the new one",
       { onWindows: true },
-      ["workingFolder"],
+      "workingFolder",
       "Then create a new key: the console keeps it in your Windows account's own folder.",
     ],
     [
       "the Windows account's key",
       { account: WINDOWS_ACCOUNT, onWindows: true },
-      ["signingFolder"],
+      "signingFolder",
       "Start the console again with ALCOVE_SIGNING_DIR set to a folder of its own that your partner does not sync. Then create a new key.",
     ],
     [
@@ -88,7 +90,7 @@ describe("what the warning before Start says of a key the partner can read", () 
         location: { mount: "secrets", subPath: ["id.json"] },
         onWindows: false,
       },
-      ["picked"],
+      "picked",
       "Make a new key in a folder your partner does not sync, and choose that file.",
     ],
     [
@@ -98,24 +100,43 @@ describe("what the warning before Start says of a key the partner can read", () 
         account: SIGNING_FOLDER,
         onWindows: false,
       },
-      ["picked"],
+      "picked",
       "Make a new key in a folder your partner does not sync, and name that file in alcove.yaml.",
     ],
   ])(
     "says how to replace %s, and lets the person start",
     (_name, key, shared, steps) => {
-      expect(sharedSigningKeyParagraphs(shared, key)[1]).toBe(
+      expect(sharedSigningKeyParagraphs([signing(shared)], key)[1]).toBe(
         `You can still start. ${MOVE_OUT} ${steps} ${NEW_FINGERPRINT}`,
       );
     },
   );
 
-  test("a shared key this exchange does not sign with is said not to sign", () => {
+  test("a shared copy of the signing folder's key is replaced with it", () => {
     expect(
-      sharedSigningKeyParagraphs(["workingFolder"], {
+      sharedSigningKeyParagraphs([signing("workingFolder")], {
         account: SIGNING_FOLDER,
         onWindows: false,
       })[1],
-    ).toContain("This exchange does not sign with that key.");
+    ).toBe(
+      "You can still start. To replace it, move its file out of the shared " +
+        "folder, and move its copy, alcove-signing-identity.json in " +
+        "/run/signing, somewhere else. Then create a new key. " +
+        NEW_FINGERPRINT,
+    );
+  });
+
+  test("a shared key this exchange does not sign with needs no replacement", () => {
+    expect(
+      sharedSigningKeyParagraphs([{ place: "workingFolder", signs: false }], {
+        account: SIGNING_FOLDER,
+        onWindows: false,
+      })[1],
+    ).toBe(
+      "You can still start. This exchange does not sign with that key. Move " +
+        "its file out of the shared folder, or remove it if you do not use " +
+        "it. Any partner who trusts its fingerprint should trust the key you " +
+        "sign with instead.",
+    );
   });
 });
