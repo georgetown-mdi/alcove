@@ -17,6 +17,7 @@
 // key-type decode live in utils/sshHostKey.ts.
 
 import { errorMessage } from "@alcove/errors/errors";
+import { keyNameForMessage } from "@alcove/untrusted-text/describeDecodeError";
 import type { getLoggerForVerbosity } from "@alcove/untrusted-text/logger";
 import {
   redactAndSanitizeForDisplay,
@@ -230,7 +231,7 @@ export class SftpSession {
           .log()
           .info(
             `[${this.deps.role()}] ignoring connection.providerOptions.` +
-              `${redactAndSanitizeForDisplay(key)}: not in the allowed set of SFTP ` +
+              `${redactAndSanitizeForDisplay(keyNameForMessage(key))}: not in the allowed set of SFTP ` +
               `transport-tuning options. The connection target, credentials, ` +
               `and host-key verification are set from connection.server and ` +
               `cannot be overridden here; any other key is dropped as a ` +
@@ -276,7 +277,7 @@ export class SftpSession {
           .log()
           .info(
             `[${this.deps.role()}] ignoring connection.providerOptions.algorithms.` +
-              `${redactAndSanitizeForDisplay(subKey)}: only ` +
+              `${redactAndSanitizeForDisplay(keyNameForMessage(subKey))}: only ` +
               `${[...SFTP_ALGORITHMS_ALLOWED_SUBKEYS].join("/")} may be tuned ` +
               `here (host-key-type negotiation is not operator-overridable)`,
           );

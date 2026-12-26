@@ -14,6 +14,7 @@ import {
 } from "@alcove/cli-contract/config-paths";
 import { isTurnProviderEntry } from "@alcove/connection-settings/connection";
 import { UsageError } from "@alcove/errors/errors";
+import { keyNameForMessage } from "@alcove/untrusted-text/describeDecodeError";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   keepOperatorSuppliedText,
@@ -134,6 +135,12 @@ function mapHttpAuth(
   auth.password = mappedReference(map, `${setting}.password`, auth.password);
 }
 
+/** The name of the option `key` in the `provider_options` map or block at
+ * `setting`, as a message shows it ({@link keyNameForMessage}). */
+export function providerOptionName(setting: string, key: string): string {
+  return `${setting}.${keyNameForMessage(key)}`;
+}
+
 function mapProviderOptions(
   map: PathMap,
   setting: string,
@@ -148,7 +155,7 @@ function mapProviderOptions(
     return Object.fromEntries(
       Object.entries(value as Record<string, unknown>).map(([key, entry]) => [
         key,
-        mapProviderOptions(map, `${setting}.${key}`, entry),
+        mapProviderOptions(map, providerOptionName(setting, key), entry),
       ]),
     );
   return value;

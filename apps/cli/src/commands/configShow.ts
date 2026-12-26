@@ -20,6 +20,7 @@ import {
 } from "@alcove/document-schema/camelizeKeys";
 import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { keyNameForMessage } from "@alcove/untrusted-text/describeDecodeError";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ExchangeSpecAwaitingAddress } from "@alcove/core/config/exchangeSpec";
 import {
@@ -56,16 +57,15 @@ function isMapping(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-/** The setting's key as the file spells it: `a.b[0].c`. */
+/** The setting's key as the file spells it, `a.b[0].c`, each name cut after a
+ * colon ({@link keyNameForMessage}). */
 function keyOf(path: readonly Segment[]): string {
   return path
-    .map((segment, index) =>
-      typeof segment === "number"
-        ? `[${segment}]`
-        : index === 0
-          ? segment
-          : `.${segment}`,
-    )
+    .map((segment, index) => {
+      if (typeof segment === "number") return `[${segment}]`;
+      const name = keyNameForMessage(segment);
+      return index === 0 ? name : `.${name}`;
+    })
     .join("");
 }
 

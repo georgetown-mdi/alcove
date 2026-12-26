@@ -903,6 +903,12 @@ test("a key with no space after its colon is named up to the colon", () => {
 
   const folded = refused({ "password:held_a": 1, "password:heldA": 1 });
   expect(folded.message).not.toMatch(/held/);
+
+  const under = refused({ "password:held_Value": { a_b: 1, aB: 2 } });
+  expect(under.issues).toEqual([
+    expect.objectContaining({ path: ["password:"], keys: ["a_b", "aB"] }),
+  ]);
+  expect(under.message).not.toMatch(/held/);
 });
 
 test("only a version above this build's is refused as a newer file", () => {

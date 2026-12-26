@@ -9,7 +9,6 @@ import { z } from "zod";
 
 import { fittedPathSegment } from "@alcove/untrusted-text/describeDecodeError";
 import { unreadKeyIssues, unrecognizedKeysAsWritten } from "./unreadKeys.ts";
-import { unreadKeyNameForMessage } from "./camelizeKeys.ts";
 
 /** A {@link FormatFeature.path} segment naming each element of an array. */
 export const EACH_ELEMENT = "[]";
@@ -210,18 +209,16 @@ export function newerFormatVersionMessage(
 
 /**
  * The refusal of members this build does not read. Each name comes from the
- * file and is composed raw, cut after a colon ({@link unreadKeyNameForMessage})
- * and fitted to one value's budget; the display sink escapes it
- * (CONTRIBUTING.md, Operator-facing escaping).
+ * file and is composed raw, cut after a colon and fitted to one value's budget
+ * ({@link fittedPathSegment}); the display sink escapes it (CONTRIBUTING.md,
+ * Operator-facing escaping).
  */
 export function newerFormatMemberMessage(
   fileName: string,
   names: ReadonlyArray<string>,
   remedy: string,
 ): string {
-  const quoted = names.map(
-    (name) => `"${fittedPathSegment(unreadKeyNameForMessage(name))}"`,
-  );
+  const quoted = names.map((name) => `"${fittedPathSegment(name)}"`);
   const fields =
     quoted.length === 1
       ? `the field ${quoted.join("")}, which this version of Alcove does not`

@@ -222,6 +222,10 @@ test("a key is named in snake_case unless it holds private key material", () => 
   expect(snakeizeKeyForDisplay(PEM_MAPPING_KEY)).toBe("[redacted private key]");
 });
 
+test("a key holding a colon is named up to it", () => {
+  expect(snakeizeKeyForDisplay("passWord:held_Value")).toBe("pass_word:");
+});
+
 test("only keys are rewritten; string values are left verbatim, both directions", () => {
   // The walker applies its transform to object keys only, never to values: a
   // value that happens to look like the other casing (e.g. the `firstName` in a
@@ -437,6 +441,14 @@ test("two keys of one object that fold to one name are refused, naming both", ()
 test("a collision at the root names no path", () => {
   expect(() => camelizeKeys({ a_b: 1, aB: 2 })).toThrow(
     /^keys "a_b" and "aB" are read as the same key, "aB"$/,
+  );
+});
+
+test("a collision names a block, and each key, up to its colon", () => {
+  expect(() =>
+    camelizeKeys({ "password:held_Value": { "a_b:held": 1, "aB:held": 2 } }),
+  ).toThrow(
+    /^keys "a_b:" and "aB:" are read as the same key, "aB:", at password:$/,
   );
 });
 

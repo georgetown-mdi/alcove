@@ -33,17 +33,19 @@ import {
   camelizeKey,
   OPAQUE_VALUE_KEYS,
   ROOT_OPAQUE_VALUE_KEYS,
-  unreadKeyNameForMessage,
   type KeyFoldCollisionError,
 } from "./camelizeKeys.ts";
-import { fittedPathSegment } from "@alcove/untrusted-text/describeDecodeError";
+import {
+  fittedPathSegment,
+  keyNameForMessage,
+} from "@alcove/untrusted-text/describeDecodeError";
 
 /** What a refusal says of a key that holds a colon. */
 export const SPACE_AFTER_COLON_STEP =
   "Put a space after the colon, between the setting's name and its value";
 
 /** Whether a key a refusal names was written with no space after its colon
- * ({@link unreadKeyNameForMessage}). */
+ * ({@link keyNameForMessage}). */
 export function lacksSpaceAfterColon(key: string): boolean {
   return key.includes(":");
 }
@@ -115,7 +117,8 @@ function collapsedEntryIssue(
 /**
  * The issue two spellings of one key raise, from the camelize pre-pass's
  * refusal of them: the block's own path, both keys as the document writes them
- * ({@link unreadKeyNameForMessage}) on `keys`, and a message naming them.
+ * on `keys`, and a message naming them. `ZodError.message` renders the path and
+ * the keys, so each is cut ({@link keyNameForMessage}).
  *
  * Reported as the same `unrecognized_keys` issue an unread key is, so a reader
  * that names the keys of such an issue names both lines to fix with no code of
@@ -127,12 +130,14 @@ function collapsedEntryIssue(
 export function keyFoldCollisionIssue(
   collision: KeyFoldCollisionError,
 ): z.core.$ZodIssue {
-  const keys = collision.keys.map(unreadKeyNameForMessage);
+  const keys = collision.keys.map(keyNameForMessage);
   const [first, second] = keys.map(fittedPathSegment);
   return {
     code: "unrecognized_keys",
     keys,
-    path: [...collision.path],
+    path: collision.path.map((segment) =>
+      typeof segment === "string" ? keyNameForMessage(segment) : segment,
+    ),
     message:
       `Keys "${first}" and "${second}" are read as one setting. ` +
       `Write the setting once.`,
@@ -431,8 +436,8 @@ function neverKeyAsWritten(
  * wrote it, which no conversion of the camelized name would yield.
  *
  * A key holding a colon is cut after it, on `keys` and in the message, since
- * `ZodError.message` renders both ({@link unreadKeyNameForMessage}), and the
- * message says what to correct ({@link SPACE_AFTER_COLON_STEP}).
+ * `ZodError.message` renders both ({@link keyNameForMessage}), and the message
+ * says what to correct ({@link SPACE_AFTER_COLON_STEP}).
  *
  * An issue whose keys the document already writes that way is returned
  * untouched: there is nothing to rename, which is the state the collision issue
@@ -451,7 +456,7 @@ export function unrecognizedKeysAsWritten(
     if (issue.code !== "unrecognized_keys") return issue;
     const node = nodeAtPath(rawDocument, issue.path ?? []);
     const written = issue.keys.map((key) =>
-      unreadKeyNameForMessage(keyAsWritten(node, key)),
+      keyNameForMessage(keyAsWritten(node, key)),
     );
     if (written.every((key, index) => key === issue.keys[index])) return issue;
     const message = messageNamingWrittenKeys(

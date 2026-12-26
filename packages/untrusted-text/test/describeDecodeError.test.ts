@@ -1,7 +1,11 @@
 import { z, ZodError } from "zod";
 import { describe, expect, test } from "vitest";
 
-import { describeDecodeError } from "../src/describeDecodeError.ts";
+import {
+  describeDecodeError,
+  fittedPathSegment,
+  keyNameForMessage,
+} from "../src/describeDecodeError.ts";
 import {
   boundRawFragmentForFit,
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
@@ -9,7 +13,22 @@ import {
   DISPLAY_TRUNCATION_MARKER,
 } from "../src/sanitizeForDisplay.ts";
 
+test("a key is named up to its first colon", () => {
+  expect(keyNameForMessage("password:held:more")).toBe("password:");
+  expect(keyNameForMessage("password=held")).toBe("password=held");
+  expect(fittedPathSegment("password:held")).toBe("password:");
+  expect(fittedPathSegment(3)).toBe("3");
+});
+
 describe("describeDecodeError", () => {
+  test("a path component is named up to its first colon", () => {
+    expect(
+      describeDecodeError({
+        issues: [{ path: ["server", "password:held"], message: "Invalid" }],
+      }),
+    ).toBe("server.password:: Invalid");
+  });
+
   test("collapses a real ZodError to a one-liner, not its raw issues blob", () => {
     // A real ZodError's own `.message` is the multi-line serialized issues blob
     // (field path, code, message) that the unreadable raw render produces;

@@ -421,7 +421,8 @@ version of Alcove, so use that version or a newer one
 printed as the refusal's other operator-written text is. A key holding a colon,
 as YAML reads a setting typed with no space after its colon, is named only up to
 and including that colon, with the step to put a space there in place of the
-newer-version sentence.
+newer-version sentence. Only a colon cuts the name, so any other unknown name is
+printed whole, and a value typed into it is printed with it.
 
 ### Writing at the lowest version
 

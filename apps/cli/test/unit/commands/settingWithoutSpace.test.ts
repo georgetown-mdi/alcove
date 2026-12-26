@@ -127,7 +127,9 @@ async function run(command: string): Promise<{
   const input = path.join(dir, "in.csv");
   const args = {
     check: ["check"],
+    "check --json": ["check", "--json"],
     "config show": ["config", "show"],
+    "config show --json": ["config", "show", "--json"],
     exchange: ["exchange", input],
     invite: ["invite", "--identity=Test Party", input],
   }[command]!;
@@ -215,3 +217,77 @@ describe.each([
     },
   );
 });
+
+/** A block two spellings of one key stand in, under {@link TYPED} as its key. */
+const COLLIDING: Array<[string, (document: object) => string]> = [
+  [
+    "block form",
+    (document) => `${YAML.stringify(document)}${TYPED}:\n  a_b: 1\n  aB: 2\n`,
+  ],
+  [
+    "flow form",
+    (document) =>
+      JSON.stringify(document).replace(/\}$/, `, ${TYPED}: {a_b: 1, aB: 2}}`),
+  ],
+  [
+    "an explicit key",
+    (document) => `${YAML.stringify(document)}? ${TYPED}\n: {a_b: 1, aB: 2}\n`,
+  ],
+];
+
+describe.each(COLLIDING)(
+  "two spellings of one key under a key holding a value, %s",
+  (_form, text) => {
+    test.each(WHOLE_FILE_COMMANDS)(
+      "alcove %s names the block up to its colon",
+      async (command) => {
+        fs.writeFileSync(path.join(dir, "alcove.yaml"), text(SFTP));
+        const { exit, stdout, stderr } = await run(command);
+        expect(exit).toBe("exit:64");
+        expect(stderr).toContain('"a_b" and "aB"');
+        expect(stderr).toContain("password:");
+        expect(`${stdout}${stderr}`).not.toMatch(VALUE_PART);
+      },
+    );
+
+    test("alcove invite prints none of the value", async () => {
+      fs.writeFileSync(path.join(dir, "alcove.yaml"), text(SFTP));
+      const { stdout, stderr } = await run("invite");
+      expect(stderr).not.toBe("");
+      expect(`${stdout}${stderr}`).not.toMatch(VALUE_PART);
+    });
+  },
+);
+
+test.each(["check", "check --json", "exchange"])(
+  "alcove %s names a provider option's file by the key up to its colon",
+  async (command) => {
+    const connection = {
+      channel: "sftp",
+      server: { host: "server.example.org", username: "a" },
+      provider_options: { [TYPED]: "@./absent-option" },
+    };
+    fs.writeFileSync(
+      path.join(dir, "alcove.yaml"),
+      YAML.stringify({ ...SFTP, connection }),
+    );
+    const { stdout, stderr } = await run(command);
+    expect(`${stdout}${stderr}`).toContain(
+      "connection.provider_options.password:",
+    );
+    expect(`${stdout}${stderr}`).not.toMatch(VALUE_PART);
+  },
+);
+
+test.each(["config show", "config show --json"])(
+  "alcove %s lists a key of the about block up to its colon",
+  async (command) => {
+    fs.writeFileSync(
+      path.join(dir, "alcove.yaml"),
+      YAML.stringify({ ...SFTP, about: { [TYPED]: "a note" } }),
+    );
+    const { stdout, stderr } = await run(command);
+    expect(stdout).toContain("about.password:");
+    expect(`${stdout}${stderr}`).not.toMatch(VALUE_PART);
+  },
+);

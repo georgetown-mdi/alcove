@@ -9,11 +9,11 @@ import { MS_PER_DAY } from "../utils/msPerDay.ts";
 import { NEW_INVITATION_REMEDY } from "../auth.ts";
 import { SHARED_SECRET_REGEX } from "@alcove/connection-settings/connection";
 import { migrateOnRead } from "@alcove/document-schema/formatMigration";
-import { unreadKeyNameForMessage } from "@alcove/document-schema/camelizeKeys";
 import {
   newerFormatMemberMessage,
   newerFormatVersionMessage,
 } from "@alcove/document-schema/formatVersion";
+import { keyNameForMessage } from "@alcove/untrusted-text/describeDecodeError";
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type { RotationHistoryEntry } from "../rotationHistory.ts";
 
@@ -155,10 +155,10 @@ const KEY_FILE_NEWER_REMEDY =
   "Use the version of Alcove that wrote the key file, or a newer one.";
 
 /** A member name as a refusal shows it: the name, cut after a colon
- * ({@link unreadKeyNameForMessage}), or a stand-in where it contains a run that
- * could be a shared secret. */
+ * ({@link keyNameForMessage}), or a stand-in where it contains a run that could
+ * be a shared secret. */
 export function keyFileFieldNameForDisplay(name: string): string {
-  const named = unreadKeyNameForMessage(name);
+  const named = keyNameForMessage(name);
   return SECRET_SHAPED_RUN.test(named) ? KEY_FILE_REDACTED_FIELD_NAME : named;
 }
 

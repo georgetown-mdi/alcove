@@ -984,6 +984,57 @@ describe("refusing what this app cannot hold", () => {
     ).toThrow(ManagedConfigurationRefusedError);
   });
 
+  /** A webrtc file whose server block holds `password:VALUE`, typed with no
+   * space after its colon, in place of `PLACEHOLDER: null`. */
+  function serverHolding(line: string, style: "block" | "flow"): string {
+    const document = snakeizeKeys(commandLineDocument()) as {
+      connection: object;
+    };
+    const server = {
+      PLACEHOLDER: null,
+      provision: { mode: "create", host: "api.example.org", path: "/p" },
+    };
+    const text = {
+      ...document,
+      connection: { ...document.connection, server },
+    };
+    return style === "flow"
+      ? JSON.stringify(text).replace('"PLACEHOLDER":null', line)
+      : stringifyYaml(text).replace("PLACEHOLDER: null", line);
+  }
+
+  test.each([
+    ["the flow form", "password:held_passWord", "flow"],
+    ["the block form", "password:held_passWord: x", "block"],
+    ["an explicit key", "? password:held_passWord", "block"],
+  ] as const)(
+    "a server key typed with no space after its colon is named up to it, %s",
+    (_form, line, style) => {
+      const message = refusal(serverHolding(line, style));
+
+      expect(message).toContain("server.password:, server.provision");
+      expect(message).not.toMatch(/held|passWord|pass_word/);
+    },
+  );
+
+  test("a provider option's key is named up to its colon", () => {
+    const document = sftpDocumentWithServerLine({});
+    const message = refusal(
+      configText({
+        ...document,
+        connection: {
+          ...document.connection,
+          providerOptions: {
+            "outer:held_passWord": { password: "option-not-echoed" },
+          },
+        },
+      }),
+    );
+
+    expect(message).toContain("connection.provider_options.outer:.password");
+    expect(message).not.toMatch(/held|passWord|pass_word|option-not-echoed/);
+  });
+
   test("a webrtc server block stating provision is refused naming it", () => {
     const document = commandLineDocument();
     const connection = document.connection as { server: object };
