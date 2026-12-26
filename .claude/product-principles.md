@@ -8,18 +8,18 @@ A recommendation argues from the product, the user's experience and sound securi
 
 ## The principles
 
-1. **Keep it simple.** When a screen, message, document or rule can be shorter or have fewer cases, cut it. Answer confusion by removing, not by adding. This is about words, steps and cases; it is no reason to take away an optional feature that does no harm.
-2. **Choose what serves the people who really run exchanges:** two partners on the phone, or a scheduled job, with real data. Take the option that is best for them, even when it is more work.
-3. **Don't put obstacles in their way.** Both parties work under a signed legal agreement and already share a secret. A consent step, confirmation, refusal, warning or added procedure is not justified by sounding careful about privacy: add one only where it stops a real mistake that would otherwise go unnoticed. Otherwise the program does the obvious thing itself and carries on.
-4. **Do the same thing the same way everywhere:** command line, console, web app, both partners. A difference needs a reason.
-5. **Be strict about data reaching anyone outside the two parties, about cryptography and about compliance,** and follow the recognized standard there.
-6. **Never break files that people outside the project hold.** Anything else can change freely, with no migration and no special message.
-7. **Find out instead of assuming.** Measure, or try the real thing, before relying on a claim. The result and the merits outweigh an earlier ruling.
+- **Keep it simple.** When a screen, message, document or rule can be shorter or have fewer cases, cut it. Answer confusion by removing, not by adding. This is about words, steps and cases; it is no reason to take away an optional feature that does no harm.
+- **Choose what serves the people who really run exchanges:** two partners on the phone, or a scheduled job, with real data. Take the option that is best for them, even when it is more work.
+- **Don't put obstacles in their way.** Both parties work under a signed legal agreement and already share a secret. A consent step, confirmation, refusal, warning or added procedure is not justified by sounding careful about privacy: add one only where it stops a real mistake that would otherwise go unnoticed. Otherwise the program does the obvious thing itself and carries on.
+- **Do the same thing the same way everywhere:** command line, console, web app, both partners. A difference needs a reason.
+- **Be strict about data reaching anyone outside the two parties, about cryptography and about compliance,** and follow the recognized standard there.
+- **Never break the files people outside the project hold, or the exchanges saved in their browsers.** Anything else can change freely, with no migration and no special message.
+- **Find out instead of assuming.** Measure, or try the real thing, before relying on a claim. The result and the merits outweigh an earlier ruling.
 
-Where two collide: 5 beats 2, 3 and 4. 2 beats 1 when the cut would remove something people need. 6 beats 2 while nobody holds the files.
+Where two collide: strictness about data reaching outsiders, about cryptography and about compliance beats serving the people who run exchanges, keeping obstacles out of their way, and doing the same thing the same way everywhere. Serving those people beats keeping it simple when the cut would remove something people need. While nobody outside the project holds a file or a saved exchange, the freedom to change it beats keeping things smooth for the people who run exchanges.
 
 Not covered, always the owner's own call: release timing and content, what order work is done in, spending money, dealing with people outside the project, and what counts as his approval.
 
 ## Earlier answers
 
-An earlier answer of the owner's is context. Do not ask him the same question again while nothing it rested on has changed. Otherwise mention the answer and its date, recommend on the merits, and say if that would replace it. It is never the reason for a recommendation, or for refusing to file something.
+An earlier answer of the owner's is context, never the reason for a recommendation. While nothing it rested on has changed, do not ask him the same question again, or file it again. Otherwise it is no reason to hold back from asking or filing: mention the answer and its date, recommend on the merits, and say if that would replace it.
