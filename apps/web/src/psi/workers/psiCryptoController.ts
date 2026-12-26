@@ -42,13 +42,16 @@ export interface PsiKeyPortsMessage {
  * The page's word to a pool's primary, posted once before its first request
  * creation or request processing: whether every helper set up. If so, the
  * primary splits those two operations across its helpers over the key's
- * channels, timing each by `progressTimeoutMs`, and merges their parts; if
- * not, it runs them alone and closes the channels.
+ * channels, timing each by `progressTimeoutMs`, and merges their parts, but
+ * answers a request of more than `maxSplitAnswerElements` alone; if not, it
+ * runs them alone and closes the channels.
  */
 export interface PsiShardSplitMessage {
   readonly kind: "shard-split";
   readonly split: boolean;
   readonly progressTimeoutMs: number;
+  /** Left out, a request of any size is split. */
+  readonly maxSplitAnswerElements?: number;
 }
 
 /** A helper's report that it built its engine from the primary's key, or failed to. */

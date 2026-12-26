@@ -69,6 +69,12 @@ export interface ShardedPsiEngineOptions {
    * runs.
    */
   readonly shardProgressTimeoutMs?: number;
+  /**
+   * The most elements a partner request may hold and still be answered across
+   * the engines. A larger one is answered on the primary engine alone, not
+   * refused. Left out, a request of any size is split.
+   */
+  readonly maxSplitAnswerElements?: number;
 }
 
 /**
@@ -146,7 +152,9 @@ class ShardProgressWatch {
  * then wrong without any engine failing. The engines must not be shared with
  * another caller, since each sees its own lockstep calls. A partner request
  * that is not a whole number of elements is given to the primary whole, which
- * refuses it as one engine does. A shard that fails fails its operation at
+ * refuses it as one engine does. One over
+ * {@link ShardedPsiEngineOptions.maxSplitAnswerElements} is answered on the
+ * primary alone. A shard that fails fails its operation at
  * once, as does one silent past
  * {@link ShardedPsiEngineOptions.shardProgressTimeoutMs}; no shard is
  * retried.
@@ -165,6 +173,7 @@ export class ShardedPsiEngine implements PsiEngine {
   private readonly engines: ReadonlyArray<PsiEngine>;
   private readonly minShardElements: number;
   private readonly shardProgressTimeoutMs: number | undefined;
+  private readonly maxSplitAnswerElements: number;
   private onProcessed: PsiProcessedElementsReporter | undefined;
   // Each shard's processed count while a split operation runs; undefined
   // while an operation runs on the primary alone, whose count passes through.
@@ -191,6 +200,7 @@ export class ShardedPsiEngine implements PsiEngine {
     this.engines = [primary, ...helpers];
     this.minShardElements = options.minShardElements ?? PSI_SHARD_MIN_ELEMENTS;
     this.shardProgressTimeoutMs = options.shardProgressTimeoutMs;
+    this.maxSplitAnswerElements = options.maxSplitAnswerElements ?? Infinity;
     // Taken whether or not a caller observes them: the progress timeout
     // reads each shard's ticks.
     this.engines.forEach((engine, shard) =>
@@ -317,7 +327,7 @@ export class ShardedPsiEngine implements PsiEngine {
       return this.primary.processClientRequest(requestBytes);
     }
     const ranges = this.shardRangesFor(declared);
-    if (ranges.length === 1)
+    if (ranges.length === 1 || declared > this.maxSplitAnswerElements)
       return this.primary.processClientRequest(requestBytes);
     const parts = await this.overShards(ranges, (engine, range) =>
       engine.processClientRequest(

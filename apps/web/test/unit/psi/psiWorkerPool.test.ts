@@ -4,9 +4,12 @@ import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,
 } from "@alcove/errors/errors";
+import { prepareForExchange, runExchange } from "@alcove/core/exchange";
 import { InProcessPsiEngine } from "@alcove/core/psi/psiEngine";
 import PSI from "@openmined/psi.js";
 import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/core/psi/psiProgressTimeout";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
+import { psiSetElementCount } from "@alcove/connection/psiElementScan";
 import { shardStalledError } from "@alcove/core/psi/shardedPsiEngine";
 
 import {
@@ -1303,6 +1306,126 @@ describe("the web exchange's PSI engine factory", () => {
         engine.dispose();
         single.dispose();
         partner.dispose();
+      }
+    },
+    30_000,
+  );
+
+  // Two keys of one value a record, on fields no record of the other party
+  // shares, so every record is still in the second round.
+  const cascadeParty = (identity: string, letter: string) =>
+    prepareForExchange(
+      {
+        linkageTerms: {
+          version: "1.0.0",
+          identity,
+          date: "2026-01-01",
+          algorithm: "psi",
+          linkageStrategy: "cascade",
+          deduplicate: false,
+          output: { expectsOutput: true, shareWithPartner: true },
+          linkageFields: [
+            { name: "first", type: "first_name" },
+            { name: "last", type: "last_name" },
+          ],
+          linkageKeys: [
+            { name: "First", elements: [{ field: "first" }] },
+            { name: "Last", elements: [{ field: "last" }] },
+          ],
+        },
+      },
+      identity,
+      Array.from({ length: STAND_IN_MAX }, (_, index) => {
+        const name = `${letter}q${String.fromCharCode(97 + Math.floor(index / 26), 97 + (index % 26))}`;
+        return { first_name: name, last_name: name };
+      }),
+      ["first_name", "last_name"],
+    );
+
+  test.each([
+    [
+      "first",
+      0,
+      [2 * STAND_IN_MAX, SMALL_SHARD, SMALL_SHARD, SMALL_SHARD, SMALL_SHARD],
+    ],
+    [
+      "second",
+      1,
+      [SMALL_SHARD, SMALL_SHARD, SMALL_SHARD, SMALL_SHARD, 2 * STAND_IN_MAX],
+    ],
+  ] as const)(
+    "a cascade request above the threshold in the %s round, from a partner whose round size is at it, is answered on the primary alone, and the other round's is split",
+    async (_, oversizeRound, expectedParts) => {
+      const library = keyLoggingLibrary({ generated: 0, given: [] });
+      const { spawn, workers } = inProcessSpawner(() => loadOf(library));
+      const pooled = createPooledBrowserPsiEngineFactory(
+        spawn,
+        linux,
+        STAND_IN_MAX,
+      );
+      const single = new InProcessPsiEngine(
+        wasm,
+        "starter",
+        "server",
+        "identifier-revealing",
+        { secretKey: KEY },
+      );
+      const parts: Array<number> = [];
+      const answerPart = InProcessPsiEngine.prototype.processClientRequest;
+      const answer = vi
+        .spyOn(InProcessPsiEngine.prototype, "processClientRequest")
+        .mockImplementation(function (this: InProcessPsiEngine, ...args) {
+          if (this !== single) parts.push(psiSetElementCount(args[0].length));
+          return answerPart.apply(this, args);
+        });
+      const starterSizes: Array<unknown> = [];
+      const answers: Array<{ request: Uint8Array; answered: Uint8Array }> = [];
+      const psiEngineFactory: NonNullable<
+        Parameters<typeof runExchange>[3]
+      >["psiEngineFactory"] = (role, id, mode, roundSizes) => {
+        if (role === "starter") {
+          starterSizes.push(roundSizes);
+          const engine = pooled(role, id, mode, roundSizes);
+          const process = engine.processClientRequest.bind(engine);
+          engine.processClientRequest = async (request, ...rest) => {
+            const answered = await process(request, ...rest);
+            answers.push({
+              request: request.slice(),
+              answered: answered.slice(),
+            });
+            return answered;
+          };
+          return engine;
+        }
+        const engine = new InProcessPsiEngine(wasm, role, id, mode);
+        const create = engine.createClientRequest.bind(engine);
+        let round = 0;
+        engine.createClientRequest = (own) =>
+          create(
+            round++ === oversizeRound
+              ? [...own, ...values(2 * STAND_IN_MAX - own.length)]
+              : own,
+          );
+        return engine;
+      };
+      const options = { psiLibrary: wasm, psiEngineFactory };
+      try {
+        const [first, second] = createMessagePipe();
+        await Promise.all([
+          runExchange(first, "initiator", cascadeParty("A", "b"), options),
+          runExchange(second, "responder", cascadeParty("B", "z"), options),
+        ]);
+        expect(starterSizes).toEqual([
+          { local: STAND_IN_MAX, partner: STAND_IN_MAX },
+        ]);
+        expect(workers).toHaveLength(4);
+        expect(parts).toEqual(expectedParts);
+        expect(answers).toHaveLength(2);
+        for (const { request, answered } of answers)
+          expect(answered).toEqual(await single.processClientRequest(request));
+      } finally {
+        answer.mockRestore();
+        single.dispose();
       }
     },
     30_000,

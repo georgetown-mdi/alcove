@@ -64,7 +64,8 @@ export interface PsiPoolHelper {
  * up. If so, the primary splits those two operations across the helpers and
  * merges their parts itself, so this thread holds only the merged message; a
  * split fails at once on a helper's fault. If not, every helper is stopped and
- * the primary runs them alone.
+ * the primary runs them alone. The primary also answers alone a request of
+ * more than `maxSplitAnswerElements`, by the request's own element count.
  */
 export class PsiWorkerPoolEngine implements PsiEngine {
   private split: Promise<boolean> | undefined;
@@ -76,6 +77,7 @@ export class PsiWorkerPoolEngine implements PsiEngine {
     private readonly tellPrimary: (message: PsiShardSplitMessage) => void,
     private readonly helpers: ReadonlyArray<PsiPoolHelper>,
     private readonly progressTimeoutMs: number,
+    private readonly maxSplitAnswerElements?: number,
   ) {}
 
   observeProcessedElements(report: PsiProcessedElementsReporter): void {
@@ -88,6 +90,7 @@ export class PsiWorkerPoolEngine implements PsiEngine {
         kind: "shard-split",
         split,
         progressTimeoutMs: this.progressTimeoutMs,
+        maxSplitAnswerElements: this.maxSplitAnswerElements,
       });
       return split;
     });
@@ -210,7 +213,8 @@ export class PsiWorkerPoolEngine implements PsiEngine {
 
 /**
  * Spawn a primary and `shardCount - 1` helpers for one engine, connect their
- * key ports, and return the {@link PsiWorkerPoolEngine} over them.
+ * key ports, and return the {@link PsiWorkerPoolEngine} over them. Without
+ * `maxSplitAnswerElements`, it splits the answer to a request of any size.
  */
 export function startPsiWorkerPool(
   spawn: SpawnPsiCryptoWorker,
@@ -219,6 +223,7 @@ export function startPsiWorkerPool(
   mode: PsiEngineMode,
   shardCount: number,
   progressTimeoutMs: number,
+  maxSplitAnswerElements?: number,
 ): PsiEngine {
   const primaryWorker = spawn({
     role,
@@ -263,6 +268,7 @@ export function startPsiWorkerPool(
     (message) => primaryWorker.postMessage(message),
     helpers,
     progressTimeoutMs,
+    maxSplitAnswerElements,
   );
 }
 
@@ -271,7 +277,9 @@ export function startPsiWorkerPool(
  * joiner, which creates the request, runs as many PSI workers as
  * {@link browserPsiShardCount} gives for `environment`. The starter, which
  * answers it, runs as many where neither party's set can pass
- * `starterPoolMaxElements` in a round, and one worker otherwise. It runs one in
+ * `starterPoolMaxElements` in a round, and one worker otherwise. Those sizes
+ * hold for a partner that keeps to the terms, so the pool answers a request of
+ * more elements than that on its primary alone. The starter runs one worker in
  * the count-only-permuted mode, whose answer no helper takes a part of
  * (docs/spec/PROTOCOL.md, "The browser runs its masking across a pool of PSI
  * workers").
@@ -300,5 +308,6 @@ export function createPooledBrowserPsiEngineFactory(
           mode,
           shardCount,
           PSI_PROGRESS_TIMEOUT_MS,
+          starterPoolMaxElements,
         );
 }
