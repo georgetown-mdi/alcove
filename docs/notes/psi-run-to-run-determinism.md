@@ -200,7 +200,7 @@ They become run-to-run differences when the assignment moves between runs over t
   Driven: the equal-count rows of the cycle table above.
 - **Who initiates, on file-sync and SFTP.**
   Over WebRTC the initiator is fixed by the invitation ([WEBRTC_TRANSPORT.md, Roles](../spec/WEBRTC_TRANSPORT.md#roles)).
-  Over a synced folder or SFTP the handshake role follows the rendezvous: the party that arrives second, or whose hello file name sorts second on a collision, initiates (`setHandshakeRole` in `packages/core/src/connection/fileSyncRendezvous.ts`; [FILE_SYNC.md, Phase 1](../spec/FILE_SYNC.md#phase-1----rendezvous-lock-path)).
+  Over a synced folder or SFTP the handshake role follows the rendezvous: the party that arrives second, or whose hello file name sorts second on a collision, initiates (`setHandshakeRole` in `packages/core/src/connection/fileSyncRendezvous.ts`; [FILE_SYNC_RUN.md, Phase 1](../spec/FILE_SYNC_RUN.md#phase-1----rendezvous-lock-path)).
   So on those channels, in the build measured, an equal-count tie, and every source above under it, depended on arrival timing.
   This was read from the code, not driven over a real directory.
   The tie-break below removes that dependence for two parties with different names.

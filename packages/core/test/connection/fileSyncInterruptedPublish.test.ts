@@ -1,7 +1,7 @@
 // A close() arriving while the rendezvous is publishing one of this party's
 // files, as the CLI's SIGINT and SIGTERM handlers call it, leaves nothing of
 // this party's in the directory for the next run's entry scan to refuse
-// (docs/spec/FILE_SYNC.md#phase-3----cleanup-and-close).
+// (docs/spec/FILE_SYNC_RUN.md#phase-3----cleanup-and-close).
 
 import { describe, expect, test } from "vitest";
 

@@ -1,6 +1,7 @@
 // How this party puts an exchange file under its final name: written to a temp
 // name and renamed into place, or, with `writeWithoutRenaming` on, written to
-// the final name directly. docs/spec/FILE_SYNC.md, Writing without renaming.
+// the final name directly. docs/spec/FILE_SYNC_RUN.md, Writing without
+// renaming.
 
 import {
   TransportWriteIndeterminateError,

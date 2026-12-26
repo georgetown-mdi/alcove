@@ -1,5 +1,5 @@
 // Which outcome one connection-per-poll idle release records when the
-// conditions of several hold at once: the order docs/spec/FILE_SYNC.md,
+// conditions of several hold at once: the order docs/spec/FILE_SYNC_RUN.md,
 // "Session lifetime across an idle boundary", states for its outcome table.
 // Each case stages a set of conditions on a stand-in client, drives one
 // releaseForIdle(), and reads which single boundary counter moved.

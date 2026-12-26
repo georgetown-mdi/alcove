@@ -327,7 +327,7 @@ The local-filesystem adapter is the one case where the rendezvous directory's co
 
 **A stated limit: a direct write follows a link a co-tenant planted.**
 An account on the server that can write the exchange directory, and is not its admin, can plant a symlink at a final name there too.
-A direct write to a final name ([FILE_SYNC.md, Writing without renaming](FILE_SYNC.md#writing-without-renaming)) is opened by the server, so on a server that follows a link when it opens a file for writing, the write lands in whatever file the link names that this party's server account can write.
+A direct write to a final name ([FILE_SYNC_RUN.md, Writing without renaming](FILE_SYNC_RUN.md#writing-without-renaming)) is opened by the server, so on a server that follows a link when it opens a file for writing, the write lands in whatever file the link names that this party's server account can write.
 Writing without renaming is opt-in.
 
 ## WebRTC data-channel inbound bound

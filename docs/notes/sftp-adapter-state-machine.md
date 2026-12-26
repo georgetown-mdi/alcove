@@ -11,7 +11,7 @@ produced it. The normative rows the model yielded are specified elsewhere: what
 each bound protects and what each trigger counts in
 [SFTP_SESSION_RECOVERY.md](../spec/SFTP_SESSION_RECOVERY.md#sftp-mid-exchange-session-recovery),
 the idle-boundary outcome partition in
-[FILE_SYNC.md](../spec/FILE_SYNC.md#session-lifetime-across-an-idle-boundary),
+[FILE_SYNC_RUN.md](../spec/FILE_SYNC_RUN.md#session-lifetime-across-an-idle-boundary),
 and the operator-facing surface in
 [EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md#sftp-only-options). This note
 states the model and the rationale, not the rows. See
@@ -151,7 +151,7 @@ off is **not** a boundary and not a member: the release returns before it enqueu
 anything, so a held-session run records nothing here rather than recording a
 no-op outcome. What each outcome is reached by, and what session it leaves the
 poll loop, is specified in
-[FILE_SYNC.md](../spec/FILE_SYNC.md#session-lifetime-across-an-idle-boundary);
+[FILE_SYNC_RUN.md](../spec/FILE_SYNC_RUN.md#session-lifetime-across-an-idle-boundary);
 what each one counts, charges and logs is a row in the trigger table in
 [SFTP_SESSION_RECOVERY.md](../spec/SFTP_SESSION_RECOVERY.md#what-the-accounting-counts).
 
@@ -320,7 +320,7 @@ Stated once, so the model does not get re-litigated a tier at a time.
 
 | document | owns |
 | --- | --- |
-| [FILE_SYNC.md](../spec/FILE_SYNC.md#session-lifetime-across-an-idle-boundary) | when the loop's session exists, and the idle-boundary outcome partition |
+| [FILE_SYNC_RUN.md](../spec/FILE_SYNC_RUN.md#session-lifetime-across-an-idle-boundary) | when the loop's session exists, and the idle-boundary outcome partition |
 | [SFTP_SESSION_RECOVERY.md](../spec/SFTP_SESSION_RECOVERY.md#sftp-mid-exchange-session-recovery) | what is counted, capped, exempt and bounded |
 | [EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md#sftp-only-options) | when an operator should choose the mode |
 | [CLI_EVENTS.md](../spec/CLI_EVENTS.md) | the machine event field's contract |
@@ -354,7 +354,7 @@ reason measured during implementation:
 - [SFTP_SESSION_RECOVERY.md](../spec/SFTP_SESSION_RECOVERY.md#sftp-mid-exchange-session-recovery) --
   the normative recovery section: the trigger table, the bounds table, the
   re-issue policies, and the outstanding-operation hold.
-- [FILE_SYNC.md](../spec/FILE_SYNC.md#session-lifetime-across-an-idle-boundary) --
+- [FILE_SYNC_RUN.md](../spec/FILE_SYNC_RUN.md#session-lifetime-across-an-idle-boundary) --
   the per-cycle session lifetime the boundary machine runs under, and the
   outcome partition's normative rows.
 - [connection-per-poll-sftp.md](connection-per-poll-sftp.md) -- the note beneath

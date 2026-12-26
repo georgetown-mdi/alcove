@@ -6,7 +6,7 @@ title: "File-sync rendezvous and poll structure"
 
 _Status: built; agent-written, a proposal until the maintainer ratifies it.
 The protocol these methods implement is specified in
-[FILE_SYNC.md](../spec/FILE_SYNC.md), which is normative;
+[FILE_SYNC.md](../spec/FILE_SYNC.md) and [FILE_SYNC_RUN.md](../spec/FILE_SYNC_RUN.md), which are normative;
 this note records why the code that reads partner-written files is cut the way it is._
 
 ## One read of a peer hello
@@ -59,7 +59,7 @@ so a value set in one cycle cannot be read by a later one.
 
 ## Comments that restate the spec
 
-A comment in these files that touches a rule [FILE_SYNC.md](../spec/FILE_SYNC.md) states
+A comment in these files that touches a rule [FILE_SYNC.md](../spec/FILE_SYNC.md) or [FILE_SYNC_RUN.md](../spec/FILE_SYNC_RUN.md) states
 holds only the constraint the code next to it must keep, with a pointer to the section that states the rule.
 Known limits, orderings a reader could break by reordering, notes on a site's twin, and the arrival diagrams stay in the code,
 because a reader editing that code needs them where the edit happens.

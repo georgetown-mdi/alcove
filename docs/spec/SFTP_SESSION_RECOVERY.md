@@ -6,7 +6,7 @@ title: "SFTP Session Recovery"
 
 This document specifies how the CLI's SFTP adapter recovers when the server drops its session mid-exchange, with the constant values and enforcement points: which losses are re-dialed and which stay terminal, the bounds on recovery and what each protects, what the accounting counts, how a torn operation is re-issued, the operations concurrent with a re-dial or a release, the outstanding-operation hold on an idle boundary, the deferred cleanup-delete record, the session-transition lock, the connection's terminal close, and how the browser SFTP transport differs.
 It is the implementation-level complement to [Server-enforced session limits](../DEPLOYMENT.md#server-enforced-session-limits) in DEPLOYMENT.md and the `max_reconnect_attempts` and `connection_per_poll` settings in [EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md), which say when an operator needs them.
-It does not cover the heartbeat that keeps a quiet session from being dropped (see [TRANSPORT_LIVENESS.md](TRANSPORT_LIVENESS.md#sftp-session-heartbeat-and-tcp-keepalive)), the crash safety on a fatal packet and the host-key verification (see [SFTP_CONNECTION.md](SFTP_CONNECTION.md)), or the file-sync state machine across an idle boundary (see [FILE_SYNC.md](FILE_SYNC.md#session-lifetime-across-an-idle-boundary)).
+It does not cover the heartbeat that keeps a quiet session from being dropped (see [TRANSPORT_LIVENESS.md](TRANSPORT_LIVENESS.md#sftp-session-heartbeat-and-tcp-keepalive)), the crash safety on a fatal packet and the host-key verification (see [SFTP_CONNECTION.md](SFTP_CONNECTION.md)), or the file-sync state machine across an idle boundary (see [FILE_SYNC_RUN.md](FILE_SYNC_RUN.md#session-lifetime-across-an-idle-boundary)).
 Intended readers are security auditors and implementors.
 
 Every change that adds or modifies a control specified here is subject to the explicit security review required by [CONTRIBUTING](../../CONTRIBUTING.md#dependency-policy) before merging.
@@ -17,7 +17,7 @@ The [SFTP session heartbeat](TRANSPORT_LIVENESS.md#sftp-session-heartbeat-and-tc
 Under the persistent-single-session model this adapter runs by default, that drop would otherwise be terminal: the next operation fails and the exchange aborts.
 Mid-exchange session recovery is the robustness floor beneath that model: on a **clean session loss** the adapter transparently re-dials and re-issues the operation before failing terminally.
 It is adapter-local - core's rendezvous, `fileSyncConnection`, and `send()` are unchanged.
-The `connection_per_poll` mode is a separate thing that composes with it, releasing the session at the poll loop's idle boundaries rather than holding one for the whole exchange; when that mode's session exists, and the idle stretches one still spans, are in [FILE_SYNC.md](FILE_SYNC.md#session-lifetime-across-an-idle-boundary).
+The `connection_per_poll` mode is a separate thing that composes with it, releasing the session at the poll loop's idle boundaries rather than holding one for the whole exchange; when that mode's session exists, and the idle stretches one still spans, are in [FILE_SYNC_RUN.md](FILE_SYNC_RUN.md#session-lifetime-across-an-idle-boundary).
 What is counted, capped, exempt and bounded is this section's, and the tables below hold it: a new bound, trigger or exemption appends a row rather than a clause to a paragraph.
 
 See [sftp-adapter-state-machine.md](../notes/sftp-adapter-state-machine.md) for the state-machine model these rows project from -- what a session, an idle boundary and an operation each are, and the design decisions behind the accounting.
@@ -76,7 +76,7 @@ A host-key mismatch on the re-dial is terminal for free via `connect()`'s existi
 **One recovery round per operation invocation.**
 Re-dial once (that one `connect()` internally makes up to `max_reconnect_attempts` dial attempts), re-issue once; if the re-issued operation also hits a clean loss it rejects terminally rather than looping.
 The whole operation-plus-re-dial is enclosed by `boundTransport`'s per-operation `inactivityTimeoutMs` budget in core (a `Promise.race`), so no bespoke total-time timer is added here.
-Core's three tight teardown budgets - the terminal-frame drain and the connection's own final close, both specified in [FILE_SYNC.md](FILE_SYNC.md#phase-3----cleanup-and-close), plus the abort-marker write (`ABORT_MARKER_WRITE_BUDGET_MS`, ~5 s) - are `Promise.race` bounds of the same kind, so a re-dial during teardown cannot overrun them.
+Core's three tight teardown budgets - the terminal-frame drain and the connection's own final close, both specified in [FILE_SYNC_RUN.md](FILE_SYNC_RUN.md#phase-3----cleanup-and-close), plus the abort-marker write (`ABORT_MARKER_WRITE_BUDGET_MS`, ~5 s) - are `Promise.race` bounds of the same kind, so a re-dial during teardown cannot overrun them.
 The close is the last of the three to run, and short enough to abandon core's wait on a teardown re-dial still in flight; and `end()` latches a `closing` flag that suppresses any further re-dial once teardown has begun.
 
 Every bound this adapter enforces, the scope each is applied over, and what it protects against.
@@ -130,7 +130,7 @@ While a receive waits, core ends the exchange at the first failure that comes `i
 With no receive waiting, this limit does not apply, and a re-dial that succeeds starts the count over.
 A waiting send needs no such limit: its next listing re-dials, and a re-dial that fails ends the send with the dial error.
 The limit's error is a `transport` `ConnectionError` that says the server could not be reached, with a dial failure of that run as its cause: the latest one that has a marked failure cause, or the latest of all where none has one.
-The wait for a partner that is still computing can be longer than the limit ([FILE_SYNC.md](FILE_SYNC.md#the-wait-through-a-partners-psi-step)), and the limit on failed reconnections does not lengthen with it.
+The wait for a partner that is still computing can be longer than the limit ([FILE_SYNC_RUN.md](FILE_SYNC_RUN.md#the-wait-through-a-partners-psi-step)), and the limit on failed reconnections does not lengthen with it.
 A wait that is not longer runs out first, and ends the exchange with its own error.
 
 **A sibling arm that reaches the check on the unit its own loss spent is refused, not given the dial.**
@@ -190,7 +190,7 @@ An operation issued after a boundary reads it to decide between re-establishing 
 No reading that a release took the session may stand over a session that is still live, and a transition that raises leaves the reading it found.
 So a release that ended nothing, and a dial that established a session and then failed its own post-connect verification (whose failure the cycle-start reconnect reports as a skipped cycle rather than a raise), both leave the next drop classifiable as the drop it is.
 A forced release leaves the entry classification standing, because the forcing says how the boundary concluded rather than who ended the transport beneath it: a boundary forced over a drop the partner had already delivered is counted and logged as that drop, one forced over an ordinary release is counted nowhere, and the forced total spans both.
-Which release outcome each reading comes from, and what session each leaves behind, are in [FILE_SYNC.md](FILE_SYNC.md#session-lifetime-across-an-idle-boundary).
+Which release outcome each reading comes from, and what session each leaves behind, are in [FILE_SYNC_RUN.md](FILE_SYNC_RUN.md#session-lifetime-across-an-idle-boundary).
 
 ### Re-issuing an operation
 
@@ -223,7 +223,7 @@ A server reporting a missing rename source as code 4 rather than `SSH_FX_NO_SUCH
 The rejection is caller-neutral by design: `rename` is shared machinery, and four writes reach it -- the message loop's `send()`, its ack, the rendezvous `joining` -> `hello` rename, and the abort marker -- which share no recovery.
 So its message names the *file* rather than a message, prescribes no next step, and is not marked with `markStatesItsOwnNextStep`; a caller whose recovery is established restates it as its own marked error holding this one as the `cause`.
 The consumer-side consequence is in [FILE_SYNC.md](FILE_SYNC.md) (I8): the sequence number such a write spent is not reusable, the next `send()` is refused rather than writing a second message under a sequence number the peer may already have delivered one under, and `send()` is the one caller that does restate this rejection with a remedy.
-A party [writing without renaming](FILE_SYNC.md#writing-without-renaming) issues no `rename`, so neither arm above runs for it: each write is a `put` to the final name, and a reply lost to a drop is resolved by probing that destination, never by re-issuing the `put` blind.
+A party [writing without renaming](FILE_SYNC_RUN.md#writing-without-renaming) issues no `rename`, so neither arm above runs for it: each write is a `put` to the final name, and a reply lost to a drop is resolved by probing that destination, never by re-issuing the `put` blind.
 A destination present at the source's full byte length is the write landed, and the `put` resolves without a re-issue.
 A destination present but shorter is a `put` that stopped short, on which no reader has acted (a message reader waits for the byte count its name declares, the hello reader retries a short read, an ack is zero-length, and the sentinel is matched by name and never read), so the truncate-overwrite `put` is re-issued once.
 A destination absent, longer than the source, or that the probe could not read is rejected as `TransportWriteIndeterminateError`: in delete mode the partner may already have consumed it, and nothing the adapter can read separates that from a `put` that never landed.
@@ -484,7 +484,7 @@ None of the three emits the informational line, which reports the close in the p
 A rejecting `end()` is re-raised behind every one of them too, so on the member-unavailable branch it is re-raised over a socket this side never closed.
 Nothing on the forced path throws: core treats `end()` as best-effort and logs that rejection at debug, and the exit code is untouched either way.
 The one informational line at default verbosity is the successful outcome's alone, and the close is not counted as a lost session and not folded into the idle release's forced-release total, which measures that mode's per-cycle boundary instead.
-Core keeps a safety check of its own: `end()` is the one transport call wrapped by the short teardown budget [FILE_SYNC.md](FILE_SYNC.md#phase-3----cleanup-and-close) specifies, rather than a fresh peer-inactivity budget.
+Core keeps a safety check of its own: `end()` is the one transport call wrapped by the short teardown budget [FILE_SYNC_RUN.md](FILE_SYNC_RUN.md#phase-3----cleanup-and-close) specifies, rather than a fresh peer-inactivity budget.
 That safety check bounds core's wait for a transport it does not own; it cannot close anything, which is why the adapter-side destroy is what the guarantee rests on.
 
 ## The browser SFTP transport

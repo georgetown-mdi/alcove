@@ -51,7 +51,7 @@ test.each(CHANNEL_CEILINGS)(
   },
 );
 
-// docs/spec/FILE_SYNC.md states the file-based ceiling sits above the
+// docs/spec/FILE_SYNC_RUN.md states the file-based ceiling sits above the
 // rendezvous write settle, the drain and the transport close together, which
 // the per-channel row above does not reach: it compares against the drain
 // alone.
@@ -191,9 +191,9 @@ test("a delete-mode run is pointed at the files the abandoned close left", () =>
 });
 
 test("a retain-mode run is not told to remove its own transcript", () => {
-  // In retain mode the close deletes nothing (docs/spec/FILE_SYNC.md), so the
-  // files in the directory are the transcript the operator configured the run
-  // to keep, and the expiry leaves no deletion undone.
+  // In retain mode the close deletes nothing (docs/spec/FILE_SYNC_RUN.md), so
+  // the files in the directory are the transcript the operator configured the
+  // run to keep, and the expiry leaves no deletion undone.
   const notice = teardownCeilingNotice(EXPIRED, {
     channel: "filedrop",
     retainFiles: true,

@@ -9,7 +9,7 @@ transport mode and, underneath it, the mid-exchange reconnect posture the mode
 depends on. The direction was reached by an independent four-lens expert panel and
 its critical claims were adversarially verified against the tree; see [How this was
 decided](#how-this-was-decided). The normative mechanism is specified in
-[FILE_SYNC.md](../spec/FILE_SYNC.md) and
+[FILE_SYNC_RUN.md](../spec/FILE_SYNC_RUN.md) and
 [SFTP_SESSION_RECOVERY.md](../spec/SFTP_SESSION_RECOVERY.md), and the operator-facing
 description lives in [EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md); this note
 is kept for the reasoning behind that direction. See
@@ -70,7 +70,7 @@ rejects, poll's catch emits an error, and the connection bridge makes that
 terminal. A vanished or silent peer trips the receive-inactivity deadline, which is
 set to `inactivity_timeout_ms` (default one hour). A stalled send is bounded by the same
 peer-inactivity budget, armed afresh for each send's wait on the peer (see
-[FILE_SYNC.md](../spec/FILE_SYNC.md)). These bounds terminate a dead channel
+[FILE_SYNC_RUN.md](../spec/FILE_SYNC_RUN.md)). These bounds terminate a dead channel
 independently of the mid-exchange reconnection budget; the budget is what
 additionally bounds the *succeeding-but-thrashing* case -- a server that re-dials
 cleanly every cycle yet keeps capping the session -- which none of them catches.
@@ -635,7 +635,8 @@ were then adversarially verified against the tree as it stood.
 
 - [FILE_SYNC.md](../spec/FILE_SYNC.md) -- the file-sync transport state model whose
   rendezvous, drain, abort-marker, and retain invariants this mode must preserve;
-  the normative session-lifetime detail is specified there.
+  the normative session-lifetime detail is specified in
+  [FILE_SYNC_RUN.md](../spec/FILE_SYNC_RUN.md).
 - [CHANNEL_SECURITY.md](../spec/CHANNEL_SECURITY.md) -- the authenticated abort
   marker this mode reconnects around.
 - [TRANSPORT_BOUNDS.md](../spec/TRANSPORT_BOUNDS.md) and

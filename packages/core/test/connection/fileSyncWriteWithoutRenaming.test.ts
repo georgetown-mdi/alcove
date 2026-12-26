@@ -1,4 +1,4 @@
-// Writing without renaming (docs/spec/FILE_SYNC.md, Writing without
+// Writing without renaming (docs/spec/FILE_SYNC_RUN.md, Writing without
 // renaming): with the option on, every write site writes its final name
 // directly, pre-tracks it in delete mode, and issues no rename; with it off,
 // a rename the server refuses ends the run naming the option.

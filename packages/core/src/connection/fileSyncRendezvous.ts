@@ -15,7 +15,8 @@
 //
 // The protocol itself -- wire names, ordering, lock-vs-lockless
 // negotiation, bilateral-mismatch and joiner-recovery guarantees -- is
-// specified in docs/spec/FILE_SYNC.md and docs/spec/CHANNEL_SECURITY.md.
+// specified in docs/spec/FILE_SYNC.md, docs/spec/FILE_SYNC_RUN.md and
+// docs/spec/CHANNEL_SECURITY.md.
 
 import * as z from "zod";
 import { NIL as NIL_UUID } from "uuid";
@@ -595,7 +596,7 @@ const RENDEZVOUS_HELLO_READ_POLL_CYCLES = 6;
 
 // The wall-clock floor under every bound this module derives from poll
 // cycles; no bound it floors extends a wait past the remaining peer budget
-// (docs/spec/FILE_SYNC.md, Phase 1 -- entry-present peer hello).
+// (docs/spec/FILE_SYNC_RUN.md, Phase 1 -- entry-present peer hello).
 const rendezvousBoundMs = (
   options: RendezvousOptions,
   pollCycles: number,
@@ -632,7 +633,7 @@ const peerHelloProvenance = (
   name === entryPeerHello ? "presentAtEntry" : "appearedAfterEntry";
 
 // The entry-present hello's ack window, as a fraction of the remaining peer
-// budget, and its floor in poll cycles (docs/spec/FILE_SYNC.md, Phase 1 --
+// budget, and its floor in poll cycles (docs/spec/FILE_SYNC_RUN.md, Phase 1 --
 // entry-present peer hello). The one bound this design leaves to be tuned:
 // these two and rendezvousBoundMs's floor are the only places to change it.
 const ENTRY_HELLO_ACK_WINDOW_FRACTION = 1 / 8;
@@ -924,8 +925,8 @@ export interface RendezvousDeps {
  * connection's identity/config through {@link RendezvousDeps} accessors and
  * writes role/peerId/handshakeRole back through its setters at the commit sites,
  * mutating the connection's responsibleFiles/foreignFileSnapshot Sets by shared
- * reference. The protocol is specified in docs/spec/FILE_SYNC.md and
- * docs/spec/CHANNEL_SECURITY.md.
+ * reference. The protocol is specified in docs/spec/FILE_SYNC.md,
+ * docs/spec/FILE_SYNC_RUN.md and docs/spec/CHANNEL_SECURITY.md.
  *
  * @internal
  */
@@ -1852,8 +1853,8 @@ export class FileSyncRendezvous {
 
     // The sentinel spans the window where the peer hello is gone and ours is
     // not yet present, so the peer can tell a joiner mid-arrival from a
-    // crashed one (docs/spec/FILE_SYNC.md, Phase 1 -- rendezvous, lock path).
-    // Never re-create the peer's hello on failure: that can trip the
+    // crashed one (docs/spec/FILE_SYNC_RUN.md, Phase 1 -- rendezvous, lock
+    // path). Never re-create the peer's hello on failure: that can trip the
     // two-hello collision check (I1).
     const joiningName = this.ownControlName("joining");
     const joiningPath = joinFileSyncPath(scope.inboundPath, joiningName);
@@ -2032,7 +2033,7 @@ export class FileSyncRendezvous {
     } catch (err: unknown) {
       // A refusal of the peer hello keeps this party's advertised hello as the
       // directory's terminal state, so the peer reads it and refuses too
-      // (docs/spec/FILE_SYNC.md, Phase 1 -- terminal rendezvous failure);
+      // (docs/spec/FILE_SYNC_RUN.md, Phase 1 -- terminal rendezvous failure);
       // clearing responsibleFiles and the identity reset still run, so the
       // instance is not wedged.
       if (!keepsAdvertisedHello(err)) {
@@ -2088,9 +2089,9 @@ export class FileSyncRendezvous {
   }
 
   // Lockless ack-handshake barrier: completes rendezvous using neither
-  // createExclusive nor delete (docs/spec/FILE_SYNC.md, Phase 1 -- rendezvous,
-  // lockless path). A peer hello already present before this loop (joiner
-  // fast-path bypassed) satisfies the condition on the first iteration.
+  // createExclusive nor delete (docs/spec/FILE_SYNC_RUN.md, Phase 1 --
+  // rendezvous, lockless path). A peer hello already present before this loop
+  // (joiner fast-path bypassed) satisfies the condition on the first iteration.
   private async waitForPeerLockless(state: HelloExchangeState): Promise<void> {
     const { deps } = this;
     const { scope } = state;
@@ -2193,7 +2194,7 @@ export class FileSyncRendezvous {
 
       if (!hasPeerAck) {
         // The bounded window on an entry-present peer hello, which is never
-        // deleted here (docs/spec/FILE_SYNC.md, Phase 1 -- entry-present
+        // deleted here (docs/spec/FILE_SYNC_RUN.md, Phase 1 -- entry-present
         // peer hello). Its limit: a partner whose round trip outruns the
         // window is alive and mid-answer, so the text names residue as a
         // reading and puts the re-run ahead of the removal.
@@ -2253,7 +2254,7 @@ export class FileSyncRendezvous {
     throw this.peerWaitTimeout(state);
   }
 
-  // The lock poll loop (docs/spec/FILE_SYNC.md, Phase 1 -- rendezvous, lock
+  // The lock poll loop (docs/spec/FILE_SYNC_RUN.md, Phase 1 -- rendezvous, lock
   // path): waits out a joiner's sentinel, then completes at whichever branch
   // the listing selects.
   private async waitForPeerViaLock(state: HelloExchangeState): Promise<void> {
@@ -2359,7 +2360,7 @@ export class FileSyncRendezvous {
       // A peer hello is present, so the recovery timer is stale. A sentinel
       // whose id matches the peer hello is the peer completing its arrival
       // and is tolerated; one matching no peer hello is a third party
-      // (docs/spec/FILE_SYNC.md, Phase 1 -- rendezvous, lock path). No
+      // (docs/spec/FILE_SYNC_RUN.md, Phase 1 -- rendezvous, lock path). No
       // joiningFiles.length > 1 guard is needed: two tolerated sentinels
       // need two peer hellos, refused below.
       const peerHelloIds = new Set(
@@ -2676,7 +2677,7 @@ export class FileSyncRendezvous {
         // The winner never deletes the lock in its normal path, so a lock
         // gone after EEXIST means the winner crashed or abandoned the
         // handshake: fail fast rather than stall to inactivityTimeoutMs,
-        // after removing both hellos (docs/spec/FILE_SYNC.md, Phase 1 --
+        // after removing both hellos (docs/spec/FILE_SYNC_RUN.md, Phase 1 --
         // terminal rendezvous failure, the abandoned-lock carve-out).
         await deps
           .client()

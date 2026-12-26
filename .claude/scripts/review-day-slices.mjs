@@ -189,6 +189,7 @@ const BOUNDARIES = [
       "FILE_SYNC",
       "FILE_SYNC_MEMORY",
       "FILE_SYNC_MODES",
+      "FILE_SYNC_RUN",
       "docs/FIPS_SFTP_PROFILE.md",
     ].map(spec),
     assets:

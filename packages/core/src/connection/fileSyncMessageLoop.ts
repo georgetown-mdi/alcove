@@ -9,8 +9,8 @@
 // reads the connection's shared/root state through the MessageLoopDeps
 // accessors. It holds no EventEmitter of its own; it emits only through
 // deps.emit, the connection's overridden emit. The protocol is specified in
-// docs/spec/FILE_SYNC.md and docs/spec/CHANNEL_SECURITY.md; this module
-// implements it.
+// docs/spec/FILE_SYNC.md, docs/spec/FILE_SYNC_RUN.md and
+// docs/spec/CHANNEL_SECURITY.md; this module implements it.
 
 import { v4 as uuidv4 } from "uuid";
 
@@ -457,10 +457,10 @@ export interface MessageLoopDeps {
  * connection's shared/root state through {@link MessageLoopDeps} accessors,
  * sharing the responsibleFiles/foreignFileSnapshot Sets by reference. It holds
  * no EventEmitter; it emits through deps.emit, the connection's overridden
- * emit. The protocol is specified in docs/spec/FILE_SYNC.md and
- * docs/spec/CHANNEL_SECURITY.md. `seq` and `lastSentFile` are public because
- * the connection reads or delegates to them; the remaining counters are
- * internal to the loop.
+ * emit. The protocol is specified in docs/spec/FILE_SYNC.md,
+ * docs/spec/FILE_SYNC_RUN.md and docs/spec/CHANNEL_SECURITY.md. `seq` and
+ * `lastSentFile` are public because the connection reads or delegates to them;
+ * the remaining counters are internal to the loop.
  *
  * @internal
  */

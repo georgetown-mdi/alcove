@@ -17,8 +17,8 @@ export const LOCK_SUFFIX = "-lock.json";
 /**
  * The control files that have a body, each named
  * `<id>-<type>-<byteCount>.json`: the rendezvous hello, the lock-path
- * joiner-arrival sentinel (docs/spec/FILE_SYNC.md, Phase 1 -- rendezvous, lock
- * path), and the authenticated cross-party abort marker.
+ * joiner-arrival sentinel (docs/spec/FILE_SYNC_RUN.md, Phase 1 -- rendezvous,
+ * lock path), and the authenticated cross-party abort marker.
  */
 export type SizedControlType = "hello" | "joining" | "abort";
 
