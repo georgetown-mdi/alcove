@@ -97,7 +97,7 @@ async function record(): Promise<{
  * partner's terms in its envelope, with the fingerprints anchoring each slot. */
 async function signedReceipt(built: ExchangeRecord): Promise<{
   receipt: DualSignedRecord;
-  anchors: { pinnedFingerprint: string; ownCertificateFingerprint: string };
+  anchors: { pinnedFingerprint: string; ownFingerprint: string };
 }> {
   const us = await generateSigningIdentity("Party A");
   const partner = await generateSigningIdentity("Party B");
@@ -133,9 +133,7 @@ async function signedReceipt(built: ExchangeRecord): Promise<{
       pinnedFingerprint: await computeCertificateFingerprint(
         partner.certificate,
       ),
-      ownCertificateFingerprint: await computeCertificateFingerprint(
-        us.certificate,
-      ),
+      ownFingerprint: await computeCertificateFingerprint(us.certificate),
     },
   };
 }
