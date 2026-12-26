@@ -36,9 +36,8 @@ function Get-ScopePath {
     [Environment]::GetEnvironmentVariable('Path', $scope)
 }
 
-# Under the runner's elevated account, Windows Installer writes the uninstall
-# entry under HKLM for a per-user install too, so the product registration, not
-# that entry, shows the scope.
+# Windows Installer writes the uninstall entry under HKLM for a per-user install
+# too, so the product registration, not that entry, shows the scope.
 $productKeys = @{
     User    = 'HKCU:\Software\Microsoft\Installer\Products'
     Machine = 'HKLM:\SOFTWARE\Classes\Installer\Products'
