@@ -21,7 +21,6 @@ import {
 import {
   RELAY_ENROLLMENT_NOTICE,
   inlineCredentialNotice,
-  keyFileNotice,
   mountedConfigurationNotices,
   mountedConfigurationRead,
   openedAllowedRelays,
