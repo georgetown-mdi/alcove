@@ -24,12 +24,12 @@ import type { KeyCells, LocalKeyColumn } from "../../src/psi/link.ts";
  * Conformance replay of packages/testkit/vectors/index-table-vectors.json: the wire
  * layout of the single-pass distinct-value index table, part (d) of
  * message 2, in both forms a sender ships -- fixed-width (no fan-out) and
- * ragged (fan-out) (docs/spec/PROTOCOL.md, Linkage strategies and
- * Wire-format deltas). The layout is chosen by per-party session state
- * with no wire flag, so its byte-level details -- the -1 marker, word
- * order, count prefix, remap, and part boundaries -- are all wire format.
- * Malformed-table guards are in singlePassFanOut.test.ts. Regenerate with
- * vectors/generate-index-table-vectors.mjs.
+ * ragged (fan-out) (docs/spec/PROTOCOL.md, Linkage strategies;
+ * docs/spec/FAN_OUT_MATCHING.md, Wire-format deltas). The layout is chosen by
+ * per-party session state with no wire flag, so its byte-level details -- the
+ * -1 marker, word order, count prefix, remap, and part boundaries -- are all
+ * wire format. Malformed-table guards are in singlePassFanOut.test.ts.
+ * Regenerate with vectors/generate-index-table-vectors.mjs.
  */
 
 /** Per key, per record, the value indices that cell holds. */

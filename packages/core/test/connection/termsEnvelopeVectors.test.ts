@@ -26,7 +26,7 @@ import type {
 /**
  * Conformance replay of packages/testkit/vectors/terms-envelope-vectors.json: the field
  * set, order, and values the terms-exchange envelope puts on the wire
- * (docs/spec/PROTOCOL.md, The counts ride the terms exchange). Field name
+ * (docs/spec/TERMS_EXCHANGE.md, The counts ride the terms exchange). Field name
  * and order are part of the wire format; adding, renaming, dropping, or
  * reordering one is a breaking change. Regenerate with
  * vectors/generate-terms-envelope-vectors.mjs.

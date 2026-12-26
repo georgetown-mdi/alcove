@@ -257,7 +257,7 @@ Every build already lists its protocol versions in the version hello of the key 
 - A build released before the change already refuses a partner offering only version 2, at the first key-exchange message, with "the partner is running an Alcove version this one cannot exchange with; the party on the older version must update", and records that it is the older side.
   Its web application names the older side; its CLI and console do not, which stage A3 fixes on the new build.
 - Nothing new is added to any message.
-- The bump comes before 1.0.0, so the rule that the wire format takes no version bump until 1.0.0 changes with it: in [FAN_OUT_MATCHING.md, Wire-format deltas](../spec/FAN_OUT_MATCHING.md#wire-format-deltas-existing-frames-only-and-no-version-bump), in [RELEASES.md](../RELEASES.md) (the wire format's pre-release footing), and in [PROTOCOL.md, Protocol-version reconcile at the terms exchange](../spec/PROTOCOL.md#protocol-version-reconcile-at-the-terms-exchange) (stage A4).
+- The bump comes before 1.0.0, so the rule that the wire format takes no version bump until 1.0.0 changes with it: in [FAN_OUT_MATCHING.md, Wire-format deltas](../spec/FAN_OUT_MATCHING.md#wire-format-deltas-existing-frames-only-and-no-version-bump), in [RELEASES.md](../RELEASES.md) (the wire format's pre-release footing), and in [TERMS_EXCHANGE.md, Protocol-version reconcile at the terms exchange](../spec/TERMS_EXCHANGE.md#protocol-version-reconcile-at-the-terms-exchange) (stage A4).
 - The protocol version is a counter separate from the product version: post-quantum PSI at Alcove 2.0.0 would be a later protocol version, and each connection, so each arm of a future multiparty exchange, negotiates its own.
 
 **What the sets contain at version 2.**
@@ -397,7 +397,7 @@ An `engine/` change reaches the shipped tarball only when a release holding it i
 | Memory with long input values. The packed design removes the per-value heap block by construction | A5, 24-byte against 8-byte values: native within 3 bytes an element, WebAssembly mask and setup 16 more ([results](psi-p384-engine-results.md#engine-bytes-an-element-added-by-one-call)) |
 | Threaded native floors. The six-thread figures are totals, not floors | A5 timed them on six x86-64 threads ([results](psi-p384-engine-results.md#c-benchmark-x86-64)); not on arm64 |
 | What the published prereleases, 0.9.0-beta.1 and 0.9.0-beta.2, show against a version-2 partner. Read from the code of 0.9.0-beta.1, not run, and 0.9.0-beta.2 is unread: the update message on every surface, the older side named by the web application only | A4 runs the released image against the new build, in both hello orders and on a run with no key exchange |
-| What a build older than the version hello reports to a version-2 partner | None needed: no such build is supported ([PROTOCOL.md](../spec/PROTOCOL.md#protocol-version-reconcile-at-the-terms-exchange)) |
+| What a build older than the version hello reports to a version-2 partner | None needed: no such build is supported ([TERMS_EXCHANGE.md](../spec/TERMS_EXCHANGE.md#protocol-version-reconcile-at-the-terms-exchange)) |
 | Stage sizes, estimated from the files each stage replaces, not from a prototype | Each stage's own report |
 
 #### What BoringSSL states about constant time

@@ -376,7 +376,7 @@ A run over the key that token already provided takes nothing from it but the com
 
 **Limits**:
 - Nothing in the token is authenticated.
-  The key exchange authenticates whoever has `sharedSecret`, and the linkage terms are exchanged and compared again after it ([PROTOCOL.md](PROTOCOL.md#a-terms-change-at-the-terms-exchange)); before then, the terms and the endpoint are whatever the string's author wrote.
+  The key exchange authenticates whoever has `sharedSecret`, and the linkage terms are exchanged and compared again after it ([TERMS_EXCHANGE.md](TERMS_EXCHANGE.md#a-terms-change-at-the-terms-exchange)); before then, the terms and the endpoint are whatever the string's author wrote.
 - Expiry is judged by the accepting party's own clock, with no allowance for skew between the two parties' clocks.
 
 **Depends on**: the token reaching the partner over a channel the two parties trust, since anyone who reads it has the setup secret ([SECURITY_DESIGN.md](../SECURITY_DESIGN.md#invitation-contents-and-confidentiality)).

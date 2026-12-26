@@ -234,10 +234,10 @@ export const PROTOCOL_VERSION_MISMATCH_MESSAGE =
 // The initiator's opening terms frame. Every field beside `linkageTerms` is
 // per-party envelope metadata rather than an agreed term, so none of it enters
 // the canonical/agreed-terms hash; what each one is for is in
-// docs/spec/PROTOCOL.md ("The counts ride the terms exchange", "Withholding
-// the sender's table from a blind helper", and "Protocol-version reconcile at
-// the terms exchange") and, for the receive ceiling,
-// docs/spec/LINKAGE_MEMORY.md ("The receive ceiling").
+// docs/spec/TERMS_EXCHANGE.md ("The counts ride the terms exchange" and
+// "Protocol-version reconcile at the terms exchange"), docs/spec/PROTOCOL.md
+// ("Withholding the sender's table from a blind helper") and, for the receive
+// ceiling, docs/spec/LINKAGE_MEMORY.md ("The receive ceiling").
 //
 // Two optionality choices this schema fixes. `disclosesPayload` is optional
 // even though the production caller always passes a definite boolean, and
@@ -768,8 +768,8 @@ export interface ResponderAbortSlot {
  *
  * The negotiated protocol version is the one envelope field that the
  * responder's abort states, and the `save` intent is not; which fields an
- * abort frame holds and why: docs/spec/PROTOCOL.md ("Protocol-version reconcile
- * at the terms exchange").
+ * abort frame holds and why: docs/spec/TERMS_EXCHANGE.md
+ * ("Protocol-version reconcile at the terms exchange").
  *
  * For an abort inside the terms exchange only, which the partner reads under
  * the static frame cap; past it, {@link sendAbort}. `abortReasons` is written
@@ -797,7 +797,7 @@ export async function sendTermsAbort(
 }
 
 // The lenient probe that extracts ONLY `protocolVersion` from a raw terms
-// frame, read before the strict envelope parse; docs/spec/PROTOCOL.md
+// frame, read before the strict envelope parse; docs/spec/TERMS_EXCHANGE.md
 // ("Protocol-version reconcile at the terms exchange") states the ordering
 // guarantee this exists for. A non-object frame, or one holding no version,
 // probes to `undefined`, which the reconcile refuses on the same terms as a
@@ -836,7 +836,7 @@ export function probeProtocolVersion(rawData: unknown): unknown {
  * every other outcome best-effort sends the partner the abort, so it too
  * fails with the named cause rather than a receive timeout, and throws
  * {@link PROTOCOL_VERSION_MISMATCH_MESSAGE}. What "every other outcome"
- * covers, and why an absent version is among them: docs/spec/PROTOCOL.md
+ * covers, and why an absent version is among them: docs/spec/TERMS_EXCHANGE.md
  * ("Protocol-version reconcile at the terms exchange").
  *
  * Pass `slot` when checking from the responder's message-2 slot, whose abort
@@ -1085,10 +1085,11 @@ async function responderNextSecret(
  * which affects whether the terms are agreed on. Passing `undefined` omits the
  * field entirely rather than sending a default, so a party with nothing to
  * advertise leaves the wire format unchanged. What each one is consumed for:
- * docs/spec/PROTOCOL.md ("The counts ride the terms exchange" for
- * `localRecordCount`, "Withholding the sender's table from a blind helper" for
- * `localDisclosesPayload`, "Protocol-version reconcile at the terms exchange"
- * for the protocol version each side states), docs/spec/LINKAGE_MEMORY.md
+ * docs/spec/TERMS_EXCHANGE.md ("The counts ride the terms exchange" for
+ * `localRecordCount`, "Protocol-version reconcile at the terms exchange" for
+ * the protocol version each side states), docs/spec/PROTOCOL.md
+ * ("Withholding the sender's table from a blind helper" for
+ * `localDisclosesPayload`), docs/spec/LINKAGE_MEMORY.md
  * ("The receive ceiling" for `localReceiveCeiling`, which is always sent) and
  * docs/SECURITY_DESIGN.md for `localSaveIntent` and the host-key
  * reconciliation `localHostKey` feeds.
@@ -1523,9 +1524,9 @@ export function breaksRoleTieOnIdentity(
 }
 
 // The work-minimizing PSI role assignment for two both-output parties, from
-// their exchanged declared counts, derived in docs/spec/PROTOCOL.md ("Role
-// resolution and work minimization"). Both parties run this over the same
-// inputs, so the tie-break has to be deterministic rather than merely
+// their exchanged declared counts, derived in docs/spec/TERMS_EXCHANGE.md
+// ("Role resolution and work minimization"). Both parties run this over the
+// same inputs, so the tie-break has to be deterministic rather than merely
 // work-neutral, or the two would resolve to the same role. The names compare
 // by UTF-16 code unit, never by locale, so both machines order them alike.
 function pickRole(
@@ -1552,10 +1553,10 @@ function pickRole(
  * are agreed on, each party holds its own count and the partner's, and the
  * role follows without a further message.
  *
- * The rule both branches implement is docs/spec/PROTOCOL.md ("Role resolution
- * and work minimization"). The counts still ride the terms exchange in the
- * one-sided case, where the role does not consume them but the single-pass
- * element bounds do (see exchange.ts, psiElementBounds).
+ * The rule both branches implement is docs/spec/TERMS_EXCHANGE.md
+ * ("Role resolution and work minimization"). The counts still ride the terms
+ * exchange in the one-sided case, where the role does not consume them but the
+ * single-pass element bounds do (see exchange.ts, psiElementBounds).
  *
  * Call this after a successful {@link exchangeTerms}, whose
  * {@link TermsExchangeResult.partnerRecordCount} supplies

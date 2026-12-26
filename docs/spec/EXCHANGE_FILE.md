@@ -695,7 +695,7 @@ columns a party sends and `payload.receive` the columns it receives, and the
 terms exchange compares each party's `receive` against the send set the other
 party's run states, before any key or payload moves
 ([EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md#linkage_termspayload),
-[PROTOCOL.md](PROTOCOL.md#a-terms-change-at-the-terms-exchange)). No local record
+[TERMS_EXCHANGE.md](TERMS_EXCHANGE.md#a-terms-change-at-the-terms-exchange)). No local record
 beside the terms holds either set, and the invitation token and the terms update
 state the columns only in their terms.
 
@@ -766,7 +766,7 @@ receive list is then filled on its first run.
 At every run a party states its send set from its metadata at the terms
 exchange, an acceptor included, so a send set that changed on either side meets
 the partner as a terms change before any key or payload moves
-([PROTOCOL.md](PROTOCOL.md#a-terms-change-at-the-terms-exchange)).
+([TERMS_EXCHANGE.md](TERMS_EXCHANGE.md#a-terms-change-at-the-terms-exchange)).
 
 ### A stated `payload.send` that differs from the metadata
 
@@ -778,7 +778,7 @@ invite` and `alcove terms update` rewrite the configuration's list to the stated
 before printing, with a warning naming the file; the web re-invite and terms
 update state it from the stored document's metadata. A partner holding the
 earlier list meets the difference as a terms change at the terms exchange
-([PROTOCOL.md](PROTOCOL.md#a-terms-change-at-the-terms-exchange)).
+([TERMS_EXCHANGE.md](TERMS_EXCHANGE.md#a-terms-change-at-the-terms-exchange)).
 
 The web app's first mint (`generateInvitation`) refuses the pair instead
 (`assertPayloadSendDisclosed`), as a check on the terms its own editor composed,

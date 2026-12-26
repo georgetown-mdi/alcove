@@ -2,7 +2,8 @@ import { describe, expect, test } from "vitest";
 
 // The equal-count role tie on file-sync and SFTP, broken on the two parties'
 // agreed-terms identity names before the handshake role, which follows arrival
-// order there (docs/spec/PROTOCOL.md, Role resolution and work minimization).
+// order there (docs/spec/TERMS_EXCHANGE.md, Role resolution and work
+// minimization).
 
 import PSI from "@openmined/psi.js";
 

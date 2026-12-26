@@ -32,7 +32,8 @@ channel-security construction (see
 [CHANNEL_SECURITY.md](../spec/CHANNEL_SECURITY.md)), the file-sync state machine
 and its `UsageError` -> exit-code mapping (see
 [FILE_SYNC_RUN.md](../spec/FILE_SYNC_RUN.md)), or the PSI and key-exchange protocol (see
-[PROTOCOL.md](../spec/PROTOCOL.md)). Intended readers are developers extending
+[PROTOCOL.md](../spec/PROTOCOL.md) and
+[KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md)). Intended readers are developers extending
 the core library's transport layer.
 
 ## Clean remote close versus local close

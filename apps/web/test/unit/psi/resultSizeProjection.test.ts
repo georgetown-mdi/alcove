@@ -34,9 +34,9 @@ describe("the size a parked result is bounded by", () => {
 });
 
 describe("the cost a projection multiplies", () => {
-  test("is inside the widest result shape docs/spec/PROTOCOL.md measures", () => {
+  test("is inside the widest result shape docs/spec/DEDUPLICATING_MATCHES.md measures", () => {
     // 32 to 41 bytes per pair for a result holding a UUID identifier or three
-    // payload columns ("The both-sided expansion has no ceiling of its own").
+    // payload columns ("The advisory bound is 10,000,000 projected pairs").
     // The projection takes the widest of the measured shapes, so it reaches the
     // bound while a narrower result of the same pair count still fits.
     expect(RESULT_BYTES_PER_PAIR).toBeGreaterThanOrEqual(32);

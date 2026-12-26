@@ -1500,8 +1500,8 @@ export interface RunExchangeOptions {
    * order ({@link TermsRotation}). Passed on every authenticated run and on no
    * other. Its inputs hold the protocol version the key exchange negotiated,
    * which the terms exchange states and checks; a run without it uses
-   * {@link unkeyedProtocolVersion} (docs/spec/PROTOCOL.md, "Protocol-version
-   * reconcile at the terms exchange").
+   * {@link unkeyedProtocolVersion} (docs/spec/TERMS_EXCHANGE.md,
+   * "Protocol-version reconcile at the terms exchange").
    */
   rotation?: TermsRotation;
   /**
@@ -1975,8 +1975,8 @@ export async function runExchange(
   // cleaning fans out is weighed at the larger figure and trends toward SENDER,
   // in proportion to the work its fan-out actually costs -- away from the
   // single-pass receiver's sole-resolver seat, which is what leaves a count no
-  // partner can check nothing to buy (docs/spec/PROTOCOL.md, Role resolution and
-  // work minimization).
+  // partner can check nothing to buy (docs/spec/TERMS_EXCHANGE.md, Role
+  // resolution and work minimization).
   const resolvedRole = resolveRole(
     handshakeRole,
     linkageTerms.output,

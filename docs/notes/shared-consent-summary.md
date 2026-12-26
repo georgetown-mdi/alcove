@@ -119,7 +119,7 @@ the partner does with the result once it holds it is a limit on its USE and not 
 whether the disclosure happens, so the fact's caveat sentence states that limit
 rather than its marker. A `no` -- a result withheld from a partner -- is
 enforced too: role resolution makes that partner the sender
-([Role resolution and work minimization](../spec/PROTOCOL.md#role-resolution-and-work-minimization)),
+([Role resolution and work minimization](../spec/TERMS_EXCHANGE.md#role-resolution-and-work-minimization)),
 this side's software sends it none of this side's columns, and its own software
 saves no result. The pairing a cascade sends it is the membership fact, stated
 on its own; reading the viewer's row numbers out of the partner's process is
@@ -258,7 +258,7 @@ receive no payload column, against an input file whose metadata discloses some, 
 a disagreement `alcove accept` states during the input-versus-terms checking it
 already performs, before the terms display and the prompt, and one the inviting
 party meets as a terms change at the terms exchange
-([PROTOCOL.md](../spec/PROTOCOL.md#a-terms-change-at-the-terms-exchange)),
+([TERMS_EXCHANGE.md](../spec/TERMS_EXCHANGE.md#a-terms-change-at-the-terms-exchange)),
 refusing it unless it takes the columns on, so the columns never cross rather
 than being rejected once they have arrived.
 
@@ -351,8 +351,9 @@ rather than a property of the setting: the strategy, which party is entitled
 to output, and whether the invitation asks the acceptor for a payload column.
 The rule and its composition with a deduplicating cardinality are specified,
 not restated here -- [PROTOCOL.md](../spec/PROTOCOL.md), "Withholding the
-sender's table from a blind helper" and "Where the 'one' party receives no
-output".
+sender's table from a blind helper", and
+[DEDUPLICATING_MATCHES.md](../spec/DEDUPLICATING_MATCHES.md), "Where the
+'one' party receives no output".
 
 Stating the withholding as an absolute would put a trust-contingent fact under
 an `enforced` headline, which is the one error this classification exists to

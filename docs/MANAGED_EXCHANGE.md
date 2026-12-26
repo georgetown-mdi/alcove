@@ -1718,7 +1718,7 @@ this device checks only that the file is readable and supplies every agreed
 linkage key. The run states its `payload.send` from the file's columns at the
 terms exchange, so the partner's run meets a changed set as a change in your
 terms, after the handshake and before any linkage key or payload moves
-([PROTOCOL.md](spec/PROTOCOL.md#a-terms-change-at-the-terms-exchange)). A
+([TERMS_EXCHANGE.md](spec/TERMS_EXCHANGE.md#a-terms-change-at-the-terms-exchange)). A
 scheduled partner run that does not take it on stops and records a
 `terms-change` failure, and nothing is sent until the partner takes the change
 on.

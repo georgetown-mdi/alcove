@@ -838,7 +838,7 @@ session, each direction separately (coturn's help text, below).
 **What one exchange moves.** A PSI round moves `49 * (2*D_recv + D_send)` bytes,
 at 49 bytes an encrypted element: the receiver's set once each way and the
 sender's once
-([PROTOCOL.md](../spec/PROTOCOL.md#role-resolution-and-work-minimization)). At
+([TERMS_EXCHANGE.md](../spec/TERMS_EXCHANGE.md#role-resolution-and-work-minimization)). At
 the largest exchange measured, on P-256, 7,700,000 records a side over four linking keys
 ([WEBRTC_TRANSPORT.md](../spec/WEBRTC_TRANSPORT.md#a-round-between-two-hosts)),
 with one distinct value a record:

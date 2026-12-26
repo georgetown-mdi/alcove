@@ -111,7 +111,7 @@ export const COVERED_VECTORS = [
 /**
  * The vectors files PROTOCOL_VERSION does not cover, each with the version
  * marker that does. The three neighbouring identifiers are the ones
- * docs/spec/PROTOCOL.md distinguishes PROTOCOL_VERSION from under
+ * docs/spec/TERMS_EXCHANGE.md distinguishes PROTOCOL_VERSION from under
  * "Protocol-version reconcile at the terms exchange".
  */
 export const UNCOVERED_VECTORS = [
@@ -138,7 +138,7 @@ export const UNCOVERED_VECTORS = [
   {
     vectors: "kex-vectors.json",
     versionedBy:
-      "the KEX protocol-name tag hashed into the handshake transcript (`alcove-kex-v3`), which docs/spec/PROTOCOL.md names as a marker distinct from this one.",
+      "the KEX protocol-name tag hashed into the handshake transcript (`alcove-kex-v3`), which docs/spec/TERMS_EXCHANGE.md names as a marker distinct from this one.",
   },
   {
     vectors: "psi-prebuild-manifest.json",
