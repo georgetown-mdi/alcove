@@ -555,8 +555,8 @@ test("the allowed_relays warning quotes no malformed url and says how to write o
   expect(warnings[0]).toContain(
     "lists (a malformed url), so the run continues without a relay. Write " +
       "each url in connection.turn or connection.invitation_relay.turn as " +
-      "turn: or turns:, a host, and at most one port from 1 to 65535, for " +
-      "example turn:relay.example.org:3478. Add the host",
+      "turn: or turns:, a host, and at most one port from 1 to 65535. Add " +
+      "the host",
   );
   expect(warnings[0]).toMatch(/your own server instead\.$/);
   expect(warnings[0]).not.toMatch(/alice|TURNCREDSECRET/);

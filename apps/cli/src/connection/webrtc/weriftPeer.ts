@@ -297,8 +297,7 @@ export function relaysLeftOutWarning(
     (malformed
       ? "Write each url in connection.turn or " +
         "connection.invitation_relay.turn as turn: or turns:, a host, and " +
-        "at most one port from 1 to 65535, for example " +
-        "turn:relay.example.org:3478. "
+        "at most one port from 1 to 65535. "
       : "") +
     "Add the host of a relay to connection.allowed_relays, or remove the " +
     "setting.";
