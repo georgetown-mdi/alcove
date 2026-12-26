@@ -15,6 +15,8 @@ import {
   test,
 } from "vitest";
 
+import { withoutProxyVariables } from "@alcove/testkit/connectProxy";
+
 import { startBrokerProcess } from "../../signaling/brokerProcess";
 
 import type { AddressInfo } from "node:net";
@@ -106,7 +108,11 @@ function inviteLink(
       address,
       "input.csv",
     ],
-    { cwd, stdio: ["ignore", "pipe", "ignore"] },
+    {
+      cwd,
+      env: withoutProxyVariables(process.env),
+      stdio: ["ignore", "pipe", "ignore"],
+    },
   );
   const deadline = setTimeout(() => child.kill("SIGKILL"), PARTY_DEADLINE_MS);
   return new Promise((resolve) => {

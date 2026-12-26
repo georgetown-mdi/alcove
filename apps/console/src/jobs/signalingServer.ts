@@ -6,6 +6,7 @@ import {
   publishedSignalingServerURL,
 } from "@alcove/core/signalingDiscovery";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
+import { proxyFailureSteps } from "@alcove/connection-settings/environmentProxy";
 import { resolveWebAppSignalingServer } from "@alcove/core/webAppSignaling";
 
 import {
@@ -47,7 +48,8 @@ export interface AuthoredSignalingServer {
 /**
  * Thrown when the web app the operator named cannot be reached, or does not
  * answer usably in time. The message is core's, ending on what to type
- * instead; the route answers it with a `502`.
+ * instead, then what to check about the network's proxy where the read went
+ * through one; the route answers it with a `502`.
  */
 export class SignalingServerUnreachableError extends Error {
   constructor(message: string, options?: ErrorOptions) {
@@ -127,12 +129,13 @@ async function serverPublishedBy(
       remedy: WEB_APP_REMEDY,
     });
   } catch (error) {
-    if (error instanceof UsageError) throw new JobApiConfigError(error.message);
-    if (error instanceof ConnectionError)
-      throw new SignalingServerUnreachableError(error.message, {
-        cause: error,
-      });
-    throw error;
+    if (!(error instanceof UsageError || error instanceof ConnectionError))
+      throw error;
+    const message = [error.message, ...proxyFailureSteps(address.href)].join(
+      " ",
+    );
+    if (error instanceof UsageError) throw new JobApiConfigError(message);
+    throw new SignalingServerUnreachableError(message, { cause: error });
   }
 }
 

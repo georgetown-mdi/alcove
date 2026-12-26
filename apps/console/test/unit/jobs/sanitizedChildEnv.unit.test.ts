@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
+import { PROXY_VARIABLES } from "@alcove/testkit/connectProxy";
 import { sanitizedChildEnv } from "@jobs/cliDriver";
 
 import { stubPlatform } from "../../utils/stubPlatform";
@@ -14,6 +15,7 @@ const FORWARDED = [
   "OPENSSL_MODULES",
   "NODE_EXTRA_CA_CERTS",
   "NODE_OPTIONS",
+  ...PROXY_VARIABLES,
 ];
 
 const FORWARDED_ON_WINDOWS = [

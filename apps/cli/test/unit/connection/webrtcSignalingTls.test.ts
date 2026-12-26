@@ -1,11 +1,18 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import net from "node:net";
+
+import { expect, onTestFinished, test, vi } from "vitest";
 
 import {
   AUTHENTICATION_FAILED_EXIT_CODE,
   UNAVAILABLE_EXIT_CODE,
 } from "@alcove/cli-contract";
+import {
+  PROXY_VARIABLES,
+  startConnectProxy,
+} from "@alcove/testkit/connectProxy";
 import { AuthenticationError } from "@alcove/errors/errors";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { useEnvironmentProxy } from "@alcove/connection-settings/environmentProxy";
 
 import {
   BrokerUnreachableError,
@@ -14,10 +21,7 @@ import {
   SIGNALING_SOCKET_FAILED_MESSAGE,
   connectToBroker,
 } from "../../../src/connection/webrtc/brokerClient";
-import {
-  environmentProxyingConfigured,
-  probeSignalingCertificate,
-} from "../../../src/connection/webrtc/signalingTls";
+import { probeSignalingCertificate } from "../../../src/connection/webrtc/signalingTls";
 import {
   buildErrorEvent,
   classifyTerminalError,
@@ -30,57 +34,22 @@ import type {
   BrokerMessage,
 } from "../../../src/connection/webrtc/brokerClient";
 import type { SignalingCertificateProbe } from "../../../src/connection/webrtc/signalingTls";
+import type { AddressInfo } from "node:net";
 
 /**
  * What a failed signaling socket tells the operator about the certificate, and
- * which failures are asked about at all -- a run whose dial the environment
- * routes through a proxy among them, where the answer would be about a
- * connection that run never made and so is not asked for.
+ * which failures are asked about at all: a dial that went through a proxy is
+ * not, since the answer would be about a connection that run never made.
  *
  * The certificate answer itself is measured against a real TLS listener in
- * test/integration/webrtc/signalingCertificate.test.ts, and which environment
- * and command line a `wss://` dial is proxied on against a real CONNECT proxy
- * in the same file; here the probe is scripted and the environment stubbed, so
- * the answers and a hostile one can each be driven.
+ * test/integration/webrtc/signalingCertificate.test.ts; here the probe is
+ * scripted, so the answers and a hostile one can each be driven.
  */
-
-/**
- * Every variable the proxy answer reads, cleared before each test: what the
- * developer's own shell exports must not decide which message these assert.
- */
-const PROXY_VARIABLES = [
-  "NODE_OPTIONS",
-  "NODE_USE_ENV_PROXY",
-  "HTTPS_PROXY",
-  "https_proxy",
-  "HTTP_PROXY",
-  "http_proxy",
-  "ALL_PROXY",
-  "all_proxy",
-  "npm_config_proxy",
-];
-
-/**
- * The command line this run started under, restored after each test: the
- * proxy answer reads `process.execArgv`, and the flags the test runner itself
- * was started with must not decide which message these assert either.
- */
-const STARTED_UNDER = process.execArgv;
 
 /** What a socket that registered and then failed reports. */
 const SOCKET_FAILED_WHILE_WAITING =
   "The connection to the coordination server failed while this side waited " +
   "for your partner.";
-
-beforeEach(() => {
-  for (const variable of PROXY_VARIABLES) vi.stubEnv(variable, "");
-  process.execArgv = [];
-});
-
-afterEach(() => {
-  process.execArgv = STARTED_UNDER;
-  vi.unstubAllEnvs();
-});
 
 const LOCATION: BrokerLocation = {
   host: "signal.example",
@@ -285,27 +254,55 @@ test("a socket that fails after registering reports at once, asking nothing", as
   await vi.waitFor(() => expect(closes).toHaveLength(1));
 });
 
-test("a run configured for an environment proxy is asked nothing", async () => {
-  vi.stubEnv("NODE_USE_ENV_PROXY", "1");
-  vi.stubEnv("HTTPS_PROXY", "http://proxy.invalid:8080");
-  const socket = new FakeSocket();
+/**
+ * Register at `location` through the socket the client itself dials, on a run
+ * using a proxy that refuses every connection, and report the failure, whether
+ * the probe was asked anything, and what the proxy was asked for.
+ */
+async function failureUnderProxy(
+  location: BrokerLocation,
+  noProxy?: string,
+): Promise<{ dials: number; failure: Error; reached: Array<string> }> {
+  const proxy = await startConnectProxy({ refuse: true });
+  for (const name of PROXY_VARIABLES) vi.stubEnv(name, undefined);
+  vi.stubEnv("HTTPS_PROXY", `http://${proxy.address}`);
+  vi.stubEnv("HTTP_PROXY", `http://${proxy.address}`);
+  vi.stubEnv("NO_PROXY", noProxy);
+  const undo = useEnvironmentProxy();
+  onTestFinished(async () => {
+    undo();
+    vi.unstubAllEnvs();
+    await proxy.close();
+  });
   const { probe, dials } = countingProbe(
     Promise.resolve("DEPTH_ZERO_SELF_SIGNED_CERT"),
   );
   const failure = await connectToBroker({
-    location: LOCATION,
+    location,
     id: LOCAL_ID,
     handlers: { onMessage: () => {}, onClose: () => {} },
-    socketFactory: () => {
-      queueMicrotask(() => socket.fail());
-      return socket as unknown as WebSocket;
-    },
     certificateProbe: probe,
   }).then(
     () => new Error("the registration was expected to fail"),
     (err: unknown) => err as Error,
   );
-  expect(dials()).toBe(0);
+  return { dials: dials(), failure, reached: proxy.reached };
+}
+
+/** A port of this machine that nothing listens on, and that Node's `WebSocket`
+ * does not refuse to dial. */
+async function closedPort(): Promise<number> {
+  const server = net.createServer();
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  await new Promise((resolve) => server.close(resolve));
+  return port;
+}
+
+test("a dial that went through the proxy is asked nothing", async () => {
+  const { dials, failure, reached } = await failureUnderProxy(LOCATION);
+  expect(reached).toEqual(["signal.example:9000"]);
+  expect(dials).toBe(0);
   expect(failure.message).toBe(SIGNALING_PROXIED_FAILED_MESSAGE);
   const rendered = sanitizeErrorForDisplay(failure);
   // The operator is told the check was not made, and still given the remedy
@@ -315,185 +312,34 @@ test("a run configured for an environment proxy is asked nothing", async () => {
   expect(rendered).not.toContain("certificate check reported");
 });
 
-/**
- * Fail a `wss://` registration before the broker confirms it, on a run the
- * caller has configured a proxy for, and report what the operator is told and
- * whether the probe was asked anything.
- */
-async function proxiedRegistrationFailure(): Promise<{
-  dials: number;
-  failure: Error;
-}> {
-  const socket = new FakeSocket();
-  const { probe, dials } = countingProbe(
-    Promise.resolve("DEPTH_ZERO_SELF_SIGNED_CERT"),
+test.each([
+  {
+    name: "a dial NO_PROXY keeps off the proxy",
+    host: "direct.invalid",
+    noProxy: "direct.invalid",
+  },
+  { name: "a dial to this machine's loopback address", host: "127.0.0.1" },
+])("$name has its certificate checked", async ({ host, noProxy }) => {
+  const { dials, failure, reached } = await failureUnderProxy(
+    { ...LOCATION, host, port: await closedPort() },
+    noProxy,
   );
-  const failure = await connectToBroker({
-    location: LOCATION,
-    id: LOCAL_ID,
-    handlers: { onMessage: () => {}, onClose: () => {} },
-    socketFactory: () => {
-      queueMicrotask(() => socket.fail());
-      return socket as unknown as WebSocket;
-    },
-    certificateProbe: probe,
-  }).then(
-    () => new Error("the registration was expected to fail"),
-    (err: unknown) => err as Error,
-  );
-  return { dials: dials(), failure };
-}
-
-test("a run started with the proxy flag is asked nothing", async () => {
-  // The flag opts proxying in where `NODE_USE_ENV_PROXY` is unset, so this
-  // run's dial went through the proxy as the variable's run did, and its
-  // failure is answered the same way.
-  vi.stubEnv("HTTPS_PROXY", "http://proxy.invalid:8080");
-  process.execArgv = ["--use-env-proxy"];
-  const { dials, failure } = await proxiedRegistrationFailure();
-  expect(dials).toBe(0);
-  expect(failure.message).toBe(SIGNALING_PROXIED_FAILED_MESSAGE);
+  expect(reached).toEqual([]);
+  expect(dials).toBe(1);
+  expect(failure.message).toBe(SIGNALING_CERTIFICATE_FAILED_MESSAGE);
 });
 
-test("a run flagged through NODE_OPTIONS is asked nothing", async () => {
-  // Node reads the same flag from `NODE_OPTIONS`, which is how a container or a
-  // service manager sets it where the command line is not theirs to write.
-  vi.stubEnv("HTTPS_PROXY", "http://proxy.invalid:8080");
-  vi.stubEnv("NODE_OPTIONS", "--use-env-proxy");
-  const { dials, failure } = await proxiedRegistrationFailure();
-  expect(dials).toBe(0);
-  expect(failure.message).toBe(SIGNALING_PROXIED_FAILED_MESSAGE);
-});
-
-test("a plaintext dial is told of no certificate, proxied or not", async () => {
-  // A `ws://` dial presents no certificate on either path, so neither the
-  // verification failure nor the skipped check applies to it: both would name
-  // a check that was never going to run and a trust store nothing consults.
-  for (const proxied of [true, false]) {
-    if (proxied) {
-      vi.stubEnv("NODE_USE_ENV_PROXY", "1");
-      vi.stubEnv("HTTPS_PROXY", "http://proxy.invalid:8080");
-    }
-    const socket = new FakeSocket();
-    const { probe, dials } = countingProbe(
-      Promise.resolve("DEPTH_ZERO_SELF_SIGNED_CERT"),
-    );
-    const failure = await connectToBroker({
-      location: { ...LOCATION, secure: false },
-      id: LOCAL_ID,
-      handlers: { onMessage: () => {}, onClose: () => {} },
-      socketFactory: () => {
-        queueMicrotask(() => socket.fail());
-        return socket as unknown as WebSocket;
-      },
-      certificateProbe: probe,
-    }).then(
-      () => new Error("the registration was expected to fail"),
-      (err: unknown) => err as Error,
-    );
-    expect({ proxied, dials: dials(), message: failure.message }).toEqual({
-      proxied,
-      dials: 0,
-      message: SIGNALING_SOCKET_FAILED_MESSAGE,
-    });
-    const rendered = sanitizeErrorForDisplay(failure);
-    expect(rendered).not.toContain("TLS certificate");
-    expect(rendered).not.toContain("did not check whether");
-    expect(rendered).not.toContain("NODE_EXTRA_CA_CERTS");
-  }
-});
-
-test("a proxied run's drop after registering reports the plain failure", async () => {
-  // The registered socket completed its handshake through whatever path it
-  // took, so a drop after it is not a certificate question on a proxied run
-  // either, and saying a check was skipped would name one that had passed.
-  vi.stubEnv("NODE_USE_ENV_PROXY", "1");
-  vi.stubEnv("HTTPS_PROXY", "http://proxy.invalid:8080");
-  const socket = new FakeSocket();
-  const closes: Array<Error> = [];
-  const { probe, dials } = countingProbe(
-    new Promise<string | undefined>(() => {}),
-  );
-  const client = await connectToBroker({
-    location: LOCATION,
-    id: LOCAL_ID,
-    handlers: {
-      onMessage: () => {},
-      onClose: (error) => closes.push(error),
-    },
-    socketFactory: () => {
-      queueMicrotask(() => socket.register());
-      return socket as unknown as WebSocket;
-    },
-    certificateProbe: probe,
+test("a plaintext dial through the proxy is told of no certificate", async () => {
+  const { dials, failure, reached } = await failureUnderProxy({
+    ...LOCATION,
+    secure: false,
   });
-  socket.fail();
-  expect(dials()).toBe(0);
-  expect(closes[0]?.message).toBe(SOCKET_FAILED_WHILE_WAITING);
-  client.close();
-});
-
-test("which environment configures a proxy for the dial", () => {
-  // The routing these mirror is measured against a real CONNECT proxy in
-  // test/integration/webrtc/signalingCertificate.test.ts, row for row; what is
-  // pinned here is that the answer follows it, a variable Node does not read,
-  // an opt-in spelling that does not opt in and an empty value included.
-  const proxy = "http://proxy.invalid:8080";
-  for (const [configured, environment, nodeArgs] of [
-    [true, { NODE_USE_ENV_PROXY: "1", HTTPS_PROXY: proxy }, []],
-    [true, { NODE_USE_ENV_PROXY: "1", https_proxy: proxy }, []],
-    [true, { NODE_USE_ENV_PROXY: "1", HTTP_PROXY: proxy }, []],
-    [true, { NODE_USE_ENV_PROXY: "1", http_proxy: proxy }, []],
-    [false, { NODE_USE_ENV_PROXY: "1" }, []],
-    [false, { NODE_USE_ENV_PROXY: "1", HTTPS_PROXY: "" }, []],
-    [false, { NODE_USE_ENV_PROXY: "1", ALL_PROXY: proxy }, []],
-    [false, { NODE_USE_ENV_PROXY: "1", all_proxy: proxy }, []],
-    [false, { NODE_USE_ENV_PROXY: "1", npm_config_proxy: proxy }, []],
-    [false, { NODE_USE_ENV_PROXY: "true", HTTPS_PROXY: proxy }, []],
-    [false, { NODE_USE_ENV_PROXY: "TRUE", HTTPS_PROXY: proxy }, []],
-    [false, { NODE_USE_ENV_PROXY: "yes", HTTPS_PROXY: proxy }, []],
-    [false, { NODE_USE_ENV_PROXY: "0", HTTPS_PROXY: proxy }, []],
-    [false, { NODE_USE_ENV_PROXY: "01", HTTPS_PROXY: proxy }, []],
-    [false, { NODE_USE_ENV_PROXY: " 1", HTTPS_PROXY: proxy }, []],
-    [false, { HTTPS_PROXY: proxy }, []],
-    [true, { HTTPS_PROXY: proxy }, ["--use-env-proxy"]],
-    [true, { HTTPS_PROXY: proxy }, ["--use_env_proxy"]],
-    [true, { HTTPS_PROXY: proxy }, ["--use-env-proxy=false"]],
-    [true, { HTTPS_PROXY: proxy, NODE_OPTIONS: "--use-env-proxy" }, []],
-    [true, { HTTPS_PROXY: proxy, NODE_OPTIONS: '"--use-env-proxy"' }, []],
-    [
-      true,
-      { HTTPS_PROXY: proxy, NODE_OPTIONS: "--no-use-env-proxy" },
-      ["--use-env-proxy"],
-    ],
-    [false, { HTTPS_PROXY: "" }, ["--use-env-proxy"]],
-    [false, { HTTPS_PROXY: proxy }, ["--use-env-proxy", "--no-use-env-proxy"]],
-    [
-      false,
-      { HTTPS_PROXY: proxy },
-      ["--use-env-proxy", "--no-use-env-proxy=true"],
-    ],
-    [
-      false,
-      { HTTPS_PROXY: proxy, NODE_OPTIONS: "--use-env-proxy" },
-      ["--no-use-env-proxy"],
-    ],
-    [
-      false,
-      { NODE_USE_ENV_PROXY: "1", HTTPS_PROXY: proxy },
-      ["--no-use-env-proxy"],
-    ],
-  ] satisfies Array<[boolean, Record<string, string>, Array<string>]>) {
-    for (const variable of PROXY_VARIABLES) vi.stubEnv(variable, "");
-    for (const [variable, value] of Object.entries(environment))
-      vi.stubEnv(variable, value);
-    process.execArgv = nodeArgs;
-    expect({
-      environment,
-      nodeArgs,
-      configured: environmentProxyingConfigured(),
-    }).toEqual({ environment, nodeArgs, configured });
-  }
+  expect(reached).toEqual(["signal.example:9000"]);
+  expect(dials).toBe(0);
+  expect(failure.message).toBe(SIGNALING_SOCKET_FAILED_MESSAGE);
+  const rendered = sanitizeErrorForDisplay(failure);
+  expect(rendered).not.toContain("TLS certificate");
+  expect(rendered).not.toContain("NODE_EXTRA_CA_CERTS");
 });
 
 test("a plaintext location is answered without opening a socket", async () => {

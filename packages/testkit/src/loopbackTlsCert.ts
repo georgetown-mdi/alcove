@@ -3,6 +3,8 @@ import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
+import { PROXIED_HOST, PROXIED_IPV6 } from "./connectProxy.ts";
+
 /** A throwaway key pair for a loopback test server. */
 export interface LoopbackTlsCert {
   key: string;
@@ -29,7 +31,9 @@ export interface LoopbackTlsCert {
  *
  * The certificate holds both loopback names in its subject alternative name,
  * so it serves a client that dials `localhost` and one that dials `127.0.0.1`
- * with verification on and no dependence on how the name resolves.
+ * with verification on and no dependence on how the name resolves. It holds
+ * {@link PROXIED_HOST} and {@link PROXIED_IPV6} too, for a client that reaches
+ * the server through the test proxy.
  */
 export const loopbackTlsCert: LoopbackTlsCert | null =
   process.platform === "win32" ? null : mintLoopbackTlsCert();
@@ -66,7 +70,7 @@ function mintLoopbackTlsCert(): LoopbackTlsCert | null {
         "-subj",
         "/CN=localhost",
         "-addext",
-        "subjectAltName=DNS:localhost,IP:127.0.0.1",
+        `subjectAltName=DNS:localhost,IP:127.0.0.1,DNS:${PROXIED_HOST},IP:${PROXIED_IPV6}`,
       ],
       { stdio: "pipe" },
     );

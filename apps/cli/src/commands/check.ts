@@ -43,6 +43,7 @@ import {
 } from "@alcove/failure-causes/checkProblem";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { withTimeout } from "@alcove/connection-settings/promise";
+import { proxyFailureSteps } from "@alcove/connection-settings/environmentProxy";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
@@ -1619,6 +1620,9 @@ export async function handler(argv: Arguments): Promise<void> {
       });
       if (argv["json"] === true && relays?.refusal !== undefined)
         log.error(renderFailureForOperator(relays.refusal));
+      if (relays !== undefined && relays.refusal === undefined)
+        for (const step of proxyFailureSteps())
+          log.warn(redactAndSanitizeForDisplay(step));
       const output: CheckOutput = {
         version: CHECK_OUTPUT_VERSION,
         problems,

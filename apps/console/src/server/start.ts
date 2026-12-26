@@ -1,5 +1,12 @@
 import { getLogger, setLogLevel } from "@alcove/untrusted-text/logger";
-import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import {
+  onProxyNotice,
+  useEnvironmentProxy,
+} from "@alcove/connection-settings/environmentProxy";
+import {
+  redactAndSanitizeForDisplay,
+  sanitizeErrorForDisplay,
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
   bootSftpCredentialScratchDir,
@@ -92,6 +99,11 @@ export async function startConsoleServer(options: {
   const config = loadServerConfig();
   setLogLevel(config.LOG_LEVEL);
   const log = getLogger("console-server");
+
+  useEnvironmentProxy();
+  onProxyNotice(({ level, text }) =>
+    log[level](redactAndSanitizeForDisplay(text)),
+  );
 
   bootSftpCredentialScratchDir();
   warnJobApiProfileMismatch();

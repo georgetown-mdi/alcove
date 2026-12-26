@@ -335,6 +335,7 @@ describe("buildRunEvents", () => {
       "line from undeclaredColumns",
       "line from writeWithoutRenaming",
       "line from invitationRelayEnrollment",
+      "line from networkProxy",
     ]);
     expect(state.warnings).toEqual([
       ...WARNING_SOURCES.filter(

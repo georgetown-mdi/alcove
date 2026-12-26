@@ -21,6 +21,7 @@ import {
   pairsFromResultCsv,
   resultFileIn,
 } from "@alcove/testkit/cliParty";
+import { withoutProxyVariables } from "@alcove/testkit/connectProxy";
 
 import { trackChild } from "../utils/childProcess.ts";
 
@@ -173,7 +174,7 @@ export function requireBuiltCli(program: CliProgram): void {
 }
 
 /** Spawn `alcove <args>` in `cwd`, killed at `deadlineMs`, with `env` added
- * to this process's environment. */
+ * to this process's environment less its proxy variables. */
 export function spawnCli(
   program: CliProgram,
   args: Array<string>,
@@ -182,7 +183,7 @@ export function spawnCli(
   const child = spawn(program.executable, [program.entry, ...args], {
     cwd: options.cwd,
     stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, ...options.env },
+    env: { ...withoutProxyVariables(process.env), ...options.env },
   });
   const stopTracked = trackChild(child);
 

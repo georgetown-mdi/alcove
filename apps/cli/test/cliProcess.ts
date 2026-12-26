@@ -3,6 +3,8 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { withoutProxyVariables } from "@alcove/testkit/connectProxy";
+
 import { stopChild } from "./stopChild";
 
 /**
@@ -89,7 +91,7 @@ export function startCli(params: {
       : [require.resolve("tsx/cli"), cliEntry, ...args],
     {
       cwd,
-      env: { ...process.env, ...env },
+      env: { ...withoutProxyVariables(process.env), ...env },
       stdio: eventStream
         ? ["pipe", "pipe", "pipe", "pipe"]
         : ["pipe", "pipe", "pipe"],

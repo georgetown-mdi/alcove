@@ -1,10 +1,12 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import {
   UNAVAILABLE_EXIT_CODE,
   UNCAUGHT_ERROR_EXIT_CODE,
   USAGE_EXIT_CODE,
 } from "@alcove/cli-contract";
+
+import { PROXY_VARIABLES } from "@alcove/testkit/connectProxy";
 
 import { armProcessReturnGate } from "../../src/util/exitGate";
 
@@ -21,7 +23,12 @@ vi.mock("../../src/util/exitGate", () => ({
   armProcessReturnGate: vi.fn(),
 }));
 
+beforeEach(() => {
+  for (const name of PROXY_VARIABLES) vi.stubEnv(name, undefined);
+});
+
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   parseAsync.mockReset();
   vi.mocked(armProcessReturnGate).mockReset();

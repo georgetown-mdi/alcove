@@ -1020,8 +1020,8 @@ test("an unverified coordination server certificate names NODE_EXTRA_CA_CERTS, a
       "container, mount the file read-only and use its path there); otherwise " +
       "check that this computer can reach connection.server.host on " +
       "connection.server.port. To check whether the certificate is the " +
-      "cause, run without NODE_USE_ENV_PROXY or " +
-      "--use-env-proxy.",
+      "cause, run with NODE_USE_ENV_PROXY=0, which connects without the " +
+      "proxy.",
   );
 });
 

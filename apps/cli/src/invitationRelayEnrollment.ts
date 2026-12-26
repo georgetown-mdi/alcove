@@ -11,6 +11,7 @@ import {
   invitationRelayNotEnrolledStatement,
 } from "@alcove/core/relayCheck";
 import { enrollRelayKeyWithinWait } from "@alcove/core/relayRegistrarClient";
+import { proxyFailureSteps } from "@alcove/connection-settings/environmentProxy";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { WARNING_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { HandshakeSecretKind } from "@alcove/core/auth";
@@ -111,8 +112,10 @@ export function reportInvitationRelayEnrollment(
     );
     return;
   }
-  const warning =
-    prefix + invitationRelayNotEnrolledWarning(registrarUrl, enrollment.detail);
+  const warning = [
+    prefix + invitationRelayNotEnrolledWarning(registrarUrl, enrollment.detail),
+    ...proxyFailureSteps(registrarUrl),
+  ].join(" ");
   sinks.log.info(
     redactAndSanitizeForDisplay(warning, {
       maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,

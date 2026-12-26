@@ -68,7 +68,15 @@ export const LIBRARY_MODULES = [
     module: "node:child_process",
     reason: "running the system tools that set a file's access list",
   },
+  {
+    module: "node:diagnostics_channel",
+    reason: "learning which connections went through the network's proxy",
+  },
   { module: "node:fs", reason: "reading and writing a party's own files" },
+  {
+    module: "node:http",
+    reason: "turning on the network's proxy for the process",
+  },
   { module: "node:path", reason: "file paths" },
   { module: "node:util", reason: "comparing two parsed values" },
   { module: "papaparse", reason: "CSV parsing" },

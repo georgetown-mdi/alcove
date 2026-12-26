@@ -489,6 +489,20 @@ const WINDOWS_CHILD_ENV = [
 ] as const;
 
 /**
+ * The variables the CLI reads the network's proxy from, in both spellings.
+ * One can hold the proxy's password, which the CLI never prints.
+ */
+const PROXY_CHILD_ENV = [
+  "HTTPS_PROXY",
+  "https_proxy",
+  "HTTP_PROXY",
+  "http_proxy",
+  "NO_PROXY",
+  "no_proxy",
+  "NODE_USE_ENV_PROXY",
+] as const;
+
+/**
  * A minimal child environment, so the driven CLI inherits no ambient secrets
  * from the server process and behaves deterministically. It forwards, each
  * only when the server has it, PATH, HOME, LANG, LC_ALL and TZ; the OpenSSL
@@ -496,10 +510,10 @@ const WINDOWS_CHILD_ENV = [
  * crypto provider as the server (on the -fips image, the FIPS provider); and
  * the operator's Node settings NODE_EXTRA_CA_CERTS and NODE_OPTIONS, so the CLI
  * trusts the certificate authority and runs under the heap ceiling the server
- * was started with. The job's own inputs reach the child through files in its
- * workdir, not the environment. Shared with the host-key probe driver
- * ({@link ../jobs/sftpProbe}), which spawns the same CLI binary under the same
- * minimal environment. On Windows it also forwards
+ * was started with; and {@link PROXY_CHILD_ENV}. The job's own inputs reach
+ * the child through files in its workdir, not the environment. Shared with the
+ * host-key probe driver ({@link ../jobs/sftpProbe}), which spawns the same CLI
+ * binary under the same minimal environment. On Windows it also forwards
  * {@link WINDOWS_CHILD_ENV}.
  */
 export function sanitizedChildEnv(): NodeJS.ProcessEnv {
@@ -514,6 +528,7 @@ export function sanitizedChildEnv(): NodeJS.ProcessEnv {
     "OPENSSL_MODULES",
     "NODE_EXTRA_CA_CERTS",
     "NODE_OPTIONS",
+    ...PROXY_CHILD_ENV,
     ...(process.platform === "win32" ? WINDOWS_CHILD_ENV : []),
   ]) {
     const value = process.env[name];

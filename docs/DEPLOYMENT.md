@@ -10,7 +10,7 @@ This document covers the deployment and operation of the supporting services Alc
 
 Every link an Alcove deployment opens, by role. "Out" means the named party opens the connection; "in" means it accepts one. A default port is the one used when the configuration names none. Each row links to the field or command that sets it, which is the authoritative statement. What each service's operator can observe is in [PRIVACY.md](../PRIVACY.md#what-supporting-services-can-observe), and which links have the application-layer encryption is in [SECURITY_DESIGN.md](SECURITY_DESIGN.md#channel-security).
 
-Not documented for any role: the ports and transports of a direct (non-relayed) WebRTC path between the two parties, and whether a WebRTC exchange works on an IPv6-only network. What works behind an explicit HTTP proxy, or with only TCP 443 out, is in [Behind an HTTP proxy, or with only TCP 443 out](#behind-an-http-proxy-or-with-only-tcp-443-out). How a coordination-server certificate failure is reported when Node's environment proxying is on is in [CLI.md](CLI.md#when-a-webrtc-exchange-does-not-connect).
+Not documented for any role: the ports and transports of a direct (non-relayed) WebRTC path between the two parties, and whether a WebRTC exchange works on an IPv6-only network. What works behind an explicit HTTP proxy, or with only TCP 443 out, is in [Behind an HTTP proxy, or with only TCP 443 out](#behind-an-http-proxy-or-with-only-tcp-443-out). How a coordination-server certificate failure is reported when the connection went through a proxy is in [CLI.md](CLI.md#when-a-webrtc-exchange-does-not-connect).
 
 ### CLI over SFTP
 
@@ -100,7 +100,7 @@ These are WebRTC exchanges measured on local container networks, with one party 
 
 | Restricted party | Its only way out | Outcome | Path | What to set |
 | ---------------- | ---------------- | ------- | ---- | ----------- |
-| Command line app | An explicit HTTP proxy | Completes | WebSocket relay | `NODE_USE_ENV_PROXY=1` with `HTTPS_PROXY` |
+| Command line app | An explicit HTTP proxy | Completes | WebSocket relay | `HTTPS_PROXY` |
 | Browser | An explicit HTTP proxy | Completes | TURN over TLS | The proxy, in the browser's settings |
 | Command line app | TCP 443 | Completes | TURN over TLS | No setting |
 | Browser | TCP 443 | Completes | TURN over TLS | No setting |
@@ -113,9 +113,10 @@ What the network and the exchange need:
 
 The command line app behind a proxy:
 
-- **Set both variables.** `NODE_USE_ENV_PROXY=1` and `HTTPS_PROXY`; the run also set `HTTP_PROXY` to the same address. The exchange moved to the WebSocket relay about 40 s after the run started, and its TURN connection did not go through the proxy.
-- **Without `NODE_USE_ENV_PROXY=1`** it does not connect. It exits 69 with `Could not connect to the coordination server.` after its `--peer-timeout`, which the run set to two minutes.
-- **The console** passes no proxy variable to the command line app ([CONSOLE.md](CONSOLE.md#running-the-container)). Behind a proxy, run `alcove` yourself.
+- **Set `HTTPS_PROXY`** to the proxy's address ([what goes through it, and the line that names it](CLI.md#when-a-webrtc-exchange-does-not-connect)). In a container, pass it with `--env HTTPS_PROXY=http://proxy.example:8080`. The measured run also set `HTTP_PROXY` to the same address and `NODE_USE_ENV_PROXY=1`, Node's own switch for the same proxy. The exchange moved to the WebSocket relay about 40 s after the run started, and its TURN connection did not go through the proxy.
+- **List internal hosts in `NO_PROXY`.** Vault, a coordination server or a relay on your own network is otherwise asked for through the proxy.
+- **With no proxy used** it does not connect. It exits 69 with `Could not connect to the coordination server.` after its `--peer-timeout`, which the run set to two minutes.
+- **The console** passes the proxy variables on to the command line app and uses them itself ([CONSOLE.md](CONSOLE.md#running-the-container)).
 
 Not measured:
 
@@ -125,7 +126,7 @@ Not measured:
 - `HTTPS_PROXY` with no WebSocket relay in the exchange;
 - a command line party that invites, a browser that accepts, or a browser other than Chromium;
 - the command line app's other HTTPS requests: a web app's `/alcove.json`, a provisioning endpoint, and Cloudflare's TURN credential API;
-- a console run with only TCP 443 out.
+- a console run behind a proxy, or with only TCP 443 out.
 
 ## How large an exchange can be
 
@@ -1239,7 +1240,7 @@ In the manifests above:
 - **Remove the key volume** and its claim, and the `--key-file` argument; the run does not read the key file when `key_store` is set.
 - **Run the pod as the bound service account**, `serviceAccountName: alcove-runner`, with its token mounted, which is the default. A token at another path is named with `key_store.auth.service_account_token`.
 - **Set `concurrencyPolicy: Forbid`** as before. A second copy that runs anyway has its write refused by the check-and-set and exits 69, and the recovery is in [Out-of-sync tokens](CLI.md#out-of-sync-tokens).
-- **Allow egress to Vault's address**, beside the exchange's own ([Egress](#egress)).
+- **Allow egress to Vault's address**, beside the exchange's own ([Egress](#egress)). Where the pod's environment sets `HTTPS_PROXY`, list Vault's host in `NO_PROXY` too.
 - **A Vault certificate from a private CA** is trusted by mounting that CA's certificate, from a `ConfigMap`, and naming the file in the container's `NODE_EXTRA_CA_CERTS` environment variable. Without it, the run stops before it connects with `fetch failed (UNABLE_TO_VERIFY_LEAF_SIGNATURE)`.
 - **The configuration can stay read-only** for every run, as the [Volumes](#volumes) list says, once nothing is left for a run to record in it: set `connection.server.host_key_fingerprint` on `sftp`, and `signing.partner_fingerprint` under `signing.mode: certificate`, before the first scheduled run.
 
@@ -1360,7 +1361,7 @@ serviceAccount:
 - **Leave `key_store` out of `config.alcoveYaml`**: the chart refuses a configuration that already holds the block. With `config.existingConfigMap`, `keyStore` is refused. You can write `key_store` into that ConfigMap yourself, and the chart then still creates the key claim, which the run does not use.
 - **No Vault token or other secret is a value.** The run signs in with the pod's service account token, which Kubernetes mounts into every pod.
 - **Provisioning** is the same steps as above: the provisioning Job's `alcove exchange --invitation` writes the secret's first version, which needs the `create` capability in the Vault policy while it runs.
-- **Allow egress to Vault's address**, as for the manifests.
+- **Allow egress to Vault's address**, as for the manifests, and list its host in `NO_PROXY` where `extraEnv` sets `HTTPS_PROXY`.
 - **A Vault certificate from a private CA** is trusted by putting that CA's certificate in a `ConfigMap` and naming it in `caCertificate`: the chart mounts the certificate read-only and names the file in the container's `NODE_EXTRA_CA_CERTS` environment variable. Without it, the run stops before it connects with `fetch failed (UNABLE_TO_VERIFY_LEAF_SIGNATURE)`. Create the `ConfigMap` with `kubectl create configmap vault-ca --from-file=ca.crt=./vault-ca.pem`, and set:
 
   ```yaml
