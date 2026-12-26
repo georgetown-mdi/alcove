@@ -1094,11 +1094,25 @@ In Windows PowerShell 5.1 or PowerShell 7:
 
 Each matching file gets a line ending in `OK`. A line ending in `FAILED` or `FAILED open or read` names a file that changed or is missing: copy the folder again, then repeat the image check and this one.
 
-**What this does not cover.** The check does not report a file added to the folder, or find damage done before the list was made. A folder and a list changed together pass. These steps do not cover loading the folder into Docker.
+**If the folder came without a list, or with the list beside it,** also compare each file with its name, on Linux or a Mac. The comparison marks an altered or shortened file under `blobs/sha256` with `FAILED`, whoever made the list, prints nothing when all match, and does not find a missing file.
+
+On Linux:
+
+```sh
+(cd alcove-image/blobs/sha256 && for f in *; do echo "$f  $f"; done | sha256sum -c --quiet)
+```
+
+On a Mac:
+
+```sh
+(cd alcove-image/blobs/sha256 && for f in *; do echo "$f  $f"; done | shasum -a 256 -c --quiet)
+```
+
+**What this does not cover.** The check against the list does not report a file added to the folder, or find damage done before the list was made. A folder and a list changed together pass it, and the comparison does not find a file missing from such a folder. These steps do not cover loading the folder into Docker.
 
 **On a network that reaches only the registry**, copy there a `trusted_root.json` made as above for the release you are checking, and add `--trusted-root trusted_root.json` to the `cosign verify` or `cosign verify-attestation` command for ghcr.io. Both passed on a network that allowed only `ghcr.io` and `pkg-containers.githubusercontent.com`.
 
-These checks were run on 2026-12-25 with Cosign v3.1.7, on v0.9.0-beta.2's default image from ghcr.io and its manifest, and passed. With the network cut, a check that named a different signer for the image was refused, and so was an altered manifest. The checksum list was run on 2026-12-26, on a Mac with a saved folder of the same image and on Linux with stand-in files in the same layout ([A damaged layer](notes/cosign-keyless-signing.md#a-damaged-layer)). The PowerShell commands have not been run. The Docker Hub copy, the FIPS variant, and the SFTP relay image were not tried this way.
+These checks were run on 2026-12-25 with Cosign v3.1.7, on v0.9.0-beta.2's default image from ghcr.io and its manifest, and passed. With the network cut, a check that named a different signer for the image was refused, and so was an altered manifest. The comparison of file names was run on 2026-12-26 on a saved folder of the same image, on a Mac and in a Linux container. The checksum list was run the same day, on a Mac with that folder and on Linux with stand-in files in the same layout ([A damaged layer](notes/cosign-keyless-signing.md#a-damaged-layer)). The PowerShell commands have not been run. The Docker Hub copy, the FIPS variant, and the SFTP relay image were not tried this way.
 
 ### Source integrity
 

@@ -348,7 +348,7 @@ It then copied the folder and damaged one file in each copy: the largest
 - The checksum list was made in the undamaged folder with
   `find . -type f -exec shasum -a 256 {} +`, then checked in each copy with
   `shasum -a 256 -c`.
-- The stand-in folder column is the Linux commands of the release page, run on
+- The stand-in folder column is the release page's Linux list commands, run on
   2026-12-26 with coreutils 9.1 in a Linux container. The folder had the layout
   `cosign save` writes and random files, the damaged one 100 MB. `cosign` was
   not run on it.
@@ -357,9 +357,9 @@ It then copied the folder and damaged one file in each copy: the largest
   warning and exit 0. With CRLF line ends, `sha256sum` passed the undamaged
   folder and `shasum` failed every file.
 - [RELEASES.md](../RELEASES.md#verifying-without-internet-access) gives the
-  checksum list and not the comparison with file names, which does not find a
-  missing file. With the comparison goes a check of layer files that needs no
-  list kept apart from the folder.
+  checksum list, and the comparison with file names for a folder that came
+  without a list or with the list beside it. The comparison needs no list and
+  does not find a missing file.
 
 ## The Docker Hub copy
 
