@@ -631,7 +631,9 @@ image on UBI 9.
   stopped with `Permission denied`, with FIPS mode on and off. The cause is taken
   to be the script's SELinux label; no AVC record was captured. The recipe in the
   tree mounts them from a stage and has not been run on a host with SELinux.
-- A virtual machine is not one of the certificate's tested environments.
+- Red Hat's certificate for RHEL 9
+  [lists Dell PowerEdge and IBM POWER10 machines](fips-provider-surface.md#no-certificate-covers-the-base-that-ships),
+  not a virtual machine.
 
 **What the measurements do not cover.**
 

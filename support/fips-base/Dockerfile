@@ -14,8 +14,8 @@ ARG ALCOVE_IMAGE=docker.io/gumdi/alcove:latest-fips
 FROM ${ALCOVE_IMAGE} AS alcove
 
 # The scripts the RUN lines below mount. They are not mounted from the build
-# context: with SELinux enforcing, `podman build` cannot read a script mounted
-# that way.
+# context: on RHEL 9.9 with SELinux enforcing, `podman build` could not read a
+# script mounted that way.
 FROM scratch AS scripts
 COPY read-module.sh layer.sh clear-setuid.mjs /
 
