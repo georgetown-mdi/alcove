@@ -23,7 +23,10 @@ import {
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { SigningConfig } from "@alcove/core/config/signing";
-import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
+import type {
+  CertificateBody,
+  SigningIdentity,
+} from "@alcove/core/records/signingIdentity";
 import type { getLogger } from "@alcove/untrusted-text/logger";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
@@ -719,7 +722,7 @@ function nameLeftToCaller(params: {
  * `termsIdentity`. */
 function refuseWrongName(
   file: AcceptIdentityFile,
-  certificate: SigningIdentity["certificate"],
+  certificate: CertificateBody,
 ): void {
   if (certificateAuthorizesIdentity(certificate, file.termsIdentity)) return;
   throw acceptWrongNameRefusal({
