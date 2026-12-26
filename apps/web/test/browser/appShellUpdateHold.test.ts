@@ -1,6 +1,6 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
@@ -11,6 +11,10 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import {
+  AppShellStatus,
+  resetAutomaticApplyNotice,
+} from "@components/AppShellStatus";
+import {
   appShellUpdateHeldHere,
   appShellUpdateHoldLockName,
 } from "@utils/appShellUpdateHold";
@@ -18,14 +22,16 @@ import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
 } from "@psi/managed/managedRecordBuild";
-import { registerAppShell, resetAppShellUpdate } from "@utils/appShellUpdate";
-import { AppShellStatus } from "@components/AppShellStatus";
+import {
+  noteAutomaticAppShellUpdate,
+  resetAppShellUpdate,
+} from "@utils/appShellUpdate";
 import { ManagedConnectionSettings } from "@recurring/ManagedConnectionSettings";
 import { useBeforeUnloadPrompt } from "@exchange/useUnloadGuard";
 
+import { activate, control } from "./keyboardOnly";
 import { createAppMount } from "./renderApp";
-
-import type { ShellContainer, ShellWorker } from "@utils/appShellUpdate";
+import { pageWithUpdateWaiting } from "./waitingAppUpdate";
 
 // What holds back the scheduled runner's apply of a waiting app update, in
 // Chromium, whose Web Locks are what another window reads: an armed leave-page
@@ -71,41 +77,6 @@ describe("an armed leave-page prompt", () => {
 describe("the update banner's Reload", () => {
   afterEach(resetAppShellUpdate);
 
-  /** Register a page with an update waiting, recording in order what pressing
-   * Reload does: ask the waiting worker to take over, and reload. The page
-   * never unloads, as when the user answers the prompt with Stay. */
-  async function pageWithUpdateWaiting(): Promise<Array<string>> {
-    const steps: Array<string> = [];
-    const claims: Array<() => void> = [];
-    const worker = (onMessage: () => void): ShellWorker => ({
-      state: "installed",
-      postMessage: onMessage,
-      addEventListener: () => undefined,
-    });
-    const registration = {
-      installing: null,
-      waiting: worker(() => {
-        steps.push("take over");
-        setTimeout(() => {
-          steps.push("landed");
-          for (const claim of claims) claim();
-        });
-      }),
-      addEventListener: () => undefined,
-      update: () => Promise.resolve(),
-    };
-    const container: ShellContainer = {
-      controller: worker(() => undefined),
-      register: () => Promise.resolve(registration),
-      addEventListener: (_type, listener) => claims.push(listener),
-    };
-    await registerAppShell(container, {
-      reload: () => steps.push("reload"),
-      onPageUnloading: () => undefined,
-    });
-    return steps;
-  }
-
   const reload = () => page.getByRole("button", { name: "Reload" });
 
   test("has the new version take over before the reload", async () => {
@@ -121,6 +92,18 @@ describe("the update banner's Reload", () => {
     await expect.element(reload()).not.toBeInTheDocument();
   });
 
+  test("is reached and pressed from the keyboard", async () => {
+    const steps = await pageWithUpdateWaiting();
+    app.render(createElement(AppShellStatus));
+    await expect.element(reload()).toBeVisible();
+
+    await activate(control("button", "Reload"));
+
+    await vi.waitFor(() => {
+      expect(steps).toEqual(["take over", "landed", "reload"]);
+    });
+  });
+
   test("reloads first while the leave-page prompt is armed", async () => {
     const steps = await pageWithUpdateWaiting();
     app.render([
@@ -132,6 +115,22 @@ describe("the update banner's Reload", () => {
 
     expect(steps).toEqual(["reload"]);
     await expect.element(reload()).toBeVisible();
+  });
+});
+
+describe("the line after an update the scheduled runner applied", () => {
+  beforeEach(resetAutomaticApplyNotice);
+  afterEach(resetAutomaticApplyNotice);
+
+  test("is dismissed from the keyboard", async () => {
+    noteAutomaticAppShellUpdate();
+    app.render(createElement(AppShellStatus));
+    const dismiss = page.getByRole("button", { name: "Dismiss" });
+    await expect.element(dismiss).toBeVisible();
+
+    await activate(control("button", "Dismiss"));
+
+    await expect.element(dismiss).not.toBeInTheDocument();
   });
 });
 

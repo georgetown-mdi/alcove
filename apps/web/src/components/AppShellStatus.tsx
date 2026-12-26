@@ -96,6 +96,11 @@ function useAutomaticApplyNotice(): [boolean, () => void] {
   ];
 }
 
+/** @internal */
+export function resetAutomaticApplyNotice(): void {
+  automaticApplyNotice = undefined;
+}
+
 /**
  * The shell-wide status strip: what the app cannot do right now, above whatever
  * route is rendering.

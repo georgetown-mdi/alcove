@@ -11,19 +11,17 @@ import {
   vi,
 } from "vitest";
 
-import { page } from "vitest/browser";
-
 import "@mantine/core/styles.css";
 
 import { clearManagedExchanges } from "@psi/managed/managedExchangeStore";
 
+import { ROUTE_STATES, leaveRouteState, showRouteState } from "./routeStates";
 import {
   WCAG_TEXT_SPACING_CSS,
   expectLayoutHolds,
   lostContent,
 } from "./reflowChecks";
-import { createAppMount, flushPendingUpdates } from "./renderApp";
-import { ROUTE_STATES } from "./routeStates";
+import { createAppMount } from "./renderApp";
 
 // Each route state under the text spacing WCAG 1.4.12 names, at the
 // project's desktop viewport: no text is clipped and nothing leaves the page.
@@ -57,11 +55,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await flushPendingUpdates();
-  app.unmount();
-  window.location.hash = "";
-  window.localStorage.clear();
-  await clearManagedExchanges();
+  await leaveRouteState(app);
 });
 
 describe("text spacing (WCAG 1.4.12)", () => {
@@ -94,13 +88,9 @@ describe("text spacing (WCAG 1.4.12)", () => {
     }
   });
 
-  for (const { route, state, heading, node } of ROUTE_STATES)
-    test(`${route}: ${state}`, async () => {
-      app.render(await node());
-      await expect
-        .element(page.getByRole("heading", { level: 1, name: heading }))
-        .toBeInTheDocument();
-      await flushPendingUpdates();
+  for (const state of ROUTE_STATES)
+    test(`${state.route}: ${state.state}`, async () => {
+      await showRouteState(app, state);
       expect(lostContent(app.container)).toEqual([]);
     });
 });

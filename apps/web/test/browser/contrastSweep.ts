@@ -399,11 +399,7 @@ export function expectAaClean(
 export async function mountAndSweep(
   app: AppMount,
   scheme: "light" | "dark",
-  {
-    heading,
-    node,
-    settled,
-  }: Pick<RouteState, "heading" | "node"> & { settled?: string },
+  { heading, node, settled }: Pick<RouteState, "heading" | "node" | "settled">,
 ): Promise<SweepResult> {
   app.render(await node(), { forceColorScheme: scheme });
   await expect

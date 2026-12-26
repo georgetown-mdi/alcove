@@ -35,6 +35,11 @@ export interface ReactRouterMockOptions {
    */
   onNavigate?: (options: unknown) => void;
   /**
+   * Called when the component calls `useRouter().invalidate()`. Left unset, it
+   * is a silent no-op.
+   */
+  onInvalidate?: () => void;
+  /**
    * Render a Link's `href` as the path it resolves to: each `$name` segment of
    * `to` filled from `params`, and `#hash` appended. Left unset, the `href` is
    * the unresolved `to` template.
@@ -54,8 +59,9 @@ function resolvedLinkHref(to: string, params: unknown, hash: unknown): string {
 /**
  * Stubs `@tanstack/react-router` down to the boundary the component suites touch:
  * `Link` as a plain anchor exposing `to` as its `href` (resolved, under
- * {@link ReactRouterMockOptions.resolveLinks}), and `useNavigate` as a
- * function returning a navigate that does nothing beyond `onNavigate`.
+ * {@link ReactRouterMockOptions.resolveLinks}), `useNavigate` as a function
+ * returning a navigate that does nothing beyond `onNavigate`, and `useRouter`
+ * as a router whose `invalidate` does nothing beyond `onInvalidate`.
  *
  * A real `RouterProvider` trips a duplicate-React dispatcher error in the browser
  * runner, so the router is stubbed, forwarding remaining props so a styled Link
@@ -94,6 +100,12 @@ export function reactRouterMock(options: ReactRouterMockOptions = {}) {
       options.onNavigate?.(navigateOptions);
       return undefined;
     },
+    useRouter: () => ({
+      invalidate: () => {
+        options.onInvalidate?.();
+        return Promise.resolve();
+      },
+    }),
   };
 }
 

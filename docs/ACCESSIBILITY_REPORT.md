@@ -173,7 +173,7 @@ For the second, the project relies on the exception on the basis of its own asse
 A failure found later would end the exception, and 502 and 503 would then need answers for both applications.
 The exception does not cover the command line application, which every row below answers for.
 - **Conformance level**: every row of Tables 1 and 2 is Supports or Not Applicable.
-- **Full pages**: the automated checks ran on whole screens, with no part left out, and the title, language, and zoom setting of the pages were checked in the code. Not checked as part of a page: the strip that says the browser is offline or a new version is ready, and the page shown after an unexpected error.
+- **Full pages**: the automated checks ran on whole screens, with no part left out, and the title, language, and zoom setting of the pages were checked in the code.
 - **Complete processes**: browser tests followed creating and accepting an invitation directly between browsers, verifying a record, and the console's exchanges from the first step to the result, and checked the screens on the way. Over SFTP in the web application they stop before the result. They did not follow running a saved recurring exchange or resuming an open invitation, or open the other screens Evaluation Methods Used lists as not reached.
 - **Only accessibility-supported ways of using technologies**: the pages are built from HTML and ARIA, and their names, roles, and states were checked in one browser, Chromium. That assistive technology can use them has not been shown, because no screen reader has been used.
 - **Non-interference**: the four criteria that apply to all content on a page are answered in Table 1: 1.4.2 is Not Applicable, since nothing plays sound, and 2.1.2, 2.2.2, and 2.3.1 are Supports.

@@ -11,9 +11,9 @@ import {
   CONSOLE_ROUTE_STATES,
   stubConsoleJobApi,
 } from "./consoleStates";
-import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { declaredRoutes, leaveRouteState } from "./routeStates";
 import { expectAaClean, mountAndSweep } from "./contrastSweep";
-import { declaredRoutes } from "./routeStates";
+import { createAppMount } from "./renderApp";
 
 // The contrast sweep (contrastSweep.ts) over the console profile's route
 // states and its cards' empty, error and running states (consoleStates.ts), in
@@ -41,10 +41,7 @@ vi.mock("@psi/exchangeLifecycle", async (importOriginal) =>
 const app = createAppMount();
 
 afterEach(async () => {
-  await flushPendingUpdates();
-  app.unmount();
-  window.location.hash = "";
-  window.localStorage.clear();
+  await leaveRouteState(app);
   vi.unstubAllGlobals();
 });
 

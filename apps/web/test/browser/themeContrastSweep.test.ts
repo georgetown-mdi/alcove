@@ -9,13 +9,13 @@ import "@mantine/core/styles.css";
 
 import { clearManagedExchanges } from "@psi/managed/managedExchangeStore";
 
-import { ROUTE_STATES, declaredRoutes } from "./routeStates";
-import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { ROUTE_STATES, declaredRoutes, leaveRouteState } from "./routeStates";
 import {
   expectAaClean,
   mountAndSweep,
   sweepControlBoundaries,
 } from "./contrastSweep";
+import { createAppMount } from "./renderApp";
 
 // The contrast sweep (contrastSweep.ts) over every route the app declares on the
 // hosted profile, at each state routeStates.ts lands it in, rendered through
@@ -49,11 +49,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await flushPendingUpdates();
-  app.unmount();
-  window.location.hash = "";
-  window.localStorage.clear();
-  await clearManagedExchanges();
+  await leaveRouteState(app);
 });
 
 describe("primary-route contrast sweep (WCAG 2.1 AA)", () => {
