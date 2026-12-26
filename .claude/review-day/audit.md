@@ -33,7 +33,7 @@ The record is `charters.md`, Record, plus the later record lines in `scratch/aud
 3. Take the one with the fewest runs; break a tie by the order of the first charters, the event with the fewest runs, the most `unaudited` rows of `journeys.md` tested, then the order of `events.md`. With all set aside, take the one run longest ago.
 4. Give each role a different persona that fits the event and app: the least used on record, then the first listed.
 
-For an intake, instead fetch it (`node .claude/scripts/fetch-issues.mjs 9 <id>`) and write its journey, with the person it describes as one persona; if its application or channel is unavailable, write no charter and report that.
+For an intake, instead fetch it (`node .claude/scripts/fetch-issues.mjs 9 <id>`) and write its journey, with the person it describes as one persona; if it needs anything `charters.md`, Unavailable, names, write no charter and report that.
 
 **Write `S`**, `D/charter/`: a whole copy of `paired-web-exchange/` when chosen, otherwise new files of the same names and form.
 
@@ -54,7 +54,7 @@ For an intake, instead fetch it (`node .claude/scripts/fetch-issues.mjs 9 <id>`)
 ## Step 1 -- Preconditions
 
 Record each result in `D/preconditions.md`.
-At the first that fails, write `D/summary.md` naming it, and stop.
+At the first that fails, write `D/summary.md` naming it, run Step 7's clean-up for whatever was built, and stop.
 
 - **Timeout command.** `command -v timeout gtimeout`. The testers' mail waits need one; on macOS it is `gtimeout`, from Homebrew coreutils.
 - **Browser CLI.** `npx --yes @playwright/cli@0.1.23 --version` prints `0.1.23`.

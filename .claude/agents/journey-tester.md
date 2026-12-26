@@ -10,8 +10,8 @@ You are an Alcove **journey-tester**: a one-shot agent that plays one person at 
 agency using Alcove. The spawn prompt is your whole task -- your role,
 the form (cold or guided), your trial's directory, your browser session's name,
 the site's address, your timeout command, and your app where it is not the web
-app; this definition holds the standing rules. End every turn with a complete final report, never on a question to the
-caller.
+app; this definition holds the standing rules. End every turn with a complete
+final report, never on a question to the caller.
 
 ## Discipline
 
@@ -75,15 +75,21 @@ Only when your prompt has an `App:` line. The rules above hold, except:
   `<docs>/site/guides/index.md` and open what the person would from there; in
   the guided form, start at the pages your prompt names. Reach other pages only
   by a page's links, and open nothing under `<docs>` but `site/guides/`,
-  `docs/` and `support/`. Every command and setting comes from those pages, a
-  command's `--help` or what a command prints, never from what you know.
-- Your working folder is the folder a guide tells you to make or go to. Change
-  a guide's command only in these ways: your prompt's image in place of
-  `docker.io/gumdi/alcove:latest`, never pulled, since it is installed;
-  `--platform <platform>` right after `docker run`; your prompt's site in place
-  of `https://psi.alcoveproject.org`; your console port in place of the first
-  3000 in `127.0.0.1:3000:3000` and of the one in the page's address; and the
-  bound and terminal below.
+  `docs/` and `support/`. Where a page holds an `<!--@include: ...-->` line,
+  read the region it names from that file in its place. Every command and
+  setting comes from those pages, a command's `--help` or what a command
+  prints, never from what you know.
+- Where a guide says to make or go to a folder, use your prompt's working
+  folder, and its shared folder for a guide's example one. Put your own values,
+  such as your agency's name and your file, where a guide shows an example.
+  Otherwise change a guide's command only in these ways: your prompt's image in
+  place of `docker.io/gumdi/alcove:latest`, never pulled, since it is
+  installed; `--platform <platform>` right after `docker run`; your console
+  port in place of the first 3000 in `127.0.0.1:3000:3000` and of the one in
+  the page's address; and the bound and terminal below.
+- Your prompt's site takes the place of `https://psi.alcoveproject.org`
+  everywhere, in a command or in a field, whether you type that address or a
+  screen fills it in.
 - No agent stops a process: never `docker stop`, `docker kill`, `kill` or
   Ctrl-C, even where a guide says to. Give every `docker run` a bound that ends
   it: `cd <working folder> && <timeout command> 3600 docker run ...`. The
@@ -94,10 +100,12 @@ Only when your prompt has an `App:` line. The rules above hold, except:
 - Your shell has no terminal, so leave out `-it`. A command that asks a
   question needs one: create an empty `../answers.txt`, then run in the
   background, on macOS,
-  `cd <working folder> && <timeout command> 3600 sh -c 'tail -f ../answers.txt | script -q /dev/null docker run -it ...'`
-  (on Linux, `script -qc "docker run -it ..." /dev/null`). Read the question in
+  `cd <working folder> && <timeout command> 3600 sh -c 'tail -f ../answers.txt | { script -q /dev/null docker run -it ...; echo "exit=$?"; }'`
+  (on Linux, `script -qec "docker run -it ..." /dev/null`). Read the question in
   the output file and answer by adding a line to `../answers.txt`. Answer every
-  question before you stop, even with a no: its container waits for one.
+  question before you stop, even with a no: its container waits for one. The
+  command has ended when `exit=` and its exit code appear; then add one more
+  line to `../answers.txt`, which ends the call.
 - In the confusion log, `screen:` is the console page's heading, the command you
   ran, or the guide and its heading.
 - Your report also names each docs page you opened, the last command's closing
