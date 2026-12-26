@@ -8,6 +8,11 @@ import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 import { UsageError } from "@alcove/errors/errors";
 import {
+  changeableSetting,
+  whyNotChanged,
+} from "@alcove/party-files/changeableSettings";
+import { isCredentialSetting } from "@alcove/party-files/credentialSettings";
+import {
   changeOwnSettings,
   settingToChange,
   warnOfIdentityChange,
@@ -28,7 +33,6 @@ import type {
 } from "@alcove/party-files/settingsEdit";
 
 import { DEFAULT_CONFIG_PATH } from "../config";
-import { isCredentialSetting } from "../config/credentialSettings";
 import { OWN_SETTINGS_DOC_URL, TERMS_CHANGE_DOC_URL } from "../docLinks";
 import { DEFAULT_KEY_FILE_HELP } from "../keyFile";
 import {
@@ -50,17 +54,13 @@ import {
 import { vaultKeyStore } from "../vaultKeyStore";
 import type { SigningKeyForReceipts } from "../signingKey";
 
-const KEY_FILE_SETTINGS = new Set([
-  "authentication.shared_secret",
-  "authentication.expires",
-]);
-
-const TERMS_BLOCKS = new Set([
-  "linkage_terms",
-  "metadata",
-  "standardization",
-  "expected_partner_deduplicate",
-]);
+/** What to do in place of each setting the schema does not support yet. */
+const UNSUPPORTED_INSTEAD: Readonly<Record<string, string>> = {
+  "connection.server.certificate":
+    "Sign in with a password or a private key instead.",
+  "connection.server.known_hosts":
+    "Set connection.server.host_key_fingerprint instead.",
+};
 
 const POLL_INTERVAL = "connection.options.poll_interval_ms";
 const SIGNING_MODE = "signing.mode";
@@ -75,7 +75,7 @@ function valueOf(
   const word = text.trim();
   if (kinds.has("boolean") && (word === "true" || word === "false"))
     return word === "true";
-  if (kinds.has("number") && /^-?\d+(\.\d+)?$/.test(word)) return Number(word);
+  if (kinds.has("integer") && /^-?\d+(\.\d+)?$/.test(word)) return Number(word);
   if (kinds.has("list") && word.startsWith("["))
     return parseSensitiveYaml(word, `the value of ${name}`) as string[];
   return text;
@@ -94,6 +94,52 @@ function knownName(keyPath: readonly string[]): string {
 }
 
 /**
+ * Why this command does not change the setting at `keyPath`, which the list of
+ * settings leaves out or gives no value to. `where` says which argument names
+ * it, for a refusal that may not repeat it.
+ */
+function nameRefusal(keyPath: readonly string[], where: string): string {
+  const name = keyPath.join(".");
+  const known = knownName(keyPath);
+  switch (whyNotChanged(name)) {
+    case "keyFile":
+      return (
+        `${name} is kept in the key file, not in alcove.yaml. To replace the ` +
+        "shared secret, run 'alcove invite', or 'alcove accept' with a new " +
+        "invitation from your partner."
+      );
+    case "terms":
+      return (
+        `${known} is part of the terms you agree with your partner: edit the ` +
+        `terms in alcove.yaml, then run 'alcove terms update' (${TERMS_CHANGE_DOC_URL}).`
+      );
+    case "credential":
+      return (
+        `${name} is a credential, which 'alcove config set' does not change. ` +
+        "Edit it in alcove.yaml."
+      );
+    case "unsupported":
+      return (
+        `${name} is not supported yet: if alcove.yaml states it, remove it ` +
+        `there. ${UNSUPPORTED_INSTEAD[name]}`
+      );
+    case "byHand":
+    case undefined:
+      break;
+  }
+  const kinds = settingKinds(keyPath);
+  if (known === name || kinds.has("entry"))
+    return `'alcove config set' does not change ${
+      kinds.has("entry") ? `a single entry of ${known}` : known
+    }. Edit it in alcove.yaml.`;
+  return (
+    `${where} names no setting${known === "" ? "" : ` in ${known}`}.` +
+    " Run 'alcove config show' for the names of the settings, or edit " +
+    "alcove.yaml."
+  );
+}
+
+/**
  * The change of the setting `given` to `text`, or its removal where `text` is
  * `undefined`. `where` says which argument `given` is, for a refusal that may
  * not repeat its text.
@@ -109,54 +155,17 @@ function requestOf(
   // An index is its own segment, so the list it is in is still found.
   const keyPath = given.replaceAll("[", ".[").split(".").map(snakeizeKey);
   const name = keyPath.join(".");
-  const known = knownName(keyPath);
-  if (KEY_FILE_SETTINGS.has(name))
-    throw new UsageError(
-      `${name} is kept in the key file, not in alcove.yaml. To replace the ` +
-        "shared secret, run 'alcove invite', or 'alcove accept' with a new " +
-        "invitation from your partner.",
-    );
-  if (TERMS_BLOCKS.has(keyPath[0]))
-    throw new UsageError(
-      `${known} is part of the terms you agree with your partner: edit the ` +
-        `terms in alcove.yaml, then run 'alcove terms update' (${TERMS_CHANGE_DOC_URL}).`,
-    );
+  const listed = changeableSetting(name);
   const kinds = settingKinds(keyPath);
-  // The authentication block may hold the shared secret and its expiry.
-  if (
-    name === "authentication" ||
-    kinds.has("entry") ||
-    (text !== undefined && kinds.has("entries"))
-  )
-    throw new UsageError(
-      `'alcove config set' does not change ${
-        kinds.has("entry") ? `a single entry of ${known}` : known
-      }. Edit it in alcove.yaml.`,
-    );
-  if (known !== name)
-    throw new UsageError(
-      `${where} names no setting${known === "" ? "" : ` in ${known}`}.` +
-        " Run 'alcove config show' for the names of the settings, or edit " +
-        "alcove.yaml.",
-    );
-  if (name === "connection.server.key")
-    throw new UsageError(
-      `${name} is a credential, which 'alcove config set' does not change. ` +
-        "Edit it in alcove.yaml.",
-    );
-  const setting = settingToChange(name);
-  if (
-    text !== undefined &&
-    setting.localPath === "reference" &&
-    isCredentialSetting(keyPath) &&
-    !/^@./.test(text)
-  )
+  if (listed === undefined || (text !== undefined && kinds.has("entries")))
+    throw new UsageError(nameRefusal(keyPath, where));
+  if (text !== undefined && listed.credential && !/^@./.test(text))
     throw new UsageError(
       `${name} is a credential. Put it in a file and give that file: ` +
         `${name}=@path.`,
     );
   return {
-    setting,
+    setting: settingToChange(name),
     label: name,
     value: text === undefined ? undefined : valueOf(name, text, kinds),
   };

@@ -360,6 +360,25 @@ describe("a refused name", () => {
       "Edit it in alcove.yaml.",
     ],
     [
+      "an SSH certificate",
+      ["connection.server.certificate=hunter2"],
+      "connection.server.certificate is not supported yet: if " +
+        "alcove.yaml states it, remove it there. Sign in with a password or " +
+        "a private key instead.",
+    ],
+    [
+      "a known_hosts file to unset",
+      ["--unset", "connection.server.known_hosts"],
+      "connection.server.known_hosts is not supported yet: if " +
+        "alcove.yaml states it, remove it there. Set " +
+        "connection.server.host_key_fingerprint instead.",
+    ],
+    [
+      "the block that may hold the shared secret",
+      ["--unset", "authentication"],
+      "'alcove config set' does not change authentication. Edit it in",
+    ],
+    [
       "the shared secret",
       ["authentication.shared_secret=hunter2"],
       "authentication.shared_secret is kept in the key file",
