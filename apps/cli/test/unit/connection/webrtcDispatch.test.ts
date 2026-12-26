@@ -287,11 +287,8 @@ const { FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE, finalFrameUnconfirmed } =
 const { failureRemedy } = await import("../../../src/failureRemedy");
 const { ConnectionError, UsageError, RoundSetLimitError } =
   await import("@alcove/errors/errors");
-const {
-  formatWaitDuration,
-  markFailureCause,
-  OLDER_KEY_FILE_NO_SHOW_REMEDY,
-} = await import("@alcove/failure-causes/failureCause");
+const { formatWaitDuration, markFailureCause, OLDER_KEY_FILE_NO_SHOW_REMEDY } =
+  await import("@alcove/failure-causes/failureCause");
 const { NEW_INVITATION_REMEDY } = await import("@alcove/core/auth");
 const { DISPLAY_TRUNCATION_MARKER } =
   await import("@alcove/untrusted-text/sanitizeForDisplay");
