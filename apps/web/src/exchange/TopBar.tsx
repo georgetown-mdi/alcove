@@ -1,5 +1,6 @@
 import { Stepper } from "@mantine/core";
 
+import { NewTabNote } from "@components/NewTabLink";
 import styles from "@styles/app.module.css";
 import { useNarrowViewport } from "./narrowViewport";
 import { userGuideUrl } from "./userGuide";
@@ -90,6 +91,7 @@ export function HelpLink() {
       rel="noreferrer"
     >
       Help
+      <NewTabNote />
     </a>
   );
 }

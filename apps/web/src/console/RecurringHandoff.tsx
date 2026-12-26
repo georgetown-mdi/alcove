@@ -1,7 +1,5 @@
 import { useEffect, useState } from "react";
 
-import { Anchor } from "@mantine/core";
-
 import {
   fetchRecurringHandoff,
   handoffCaveats,
@@ -11,6 +9,7 @@ import { readJobRendezvous } from "@psi/jobClient/workInputClient";
 
 import { CopyableCode } from "@components/CopyableCode";
 import { DisclosureSection } from "@components/DisclosureSection";
+import { NewTabLink } from "@components/NewTabLink";
 import { PROJECT_SITE_URL } from "@components/projectLinks";
 import styles from "@styles/app.module.css";
 
@@ -239,14 +238,9 @@ function HandoffBody({
 
       <p className={styles.small}>
         See the{" "}
-        <Anchor
-          inherit
-          href={RECURRING_EXCHANGE_DOC_URL}
-          target="_blank"
-          rel="noreferrer"
-        >
+        <NewTabLink inherit href={RECURRING_EXCHANGE_DOC_URL}>
           recurring exchange reference
-        </Anchor>{" "}
+        </NewTabLink>{" "}
         for the full command-line details.
       </p>
     </>

@@ -1,6 +1,5 @@
-import { Anchor } from "@mantine/core";
-
 import { CopyableCode } from "@components/CopyableCode";
+import { NewTabLink } from "@components/NewTabLink";
 import { PROJECT_SITE_URL } from "@components/projectLinks";
 import styles from "@styles/app.module.css";
 
@@ -71,14 +70,9 @@ export function ScheduledRunLinesView({
         {INSTALLED_ALCOVE_PLACEHOLDER} to where Alcove is installed.{" "}
         {CRONTAB_ACCOUNT_NOTE} For a path with special characters
         {dockerShown && ", and for the Docker lines"}, see{" "}
-        <Anchor
-          inherit
-          href={EDITING_SCHEDULED_LINES_DOC_URL}
-          target="_blank"
-          rel="noreferrer"
-        >
+        <NewTabLink inherit href={EDITING_SCHEDULED_LINES_DOC_URL}>
           Editing the scheduled lines
-        </Anchor>
+        </NewTabLink>
         .
       </p>
       <PodmanLines lines={lines} />

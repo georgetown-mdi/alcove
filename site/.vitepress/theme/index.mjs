@@ -14,6 +14,7 @@ import { defineComponent, h } from "vue";
 import GuideLayout from "./GuideLayout.mjs";
 import GuideTabs from "./GuideTabs.mjs";
 import "./guides.css";
+import "./reference.css";
 
 const Layout = defineComponent({
   name: "AlcoveLayout",

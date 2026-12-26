@@ -22,6 +22,7 @@ import { describeKexSuite } from "@alcove/core/kex";
 import { formatCount } from "@alcove/failure-causes/formatCount";
 import { replaceControlCharactersForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
+import { NewTabNote } from "@components/NewTabLink";
 import { RESULT_DOWNLOAD_NAME } from "@psi/exchangeLifecycle";
 import { dateTimeLabel } from "@psi/formatting";
 import styles from "@styles/app.module.css";
@@ -743,7 +744,7 @@ export function RecordPurposeNote({ withTerms }: { withTerms: boolean }) {
       Check the record on the{" "}
       <Link to="/verify" target="_blank" rel="noreferrer">
         Verify page
-        <VisuallyHidden> (opens in a new tab)</VisuallyHidden>
+        <NewTabNote />
       </Link>{" "}
       with the keys{withTerms && " and the agreed terms"}.
       {withTerms &&

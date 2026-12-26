@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
 
-import { Alert, Anchor, Button } from "@mantine/core";
+import { Alert, Button } from "@mantine/core";
 
 import { DisclosureSection } from "@components/DisclosureSection";
+import { NewTabLink } from "@components/NewTabLink";
 import { PROJECT_SITE_URL } from "@components/projectLinks";
 import { triggerBlobDownload } from "@components/blobDownload";
 
@@ -125,14 +126,9 @@ export function ManagedCronExportPanel({
                 <p className={styles.small}>
                   Keep the key file where only you can read it and never send it
                   unencrypted. See{" "}
-                  <Anchor
-                    inherit
-                    href={KEY_FILE_SECURITY_DOC_URL}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
+                  <NewTabLink inherit href={KEY_FILE_SECURITY_DOC_URL}>
                     Key file security
-                  </Anchor>
+                  </NewTabLink>
                   .
                 </p>
                 {sftpNote !== undefined && (

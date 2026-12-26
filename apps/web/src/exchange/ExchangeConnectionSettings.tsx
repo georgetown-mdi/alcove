@@ -1,7 +1,6 @@
 import { useState } from "react";
 
 import {
-  Anchor,
   Box,
   Button,
   Group,
@@ -12,6 +11,7 @@ import {
 } from "@mantine/core";
 
 import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
+import { NewTabLink } from "@components/NewTabLink";
 import { RELAY_URL_FIELD_LABELS } from "@recurring/managedConnectionSettingsModel";
 import { SettingSummaryLine } from "@components/SettingSummaryLine";
 import { WEBSOCKET_RELAY_URL_LABEL } from "@psi/transport/ownRelaySetting";
@@ -163,14 +163,9 @@ export function RelayFields({
           >
             Done
           </Button>
-          <Anchor
-            size="sm"
-            href={CONNECTION_SETTINGS_GUIDE_URL}
-            target="_blank"
-            rel="noreferrer"
-          >
+          <NewTabLink size="sm" href={CONNECTION_SETTINGS_GUIDE_URL}>
             Learn more about relays
-          </Anchor>
+          </NewTabLink>
         </Group>
       </Stack>
     );

@@ -1,8 +1,10 @@
-import { Anchor, NativeSelect, Radio } from "@mantine/core";
+import { NativeSelect, Radio } from "@mantine/core";
 
 import { AlgorithmSchema } from "@alcove/linkage-terms/algorithm";
 
 import { isConsoleBuild } from "@utils/clientConfig";
+
+import { NewTabLink } from "@components/NewTabLink";
 
 import {
   COUNT_ONLY_CHOICE_CAVEAT,
@@ -47,14 +49,9 @@ export function ExchangeProducesField({
   const countOnlyDescription = isConsoleBuild() ? (
     <>
       {COUNT_ONLY_CHOICE_CAVEAT}{" "}
-      <Anchor
-        inherit
-        href={CONSOLE_ALGORITHM_GUIDE_URL}
-        target="_blank"
-        rel="noreferrer"
-      >
+      <NewTabLink inherit href={CONSOLE_ALGORITHM_GUIDE_URL}>
         In a configuration file, this is algorithm: psi-c.
-      </Anchor>
+      </NewTabLink>
     </>
   ) : (
     COUNT_ONLY_CHOICE_CAVEAT

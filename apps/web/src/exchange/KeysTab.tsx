@@ -3,7 +3,6 @@ import { useId, useMemo } from "react";
 import {
   ActionIcon,
   Alert,
-  Anchor,
   Checkbox,
   Group,
   Input,
@@ -46,6 +45,7 @@ import { ConfirmedActionButton } from "@components/ConfirmedActionButton";
 import { ExpertKeyEditor } from "@components/ExpertKeyEditor";
 import { InfoButton } from "@components/InfoButton";
 import { LessCertainInfo } from "@components/LessCertainInfo";
+import { NewTabLink } from "@components/NewTabLink";
 import { TermsImportExport } from "@components/TermsImportExport";
 
 import {
@@ -242,14 +242,9 @@ export function KeysTab({
           explanation={
             <>
               {BUILT_IN_RULES_INFO.explanation}{" "}
-              <Anchor
-                inherit
-                href={BUILT_IN_RULES_GUIDE_URL}
-                target="_blank"
-                rel="noreferrer"
-              >
+              <NewTabLink inherit href={BUILT_IN_RULES_GUIDE_URL}>
                 {BUILT_IN_RULES_INFO.linkText}
-              </Anchor>
+              </NewTabLink>
             </>
           }
           controls={(explanationId) => (

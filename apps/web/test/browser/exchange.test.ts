@@ -518,7 +518,7 @@ describe("inviter screen", () => {
     await expect
       .element(page.getByRole("link", { name: "Alcove home" }))
       .toHaveAttribute("href", "/");
-    const help = page.getByRole("link", { name: "Help" });
+    const help = page.getByRole("link", { name: "Help (opens in a new tab)" });
     await expect.element(help).toHaveAttribute("href", INSTRUCTIONS_HOME_URL);
     await expect.element(help).toHaveAttribute("target", "_blank");
 
@@ -3627,7 +3627,7 @@ describe("exchange screen at a narrow viewport", () => {
   test("Help is reached by Tab from the share bar, ahead of the work column", async () => {
     await reachMatchingSharingNarrow();
 
-    const help = page.getByRole("link", { name: "Help" });
+    const help = page.getByRole("link", { name: "Help (opens in a new tab)" });
     await expect.element(help).toHaveAttribute("href", INSTRUCTIONS_HOME_URL);
     await expect.element(help).toHaveAttribute("target", "_blank");
     expect(

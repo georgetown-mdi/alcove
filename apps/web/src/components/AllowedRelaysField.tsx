@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { Anchor, Box, Button, Group, Text, Textarea } from "@mantine/core";
+import { Box, Button, Group, Text, Textarea } from "@mantine/core";
 
 import {
   ALLOWED_RELAYS_FIELD_DESCRIPTION,
@@ -11,6 +11,7 @@ import {
   parseExchangeAllowedRelayLines,
 } from "@psi/transport/relayRestriction";
 
+import { NewTabLink } from "./NewTabLink";
 import { SettingSummaryLine } from "./SettingSummaryLine";
 import { useOpenCloseFocus } from "./useOpenCloseFocus";
 
@@ -115,9 +116,9 @@ export function AllowedRelaysField({
           >
             Done
           </Button>
-          <Anchor size="sm" href={guideUrl} target="_blank" rel="noreferrer">
+          <NewTabLink size="sm" href={guideUrl}>
             More about Allowed relays
-          </Anchor>
+          </NewTabLink>
         </Group>
         {scopeNote}
       </Box>

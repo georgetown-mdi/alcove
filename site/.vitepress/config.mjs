@@ -224,6 +224,9 @@ export default {
     // Heading anchors follow GitHub's rule, the one `npm run linkcheck` checks
     // every `#anchor` link against, so a link that resolves there resolves here.
     anchor: { slugify },
+    // A pair whose colors meet 4.5:1 on the code block in both schemes
+    // (WCAG 1.4.3); theme/reference.css corrects what the pair leaves under it.
+    theme: { light: "github-light-high-contrast", dark: "github-dark-default" },
     config: (md) => {
       dropHtmlComments(md);
       linkRepositoryFiles(md);
@@ -233,7 +236,16 @@ export default {
   },
   transformPageData: guidePageData,
   themeConfig: {
-    search: { provider: "local" },
+    // The default name of the 404 page's link, "go to home", does not hold
+    // the text it shows (WCAG 2.5.3).
+    notFound: { linkLabel: "Take me home" },
+    // The default aria-label, "Search", leaves the keyboard hint the button
+    // shows out of its name (WCAG 2.5.3). An empty one is ignored, and the
+    // name is the button's content.
+    search: {
+      provider: "local",
+      options: { translations: { button: { buttonAriaLabel: "" } } },
+    },
     // The reference pages' title leads to the documentation index; the nav's
     // Home and Guides entries are their links to the project pages and the
     // guides.

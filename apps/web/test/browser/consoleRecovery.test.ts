@@ -267,7 +267,11 @@ describe("console inputs disabled state", () => {
       .element(page.getByText("JOB_DATA_ROOT", { exact: false }))
       .toBeInTheDocument();
     await expect
-      .element(page.getByRole("link", { name: "Running the container" }))
+      .element(
+        page.getByRole("link", {
+          name: "Running the container (opens in a new tab)",
+        }),
+      )
       .toHaveAttribute(
         "href",
         "https://alcoveproject.org/docs/CONSOLE#running-the-container",

@@ -1,16 +1,8 @@
-import {
-  Alert,
-  Anchor,
-  Button,
-  Code,
-  Group,
-  Loader,
-  Stack,
-  Text,
-} from "@mantine/core";
+import { Alert, Button, Code, Group, Loader, Stack, Text } from "@mantine/core";
 import { IconAlertCircle, IconRefresh } from "@tabler/icons-react";
 
 import { CONTAINER_WORK_FOLDER } from "@alcove/printed-run-commands/containerMountPoints";
+import { NewTabLink } from "@components/NewTabLink";
 import { PROJECT_SITE_URL } from "@components/projectLinks";
 import { alertRoleFor } from "@theme";
 
@@ -135,14 +127,9 @@ export function NoMountedFolderNotice({
         <Text size="sm">
           Replace {"<your folder>"} with the folder holding your files. Other
           layouts are in{" "}
-          <Anchor
-            inherit
-            href={RUNNING_THE_CONTAINER_URL}
-            target="_blank"
-            rel="noreferrer"
-          >
+          <NewTabLink inherit href={RUNNING_THE_CONTAINER_URL}>
             Running the container
-          </Anchor>
+          </NewTabLink>
           .
         </Text>
       </Stack>
