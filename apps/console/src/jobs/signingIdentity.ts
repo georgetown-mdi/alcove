@@ -10,6 +10,7 @@ import {
 import {
   defaultSigningFolder,
   locateSigningIdentity,
+  sameFileContent,
 } from "@alcove/cli-contract/signing-identity-location";
 import { FINGERPRINT_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
@@ -368,17 +369,27 @@ export function resolveSigningIdentityPath(args: {
  * signing folder's, or the file a location names. */
 export type KnownSigningIdentity = "workingFolder" | "signingFolder" | "picked";
 
+/** Which known signing identity a file is, and whether it is the one an
+ * exchange signs with: that file, or a copy of it. */
+export interface KnownSigningIdentityUse {
+  place: KnownSigningIdentity;
+  signs: boolean;
+}
+
 /**
  * The signing identity files that are there among those the console knows: the
  * one `location` names, and its own ({@link consoleSigningIdentityPaths}). A
- * file two of them name is reported once.
+ * file two of them name is reported once. An exchange signs with the one
+ * `location` names, or the default; a copy is told by its content, as
+ * {@link locateSigningIdentity} tells one.
  */
 export function presentSigningIdentities(args: {
   dataRoot: string;
   secretsDir: string | undefined;
   location: JobSigningIdentityLocation | undefined;
-}): Array<{ place: KnownSigningIdentity; path: string }> {
+}): Array<KnownSigningIdentityUse & { path: string }> {
   const { dataRoot, location } = args;
+  const signingPath = resolveSigningIdentityPath(args);
   const standard = defaultSigningIdentity(dataRoot);
   const known: Array<{ place: KnownSigningIdentity; path: string }> = [
     { place: "workingFolder", path: signingIdentityPath(dataRoot) },
@@ -386,15 +397,18 @@ export function presentSigningIdentities(args: {
       ? [{ place: "signingFolder" as const, path: standard.path }]
       : []),
     ...(location !== undefined
-      ? [{ place: "picked" as const, path: resolveSigningIdentityPath(args) }]
+      ? [{ place: "picked" as const, path: signingPath }]
       : []),
   ];
+  const signingReal = realOrLexicalPath(signingPath);
   const seen = new Set<string>();
-  return known.filter(({ path: identityPath }) => {
+  return known.flatMap(({ place, path: identityPath }) => {
     const real = realOrLexicalPath(identityPath);
-    if (seen.has(real) || !signingIdentityExists(identityPath)) return false;
+    if (seen.has(real) || !signingIdentityExists(identityPath)) return [];
     seen.add(real);
-    return true;
+    const signs =
+      real === signingReal || sameFileContent(identityPath, signingPath);
+    return [{ place, path: identityPath, signs }];
   });
 }
 
@@ -463,8 +477,10 @@ const FINGERPRINT_STDOUT_CAP = 6 * MAX_TEXT_LENGTH + 1024;
  *   is discarded, so all are reported as one category. An upgrade answers it
  *   only as {@link failedUpgradeResult} allows.
  * - `sharedFolder`: no child ran. The identity would have been written into
- *   a folder a shared-folder exchange shares with the partner
+ *   a folder the exchange the request is for shares with the partner
  *   ({@link JobManager.resolveSigningFingerprint}).
+ * - `openExchange`: no child ran. The identity would have been written into a
+ *   folder shared by another exchange, the one open on this console.
  * - `absent`: no child ran. The operator configured an identity location of
  *   their own and nothing is at it. The console creates an identity only at
  *   its default location, so a configured one is read and its absence
@@ -486,6 +502,7 @@ export type SigningFingerprintResult =
     }
   | { kind: "refused" }
   | { kind: "sharedFolder" }
+  | { kind: "openExchange" }
   | { kind: "absent" }
   | { kind: "timeout" }
   | { kind: "error" };

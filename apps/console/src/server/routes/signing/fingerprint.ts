@@ -111,9 +111,8 @@ function asksForUpgrade(body: unknown): boolean {
  * NAMES the console's copy points the operator at, the default identity's
  * folder where that is one to show, and the party name the identity is
  * bound to, as the CLI states it. Anything else
- * is a category (`refused` / `sharedFolder` / `absent` / `timeout` / `error`),
- * so the client
- * reads the outcome from the body rather than from the status.
+ * is a category (`refused` / `sharedFolder` / `openExchange` / `absent` /
+ * `timeout` / `error`), so the client reads the outcome from the body rather than from the status.
  *
  * The bound name is the operator's own label out of their own mount, and it is
  * what lets the console state a divergence from the run's agreed terms before

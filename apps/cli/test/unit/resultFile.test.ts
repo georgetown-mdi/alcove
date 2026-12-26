@@ -220,9 +220,9 @@ describe("runFilesInSharedFolderWarnings", () => {
   const SHARED_KEY_ACCOUNT =
     "Your partner can read its private key and sign as you, and may already " +
     "have a copy. To replace it, move its file out of the shared folder, make " +
-    "a new key outside that folder with alcove signing fingerprint, and set " +
-    "signing.identity_file to the new file if your configuration names the " +
-    "old one. Each partner must then trust the new key's fingerprint.";
+    "a new key outside the shared folder with alcove signing fingerprint, and " +
+    "set signing.identity_file to the new file if your configuration names " +
+    "the old one. Each partner must then trust the new key's fingerprint.";
 
   function sharedFolder(): string {
     const shared = path.join(dir, "shared");
@@ -318,12 +318,54 @@ describe("runFilesInSharedFolderWarnings", () => {
     },
   );
 
+  test.each([
+    { run: "signs with", signs: true },
+    { run: "would sign with", signs: false },
+  ])(
+    "a key left beside the one a run $run is to be moved or removed, not replaced",
+    ({ signs }) => {
+      const shared = sharedFolder();
+      const inUse = path.join(dir, "identity.json");
+      const leftover = path.join(shared, "old.json");
+      fs.writeFileSync(inUse, "PRIVATE");
+      fs.writeFileSync(leftover, "OLD");
+      const warnings = () =>
+        runFilesInSharedFolderWarnings({
+          connection: { channel: "filedrop", path: shared },
+          output: undefined,
+          writeRecord: false,
+          keyFilePath: undefined,
+          ...(signs && { signingIdentityFilePath: inUse }),
+          ownSigningIdentityFiles: [inUse, leftover],
+        });
+      const found =
+        `the signing key file ${leftover} is inside the shared folder ` +
+        `${redactAndSanitizeForDisplay(shared)}.`;
+      expect(warnings()).toEqual([
+        `${found} This run does not sign with it. Your partner can read its ` +
+          "private key and sign as you, and may already have a copy. Move " +
+          "its file out of the shared folder, or remove it if you do not use " +
+          "it. Any partner who trusts its fingerprint should trust the key " +
+          "you sign with instead.",
+      ]);
+
+      fs.writeFileSync(leftover, "PRIVATE");
+      expect(warnings()).toEqual([
+        `${found} It is a copy of your signing key ${inUse}. ` +
+          SHARED_KEY_ACCOUNT.replace(
+            "make a new key",
+            `move ${inUse} somewhere else, make a new key`,
+          ),
+      ]);
+    },
+  );
+
   test("a signing run is warned once of the key it signs with, and of each other key", () => {
     const shared = sharedFolder();
     const signsWith = path.join(shared, "identity.json");
     const other = path.join(shared, "other.json");
     const link = path.join(dir, "link");
-    for (const key of [signsWith, other]) fs.writeFileSync(key, "PRIVATE");
+    for (const key of [signsWith, other]) fs.writeFileSync(key, key);
     fs.symlinkSync(shared, link, "junction");
     const warnings = runFilesInSharedFolderWarnings({
       connection: { channel: "filedrop", path: shared },

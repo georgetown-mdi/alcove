@@ -17,6 +17,7 @@ import { SharedSigningKeyWarning } from "@console/SharedSigningKeyWarning";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
+import type { SharedSigningKey } from "@psi/jobClient/signingIdentityClient";
 import type { SigningKeyInUse } from "@psi/receiptsModel";
 
 const app = createAppMount();
@@ -28,6 +29,7 @@ afterEach(async () => {
 });
 
 const KEY: SigningKeyInUse = { onWindows: false };
+const SHARED: SharedSigningKey = { place: "workingFolder", signs: true };
 
 /** Answers each request with `answers` in order, the last one repeating. */
 function stubSharedKeys(...answers: Array<() => Response>): {
@@ -43,7 +45,7 @@ function stubSharedKeys(...answers: Array<() => Response>): {
 }
 
 const naming =
-  (...sharedKeys: Array<string>) =>
+  (...sharedKeys: Array<SharedSigningKey>) =>
   () =>
     new Response(JSON.stringify({ sharedKeys }));
 
@@ -59,12 +61,12 @@ function show(props: { signingKey?: SigningKeyInUse; fingerprint?: string }) {
 
 describe("SharedSigningKeyWarning", () => {
   test("says the key is shared, with nothing to confirm", async () => {
-    stubSharedKeys(naming("workingFolder"));
+    stubSharedKeys(naming(SHARED));
     show({});
     await expect
       .element(page.getByText(SHARED_SIGNING_KEY_TITLE))
       .toBeInTheDocument();
-    for (const paragraph of sharedSigningKeyParagraphs(["workingFolder"], KEY))
+    for (const paragraph of sharedSigningKeyParagraphs([SHARED], KEY))
       expect(app.container.textContent).toContain(paragraph);
     expect(app.container.querySelectorAll("button, input")).toHaveLength(0);
   });
@@ -87,7 +89,7 @@ describe("SharedSigningKeyWarning", () => {
   });
 
   test("asks again once a key was made, and once another key is in use", async () => {
-    const { bodies } = stubSharedKeys(naming(), naming("workingFolder"));
+    const { bodies } = stubSharedKeys(naming(), naming(SHARED));
     show({});
     await vi.waitFor(() => expect(bodies).toHaveLength(1));
     show({ fingerprint: "B".repeat(42) + "A" });

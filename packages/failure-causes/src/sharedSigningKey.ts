@@ -14,3 +14,10 @@ export const REPLACE_SHARED_SIGNING_KEY =
 /** What a new key costs. */
 export const NEW_SIGNING_KEY_TRUST =
   "Each partner must then trust the new key's fingerprint.";
+
+/** What to do with a key there that is not the one in use, which needs no
+ * replacement. */
+export const UNUSED_SHARED_SIGNING_KEY_REMEDY =
+  "Move its file out of the shared folder, or remove it if you do not use it. " +
+  "Any partner who trusts its fingerprint should trust the key you sign with " +
+  "instead.";

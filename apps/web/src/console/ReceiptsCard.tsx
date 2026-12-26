@@ -43,6 +43,7 @@ import {
   identityUpgradeNotice,
   identityUpgradedStatement,
   maxAgeCadenceNote,
+  openExchangeSharesKeyFolder,
   partnerFingerprintStatement,
   readKeyFile,
   receiptsAdvisories,
@@ -175,6 +176,12 @@ function fingerprintFailureMessage(
           `read it and sign as you. ${signingFolderRemedy(onWindows)}, then ` +
           "create the key.",
       };
+    case "openExchange":
+      return {
+        message:
+          "The console did not make a signing key. " +
+          `${openExchangeSharesKeyFolder(folder)}, then create the key.`,
+      };
     case "invalid":
       return { message: outcome.message };
     case "busy":
@@ -220,10 +227,16 @@ function upgradeFailureMessage(
       return {
         message:
           "The console did not upgrade your signing key: it is in " +
-          `${defaultKeyFolderPlace(key.account)}, which a shared-folder ` +
-          "exchange shares with your partner, and the upgraded key would be " +
-          "too. The warning beside the button that starts this exchange says " +
+          `${defaultKeyFolderPlace(key.account)}, which this exchange shares ` +
+          "with your partner, and the upgraded key would be too. The warning beside the button that starts this exchange says " +
           "how to replace the key.",
+      };
+    case "openExchange":
+      return {
+        message:
+          "The console did not upgrade your signing key. " +
+          `${openExchangeSharesKeyFolder(defaultKeyFolderPlace(key.account))}` +
+          ", then upgrade the key.",
       };
     case "refused":
       return {

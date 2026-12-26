@@ -12,7 +12,7 @@ import { JobManager } from "@jobs/jobManager";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
-import { STUB_CLI_PATH } from "../../utils/jobFixtures";
+import { STUB_CLI_PATH, validIntent } from "../../utils/jobFixtures";
 
 import { route as FingerprintRoute } from "../../../src/server/routes/signing/fingerprint";
 import { route as RendezvousRoute } from "../../../src/server/routes/rendezvous";
@@ -55,12 +55,15 @@ afterEach(() => {
 
 const mountedKey = () => path.join(signingFolder, FILE_NAME);
 
-function makeManager(jobRendezvousDir = sharedFolder): JobManager {
+function makeManager(
+  jobRendezvousDir = sharedFolder,
+  childEnv: Record<string, string> = {},
+): JobManager {
   const manager = new JobManager({
     dataRoot,
     binaryPath: STUB_CLI_PATH,
     jobRendezvousDir,
-    childEnv: { STUB_FD3_EVENTS: "[]" },
+    childEnv: { STUB_FD3_EVENTS: "[]", ...childEnv },
   });
   managers.push(manager);
   state.jobManagerInstance = manager;
@@ -135,6 +138,25 @@ describe("a key made for a shared-folder exchange", () => {
     expect(fs.readdirSync(signingFolder)).toEqual([]);
   });
 
+  test("names this exchange's shared folder over an open one's, which closing would not change", async () => {
+    const manager = makeManager(signingFolder, { STUB_DELAY_MS: "5000" });
+    await manager.createJob(validIntent());
+    const make = { identityLabel: "Agency A", exportCertificate: false };
+    await expect(
+      manager.resolveSigningFingerprint({ ...make, sharedFolders: "console" }),
+    ).resolves.toEqual({ kind: "sharedFolder" });
+    await expect(manager.resolveSigningFingerprint(make)).resolves.toEqual({
+      kind: "openExchange",
+    });
+    await expect(
+      manager.resolveSigningFingerprint({
+        upgrade: true,
+        exportCertificate: false,
+      }),
+    ).resolves.toEqual({ kind: "openExchange" });
+    expect(fs.readdirSync(signingFolder)).not.toContain(FILE_NAME);
+  });
+
   test("leaves the old key warned of while it is still in the shared folder", () => {
     fs.writeFileSync(mountedKey(), "MOUNTED");
     fs.writeFileSync(signingIdentityPath(dataRoot), "FOLDER");
@@ -142,7 +164,7 @@ describe("a key made for a shared-folder exchange", () => {
       makeManager(dataRoot).signingKeysInSharedFolders({
         sharedFolders: "console",
       });
-    expect(warnedOf()).toEqual(["workingFolder"]);
+    expect(warnedOf()).toEqual([{ place: "workingFolder", signs: false }]);
     fs.rmSync(signingIdentityPath(dataRoot));
     expect(warnedOf()).toEqual([]);
   });

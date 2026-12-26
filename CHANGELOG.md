@@ -34,6 +34,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 - `alcove config set` replaces or removes the signing identity file a configuration names, and warns where the new identity is not the one your partner pinned. See `docs/CLI.md`.
 - The `unexpected_files` setting is removed. When a file Alcove does not recognize appears in the shared folder during a run, Alcove warns and goes on, and no longer stops the run. An `alcove.yaml` that still has the setting loads, and the setting has no effect. See `docs/EXCHANGE_REFERENCE.md`.
 - In the web app, after a failed run of a recurring exchange, answering "No, or I'm not sure" to whether your partner confirmed it turns the schedule off, and no longer blocks invitations. An exchange an earlier version put on hold opens with its schedule off. See `docs/MANAGED_EXCHANGE.md`.
+- Where the folder mounted at `/run/signing` holds a signing key, the console signs with it, as the command line does, and not with the one in the working folder. To go on with that one, name it in `signing.identity_file`. A shared-folder run whose shared folder holds your signing key is no longer refused: the console warns and goes on. See `docs/CONSOLE.md`.
 
 ### Fixed
 

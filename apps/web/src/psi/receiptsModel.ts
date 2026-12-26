@@ -811,7 +811,8 @@ export const IDENTITY_AT_REST_NOTICE =
   "still have afterwards. Treat that folder like the results themselves: keep " +
   "it readable only by you, and do not put it on shared storage. To keep the " +
   `key apart from them, mount a folder of its own at ${SIGNING_FOLDER_MOUNT_POINT} ` +
-  "and start the console again.";
+  "and start the console again. A key already in your working folder stays in " +
+  "use until you move it there.";
 
 /** {@link IDENTITY_AT_REST_NOTICE} for a console on Windows, which keeps a key
  * in the working folder only where one is there already. */
@@ -932,6 +933,16 @@ export function defaultKeyFolderPlace(
   return account === undefined
     ? "your working folder"
     : signingKeyFolderShown(account.folder);
+}
+
+/** Why the console writes no key in `folder` while another exchange that shares
+ * it is open, and how to close that one, as sentences without an end. */
+export function openExchangeSharesKeyFolder(folder: string): string {
+  return (
+    "Another exchange is still open on this console, and it shares " +
+    `${folder} with your partner, who could read the key and sign as you. ` +
+    "Wait for that exchange to finish and discard it"
+  );
 }
 
 /** How surely a folder shared with the partner holds the default key's:

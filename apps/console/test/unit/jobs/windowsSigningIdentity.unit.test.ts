@@ -197,7 +197,7 @@ describe("what covers the account's signing identity on Windows", () => {
     const manager = makeManager(configHome);
     expect(
       manager.signingKeysInSharedFolders({ sharedFolders: "console" }),
-    ).toEqual(["signingFolder"]);
+    ).toEqual([{ place: "signingFolder", signs: true }]);
     await expect(manager.createJob(validIntent())).resolves.toBeDefined();
   });
 
@@ -226,7 +226,7 @@ describe("what covers the account's signing identity on Windows", () => {
         makeManager(shared).signingKeysInSharedFolders({
           sharedFolders: "console",
         }),
-      ).toEqual([place]);
+      ).toEqual([{ place, signs: true }]);
     },
   );
 
@@ -294,7 +294,9 @@ describe("what covers the account's signing identity on Windows", () => {
       created: true,
     });
     expect(fs.existsSync(accountKey)).toBe(true);
-    expect(shared("configuration")).toEqual(["signingFolder"]);
+    expect(shared("configuration")).toEqual([
+      { place: "signingFolder", signs: true },
+    ]);
     expect(shared("console")).toEqual([]);
     await expect(manager.createJob(openedRun)).resolves.toBeDefined();
   });
@@ -305,7 +307,7 @@ describe("what covers the account's signing identity on Windows", () => {
     const shared = () =>
       manager.signingKeysInSharedFolders({ sharedFolders: "console" });
     putKey(folderKey, "OTHER");
-    expect(shared()).toEqual(["workingFolder"]);
+    expect(shared()).toEqual([{ place: "workingFolder", signs: false }]);
     fs.rmSync(folderKey);
     expect(shared()).toEqual([]);
   });
@@ -320,7 +322,7 @@ describe("what covers the account's signing identity on Windows", () => {
         identityLabel: "Agency A",
         exportCertificate: false,
       }),
-    ).resolves.toEqual({ kind: "sharedFolder" });
+    ).resolves.toEqual({ kind: "openExchange" });
   });
 
   test("a key is created there while a run shares the working folder", async () => {
@@ -534,7 +536,7 @@ describe("a run over an alcove.yaml kept in the working folder", () => {
       async ({ started, folders }) => {
         const manager = await keptFileRun(started, folders(place.holding()));
         await expect(fingerprintOn(manager)).resolves.toEqual({
-          kind: "sharedFolder",
+          kind: "openExchange",
         });
         expect(fs.existsSync(place.keyPlace())).toBe(false);
 

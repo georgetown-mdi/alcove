@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
@@ -8,6 +9,7 @@ import {
   BESIDE_CONFIGURATION_IDENTITY_FILE_NAME,
   defaultSigningFolder,
   locateSigningIdentity,
+  sameFileContent,
   windowsAccountFolder,
   SIGNING_FOLDER_VARIABLE,
   SIGNING_IDENTITY_FILE_NAME,
@@ -132,6 +134,28 @@ describe("windowsAccountFolder", () => {
       ).toBe("C:\\Users\\op\\AppData\\Local\\alcove");
     },
   );
+});
+
+describe("sameFileContent", () => {
+  const put = (name: string, content: string) => {
+    const file = path.join(root, name);
+    writeFileSync(file, content);
+    return file;
+  };
+
+  it("tells a copy from another file, and from none", () => {
+    const key = put("key", "a");
+    expect(sameFileContent(key, put("copy", "a"))).toBe(true);
+    expect(sameFileContent(key, put("other", "b"))).toBe(false);
+    expect(sameFileContent(key, path.join(root, "gone"))).toBe(false);
+    expect(sameFileContent(key, root)).toBe(false);
+  });
+
+  it.skipIf(process.platform === "win32")("opens no named pipe", () => {
+    const pipe = path.join(root, "pipe");
+    execFileSync("mkfifo", [pipe]);
+    expect(sameFileContent(put("key", "a"), pipe)).toBe(false);
+  });
 });
 
 describe("locateSigningIdentity", () => {

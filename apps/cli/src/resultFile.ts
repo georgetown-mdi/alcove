@@ -3,10 +3,12 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { pathInFolder } from "@alcove/cli-contract/config-paths";
+import { sameFileContent } from "@alcove/cli-contract/signing-identity-location";
 import {
   NEW_SIGNING_KEY_TRUST,
   REPLACE_SHARED_SIGNING_KEY,
   SHARED_SIGNING_KEY_CONSEQUENCE,
+  UNUSED_SHARED_SIGNING_KEY_REMEDY,
 } from "@alcove/failure-causes/sharedSigningKey";
 import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
 import { UsageError } from "@alcove/errors/errors";
@@ -114,21 +116,26 @@ export function sharedFolderHolding(
   );
 }
 
-/** What a signing key file in the shared folder risks and how to replace
- * it, as the console says before the run. */
-const SHARED_IDENTITY_FILE_ACCOUNT =
-  `${SHARED_SIGNING_KEY_CONSEQUENCE} ${REPLACE_SHARED_SIGNING_KEY}, make a new ` +
-  "key outside that folder with alcove signing fingerprint, and set " +
-  "signing.identity_file to the new file if your configuration names the old " +
-  `one. ${NEW_SIGNING_KEY_TRUST}`;
+/** What the key in use risks in the shared folder and how to replace it, as the
+ * console says before the run. `copy` is the file the run reads it from, where
+ * the shared one is a copy. */
+function sharedKeyInUseAccount(copy?: string): string {
+  return (
+    `${SHARED_SIGNING_KEY_CONSEQUENCE} ${REPLACE_SHARED_SIGNING_KEY}, ` +
+    (copy === undefined ? "" : `move ${copy} somewhere else, `) +
+    "make a new key outside the shared folder with alcove signing " +
+    "fingerprint, and set signing.identity_file to the new file if your " +
+    `configuration names the old one. ${NEW_SIGNING_KEY_TRUST}`
+  );
+}
 
 /**
  * The warnings a file-drop run gets for each of its own files placed inside a
  * folder the channel shares ({@link sharedFolderHolding}): the output folder,
  * or the working directory when the run writes its record there, the key
  * file, the signing identity file the run signs with, each other one this
- * party has (`ownSigningIdentityFiles`), and the log file. Empty on any other
- * channel or placement.
+ * party has (`ownSigningIdentityFiles`, the one a signing run would use
+ * first), and the log file. Empty on any other channel or placement.
  */
 export function runFilesInSharedFolderWarnings(params: {
   connection: SharedFolderConnection;
@@ -190,23 +197,36 @@ export function runFilesInSharedFolderWarnings(params: {
     warnings.push(
       `the signing key file ${shown(signingIdentityFilePath)} is ` +
         `inside the shared folder ${shownFolder(identityFileShared)}. ` +
-        SHARED_IDENTITY_FILE_ACCOUNT,
+        sharedKeyInUseAccount(),
     );
   const warnedOf = new Set(
     signingIdentityFilePath === undefined
       ? []
       : [canonicalPath(signingIdentityFilePath)],
   );
+  const keyInUse = signingIdentityFilePath ?? ownSigningIdentityFiles[0];
   for (const identityFile of ownSigningIdentityFiles) {
     const canonical = canonicalPath(identityFile);
     const shared = holding(identityFile);
     if (shared === undefined || warnedOf.has(canonical)) continue;
     warnedOf.add(canonical);
-    warnings.push(
+    const found =
       `the signing key file ${shown(identityFile)} is inside the shared ` +
-        `folder ${shownFolder(shared)}. This run does not sign with it. ` +
-        SHARED_IDENTITY_FILE_ACCOUNT,
-    );
+      `folder ${shownFolder(shared)}.`;
+    if (identityFile === keyInUse)
+      warnings.push(
+        `${found} This run does not sign with it. ${sharedKeyInUseAccount()}`,
+      );
+    else if (keyInUse !== undefined && sameFileContent(identityFile, keyInUse))
+      warnings.push(
+        `${found} It is a copy of your signing key ${shown(keyInUse)}. ` +
+          sharedKeyInUseAccount(shown(keyInUse)),
+      );
+    else
+      warnings.push(
+        `${found} This run does not sign with it. ` +
+          `${SHARED_SIGNING_KEY_CONSEQUENCE} ${UNUSED_SHARED_SIGNING_KEY_REMEDY}`,
+      );
   }
   const logFileShared =
     logFilePath !== undefined ? holding(logFilePath) : undefined;

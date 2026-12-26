@@ -1179,7 +1179,7 @@ describe("console inviter signed receipt where the shared folder holds the worki
   test("a key already in the shared folder is warned of beside the create button, which stays available", async () => {
     const { captured } = stubJobApi({
       ...ONE_FOLDER_CONSOLE,
-      sharedKeys: ["workingFolder"],
+      sharedKeys: [{ place: "workingFolder", signs: true }],
     });
     await chooseSignedReceipt("Over SFTP, run here");
     expect(page.getByText(SHARED_SIGNING_KEY_TITLE).query()).toBeNull();

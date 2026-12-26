@@ -443,7 +443,7 @@ describe("the shared-folder warning follows the configured identity", () => {
       jobSecretsDir: secrets,
       jobRendezvousDir: secrets,
     });
-    expect(warnedOf(manager)).toEqual(["picked"]);
+    expect(warnedOf(manager)).toEqual([{ place: "picked", signs: true }]);
   });
 
   test("a picked identity outside every leg is not warned of where the default would be", async () => {
@@ -465,9 +465,11 @@ describe("the shared-folder warning follows the configured identity", () => {
     const root = scratchDir("refusal-leftover");
     const secrets = scratchDir("refusal-leftover-secrets");
     writeIdentity(path.join(secrets, PICKED_IDENTITY_NAME));
-    writeIdentity(path.join(root, SIGNING_IDENTITY_FILE_NAME));
+    fs.writeFileSync(path.join(root, SIGNING_IDENTITY_FILE_NAME), "OTHER");
     const manager = makeManager({ dataRoot: root, jobSecretsDir: secrets });
-    expect(warnedOf(manager)).toEqual(["workingFolder"]);
+    expect(warnedOf(manager)).toEqual([
+      { place: "workingFolder", signs: false },
+    ]);
   });
 
   test("a link to a key in a synced folder is warned of", () => {
@@ -486,7 +488,7 @@ describe("the shared-folder warning follows the configured identity", () => {
       jobSecretsDir: secrets,
       jobRendezvousDir: synced,
     });
-    expect(warnedOf(manager)).toEqual(["picked"]);
+    expect(warnedOf(manager)).toEqual([{ place: "picked", signs: true }]);
   });
 
   test("a link to a key in a folder no leg holds is not warned of", () => {

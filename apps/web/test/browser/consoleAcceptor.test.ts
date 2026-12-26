@@ -2428,6 +2428,25 @@ describe("console acceptor of an invitation from a partner who signs", () => {
       }
     });
 
+    test("a key another open exchange would share is not made, and that exchange is named", async () => {
+      const { options } = workingFolder();
+      stubServerJobAccept({
+        rendezvous: APART,
+        ...options,
+        fingerprint: { status: "openExchange" },
+      });
+      await openHeld(await heldFragment());
+      await turnOn().click();
+      await says(
+        "Another exchange is still open on this console, and it shares the " +
+          "folder the key goes in with your partner, who could read the key " +
+          "and sign as you. Wait for that exchange to finish and discard it, " +
+          "then open this invitation again.",
+      );
+      saysNothingOf("signing.mode=certificate");
+      await expect.element(next()).toBeDisabled();
+    });
+
     test("after the printed command and a reload, the accept goes on", async () => {
       const { folder, options } = workingFolder();
       stubServerJobAccept({
@@ -2696,7 +2715,9 @@ describe("console acceptor of an invitation from a partner who signs", () => {
 
 describe("console acceptor with a signing key in the shared folder", () => {
   test("warns beside Start, which starts the exchange with no confirmation", async () => {
-    const { captured } = stubServerJobAccept({ sharedKeys: ["workingFolder"] });
+    const { captured } = stubServerJobAccept({
+      sharedKeys: [{ place: "workingFolder", signs: true }],
+    });
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
     app.render(createElement(AcceptorScreen));
     await reachAcceptColumns();
@@ -2721,7 +2742,9 @@ describe("console acceptor with a signing key in the shared folder", () => {
   });
 
   test("asks nothing for an exchange over SFTP", async () => {
-    const { captured } = stubServerJobAccept({ sharedKeys: ["workingFolder"] });
+    const { captured } = stubServerJobAccept({
+      sharedKeys: [{ place: "workingFolder", signs: true }],
+    });
     window.location.hash = await encodeToken(SFTP_ENDPOINT);
     app.render(createElement(AcceptorScreen));
     await reachAcceptColumns();
