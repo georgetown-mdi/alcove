@@ -73,7 +73,7 @@ function blockShortBackground() {
       "costs more tokens than waiting in it.\n" +
       "Run it in the foreground with the Bash tool's timeout raised to 600000 ms. " +
       "If the harness moves it to the background, as it does an Agent-tool spawn's at " +
-      "180 s, wait with this call, repeated until the last line it prints is " +
+      "180 s, wait with this call, one a message, repeated until the last line it prints is " +
       "`[exited with code N]`, where <file> is the output " +
       "file the harness named:\n" +
       `${WAIT_COMMAND}\n` +

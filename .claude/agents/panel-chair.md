@@ -45,8 +45,8 @@ Scripts run as `node <repo>/.claude/scripts/<script> ...`, one plain call each.
    load it with ToolSearch first.
 4. A seat's reply arrives later as a completion notification naming its
    agent id, delivered with the result of one of your tool calls. To wait for
-   the replies, make this foreground call, Bash timeout 600000, up to four
-   times while it exits 124, since the harness moves a call of yours to the
+   the replies, make this foreground call, Bash timeout 600000, one a message,
+   up to four times while it exits 124, since the harness moves a call of yours to the
    background at 180 s:
    `timeout 170 sh -c 'until grep -qsF "\"file\":\"<seat>-r<N>.json\"" <dir>/written.jsonl && ...; do sleep 10; done'`,
    one `grep` for each seat whose reply has not arrived: it ends once each of

@@ -27,7 +27,8 @@
 // tokens by model, for input, output, cache reads and 5m and 1h cache writes.
 // A model's `over100k` rates, where it has them, price its requests whose
 // prompt is over 100,000 tokens; its other requests, and every request of an
-// aggregate written without `over100k` counts, take its base rates.
+// aggregate written without `over100k` counts, take its base rates. When a
+// model of a call has no price, the step names it and writes nothing.
 // --first-entry-output prices each streamed message's output at its first
 // entry's count (`outFirst`), the total with the streamed-usage rule left out.
 // The aggregates must share one window. Window days run from the cut to the
@@ -544,6 +545,14 @@ async function main(argv) {
   const pricing = readJson(options.pricing).models;
   const aggregates = options.aggregates.map(readJson);
   const { rollups, enriched, agents } = cost(aggregates, pricing, options);
+  const unpriced = Object.entries(rollups.unknownModels);
+  if (unpriced.length) {
+    const named = unpriced.map(([m, calls]) => `${m} (calls: ${calls})`);
+    throw new UsageError(
+      `no price in ${path.resolve(options.pricing)} for ${named.join(", ")}. ` +
+        "Add each price there and run again.",
+    );
+  }
   fs.mkdirSync(options.outDir, { recursive: true });
   const write = (name, value, indent) =>
     fs.writeFileSync(

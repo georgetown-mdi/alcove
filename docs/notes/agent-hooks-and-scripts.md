@@ -576,6 +576,8 @@ Both were probed 2026-12-22 on Claude Code 2.1.356 with a foreground command and
 The transcripts of 2026-12-21 and 12-22, on 2.1.353 and 2.1.356, agree: 432 calls moved, every one an Agent-tool spawn's, while 15 calls of `Workflow` agents and 5 of the main session ran past 185 s and came back whole.
 Re-run both probes after a harness upgrade.
 An Agent-tool spawn's wait call is moved at 180 s as well, so the wait in `CLAUDE.md`, Spawns and reports, is bounded at 170 s and repeated.
+The repeats go one a message: several wait calls in one message run one after another, outlast the 5-minute prompt cache, and the next message writes the agent's whole context again.
+Over subagent messages from 2026-12-11 to 2026-12-25, the cache expired (the next message came more than 5 minutes later and wrote over 50,000 tokens to it) after 4 of 2,462 holding one wait (0.2%) and after 36 of 76 holding two or more (47%), at $31.74 of cache writes against $3.32.
 
 Measured over one 27.8-hour orchestrating session, 2026-12-21 to 12-22, in input-token equivalents (cache read 0.1, five-minute write 1.25, one-hour write 2, output 5), not adjusted for the price of each agent's model:
 
