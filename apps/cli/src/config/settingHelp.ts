@@ -262,8 +262,8 @@ export const SETTING_HELP: Readonly<Record<string, string>> = {
     "The kind of server that keeps the shared secret; vault is for both " +
     "Vault and OpenBao.",
   "key_store.address":
-    "The address of the Vault server, such as " +
-    "https://vault.example.org:8200. Over http the shared secret crosses the " +
+    "The address of the Vault server (such as " +
+    "https://vault.example.org:8200). Over http the shared secret crosses the " +
     "network unencrypted, so use https.",
   "key_store.mount":
     "The mount path of the server's key-value engine, version 2; secret when " +
