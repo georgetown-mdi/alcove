@@ -181,14 +181,6 @@ jobs:
           archive: false
           retention-days: 7
           if-no-files-found: error
-      # A measurement that decides nothing: its output says which folder Windows
-      # takes the runtime from, here and in a container that has none.
-      - name: Measure where Windows finds the Visual C++ runtime
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        timeout-minutes: 10
-        shell: pwsh
-        run: native\windows\vc-runtime\placement-probe.ps1 "$env:RUNNER_TEMP\Alcove tree" "$env:RUNNER_TEMP\vc-runtime-probe"
 
   scope:
     name: Decide whether the packaged exchange runs

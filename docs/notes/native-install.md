@@ -102,7 +102,7 @@ Not measured:
 - Windows on ARM;
 - an exchange through a network folder that is scheduled or run by the console;
 - the hardening recipe's firewall allow rule ([The native page](#the-native-page));
-- an MSI that includes the Visual C++ runtime, on a desktop without one;
+- the installed MSI with [its own Visual C++ runtime](#the-visual-c-runtime), on a desktop without one. The addon was loaded with those files in a Windows container without one, not from an install;
 - a completed SFTP exchange with a server on another computer. The one tried, through an SSH tunnel, took about 26 seconds a linkage key against about 2 on a local folder, and was stopped at 10 minutes. The cause is not known.
 
 ## The packaging route
@@ -201,12 +201,27 @@ The tree ships the image's `NOTICE` files unchanged, the OS-package lists among 
 The tree holds the three runtime files the addon loads, which `native/windows/vc-runtime/files.json` names, in the addon's own folder.
 
 - **Their source.** `native/windows/vc-runtime/stage.ps1` copies them from the redistributable folder of the runner's Visual Studio, never from `System32` or a download. It takes the newest version there, and refuses a file whose Authenticode signature is not valid or not Microsoft Corporation's. The job's log states each file's version, SHA-256 and signer.
-- **Their place.** Node.js loads an addon with the search that starts in the addon's own folder (advisory), so the files are there and not beside `node.exe`. The job's last step, `native/windows/vc-runtime/placement-probe.ps1`, tries both places, on the runner and in a Nano Server container. Its result has not been read yet.
+- **Their place.** Windows finds them beside the addon, and not beside `node.exe` ([measured below](#where-windows-finds-the-runtime-measured)).
 - **The check.** The runner has the runtime in `System32`, so an addon that loads there shows nothing. `native/windows/vc-runtime/loaded-modules.mjs` runs in the shipped `node.exe`, loads the addon, and reads the process's own list of loaded modules. It fails when one of the three did not come from the addon's folder, or when any other Visual C++ runtime file came from elsewhere. The workflow runs it on the tree and on the installed MSI.
 - **A new engine.** A unit test fails when the vendored addon names a runtime file that `files.json` does not.
 - **Updates.** Windows Update does not replace a copy in a program's own folder (advisory), so a fix to the runtime reaches a user with a newer Alcove.
 
 Not measured: an upgrade to an MSI whose runtime files are older than the installed ones. Windows Installer can leave out a file when a newer version of it is installed (advisory).
+
+#### Where Windows finds the runtime (measured)
+
+On 2026-12-26 the tree's `node.exe` loaded the addon from three copies of the engine, on GitHub's `windows-latest` runner and in a Nano Server container (`ltsc2025`) whose `System32` has no Visual C++ runtime file:
+
+| The three files | On the runner, with the runtime in `System32` | In the container, without it |
+| --- | --- | --- |
+| In neither folder | Loads with `System32`'s | Does not load |
+| Beside `node.exe` | Loads with `System32`'s | Does not load |
+| Beside the addon | Loads with these | Loads with these |
+
+- The failure is `ERR_DLOPEN_FAILED`, "The specified module could not be found.", as on the Windows 11 desktop.
+- The addon loaded no other Visual C++ runtime file, so the three are enough.
+- The files were version 14.52.37029.0, from the newest of the three runtime versions in the runner's Visual Studio.
+- The addon loaded from the installed MSI on the runner too, with the install folder's files.
 
 ### How the MSI is built
 
