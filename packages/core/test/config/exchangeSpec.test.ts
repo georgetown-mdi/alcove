@@ -7,6 +7,7 @@ import {
   exchangeFileRefusedAsNewer,
   possiblyNewerSettingIssues,
   parseExchangeSpec,
+  parseExchangeSpecAwaitingAddress,
   safeParseExchangeSpec,
 } from "../../src/config/exchangeSpec.ts";
 import { UNALLOCATED_SERVER_HOST_MESSAGE } from "@alcove/connection-settings/connection";
@@ -76,6 +77,60 @@ test("a file whose create-mode server has no host is refused at connection.serve
     }),
   ]);
 });
+
+test.each([
+  ["sftp", { username: "alice" }],
+  ["webrtc", {}],
+])(
+  "the awaiting-address reading takes a create-mode %s server with no host, and one with a host as the strict reading does",
+  (channel, fields) => {
+    const server = {
+      ...fields,
+      provision: { mode: "create", host: "api.example.org" },
+    };
+    const file = (host: object) => ({
+      linkageTerms: minimalSsnTerms,
+      connection: { channel, server: { ...server, ...host } },
+    });
+    expect(parseExchangeSpecAwaitingAddress(file({})).connection).toEqual({
+      channel,
+      server,
+    });
+    const filled = file({ host: "made.example.org" });
+    expect(parseExchangeSpecAwaitingAddress(filled)).toEqual(
+      parseExchangeSpec(filled),
+    );
+  },
+);
+
+test.each([
+  ["no provision block", {}, {}],
+  ["a start-mode provision", { provision: { host: "api.example.org" } }, {}],
+  [
+    "a key the file format does not define",
+    { host: "sftp.example.org" },
+    { unknown_setting: 1 },
+  ],
+])(
+  "the awaiting-address reading refuses an sftp file with %s as the strict reading does",
+  (_name, fields, topLevel) => {
+    const file = {
+      linkageTerms: minimalSsnTerms,
+      connection: { channel: "sftp", server: { username: "a", ...fields } },
+      ...topLevel,
+    };
+    const strict = safeParseExchangeSpec(file);
+    expect(strict.success).toBe(false);
+    let raised: unknown;
+    try {
+      parseExchangeSpecAwaitingAddress(file);
+    } catch (err) {
+      raised = err;
+    }
+    expect(raised).toBeInstanceOf(ZodError);
+    expect((raised as ZodError).issues).toEqual(strict.error?.issues);
+  },
+);
 
 test("metadata and standardization are optional", () => {
   const result = safeParseExchangeSpec({

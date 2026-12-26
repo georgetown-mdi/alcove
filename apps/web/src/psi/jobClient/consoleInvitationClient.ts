@@ -21,7 +21,8 @@ import type { JobInvitationRequest } from "@alcove/console-job-api/intentSchemas
 
 /**
  * Why the console minted no invitation:
- * - `cli-refused`: `alcove invite` exited non-zero; `cliMessage` is its
+ * - `cli-refused`: `alcove invite`, or the `alcove config show` run over a
+ *   kept `alcove.yaml` before it, exited non-zero; `cliMessage` is its
  *   labelled stderr link, raw apart from control characters, which the one
  *   sink showing it escapes, or null where it wrote nothing.
  * - `console-state`: a refusal token about the console's own state, as a

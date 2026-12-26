@@ -2233,8 +2233,9 @@ export type ConnectionConfig =
 /**
  * A connection as a configuration may state it before `alcove invite` has run:
  * an sftp or webrtc server whose create-mode `provision` block has not yet
- * supplied its `host`. Only the invite that supplies the host reads this
- * shape; a command that connects reads {@link ConnectionConfig}.
+ * supplied its `host`. Only the invite that supplies the host and the
+ * settings listing read this shape; a command that connects reads
+ * {@link ConnectionConfig}.
  */
 export type ConnectionConfigAwaitingAddress =
   | (Omit<WebRTCConnectionConfig, "server"> & {
@@ -2504,7 +2505,13 @@ function connectionConfigSchema(
   });
 }
 
-const AwaitingAddressSchema = awaitingAddressSchema("refuse");
+/**
+ * {@link ConnectionConfigSchema} for a reader that takes a create-mode
+ * server's `host` left out: `alcove invite`, which supplies it, and `alcove
+ * config show`, which lists it as not set. Every other rule holds.
+ */
+export const ConnectionConfigAwaitingAddressSchema: z.ZodType<ConnectionConfigAwaitingAddress> =
+  awaitingAddressSchema("refuse");
 
 // --- Parse -------------------------------------------------------------------
 
@@ -2528,7 +2535,7 @@ export function safeParseConnectionConfig(raw: unknown) {
  * rule of {@link safeParseConnectionConfig} holds.
  */
 export function safeParseConnectionConfigAwaitingAddress(raw: unknown) {
-  return safeParseCamelized(AwaitingAddressSchema, raw);
+  return safeParseCamelized(ConnectionConfigAwaitingAddressSchema, raw);
 }
 
 // The relay url lists of a connection block alone, refused as the block's own

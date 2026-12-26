@@ -72,14 +72,12 @@ import {
   invitationIdOf,
   removeWorkingFolderExchangeFiles,
   workingFolderConfigurationText,
-  workingFolderConnection,
   workingFolderExchangeFileDigests,
   workingFolderExchangeFilePaths,
   workingFolderExchangeFilesLeft,
   workingFolderExchangeFilesMatch,
   workingFolderExchangeFilesPresent,
   workingFolderKeySecret,
-  workingFolderLocklessRendezvous,
   workingFolderNamesKeyStore,
   workingFolderRetainFiles,
   workingFolderServerCredentials,
@@ -174,6 +172,7 @@ import { resolveVerifyFiles, runVerifyChild } from "./verifyChild";
 import { runTermsProposalApply, termsProposalDigest } from "./termsProposal";
 import { buildJobHandoff } from "./handoff";
 import { consoleOwnedCredentialField } from "./consoleOwnedFiles";
+import { keptConfigurationFactsOf } from "./keptConfigurationFacts";
 import { mountedRunKeyFilePath } from "./mountedKeyFile";
 import { probeSftpHostKey } from "./sftpProbe";
 import { recordedPartnerFingerprint } from "./partnerPinNotice";
@@ -256,6 +255,7 @@ import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { HeldInvitation } from "./heldInvitations";
 import type { JobFolderView } from "@alcove/console-job-api/jobFolderContents";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
+import type { KeptConfigurationFacts } from "./keptConfigurationFacts";
 import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 import type { RecordUnavailableReason } from "@alcove/console-job-api/recordUnavailableReason";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
@@ -1940,7 +1940,8 @@ export class JobManager {
    * `alcove.yaml` whether that file turns the lockless rendezvous on, which
    * the partner's accept kit states and the token does not.
    *
-   * @throws {InvitationRefusedError} when `alcove invite` exited non-zero.
+   * @throws {InvitationRefusedError} when `alcove invite`, or the `alcove
+   *   config show` run over a kept `alcove.yaml` before it, exited non-zero.
    * @throws {InvitationFilesLeftError} when any other failure left files the
    *   console could not remove.
    */
@@ -1981,8 +1982,8 @@ export class JobManager {
    * where no invitation results. `composedChannel` is the channel `compose`
    * writes. Over a kept `alcove.yaml` nothing is composed, so the request's
    * channel, connection and settings are not checked: the channel is the
-   * file's, read inside the flight, and a kept shared-folder file is refused
-   * where no shared folder is mounted. A file already there is never
+   * file's ({@link keptConfigurationFacts}), and a kept shared-folder file is
+   * refused where no shared folder is mounted. A file already there is never
    * removed. */
   private mintOverConfiguration(
     compose: () => string,
@@ -1997,30 +1998,30 @@ export class JobManager {
         createWorkingFolderConfiguration(this.dataRoot, compose());
       if (!configWritten && !kept.includes(JOB_FILE_NAMES.config))
         kept.push(JOB_FILE_NAMES.config);
-      const channel = configWritten
-        ? composedChannel
-        : workingFolderConnection(this.dataRoot)?.channel;
+      const facts = configWritten
+        ? undefined
+        : await this.keptConfigurationFacts(stop, kept);
       // createJob refuses a kept shared-folder file's run where this console
       // has no usable shared folder, so its invitation is refused too.
-      if (!configWritten && channel === "filedrop") this.sharedFolderMounted();
+      if (facts?.channel === "filedrop") this.sharedFolderMounted();
       const folderNames =
-        channel === "filedrop" ? this.invitationFolderNames() : undefined;
+        (facts?.channel ?? composedChannel) === "filedrop"
+          ? this.invitationFolderNames()
+          : undefined;
       try {
         const { token } = await this.runInviteOverConfiguration(
           inputPath,
           lifetimeSeconds,
           stop,
           folderNames,
-          !configWritten,
-        );
-        if (configWritten) return { token, filesKept: [...kept] };
-        const locklessRendezvous = workingFolderLocklessRendezvous(
-          this.dataRoot,
+          facts,
         );
         return {
           token,
           filesKept: [...kept],
-          ...(locklessRendezvous !== undefined ? { locklessRendezvous } : {}),
+          ...(facts !== undefined
+            ? { locklessRendezvous: facts.locklessRendezvous }
+            : {}),
         };
       } catch (error) {
         const keptError =
@@ -2030,6 +2031,36 @@ export class JobManager {
         throw this.withWrittenFilesRemoved(keptError, kept);
       }
     });
+  }
+
+  /**
+   * What `alcove config show` says of the `alcove.yaml` a mint runs over.
+   * `kept` names the files already in the working folder.
+   *
+   * @throws {InvitationRefusedError} when the command refused the file.
+   */
+  private async keptConfigurationFacts(
+    stop: CapturedChildStop,
+    kept: ReadonlyArray<WorkingFolderExchangeFileName>,
+  ): Promise<KeptConfigurationFacts> {
+    const result = await runConfigShowChild({
+      ...this.workingFolderChild(stop),
+      configPath: workingFolderExchangeFilePaths(this.dataRoot).configPath,
+    });
+    this.refuseAfterShutdown();
+    if (result.kind === "refused")
+      throw new InvitationRefusedError(
+        refusalCliMessage(INVITATION_REFUSED_MESSAGE, result.stderrTail),
+        [],
+        kept,
+      );
+    const facts =
+      result.kind === "shown"
+        ? keptConfigurationFactsOf(result.output)
+        : undefined;
+    if (facts === undefined)
+      throw new Error("alcove config show did not list the configuration");
+    return facts;
   }
 
   /**
@@ -2168,14 +2199,15 @@ export class JobManager {
   }
 
   /** Run `alcove invite` over the working folder's `alcove.yaml`, check the
-   * token it printed against the key it wrote, and hold the pair. */
+   * token it printed against the key it wrote, and hold the pair. `keptFacts`
+   * is given where that file was kept rather than written by this mint. */
   private async runInviteOverConfiguration(
     inputPath: string,
     lifetimeSeconds: number,
     stop: CapturedChildStop,
     folderNames:
       { folderName?: string; outboundFolderName?: string } | undefined,
-    overKeptFiles: boolean,
+    keptFacts: KeptConfigurationFacts | undefined,
   ): Promise<{ token: string }> {
     const paths = workingFolderExchangeFilePaths(this.dataRoot);
     const result = await runInviteChild({
@@ -2194,8 +2226,7 @@ export class JobManager {
       throw new Error("alcove invite did not complete");
     // Over a kept alcove.yaml naming a key_store the CLI saved the secret
     // there and wrote no key file, so only its token states the secret.
-    const keyStored =
-      overKeptFiles && workingFolderNamesKeyStore(this.dataRoot);
+    const keyStored = keptFacts?.namesKeyStore === true;
     const decoded = await decodeInvitation(result.token);
     const secret = keyStored
       ? decoded.sharedSecret
@@ -2210,7 +2241,7 @@ export class JobManager {
     this.workingFolderPair = {
       minted: true,
       invitation: invitationIdOf(secret),
-      ...(overKeptFiles ? { overKeptFiles } : {}),
+      ...(keptFacts !== undefined ? { overKeptFiles: true } : {}),
       keyStored,
       latest: written,
     };

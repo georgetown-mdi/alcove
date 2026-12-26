@@ -75,7 +75,7 @@ export function credentialSettingsReplacedBy(flags: {
  * refused.
  */
 export function settingsUnreadBy(
-  spec: ExchangeSpec,
+  spec: Pick<ExchangeSpec, "signing">,
   flags: Parameters<typeof credentialSettingsReplacedBy>[0] & {
     serverProvision?: unknown;
   },
