@@ -45,8 +45,10 @@ resource "cloudflare_dns_record" "second_zone_site_name" {
     prevent_destroy = true
 
     precondition {
-      condition     = length(var.second_zone_public_names) > 0 && var.second_zone_demo_name != ""
-      error_message = "Set second_zone_public_names and second_zone_demo_name with second_zone_id."
+      condition = length(var.second_zone_public_names) > 0 && alltrue([
+        for name in concat([var.second_zone_apex, var.second_zone_demo_name], values(var.second_zone_public_names)) : name != ""
+      ])
+      error_message = "Set second_zone_apex, second_zone_demo_name, and both names in second_zone_public_names with second_zone_id: at least one is empty."
     }
   }
 }

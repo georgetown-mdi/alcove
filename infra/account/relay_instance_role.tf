@@ -25,6 +25,30 @@ resource "aws_iam_role_policy_attachment" "relay_instance_ssm" {
   policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
 
+# The managed policy allows reading every Parameter Store parameter, which
+# administration over SSM does not need. A deny outranks any allow, so a
+# parameter the relay comes to need is let through by naming its ARN in
+# not_resources, in place of resources.
+data "aws_iam_policy_document" "relay_instance_deny_parameter_reads" {
+  statement {
+    sid    = "DenyParameterReads"
+    effect = "Deny"
+    actions = [
+      "ssm:GetParameter",
+      "ssm:GetParameterHistory",
+      "ssm:GetParameters",
+      "ssm:GetParametersByPath",
+    ]
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_role_policy" "relay_instance_deny_parameter_reads" {
+  name   = "deny-parameter-reads"
+  role   = aws_iam_role.relay_instance.id
+  policy = data.aws_iam_policy_document.relay_instance_deny_parameter_reads.json
+}
+
 # PutMetricData takes no resource, so the namespace condition is its only
 # scope. The role exists before the instance, so it cannot name the
 # instance's ARN.
