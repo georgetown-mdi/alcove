@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import {
   assembleExchangeSpec,
   connectionFromLocator,
@@ -48,11 +50,9 @@ import {
 } from "@psi/managed/managedExchangeRecord";
 import {
   ManagedPartnerCertificateRefusalChangedError,
-  applyManagedExchangePartnerCertificateMove,
   applyManagedExchangePartnerSigningPin,
   applyManagedExchangeTrustedPartnerCertificate,
   partnerCertificateTrust,
-  replacedPartnerCertificateOn,
   trustablePartnerCertificate,
 } from "@psi/managed/managedRecordPartnerCertificate";
 import {
@@ -569,47 +569,35 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
     },
   );
 
-  test("a v8 record that signs reads as v11 and takes a moved pin beside its replaced fingerprint", () => {
-    const pin = `${"P".repeat(42)}A`;
-    const successor = `${"N".repeat(42)}A`;
-    const record = buildManagedExchangeRecord(
-      newExchange({
-        exchangeFile: composeManagedExchangeFile({
-          connection: webrtcLocator,
-          linkageTerms,
-          signing: { mode: "certificate", partnerFingerprint: pin },
-        }),
-        signingIdentity: { kind: "browser", fingerprint: `${"S".repeat(42)}A` },
-      }),
-    );
+  test.each([
+    ["as that build stored it", undefined],
+    ["malformed", "short"],
+  ])(
+    "a saved exchange v0.9.0-beta.2 moved a pin on reads without the replaced fingerprint, %s",
+    (_what, malformed) => {
+      const wrote = JSON.parse(
+        readFileSync(
+          new URL(
+            "../../../../../packages/core/test/config/fixtures/shipped/v0.9.0-beta.2/moved-pin.saved-exchange.json",
+            import.meta.url,
+          ),
+          "utf8",
+        ),
+      ) as { exchangeFile: { signing: Record<string, unknown> } };
+      expect(wrote.exchangeFile.signing).toHaveProperty("partnerPredecessor");
+      if (malformed !== undefined)
+        wrote.exchangeFile.signing["partnerPredecessor"] = malformed;
 
-    const read = runnableManagedExchangeOrRefuse(
-      parseManagedExchangeRecord({
-        ...record,
-        schemaVersion: "alcove-managed-exchange/v8",
-      }),
-    );
-    const moved = applyManagedExchangePartnerCertificateMove(
-      read,
-      { predecessor: pin, successor },
-      "2026-12-15",
-    );
+      const read = parseManagedExchangeRecord(wrote);
 
-    expect(moved?.record.schemaVersion).toBe(MANAGED_EXCHANGE_SCHEMA_VERSION);
-    expect(moved?.record.exchangeFile.signing).toEqual({
-      mode: "certificate",
-      partnerFingerprint: successor,
-      partnerPredecessor: { fingerprint: pin, replacedOn: "2026-12-15" },
-    });
-    expect(parseManagedExchangeRecord(moved?.record)).toEqual(moved?.record);
-    expect(
-      applyManagedExchangePartnerCertificateMove(
-        read,
-        { predecessor: successor, successor: pin },
-        "2026-12-15",
-      ),
-    ).toBeUndefined();
-  });
+      expect(read.schemaVersion).toBe(MANAGED_EXCHANGE_SCHEMA_VERSION);
+      expect(read.exchangeFile.signing).toEqual({
+        mode: "certificate",
+        partnerFingerprint: "qrtGOX_zlSFjlyM6-pB5iSagw8B7L-YTbCZB4qCjbDk",
+      });
+      expect(parseManagedExchangeRecord(read)).toEqual(read);
+    },
+  );
 
   test("keeps the @ reference credentials and the connection's relay through the v7 step", () => {
     const withReference = parseManagedExchangeRecord({
@@ -4158,58 +4146,29 @@ describe("applyManagedExchangeImportReplace", () => {
     expect(replaced.schedule).toEqual(otherSchedule);
   });
 
-  test("takes the imported file's replaced fingerprint, or none where it has none, as it takes the file's pin", () => {
-    const pin = `${"P".repeat(42)}A`;
-    const successor = `${"Q".repeat(42)}A`;
-    const signingIdentity = {
-      kind: "browser" as const,
-      fingerprint: `${"S".repeat(42)}A`,
-    };
-    const signed = (
-      partnerPredecessor?: { fingerprint: string; replacedOn: string },
-      partnerFingerprint = pin,
-    ) =>
+  test("takes the imported file's pin", () => {
+    const signed = (partnerFingerprint: string) =>
       runnableRecord({
         exchangeFile: composeManagedExchangeFile({
           connection: webrtcLocator,
           linkageTerms,
-          signing: {
-            mode: "certificate",
-            partnerFingerprint,
-            ...(partnerPredecessor !== undefined ? { partnerPredecessor } : {}),
-          },
+          signing: { mode: "certificate", partnerFingerprint },
         }),
-        signingIdentity,
+        signingIdentity: {
+          kind: "browser",
+          fingerprint: `${"S".repeat(42)}A`,
+        },
       });
-    const held = {
-      fingerprint: `${"H".repeat(42)}A`,
-      replacedOn: "2026-12-01",
-    };
-    const stored = signed(held, successor);
+    const pin = `${"P".repeat(42)}A`;
 
-    for (const source of ["backup", "command-line"] as const) {
-      const without = applyManagedExchangeImportReplace(
-        stored,
-        signed(undefined, pin),
-        source,
-      );
-      expect(without.exchangeFile.signing).toEqual({
-        mode: "certificate",
-        partnerFingerprint: pin,
-      });
-
-      const taken = { fingerprint: pin, replacedOn: "2026-12-10" };
-      const withOwn = applyManagedExchangeImportReplace(
-        signed(undefined, successor),
-        signed(taken, successor),
-        source,
-      );
-      expect(withOwn.exchangeFile.signing).toEqual({
-        mode: "certificate",
-        partnerFingerprint: successor,
-        partnerPredecessor: taken,
-      });
-    }
+    for (const source of ["backup", "command-line"] as const)
+      expect(
+        applyManagedExchangeImportReplace(
+          signed(`${"Q".repeat(42)}A`),
+          signed(pin),
+          source,
+        ).exchangeFile.signing,
+      ).toEqual({ mode: "certificate", partnerFingerprint: pin });
   });
 
   test("keeps the stored default relay refusal, which is this device's alone", () => {
@@ -5323,76 +5282,6 @@ describe("an exchange that signs its receipts", () => {
           refused,
         ),
       ).toBeUndefined();
-    });
-  });
-
-  describe("the certificate a succession replaced", () => {
-    const refused = {
-      pinned: PARTNER_FINGERPRINT,
-      presented: OTHER_FINGERPRINT,
-    };
-    const withPredecessor = (fingerprint: string) =>
-      buildManagedExchangeRecord(
-        newExchange({
-          exchangeFile: composeManagedExchangeFile({
-            connection: webrtcLocator,
-            linkageTerms,
-            signing: {
-              mode: "certificate",
-              partnerFingerprint: PARTNER_FINGERPRINT,
-              partnerPredecessor: { fingerprint, replacedOn: "2026-06-30" },
-            },
-          }),
-          signingIdentity: {
-            kind: "browser",
-            fingerprint: SIGNING_FINGERPRINT,
-          },
-        }),
-      );
-
-    test("is named, with its date, where the refusal presented it", () => {
-      expect(
-        replacedPartnerCertificateOn(
-          withPredecessor(OTHER_FINGERPRINT),
-          refused,
-        ),
-      ).toBe("2026-06-30");
-    });
-
-    test("is not named for another presented certificate, or with no replaced fingerprint", () => {
-      expect(
-        replacedPartnerCertificateOn(
-          withPredecessor(`${"R".repeat(42)}A`),
-          refused,
-        ),
-      ).toBeUndefined();
-      expect(
-        replacedPartnerCertificateOn(
-          buildManagedExchangeRecord(signingFields()),
-          refused,
-        ),
-      ).toBeUndefined();
-    });
-
-    test("changes neither the trust state nor what a trust writes", () => {
-      const record = withPredecessor(OTHER_FINGERPRINT);
-      expect(partnerCertificateTrust(record, refused)).toBe("trustable");
-      const trusted = applyManagedExchangeTrustedPartnerCertificate(
-        runnableManagedExchangeOrRefuse({
-          ...record,
-          lastRun: {
-            at: "2026-07-01T09:00:00.000Z",
-            outcome: "failed",
-            failureKind: "refused-partner-certificate",
-            partnerCertificate: refused,
-          },
-        }),
-        refused,
-      );
-      expect(trusted.exchangeFile.signing).toEqual({
-        ...record.exchangeFile.signing,
-        partnerFingerprint: OTHER_FINGERPRINT,
-      });
     });
   });
 });

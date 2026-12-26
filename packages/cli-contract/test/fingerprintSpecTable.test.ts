@@ -13,8 +13,6 @@ const OUTPUT_FIELDS: Record<keyof FingerprintOutput, true> = {
   version: true,
   fingerprint: true,
   boundIdentity: true,
-  upgradable: true,
-  replacedFingerprint: true,
 };
 
 it("the CLI_EVENTS.md fingerprint line table lists exactly the fields FingerprintOutput declares", () => {

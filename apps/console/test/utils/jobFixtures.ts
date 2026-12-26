@@ -65,23 +65,15 @@ export const STUB_CONFIG_FILE_TOKEN = "__CONFIG_FILE__";
 export const STUB_TERMS_UPDATE_FILE = "terms-update-20261210T090503Z.txt";
 
 /** The stdout of `alcove signing fingerprint --json` for `fingerprint`, bound
- * to "Agency A" and not upgradable unless `report` says so. */
+ * to "Agency A" unless `report` says so. */
 export function fingerprintJsonLine(
   fingerprint: string,
-  report: {
-    boundIdentity?: string;
-    upgradable?: boolean;
-    replacedFingerprint?: string;
-  } = {},
+  report: { boundIdentity?: string } = {},
 ): string {
   return `${JSON.stringify({
     version: FINGERPRINT_OUTPUT_VERSION,
     fingerprint,
     boundIdentity: report.boundIdentity ?? "Agency A",
-    upgradable: report.upgradable ?? false,
-    ...(report.replacedFingerprint !== undefined
-      ? { replacedFingerprint: report.replacedFingerprint }
-      : {}),
   })}\n`;
 }
 

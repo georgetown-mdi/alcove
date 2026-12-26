@@ -73,9 +73,7 @@ test("an identity file given with a .. through a missing folder is read where it
   const read = await readGivenIdentity(throughMissingFolder(file));
   expect(read).toMatchObject({
     kind: "found",
-    fingerprints: {
-      certificate: await computeCertificateFingerprint(identity.certificate),
-    },
+    fingerprint: await computeCertificateFingerprint(identity.certificate),
   });
   expect(fs.existsSync(path.join(dir, "gone"))).toBe(false);
 });

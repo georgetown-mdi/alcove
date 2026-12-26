@@ -66,7 +66,6 @@ import type {
   StagesEvent,
   StreamEvent,
   WarningEvent,
-  WarningEventPartnerCertificateMove,
   WarningSource,
 } from "@alcove/cli-contract";
 
@@ -253,30 +252,6 @@ export function buildPartnerCertificatePinnedEvent(
   return {
     ...buildWarningEvent("partnerCertificatePinned", message),
     ...mlDsa87SelfSignatureField(selfSignature),
-  };
-}
-
-/**
- * Build the warning for a pin a verified succession moved, holding its
- * fingerprints as {@link WarningEvent.partnerCertificateMove}. Each is a
- * digest in canonical form, so the field takes no escape; `dropped` is held
- * only where given. {@link WarningEvent.mlDsa87SelfSignature} is held where
- * the successor's ML-DSA-87 self-signature was not checked.
- */
-export function buildPartnerCertificateMoveEvent(
-  source: "partnerCertificateMoved" | "partnerCertificateMoveUnrecorded",
-  message: string,
-  move: WarningEventPartnerCertificateMove,
-  successorSelfSignature: PinnedCertificateSelfSignature = "verified",
-): WarningEvent {
-  return {
-    ...buildWarningEvent(source, message),
-    partnerCertificateMove: {
-      predecessor: move.predecessor,
-      successor: move.successor,
-      ...(move.dropped !== undefined && { dropped: move.dropped }),
-    },
-    ...mlDsa87SelfSignatureField(successorSelfSignature),
   };
 }
 
@@ -686,18 +661,6 @@ export interface EventStreamEmitter {
     message: string,
     selfSignature: PinnedCertificateSelfSignature,
   ): void;
-  /**
-   * A `partnerCertificateMoved` or `partnerCertificateMoveUnrecorded`
-   * warning, holding the move's fingerprints in `partnerCertificateMove`,
-   * and `mlDsa87SelfSignature` where the successor's ML-DSA-87
-   * self-signature was not checked.
-   */
-  partnerCertificateMove(
-    source: "partnerCertificateMoved" | "partnerCertificateMoveUnrecorded",
-    message: string,
-    move: WarningEventPartnerCertificateMove,
-    successorSelfSignature?: PinnedCertificateSelfSignature,
-  ): void;
   metrics(
     recordsProcessed: number,
     transportRetries: number,
@@ -743,15 +706,6 @@ function createEventStreamEmitter(
       writer.emit({ ...buildWarningEvent("logFileLoss", message), lostLines }),
     partnerCertificatePinned: (message, selfSignature) =>
       writer.emit(buildPartnerCertificatePinnedEvent(message, selfSignature)),
-    partnerCertificateMove: (source, message, move, successorSelfSignature) =>
-      writer.emit(
-        buildPartnerCertificateMoveEvent(
-          source,
-          message,
-          move,
-          successorSelfSignature,
-        ),
-      ),
     invitationRelayEnrollment: (message, secretKind) =>
       writer.emit({
         ...buildWarningEvent("invitationRelayEnrollment", message),

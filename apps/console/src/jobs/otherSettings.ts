@@ -65,15 +65,9 @@ const STEP_BLOCKS: Readonly<Record<TermsBlockName, true>> = {
   standardization: true,
 };
 
-/** The version Alcove writes itself, and the channel, which the page shows as
- * how the exchange runs. */
-const VERSION_AND_CHANNEL = ["format_version", "connection.channel"];
-
-/**
- * The settings the page draws no field for: the two above, and the partner's
- * earlier certificate, which a trust of a new one records.
- */
-const NOT_SHOWN = [...VERSION_AND_CHANNEL, "signing.partner_predecessor"];
+/** The settings the page draws no field for: the version Alcove writes itself,
+ * and the channel, which the page shows as how the exchange runs. */
+const NOT_SHOWN = ["format_version", "connection.channel"];
 
 const SIGNING_KEY_FILE = "signing.identity_file";
 
@@ -134,7 +128,7 @@ export function otherSettings(): ReadonlyArray<OtherSetting> {
 function hasControl(name: string, channel: OpenedChannel): boolean {
   return (
     Object.hasOwn(STEP_BLOCKS, name.split(".")[0]) ||
-    VERSION_AND_CHANNEL.includes(name) ||
+    NOT_SHOWN.includes(name) ||
     CARD_SETTINGS[channel].has(name) ||
     otherSettings().some(
       (setting) => setting.name === name && setting.channels.includes(channel),

@@ -54,7 +54,6 @@ import type { AppUpdateHolder } from "@utils/appUpdateHolder";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { FileSyncOptions } from "@alcove/connection-settings/connection";
-import type { PartnerPredecessor } from "@alcove/core/config/signing";
 import type { RepeatedMissCoordination } from "./scheduleSurfacingModel";
 
 /** The operator-facing name for each side of the partnership. */
@@ -238,94 +237,20 @@ export function connectionRows(exchangeFile: ExchangeSpec): Array<ConfigRow> {
   return rows;
 }
 
-/** The note under the replaced fingerprint's row. */
-export const REPLACED_FINGERPRINT_NOTE =
-  "Your partner's certificate changed, and runs now check the fingerprint " +
-  "above. To check a receipt signed before the change, choose this exchange " +
-  "on the Verify page. If your partner's old key was compromised, remove " +
-  "this fingerprint with the Remove button below.";
-
-/** The label of the control that removes the replaced fingerprint. */
-export const REMOVE_REPLACED_FINGERPRINT_LABEL = "Remove";
-
-/** The title of the confirmation before the replaced fingerprint is
- * removed, and the control's accessible name. */
-export const REMOVE_REPLACED_FINGERPRINT_TITLE =
-  "Remove your partner's replaced fingerprint";
-
-/**
- * The one-line confirmation before `fingerprint`, the replaced fingerprint
- * shown, is removed: which receipts then stop verifying, and what brings it
- * back.
- */
-export function replacedFingerprintRemovalLine(fingerprint: string): string {
-  return (
-    `Remove ${sanitizeForDisplay(fingerprint)}? A receipt that only this ` +
-    "fingerprint matched will no longer verify, and restoring an older " +
-    "backup of this exchange brings the fingerprint back."
-  );
-}
-
-/** The title of the alert a removal of the replaced fingerprint shows where
- * it wrote nothing. */
-export const REPLACED_FINGERPRINT_NOT_REMOVED_TITLE = "Nothing was removed";
-
-/**
- * Why a removal of the replaced fingerprint wrote nothing: `shown` is the
- * replaced fingerprint the removal was shown, and `found` the one the store
- * held when it refused, `undefined` where it held none. The fingerprints are
- * compared as the store's compare does, by equality.
- */
-export function replacedFingerprintChangedMessage(
-  shown: PartnerPredecessor,
-  found: PartnerPredecessor | undefined,
-): string {
-  if (found === undefined)
-    return (
-      "This exchange keeps no replaced fingerprint, so there was nothing " +
-      "to remove."
-    );
-  if (found.fingerprint === shown.fingerprint)
-    return (
-      "The date this fingerprint was replaced changed after this page was " +
-      "read. Check it above, and remove it if you still mean to."
-    );
-  return (
-    "This exchange's replaced fingerprint changed after this page was " +
-    "read, so it is a different one now. Check the one shown above, and " +
-    "remove it only if it is the one you mean."
-  );
-}
-
-/**
- * The partner's certificate fingerprints the exchange's signing block holds,
- * for the configuration view: the pin runs check, and the replaced
- * fingerprint a verified succession moved it off with the date it was
- * replaced, each only where the block holds it.
- */
+/** The partner fingerprint the exchange's runs check, for the configuration
+ * view, where its signing block holds one. */
 export function partnerFingerprintRows(
   exchangeFile: ExchangeSpec,
 ): Array<ConfigRow> {
-  const signing = exchangeFile.signing;
-  const rows: Array<ConfigRow> = [];
-  if (signing?.partnerFingerprint !== undefined)
-    rows.push({
-      label: "Your partner's fingerprint",
-      value: sanitizeForDisplay(signing.partnerFingerprint),
-    });
-  if (signing?.partnerPredecessor !== undefined)
-    rows.push(
-      {
-        label: "Your partner's replaced fingerprint",
-        value: sanitizeForDisplay(signing.partnerPredecessor.fingerprint),
-        note: REPLACED_FINGERPRINT_NOTE,
-      },
-      {
-        label: "Replaced on",
-        value: sanitizeForDisplay(signing.partnerPredecessor.replacedOn),
-      },
-    );
-  return rows;
+  const fingerprint = exchangeFile.signing?.partnerFingerprint;
+  return fingerprint === undefined
+    ? []
+    : [
+        {
+          label: "Your partner's fingerprint",
+          value: sanitizeForDisplay(fingerprint),
+        },
+      ];
 }
 
 /**

@@ -35,16 +35,13 @@ import type {
  *   `boundIdentity` is the party name the identity is bound to, which a reused
  *   identity holds from when it was created rather than from this request's
  *   label: it is what the console compares with the run's agreed terms.
- *   `upgradable` says the identity has no ML-DSA-87 key and the console can add
- *   one, and `replacedFingerprint` is the fingerprint
- *   an upgrade replaced.
  * - `refused`: the console's own `signing fingerprint` run refused the
  *   request (the CLI's exit 64). Every cause reachable through this endpoint lives in the
  *   operator's mounted folder and none is distinguishable from the console
  *   (`SigningFingerprintResult` states which and why), so it is named apart from a
  *   generic error to hold copy that points at that folder.
- * - `sharedFolder`: the identity was not created, or not upgraded, because the
- *   new key would be in a folder this exchange shares. Distinct from
+ * - `sharedFolder`: the identity was not created, because the new key would
+ *   be in a folder this exchange shares. Distinct from
  *   `refused` because the operator's answer is to give the key a folder of its
  *   own, not to go looking at the folder's contents.
  * - `openExchange`: the same, for a folder shared by another exchange, the one
@@ -70,8 +67,6 @@ export type SigningFingerprintOutcome =
       identityFileName: string;
       identityFolder?: string;
       boundIdentity: string;
-      upgradable?: true;
-      replacedFingerprint?: string;
     }
   | { kind: "refused" }
   | { kind: "sharedFolder" }
@@ -103,17 +98,8 @@ function fingerprintOutcomeOf(body: unknown): SigningFingerprintOutcome {
     identityFileName,
     identityFolder,
     boundIdentity,
-    upgradable,
-    replacedFingerprint,
   } = body;
   if (typeof fingerprint !== "string" || !FINGERPRINT_REGEX.test(fingerprint))
-    return { kind: "error" };
-  if (upgradable !== undefined && upgradable !== true) return { kind: "error" };
-  if (
-    replacedFingerprint !== undefined &&
-    (typeof replacedFingerprint !== "string" ||
-      !FINGERPRINT_REGEX.test(replacedFingerprint))
-  )
     return { kind: "error" };
   if (typeof created !== "boolean") return { kind: "error" };
   if (!isPlainFileName(identityFileName)) return { kind: "error" };
@@ -130,8 +116,6 @@ function fingerprintOutcomeOf(body: unknown): SigningFingerprintOutcome {
     identityFileName,
     ...(identityFolder !== undefined ? { identityFolder } : {}),
     boundIdentity,
-    ...(upgradable === true ? { upgradable } : {}),
-    ...(replacedFingerprint !== undefined ? { replacedFingerprint } : {}),
   };
 }
 
@@ -203,31 +187,6 @@ export async function resolveSigningFingerprint(
       identity,
       ...(identityLocation !== undefined ? { identityLocation } : {}),
       ...(sharedFolders !== undefined ? { sharedFolders } : {}),
-    },
-    fetchImpl,
-  );
-}
-
-/**
- * Upgrade the signing identity at the console's default location with
- * `alcove signing fingerprint --upgrade`, through the same endpoint. An `ok`
- * outcome holds the new fingerprint, and `replacedFingerprint` where the
- * identity was replaced; an identity already holding an ML-DSA-87 key is left
- * as it is.
- */
-export async function upgradeSigningIdentity(
-  options: {
-    /** For a shared-folder exchange, whose folders it shares. */
-    sharedFolders?: JobSharedFolders;
-  } = {},
-  fetchImpl: typeof fetch = fetch,
-): Promise<SigningFingerprintOutcome> {
-  return postFingerprintRequest(
-    {
-      upgrade: true,
-      ...(options.sharedFolders !== undefined
-        ? { sharedFolders: options.sharedFolders }
-        : {}),
     },
     fetchImpl,
   );

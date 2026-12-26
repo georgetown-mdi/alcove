@@ -3049,7 +3049,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       { identity: "the kept file names", flag: false, named: true },
       { identity: "at the default location", flag: false, named: false },
     ])(
-      "the kept partner_predecessor reaches a first online run signing with the identity $identity",
+      "a first online run signs with the identity $identity",
       async ({ flag, named }) => {
         const identityFile = named
           ? path.join(dir, "signing-identity.json")
@@ -3063,15 +3063,10 @@ describe("alcove accept over a kept configuration and its key file", () => {
           identityFile,
           await generateSigningIdentity("Agency B"),
         );
-        const partnerPredecessor = {
-          fingerprint: PINNED,
-          replacedOn: "2026-12-01",
-        };
         const files = keptFiles({
           extra: {
             signing: {
               mode: "none",
-              partnerPredecessor,
               ...(named && !flag && { identityFile }),
             },
           },
@@ -3091,10 +3086,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
         expect(exitCalls).toEqual([]);
         expect(
           runOnlineBootstrapMock.mock.calls[0]?.[0].acceptorSigning?.persist,
-        ).toMatchObject({
-          identityFilePath: identityFile,
-          partnerPredecessor,
-        });
+        ).toMatchObject({ identityFilePath: identityFile });
       },
     );
 

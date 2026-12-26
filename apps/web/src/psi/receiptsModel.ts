@@ -160,9 +160,7 @@ export function receiptsWithField<TField extends keyof ReceiptsDraft>(
 
 /** The draft as it stands before the console has read a signing key: no
  * fingerprint and no bound name. */
-export function receiptsWithoutResolvedIdentity(
-  draft: ReceiptsDraft,
-): ReceiptsDraft {
+function receiptsWithoutResolvedIdentity(draft: ReceiptsDraft): ReceiptsDraft {
   const { ownFingerprint: _fingerprint, boundIdentity: _name, ...rest } = draft;
   return rest;
 }
@@ -334,7 +332,6 @@ const DIVERGENCE_CONSEQUENCE =
 const IDENTITY_WRITING_ARGS: ReadonlySet<string> = new Set([
   "--identity",
   "--force",
-  "--upgrade",
 ]);
 
 /** The placeholder a command names for the identity file the operator picked
@@ -418,42 +415,24 @@ function mountedFingerprintCommand(
 /** The image's command on the file FILE stands for in the secrets folder. */
 function pickedFingerprintCommand(
   args: ReadonlyArray<string>,
-  identityFile = PICKED_IDENTITY_FILE_PLACEHOLDER,
 ): WorkingFolderCommandLines {
-  return mountedFingerprintCommand(identityFile, args, {
+  return mountedFingerprintCommand(PICKED_IDENTITY_FILE_PLACEHOLDER, args, {
     path: SECRETS_FOLDER_PLACEHOLDER,
     windowsPath: WINDOWS_SECRETS_FOLDER_PLACEHOLDER,
   });
-}
-
-/** Whether a command can state `subPath` as it is: no segment holds a
- * character the card shows escaped ({@link identityLocationLabel}), nor a `!`,
- * which an interactive shell expands inside double quotes. */
-function commandCanName(subPath: ReadonlyArray<string>): boolean {
-  return subPath.every(
-    (segment) =>
-      sanitizeForDisplay(segment) === segment && !segment.includes("!"),
-  );
 }
 
 /**
  * `alcove signing fingerprint` with `args` on `key`, naming its file and
  * mounting its folder where the command runs from the image. A file picked in
  * the secrets folder is named by FILE, which the sentence naming the command
- * says is that file, unless `namesPicked` and the command can state it.
+ * says is that file.
  */
 export function fingerprintCommand(
   { location, account, onWindows }: SigningKeyInUse,
   args: ReadonlyArray<string> = [],
-  namesPicked = false,
 ): IdentityCommand {
-  if (location?.mount === "secrets")
-    return pickedFingerprintCommand(
-      args,
-      namesPicked && commandCanName(location.subPath)
-        ? [SECRETS_FOLDER_PLACEHOLDER, ...location.subPath].join("/")
-        : undefined,
-    );
+  if (location?.mount === "secrets") return pickedFingerprintCommand(args);
   const inSigningFolder =
     location === undefined
       ? account !== undefined
@@ -1027,62 +1006,10 @@ export function identityRegenerationNotice(
         ? " and FILE the file you picked"
         : "") +
       ", because the new key has a new fingerprint, and " +
-      `${PARTNERS_REFUSE_UNTIL_REPINNED}.`,
+      `${PARTNERS_REFUSE_UNTIL_REPINNED}. Note your fingerprint first: ` +
+      "receipts signed with this key verify only with it.",
     command: fingerprintCommand(key, ["--force", ...NEW_IDENTITY_ARGS]),
   };
-}
-
-/**
- * What the console says of an identity without an ML-DSA-87 key where the
- * upgrade can run. At the default location the card offers the upgrade, which
- * the console runs; any other is one the console reads, so there the card names
- * the command, with the file's folder mounted writable. The command names FILE
- * where it cannot state a picked file ({@link commandCanName}), so the command
- * shown is the command copied.
- */
-export function identityUpgradeNotice(key: SigningKeyInUse): {
-  message: string;
-  command?: IdentityCommand;
-} {
-  const condition =
-    "Your signing key does not sign with ML-DSA-87. Upgrading it " +
-    "adds that and gives it a new fingerprint, which a partner who pinned the current one " +
-    "accepts on its next exchange with you.";
-  const { location } = key;
-  if (location === undefined) return { message: condition };
-  const usesPlaceholder =
-    location.mount === "secrets" && !commandCanName(location.subPath);
-  return {
-    message:
-      `${condition} Upgrade it at the command line with the ` +
-      `${commandBelow(key)}${usesPlaceholder ? ", with FILE the file you picked" : ""}, ` +
-      "then show your fingerprint again.",
-    command: fingerprintCommand(key, ["--upgrade"], true),
-  };
-}
-
-/** What the console says once an upgrade replaced the identity, as the CLI
- * reports it: both fingerprints, what partners do, and the copies to delete. */
-export function identityUpgradedStatement(
-  replacedFingerprint: string,
-  newFingerprint: string,
-): string {
-  return (
-    "Your signing key was upgraded and signs with ECDSA P-256 and " +
-    `ML-DSA-87. Replaced fingerprint: ${replacedFingerprint}. New ` +
-    `fingerprint: ${newFingerprint}. A partner who pinned the replaced ` +
-    "fingerprint accepts the new one on its next exchange with you. Delete " +
-    "every other copy of the replaced signing key file: its " +
-    "key can still move your partners' pins."
-  );
-}
-
-/**
- * The `alcove signing fingerprint --upgrade` command the console ran at its
- * default location.
- */
-export function upgradeIdentityCommand(key: SigningKeyInUse): IdentityCommand {
-  return fingerprintCommand(key, ["--upgrade"]);
 }
 
 /**

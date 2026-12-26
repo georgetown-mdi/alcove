@@ -38,6 +38,7 @@ import {
   signedRecordExpectations,
   verifyDualSignedRecord,
 } from "@alcove/core/records/signedReceiptVerification";
+import { computeCertificateFingerprint } from "@alcove/core/records/signingIdentity";
 import { verificationTerms } from "@alcove/core/records/verificationTerms";
 import {
   keepOperatorSuppliedText,
@@ -51,7 +52,6 @@ import {
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { PartnerPredecessor } from "@alcove/core/config/signing";
 import type { AgreedTerms } from "@alcove/core/records/agreedTerms";
 import type {
   ExchangeRecord,
@@ -87,7 +87,7 @@ import {
 } from "@alcove/cli-contract";
 import { resolveConfigFilePath } from "@alcove/party-files/configFilePaths";
 import { expandTilde } from "@alcove/party-files/fileUtils";
-import { loadOwnCertificateFingerprints } from "@alcove/party-files/signingIdentityFile";
+import { loadSigningCertificate } from "@alcove/party-files/signingIdentityFile";
 import {
   anchoringWithLine,
   locateOwnSigningIdentity,
@@ -99,7 +99,6 @@ import {
 import {
   configLinkageSourceFrom,
   configPartnerFingerprint,
-  configPartnerPredecessor,
   configSigningFields,
   readConfigDocument,
   type ConfigLinkageSource,
@@ -177,8 +176,9 @@ export function builder(cmd: Argv): Argv {
       type: "string",
       describe:
         "the partner's certificate fingerprint, for checking a signed " +
-        "receipt; overrides signing.partner_fingerprint and " +
-        "signing.partner_predecessor in --config-file. Repeat " +
+        "receipt; overrides signing.partner_fingerprint in --config-file. " +
+        "For a receipt signed with an earlier key, give that key's " +
+        "fingerprint, from your own notes or from your partner. Repeat " +
         "it to give both signers' fingerprints when you were not a party to the " +
         "exchange: a verified verdict needs both certificates anchored",
     })
@@ -694,24 +694,10 @@ const SIGNATURE_ALGORITHMS_WORD: Record<SignatureAlgorithms, string> = {
   "ecdsa-p256": "ECDSA P-256 alone",
   "ecdsa-p256-and-ml-dsa-87": "ECDSA P-256 and ML-DSA-87",
 };
-const ANCHORED_CERTIFICATE_WORD: Record<
-  Exclude<AnchoredCertificateStatus, "partner-predecessor">,
-  string
-> = {
+const ANCHORED_CERTIFICATE_WORD: Record<AnchoredCertificateStatus, string> = {
   "partner-pin": "matches a fingerprint you supplied",
   "local-identity": "is your own signing key's certificate",
 };
-
-function replacedCertificateWord(replacedOn: string): string {
-  return (
-    "matches your partner's replaced fingerprint " +
-    "(signing.partner_predecessor), so this is your partner's replaced " +
-    `certificate. Your configuration records it as replaced on ` +
-    `${sanitizeForDisplay(replacedOn)}; that date is the configuration's own ` +
-    "record, not evidence of when this receipt was signed. What this " +
-    "certificate's signature shows is only as strong as P-256"
-  );
-}
 
 // What an unanchored certificate says, one clause per finding the verdict
 // states. Which of them a run supports is core's decision: a check that did
@@ -738,7 +724,6 @@ function unanchoredCertificateWord(
 // `anchorsPhrase` assembles them into.
 const ANCHOR_SOURCE_PHRASE: Record<AnchoredCertificateStatus, string> = {
   "partner-pin": "a fingerprint you supplied",
-  "partner-predecessor": "your partner's replaced fingerprint",
   "local-identity": "your own signing key",
 };
 const ASSERTED_IDENTITY_WORD: Record<AssertedIdentityStatus, string> = {
@@ -804,9 +789,7 @@ function signedPartyLines(
   const anchorWord =
     anchor.status === "unanchored"
       ? unanchoredCertificateWord(anchor.unanchoredClauses)
-      : anchor.status === "partner-predecessor"
-        ? replacedCertificateWord(anchor.replacedOn)
-        : ANCHORED_CERTIFICATE_WORD[anchor.status];
+      : ANCHORED_CERTIFICATE_WORD[anchor.status];
   // A certificate whose canonical bytes cannot be produced has no fingerprint to
   // print, so the line says so rather than leaving a blank where one belongs.
   const fingerprintWord =
@@ -835,21 +818,28 @@ function signedPartyLines(
 function guidanceLine(guidance: SignedReceiptVerdictGuidance): string {
   switch (guidance.kind) {
     case "pinned-fingerprint-unmatched":
-      return guidance.replacedFingerprintCompared
-        ? "  NEITHER the fingerprint you supplied NOR your partner's replaced " +
-            "fingerprint (signing.partner_predecessor) matches a certificate " +
-            "in this signed receipt, so this receipt is not from that party."
-        : "  a fingerprint you supplied matches NEITHER certificate in this " +
-            "signed receipt, so this receipt is not from that party.";
+      return (
+        "  a fingerprint you supplied matches NEITHER certificate in this " +
+        "signed receipt, so this receipt is not from that party, or that " +
+        "party signed it with an earlier key. To check it against an earlier " +
+        "key, pass that key's fingerprint with --partner-fingerprint, from " +
+        "your own notes or from that party, not from this receipt."
+      );
     case "named-local-identity-unmatched":
       return (
         "  the signing key you named matches NEITHER certificate in this " +
-        "signed receipt, so it is not a receipt you signed."
+        "signed receipt, so it is not a receipt you signed with that key. " +
+        "If you signed it with an earlier key, leave out --identity-file and " +
+        "pass that key's fingerprint, from your own notes, and your " +
+        "partner's, each with --partner-fingerprint."
       );
     case "resolved-local-identity-unmatched":
       return (
         "  note: your own signing key matches neither certificate in " +
-        `this signed receipt, so it anchors neither. ${OWN_IDENTITY_UNMATCHED_SENTENCE}.`
+        `this signed receipt, so it anchors neither. ${OWN_IDENTITY_UNMATCHED_SENTENCE}. ` +
+        "To check a receipt you signed with an earlier key, pass that key's " +
+        "fingerprint, from your own notes, and your partner's, each with " +
+        "--partner-fingerprint."
       );
     case "no-certificate-anchored":
       return (
@@ -862,7 +852,8 @@ function guidanceLine(guidance: SignedReceiptVerdictGuidance): string {
         `  to confirm who holds the ${guidance.role}'s certificate, pass that ` +
         "party's fingerprint with --partner-fingerprint (repeatable), or name " +
         "your own signing key with --identity-file if that certificate " +
-        "is yours. Until then the verdict stays short of VERIFIED."
+        "is yours. A fingerprint read from this receipt confirms nothing. " +
+        "Until then the verdict stays short of VERIFIED."
       );
     case "ml-dsa-87-not-checked":
       return (
@@ -1168,43 +1159,21 @@ function signingIdentityPathFrom(
 }
 
 /**
- * `signing.partner_predecessor` from the config's signing block, refused
- * when malformed as `alcove exchange` refuses it.
- * @internal exported for testing
- */
-export function partnerPredecessorFrom(
-  signing: ConfigSigningBlock | undefined,
-): PartnerPredecessor | undefined {
-  if (signing === undefined) return undefined;
-  return configPartnerPredecessor(signing.configFile, signing.fields);
-}
-
-/** The partner's values the signed-record check anchors certificates with. */
-interface PartnerAnchors {
-  pinnedFingerprints: string[];
-  partnerPredecessor?: PartnerPredecessor;
-}
-
-/**
  * The fingerprints pinned out-of-band for the signed-record check: every
  * `--partner-fingerprint` value, or (when none are given) the config's
- * `signing.partner_fingerprint` with its `signing.partner_predecessor`. The
- * flag takes precedence and leaves both config values unread, so a
- * third-party verifier without the config can still supply it directly;
- * repeat it to pin both signers. A third value cannot anchor anything (the
- * record holds two certificates) and is refused rather than dropped.
+ * `signing.partner_fingerprint`. The flag takes precedence and leaves the
+ * config value unread, so a third-party verifier without the config can still
+ * supply it directly; repeat it to pin both signers. A third value cannot
+ * anchor anything (the record holds two certificates) and is refused rather
+ * than dropped.
  */
-function resolvePartnerAnchors(
+function resolvePinnedFingerprints(
   flagValues: string[],
   signing: ConfigSigningBlock | undefined,
-): PartnerAnchors {
+): string[] {
   if (flagValues.length === 0) {
     const configured = pinnedFingerprintFrom(signing);
-    const partnerPredecessor = partnerPredecessorFrom(signing);
-    return {
-      pinnedFingerprints: configured === undefined ? [] : [configured],
-      ...(partnerPredecessor !== undefined && { partnerPredecessor }),
-    };
+    return configured === undefined ? [] : [configured];
   }
   if (flagValues.length > 2)
     throw new UsageError(
@@ -1217,32 +1186,26 @@ function resolvePartnerAnchors(
         "--partner-fingerprint must be a certificate fingerprint (an unpadded " +
           "base64url SHA-256 digest, 43 characters); copy the whole value",
       );
-  return { pinnedFingerprints: flagValues };
+  return flagValues;
 }
 
 /**
  * The certificate fingerprint of the signing identity stored at `identityPath`,
- * and its `succession` predecessor's, as an anchor for the slot holding either
- * certificate. Only the public half of the file is used: the anchor says whose
- * certificate occupies a slot, which the public half states on its own, and
- * what refuses a slot its holder did not sign is the receipt signature there.
- * This command is read-only and signs nothing, so the private key stored
- * beside the certificate is neither imported nor compared against it.
+ * as an anchor for the slot holding that certificate. Only the public half of
+ * the file is used: the anchor says whose certificate occupies a slot, which
+ * the public half states on its own, and what refuses a slot its holder did not
+ * sign is the receipt signature there. This command is read-only and signs
+ * nothing, so the private key stored beside the certificate is neither imported
+ * nor compared against it.
  */
 async function identityAnchorAt(
   identityPath: string,
   source: LocalIdentitySource,
   asWritten?: string,
 ): Promise<LocalIdentityAnchor | undefined> {
-  const own = await loadOwnCertificateFingerprints(identityPath, asWritten);
+  const own = await loadSigningCertificate(identityPath, asWritten);
   if (own === undefined) return undefined;
-  return {
-    fingerprint: own.certificate,
-    ...(own.predecessor !== undefined && {
-      predecessorFingerprint: own.predecessor,
-    }),
-    source,
-  };
+  return { fingerprint: await computeCertificateFingerprint(own), source };
 }
 
 /**
@@ -1565,7 +1528,10 @@ export async function handler(argv: Arguments): Promise<void> {
           partnerTerms,
         });
         const report = await verifyDualSignedRecord(signedRecord, {
-          ...resolvePartnerAnchors(partnerFingerprintArgs, signing),
+          pinnedFingerprints: resolvePinnedFingerprints(
+            partnerFingerprintArgs,
+            signing,
+          ),
           ...expectations,
           localIdentity: await chosenLocalIdentity(
             identityFileArg,

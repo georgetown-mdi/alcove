@@ -2,13 +2,11 @@
  * This browser's signing identities: each a v1, an ECDSA-only v2, or a dual
  * v2 signing certificate and the private keys that sign for it, the ECDSA
  * P-256 key and, beside a dual certificate, the ML-DSA-87 key, kept in
- * {@link SIGNING_IDENTITY_STORE_NAME} under the certificate's fingerprint with
- * the identity's succession statement where it has one. Each private key is
- * held not extractable, and IndexedDB keeps a `CryptoKey` by structured clone
+ * {@link SIGNING_IDENTITY_STORE_NAME} under the certificate's fingerprint. Each
+ * private key is held not extractable, and IndexedDB keeps a `CryptoKey` by structured clone
  * with that flag, so it signs from this browser profile and cannot be read out
- * of it. An identity is made here, loaded from the command line's identity
- * file, or made by upgrading one held here; one made here is offered as that
- * file once. Spec: docs/spec/CREDENTIAL_STORAGE.md, Browser signing
+ * of it. An identity is made here, or loaded from the command line's
+ * identity file; one made here is offered as that file once. Spec: docs/spec/CREDENTIAL_STORAGE.md, Browser signing
  * identities.
  */
 
@@ -21,23 +19,19 @@ import {
   assertSigningKeyHandle,
   certificateFromIdentityDocument,
   computeCertificateFingerprint,
-  createSuccessionStatement,
   generateSigningIdentity,
   isDualCertificate,
   parseCertificate,
   parseSigningIdentity,
   serializeSigningIdentity,
   signingKeyHandleFromIdentity,
-  verifyPartnerSuccession,
 } from "@alcove/core/records/signingIdentity";
 import { RUNTIME_ML_DSA_87_SUPPORT } from "@alcove/core/records/mlDsa87";
 import { parseSensitiveJson } from "@alcove/document-schema/sensitiveFile";
 import { reasonTermsCannotStateIdentity } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import {
-  MANAGED_EXCHANGE_STORE_NAME,
   SIGNING_IDENTITY_STORE_NAME,
-  moveManagedExchangesSigningIdentity,
   requestPersistentStorage,
   runTransaction,
 } from "./managed/managedExchangeStore";
@@ -47,7 +41,6 @@ import type {
   SigningCertificate,
   SigningIdentity,
   SigningKeyHandle,
-  SuccessionStatement,
 } from "@alcove/core/records/signingIdentity";
 import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
 
@@ -61,23 +54,14 @@ export interface BrowserSigningIdentity {
   name: string;
   /** What core signs with. */
   handle: SigningKeyHandle;
-  /** The fingerprint of the certificate the identity's succession statement
-   * names as its predecessor, where it has a statement. */
-  predecessorFingerprint?: string;
 }
 
 /** One entry of {@link listSigningIdentities}. */
 export type SigningIdentityListing =
   | { kind: "usable"; identity: BrowserSigningIdentity }
   /** A stored entry this build cannot sign with, listed so it can be
-   * deleted: `storedUnder` is its key, and `predecessorFingerprint` the
-   * fingerprint of the certificate its succession statement names, where that
-   * certificate can be read. */
-  | {
-      kind: "unusable";
-      storedUnder: string;
-      predecessorFingerprint?: string;
-    };
+   * deleted: `storedUnder` is its key. */
+  | { kind: "unusable"; storedUnder: string };
 
 /**
  * The command line's identity file for an identity made in this browser,
@@ -101,74 +85,10 @@ export interface NewSigningIdentity {
   file: SigningIdentityFileOffer;
 }
 
-/** What {@link upgradeSigningIdentity} returns. */
-export interface UpgradedSigningIdentity extends NewSigningIdentity {
-  /** How many saved exchanges were moved from the old identity to the new
-   * one. */
-  movedExchanges: number;
-}
-
 /** What this browser does with ML-DSA-87: the page's probes unless a caller
  * states otherwise. */
 export interface MlDsa87Options {
   mlDsa87?: MlDsa87Support;
-}
-
-/** Whether this browser signs with ML-DSA-87, by the page's probes: where it
- * does, an identity made here is dual. */
-export async function browserSignsMlDsa87(): Promise<boolean> {
-  return await RUNTIME_ML_DSA_87_SUPPORT.signs();
-}
-
-/** Whether `identity` has an ML-DSA-87 key, its certificate being dual. */
-export function hasMlDsa87Key(identity: BrowserSigningIdentity): boolean {
-  return isDualCertificate(identity.handle.certificate);
-}
-
-/** The identity in `held` whose succession statement names `identity` as its
- * predecessor, which is the one that replaced it; undefined where none is
- * held. */
-export function successorOf(
-  identity: BrowserSigningIdentity,
-  held: ReadonlyArray<SigningIdentityListing>,
-): BrowserSigningIdentity | undefined {
-  for (const entry of held)
-    if (
-      entry.kind === "usable" &&
-      entry.identity.predecessorFingerprint === identity.fingerprint
-    )
-      return entry.identity;
-  return undefined;
-}
-
-/** The fingerprints of the identities in `held` that a held identity
- * replaced, one this build cannot sign with included. */
-export function replacedFingerprints(
-  held: ReadonlyArray<SigningIdentityListing>,
-): Set<string> {
-  const predecessors = new Set(
-    held.map((entry) =>
-      entry.kind === "usable"
-        ? entry.identity.predecessorFingerprint
-        : entry.predecessorFingerprint,
-    ),
-  );
-  return new Set(
-    held.flatMap((entry) =>
-      entry.kind === "usable" && predecessors.has(entry.identity.fingerprint)
-        ? [entry.identity.fingerprint]
-        : [],
-    ),
-  );
-}
-
-/** Whether `identity` can be upgraded: it has no ML-DSA-87 key, and no
- * identity in `held` has a succession statement naming it as predecessor. */
-export function isUpgradable(
-  identity: BrowserSigningIdentity,
-  held: ReadonlyArray<SigningIdentityListing>,
-): boolean {
-  return !hasMlDsa87Key(identity) && successorOf(identity, held) === undefined;
 }
 
 const FINGERPRINT_START_LENGTH = 8;
@@ -178,9 +98,6 @@ const FINGERPRINT_START_LENGTH = 8;
 export function fingerprintStart(fingerprint: string): string {
   return fingerprint.slice(0, FINGERPRINT_START_LENGTH);
 }
-
-/** Appended to a replaced identity's option in an identity choice. */
-export const REPLACED_OPTION_SUFFIX = "(replaced)";
 
 /** What {@link loadSigningIdentityFile} returns. */
 export interface LoadedSigningIdentity {
@@ -217,7 +134,7 @@ export function signingIdentityFileName(name: string): string {
 
 /**
  * The largest identity file read: core's cap, above the largest file any
- * version writes, a dual identity with a succession statement included.
+ * version wrote, a dual identity with a succession statement included.
  */
 export const MAX_SIGNING_IDENTITY_FILE_BYTES =
   MAX_SIGNING_IDENTITY_DOCUMENT_BYTES;
@@ -260,34 +177,6 @@ const REFUSALS = {
     "certificate. Choose the signing key file the key was made with, or make " +
     "a new key.",
 } as const;
-
-/** What the list says of an identity without an ML-DSA-87 key where this
- * browser signs with ML-DSA-87. */
-export const UPGRADE_NOTE =
-  "This key does not sign with ML-DSA-87. Upgrade it to sign with ML-DSA-87 as " +
-  "well as P-256.";
-
-/** The refusal of an upgrade in a browser that cannot sign with ML-DSA-87. */
-export const UPGRADE_UNAVAILABLE_MESSAGE =
-  "This browser cannot make an ML-DSA-87 key, so it cannot upgrade this " +
-  "key. The key keeps signing with P-256 here. If you kept its " +
-  "file, you can upgrade it in a browser that can, such as Chromium.";
-
-/** The refusal of an upgrade of an identity that no longer is saved. */
-export const UPGRADE_MISSING_MESSAGE =
-  "This key is no longer saved in this browser, so there is nothing to " +
-  "upgrade.";
-
-/** The refusal of an upgrade of an identity a stored identity already
- * succeeds. */
-export const ALREADY_SUCCEEDED_MESSAGE =
-  "This key has already been upgraded. The upgraded key has the " +
-  "same name and is in the list.";
-
-/** The refusal of an upgrade of an identity that already has an ML-DSA-87
- * key. */
-export const ALREADY_UPGRADED_MESSAGE =
-  "This key already signs with ML-DSA-87, so there is nothing to upgrade.";
 
 /** What a make or load that failed says: its refusal, or that nothing was
  * saved where the browser could not store it. */
@@ -348,8 +237,7 @@ async function storeIdentity(
   );
 }
 
-/** The stored entry of a handle: its certificate, its private keys, and its
- * succession statement where it has one. */
+/** The stored entry of a handle: its certificate and its private keys. */
 function storedEntry(handle: SigningKeyHandle): Record<string, unknown> {
   return {
     certificate: handle.certificate,
@@ -357,7 +245,6 @@ function storedEntry(handle: SigningKeyHandle): Record<string, unknown> {
     ...(handle.mlDsaPrivateKey !== undefined && {
       mlDsaPrivateKey: handle.mlDsaPrivateKey,
     }),
-    ...(handle.succession !== undefined && { succession: handle.succession }),
   };
 }
 
@@ -372,11 +259,6 @@ async function checkedIdentity(
     fingerprint: await computeCertificateFingerprint(handle.certificate),
     name: handle.certificate.identity,
     handle,
-    ...(handle.succession !== undefined && {
-      predecessorFingerprint: await computeCertificateFingerprint(
-        handle.succession.certificate,
-      ),
-    }),
   };
 }
 
@@ -426,71 +308,6 @@ export async function createSigningIdentity(
   );
   await storeIdentity(identity);
   return { identity, file: identityFileOffer(identity.name, document) };
-}
-
-/**
- * Upgrade the identity stored under `fingerprint`, a v1 or ECDSA-only one, to
- * a dual identity with the same name: new P-256 and ML-DSA-87 keys, and a
- * succession statement the old identity's stored P-256 key signs. The new
- * identity is stored, and every saved exchange that signs with the old one is
- * moved to it, in one transaction. The old entry stays until its own delete.
- * The new identity's file is offered as a newly made one's is.
- *
- * @throws {SigningIdentityRefusedError} where no identity is stored under
- *   `fingerprint`, the identity already has an ML-DSA-87 key or a stored
- *   identity already succeeds it, or this browser cannot sign with ML-DSA-87.
- * @throws {Error} where the stored entry fails its check.
- */
-export async function upgradeSigningIdentity(
-  fingerprint: string,
-  options: MlDsa87Options = {},
-): Promise<UpgradedSigningIdentity> {
-  const predecessor = await getSigningIdentity(fingerprint);
-  if (predecessor === undefined)
-    throw new SigningIdentityRefusedError(UPGRADE_MISSING_MESSAGE);
-  if (hasMlDsa87Key(predecessor))
-    throw new SigningIdentityRefusedError(ALREADY_UPGRADED_MESSAGE);
-  if (!isUpgradable(predecessor, await listSigningIdentities()))
-    throw new SigningIdentityRefusedError(ALREADY_SUCCEEDED_MESSAGE);
-  if (!(await (options.mlDsa87 ?? RUNTIME_ML_DSA_87_SUPPORT).signs()))
-    throw new SigningIdentityRefusedError(UPGRADE_UNAVAILABLE_MESSAGE);
-  const successor = await generateSigningIdentity(predecessor.name, {
-    ...options,
-    format: "v2",
-  });
-  if (!isDualCertificate(successor.certificate))
-    throw new Error("the upgrade made a signing key without an ML-DSA-87 key");
-  const document: SigningIdentity = {
-    ...successor,
-    succession: await createSuccessionStatement(
-      predecessor.handle,
-      successor.certificate,
-    ),
-  };
-  const identity = await checkedIdentity(
-    await signingKeyHandleFromIdentity(document, options),
-    options,
-  );
-  void requestPersistentStorage();
-  const movedExchanges = await runTransaction(
-    [SIGNING_IDENTITY_STORE_NAME, MANAGED_EXCHANGE_STORE_NAME],
-    "readwrite",
-    (transaction) => {
-      transaction
-        .store(SIGNING_IDENTITY_STORE_NAME)
-        .put(storedEntry(identity.handle), identity.fingerprint);
-      return moveManagedExchangesSigningIdentity(
-        transaction,
-        predecessor.fingerprint,
-        identity.fingerprint,
-      );
-    },
-  );
-  return {
-    identity,
-    file: identityFileOffer(identity.name, document),
-    movedExchanges,
-  };
 }
 
 /** The identity document in `source`, or the refusal of a file that is not
@@ -659,61 +476,11 @@ function storedPrivateKey(key: unknown, label: string): CryptoKey {
 }
 
 /**
- * The succession statement a stored entry holds beside `successor`, checked
- * as a partner checks it against a pin on its predecessor.
- *
- * @throws {Error} where it does not parse or a check fails.
- */
-async function storedSuccession(
-  raw: unknown,
-  successor: SigningCertificate,
-): Promise<SuccessionStatement> {
-  const { certificate, signature } = (raw ?? {}) as Record<string, unknown>;
-  if (typeof signature !== "string")
-    throw new Error("the stored succession statement has no signature");
-  const statement = {
-    certificate: await parseCertificate(certificate),
-    signature,
-  };
-  const check = await verifyPartnerSuccession({
-    statement,
-    presented: successor,
-    pinnedFingerprint: await computeCertificateFingerprint(
-      statement.certificate,
-    ),
-    partnerAgreedIdentity: successor.identity,
-  });
-  if (!check.verified)
-    throw new Error(
-      `the stored succession statement fails check ${check.failedCheck}`,
-    );
-  return statement;
-}
-
-/** The fingerprint of the certificate an unusable stored entry's succession
- * statement names, the statement not checked, or `undefined` where the entry
- * has none that can be read. */
-async function unusableEntryPredecessor(
-  raw: unknown,
-): Promise<string | undefined> {
-  const { succession } = (raw ?? {}) as Record<string, unknown>;
-  const { certificate } = (succession ?? {}) as Record<string, unknown>;
-  try {
-    return await computeCertificateFingerprint(
-      await parseCertificate(certificate),
-    );
-  } catch {
-    return undefined;
-  }
-}
-
-/**
  * The identity a stored entry holds, checked: each private key it holds is
- * not extractable, its certificate parses and self-verifies, its succession
- * statement where it has one passes its checks, its fingerprint is the key it
- * is stored under, and {@link assertSigningKeyHandle} holds for its keys. An
- * entry without an ML-DSA-87 key or a succession, as a v1 identity's is, is
- * read as it is.
+ * not extractable, its certificate parses and self-verifies, its fingerprint
+ * is the key it is stored under, and {@link assertSigningKeyHandle} holds for
+ * its keys. An entry without an ML-DSA-87 key, as a v1 identity's is, is read
+ * as it is, and the `succession` a v0.9.0-beta.2 entry can hold is ignored.
  *
  * @throws {Error} where any of those fails.
  */
@@ -721,8 +488,10 @@ async function storedIdentity(
   storedUnder: string,
   raw: unknown,
 ): Promise<BrowserSigningIdentity> {
-  const { certificate, privateKey, mlDsaPrivateKey, succession } = (raw ??
-    {}) as Record<string, unknown>;
+  const { certificate, privateKey, mlDsaPrivateKey } = (raw ?? {}) as Record<
+    string,
+    unknown
+  >;
   const parsed = await parseCertificate(certificate);
   const identity = await checkedIdentity({
     certificate: parsed,
@@ -732,9 +501,6 @@ async function storedIdentity(
         mlDsaPrivateKey,
         "ML-DSA-87 signing key",
       ),
-    }),
-    ...(succession !== undefined && {
-      succession: await storedSuccession(succession, parsed),
     }),
   });
   if (identity.fingerprint !== storedUnder)
@@ -794,16 +560,7 @@ export async function listSigningIdentities(): Promise<
           identity: await storedIdentity(storedUnder, values[index]),
         };
       } catch {
-        const predecessorFingerprint = await unusableEntryPredecessor(
-          values[index],
-        );
-        return {
-          kind: "unusable",
-          storedUnder,
-          ...(predecessorFingerprint !== undefined && {
-            predecessorFingerprint,
-          }),
-        };
+        return { kind: "unusable", storedUnder };
       }
     }),
   );

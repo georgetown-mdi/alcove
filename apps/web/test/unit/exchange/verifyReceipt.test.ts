@@ -29,8 +29,6 @@ import {
   toRetainedResult,
   verifyExchangeRecord,
 } from "@alcove/core/records/recordVerification";
-import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
   SAVED_EXCHANGE_UNREADABLE_MESSAGE,
@@ -47,11 +45,6 @@ import {
   verdictViewModel,
   verifySignedRecord,
 } from "@exchange/verifyReceiptModel";
-import {
-  buildManagedExchangeRecord,
-  composeManagedExchangeFile,
-} from "@psi/managed/managedRecordBuild";
-import { applyManagedExchangeReplacedFingerprintRemoval } from "@psi/managed/managedRecordPartnerCertificate";
 
 import type {
   CommittedPayload,
@@ -1085,7 +1078,7 @@ describe("verifySignedRecord: a verifier who is neither party", () => {
       const wrong = signedVerdictViewModel(
         await verifySignedRecord(
           signed,
-          { ...right, [box]: await successorFingerprint() },
+          { ...right, [box]: await newKeyFingerprint(PARTNER_IDENTITY) },
           { record },
         ),
       );
@@ -1240,7 +1233,10 @@ describe("verifySignedRecord: an anchoring value matching neither certificate", 
       sentence:
         "The value under Your partner's fingerprint matches neither " +
         "certificate in this signed receipt, so this receipt is not from " +
-        "that party.",
+        "that party, or that party signed it with an earlier key. To check " +
+        "it against an earlier key, enter that key's fingerprint under Your " +
+        "partner's fingerprint, from your own notes or from that party, not " +
+        "from this receipt.",
       unmatched: true,
     });
   });
@@ -1275,8 +1271,9 @@ describe("verifySignedRecord: an anchoring value matching neither certificate", 
         sentence:
           "The value under Your fingerprint matches neither certificate in " +
           "this signed receipt, so the key it belongs to did not sign it. If " +
-          "the page filled it in and another key signed, enter that key's " +
-          "fingerprint.",
+          "you signed it with another key, such as one you replaced, enter " +
+          "that key's fingerprint, from your own notes and not from this " +
+          "receipt.",
         unmatched: true,
       },
     ]);
@@ -1476,25 +1473,6 @@ describe("signedVerdictViewModel: over a report built by hand", () => {
     ).toThrow(/unanchored/);
   });
 
-  test("a slot anchored by the partner's replaced fingerprint is refused under a typed fingerprint, which never supplies one", () => {
-    const report = signedReport({
-      responder: signedParty("responder", {
-        certificateAnchor: "partner-predecessor",
-      }),
-      partnerPredecessor: {
-        replacedOn: "2026-12-01",
-        matchedRoles: ["responder"],
-      },
-    });
-    expect(() => signedVerdictViewModel(report)).toThrow(
-      /typed partner fingerprint never supplies/,
-    );
-    expect(
-      signedVerdictViewModel(report, undefined, [], "saved-exchange").parties[1]
-        ?.rows[0]?.status,
-    ).toBe("Matches your partner's replaced fingerprint");
-  });
-
   test("a not-checked agreed-terms hash names the terms the loaded receipt lacks", () => {
     const report = signedReport({
       outcome: "incomplete",
@@ -1584,8 +1562,6 @@ describe("verdictViewModel: the unsigned record's standing caveat", () => {
 
 // --- A saved exchange's partner values ----------------------------------------
 
-const REPLACED_ON = "2026-12-01";
-
 /** A saved exchange whose signing block holds `signing`, the one part of the
  * record {@link savedExchangePartnerValues} reads. */
 function savedExchangeWith(
@@ -1596,43 +1572,21 @@ function savedExchangeWith(
   } as unknown as ManagedExchangeRecord;
 }
 
-/** The fingerprint of a fresh certificate of the partner's name: the one a
- * succession moved the pin to, which signed nothing in these receipts. */
-async function successorFingerprint(): Promise<string> {
-  const successor = await generateSigningIdentity(PARTNER_IDENTITY);
-  return computeCertificateFingerprint(successor.certificate);
-}
-
 describe("savedExchangePartnerValues", () => {
-  test("reads the pin and the replaced fingerprint beside it", () => {
+  test("reads the pin", () => {
     const pin = "P".repeat(43);
-    const replaced = { fingerprint: "R".repeat(43), replacedOn: REPLACED_ON };
     expect(
       savedExchangePartnerValues(
-        savedExchangeWith({
-          mode: "certificate",
-          partnerFingerprint: pin,
-          partnerPredecessor: replaced,
-        }),
+        savedExchangeWith({ mode: "certificate", partnerFingerprint: pin }),
       ),
-    ).toEqual({ pin, partnerPredecessor: replaced });
+    ).toEqual({ pin });
   });
 
   test("an exchange pinning no partner offers nothing to anchor with", () => {
-    expect(savedExchangePartnerValues(savedExchangeWith(undefined))).toBe(
-      undefined,
-    );
-    expect(
-      savedExchangePartnerValues(
-        savedExchangeWith({
-          mode: "none",
-          partnerPredecessor: {
-            fingerprint: "R".repeat(43),
-            replacedOn: REPLACED_ON,
-          },
-        }),
-      ),
-    ).toBe(undefined);
+    for (const signing of [undefined, { mode: "none" }])
+      expect(savedExchangePartnerValues(savedExchangeWith(signing))).toBe(
+        undefined,
+      );
   });
 });
 
@@ -1672,71 +1626,26 @@ describe("readSavedExchangeForVerify", () => {
   });
 });
 
+/** The fingerprint of a new key made for `identity`, which signed nothing in
+ * these receipts. */
+async function newKeyFingerprint(identity: string): Promise<string> {
+  const made = await generateSigningIdentity(identity);
+  return computeCertificateFingerprint(made.certificate);
+}
+
 describe("verifySignedRecord: from a saved exchange", () => {
-  test("a receipt signed under the replaced certificate is anchored by the replaced fingerprint, named as P-256 alone with its date", async () => {
+  test("a receipt under the pin is anchored by it, named as the saved exchange's", async () => {
     const { record } = await fixtures();
     const { signed, ourFingerprint, partnerFingerprint } =
       await signedFixture(record);
     const anchors = {
-      pinnedFingerprint: "",
-      savedExchange: {
-        pin: await successorFingerprint(),
-        partnerPredecessor: {
-          fingerprint: partnerFingerprint,
-          replacedOn: REPLACED_ON,
-        },
-      },
+      savedExchange: { pin: partnerFingerprint },
       ownFingerprint: ourFingerprint,
     };
     expect(partnerAnchorSource(anchors)).toBe("saved-exchange");
     const report = await verifySignedRecord(signed, anchors, { record });
     expect(report.outcome).toBe("verified");
-    expect(report.responder.certificateAnchor).toBe("partner-predecessor");
-
-    const view = signedVerdictViewModel(
-      report,
-      undefined,
-      [],
-      partnerAnchorSource(anchors),
-    );
-    expect(view.headline.title).toBe("Signed receipt verified");
-    expect(view.headline.detail).toContain(
-      "the responder's by your partner's replaced fingerprint",
-    );
-    const anchorRow = view.parties[1].rows[0];
-    expect(anchorRow.status).toBe(
-      "Matches your partner's replaced fingerprint",
-    );
-    expect(anchorRow.explanation).toContain(
-      "your partner's replaced certificate, which signs with ECDSA P-256 alone",
-    );
-    expect(anchorRow.explanation).toContain(
-      `records it as replaced on ${REPLACED_ON}`,
-    );
-    expect(anchorRow.explanation).toContain(
-      "not evidence of when this receipt was signed",
-    );
-    expect(anchorRow.explanation).toContain("only as strong as P-256");
-  });
-
-  test("a receipt under the current pin is anchored by the pin, the replaced fingerprint unused", async () => {
-    const { record } = await fixtures();
-    const { signed, ourFingerprint, partnerFingerprint } =
-      await signedFixture(record);
-    const anchors = {
-      savedExchange: {
-        pin: partnerFingerprint,
-        partnerPredecessor: {
-          fingerprint: await successorFingerprint(),
-          replacedOn: REPLACED_ON,
-        },
-      },
-      ownFingerprint: ourFingerprint,
-    };
-    const report = await verifySignedRecord(signed, anchors, { record });
-    expect(report.outcome).toBe("verified");
     expect(report.responder.certificateAnchor).toBe("partner-pin");
-    expect(report.partnerPredecessor?.matchedRoles).toEqual([]);
 
     const view = signedVerdictViewModel(
       report,
@@ -1751,156 +1660,68 @@ describe("verifySignedRecord: from a saved exchange", () => {
       "the responder's by your partner's fingerprint in the saved exchange",
     );
   });
+});
 
-  test("a typed fingerprint anchors on its own value and leaves the replaced one unread", async () => {
+describe("verifySignedRecord: a receipt signed before a party changed its key", () => {
+  test("the saved exchange's new pin for the partner fails, and the guidance asks for the earlier key's fingerprint", async () => {
+    const { record } = await fixtures();
+    const { signed, ourFingerprint } = await signedFixture(record);
+    const anchors = {
+      savedExchange: { pin: await newKeyFingerprint(PARTNER_IDENTITY) },
+      ownFingerprint: ourFingerprint,
+    };
+    const report = await verifySignedRecord(signed, anchors, { record });
+    expect(report.outcome).toBe("failed");
+    expect(report.responder.certificateAnchor).toBe("unanchored");
+
+    const view = signedVerdictViewModel(
+      report,
+      undefined,
+      [],
+      partnerAnchorSource(anchors),
+    );
+    expect(view.guidance[0]).toEqual({
+      sentence:
+        "Your partner's fingerprint in the saved exchange matches neither " +
+        "certificate in this signed receipt, so this receipt is not from " +
+        "that party, or that party signed it with an earlier key. To check " +
+        "it against an earlier key, enter that key's fingerprint under Your " +
+        "partner's fingerprint, from your own notes or from that party, not " +
+        "from this receipt.",
+      unmatched: true,
+    });
+  });
+
+  test("the partner's earlier fingerprint, entered over the saved exchange's new pin, verifies", async () => {
     const { record } = await fixtures();
     const { signed, ourFingerprint, partnerFingerprint } =
       await signedFixture(record);
-    const successor = await successorFingerprint();
-    // The saved exchange would anchor the receipt by its replaced
-    // fingerprint; the typed successor's fingerprint matches neither
-    // certificate, so a verdict reached through the replaced one would show.
     const anchors = {
-      pinnedFingerprint: successor,
-      savedExchange: {
-        pin: successor,
-        partnerPredecessor: {
-          fingerprint: partnerFingerprint,
-          replacedOn: REPLACED_ON,
-        },
-      },
+      pinnedFingerprint: partnerFingerprint,
+      savedExchange: { pin: await newKeyFingerprint(PARTNER_IDENTITY) },
       ownFingerprint: ourFingerprint,
     };
     expect(partnerAnchorSource(anchors)).toBe("entered");
     const report = await verifySignedRecord(signed, anchors, { record });
-    expect(report.partnerPredecessor).toBeUndefined();
-    expect(report.responder.certificateAnchor).toBe("unanchored");
-    expect(report.outcome).toBe("failed");
-
-    const view = signedVerdictViewModel(
-      report,
-      undefined,
-      [],
-      partnerAnchorSource(anchors),
-    );
-    expect(view.guidance[0]).toEqual({
-      sentence:
-        "The value under Your partner's fingerprint matches neither " +
-        "certificate in this signed receipt, so this receipt is not from " +
-        "that party.",
-      unmatched: true,
-    });
-  });
-
-  test("a typed fingerprint matching the partner anchors by the pin, not the replaced fingerprint", async () => {
-    const { record } = await fixtures();
-    const { signed, ourFingerprint, partnerFingerprint } =
-      await signedFixture(record);
-    const report = await verifySignedRecord(
-      signed,
-      {
-        pinnedFingerprint: partnerFingerprint,
-        savedExchange: {
-          pin: await successorFingerprint(),
-          partnerPredecessor: {
-            fingerprint: partnerFingerprint,
-            replacedOn: REPLACED_ON,
-          },
-        },
-        ownFingerprint: ourFingerprint,
-      },
-      { record },
-    );
-    expect(report.partnerPredecessor).toBeUndefined();
+    expect(report.outcome).toBe("verified");
     expect(report.responder.certificateAnchor).toBe("partner-pin");
-    expect(signedVerdictViewModel(report).parties[1]?.rows[0]?.status).toBe(
-      "Matches the value under Your partner's fingerprint",
-    );
   });
 
-  test("once the replaced fingerprint is removed, a receipt only it anchored is no longer verified", async () => {
+  test("this party's earlier fingerprint verifies, and its new one fails", async () => {
     const { record } = await fixtures();
     const { signed, ourFingerprint, partnerFingerprint } =
       await signedFixture(record);
-    const replaced = {
-      fingerprint: partnerFingerprint,
-      replacedOn: REPLACED_ON,
-    };
-    const saved = buildManagedExchangeRecord({
-      label: "",
-      exchangeFile: {
-        ...composeManagedExchangeFile({
-          connection: { channel: "webrtc", host: "signaling.example.org" },
-          linkageTerms: getDefaultLinkageTerms(LOCAL_IDENTITY),
-        }),
-        signing: {
-          mode: "certificate",
-          partnerFingerprint: await successorFingerprint(),
-          partnerPredecessor: replaced,
-        },
-      },
-      side: "inviter",
-      sharedSecret: generateSharedSecret(),
-      signingIdentity: { kind: "browser", fingerprint: ourFingerprint },
-    });
-    const anchorsFrom = (from: ManagedExchangeRecord) => {
-      const values = savedExchangePartnerValues(from);
-      if (values === undefined) throw new Error("the saved exchange pins none");
-      return {
-        savedExchange: values,
-        ownFingerprint: ourFingerprint,
-      };
-    };
-    const before = await verifySignedRecord(signed, anchorsFrom(saved), {
-      record,
-    });
-    expect(before.outcome).toBe("verified");
-    expect(before.responder.certificateAnchor).toBe("partner-predecessor");
-
-    const removed = applyManagedExchangeReplacedFingerprintRemoval(
-      saved,
-      replaced,
-    );
-    const after = await verifySignedRecord(signed, anchorsFrom(removed), {
-      record,
-    });
-
-    expect(after.outcome).toBe("failed");
-    expect(after.responder.certificateAnchor).toBe("unanchored");
-    expect(after.partnerPredecessor).toBeUndefined();
-  });
-
-  test("neither the pin nor the replaced fingerprint matching fails, naming both", async () => {
-    const { record } = await fixtures();
-    const { signed, ourFingerprint } = await signedFixture(record);
-    const anchors = {
-      savedExchange: {
-        pin: await successorFingerprint(),
-        partnerPredecessor: {
-          fingerprint: await successorFingerprint(),
-          replacedOn: REPLACED_ON,
-        },
-      },
-      ownFingerprint: ourFingerprint,
-    };
-    const report = await verifySignedRecord(signed, anchors, { record });
-    expect(report.outcome).toBe("failed");
-
-    const view = signedVerdictViewModel(
-      report,
-      undefined,
-      [],
-      partnerAnchorSource(anchors),
-    );
-    expect(view.guidance[0]).toEqual({
-      sentence:
-        "Neither your partner's fingerprint in the saved exchange nor their " +
-        "replaced fingerprint matches a certificate in this signed receipt, " +
-        "so this receipt is not from that party.",
-      unmatched: true,
-    });
-    expect(view.parties[1]?.rows[0]?.explanation).toContain(
-      "no fingerprint the saved exchange holds for your partner matches it",
+    const outcomeWith = async (ownFingerprint: string) =>
+      (
+        await verifySignedRecord(
+          signed,
+          { pinnedFingerprint: partnerFingerprint, ownFingerprint },
+          { record },
+        )
+      ).outcome;
+    expect(await outcomeWith(ourFingerprint)).toBe("verified");
+    expect(await outcomeWith(await newKeyFingerprint(LOCAL_IDENTITY))).toBe(
+      "failed",
     );
   });
 });

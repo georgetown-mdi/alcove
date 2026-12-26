@@ -388,7 +388,6 @@ function recordingEmitter(): {
       ),
     logFileLoss: unexpected,
     partnerCertificatePinned: unexpected,
-    partnerCertificateMove: unexpected,
     invitationRelayEnrollment: unexpected,
     metrics: unexpected,
     result: unexpected,

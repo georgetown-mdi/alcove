@@ -116,8 +116,8 @@ A saved exchange that runs in this browser, over WebRTC or SFTP, has its own
 **Signed receipt** setting, on its page. It starts from how the run you saved
 it from signed, and offers the choices of the invite and accept screens: turn on
 **Sign a receipt**, which makes your signing key if this browser has none, and
-chooses the key under your party name if there is exactly one that you have not
-upgraded; choose, make, or load another; or turn it off.
+chooses the key under your party name if there is exactly one; choose, make, or
+load another; or turn it off.
 **Save receipt setting** applies the change to later runs, scheduled ones
 included. The console does not show it.
 
@@ -136,7 +136,13 @@ included. The console does not show it.
   partner, so turning signing back on checks the same certificate. A
   re-invite keeps it too.
 - **Choosing another key.** Your partner's runs check the key this
-  exchange signed with before, and refuse another. After saving:
+  exchange signed with before, and refuse another. A key is chosen on each
+  saved exchange, so change every one that signs with the key you are
+  replacing. The next run with each partner stops on both sides until that
+  partner trusts the new key, so a scheduled run that comes first is lost: agree
+  on the change before it. Note the old key's fingerprint, under **Signing
+  keys**, before you delete it: receipts it signed verify only with that
+  fingerprint. After saving:
   - **You invited:** re-invite your partner, so their runs take the new one.
     In the web app they open the invitation, or, over SFTP, can paste it on
     their saved exchange's page, and confirm the change of fingerprint shown
@@ -849,13 +855,9 @@ offers a retry:
   signing key and the presented one is theirs, choose it, then run the
   exchange again; if they did not, ask them to sign with the key whose
   fingerprint is on file. It changes the fingerprint only while the exchange
-  still holds the one the run was refused against. Where the presented
-  fingerprint is the one your partner replaced (the replaced fingerprint in
-  the exchange's details), the run screen and the page say so, with its
-  date, and ask them to sign with their current key first. The list
-  row says so and asks the same, with the time of the last run rather than
-  the date it was replaced; the notification says so with the date it was
-  replaced, and asks the same. Neither names the page. Otherwise the list
+  still holds the one the run was refused against. Note the one on
+  file before you do: receipts your partner signed with that key verify only
+  with it. The list
   says to trust it on the exchange's page or ask them to sign with the one
   on file, and the notification says to open this app and check its
   fingerprint with your partner. A re-invite keeps the fingerprint on
@@ -880,51 +882,18 @@ offers a retry:
 
 A signing key made in a browser that signs with ML-DSA-87, such as Chromium,
 signs with ML-DSA-87 as well as P-256. In another browser it signs with P-256
-alone. Where the browser signs with ML-DSA-87, a signing key that signs with
-P-256 alone says so under **Signing keys**, with **Upgrade**. The
-upgrade makes a new key with the same name and a new fingerprint, offers
-its file once, and switches every saved exchange that signed with the old
-key to it. Your old key vouches for the new one, so each partner's
-app moves its pin to the new fingerprint at its next exchange with you. A
-partner whose app cannot record the move is shown
-both fingerprints and how to record it. The old key stays in this
-browser until you delete it, and its row says which key replaced it. The
-key choices mark it "(replaced)". If you sign with the key in the command line
-app, save the new file and set `signing.identity_file` to it.
+alone. A key
+that signs with P-256 alone keeps working, and partners accept it. To sign with
+both, make a new key in a browser that can and choose it on each exchange
+([The receipt setting](#the-receipt-setting) says what that costs).
 
-When your partner upgrades their key, the next run of the exchange goes on
-with their new certificate, saves its fingerprint as the one the exchange
-checks, and keeps the replaced fingerprint beside it, with the date. A run you
-start names both on the run screen; a scheduled run writes them to the
-diagnostic log. If the exchange's signing setting changed during that run, or
-the save failed, nothing is saved, and the run says so and names a new
-invitation as the way to pin the new fingerprint.
-
-The exchange's page shows both fingerprints under **Configuration**, the
-replaced one with the date it was replaced. To verify a receipt signed before
-the change, choose the exchange under **Saved exchange** on the Verify page
-and leave your partner's fingerprint empty. The page then checks the receipt
-against both fingerprints, and says when it matched the replaced one, which
-signs with P-256 alone.
-
-If you learn that your partner's replaced key was compromised, choose
-**Remove** beside the replaced fingerprint under **Configuration**:
-
-- The page names the fingerprint and asks you to confirm. Once it is
-  removed, a receipt that only the replaced fingerprint matched does not
-  verify against the exchange, and the command-line export does not write it.
-- Restoring a backup of the exchange taken before the removal brings the
-  fingerprint back, so download a new backup afterwards.
-- If a run recorded a newer change of your partner's certificate after the
-  page was read, nothing is removed, and the page says so and shows the
-  replaced fingerprint the exchange keeps.
-- A receipt signed before the change that you still trust can be checked by
-  entering the replaced fingerprint as your partner's fingerprint on the
-  Verify page.
-- If the stolen key made the change itself, the fingerprint the exchange
-  checks may be the attacker's. Removing the replaced fingerprint does not fix
-  that; a new invitation does, once you have checked your partner's
-  fingerprint with them.
+An exchange holds one fingerprint for your partner, shown under
+**Configuration**. No run replaces it. It changes when you trust a new one
+after a refused run, take your partner's invitation that names another, or
+import a backup or an `alcove.yaml` over the exchange. To verify a receipt your
+partner signed with an earlier key, enter that key's fingerprint on the Verify
+page, from your own notes or from your partner ([Checking a record
+later](WEB_APP.md#checking-a-record-later)).
 
 #### Partner data that does not follow the protocol
 
@@ -1112,8 +1081,8 @@ back](#bringing-a-command-line-configuration-back)).
 An exchange that signs receipts exports its `signing` block with your
 partner's fingerprint and an `identity_file`: the path the configuration you
 imported named, or else the name this browser offers the identity's file
-under, in the same folder. Saving a change to the receipt setting, or
-upgrading the key, drops the imported path. This browser cannot write that file, since the
+under, in the same folder. Saving a change to the receipt setting
+drops the imported path. This browser cannot write that file, since the
 identity's key cannot leave it. The panel names the file and the fingerprint
 of the identity it must hold, the one this browser signs with: your partner
 refuses a run signed with any other. For a name this browser chose, the panel

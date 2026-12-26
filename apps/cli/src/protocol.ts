@@ -68,7 +68,6 @@ import type {
   Authentication,
   ConnectionConfig,
 } from "@alcove/connection-settings/connection";
-import type { PartnerPredecessor } from "@alcove/core/config/signing";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type {
@@ -77,11 +76,7 @@ import type {
   ExchangeBootstrapResult,
   ExchangeStageDefinition,
 } from "@alcove/core/exchange";
-import type {
-  PartnerCertificateMoveRecorder,
-  PartnerCertificateMoveUnrecordedNotice,
-  PartnerCertificatePinRecorder,
-} from "@alcove/core/exchange/signingChecks";
+import type { PartnerCertificatePinRecorder } from "@alcove/core/exchange/signingChecks";
 import type { ImplementedKexSuite } from "@alcove/core/kex";
 import type {
   ReleasableTermsRotation,
@@ -128,11 +123,7 @@ import { dialedBrokerAuthority } from "./connection/webrtc/brokerClient";
 import { openWebRtcWithRelayFallback } from "./connection/webrtc/relayFallback";
 import { webSocketRelayDialsFor } from "./connection/webrtc/websocketRelayDial";
 import { FinalFrameUnconfirmedError } from "./connection/webrtc/webrtcMessageConnection";
-import {
-  payloadColumnsNotRecorded,
-  persistPartnerCertificateMove,
-  persistPartnerFingerprint,
-} from "./config";
+import { payloadColumnsNotRecorded, persistPartnerFingerprint } from "./config";
 import {
   enrollAtInvitationRelay,
   reportInvitationRelayEnrollment,
@@ -206,8 +197,6 @@ import {
 
 import {
   PARTNER_ML_DSA_87_NOT_CHECKED_WARNING,
-  partnerCertificateMovedNotice,
-  partnerCertificateMoveUnrecordedNotice,
   partnerCertificatePinnedNotice,
   TERMINATED_RECORD_UNBUILT_WARNING,
   UNNAMED_PARTNER_ACCOUNTING_NOTE,
@@ -279,9 +268,6 @@ export interface SigningPersist {
    * certificate the partner presents at the terms exchange and records its
    * fingerprint into {@link configPath}. */
   partnerFingerprint?: string;
-  /** The partner's replaced fingerprint (`signing.partner_predecessor`), read
-   * only to word the refusal of a certificate other than the pin. */
-  partnerPredecessor?: PartnerPredecessor;
   /** The configuration file this exchange was given, and the only file a
    * freshly adopted partner fingerprint is written into. */
   configPath: string;
@@ -289,22 +275,20 @@ export interface SigningPersist {
 
 /**
  * The {@link SigningPersist} of a run signing with `identity`, read from
- * `identityFilePath`. The partner's pin and replaced fingerprint are required
- * members, `undefined` where the run has none, so no caller leaves one out.
+ * `identityFilePath`. The partner's pin is a required member, `undefined`
+ * where the run has none, so no caller leaves it out.
  */
 export async function signingPersistFor(params: {
   identity: SigningIdentity;
   identityFilePath: string;
   partnerFingerprint: string | undefined;
-  partnerPredecessor: PartnerPredecessor | undefined;
   configPath: string;
 }): Promise<SigningPersist> {
-  const { identity, partnerFingerprint, partnerPredecessor } = params;
+  const { identity, partnerFingerprint } = params;
   return {
     signer: await signingKeyHandleFromIdentity(identity),
     identityFilePath: params.identityFilePath,
     ...(partnerFingerprint !== undefined && { partnerFingerprint }),
-    ...(partnerPredecessor !== undefined && { partnerPredecessor }),
     configPath: params.configPath,
   };
 }
@@ -536,80 +520,6 @@ export function partnerCertificatePinHandler(
 }
 
 /**
- * The two callbacks a signing run gives core for a pin a verified succession
- * moves: record it into `configPath` by compare-and-set, stating both
- * fingerprints, or, where that write did not happen, warn with the two
- * settings that record it (docs/spec/SIGNED_RECEIPT.md, "Where the moved pin
- * is recorded"). Each goes to stderr and to the event stream under a source of
- * its own.
- * @internal exported for testing
- */
-export function partnerCertificateMoveHandlers(
-  configPath: string,
-  log: Pick<ReturnType<typeof getLogger>, "info" | "warn">,
-  emit: (fn: (e: EventStreamEmitter) => void) => void,
-  now: () => Date = () => new Date(),
-): {
-  onPartnerCertificateMoved: (
-    ...args: Parameters<PartnerCertificateMoveRecorder>
-  ) => boolean;
-  onPartnerCertificateMoveUnrecorded: PartnerCertificateMoveUnrecordedNotice;
-} {
-  const replacedOn = (): string => now().toISOString().slice(0, 10);
-  let unrecordedReason: "pinChanged" | "writeFailed" = "writeFailed";
-  return {
-    onPartnerCertificateMoved: (move, successorSelfSignature) => {
-      const write = persistPartnerCertificateMove(
-        configPath,
-        move,
-        replacedOn(),
-      );
-      if (!write.recorded) {
-        unrecordedReason = write.reason;
-        return false;
-      }
-      const message = partnerCertificateMovedNotice(
-        move,
-        configPath,
-        write.dropped,
-        successorSelfSignature,
-      );
-      log.info(shownNotice(message));
-      emit((e) =>
-        e.partnerCertificateMove(
-          "partnerCertificateMoved",
-          message,
-          {
-            ...move,
-            ...(write.dropped !== undefined && { dropped: write.dropped }),
-          },
-          successorSelfSignature,
-        ),
-      );
-      return true;
-    },
-    onPartnerCertificateMoveUnrecorded: (move, successorSelfSignature) => {
-      const message = partnerCertificateMoveUnrecordedNotice(
-        move,
-        configPath,
-        unrecordedReason,
-        replacedOn(),
-        successorSelfSignature,
-      );
-      log.warn(shownNotice(message));
-      emit((e) =>
-        e.partnerCertificateMove(
-          "partnerCertificateMoveUnrecorded",
-          message,
-          move,
-          successorSelfSignature,
-        ),
-      );
-    },
-  };
-}
-
-/**
  * The run's exchange stage: announce the PSI stages, then run the two-party
  * exchange over the negotiated transport, reporting each stage transition,
  * warning and confirmation as it arrives. Returns what the exchange produced,
@@ -738,7 +648,6 @@ async function runExchangeStage(params: {
       // step skipped.
       signer: signing?.signer,
       partnerFingerprint: signing?.partnerFingerprint,
-      partnerPredecessor: signing?.partnerPredecessor,
       sessionKey: signing !== null ? run.sessionKeyForReceipt : undefined,
       // Set by authenticateRun on the authenticated path only.
       rotation: run.rotation,
@@ -754,8 +663,6 @@ async function runExchangeStage(params: {
         signing === null
           ? undefined
           : partnerCertificatePinHandler(signing.configPath, log, emit),
-      ...(signing !== null &&
-        partnerCertificateMoveHandlers(signing.configPath, log, emit)),
       onPartnerMlDsa87NotChecked: () => {
         log.warn(PARTNER_ML_DSA_87_NOT_CHECKED_WARNING);
         emit((e) =>

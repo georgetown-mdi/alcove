@@ -1,7 +1,6 @@
 import {
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
   PINNED_PARTNER_CERTIFICATE_CHECK_FAILURE_STEPS,
-  REPLACED_PARTNER_CERTIFICATE_SENTENCE,
 } from "@alcove/core/exchange/signingChecks";
 
 import { moveOutOfWorkingFolderStep } from "./consoleInvitationModel";
@@ -123,26 +122,11 @@ export const PARTNER_CERTIFICATE_TRUST_FAILURE: Record<
  * The console's copy for a certificate other than the pin, where the run
  * states both fingerprints, which the trust control beside it shows. Where it
  * states none, the CLI's own message, which holds both, is shown instead.
- * Where the CLI's message names the presented certificate as the one the
- * partner replaced ({@link REPLACED_PARTNER_CERTIFICATE_SENTENCE}), the copy
- * sends the partner back to its current identity first. The sentence selects
- * copy only: the trust control pins the run's stated `presented` either way.
  */
 function divergentRefusalCopy(
   divergence: DivergentPartnerCertificate | undefined,
-  failureText: string,
 ): string | undefined {
   if (divergence === undefined) return undefined;
-  if (failureText.includes(REPLACED_PARTNER_CERTIFICATE_SENTENCE))
-    return (
-      "Your partner presented the signing certificate they replaced, not the " +
-      "one pinned for this exchange, so the exchange stopped and sent none of " +
-      "your data. The pin on file is unchanged. Ask your partner to sign with " +
-      "their current signing key, whose fingerprint is pinned, then run " +
-      "the exchange again. The replaced key's signatures are only as strong as P-256. If " +
-      "they tell you they went back to the replaced " +
-      `key on purpose, choose '${TRUST_PRESENTED_FINGERPRINT_LABEL}'.`
-    );
   return (
     "Your partner presented a signing certificate other than the one pinned " +
     "for this exchange, so the exchange stopped and sent none of your data. " +
@@ -211,8 +195,7 @@ const CONSOLE_REFUSAL_COPY: Record<
         "to present the certificate bound to the name under which they " +
         "agree on the terms, or to agree on terms under the name their " +
         `certificate holds, then ${consoleStartOverStep(seat)}.`,
-  divergent: (_seat, divergence, failureText) =>
-    divergentRefusalCopy(divergence, failureText),
+  divergent: (_seat, divergence) => divergentRefusalCopy(divergence),
 };
 
 /**

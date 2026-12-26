@@ -1,7 +1,6 @@
 import {
   INTERNAL_FAULT_EXIT_CODE,
   WARNING_EVENT_ML_DSA_87_NOT_CHECKED,
-  isWarningEventPartnerCertificateMove,
 } from "@alcove/cli-contract";
 import {
   joinRawErrorCauseChain,
@@ -17,11 +16,8 @@ import {
 } from "@alcove/console-job-api/relayErrorChain";
 
 import {
-  PARTNER_CERTIFICATE_MOVED_SOURCE,
-  PARTNER_CERTIFICATE_MOVE_UNRECORDED_SOURCE,
   PARTNER_CERTIFICATE_PINNED_SOURCE,
   PARTNER_PIN_UNRECORDABLE_FAILURE,
-  partnerCertificateMoveNotice,
   partnerCertificatePinnedNotice,
   recordedPartnerFingerprint,
 } from "./partnerPinNotice";
@@ -171,10 +167,7 @@ export function relayedForConsole(
 ): RelayEvent {
   if (event.type === "warning")
     return withConsolePayloadReceiveTakenNotice(
-      rewrittenPartnerCertificateMoveNotice(
-        record,
-        rewrittenPartnerPinNotice(record, event),
-      ),
+      rewrittenPartnerPinNotice(record, event),
       record.handoff.mode,
     );
   if (event.type === "error")
@@ -288,37 +281,10 @@ function rewrittenPartnerPinNotice(
   };
 }
 
-/** Whether a relayed pin or move warning states that the certificate the run
- * now trusts had its ML-DSA-87 self-signature unchecked. */
+/** Whether a relayed pin warning states that the pinned certificate had its
+ * ML-DSA-87 self-signature unchecked. */
 function statesMlDsa87NotChecked(event: RelayEvent): boolean {
   return event.mlDsa87SelfSignature === WARNING_EVENT_ML_DSA_87_NOT_CHECKED;
-}
-
-/**
- * Replace the CLI's notice of a moved pin, which names a path inside this
- * container, with the console's own ({@link partnerCertificateMoveNotice}).
- * Gated on the run signing receipts, as the first-contact rebuild is.
- */
-function rewrittenPartnerCertificateMoveNotice(
-  record: JobRecord,
-  event: RelayEvent,
-): RelayEvent {
-  if (
-    (event.source !== PARTNER_CERTIFICATE_MOVED_SOURCE &&
-      event.source !== PARTNER_CERTIFICATE_MOVE_UNRECORDED_SOURCE) ||
-    !record.receiptRequested
-  )
-    return event;
-  const move = event.partnerCertificateMove;
-  return {
-    ...event,
-    message: partnerCertificateMoveNotice(
-      isWarningEventPartnerCertificateMove(move) ? move : undefined,
-      event.source === PARTNER_CERTIFICATE_MOVED_SOURCE ? "saved" : "unsaved",
-      new Date().toISOString().slice(0, 10),
-      statesMlDsa87NotChecked(event),
-    ),
-  };
 }
 
 /**

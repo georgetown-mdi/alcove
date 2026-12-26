@@ -236,11 +236,7 @@ import {
   acceptedHostedSftpConnection,
   hostedSftpStartHeld,
 } from "./hostedSftpConnection";
-import {
-  heldKeysAfterReceipts,
-  heldKeysAfterUpgrade,
-  readHeldSigningKeys,
-} from "./heldSigningKeys";
+import { heldKeysAfterReceipts, readHeldSigningKeys } from "./heldSigningKeys";
 import { useConfirmedHostKeyMemory } from "./hostedSftpRun";
 import { useHostKeyConfirmation } from "./HostKeyConfirmDialog";
 
@@ -318,7 +314,6 @@ import type { FileRejection } from "@mantine/dropzone";
 import type { RailStep } from "@psi/rail";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
 import type { SftpEndpointLocator } from "@console/sftpConnectionForm";
-import type { SigningFingerprintOutcome } from "@psi/jobClient/signingIdentityClient";
 import type { TurnProviderText } from "@recurring/managedConnectionSettingsModel";
 
 const log = getLogger("AcceptorScreen");
@@ -930,18 +925,6 @@ function AcceptorInvitationScreen({
     }
     forgetAcceptedInvitation();
     dispatch({ type: "decode-refused", refusal: reviewed.refusal });
-  }
-
-  /** Hold no console key while an upgrade of it runs, and return what takes
-   * the upgrade's answer. */
-  function holdKeyThroughUpgrade() {
-    const before = heldKeys;
-    const read = invitationRead.current;
-    setHeldKeys({ kind: "none" });
-    return (outcome: SigningFingerprintOutcome) => {
-      if (read?.signal.aborted === false)
-        setHeldKeys(heldKeysAfterUpgrade(before, outcome));
-    };
   }
 
   /** Set the signed receipt from the review step, as the last step's receipts
@@ -2626,10 +2609,6 @@ function AcceptorInvitationScreen({
                         )}
                         chosenOnReview={partnerSigns}
                         onMakingKey={setMakingSigningKey}
-                        // The page holds a key only where its decode reads one.
-                        {...(partnerSigns && keptConfiguration === undefined
-                          ? { onUpgrade: holdKeyThroughUpgrade }
-                          : {})}
                         onChange={(draft) => {
                           setHeldKeys((held) =>
                             heldKeysAfterReceipts(held, draft),

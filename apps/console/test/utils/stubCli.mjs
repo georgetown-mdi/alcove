@@ -138,7 +138,7 @@
 //                     When the `fingerprint` subcommand is invoked, this raw
 //                     string is written to stdout. When unset a default `--json`
 //                     line with a canonical fingerprint, bound to "Agency
-//                     A" and not upgradable, is emitted. The branch also CREATES the
+//                     A", is emitted. The branch also CREATES the
 //                     file named by --identity-file so the driver's
 //                     created-vs-loaded read of the identity path is exercised
 //                     against a file that really appears. The identity create is
@@ -147,17 +147,12 @@
 //                     exit rather than a write through it. It honors
 //                     STUB_EXIT_CODE, STUB_DELAY_MS, and STUB_IGNORE_SIGTERM.
 //   STUB_FINGERPRINT_READ_STDOUT
-//                     The stdout of a `fingerprint` given neither --identity
-//                     nor --upgrade, which reads the key: it creates nothing,
+//                     The stdout of a `fingerprint` given no --identity,
+//                     which reads the key: it creates nothing,
 //                     and takes none of the other variables here but
 //                     STUB_DELAY_MS and STUB_IGNORE_SIGTERM. When unset, it
 //                     answers from the file --identity-file names, with exit
 //                     64 where that holds no identity.
-//   STUB_FINGERPRINT_REPLACE_IDENTITY
-//                     When set, any other `fingerprint` first overwrites the
-//                     file --identity-file names with this content, whatever
-//                     STUB_EXIT_CODE says, as an upgrade whose write fails
-//                     after it replaced the file does.
 //   STUB_INVITE_TOKEN When the `invite` subcommand exits 0, this token is
 //                     printed on stdout with a line break.
 //   STUB_INVITE_KEY   When set, the `invite` subcommand writes this content to
@@ -261,13 +256,12 @@ const DEFAULT_DOCTOR_RELAY_LINE =
 // The default `--json` line emitted when STUB_FINGERPRINT_STDOUT is unset
 // (`FingerprintOutput`, @alcove/cli-contract): a canonical 43-character
 // unpadded base64url digest (the final character drawn from the aligned set
-// the config schema requires), not upgradable.
+// the config schema requires).
 const DEFAULT_FINGERPRINT_LINE =
   JSON.stringify({
     version: 1,
     fingerprint: "B".repeat(42) + "A",
     boundIdentity: "Agency A",
-    upgradable: false,
   }) + "\n";
 
 // The CLI's usage-error exit code, which is what the real command answers when
@@ -307,7 +301,6 @@ async function fingerprintLineOf(filePath) {
         version: 1,
         fingerprint: await computeCertificateFingerprint(certificate),
         boundIdentity: certificate.identity,
-        upgradable: false,
       }) + "\n"
     );
   } catch {
@@ -389,8 +382,7 @@ if (process.argv[2] === "doctor" && process.argv[3] === "host-key") {
 } else if (
   process.argv[2] === "signing" &&
   process.argv[3] === "fingerprint" &&
-  flagValue(process.argv, "--identity") === undefined &&
-  !process.argv.includes("--upgrade")
+  flagValue(process.argv, "--identity") === undefined
 ) {
   prepareSubcommand();
   if (process.env.STUB_CWD_FILE !== undefined)
@@ -406,14 +398,6 @@ if (process.argv[2] === "doctor" && process.argv[3] === "host-key") {
     fs.writeFileSync(process.env.STUB_CWD_FILE, process.cwd());
   const exitCode = Number.parseInt(process.env.STUB_EXIT_CODE ?? "0", 10);
   let outcome = exitCode;
-  const replacementIdentity = process.env.STUB_FINGERPRINT_REPLACE_IDENTITY;
-  if (replacementIdentity !== undefined) {
-    // A write that fails after it has replaced the identity file leaves the
-    // replacement on disk.
-    const identityFile = flagValue(process.argv, "--identity-file");
-    if (identityFile !== undefined)
-      fs.writeFileSync(identityFile, replacementIdentity);
-  }
   if (exitCode === 0) {
     // The real command creates the identity file before it
     // prints, so the stub does too: the driver reads the identity path's presence

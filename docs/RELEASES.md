@@ -54,22 +54,21 @@ The canonical release version is `0.9.0-beta.2`, the second prerelease of `0.9.0
 
 ### Moving the signing formats to v2
 
-The v2 signing certificate, signing identity and signed receipt add an ML-DSA-87 key and signature beside the ECDSA P-256 ones ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#signing-formats-v2-ml-dsa-87-beside-ecdsa-over-p-256)). The build reads all three. `alcove signing fingerprint` and the web app make v2 identities, and `alcove signing fingerprint --upgrade` and the web app's list of signing identities upgrade an older one. A receipt is written in v2 where either party signs under a v2 certificate, and in v1 where both sign under v1 ones. Three of the record-format literals move, so under the record-format rule above the release that ships the build bumps each one and adds the migration steps below.
+The v2 signing certificate, signing identity and signed receipt add an ML-DSA-87 key and signature beside the ECDSA P-256 ones ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#signing-formats-v2-ml-dsa-87-beside-ecdsa-over-p-256)). The build reads all three. `alcove signing fingerprint` and the web app make v2 identities. A receipt is written in v2 where either party signs under a v2 certificate, and in v1 where both sign under v1 ones. Three of the record-format literals move, so under the record-format rule above the release that ships the build bumps each one and adds the migration steps below.
 
 **The literals.**
 
 - **Moved:** the writers emit `alcove-signing-cert/v2` and `alcove-signing-identity/v2` through `SIGNING_CERTIFICATE_V2_VERSION` and `SIGNING_IDENTITY_V2_VERSION` (`packages/core/src/records/signingIdentity.ts`), and `alcove-signed-receipt/v2` through `SIGNED_RECEIPT_V2_VERSION` (`packages/core/src/records/signedReceipt.ts`). `SIGNING_CERTIFICATE_VERSION`, `SIGNING_IDENTITY_VERSION` and `SIGNED_RECEIPT_VERSION` keep their `v1` values, which the v1 readers match.
 - **Kept:** `RECEIPT_CONTENT_DOMAIN` ([why](spec/SIGNED_RECEIPT.md#the-v2-signed-receipt)), and the certificate signature and fingerprint domains ([why](spec/SIGNED_RECEIPT.md#the-v2-certificate)).
-- **Added:** the succession statement's domain ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#the-succession-statement)).
 
 **The migration steps.** Each runs on read, in memory, and none rewrites a file:
 
 1. **Signed receipt, v1 to v2**, joining `SIGNED_RECEIPT_MIGRATIONS` ([EXCHANGE_RECORD.md](spec/EXCHANGE_RECORD.md#the-v2-signed-receipt)).
-2. **Signing identity, v1 to v2** ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#earlier-certificate-and-identity-versions)). With it ships the prompt to upgrade an identity without an ML-DSA-87 key, a migrated one included, which a build shows in `alcove signing fingerprint`, the console's identity view, and the web app's identity list, only where its runtime signs with ML-DSA-87; where it cannot, the build does not prompt, and the identity keeps working unchanged ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#the-succession-statement)).
+2. **Signing identity, v1 to v2** ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#earlier-certificate-and-identity-versions)). A migrated identity, or any other without an ML-DSA-87 key, keeps working unchanged.
 3. **Signing certificate.** No step ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#earlier-certificate-and-identity-versions)).
 4. **The browser's identity store.** No step ([CREDENTIAL_STORAGE.md](spec/CREDENTIAL_STORAGE.md#browser-signing-identities)).
 
-**The upgrade** ships with the build, as the operator's act rather than a step: it makes a dual identity whose succession statement moves each partner's pin on its next run ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#the-succession-statement)). A partner whose build reads only v1 certificates refuses a v2 certificate at the terms exchange, so below `1.0.0` partners upgrade together, as the compatibility policy states.
+**No step adds an ML-DSA-87 key to an identity.** A party that wants one makes a new signing key, which each partner trusts as any other new one ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#changing-a-signing-key)). A partner whose build reads only v1 certificates refuses a v2 certificate at the terms exchange, so below `1.0.0` partners upgrade together, as the compatibility policy states.
 
 **Vectors.** `generate-signing-cert-vectors.mjs`, `generate-signed-receipt-vectors.mjs` and `generate-terms-envelope-vectors.mjs` under `packages/testkit/vectors/` gain v2 vectors beside their v1 ones, which stay, since v1 is still read. The ML-DSA-87 signatures are verify-only, as the ECDSA ones are, since ML-DSA-87 signing is randomized. A vector the generators make through `crypto.subtle` does not confirm the pure, empty-context signing form: that needs a vector from a producer outside this codebase ([SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#limits)).
 

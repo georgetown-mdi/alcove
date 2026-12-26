@@ -8,44 +8,29 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
 
-import { isWarningEventPartnerCertificateMove } from "@alcove/cli-contract";
-import type {
-  WarningEvent,
-  WarningEventPartnerCertificateMove,
-} from "@alcove/cli-contract";
+import type { WarningEvent } from "@alcove/cli-contract";
 
 import YAML from "yaml";
 
-import {
-  buildPartnerCertificateMoveEvent,
-  buildPartnerCertificatePinnedEvent,
-} from "../../src/eventStream";
-import {
-  partnerCertificateMoveHandlers,
-  partnerCertificatePinHandler,
-} from "../../src/protocol";
+import { buildPartnerCertificatePinnedEvent } from "../../src/eventStream";
+import { partnerCertificatePinHandler } from "../../src/protocol";
 
 import type { EventStreamEmitter } from "../../src/eventStream";
 
-// A pin set or moved to a certificate whose ML-DSA-87 self-signature this run
-// could not check is told as such on each of the three notices: a field on
-// the event and one sentence in the message (docs/spec/CLI_EVENTS.md, "A pin
-// whose ML-DSA-87 self-signature was not checked").
+// A pin set to a certificate whose ML-DSA-87 self-signature this run could not
+// check is told as such: a field on the event and one sentence in the message
+// (docs/spec/CLI_EVENTS.md, "A pin whose ML-DSA-87 self-signature was not
+// checked").
 
-const PREDECESSOR = "WiJHb37O9YMHrcF0R6g0UXgzAjW60jWYVSTgqA326yg";
-const SUCCESSOR = "iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg";
-const MOVE = { predecessor: PREDECESSOR, successor: SUCCESSOR };
+const FINGERPRINT = "iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg";
 
-function qualifier(certificate: string): string {
-  return (
-    `This run checked ${certificate}'s ECDSA signature only, since it cannot ` +
-    "verify ML-DSA-87. To check its ML-DSA-87 signature, run " +
-    "'alcove record verify' on this run's receipt from the " +
-    "standard Alcove image, not the -fips one. If this run writes no " +
-    "receipt, check the first receipt from this partner that way before you " +
-    "rely on them."
-  );
-}
+const QUALIFIER =
+  "This run checked the pinned certificate's ECDSA signature only, since it " +
+  "cannot verify ML-DSA-87. To check its ML-DSA-87 signature, run " +
+  "'alcove record verify' on this run's receipt from the " +
+  "standard Alcove image, not the -fips one. If this run writes no " +
+  "receipt, check the first receipt from this partner that way before you " +
+  "rely on them.";
 
 let dir: string;
 
@@ -58,8 +43,8 @@ afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-/** A certificate-mode configuration, pinning `pin` where given. */
-function writeConfig(pin: string | undefined): string {
+/** A certificate-mode configuration with no pin. */
+function writeConfig(): string {
   const configPath = path.join(dir, "alcove.yaml");
   fs.writeFileSync(
     configPath,
@@ -67,7 +52,6 @@ function writeConfig(pin: string | undefined): string {
       "signing:",
       "  mode: certificate",
       "  identity_file: /run/signing/alcove-signing-identity.json",
-      ...(pin === undefined ? [] : [`  partner_fingerprint: ${pin}`]),
       YAML.stringify({
         linkage_terms: snakeizeKeys(getDefaultLinkageTerms("Agency A")),
       }),
@@ -76,7 +60,7 @@ function writeConfig(pin: string | undefined): string {
   return configPath;
 }
 
-/** The stderr lines and the built events the handlers produce. */
+/** The stderr lines and the built events the handler produces. */
 function sinks() {
   const lines: Array<string> = [];
   const events: Array<WarningEvent> = [];
@@ -86,15 +70,6 @@ function sinks() {
       selfSignature: PinnedCertificateSelfSignature,
     ) =>
       events.push(buildPartnerCertificatePinnedEvent(message, selfSignature)),
-    partnerCertificateMove: (
-      source: "partnerCertificateMoved" | "partnerCertificateMoveUnrecorded",
-      message: string,
-      move: WarningEventPartnerCertificateMove,
-      selfSignature?: PinnedCertificateSelfSignature,
-    ) =>
-      events.push(
-        buildPartnerCertificateMoveEvent(source, message, move, selfSignature),
-      ),
   } as unknown as EventStreamEmitter;
   const log = {
     info: (text: string) => lines.push(text),
@@ -104,97 +79,34 @@ function sinks() {
   return { lines, events, log, emit };
 }
 
-/** Run the notice `source` names with `selfSignature`. */
-function raise(
-  source:
-    | "partnerCertificatePinned"
-    | "partnerCertificateMoved"
-    | "partnerCertificateMoveUnrecorded",
-  selfSignature: PinnedCertificateSelfSignature,
-) {
+/** Raise the pin notice with `selfSignature`. */
+function raise(selfSignature: PinnedCertificateSelfSignature) {
   const out = sinks();
-  if (source === "partnerCertificatePinned") {
-    partnerCertificatePinHandler(
-      writeConfig(undefined),
-      out.log,
-      out.emit,
-    )(PREDECESSOR, selfSignature);
-  } else {
-    // A file with no pin on it does not take the move, so the unrecorded
-    // notice follows.
-    const handlers = partnerCertificateMoveHandlers(
-      writeConfig(
-        source === "partnerCertificateMoved" ? PREDECESSOR : undefined,
-      ),
-      out.log,
-      out.emit,
-      () => new Date("2026-12-16T12:00:00Z"),
-    );
-    if (!handlers.onPartnerCertificateMoved(MOVE, selfSignature))
-      handlers.onPartnerCertificateMoveUnrecorded(MOVE, selfSignature);
-  }
+  partnerCertificatePinHandler(
+    writeConfig(),
+    out.log,
+    out.emit,
+  )(FINGERPRINT, selfSignature);
   expect(out.events).toHaveLength(1);
   expect(out.lines).toHaveLength(1);
   return { event: out.events[0]!, line: out.lines[0]! };
 }
 
-const SOURCES = [
-  ["partnerCertificatePinned", "the pinned certificate"],
-  ["partnerCertificateMoved", "the new certificate"],
-  ["partnerCertificateMoveUnrecorded", "the new certificate"],
-] as const;
+describe("a pinned certificate whose ML-DSA-87 self-signature was not checked", () => {
+  test("holds the field and ends on the qualifier, on both sinks", () => {
+    const { event, line } = raise("ml-dsa-87-not-checked");
+    expect(event.source).toBe("partnerCertificatePinned");
+    expect(event.mlDsa87SelfSignature).toBe("notChecked");
+    expect(event.message.endsWith(` ${QUALIFIER}`)).toBe(true);
+    expect(event.unescapedMessage?.endsWith(QUALIFIER)).toBe(true);
+    expect(line.endsWith(QUALIFIER)).toBe(true);
+  });
 
-describe("a certificate whose ML-DSA-87 self-signature was not checked", () => {
-  test.each(SOURCES)(
-    "%s holds the field and ends on the qualifier, on both sinks",
-    (source, subject) => {
-      const { event, line } = raise(source, "ml-dsa-87-not-checked");
-      expect(event.source).toBe(source);
-      expect(event.mlDsa87SelfSignature).toBe("notChecked");
-      expect(event.message.endsWith(` ${qualifier(subject)}`)).toBe(true);
-      expect(event.unescapedMessage?.endsWith(qualifier(subject))).toBe(true);
-      expect(line.endsWith(qualifier(subject))).toBe(true);
-    },
-  );
-
-  test.each(SOURCES)(
-    "%s names only the receipt check, for a run with a receipt and one without",
-    (source) => {
-      const { event, line } = raise(source, "ml-dsa-87-not-checked");
-      for (const text of [event.message, line]) {
-        expect(text).not.toContain("run an exchange");
-        expect(text).toContain(
-          "run 'alcove record verify' on this run's receipt",
-        );
-        expect(text).toContain(
-          "If this run writes no receipt, check the first receipt from this " +
-            "partner",
-        );
-      }
-    },
-  );
-
-  test.each(SOURCES)(
-    "%s with every self-signature verified holds neither",
-    (source) => {
-      const { event, line } = raise(source, "verified");
-      expect(event.source).toBe(source);
-      expect(event).not.toHaveProperty("mlDsa87SelfSignature");
-      expect(event.message).not.toContain("ML-DSA-87");
-      expect(line).not.toContain("ML-DSA-87");
-    },
-  );
-
-  test.each(SOURCES.slice(1))(
-    "%s keeps the field beside the move, which its validator still accepts",
-    (source) => {
-      const { event } = raise(source, "ml-dsa-87-not-checked");
-      expect(
-        isWarningEventPartnerCertificateMove(event.partnerCertificateMove),
-      ).toBe(true);
-      expect(event.partnerCertificateMove).not.toHaveProperty(
-        "mlDsa87SelfSignature",
-      );
-    },
-  );
+  test("with every self-signature verified holds neither", () => {
+    const { event, line } = raise("verified");
+    expect(event.source).toBe("partnerCertificatePinned");
+    expect(event).not.toHaveProperty("mlDsa87SelfSignature");
+    expect(event.message).not.toContain("ML-DSA-87");
+    expect(line).not.toContain("ML-DSA-87");
+  });
 });

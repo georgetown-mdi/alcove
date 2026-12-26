@@ -6,8 +6,7 @@ import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 /**
  * What the console says about a first authenticated contact with a partner:
  * the notice a run that pinned the certificate raises, and the failure a run
- * that could not record the pin stops on; and about a pin the partner's
- * certificate moved.
+ * that could not record the pin stops on.
  *
  * The CLI's own messages name the configuration file the pin goes into, which
  * on a console run is a path inside the container the browser must never learn,
@@ -69,10 +68,7 @@ export function partnerCertificatePinnedNotice(
   fingerprint: string | undefined,
   mlDsa87NotChecked = false,
 ): string {
-  const qualifier = mlDsa87NotCheckedQualifier(
-    "the pinned certificate",
-    mlDsa87NotChecked,
-  );
+  const qualifier = mlDsa87NotChecked ? ML_DSA_87_NOT_CHECKED_QUALIFIER : "";
   return (
     "This exchange had no partner fingerprint on file, so it pinned the " +
     "signing certificate your partner presented. " +
@@ -86,26 +82,20 @@ export function partnerCertificatePinnedNotice(
 }
 
 /**
- * The sentences the console's pin and move notices append where the event
- * states the certificate the run now trusts had only its ECDSA self-signature
- * checked, and nothing otherwise (docs/spec/SIGNED_RECEIPT.md, "Limits").
- * They name only the checks that send no data, and cover a run that writes no
- * receipt, since the event comes before the run knows whether it writes one.
+ * The sentences the pin notice appends where the event states the pinned
+ * certificate had only its ECDSA self-signature checked
+ * (docs/spec/SIGNED_RECEIPT.md, "Limits"). They name only the checks that send
+ * no data, and cover a run that writes no receipt, since the event comes
+ * before the run knows whether it writes one.
  */
-function mlDsa87NotCheckedQualifier(
-  certificate: string,
-  mlDsa87NotChecked: boolean,
-): string {
-  return mlDsa87NotChecked
-    ? ` This run checked ${certificate}'s ECDSA signature only, since it ` +
-        "cannot verify ML-DSA-87. To check its ML-DSA-87 signature, open " +
-        "this run's receipt on the Verify an exchange " +
-        "record page of the Alcove web app in Chromium, or run 'alcove record " +
-        "verify' on it from the standard Alcove image, not the -fips " +
-        "one. If this run writes no receipt, check the first receipt from " +
-        "this partner that way before you rely on them."
-    : "";
-}
+const ML_DSA_87_NOT_CHECKED_QUALIFIER =
+  " This run checked the pinned certificate's ECDSA signature only, since it " +
+  "cannot verify ML-DSA-87. To check its ML-DSA-87 signature, open " +
+  "this run's receipt on the Verify an exchange " +
+  "record page of the Alcove web app in Chromium, or run 'alcove record " +
+  "verify' on it from the standard Alcove image, not the -fips " +
+  "one. If this run writes no receipt, check the first receipt from " +
+  "this partner that way before you rely on them.";
 
 /**
  * The console's own wording for a first contact whose pin could not be
@@ -125,85 +115,3 @@ export const PARTNER_PIN_UNRECORDABLE_FAILURE =
   "working folder is writable, then run the exchange again. If you accepted " +
   "an invitation, a new one from your partner also works: accepting an " +
   "invitation that states their fingerprint pins it before the run.";
-
-/** The CLI warning source of a moved pin the run recorded
- * (docs/spec/CLI_EVENTS.md). */
-export const PARTNER_CERTIFICATE_MOVED_SOURCE = "partnerCertificateMoved";
-
-/** The CLI warning source of a moved pin the run could not record. */
-export const PARTNER_CERTIFICATE_MOVE_UNRECORDED_SOURCE =
-  "partnerCertificateMoveUnrecorded";
-
-/** The fingerprints of a moved pin, as the relayed event states them. */
-export interface PartnerCertificateMoveFingerprints {
-  predecessor: string;
-  successor: string;
-  dropped?: string;
-}
-
-/** What both console notices of a moved pin open with. */
-const PARTNER_CERTIFICATE_MOVED_LEAD =
-  "Your partner's signing certificate changed, and their pinned certificate " +
-  "signed a statement naming the new one, so this run continues with it.";
-
-/**
- * Where a moved pin went, for the console's notice of it: `saved` where the
- * CLI recorded it in the working folder's `alcove.yaml`, and `unsaved` where it
- * could not.
- */
-export type PartnerCertificateMoveRecording = "saved" | "unsaved";
-
-/**
- * The console's own notice of a pin a verified succession moved. A `saved`
- * move states the two values saved to the working folder's `alcove.yaml`. An
- * `unsaved` one states the two settings, with `replacedOn` as the date, that
- * record the move there. It names no cause, since the event does not
- * state one, and sends the operator to any change of the signing settings
- * before it offers the two. `move` is absent where the relayed event held no
- * valid fingerprints. Where the event states the successor's ML-DSA-87
- * self-signature was not checked (`mlDsa87NotChecked`), the notice ends on
- * sentences saying so and where it is checked.
- *
- * Names no path, as {@link partnerCertificatePinnedNotice} does not.
- */
-export function partnerCertificateMoveNotice(
-  move: PartnerCertificateMoveFingerprints | undefined,
-  recording: PartnerCertificateMoveRecording,
-  replacedOn: string,
-  mlDsa87NotChecked = false,
-): string {
-  const qualifier = mlDsa87NotCheckedQualifier(
-    "the new certificate",
-    mlDsa87NotChecked,
-  );
-  if (recording === "saved")
-    return (
-      `${PARTNER_CERTIFICATE_MOVED_LEAD} ` +
-      (move !== undefined
-        ? `The new fingerprint, ${move.successor}, is saved to alcove.yaml ` +
-          "in your working folder as signing.partner_fingerprint, and the " +
-          `replaced one, ${move.predecessor}, as signing.partner_predecessor` +
-          (move.dropped !== undefined
-            ? `, in place of ${move.dropped}. `
-            : ". ")
-        : "The change is saved to alcove.yaml in your working folder. ") +
-      "The next exchange from that folder checks your partner against the " +
-      "new fingerprint." +
-      qualifier
-    );
-  return (
-    `${PARTNER_CERTIFICATE_MOVED_LEAD} The change is not saved to ` +
-    "alcove.yaml in your working folder. " +
-    (move !== undefined
-      ? `Pinned fingerprint: ${move.predecessor}. New fingerprint: ` +
-        `${move.successor}. ` +
-        "Check whether the signing settings in alcove.yaml were changed " +
-        "since this run started. If they were not changed on purpose, set " +
-        `signing.partner_fingerprint in alcove.yaml to ${move.successor}, ` +
-        `and signing.partner_predecessor to fingerprint: ${move.predecessor} ` +
-        `and replaced_on: ${replacedOn}.`
-      : "To save it, get the new fingerprint from your partner and set it " +
-        "in alcove.yaml as signing.partner_fingerprint.") +
-    qualifier
-  );
-}

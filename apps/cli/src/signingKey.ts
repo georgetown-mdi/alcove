@@ -312,20 +312,13 @@ export function usageErrorNamingPath(
  * and naming it back adds nothing to a rule about its shape, which is the
  * discipline the terms document's own refusals keep -- and a label holding a
  * key must not be written back out at all.
- *
- * An upgrade binds the label the identity already has, since no succession
- * statement renames a party, so its refusals name the new identity
- * `--force --identity` makes instead.
  */
-export function assertBindableIdentity(
-  identity: string,
-  upgrade = false,
-): void {
+export function assertBindableIdentity(identity: string): void {
   const rule = brokenIdentityRule(identity);
   if (rule === undefined) return;
   const refusal = (message: string, supply: string): string =>
     "the name to bind to the signing key cannot be used: " +
-    `${message}. ${upgrade ? UPGRADE_LABEL_REMEDY : supply}`;
+    `${message}. ${supply}`;
   const oneWithNone =
     "Supply one that has none, through --identity or linkage_terms.identity.";
   const refusals: Record<IdentityRule, string> = {
@@ -340,18 +333,10 @@ export function assertBindableIdentity(
     length:
       "the name to bind to the signing key is too long: it must " +
       `be at most ${MAX_TEXT_LENGTH} characters, the bound the linkage ` +
-      "terms hold the same value to." +
-      (upgrade ? ` ${UPGRADE_LABEL_REMEDY}` : ""),
+      "terms hold the same value to.",
   };
   throw new UsageError(refusals[rule]);
 }
-
-/** What an upgrade refused for the label it would keep says to do. */
-const UPGRADE_LABEL_REMEDY =
-  "An upgrade keeps the name the signing key is bound to, so the " +
-  "key was not upgraded. Make a new one with 'alcove signing " +
-  "fingerprint --force --identity NAME' instead, which every partner must " +
-  "pin again.";
 
 /** Why the identity file a `--force` run replaces did not load, as `err` says. */
 function whyNotLoaded(err: unknown): string {

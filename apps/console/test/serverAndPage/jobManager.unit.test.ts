@@ -2743,13 +2743,6 @@ describe("a filedrop run that shares the signing identity", () => {
       await expect(
         manager.resolveSigningFingerprint(make),
       ).resolves.toMatchObject({ kind: "ok", created: true });
-      writeIdentity(root);
-      await expect(
-        manager.resolveSigningFingerprint({
-          upgrade: true,
-          sharedFolders: "console",
-        }),
-      ).resolves.toEqual({ kind: "sharedFolder" });
     });
 
     test("creates it for a shared-folder exchange over a folder, or a pair, apart from the working folder", async () => {

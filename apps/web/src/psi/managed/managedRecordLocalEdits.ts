@@ -89,10 +89,9 @@ export interface ManagedExchangeLocalEdits {
 /**
  * The record fields a receipt-setting edit sets: the browser identity and a
  * `certificate` signing block, or, for `null`, no identity and a `none` block.
- * Either keeps the partner pin and the replaced fingerprint the signing block
- * holds in any mode, so turning signing off and on again checks the partner
- * against the pin, and receipts signed before a move stay anchored; a `none`
- * block with neither to keep is left out.
+ * Either keeps the partner pin the signing block holds in any mode, so turning
+ * signing off and on again checks the partner against the pin; a `none` block
+ * with no pin to keep is left out.
  */
 export function signingWithIdentity(
   exchangeFile: ExchangeSpec,
@@ -100,15 +99,11 @@ export function signingWithIdentity(
 ): Pick<ManagedExchangeRecord, "exchangeFile" | "signingIdentity"> {
   const { signing, ...rest } = exchangeFile;
   const pin = signing?.partnerFingerprint;
-  const predecessor = signing?.partnerPredecessor;
-  const kept = {
-    ...(pin !== undefined ? { partnerFingerprint: pin } : {}),
-    ...(predecessor !== undefined ? { partnerPredecessor: predecessor } : {}),
-  };
+  const kept = pin !== undefined ? { partnerFingerprint: pin } : {};
   if (fingerprint === null)
     return {
       exchangeFile:
-        Object.keys(kept).length === 0
+        pin === undefined
           ? rest
           : { ...rest, signing: { mode: "none", ...kept } },
       signingIdentity: NO_SIGNING_IDENTITY,

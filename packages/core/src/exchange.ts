@@ -160,18 +160,13 @@ import type { ExchangeSpec } from "./config/exchangeSpec.ts";
 import type { PartnerPayload } from "./payloadExchange.ts";
 import type { BuiltExchangeRecord } from "./records/exchangeRecord.ts";
 import type { SigningKeyHandle } from "./records/signingIdentity.ts";
-import type { PartnerPredecessor, SigningConfig } from "./config/signing.ts";
-import type {
-  PartnerCertificateMoveRecorder,
-  PartnerCertificateMoveUnrecordedNotice,
-  PartnerCertificatePinRecorder,
-} from "./exchange/signingChecks.ts";
+import type { SigningConfig } from "./config/signing.ts";
+import type { PartnerCertificatePinRecorder } from "./exchange/signingChecks.ts";
 import {
   assertCertificateModeNamesLocalParty,
   assertCertificateModePinsPartner,
   assertPartnerReadsLocalCertificate,
   assertReceiptBindingsOrAbort,
-  partnerCertificateMoveUnrecordedMessage,
   resolvePartnerCertificateOrAbort,
 } from "./exchange/signingChecks.ts";
 import { assertFirstRoundWithinPartnerCeiling } from "./exchange/firstRoundCapacity.ts";
@@ -1360,14 +1355,6 @@ export interface RunExchangeOptions {
    */
   partnerFingerprint?: string;
   /**
-   * The partner's replaced fingerprint (`signing.partner_predecessor`),
-   * consulted only to word the refusal of a certificate other than
-   * {@link partnerFingerprint}: where the partner presents this one, the
-   * refusal tells the operator to send them back to their current identity.
-   * Never accepted in the pin's place.
-   */
-  partnerPredecessor?: PartnerPredecessor;
-  /**
    * Called once, at the terms exchange, when this run adopts the partner's
    * presented certificate fingerprint because {@link partnerFingerprint} names
    * none -- a first authenticated contact. The first argument is the adopted
@@ -1383,29 +1370,6 @@ export interface RunExchangeOptions {
    * any run that does not sign in band.
    */
   onPartnerCertificatePinned?: PartnerCertificatePinRecorder;
-  /**
-   * Called once, at the terms exchange, when the partner's presented
-   * certificate is not {@link partnerFingerprint} and a succession statement
-   * beside it passes all five checks (docs/spec/SIGNED_RECEIPT.md, "The
-   * succession statement"): the first argument is the predecessor's
-   * fingerprint, which is the pin, and the successor's, which this run
-   * continues with. Both are digests this party derived. The second is how
-   * the successor's self-signatures were checked, as
-   * {@link onPartnerCertificatePinned} has it. The caller records the move where it
-   * keeps the pin, replacing it only where the value on file is still the
-   * predecessor's, and resolves to whether it did. Where it resolves to
-   * false, throws, or is absent, the run continues with the successor and
-   * {@link onPartnerCertificateMoveUnrecorded} is called.
-   */
-  onPartnerCertificateMoved?: PartnerCertificateMoveRecorder;
-  /**
-   * Called once, at the terms exchange, for a move
-   * {@link onPartnerCertificateMoved} did not record, with the same two
-   * arguments: the caller tells its operator the pin on file is unchanged
-   * and how to record the move. Absent, {@link onWarning} is given
-   * `partnerCertificateMoveUnrecordedMessage`'s text instead.
-   */
-  onPartnerCertificateMoveUnrecorded?: PartnerCertificateMoveUnrecordedNotice;
   /**
    * Called once, when the signature swap completes, where the partner's
    * certificate has an ML-DSA-87 key and this runtime does not verify
@@ -1734,8 +1698,6 @@ export async function runExchange(
     partnerHostKeyMalformed,
     partnerCertificate,
     partnerCertificateMalformed,
-    partnerSuccession,
-    partnerSuccessionMalformed,
   } = await exchangeTerms(
     conn,
     handshakeRole,
@@ -1770,7 +1732,6 @@ export async function runExchange(
     localReceiveCeiling,
     options.rotation,
     options.unkeyedProtocolVersion,
-    willSignReceipt ? signer.succession : undefined,
   );
   // The initiator that stored drops its previous secret on the responder's
   // first frame past the terms exchange that is not an abort.
@@ -1856,15 +1817,8 @@ export async function runExchange(
       partnerCertificate,
       partnerCertificateMalformed,
       pinnedFingerprint: options.partnerFingerprint,
-      partnerPredecessor: options.partnerPredecessor,
       partnerAgreedIdentity: namedParties.partner,
       onPartnerCertificatePinned: options.onPartnerCertificatePinned,
-      partnerSuccession,
-      partnerSuccessionMalformed,
-      onPartnerCertificateMoved: options.onPartnerCertificateMoved,
-      onPartnerCertificateMoveUnrecorded:
-        options.onPartnerCertificateMoveUnrecorded ??
-        ((move) => onWarning(partnerCertificateMoveUnrecordedMessage(move))),
     });
   }
 

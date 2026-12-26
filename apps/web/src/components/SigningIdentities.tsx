@@ -5,7 +5,6 @@ import {
   Button,
   CopyButton,
   FileButton,
-  Modal,
   TextInput,
   VisuallyHidden,
 } from "@mantine/core";
@@ -17,18 +16,12 @@ import {
   OVERSIZE_IDENTITY_FILE_MESSAGE,
   SigningIdentityRefusedError,
   UNUSABLE_STORED_IDENTITY_MESSAGE,
-  UPGRADE_NOTE,
-  UPGRADE_UNAVAILABLE_MESSAGE,
-  browserSignsMlDsa87,
   createSigningIdentity,
   deleteSigningIdentity,
   fingerprintStart,
-  isUpgradable,
   listSigningIdentities,
   loadSigningIdentityFile,
   signingIdentityFailureMessage,
-  successorOf,
-  upgradeSigningIdentity,
 } from "@psi/signingIdentityStore";
 
 import styles from "@styles/app.module.css";
@@ -50,23 +43,14 @@ const HEADING_ID = "signing-identities-heading";
 /** How long a copied fingerprint's button and announcement say so. */
 const COPIED_MS = 1500;
 
-/** What the last make, upgrade, or load that succeeded left to say. An
- * upgrade's `movedExchanges` is the number of saved exchanges it moved. */
+/** What the last make or load that succeeded left to say. */
 type Outcome =
   | { kind: "none" }
-  | {
-      kind: "made";
-      identity: BrowserSigningIdentity;
-      written: boolean;
-      movedExchanges?: number;
-    }
+  | { kind: "made"; identity: BrowserSigningIdentity; written: boolean }
   | { kind: "loaded"; name: string; added: boolean };
 
 /** The title of a refused or failed make or load. */
 const NOT_ADDED_TITLE = "The signing key was not added";
-
-/** The title of a refused or failed upgrade. */
-const NOT_UPGRADED_TITLE = "The signing key was not upgraded";
 
 const NO_OUTCOME: Outcome = { kind: "none" };
 
@@ -80,25 +64,20 @@ function keepOffer(current: Outcome): Outcome {
  * The signing identities this browser holds: each one's name and
  * fingerprint, with a copy of the fingerprint and a delete, and the controls
  * that make a new identity or load one from the command line's identity file.
- * An identity without an ML-DSA-87 key has an upgrade, which this browser's
- * row note offers only where the browser signs with ML-DSA-87.
- * A new or upgraded identity's file is offered until Done, a make, upgrade,
- * or load that succeeds, or the section unmounting; a refused or failed one
- * leaves it offered, its alert shown beside the refusal.
+ * A new identity's file is offered until Done, a make or load that succeeds,
+ * or the section unmounting; a refused or failed one leaves it offered, its
+ * alert shown beside the refusal.
  */
 export function SigningIdentities({
   onChanged,
 }: {
-  /** Called once a make, upgrade, load, or delete has changed the identities
-   * held. */
+  /** Called once a make, load, or delete has changed the identities held. */
   onChanged?: () => void;
 } = {}) {
   const [listing, setListing] = useState<Array<SigningIdentityListing>>();
   const [unreadable, setUnreadable] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(NO_OUTCOME);
   const [refusal, setRefusal] = useState<{ title: string; message: string }>();
-  const [signsMlDsa87, setSignsMlDsa87] = useState<boolean>();
-  const [upgrading, setUpgrading] = useState<BrowserSigningIdentity>();
   const [name, setName] = useState("");
   const [nameError, setNameError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -121,9 +100,6 @@ export function SigningIdentities({
   useEffect(() => {
     unmounted.current = false;
     reload();
-    void browserSignsMlDsa87().then((signs) => {
-      if (!unmounted.current) setSignsMlDsa87(signs);
-    });
     return () => {
       unmounted.current = true;
       offer.current?.discard();
@@ -170,41 +146,6 @@ export function SigningIdentities({
         },
       )
       .finally(settle);
-  }
-
-  function askUpgrade(identity: BrowserSigningIdentity) {
-    setRefusal(undefined);
-    setNameError(undefined);
-    if (signsMlDsa87 === false)
-      setRefusal({
-        title: NOT_UPGRADED_TITLE,
-        message: UPGRADE_UNAVAILABLE_MESSAGE,
-      });
-    else setUpgrading(identity);
-  }
-
-  async function upgrade(identity: BrowserSigningIdentity): Promise<void> {
-    setOutcome(keepOffer);
-    setBusy(true);
-    try {
-      const upgraded = await upgradeSigningIdentity(identity.fingerprint);
-      if (unmounted.current) {
-        upgraded.file.discard();
-        return;
-      }
-      replaceOffer(upgraded.file);
-      setUpgrading(undefined);
-      setOutcome({
-        kind: "made",
-        identity: upgraded.identity,
-        written: false,
-        movedExchanges: upgraded.movedExchanges,
-      });
-      reload();
-      onChanged?.();
-    } finally {
-      setBusy(false);
-    }
   }
 
   function load(file: File | null) {
@@ -291,16 +232,6 @@ export function SigningIdentities({
                   : entry.storedUnder
               }
               entry={entry}
-              upgradable={
-                entry.kind === "usable" && isUpgradable(entry.identity, listing)
-              }
-              successor={
-                entry.kind === "usable"
-                  ? successorOf(entry.identity, listing)
-                  : undefined
-              }
-              signsMlDsa87={signsMlDsa87 === true}
-              onUpgrade={askUpgrade}
               onDeleted={() => {
                 reload();
                 onChanged?.();
@@ -327,14 +258,6 @@ export function SigningIdentities({
         >
           {refusal.message}
         </Alert>
-      )}
-      {upgrading !== undefined && (
-        <UpgradeDialog
-          identity={upgrading}
-          busy={busy}
-          onUpgrade={() => upgrade(upgrading)}
-          onClose={() => setUpgrading(undefined)}
-        />
       )}
       <NewIdentityForm
         name={name}
@@ -363,48 +286,19 @@ export function SigningIdentities({
   );
 }
 
-/** What a replaced identity's row says of the identity that replaced it. */
-function replacedNote(successor: BrowserSigningIdentity): string {
-  return `Replaced by the upgraded key whose fingerprint starts with ${fingerprintStart(successor.fingerprint)}`;
-}
-
 /** What the delete of an identity says of loading its file again and of the
  * partners that pinned it. */
 const DELETE_NOTE =
   "If you saved its file, you can load it again. Otherwise a new key has a " +
   "new fingerprint, and every partner who pinned this one refuses it until " +
-  "they trust the new one on their side, from their refusal of it.";
-
-/** What the delete of a replaced identity says: its successor stays, but an
- * exchange that still signs with the replaced identity cannot sign once it is
- * deleted. */
-function replacedDeleteNote(successor: BrowserSigningIdentity): string {
-  return (
-    `The upgraded key whose fingerprint starts with ${fingerprintStart(successor.fingerprint)} stays in this ` +
-    "browser. An exchange that still signs with this key, saved or from " +
-    "an invitation you already sent, cannot sign once it is deleted. If you " +
-    "saved its file, you can load it again."
-  );
-}
+  "they trust the new one on their side, from their refusal of it. Note its " +
+  "fingerprint first: receipts it signed verify only with it.";
 
 function IdentityRow({
   entry,
-  upgradable,
-  successor,
-  signsMlDsa87,
-  onUpgrade,
   onDeleted,
 }: {
   entry: SigningIdentityListing;
-  /** Whether the identity can be upgraded: it has no ML-DSA-87 key and no
-   * held identity succeeds it. */
-  upgradable: boolean;
-  /** The held identity that replaced this one by an upgrade, if any. */
-  successor: BrowserSigningIdentity | undefined;
-  /** Whether this browser signs with ML-DSA-87: the upgrade note shows only
-   * then. */
-  signsMlDsa87: boolean;
-  onUpgrade: (identity: BrowserSigningIdentity) => void;
   onDeleted: () => void;
 }) {
   const storedUnder =
@@ -420,12 +314,6 @@ function IdentityRow({
             >
               {entry.identity.fingerprint}
             </span>
-            {successor !== undefined && (
-              <span className={styles.small}>{replacedNote(successor)}</span>
-            )}
-            {upgradable && signsMlDsa87 && (
-              <span className={styles.small}>{UPGRADE_NOTE}</span>
-            )}
           </>
         ) : (
           <>
@@ -463,15 +351,6 @@ function IdentityRow({
                 </>
               )}
             </CopyButton>
-            {upgradable && (
-              <Button
-                variant="default"
-                aria-label={`Upgrade ${entry.identity.name}`}
-                onClick={() => onUpgrade(entry.identity)}
-              >
-                Upgrade
-              </Button>
-            )}
           </>
         )}
         <AsyncConfirmButton
@@ -493,11 +372,7 @@ function IdentityRow({
               ? `Delete "${entry.identity.name}" (${fingerprintStart(entry.identity.fingerprint)})? This browser can no longer sign with it. It cannot be undone here.`
               : "Delete this key? It cannot be undone here."}
           </p>
-          <p className={`${styles.small} ${styles.sub}`}>
-            {successor === undefined
-              ? DELETE_NOTE
-              : replacedDeleteNote(successor)}
-          </p>
+          <p className={`${styles.small} ${styles.sub}`}>{DELETE_NOTE}</p>
         </AsyncConfirmButton>
       </div>
     </li>
@@ -531,115 +406,13 @@ function OutcomeAlert({
           written={outcome.written}
           onWrite={onWrite}
           onDone={onDone}
-          {...(outcome.movedExchanges !== undefined && {
-            upgrade: {
-              movedExchanges: outcome.movedExchanges,
-              fingerprint: outcome.identity.fingerprint,
-            },
-          })}
         />
       );
   }
 }
 
-/** What an upgrade's outcome says of the saved exchanges it moved. */
-function movedExchangesSentence(moved: number): string {
-  if (moved === 0) return "No saved exchange signs with it yet.";
-  return moved === 1
-    ? "1 saved exchange signs with it in place of the old key."
-    : `${moved} saved exchanges sign with it in place of the old key.`;
-}
-
 /**
- * The confirm of an upgrade: what the new identity is, and what happens to
- * the saved exchanges and the partners that pinned the old one. Closes once
- * the upgrade succeeds; a refusal or failure keeps it open with the cause.
- */
-function UpgradeDialog({
-  identity,
-  busy,
-  onUpgrade,
-  onClose,
-}: {
-  identity: BrowserSigningIdentity;
-  /** Whether a make, load, or upgrade is running. */
-  busy: boolean;
-  onUpgrade: () => Promise<void>;
-  onClose: () => void;
-}) {
-  const [pending, setPending] = useState(false);
-  const [failure, setFailure] = useState<string>();
-
-  function confirm() {
-    setPending(true);
-    setFailure(undefined);
-    onUpgrade().then(
-      () => setPending(false),
-      (error: unknown) => {
-        setPending(false);
-        setFailure(
-          error instanceof SigningIdentityRefusedError
-            ? error.message
-            : "This browser could not save the upgraded key. Nothing " +
-                "was changed; try again.",
-        );
-      },
-    );
-  }
-
-  return (
-    <Modal
-      opened
-      onClose={() => {
-        if (!pending) onClose();
-      }}
-      closeButtonProps={{ disabled: pending }}
-      title={`Upgrade "${identity.name}"`}
-      centered
-      transitionProps={{ duration: 0 }}
-    >
-      <p>
-        This makes a new key with the same name that signs with ML-DSA-87 as
-        well as P-256. It has a new fingerprint.
-      </p>
-      <p className={styles.small}>
-        Saved exchanges that use this key switch to the new one. Each
-        partner&apos;s app moves to the new fingerprint at its next exchange
-        with you. Where it cannot record the move, it shows your partner how to.
-      </p>
-      <p className={styles.small}>
-        This key stays in this browser until you delete it, so invitations you
-        have already sent can still be signed with it. If you use it in the
-        command line app, save the new key&apos;s file when it is offered and
-        set <code>signing.identity_file</code> to it.
-      </p>
-      {failure !== undefined && (
-        <Alert
-          role="alert"
-          color="error"
-          title={NOT_UPGRADED_TITLE}
-          mt="sm"
-          mb="sm"
-        >
-          {failure}
-        </Alert>
-      )}
-      <div
-        className={`${styles.savedRowActions} ${styles.savedRowActionsBelow}`}
-      >
-        <Button variant="default" disabled={pending} onClick={onClose}>
-          Cancel
-        </Button>
-        <Button loading={pending} disabled={busy && !pending} onClick={confirm}>
-          Upgrade
-        </Button>
-      </div>
-    </Modal>
-  );
-}
-
-/**
- * The offer of a new or upgraded identity's file: saving it, and how the
+ * The offer of a new identity's file: saving it, and how the
  * command line uses it once saved. Shown until Done, which drops the file.
  */
 export function NewIdentityFileOffer({
@@ -647,37 +420,19 @@ export function NewIdentityFileOffer({
   written,
   onWrite,
   onDone,
-  upgrade,
 }: {
   name: string;
   written: boolean;
   onWrite: () => void;
   onDone: () => void;
-  /** For an upgrade, the number of saved exchanges it moved and the upgraded
-   * identity's fingerprint. */
-  upgrade?: { movedExchanges: number; fingerprint: string };
 }) {
   return (
     <Alert
       color={written ? "success" : "info"}
       role={alertRoleFor(written ? "success" : "info")}
-      title={upgrade === undefined ? `Made "${name}"` : `Upgraded "${name}"`}
+      title={`Made "${name}"`}
       mb="sm"
     >
-      {upgrade !== undefined && (
-        <>
-          <p className={styles.small}>
-            Its fingerprint is{" "}
-            <span className={`${styles.mono} ${styles.wrapAnywhere}`}>
-              {upgrade.fingerprint}
-            </span>
-            .
-          </p>
-          <p className={styles.small}>
-            {movedExchangesSentence(upgrade.movedExchanges)}
-          </p>
-        </>
-      )}
       {written ? (
         <>
           <p className={styles.small}>

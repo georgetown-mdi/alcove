@@ -111,7 +111,7 @@ describe("a command on the signing key names the folder in use", () => {
     expect(shown.windowsRunCommand).toContain(
       "src=C:\\path\\to\\your\\signing-folder,dst=/run/signing,readonly",
     );
-    for (const args of [REPLACE, ["--upgrade"], ["--identity", "NAME"]])
+    for (const args of [REPLACE, ["--identity", "NAME"]])
       expect(imageCommand(MOUNTED, args).runCommand).toContain(
         'src=/path/to/your/signing-folder,dst=/run/signing"',
       );

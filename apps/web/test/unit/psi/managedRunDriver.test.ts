@@ -46,8 +46,6 @@ import {
   PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
   SAVED_UNDECLARED_COLUMNS_REMEDY,
   SAVED_WITHOUT_COLUMN_CHOICE_REMEDY,
-  partnerCertificateMoveRecordedRunNotice,
-  partnerCertificateMoveUnrecordedRunNotice,
   partnerCertificatePinnedRunNotice,
   runMayHaveSentNotice,
   undeclaredColumnsRunNotice,
@@ -81,7 +79,10 @@ import {
   retryPendingManagedRelayRegistration,
 } from "../../../src/psi/managed/managedRelayRegistration.js";
 import {
-  persistManagedRunPartnerCertificateMove,
+  parseManagedExchangeRecord,
+  runnableManagedExchangeOrRefuse,
+} from "../../../src/psi/managed/managedExchangeRecord.js";
+import {
   persistManagedRunPartnerSigningPin,
   persistManagedRunPayloadReceiveFill,
 } from "../../../src/psi/managed/managedExchangeStore.js";
@@ -102,7 +103,6 @@ import { parkWebSocketRelayConnection } from "../../../src/psi/transport/websock
 import { partnerChannelRefusal } from "../../../src/psi/transport/partnerChannel.js";
 import { prepareManagedRerunExchange } from "../../../src/psi/managed/managedPreparedExchange.js";
 import { runManagedRerun } from "../../../src/psi/managed/managedRun.js";
-import { runnableManagedExchangeOrRefuse } from "../../../src/psi/managed/managedExchangeRecord.js";
 import { signedRunReceipt } from "../../../src/psi/signedRunReceipt.js";
 import { webFailureMessage } from "../../../src/exchange/webFailureRemedy.js";
 
@@ -131,7 +131,6 @@ import type { BuiltExchangeRecord } from "@alcove/core/records/exchangeRecord";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
 import type { PsiBackendSelection } from "@alcove/core/psi/psiBackend";
 import type { ReleasableTermsRotation } from "@alcove/core/protocolSetup";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
@@ -312,9 +311,6 @@ vi.mock(
     ...(await importOriginal<Record<string, unknown>>()),
     persistManagedRunPayloadReceiveFill: vi.fn(() => Promise.resolve()),
     persistManagedRunPartnerSigningPin: vi.fn(() => Promise.resolve()),
-    persistManagedRunPartnerCertificateMove: vi.fn(() =>
-      Promise.resolve({ recorded: true }),
-    ),
   }),
 );
 vi.mock("../../../src/psi/signingIdentityStore.js", () => ({
@@ -425,7 +421,6 @@ const mockedRecordOwedButUnbuilt = vi.mocked(exchangeRecordOwedButUnbuilt);
 const mockedRunExchange = vi.mocked(runExchange);
 const mockedGetSigningIdentity = vi.mocked(getSigningIdentity);
 const mockedPersistPin = vi.mocked(persistManagedRunPartnerSigningPin);
-const mockedPersistMove = vi.mocked(persistManagedRunPartnerCertificateMove);
 const mockedSignedRunReceipt = vi.mocked(signedRunReceipt);
 storeRotationFirst(mockedRunExchange);
 const mockedOpen = vi.mocked(openPeerMessageConnection);
@@ -3478,37 +3473,39 @@ describe("a run of an exchange that signs its receipts", () => {
     expect(mockedPersistPin).not.toHaveBeenCalled();
   });
 
-  test("checks the partner against the pin alone, never the replaced fingerprint kept beside it", async () => {
-    const REPLACED = `${"R".repeat(42)}A`;
+  test("a saved exchange v0.9.0-beta.2 moved a pin on runs on that pin alone", async () => {
+    const saved = runnableManagedExchangeOrRefuse(
+      parseManagedExchangeRecord(
+        JSON.parse(
+          readFileSync(
+            new URL(
+              "../../../../../packages/core/test/config/fixtures/shipped/v0.9.0-beta.2/moved-pin.saved-exchange.json",
+              import.meta.url,
+            ),
+            "utf8",
+          ),
+        ),
+      ),
+    );
+    const pin = "qrtGOX_zlSFjlyM6-pB5iSagw8B7L-YTbCZB4qCjbDk";
     mockedGetSigningIdentity.mockResolvedValueOnce({
-      fingerprint: OWN,
+      fingerprint: `${"F".repeat(42)}A`,
       name: "County",
       handle: SIGNER,
     });
     const { mc } = makeParkedCloseMc();
     mockedOpen.mockResolvedValue(mc);
     acquireResources();
-    const stored = signingRecord(PARTNER);
 
-    await runDriver(new AbortController().signal, undefined, {
-      ...stored,
-      exchangeFile: {
-        ...stored.exchangeFile,
-        signing: {
-          mode: "certificate",
-          partnerFingerprint: PARTNER,
-          partnerPredecessor: {
-            fingerprint: REPLACED,
-            replacedOn: "2026-12-01",
-          },
-        },
-      },
-    });
+    await runDriver(new AbortController().signal, undefined, saved);
 
     const options = runOptions();
-    expect(options.partnerFingerprint).toBe(PARTNER);
-    expect(options).not.toHaveProperty("partnerPredecessor");
-    expect(Object.values(options)).not.toContain(REPLACED);
+    expect(options.partnerFingerprint).toBe(pin);
+    expect(saved.exchangeFile.signing).toEqual({
+      mode: "certificate",
+      partnerFingerprint: pin,
+    });
+    expect(mockedPersistPin).not.toHaveBeenCalled();
   });
 
   test("a first contact stores the adopted pin before the run goes on", async () => {
@@ -3612,139 +3609,6 @@ describe("a run of an exchange that signs its receipts", () => {
       firstContact
         ? [partnerCertificatePinnedRunNotice(PARTNER, "ml-dsa-87-not-checked")]
         : [],
-    );
-  });
-
-  describe("a pin a verified succession moved", () => {
-    const successor = `${"N".repeat(42)}A`;
-    const move = { predecessor: PARTNER, successor };
-
-    /** Run a signing re-run whose terms exchange meets `move`, handing it to
-     * the record and, where that did not record it, telling the operator, as
-     * core does. */
-    async function runMeetingMove(
-      onWarning: (message: string) => void,
-      signal: AbortSignal = new AbortController().signal,
-      successorSelfSignature: PinnedCertificateSelfSignature = "verified",
-    ) {
-      mockedGetSigningIdentity.mockResolvedValueOnce({
-        fingerprint: OWN,
-        name: "County",
-        handle: SIGNER,
-      });
-      const { mc } = makeParkedCloseMc();
-      mockedOpen.mockResolvedValue(mc);
-      acquireResources();
-      mockedRunExchange.mockImplementationOnce(
-        async (_mc, _role, _p, options) => {
-          const recorded =
-            (await options.onPartnerCertificateMoved?.(
-              { ...move },
-              successorSelfSignature,
-            )) === true;
-          if (!recorded)
-            options.onPartnerCertificateMoveUnrecorded?.(
-              move,
-              successorSelfSignature,
-            );
-          return minimalExchangeResult({
-            partnerTerms: getDefaultLinkageTerms(
-              "Managed re-run partner fixture",
-            ),
-          });
-        },
-      );
-      await runDriver(signal, onWarning, signingRecord(PARTNER));
-    }
-
-    test("tells the recorded move once even when the operator cancels during the write", async () => {
-      const controller = new AbortController();
-      mockedPersistMove.mockImplementationOnce(() => {
-        controller.abort();
-        return Promise.resolve({ recorded: true, dropped: undefined });
-      });
-      const onWarning = vi.fn();
-
-      await runMeetingMove(onWarning, controller.signal);
-
-      expect(mockedPersistMove).toHaveBeenCalledTimes(1);
-      const notice = partnerCertificateMoveRecordedRunNotice(move, undefined);
-      expect(onWarning.mock.calls.filter(([m]) => m === notice)).toHaveLength(
-        1,
-      );
-    });
-
-    test("stores the move on the run's record with today's date, and tells both fingerprints", async () => {
-      vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 11, 15, 23) });
-      const onWarning = vi.fn();
-      try {
-        await runMeetingMove(onWarning);
-      } finally {
-        vi.useRealTimers();
-      }
-
-      expect(mockedPersistMove).toHaveBeenCalledWith(
-        RECORD.id,
-        move,
-        "2026-12-15",
-      );
-      expect(onWarning).toHaveBeenCalledWith(
-        partnerCertificateMoveRecordedRunNotice(move, undefined),
-      );
-      expect(mockedPersistPin).not.toHaveBeenCalled();
-    });
-
-    test.each(["pinChanged", "writeFailed"] as const)(
-      "a move not stored (%s) is told as unrecorded, and the run goes on",
-      async (reason) => {
-        mockedPersistMove.mockResolvedValueOnce({ recorded: false, reason });
-        const onWarning = vi.fn();
-
-        await runMeetingMove(onWarning);
-
-        expect(onWarning).toHaveBeenCalledWith(
-          partnerCertificateMoveUnrecordedRunNotice(move, reason),
-        );
-        expect(onWarning).not.toHaveBeenCalledWith(
-          partnerCertificateMoveRecordedRunNotice(move, undefined),
-        );
-        expect(mockedBuildRunOutputs).toHaveBeenCalled();
-      },
-    );
-
-    test.each([
-      ["stored", { recorded: true, dropped: undefined }],
-      ["not stored", { recorded: false, reason: "writeFailed" }],
-    ] as const)(
-      "a %s move to a certificate whose ML-DSA-87 self-signature was not checked says so",
-      async (_case, write) => {
-        mockedPersistMove.mockResolvedValueOnce(write);
-        const onWarning = vi.fn();
-
-        await runMeetingMove(
-          onWarning,
-          new AbortController().signal,
-          "ml-dsa-87-not-checked",
-        );
-
-        const told = onWarning.mock.calls
-          .map(([message]) => String(message))
-          .filter((message) => message.includes(successor));
-        expect(told).toEqual([
-          write.recorded
-            ? partnerCertificateMoveRecordedRunNotice(
-                move,
-                undefined,
-                "ml-dsa-87-not-checked",
-              )
-            : partnerCertificateMoveUnrecordedRunNotice(
-                move,
-                "writeFailed",
-                "ml-dsa-87-not-checked",
-              ),
-        ]);
-        expect(told[0]).toContain("ECDSA signature only");
-      },
     );
   });
 
@@ -3972,6 +3836,5 @@ describe("a run of an exchange that signs its receipts", () => {
     expect(options.signer).toBeUndefined();
     expect(options.sessionKey).toBeUndefined();
     expect(options.onPartnerCertificatePinned).toBeUndefined();
-    expect(options.onPartnerCertificateMoveUnrecorded).toBeUndefined();
   });
 });

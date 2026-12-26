@@ -20,7 +20,6 @@ import {
   PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
   finalMessageUnconfirmedRunNotice,
   partnerCertificateFirstContactRunNotice,
-  partnerCertificateMovedRunNotice,
 } from "./runWarnings";
 import { authenticateExchange } from "./authenticateExchange";
 import { browserPsiEngineFactory } from "./workers/psiCryptoWorkerClient";
@@ -36,10 +35,6 @@ import type { RunConnection } from "./transport/runConnection";
 import type { WebRtcPathHooks } from "./transport/relayFallback";
 
 import type { ExchangeResult, PreparedExchange } from "@alcove/core/exchange";
-import type {
-  PartnerCertificateMove,
-  PinnedCertificateSelfSignature,
-} from "@alcove/core/exchange/signingChecks";
 import type { ProcessState, PsiProgress } from "@alcove/core/psi/participant";
 import type { BuiltExchangeRecord } from "@alcove/core/records/exchangeRecord";
 import type { EntityClusterSummary } from "@alcove/core/psi/entityClosure";
@@ -48,6 +43,7 @@ import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { ImplementedKexSuite } from "@alcove/core/kex";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PackedEngine } from "@openmined/psi.js/packed";
+import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { SignedRunReceipt } from "./signedRunReceipt";
 import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
@@ -720,8 +716,8 @@ export async function runExchangeLifecycle<
         authenticated.sessionKey,
         partnerFingerprint,
       ),
-      // A one-off run keeps no pin, so a first contact or a moved pin is
-      // told, never recorded.
+      // A one-off run keeps no pin, so a first contact is told, never
+      // recorded.
       ...(signer !== undefined && {
         onPartnerCertificatePinned: (
           fingerprint: string,
@@ -729,13 +725,6 @@ export async function runExchangeLifecycle<
         ) =>
           emitRunNotice(
             partnerCertificateFirstContactRunNotice(fingerprint, selfSignature),
-          ),
-        onPartnerCertificateMoveUnrecorded: (
-          move: PartnerCertificateMove,
-          successorSelfSignature: PinnedCertificateSelfSignature,
-        ) =>
-          emitRunNotice(
-            partnerCertificateMovedRunNotice(move, successorSelfSignature),
           ),
         onPartnerMlDsa87NotChecked: () =>
           emitRunNotice(PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE),

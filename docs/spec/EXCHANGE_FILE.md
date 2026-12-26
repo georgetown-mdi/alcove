@@ -215,12 +215,10 @@ that promises, and what it does not, is bounded:
   an anchor that an alias outside that value uses, and the refusal names the
   anchor's line. A run that records a value into its configuration after
   making contact makes the same check on that value's key path before it
-  connects (`assertRunConfigWritesUnanchored`), with two exceptions. A
+  connects (`assertRunConfigWritesUnanchored`), with one exception. A
   partner's changed linkage terms taken on at a terminal are checked when the
   change arrives, inside the terms exchange and before any linkage key or
-  payload moves. A partner's certificate move is not checked before the run
-  connects: an anchor on its path leaves the move unrecorded, and the run goes
-  on (`persistPartnerCertificateMove`).
+  payload moves.
   `alcove invite` keeping a configuration makes the check before it creates a
   server or an invitation.
 
@@ -274,7 +272,6 @@ counts only where the field holds that value.
 | --- | --- | --- |
 | `connection.sftp_relay` | 2 | yes |
 | `key_store` | 2 | yes |
-| `signing.partner_predecessor` | 3 | yes |
 | `linkage_terms.linkage_fields[].type` holding `common_id` | 4 | yes |
 | `metadata[].type` holding `common_id` | 4 | yes |
 
@@ -287,14 +284,8 @@ operator who adds `key_store` to a file `alcove init` wrote, or
 So a version-1 file may hold either field, both or neither, and its
 version does not tell a reader which.
 
-Version 3 is the version a file holding `signing.partner_predecessor` is
-written at ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#the-succession-statement),
-The replaced fingerprint). Every build before it refuses the key. The run
-that moves a pin writes the key into the operator's file in place, which
-leaves `format_version` as the file states it
-([What a written file targets](#what-a-written-file-targets)), so this build
-reads the key under versions 1 and 2 too. An earlier build refuses that file
-by the key rather than by its version.
+No field needs version 3: the one it added, `signing.partner_predecessor`, is a
+[removed setting](#removed-settings). A file declaring version 3 still reads.
 
 Version 4 is the version a file whose linkage terms or metadata hold the
 `common_id` type is written at
@@ -662,14 +653,22 @@ Limits:
 - The warning that `connection.allowed_relays` left out every TURN url quotes the urls it left out, those the partner's invitation set included, which no rule here refuses.
 - `alcove check` gives no line for an empty `stun` list while it reports a problem with an entry of `connection.turn`, since the line can quote that entry's url, which may hold a credential.
 
-### A removed setting
+### Removed settings
 
-`connection.options.unexpected_files` is not a setting, but files written while it
-was one hold it. On `sftp` and `filedrop` a reader loads such a file whatever the
-key's value and applies nothing from it, and a file written from the loaded
-settings does not hold it. It is the one exception to the rule against dropping a
-setting
-(`withoutRemovedSetting`, `packages/core/src/config/exchangeSpec.ts`).
+Two keys are not settings, but files written while they were hold them:
+
+- `connection.options.unexpected_files`, on `sftp` and `filedrop`
+  (`withoutRemovedSetting`, `packages/core/src/config/exchangeSpec.ts`).
+- `signing.partner_predecessor`, which a run of Alcove 0.9.0-beta.2 wrote beside
+  the partner's pin (`withoutPartnerPredecessor`, in the same file). What a
+  partner's new signing key takes is in
+  [SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#changing-a-signing-key).
+
+A reader loads such a file whatever the key's value, a malformed one included,
+and applies nothing from it. A file written from the loaded settings does not
+hold the key, and a command that edits the file in place leaves its lines as
+they are. These are the only exceptions to the rule against dropping a setting:
+any other unknown key of either block is refused.
 
 ### The record that must survive
 

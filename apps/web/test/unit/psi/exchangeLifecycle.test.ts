@@ -39,7 +39,6 @@ import {
 import {
   PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
   partnerCertificateFirstContactRunNotice,
-  partnerCertificateMovedRunNotice,
 } from "../../../src/psi/runWarnings.js";
 import {
   WEBRTC_ENDPOINT_HOST_REFUSED,
@@ -1860,43 +1859,6 @@ describe("a run with a signing identity", () => {
     expect(options.partnerFingerprint).toBe(pin);
   });
 
-  test.each(["verified", "ml-dsa-87-not-checked"] as const)(
-    "a moved pin is told with both fingerprints and recorded nowhere (successor %s)",
-    async (successorSelfSignature) => {
-      const pin = "p".repeat(43);
-      const successor = "n".repeat(43);
-      mockedRunExchange.mockImplementation((_mc, _role, _p, options) => {
-        options.onPartnerCertificateMoveUnrecorded?.(
-          { predecessor: pin, successor },
-          successorSelfSignature,
-        );
-        return Promise.resolve(STUB_EXCHANGE_RESULT);
-      });
-      const ours = await generateSigningIdentity("Stand-in Party");
-      const s = seams();
-
-      await runExchangeLifecycle({
-        acquire: acquireStub(),
-        exchangeRole: "responder",
-        signer: await signingKeyHandleFromIdentity(ours),
-        partnerFingerprint: pin,
-        signal: new AbortController().signal,
-        ...s,
-      });
-
-      const options = mockedRunExchange.mock.calls[0]?.[3];
-      expect(options).not.toHaveProperty("onPartnerCertificateMoved");
-      const notice = partnerCertificateMovedRunNotice(
-        { predecessor: pin, successor },
-        successorSelfSignature,
-      );
-      expect(s.onWarning).toHaveBeenCalledWith(notice);
-      expect(notice.includes("ML-DSA-87")).toBe(
-        successorSelfSignature === "ml-dsa-87-not-checked",
-      );
-    },
-  );
-
   test.each([
     ["is told, with the not-checked qualifier", "ml-dsa-87-not-checked"],
     ["is told", "verified"],
@@ -1989,7 +1951,6 @@ describe("a run with a signing identity", () => {
     const options = mockedRunExchange.mock.calls[0]?.[3];
     expect(options).not.toHaveProperty("signer");
     expect(options).not.toHaveProperty("sessionKey");
-    expect(options).not.toHaveProperty("onPartnerCertificateMoveUnrecorded");
     expect(s.generateOutput).toHaveBeenCalledWith(
       STUB_EXCHANGE_RESULT,
       STUB_PREPARED,

@@ -53,34 +53,7 @@ export interface SigningConfig {
    * partner certificate is trusted only if its fingerprint matches this value.
    */
   partnerFingerprint?: string;
-  /**
-   * The partner's replaced fingerprint: the pin a verified succession moved
-   * off, kept beside the new pin by the write that moved it
-   * (docs/spec/SIGNED_RECEIPT.md, "The replaced fingerprint").
-   */
-  partnerPredecessor?: PartnerPredecessor;
 }
-
-/** The `signing.partner_predecessor` mapping of a {@link SigningConfig}. */
-export interface PartnerPredecessor {
-  /** The predecessor's fingerprint, written as a pin is written. */
-  fingerprint: string;
-  /** The UTC date of the write that moved the pin, `YYYY-MM-DD`. */
-  replacedOn: string;
-}
-
-const PartnerPredecessorSchema: z.ZodType<PartnerPredecessor> = z.strictObject({
-  fingerprint: z
-    .string()
-    .regex(
-      FINGERPRINT_REGEX,
-      "partner_predecessor.fingerprint must be an unpadded base64url " +
-        "SHA-256 digest (43 characters); copy the whole value",
-    ),
-  replacedOn: z.iso.date(
-    "partner_predecessor.replaced_on must be a date written YYYY-MM-DD",
-  ),
-});
 
 const PartnerFingerprintSchema = z
   .string()
@@ -94,7 +67,6 @@ const SigningConfigSchema: z.ZodType<SigningConfig> = z.object({
   mode: SigningModeSchema,
   identityFile: z.string().min(1).optional(),
   partnerFingerprint: PartnerFingerprintSchema.optional(),
-  partnerPredecessor: PartnerPredecessorSchema.optional(),
 });
 
 /**
@@ -138,12 +110,6 @@ export function safeParseSigningConfig(raw: unknown) {
   return safeParseCamelized(SigningConfigSchema, raw);
 }
 
-/** The `partnerPredecessor` member of a {@link SigningConfig} alone. */
-export type PartnerPredecessorEntry = Pick<SigningConfig, "partnerPredecessor">;
-
-const PartnerPredecessorEntrySchema: z.ZodType<PartnerPredecessorEntry> =
-  z.object({ partnerPredecessor: PartnerPredecessorSchema.optional() });
-
 /** The `partnerFingerprint` member of a {@link SigningConfig} alone. */
 export type PartnerFingerprintEntry = Pick<SigningConfig, "partnerFingerprint">;
 
@@ -151,22 +117,8 @@ const PartnerFingerprintEntrySchema: z.ZodType<PartnerFingerprintEntry> =
   z.object({ partnerFingerprint: PartnerFingerprintSchema.optional() });
 
 /**
- * Parse `signing.partner_predecessor` out of a raw `signing` block, for a
+ * Parse `signing.partner_fingerprint` out of a raw `signing` block, for a
  * reader that takes that one key rather than the whole block.
- */
-export function safeParsePartnerPredecessor(
-  block: Record<string, unknown>,
-): z.ZodSafeParseResult<PartnerPredecessorEntry> {
-  return safeParseCamelizedMember(
-    PartnerPredecessorEntrySchema,
-    "partnerPredecessor",
-    block,
-  );
-}
-
-/**
- * Parse `signing.partner_fingerprint` out of a raw `signing` block, as
- * {@link safeParsePartnerPredecessor} parses the replaced fingerprint.
  */
 export function safeParsePartnerFingerprint(
   block: Record<string, unknown>,

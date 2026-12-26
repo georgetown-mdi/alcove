@@ -17,10 +17,7 @@ import { IconAlertTriangle, IconInfoCircle } from "@tabler/icons-react";
 import { MAX_TOKEN_MAX_AGE_DAYS } from "@alcove/connection-settings/connection";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
-import {
-  resolveSigningFingerprint,
-  upgradeSigningIdentity,
-} from "@psi/jobClient/signingIdentityClient";
+import { resolveSigningFingerprint } from "@psi/jobClient/signingIdentityClient";
 import { useRequestGeneration } from "@utils/requestGeneration";
 
 import {
@@ -38,8 +35,6 @@ import {
   fingerprintCommand,
   fingerprintRequestProblem,
   identityRegenerationNotice,
-  identityUpgradeNotice,
-  identityUpgradedStatement,
   maxAgeCadenceNote,
   openExchangeSharesKeyFolder,
   partnerFingerprintStatement,
@@ -49,13 +44,11 @@ import {
   receiptsSummary,
   receiptsWithField,
   receiptsWithResolvedIdentity,
-  receiptsWithoutResolvedIdentity,
   sharedFolderReportAwaited,
   signingFolderRemedy,
   signingIdentityDivergence,
   signingKeyFolderShown,
   signingKeyInUse,
-  upgradeIdentityCommand,
 } from "@psi/receiptsModel";
 import { maxAgeDaysError } from "@psi/tokenMaxAge";
 import styles from "@styles/app.module.css";
@@ -209,57 +202,6 @@ function fingerprintFailureMessage(
   }
 }
 
-/** What the operator is told about an upgrade that did not produce a value.
- * The CLI's reason is on the stderr the console discards, so the refusal and
- * the failure name the command the console ran, which upgrades the identity
- * or prints why it cannot; the other outcomes are the fingerprint request's
- * own. An upgrade the console read as having replaced the identity is an
- * `ok` outcome, whatever the child's exit. */
-function upgradeFailureMessage(
-  outcome: Exclude<SigningFingerprintOutcome, { kind: "ok" }>,
-  key: SigningKeyInUse,
-): FingerprintFailure {
-  switch (outcome.kind) {
-    case "sharedFolder":
-      return {
-        message:
-          "The console did not upgrade your signing key: it is in " +
-          `${defaultKeyFolderPlace(key.account)}, which this exchange shares ` +
-          "with your partner, and the upgraded key would be too. The warning beside the button that starts this exchange says " +
-          "how to replace the key.",
-      };
-    case "openExchange":
-      return {
-        message:
-          "The console did not upgrade your signing key. " +
-          `${openExchangeSharesKeyFolder(defaultKeyFolderPlace(key.account))}` +
-          ", then upgrade the key.",
-      };
-    case "refused":
-      return {
-        message:
-          "Your signing key was not upgraded and is unchanged. " +
-          `The ${commandBelow(key)} upgrades it, or prints ` +
-          "the reason it cannot, such as a signing key file that changed " +
-          "while the upgrade ran.",
-        command: upgradeIdentityCommand(key),
-      };
-    case "timeout":
-    case "error":
-      return {
-        message:
-          "The console could not tell whether your signing key was " +
-          "upgraded, so its fingerprint is no longer shown here. Run the " +
-          `${commandBelow(key)}: it upgrades your signing key if ` +
-          "that is still needed, or prints the reason it cannot. Then show " +
-          "your fingerprint again before you send it to your partner.",
-        command: upgradeIdentityCommand(key),
-      };
-    default:
-      return fingerprintFailureMessage(outcome, key);
-  }
-}
-
 /** The folder of a key the console reads at a location, in the words for each
  * mount. */
 function keyFolderRead({ mount }: JobSigningIdentityLocation): string {
@@ -283,9 +225,8 @@ interface FingerprintFailure {
 /** A signing-key request the console has not answered yet. */
 interface RunningRequest {
   answer: Promise<SigningFingerprintOutcome>;
-  /** The identity-location key it reads a fingerprint at, or undefined for an
-   * upgrade. */
-  readsAt: string | undefined;
+  /** The identity-location key it reads a fingerprint at. */
+  readsAt: string;
 }
 
 /**
@@ -326,7 +267,6 @@ export function ReceiptsCard({
   chosenOnReview = false,
   sharedFolderStops = 0,
   onMakingKey,
-  onUpgrade,
   onChange,
 }: {
   draft: ReceiptsDraft;
@@ -371,9 +311,6 @@ export function ReceiptsCard({
   /** Counts the starts stopped for a changed shared folder, each of which
    * opens this card, since it can hold a warning about the folder. */
   sharedFolderStops?: number;
-  /** Told that an upgrade is being sent. What it returns is told the answer,
-   * even once the card has disowned the request or left the screen. */
-  onUpgrade?: () => (outcome: SigningFingerprintOutcome) => void;
   onChange: (draft: ReceiptsDraft) => void;
 }) {
   const requestProblemId = useId();
@@ -397,9 +334,6 @@ export function ReceiptsCard({
   const [identityFileName, setIdentityFileName] = useState<string>();
   const [identityFolder, setIdentityFolder] = useState<string>();
   const [justCreated, setJustCreated] = useState(false);
-  const [upgradable, setUpgradable] = useState(false);
-  const [upgrading, setUpgrading] = useState(false);
-  const [upgradedStatement, setUpgradedStatement] = useState<string>();
   // The draft as of this render, so a resolved fingerprint merges into whatever
   // the operator has by the time it lands, not the draft captured at the button
   // press: `onChange` replaces the whole draft, and the request spawns a real
@@ -408,8 +342,6 @@ export function ReceiptsCard({
   // which holds the same value without depending on when it ran.
   const draftRef = useRef(draft);
   draftRef.current = draft;
-  const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
   // Set by the operator's own choice of the signed receipt and read once the
   // draft states that mode, so a draft that arrives with it on asks nothing.
   // It stays set while the report that choice needs is awaited.
@@ -477,7 +409,6 @@ export function ReceiptsCard({
     draft.ownFingerprint === undefined;
   const divergent = signingIdentityDivergence(draft, identity) !== undefined;
   const regenerationNotice = identityRegenerationNotice(signingKey);
-  const upgradeNotice = identityUpgradeNotice(signingKey);
   const set = <TField extends keyof ReceiptsDraft>(
     field: TField,
     value: ReceiptsDraft[TField],
@@ -491,10 +422,7 @@ export function ReceiptsCard({
   useEffect(() => {
     fingerprintRequests.invalidate();
     setResolving(false);
-    setUpgrading(false);
     setFailure(undefined);
-    setUpgradable(false);
-    setUpgradedStatement(undefined);
   }, [draft.mode, identityLocationKey, fingerprintRequests]);
 
   // An effect, so that StrictMode's second mount sends the choice again after
@@ -514,17 +442,6 @@ export function ReceiptsCard({
     void resolveFingerprint(true);
   });
 
-  // A card gone before an upgrade is answered cannot correct the draft then, so
-  // the fingerprint read before the upgrade is dropped as the card leaves.
-  useEffect(
-    () => () => {
-      const sent = running.current;
-      if (sent !== undefined && sent.readsAt === undefined)
-        onChangeRef.current(receiptsWithoutResolvedIdentity(draftRef.current));
-    },
-    [],
-  );
-
   useEffect(() => {
     onMakingKey?.(makingKey);
     return () => onMakingKey?.(false);
@@ -534,7 +451,7 @@ export function ReceiptsCard({
    * `readsAt` is the location key it reads a fingerprint at. */
   function send(
     request: () => Promise<SigningFingerprintOutcome>,
-    readsAt?: string,
+    readsAt: string,
   ): Promise<SigningFingerprintOutcome> {
     const sent: RunningRequest = { answer: request(), readsAt };
     running.current = sent;
@@ -551,7 +468,6 @@ export function ReceiptsCard({
     setIdentityFileName(outcome.identityFileName);
     setIdentityFolder(outcome.identityFolder);
     setJustCreated(outcome.created);
-    setUpgradable(outcome.upgradable === true);
     onChange(
       receiptsWithResolvedIdentity(
         draftRef.current,
@@ -561,43 +477,12 @@ export function ReceiptsCard({
     );
   }
 
-  async function upgradeIdentity(): Promise<void> {
-    const request = fingerprintRequests.next();
-    setUpgrading(true);
-    setFailure(undefined);
-    setUpgradedStatement(undefined);
-    const answered = onUpgrade?.();
-    const outcome = await send(() =>
-      upgradeSigningIdentity(
-        sharedFolders !== undefined ? { sharedFolders } : {},
-      ),
-    );
-    answered?.(outcome);
-    if (!fingerprintRequests.isCurrent(request)) return;
-    setUpgrading(false);
-    if (outcome.kind !== "ok") {
-      setFailure(upgradeFailureMessage(outcome, signingKey));
-      if (outcome.kind === "timeout" || outcome.kind === "error")
-        onChange(receiptsWithoutResolvedIdentity(draftRef.current));
-      return;
-    }
-    showIdentity(outcome);
-    if (outcome.replacedFingerprint !== undefined)
-      setUpgradedStatement(
-        identityUpgradedStatement(
-          outcome.replacedFingerprint,
-          outcome.fingerprint,
-        ),
-      );
-  }
-
   /** `onChoice` marks the request that choosing the signed receipt sends,
    * which is dropped after a wait where the card by then withholds it. */
   async function resolveFingerprint(onChoice = false): Promise<void> {
     const request = fingerprintRequests.next();
     setResolving(true);
     setFailure(undefined);
-    setUpgradedStatement(undefined);
     const location = draftRef.current.identityLocation;
     const earlier = running.current;
     let outcome: SigningFingerprintOutcome;
@@ -699,7 +584,7 @@ export function ReceiptsCard({
                 <Button
                   size="xs"
                   loading={resolving}
-                  disabled={requestProblem !== undefined || upgrading}
+                  disabled={requestProblem !== undefined}
                   aria-describedby={
                     requestProblem === undefined ? undefined : requestProblemId
                   }
@@ -774,41 +659,6 @@ export function ReceiptsCard({
                     <Text size="sm" c="error">
                       {SIGNING_IDENTITY_DIVERGENCE_POINTER}
                     </Text>
-                  )}
-                  {upgradedStatement !== undefined && (
-                    <Text
-                      size="sm"
-                      role="status"
-                      className={styles.wrapLongText}
-                    >
-                      {upgradedStatement}
-                    </Text>
-                  )}
-                  {upgradable && (
-                    <Alert
-                      color="info"
-                      icon={<IconInfoCircle aria-hidden />}
-                      title="Upgrade your signing key"
-                      classNames={{ body: styles.wrapLongText }}
-                    >
-                      <Text size="sm">{upgradeNotice.message}</Text>
-                      {upgradeNotice.command !== undefined ? (
-                        <IdentityCommandLines
-                          command={upgradeNotice.command}
-                          ariaLabel="command upgrading your signing key"
-                        />
-                      ) : (
-                        <Button
-                          size="xs"
-                          mt="xs"
-                          loading={upgrading}
-                          disabled={resolving}
-                          onClick={() => void upgradeIdentity()}
-                        >
-                          Upgrade my signing key
-                        </Button>
-                      )}
-                    </Alert>
                   )}
                 </>
               )}

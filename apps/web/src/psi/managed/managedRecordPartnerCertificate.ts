@@ -1,6 +1,6 @@
 /**
- * The partner certificate a saved exchange record pins: the writes that change
- * the pin and the replaced fingerprint, and what a refused certificate allows.
+ * The partner certificate a saved exchange record pins: the writes that set
+ * the pin, and what a refused certificate allows.
  */
 
 import {
@@ -9,14 +9,10 @@ import {
 } from "./managedExchangeRecord";
 
 import type {
-  DivergentPartnerCertificate,
-  PartnerCertificateMove,
-} from "@alcove/core/exchange/signingChecks";
-import type {
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
-import type { PartnerPredecessor } from "@alcove/core/config/signing";
+import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 
 /**
  * Record the partner certificate fingerprint a run adopted at its first
@@ -54,106 +50,6 @@ export function applyManagedExchangePartnerSigningPin(
       },
     }),
   );
-}
-
-/** A partner pin {@link applyManagedExchangePartnerCertificateMove} moved:
- * the record holding it, and the replaced fingerprint the move dropped where
- * the record kept another one. */
-interface ManagedPartnerCertificateMoved {
-  record: RunnableManagedExchangeRecord;
-  dropped?: string;
-}
-
-/**
- * Record a pin a verified succession moved (docs/spec/SIGNED_RECEIPT.md,
- * "Where the moved pin is recorded"): the signing block's
- * `partnerFingerprint` becomes `move.successor` and its `partnerPredecessor`
- * holds `move.predecessor` with `replacedOn`, in one validated new record. A
- * compare-and-set: where the document no longer pins `move.predecessor` in
- * `certificate` mode, nothing is recorded and `undefined` is returned. A
- * replaced fingerprint already kept is replaced, and returned as `dropped`
- * where it differs from `move.predecessor`. The input record is not mutated.
- *
- * @throws {ZodError} if a fingerprint or `replacedOn` is malformed.
- */
-export function applyManagedExchangePartnerCertificateMove(
-  record: RunnableManagedExchangeRecord,
-  move: PartnerCertificateMove,
-  replacedOn: string,
-): ManagedPartnerCertificateMoved | undefined {
-  const { signing } = record.exchangeFile;
-  if (
-    signing?.mode !== "certificate" ||
-    signing.partnerFingerprint !== move.predecessor
-  )
-    return undefined;
-  const kept = signing.partnerPredecessor?.fingerprint;
-  const moved = runnableManagedExchangeOrRefuse(
-    parseManagedExchangeRecord({
-      ...record,
-      exchangeFile: {
-        ...record.exchangeFile,
-        signing: {
-          ...signing,
-          partnerFingerprint: move.successor,
-          partnerPredecessor: { fingerprint: move.predecessor, replacedOn },
-        },
-      },
-    }),
-  );
-  return kept !== undefined && kept !== move.predecessor
-    ? { record: moved, dropped: kept }
-    : { record: moved };
-}
-
-/**
- * Raised when the replaced fingerprint a removal was shown is not the one the
- * record stores: a run recorded a newer move, or another write removed it, so
- * nothing is written. `found` is the replaced fingerprint the stored document
- * holds, `undefined` where it holds none.
- */
-export class ManagedReplacedFingerprintChangedError extends Error {
-  readonly found: PartnerPredecessor | undefined;
-
-  constructor(found: PartnerPredecessor | undefined) {
-    super(
-      "the partner's replaced fingerprint changed since the removal was " +
-        "shown, so nothing was written",
-    );
-    this.found = found;
-    this.name = "ManagedReplacedFingerprintChangedError";
-  }
-}
-
-/**
- * Remove the partner's replaced fingerprint from the document's signing
- * block, the operator's removal of a fingerprint whose key they no longer
- * trust, producing a validated new record: what deleting
- * `signing.partner_predecessor` does on the command line. A compare-and-set:
- * `shown` is the replaced fingerprint the operator was shown, and the write
- * refuses unless the block still holds it with the same `replacedOn`. Nothing
- * else changes; the input record is not mutated.
- *
- * @throws {ManagedReplacedFingerprintChangedError} if the block holds no
- *   replaced fingerprint, or another one or date than `shown`.
- */
-export function applyManagedExchangeReplacedFingerprintRemoval(
-  record: ManagedExchangeRecord,
-  shown: PartnerPredecessor,
-): ManagedExchangeRecord {
-  const { signing } = record.exchangeFile;
-  const kept = signing?.partnerPredecessor;
-  if (
-    signing === undefined ||
-    kept?.fingerprint !== shown.fingerprint ||
-    kept.replacedOn !== shown.replacedOn
-  )
-    throw new ManagedReplacedFingerprintChangedError(kept);
-  const { partnerPredecessor: _removed, ...rest } = signing;
-  return parseManagedExchangeRecord({
-    ...record,
-    exchangeFile: { ...record.exchangeFile, signing: rest },
-  });
 }
 
 /**
@@ -235,22 +131,6 @@ export function recordedPartnerCertificateTrust(
   return refused !== undefined &&
     record.lastRun?.failureKind === "refused-partner-certificate"
     ? partnerCertificateTrust(record, refused)
-    : undefined;
-}
-
-/**
- * The date `record`'s replaced fingerprint (`partnerPredecessor`) states,
- * where `refused.presented` is that fingerprint: the partner presented the
- * certificate a verified succession replaced. `undefined` otherwise. It
- * selects copy only; the trust step and its write are the same either way.
- */
-export function replacedPartnerCertificateOn(
-  record: ManagedExchangeRecord,
-  refused: DivergentPartnerCertificate,
-): string | undefined {
-  const predecessor = record.exchangeFile.signing?.partnerPredecessor;
-  return predecessor?.fingerprint === refused.presented
-    ? predecessor.replacedOn
     : undefined;
 }
 

@@ -70,7 +70,6 @@ import type { AgreedTerms } from "@alcove/core/records/agreedTerms";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
-import type { PartnerPredecessor } from "@alcove/core/config/signing";
 
 /**
  * The pure model behind the "Verify an exchange record" console: it turns each
@@ -696,33 +695,21 @@ export function verdictViewModel(
 
 // --- Signed-record verification ----------------------------------------------
 
-/**
- * The partner's values a saved exchange holds for verifying its stored
- * receipts: the pin its runs check, and the replaced fingerprint kept beside
- * it where a verified succession moved the pin.
- */
+/** The partner's fingerprint a saved exchange holds: the pin its runs check. */
 export interface SavedExchangePartnerValues {
   pin: string;
-  partnerPredecessor?: PartnerPredecessor;
 }
 
 /**
  * The partner values `record`'s signing block holds, read as `alcove record
- * verify --config-file` reads `signing.partner_fingerprint` and
- * `signing.partner_predecessor`; `undefined` where it pins no partner, since
- * the replaced fingerprint is compared only beside a pin.
+ * verify --config-file` reads `signing.partner_fingerprint`; `undefined` where
+ * it pins no partner.
  */
 export function savedExchangePartnerValues(
   record: ManagedExchangeRecord,
 ): SavedExchangePartnerValues | undefined {
-  const signing = record.exchangeFile.signing;
-  if (signing?.partnerFingerprint === undefined) return undefined;
-  return {
-    pin: signing.partnerFingerprint,
-    ...(signing.partnerPredecessor !== undefined && {
-      partnerPredecessor: signing.partnerPredecessor,
-    }),
-  };
+  const pin = record.exchangeFile.signing?.partnerFingerprint;
+  return pin === undefined ? undefined : { pin };
 }
 
 export const SAVED_EXCHANGE_UNREADABLE_MESSAGE =
@@ -802,8 +789,7 @@ export function partnerAnchorSource(
  * value reaches is decided in one place rather than re-derived per surface.
  *
  * The partner's values are a typed fingerprint, or, with none typed, the
- * chosen saved exchange's pin with its replaced fingerprint: core compares the
- * replaced one only beside that one pin, as an alternative to it.
+ * chosen saved exchange's pin.
  *
  * The own fingerprint is supplied as a `named` anchor, never as a second pin:
  * one matching neither certificate then fails the verification and is reported
@@ -838,9 +824,6 @@ export async function verifySignedRecord(
     );
   return await verifyDualSignedRecord(record, {
     pinnedFingerprints: pin.length === 0 ? [] : [pin],
-    ...(saved?.partnerPredecessor !== undefined && {
-      partnerPredecessor: saved.partnerPredecessor,
-    }),
     localIdentity:
       own.length === 0 ? undefined : { fingerprint: own, source: "named" },
     ...(await signedRecordExpectations(expectations)),
@@ -1086,29 +1069,6 @@ const PAIR_BY_STAMP =
   "An exchange writes both files together, under one timestamp by default, " +
   "so pair them by that timestamp.";
 
-/** The anchors a verification reaches when its partner values are the ones
- * typed on this page: a typed fingerprint leaves a saved exchange's replaced
- * fingerprint unread (docs/spec/SIGNED_RECEIPT.md, "Anchoring a stored
- * receipt with it"). */
-type EnteredAnchoredStatus = Exclude<
-  AnchoredCertificateStatus,
-  "partner-predecessor"
->;
-
-/** `status` of a verification whose partner values were typed, refused where
- * core reports the replaced fingerprint as the anchor, which no typed value
- * supplies. */
-function enteredAnchoredStatus(
-  status: AnchoredCertificateStatus,
-): EnteredAnchoredStatus {
-  if (status === "partner-predecessor")
-    throw new InternalConsistencyError(
-      "a certificate is reported as anchored by the partner's replaced " +
-        "fingerprint, which a typed partner fingerprint never supplies",
-    );
-  return status;
-}
-
 const LOCAL_IDENTITY_ANCHOR_COPY: RowCopy = {
   status: "Matches the value under Your fingerprint",
   explanation:
@@ -1132,23 +1092,6 @@ const PARTNER_PIN_ANCHOR_COPY: Record<PartnerAnchorSource, RowCopy> = {
       "them.",
   },
 };
-
-/** The anchor row of a certificate the saved exchange's replaced fingerprint
- * anchors: the partner's replaced certificate, P-256 alone, with the date the
- * saved exchange records, presented as its own record and never as when the
- * receipt was signed. */
-function replacedCertificateCopy(replacedOn: string): RowCopy {
-  return {
-    status: "Matches your partner's replaced fingerprint",
-    explanation:
-      "This is your partner's replaced certificate, which signs with ECDSA " +
-      "P-256 alone. The saved exchange kept its fingerprint when your " +
-      "partner's certificate changed, and records it as replaced on " +
-      `${sanitizeForDisplay(replacedOn)}. That date is the saved exchange's ` +
-      "own record, not evidence of when this receipt was signed. What this " +
-      "certificate's signature shows is only as strong as P-256.",
-  };
-}
 
 // What an unanchored certificate says, one clause per finding the verdict
 // states. Which of them a run supports is core's decision: a check that did
@@ -1174,17 +1117,18 @@ const UNANCHORED_CLAUSE_COPY: Record<
 
 // This page's words for each anchoring source, for the sentence `anchorsPhrase`
 // assembles them into.
-const ENTERED_ANCHOR_SOURCE_PHRASES: Record<EnteredAnchoredStatus, string> = {
-  "partner-pin": "the value under Your partner's fingerprint",
-  "local-identity": "the value under Your fingerprint",
-};
-const SAVED_EXCHANGE_ANCHOR_SOURCE_PHRASES: Record<
-  AnchoredCertificateStatus,
-  string
+const ANCHOR_SOURCE_PHRASES: Record<
+  PartnerAnchorSource,
+  Record<AnchoredCertificateStatus, string>
 > = {
-  "partner-pin": "your partner's fingerprint in the saved exchange",
-  "partner-predecessor": "your partner's replaced fingerprint",
-  "local-identity": "the value under Your fingerprint",
+  entered: {
+    "partner-pin": "the value under Your partner's fingerprint",
+    "local-identity": "the value under Your fingerprint",
+  },
+  "saved-exchange": {
+    "partner-pin": "your partner's fingerprint in the saved exchange",
+    "local-identity": "the value under Your fingerprint",
+  },
 };
 
 function verdictRow<TStatus extends string>(
@@ -1195,25 +1139,19 @@ function verdictRow<TStatus extends string>(
   return { label, tone: check.tone, ...copy[check.status] };
 }
 
-function anchoredCopy(
-  anchor: SignedReceiptVerdictAnchor,
-  source: PartnerAnchorSource,
-): RowCopy {
-  if (anchor.status === "partner-predecessor") {
-    if (source === "entered") enteredAnchoredStatus(anchor.status);
-    return replacedCertificateCopy(anchor.replacedOn);
-  }
-  if (anchor.status === "partner-pin") return PARTNER_PIN_ANCHOR_COPY[source];
-  return LOCAL_IDENTITY_ANCHOR_COPY;
-}
-
 function anchorRow(
   anchor: SignedReceiptVerdictAnchor,
   source: PartnerAnchorSource,
 ): VerdictRow {
   const label = "What anchors this certificate";
   if (anchor.status !== "unanchored")
-    return { label, tone: anchor.tone, ...anchoredCopy(anchor, source) };
+    return {
+      label,
+      tone: anchor.tone,
+      ...(anchor.status === "partner-pin"
+        ? PARTNER_PIN_ANCHOR_COPY[source]
+        : LOCAL_IDENTITY_ANCHOR_COPY),
+    };
   const supported =
     anchor.unanchoredClauses.length === 0
       ? ""
@@ -1257,24 +1195,6 @@ function signedPartyViewModel(
   };
 }
 
-function anchorsSentence(
-  anchoredSlots: Extract<
-    SignedReceiptVerdictHeadline,
-    { tone: "verified" }
-  >["anchoredSlots"],
-  source: PartnerAnchorSource,
-): string {
-  if (source === "saved-exchange")
-    return anchorsPhrase(anchoredSlots, SAVED_EXCHANGE_ANCHOR_SOURCE_PHRASES);
-  return anchorsPhrase(
-    anchoredSlots.map((slot) => ({
-      role: slot.role,
-      anchor: enteredAnchoredStatus(slot.anchor),
-    })),
-    ENTERED_ANCHOR_SOURCE_PHRASES,
-  );
-}
-
 function signedHeadline(
   headline: SignedReceiptVerdictHeadline,
   source: PartnerAnchorSource,
@@ -1303,7 +1223,7 @@ function signedHeadline(
     detail:
       "Every check below passed. Both signatures verify, and something " +
       "outside the receipt anchors each certificate: " +
-      `${anchorsSentence(headline.anchoredSlots, source)}.`,
+      `${anchorsPhrase(headline.anchoredSlots, ANCHOR_SOURCE_PHRASES[source])}.`,
   };
 }
 
@@ -1330,24 +1250,10 @@ export interface SignedGuidanceLine {
 // a supplied anchor that reached neither certificate means, in this page's
 // vocabulary. Which of them a run has earned, and in what order, is the verdict's
 // decision.
-function pinnedFingerprintUnmatchedSentence(
-  replacedFingerprintCompared: boolean,
-  source: PartnerAnchorSource,
-): string {
-  if (source === "entered")
-    return (
-      "The value under Your partner's fingerprint matches neither " +
-      "certificate in this signed receipt, so this receipt is not from that " +
-      "party."
-    );
-  return replacedFingerprintCompared
-    ? "Neither your partner's fingerprint in the saved exchange nor their " +
-        "replaced fingerprint matches a certificate in this signed receipt, " +
-        "so this receipt is not from that party."
-    : "Your partner's fingerprint in the saved exchange matches neither " +
-        "certificate in this signed receipt, so this receipt is not from " +
-        "that party.";
-}
+const PINNED_FINGERPRINT_UNMATCHED_LEAD: Record<PartnerAnchorSource, string> = {
+  entered: "The value under Your partner's fingerprint",
+  "saved-exchange": "Your partner's fingerprint in the saved exchange",
+};
 
 function guidanceLine(
   guidance: SignedReceiptVerdictGuidance,
@@ -1356,10 +1262,13 @@ function guidanceLine(
   switch (guidance.kind) {
     case "pinned-fingerprint-unmatched":
       return {
-        sentence: pinnedFingerprintUnmatchedSentence(
-          guidance.replacedFingerprintCompared,
-          source,
-        ),
+        sentence:
+          `${PINNED_FINGERPRINT_UNMATCHED_LEAD[source]} matches neither ` +
+          "certificate in this signed receipt, so this receipt is not from " +
+          "that party, or that party signed it with an earlier key. To check " +
+          "it against an earlier key, enter that key's fingerprint under " +
+          "Your partner's fingerprint, from your own notes or from that " +
+          "party, not from this receipt.",
         unmatched: true,
       };
     case "named-local-identity-unmatched":
@@ -1367,8 +1276,9 @@ function guidanceLine(
         sentence:
           "The value under Your fingerprint matches neither certificate in " +
           "this signed receipt, so the key it belongs to did not sign it. If " +
-          "the page filled it in and another key signed, enter that key's " +
-          "fingerprint.",
+          "you signed it with another key, such as one you replaced, enter " +
+          "that key's fingerprint, from your own notes and not from this " +
+          "receipt.",
         unmatched: true,
       };
     case "resolved-local-identity-unmatched":

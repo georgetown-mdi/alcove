@@ -954,8 +954,7 @@ jobs:
       # The variant signs with ECDSA alone while its validated module does not
       # perform ML-DSA-87, and takes no ML-DSA-87 from outside the module: the
       # signing probe fails there, so `signing fingerprint` makes an ECDSA-only v2
-      # identity and `--upgrade` refuses with exit 64, leaving the file as it
-      # was (docs/spec/SIGNED_RECEIPT.md, "Where a runtime offers ML-DSA-87").
+      # identity (docs/spec/SIGNED_RECEIPT.md, "Where a runtime offers ML-DSA-87").
       # The identity file is owner-only to uid 1000, so the runner reads it
       # with sudo.
       - name: Assert the image makes no ML-DSA-87 signing key
@@ -976,39 +975,18 @@ jobs:
             echo "signing fingerprint wrote an ML-DSA-87 key in the -fips image" >&2
             exit 1
           fi
-          before=$(sudo sha256sum "$identity")
-          status=0
-          docker run --rm --read-only --tmpfs /tmp -v "$work:/work" \
-            ${{ matrix.tag }} \
-            signing fingerprint --identity-file /work/identity.json --upgrade \
-            2>upgrade.err || status=$?
-          cat upgrade.err
-          if [ "$status" != "64" ]; then
-            echo "signing fingerprint --upgrade exited $status, expected 64" >&2
-            exit 1
-          fi
-          grep -q 'cannot make an ML-DSA-87 key' upgrade.err
-          if [ "$(sudo sha256sum "$identity")" != "$before" ]; then
-            echo "signing fingerprint --upgrade changed the identity file" >&2
-            exit 1
-          fi
 
       # The default image signs with ECDSA and ML-DSA-87 where the -fips image
       # signs with ECDSA alone: `signing fingerprint` makes a v2 identity holding an
-      # ML-DSA-87 key, and `--upgrade` turns a checked-in ECDSA-only v1 identity
-      # into a dual one whose succession statement carries the replaced
-      # certificate (docs/spec/SIGNED_RECEIPT.md, "Where a runtime offers
-      # ML-DSA-87"). An upgrade makes new keys, so the replaced identity shows
-      # as the succession's certificate. The identity files are owner-only to
-      # uid 1000, so the runner reads them with sudo.
-      - name: Assert the image makes and upgrades to an ML-DSA-87 signing key
+      # ML-DSA-87 key (docs/spec/SIGNED_RECEIPT.md, "Where a runtime offers
+      # ML-DSA-87"). The identity file is owner-only to uid 1000, so the runner
+      # reads it with sudo.
+      - name: Assert the image makes an ML-DSA-87 signing key
         if: matrix.fips == 'false'
         run: |
           set -euo pipefail
           work=$(mktemp -d)
-          jq '.vectors[1].identityFile' packages/testkit/vectors/signing-cert-vectors.json >"$work/v1.json"
-          chmod 600 "$work/v1.json"
-          sudo chown 1000:1000 "$work" "$work/v1.json"
+          sudo chown 1000:1000 "$work"
           identity="$work/identity.json"
           docker run --rm --read-only --tmpfs /tmp -v "$work:/work" \
             ${{ matrix.tag }} \
@@ -1021,26 +999,6 @@ jobs:
             echo "signing fingerprint wrote no ML-DSA-87 key in the default image" >&2
             exit 1
           }
-          if sudo grep -q '"mlDsaPrivateKey"' "$work/v1.json"; then
-            echo "the ECDSA-only fixture already holds an ML-DSA-87 key" >&2
-            exit 1
-          fi
-          replaced=$(sudo jq -cS '.certificate' "$work/v1.json")
-          docker run --rm --read-only --tmpfs /tmp -v "$work:/work" \
-            ${{ matrix.tag }} \
-            signing fingerprint --identity-file /work/v1.json --upgrade
-          sudo grep -q '"version": "alcove-signing-identity/v2"' "$work/v1.json" || {
-            echo "signing fingerprint --upgrade did not write a v2 identity" >&2
-            exit 1
-          }
-          sudo grep -q '"mlDsaPrivateKey"' "$work/v1.json" || {
-            echo "signing fingerprint --upgrade wrote no ML-DSA-87 key" >&2
-            exit 1
-          }
-          if [ "$(sudo jq -cS '.succession.certificate' "$work/v1.json")" != "$replaced" ]; then
-            echo "the upgraded identity's succession does not carry the replaced certificate" >&2
-            exit 1
-          fi
 
       # Where `signing fingerprint` keeps the signing identity with no path named: the
       # folder mounted at /run/signing (the image's ALCOVE_SIGNING_DIR); with

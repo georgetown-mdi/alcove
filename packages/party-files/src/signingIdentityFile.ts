@@ -7,7 +7,6 @@ import { UsageError } from "@alcove/errors/errors";
 import {
   certificateFromIdentityDocument,
   MlDsa87SigningUnavailableError,
-  ownCertificateFingerprints,
   parseSigningIdentity,
   READABLE_SIGNING_IDENTITY_VERSIONS,
   serializeSigningIdentity,
@@ -20,7 +19,6 @@ import {
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
 import type {
-  OwnCertificateFingerprints,
   SigningCertificate,
   SigningIdentity,
   SigningIdentityV2,
@@ -442,28 +440,6 @@ export async function loadSigningCertificate(
   if (read === undefined) return undefined;
   try {
     return await certificateFromIdentityDocument(read.document);
-  } catch (err: unknown) {
-    throw malformedIdentity(identityPath, err, asWritten);
-  }
-}
-
-/**
- * The fingerprints of the certificates the signing identity at `identityPath`
- * makes its holder's own: its certificate's, and its `succession`
- * predecessor's where it has one ({@link ownCertificateFingerprints}). Read
- * and refused as {@link loadSigningCertificate} reads and refuses, and a
- * `succession` failing a load check is refused too. Resolves `undefined` if
- * the file does not exist. `asWritten` is as {@link loadSigningIdentity}
- * takes it.
- */
-export async function loadOwnCertificateFingerprints(
-  identityPath: string,
-  asWritten?: string,
-): Promise<OwnCertificateFingerprints | undefined> {
-  const read = readIdentityDocument(identityPath, asWritten);
-  if (read === undefined) return undefined;
-  try {
-    return await ownCertificateFingerprints(read.document);
   } catch (err: unknown) {
     throw malformedIdentity(identityPath, err, asWritten);
   }

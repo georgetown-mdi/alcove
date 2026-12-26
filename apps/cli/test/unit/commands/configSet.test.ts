@@ -7,10 +7,8 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import {
   computeCertificateFingerprint,
-  createSuccessionStatement,
   generateSigningIdentity,
   serializeSigningIdentity,
-  signingKeyHandleFromIdentity,
 } from "@alcove/core/records/signingIdentity";
 import YAML from "yaml";
 import type { FileSyncOptions } from "@alcove/connection-settings/connection";
@@ -1125,36 +1123,6 @@ describe("signing.identity_file", () => {
       const { exit, stderr } = await runSet([`signing.identity_file=${moved}`]);
       expect(exit).toBe("");
       expect(loaded().signing?.identityFile).toBe(moved);
-      expect(stderr).not.toContain(PIN_BROKEN);
-    });
-
-    test("an identity that succeeds the one named before is written with no notice", async () => {
-      const before = await generateSigningIdentity("Test Party", {
-        format: "v1",
-      });
-      const current = await generateSigningIdentity("Test Party", {
-        format: "v2",
-      });
-      const old = path.join(dir, "old.json");
-      const upgraded = path.join(dir, "upgraded.json");
-      await identityAt(old, before);
-      fs.writeFileSync(
-        upgraded,
-        serializeSigningIdentity({
-          ...current,
-          succession: await createSuccessionStatement(
-            await signingKeyHandleFromIdentity(before),
-            current.certificate,
-          ),
-        }),
-        { mode: 0o600 },
-      );
-      seedNaming(old);
-      const { exit, stderr } = await runSet([
-        `signing.identity_file=${upgraded}`,
-      ]);
-      expect(exit).toBe("");
-      expect(loaded().signing?.identityFile).toBe(upgraded);
       expect(stderr).not.toContain(PIN_BROKEN);
     });
 

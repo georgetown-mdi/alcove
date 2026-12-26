@@ -10,9 +10,8 @@
 // and every piece of per-party, per-run role and bounds metadata rides its
 // envelope beside `linkageTerms` -- the record count, the receive ceiling, the
 // declared effective key count, the protocol version, the save intent, the payload-intent flag, the
-// observed host key, the signing certificate a party that will sign
-// presents, and the succession statement beside it
-// (docs/spec/TERMS_EXCHANGE.md, The counts ride the terms exchange).
+// observed host key, and the signing certificate a party that will sign
+// presents (docs/spec/TERMS_EXCHANGE.md, The counts ride the terms exchange).
 // A partner reads that envelope by field name, so adding, renaming, dropping, or
 // re-ordering one is a wire-format delta. Nothing pinned it: the suites around it
 // assert what a field MEANS, never the whole set a frame holds. This file is
@@ -111,22 +110,6 @@ const signingCertificates = [
   certificateNamed("v2-ecdsa-only-identity-b"),
 ]; // v1, v1, dual (2), ECDSA-only (3)
 
-// The succession statements the succession scenarios present. The first is
-// shape only: the terms exchange parses the field and reads it only where a
-// pin diverges, which this file does not drive. Its predecessor is the first
-// certificate above, and its signature is 64 zero bytes, a fixed value in
-// place of a randomized ECDSA signature, so regenerating does not move the
-// file. It is not a valid statement; signingSuccession.test.ts checks real
-// ones. The second is a real one, from signing-cert-vectors.json: the v1
-// certificate of the first vector vouching for the dual certificate above,
-// signed by openssl.
-const successionStatements = [
-  { certificate: signingCertificates[0], signature: "A".repeat(86) },
-  certificateVectors.v2.successions.find(
-    (entry) => entry.name === "v1-to-dual-identity-a",
-  ).statement,
-];
-
 // The rotation inputs a completed key exchange would leave both parties, and
 // the responder's value, fixed so its wrapped bytes are a known answer.
 const rotation = {
@@ -224,46 +207,17 @@ const scenarios = [
     },
   },
   {
-    name: "both-parties-present-a-succession",
+    name: "dual-and-ecdsa-only-certificates",
     description:
-      "Both parties will sign a receipt and present a succession statement " +
-      "beside the certificate, as a party does after it replaces a P-256-only " +
-      "certificate. Pins the statement's place in the envelope, right after " +
-      "`certificate`, and its own field set and order. No pin is on file, so " +
-      "neither side reads the statement past the parse, and the read-back " +
-      "shows it returned as sent.",
-    initiator: {
-      terms: "partyA",
-      recordCount: 100,
-      disclosesPayload: true,
-      certificate: 1,
-      succession: 0,
-    },
-    responder: {
-      terms: "partyB",
-      recordCount: 250,
-      disclosesPayload: true,
-      certificate: 1,
-      succession: 0,
-    },
-  },
-  {
-    name: "dual-certificate-and-real-succession",
-    description:
-      "The initiator presents a dual v2 certificate with a succession " +
-      "statement that a v1 certificate signed for it, and the responder " +
-      "presents an ECDSA-only v2 certificate and no statement. Pins the v2 " +
-      "certificate's own field set and order in the envelope, the ML-DSA-87 " +
-      "members of the dual one among them, and a statement that passes the " +
-      "five checks. No pin is on file, so neither side reads the statement " +
-      "past the parse, and the read-back shows each side's frame returned as " +
-      "sent.",
+      "The initiator presents a dual v2 certificate and the responder an " +
+      "ECDSA-only v2 certificate. Pins the v2 certificate's own field set and " +
+      "order in the envelope, the ML-DSA-87 members of the dual one among " +
+      "them. The read-back shows each side's certificate returned as sent.",
     initiator: {
       terms: "partyA",
       recordCount: 100,
       disclosesPayload: true,
       certificate: 2,
-      succession: 1,
     },
     responder: {
       terms: "partyB",
@@ -377,8 +331,6 @@ function readBack(result) {
     partnerHostKeyMalformed: result.partnerHostKeyMalformed,
     partnerCertificate: result.partnerCertificate ?? null,
     partnerCertificateMalformed: result.partnerCertificateMalformed,
-    partnerSuccession: result.partnerSuccession ?? null,
-    partnerSuccessionMalformed: result.partnerSuccessionMalformed,
   };
 }
 
@@ -407,10 +359,6 @@ async function runScenario(scenario) {
       undefined,
       side.receiveCeiling,
       rotationFor(side),
-      undefined,
-      side.succession === undefined
-        ? undefined
-        : successionStatements[side.succession],
     );
 
   const [initiatorResult, responderResult] = await Promise.all([
@@ -495,7 +443,7 @@ const vectors = {
     "effective key count, the " +
     "protocol version, the save intent, the payload-intent flag, the " +
     "observed host key, the signing certificate a party that will sign " +
-    "presents, the succession statement beside it, and the responder's " +
+    "presents, and the responder's " +
     "wrapped value for the next shared " +
     "secret on an authenticated run -- and a partner reads each by name, so adding, " +
     "renaming, dropping, or re-ordering one is a wire-format delta. " +
@@ -518,7 +466,6 @@ const vectors = {
     "absent from the frame -- omitted, never sent as null.",
   linkageTerms,
   signingCertificates,
-  successionStatements,
   rotation,
   scenarios: [],
   abortFrames: [],

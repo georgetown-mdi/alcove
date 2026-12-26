@@ -26,11 +26,10 @@
 // two shows up as a checked-in certificate that no longer parses.
 //
 // The `v2` section beside the v1 vectors holds the v2 certificates (dual and
-// ECDSA-only), their identity files, and the succession statements. Its ECDSA
-// signatures, the certificates' and the statements', come from openssl as the
-// v1 ones do. Its ML-DSA-87 self-signatures come from `crypto.subtle`, the one
-// ML-DSA-87 signer this codebase has: the container's openssl has none. A
-// vector made there cannot confirm that `crypto.subtle` signs the pure form
+// ECDSA-only) and their identity files. Its ECDSA signatures come from openssl
+// as the v1 ones do. Its ML-DSA-87 self-signatures come from `crypto.subtle`,
+// the one ML-DSA-87 signer this codebase has: the container's openssl has none.
+// A vector made there cannot confirm that `crypto.subtle` signs the pure form
 // with an empty context, which only a signature from a producer outside this
 // codebase can (docs/spec/SIGNED_RECEIPT.md, Limits). Both signatures are
 // randomized, so neither is a known answer.
@@ -52,7 +51,6 @@ const CERTIFICATE_VERSION = "alcove-signing-cert/v1";
 const IDENTITY_VERSION = "alcove-signing-identity/v1";
 const CERTIFICATE_V2_VERSION = "alcove-signing-cert/v2";
 const IDENTITY_V2_VERSION = "alcove-signing-identity/v2";
-const SUCCESSION_DOMAIN = "alcove-signing-cert-succession/v1";
 const ML_DSA_87 = { name: "ML-DSA-87" };
 const ECDSA_ONLY_RUNTIME = {
   signs: async () => false,
@@ -247,35 +245,12 @@ for (const vector of data.v2.vectors) {
   };
 }
 
-const vectorNamed = (name) =>
-  [...data.vectors, ...data.v2.vectors].find((vector) => vector.name === name);
-
-for (const succession of data.v2.successions) {
-  const predecessor = vectorNamed(succession.predecessor);
-  const successor = vectorNamed(succession.successor);
-  const predecessorFingerprint = predecessor.expected.fingerprint;
-  const successorFingerprint = successor.expected.fingerprint;
-  succession.expected = { predecessorFingerprint, successorFingerprint };
-  succession.statement = {
-    certificate: predecessor.certificate,
-    signature: signWithOpenssl(
-      predecessor.privateKey,
-      canonicalBytes({
-        domain: SUCCESSION_DOMAIN,
-        predecessor: predecessorFingerprint,
-        successor: successorFingerprint,
-      }),
-    ),
-  };
-}
-
 data.v2.externalAnchors = {
   signatureProducer: data.externalAnchors.signatureProducer,
   mlDsaSigner: "crypto.subtle, ML-DSA-87, no context member",
   note:
-    "Every ECDSA signature in this section, the certificates' and the " +
-    "succession statements', was produced by the openssl CLI named above, as " +
-    "the v1 ones are. Every ML-DSA-87 self-signature was produced through " +
+    "Every ECDSA signature in this section was produced by the openssl CLI " +
+    "named above, as the v1 ones are. Every ML-DSA-87 self-signature was produced through " +
     "crypto.subtle by this generator, since no producer outside this codebase " +
     "was available: the container's openssl has no ML-DSA-87. A suite that " +
     "accepts one has therefore shown that the module's signed bytes and " +

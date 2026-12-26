@@ -6,8 +6,8 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 
+import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { ZodError } from "zod";
-import { stringify as stringifyYaml } from "yaml";
 
 import {
   MANAGED_EXCHANGE_ARTIFACT_VERSION,
@@ -1190,37 +1190,50 @@ describe("the signing identity", () => {
     });
   });
 
-  test("a backup holds the partner's replaced fingerprint beside the pin, and restores it", () => {
-    const partnerPredecessor = {
-      fingerprint: `${"R".repeat(42)}A`,
-      replacedOn: "2026-12-14",
-    };
-    const signing = {
-      mode: "certificate",
-      partnerFingerprint: PARTNER,
-      partnerPredecessor,
-    } as const;
-    const artifact = encodeManagedExchangeArtifact(
-      runnableRecord(
-        newExchange({
-          exchangeFile: composeManagedExchangeFile({
-            connection: webrtcLocator,
-            linkageTerms,
-            signing,
+  test.each([
+    [
+      "as v0.9.0-beta.2 wrote it",
+      { fingerprint: `${"R".repeat(42)}A`, replaced_on: "2026-12-14" },
+    ],
+    ["malformed", "short"],
+  ])(
+    "a v0.9.0-beta.2 backup restores without the replaced fingerprint in it, %s",
+    (_what, predecessor) => {
+      const signing = {
+        mode: "certificate",
+        partnerFingerprint: PARTNER,
+      } as const;
+      const artifact = encodeManagedExchangeArtifact(
+        runnableRecord(
+          newExchange({
+            exchangeFile: composeManagedExchangeFile({
+              connection: webrtcLocator,
+              linkageTerms,
+              signing,
+            }),
+            signingIdentity: { kind: "browser", fingerprint: OWN },
           }),
-          signingIdentity: { kind: "browser", fingerprint: OWN },
+        ),
+      );
+      const document = parseYaml(artifact.exchangeDocument) as {
+        signing: Record<string, unknown>;
+      };
+      document.signing["partner_predecessor"] = predecessor;
+
+      const restored = importManagedExchangeArtifact(
+        serializeManagedExchangeArtifact({
+          ...artifact,
+          exchangeDocument: stringifyYaml({ ...document, format_version: 3 }),
         }),
-      ),
-    );
-    expect(artifact.exchangeDocument).toContain("partner_predecessor:");
-    expect(artifact.exchangeDocument).toContain("format_version: 3");
+      ).record;
 
-    const restored = importManagedExchangeArtifact(
-      serializeManagedExchangeArtifact(artifact),
-    ).record;
-
-    expect(restored.exchangeFile.signing).toEqual(signing);
-  });
+      expect(restored.exchangeFile.signing).toEqual(signing);
+      expect(
+        encodeManagedExchangeArtifact(runnableManagedExchangeOrRefuse(restored))
+          .exchangeDocument,
+      ).not.toContain("partner_predecessor");
+    },
+  );
 
   test("a backup of an exchange that signs nothing holds no identity", () => {
     const artifact = encodeManagedExchangeArtifact(

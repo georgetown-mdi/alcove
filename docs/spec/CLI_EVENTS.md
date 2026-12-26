@@ -166,8 +166,6 @@ The closed set of `source` values. `WARNING_SOURCES` in `packages/cli-contract/s
 | `termsExchange` | A warning raised during the terms exchange (core's `onWarning`), such as the two parties' terms stating different dates. Its text can hold partner-authored values. |
 | `hostKeyDivergence` | The cross-party host-key divergence notice: the one control that catches a one-sided SFTP interception, and the signal a supervisor that discards stderr has nothing else to read. |
 | `partnerCertificatePinned` | A first authenticated contact adopted the partner's signing certificate: the message names the fingerprint recorded and the configuration file it went into. Raised once, at the terms exchange, before anything is disclosed, and never on a run that already pins a partner fingerprint. The event also holds `mlDsa87SelfSignature` where the certificate's ML-DSA-87 self-signature was not checked ([A pin whose ML-DSA-87 self-signature was not checked](#a-pin-whose-ml-dsa-87-self-signature-was-not-checked)). |
-| `partnerCertificateMoved` | A verified succession statement moved the pin, and the run recorded the move in its configuration file ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#the-succession-statement)): the message names the new and the replaced fingerprint, the earlier replaced fingerprint the write dropped where there was one, and the configuration file. Raised once, at the terms exchange, before anything is disclosed. The event also holds `partnerCertificateMove` ([A moved partner pin](#a-moved-partner-pin)), and `mlDsa87SelfSignature` where the new certificate's ML-DSA-87 self-signature was not checked ([A pin whose ML-DSA-87 self-signature was not checked](#a-pin-whose-ml-dsa-87-self-signature-was-not-checked)). |
-| `partnerCertificateMoveUnrecorded` | A verified succession statement moved the pin, and the run could not record the move: the configuration file could not be written, or its signing settings no longer name the certificate the partner moved from. The run goes on with the new certificate. The message names both fingerprints and the two settings that record the move, `signing.partner_fingerprint` and `signing.partner_predecessor`. Raised once, at the terms exchange, before anything is disclosed. The event also holds `partnerCertificateMove` ([A moved partner pin](#a-moved-partner-pin)), and `mlDsa87SelfSignature` where the new certificate's ML-DSA-87 self-signature was not checked ([A pin whose ML-DSA-87 self-signature was not checked](#a-pin-whose-ml-dsa-87-self-signature-was-not-checked)). |
 | `unnamedPartnerRecord` | The partner named no identity on a run that files an exchange record, so that record holds no partner name and an accounting of disclosures drawn from it takes the recipient from the operator's own notes. |
 | `resolvedCardinality` | What the two parties' agreed `deduplicate` values resolved to, stated at the post-terms, pre-round boundary. |
 | `pairTableAdvisory` | The projected pair-table size at that same boundary, past the advisory bound ([DEDUPLICATING_MATCHES.md](DEDUPLICATING_MATCHES.md#deriving-one-table-from-the-exchanged-association-maps), The advisory bound). |
@@ -238,23 +236,9 @@ A webrtc acceptor whose key file holds a previous secret enrolls that secret at 
 
 The field is additive under the same schema version.
 
-#### A moved partner pin
-
-A `partnerCertificateMoved` or `partnerCertificateMoveUnrecorded` warning holds one extra field, so a supervisor reads the fingerprints without parsing `message`:
-
-| Field | Type | Meaning |
-| ----- | ---- | ------- |
-| `partnerCertificateMove` | object | `{ "predecessor", "successor" }`, and `dropped` where the recording write replaced an earlier replaced fingerprint: the pin the run met, the fingerprint of the certificate it continued with, and the fingerprint the write dropped, each in the canonical fingerprint form. `dropped` is only on a `partnerCertificateMoved` warning. |
-
-```json
-{"v":1,"type":"warning","source":"partnerCertificateMoved","message":"Your partner's signing certificate changed, ...","unescapedMessage":"Your partner's signing certificate changed, ...","partnerCertificateMove":{"predecessor":"<43 characters>","successor":"<43 characters>"}}
-```
-
-A consumer treats a field that is not two distinct canonical fingerprints, with at most a canonical `dropped` and nothing else, as stating no fingerprints (`isWarningEventPartnerCertificateMove`, `packages/cli-contract/src/events.ts`). The field is additive under the same schema version.
-
 #### A pin whose ML-DSA-87 self-signature was not checked
 
-A `partnerCertificatePinned`, `partnerCertificateMoved` or `partnerCertificateMoveUnrecorded` warning holds one more top-level field where the run checked the certificate it pinned by its ECDSA self-signature only, because the certificate also carries an ML-DSA-87 signature and the run cannot verify ML-DSA-87, which the `-fips` image's validated module is not known to do. For a pin it describes the pinned certificate; for a move, the new certificate. The field sits beside `partnerCertificateMove`, not inside it:
+A `partnerCertificatePinned` warning holds one extra field where the run checked the certificate it pinned by its ECDSA self-signature only, because the certificate also carries an ML-DSA-87 signature and the run cannot verify ML-DSA-87, which the `-fips` image's validated module is not known to do. It describes the pinned certificate:
 
 | Field | Type | Meaning |
 | ----- | ---- | ------- |
@@ -593,22 +577,20 @@ The file is created owner-only, as the key file is ([CREDENTIAL_STORAGE.md](CRED
 ## The fingerprint line
 
 This section is about stdout, not the event stream.
-It fixes the line `alcove signing fingerprint --json` prints in place of the fingerprint alone ([CLI.md](../CLI.md#output-for-a-program)), which a supervisor such as the console reads to learn the name the signing key is bound to, without reading the identity file, and whether to offer the upgrade to ML-DSA-87.
+It fixes the line `alcove signing fingerprint --json` prints in place of the fingerprint alone ([CLI.md](../CLI.md#output-for-a-program)), which a supervisor such as the console reads to learn the name the signing key is bound to, without reading the identity file.
 The line is declared in `@alcove/cli-contract` (`FingerprintOutput` and `FINGERPRINT_OUTPUT_VERSION` in `packages/cli-contract/src/fingerprintOutput.ts`).
 
-On exit 0, stdout holds exactly one JSON object followed by `\n`, with or without `--upgrade`.
+On exit 0, stdout holds exactly one JSON object followed by `\n`.
 A refused run prints nothing on stdout, with or without the flag.
 
 | Field | Type | Meaning |
 | ----- | ---- | ------- |
 | `version` | integer | `1`. The line's schema version. A reader takes only a version it knows. |
-| `fingerprint` | string | The fingerprint of the signing certificate the run created, loaded, regenerated, or upgraded, as the command prints it without the flag. |
-| `boundIdentity` | string | The party name that identity is bound to, exactly as its certificate states it, and never empty. A name the command binds is at most 1024 UTF-16 code units. On a run that loaded or upgraded an identity it is the name the identity already had, whatever `--identity` gives. It can hold control and text-direction characters, so a reader escapes it before showing it. |
-| `upgradable` | boolean | `true` exactly where that identity has no ML-DSA-87 key and the runtime running the command signs with ML-DSA-87 ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#where-a-runtime-offers-ml-dsa-87)), so `--upgrade` can add one: the condition under which the command names `--upgrade` on stderr. |
-| `replacedFingerprint` | optional string | On an `--upgrade` that replaced the identity, the fingerprint of the certificate it replaced. Absent on every other run, an `--upgrade` of an identity that already had an ML-DSA-87 key included. |
+| `fingerprint` | string | The fingerprint of the signing certificate the run created, loaded, or regenerated, as the command prints it without the flag. |
+| `boundIdentity` | string | The party name that identity is bound to, exactly as its certificate states it, and never empty. A name the command binds is at most 1024 UTF-16 code units. On a run that loaded an identity it is the name the identity already had, whatever `--identity` gives. It can hold control and text-direction characters, so a reader escapes it before showing it. |
 
 Every byte of the line is printable ASCII: a fingerprint is unpadded base64url, and any other character of the name is written as its `\uXXXX` escape.
-A run that finds an identity and is given neither `--force` nor `--upgrade` leaves the identity file as it is, one of an earlier version included.
+A run that finds an identity and is not given `--force` leaves the identity file as it is, one of an earlier version included.
 
 ## The configuration settings line
 
