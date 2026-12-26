@@ -8,7 +8,7 @@ built by hand:
 - **[`infra/relay-cloud`](../../relay-cloud/README.md)** declares the network,
   the security group and its ports, the instance and its user-data, the
   Elastic IP, the relay's alarms and their topic, and the A records of the
-  relay's four names, `turn`, `signal`, `relay` and `registrar`. Its README
+  relay's names, `turn`, `signal`, `relay` and `registrar`. Its README
   holds the first apply and the steps that bring up a host.
 - **[`infra/account`](../../account/README.md#relay-instance-role)** declares
   the instance's role and instance profile, `alcove-relay-instance`.

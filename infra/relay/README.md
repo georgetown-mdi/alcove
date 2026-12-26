@@ -1095,10 +1095,10 @@ its maximum run time:
 - **The maximums.** The pull's hour is the bound `pull.sh`'s own timeouts are
   sized to (its header). The OS update's hour is more than twice the 23-minute
   upgrade measured under [OS updates](#os-updates). The verification's 30
-  minutes are a working value. `verify.sh`'s own timeouts, were each reached,
-  sum to about 26 minutes with one front route, five more where the registrar
-  enrolls without a token and four more with the WebSocket relay, and each
-  service's [further name](#adding-a-name) adds up to two and a half. The
+  minutes are a working value. `verify.sh`'s own time limits, were each reached,
+  sum to about 25 minutes with every option on and two names for each service
+  (`scripts/relay-verify-time.test.mjs`, which fails past the unit's maximum),
+  and each service's [further name](#adding-a-name) adds a minute or less. The
   renewals' 10 minutes are a working value, not a measured one: neither
   `renew.sh` bounds its ACME client.
 - **A host that was down** at a job's start runs the renewals and the

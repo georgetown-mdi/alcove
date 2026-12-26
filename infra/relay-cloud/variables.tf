@@ -1,5 +1,5 @@
-# Every account-specific value is a variable with no default, so a missing
-# terraform.tfvars fails the plan rather than reaching a wrong account.
+# Every account-specific value but second_zone is a variable with no default, so
+# a missing terraform.tfvars fails the plan rather than reaching a wrong account.
 
 locals {
   relay_name_keys = toset(["turn", "signal", "relay", "registrar"])
@@ -40,9 +40,28 @@ variable "relay_record_ids" {
   }
 }
 
+variable "second_zone" {
+  type = object({
+    zone_id     = string
+    relay_names = map(string)
+  })
+  default     = null
+  description = "A second Cloudflare zone the relay's names are also in: its id, infra/hosted's second_zone_id, and the four fully qualified names, keyed as relay_names. Unset declares nothing in it."
+
+  validation {
+    condition     = var.second_zone == null ? true : can(regex("^[0-9a-f]{32}$", var.second_zone.zone_id))
+    error_message = "second_zone.zone_id must be a Cloudflare zone id, 32 lowercase hex characters. Leave second_zone out to declare no second zone."
+  }
+
+  validation {
+    condition     = var.second_zone == null ? true : toset(keys(var.second_zone.relay_names)) == local.relay_name_keys
+    error_message = "second_zone.relay_names must have exactly the keys turn, signal, relay and registrar."
+  }
+}
+
 variable "relay_record_address" {
   type        = string
-  description = "The IPv4 address the four relay names resolve to, normally this root's relay_address output."
+  description = "The IPv4 address the relay's names resolve to, in both zones, normally this root's relay_address output."
 
   validation {
     condition     = can(cidrnetmask("${var.relay_record_address}/32"))
