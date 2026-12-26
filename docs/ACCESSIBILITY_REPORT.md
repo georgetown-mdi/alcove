@@ -95,7 +95,7 @@ These tables answer for the web application and the console. The command line ap
 | 2.3.1 Three Flashes or Below Threshold | Supports | Nothing in the applications flashes. |
 | 2.4.1 Bypass Blocks | Supports | Each page marks its main content and its navigation as landmarks and has headings, so assistive technology can go straight to the content. |
 | 2.4.2 Page Titled | Supports | Every page has a title that describes it. |
-| 2.4.3 Focus Order | Supports | The keyboard moves through controls in reading order. Focus goes to the new heading when a step changes, and into and back out of the dialogs a user opens. After the web application's question about an SFTP server's key, which opens by itself, the keyboard starts again from the top of the page. |
+| 2.4.3 Focus Order | Supports | The keyboard moves through controls in reading order. Focus goes to the new heading when a step changes, and into and back out of dialogs. |
 | 2.4.4 Link Purpose (In Context) | Supports | Each link's purpose is clear from its text or the sentence it is in. Some links that open a new tab, Help among them, do not say so; the criterion does not require it. |
 | 2.5.1 Pointer Gestures (added in WCAG 2.1) | Supports | No control needs a multi-finger or path-based gesture. A file can be chosen with a button as well as dragged. |
 | 2.5.2 Pointer Cancellation (added in WCAG 2.1) | Supports | Controls act when the pointer is released, so a press can be cancelled by moving off the control. |

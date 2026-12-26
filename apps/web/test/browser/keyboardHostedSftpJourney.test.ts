@@ -123,18 +123,22 @@ async function typeAccountByKeyboard(): Promise<void> {
   await typeInto(control("textbox", "Password"), "a-typed-password");
 }
 
-/** The question about the server's key takes focus, passes both scans, and is
- * answered yes from the keyboard. */
-async function trustKeyByKeyboard(): Promise<void> {
-  const dialog = page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE });
+const keyQuestion = () =>
+  page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE });
+
+/** The question about the server's key takes focus and passes both scans. */
+async function keyQuestionByKeyboard(): Promise<void> {
+  const dialog = keyQuestion();
   await expect.element(dialog).toMatchTextContent(FINGERPRINT);
   await expect
     .poll(() => dialog.element().contains(document.activeElement))
     .toBe(true);
   expectNoAccessibilityViolations(dialog.element());
   await expectNoAxeViolations(dialog.element());
-  await activate(control("button", "Trust this key"));
-  await expect.element(dialog).not.toBeInTheDocument();
+}
+
+async function expectQuestionClosed(): Promise<void> {
+  await expect.element(keyQuestion()).not.toBeInTheDocument();
 }
 
 test("invite over SFTP: the connection form and the server key question, from the keyboard", async () => {
@@ -146,10 +150,10 @@ test("invite over SFTP: the connection form and the server key question, from th
   await expectStepAccessible(app.container);
   await activate(control("button", "Create invitation"));
 
-  await trustKeyByKeyboard();
-  await expect
-    .element(page.getByRole("heading", { level: 1 }))
-    .toMatchTextContent("Your invitation is ready");
+  await keyQuestionByKeyboard();
+  await activate(control("button", "Trust this key"));
+  await expectQuestionClosed();
+  await expectHeadingFocused("Your invitation is ready");
   await expectStepAccessible(app.container);
   await tabTo(control("button", "Copy invitation as a link"));
 });
@@ -180,7 +184,8 @@ test("invite over SFTP: the Save your exchange file screen, from the keyboard", 
   await expectStepAccessible(app.container);
 });
 
-test("accept over SFTP: the account card and the server key question, from the keyboard", async () => {
+/** The accept flow to a started run, which asks about the server's key. */
+async function startAcceptByKeyboard(): Promise<void> {
   window.location.hash = await encodeInvitation({
     version: "2",
     linkageTerms: acceptorTerms,
@@ -208,10 +213,34 @@ test("accept over SFTP: the account card and the server key question, from the k
   await expectStepAccessible(app.container);
   await typeAccountByKeyboard();
   await activate(control("button", "Start exchange"));
+}
 
-  await trustKeyByKeyboard();
-  await expect
-    .element(page.getByRole("heading", { level: 1 }))
-    .toMatchTextContent("Exchange in progress");
+test("accept over SFTP: the account card and the server key question, from the keyboard", async () => {
+  await startAcceptByKeyboard();
+  await keyQuestionByKeyboard();
+  await activate(control("button", "Trust this key"));
+  await expectQuestionClosed();
+  await expectHeadingFocused("Exchange in progress");
   await expectStepAccessible(app.container);
 });
+
+test.each([
+  ["the no button", () => activate(control("button", "Do not trust it"))],
+  ["Escape", () => userEvent.keyboard("{Escape}")],
+])(
+  "accept over SFTP: refusing the server's key with %s puts focus on the failure",
+  async (_, refuse) => {
+    await startAcceptByKeyboard();
+    await keyQuestionByKeyboard();
+    await refuse();
+    await expectQuestionClosed();
+    await expect
+      .poll(() => document.activeElement?.getAttribute("role"))
+      .toBe("alert");
+    // Past the dialog's own return of focus, which must not take it back.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(document.activeElement?.getAttribute("role")).toBe("alert");
+    expect(document.activeElement?.textContent).toContain("was not trusted");
+    await expectStepAccessible(app.container);
+  },
+);

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button, Group, Modal, Text } from "@mantine/core";
+import { flushSync } from "react-dom";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import styles from "@styles/app.module.css";
@@ -73,7 +74,10 @@ export function useHostKeyConfirmation(
           },
         };
         open.current = request;
-        setPending(request);
+        // Rendered at once, since the dialog returns focus on closing to what
+        // had it when its open effect ran, and an effect left for later runs
+        // after the dialog has taken focus itself.
+        flushSync(() => setPending(request));
       }),
     [],
   );
