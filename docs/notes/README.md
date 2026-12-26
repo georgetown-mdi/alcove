@@ -30,6 +30,7 @@ a restatement.
 | [bound-transformed-value.md](bound-transformed-value.md) | A bound on the value a transform produces | built |
 | [broker-runtime-closure.md](broker-runtime-closure.md) | The signaling broker's runtime closure | built |
 | [browser-sftp-proxy.md](browser-sftp-proxy.md) | The browser SFTP path and its proxy | built |
+| [browser-shared-folder.md](browser-shared-folder.md) | A shared-folder exchange in the web app | measured |
 | [cascade-fan-out.md](cascade-fan-out.md) | Fan-out under the cascade strategy | built |
 | [chunked-aead-envelope.md](chunked-aead-envelope.md) | The chunked AEAD envelope's measurements | built |
 | [claude-md-spawn-cost.md](claude-md-spawn-cost.md) | CLAUDE.md's per-spawn cost and its split | built |
