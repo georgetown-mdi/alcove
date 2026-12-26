@@ -400,6 +400,26 @@ otherwise, since some operators have no Docker access and use Podman.
   under Podman on that pass.
 - The Command Prompt script chooses as the setup script does; its notes say
   how, and what its suite covers.
+- A network share needs a rootful Podman machine. Measured on Windows 11 with
+  Podman 6.1.4 on 17 December 2026, with the launcher since removed: under the
+  rootless machine the volume failed to mount with exit 126 and
+  `mount error(1): Operation not permitted`; after `podman machine stop`,
+  `podman machine set --rootful` and a start, it mounted and the console
+  answered. No exchange ran, and the setup scripts' printed lines have not been
+  run under Podman.
+
+**The printed lines' hardening flags.** Both printed commands have
+`--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges`.
+The console's also points `JOB_SFTP_CREDENTIAL_DIR` at a folder under `/tmp`.
+
+- Measured on Windows 11 against a real share with Docker engine 29.10.2 on 26
+  December 2026: each script's exchange line completed an exchange with the four
+  flags. The console with the four flags and without that variable exited at
+  start, because it could not create `/run/alcove/sftp-credentials` (`EROFS`).
+- The console line as printed has not been run on Windows. `image_smoke.yaml`
+  starts the console with the same flags and variable on Linux, and
+  `scripts/windows-setup-lines.test.mjs` keeps the scripts, the by-hand page
+  and that workflow the same.
 
 CI runs the PowerShell script to its Windows-containers refusal against the
 hosted runner's own engine, which serves Windows containers. The Command Prompt

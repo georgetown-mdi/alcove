@@ -405,6 +405,9 @@ end of part 3.
   and create it again with `,vers=3.1.1` added just before `,uid=1000` in the
   `o=` option; if that fails, `,vers=2.1`. See
   [the volume will not mount](troubleshooting.md#the-volume-will-not-mount).
+- **`Operation not permitted`, with Podman.** A rootless Podman machine cannot
+  mount a network share. [Switch it to rootful](README.md#if-you-use-podman),
+  then create the volume again.
 - **`required key not available`.** The server is refusing password
   authentication and wants a Kerberos ticket the container cannot have. See
   [the share never asks for a password](troubleshooting.md#the-share-never-asks-for-a-password).
@@ -481,6 +484,8 @@ space in its path. Replace `dropbox` with the name of your shared folder.
 
 ```powershell
 docker run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/work `
+  --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges `
+  --env JOB_SFTP_CREDENTIAL_DIR=/tmp/alcove-sftp-credentials `
   -v 'C:\alcove\partner-b\work:/work' `
   -v 'C:\alcove\partner-b\input:/input:ro' `
   -v 'alcove-sync:/rendezvous' `
@@ -491,7 +496,7 @@ docker run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/work `
 **Command Prompt:**
 
 ```text
-docker run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/work -v "C:\alcove\partner-b\work:/work" -v "C:\alcove\partner-b\input:/input:ro" -v "alcove-sync:/rendezvous" --env "JOB_RENDEZVOUS_NAME=dropbox" ghcr.io/georgetown-mdi/alcove:latest serve
+docker run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/work --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges --env JOB_SFTP_CREDENTIAL_DIR=/tmp/alcove-sftp-credentials -v "C:\alcove\partner-b\work:/work" -v "C:\alcove\partner-b\input:/input:ro" -v "alcove-sync:/rendezvous" --env "JOB_RENDEZVOUS_NAME=dropbox" ghcr.io/georgetown-mdi/alcove:latest serve
 ```
 
 Open `http://127.0.0.1:3000`, which only this PC can open, and create an

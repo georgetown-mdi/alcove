@@ -1065,7 +1065,9 @@ function Get-ConsoleCommandLines {
         A folder's name is passed even when it is empty: without the variable
         the console names the folder after its mount point, a name no partner
         could match. The registry and digest make the commands the console
-        shows name the image this PC has. #>
+        shows name the image this PC has. The console keeps a pasted SFTP
+        credential in JOB_SFTP_CREDENTIAL_DIR, whose default is on the root
+        --read-only makes unwritable. #>
     param(
         [Parameter(Mandatory = $true)][hashtable[]] $Folders,
         [Parameter(Mandatory = $true)][hashtable[]] $Mounts,
@@ -1076,7 +1078,9 @@ function Get-ConsoleCommandLines {
         [string] $Engine = 'docker'
     )
 
-    $parts = @("$Engine run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/work")
+    $parts = @("$Engine run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/work",
+        '--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges',
+        '--env JOB_SFTP_CREDENTIAL_DIR=/tmp/alcove-sftp-credentials')
     $parts += @(Get-MountParts -Mounts $Mounts -WorkFolder $WorkFolder -InputFolder $InputFolder)
     $variables = @('JOB_RENDEZVOUS', 'JOB_RENDEZVOUS_OUTBOUND')
     for ($i = 0; $i -lt $Folders.Count; $i++) {
@@ -1476,7 +1480,15 @@ try {
         if ($test.ExitCode -ge 125) {
             Write-Host ''
             Write-Bad 'The volume could not be mounted.'
-            if ($testOut -match 'invalid argument') {
+            if ($containerEngine -eq 'podman' -and $testOut -match 'mount error\(1\): Operation not permitted') {
+                Write-Note 'A rootless Podman machine cannot mount a network share. Switch the'
+                Write-Note 'machine to rootful, then run this script again:'
+                Write-Info ''
+                Write-Info '    podman machine stop'
+                Write-Info '    podman machine set --rootful'
+                Write-Info '    podman machine start'
+            }
+            elseif ($testOut -match 'invalid argument') {
                 Write-Note 'The mount options were malformed. An equals sign or a special'
                 Write-Note 'character in the password or the domain is the usual cause.'
             }
@@ -1589,6 +1601,11 @@ Write-Info 'https://alcoveproject.org/docs/CLI'
 Write-Info 'The console needs a network for its web page. To limit what it can'
 Write-Info 'reach, see "Restricting the container''s outbound network access":'
 Write-Info 'https://alcoveproject.org/docs/DEPLOYMENT'
+Write-Host ''
+Write-Info 'Signed receipts are optional: your signing key, a private key, signs a'
+Write-Info 'receipt of each exchange, so others can check later what you and your'
+Write-Info 'partner agreed. To keep the key in a folder of its own, mount that folder'
+Write-Info 'at /run/signing and set signing.identity_file in alcove.yaml to its path.'
 Write-Host ''
 Write-Warn 'Alcove writes an alcove-record-....keys.json file in the work folder.'
 Write-Note 'It is not a result: it holds the keys to the exchange. Protect it as'

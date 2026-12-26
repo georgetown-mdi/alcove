@@ -603,6 +603,11 @@ jobs:
       # branch (after dumping logs) and the success fall-through -- remove the
       # container by hand; there is no separate teardown step to rely on.
       #
+      # It starts twice: with the image's own settings, then with the hardening
+      # flags and credential directory of the console command the Windows setup
+      # scripts print, which scripts/windows-setup-lines.test.mjs holds equal to
+      # the ones here.
+      #
       # JOB_DATA_ROOT turns the job API on, which is what makes this a smoke of
       # the console rather than of the web UI alone: enabling it puts the
       # fail-closed credential-scratch setup in the startup path, and that setup
@@ -621,29 +626,39 @@ jobs:
           # Published on the loopback interface alone: the probe below reaches it
           # at 127.0.0.1, so nothing needs the runner's other interfaces to carry
           # a console with the job API enabled.
-          cid=$(docker run -d -p 127.0.0.1:3000:3000 \
-            --env JOB_DATA_ROOT=/data -v "$data":/data \
-            ${{ matrix.tag }} serve)
-          echo "started server container $cid"
+          assert_console_answers() {
+            local settings="$1" cid attempt ok=false
+            shift
+            cid=$(docker run -d -p 127.0.0.1:3000:3000 "$@" \
+              --env JOB_DATA_ROOT=/data -v "$data":/data \
+              ${{ matrix.tag }} serve)
+            echo "started server container $cid with $settings"
 
-          ok=false
-          for attempt in $(seq 1 30); do
-            if curl -fsS -o /dev/null http://127.0.0.1:3000/; then
-              echo "server answered HTTP 200 on attempt $attempt"
-              ok=true
-              break
+            for attempt in $(seq 1 30); do
+              if curl -fsS -o /dev/null http://127.0.0.1:3000/; then
+                echo "server answered HTTP 200 on attempt $attempt"
+                ok=true
+                break
+              fi
+              sleep 2
+            done
+
+            if [ "$ok" != true ]; then
+              echo "server with $settings did not answer HTTP 200 within the timeout" >&2
+              docker logs "$cid" || true
+              docker rm -f "$cid" >/dev/null 2>&1 || true
+              exit 1
             fi
-            sleep 2
-          done
 
-          if [ "$ok" != true ]; then
-            echo "server did not answer HTTP 200 within the timeout" >&2
-            docker logs "$cid" || true
             docker rm -f "$cid" >/dev/null 2>&1 || true
-            exit 1
-          fi
+          }
 
-          docker rm -f "$cid" >/dev/null 2>&1 || true
+          hardened=(
+            --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges
+            --env JOB_SFTP_CREDENTIAL_DIR=/tmp/alcove-sftp-credentials
+          )
+          assert_console_answers "the image's own settings"
+          assert_console_answers "the setup scripts' settings" "${hardened[@]}"
 
       # The Windows file-drop setup scripts run their SMB probe inside this
       # image, so the smbclient the runtime stage installs is required for that

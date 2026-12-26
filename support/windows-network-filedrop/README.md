@@ -30,7 +30,8 @@ minutes.
 
 - **Docker Desktop or Podman, running.** With Docker Desktop, the whale icon
   should be still, not animating. The scripts use Podman when Docker is not
-  installed or not running.
+  installed or not running. With Podman,
+  [switch its machine to rootful](#if-you-use-podman) first.
 - **The file-drop folder path.** Click once in the File Explorer address bar and
   it turns into text you can copy.
 - **The username and password the file server accepts for that folder.** Often
@@ -38,6 +39,24 @@ minutes.
   account for the share. If you can create a new account just for the project,
   [choosing an account](passwords.md) is five minutes well spent first - it is
   the one choice here that is awkward to undo.
+
+## If you use Podman
+
+A rootless Podman machine, which is the default, cannot mount a network share.
+Podman stops with exit 126 and `mount error(1): Operation not permitted`.
+Switch the machine to rootful before you run the script:
+
+```text
+podman machine stop
+podman machine set --rootful
+podman machine start
+```
+
+Stopping the machine stops every container in it. A rootful machine keeps its
+own images and volumes, so the script may download the image again.
+
+With Podman 6.1.4 on Windows 11, a share mounted after this switch. No exchange
+has been run that way yet. One has with Docker Desktop.
 
 ## Which version to run
 

@@ -100,6 +100,7 @@ public static class AlcoveCmdEngineStandIn {
         }
         if (System.Array.IndexOf(args, "mount") >= 0) {
             string exit = Env("ALCOVE_STANDIN_MOUNT_EXIT");
+            if (Env("ALCOVE_STANDIN_MOUNT_SAYS") != "") System.Console.Error.WriteLine(Env("ALCOVE_STANDIN_MOUNT_SAYS"));
             return exit == "" ? 0 : int.Parse(exit);
         }
         if (args.Length > 1 && args[0] == "image" && args[1] == "inspect"
@@ -236,7 +237,8 @@ public static class AlcoveCmdEngineStandIn {
         $optional = @('ALCOVE_STANDIN_IMAGE_ABSENT', 'ALCOVE_STANDIN_PULL_REFUSED',
             'ALCOVE_STANDIN_PULL_MISMATCH', 'ALCOVE_IMAGE_REGISTRY', 'ALCOVE_STANDIN_VOLUMES',
             'ALCOVE_STANDIN_DEVICE', 'ALCOVE_STANDIN_OPTIONS', 'ALCOVE_STANDIN_LIST_REFUSED',
-            'ALCOVE_STANDIN_PROBE_REFUSED', 'ALCOVE_STANDIN_MOUNT_EXIT', 'ALCOVE_STANDIN_VERSION')
+            'ALCOVE_STANDIN_PROBE_REFUSED', 'ALCOVE_STANDIN_MOUNT_EXIT', 'ALCOVE_STANDIN_MOUNT_SAYS',
+            'ALCOVE_STANDIN_VERSION')
         foreach ($name in $Environment.Keys) {
             if ($optional -notcontains $name) { throw "Invoke-CmdSetup does not set $name" }
         }
@@ -737,6 +739,25 @@ Describe 'The Command Prompt setup script''s volume' {
         Get-VolumeChange -Run $run | Should -Be ''
         $run.Lines | Should -Match ([regex]::Escape("You kept the volume 'alcove-sync' as it was."))
     }
+
+    It 'names the switch to a rootful machine when a rootless Podman machine cannot mount the volume' {
+        $refused = 'Error: mounting volume alcove-one-00000001 for container 8ed2806b7c31: mount error(1): Operation not permitted'
+        $run = Invoke-CmdSetup -Installed @('podman') -Environment @{
+            ALCOVE_STANDIN_MOUNT_EXIT = '126'; ALCOVE_STANDIN_MOUNT_SAYS = $refused }
+
+        $run.Exit | Should -Be 1 -Because $run.Lines
+        $run.Lines | Should -Match ([regex]::Escape(@(
+                    $refused,
+                    '',
+                    '  FAIL  The volume could not be mounted.',
+                    '        A rootless Podman machine cannot mount a network share. Switch the',
+                    '        machine to rootful, then run this script again:',
+                    '',
+                    '            podman machine stop',
+                    '            podman machine set --rootful',
+                    '            podman machine start') -join "`n")) -Because $run.Lines
+        ($run.Calls -join "`n") | Should -Not -Match 'machine' -Because $run.Shape
+    }
 }
 
 Describe 'The Command Prompt setup script given a pair of folders' {
@@ -753,6 +774,8 @@ Describe 'The Command Prompt setup script given a pair of folders' {
         ($run.Calls -join "`n") | Should -Match 'alcove-both-00000003:/rendezvous .* doctor mount /rendezvous/to-partner'
         (Get-PrintedCommand -Run $run -Start 'docker run --rm -p') -join "`n" | Should -BeExactly (@(
                 '  docker run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/work ^',
+                '    --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges ^',
+                '    --env JOB_SFTP_CREDENTIAL_DIR=/tmp/alcove-sftp-credentials ^',
                 "    -v `"$env:USERPROFILE\alcove\alcove-both-00000003\work:/work`" ^",
                 "    -v `"$env:USERPROFILE\alcove\alcove-both-00000003\input:/input:ro`" ^",
                 '    -v "alcove-both-00000003:/rendezvous" ^',
@@ -819,13 +842,29 @@ Describe 'The commands the Command Prompt setup script prints' {
         $run.Exit | Should -Be 0 -Because $run.Lines
         $run.Calls -join "`n" | Should -Match ([regex]::Escape("--opt device=//fs-04.agency.gov/exchange/$Folder --opt"))
         Invoke-PastedCommand -Lines (Get-PrintedCommand -Run $run -Start 'docker run --rm -p') | Should -BeExactly (
-            "docker run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/work $mounts --env JOB_RENDEZVOUS_NAME=$Folder " +
+            "docker run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/work " +
+            "--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges " +
+            "--env JOB_SFTP_CREDENTIAL_DIR=/tmp/alcove-sftp-credentials $mounts --env JOB_RENDEZVOUS_NAME=$Folder " +
             "--env JOB_IMAGE_REGISTRY=docker.io --env JOB_IMAGE_DIGEST=$script:TestImageDigest $script:DockerHubImage serve")
         Invoke-PastedCommand -Lines (Get-PrintedCommand -Run $run -Start 'docker run --rm --network none') | Should -BeExactly (
             "docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges " +
             "$mounts $script:DockerHubImage exchange --log-file=exchange.log /input/input.csv ./")
         $run.Lines | Should -Match 'Do not skip the invitation'
         $run.Output | Should -Not -Match '/sync|matches\.csv|lockless-rendezvous'
+    }
+
+    It 'come with one note that signed receipts are optional, what the signing key is, and where its folder goes' {
+        $run = Invoke-CmdSetup -Installed @('docker')
+
+        $run.Exit | Should -Be 0 -Because $run.Lines
+        $run.Lines | Should -Match ([regex]::Escape(@(
+                    '',
+                    '        Signed receipts are optional: your signing key, a private key, signs a',
+                    '        receipt of each exchange, so others can check later what you and your',
+                    '        partner agreed. To keep the key in a folder of its own, mount that folder',
+                    '        at /run/signing and set signing.identity_file in alcove.yaml to its path.',
+                    '') -join "`n")) -Because $run.Lines
+        @([regex]::Matches($run.Output, 'Signed receipts')).Count | Should -Be 1 -Because $run.Lines
     }
 
     It 'mount a certificate authority file only for the console' {
