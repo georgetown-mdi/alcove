@@ -543,7 +543,7 @@ describe("KeysTab: the built-in rule choice and the less certain mark", () => {
     const panel = document.getElementById(
       info.element().getAttribute("aria-controls") ?? "",
     )!;
-    const shown = `${BUILT_IN_RULES_INFO.explanation} How the rules were chosen`;
+    const shown = `${BUILT_IN_RULES_INFO.explanation} How the rules were chosen (opens in a new tab)`;
     await expect.poll(() => panel.textContent).toBe(shown);
     const explanation = page.elementLocator(panel).getByText(shown);
     await expect.element(explanation).not.toBeVisible();
@@ -560,9 +560,9 @@ describe("KeysTab: the built-in rule choice and the less certain mark", () => {
     await activate(control("button", "About the built-in rules"));
     await expect.element(info).toHaveAttribute("aria-expanded", "true");
     await expect.element(explanation).toBeVisible();
-    const link = page
-      .elementLocator(panel)
-      .getByRole("link", { name: "How the rules were chosen" });
+    const link = page.elementLocator(panel).getByRole("link", {
+      name: "How the rules were chosen (opens in a new tab)",
+    });
     await expect
       .element(link)
       .toHaveAttribute(

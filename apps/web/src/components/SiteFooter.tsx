@@ -1,5 +1,3 @@
-import { Anchor, VisuallyHidden } from "@mantine/core";
-
 import { alcoveVersion, buildCommit } from "@utils/clientConfig";
 import { buildLabel } from "@utils/buildLabel";
 import styles from "@styles/app.module.css";
@@ -13,6 +11,7 @@ import {
   SUPPORT_URL,
   userGuideUrl,
 } from "./projectLinks";
+import { NewTabLink } from "./NewTabLink";
 
 function footerLinks(): ReadonlyArray<{ label: string; href: string }> {
   return [
@@ -43,24 +42,16 @@ export function SiteFooter({ wide = false }: { wide?: boolean }) {
     >
       <p>
         Alcove is open-source software built by{" "}
-        <Anchor inherit href={MDI_PETS_URL} target="_blank" rel="noreferrer">
+        <NewTabLink inherit href={MDI_PETS_URL}>
           Georgetown&apos;s Massive Data Institute
-          <VisuallyHidden> (opens in a new tab)</VisuallyHidden>
-        </Anchor>
+        </NewTabLink>
         .
       </p>
       <div className={styles.siteFooterLinks}>
         {footerLinks().map(({ label, href }) => (
-          <Anchor
-            key={label}
-            inherit
-            href={href}
-            target="_blank"
-            rel="noreferrer"
-          >
+          <NewTabLink key={label} inherit href={href}>
             {label}
-            <VisuallyHidden> (opens in a new tab)</VisuallyHidden>
-          </Anchor>
+          </NewTabLink>
         ))}
       </div>
       {buildLine !== undefined && (

@@ -21,9 +21,14 @@ function hasDocumentationLink(section) {
   return section.group === "About";
 }
 
+/** The end of the accessible name of a link that opens a new tab. */
+function newTab() {
+  return h("span", { class: "visually-hidden" }, " (opens in a new tab)");
+}
+
 /** @param {string} href @param {string} text */
 function externalLink(href, text) {
-  return h("a", { href, target: "_blank", rel: "noopener" }, text);
+  return h("a", { href, target: "_blank", rel: "noopener" }, [text, newTab()]);
 }
 
 export default defineComponent({
@@ -68,7 +73,7 @@ export default defineComponent({
               target: "_blank",
               rel: "noopener",
             },
-            "Open the web app",
+            ["Open the web app", newTab()],
           ),
         ]),
       ]);

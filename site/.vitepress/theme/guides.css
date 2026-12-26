@@ -429,7 +429,7 @@ body:has(.guide-site) {
   font: 650 11px var(--sans);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--faint);
+  color: var(--secondary);
 }
 .guide-site .doc div[class*="language-"] > button.copy {
   position: absolute;

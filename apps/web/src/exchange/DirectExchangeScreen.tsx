@@ -37,6 +37,7 @@ import {
   resolveCsvDelimiter,
 } from "@components/csvDelimiterChoice";
 import { AppPage } from "@components/AppPage";
+import { NewTabLink } from "@components/NewTabLink";
 import { ServerFilePicker } from "@console/ServerFilePicker";
 import styles from "@styles/app.module.css";
 import { usesSeparateFolders } from "@console/sftpConnectionChoice";
@@ -306,14 +307,9 @@ export function DirectExchangeScreen() {
           <p>
             Quick exchanges run in the self-hosted Alcove console or the
             command-line tool. See the{" "}
-            <Anchor
-              href={CONSOLE_INSTRUCTIONS_URL}
-              target="_blank"
-              rel="noreferrer"
-              inherit
-            >
+            <NewTabLink href={CONSOLE_INSTRUCTIONS_URL} inherit>
               instructions for starting the console
-            </Anchor>
+            </NewTabLink>
             , or go{" "}
             <Anchor component={Link} to="/" inherit>
               back to the start

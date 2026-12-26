@@ -228,7 +228,11 @@ describe("the command-line export hands over two files", () => {
       .toBeInTheDocument();
     // The credential-at-rest posture is cited, not restated.
     await expect
-      .element(page.getByRole("link", { name: "Key file security" }))
+      .element(
+        page.getByRole("link", {
+          name: "Key file security (opens in a new tab)",
+        }),
+      )
       .toHaveAttribute(
         "href",
         "https://alcoveproject.org/docs/SECURITY_DESIGN#key-file-security",
@@ -286,7 +290,11 @@ describe("the command-line export hands over two files", () => {
       FOLDER_OWNED_BY_IMAGE_ACCOUNT_NOTE,
     );
     await expect
-      .element(page.getByRole("link", { name: "Editing the scheduled lines" }))
+      .element(
+        page.getByRole("link", {
+          name: "Editing the scheduled lines (opens in a new tab)",
+        }),
+      )
       .toHaveAttribute(
         "href",
         "https://alcoveproject.org/docs/MANAGED_EXCHANGE#editing-the-scheduled-lines",

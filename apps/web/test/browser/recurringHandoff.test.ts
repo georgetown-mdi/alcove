@@ -206,7 +206,11 @@ describe("RecurringHandoff panel", () => {
     expect(text()).not.toContain(".alcove.key");
 
     await expect
-      .element(page.getByRole("link", { name: "recurring exchange reference" }))
+      .element(
+        page.getByRole("link", {
+          name: "recurring exchange reference (opens in a new tab)",
+        }),
+      )
       .toHaveAttribute(
         "href",
         "https://alcoveproject.org/docs/CLI#recurring-exchange",

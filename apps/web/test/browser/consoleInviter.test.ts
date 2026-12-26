@@ -657,7 +657,7 @@ describe("console inviter file picker states", () => {
   test("Help opens the instructions for starting the console", async () => {
     stubJobApi({ listing: { configured: true, files: [] } });
     app.render(createElement(InviterScreen));
-    const help = page.getByRole("link", { name: "Help" });
+    const help = page.getByRole("link", { name: "Help (opens in a new tab)" });
     await expect
       .element(help)
       .toHaveAttribute("href", "https://alcoveproject.org/console-start");

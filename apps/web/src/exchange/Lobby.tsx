@@ -31,6 +31,7 @@ import { addSampleInputs } from "@psi/jobClient/workInputClient";
 import { AppPage } from "@components/AppPage";
 import { HOSTED_WEB_APP_ADDRESS } from "@console/signalingServerModel";
 import { INVITATION_FILE_CHOOSER_TEXT } from "@console/invitationFileChooserText";
+import { NewTabLink } from "@components/NewTabLink";
 import { WorkingFolderCard } from "@console/WorkingFolderCard";
 import { WorkingFolderFileChooser } from "@console/WorkingFolderFileChooser";
 import { loadSavedExchanges } from "@recurring/savedExchangesLoad";
@@ -321,15 +322,9 @@ export function Lobby() {
         </div>
         <p className={`${styles.sub} ${styles.small}`}>
           First time here? Follow the{" "}
-          <Anchor
-            inherit
-            href={userGuideUrl()}
-            target="_blank"
-            rel="noreferrer"
-          >
+          <NewTabLink inherit href={userGuideUrl()}>
             step-by-step instructions
-            <VisuallyHidden> (opens in a new tab)</VisuallyHidden>
-          </Anchor>{" "}
+          </NewTabLink>{" "}
           to run an exchange.
         </p>
         <p className={`${styles.sub} ${styles.small}`}>
@@ -348,15 +343,9 @@ export function Lobby() {
               the invite screen, where you choose the first one. To run both
               sides, choose WebRTC when you create the invitation, then accept
               it in the{" "}
-              <Anchor
-                inherit
-                href={HOSTED_WEB_APP_ADDRESS}
-                target="_blank"
-                rel="noreferrer"
-              >
+              <NewTabLink inherit href={HOSTED_WEB_APP_ADDRESS}>
                 public Alcove web app
-                <VisuallyHidden> (opens in a new tab)</VisuallyHidden>
-              </Anchor>{" "}
+              </NewTabLink>{" "}
               with the second file.
             </>
           ) : (
@@ -382,15 +371,9 @@ export function Lobby() {
           <p className={`${styles.sub} ${styles.small}`}>
             For SFTP, a shared folder, or scheduled runs on your own servers,
             see the{" "}
-            <Anchor
-              inherit
-              href={INSTRUCTIONS_URL}
-              target="_blank"
-              rel="noreferrer"
-            >
+            <NewTabLink inherit href={INSTRUCTIONS_URL}>
               instructions for the other ways to use Alcove
-              <VisuallyHidden> (opens in a new tab)</VisuallyHidden>
-            </Anchor>
+            </NewTabLink>
             .
           </p>
         )}

@@ -3860,7 +3860,11 @@ describe("AcceptorScreen: the review's Allowed relays", () => {
       .element(allowedField())
       .toHaveAccessibleDescription(ALLOWED_RELAYS_FIELD_DESCRIPTION);
     await expect
-      .element(page.getByRole("link", { name: "More about Allowed relays" }))
+      .element(
+        page.getByRole("link", {
+          name: "More about Allowed relays (opens in a new tab)",
+        }),
+      )
       .toHaveAttribute(
         "href",
         "https://alcoveproject.org/docs/WEB_APP#allowed-relays",

@@ -219,7 +219,7 @@ describe("lobby link to the step-by-step instructions", () => {
     build.console = false;
     app.render(createElement(DirectExchangeScreen));
     const link = page.getByRole("link", {
-      name: "instructions for starting the console",
+      name: "instructions for starting the console (opens in a new tab)",
       exact: true,
     });
     await expect

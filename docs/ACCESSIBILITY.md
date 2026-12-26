@@ -144,7 +144,7 @@ The console keyboard-only journeys reach the states that need input, and run the
 | Reflow and text spacing | no content past the viewport edge and no clipped text, at 320 CSS pixels and under the WCAG text-spacing overrides, on every route state, each console state, and each journey step | `browser/reflowChecks.ts`, `browser/reflow.test.ts`, `browser/textSpacing.test.ts`, `browser/consoleAccessibility.test.ts`, the keyboard journeys |
 | Hover and focus content | tooltips dismiss with Escape and stay open while the pointer moves onto them; the cleaning preview's badges open their detail on focus | `browser/hoverContent.test.ts` |
 | Dialogs | a confirm opened from the keyboard holds focus, passes both scans, and closes with Escape back to its trigger | `browser/dialogKeyboard.test.ts` |
-| Source checks | page titles, page language, zoom, and what the app does not have (media, shortcuts, motion input, dialogs Escape cannot close) | `unit/wcagSourceChecks.test.ts` |
+| Source checks | page titles, page language, zoom, links that open a new tab, and what the app does not have (media, shortcuts, motion input, dialogs Escape cannot close) | `unit/wcagSourceChecks.test.ts` |
 
 axe runs inside the mounted page, not the whole document, because the test runner owns the document.
 The document-level facts axe would check there (title, language, viewport) are read from source by `unit/wcagSourceChecks.test.ts` instead.
@@ -188,7 +188,7 @@ Those source checks read every file under `apps/web/src`, the console's cards in
 | 2.4.1 Bypass Blocks | A | The rule scan's `page-main` rule holds one main landmark per page; the exchange screens' top bar is a named navigation landmark. | New check | Supports | Each page marks its main content and its navigation as landmarks and has headings, so assistive technology can go straight to the content. |
 | 2.4.2 Page Titled | A | `unit/wcagSourceChecks.test.ts` requires a title on every route; it found the recurring exchange page without one. | New check | Supports | Every page has a title that describes it. |
 | 2.4.3 Focus Order | A | The rule scan's `positive-tabindex` rule; the journeys assert where focus lands at each step; `browser/useOpenCloseFocus.test.ts`; `browser/dialogKeyboard.test.ts`. The question about an SFTP server's key opens by itself during a run: a yes returns focus to the run's heading, and a no or Escape puts it on the failure (`browser/keyboardHostedSftpJourney.test.ts`). | Test | Supports | The keyboard moves through controls in reading order. Focus goes to the new heading when a step changes, and into and back out of dialogs. |
-| 2.4.4 Link Purpose (In Context) | A | The rule scan's `control-name` rule and axe's `link-name`. Most links that open a new tab say so in their name; the Help link (`apps/web/src/exchange/TopBar.tsx`) and some links to the documentation do not, which this criterion does not require. | Test | Supports | Each link's purpose is clear from its text or the sentence it is in. Some links that open a new tab, Help among them, do not say so; the criterion does not require it. |
+| 2.4.4 Link Purpose (In Context) | A | The rule scan's `control-name` rule and axe's `link-name`. A link that opens a new tab ends its name with "(opens in a new tab)" (`apps/web/src/components/NewTabLink.tsx`); `unit/wcagSourceChecks.test.ts` fails on one that does not. | New check | Supports | Each link's purpose is clear from its text or the sentence it is in. A link that opens a new tab says so in its name. |
 | 2.4.5 Multiple Ways | AA | Each page outside an exchange's steps has more than one way in. The start page links to the verify and recurring exchange pages (`browser/accessibilityRuleScan.test.ts`). A finished run's record note (`apps/web/src/exchange/RunSurface.tsx`) and a recurring exchange's run accounting (`apps/web/src/recurring/ManagedExchangeDetail.tsx`) also link to the verify page. The confirmation after saving an exchange links to the recurring exchanges (`apps/web/src/exchange/ManageExchangeOffer.tsx`). The console has no recurring exchange pages; its start page links to the verify page and quick exchange (`apps/web/src/exchange/Lobby.tsx`), which `browser/consoleAccessibility.test.ts` asserts. Every other page is a step of an exchange, which the criterion excepts. | New check | Supports | Each page outside the steps of an exchange can be reached in more than one way. The other pages are steps in a process, which the criterion excepts. |
 | 2.4.6 Headings and Labels | AA | The rule scan's `page-h1`, `heading-skip`, and `control-name` rules. That each heading and label describes its topic is a judgment the review of each screen makes. | Test | Supports | Each page has one main heading, and headings and field labels say what they are for. |
 | 2.4.7 Focus Visible | AA | Every element a Tab press focuses in the journeys, the control a journey then activates included, must look different focused from how it looked before the press (`browser/keyboardOnly.ts`, held against fixtures by `browser/focusIndicator.test.ts`). The console's SFTP form journey found that a field showing an error drew no focus indicator, since Mantine keeps the error border on focus; such a field takes the focus ring (`apps/web/src/styles/app.module.css`). | New check | Supports | Every control the tests reached with the keyboard shows a visible focus indicator. |
@@ -284,13 +284,13 @@ The rows for 502 and 503 therefore turn on the command line application, whose t
 
 ### Chapter 6: Support documentation and services
 
-The scan 602.3 rests on ran axe-core's WCAG 2.1 A and AA rules on 2026-12-26 over the 98 pages the site build made that day, in the light and dark schemes, and measured each page's width at 320 CSS pixels.
+The scan 602.3 rests on ran axe-core's WCAG 2.1 A and AA rules and its `label-content-name-mismatch` rule on 2026-12-26 over the 100 pages the site build made that day, each as it first loads, in the light and dark schemes and at widths of 1280 and 320 CSS pixels, and measured each page's width at 320.
 It was run once by hand and is not a check in this repository.
 
 | Criterion | Evidence | Kind | Conformance | Remarks |
 | --- | --- | --- | --- | --- |
 | 602.2 Accessibility and Compatibility Features | [CLI.md](CLI.md#progress-while-a-long-run-works) explains turning off the redrawn line for a screen reader. No page explains keyboard use, zoom, or the light and dark schemes of the web application or the console. | Judgment | Partially Supports | The command line guide explains how to turn off the line that redraws itself, for use with a screen reader. The guides to the web application and the console do not describe their accessibility features, such as use by keyboard. |
-| 602.3 Electronic Support Documentation | The scan above. Text under 4.5:1 on 27 pages in light and 21 in dark, all in code samples and their language labels (as low as 2.87:1); the search button's name leaves out its keyboard hint on the 80 reference pages; `CONTRIBUTING.md`, `LICENSE.md`, and `docs/spec/CONTAINER_IMAGES.md` scroll sideways at 320 pixels. No other rule failed. | Judgment | Partially Supports | The documentation is published as web pages. An automated scan of all 98 pages found low contrast in code samples and their labels on 27 pages, a search button whose name for assistive technology leaves out part of its visible text on 80 pages, and three pages that scroll sideways at high zoom. The documentation has not been assessed against the criteria a scan cannot decide. |
+| 602.3 Electronic Support Documentation | The scan above: no rule failed, no page scrolled sideways, and the text of code samples and their language labels measured 4.5:1 or more. The highlighter themes are chosen for that contrast (`site/.vitepress/config.mjs`), and the reference pages' language label takes a darker color (`site/.vitepress/theme/reference.css`). The search box's results and the menus a narrow screen opens were not scanned. | Judgment | Partially Supports | The documentation is published as web pages. An automated scan of all 100 pages in the light and dark color schemes found no failure and no page that scrolls sideways at high zoom. The scan did not open the search results or menus, and the documentation has not been assessed against the criteria a scan cannot decide. |
 | 602.4 Alternate Formats for Non-Electronic Support Documentation | All documentation is electronic. | Not applicable | Not Applicable | Alcove has no printed documentation. |
 | 603.2 Information on Accessibility and Compatibility Features | [SUPPORT.md](../SUPPORT.md) names no accessibility topic and points to the documentation, which 602.2 finds incomplete. | Judgment | Partially Supports | Questions about accessibility can be asked through the project's public issue page, where maintainers answer as time allows. The information they can point to is incomplete, as 602.2 says. |
 | 603.3 Accommodation of Communication Needs | [SUPPORT.md](../SUPPORT.md): GitHub issues are the one general support channel, with no service-level agreement. | Judgment | Partially Supports | Support is by text on GitHub, so it needs no speech or hearing. It needs a GitHub account, and no other channel is offered to a person who cannot use that site. |
@@ -301,8 +301,8 @@ These count the WCAG criteria by kind of evidence; the conformance report counts
 
 | Kind | Criteria |
 | --- | --- |
-| Test | 11 |
-| New check | 15 |
+| Test | 10 |
+| New check | 16 |
 | Judgment | 16 |
 | Not applicable | 8 |
 | All A and AA criteria | 50 |
@@ -312,7 +312,7 @@ These count the WCAG criteria by kind of evidence; the conformance report counts
 These are known and not yet closed:
 
 - **Screens no keyboard test reaches.** They are listed under [How it was evaluated](#how-it-was-evaluated).
-- **The documentation site (602.3).** The contrast of code samples, the search button's name, and three pages that scroll sideways at 320 pixels.
+- **The documentation site (602.3).** The search results and menus are not scanned, and the criteria a scan cannot decide are not assessed.
 - **The guides (602.2).** None describes the accessibility features of the web application or the console.
 - **The command line (501.1).** Its output has no criterion-by-criterion WCAG assessment.
 - **High contrast modes, screen magnifiers, and speech input.** None has been tried.

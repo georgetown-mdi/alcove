@@ -1,0 +1,36 @@
+/* Corrections to the default theme on the reference pages, for WCAG 2.1 AA. */
+
+/* The default language label is under 4.5:1 on the code block (1.4.3). */
+:root {
+  --vp-code-lang-color: var(--vp-c-text-2);
+}
+
+/* An indented code block gets no scrolling wrapper from VitePress, so it wraps
+   (1.4.10). A fenced one scrolls. */
+.vp-doc :not([class*="language-"]) > pre > code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The default theme removes the search button's text on a narrow screen. The
+   button takes its name from its content (config.mjs), so the text stays in
+   the page, out of sight. */
+@media (max-width: 767px) {
+  .VPNavBar .DocSearch-Button .DocSearch-Button-Placeholder {
+    display: block;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* The out-of-sight note on a new-tab link is positioned against its link, so
+   one in a table that scrolls does not widen the page (1.4.10). */
+a:has(> .visually-hidden) {
+  position: relative;
+}

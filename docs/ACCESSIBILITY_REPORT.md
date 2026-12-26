@@ -101,7 +101,7 @@ These tables answer for the web application and the console. The command line ap
 | 2.4.1 Bypass Blocks | Supports | Each page marks its main content and its navigation as landmarks and has headings, so assistive technology can go straight to the content. |
 | 2.4.2 Page Titled | Supports | Every page has a title that describes it. |
 | 2.4.3 Focus Order | Supports | The keyboard moves through controls in reading order. Focus goes to the new heading when a step changes, and into and back out of dialogs. |
-| 2.4.4 Link Purpose (In Context) | Supports | Each link's purpose is clear from its text or the sentence it is in. Some links that open a new tab, Help among them, do not say so; the criterion does not require it. |
+| 2.4.4 Link Purpose (In Context) | Supports | Each link's purpose is clear from its text or the sentence it is in. A link that opens a new tab says so in its name. |
 | 2.5.1 Pointer Gestures (added in WCAG 2.1) | Supports | No control needs a multi-finger or path-based gesture. A file can be chosen with a button as well as dragged. |
 | 2.5.2 Pointer Cancellation (added in WCAG 2.1) | Supports | Controls act when the pointer is released, so a press can be cancelled by moving off the control. |
 | 2.5.3 Label in Name (added in WCAG 2.1) | Supports | The name a control gives to assistive technology contains the text shown on it. |
@@ -198,7 +198,7 @@ These tables answer for the web application and the console. The command line ap
 | Criteria | Conformance level | Remarks and explanations |
 | --- | --- | --- |
 | 602.2 Accessibility and Compatibility Features | Partially Supports | The command line guide explains how to turn off the line that redraws itself, for use with a screen reader. The guides to the web application and the console do not describe their accessibility features, such as use by keyboard. |
-| 602.3 Electronic Support Documentation | Partially Supports | The documentation is published as web pages. An automated scan of all 98 pages found low contrast in code samples and their labels on 27 pages, a search button whose name for assistive technology leaves out part of its visible text on 80 pages, and three pages that scroll sideways at high zoom. The documentation has not been assessed against the criteria a scan cannot decide. |
+| 602.3 Electronic Support Documentation | Partially Supports | The documentation is published as web pages. An automated scan of all 100 pages in the light and dark color schemes found no failure and no page that scrolls sideways at high zoom. The scan did not open the search results or menus, and the documentation has not been assessed against the criteria a scan cannot decide. |
 | 602.4 Alternate Formats for Non-Electronic Support Documentation | Not Applicable | Alcove has no printed documentation. |
 | 603.2 Information on Accessibility and Compatibility Features | Partially Supports | Questions about accessibility can be asked through the project's public issue page, where maintainers answer as time allows. The information they can point to is incomplete, as 602.2 says. |
 | 603.3 Accommodation of Communication Needs | Partially Supports | Support is by text on GitHub, so it needs no speech or hearing. It needs a GitHub account, and no other channel is offered to a person who cannot use that site. |

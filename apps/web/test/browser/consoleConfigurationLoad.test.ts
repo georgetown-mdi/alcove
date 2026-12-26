@@ -2957,7 +2957,7 @@ describe("the review step of an opened configuration's run", () => {
     await expect
       .element(
         page.getByRole("link", {
-          name: "In a configuration file, this is algorithm: psi-c.",
+          name: "In a configuration file, this is algorithm: psi-c. (opens in a new tab)",
         }),
       )
       .toHaveAttribute("href", CONSOLE_ALGORITHM_GUIDE_URL);
