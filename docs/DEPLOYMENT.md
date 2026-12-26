@@ -869,11 +869,16 @@ On any platform:
 
 The CLI role runs on Kubernetes as a Job: one pod conducts one exchange and exits, and its exit code is the outcome. The manifests below provision the key file once with a Job, then run the exchange on a schedule with a CronJob. The same manifests install as a Helm chart ([Installing with Helm](#installing-with-helm)). The console role is not covered.
 
-**Run on kind and on MicroShift.** The manifests are applied on every image change to a local kind cluster under the Pod Security `restricted` profile, once as the image's own user and once as an arbitrary uid with gid 0, on each Kubernetes version below ([TESTING.md](TESTING.md#kubernetes-example-check)).
+**Run on kind, MicroShift, and OpenShift Local.** The manifests are applied on every image change to a local kind cluster under the Pod Security `restricted` profile, once as the image's own user and once as an arbitrary uid with gid 0, on each Kubernetes version below ([TESTING.md](TESTING.md#kubernetes-example-check)).
 
-They were also run once by hand on MicroShift 4.19 (the OKD build, Kubernetes 1.32.8, CRI-O, arm64) under `restricted-v2` with no SCC grant, with an image built from staging after v0.9.0-beta.1: that release does not yet have the numeric `USER` and group-0 ownership these steps rely on. The SFTP and WebRTC exchanges each completed the provisioning Job and a scheduled run, and the chart with `podSecurityContext.fsGroup: null` was admitted and ran.
+They were also run once by hand on two OpenShift builds, under `restricted-v2` with no SCC grant. On each, the SFTP and WebRTC exchanges completed the provisioning Job and a scheduled run.
 
-Not exercised: OpenShift Local itself, a managed cluster, `ClusterImagePolicy` (MicroShift does not serve it), and SELinux labeling (the node's kernel had none). Confirm the key file's mode on your cluster, as below.
+- **MicroShift 4.19** (the OKD build, Kubernetes 1.32.8, CRI-O, arm64), with an image built from staging after v0.9.0-beta.1: that release does not yet have the numeric `USER` and group-0 ownership these steps rely on. The chart with `podSecurityContext.fsGroup: null` was admitted and ran.
+- **OpenShift Local 2.66.0** (OpenShift 5.0.3, Kubernetes 1.36.6, arm64), a single-node cluster on one Mac, with the partner on the same Mac, outside the cluster. The image was built from staging after v0.9.0-beta.2, and both `fsGroup: 1000` lines were deleted. The node ran SELinux in enforcing mode. The chart with `podSecurityContext.fsGroup: null` was linted and admitted by a server dry run, and was not run.
+
+Not exercised: a managed cluster, a cluster of more than one node, and OpenShift on amd64. Confirm the key file's mode on your cluster, as below.
+
+OpenShift's `ClusterImagePolicy` refused the signed release image ([Admitting only the released image](#admitting-only-the-released-image)).
 
 #### Versions tested
 
@@ -884,20 +889,20 @@ CI tests the oldest and the newest Kubernetes minor version the Kubernetes proje
 | Kubernetes | 1.35.8 | 2026-12-10 | [run history](https://github.com/georgetown-mdi/alcove/actions/workflows/image_smoke.yaml) |
 | Kubernetes | 1.37.0 | 2026-12-10 | [run history](https://github.com/georgetown-mdi/alcove/actions/workflows/image_smoke.yaml) |
 | MicroShift (OKD) | 4.19, Kubernetes 1.32.8 | - | 2026-12-10, one run by hand, not in CI |
-| OpenShift Local | not yet chosen | - | not yet run |
+| OpenShift Local | 2.66.0: OpenShift 5.0.3, Kubernetes 1.36.6 | - | 2026-12-25, one run by hand, not in CI: provisioning and a scheduled exchange, over SFTP and over WebRTC, under `restricted-v2` with no SCC grant, both `fsGroup` lines deleted |
 
 #### The user the pod runs as
 
 - **Set no `runAsUser`.** The image's `USER` is numeric, `1000:1000`, so a pod with `runAsNonRoot: true` and no `runAsUser` is admitted under the `restricted` profile and runs as uid 1000. A named user would be refused at container start, since the kubelet cannot tell whether a name is root.
-- **OpenShift picks the uid.** Its default `restricted-v2` SCC runs the pod as a uid from the namespace's range, with gid 0. The image's `/work` and home directory belong to group 0 with the owner's permissions, so that uid can write them. An explicit `runAsUser` works the same way; give it `runAsGroup: 0`.
-- **`fsGroup` makes the volumes writable.** Most storage presents a new volume owned by root, and `fsGroup` hands it to that group. The example sets `fsGroup: 1000`, the image's gid. On OpenShift, delete the line: the SCC assigns one from the namespace's range, and refuses a value outside it, as MicroShift's `restricted-v2` refused `fsGroup: 1000`. With the line deleted, the pod writes its volumes only where the storage applies the assigned `fsGroup` or creates writable directories: on a CSI driver with `fsGroupPolicy: None`, the volume stayed root-owned with mode `0755` and the pod could not write it. Set the claims' `storageClassName` to a class whose CSI driver applies `fsGroup`, as one with `fsGroupPolicy: File` did on MicroShift.
-- **`fsGroupChangePolicy: OnRootMismatch`** applies that ownership only while the volume's top directory does not already have it. With the default, `Always`, the kubelet re-applies group ownership at every pod start, and on a kind `local` volume that left `.alcove.key` at mode `0660` for the next run, which the CLI only warns about ([Key file security](SECURITY_DESIGN.md#key-file-security)); under `OnRootMismatch` it stayed `0600`. A CSI driver with `fsGroupPolicy: File` on MicroShift gave the same two results, `0660` under `Always` and `0600` under `OnRootMismatch`. Storage drivers apply `fsGroup` differently, so check yours after the second run: its log must not hold the warning `/run/key/.alcove.key has permissions 0660`.
+- **OpenShift picks the uid.** Its default `restricted-v2` SCC runs the pod as a uid from the namespace's range, with gid 0. The image's `/work` and home directory belong to group 0 with the owner's permissions, so that uid can write them. On OpenShift Local each pod ran as the first uid of its project's range, with gid 0. An explicit `runAsUser` works the same way; give it `runAsGroup: 0`.
+- **`fsGroup` makes the volumes writable.** Most storage presents a new volume owned by root, and `fsGroup` hands it to that group. The example sets `fsGroup: 1000`, the image's gid. On OpenShift, delete the line: the SCC assigns one from the namespace's range, and refuses a value outside it, as `restricted-v2` refused `fsGroup: 1000` on MicroShift and on OpenShift Local. With the line deleted, the pod writes its volumes only where the storage applies the assigned `fsGroup` or creates writable directories: on a CSI driver with `fsGroupPolicy: None`, the volume stayed root-owned with mode `0755` and the pod could not write it. Set the claims' `storageClassName` to a class whose CSI driver applies `fsGroup`, as one with `fsGroupPolicy: File` did on MicroShift and on OpenShift Local.
+- **`fsGroupChangePolicy: OnRootMismatch`** applies that ownership only while the volume's top directory does not already have it. With the default, `Always`, the kubelet re-applies group ownership at every pod start, and on a kind `local` volume that left `.alcove.key` at mode `0660` for the next run, which the CLI only warns about ([Key file security](SECURITY_DESIGN.md#key-file-security)); under `OnRootMismatch` it stayed `0600`. A CSI driver with `fsGroupPolicy: File` gave the same two results on MicroShift and on OpenShift Local, `0660` under `Always` and `0600` under `OnRootMismatch`. Storage drivers apply `fsGroup` differently, so check yours after the second run: its log must not hold the warning `/run/key/.alcove.key has permissions 0660`.
 
 #### The container's security settings
 
 The pods set the four settings strict cluster baselines ask for, all of which the `restricted` profile and OpenShift's `restricted-v2` SCC admit:
 
-- **`readOnlyRootFilesystem: true`.** A `filedrop` exchange writes only to the paths it is given: the key file's volume, the results folder on the data volume, and the shared folder. It writes nothing under the image's own `/work`, which is the working directory, so every path in the pod's arguments is absolute. It writes nothing under the home directory either, which Alcove uses only to expand a `~` you wrote yourself. An `sftp` or `webrtc` exchange ran on a read-only root on MicroShift, not in the kind check ([TESTING.md](TESTING.md#kubernetes-example-check)).
+- **`readOnlyRootFilesystem: true`.** A `filedrop` exchange writes only to the paths it is given: the key file's volume, the results folder on the data volume, and the shared folder. It writes nothing under the image's own `/work`, which is the working directory, so every path in the pod's arguments is absolute. It writes nothing under the home directory either, which Alcove uses only to expand a `~` you wrote yourself. An `sftp` or `webrtc` exchange ran on a read-only root on MicroShift and on OpenShift Local, not in the kind check ([TESTING.md](TESTING.md#kubernetes-example-check)).
 - **`/tmp` is an `emptyDir`**, the one writable path outside the volumes. `alcove doctor probe` writes the SMB credentials file it hands `smbclient`, and the small files it copies to the share, to a directory it creates under `/tmp` and removes when it finishes ([Checking a network shared folder](CLI.md#checking-a-network-shared-folder)). A `filedrop` exchange and `alcove doctor mount` write nothing there. The volume is memory-backed so the credentials file never reaches the node's disk. Whether `smbclient` itself writes anywhere else under a read-only root has not been measured.
 - **`capabilities: drop: [ALL]`** and **`allowPrivilegeEscalation: false`**, on the container. The CLI needs no capability.
 - **`seccompProfile: RuntimeDefault`**, on the pod.
@@ -939,7 +944,7 @@ What the pod reaches outbound depends on the channel; the full tables are in [Ne
 
 - **`sftp`**: TCP to the SFTP server's host and port, 22 by default, and DNS unless the server is named by address.
 - **`filedrop`**: nothing; the shared folder is a volume.
-- **`webrtc`**: the coordination server over WSS, TCP 443; the STUN servers your configuration and the accepted invitation name, and `stun.l.google.com:19302` where neither names one (a pod on MicroShift reached it over UDP and got an answer); the TURN relay; and any other row of [CLI over WebRTC](#cli-over-webrtc) your configuration names, such as a WebSocket relay or a relay registrar. An invitation from a hosted site whose build names the project relay's STUN server, `turn.data-bridge.org` on UDP 3478, names it beside the relay, and the relay then learns the pod's public address ([PRIVACY.md](../PRIVACY.md#what-supporting-services-can-observe)).
+- **`webrtc`**: the coordination server over WSS, TCP 443; the STUN servers your configuration and the accepted invitation name, and `stun.l.google.com:19302` where neither names one (a pod on MicroShift and one on OpenShift Local reached it over UDP and got an answer); the TURN relay; and any other row of [CLI over WebRTC](#cli-over-webrtc) your configuration names, such as a WebSocket relay or a relay registrar. An invitation from a hosted site whose build names the project relay's STUN server, `turn.data-bridge.org` on UDP 3478, names it beside the relay, and the relay then learns the pod's public address ([PRIVACY.md](../PRIVACY.md#what-supporting-services-can-observe)).
 
 A `NetworkPolicy` matches addresses, not names, so an allowlist for a named server is kept up to date by hand.
 
@@ -1339,7 +1344,12 @@ The example is two [Kyverno](https://kyverno.io/) `ImageValidatingPolicy` object
 - **Limit: ephemeral containers.** Neither policy names the containers `kubectl debug` adds to a pod, and the cluster run did not test one.
 - **Kyverno 1.19.** Neither policy below has been run on it. A `ClusterPolicy`, which Kyverno 1.20 no longer accepts, admitted release v0.9.0-beta.1's image on 1.19.2 only with `type: SigstoreBundle` on its `verifyImages` rule.
 
-The release signs with Cosign 3, which stores the signature as a Sigstore bundle. The Sigstore policy-controller does not yet verify that format: version 0.13.1 refuses the release image. Whether OpenShift's own `ClusterImagePolicy` verifies it has not been tried.
+The release signs with Cosign 3, which stores the signature as a Sigstore bundle. Two other admission checks have refused the signed release image:
+
+- **The Sigstore policy-controller** does not yet verify that format: version 0.13.1 refuses the image.
+- **OpenShift's own `ClusterImagePolicy`**, naming the release workflow's identity, refused v0.9.0-beta.2's image from Docker Hub on OpenShift Local (OpenShift 5.0.3). The pod did not start: `SignatureValidationFailed`, `A signature was required, but no signature exists`. The same image was pulled once the policy was removed ([the evidence](notes/cosign-keyless-signing.md#admission)).
+
+Do not apply either check to Alcove's image. Check the signature with `cosign verify` ([Verifying a Release](RELEASES.md#container-image)) and name the image by the digest you checked, or check at admission with the Kyverno policies below, which have not been run on OpenShift.
 
 What the release workflow publishes for each image:
 

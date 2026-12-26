@@ -151,8 +151,8 @@ both registries. Five runs, read from their logs:
   default, and admits both with `type: SigstoreBundle`, its main-only control
   refusing.
 
-OpenShift's own `ClusterImagePolicy` was not tried. The probe branch was
-deleted, and the runs' logs expire.
+These runs did not try OpenShift's own `ClusterImagePolicy`. The probe branch
+was deleted, and the runs' logs expire.
 
 A run on the maintainer's machine on 2026-12-17 applied both policies together
 to release v0.9.0-beta.2's image on both registries: Kubernetes 1.37.0, Kyverno
@@ -277,6 +277,24 @@ or two above the commands issued:
 - Creating a pod took about 1 s where its attestation was verified for the
   first time, and about 3 ms under the signature policy, whose images had been
   verified a minute earlier.
+
+A run on the maintainer's machine on 2026-12-25 applied OpenShift's own
+`ClusterImagePolicy` on OpenShift Local 2.66.0 (OpenShift 5.0.3, one node,
+linux/arm64):
+
+- The policy covered `docker.io/gumdi/alcove`. Its root of trust was
+  `FulcioCAWithRekor`, and its `fulcioSubject` held the GitHub Actions issuer
+  and, as `signedEmail`, the release workflow's identity at
+  `refs/tags/v0.9.0-beta.2`.
+- A pod naming release v0.9.0-beta.2's image from Docker Hub,
+  `sha256:b3f194da9ec181d491875fa76828334535d58acd142eda9d568592dfe4e0e5f4`,
+  stayed `Pending` with `SignatureValidationFailed`: `Source image rejected: A
+  signature was required, but no signature exists`.
+- With the policy removed, the same image was pulled and ran.
+
+The release's signature is a Cosign 3 bundle. The run did not establish why the
+policy found no signature. It tried no image that the policy admits, so a fault
+in the policy as written is not ruled out.
 
 ## The Docker Hub copy
 
