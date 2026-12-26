@@ -141,6 +141,7 @@ describe(`the release's push of an index by digest${pinnedBuildxAnswers ? "" : `
         for (const [name, repository] of [
           ["default", "georgetown-mdi/alcove"],
           ["fips", "georgetown-mdi/alcove"],
+          ["fips_ubi9", "georgetown-mdi/alcove"],
           ["sftp_relay", "georgetown-mdi/alcove-sftp-relay"],
         ]) {
           for (const arch of ["amd64", "arm64"]) {
@@ -182,6 +183,7 @@ describe(`the release's push of an index by digest${pinnedBuildxAnswers ? "" : `
         expect(added).toEqual([
           `georgetown-mdi/alcove:${outputs.default_digest}`,
           `georgetown-mdi/alcove:${outputs.fips_digest}`,
+          `georgetown-mdi/alcove:${outputs.fips_ubi9_digest}`,
           `georgetown-mdi/alcove-sftp-relay:${outputs.sftp_relay_digest}`,
         ]);
         for (const key of added) {

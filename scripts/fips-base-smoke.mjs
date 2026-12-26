@@ -7,10 +7,12 @@
 //
 // Usage: fips-base-smoke.mjs <-fips image> [--build-only]
 //
-// On the base support/fips-ubi9/Dockerfile pins, it also prints the labels,
-// size, package tools and packages of what it built, the build's time, and the
-// size of the -fips image.
-// --build-only builds on that base alone, prints those, and checks nothing.
+// On the base support/fips-ubi9/Dockerfile pins, which a release publishes an
+// image on, it also fails when what it built still describes itself as the base
+// does, or has a package the base has not, and prints the labels, size, package
+// tools and packages of what it built, the build's time, and the size of the
+// -fips image.
+// --build-only builds on that base alone, and runs nothing but those checks.
 //
 // Run by fips_base_image.yaml on the -fips image it just built, and with
 // --build-only by release.yaml's dry run. It needs Docker alone, and builds
@@ -24,8 +26,11 @@ import { fileURLToPath } from "node:url";
 
 import {
   basePin,
+  compareRows,
   dockerQueryArgv,
+  imageConfig,
 } from "./generate-os-package-attribution.mjs";
+import { labelProblems, ubi9Labels } from "./fips-ubi9-labels.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const RECIPE = resolve(ROOT, "support/fips-base");
@@ -55,10 +60,12 @@ export function alcoveLabels(dockerfile) {
  * image's. Amazon Linux 2023 is the base `Dockerfile.fips` pins, with the
  * certified provider swapped in by al2023-certified.Dockerfile. `labels` are
  * passed to the build, and `packageList` names the image's list in
- * generate-os-package-attribution.mjs.
+ * generate-os-package-attribution.mjs. A release's version, commit and time
+ * stand in the labels it publishes under; here `checked` stands for each.
  */
 export function baseImages(
   dockerfile = readFileSync(resolve(ROOT, "Dockerfile.fips"), "utf8"),
+  checked = "unpublished",
 ) {
   const al2023 = /^FROM (\S+) AS nodebase$/m.exec(dockerfile)?.[1];
   if (al2023 === undefined)
@@ -96,7 +103,12 @@ export function baseImages(
       moduleName: "Red Hat Enterprise Linux 9 - OpenSSL FIPS Provider",
       moduleVersion: "3.0.7-cda111b5812c30d4",
       node: "base",
-      labels: alcoveLabels(dockerfile),
+      labels: ubi9Labels([
+        ...alcoveLabels(dockerfile),
+        ...["version", "revision", "created"].map(
+          (name) => `org.opencontainers.image.${name}=${checked}`,
+        ),
+      ]),
       packageList: "fips-ubi9",
     },
   ];
@@ -167,15 +179,52 @@ async function consoleAnswers(image, container) {
   }
 }
 
-/** Prints what a page about the image, or its package list, is written from. */
-function printReadings(base, image, alcoveImage) {
+/**
+ * What sets a published image apart from its base in a way it must not be:
+ * `base` and `built` are each `{labels, packages}`, the packages as the list
+ * `packageList` names reads them. The license of the base covers the packages
+ * its vendor chose for it, and no other of that vendor's.
+ */
+export function publishedImageProblems(packageList, base, built) {
+  const { parse } = imageConfig(packageList);
+  const { added, removed, changed } = compareRows(
+    parse(base.packages),
+    parse(built.packages),
+  );
+  return [
+    ...labelProblems(base.labels, built.labels),
+    ...added.map((row) => `the build added the package ${row.name}`),
+    ...removed.map((row) => `the build removed the package ${row.name}`),
+    ...changed.map((row) => `the build changed the package ${row.name}`),
+  ];
+}
+
+const captured = (args) => {
+  const { stdout } = run("docker", args, ["ignore", "pipe", "inherit"]);
+  console.log(stdout);
+  return stdout;
+};
+
+/** The labels and the packages of the image `name`, printed as they are read. */
+const readImage = (packageList, name) => ({
+  labels: JSON.parse(
+    captured(["image", "inspect", "--format", "{{json .Config.Labels}}", name]),
+  ),
+  packages: captured(dockerQueryArgv(packageList, name)),
+});
+
+/**
+ * Prints what a page about the image is written from, and fails when the image
+ * differs from its base in its packages or still has its base's labels.
+ */
+function checkPublishedImage(base, image, alcoveImage) {
   run("docker", ["pull", "--quiet", base.image]);
   for (const name of [alcoveImage, base.image, image])
     run("docker", [
       "image",
       "inspect",
       "--format",
-      "{{.Os}}/{{.Architecture}}, {{.Size}} bytes, labels {{json .Config.Labels}}",
+      "{{.Os}}/{{.Architecture}}, {{.Size}} bytes",
       name,
     ]);
   run("docker", [
@@ -187,7 +236,13 @@ function printReadings(base, image, alcoveImage) {
     "-c",
     'for tool in npm npx corepack microdnf; do command -v "$tool" || echo "no $tool"; done',
   ]);
-  run("docker", dockerQueryArgv(base.packageList, image));
+  const problems = publishedImageProblems(
+    base.packageList,
+    readImage(base.packageList, base.image),
+    readImage(base.packageList, image),
+  );
+  if (problems.length > 0)
+    throw new Error(`${image} cannot be published:\n${problems.join("\n")}`);
 }
 
 /** Builds Alcove on `base`, and returns the tag of the image. */
@@ -213,7 +268,8 @@ function buildOn(base, alcoveImage) {
   ]);
   const seconds = Math.round((performance.now() - started) / 1_000);
   console.log(`${image} built in ${seconds} s`);
-  if (base.packageList !== undefined) printReadings(base, image, alcoveImage);
+  if (base.packageList !== undefined)
+    checkPublishedImage(base, image, alcoveImage);
   return image;
 }
 

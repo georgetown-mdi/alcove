@@ -467,8 +467,10 @@ The base's OS packages are in no attribution list here, and no workflow scans th
 result, except on the base in the next paragraph.
 
 **On Red Hat's minimal Node 26 image.** `support/fips-ubi9/Dockerfile` pins this
-base. CI builds the image with the labels `Dockerfile.fips` sets, which are added
-to the ones the base has, and holds it to more than the others:
+base. The release publishes the image built on it as `X.Y.Z-fips-ubi9`, beside
+the `-fips` image it is built from
+([RELEASES.md](../RELEASES.md#which-image-has-which-posture)), and CI holds it
+to more than the others:
 
 - no file has a setuid or setgid bit;
 - its OS packages are those of
@@ -477,8 +479,17 @@ to the ones the base has, and holds it to more than the others:
   ([RELEASES.md](../RELEASES.md#image-vulnerability-scan)) finds no fixable HIGH
   or CRITICAL vulnerability.
 
+- none of its base's labels is left but the kept ones below;
+- its OS packages are its base's, none added, removed or changed, so none comes
+  from outside the UBI repositories.
+
 `fips_base_image.yaml` checks these on amd64. The release workflow's dry run
-builds the image on amd64 and arm64 and checks nothing. No release publishes it.
+builds the image on amd64 and arm64 and checks the last two. The release scans
+each architecture and runs the engagement probe in it before signing either.
+
+Its `/app` holds [`NOTICE-ubi-eula.txt`](../../NOTICE-ubi-eula.txt), Red Hat's
+license for the base, unmodified, which that license requires in every image
+built on it. `scripts/fips-ubi9-labels.test.mjs` pins the file's SHA-256.
 
 The image has `npm`, `npx` and `microdnf`, which are the base's packages, and no
 `corepack`. Trivy's report has a row for each npm package under `/app` and none
@@ -486,9 +497,23 @@ for the packages inside the base's `npm` and `nodejs-nodemon`, so the scan
 reports a vulnerability there only when it is recorded against those two OS
 packages.
 
-The base's own labels stay on the image, so its `name`, `vendor`, `maintainer`,
-`summary`, `description`, `version` and `org.opencontainers.image.revision`
-describe Red Hat's image and not Alcove.
+**Labels.** An image inherits its base's labels, and a build can overwrite one
+but not remove it. `scripts/fips-ubi9-labels.mjs` holds the three sets:
+
+- **Set to Alcove's values:** `name`, `vendor`, `maintainer`, `summary`,
+  `description`, `url`, `help`, `version`, `build-date`, `vcs-ref`,
+  `io.k8s.description`, `io.k8s.display-name`, `io.openshift.expose-services`,
+  `io.openshift.tags`, and the `org.opencontainers.image.*` labels. The
+  description says that Red Hat neither supports nor certifies the image.
+- **Emptied**, since each names Red Hat's build or a tool Alcove's image does not
+  have: `com.redhat.component`, `com.redhat.deployments-dir`,
+  `com.redhat.dev-mode`, `com.redhat.dev-mode.port`, `cpe`,
+  `io.buildah.stage.base`, `io.buildah.stage.name`, `io.buildah.version`,
+  `io.openshift.s2i.scripts-url`, `io.s2i.scripts-url`, `release`.
+- **Kept:** `architecture`, `com.redhat.license_terms`, `distribution-scope`,
+  `vcs-type`.
+
+A base that brings a label in none of the three sets fails the check.
 
 On 2026-12-26 the dry run's image was 119,568,977 bytes on amd64 and 115,980,332
 on arm64, as `docker image inspect --format '{{.Size}}'` reports it on a runner
@@ -500,7 +525,8 @@ using Docker's containerd image store. That is not the quantity the sizes under
 `fips_base_image.yaml` builds on the Amazon Linux 2023 digest `Dockerfile.fips`
 names, on the `ubi9/nodejs-26-minimal` digest `support/fips-ubi9/Dockerfile`
 names, and on two more Red Hat images. `scripts/fips-base-smoke.mjs` holds those
-two, and the module and the Node it expects on each base:
+two, and the module and the Node it expects on each base (Red Hat is a trademark of
+Red Hat, LLC, registered in the United States and other countries):
 
 - `registry.access.redhat.com/ubi9/ubi@sha256:2d21cd0f4df65ece0483d3c4469887d09070077ebef20efb9f3da67016718096`
 - `registry.access.redhat.com/ubi10/ubi@sha256:ed981255cbea5a1bab30f599846805f28e16c15eb56a8c3d780978cf2fa0c552`
@@ -908,7 +934,7 @@ one of the mode changes it permits outside the writable trees, and the
 measurement holds the outcome, which is the half that also sees the base image's
 own files.
 
-`fips_base_image.yaml` holds the image on Red Hat's UBI 9 to the same empty
+`fips_base_image.yaml` holds the image on UBI 9 to the same empty
 inventory, reading the image's exported file system.
 
 An image added to the matrix records its own row the same way rather than
@@ -972,15 +998,16 @@ remedy is a release rather than a held merge. Both legs print the digest the
 reference resolved to rather than the reference they asked for, because the
 floating tag moves.
 
-Both legs are scoped to the default image. It is the one published without the
-`-fips` suffix, at `ghcr.io/georgetown-mdi/alcove` and `docker.io/gumdi/alcove`,
+Both legs are scoped to the default image. It is the one published without a
+`-fips` or `-fips-ubi9` suffix, at `ghcr.io/georgetown-mdi/alcove` and `docker.io/gumdi/alcove`,
 the only one the scripts name, and the only one whose package
 closure their helper scripts were written against.
-For vulnerable packages, `published_images.yaml` scans three published tags:
-the default image's `latest`, `ghcr.io/georgetown-mdi/alcove:latest-fips`, and
-the SFTP relay image's `latest`
+For vulnerable packages, `published_images.yaml` scans four published tags:
+the default image's `latest`, `ghcr.io/georgetown-mdi/alcove:latest-fips`,
+`ghcr.io/georgetown-mdi/alcove:latest-fips-ubi9`, and the SFTP relay image's
+`latest`
 ([RELEASES.md](../RELEASES.md#image-vulnerability-scan)). It asserts nothing
-about the `-fips` tag.
+else about the two FIPS tags.
 
 ## Release signatures and attestations
 
@@ -1014,7 +1041,7 @@ One generated list per image sits beside `NOTICE`:
 SFTP relay image (`packages/sftp-relay/Dockerfile`),
 [`NOTICE-os-packages-sftp-relay.tsv`](../../NOTICE-os-packages-sftp-relay.tsv).
 [`NOTICE-os-packages-fips-ubi9.tsv`](../../NOTICE-os-packages-fips-ubi9.tsv) is
-the list of the image on Red Hat's UBI 9.
+the list of the FIPS image on UBI 9.
 Each holds
 one tab-separated row per installed package -- package, version, declared
 license -- under a commented header stating the image, the base pin in force at
@@ -1023,8 +1050,9 @@ generation, the query the rows came from, and the architectures compared.
 reaches no OS package, so these files are where an image's OS layer is
 attributed. The default and FIPS images carry those two images' lists, with
 `NOTICE` and `NOTICE-os-packages.md`, in `/app/`; the SFTP relay image carries
-none of them. The list of the image on Red Hat's UBI 9 is in the repository only,
-while no release publishes that image.
+none of them. The image on UBI 9 takes its `/app/` whole from the FIPS image, so
+both of those also hold the UBI 9 list and `NOTICE-ubi-eula.txt`, which apply to
+the image on UBI 9 alone.
 
 The relay image `infra/relay/Dockerfile` pins has a list of its own,
 [`NOTICE-os-packages-relay.tsv`](../../NOTICE-os-packages-relay.tsv): package,
@@ -1039,8 +1067,9 @@ treat that is an open design question and is not answered here.
 Beside them,
 [`NOTICE-os-packages.md`](../../NOTICE-os-packages.md) states where the
 corresponding source for the listed binaries is published -- Alpine's aports
-for the default image, Amazon Linux source RPMs for the variant -- with the
-retrieval path for a row's own version, the reading of both Dockerfiles that
+for the default image, Amazon Linux source RPMs for the variant, Red Hat's source
+images for the image on UBI 9 -- with the
+retrieval path for a row's own version, the reading of the Dockerfiles that
 makes the packages unmodified distribution packages, and the position that the
 project makes no separate offer of source.
 
@@ -1058,7 +1087,7 @@ tag.
   dbpath `/var/lib/rpm`, on Amazon Linux 2023.12.20261218. The variant's
   fips-only OpenSSL configuration does not reach rpm, which reads its database
   in C; what it breaks is dnf's own Python, which hashes with blake2s.
-- Image on Red Hat's UBI 9: the same rpm query.
+- FIPS image on UBI 9: the same rpm query.
 - No Dockerfile of the four names its final stage, so a `--target` query
   cannot reach the runtime layer and every image is queried by tag. On the default image
   that is the difference between measuring the image and measuring the builder:
@@ -1080,7 +1109,7 @@ re-measurement builds with `--no-cache` or it measures the cache.
   Amazon Linux signing key is stored as rather than an installed package; it is
   listed as the rpm database reports it, so 170 is the row count and 169 the
   count of real packages.
-- Image on Red Hat's UBI 9: 116 rows, 6 of which declare a disjunction and 27 of
+- FIPS image on UBI 9: 116 rows, 6 of which declare a disjunction and 27 of
   which hold a GPL-3.0 or LGPL-3.0 term. 115 are packages. The other is
   `gpg-pubkey`, whose version names both of the base's signing keys. The rows are
   those of the release workflow's dry run on 2026-12-26, whose two architectures
@@ -1093,8 +1122,8 @@ re-measurement builds with `--no-cache` or it measures the cache.
 
 **The limits.**
 
-- No published image's list holds the Node.js runtime or the npm bundled with
-  it. The base the
+- No published image's list but the one of the image on UBI 9 holds the Node.js
+  runtime or the npm bundled with it. The base the
   default and SFTP relay images share installs both outside apk, and the FIPS variant unpacks them from
   the `nodejs.org` tarball `ARG NODE_VERSION` names, so neither package manager
   records either and none of those lists names one. What holds each is the base
@@ -1103,7 +1132,7 @@ re-measurement builds with `--no-cache` or it measures the cache.
   whose package set moved -- fails the generator and the scripts test beside it,
   naming the Section 889 claim in [COMPLIANCE.md](../COMPLIANCE.md#section-889)
   that rests on this limit.
-- The list of the image on Red Hat's UBI 9 does hold the Node.js runtime, because
+- The list of the image on UBI 9 does hold the Node.js runtime, because
   that base installs it as the `nodejs` package. That list without a `nodejs`
   row fails the same generator and test.
 - The license field is the string the package manager declares, not an audit of

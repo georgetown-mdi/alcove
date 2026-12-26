@@ -71,7 +71,8 @@ agency has approved. The guide is
 [DEPLOYMENT.md](../docs/DEPLOYMENT.md#building-on-your-agencys-fips-base-image),
 and `fips_base_image.yaml` runs the build in CI.
 [`fips-ubi9/`](fips-ubi9/Dockerfile) holds only the pin of the Red Hat base image
-that workflow checks most fully.
+the release's `-fips-ubi9` image is built on, which that workflow checks most
+fully.
 
 ## Maintainer notes
 

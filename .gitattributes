@@ -28,6 +28,10 @@
 # Run by a shell inside the image build.
 /support/fips-base/*.sh -text
 
+# The license of the UBI base image must ship unmodified.
+# scripts/fips-ubi9-labels.test.mjs holds its bytes.
+/NOTICE-ubi-eula.txt -text
+
 # nightly_platform.yaml's Windows leg checks out with Git for Windows'
 # core.autocrlf=true default, which would rewrite this sidecar's LF to CRLF; the
 # shared setup action's "Verify vendored native tarball integrity" step then

@@ -6,8 +6,9 @@ name: FIPS Base Image
 # -fips image; here it takes one built from this tree, so an edit to that
 # image's entrypoint is tested with the recipe that relies on it.
 #
-# The image on the base support/fips-ubi9/Dockerfile pins also gets the setuid,
-# package list and vulnerability checks. No release publishes it.
+# The image on the base support/fips-ubi9/Dockerfile pins, which release.yaml
+# builds the same way and publishes, also gets the label, setuid, package list
+# and vulnerability checks.
 #
 # image_smoke.yaml tests the -fips image itself. This workflow is apart from it
 # so that only a change to what the recipe reads runs these builds.
@@ -26,8 +27,10 @@ on:
       - "support/fips-probe/**"
       - "scripts/stage-runtime.mjs"
       - "scripts/fips-base-smoke.mjs"
+      - "scripts/fips-ubi9-labels.mjs"
       - "scripts/generate-os-package-attribution.mjs"
       - "NOTICE-os-packages-fips-ubi9.tsv"
+      - "NOTICE-ubi-eula.txt"
       - "scripts/signed-exchange-smoke.mjs"
       - "scripts/wait-container-pair.mjs"
       - ".github/actions/scan-image/**"

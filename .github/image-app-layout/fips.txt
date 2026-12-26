@@ -1,7 +1,9 @@
 f NOTICE
 f NOTICE-os-packages-default.tsv
+f NOTICE-os-packages-fips-ubi9.tsv
 f NOTICE-os-packages-fips.tsv
 f NOTICE-os-packages.md
+f NOTICE-ubi-eula.txt
 d apps
 d apps/cli
 d apps/cli/dist

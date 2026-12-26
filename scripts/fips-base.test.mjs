@@ -21,8 +21,10 @@ import {
   baseImages,
   builtImage,
   expectedReport,
+  publishedImageProblems,
   runsExpectedNode,
 } from "./fips-base-smoke.mjs";
+import { ubi9Labels } from "./fips-ubi9-labels.mjs";
 
 // The build that layers Alcove onto an agency's FIPS base image
 // (support/fips-base/). read-module.sh runs here under a real shell, with only
@@ -395,19 +397,49 @@ describe("the base images CI builds on", () => {
     );
   });
 
-  it("label only the image with a package list, as Dockerfile.fips labels its own", () => {
+  it("label only the image a release publishes, as the release labels it", () => {
     const [labeled, ...others] = images.filter(({ labels }) => labels);
     expect(others).toEqual([]);
     expect(labeled.packageList).toBe("fips-ubi9");
-    expect(labeled.labels).toEqual(alcoveLabels(read("Dockerfile.fips")));
-    expect(labeled.labels.map((label) => label.split("=")[0])).toEqual([
+    const alcove = alcoveLabels(read("Dockerfile.fips"));
+    expect(alcove.map((label) => label.split("=")[0])).toEqual([
       "org.opencontainers.image.source",
       "org.opencontainers.image.description",
       "org.opencontainers.image.licenses",
     ]);
-    expect(labeled.labels[2]).toBe(
-      "org.opencontainers.image.licenses=Apache-2.0",
+    expect(alcove[2]).toBe("org.opencontainers.image.licenses=Apache-2.0");
+    expect(labeled.labels).toEqual(
+      ubi9Labels([
+        ...alcove,
+        "org.opencontainers.image.version=unpublished",
+        "org.opencontainers.image.revision=unpublished",
+        "org.opencontainers.image.created=unpublished",
+      ]),
     );
+  });
+
+  it("have an image a release may publish hold its base's packages and none of its base's labels", () => {
+    const row = (name, version = "1.0", license = "MIT") =>
+      `${name}\t0\t${version}\t1.el9\tx86_64\t${license}\n`;
+    const base = {
+      labels: { vendor: "Red Hat, Inc.", "vcs-type": "git" },
+      packages: row("glibc") + row("nodejs") + row("openssl-libs"),
+    };
+    const built = { ...base, labels: { vendor: "Alcove", "vcs-type": "git" } };
+    const problems = (change) =>
+      publishedImageProblems("fips-ubi9", base, { ...built, ...change });
+    expect(problems({})).toEqual([]);
+    expect(
+      problems({
+        labels: base.labels,
+        packages: row("glibc", "2.0") + row("nodejs") + row("libatomic"),
+      }),
+    ).toEqual([
+      'vendor still has the base image\'s "Red Hat, Inc."',
+      "the build added the package libatomic",
+      "the build removed the package openssl-libs",
+      "the build changed the package glibc",
+    ]);
   });
 
   it("give that image the tag the workflow's own checks read", () => {

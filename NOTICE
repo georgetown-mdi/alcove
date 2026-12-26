@@ -259,7 +259,13 @@ license file and is not listed here.
 The container images this repository publishes also redistribute their base
 distributions' operating-system packages, which no entry above reaches. Those
 packages are listed beside this file, one list per image, in
-NOTICE-os-packages-default.tsv, NOTICE-os-packages-fips.tsv and
-NOTICE-os-packages-sftp-relay.tsv;
+NOTICE-os-packages-default.tsv, NOTICE-os-packages-fips.tsv,
+NOTICE-os-packages-fips-ubi9.tsv and NOTICE-os-packages-sftp-relay.tsv;
 NOTICE-os-packages.md states where the corresponding source for them is
 published, and that the project makes no separate offer of source.
+
+The image tagged X.Y.Z-fips-ubi9 is built on Red Hat Universal Base Image 9,
+whose license is NOTICE-ubi-eula.txt, beside this file. That license governs
+the base image and its packages, and no other image this repository publishes.
+Red Hat does not support, endorse or certify Alcove's image. Red Hat is a
+trademark of Red Hat, LLC, registered in the United States and other countries.

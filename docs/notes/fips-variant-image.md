@@ -589,6 +589,10 @@ agency chooses, and leaves that base's `fips.so` as it is. The guide is in
 files and what the build refuses are in
 [CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md#the-build-on-an-agencys-base-image).
 
+The release publishes one image built this way, `X.Y.Z-fips-ubi9`, on Red Hat's
+minimal Node 26 image on UBI 9
+([CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md#the-build-on-an-agencys-base-image)).
+
 The build names the base's module and does not judge it. A module that is not
 certified is neither refused nor warned about, and Alcove holds no list of
 certified modules.
@@ -649,6 +653,9 @@ virtual machine with SELinux enforcing, the kernel not in FIPS mode, and podman
 
 **What the measurements do not cover.**
 
+- No run on a host in FIPS mode used the image a release publishes on UBI 9. The
+  images measured were built on the same base image name, from an earlier form of
+  the recipe.
 - On a host in FIPS mode, no run was on an Amazon Linux 2023 base or Red Hat's
   standard Node 26 image, on arm64, or over SFTP or WebRTC.
 - UBI 10's package holds the module that calls itself "Red Hat Enterprise Linux

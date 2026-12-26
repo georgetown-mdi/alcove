@@ -801,13 +801,13 @@ On each it checks that:
 - the console answers;
 - the signed exchange above completes.
 
-On the last of those bases, which `support/fips-ubi9/Dockerfile` pins, the script also prints the image's labels, size, package tools and packages, with the `-fips` image's size to compare. The workflow then checks that:
+On the last of those bases, which `support/fips-ubi9/Dockerfile` pins, the script also prints the image's labels, size, package tools and packages, with the `-fips` image's size to compare. It fails if the image still has one of its base's labels that does not describe Alcove's image, or if the image's packages are not the base's. The workflow then checks that:
 
 - no file in the image has a setuid or setgid bit;
 - its OS packages are those of `NOTICE-os-packages-fips-ubi9.tsv`;
 - the vulnerability scan passes.
 
-`scripts/fips-base-smoke.mjs <-fips image> --build-only` builds on that base alone, prints the same, and checks nothing. The release workflow's dry run does that on amd64 and arm64.
+`scripts/fips-base-smoke.mjs <-fips image> --build-only` builds on that base alone, prints the same, and checks the labels and packages alone. The release workflow's dry run does that on amd64 and arm64.
 
 The script needs Docker alone, and leaves the images it builds. `scripts/fips-base.test.mjs` covers what the module reading refuses and the clearing of setuid and setgid bits, with no Docker.
 

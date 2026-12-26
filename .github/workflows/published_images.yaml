@@ -1,8 +1,8 @@
 name: Published Images
 
-# Reads the three images users run by their floating tags on ghcr.io: the
-# Alcove image's `latest`, which is asserted and scanned, and its FIPS
-# variant's `latest-fips` and the SFTP relay image's `latest`, which are
+# Reads the four images users run by their floating tags on ghcr.io: the
+# Alcove image's `latest`, which is asserted and scanned, and `latest-fips`,
+# `latest-fips-ubi9` and the SFTP relay image's `latest`, which are
 # scanned. image_smoke.yaml scans what the branch builds, and release.yaml what
 # a release pushes.
 #
@@ -135,20 +135,32 @@ jobs:
           report: trivy-published-image.txt
           outcome: ${{ steps.published_vulnerability_scan.outcome }}
 
-  # The published SFTP relay image's `latest` tag, scanned as the job above
-  # scans the Alcove image's, on the same triggers. Until a release tag's
-  # release workflow names the relay's package, no release has published it:
-  # the first step says so on the summary and the pull and scan are skipped.
-  # Once one does, a tag that cannot be pulled fails the job.
-  published_sftp_relay_image:
-    name: Scan the published SFTP relay image
+  # The published images some releases did not publish, each scanned as the
+  # job above scans the Alcove image's tags, on the same triggers. Until a
+  # release tag's release workflow holds the text `publishes`, no release has
+  # published that image: the first step says so on the summary and the pull and
+  # scan are skipped. Once one does, a tag that cannot be pulled fails the job.
+  published_image_if_released:
+    name: Scan the published ${{ matrix.subject }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:
       contents: read
+    strategy:
+      # One image's finding does not cancel the other's scan.
+      fail-fast: false
+      matrix:
+        include:
+          - subject: SFTP relay image
+            publishes: ghcr.io/georgetown-mdi/alcove-sftp-relay
+            image: ghcr.io/georgetown-mdi/alcove-sftp-relay:latest
+          - subject: FIPS image on UBI 9
+            publishes: -fips-ubi9
+            image: ghcr.io/georgetown-mdi/alcove:latest-fips-ubi9
     env:
-      PACKAGE: ghcr.io/georgetown-mdi/alcove-sftp-relay
-      IMAGE: ghcr.io/georgetown-mdi/alcove-sftp-relay:latest
+      SUBJECT: ${{ matrix.subject }}
+      PUBLISHES: ${{ matrix.publishes }}
+      IMAGE: ${{ matrix.image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -161,34 +173,34 @@ jobs:
       # The tags release.yaml runs on, each read at its own commit. What counts
       # as a release tag is the script's, held to release.yaml's tag filters by
       # scripts/release-publishes-image.test.mjs.
-      - name: Decide whether a release has published the SFTP relay image
+      - name: Decide whether a release has published the image
         id: released
         run: |
           set -euo pipefail
           git fetch --quiet --no-tags --depth=1 origin '+refs/tags/v*:refs/tags/v*'
-          node scripts/release-publishes-image.mjs "$PACKAGE" "$IMAGE"
+          node scripts/release-publishes-image.mjs "$PUBLISHES" "$IMAGE" "$SUBJECT"
 
-      - name: Pull the published SFTP relay image
+      - name: Pull the published image
         if: steps.released.outputs.published == 'true'
         run: |
           set -euo pipefail
           docker pull "$IMAGE"
           docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE"
 
-      - name: Scan the published SFTP relay image for vulnerable packages
-        id: published_sftp_relay_vulnerability_scan
+      - name: Scan the published image for vulnerable packages
+        id: published_vulnerability_scan
         if: steps.released.outputs.published == 'true'
         uses: ./.github/actions/scan-image
         with:
-          image-ref: ghcr.io/georgetown-mdi/alcove-sftp-relay:latest
+          image-ref: ${{ env.IMAGE }}
           format: table
-          output: trivy-published-sftp-relay-image.txt
+          output: trivy-published-image.txt
 
-      - name: Record the published SFTP relay image's scan in the run summary
+      - name: Record the published image's scan in the run summary
         if: ${{ !cancelled() && steps.released.outputs.published == 'true' }}
         uses: ./.github/actions/record-published-scan
         with:
-          title: Published SFTP relay image vulnerability scan
+          title: Published ${{ matrix.subject }} vulnerability scan
           image: ${{ env.IMAGE }}
-          report: trivy-published-sftp-relay-image.txt
-          outcome: ${{ steps.published_sftp_relay_vulnerability_scan.outcome }}
+          report: trivy-published-image.txt
+          outcome: ${{ steps.published_vulnerability_scan.outcome }}
