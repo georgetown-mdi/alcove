@@ -67,8 +67,8 @@ export const FOLDER_MISSING_CODES = ["ENOENT", "ENOTDIR"] as const;
 /** The errno codes a missing or unusable shared folder is reported under. */
 export type FolderMissingCode = (typeof FOLDER_MISSING_CODES)[number];
 
-/** The network error codes under which no connection to a relay registrar was made. */
-export const RELAY_REGISTRAR_NO_CONNECTION_CODES = [
+/** The network error codes under which no connection to a host was made. */
+export const NO_CONNECTION_CODES = [
   "ECONNREFUSED",
   "EHOSTUNREACH",
   "ENETUNREACH",
@@ -76,11 +76,8 @@ export const RELAY_REGISTRAR_NO_CONNECTION_CODES = [
   "UND_ERR_CONNECT_TIMEOUT",
 ] as const;
 
-/** The network error codes under which a relay registrar's host name did not resolve. */
-export const RELAY_REGISTRAR_NAME_NOT_RESOLVED_CODES = [
-  "ENOTFOUND",
-  "EAI_AGAIN",
-] as const;
+/** The network error codes under which a host name did not resolve. */
+export const NAME_NOT_RESOLVED_CODES = ["ENOTFOUND", "EAI_AGAIN"] as const;
 
 /**
  * Why a relay registrar did not answer, by class:
@@ -93,11 +90,11 @@ export const RELAY_REGISTRAR_NAME_NOT_RESOLVED_CODES = [
 export type RelayRegistrarUnreachableFailure =
   | {
       readonly failure: "no-connection";
-      readonly code: (typeof RELAY_REGISTRAR_NO_CONNECTION_CODES)[number];
+      readonly code: (typeof NO_CONNECTION_CODES)[number];
     }
   | {
       readonly failure: "name-not-resolved";
-      readonly code: (typeof RELAY_REGISTRAR_NAME_NOT_RESOLVED_CODES)[number];
+      readonly code: (typeof NAME_NOT_RESOLVED_CODES)[number];
     }
   | { readonly failure: "no-answer"; readonly code: "ECONNRESET" }
   | {
@@ -994,11 +991,9 @@ function relayRegistrarFailureFromUntrusted({
 }: Record<string, unknown>): RelayRegistrarUnreachableFailure | undefined {
   switch (failure) {
     case "no-connection":
-      return oneOf(RELAY_REGISTRAR_NO_CONNECTION_CODES, code)
-        ? { failure, code }
-        : undefined;
+      return oneOf(NO_CONNECTION_CODES, code) ? { failure, code } : undefined;
     case "name-not-resolved":
-      return oneOf(RELAY_REGISTRAR_NAME_NOT_RESOLVED_CODES, code)
+      return oneOf(NAME_NOT_RESOLVED_CODES, code)
         ? { failure, code }
         : undefined;
     case "no-answer":

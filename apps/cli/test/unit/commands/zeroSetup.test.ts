@@ -2797,7 +2797,7 @@ test("handler: --server-provision wakes the server once, after the dataset is pr
 });
 
 test.each([
-  [503, 69],
+  [500, 69],
   [401, 64],
 ])(
   "handler: a wake call answered HTTP %s exits %s with no host-key probe",

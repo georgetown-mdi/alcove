@@ -8,11 +8,12 @@ import { z } from "zod";
 
 import type { RelayRegistrar } from "@alcove/connection-settings/connection";
 import {
-  RELAY_REGISTRAR_NAME_NOT_RESOLVED_CODES,
-  RELAY_REGISTRAR_NO_CONNECTION_CODES,
+  NAME_NOT_RESOLVED_CODES,
+  NO_CONNECTION_CODES,
   type FailureCauseOfKind,
   type RelayRegistrarUnreachableFailure,
 } from "@alcove/failure-causes/failureCause";
+import { fetchFailureCodes } from "./internal/utils/fetchFailureCodes.ts";
 import { deriveRelayExchangeId, deriveRelayKey } from "./relayCredential.ts";
 import { relayRegistrarAuthorization } from "@alcove/relay-protocol/relayRegistrarProof";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
@@ -208,25 +209,17 @@ export function relayRegistrarLabel(registrar: RelayRegistrar): string {
 
 /**
  * The class of network failure `err` -- what `fetch` rejected with -- names,
- * read from the code on its `cause` or, for a connection tried at several
- * addresses, on each error the cause aggregates; `undefined` when no code is
- * one a {@link RelayRegistrarUnreachableFailure} names.
+ * read from its codes ({@link fetchFailureCodes}); `undefined` when none is one
+ * a {@link RelayRegistrarUnreachableFailure} names.
  */
 function unreachableFailure(
   err: unknown,
 ): RelayRegistrarUnreachableFailure | undefined {
-  const cause = (err as { cause?: unknown } | null)?.cause;
-  const candidates: unknown[] = [cause];
-  const aggregated = (cause as { errors?: unknown } | null)?.errors;
-  if (Array.isArray(aggregated)) candidates.push(...aggregated);
-  for (const candidate of candidates) {
-    const code = (candidate as { code?: unknown } | null)?.code;
-    const noConnection = RELAY_REGISTRAR_NO_CONNECTION_CODES.find(
-      (known) => known === code,
-    );
+  for (const code of fetchFailureCodes(err)) {
+    const noConnection = NO_CONNECTION_CODES.find((known) => known === code);
     if (noConnection !== undefined)
       return { failure: "no-connection", code: noConnection };
-    const nameNotResolved = RELAY_REGISTRAR_NAME_NOT_RESOLVED_CODES.find(
+    const nameNotResolved = NAME_NOT_RESOLVED_CODES.find(
       (known) => known === code,
     );
     if (nameNotResolved !== undefined)

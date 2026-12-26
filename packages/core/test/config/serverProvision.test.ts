@@ -1,11 +1,14 @@
 import http from "node:http";
-import type { AddressInfo } from "node:net";
-import { afterEach, expect, test } from "vitest";
+import type { AddressInfo, Socket } from "node:net";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { UsageError, ConnectionError } from "@alcove/errors/errors";
+import { PROXY_VARIABLES } from "@alcove/testkit/connectProxy";
+import { useEnvironmentProxy } from "@alcove/connection-settings/environmentProxy";
 import type { ServerProvision } from "@alcove/connection-settings/connection";
 import {
   DEFAULT_PROVISION_PORT,
+  PROVISION_WAIT_LIMIT_MS,
   callProvisionEndpoint,
   provisionEndpointLabel,
   provisionRequest,
@@ -297,15 +300,14 @@ test.each([
   [301, UsageError, "answered with a redirect (HTTP 301)"],
   [302, UsageError, "answered with a redirect (HTTP 302)"],
   [307, UsageError, "answered with a redirect (HTTP 307)"],
-  [408, ConnectionError, "could not start the server (HTTP 408)"],
-  [429, ConnectionError, "could not start the server (HTTP 429)"],
   [500, ConnectionError, "could not start the server (HTTP 500)"],
-  [503, ConnectionError, "could not start the server (HTTP 503)"],
+  [501, ConnectionError, "could not start the server (HTTP 501)"],
 ])(
-  "an HTTP %s answer rejects with %o",
+  "an HTTP %s answer rejects with %o after one ask",
   async (status, errorClass, fragment) => {
-    const { fetch, state } = fakeFetch(status);
+    const { fetch, calls, state } = fakeFetch(status);
     const err = await caught(callProvisionEndpoint(provision, { fetch }));
+    expect(calls).toHaveLength(1);
     expect(err).toBeInstanceOf(errorClass);
     if (err instanceof ConnectionError) expect(err.kind).toBe("transport");
     expect((err as Error).message).toContain(
@@ -342,6 +344,223 @@ test("a fetch that rejects is a transport failure naming the endpoint, the cause
   );
   expect((err as Error).cause).toBe(networkFailure);
   expect(rendered(err)).not.toContain("path-token");
+});
+
+// --- callProvisionEndpoint: asking again --------------------------------------
+
+const MINUTE_MS = 60_000;
+
+/** A clock only pauses and the fake endpoint move, and the asks it saw. */
+function fakeWait() {
+  const clock = { ms: 0 };
+  const asks: RecordedCall[] = [];
+  const met: string[] = [];
+  /** Each ask takes what `answer` adds to the clock. */
+  const options = (answer: (ask: number) => Response | Error) => ({
+    fetch: (async (input: URL | RequestInfo, init?: RequestInit) => {
+      asks.push({ url: String(input), init: init ?? {} });
+      const outcome = answer(asks.length);
+      if (outcome instanceof Error) throw outcome;
+      return outcome;
+    }) as typeof globalThis.fetch,
+    now: () => clock.ms,
+    sleep: async (ms: number) => {
+      clock.ms += ms;
+    },
+    onAskAgain: (what: string) => {
+      met.push(what);
+    },
+  });
+  return { clock, asks, met, options };
+}
+
+function answered(status: number): Response {
+  return new Response(null, { status });
+}
+
+/** The rejection `fetch` raises, its cause holding `code`. */
+function rejectedWith(code: string): Error {
+  return new TypeError("fetch failed", {
+    cause: Object.assign(new Error(code), { code }),
+  });
+}
+
+test.each([
+  ["a service that answers 503 at once", 0, 503],
+  ["a gateway that gives up after 30 seconds", 30_000, 504],
+  ["a gateway that gives up after 100 seconds", 100_000, 524],
+])(
+  "a server that takes 10 minutes is waited for behind %s",
+  async (_, heldMs, status) => {
+    const { clock, asks, met, options } = fakeWait();
+    const upAt = 10 * MINUTE_MS;
+    await callProvisionEndpoint(
+      provision,
+      options(() => {
+        if (clock.ms + heldMs >= upAt) {
+          clock.ms = Math.max(clock.ms, upAt);
+          return answered(200);
+        }
+        clock.ms += heldMs;
+        return answered(status);
+      }),
+    );
+    expect(clock.ms).toBeGreaterThanOrEqual(upAt);
+    expect(clock.ms).toBeLessThanOrEqual(PROVISION_WAIT_LIMIT_MS);
+    expect(met).toHaveLength(asks.length - 1);
+    expect(new Set(met)).toEqual(new Set([`HTTP ${status}`]));
+  },
+);
+
+test("every ask is the same request", async () => {
+  const { asks, options } = fakeWait();
+  await callProvisionEndpoint(
+    provision,
+    options((ask) => answered(ask < 3 ? 503 : 200)),
+  );
+  expect(asks).toHaveLength(3);
+  for (const { url, init } of asks) {
+    expect(url).toBe(`https://api.example.org${PATH}`);
+    expect(init.method).toBe("POST");
+    expect(init.redirect).toBe("manual");
+    expect(init.body).toBeUndefined();
+    expect([...new Headers(init.headers)]).toEqual([
+      ["accept", "application/json"],
+      ["authorization", `Bearer ${BEARER}`],
+    ]);
+  }
+});
+
+test.each([
+  ["HTTP 408", () => answered(408)],
+  ["HTTP 429", () => answered(429)],
+  ["HTTP 502", () => answered(502)],
+  ["HTTP 503", () => answered(503)],
+  ["HTTP 504", () => answered(504)],
+  ["HTTP 524", () => answered(524)],
+  ["connection closed before an answer", () => rejectedWith("ECONNRESET")],
+  ["connection closed before an answer", () => rejectedWith("EPIPE")],
+  ["connection closed before an answer", () => rejectedWith("UND_ERR_SOCKET")],
+  ["no answer", () => new DOMException("timed out", "TimeoutError")],
+])("an ask that meets %s is sent again", async (what, outcome) => {
+  const { asks, met, options } = fakeWait();
+  await callProvisionEndpoint(
+    provision,
+    options((ask) => (ask === 1 ? outcome() : answered(200))),
+  );
+  expect(asks).toHaveLength(2);
+  expect(met).toEqual([what]);
+});
+
+test.each([
+  "EAI_AGAIN",
+  "ECONNREFUSED",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "ENOTFOUND",
+  "ETIMEDOUT",
+  "UND_ERR_CONNECT_TIMEOUT",
+])(
+  "a request that gets no connection (%s) ends the first ask and is waited out later",
+  async (code) => {
+    const first = fakeWait();
+    const err = await caught(
+      callProvisionEndpoint(
+        provision,
+        first.options(() => rejectedWith(code)),
+      ),
+    );
+    expect(err).toBeInstanceOf(ConnectionError);
+    expect((err as Error).message).toContain("could not reach");
+    expect(first.asks).toHaveLength(1);
+
+    const later = fakeWait();
+    await callProvisionEndpoint(
+      provision,
+      later.options((ask) =>
+        ask === 1
+          ? answered(503)
+          : ask === 2
+            ? rejectedWith(code)
+            : answered(200),
+      ),
+    );
+    expect(later.met).toEqual(["HTTP 503", "no connection"]);
+  },
+);
+
+test("a connection refused at every address of a host is waited out on a later ask", async () => {
+  const { met, options } = fakeWait();
+  await callProvisionEndpoint(
+    provision,
+    options((ask) =>
+      ask === 2
+        ? new TypeError("fetch failed", {
+            cause: new AggregateError([{ code: "EHOSTUNREACH" }], "failed"),
+          })
+        : answered(ask === 1 ? 503 : 200),
+    ),
+  );
+  expect(met).toEqual(["HTTP 503", "no connection"]);
+});
+
+test.each([
+  ["a refused credential", () => answered(401), UsageError],
+  ["a refused request", () => answered(404), UsageError],
+  ["a redirect", () => answered(302), UsageError],
+  ["a server error", () => answered(500), ConnectionError],
+  [
+    "a TLS failure",
+    () => rejectedWith("ERR_TLS_CERT_ALTNAME_INVALID"),
+    ConnectionError,
+  ],
+])("%s on a later ask ends the run at once", async (_, outcome, errorClass) => {
+  const { asks, options } = fakeWait();
+  const err = await caught(
+    callProvisionEndpoint(
+      provision,
+      options((ask) => (ask === 1 ? answered(503) : outcome())),
+    ),
+  );
+  expect(err).toBeInstanceOf(errorClass);
+  expect(asks).toHaveLength(2);
+});
+
+test("a server that never comes up ends the run within the limit, saying what to do", async () => {
+  const { clock, asks, options } = fakeWait();
+  const err = await caught(
+    callProvisionEndpoint(
+      provision,
+      options(() => answered(503)),
+    ),
+  );
+  expect(clock.ms).toBeGreaterThan(10 * MINUTE_MS);
+  expect(clock.ms).toBeLessThanOrEqual(PROVISION_WAIT_LIMIT_MS);
+  expect(asks.length).toBeGreaterThan(1);
+  expect(err).toBeInstanceOf(ConnectionError);
+  expect((err as ConnectionError).kind).toBe("transport");
+  expect((err as Error).message).toBe(
+    "the provisioning endpoint at api.example.org:443 did not say within " +
+      "11 minutes that the server is up (last call: HTTP 503). Check that the " +
+      "server is starting and that the service answers once it is up, then " +
+      "run the command again.",
+  );
+  const shown = rendered(err);
+  expect(shown).not.toContain("path-token");
+  expect(shown).not.toContain(BEARER);
+});
+
+test("a pause that outlasts the limit leaves one last ask", async () => {
+  const { asks, options } = fakeWait();
+  let ms = 0;
+  await callProvisionEndpoint(provision, {
+    ...options((ask) => answered(ask === 1 ? 503 : 200)),
+    now: () => ms,
+    sleep: async () => {
+      ms = 2 * PROVISION_WAIT_LIMIT_MS;
+    },
+  });
+  expect(asks).toHaveLength(2);
 });
 
 test("provisionEndpointLabel names host and port, never the path", () => {
@@ -425,21 +644,108 @@ test("real fetch: a 2xx answer resolves", async () => {
   ).resolves.toBeUndefined();
 });
 
-test("real fetch: an endpoint that never answers times out as a transport failure", async () => {
+test("real fetch: an endpoint that never answers is asked again, then is a transport failure", async () => {
+  let asks = 0;
   const port = await listen(() => {
     // Hold the request open: no answer is ever written.
+    asks += 1;
   });
   const err = await caught(
     callProvisionEndpoint(provision, {
       fetch: loopbackFetch(port),
-      timeoutMs: 200,
+      limitMs: 1000,
+      requestTimeoutMs: 200,
+      pauseMs: 10,
     }),
   );
   expect(err).toBeInstanceOf(ConnectionError);
   expect((err as ConnectionError).kind).toBe("transport");
   expect((err as Error).message).toContain(
-    "the provisioning endpoint at api.example.org:443 did not answer within 200ms",
+    "did not say within 1 second that the server is up (last call: no answer)",
   );
+  expect(asks).toBeGreaterThan(1);
+});
+
+test.each([
+  ["closed", (socket: Socket) => socket.destroy()],
+  ["reset", (socket: Socket) => socket.resetAndDestroy()],
+])(
+  "real fetch: a connection %s before an answer is asked again",
+  async (_, cut) => {
+    let asks = 0;
+    const port = await listen((req, res) => {
+      asks += 1;
+      if (asks === 1) cut(req.socket);
+      else res.writeHead(200).end();
+    });
+    await callProvisionEndpoint(provision, {
+      fetch: loopbackFetch(port),
+      pauseMs: 10,
+    });
+    expect(asks).toBe(2);
+  },
+);
+
+test.each(["502", "503", "504", "closed"])(
+  "real fetch: a proxy that answers CONNECT with %s ends the first ask and is waited out later",
+  async (answer) => {
+    const proxy = http.createServer();
+    servers.push(proxy);
+    let tunnels = 0;
+    proxy.on("connect", (_request, socket) => {
+      tunnels += 1;
+      if (answer === "closed") socket.destroy();
+      else socket.end(`HTTP/1.1 ${answer} Refused\r\n\r\n`);
+    });
+    await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+    for (const name of PROXY_VARIABLES) vi.stubEnv(name, undefined);
+    const { port } = proxy.address() as AddressInfo;
+    vi.stubEnv("HTTPS_PROXY", `http://127.0.0.1:${port}`);
+    const undoProxy = useEnvironmentProxy();
+    try {
+      const err = await caught(
+        callProvisionEndpoint(provision, { pauseMs: 1 }),
+      );
+      expect(err).toBeInstanceOf(ConnectionError);
+      expect((err as Error).message).toContain("could not reach");
+      expect(tunnels).toBe(1);
+
+      let asks = 0;
+      const met: string[] = [];
+      await callProvisionEndpoint(provision, {
+        fetch: (async (input: URL | RequestInfo, init?: RequestInit) => {
+          asks += 1;
+          if (asks === 2) return globalThis.fetch(input, init);
+          return answered(asks === 1 ? 503 : 200);
+        }) as typeof globalThis.fetch,
+        pauseMs: 1,
+        onAskAgain: (what) => {
+          met.push(what);
+        },
+      });
+      expect(met).toEqual(["HTTP 503", "no connection"]);
+      expect(tunnels).toBe(2);
+    } finally {
+      undoProxy();
+      vi.unstubAllEnvs();
+    }
+  },
+);
+
+test("real fetch: a malformed answer ends the run after one ask", async () => {
+  let asks = 0;
+  const port = await listen((req) => {
+    asks += 1;
+    req.socket.end("not an HTTP answer\r\n\r\n");
+  });
+  const err = await caught(
+    callProvisionEndpoint(provision, {
+      fetch: loopbackFetch(port),
+      pauseMs: 10,
+    }),
+  );
+  expect(err).toBeInstanceOf(ConnectionError);
+  expect(asks).toBe(1);
 });
 
 test("real fetch: a refused connection is a transport failure that shows no path", async () => {
