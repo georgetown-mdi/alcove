@@ -27,8 +27,11 @@ import {
   MATCHES_OVER_LIMIT_REMEDY,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   PARTNER_LEFT_BEFORE_START_REMEDY,
+  PARTNER_RELAY_STEP,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
+  RELAY_GETS_ROUND_IT,
+  WEB_INVITER_SENDS_A_NEW_ONE,
   relayConnectionFailedRemedy,
   relayProofExpiredRemedy,
   relayRegistrarUnreachableRemedy,
@@ -60,7 +63,7 @@ import {
   raiseInactivityLimit,
   type InactivityLimitRun,
 } from "./connection/timeoutGuidance";
-import { OUT_OF_SYNC_TOKENS_DOC_URL } from "./docLinks";
+import { OUT_OF_SYNC_TOKENS_DOC_URL, TURN_RELAY_DOC_URL } from "./docLinks";
 import type { KeyStore } from "./keyStore";
 import {
   keyStoreFailureOf,
@@ -76,7 +79,8 @@ import { TRUST_THE_NETWORK_CA } from "./outboundAccess";
 
 /**
  * Which flag bounds this run's wait for the partner: `--accept-timeout` for an
- * online `alcove invite`, `--peer-timeout` for every other run.
+ * online `alcove invite`, whose invitation ends with the run, `--peer-timeout`
+ * for every other run.
  */
 export type ArrivalWait = "exchange" | "online-invitation";
 
@@ -420,6 +424,35 @@ const partnerNeverArrived = (
     : remedy;
 };
 
+// An online invitation's secret is only in its run's memory, so the run that
+// tries a relay makes a new one; every other run's configuration and key file
+// were written before it dialed and still hold.
+const noDirectConnection = (
+  { turnRelay }: FailureCauseOfKind<"no-direct-connection">,
+  { arrivalWait }: RemedyContext,
+): string => {
+  if (arrivalWait === "online-invitation")
+    return turnRelay
+      ? "Check that this device can reach the relay --turn names, then run " +
+          "'alcove invite' again and send your partner the new invitation. " +
+          "They can also use a relay of their own when they accept it: " +
+          `${PARTNER_RELAY_STEP}.`
+      : `${RELAY_GETS_ROUND_IT} This invitation ended with this run, so ` +
+          "run 'alcove invite' again and send your partner the new one. For " +
+          `a relay on your side, see ${TURN_RELAY_DOC_URL} and name the ` +
+          "relay with --turn. On your partner's side, when they accept: " +
+          `${PARTNER_RELAY_STEP}.`;
+  return turnRelay
+    ? "Run 'alcove relay check' to test this side's relay. If it passes, ask " +
+        `your partner to use a relay too: ${PARTNER_RELAY_STEP}. Then both ` +
+        "of you run the exchange again."
+    : `${RELAY_GETS_ROUND_IT} On your side, set connection.turn in your ` +
+        `configuration, as ${TURN_RELAY_DOC_URL} shows, then run 'alcove ` +
+        "exchange' again when your partner runs theirs; you need no new " +
+        `invitation. On your partner's side: ${PARTNER_RELAY_STEP}. ` +
+        WEB_INVITER_SENDS_A_NEW_ONE;
+};
+
 /**
  * The remedy sentence for each cause kind, given the cause and the run;
  * `undefined` binds a kind whose cause chain already ends in its step.
@@ -500,6 +533,7 @@ export const CLI_FAILURE_REMEDIES: {
         "cause, run with NODE_USE_ENV_PROXY=0, which connects without the " +
         "proxy.",
   "partner-left-before-start": () => PARTNER_LEFT_BEFORE_START_REMEDY,
+  "no-direct-connection": noDirectConnection,
   "turn-key-refused": ({ provider, status }) =>
     status === 404
       ? "Check that the turn entry's key_id names a TURN key in your " +
@@ -590,19 +624,18 @@ const FROM_KEY_FILE = annotationKey<true>("run from a key file");
  * Record on `err` which flag bounded this run's wait for the partner, so the
  * command boundary that renders it names that flag, and whether the run
  * authenticated with a key file ({@link RemedyContext.fromKeyFile}). Only an
- * error carrying the partner-never-arrived cause is annotated; any other
- * error is returned unchanged.
+ * error whose remedy reads it is annotated, one carrying the
+ * partner-never-arrived or no-direct-connection cause; any other error is
+ * returned unchanged.
  */
 export function markArrivalWait<E>(
   err: E,
   arrivalWait: ArrivalWait,
   options: { fromKeyFile?: boolean } = {},
 ): E {
-  if (
-    typeof err === "object" &&
-    err !== null &&
-    failureCauseOf(err)?.kind === "partner-never-arrived"
-  ) {
+  if (typeof err !== "object" || err === null) return err;
+  const kind = failureCauseOf(err)?.kind;
+  if (kind === "partner-never-arrived" || kind === "no-direct-connection") {
     annotate(err, ARRIVAL_WAIT, arrivalWait);
     if (options.fromKeyFile === true) annotate(err, FROM_KEY_FILE, true);
   }

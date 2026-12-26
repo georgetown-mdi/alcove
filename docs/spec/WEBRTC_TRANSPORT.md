@@ -1083,7 +1083,10 @@ nothing stating that it had -- the reason `authentication` is strict as well
 (`packages/connection-settings/src/connection.ts`).
 
 A CLI rendezvous that fails with both parties present -- the peer connection
-reporting `failed`, or the channel-open budget running out -- reports the
+reporting `failed`, or the channel-open budget running out -- fails with the
+[`no-direct-connection`](CLI_EVENTS.md#the-failure-cause) cause, whose
+`turnRelay` states whether the run listed a TURN url, and names which of the
+two it was as the first link of its cause chain. Beneath that it reports the
 candidate types this side gathered, the types the partner sent, and how many
 candidate pairs were tried, each on a labelled cause link of its own, so a
 relay that was never gathered is distinguishable from one that was and still

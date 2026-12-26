@@ -5,6 +5,7 @@ import {
   MATCHES_OVER_LIMIT_REMEDY,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   PARTNER_LEFT_BEFORE_START_REMEDY,
+  PARTNER_RELAY_STEP,
   SFTP_CONNECTIONS_REFUSED_REMEDY,
   SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
@@ -25,6 +26,7 @@ import {
 
 import { BrowserSftpConnectTimeoutError } from "@psi/transport/browserSsh/browserSftpTransport";
 import { BrowserSshConnectionsRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
+import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
 import { TEMPORARY_CONNECTION_PROBLEM } from "@console/consoleFailureCause";
 import { failureFor } from "@exchange/runFailure";
 
@@ -74,6 +76,12 @@ test("the TURN provider causes name the saved exchange's own fields, and share t
       status: 502,
     }),
   ).toBe("Run the exchange again later.");
+});
+
+test("the step for a partner's relay names this app's switch in its own words", () => {
+  expect(PARTNER_RELAY_STEP).toContain(
+    `turn on "${DEFAULT_RELAY_SWITCH_LABEL}" under Connection settings`,
+  );
 });
 
 test("a set too large to send states the catalog's sentence, then the remedy", () => {

@@ -8,7 +8,10 @@ import {
   ConnectionError,
   InternalConsistencyError,
 } from "@alcove/errors/errors";
-import { failureCauseOf } from "@alcove/failure-causes/failureCause";
+import {
+  failureCauseOf,
+  failureCauseSentence,
+} from "@alcove/failure-causes/failureCause";
 import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
 import { setDiagnosticSink, setLogLevel } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -314,6 +317,12 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
+interface ScriptedIceServer {
+  urls: string;
+  username?: string;
+  credential?: string;
+}
+
 /** Start a rendezvous with scripted transports; resolve once both are wired. */
 async function startRendezvous(options: {
   role: "inviter" | "acceptor";
@@ -330,7 +339,7 @@ async function startRendezvous(options: {
   attemptOfferQuietMs?: number;
   idTakenRetryWindowMs?: number;
   /** The ICE servers the harness configures; absent is the harness's one STUN entry. */
-  iceServers?: Array<{ urls: string }>;
+  iceServers?: Array<ScriptedIceServer>;
   relaysLeftOut?: string[];
   signal?: AbortSignal;
   /**
@@ -877,7 +886,7 @@ test("a channel that never opens after the answer fails at the open ceiling", as
     (err: unknown) => err,
   );
   expect(failure).toBeInstanceOf(Error);
-  const { message } = failure as Error;
+  const message = sanitizeErrorForDisplay(failure);
   expect(message).toMatch(
     /did not open within 0.1s after the exchange partner's session description arrived/,
   );
@@ -1732,6 +1741,30 @@ test("a relay gathered that still found no path is reported apart", async () => 
   expect(rendered).toContain("candidate pairs: 1 tried, none succeeded");
 });
 
+test.each([
+  ["none", undefined, false],
+  ["only STUN", [{ urls: "stun:stun.example.org" }], false],
+  [
+    "a TURN url",
+    [{ urls: "turn:relay.example.org", username: "u", credential: "c" }],
+    true,
+  ],
+] as const)(
+  "both ways no path forms name the no-direct-connection cause, with whether the run listed a relay: %s",
+  async (_servers, iceServers, turnRelay) => {
+    const cause = { kind: "no-direct-connection", turnRelay } as const;
+    for (const path of ["connection-failed", "channel-open-ceiling"] as const) {
+      const { error } = await failureWithUnreadableStats({
+        statsAnswer: "throws",
+        path,
+        iceServers: iceServers === undefined ? undefined : [...iceServers],
+      });
+      expect(failureCauseOf(error)).toEqual(cause);
+      expect(error.message).toBe(failureCauseSentence(cause));
+    }
+  },
+);
+
 test("the channel-open ceiling reports the same diagnosis", async () => {
   const { socket, peer, session, inviterId } = await startRendezvous({
     role: "acceptor",
@@ -1764,12 +1797,14 @@ async function failureWithUnreadableStats(options: {
   statsAnswer: Exclude<ScriptedPeer["statsAnswer"], "never-settles">;
   path: "connection-failed" | "channel-open-ceiling";
   relaysLeftOut?: string[];
+  iceServers?: Array<ScriptedIceServer>;
 }): Promise<{ error: ConnectionError; elapsedMs: number }> {
   const { socket, peer, session, inviterId } = await startRendezvous({
     role: "acceptor",
     channelOpenTimeoutMs: 100,
     rendezvousTimeoutMs: 30_000,
     relaysLeftOut: options.relaysLeftOut,
+    iceServers: options.iceServers,
   });
   peer.statsAnswer = options.statsAnswer;
   const startedAt = Date.now();
@@ -1787,6 +1822,11 @@ async function failureWithUnreadableStats(options: {
   return { error: error as ConnectionError, elapsedMs: Date.now() - startedAt };
 }
 
+const NO_DIRECT_CONNECTION = {
+  kind: "no-direct-connection",
+  turnRelay: false,
+} as const;
+
 /** What every failure reporting no candidate report at all has in common. */
 function expectUndiagnosedFailure(
   error: ConnectionError,
@@ -1794,8 +1834,10 @@ function expectUndiagnosedFailure(
 ): void {
   expect(error).toBeInstanceOf(ConnectionError);
   expect(error.kind).toBe("transport");
-  expect(error.message).toContain(summary);
-  expect(error.cause).toBeUndefined();
+  expect(failureCauseOf(error)).toEqual(NO_DIRECT_CONNECTION);
+  expect(error.message).toBe(failureCauseSentence(NO_DIRECT_CONNECTION));
+  expect((error.cause as Error).message).toContain(summary);
+  expect((error.cause as Error).cause).toBeUndefined();
   expect(sanitizeErrorForDisplay(error)).not.toContain("candidates gathered");
 }
 
@@ -3100,7 +3142,7 @@ test("a failed peer connection reports a path failure before the wait fails", as
   });
   peer.failConnection();
   expect(failures).toEqual(["connection-failed"]);
-  await expect(session).rejects.toThrow("no network path");
+  expect(await renderedFailure(session)).toContain("no network path");
 });
 
 test("the channel-open ceiling on the last attempt reports a path failure", async () => {
@@ -3112,7 +3154,7 @@ test("the channel-open ceiling on the last attempt reports a path failure", asyn
     onPathFailed: (failure) => failures.push(failure),
   });
   answer(socket, inviterId, offeredConnectionIds(socket)[0]);
-  await expect(session).rejects.toThrow("did not open within 0.1s");
+  expect(await renderedFailure(session)).toContain("did not open within 0.1s");
   expect(failures).toEqual(["channel-not-opened"]);
 });
 
@@ -3179,10 +3221,10 @@ test("a channel that closes unopened while the last attempt's failed connection 
     role: "acceptor",
     rendezvousTimeoutMs: 2_000,
   });
-  const failed = expect(session).rejects.toThrow("no network path");
+  const failed = renderedFailure(session);
   peer.failConnection();
   peer.channels[0].onclose?.();
-  await failed;
+  expect(await failed).toContain("no network path");
 });
 
 test("a peer connection that fails on an attempt another follows starts the next attempt, as the inviter", async () => {
@@ -3226,7 +3268,7 @@ test("a peer connection that fails on the last attempt fails the wait with the d
     NEGOTIATION_POLL,
   );
   peer.failConnection();
-  await expect(session).rejects.toThrow("no network path");
+  expect(await renderedFailure(session)).toContain("no network path");
   expect(failures).toEqual(["connection-failed"]);
   expect(sockets).toHaveLength(1);
 });

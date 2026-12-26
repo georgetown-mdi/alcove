@@ -261,6 +261,10 @@ const SAMPLES: {
     { kind: "partner-left-before-start", at: "coordination-server" },
     { kind: "partner-left-before-start", at: "relay" },
   ],
+  "no-direct-connection": [
+    { kind: "no-direct-connection", turnRelay: false },
+    { kind: "no-direct-connection", turnRelay: true },
+  ],
   "turn-key-refused": [
     { kind: "turn-key-refused", provider: "cloudflare", status: 401 },
     { kind: "turn-key-refused", provider: "cloudflare", status: 404 },
@@ -689,6 +693,67 @@ describe("a console run that failed on a catalog cause", () => {
         settingsCannotResolve: true,
         retry: "withheld",
       });
+    },
+  );
+
+  test.each(["inviter", "acceptor"] as const)(
+    "no direct connection with no relay says on the %s seat where a relay is set and keeps the invitation, with the CLI's detail beside it",
+    (seat) => {
+      const cause = SAMPLES["no-direct-connection"][0];
+      const detail =
+        "the data channel did not open within 30s after the exchange " +
+        "partner's session description arrived\ncaused by: local " +
+        "candidates gathered: no relay candidate gathered; 1 (host)";
+      const failure = failureFor(
+        "exchange",
+        relayedFromCli({
+          report: `${failureCauseSentence(cause)}\ncaused by: ${detail}`,
+          nextStep: "Set connection.turn in your configuration.",
+          cause,
+          exitCode: 69,
+        }),
+        { channel: "webrtc", seat },
+      );
+      expect(failure).toMatchObject({
+        title: "Your networks did not allow a direct connection",
+        message:
+          "You and your partner were both online, but your networks did not " +
+          "let you connect directly. A relay usually gets round this, and a " +
+          "relay on one side is often enough. On your side, set " +
+          "connection.turn in your working folder's alcove.yaml, then choose " +
+          '"Open configuration in my folder" on the first step of a new ' +
+          "exchange; you need no new invitation. On your partner's side: in " +
+          'the web app, they turn on "Use this site\'s relay server" under ' +
+          "Connection settings; on the command line, they set connection.turn." +
+          (seat === "acceptor"
+            ? " A partner who just invited you from the web app then sends " +
+              "you a new invitation."
+            : ""),
+        retry: "offered",
+        reportedCause: detail,
+      });
+    },
+  );
+
+  test.each([
+    ["inviter", 'Choose "Check relays" to test this side\'s relay.'],
+    ["acceptor", "Run alcove relay check in the working folder to test"],
+  ] as const)(
+    "no direct connection with a relay set says on the %s seat how to test it",
+    (seat, step) => {
+      const failure = failureFor(
+        "exchange",
+        relayed("the CLI's text", {
+          failureCause: SAMPLES["no-direct-connection"][1],
+          exitCode: 69,
+        }),
+        { channel: "webrtc", seat },
+      );
+      expect(failure.message).toContain(
+        "no connection opened through this side's relay either.",
+      );
+      expect(failure.message).toContain(step);
+      expect(failure.message).toContain("ask your partner to use a relay too");
     },
   );
 

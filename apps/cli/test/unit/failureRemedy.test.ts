@@ -290,6 +290,10 @@ const SAMPLES: {
     { kind: "partner-left-before-start", at: "coordination-server" },
     { kind: "partner-left-before-start", at: "relay" },
   ],
+  "no-direct-connection": [
+    { kind: "no-direct-connection", turnRelay: false },
+    { kind: "no-direct-connection", turnRelay: true },
+  ],
   "turn-key-refused": [
     { kind: "turn-key-refused", provider: "cloudflare", status: 401 },
     { kind: "turn-key-refused", provider: "cloudflare", status: 404 },
@@ -1034,6 +1038,59 @@ test("a partner channel that can lose or reorder messages asks the partner to co
   );
 });
 
+const NO_DIRECT_SENTENCE =
+  "You and your partner were both online, but your networks did not let you " +
+  "connect directly";
+
+test("no direct connection with no relay names connection.turn, the partner's switch, and no new invitation for this side", () => {
+  expect(rendered(SAMPLES["no-direct-connection"][0]!)).toBe(
+    `${NO_DIRECT_SENTENCE}.\n` +
+      "A relay usually gets round this, and a relay on one side is often " +
+      "enough. On your side, set connection.turn in your configuration, as " +
+      "https://alcoveproject.org/docs/CLI#turn shows, then run 'alcove " +
+      "exchange' again when your partner runs theirs; you need no new " +
+      "invitation. On your partner's side: in the web app, they turn on " +
+      '"Use this site\'s relay server" under Connection settings; on the ' +
+      "command line, they set connection.turn. A partner who just invited " +
+      "you from the web app then sends you a new invitation.",
+  );
+});
+
+test("no direct connection with a relay set asks to check it, then for one on the partner's side", () => {
+  expect(rendered(SAMPLES["no-direct-connection"][1]!)).toBe(
+    `${NO_DIRECT_SENTENCE}, and no connection opened through this side's ` +
+      "relay either.\n" +
+      "Run 'alcove relay check' to test this side's relay. If it passes, " +
+      "ask your partner to use a relay too: in the web app, they turn on " +
+      '"Use this site\'s relay server" under Connection settings; on the ' +
+      "command line, they set connection.turn. Then both of you run the " +
+      "exchange again.",
+  );
+});
+
+test("no direct connection on an online invitation asks for a new invitation, with --turn for this side's relay", () => {
+  const [without, withRelay] = SAMPLES["no-direct-connection"];
+  expect(rendered(without!, "online-invitation")).toBe(
+    `${NO_DIRECT_SENTENCE}.\n` +
+      "A relay usually gets round this, and a relay on one side is often " +
+      "enough. This invitation ended with this run, so run 'alcove invite' " +
+      "again and send your partner the new one. For a relay on your side, " +
+      "see https://alcoveproject.org/docs/CLI#turn and name the relay with " +
+      "--turn. On your partner's side, when they accept: in the web app, " +
+      'they turn on "Use this site\'s relay server" under Connection ' +
+      "settings; on the command line, they set connection.turn.",
+  );
+  expect(rendered(withRelay!, "online-invitation")).toBe(
+    `${NO_DIRECT_SENTENCE}, and no connection opened through this side's ` +
+      "relay either.\n" +
+      "Check that this device can reach the relay --turn names, then run " +
+      "'alcove invite' again and send your partner the new invitation. They " +
+      "can also use a relay of their own when they accept it: in the web " +
+      'app, they turn on "Use this site\'s relay server" under Connection ' +
+      "settings; on the command line, they set connection.turn.",
+  );
+});
+
 test("a partner who left before the start asks both parties to agree on a time", () => {
   expect(rendered(SAMPLES["partner-left-before-start"][0])).toBe(
     "Your partner left the coordination server before the connection to " +
@@ -1438,7 +1495,7 @@ const INVITATION_WAIT_REMEDY =
   "Run alcove invite again and have your partner accept the new " +
   "invitation while it waits; --accept-timeout sets how long to wait.";
 
-test("an error without the partner-never-arrived cause is not marked", () => {
+test("an error whose remedy does not read the arrival wait is not marked", () => {
   // A mark on the inner error would reach the outer one through the cause
   // chain, so the outer remedy shows whether the inner one was marked.
   const cause = SAMPLES["partner-never-arrived"][2];

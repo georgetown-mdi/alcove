@@ -712,6 +712,15 @@ export type FailureCause =
       readonly at: MeetingServer;
     }
   | {
+      /**
+       * Both parties were online and exchanged session descriptions, and no
+       * network path between them opened a data channel.
+       */
+      readonly kind: "no-direct-connection";
+      /** Whether this side's run listed a TURN relay of its own or its invitation's. */
+      readonly turnRelay: boolean;
+    }
+  | {
       /** A TURN provider refused the key id or API token this side's run sent. */
       readonly kind: "turn-key-refused";
       readonly provider: TurnProviderEntry["provider"];
@@ -893,6 +902,7 @@ export const FAILURE_CAUSE_KINDS = [
   "coordination-key-refused",
   "coordination-certificate-unverified",
   "partner-left-before-start",
+  "no-direct-connection",
   "turn-key-refused",
   "turn-credential-not-minted",
   "relay-key-refused",
@@ -1314,6 +1324,10 @@ const FROM_UNTRUSTED: {
   "partner-left-before-start": ({ at }) =>
     oneOf(MEETING_SERVERS, at)
       ? { kind: "partner-left-before-start", at }
+      : undefined,
+  "no-direct-connection": ({ turnRelay }) =>
+    typeof turnRelay === "boolean"
+      ? { kind: "no-direct-connection", turnRelay }
       : undefined,
   "turn-key-refused": ({ provider, status }) => {
     if (!oneOf(TURN_PROVIDERS, provider)) return undefined;
@@ -2020,6 +2034,12 @@ const SENTENCES: {
       ? "Your partner left the WebSocket relay before the exchange started."
       : "Your partner left the coordination server before the connection " +
         "to them opened.",
+  "no-direct-connection": ({ turnRelay }) =>
+    "You and your partner were both online, but your networks did not let " +
+    "you connect directly" +
+    (turnRelay
+      ? ", and no connection opened through this side's relay either."
+      : "."),
   "turn-key-refused": ({ provider, status }) =>
     `${TURN_PROVIDER_NAMES[provider]} refused the TURN key id or its API ` +
     `token: it answered HTTP ${status}.`,
@@ -2155,6 +2175,24 @@ export const SFTP_LOCK_FILE_NOT_CREATED_REMEDY =
 export const PARTNER_LEFT_BEFORE_START_REMEDY =
   "Agree on a time with your partner, then both of you run the exchange " +
   "again.";
+
+/**
+ * What a relay does for two parties whose networks let no direct connection
+ * open, which every app's remedy for that failure starts with.
+ */
+export const RELAY_GETS_ROUND_IT =
+  "A relay usually gets round this, and a relay on one side is often enough.";
+
+/** How the partner turns on a relay on their side, whichever app they use. */
+export const PARTNER_RELAY_STEP =
+  'in the web app, they turn on "Use this site\'s relay server" under ' +
+  "Connection settings; on the command line, they set connection.turn";
+
+/** What {@link PARTNER_RELAY_STEP} takes of a partner whose invitation, not
+ * yet used, fixed the relays its exchange uses. */
+export const WEB_INVITER_SENDS_A_NEW_ONE =
+  "A partner who just invited you from the web app then sends you a new " +
+  "invitation.";
 
 /**
  * The remedy for a partner data channel that can lose or reorder messages:

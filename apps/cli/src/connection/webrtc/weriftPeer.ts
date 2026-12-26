@@ -1729,6 +1729,7 @@ async function openRendezvous(
       arrivalTimeout,
       partnerRestart: previous?.partnerRestart,
       signal,
+      turnRelay: servers?.some(listsTurnUrl) === true,
       onPathFailed,
     });
     let broker: BrokerClient | undefined;
@@ -1881,6 +1882,8 @@ interface NegotiationOptions {
   /** The partner's new connection the attempt before this one ended on, which this one answers. */
   partnerRestart?: PartnerRestart;
   signal?: AbortSignal;
+  /** Whether the peer connection was built with a TURN relay; stated in a failure. */
+  turnRelay: boolean;
   /** See {@link WebRtcPeerOptions.onPathFailed}. */
   onPathFailed?: (failure: WebRtcPathFailure) => void;
 }
@@ -2104,9 +2107,11 @@ class Negotiation {
   }
 
   /**
-   * Latch a failure of the network path, with what ICE gathered, received and
-   * tried attached as labelled cause links, and the TURN urls `allowed_relays`
-   * left out with the remedy whether or not the stats could be read.
+   * Latch a failure of the network path as the catalog's
+   * `no-direct-connection`, with `summary`, what this side saw end, as the
+   * first link of its cause chain, then what ICE gathered, received and tried
+   * as labelled links, and the TURN urls `allowed_relays` left out with the
+   * remedy whether or not the stats could be read.
    *
    * The failures that reach here -- the peer connection reporting `failed`,
    * and the channel-open deadline -- are all "both parties are present and no
@@ -2128,12 +2133,15 @@ class Negotiation {
       report === undefined
         ? relaysLeftOutDetails(relaysLeftOut, webSocketRelaysLeftOut)
         : iceFailureDetails(report, relaysLeftOut, webSocketRelaysLeftOut);
-    return new ConnectionError(
-      summary,
-      "transport",
-      details.length === 0
-        ? undefined
-        : { cause: chainDetailCauses(details, undefined) },
+    const cause: FailureCause = {
+      kind: "no-direct-connection",
+      turnRelay: this.options.turnRelay,
+    };
+    return markFailureCause(
+      new ConnectionError(failureCauseSentence(cause), "transport", {
+        cause: chainDetailCauses([summary, ...details]),
+      }),
+      cause,
     );
   }
 
@@ -2165,9 +2173,7 @@ class Negotiation {
     }
     const diagnosis = await this.iceDiagnosis(summary);
     if (this.settled) return;
-    log.info(
-      `${sanitizeErrorForDisplay(diagnosis)}; starting a new connection attempt`,
-    );
+    log.info(retryNotice(diagnosis, "starting a new connection attempt"));
     this.endUnmet({ cause: "channel-not-opened" });
   }
 

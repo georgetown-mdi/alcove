@@ -10,6 +10,7 @@ import {
   RELAY_CHECK_DOC_URL,
   SHARED_FOLDER_CHECK_DOC_URL,
   TERMS_CHANGE_DOC_URL,
+  TURN_RELAY_DOC_URL,
   WINDOWS_TROUBLESHOOTING_URL,
   windowsTroubleshootingSection,
 } from "../../src/docLinks";
@@ -47,6 +48,7 @@ describe("the CLI's documentation links are full URLs", () => {
       "https://alcoveproject.org/docs/CLI#changing-your-own-settings",
       "Changing your own settings",
     ],
+    [TURN_RELAY_DOC_URL, "https://alcoveproject.org/docs/CLI#turn", "TURN"],
     [
       RELAY_CHECK_DOC_URL,
       "https://alcoveproject.org/docs/CLI#checking-the-relay-of-a-webrtc-exchange",

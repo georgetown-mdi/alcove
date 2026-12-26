@@ -58,6 +58,12 @@ export { PARTNER_CHANNEL_NOT_RELIABLE_TITLE } from "@psi/managed/managedFailureC
 export const COORDINATION_SERVER_CONNECTION_FAILED_TITLE =
   "The connection to the coordination server failed";
 
+/** The title over a run whose two parties were both online and whose networks
+ * let no direct connection open; shared by the web app's runs and the
+ * console. */
+export const NO_DIRECT_CONNECTION_TITLE =
+  "Your networks did not allow a direct connection";
+
 /** The title over a run whose TURN provider refused the key id or its API
  * token; shared by the web app's runs and the console. */
 export function turnKeyRefusedTitle(
@@ -212,6 +218,9 @@ const WEB_FAILURE_REMEDIES: {
   // cannot tell a certificate that did not verify from any other failure.
   "coordination-certificate-unverified": undefined,
   "partner-left-before-start": () => PARTNER_LEFT_BEFORE_START_REMEDY,
+  // Each run states this in copy of its own, which names where that run's
+  // relay is turned on.
+  "no-direct-connection": undefined,
   // A saved exchange's, whose key is set on its own page. A one-off run states
   // this in its own copy (oneOffTurnKeyFailure).
   "turn-key-refused": ({ provider, status }) =>

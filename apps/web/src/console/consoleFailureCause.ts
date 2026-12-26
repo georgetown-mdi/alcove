@@ -12,11 +12,14 @@ import {
   MATCHES_OVER_LIMIT_REMEDY,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   PARTNER_LEFT_BEFORE_START_REMEDY,
+  PARTNER_RELAY_STEP,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
+  RELAY_GETS_ROUND_IT,
   SFTP_CONNECTIONS_REFUSED_REMEDY,
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
+  WEB_INVITER_SENDS_A_NEW_ONE,
   failureCauseSentence,
   relayConnectionFailedRemedy,
   relayProofExpiredRemedy,
@@ -29,6 +32,7 @@ import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
+  NO_DIRECT_CONNECTION_TITLE,
   PARTNER_CHANNEL_NOT_RELIABLE_TITLE,
   RELAY_CONNECTION_FAILED_TITLE,
   RELAY_KEY_NOT_REGISTERED_TITLE,
@@ -71,6 +75,8 @@ import {
   WRITE_WITHOUT_RENAMING_LABEL,
 } from "./exchangeFilesModel";
 import { RUN_SIGNED, consoleStartOverStep } from "./partnerCertificateRefusal";
+import { OPEN_CONFIGURATION_LABEL } from "./mountedConfiguration";
+import { RELAY_CHECK_OPEN_LABEL } from "./relayCheckModel";
 import { moveOutOfWorkingFolderStep } from "./consoleInvitationModel";
 
 import type {
@@ -308,6 +314,29 @@ const CONSOLE_INVITATION_RELAY_KEY_REFUSED_REMEDIES = {
     "send a new invitation, then try again.",
 } as const;
 
+// A retry is refused once the working folder's alcove.yaml changes, so a relay
+// set there is used by opening that configuration, which runs the exchange the
+// invitation set up. The relay check has a control on the inviter's screens
+// alone.
+const noDirectConnection = (
+  { turnRelay }: FailureCauseOfKind<"no-direct-connection">,
+  { seat }: ConsoleRunContext,
+): ConsoleFailureRemedy => ({
+  title: NO_DIRECT_CONNECTION_TITLE,
+  remedy: turnRelay
+    ? (seat === "acceptor"
+        ? "Run alcove relay check in the working folder to test this side's relay. "
+        : `Choose "${RELAY_CHECK_OPEN_LABEL}" to test this side's relay. `) +
+      `If it passes, ask your partner to use a relay too: ${PARTNER_RELAY_STEP}. ` +
+      "Then try again."
+    : `${RELAY_GETS_ROUND_IT} On your side, set connection.turn ` +
+      `${IN_WORKING_FOLDER_CONFIGURATION}, then choose ` +
+      `"${OPEN_CONFIGURATION_LABEL}" on the first step of a new exchange; ` +
+      "you need no new invitation. On your partner's side: " +
+      `${PARTNER_RELAY_STEP}.` +
+      (seat === "acceptor" ? ` ${WEB_INVITER_SENDS_A_NEW_ONE}` : ""),
+});
+
 const partnerNeverArrived = (
   {
     channel,
@@ -495,6 +524,7 @@ const CONSOLE_FAILURE_REMEDIES: {
     title: "Your partner left before the exchange started",
     remedy: PARTNER_LEFT_BEFORE_START_REMEDY,
   }),
+  "no-direct-connection": noDirectConnection,
   // The console's cards set no provider TURN key: a run reaches one only
   // from the alcove.yaml it runs in place.
   "turn-key-refused": ({ provider, status }) => ({

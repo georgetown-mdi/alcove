@@ -335,6 +335,10 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
     kind: "partner-left-before-start",
     at,
   }),
+  "no-direct-connection": ({ turnRelay }) => ({
+    kind: "no-direct-connection",
+    turnRelay,
+  }),
   "turn-key-refused": ({ provider, status }) => ({
     kind: "turn-key-refused",
     provider,
