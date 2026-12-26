@@ -25,6 +25,8 @@
  * injected so the intents are testable without a real download or database.
  */
 
+import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+
 import { exchangeLabelFileFragment } from "../parkedResults";
 
 import {
@@ -95,7 +97,7 @@ export interface ManagedExportDeps {
  *   restore refuses ({@link backupRefusal}). */
 function backupArtifactBytes(record: ManagedExchangeRecord): string {
   const refusal = backupRefusal(record);
-  if (refusal !== undefined) throw new Error(refusal);
+  if (refusal !== undefined) throw new Error(redactPrivateKeyMaterial(refusal));
   return serializeManagedExchangeArtifact(
     encodeManagedExchangeArtifact(runnableManagedExchangeOrRefuse(record)),
   );

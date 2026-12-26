@@ -282,6 +282,21 @@ describe("an exchange whose restore would be refused", () => {
     },
   );
 
+  test("the refusal of a backup holds no private key a setting's name holds", async () => {
+    const rec = sftpRecord({
+      [`-----BEGIN PRIVATE KEY-----\n${SECRET_VALUE}\n-----END PRIVATE KEY-----`]:
+        { "password:x": null },
+    });
+
+    const refusal = await exportManagedBackup(rec.id, backupDeps(rec)).then(
+      () => undefined,
+      (error: unknown) => (error as Error).message,
+    );
+
+    expect(refusal).toContain("connection.provider_options");
+    expect(refusal).not.toContain(SECRET_VALUE);
+  });
+
   test("a TURN entry stating a credential is backed up in no file", async () => {
     const base = record();
     const rec: ManagedExchangeRecord = {
