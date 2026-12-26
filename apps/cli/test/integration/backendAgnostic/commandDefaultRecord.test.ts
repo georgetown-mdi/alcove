@@ -237,7 +237,7 @@ function expectDefaultRecord(
 // --- exchange -----------------------------------------------------------------
 
 /** Write one config, key file and input per party for an `alcove exchange`. */
-function provisionExchangeParties(): {
+function provisionExchangeParties(folderPrefix = "drop-"): {
   inputA: string;
   inputB: string;
   configA: string;
@@ -245,7 +245,7 @@ function provisionExchangeParties(): {
   keyA: string;
   keyB: string;
 } {
-  const dropDir = fs.mkdtempSync(path.join(work, "drop-"));
+  const dropDir = fs.mkdtempSync(path.join(work, folderPrefix));
   const inputA = path.join(work, "a-input.csv");
   fs.writeFileSync(inputA, PARTY_A_CSV);
   const inputB = path.join(work, "b-input.csv");
@@ -337,6 +337,44 @@ test("exchange: a default-flag run writes the record, keys and result in a new O
     expect.stringMatching(/^alcove-results-.*\.csv$/),
   ]);
 }, 90_000);
+
+// Windows takes no line break in a folder name.
+test.skipIf(process.platform === "win32")(
+  "exchange: a shared folder whose name holds a line break is opened and run over",
+  async () => {
+    const { inputA, inputB, configA, configB, keyA, keyB } =
+      provisionExchangeParties("drop\nin-");
+    const outA = path.join(work, "out-a");
+    const party = (input: string, out: string, config: string, key: string) => [
+      "exchange",
+      input,
+      out,
+      "--config-file",
+      config,
+      "--key-file",
+      key,
+      "--no-record",
+      "--peer-timeout",
+      `${PEER_TIMEOUT_SECONDS}s`,
+      "--log-level",
+      "silent",
+    ];
+    await runBoth(
+      [...party(inputA, outA, configA, keyA), "--identity", "party-a"],
+      [
+        ...party(inputB, path.join(work, "out-b"), configB, keyB),
+        "--identity",
+        "party-b",
+      ],
+    );
+
+    const [result] = fs.readdirSync(outA);
+    expect(
+      fs.readFileSync(path.join(outA, result), "utf8").trim().split("\n"),
+    ).toHaveLength(3);
+  },
+  90_000,
+);
 
 test("exchange: with no OUTPUT the result goes to stdout and the record to the working directory", async () => {
   const { inputA, inputB, configA, configB, keyA, keyB } =

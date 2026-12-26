@@ -84,8 +84,8 @@ const UNUSABLE: Array<[string, InvitationToken, string]> = [
     SFTP_ADDRESS,
   ],
   [
-    "a line break in the sftp folder",
-    token(sftp({ path: `/${AUTHORED}\nin` })),
+    "a NUL in the sftp folder",
+    token(sftp({ path: `/${AUTHORED}\0in` })),
     "the shared folder",
   ],
   [
@@ -97,8 +97,8 @@ const UNUSABLE: Array<[string, InvitationToken, string]> = [
     "a shared folder",
   ],
   [
-    "a line break in a shared folder",
-    token({ channel: "filedrop", path: `/${AUTHORED}\r\nx` }),
+    "a NUL in a shared folder",
+    token({ channel: "filedrop", path: `/${AUTHORED}\0x` }),
     "the shared folder",
   ],
   [
@@ -239,6 +239,11 @@ test.each<[string, ConnectionEndpoint | undefined]>([
     "a shared folder with a space",
     { channel: "filedrop", path: "/srv/my drop" },
   ],
+  [
+    "a shared folder with a line break",
+    { channel: "filedrop", path: "/srv/drop\nin" },
+  ],
+  ["an sftp folder with a line break", sftp({ path: "/drop\r\nin" })],
   [
     "a webrtc endpoint with relays",
     webrtc({

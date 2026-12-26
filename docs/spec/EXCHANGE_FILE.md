@@ -555,7 +555,7 @@ anything, except a `key_store` it reads first where a bullet below says so.
 | `connection.server.username`, `sftp` | An empty value; and an absent one, for a run given no `--server-username` |
 | `connection.server.private_key` | Text that is neither an `@path` reference nor a private key. A private key is told by its first line, so one cut short after that line passes here, and the run fails when it reads the key |
 | `connection.server`'s `host`, `port` and `path`, `webrtc` | What a run cannot dial: a `host` that is not a server name or IP address alone, port 0, or a `path` that does not start with `/` or holds `?`, `#`, `@`, `\` or a space |
-| `connection.server`'s `path`, `inbound_path` and `outbound_path`, `sftp`; `connection`'s, `filedrop` | A line break or a NUL character |
+| `connection.server`'s `path`, `inbound_path` and `outbound_path`, `sftp`; `connection`'s, `filedrop` | A NUL character |
 | `connection.server.provision` | A `host`, `path` or credential the call cannot be made with. A block with `mode: create`, which nothing calls, is not judged |
 | A credential that may be an `@path` reference | An `@` with no path after it |
 | `connection.turn` and `connection.stun` | A url whose port is not from 1 to 65535, or that has more after its scheme than a host, or an IPv6 address in brackets, with at most one port, such as `turn:alice:password:3478`. An IPv6 address without brackets, or with a zone such as `%eth0`, is refused |

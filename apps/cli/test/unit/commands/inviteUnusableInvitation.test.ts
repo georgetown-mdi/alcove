@@ -58,8 +58,8 @@ test.each<[string, object, LinkageTerms, string]>([
     "connection.server.host",
   ],
   [
-    "a folder with a line break",
-    { ...SFTP, server: { ...SFTP.server, path: "/drop\nin" } },
+    "a folder with a NUL character",
+    { ...SFTP, server: { ...SFTP.server, path: "/drop\0in" } },
     TERMS,
     "connection.server.path",
   ],

@@ -92,13 +92,11 @@ const EMPTY_REFERENCE_REFUSAL =
   "file that holds the credential.";
 
 const FOLDER_REFUSAL =
-  "the folder holds a line break or a NUL character. Write its path on one " +
-  "line.";
+  "the folder holds a NUL character, which no folder name can hold. Write its " +
+  "path without it.";
 
 // The first line of every private key format the SFTP client reads.
 const PRIVATE_KEY_TEXT = /^\s*(?:-----BEGIN |PuTTY-User-Key-File-)/;
-
-const FOLDER_BREAK = /[\0\r\n]/;
 
 const PROVISION_PATH = ["connection", "server", "provision"];
 
@@ -164,7 +162,7 @@ function unusableFolders(
   folders: FileSyncDirectories,
 ): UnusableSetting[] {
   return (["path", "inboundPath", "outboundPath"] as const).flatMap((field) =>
-    FOLDER_BREAK.test(folders[field] ?? "")
+    folders[field]?.includes("\0")
       ? [{ path: [...at, field], message: FOLDER_REFUSAL }]
       : [],
   );

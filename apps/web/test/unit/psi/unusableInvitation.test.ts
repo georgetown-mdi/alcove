@@ -60,7 +60,7 @@ const ENDPOINTS: Array<[string, ConnectionEndpoint]> = [
   ],
   [
     "the shared folder",
-    { channel: "sftp", host: "sftp.example.org", path: "/drop\nin" },
+    { channel: "sftp", host: "sftp.example.org", path: "/drop\0in" },
   ],
   [
     "the coordination server's address",

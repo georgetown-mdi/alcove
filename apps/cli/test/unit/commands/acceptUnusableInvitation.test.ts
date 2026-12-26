@@ -21,6 +21,7 @@ vi.mock("../../../src/onlineBootstrap", async () => {
 });
 
 import { handler as acceptHandler } from "../../../src/commands/accept";
+import { readUsableConfigAsWritten } from "../../../src/config/exchangeConfig";
 import { dialedBrokerHostAndPort } from "../../../src/connection/webrtc/brokerClient";
 import { brokerLocationFromConnection } from "../../../src/connection/webrtc/weriftPeer";
 import { runOnlineBootstrap } from "../../../src/onlineBootstrap";
@@ -78,7 +79,7 @@ const UNUSABLE: Array<[string, () => InvitationToken]> = [
       withEndpoint({
         channel: "sftp",
         host: "sftp.example.org",
-        path: "/drop\nin",
+        path: "/drop\0in",
       }),
   ],
   [
@@ -177,6 +178,38 @@ describe.each(FORMS)("alcove %s", (_form, argsFor) => {
       expect(runOnlineBootstrap).not.toHaveBeenCalled();
     },
   );
+});
+
+test("an invitation whose shared folder holds a line break is accepted", async () => {
+  const folder = "/srv/drop\nin";
+  const configFile = path.join(dir, "alcove.yaml");
+  const keyFile = path.join(dir, ".alcove.key");
+  const stdio = captureStdio();
+  try {
+    await acceptHandler({
+      _: [],
+      $0: "alcove",
+      args: [
+        await encodeInvitation(
+          withEndpoint({ channel: "filedrop", path: folder }),
+        ),
+      ],
+      "consent-to-terms": true,
+      identity: "Agency B",
+      "config-file": configFile,
+      "key-file": keyFile,
+      "log-level": "info",
+      record: false,
+    } as unknown as Arguments);
+  } finally {
+    stdio.restore();
+  }
+  expect(
+    readUsableConfigAsWritten({ configFile, keyFile }).spec.connection,
+  ).toMatchObject({
+    channel: "filedrop",
+    path: folder,
+  });
 });
 
 // `accept` has no refusal of its own for a coordination server the dial
