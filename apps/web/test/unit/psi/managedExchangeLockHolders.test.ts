@@ -9,8 +9,9 @@ import { chosenCopyImportReason } from "@recurring/managedImportFailure";
 /**
  * Which writes take a managed exchange's run+rotate lock, as a check over the
  * app source rather than a claim in prose: a run, the re-invite, a partner's
- * invitation taken in place, relay enrollment and its stop, and the import
- * replace that writes a chosen copy over. Every other write runs unlocked.
+ * invitation taken in place, relay enrollment and its stop, the import
+ * replace that writes a chosen copy over, and the removal of a run that may
+ * have sent. Every other write runs unlocked.
  * The run's rotation, the re-invite and the take are the only writes that
  * replace a runnable record's secret, so no secret write lands inside a
  * run's locked section.
@@ -98,7 +99,7 @@ function lockSites(symbol: string, declaredIn: string): Array<string> {
 }
 
 describe("the run+rotate lock's holders", () => {
-  test("only a run, the re-invite, a partner's invitation taken in place, relay enrollment and its stop, and the import replace take it", () => {
+  test("only a run, the re-invite, a partner's invitation taken in place, relay enrollment and its stop, the import replace, and the removal of a run that may have sent take it", () => {
     expect(
       lockSites(
         "withManagedExchangeLock",
@@ -111,6 +112,7 @@ describe("the run+rotate lock's holders", () => {
       "psi/managed/managedReinviteDriver.ts: defaultDeps (not a call)",
       "psi/managed/managedRelayRegistration.ts: defaultEnrollmentDeps (not a call)",
       "psi/managed/managedRelayRegistration.ts: defaultStopDeps (not a call)",
+      "recurring/useManagedRunSurface.ts: useManagedRunSurface",
     ]);
   });
 

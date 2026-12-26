@@ -7,7 +7,8 @@
  * reload here or by the takeover elsewhere:
  *
  * - no same-origin window holds, or has queued for, a managed record's
- *   run+rotate lock (a run, a re-invite, relay enrollment, an import replace);
+ *   run+rotate lock (a run, a re-invite, relay enrollment, an import replace,
+ *   the removal of a run that may have sent);
  * - no window has its leave-page prompt armed, and no view in this window
  *   shows what the page holds only in memory
  *   (`apps/web/src/utils/appShellUpdateHold.ts`).

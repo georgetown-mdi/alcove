@@ -28,10 +28,11 @@
  *   second attended Run, or a scheduled attempt is refused or queued for the
  *   whole run rather than for its rotation alone, and cannot double-rotate or
  *   exchange a second time against the partner. Besides runs, only the
- *   re-invite, relay enrollment and its stop, and an import replace take this
- *   lock, so none of them lands while an exchange is in flight. A run of
- *   this window is listed while it holds the lock ({@link ./managedWindowRuns.ts}),
- *   and a stop asked before its key exchange starts ends it.
+ *   re-invite, relay enrollment and its stop, an import replace, and the removal
+ *   of a run that may have sent take this lock, so none of them lands while an
+ *   exchange is in flight. A run of this window is listed while it holds the
+ *   lock ({@link ./managedWindowRuns.ts}), and a stop asked before its key
+ *   exchange starts ends it.
  *
  * - **A run uses the record as stored when it takes the lock.** The input
  *   guard and the handshake are handed the record read inside the locked

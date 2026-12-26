@@ -111,6 +111,7 @@ function detail(
       resetAccounting: () => Promise.resolve(),
       retryAccountingRead: () => undefined,
       retryParkedResultsRead: () => undefined,
+      removeMayHaveSentRun: () => Promise.resolve(true),
       clearParked: () => Promise.resolve(),
       saveLocalFields,
       grantWorkingFolder: () => Promise.resolve(),

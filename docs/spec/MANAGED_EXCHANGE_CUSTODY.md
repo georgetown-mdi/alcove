@@ -40,10 +40,11 @@ the secret stored when it takes the lock.
 A run, attended or scheduled, a [re-invite](MANAGED_EXCHANGE_RECORD.md#a-re-invite-while-a-run-is-in-flight), a
 partner's invitation [taken in place](MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp), a
 relay enrollment and stopping registration ([The pending relay
-registration](#the-pending-relay-registration)), and an import's [replace of
-the stored record](#replacing-a-saved-copy) take that lock. Each but the run
-requests it with `ifAvailable`, so each is refused while a run of the exchange
-holds it in any context; the re-invite, take or enrollment that follows a
+registration](#the-pending-relay-registration)), an import's [replace of
+the stored record](#replacing-a-saved-copy), and the [removal of a run that may
+have sent](MANAGED_EXCHANGE_RECORD.md#a-run-whose-record-was-not-filed) take that
+lock. Each but the run requests it with `ifAvailable`, so each is refused while a
+run of the exchange holds it in any context; the re-invite, take or enrollment that follows a
 [stop](#stopping-a-waiting-run) queues instead. The run's rotation, the
 re-invite and the take are the writes that replace a runnable record's
 secret, so none lands inside a run's locked section. Both

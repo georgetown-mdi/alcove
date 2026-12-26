@@ -1715,9 +1715,10 @@ record's own cleartext content -- the same names, categories, references, and
 aggregate counts an accounting entry holds, and never a payload value, a
 linkage-field value, or a matched identifier. An entry is deleted when its record
 is filed into the accounting, and the whole note is deleted with the exchange, in
-the same one-step delete. Nothing else prunes it, a run's own `mayHaveSent`
-entry apart: a dropped entry would retract a true statement that a disclosure,
-or a run that may have disclosed, has no entry.
+the same one-step delete. Nothing else prunes it, a `mayHaveSent`
+entry apart, which the run that left it removes, or the operator does (below): a
+dropped entry would retract a true statement that a disclosure, or a run that may
+have disclosed, has no entry.
 
 **Reading it.** The fact that a run went unfiled outlives any record format, so
 the envelope parse looks inside no retained record. The reading then validates
@@ -1746,6 +1747,12 @@ A run whose record cannot be filed **MUST**
 be stated as unrecoverable rather than offered a control that would not file it,
 and **MUST NOT** be stated as a run no record is kept for where its record is
 still at rest and only this build's refusal makes it unfilable.
+
+**Removing an entry that may have sent.** A surface MAY let the operator remove
+one `mayHaveSent` entry, once they have checked that run. The removal takes the
+exchange's run lock with `ifAvailable`, so it is refused while a run holds the
+exchange, whose entry is the only statement of that run until it ends. It leaves
+every other entry, the accounting, and the record as stored.
 
 **When the note cannot be written.** Storage full, a database that will not
 open, or a note already stored that this build cannot read leaves the note

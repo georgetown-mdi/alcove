@@ -535,10 +535,10 @@ function knownToHaveDisclosed(disclosure: UnfiledDisclosure): boolean {
  * they may have sent, oldest first. */
 export function mayHaveSentRuns(
   disclosures: ReadonlyArray<UnfiledDisclosure>,
-): Array<{ key: string; when: string }> {
+): Array<{ at: string; when: string }> {
   return disclosures
     .filter((disclosure) => !knownToHaveDisclosed(disclosure))
-    .map(({ at }) => ({ key: at, when: dateTimeLabel(new Date(at)) }));
+    .map(({ at }) => ({ at, when: dateTimeLabel(new Date(at)) }));
 }
 
 /** How many runs the accounting is short, stated beside the entries it does
