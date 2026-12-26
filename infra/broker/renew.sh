@@ -46,6 +46,8 @@ fi
 # shellcheck source=unit-state.sh
 . "$(dirname "$0")/unit-state.sh"
 
+spelled() { printf '%s' "${1%.}" | tr '[:upper:]' '[:lower:]'; }
+
 # issue <name>...: runs lego for these names, a no-op where the stored
 # certificate covers them and is not due. It and split_names use
 # renew_certificate's locals.
@@ -74,7 +76,7 @@ split_names() {
   shift
   for name; do
     case " $covered" in
-      *" $(printf '%s' "${name%.}" | tr '[:upper:]' '[:lower:]') "*) held+=("$name") ;;
+      *" $(spelled "$name") "*) held+=("$name") ;;
       *) missing+=("$name") ;;
     esac
   done
@@ -84,9 +86,19 @@ renew_certificate() {
   [ -f "$ENV_FILE" ] || die "no $ENV_FILE; copy broker.env.example there and set ALCOVE_BROKER_NAME"
   # shellcheck disable=SC1090
   . "$ENV_FILE"
-  local -a names
-  read -r -a names <<< "${ALCOVE_BROKER_NAME:-}"
-  [ "${#names[@]}" -gt 0 ] || die "ALCOVE_BROKER_NAME is unset in $ENV_FILE; refusing to guess a name"
+  local -a listed names
+  read -r -a listed <<< "${ALCOVE_BROKER_NAME:-}"
+  [ "${#listed[@]}" -gt 0 ] || die "ALCOVE_BROKER_NAME is unset in $ENV_FILE; refusing to guess a name"
+  # The first name stays as given, since it names lego's stored files.
+  local name first
+  first="$(spelled "${listed[0]}")"
+  names=("${listed[0]}")
+  for name in ${listed[@]+"${listed[@]:1}"}; do
+    # The form a certificate holds a name in: lego reissues on every run for one
+    # spelled any other way.
+    name="$(spelled "$name")"
+    [ "$name" = "$first" ] || names+=("$name")
+  done
   local acme_env="${ALCOVE_BROKER_ACME_ENV:-/etc/alcove-relay/acme.env}"
 
   [ -f "$acme_env" ] || die "no $acme_env; copy infra/relay/certs/env.example there at mode 600 and fill it in"
@@ -120,7 +132,6 @@ renew_certificate() {
   install -d -m 700 "$ACME_HOME"
   install -d -m 755 "$TLS"
 
-  # lego names its stored files for the first name.
   local crt="$ACME_HOME/certificates/${names[0]}.crt" key="$ACME_HOME/certificates/${names[0]}.key"
   local -a held=() missing=() lego_flags=()
   log "renewing the certificate for ${names[*]} $via (no-op outside the window, renew-days $DAYS)"
@@ -153,8 +164,12 @@ renew_certificate() {
     go_live "$staged_key" "$TLS/privkey.pem" "$staged_crt" "$TLS/fullchain.pem"
     log "installed a new certificate"
   fi
-  [ "${#missing[@]}" -eq 0 ] \
-    || die "the certificate does not cover ${missing[*]}, which $ENV_FILE names: lego could not issue for every name (its output is above). It still covers ${held[*]}. Check that each missing name's DNS record holds this host's address with no proxy in front and run renew.sh again, or take the name out of $ENV_FILE"
+  if [ "${#missing[@]}" -gt 0 ]; then
+    local remedy="Check that each missing name's DNS record holds this host's address with no proxy in front"
+    [ "$challenge" != dns-01 ] \
+      || remedy="Check that the DNS provider credential in $acme_env covers each missing name's zone"
+    die "the certificate does not cover ${missing[*]}, which $ENV_FILE names: lego could not issue for every name (its output is above). It still covers ${held[*]}. $remedy and run renew.sh again, or take the name out of $ENV_FILE"
+  fi
 }
 
 if [ "$NO_RESTART" = 1 ]; then

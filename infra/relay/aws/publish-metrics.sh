@@ -55,8 +55,8 @@ PAUSED_STATE_FILE="$STATE_FILE-relays-paused"
 PAUSED_FILE="${ALCOVE_RELAY_BUDGET_ROOT:-}/var/lib/alcove-relay-budget/paused"
 CERTIFICATES_STATE_FILE="$STATE_FILE-certificates"
 BROKER_ENV_FILE="${ALCOVE_BROKER_ENV_FILE:-/etc/alcove-broker/broker.env}"
-# Where this host's two TLS fronts listen. Loopback, since EC2 does not carry
-# an instance's traffic back to its own Elastic IP (verify.sh).
+# Where this host's two TLS fronts listen. Loopback, so a reading depends on
+# neither DNS nor whether the host reaches its own public address.
 RELAY_CERTIFICATE_ADDRESS="${ALCOVE_RELAY_CERTIFICATE_ADDRESS:-127.0.0.1:443}"
 BROKER_CERTIFICATE_ADDRESS="${ALCOVE_BROKER_CERTIFICATE_ADDRESS:-127.0.0.1:8443}"
 # coturn's metrics endpoint, as turnserver.conf.tmpl sets it.

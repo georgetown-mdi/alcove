@@ -891,7 +891,7 @@ describe.skipIf(runningAsRoot)(
       "wsrelay.example.net",
     ];
 
-    const verifyNames = ({ connect, failing = [] }) => {
+    const verifyNames = ({ connect, failing = [], websocketExit = 2 }) => {
       const host = fixtureHost();
       const stubDir = join(host.root, "names-stub");
       mkdirSync(stubDir);
@@ -916,7 +916,7 @@ describe.skipIf(runningAsRoot)(
           'case "${2:-} ${3:-}" in',
           "  */stun-binding.py' --udp') exit 0 ;;",
           '  */stun-binding.py\\ *) dial turn "$3:$4" "$5"; exit ;;',
-          '  */websocket-pair.py\\ *) cat >/dev/null; dial websocket "$3:$4" "$5"; exit ;;',
+          `  */websocket-pair.py\\ *) cat >/dev/null; dial websocket "$3:$4" "$5" || exit ${websocketExit}; exit 0 ;;`,
           "  */websocket-address-limit.py\\ *) exit 2 ;;",
           "esac",
           `exec '${join(host.root, "python3")}' "$@"`,
@@ -1000,6 +1000,18 @@ describe.skipIf(runningAsRoot)(
       expect(stdout).toContain(`at ${name}: check that the name's DNS record`);
       expect(stdout).toContain(
         "PASS     two sockets paired at the WebSocket relay through the front",
+      );
+    });
+
+    it("fails naming the further name the WebSocket relay does not pair at", () => {
+      const name = "wsrelay.example.net";
+      const { stdout } = verifyNames({
+        connect: "",
+        failing: [name],
+        websocketExit: 4,
+      });
+      expect(stdout).toContain(
+        `did not pair two sockets and forward a message at ${name}`,
       );
     });
 

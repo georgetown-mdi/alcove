@@ -701,7 +701,7 @@ pair_websockets() {
   case "$WS_STATUS" in
     0) report pass "two sockets paired at the WebSocket relay through the front and a message crossed" "$WS_DETAIL" ;;
     5) report fail "the front did not serve a certificate for $2" "$WS_DETAIL; $NAME_REMEDY" ;;
-    4|6) report fail "the WebSocket relay did not pair two sockets and forward a message" "$WS_DETAIL" ;;
+    4|6) report fail "the WebSocket relay did not pair two sockets and forward a message at $2" "$WS_DETAIL" ;;
     *) report unclear "could not ask the WebSocket relay through the front" \
          "$WS_DETAIL; $hint" ;;
   esac

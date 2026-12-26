@@ -235,7 +235,7 @@ change.
 | `websocket-pair.py` | Two sockets at the WebSocket relay over TLS, paired under one exchange's key and passing one message and the close; `verify.sh` runs it through the front |
 | `websocket-address-limit.py` | Eight sockets at the WebSocket relay over TLS from one address and one from another, all upgraded, and a ninth from the first, closed unanswered; `verify.sh` runs it through the front to check its bound for each client address |
 | `relay_budget.py`, `alcove-relay-budget.service` | [The traffic budget](#the-traffic-budget): counts what the host sends and pauses the relays. `relay_budget.py status` prints the count; it exits 0 when the relays may run, 3 when they are paused, and 1 when the count is not being kept or the relays have not taken the last change |
-| `verify.sh` | Eleven probes of the running relay, run by `install.sh` and daily; its header states what each one asks, when one is skipped, and what counts as a pass |
+| `verify.sh` | Twelve probes of the running relay, run by `install.sh` and daily; its header states what each one asks, when one is skipped, and what counts as a pass |
 | `mint-credential.sh` | One time-limited credential under the static secret, on a host that holds one: `<expiry>:<name>` as the username, the base64 HMAC-SHA1 of it as the password |
 | `relay.env.example` | The host's one configuration file, copied to `/etc/alcove-relay/relay.env` |
 | `certs/` | ACME renewal by TLS-ALPN-01 or DNS-01: the timer and its unit, `renew.sh`, the deploy hook, and the example of `acme.env` |
@@ -1230,10 +1230,11 @@ password allocated at the realm's name and at a further one.
 or for none. When the new name fails, `renew.sh` renews the names the stored
 certificate has, if it is due, deploys it, and then fails naming each name the
 certificate lacks. So the services keep a current certificate, and
-`alcove-relay-cert.service` stays failed until the name's DNS record is right or
-the name is out of `relay.env`. Of two names added at once, one that fails keeps
-the other off the certificate. `verify.sh` fails too, and with it `install.sh`
-and the host pull.
+`alcove-relay-cert.service` stays failed until the name issues or is out of
+`relay.env`. Under DNS-01, a name issues only where the provider credential in
+`acme.env` covers its zone. Of two names added at once, one that fails keeps the
+other off the certificate. `verify.sh` fails too, and with it `install.sh` and
+the host pull.
 
 **Taking a name out.** lego keeps every name the stored certificate has when it
 renews, listed or not (measured 2026-12-26, v5.4.1). Removing a name from the

@@ -64,15 +64,21 @@ case "$CHALLENGE" in
   *) die "ALCOVE_RELAY_ACME_CHALLENGE is '$CHALLENGE' in $ACME_ENV; set it to tls-alpn-01 or dns-01" ;;
 esac
 
+spelled() { printf '%s' "${1%.}" | tr '[:upper:]' '[:lower:]'; }
+
 # The registrar's names, the WebSocket relay's and TURN's further ones are on
-# the same certificate as the realm. The realm stays the first, which names the
-# client's stored files. Either client reissues the certificate, due or not, on
-# the first run whose names it does not cover.
+# the same certificate as the realm. The realm stays the first, as given, since
+# it names the client's stored files. lego reissues on every run whose names the
+# certificate does not cover, due or not; acme.sh only on the first such run.
 NAMES=("$REALM")
 LISTED="$REALM"
+REALM_SPELLED="$(spelled "$REALM")"
 read -r -a FURTHER <<< "${ALCOVE_RELAY_REGISTRAR_NAME:-} ${ALCOVE_RELAY_WEBSOCKET_NAME:-} ${ALCOVE_RELAY_TURN_NAMES:-}"
 for name in ${FURTHER[@]+"${FURTHER[@]}"}; do
-  if [ "$name" != "$REALM" ]; then
+  # The form a certificate holds a name in: lego reissues on every run for one
+  # spelled any other way.
+  name="$(spelled "$name")"
+  if [ "$name" != "$REALM_SPELLED" ]; then
     NAMES+=("$name")
     LISTED="$LISTED and $name"
   fi
@@ -147,6 +153,28 @@ issue() {
   fi
 }
 
+# split_names: sorts the listed names into HELD, those the stored certificate
+# covers, and MISSING.
+split_names() {
+  local covered name
+  HELD=()
+  MISSING=()
+  covered="$(openssl x509 -noout -text -in "$SRC_CRT" 2>/dev/null | tr ',' '\n' | sed -n 's/^[[:space:]]*DNS://p' | tr '\n' ' ')" || true
+  for name in "${NAMES[@]}"; do
+    case " $covered" in
+      *" $(spelled "$name") "*) HELD+=("$name") ;;
+      *) MISSING+=("$name") ;;
+    esac
+  done
+}
+
+# acme.sh saves the names before it orders, so after a failed order it takes
+# them as unchanged and skips. Force it while the certificate lacks one.
+if [ "$CLIENT" = acme.sh ] && [ -f "$SRC_CRT" ]; then
+  split_names
+  [ "${#MISSING[@]}" -eq 0 ] || ACMESH_FORCE=(--force)
+fi
+
 LEGO_FLAGS=()
 if [ -f "$SRC_CRT" ]; then
   log "renewing the certificate for $LISTED $VIA (renew-days $RENEW_DAYS; no-op outside the window)"
@@ -159,28 +187,23 @@ issue "${NAMES[@]}" || STATUS=$?
 # An authority issues for every name in one order or for none, so a name just
 # added that fails would also stop the renewal of the names the certificate
 # has. After such a failure those are renewed without it.
-HELD=()
-MISSING=()
+split_names
 if [ "$STATUS" != 0 ]; then
-  COVERED="$(openssl x509 -noout -text -in "$SRC_CRT" 2>/dev/null | tr ',' '\n' | sed -n 's/^[[:space:]]*DNS://p' | tr '\n' ' ')" || true
-  for name in "${NAMES[@]}"; do
-    case " $COVERED" in
-      *" $(printf '%s' "${name%.}" | tr '[:upper:]' '[:lower:]') "*) HELD+=("$name") ;;
-      *) MISSING+=("$name") ;;
-    esac
-  done
   # Nothing to fall back to: no certificate, or one that already has every name.
   [ "${#HELD[@]}" -gt 0 ] && [ "${#MISSING[@]}" -gt 0 ] || exit "$STATUS"
-  # The window is checked here because acme.sh reissues whenever its last
-  # attempt named other names, due or not, which would use up the authority's
-  # weekly limit on duplicate certificates.
-  if openssl x509 -noout -checkend $((RENEW_WINDOW * 86400)) -in "$SRC_CRT" >/dev/null 2>&1; then
-    log "could not add ${MISSING[*]}; the certificate for ${HELD[*]} is not due and stays"
-  else
-    log "could not add ${MISSING[*]}; renewing the certificate for ${HELD[*]} alone"
+  if [ "$CLIENT" = lego ]; then
+    log "could not add ${MISSING[*]}; renewing the certificate for ${HELD[*]} alone, where it is due"
     # lego waits up to 8 minutes before a due renewal, which would run into the
     # unit's 10-minute bound after the first attempt.
     LEGO_FLAGS=(--no-random-sleep)
+    issue "${HELD[@]}"
+  # The window is checked here because acme.sh reissues whenever its last
+  # attempt named other names, due or not, which would use up the authority's
+  # weekly limit on duplicate certificates.
+  elif openssl x509 -noout -checkend $((RENEW_WINDOW * 86400)) -in "$SRC_CRT" >/dev/null 2>&1; then
+    log "could not add ${MISSING[*]}; the certificate for ${HELD[*]} is not due and stays"
+  else
+    log "could not add ${MISSING[*]}; renewing the certificate for ${HELD[*]} alone"
     issue "${HELD[@]}"
   fi
 fi
@@ -189,5 +212,11 @@ fi
 
 ALCOVE_RELAY_CERT_SOURCE="$SRC_CRT" ALCOVE_RELAY_KEY_SOURCE="$SRC_KEY" "$HERE/deploy-hook.sh"
 
-[ "${#MISSING[@]}" -eq 0 ] \
-  || die "the certificate does not cover ${MISSING[*]}, which $ENV_FILE names: $CLIENT could not issue for every name (its output is above). It still covers ${HELD[*]}. Check that each missing name's DNS record holds this host's address with no proxy in front and run renew.sh again, or take the name out of $ENV_FILE"
+if [ "${#MISSING[@]}" -gt 0 ]; then
+  if [ "$CHALLENGE" = dns-01 ]; then
+    REMEDY="Check that the DNS provider credential in $ACME_ENV covers each missing name's zone"
+  else
+    REMEDY="Check that each missing name's DNS record holds this host's address with no proxy in front"
+  fi
+  die "the certificate does not cover ${MISSING[*]}, which $ENV_FILE names: $CLIENT could not issue for every name (its output is above). It still covers ${HELD[*]}. $REMEDY and run renew.sh again, or take the name out of $ENV_FILE"
+fi

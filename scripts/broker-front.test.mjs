@@ -1046,6 +1046,43 @@ describeOnScriptHost("renew.sh", { timeout: SCRIPT_TIMEOUT }, () => {
     expect(args).toContain(`--domains ${NAME} --domains ${NEW_NAME} `);
   });
 
+  it("gives lego further names in lower case with no trailing dot, each once beside the first", () => {
+    const host = brokerHost();
+    host.setNames(`${NAME} BROKER.Example.NET. ${NAME.toUpperCase()}.`);
+    const result = host.runRenew();
+    expect(result.status, result.stderr).toBe(0);
+    const [args] = legoArgs(result);
+    expect(args).toContain(`--domains ${NAME} --domains ${NEW_NAME} --path`);
+  });
+
+  it.each([
+    ["tls-alpn-01", "DNS record holds this host's address"],
+    ["dns-01", "DNS provider credential in"],
+  ])("names by %s what to check for the missing name", (challenge, check) => {
+    const host = brokerHost({ challenge });
+    const stored = join(host.etc, "acme/certificates");
+    mkdirSync(stored, { recursive: true });
+    const made = spawnSync(
+      "openssl",
+      [
+        ...["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "20"],
+        ...["-keyout", join(stored, `${NAME}.key`)],
+        ...["-out", join(stored, `${NAME}.crt`)],
+        ...["-subj", `/CN=${NAME}`, "-addext", `subjectAltName=DNS:${NAME}`],
+      ],
+      { encoding: "utf8" },
+    );
+    expect(made.status, made.stderr).toBe(0);
+    host.setNames(`${NAME} ${NEW_NAME}`);
+    host.failName(NEW_NAME);
+    const result = host.runRenew(["--no-restart"]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(check);
+    expect(result.stderr.includes("DNS provider credential")).toBe(
+      challenge === "dns-01",
+    );
+  });
+
   it("renews the names the certificate has where a further name fails, installs it, and fails naming that one", () => {
     const host = brokerHost();
     const stored = join(host.etc, "acme/certificates");

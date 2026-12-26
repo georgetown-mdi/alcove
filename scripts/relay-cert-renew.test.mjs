@@ -18,8 +18,9 @@ import { afterEach, describe, expect, it } from "vitest";
 //
 // What it stands in for: the ACME client the renewal invokes. `lego` and
 // `acme.sh` are stubs on PATH that record their arguments and leave a
-// certificate where the real client would, and the deploy hook beside the
-// copied renew.sh is a stub, so the test needs no root, no network and no DNS.
+// certificate for the names given where the real client would, and the deploy
+// hook beside the copied renew.sh is a stub, so the test needs no root, no
+// network and no DNS.
 //
 // What it cannot reach: whether the real client accepts those arguments or
 // answers a TLS-ALPN-01 validation the front passes it. A Let's Encrypt staging
@@ -52,9 +53,26 @@ const writeStub = (path, body) => {
   chmodSync(path, 0o755);
 };
 
+// certify <crt> <key> <name>...: a certificate for the names, spelled as an
+// authority puts them in one.
+const CERTIFY = `certify() {
+  local crt="$1" key="$2" name san=""
+  shift 2
+  for name; do
+    san="$san,DNS:$(printf '%s' "\${name%.}" | tr '[:upper:]' '[:lower:]')"
+  done
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 90 \\
+    -keyout "$key" -out "$crt" -subj /CN=stub -addext "subjectAltName=\${san#,}" 2>/dev/null
+}`;
+
+/** Sets `names` to the values `flag` has among the stub's arguments. */
+const namesGiven = (flag) =>
+  `names=(); previous=; for arg; do [ "$previous" != ${flag} ] || names+=("$arg"); previous="$arg"; done`;
+
 const fixtureHost = ({
   client,
   challenge,
+  realm = REALM,
   names = [
     `ALCOVE_RELAY_REGISTRAR_NAME=${REGISTRAR}`,
     `ALCOVE_RELAY_WEBSOCKET_NAME=${WEBSOCKET}`,
@@ -78,25 +96,27 @@ const fixtureHost = ({
     [
       `printf '%s\\n' "$@" > '${args}'`,
       `printenv CLOUDFLARE_DNS_API_TOKEN > '${token}' || echo unset > '${token}'`,
+      CERTIFY,
+      namesGiven("--domains"),
       `mkdir -p '${acmeHome}/certificates'`,
-      `echo crt > '${acmeHome}/certificates/${REALM}.crt'`,
-      `echo key > '${acmeHome}/certificates/${REALM}.key'`,
+      `certify "${acmeHome}/certificates/\${names[0]}.crt" "${acmeHome}/certificates/\${names[0]}.key" "\${names[@]}"`,
     ].join("\n"),
   );
   writeStub(
     join(bin, "acme.sh"),
     [
       `printf '%s\\n' "$@" > '${args}'`,
-      `mkdir -p '${acmeHome}/${REALM}'`,
-      `echo crt > '${acmeHome}/${REALM}/fullchain.cer'`,
-      `echo key > '${acmeHome}/${REALM}/${REALM}.key'`,
+      CERTIFY,
+      namesGiven("-d"),
+      `mkdir -p "${acmeHome}/\${names[0]}"`,
+      `certify "${acmeHome}/\${names[0]}/fullchain.cer" "${acmeHome}/\${names[0]}/\${names[0]}.key" "\${names[@]}"`,
     ].join("\n"),
   );
 
   const envFile = join(root, "relay.env");
   writeFileSync(
     envFile,
-    [`ALCOVE_RELAY_REALM=${REALM}`, ...names, ""].join("\n"),
+    [`ALCOVE_RELAY_REALM=${realm}`, ...names, ""].join("\n"),
   );
   const acmeEnv = join(root, "acme.env");
   writeFileSync(
@@ -225,6 +245,39 @@ describe("the relay certificate renewal by TLS-ALPN-01", () => {
     ]);
   });
 
+  it("gives lego further names in lower case with no trailing dot, and the realm as given", () => {
+    const realm = "TURN.example.org";
+    const host = fixtureHost({
+      client: "lego",
+      challenge: "tls-alpn-01",
+      realm,
+      names: [
+        `ALCOVE_RELAY_REGISTRAR_NAME="Registrar.Example.ORG."`,
+        `ALCOVE_RELAY_TURN_NAMES="${REALM}. Turn.Example.NET"`,
+      ],
+    });
+    expect(namesAfter(host.run(), "--domains")).toEqual([
+      realm,
+      REGISTRAR,
+      "turn.example.net",
+    ]);
+  });
+
+  it("fails naming a listed name the client left off the certificate", () => {
+    const host = fixtureHost({ client: "lego" });
+    writeStub(
+      join(host.bin, "lego"),
+      [
+        CERTIFY,
+        `mkdir -p '${host.acmeHome}/certificates'`,
+        `certify '${host.acmeHome}/certificates/${REALM}.crt' '${host.acmeHome}/certificates/${REALM}.key' ${REALM} ${REGISTRAR}`,
+      ].join("\n"),
+    );
+    const { result } = host.attempt();
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(`does not cover ${WEBSOCKET},`);
+  });
+
   it("refuses TLS-ALPN-01 through acme.sh before it runs the client", () => {
     const { result, args } = fixtureHost({
       client: "acme.sh",
@@ -258,13 +311,24 @@ describe("the relay certificate renewal where one name fails", () => {
   /**
    * A host whose client fails any run naming one of `failing`, logging the
    * names of each run, and which holds a certificate for `covered` with `days`
-   * left, or none.
+   * left, or none. As the real clients do, lego leaves a certificate that has
+   * the names and 30 days; acme.sh saves the names before it orders, and unless
+   * forced answers 2 where the saved names are these and it has 30 days.
    */
-  const hostWithFailure = ({ client, covered, days, failing = [NEW] }) => {
-    const host = fixtureHost({ client, names: LISTED });
+  const hostWithFailure = ({
+    client,
+    challenge,
+    covered,
+    days,
+    failing = [NEW],
+  }) => {
+    const host = fixtureHost({ client, challenge, names: LISTED });
     const { root, bin, acmeHome } = host;
     const runs = join(root, "client-runs");
     writeFileSync(runs, "");
+    const refused = join(root, "failing-names");
+    const setFailing = (list) => writeFileSync(refused, ` ${list.join(" ")} `);
+    setFailing(failing);
     const lego = client === "lego";
     const crt = lego
       ? join(acmeHome, "certificates", `${REALM}.crt`)
@@ -272,8 +336,9 @@ describe("the relay certificate renewal where one name fails", () => {
     const key = lego
       ? join(acmeHome, "certificates", `${REALM}.key`)
       : join(acmeHome, REALM, `${REALM}.key`);
+    const saved = join(acmeHome, REALM, "saved-names");
+    mkdirSync(dirname(crt), { recursive: true });
     if (covered !== undefined) {
-      mkdirSync(dirname(crt), { recursive: true });
       const made = spawnSync(
         "openssl",
         [
@@ -285,19 +350,37 @@ describe("the relay certificate renewal where one name fails", () => {
         { encoding: "utf8" },
       );
       expect(made.status, made.stderr).toBe(0);
+      if (!lego) writeFileSync(saved, `${covered.join(" ")}\n`);
     }
+    const fresh = `openssl x509 -noout -checkend $((30 * 86400)) -in '${crt}' >/dev/null 2>&1`;
+    const has = `openssl x509 -noout -text -in '${crt}' 2>/dev/null | grep -Eq "DNS:$name(,|$)"`;
     writeStub(
       join(bin, client),
       [
         `echo "$*" >> '${runs}'`,
-        ...failing.map(
-          (name) => `case " $* " in *" ${name} "*) exit 1 ;; esac`,
-        ),
-        "exit 0",
+        CERTIFY,
+        namesGiven(flag[client]),
+        ...(lego
+          ? [
+              `lacking=0; for name in "\${names[@]}"; do ${has} || lacking=1; done`,
+              `if [ "$lacking" = 0 ] && ${fresh}; then exit 0; fi`,
+            ]
+          : [
+              `case " $* " in *" --force "*) ;; *) if [ "$(cat '${saved}' 2>/dev/null)" = "\${names[*]}" ] && ${fresh}; then exit 2; fi ;; esac`,
+              `echo "\${names[*]}" > '${saved}'`,
+            ]),
+        `for name in "\${names[@]}"; do case "$(cat '${refused}')" in *" $name "*) exit 1 ;; esac; done`,
+        `certify '${crt}' '${key}' "\${names[@]}"`,
       ].join("\n"),
     );
     return {
       ...host,
+      setFailing,
+      certificate: () => readFileSync(crt, "utf8"),
+      covers: () =>
+        spawnSync("openssl", ["x509", "-noout", "-text", "-in", crt], {
+          encoding: "utf8",
+        }).stdout,
       runs: () =>
         readFileSync(runs, "utf8")
           .trimEnd()
@@ -313,6 +396,7 @@ describe("the relay certificate renewal where one name fails", () => {
     "renews a due certificate through %s for the names it has, and fails naming the one it lacks",
     (client) => {
       const host = hostWithFailure({ client, covered: HELD, days: 29 });
+      const before = host.certificate();
       const { result } = host.attempt();
       const runs = host.runs();
       expect(runs.map((args) => namesAfter(args, flag[client]))).toEqual([
@@ -321,21 +405,80 @@ describe("the relay certificate renewal where one name fails", () => {
       ]);
       expect(runs[0]).not.toContain("--no-random-sleep");
       expect(runs[1].includes("--no-random-sleep")).toBe(client === "lego");
+      expect(host.certificate()).not.toBe(before);
       expect(host.hookRan()).toBe(true);
       expect(result.status).toBe(1);
       expect(result.stderr).toContain(`does not cover ${NEW},`);
     },
   );
 
-  it.each(["lego", "acme.sh"])(
+  // lego decides whether the names the certificate has are due, so it is run
+  // for them; acme.sh would reissue them due or not.
+  it.each([
+    ["lego", [ALL, HELD]],
+    ["acme.sh", [ALL]],
+  ])(
     "leaves a certificate that is not due as it is through %s, and fails naming the name it lacks",
-    (client) => {
+    (client, expected) => {
       const host = hostWithFailure({ client, covered: HELD, days: 31 });
+      const before = host.certificate();
       const { result } = host.attempt();
-      expect(host.runs()).toHaveLength(1);
+      expect(host.runs().map((args) => namesAfter(args, flag[client]))).toEqual(
+        expected,
+      );
+      expect(host.certificate()).toBe(before);
       expect(host.hookRan()).toBe(true);
       expect(result.status).toBe(1);
       expect(result.stderr).toContain(`does not cover ${NEW},`);
+    },
+  );
+
+  describe.each(["lego", "acme.sh"])(
+    "through %s, on the run after one that failed to add a name",
+    (client) => {
+      const failedOnce = () => {
+        const host = hostWithFailure({ client, covered: HELD, days: 60 });
+        expect(host.attempt().result.status).toBe(1);
+        return host;
+      };
+
+      it("adds the name once it issues, though the certificate is not due", () => {
+        const host = failedOnce();
+        host.setFailing([]);
+        const { result } = host.attempt();
+        expect(result.status, result.stderr).toBe(0);
+        expect(host.covers()).toContain(`DNS:${NEW}`);
+        host.attempt();
+        expect(host.runs().at(-1)).not.toContain("--force");
+      });
+
+      it("fails naming the name while it still does not issue", () => {
+        const host = failedOnce();
+        const { result } = host.attempt();
+        expect(result.status).toBe(1);
+        expect(result.stderr).toContain(`does not cover ${NEW},`);
+      });
+    },
+  );
+
+  it.each([
+    ["lego", "tls-alpn-01", "DNS record holds this host's address"],
+    ["lego", "dns-01", "DNS provider credential in"],
+    ["acme.sh", "dns-01", "DNS provider credential in"],
+  ])(
+    "names through %s by %s what to check for the missing name",
+    (client, challenge, check) => {
+      const host = hostWithFailure({
+        client,
+        challenge,
+        covered: HELD,
+        days: 60,
+      });
+      const { result } = host.attempt();
+      expect(result.stderr).toContain(check);
+      expect(result.stderr.includes("DNS provider credential")).toBe(
+        challenge === "dns-01",
+      );
     },
   );
 

@@ -1291,10 +1291,10 @@ describe("certs/renew.sh names", () => {
       [
         "#!/bin/bash",
         `printf '%s\\n' "$*" > '${argv}'`,
-        'while [ "$#" -gt 0 ]; do [ "$1" = --path ] && path="$2"; shift; done',
+        "san=",
+        'while [ "$#" -gt 0 ]; do [ "$1" = --path ] && path="$2"; [ "$1" = --domains ] && san="$san,DNS:$2"; shift; done',
         `mkdir -p "$path/certificates"`,
-        `echo crt > "$path/certificates/${REALM}.crt"`,
-        `echo key > "$path/certificates/${REALM}.key"`,
+        `openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=stub -addext "subjectAltName=\${san#,}" -keyout "$path/certificates/${REALM}.key" -out "$path/certificates/${REALM}.crt" 2>/dev/null`,
         "",
       ].join("\n"),
     );

@@ -238,6 +238,7 @@ The relay's [Adding a name](../relay/README.md#adding-a-name) says what a name t
 3. Run `flock /run/alcove-maintenance/lock /opt/alcove-broker/src/infra/broker/install.sh` as root.
    It renews first, which issues for the new name, then writes the front's configuration, restarts the front and checks each name.
    It stops with the front's configuration as it was when the name cannot be issued.
+   Under DNS-01, a name issues only where the provider credential in the relay's `acme.env` covers its zone.
 4. On a host with the relay's front, then add the name to the broker's entry in `ALCOVE_RELAY_FRONT_ROUTES` in `relay.env`, `signal.example.org,signal.example.net=8443`, and run `flock /run/alcove-maintenance/lock /opt/alcove-broker/src/infra/relay/install.sh`.
    Its `verify.sh` fails where the broker's certificate does not cover the name yet, so it comes after step 3.
 
