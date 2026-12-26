@@ -685,7 +685,7 @@ The line states nothing of one configuration: a value can still be refused for t
 
 Each member but `type` is absent where the configuration schema states no such limit.
 A limit that differs between channels is the wider one.
-The schema holds rules no member states, such as the form of a fingerprint or a url, or the `@` that a value of `key_store.auth.service_account_token` starts with.
+The schema holds rules no member states, such as the form of a fingerprint or a url.
 
 | Member | Type | Meaning |
 | ------ | ---- | ------- |

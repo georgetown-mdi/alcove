@@ -317,6 +317,7 @@ test("a fileReference is exactly a setting config set refuses as typed", async (
     if (stderr.includes(`${key} is a credential`)) refusedAsTyped.push(key);
   }
   expect(references).toContain("connection.server.password");
+  expect(references).toContain("key_store.auth.service_account_token");
   expect(references).toEqual(refusedAsTyped);
 });
 

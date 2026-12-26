@@ -45,7 +45,7 @@ import {
   signingKeyPlace,
   warnOfKeyFolder,
 } from "../signingKey";
-import { vaultKeyStore } from "../vaultKeyStore";
+import { SERVICE_ACCOUNT_TOKEN_SETTING, vaultKeyStore } from "../vaultKeyStore";
 import type { SigningKeyForReceipts } from "../signingKey";
 
 const KEY_FILE_SETTINGS = new Set([
@@ -172,8 +172,9 @@ export function changeableSettingNames(): string[] {
  */
 export function takesOnlyFileReference(name: string): boolean {
   return (
-    settingToChange(name).localPath === "reference" &&
-    isCredentialSetting(name.split("."))
+    name === SERVICE_ACCOUNT_TOKEN_SETTING ||
+    (settingToChange(name).localPath === "reference" &&
+      isCredentialSetting(name.split(".")))
   );
 }
 

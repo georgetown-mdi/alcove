@@ -131,7 +131,8 @@ export const SETTING_HELP: Readonly<Record<string, string>> = {
   "connection.relay_registrar":
     "The service that tells your own TURN relay this exchange's key. Each " +
     "run that replaces the shared secret registers the new key there. It " +
-    "needs a connection.turn entry that sets no username or credential.",
+    "needs a connection.turn entry that gives your relay's url and sets no " +
+    "username or credential.",
   "connection.relay_registrar.url":
     "The https:// address of the service that tells your own TURN relay this " +
     "exchange's key: a host and an optional port.",
