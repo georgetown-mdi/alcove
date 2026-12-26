@@ -7,7 +7,8 @@
 #
 # Read-only. It reads EC2 and CloudWatch, and runs one script on the host that
 # starts, stops, writes and changes nothing there. It prints facts and names no
-# cause. It finds the instance by the tag alcove:root = relay, so this file
+# cause. It finds the instance by the tag alcove:root = relay and the instance
+# profile alcove-relay-instance, which the demo box does not have, so this file
 # names no account, instance or address.
 #
 # Its output names client addresses: keep it out of this public repository.
@@ -117,14 +118,16 @@ if aws ec2 describe-instances \
   --output json > "$WORK/instances" 2> "$WORK/error"; then
   # More than one only while a relaunch is under way: the running one, newest first.
   read -r INSTANCE STATE <<EOF
-$(jq -r '[.Reservations[].Instances[]] | sort_by(.LaunchTime) | sort_by(.State.Name == "running")
+$(jq -r '[.Reservations[].Instances[]
+      | select(.IamInstanceProfile.Arn // "" | endswith(":instance-profile/alcove-relay-instance"))]
+    | sort_by(.LaunchTime) | sort_by(.State.Name == "running")
     | last // empty | "\(.InstanceId) \(.State.Name)"' "$WORK/instances")
 EOF
   if [ -n "$INSTANCE" ]; then
     printf '%s is %s\n' "$INSTANCE" "$STATE"
   else
     : > "$WORK/error"
-    failed "no instance in $REGION has the tag alcove:root = relay." \
+    failed "no instance in $REGION has the tag alcove:root = relay and the instance profile alcove-relay-instance." \
       "Check that AWS_PROFILE and AWS_REGION name the relay's account and region."
   fi
 else

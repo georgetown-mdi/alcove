@@ -1,15 +1,14 @@
 #!/bin/bash
 # Stop the demo box.
 #
-# The demo box carries the demo SFTP server and nothing that has to be reachable
-# between demonstrations. It is not the relay: pointing this at the relay's
-# dedicated instance would drop every allocation on it and leave partners unable
-# to connect with nothing to tell them why.
+# The demo box has the demo SFTP server (provision.md, The demo box) and nothing
+# that has to be reachable between demonstrations. It is not the relay.
 #
 # Safe to run twice. An instance that is already stopped is reported and left
 # alone.
 #
-# Run against the live account on 2026-10-13.
+# Run on 2026-10-13 against the earlier, hand-made demo box. The lookup by tag
+# has not run against a live account.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -22,35 +21,46 @@ log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 # shellcheck disable=SC1090
 . "$ENV_FILE"
 
-for required in ALCOVE_DEMO_INSTANCE_ID ALCOVE_DEMO_REGION ALCOVE_DEMO_PROFILE; do
+for required in ALCOVE_DEMO_REGION ALCOVE_DEMO_PROFILE; do
   eval "value=\${$required:-}"
-  [ -n "$value" ] || die "$required is unset in $ENV_FILE; refusing to guess which instance to stop"
+  [ -n "$value" ] || die "$required is unset in $ENV_FILE"
 done
 
 aws_demo() {
   aws --profile "$ALCOVE_DEMO_PROFILE" --region "$ALCOVE_DEMO_REGION" "$@"
 }
 
-BEFORE="$(aws_demo ec2 describe-instances --instance-ids "$ALCOVE_DEMO_INSTANCE_ID" \
+# The demo box, by the tags infra/relay-cloud gives it. The relay has no Name.
+INSTANCE="$(aws_demo ec2 describe-instances --filters \
+  "Name=tag:alcove:root,Values=relay" "Name=tag:Name,Values=sftp-demo" \
+  "Name=instance-state-name,Values=pending,running,stopping,stopped" \
+  --query 'Reservations[].Instances[].InstanceId' --output text)" \
+  || die "could not list the instances in $ALCOVE_DEMO_REGION; check the profile, and sign in again if its session has expired"
+case "$INSTANCE" in
+  "") die "no instance named sftp-demo in $ALCOVE_DEMO_REGION; check that the profile is the workload account's, and that infra/relay-cloud is applied with demo_box = true" ;;
+  *[[:space:]]*) die "more than one instance is named sftp-demo; refusing to guess which to stop" ;;
+esac
+
+BEFORE="$(aws_demo ec2 describe-instances --instance-ids "$INSTANCE" \
   --query 'Reservations[0].Instances[0].State.Name' --output text)" \
-  || die "could not read $ALCOVE_DEMO_INSTANCE_ID in $ALCOVE_DEMO_REGION"
+  || die "could not read $INSTANCE in $ALCOVE_DEMO_REGION"
 
 case "$BEFORE" in
   stopped)
-    log "$ALCOVE_DEMO_INSTANCE_ID is already stopped"
+    log "$INSTANCE is already stopped"
     exit 0
     ;;
   stopping)
-    log "$ALCOVE_DEMO_INSTANCE_ID is already stopping; waiting"
+    log "$INSTANCE is already stopping; waiting"
     ;;
   running|pending)
-    log "stopping $ALCOVE_DEMO_INSTANCE_ID"
-    aws_demo ec2 stop-instances --instance-ids "$ALCOVE_DEMO_INSTANCE_ID" >/dev/null
+    log "stopping $INSTANCE"
+    aws_demo ec2 stop-instances --instance-ids "$INSTANCE" >/dev/null
     ;;
   *)
-    die "$ALCOVE_DEMO_INSTANCE_ID is '$BEFORE'; stop it by hand or wait for it to settle"
+    die "$INSTANCE is '$BEFORE'; stop it by hand or wait for it to settle"
     ;;
 esac
 
-aws_demo ec2 wait instance-stopped --instance-ids "$ALCOVE_DEMO_INSTANCE_ID"
-log "$ALCOVE_DEMO_INSTANCE_ID is stopped. Its root volume still bills; only the instance hours stop"
+aws_demo ec2 wait instance-stopped --instance-ids "$INSTANCE"
+log "$INSTANCE is stopped. Only its root volume still bills"

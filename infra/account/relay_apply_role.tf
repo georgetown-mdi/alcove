@@ -60,10 +60,15 @@ data "aws_iam_policy_document" "relay_reads" {
   }
 
   statement {
-    sid       = "ReadRelayInstanceRole"
-    effect    = "Allow"
-    actions   = ["iam:GetRole", "iam:GetInstanceProfile"]
-    resources = [aws_iam_role.relay_instance.arn, aws_iam_instance_profile.relay_instance.arn]
+    sid     = "ReadInstanceRoles"
+    effect  = "Allow"
+    actions = ["iam:GetRole", "iam:GetInstanceProfile"]
+    resources = [
+      aws_iam_role.relay_instance.arn,
+      aws_iam_instance_profile.relay_instance.arn,
+      aws_iam_role.demo_instance.arn,
+      aws_iam_instance_profile.demo_instance.arn,
+    ]
   }
 
   statement {
@@ -206,10 +211,10 @@ data "aws_iam_policy_document" "relay_apply" {
   }
 
   statement {
-    sid       = "PassRelayInstanceRole"
+    sid       = "PassInstanceRoles"
     effect    = "Allow"
     actions   = ["iam:PassRole"]
-    resources = [aws_iam_role.relay_instance.arn]
+    resources = [aws_iam_role.relay_instance.arn, aws_iam_role.demo_instance.arn]
 
     condition {
       test     = "StringEquals"

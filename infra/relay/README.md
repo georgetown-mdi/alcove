@@ -17,8 +17,9 @@ The relay runs on a **dedicated instance**, provisioned from this reference
 rather than configured by hand. On AWS, the OpenTofu root
 [`infra/relay-cloud`](../relay-cloud/README.md) declares the instance and its
 cloud resources, and [`aws/provision.md`](aws/provision.md) holds the host-side
-steps; the two `demo-*.sh` scripts beside it stop and start the separate demo
-box, which carries the demo SFTP server and is not this.
+steps. The same root declares the separate demo box, which has the demo SFTP
+server and is not this; the two `demo-*.sh` scripts stop and start it
+([The demo box](aws/provision.md#the-demo-box)).
 
 ## What the relay sees
 
@@ -1753,7 +1754,7 @@ given.
 | `/etc/alcove-relay/certs/` | The certificate and private key the ACME hook deploys. The key is mode 600 and owned by root |
 | `/etc/alcove-relay/relay.env` | The realm, the port range, the quotas, and the external-address helper. Copy [`relay.env.example`](relay.env.example) |
 | `/etc/alcove-relay/acme.env` | The ACME contact, client and challenge, and under DNS-01 the provider and its credential ([Certificates](#certificates)). Copy [`certs/env.example`](certs/env.example) |
-| `aws/env` | The demo box's instance id, region and profile. Copy [`aws/env.example`](aws/env.example) |
+| `aws/env` | The AWS profile and region the demo box's scripts use. Copy [`aws/env.example`](aws/env.example) |
 
 Not to be confused with [`hosted/`](../hosted/README.md), the OpenTofu root
 for the project's hosted web application environments.

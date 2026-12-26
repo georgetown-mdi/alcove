@@ -1,8 +1,8 @@
 # The relay's cloud resources
 
-This root declares the AWS and Cloudflare resources of the project's standing relay host: what [`infra/relay/aws/provision.md`](../relay/aws/provision.md) describes building by hand, created in the project's AWS member account.
+This root declares the AWS and Cloudflare resources of the project's standing relay host: what [`infra/relay/aws/provision.md`](../relay/aws/provision.md) describes building by hand, created in the project's AWS member account. It also declares [the demo box](#the-demo-box), the project's demo SFTP server, on a network of its own.
 
-It declares no host configuration. coturn, the 443 front, the registrar, the WebSocket relay and its memory limit (`MemoryMax` in [`alcove-relay-websocket.service`](../relay/alcove-relay-websocket.service)), the certificates and the counts publisher are [`infra/relay`](../relay/README.md)'s, installed on the host by `infra/relay/install.sh`; the broker is [`infra/broker`](../broker/README.md)'s, and the host pull [`infra/host-pull`](../host-pull/README.md)'s. Every other record in both zones, and the no-mail records on the relay's names in the first, are [`infra/hosted`](../hosted/README.md)'s. The instance's role and instance profile, the state bucket and the roles that plan and apply this root are [`infra/account`](../account/README.md)'s; this root creates no IAM resource.
+It declares no host configuration. coturn, the 443 front, the registrar, the WebSocket relay and its memory limit (`MemoryMax` in [`alcove-relay-websocket.service`](../relay/alcove-relay-websocket.service)), the certificates and the counts publisher are [`infra/relay`](../relay/README.md)'s, installed on the host by `infra/relay/install.sh`; the broker is [`infra/broker`](../broker/README.md)'s, and the host pull [`infra/host-pull`](../host-pull/README.md)'s. Every other record in both zones, and the no-mail records on the relay's names in the first, are [`infra/hosted`](../hosted/README.md)'s. Each instance's role and instance profile, the state bucket and the roles that plan and apply this root are [`infra/account`](../account/README.md)'s; this root creates no IAM resource.
 
 A merge into `staging` applies it through GitHub OIDC, in the GitHub environment `infra-relay-apply`; pull-request plans run in `infra-plan`, and the scheduled drift plan in `infra-drift` ([infra/account/README.md](../account/README.md#credentials)). The workflow that does so is [`.github/workflows/infra_relay.yaml`](../../.github/workflows/infra_relay.yaml).
 
@@ -12,11 +12,12 @@ A merge into `staging` applies it through GitHub OIDC, in the GitHub environment
 | --- | --- |
 | `network.tf` | A VPC (`10.0.0.0/16`) with one subnet (`10.0.0.0/24`), an internet gateway, and a route table sending `0.0.0.0/0` to the gateway. The relay's security group, `alcove-relay`, with the inbound ports of provision.md, [Ports](../relay/aws/provision.md#ports): TCP 443, UDP 3478 and UDP 49152-49200 from any IPv4 address, TCP 8443 from any IPv4 address for the broker ([infra/broker/README.md, Port 8443, and 443 through the relay's front](../broker/README.md#port-8443-and-443-through-the-relays-front)), TCP 22 from `ssh_source_cidrs`, and `registrar_port` from `registrar_port_source_cidrs`; all outbound. The network has no IPv6, so no rule names `::/0` |
 | `instance.tf` | The instance: `t4g.nano`, the latest Amazon Linux 2023 arm64 AMI from AWS's public SSM parameter, the root volume of the AMI's size, 8 GiB, as encrypted `gp3`, IMDSv2 required with a hop limit of 1, and the instance profile `alcove-relay-instance`, looked up by name. Its network interface, made before it, and the Elastic IP on that interface (`prevent_destroy`) |
+| `demo.tf` | The demo box's network: a VPC (`10.1.0.0/24`) that is one subnet, an internet gateway, a route table and the security group `sftp-demo`, admitting TCP 22 from any IPv4 address and all outbound. With `demo_box` set, the instance too ([The demo box](#the-demo-box)) |
 | `alarms.tf` | The SNS topic `alcove-relay-alarms` with an email subscription to `alarm_email`, and the fifteen relay alarms, each notifying the topic; two of them also stop the instance once it has sent about $1 of traffic in a day. Their thresholds are derived in [infra/relay/README.md, The alarms](../relay/README.md#the-alarms). The billing alarm and its topic are the management account's |
 | `dns.tf` | An unproxied `A` record for each of the relay's four names, `turn`, `signal`, `relay` and `registrar` (`prevent_destroy`), holding `relay_record_address`, and the `import` blocks that adopt the existing records. With `second_zone` set, the same for each name it lists in the second zone (`second_zone_relay_name`), created rather than imported ([The second zone](#the-second-zone)) |
-| `variables.tf` | Every account-specific value, with no default apart from `second_zone`'s, which declares nothing ([Variables](#variables)) |
+| `variables.tf` | Every account-specific value, with no default apart from `second_zone`'s, which declares nothing, and the switch `demo_box`, off by default ([Variables](#variables)) |
 | `providers.tf` | The AWS provider, in `us-west-2`, refusing any account but `account_id` and tagging every resource `alcove:root = relay`; the Cloudflare provider |
-| `outputs.tf` | The Elastic IP and the instance id |
+| `outputs.tf` | The Elastic IP and the relay's instance id |
 
 - **The tag.** The relay apply role can change or delete only an EC2 resource tagged `alcove:root = relay`, and writes only alarms and topics named `alcove-relay-*` ([infra/account/README.md](../account/README.md#relay-apply-role)).
 - **The user-data** adds a 2048 MB swapfile and nothing else: on a `t4g.nano` with no swap, `dnf` is killed for lack of memory. `install.sh` keeps an existing swapfile. The user-data holds no credential and no host state, since anything on the box can read it from the instance metadata service; both are copied over SSM ([Bringing up a host](#bringing-up-a-host)).
@@ -39,6 +40,7 @@ Every value is in a gitignored `terraform.tfvars` (template: `terraform.tfvars.e
 | `registrar_port`, `registrar_port_source_cidrs` | `ALCOVE_RELAY_REGISTRAR_PORT` from the host's `relay.env`, and the operator addresses still configured with it. An empty list opens no rule |
 | `network_out_alarm_bytes` | The largest hourly `NetworkOut` sum of the relay instance in the last full month ([infra/relay/README.md, The alarms](../relay/README.md#the-alarms)) |
 | `relay_total_quota` | `ALCOVE_RELAY_TOTAL_QUOTA` from the host's `relay.env`; the full-relay alarm fires at it, and the enrollment alarm above 30 times it |
+| `demo_box` | Optional. `true` declares the demo box's instance ([The demo box](#the-demo-box)) |
 
 ## Applying
 
@@ -84,6 +86,22 @@ To turn it on, in this order:
 The zone's CAA records, at its apex, admit `letsencrypt.org` (`infra/hosted`'s `second_zone.tf`), which issues the relay host's certificates. The records alone change nothing on the host: it answers at the new names, and has certificates for them, after [Adding a name](../relay/README.md#adding-a-name).
 
 Once the records exist, a run whose `TFVARS_RELAY` has no `second_zone` fails at the plan, since `prevent_destroy` refuses their removal.
+
+### The demo box
+
+`demo_box = true` declares the demo SFTP server's instance, `sftp-demo`: a `t4g.nano` on the relay's AMI parameter, with an encrypted `gp3` root volume, IMDSv2 required, no key pair, and the instance profile `alcove-demo-instance`. Left out, this root declares only the box's network, which costs nothing.
+
+To turn it on, in this order:
+
+1. Apply [`infra/account`](../account/README.md#applying-a-change), which declares the role and lets the relay apply role pass it. Without it, every plan of this root with `demo_box` set fails with `AccessDenied` on `iam:GetInstanceProfile`, before anything changes.
+2. Add `demo_box = true` to `terraform.tfvars`, store it in `TFVARS_RELAY` of `infra-drift`, and read the plan, as step 3 of [The second zone](#the-second-zone) does. It adds an instance and its `aws_ec2_instance_state`, and changes nothing.
+3. Store it in `infra-plan` and `infra-relay-apply` with the same command, start a run on `staging` (`gh workflow run infra_relay.yaml --ref staging`), and approve its apply.
+4. Set the server up, once: [provision.md, The demo box](../relay/aws/provision.md#setting-it-up).
+
+- **Stopped and started.** EC2 creates an instance running, so the apply that creates the box also stops it. After that this root ignores whether it runs: [`demo-up.sh`](../relay/aws/demo-up.sh) and [`demo-down.sh`](../relay/aws/demo-down.sh) decide, and a plan shows no change either way.
+- **Cost, an estimate:** about $0.64 a month stopped, for the 8 GiB volume, and about 1 cent more for each hour it runs, or $7.36 for a month running throughout. The arithmetic is over the rates in [the deployment record](../../docs/notes/webrtc-relay-deployment.md#question-2-what-exchange-provisioned-means): $0.0042 an hour for a `t4g.nano`, $0.005 an hour for a public address, which a stopped box does not have, and $0.08 a GiB-month. Traffic is extra.
+- **A new AMI** plans nothing. `tofu apply -replace='aws_instance.demo[0]'` puts the box on the current one, stopped, with an empty disk: set the server up again.
+- **Turning it off** (`demo_box` removed or `false`) deletes the instance and its disk. A run whose `TFVARS_RELAY` lacks the value does the same, so store it in all three environments.
 
 ### Bringing up a host
 
@@ -149,6 +167,12 @@ On 2026-12-26, with OpenTofu 1.13.13 and Cloudflare provider 5.30.0, `dns.tf` al
 - With `second_zone` removed once the four existed, the plan failed on `prevent_destroy`.
 - Before `variables.tf` declared it, a stored `second_zone` planned no change, with a warning.
 
+On 2026-12-26, with OpenTofu 1.13.2 and AWS provider 6.75.0, the demo box's instance and its `aws_ec2_instance_state` alone against a stand-in for the EC2 API:
+
+- The apply launched the instance and then stopped it.
+- The next plan showed no changes with the instance stopped, with it running, and with a changed AMI. An apply with it running did not stop it.
+- `-replace` of the instance planned to replace both, so a replaced box is stopped too.
+
 Against the live account and zone on 2026-12-14, through the workflows:
 
 - The first apply imported the four records and changed one, `signal`: it dropped the record's comment and set its TTL from 300 to automatic. The other three matched the root.
@@ -157,4 +181,5 @@ Against the live account and zone on 2026-12-14, through the workflows:
 Not yet known:
 
 - **The second zone's records.** No apply has created them in the live zone.
+- **The demo box.** No apply has created it or its network in the live account, and no instance has taken the role `alcove-demo-instance`.
 - **`ec2:DetachNetworkInterface`.** The relay apply role does not grant it, and the AWS provider called it, against the emulator, while destroying the network interface. Only a change that destroys the interface needs it.
