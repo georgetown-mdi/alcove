@@ -1007,9 +1007,38 @@ gh release download vX.Y.Z --repo georgetown-mdi/alcove --pattern 'alcove-hosted
 
 Make `trusted_root.json` again for each release you check, because it is a copy of Sigstore's keys as they stood when it was made.
 
-Before copying the files, check the manifest's attestation on this machine with the `gh attestation verify` command under [Hosted web application](#hosted-web-application), because that command needs internet access. Then copy `trusted_root.json`, the `alcove-image` folder, and the two `alcove-hosted-web-` files to the other machine, which also needs Cosign.
+**Check the folder and make its checksum list**, still on that machine. Run the `cosign verify --local-image` command below on the `alcove-image` folder, then make the list beside the folder with the command for your system. `shasum -a 256` and PowerShell each check a list `sha256sum` made, and `sha256sum` checks theirs.
 
-**On the machine without internet access**, check the image, then the manifest:
+On Linux:
+
+```sh
+(cd alcove-image && find . -type f -exec sha256sum {} +) > alcove-image.sha256
+```
+
+On a Mac:
+
+```sh
+(cd alcove-image && find . -type f -exec shasum -a 256 {} +) > alcove-image.sha256
+```
+
+In Windows PowerShell 5.1 or PowerShell 7:
+
+```powershell
+& {
+  $ErrorActionPreference = 'Stop'
+  $root = (Get-Item -LiteralPath 'alcove-image').FullName
+  $lines = foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File -Force) {
+    $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256 -ErrorAction Stop).Hash.ToLower()
+    $name = $file.FullName.Substring($root.Length + 1).Replace('\', '/')
+    "$hash  $name"
+  }
+  Set-Content -LiteralPath 'alcove-image.sha256' -Value (($lines -join "`n") + "`n") -Encoding Ascii -NoNewline
+}
+```
+
+Before copying the files, check the manifest's attestation on this machine with the `gh attestation verify` command under [Hosted web application](#hosted-web-application), because that command needs internet access. Then copy `trusted_root.json`, the `alcove-image` folder, and the two `alcove-hosted-web-` files to the other machine, which also needs Cosign. Carry `alcove-image.sha256` separately from the folder, because whoever can change the folder can also change a list beside it.
+
+**On the machine without internet access**, check the image, then the manifest. In PowerShell, put each `cosign` command on one line, without the `\` marks.
 
 ```sh
 cosign verify --local-image \
@@ -1029,7 +1058,43 @@ cosign verify-blob \
 - **The image.** The first command prints the digest it checked as `docker-manifest-digest`. Compare it with the one in the release notes. To check the [build provenance](#build-provenance) in the folder too, add `--local-image` and `--trusted-root trusted_root.json` to the `cosign verify-attestation` command, and name `alcove-image` in place of the registry reference.
 - **The manifest.** The second command prints `Verified OK`.
 
-**Then compare each file of the image folder with its name.** The image check above passes a folder with an altered or shortened layer file. Each file under `alcove-image/blobs/sha256` is named by the SHA-256 of its contents. Run the command for your system beside the `alcove-image` folder.
+**Then check the folder against the list.** The image check above passes a folder with an altered, shortened, or missing layer file. Run the command for your system beside the `alcove-image` folder and `alcove-image.sha256`.
+
+On Linux:
+
+```sh
+(cd alcove-image && sha256sum -c ../alcove-image.sha256)
+```
+
+On a Mac:
+
+```sh
+(cd alcove-image && shasum -a 256 -c ../alcove-image.sha256)
+```
+
+In Windows PowerShell 5.1 or PowerShell 7:
+
+```powershell
+& {
+  $ErrorActionPreference = 'Stop'
+  $failed = 0
+  $lines = @(Get-Content -LiteralPath 'alcove-image.sha256')
+  foreach ($line in $lines) {
+    $hash, $name = $line -split '  ', 2
+    $file = Join-Path 'alcove-image' $name
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { $result = 'FAILED open or read' }
+    elseif ((Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash -eq $hash) { $result = 'OK' }
+    else { $result = 'FAILED' }
+    if ($result -ne 'OK') { $failed++ }
+    "${name}: $result"
+  }
+  if ($failed -or -not $lines) { throw 'The folder does not match the list. Copy the folder again.' }
+}
+```
+
+Each matching file gets a line ending in `OK`. A line ending in `FAILED` or `FAILED open or read` names a file that changed or is missing: copy the folder again, then repeat the image check and this one.
+
+**If the folder came without a list, or with the list beside it,** also compare each file with its name, on Linux or a Mac. The comparison marks an altered or shortened file under `blobs/sha256` with `FAILED`, whoever made the list, prints nothing when all match, and does not find a missing file.
 
 On Linux:
 
@@ -1043,13 +1108,11 @@ On a Mac:
 (cd alcove-image/blobs/sha256 && for f in *; do echo "$f  $f"; done | shasum -a 256 -c --quiet)
 ```
 
-It prints nothing when every file matches. Otherwise it names each file that does not, with `FAILED`: copy the folder again, then repeat the image check and this comparison. Cosign shows who signed the image; the comparison shows that the contents of each file under `blobs/sha256` match its name.
-
-**What this does not cover.** Neither the image check nor the comparison finds a layer file that is missing from the folder. These steps do not cover loading the folder into Docker.
+**What this does not cover.** The check against the list does not report a file added to the folder, or find damage done before the list was made. A folder and a list changed together pass it, and the comparison does not find a file missing from such a folder. These steps do not cover loading the folder into Docker.
 
 **On a network that reaches only the registry**, copy there a `trusted_root.json` made as above for the release you are checking, and add `--trusted-root trusted_root.json` to the `cosign verify` or `cosign verify-attestation` command for ghcr.io. Both passed on a network that allowed only `ghcr.io` and `pkg-containers.githubusercontent.com`.
 
-These checks were run on 2026-12-25 with Cosign v3.1.7, on v0.9.0-beta.2's default image from ghcr.io and its manifest, and passed. With the network cut, a check that named a different signer for the image was refused, and so was an altered manifest. The comparison of file names was run on 2026-12-26 on a saved folder of the same image, on a Mac and in a Linux container ([A damaged layer](notes/cosign-keyless-signing.md#a-damaged-layer)). The Docker Hub copy, the FIPS variant, and the SFTP relay image were not tried this way.
+These checks were run on 2026-12-25 with Cosign v3.1.7, on v0.9.0-beta.2's default image from ghcr.io and its manifest, and passed. With the network cut, a check that named a different signer for the image was refused, and so was an altered manifest. The comparison of file names was run on 2026-12-26 on a saved folder of the same image, on a Mac and in a Linux container. The checksum list was run the same day, on a Mac with that folder, and on Linux and in Windows PowerShell 5.1 with stand-in files in the same layout ([A damaged layer](notes/cosign-keyless-signing.md#a-damaged-layer)). PowerShell 7 was not run, nor were the `cosign` commands in PowerShell. The Docker Hub copy, the FIPS variant, and the SFTP relay image were not tried this way.
 
 ### Source integrity
 
