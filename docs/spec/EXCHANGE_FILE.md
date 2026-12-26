@@ -82,17 +82,16 @@ below.
   when `saveConfig` (`apps/cli/src/config.ts`) calls it to write its output;
   the mint layer reaches the same end by never building the block.
 - **No credential field is representable.** The mint layer's input connection is
-  a credential-free locator type (`ExchangeFileConnection`: `SftpExchangeLocator`
-  or `FiledropExchangeLocator`). By construction these types have no `username`,
-  `password`, `privateKey`, `privateKeyPassphrase`, `hostKeyFingerprint`, or
-  `keyboardInteractive` field, so a credential cannot reach a minted file even by
-  mistake -- the type is the enforcement, not a runtime strip. WebRTC is
+  a credential-free type (`ExchangeFileConnection`: `SftpExchangeFileConnection`
+  or `FiledropExchangeLocator`). By construction these types have no `password`,
+  `privateKey`, `privateKeyPassphrase`, or `keyboardInteractive` field, and the
+  mint copies only the fields they do have, so a credential cannot reach a minted
+  file even by mistake. WebRTC is
   outside this type: a WebRTC exchange is coordinated live, not from
   a downloaded file, so the mint layer covers only the file-sync channels
   (`sftp`, `filedrop`).
-- **The SFTP placeholder username.** An SFTP locator has no identity field,
-  so a minted SFTP connection seeds the one SSH identity field the operator must
-  supply, `username`, with the shared placeholder constant
+- **The SFTP placeholder username.** Where the composing party gave no
+  `username`, a minted SFTP connection has the shared placeholder constant
   `PLACEHOLDER_SSH_USERNAME` = `REPLACE_WITH_SSH_USERNAME`
   (`packages/core/src/config/endpointProducer.ts`). The placeholder is
   not a valid credential: `alcove exchange` refuses a configuration that still
@@ -102,6 +101,11 @@ below.
   constant is used by the CLI's `connectionFromEndpoint` and by the template
   `alcove init` writes, so the "fill this in" marker, and the refusal, are
   identical wherever a config was minted.
+
+A `username` and the server's `host_key_fingerprint` that the composing party
+gave are written to the file, the username without the spaces around it, and are not in the invitation, whose
+endpoint is made from the locator (`SftpExchangeLocator`), which has neither
+field.
 
 ## Local paths the file names
 

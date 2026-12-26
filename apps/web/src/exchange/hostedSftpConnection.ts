@@ -82,6 +82,22 @@ export function hostedSftpFolderErrors(
   return errors;
 }
 
+/** The error of a port as typed; none where it is blank. */
+export function hostedSftpPortError(typed: string): string | undefined {
+  const port = typed.trim();
+  return port === "" || (DECIMAL_DIGITS.test(port) && isSftpPort(Number(port)))
+    ? undefined
+    : "Enter a port number between 1 and 65535.";
+}
+
+/** The error of the server fingerprints as typed; none where they are
+ * blank. */
+export function hostedSftpFingerprintError(typed: string): string | undefined {
+  return hostKeyFingerprintEntries(typed).length === 0
+    ? undefined
+    : fingerprintErrorFor(typed);
+}
+
 /** The errors `values` hold; empty when the connection can be built. */
 export function hostedSftpConnectionErrors(
   values: HostedSftpConnectionValues,
@@ -90,17 +106,16 @@ export function hostedSftpConnectionErrors(
   const host = values.host.trim();
   if (host === "") errors.host = "Enter the SFTP server address.";
   else if (!isBareSftpHost(host)) errors.host = BARE_HOST_REQUIREMENT;
-  const port = values.port.trim();
-  if (port !== "" && !(DECIMAL_DIGITS.test(port) && isSftpPort(Number(port))))
-    errors.port = "Enter a port number between 1 and 65535.";
+  const portError = hostedSftpPortError(values.port);
+  if (portError !== undefined) errors.port = portError;
   Object.assign(errors, hostedSftpFolderErrors(values));
   if (values.username.trim() === "")
     errors.username = "Enter the username for the SFTP account.";
-  if (hostKeyFingerprintEntries(values.hostKeyFingerprint).length > 0) {
-    const fingerprintError = fingerprintErrorFor(values.hostKeyFingerprint);
-    if (fingerprintError !== undefined)
-      errors.hostKeyFingerprint = fingerprintError;
-  }
+  const fingerprintError = hostedSftpFingerprintError(
+    values.hostKeyFingerprint,
+  );
+  if (fingerprintError !== undefined)
+    errors.hostKeyFingerprint = fingerprintError;
   return errors;
 }
 

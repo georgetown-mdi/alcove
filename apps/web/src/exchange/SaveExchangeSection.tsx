@@ -18,6 +18,7 @@ import {
 } from "./saveExchangeModel";
 import { CopyRow } from "./RunSurface";
 import { InvitationFileDownload } from "./InvitationFileDownload";
+import { PORT_DESCRIPTION } from "./HostedSftpConnectionFields";
 
 import type { CliTransport, SaveExchangeFields } from "./saveExchangeModel";
 import type { AlertContent } from "@components/csvIntake";
@@ -85,6 +86,19 @@ export function SaveExchangeSection({
             mt="md"
           />
           <TextInput
+            label="Port"
+            description={PORT_DESCRIPTION}
+            inputMode="numeric"
+            classNames={{ input: styles.mono }}
+            value={fields.port}
+            error={error?.field === "port" ? error.message : undefined}
+            errorProps={{ role: "alert" }}
+            onChange={(event) =>
+              onFields({ ...fields, port: event.currentTarget.value })
+            }
+            mt="md"
+          />
+          <TextInput
             label={firstFolderLabel(fields.outboundDirectory !== undefined)}
             required={fields.outboundDirectory !== undefined}
             classNames={{ input: styles.mono }}
@@ -120,6 +134,34 @@ export function SaveExchangeSection({
               mt="md"
             />
           )}
+          <TextInput
+            label="Username"
+            description="Optional. When blank, add it to the file before you run it."
+            classNames={{ input: styles.mono }}
+            value={fields.username}
+            autoComplete="off"
+            onChange={(event) =>
+              onFields({ ...fields, username: event.currentTarget.value })
+            }
+            mt="md"
+          />
+          <TextInput
+            label="Server fingerprint"
+            description="Optional. It starts with SHA256:. Separate several with commas. When blank, run the exchange yourself in a terminal the first time: it shows the server's key and asks you to check it."
+            classNames={{ input: styles.mono }}
+            value={fields.hostKeyFingerprint}
+            error={
+              error?.field === "hostKeyFingerprint" ? error.message : undefined
+            }
+            errorProps={{ role: "alert" }}
+            onChange={(event) =>
+              onFields({
+                ...fields,
+                hostKeyFingerprint: event.currentTarget.value,
+              })
+            }
+            mt="md"
+          />
         </>
       ) : (
         <TextInput
@@ -137,7 +179,7 @@ export function SaveExchangeSection({
       )}
 
       <Alert variant="light" color="info" role="note" mt="md">
-        {credentialAlertCopy(transport)}
+        {credentialAlertCopy(transport, fields)}
       </Alert>
 
       <p className={`${styles.small} ${styles.sub}`}>

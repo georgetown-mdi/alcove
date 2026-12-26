@@ -71,17 +71,30 @@ interface FiledropExchangeLocator {
 export type WebRTCExchangeLocator = WebRTCEndpoint;
 
 /**
+ * An SFTP connection as a downloadable exchange config states it: the locator,
+ * and what the composing party knows of its own sign-in. Neither added field is
+ * a secret, and neither is in the locator, which the invitation shares. No
+ * password or key is representable.
+ */
+interface SftpExchangeFileConnection extends SftpExchangeLocator {
+  /** Absent, the config states {@link PLACEHOLDER_SSH_USERNAME}. */
+  username?: string;
+  hostKeyFingerprint?: string | string[];
+}
+
+/**
  * The credential-free connection a downloadable exchange config is minted
  * from. File-sync channels only: a webrtc exchange is coordinated live.
  */
 export type ExchangeFileConnection =
-  SftpExchangeLocator | FiledropExchangeLocator;
+  SftpExchangeFileConnection | FiledropExchangeLocator;
 
 /**
  * Every locator {@link connectionFromLocator} expands, webrtc included for the
  * managed-record composer.
  */
-export type ExchangeLocator = ExchangeFileConnection | WebRTCExchangeLocator;
+export type ExchangeLocator =
+  SftpExchangeLocator | FiledropExchangeLocator | WebRTCExchangeLocator;
 
 // --- Mint --------------------------------------------------------------------
 
@@ -193,8 +206,8 @@ export function assembleExchangeSpec(
 
 /**
  * Mint a browser-composed exchange as the snake_case YAML the CLI loads
- * verbatim, with no `authentication` block and the SFTP username seeded with
- * {@link PLACEHOLDER_SSH_USERNAME}
+ * verbatim, with no `authentication` block and an SFTP username the input
+ * leaves out written as {@link PLACEHOLDER_SSH_USERNAME}
  * (docs/spec/EXCHANGE_FILE.md#mint-layer-guarantees). No Node imports: the web
  * app consumes this module.
  *
@@ -222,12 +235,30 @@ export function mintExchangeSpec(
     ...atLowestExchangeFileVersion(
       assembleExchangeSpec({
         ...fields,
-        connection: connectionFromLocator(fields.connection),
+        connection: exchangeFileConnection(fields.connection),
       }),
       policy,
     ),
     ...(about !== undefined ? { about } : {}),
   });
+}
+
+/** The connection block an exchange config states for `connection`. */
+function exchangeFileConnection(
+  connection: ExchangeFileConnection,
+): ConnectionConfig {
+  const expanded = connectionFromLocator(connection);
+  if (expanded.channel !== "sftp" || connection.channel !== "sftp")
+    return expanded;
+  const { username, hostKeyFingerprint } = connection;
+  return {
+    ...expanded,
+    server: {
+      ...expanded.server,
+      ...(username !== undefined ? { username } : {}),
+      ...(hostKeyFingerprint !== undefined ? { hostKeyFingerprint } : {}),
+    },
+  };
 }
 
 /**

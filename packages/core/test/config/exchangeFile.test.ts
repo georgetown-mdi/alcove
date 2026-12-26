@@ -109,6 +109,69 @@ test("mintExchangeFile: the serialized YAML is snake_case and has the placeholde
   expect(server["host"]).toBe("sftp.example.org");
 });
 
+test.each([
+  ["one fingerprint", `SHA256:${"A".repeat(43)}`],
+  [
+    "two fingerprints",
+    [`SHA256:${"A".repeat(43)}`, `SHA256:${"B".repeat(42)}A`],
+  ],
+])(
+  "mintExchangeFile: a known username and %s are written as given",
+  (_label, hostKeyFingerprint) => {
+    const yaml = mintExchangeFile({
+      connection: {
+        channel: "sftp",
+        host: "sftp.example.org",
+        port: 2222,
+        username: "riverbend\\ana 7",
+        hostKeyFingerprint,
+      },
+      linkageTerms: baseTerms,
+    });
+    expect(yaml).not.toContain(PLACEHOLDER_SSH_USERNAME);
+    expect(parseExchangeSpec(parseYaml(yaml)).connection).toEqual({
+      channel: "sftp",
+      server: {
+        host: "sftp.example.org",
+        port: 2222,
+        username: "riverbend\\ana 7",
+        hostKeyFingerprint,
+      },
+    });
+  },
+);
+
+test.each([
+  "password",
+  "privateKey",
+  "privateKeyPassphrase",
+  "keyboardInteractive",
+])("mintExchangeFile: %s past the type does not reach the file", (field) => {
+  const yaml = mintExchangeFile({
+    connection: {
+      channel: "sftp",
+      host: "sftp.example.org",
+      username: "ana",
+      [field]: "example-credential",
+    },
+    linkageTerms: baseTerms,
+  });
+  expect(yaml).not.toContain("example-credential");
+});
+
+test("connectionFromLocator: a username and a fingerprint are outside the locator", () => {
+  const connection = {
+    channel: "sftp",
+    host: "sftp.example.org",
+    username: "ana",
+    hostKeyFingerprint: `SHA256:${"A".repeat(43)}`,
+  } as const;
+  expect(connectionFromLocator(connection)).toEqual({
+    channel: "sftp",
+    server: { host: "sftp.example.org", username: PLACEHOLDER_SSH_USERNAME },
+  });
+});
+
 // --- Filedrop minting --------------------------------------------------------
 
 test("mintExchangeFile: a filedrop config has the shared directory and no server block", () => {

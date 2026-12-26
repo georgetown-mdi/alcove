@@ -372,23 +372,31 @@ async function createInScreen(
   return await shownInvitation();
 }
 
-/** Choose the file handling on the invite page's SFTP step, save the exchange
- * file for the command line instead of running there, and return the file and
- * its invitation. The page is then closed. */
+/** Fill in the invite page's SFTP step whole, save the exchange file for the
+ * command line instead of running there, typing nothing more, and return the
+ * file and its invitation. The page is then closed. */
 async function saveFileInScreen(
   target: SshTarget,
   folders: Parameters<typeof fillSftpStep>[1],
   keepFiles: boolean,
 ): Promise<{ savedFile: string; invitation: string }> {
   await fillSftpStep(target, folders, keepFiles);
+  await userEvent.fill(page.getByLabelText("Username"), target.username);
+  await userEvent.fill(
+    page.getByLabelText("Password", { exact: true }),
+    TEST_PASSWORD,
+  );
+  await userEvent.fill(
+    page.getByLabelText("Server fingerprint"),
+    target.hostKeyFingerprints.ed25519 ?? "",
+  );
   await page
     .getByRole("button", { name: "Run it in my own command-line tool instead" })
     .click();
   await page.getByRole("button", { name: "Create invitation" }).click();
-  await userEvent.fill(
-    page.getByLabelText("SFTP server host"),
-    target.serverHost,
-  );
+  await expect
+    .element(page.getByLabelText("SFTP server host"))
+    .toHaveValue(target.serverHost);
   const downloads = captureDownloads();
   try {
     await page.getByRole("button", { name: "Save exchange file" }).click();
@@ -635,7 +643,7 @@ describe("the exchange file the hosted inviter screen saves", () => {
     ],
   ] as const)
     passwordTest(
-      `${name} as chosen on the page, and the CLI runs it with a web partner`,
+      `${name} as chosen on the page, and the CLI runs it, given only the key, with a web partner`,
       async () => {
         const target = await commands.startSshTarget({
           origin: location.origin,
@@ -655,11 +663,14 @@ describe("the exchange file the hosted inviter screen saves", () => {
         );
         const token = await decodeInvitation(saved.invitation);
         expect(token.inviterRetainsFiles).toBe(true);
+        expect(target.serverPort).not.toBe(22);
         expect(token.connectionEndpoint).toEqual({
           channel: "sftp",
           host: target.serverHost,
+          port: target.serverPort,
           ...folders,
         });
+        expect(saved.savedFile).not.toContain(TEST_PASSWORD);
 
         const cli = await commands.startCliSftpParty(target.id, {
           seat: "saved-inviter",
