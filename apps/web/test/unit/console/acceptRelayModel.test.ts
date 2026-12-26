@@ -18,11 +18,10 @@ const PARTNER_WEBSOCKET = "wss://relay.partner.test/relay";
 const OWN_TURN = "turn:relay.own.test:3478";
 const OWN_WEBSOCKET = "wss://relay.own.test/relay";
 
-const BLOCKED =
-  ", so a network that blocks direct connections on either side stops the " +
-  "exchange from connecting.";
-const DIRECT = `The run connects directly to your partner's computer${BLOCKED}`;
-const PARTNER_MAY_USE_ONE = "Your partner's computer may still use a relay.";
+const DIRECT =
+  "The run connects directly to your partner's computer. If a network blocks " +
+  "that connection, the exchange can connect only through a relay your " +
+  "partner's computer uses.";
 const PARTNER_MAY = "Your partner's computer may still use another relay.";
 
 const OWN: ReviewedRunRelay = {
@@ -97,13 +96,7 @@ describe("the relays the CLI states a kept alcove.yaml's run uses", () => {
       "a WebSocket relay alone",
       undefined,
       { runRelays: [OWN_WS] },
-      `The run connects directly to your partner's computer. If that does not connect, it uses the WebSocket relay in your alcove.yaml, ${OWN_WEBSOCKET}.`,
-    ],
-    [
-      "a WebSocket relay, leaving out the partner's TURN server",
-      { turn: [PARTNER_TURN] },
-      { runRelays: [OWN_WS], allowedRelays: ["relay.own.test"] },
-      `The run connects directly to your partner's computer. If that does not connect, it uses the WebSocket relay in your alcove.yaml, ${OWN_WEBSOCKET}. ${PARTNER_MAY_USE_ONE}`,
+      `The run connects directly to your partner's computer. If that does not connect, it uses the WebSocket relay in your alcove.yaml, ${OWN_WEBSOCKET}. ${PARTNER_MAY}`,
     ],
     [
       "a TURN server, then either WebSocket relay",
@@ -114,19 +107,13 @@ describe("the relays the CLI states a kept alcove.yaml's run uses", () => {
         PARTNER_MAY,
     ],
     [
-      "none, the allowed relays leaving out each",
+      "none, under allowed relays",
       { turn: [PARTNER_TURN] },
       {
         runRelays: [],
         allowedRelays: [],
       },
-      `With the allowed relays in your alcove.yaml, this run uses no relay and connects directly to your partner's computer. ${PARTNER_MAY_USE_ONE}`,
-    ],
-    [
-      "none under allowed relays, the partner naming no TURN server",
-      undefined,
-      { runRelays: [], allowedRelays: [] },
-      `With the allowed relays in your alcove.yaml, this run uses no relay and connects directly to your partner's computer${BLOCKED}`,
+      `${DIRECT} If you expected this run to use a relay, check the allowed relays in your alcove.yaml.`,
     ],
     ["none", undefined, { runRelays: [] }, DIRECT],
   ])("%s", (_case, relay, stated, expected) => {

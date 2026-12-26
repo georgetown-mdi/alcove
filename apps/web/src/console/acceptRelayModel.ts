@@ -18,13 +18,10 @@ import type { KeptReviewLine } from "@exchange/keptConfigurationReviewModel";
 
 type InvitationRelay = AcceptedSignalingServer["signalingServer"]["relay"];
 
-const DIRECT_CONNECTION = "connects directly to your partner's computer";
-const DIRECT_ONLY =
-  ", so a network that blocks direct connections on either side stops the " +
-  "exchange from connecting.";
-
-const PARTNER_MAY_USE_A_RELAY =
-  " Your partner's computer may still use a relay.";
+const DIRECT_CONNECTION =
+  "run connects directly to your partner's computer. If a network blocks " +
+  "that connection, the exchange can connect only through a relay your " +
+  "partner's computer uses.";
 
 /** The end of the sentence stating the run uses the partner's relay: the
  * kinds of relay in it the Allowed relays list, the page's or a kept
@@ -47,7 +44,7 @@ function invitationRelayClause(
   intoKeptFile: boolean,
 ): string {
   return relay === undefined
-    ? `run ${DIRECT_CONNECTION}${DIRECT_ONLY}`
+    ? DIRECT_CONNECTION
     : "run uses the relay your partner named, shown with the terms above" +
         allowedRelaysExceptionClause(relay, intoKeptFile);
 }
@@ -88,7 +85,8 @@ function webSocketLine(
   return [
     overTurn
       ? " If that does not connect, it uses "
-      : `The run ${DIRECT_CONNECTION}. If that does not connect, it uses `,
+      : "The run connects directly to your partner's computer. If that does " +
+        "not connect, it uses ",
     ...relays.flatMap(({ namedBy, url }, index) => [
       index === 0 ? "the WebSocket relay " : ", or the one ",
       namedBy === "invitation"
@@ -104,8 +102,7 @@ function webSocketLine(
  * The relay a console accept's run uses. `relay` is the invitation's, and
  * `keptConfiguration` the CLI's review of the `alcove.yaml` it is taken into,
  * where there is one. Where that CLI states no `runRelays`, the line says what
- * the run does either way. The partner's computer can still use a TURN server
- * of the invitation's that this run leaves out.
+ * the run does either way.
  */
 export function acceptRelayLine(
   relay: InvitationRelay,
@@ -119,30 +116,27 @@ export function acceptRelayLine(
       "If your alcove.yaml names a relay of its own, the run can use that " +
         `one. Otherwise, the ${invitationRelayClause(relay, true)}`,
     ];
-  const partnerNamesTurn = (relay?.turn ?? []).length > 0;
   if (runRelays.length === 0)
     return [
-      (allowedRelays === undefined
-        ? "The run "
-        : "With the allowed relays in your alcove.yaml, this run uses no " +
-          "relay and ") +
-        DIRECT_CONNECTION +
-        (partnerNamesTurn ? `.${PARTNER_MAY_USE_A_RELAY}` : DIRECT_ONLY),
+      `The ${DIRECT_CONNECTION}` +
+        (allowedRelays === undefined
+          ? ""
+          : " If you expected this run to use a relay, check the allowed " +
+            "relays in your alcove.yaml."),
     ];
   const turn = runRelays.find((used) => used.kind !== "websocket");
   const webSocket = runRelays.flatMap((used) =>
     used.kind === "websocket" ? [used] : [],
   );
   return [
-    ...(turn === undefined ? [] : turnLine(turn, partnerNamesTurn)),
+    ...(turn === undefined
+      ? []
+      : turnLine(turn, (relay?.turn ?? []).length > 0)),
     ...(webSocket.length > 0
       ? webSocketLine(webSocket, turn !== undefined)
       : []),
-    ...(turn === undefined && partnerNamesTurn
-      ? [PARTNER_MAY_USE_A_RELAY]
-      : []),
-    ...(turn !== undefined && turn.namedBy !== "invitation"
-      ? [" Your partner's computer may still use another relay."]
-      : []),
+    ...(turn?.namedBy === "invitation"
+      ? []
+      : [" Your partner's computer may still use another relay."]),
   ];
 }
