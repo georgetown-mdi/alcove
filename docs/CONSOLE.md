@@ -622,7 +622,7 @@ Job state is memory-only, so restarting the server, or changing its folder on a 
 - Reopening the console from the browser that started the exchange shows the folder left behind, by name, with **Keep folder** and **Discard folder**.
 - **Keep folder** leaves it for you to copy files out of, and the console stops offering it.
 - **Discard folder** deletes it, after a confirm listing what it holds. If the console cannot delete it, it says so.
-- A folder holding nothing but `alcove.yaml` is not offered.
+- A folder holding none of a run's files is not offered.
 - A folder no browser offers stays until you remove it by hand.
 - After a change of folder, an exchange's folder stays in the working folder it ran in, and the console does not offer it again. Remove it by hand when you no longer need it.
 

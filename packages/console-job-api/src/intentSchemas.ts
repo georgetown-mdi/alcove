@@ -1612,13 +1612,14 @@ export const PREVIOUS_CONFIGURATION_FILE_NAME = "alcove.yaml.previous";
 export const CONFIGURATION_CHANGED_SAVE_REFUSAL = "configuration-changed";
 
 /**
- * The fixed, server-chosen file names in a job workdir, so a client string
- * never becomes a file path. The CLI names a run's own artifacts by the run's
+ * The fixed, server-chosen file names of an exchange, so a client string never
+ * becomes a file path: `config` and `key` in the data root, `input` and `log`
+ * in the job's workdir. The CLI names a run's own artifacts by the run's
  * stamp ({@link ./runArtifactNames}). Contract: docs/spec/SERVER_JOB_SUBPROCESS.md,
  * "Workdir layout".
  */
 export const JOB_FILE_NAMES = {
-  /** The composed CLI config document. */
+  /** The exchange's configuration. */
   config: "alcove.yaml",
   /** The CLI key file holding the shared secret. */
   key: ".alcove.key",

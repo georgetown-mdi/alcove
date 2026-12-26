@@ -205,10 +205,10 @@ export function useInviterExchange({
   /** The signing identity a browser run signs its receipt with; absent, it
    * signs none. Unused on a server-job run. */
   signer?: SigningKeyHandle;
-  /** Whether the operator opened the mounted configuration for this exchange,
-   * forwarded to the intent so the run's hand-off merges that document rather
-   * than whatever sits in the mount; unused on the browser path, which has no
-   * mount and composes no configuration. */
+  /** Whether the operator opened the working folder's `alcove.yaml` for this
+   * exchange. Forwarded to the intent, where true has the run use that file,
+   * and the key file beside it or the key store it names, in place; unused on
+   * the browser path, which has no working folder. */
   mountedConfigurationOpened?: boolean;
   /** A hosted SFTP run's connection; unused on every other run. */
   hostedSftp?: HostedSftpRun;
