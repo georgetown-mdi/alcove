@@ -1044,9 +1044,9 @@ On a Mac:
 (cd alcove-image/blobs/sha256 && for f in *; do echo "$f  $f"; done | shasum -a 256 -c --quiet)
 ```
 
-It prints nothing when every file matches. Otherwise it names each file that does not, with `FAILED`: copy the folder again, then repeat the image check and this comparison. Cosign shows who signed the image; the comparison shows that no file under `blobs/sha256` was altered or cut short.
+It prints nothing when every file matches. Otherwise it names each file that does not, with `FAILED`: copy the folder again, then repeat the image check and this comparison. Cosign shows who signed the image; the comparison shows that the contents of each file under `blobs/sha256` match its name.
 
-**What this does not cover.** Neither the image check nor the comparison finds a file that is missing from the folder. These steps do not cover loading the folder into Docker.
+**What this does not cover.** Neither the image check nor the comparison finds a layer file that is missing from the folder. These steps do not cover loading the folder into Docker.
 
 **On a network that reaches only the registry**, copy there a `trusted_root.json` made as above for the release you are checking, and add `--trusted-root trusted_root.json` to the `cosign verify` or `cosign verify-attestation` command for ghcr.io. Both passed on a network that allowed only `ghcr.io` and `pkg-containers.githubusercontent.com`.
 

@@ -554,7 +554,7 @@ docker run --rm -p 127.0.0.1:3000:3000 \
   docker.io/gumdi/alcove:latest serve
 ```
 
-The path must sit outside every folder you mounted -- the data root, the input directory, the shared folders, and the secrets directory -- or the console refuses to start. It is container-internal and goes with the container, a pasted credential in it included, unless you mount a volume there; under `--user`, give a new volume to that account once first ([CONSOLE.md](CONSOLE.md#authoring-the-sftp-connection)). The variable is required once you name an account, unless that account owns a volume mounted at `/run/alcove`. A console that cannot create the directory refuses to start, naming this variable.
+The path must sit outside every folder you mounted -- the data root, the input directory, the shared folders, and the secrets directory -- or the console refuses to start. It is container-internal and goes with the container, a pasted credential in it included, unless you mount a volume at that same folder; under `--user`, give a new volume to that account once first ([CONSOLE.md](CONSOLE.md#authoring-the-sftp-connection)). The variable is required once you name an account, unless that account owns a volume mounted at `/run/alcove`. A console that cannot create the directory refuses to start, naming this variable.
 
 **On a read-only root filesystem, set `JOB_SFTP_CREDENTIAL_DIR` too,** and give the container a `/tmp` in memory: `--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges --env JOB_SFTP_CREDENTIAL_DIR=/tmp/alcove-sftp-credentials`. Without the variable the console cannot prepare its default directory and refuses to start. The console command the Windows setup scripts print has these settings.
 
