@@ -712,6 +712,7 @@ export function useManagedRunSurface(
             type: "reinvite-failed",
             cause: "unusable-setting",
             stated: error.stated,
+            kinds: error.kinds,
           });
         } else {
           whenDiagnostic(() => console.error(error));

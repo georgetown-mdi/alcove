@@ -16,15 +16,33 @@ import { encodeInvitation } from "./invitation.ts";
 import type { ConnectionEndpoint, InvitationToken } from "./invitation.ts";
 import { unusableSettings } from "./unusableSettings.ts";
 
+/** What an unusable setting belongs to: the connection, by its channel, or a
+ * transform step of the linkage keys. */
+export type UnusableSettingKind =
+  ConnectionEndpoint["channel"] | "transformStep";
+
+interface UnusableInvitationSetting {
+  kind: UnusableSettingKind;
+  /** The setting in words. */
+  name: string;
+}
+
 /** An invitation refused for a setting no exchange can use. Its message is
  * whole sentences and holds no text of the invitation. */
 export class UnusableInvitationError extends UsageError {
   /** What the invitation holds, as `a setting no exchange can use: ...`. */
   readonly stated: string;
-  constructor(stated: string, message: string) {
-    super(message);
+  /** The kinds of every such setting, including any `stated` only counts. */
+  readonly kinds: ReadonlyArray<UnusableSettingKind>;
+  constructor(
+    settings: ReadonlyArray<UnusableInvitationSetting>,
+    message: (stated: string) => string,
+  ) {
+    const stated = statedSettings(settings);
+    super(message(stated));
     this.name = "UnusableInvitationError";
     this.stated = stated;
+    this.kinds = [...new Set(settings.map(({ kind }) => kind))];
   }
 }
 
@@ -79,26 +97,42 @@ function endpointSettingName(
   }
 }
 
-/** The settings of an invitation no exchange can use, each named in words. */
-export function unusableInvitationSettings({
+function unusableStepSettings(
+  linkageTerms: LinkageTerms,
+): UnusableInvitationSetting[] {
+  return unusableTransformSteps(linkageTerms).map((name) => ({
+    kind: "transformStep",
+    name,
+  }));
+}
+
+/** The settings of an invitation no exchange can use, each named once. */
+function unusableInvitationSettings({
   connectionEndpoint: endpoint,
   linkageTerms,
-}: Pick<InvitationToken, "connectionEndpoint" | "linkageTerms">): string[] {
-  const connection =
-    endpoint === undefined
-      ? []
-      : unusableSettings(
-          { connection: endpointConnection(endpoint) },
-          { usernameMayBeAbsent: true },
-        ).map(({ path }) => endpointSettingName(endpoint.channel, path));
-  return [...new Set([...connection, ...unusableTransformSteps(linkageTerms)])];
+}: Pick<
+  InvitationToken,
+  "connectionEndpoint" | "linkageTerms"
+>): UnusableInvitationSetting[] {
+  const steps = unusableStepSettings(linkageTerms);
+  if (endpoint === undefined) return steps;
+  const names = unusableSettings(
+    { connection: endpointConnection(endpoint) },
+    { usernameMayBeAbsent: true },
+  ).map(({ path }) => endpointSettingName(endpoint.channel, path));
+  return [
+    ...[...new Set(names)].map((name) => ({ kind: endpoint.channel, name })),
+    ...steps,
+  ];
 }
 
 // An arbitrary working value, so a refusal stays a line or two.
 const MAX_NAMED_SETTINGS = 3;
 
-function statedSettings(settings: ReadonlyArray<string>): string {
-  const named = settings.slice(0, MAX_NAMED_SETTINGS);
+function statedSettings(
+  settings: ReadonlyArray<UnusableInvitationSetting>,
+): string {
+  const named = settings.slice(0, MAX_NAMED_SETTINGS).map(({ name }) => name);
   const more = settings.length - named.length;
   return (
     (settings.length === 1 ? "a setting" : "settings") +
@@ -118,18 +152,20 @@ export function refuseUnusableInvitation(
 ): void {
   const settings = unusableInvitationSettings(token);
   if (settings.length === 0) return;
-  const stated = statedSettings(settings);
   throw new UnusableInvitationError(
-    stated,
-    `This invitation holds ${stated}. Ask your partner for a new invitation.`,
+    settings,
+    (stated) =>
+      `This invitation holds ${stated}. Ask your partner for a new invitation.`,
   );
 }
 
-function mintRefusal(settings: ReadonlyArray<string>): UnusableInvitationError {
-  const stated = statedSettings(settings);
+function mintRefusal(
+  settings: ReadonlyArray<UnusableInvitationSetting>,
+): UnusableInvitationError {
   return new UnusableInvitationError(
-    stated,
-    `The invitation would hold ${stated}. Your partner's ` +
+    settings,
+    (stated) =>
+      `The invitation would hold ${stated}. Your partner's ` +
       "Alcove would refuse it. Correct this, then make the invitation again.",
   );
 }
@@ -141,7 +177,7 @@ function mintRefusal(settings: ReadonlyArray<string>): UnusableInvitationError {
  * @throws {UnusableInvitationError} naming the settings to correct.
  */
 export function assertInvitationTermsUsable(linkageTerms: LinkageTerms): void {
-  const settings = unusableTransformSteps(linkageTerms);
+  const settings = unusableStepSettings(linkageTerms);
   if (settings.length > 0) throw mintRefusal(settings);
 }
 
