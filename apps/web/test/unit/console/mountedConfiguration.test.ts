@@ -1061,6 +1061,10 @@ describe("the identity a signed run in place signs with", () => {
     });
     const reason = inPlaceSigningIdentityWithheldReason(other, signed);
     expect(reason).toContain("a signing key file the console cannot use");
+    expect(reason).toContain(
+      "signs only with .alcove-signing-identity.json in your working folder, " +
+        "or a file in your signing folder or secrets folder.",
+    );
     expect(reason).toContain("Turn the signed receipt off");
     expect(reason).toContain("saves that change to alcove.yaml");
     expect(reason).toContain("command line");

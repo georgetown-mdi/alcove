@@ -512,8 +512,9 @@ const PROXY_CHILD_ENV = [
  * trusts the certificate authority and runs under the heap ceiling the server
  * was started with; {@link PROXY_CHILD_ENV}; and ALCOVE_SIGNING_DIR and
  * XDG_CONFIG_HOME, so the CLI finds the signing identity where the console
- * does. The job's own inputs reach the child through files in its workdir, not
- * the environment. Shared with the host-key probe driver
+ * does, ALCOVE_SIGNING_DIR made absolute from the console's own directory,
+ * since a child's differs. The job's own inputs reach the child through files
+ * in its workdir, not the environment. Shared with the host-key probe driver
  * ({@link ../jobs/sftpProbe}), which spawns the same CLI binary under the same
  * minimal environment. On Windows it also forwards
  * {@link WINDOWS_CHILD_ENV}.
@@ -538,6 +539,8 @@ export function sanitizedChildEnv(): NodeJS.ProcessEnv {
     const value = process.env[name];
     if (value !== undefined) env[name] = value;
   }
+  if (env.ALCOVE_SIGNING_DIR)
+    env.ALCOVE_SIGNING_DIR = path.resolve(env.ALCOVE_SIGNING_DIR);
   return env;
 }
 

@@ -157,6 +157,37 @@ describe("a key made for a shared-folder exchange", () => {
     expect(fs.readdirSync(signingFolder)).not.toContain(FILE_NAME);
   });
 
+  test.each([
+    { at: "the signing folder", linkIn: "signing", place: "signingFolder" },
+    { at: "the working folder", linkIn: "working", place: "workingFolder" },
+  ] as const)(
+    "is warned of once where a link to it at $at is in the shared folder",
+    ({ linkIn, place }) => {
+      const linkFolder =
+        linkIn === "signing"
+          ? path.join(sharedFolder, "signing")
+          : sharedFolder;
+      const work =
+        linkIn === "signing" ? dataRoot : path.join(sharedFolder, "work");
+      const signing = linkIn === "signing" ? linkFolder : signingFolder;
+      fs.mkdirSync(signing, { recursive: true });
+      fs.mkdirSync(work, { recursive: true });
+      dataRoot = work;
+      vi.stubEnv("ALCOVE_SIGNING_DIR", signing);
+      const [file, link] =
+        linkIn === "signing"
+          ? [signingIdentityPath(work), path.join(signing, FILE_NAME)]
+          : [path.join(signing, FILE_NAME), signingIdentityPath(work)];
+      fs.writeFileSync(file, "KEY");
+      fs.symlinkSync(file, link);
+      expect(
+        makeManager(
+          linkIn === "signing" ? signing : work,
+        ).signingKeysInSharedFolders({ sharedFolders: "console" }),
+      ).toEqual([{ place, signs: true }]);
+    },
+  );
+
   test("leaves the old key warned of while it is still in the shared folder", () => {
     fs.writeFileSync(mountedKey(), "MOUNTED");
     fs.writeFileSync(signingIdentityPath(dataRoot), "FOLDER");

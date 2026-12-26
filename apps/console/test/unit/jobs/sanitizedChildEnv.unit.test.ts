@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { PROXY_VARIABLES } from "@alcove/testkit/connectProxy";
@@ -19,6 +21,13 @@ const FORWARDED = [
   "ALCOVE_SIGNING_DIR",
   "XDG_CONFIG_HOME",
 ];
+
+/** What each variable is set to; the signing folder's is absolute, as the
+ * child is handed it. */
+const valueOf = (name: string): string =>
+  name === "ALCOVE_SIGNING_DIR"
+    ? path.resolve(`value of ${name}`)
+    : `value of ${name}`;
 
 const FORWARDED_ON_WINDOWS = [
   "LOCALAPPDATA",
@@ -45,7 +54,7 @@ describe("sanitizedChildEnv", () => {
   });
 
   test("forwards the allowlisted variables and nothing else", () => {
-    for (const name of FORWARDED) vi.stubEnv(name, `value of ${name}`);
+    for (const name of FORWARDED) vi.stubEnv(name, valueOf(name));
     vi.stubEnv("JOB_DATA_ROOT", "/data");
     vi.stubEnv("SFTP_PASSWORD", "not-a-real-password");
     vi.stubEnv("OPENSSL_ENGINES", "/usr/lib64/engines-3");
@@ -55,7 +64,7 @@ describe("sanitizedChildEnv", () => {
     const env = sanitizedChildEnv();
 
     expect(Object.keys(env).sort()).toEqual([...FORWARDED].sort());
-    for (const name of FORWARDED) expect(env[name]).toBe(`value of ${name}`);
+    for (const name of FORWARDED) expect(env[name]).toBe(valueOf(name));
   });
 
   test.each([
@@ -66,16 +75,30 @@ describe("sanitizedChildEnv", () => {
     "on $platform it forwards the variables Windows sets only where it is Windows",
     ({ platform, forwarded }) => {
       for (const name of [...FORWARDED, ...FORWARDED_ON_WINDOWS])
-        vi.stubEnv(name, `value of ${name}`);
+        vi.stubEnv(name, valueOf(name));
       vi.stubEnv("APPDATA", "C:\\Users\\dana\\AppData\\Roaming");
       vi.stubEnv("PSModulePath", "C:\\Modules");
       stubPlatform(platform);
 
       expect(sanitizedChildEnv()).toEqual(
-        Object.fromEntries(forwarded.map((name) => [name, `value of ${name}`])),
+        Object.fromEntries(forwarded.map((name) => [name, valueOf(name)])),
       );
     },
   );
+
+  test("the signing folder reaches the child as the path the console reads, whatever folder it runs in", () => {
+    vi.stubEnv("ALCOVE_SIGNING_DIR", "signing");
+
+    expect(sanitizedChildEnv()["ALCOVE_SIGNING_DIR"]).toBe(
+      path.resolve("signing"),
+    );
+  });
+
+  test("an empty signing folder variable stays unset to the child", () => {
+    vi.stubEnv("ALCOVE_SIGNING_DIR", "");
+
+    expect(sanitizedChildEnv()["ALCOVE_SIGNING_DIR"]).toBe("");
+  });
 
   test("an OpenSSL variable the server lacks is absent from the child", () => {
     vi.stubEnv("OPENSSL_CONF", undefined);

@@ -261,11 +261,14 @@ function readWorkingFolderExchangeFiles(dataRoot: string): {
   };
 }
 
-function readConfigBytes(configPath: string): Buffer | undefined {
+function readConfigBytes(
+  configPath: string,
+  { followLink = false }: { followLink?: boolean } = {},
+): Buffer | undefined {
   const config = readBoundedMountedBytes(
     configPath,
     MAX_CONFIGURATION_FILE_BYTES,
-    { followLink: false },
+    { followLink },
   );
   return config.outcome === "read" ? config.bytes : undefined;
 }
@@ -371,20 +374,23 @@ export function workingFolderServerCredentials(
  */
 function workingFolderConnection(
   dataRoot: string,
+  options?: { followLink?: boolean },
 ): Record<string, unknown> | undefined {
-  const connection = workingFolderDocument(dataRoot)?.connection;
+  const connection = workingFolderDocument(dataRoot, options)?.connection;
   return isMapping(connection) ? connection : undefined;
 }
 
 /**
  * The shared folders the `connection` block of the working folder's
  * `alcove.yaml` names (`path`, or `inbound_path` and `outbound_path`, under
- * either spelling), as `alcove exchange` opens them, read once without
- * following a link. A relative folder is left out: `alcove exchange` refuses a
- * file naming one. Empty where no folder can be read.
+ * either spelling), as `alcove exchange` opens them, read once from the file
+ * it would run, a link at the name followed: the folders are only compared, so
+ * none of the file's content reaches an answer. A relative folder is left out:
+ * `alcove exchange` refuses a file naming one. Empty where no folder can be
+ * read.
  */
 export function workingFolderSharedFolders(dataRoot: string): Array<string> {
-  const connection = workingFolderConnection(dataRoot);
+  const connection = workingFolderConnection(dataRoot, { followLink: true });
   if (connection === undefined) return [];
   return [
     connection.path,
@@ -413,12 +419,15 @@ export function workingFolderRetainFiles(dataRoot: string): boolean {
 }
 
 /** The working folder's `alcove.yaml` as the YAML mapping it states, read
- * once without following a link and not held to any schema, or undefined. */
+ * once, without following a link unless `options` says to, and not held to any
+ * schema; or undefined. */
 function workingFolderDocument(
   dataRoot: string,
+  options?: { followLink?: boolean },
 ): Record<string, unknown> | undefined {
   const config = readConfigBytes(
     workingFolderExchangeFilePaths(dataRoot).configPath,
+    options,
   );
   if (config === undefined) return undefined;
   let parsed: unknown;

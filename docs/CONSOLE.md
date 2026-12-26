@@ -488,7 +488,7 @@ Apart from the upgrade, the console offers no way to replace the key; `alcove si
 
 The console uses the key `alcove` would use in your working folder, and the card names the file. The first of these applies:
 
-1. **The file your `alcove.yaml` names** in `signing.identity_file`. The console signs with it where it is in your working folder, the folder mounted at `/run/signing`, or the secrets directory. If the card is set to another key, choose **Use the key alcove.yaml names**. For a file anywhere else, run the exchange at the command line or turn the signed receipt off.
+1. **The file your `alcove.yaml` names** in `signing.identity_file`. The console signs with it where it is in your signing folder (2 below) or the secrets directory; in your working folder, only where it is `.alcove-signing-identity.json`. If the card is set to another key, choose **Use the key alcove.yaml names**. For any other file, run the exchange at the command line or turn the signed receipt off.
 2. **Your signing folder**, as `alcove-signing-identity.json`: the folder mounted at `/run/signing` in the container, or `%LOCALAPPDATA%\alcove` on a native Windows install, one key for your Windows account whichever folder you work in.
 3. **Your working folder**, as `.alcove-signing-identity.json`: in the container with nothing mounted at `/run/signing`, and wherever your signing folder holds no key and your working folder does.
 

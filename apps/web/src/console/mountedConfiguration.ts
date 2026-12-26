@@ -8,8 +8,11 @@ import {
   SAVE_AND_MAKE_TERMS_UPDATE_LABEL,
   SAVE_AND_MAKE_TERMS_UPDATE_STEP,
 } from "@psi/termsUpdateLabels";
+import {
+  WORKING_FOLDER_KEY_PLACE,
+  receiptsWithField,
+} from "@psi/receiptsModel";
 import { commonIdColumnNotStated } from "@psi/authoring/advancedInvite";
-import { receiptsWithField } from "@psi/receiptsModel";
 import { runsInPlace } from "@alcove/console-job-api/intentSchemas";
 
 import {
@@ -872,9 +875,9 @@ export function inPlaceSigningIdentityWithheldReason(
     shown.consoleLocation !== undefined
       ? "This configuration names a signing key file other than the one in " +
         "use here."
-      : "This configuration names a signing key file the console cannot use: " +
-        "it is not in your working folder, your signing folder or your " +
-        "secrets folder.",
+      : "This configuration names a signing key file the console cannot use. " +
+        `The console signs only with ${WORKING_FOLDER_KEY_PLACE}, or a file ` +
+        "in your signing folder or secrets folder.",
     ...(shown.consoleLocation !== undefined
       ? [
           `Choose ${USE_FILE_IDENTITY_LABEL} under Where your signing key is ` +
