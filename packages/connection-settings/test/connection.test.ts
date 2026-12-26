@@ -2190,6 +2190,9 @@ describe("relayUrlPortRefusal", () => {
     ["turn", "turns:alice:hunter2:t.example:3478?transport=tcp"],
     ["turn", "turn:[2001:db8::1]:3478:hunter2"],
     ["turn", "turn:2001:db8::zz"],
+    ["turn", "turn:2001:db8::7?transport=tcp"],
+    ["turn", "turn:2001:db8::7:3478"],
+    ["stun", "stun:2001:db8::7"],
     ["stun", "stun:alice:hunter2:3478"],
     ["stun", "stuns:alice:hunter2:s.example:3478"],
   ] as const)(
@@ -2211,9 +2214,6 @@ describe("relayUrlPortRefusal", () => {
     "turn:t.example?transport=tcp",
     "stun:[2001:db8::1]",
     "stun:[2001:db8::1]:3478",
-    // werift dials a bare IPv6 address on the default port.
-    "stun:2001:db8::7",
-    "turn:2001:db8::7?transport=tcp",
   ])("takes %s", (url) => {
     expect(relayUrlPortRefusal(url, "stun")).toBeUndefined();
   });

@@ -507,7 +507,6 @@ describe("a relay url of more than a host and a port", () => {
       "relay.invalid:3478",
       "[2001:db8::7]",
       "[2001:db8::7]:3478",
-      "2001:db8::7",
     ]) {
       writeConfig(atTurn(`turn:${host}`));
       const { stdout } = await run("check", `--config-file=${configFile}`);

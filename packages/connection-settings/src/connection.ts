@@ -567,8 +567,7 @@ const RELAY_URL_PORT = /^[a-z]+:(?:\[[^\]]*\]|[^:?]*):([^:?]*)(?:\?|$)/;
 /**
  * Why no relay is dialed at a `turn` or `stun` url: its port is not from 1 to
  * 65535, or what follows its scheme is not a host with at most one port.
- * `undefined` for any other, a bare IPv6 address included, which werift dials
- * on the default port. Apart from {@link TurnUrlSchema} and
+ * `undefined` for any other. Apart from {@link TurnUrlSchema} and
  * {@link StunUrlSchema}, which take such a url, so that an invitation or a
  * saved web exchange already holding one still opens. The url is named by its
  * `position` in the list, from 0, and never by its text, which may hold a
@@ -580,11 +579,7 @@ export function relayUrlPortRefusal(
   position?: number,
 ): string | undefined {
   const hostAndPort = url.replace(/^[a-z]+:/, "").replace(/\?.*$/, "");
-  if (
-    parseRelayHostAndPort(hostAndPort) !== undefined ||
-    z.ipv6().safeParse(hostAndPort).success
-  )
-    return undefined;
+  if (parseRelayHostAndPort(hostAndPort) !== undefined) return undefined;
   const subject =
     position === undefined
       ? `the ${kind} url`
