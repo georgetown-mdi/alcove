@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { camelizeKey } from "@alcove/document-schema/camelizeKeys";
+import { camelizeKey, snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 
 import { ExchangeSpecSchema } from "./exchangeSpec.ts";
 
@@ -9,15 +9,36 @@ import { ExchangeSpecSchema } from "./exchangeSpec.ts";
  * settings. `entry` is a place inside a list, which no dotted name reaches.
  */
 export type SettingKind =
-  "text" | "number" | "boolean" | "list" | "entries" | "block" | "entry";
+  "text" | "integer" | "boolean" | "list" | "entries" | "block" | "entry";
 
-/** The JSON Schema keywords {@link settingKinds} reads. */
+/**
+ * One kind of value a setting takes, with what the schema says of it. The
+ * lengths are of text, in UTF-16 code units, and `values` is present where the
+ * schema takes only those.
+ */
+export interface SettingForm {
+  kind: Exclude<SettingKind, "entry">;
+  minimum?: number;
+  maximum?: number;
+  minLength?: number;
+  maxLength?: number;
+  values?: string[];
+}
+
+/** The JSON Schema keywords read here. */
 interface SchemaNode {
   type?: string;
   properties?: Record<string, SchemaNode>;
   items?: SchemaNode;
   anyOf?: SchemaNode[];
   oneOf?: SchemaNode[];
+  const?: unknown;
+  enum?: unknown[];
+  minimum?: number;
+  exclusiveMinimum?: number;
+  maximum?: number;
+  minLength?: number;
+  maxLength?: number;
 }
 
 let exchangeFileSchema: SchemaNode | undefined;
@@ -27,13 +48,12 @@ function alternatives(node: SchemaNode): SchemaNode[] {
   return options === undefined ? [node] : options.flatMap(alternatives);
 }
 
-function kindsOf(node: SchemaNode): SettingKind[] {
+function kindsOf(node: SchemaNode): SettingForm["kind"][] {
   switch (node.type) {
     case "string":
       return ["text"];
     case "integer":
-    case "number":
-      return ["number"];
+      return ["integer"];
     case "boolean":
       return ["boolean"];
     case "array":
@@ -45,6 +65,33 @@ function kindsOf(node: SchemaNode): SettingKind[] {
   }
 }
 
+function schemaRoot(): SchemaNode {
+  exchangeFileSchema ??= z.toJSONSchema(ExchangeSpecSchema, {
+    io: "input",
+    unrepresentable: "any",
+  }) as SchemaNode;
+  return exchangeFileSchema;
+}
+
+/** What the schema takes at `key`, as the schema spells it, of any of `nodes`. */
+function nodesUnder(nodes: readonly SchemaNode[], key: string): SchemaNode[] {
+  return nodes.flatMap(({ properties }) =>
+    properties !== undefined && Object.hasOwn(properties, key)
+      ? alternatives(properties[key])
+      : [],
+  );
+}
+
+/** What the schema takes at `keyPath`, or `undefined` inside a list. */
+function nodesAt(keyPath: readonly string[]): SchemaNode[] | undefined {
+  let nodes = [schemaRoot()];
+  for (const segment of keyPath) {
+    if (nodes.some(({ type }) => type === "array")) return undefined;
+    nodes = nodesUnder(nodes, camelizeKey(segment));
+  }
+  return nodes;
+}
+
 /**
  * Every {@link SettingKind} the exchange file's schema takes at `keyPath`, as
  * the file spells it, on any channel. Empty where the schema has no setting
@@ -53,19 +100,89 @@ function kindsOf(node: SchemaNode): SettingKind[] {
 export function settingKinds(
   keyPath: readonly string[],
 ): ReadonlySet<SettingKind> {
-  exchangeFileSchema ??= z.toJSONSchema(ExchangeSpecSchema, {
-    io: "input",
-    unrepresentable: "any",
-  }) as SchemaNode;
-  let nodes = [exchangeFileSchema];
-  for (const segment of keyPath) {
-    if (nodes.some(({ type }) => type === "array")) return new Set(["entry"]);
-    const key = camelizeKey(segment);
-    nodes = nodes.flatMap(({ properties }) =>
-      properties !== undefined && Object.hasOwn(properties, key)
-        ? alternatives(properties[key])
-        : [],
-    );
-  }
-  return new Set(nodes.flatMap(kindsOf));
+  return new Set(nodesAt(keyPath)?.flatMap(kindsOf) ?? ["entry"]);
+}
+
+/** The outermost of a bound every node states, or `undefined` where one does not. */
+function outermost(
+  bounds: ReadonlyArray<number | undefined>,
+  pick: (...values: number[]) => number,
+): number | undefined {
+  const stated = bounds.filter((bound) => bound !== undefined);
+  return stated.length === bounds.length ? pick(...stated) : undefined;
+}
+
+function formOf(
+  kind: SettingForm["kind"],
+  nodes: readonly SchemaNode[],
+): SettingForm {
+  const minimum = outermost(
+    nodes.map((node) =>
+      node.exclusiveMinimum === undefined
+        ? node.minimum
+        : node.exclusiveMinimum + 1,
+    ),
+    Math.min,
+  );
+  // The largest safe integer is every integer's limit, not one of the setting.
+  const maximum = outermost(
+    nodes.map((node) =>
+      node.maximum === Number.MAX_SAFE_INTEGER ? undefined : node.maximum,
+    ),
+    Math.max,
+  );
+  const minLength = outermost(
+    nodes.map((node) => node.minLength),
+    Math.min,
+  );
+  const maxLength = outermost(
+    nodes.map((node) => node.maxLength),
+    Math.max,
+  );
+  const values = nodes.map(
+    (node) => node.enum ?? (node.const === undefined ? [] : [node.const]),
+  );
+  return {
+    kind,
+    ...(minimum !== undefined && { minimum }),
+    ...(maximum !== undefined && { maximum }),
+    ...(minLength !== undefined && { minLength }),
+    ...(maxLength !== undefined && { maxLength }),
+    ...(values.every(({ length }) => length > 0) && {
+      values: [...new Set(values.flat().map(String))],
+    }),
+  };
+}
+
+/**
+ * Each kind of value the exchange file's schema takes at `keyPath`, as
+ * {@link settingKinds} finds them, with its bounds and its fixed values. A
+ * bound the channels differ on is the wider one.
+ */
+export function settingForms(keyPath: readonly string[]): SettingForm[] {
+  const nodes = nodesAt(keyPath) ?? [];
+  return [...new Set(nodes.flatMap(kindsOf))].map((kind) =>
+    formOf(
+      kind,
+      nodes.filter((node) => kindsOf(node).includes(kind)),
+    ),
+  );
+}
+
+/**
+ * The dotted name of every setting and block of the exchange file's schema, on
+ * any channel, as the file spells it: each block before what is in it. Nothing
+ * inside a list or a free-form block has one.
+ */
+export function settingNames(): string[] {
+  const namesUnder = (nodes: readonly SchemaNode[], path: string): string[] =>
+    [
+      ...new Set(
+        nodes.flatMap(({ properties }) => Object.keys(properties ?? {})),
+      ),
+    ].flatMap((key) => {
+      const name = `${path}${snakeizeKey(key)}`;
+      return [name, ...namesUnder(nodesUnder(nodes, key), `${name}.`)];
+    });
+  return namesUnder([schemaRoot()], "");
 }

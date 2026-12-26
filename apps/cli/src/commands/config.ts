@@ -1,6 +1,10 @@
 import type { Argv } from "yargs";
 
 import {
+  builder as describeBuilder,
+  handler as describeHandler,
+} from "./configDescribe";
+import {
   builder as moveKeyBuilder,
   handler as moveKeyHandler,
 } from "./configMoveKey";
@@ -16,18 +20,26 @@ export function builder(cmd: Argv): Argv {
   return cmd
     .usage(
       "Usage: $0 config show [options]\n" +
+        "       $0 config describe [options]\n" +
         "       $0 config set NAME=VALUE ... [--unset NAME ...]\n" +
         "       $0 config move-key [options]\n\n" +
         "Work on this party's own alcove.yaml: config show prints its\n" +
-        "settings, config set changes settings in place, and\n" +
-        "config move-key moves the key file into the Vault secret the\n" +
-        "configuration's key_store names.",
+        "settings, config describe lists the settings config set takes,\n" +
+        "config set changes settings in place, and config move-key moves\n" +
+        "the key file into the Vault secret the configuration's key_store\n" +
+        "names.",
     )
     .command(
       "show",
       "Print the settings of alcove.yaml and where each value comes from",
       showBuilder,
       showHandler,
+    )
+    .command(
+      "describe",
+      "List the settings config set changes, and what each takes and does",
+      describeBuilder,
+      describeHandler,
     )
     .command(
       "set [settings..]",
@@ -44,6 +56,6 @@ export function builder(cmd: Argv): Argv {
     .demandCommand(
       1,
       "specify what to do with the configuration: `config show`, " +
-        "`config set`, or `config move-key`",
+        "`config describe`, `config set`, or `config move-key`",
     );
 }

@@ -360,6 +360,20 @@ describe("a refused name", () => {
       "Edit it in alcove.yaml.",
     ],
     [
+      "an SSH certificate",
+      ["connection.server.certificate=hunter2"],
+      "connection.server.certificate is not supported yet: if " +
+        "alcove.yaml states it, remove it there. Sign in with a password or " +
+        "a private key instead.",
+    ],
+    [
+      "a known_hosts file to unset",
+      ["--unset", "connection.server.known_hosts"],
+      "connection.server.known_hosts is not supported yet: if " +
+        "alcove.yaml states it, remove it there. Set " +
+        "connection.server.host_key_fingerprint instead.",
+    ],
+    [
       "the shared secret",
       ["authentication.shared_secret=hunter2"],
       "authentication.shared_secret is kept in the key file",
@@ -400,7 +414,7 @@ describe("a refused name", () => {
     [
       "a misspelled name",
       ["retention_disposition=note", "retention_dispositon=hunter2"],
-      "NAME=VALUE argument 2 names no setting. Run 'alcove config show' for " +
+      "NAME=VALUE argument 2 names no setting. Run 'alcove config describe' for " +
         "the names of the settings, or edit alcove.yaml.",
     ],
     [
@@ -442,6 +456,23 @@ describe("a refused name", () => {
     expect(fs.readFileSync(configFile, "utf8")).toBe(before);
   });
 });
+
+test.each(["certificate", "known_hosts"])(
+  "a configuration stating connection.server.%s is refused, as config set says",
+  (key) => {
+    const { connection, ...rest } = YAML.parse(sftpConfig()) as {
+      connection: { server: object };
+    };
+    const stating = {
+      ...rest,
+      connection: {
+        ...connection,
+        server: { ...connection.server, [key]: "x" },
+      },
+    };
+    expect(() => parseExchangeSpec(stating)).toThrow(/not yet/);
+  },
+);
 
 describe("typed text that is not a setting's name", () => {
   const NO_SETTING = "argument 1 names no setting.";

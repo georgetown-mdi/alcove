@@ -38,6 +38,7 @@ export const CLI_COMMAND_PATHS: readonly string[] = [
   "terms apply",
   "config",
   "config show",
+  "config describe",
   "config set",
   "config move-key",
   "check",
