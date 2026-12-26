@@ -1,15 +1,17 @@
 #!/usr/bin/env node
-// OS-layer attribution list for the default, FIPS and SFTP relay images: every
-// package the image's package manager records, with its version and the license
-// string it declares, written beside NOTICE. Arguments: usage() below.
+// OS-layer attribution list for the default, FIPS, Red Hat UBI 9 FIPS and SFTP
+// relay images: every package the image's package manager records, with its
+// version and the license string it declares, written beside NOTICE. Arguments:
+// usage() below.
 //
-// `--image <tag>` runs the query against a built image, as image_smoke.yaml
-// does against the image that job built; `--query-output` reads the manager's
-// captured stdout. `--check` writes nothing and compares the result with the
-// committed list: a package added or removed, or a license string that moved,
-// fails, and a moved version is reported without failing. A run that parses no
-// row, a row naming a Node.js runtime package, and a package recording no
-// license, rpm's "(none)" included, each fail. A license string is recorded
+// `--image <tag>` runs the query against a built image, as image_smoke.yaml and
+// fips_base_image.yaml do against the images they built; `--query-output` reads
+// the manager's captured stdout. `--check` writes nothing and compares the
+// result with the committed list: a package added or removed, or a license
+// string that moved, fails, and a moved version is reported without failing. A
+// run that parses no row, a package recording no license, rpm's "(none)"
+// included, and a Node.js runtime package in a list that must not name one, or
+// missing from the list that must, each fail. A license string is recorded
 // exactly as declared. Exit 0 on success, 1 on a failure, 2 on a usage error.
 // Rationale and limits: docs/notes/repo-check-scripts.md.
 
@@ -32,7 +34,17 @@ export const COLUMNS = ["package", "version", "license"];
  */
 export const RPM_ABSENT_TAG = "(none)";
 
-/** Each image, its package-manager query, and the list it is written to. */
+const RPM_QUERY =
+  'rpm -qa --qf "%{NAME}\\t%|EPOCH?{%{EPOCH}}:{0}|\\t%{VERSION}\\t%{RELEASE}\\t%{ARCH}\\t%{LICENSE}\\n"';
+
+/** The workflow whose drift check compares an image that names no other. */
+const DEFAULT_WORKFLOW = "image_smoke.yaml";
+
+/**
+ * Each image, its package-manager query, and the list it is written to.
+ * `dockerfile` pins the base. Where another file builds on that pin, `recipe`
+ * names it. `nodeIsPackage` marks the image whose Node.js is an OS package.
+ */
 export const IMAGES = {
   default: {
     subject: "the default image",
@@ -45,8 +57,17 @@ export const IMAGES = {
     subject: "the FIPS variant image",
     dockerfile: "Dockerfile.fips",
     listFile: "NOTICE-os-packages-fips.tsv",
-    query:
-      'rpm -qa --qf "%{NAME}\\t%|EPOCH?{%{EPOCH}}:{0}|\\t%{VERSION}\\t%{RELEASE}\\t%{ARCH}\\t%{LICENSE}\\n"',
+    query: RPM_QUERY,
+    parse: parseRpmQueryOutput,
+  },
+  "fips-ubi9": {
+    subject: "the FIPS image on Red Hat UBI 9",
+    dockerfile: "support/fips-ubi9/Dockerfile",
+    recipe: "support/fips-base/Dockerfile",
+    listFile: "NOTICE-os-packages-fips-ubi9.tsv",
+    workflow: "fips_base_image.yaml",
+    nodeIsPackage: true,
+    query: RPM_QUERY,
     parse: parseRpmQueryOutput,
   },
   // Not NOTICE-os-packages-relay.tsv, which is the coturn relay image's list.
@@ -75,7 +96,10 @@ const COMPARISON_DATE = /^\d{4}-\d{2}-\d{2}$/;
  * attempt, so a re-run of that comparison builds with `--no-cache` or it
  * measures the cache.
  */
-export function architecturesStatement(comparedOn) {
+export function architecturesStatement(
+  comparedOn,
+  workflow = DEFAULT_WORKFLOW,
+) {
   if (comparedOn === null || comparedOn === undefined) {
     return [
       "no comparison between architectures is stated: this list was",
@@ -83,7 +107,7 @@ export function architecturesStatement(comparedOn) {
       "which the two were compared. State one by re-running with",
       "--architectures-compared <YYYY-MM-DD>, the day linux/amd64 and",
       "linux/arm64 were built without a layer cache, queried, and found",
-      "to agree. The drift check on .github/workflows/image_smoke.yaml",
+      `to agree. The drift check on .github/workflows/${workflow}`,
       "compares linux/amd64 only, that job building no other architecture.",
     ];
   }
@@ -95,7 +119,7 @@ export function architecturesStatement(comparedOn) {
   return [
     `linux/amd64 and linux/arm64 were built and queried on ${comparedOn} and`,
     "agree on every package's name, version and license, so one list holds",
-    "for both. The drift check on .github/workflows/image_smoke.yaml",
+    `for both. The drift check on .github/workflows/${workflow}`,
     "compares linux/amd64 only, that job building no other architecture.",
   ];
 }
@@ -150,6 +174,27 @@ export function parseApkListInstalled(text) {
 /** How many fields the rpm format string emits, and what each one holds. */
 const RPM_FIELDS = ["NAME", "EPOCH", "VERSION", "RELEASE", "ARCH", "LICENSE"];
 
+/** The name rpm records every vendor signing key under, one row for each. */
+const SIGNING_KEY = "gpg-pubkey";
+
+/**
+ * The rows with an image's signing keys in one, its version naming each key.
+ * Keys declaring different licenses stay apart, which `normalizeRows` refuses.
+ */
+function joinSigningKeys(rows) {
+  const keys = rows.filter((row) => row.name === SIGNING_KEY);
+  if (keys.length < 2 || keys.some((key) => key.license !== keys[0].license))
+    return rows;
+  const version = keys
+    .map((key) => key.version)
+    .sort(compareByCodeUnit)
+    .join(", ");
+  return [
+    ...rows.filter((row) => row.name !== SIGNING_KEY),
+    { ...keys[0], version },
+  ];
+}
+
 /**
  * Rows from the rpm query, whose version is rendered `epoch:version-release`.
  *
@@ -177,7 +222,7 @@ export function parseRpmQueryOutput(text) {
       license,
     });
   }
-  return rows;
+  return joinSigningKeys(rows);
 }
 
 /**
@@ -243,19 +288,33 @@ const NODE_RUNTIME_PACKAGE = /^(node|nodejs|npm)\d*(-.+)?$/;
 /**
  * Fails when a row names a Node.js runtime package, naming the claim it breaks.
  *
- * docs/COMPLIANCE.md's Section 889 paragraph states that the Node.js runtime is
- * covered by neither the release SBOM nor these lists, because each image
- * installs it as an upstream binary distribution rather than as a package its
- * manager records; docs/spec/CONTAINER_IMAGES.md states the same limit. Such a
- * row fails here rather than landing in a list the claim no longer holds for.
- * Only the package column is read, the header's base pin naming node:26-alpine.
+ * docs/COMPLIANCE.md's Section 889 paragraph states that the Node.js runtime of
+ * each published image is covered by neither the release SBOM nor its list,
+ * because the image installs it as an upstream binary distribution rather than
+ * as a package its manager records; docs/spec/CONTAINER_IMAGES.md states the
+ * same limit. Such a row fails here rather than landing in a list the claim no
+ * longer holds for. Only the package column is read, the header's base pin
+ * naming node:26-alpine.
  */
 export function assertNoNodeRuntimePackage(rows, listFile) {
   const named = rows.filter((row) => NODE_RUNTIME_PACKAGE.test(row.name));
   if (named.length === 0) return;
   const packages = named.map((row) => `${row.name} ${row.version}`).join(", ");
   throw new Error(
-    `${listFile} names the Node.js runtime as an OS package: ${packages}. docs/COMPLIANCE.md's Section 889 paragraph states that neither the release SBOM nor these lists cover the Node.js runtime, because each image installs it outside its package manager, and docs/spec/CONTAINER_IMAGES.md states the same limit. Reconcile both before committing a list that names one.`,
+    `${listFile} names the Node.js runtime as an OS package: ${packages}. docs/COMPLIANCE.md's Section 889 paragraph states that neither the release SBOM nor this list covers the Node.js runtime, because the image installs it outside its package manager, and docs/spec/CONTAINER_IMAGES.md states the same limit. Reconcile both before committing a list that names one.`,
+  );
+}
+
+/**
+ * Holds an image's rows to what the pages say of its Node.js runtime: named
+ * where an OS package installs it, and absent from every other list.
+ */
+export function assertNodeRuntimeRows(variant, rows) {
+  const { listFile, nodeIsPackage } = imageConfig(variant);
+  if (!nodeIsPackage) return assertNoNodeRuntimePackage(rows, listFile);
+  if (rows.some((row) => row.name === "nodejs")) return;
+  throw new Error(
+    `${listFile} names no nodejs package. docs/COMPLIANCE.md's Section 889 paragraph and docs/spec/CONTAINER_IMAGES.md state that this list covers the image's Node.js runtime, which its base installs as an OS package. Generate the list from a built image, or reconcile both pages if the base installs Node.js another way.`,
   );
 }
 
@@ -292,11 +351,13 @@ export function renderList(variant, rows, pin, comparedOn = null) {
     "# re-run; nothing reads a hand edit made here. It accompanies NOTICE,",
     "# which covers this repository's npm tree and no OS package.",
     "#",
-    `# image: ${image.subject}, built from ${image.dockerfile}`,
+    `# image: ${image.subject}, built from ${image.recipe ?? image.dockerfile}`,
     `# base pin: ${pin}`,
     `# query: ${image.query}`,
     "# architectures:",
-    ...architecturesStatement(comparedOn).map((line) => `#   ${line}`),
+    ...architecturesStatement(comparedOn, image.workflow).map(
+      (line) => `#   ${line}`,
+    ),
     "# license field: the string the package manager declares, not an audit of",
     "#   the package's contents. A disjunctive expression is recorded as",
     "#   declared and resolved nowhere. See docs/spec/CONTAINER_IMAGES.md,",
@@ -446,7 +507,7 @@ export function generateList(
     image.dockerfile,
   );
   const rows = normalizeRows(image.parse(queryOutput));
-  assertNoNodeRuntimePackage(rows, image.listFile);
+  assertNodeRuntimeRows(variant, rows);
   return renderList(variant, rows, pin, comparedOn);
 }
 

@@ -13,9 +13,10 @@ authentication policy -- which no test of ours can verify, so it is written
 from field experience, may be provisional, and says how far it has actually
 been confirmed.
 
-Two subdirectories are not field guides and are not verified that way:
-[`fips-probe/`](fips-probe/README.md) is a measurement harness, and `fips-base/`
-is an image build. CI runs both. Their entries are below.
+Three subdirectories are not field guides and are not verified that way:
+[`fips-probe/`](fips-probe/README.md) is a measurement harness, `fips-base/` is
+an image build, and `fips-ubi9/` names a base image for that build. CI runs all
+three. Their entries are below.
 
 If you are choosing, evaluating, or operating Alcove deliberately, start at
 [`docs/`](../docs/README.md) instead. Come here when something will not start,
@@ -69,6 +70,8 @@ produced are recorded in
 agency has approved. The guide is
 [DEPLOYMENT.md](../docs/DEPLOYMENT.md#building-on-your-agencys-fips-base-image),
 and `fips_base_image.yaml` runs the build in CI.
+[`fips-ubi9/`](fips-ubi9/Dockerfile) holds only the pin of the Red Hat base image
+that workflow checks most fully.
 
 ## Maintainer notes
 

@@ -15,8 +15,11 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { workflowDocument } from "./lib/workflows.mjs";
 import {
+  alcoveLabels,
   baseImages,
+  builtImage,
   expectedReport,
   runsExpectedNode,
 } from "./fips-base-smoke.mjs";
@@ -380,6 +383,41 @@ describe("the base images CI builds on", () => {
     ]);
     for (const { image } of images)
       expect(image).toMatch(/^[a-z0-9./-]+@sha256:[0-9a-f]{64}$/);
+  });
+
+  it("take the Red Hat Node image from the one FROM of the pin file", () => {
+    const base = images.find(({ name }) => name === "ubi9-node-minimal");
+    expect(read("support/fips-ubi9/Dockerfile").match(/^FROM .*$/gm)).toEqual([
+      `FROM ${base.image}`,
+    ]);
+    expect(base.image).toMatch(
+      /^registry\.access\.redhat\.com\/ubi9\/nodejs-26-minimal@/,
+    );
+  });
+
+  it("label only the image with a package list, as Dockerfile.fips labels its own", () => {
+    const [labeled, ...others] = images.filter(({ labels }) => labels);
+    expect(others).toEqual([]);
+    expect(labeled.packageList).toBe("fips-ubi9");
+    expect(labeled.labels).toEqual(alcoveLabels(read("Dockerfile.fips")));
+    expect(labeled.labels.map((label) => label.split("=")[0])).toEqual([
+      "org.opencontainers.image.source",
+      "org.opencontainers.image.description",
+      "org.opencontainers.image.licenses",
+    ]);
+    expect(labeled.labels[2]).toBe(
+      "org.opencontainers.image.licenses=Apache-2.0",
+    );
+  });
+
+  it("give that image the tag the workflow's own checks read", () => {
+    const { smoke } = workflowDocument(
+      root,
+      ".github/workflows/fips_base_image.yaml",
+    ).jobs;
+    expect(smoke.env.UBI9_IMAGE).toBe(
+      builtImage(images.find(({ packageList }) => packageList)),
+    );
   });
 
   it("expects the base's own Node on the Node image, and Alcove's elsewhere", () => {

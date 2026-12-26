@@ -256,6 +256,22 @@ describe("the release workflow's dry run", () => {
     expect(build.with?.platforms).toBe("linux/${{ matrix.arch }}");
   });
 
+  it("builds the UBI 9 image from the -fips image it loaded, in the fips legs alone", () => {
+    const [build] = buildSteps(dryRunSteps);
+    const ubi9 = dryRunSteps.filter((step) =>
+      step.run?.includes("scripts/fips-base-smoke.mjs"),
+    );
+    expect(ubi9).toHaveLength(1);
+    expect(ubi9[0].if).toBe("${{ matrix.image == 'fips' }}");
+    expect(build.with?.load).toBe(ubi9[0].if);
+    expect(ubi9[0].run).toBe(
+      `node scripts/fips-base-smoke.mjs ${build.with?.tags} --build-only`,
+    );
+    expect(dryRunSteps.indexOf(ubi9[0])).toBeGreaterThan(
+      dryRunSteps.indexOf(build),
+    );
+  });
+
   it("pushes nothing to a registry from a dry-run build", () => {
     for (const step of buildSteps(dryRunSteps)) {
       expect(step.with?.outputs ?? "").not.toMatch(/type=registry/);

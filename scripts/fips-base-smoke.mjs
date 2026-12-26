@@ -5,11 +5,16 @@
 // the CLI must start under an arbitrary uid, the console must answer, and two
 // parties must finish a signed exchange.
 //
-// Usage: fips-base-smoke.mjs <-fips image>
+// Usage: fips-base-smoke.mjs <-fips image> [--build-only]
 //
-// Run by fips_base_image.yaml on the -fips image it just built. It needs Docker
-// alone, and builds with the daemon's own builder, which sees the images the
-// daemon holds.
+// On the base support/fips-ubi9/Dockerfile pins, it also prints the labels,
+// size, package tools and packages of what it built, the build's time, and the
+// size of the -fips image.
+// --build-only builds on that base alone, prints those, and checks nothing.
+//
+// Run by fips_base_image.yaml on the -fips image it just built, and with
+// --build-only by release.yaml's dry run. It needs Docker alone, and builds
+// with the daemon's own builder, which sees the images the daemon holds.
 
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -17,8 +22,14 @@ import { dirname, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
+import {
+  basePin,
+  dockerQueryArgv,
+} from "./generate-os-package-attribution.mjs";
+
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const RECIPE = resolve(ROOT, "support/fips-base");
+const UBI9_PIN = "support/fips-ubi9/Dockerfile";
 const CONSOLE_URL = "http://127.0.0.1:3000/";
 const CONSOLE_ATTEMPTS = 30;
 
@@ -30,11 +41,21 @@ function argDefault(dockerfile, name) {
   return value.replace(/^"(.*)"$/, "$1");
 }
 
+/** The labels `Dockerfile.fips` gives its image, each as `name=value`. */
+export function alcoveLabels(dockerfile) {
+  const block = /^LABEL ((?:.*\\\n)*.*)$/m.exec(dockerfile)?.[1] ?? "";
+  return [...block.matchAll(/([\w.]+)="([^"]*)"/g)].map(
+    ([, name, value]) => `${name}=${value}`,
+  );
+}
+
 /**
  * The base images the recipe is built on, each with the module its startup
  * report must name and whose Node runs on it: the base's own, or the Alcove
  * image's. Amazon Linux 2023 is the base `Dockerfile.fips` pins, with the
- * certified provider swapped in by al2023-certified.Dockerfile.
+ * certified provider swapped in by al2023-certified.Dockerfile. `labels` are
+ * passed to the build, and `packageList` names the image's list in
+ * generate-os-package-attribution.mjs.
  */
 export function baseImages(
   dockerfile = readFileSync(resolve(ROOT, "Dockerfile.fips"), "utf8"),
@@ -71,14 +92,18 @@ export function baseImages(
     {
       // Installs with microdnf, and its Node is linked to its own OpenSSL.
       name: "ubi9-node-minimal",
-      image:
-        "registry.access.redhat.com/ubi9/nodejs-26-minimal@sha256:c03e19c5bc61080430d6e59dc930c849cc5651c9c4f1ff2374c4bee0fec0784d",
+      image: basePin(readFileSync(resolve(ROOT, UBI9_PIN), "utf8"), UBI9_PIN),
       moduleName: "Red Hat Enterprise Linux 9 - OpenSSL FIPS Provider",
       moduleVersion: "3.0.7-cda111b5812c30d4",
       node: "base",
+      labels: alcoveLabels(dockerfile),
+      packageList: "fips-ubi9",
     },
   ];
 }
+
+/** The tag this script gives the image it builds on `base`. */
+export const builtImage = ({ name }) => `alcove:fips-base-${name}`;
 
 /** Whether the Node at `execPath` in a built image is the one `base` expects. */
 export const runsExpectedNode = ({ node }, execPath) =>
@@ -142,8 +167,32 @@ async function consoleAnswers(image, container) {
   }
 }
 
-async function smoke(base, alcoveImage) {
-  const image = `alcove:fips-base-${base.name}`;
+/** Prints what a page about the image, or its package list, is written from. */
+function printReadings(base, image, alcoveImage) {
+  run("docker", ["pull", "--quiet", base.image]);
+  for (const name of [alcoveImage, base.image, image])
+    run("docker", [
+      "image",
+      "inspect",
+      "--format",
+      "{{.Os}}/{{.Architecture}}, {{.Size}} bytes, labels {{json .Config.Labels}}",
+      name,
+    ]);
+  run("docker", [
+    "run",
+    "--rm",
+    "--entrypoint",
+    "sh",
+    image,
+    "-c",
+    'for tool in npm npx corepack microdnf; do command -v "$tool" || echo "no $tool"; done',
+  ]);
+  run("docker", dockerQueryArgv(base.packageList, image));
+}
+
+/** Builds Alcove on `base`, and returns the tag of the image. */
+function buildOn(base, alcoveImage) {
+  const image = builtImage(base);
   let baseImage = base.image;
   if (base.preparedBy !== undefined) {
     baseImage = `alcove-fips-base:${base.name}`;
@@ -154,12 +203,22 @@ async function smoke(base, alcoveImage) {
       `BASE_IMAGE=${base.image}`,
     ]);
   }
+  const started = performance.now();
   build(image, [
     "--build-arg",
     `BASE_IMAGE=${baseImage}`,
     "--build-arg",
     `ALCOVE_IMAGE=${alcoveImage}`,
+    ...(base.labels ?? []).flatMap((label) => ["--label", label]),
   ]);
+  const seconds = Math.round((performance.now() - started) / 1_000);
+  console.log(`${image} built in ${seconds} s`);
+  if (base.packageList !== undefined) printReadings(base, image, alcoveImage);
+  return image;
+}
+
+async function smoke(base, alcoveImage) {
+  const image = buildOn(base, alcoveImage);
 
   // An arbitrary uid with gid 0, as OpenShift starts a container.
   const { stderr: report } = run(
@@ -191,10 +250,19 @@ async function smoke(base, alcoveImage) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [alcoveImage, ...rest] = process.argv.slice(2);
-  if (alcoveImage === undefined || rest.length > 0) {
-    console.error("Usage: fips-base-smoke.mjs <-fips image>");
+  const [alcoveImage, flag, ...rest] = process.argv.slice(2);
+  const buildOnly = flag === "--build-only";
+  if (
+    alcoveImage === undefined ||
+    alcoveImage.startsWith("-") ||
+    (flag !== undefined && !buildOnly) ||
+    rest.length > 0
+  ) {
+    console.error("Usage: fips-base-smoke.mjs <-fips image> [--build-only]");
     process.exit(64);
   }
-  for (const base of baseImages()) await smoke(base, alcoveImage);
+  for (const base of baseImages()) {
+    if (!buildOnly) await smoke(base, alcoveImage);
+    else if (base.packageList !== undefined) buildOn(base, alcoveImage);
+  }
 }

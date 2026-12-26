@@ -13,12 +13,12 @@ import {
 } from "./lib/workflows.mjs";
 
 // The container image vulnerability scan runs from more than one place -- the
-// pull-request gate in image_smoke.yaml, the weekly scans of the published tags
-// in published_images.yaml, and release.yaml's gate over each image it pushed,
-// ahead of the tags -- and each calls one composite action, which holds the
-// threshold as literal `with:` inputs. This holds that the scanner is run
-// nowhere else, that the action states every threshold input at the value
-// below, and that a call site can hand it only what names the site.
+// pull-request gates in image_smoke.yaml and fips_base_image.yaml, the weekly
+// scans of the published tags in published_images.yaml, and release.yaml's gate
+// over each image it pushed, ahead of the tags -- and each calls one composite
+// action, which holds the threshold as literal `with:` inputs. This holds that
+// the scanner is run nowhere else, that the action states every threshold input
+// at the value below, and that a call site can hand it only what names the site.
 //
 // The values are written out here so that a changed one fails until this file
 // says the same, and a change to what every gate accepts is made on purpose.

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   architecturesStatement,
+  assertNodeRuntimeRows,
   assertNoNodeRuntimePackage,
   basePin,
   classifyDifferences,
@@ -108,6 +109,47 @@ describe("parsing rpm's query output", () => {
       name: "gpg-pubkey",
       version: "0:d832c631-6515c85e",
       license: "pubkey",
+    });
+  });
+
+  describe("on an image with two signing keys", () => {
+    // Copied from the image on Red Hat's UBI 9.
+    const KEYS = [
+      "gpg-pubkey\t0\tfd431d51\t4ae0493b\t(none)\tpubkey",
+      "gpg-pubkey\t0\t5a6340b3\t6229229e\t(none)\tpubkey",
+    ];
+    const BOTH = {
+      name: "gpg-pubkey",
+      version: "0:5a6340b3-6229229e, 0:fd431d51-4ae0493b",
+      license: "pubkey",
+    };
+
+    it("states both in one row, whatever order the query reported", () => {
+      for (const keys of [KEYS, [...KEYS].reverse()])
+        expect(normalizeRows(parseRpmQueryOutput(keys.join("\n")))).toEqual([
+          BOTH,
+        ]);
+    });
+
+    it("reads that row back from the list it was written to", () => {
+      const list = renderList("fips", [BOTH], "base@sha256:0");
+      expect(normalizeRows(readListRows(list))).toEqual([BOTH]);
+    });
+
+    it("still refuses keys that declare different licenses", () => {
+      const keys = [KEYS[0], KEYS[1].replace(/pubkey$/, "MIT")];
+      expect(() => normalizeRows(parseRpmQueryOutput(keys.join("\n")))).toThrow(
+        /gpg-pubkey is installed more than once/,
+      );
+    });
+
+    it("still refuses any other package installed twice", () => {
+      const kernels = ["5.14.0", "5.14.1"].map(
+        (version) => `kernel-core\t0\t${version}\t1.el9\tx86_64\tGPLv2`,
+      );
+      expect(() =>
+        normalizeRows(parseRpmQueryOutput([...KEYS, ...kernels].join("\n"))),
+      ).toThrow(/kernel-core is installed more than once/);
     });
   });
 
@@ -254,6 +296,46 @@ describe("a row naming a Node.js runtime package", () => {
     expect(() =>
       assertNoNodeRuntimePackage(readListRows(text), IMAGES.default.listFile),
     ).not.toThrow();
+  });
+});
+
+describe("an image whose Node.js runtime is an OS package", () => {
+  const RED_HAT_NODE =
+    "nodejs\t1\t26.13.1\t1.module+el9.9.0+25382+81d1d60a\tx86_64\tMIT";
+
+  it("generates a list that names it, against the base the pin file names", () => {
+    const list = generateList(
+      "fips-ubi9",
+      `${RPM_EXCERPT}\n${RED_HAT_NODE}`,
+      root,
+    );
+    expect(list).toContain(
+      "nodejs\t1:26.13.1-1.module+el9.9.0+25382+81d1d60a\tMIT\n",
+    );
+    expect(list).toContain("built from support/fips-base/Dockerfile\n");
+    expect(list).toMatch(
+      /^# base pin: registry\.access\.redhat\.com\/ubi9\/nodejs-26-minimal@sha256:/m,
+    );
+    expect(list).toContain(".github/workflows/fips_base_image.yaml");
+  });
+
+  it("fails generation when no nodejs package is installed", () => {
+    for (const rows of [
+      RPM_EXCERPT,
+      `${RPM_EXCERPT}\n${RED_HAT_NODE.replace("nodejs", "nodejs-libs")}`,
+    ])
+      expect(() => generateList("fips-ubi9", rows, root)).toThrow(
+        /NOTICE-os-packages-fips-ubi9\.tsv names no nodejs package\. docs\/COMPLIANCE\.md's Section 889 paragraph/,
+      );
+  });
+
+  it("is the one image that names it", () => {
+    const rows = [{ name: "nodejs", version: "1:26.13.1-1", license: "MIT" }];
+    for (const variant of ["default", "fips", "sftp-relay"])
+      expect(() => assertNodeRuntimeRows(variant, rows)).toThrow(
+        /names the Node\.js runtime as an OS package/,
+      );
+    expect(() => assertNodeRuntimeRows("fips-ubi9", rows)).not.toThrow();
   });
 });
 
@@ -539,18 +621,19 @@ describe("the committed lists", () => {
       ).toBe(text);
     });
 
-    it(`${image.listFile} names no Node.js runtime package`, () => {
+    it(`${image.listFile} names a Node.js runtime package only where one installs it`, () => {
       expect(() =>
-        assertNoNodeRuntimePackage(readListRows(text), image.listFile),
+        assertNodeRuntimeRows(variant, readListRows(text)),
       ).not.toThrow();
     });
 
-    it(`a Node.js runtime row planted in ${image.listFile} fails`, () => {
-      const planted = `${text}nodejs\t22.22.0-r1\tMIT\n`;
-      expect(() =>
-        assertNoNodeRuntimePackage(readListRows(planted), image.listFile),
-      ).toThrow(/names the Node\.js runtime as an OS package/);
-    });
+    if (!image.nodeIsPackage)
+      it(`a Node.js runtime row planted in ${image.listFile} fails`, () => {
+        const planted = `${text}nodejs\t22.22.0-r1\tMIT\n`;
+        expect(() =>
+          assertNodeRuntimeRows(variant, readListRows(planted)),
+        ).toThrow(/names the Node\.js runtime as an OS package/);
+      });
 
     it(`${image.listFile} states which architectures were compared`, () => {
       const header = text
@@ -559,7 +642,7 @@ describe("the committed lists", () => {
         .join("\n");
       expect(header).toContain(imageConfig(variant).query);
       const comparedOn = readListComparisonDate(text);
-      const statement = architecturesStatement(comparedOn)
+      const statement = architecturesStatement(comparedOn, image.workflow)
         .map((line) => `#   ${line}`)
         .join("\n");
       expect(header).toContain(statement);

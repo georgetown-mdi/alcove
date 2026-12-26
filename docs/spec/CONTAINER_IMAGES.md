@@ -463,18 +463,47 @@ the base's `libatomic` package installed where that Node does not start without 
 It does not refuse, or warn about, a module that is not certified.
 
 **What differs from the `-fips` image.** The build installs no `samba-client`.
-The base's OS packages are not in an attribution list here, and no workflow scans
-the result.
+The base's OS packages are in no attribution list here, and no workflow scans the
+result, except on the base in the next paragraph.
+
+**On Red Hat's minimal Node 26 image.** `support/fips-ubi9/Dockerfile` pins this
+base. CI builds the image with the labels `Dockerfile.fips` sets, which are added
+to the ones the base has, and holds it to more than the others:
+
+- no file has a setuid or setgid bit;
+- its OS packages are those of
+  [`NOTICE-os-packages-fips-ubi9.tsv`](../../NOTICE-os-packages-fips-ubi9.tsv);
+- the scan the published images get
+  ([RELEASES.md](../RELEASES.md#image-vulnerability-scan)) finds no fixable HIGH
+  or CRITICAL vulnerability.
+
+`fips_base_image.yaml` checks these on amd64. The release workflow's dry run
+builds the image on amd64 and arm64 and checks nothing. No release publishes it.
+
+The image has `npm`, `npx` and `microdnf`, which are the base's packages, and no
+`corepack`. Trivy's report has a row for each npm package under `/app` and none
+for the packages inside the base's `npm` and `nodejs-nodemon`, so the scan
+reports a vulnerability there only when it is recorded against those two OS
+packages.
+
+The base's own labels stay on the image, so its `name`, `vendor`, `maintainer`,
+`summary`, `description`, `version` and `org.opencontainers.image.revision`
+describe Red Hat's image and not Alcove.
+
+On 2026-12-26 the dry run's image was 119,568,977 bytes on amd64 and 115,980,332
+on arm64, as `docker image inspect --format '{{.Size}}'` reports it on a runner
+using Docker's containerd image store. That is not the quantity the sizes under
+[Measured inventories](#measured-inventories) record.
 
 **Pins.** `al2023-certified.Dockerfile` installs the provider at the version
 `Dockerfile.fips` pins, which `scripts/fips-base.test.mjs` holds equal.
 `fips_base_image.yaml` builds on the Amazon Linux 2023 digest `Dockerfile.fips`
-names and on three Red Hat images, which `scripts/fips-base-smoke.mjs` names
-beside the module and the Node it expects on each:
+names, on the `ubi9/nodejs-26-minimal` digest `support/fips-ubi9/Dockerfile`
+names, and on two more Red Hat images. `scripts/fips-base-smoke.mjs` holds those
+two, and the module and the Node it expects on each base:
 
 - `registry.access.redhat.com/ubi9/ubi@sha256:2d21cd0f4df65ece0483d3c4469887d09070077ebef20efb9f3da67016718096`
 - `registry.access.redhat.com/ubi10/ubi@sha256:ed981255cbea5a1bab30f599846805f28e16c15eb56a8c3d780978cf2fa0c552`
-- `registry.access.redhat.com/ubi9/nodejs-26-minimal@sha256:c03e19c5bc61080430d6e59dc930c849cc5651c9c4f1ff2374c4bee0fec0784d`
 
 ## What certificate 5438 attests
 
@@ -879,6 +908,9 @@ one of the mode changes it permits outside the writable trees, and the
 measurement holds the outcome, which is the half that also sees the base image's
 own files.
 
+`fips_base_image.yaml` holds the image on Red Hat's UBI 9 to the same empty
+inventory, reading the image's exported file system.
+
 An image added to the matrix records its own row the same way rather than
 starting unmeasured: its arm in the step is set to the `@unrecorded` sentinel,
 and the first run fails that leg and prints the block to paste into the arm and
@@ -981,14 +1013,18 @@ One generated list per image sits beside `NOTICE`:
 [`NOTICE-os-packages-fips.tsv`](../../NOTICE-os-packages-fips.tsv) and, for the
 SFTP relay image (`packages/sftp-relay/Dockerfile`),
 [`NOTICE-os-packages-sftp-relay.tsv`](../../NOTICE-os-packages-sftp-relay.tsv).
+[`NOTICE-os-packages-fips-ubi9.tsv`](../../NOTICE-os-packages-fips-ubi9.tsv) is
+the list of the image on Red Hat's UBI 9.
 Each holds
 one tab-separated row per installed package -- package, version, declared
 license -- under a commented header stating the image, the base pin in force at
 generation, the query the rows came from, and the architectures compared.
 `NOTICE` covers this repository's npm tree by construction and `npm sbom`
 reaches no OS package, so these files are where an image's OS layer is
-attributed. The default and FIPS images carry them, with `NOTICE` and
-`NOTICE-os-packages.md`, in `/app/`; the SFTP relay image carries none of them.
+attributed. The default and FIPS images carry those two images' lists, with
+`NOTICE` and `NOTICE-os-packages.md`, in `/app/`; the SFTP relay image carries
+none of them. The list of the image on Red Hat's UBI 9 is in the repository only,
+while no release publishes that image.
 
 The relay image `infra/relay/Dockerfile` pins has a list of its own,
 [`NOTICE-os-packages-relay.tsv`](../../NOTICE-os-packages-relay.tsv): package,
@@ -1022,7 +1058,8 @@ tag.
   dbpath `/var/lib/rpm`, on Amazon Linux 2023.12.20261218. The variant's
   fips-only OpenSSL configuration does not reach rpm, which reads its database
   in C; what it breaks is dnf's own Python, which hashes with blake2s.
-- No Dockerfile of the three names its final stage, so a `--target` query
+- Image on Red Hat's UBI 9: the same rpm query.
+- No Dockerfile of the four names its final stage, so a `--target` query
   cannot reach the runtime layer and every image is queried by tag. On the default image
   that is the difference between measuring the image and measuring the builder:
   the runtime stage is where `apk add --no-cache samba-client` runs.
@@ -1043,22 +1080,32 @@ re-measurement builds with `--no-cache` or it measures the cache.
   Amazon Linux signing key is stored as rather than an installed package; it is
   listed as the rpm database reports it, so 170 is the row count and 169 the
   count of real packages.
-- The two architectures of each image produce byte-identical lists: every
-  package agrees on name, version and license, the FIPS variant's 170 included,
+- Image on Red Hat's UBI 9: 116 rows, 6 of which declare a disjunction and 27 of
+  which hold a GPL-3.0 or LGPL-3.0 term. 115 are packages. The other is
+  `gpg-pubkey`, whose version names both of the base's signing keys. The rows are
+  those of the release workflow's dry run on 2026-12-26, whose two architectures
+  agree on every package's name, version and license. That run was not built with
+  `--no-cache`, so the list's header states no comparison.
+- The two architectures of the default and FIPS images produce byte-identical
+  lists: every package agrees on name, version and license, the FIPS variant's 170 included,
   and the only per-architecture difference in either capture is the
   architecture column the lists drop.
 
 **The limits.**
 
-- No list holds the Node.js runtime or the npm bundled with it. The base the
+- No published image's list holds the Node.js runtime or the npm bundled with
+  it. The base the
   default and SFTP relay images share installs both outside apk, and the FIPS variant unpacks them from
   the `nodejs.org` tarball `ARG NODE_VERSION` names, so neither package manager
-  records either and no generated list names one. What holds each is the base
+  records either and none of those lists names one. What holds each is the base
   digest and that tarball's committed hash above; a pin is not an attribution.
-  A row naming either -- planted in a committed list, or measured off an image
+  A row naming either -- planted in one of those lists, or measured off an image
   whose package set moved -- fails the generator and the scripts test beside it,
   naming the Section 889 claim in [COMPLIANCE.md](../COMPLIANCE.md#section-889)
   that rests on this limit.
+- The list of the image on Red Hat's UBI 9 does hold the Node.js runtime, because
+  that base installs it as the `nodejs` package. That list without a `nodejs`
+  row fails the same generator and test.
 - The license field is the string the package manager declares, not an audit of
   the package's contents. Nothing here verifies that a package's files match
   what its own metadata states.
@@ -1077,9 +1124,10 @@ re-measurement builds with `--no-cache` or it measures the cache.
   than reaching a list with an empty cell. No package on either image records
   one. rpm renders an absent header tag as the literal `(none)`, which the
   generator treats as the same absence.
-- The drift check on `.github/workflows/image_smoke.yaml` compares `linux/amd64`
-  only, that job building no other architecture. The arm64 half of each list
-  rests on the comparison made when the list was generated. Moving the
+- The drift check on `.github/workflows/image_smoke.yaml`, and the one on
+  `.github/workflows/fips_base_image.yaml` for the image on UBI 9, compare
+  `linux/amd64` only, neither job building another architecture. The arm64 half
+  of each list rests on the comparison made when the list was generated. Moving the
   comparison to `.github/workflows/release.yaml`, where both architectures are
   already built, is the upgrade path; it is not planned work.
 - The default image's package set floats. `apk add --no-cache samba-client`

@@ -22,7 +22,7 @@ derived, and what they do and do not measure, is in
 
 ## Scope
 
-It covers the three images this repository builds, and the relay image it pins,
+It covers the three images this repository publishes, and the relay image it pins,
 on the same terms:
 
 - The default image, built from `Dockerfile` and published as
@@ -40,22 +40,28 @@ Coverage of the variant is not conditional on a tag: this statement holds for
 any image built from any of the three Dockerfiles at the pins its list records,
 whether or not a release has pushed that image.
 
-It does not reach two things:
+It does not reach three things:
 
 - The Node.js runtime and the npm bundled with it. Neither arrives through a
   package manager -- the base the default and SFTP relay images share installs
   both, and the variant unpacks them from an upstream `nodejs.org` tarball -- so
-  no list holds a row for them and nothing below names where their source is published. What
+  those images' lists hold no row for them and nothing below names where their
+  source is published. What
   identifies each is the base digest and the tarball hash
   [`docs/spec/CONTAINER_IMAGES.md`](docs/spec/CONTAINER_IMAGES.md) records.
+- The image built on Red Hat's UBI 9 from `support/fips-base/Dockerfile`, at the
+  base `support/fips-ubi9/Dockerfile` pins. Its packages, Node.js among them,
+  are in the repository's [`NOTICE-os-packages-fips-ubi9.tsv`](NOTICE-os-packages-fips-ubi9.tsv).
+  No release publishes this image, and nothing below names where the source of
+  its packages is published.
 - This repository's own npm tree, its vendored components, and their upstreams.
   Those are [`NOTICE`](NOTICE)'s, and the per-dependency licenses are in the
   CycloneDX SBOM attached to each release.
 
 ## The binaries are unmodified distribution packages
 
-Every package in those three lists arrives from its distribution's own
-repositories, installed by that distribution's package manager:
+Every package in the lists of the three published images arrives from its
+distribution's own repositories, installed by that distribution's package manager:
 
 - Default image: the pinned `node:26-alpine` base ships every package but the
   `samba-client` closure, which one `apk add --no-cache samba-client` installs.
