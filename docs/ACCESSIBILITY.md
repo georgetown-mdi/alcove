@@ -7,16 +7,22 @@ title: "Accessibility Self-Assessment"
 This document maps each WCAG 2.1 Level A and Level AA success criterion to the evidence the project holds for the public web application and the console.
 It also holds the project's answers to the Revised Section 508 Standards' own provisions, for those applications, the command line application, and the documentation.
 It is a self-assessment record kept by the project, not an audit.
-The [accessibility conformance report](ACCESSIBILITY_REPORT.md) (VPAT®, Section 508 edition, self-assessed) is generated from it for procurement offices, and answers WCAG 2.0, the version Section 508 asks for.
+Two accessibility conformance reports (VPAT®, self-assessed) are generated from it for procurement offices:
+
+- The [Section 508 report](ACCESSIBILITY_REPORT.md) answers WCAG 2.0, the version Section 508 asks for, and the Section 508 provisions.
+- The [WCAG 2.1 report](ACCESSIBILITY_REPORT_WCAG.md) answers WCAG 2.1.
+
 A full screen-reader pass comes before the 0.9.0 release, and a second screen-reader pass over the screens the 1.0.0 review changes, during that review ([ROADMAP.md](ROADMAP.md)).
 
-## Conformance report
+## Conformance reports
 
-This section and the `Conformance` and `Remarks` columns of the criteria tables below are the source of [ACCESSIBILITY_REPORT.md](ACCESSIBILITY_REPORT.md).
-The generator copies the three subsections whole, and the `Notes:` paragraph under each Section 508 chapter.
-The report uses the VPAT® name, which its owner allows only for a report that keeps the template's required fields, field names, level definitions, and mark, and that reports only the standards its edition covers.
-So the field names below are the template's, and the report answers WCAG 2.0 only: the rows for the [criteria added in WCAG 2.1](#criteria-added-in-wcag-21) stay in this document.
-The first paragraph under Notes is also printed under the report's title.
+This section and the `Conformance` and `Remarks` columns of the criteria tables below are the source of [ACCESSIBILITY_REPORT.md](ACCESSIBILITY_REPORT.md) and [ACCESSIBILITY_REPORT_WCAG.md](ACCESSIBILITY_REPORT_WCAG.md).
+The generator copies the three subsections into both reports, except that text under a heading naming one report goes into that report only, and text under a heading naming a level goes into a report only while one of its rows has that level.
+It copies the `Notes:` paragraph under each Section 508 chapter into the Section 508 report.
+The reports use the VPAT® name, which its owner allows only for a report that keeps the template's required fields, field names, level definitions, and mark, and that reports only the standards its edition covers.
+So the field names below are the template's, and the rows for the [criteria added in WCAG 2.1](#criteria-added-in-wcag-21) go into the WCAG 2.1 report only.
+For 4.1.1 Parsing, the WCAG 2.1 report prints the template's own remark in place of the one below.
+The first paragraph under Notes is also printed under each report's title.
 
 | Detail | Value |
 | --- | --- |
@@ -31,6 +37,9 @@ It is open-source software, and the report covers these parts of it:
 
 - **The web application**, used in a browser at psi.alcoveproject.org.
 - **The console**, a local browser interface for setting up and running one exchange on the user's own machine. It is built from the web application's code.
+
+#### In the Section 508 report
+
 - **The command line application**, which runs in a terminal and has no graphical interface.
 - **The documentation and support channels.**
 
@@ -40,10 +49,23 @@ This is a self-assessment, and no screen reader has been used for it yet.
 
 - **Who wrote it.** The project that makes Alcove wrote it, and no third party has audited it. AI agents working for the project read the code, ran the tests, and wrote the answers.
 - **Screen readers.** Passes with NVDA on Windows and VoiceOver on a Mac are planned before release 0.9.0 and have not been run. A remark says so where a criterion depends on how a screen reader speaks a page.
+
+#### In a report with a "Partially Supports" row
+
 - **"Partially Supports" is used more widely than the template defines it.** It also marks a criterion that part of the product has not been shown to meet, with no failure known. The remark in each such row says what has not been shown.
+
+#### In the Section 508 report
+
 - **What each table answers for.** Tables 1 and 2 answer for the web application and the console only. The command line application is answered in Chapters 3 and 5, and the documentation and support channels in Chapter 6; neither has been assessed against each WCAG criterion. So 501.1 and 602.3, which the template answers through the WCAG tables, have answers of their own here. Where one row covers several parts, its level is that of the part that meets the criterion least, and a part the provision does not reach is left out.
-- **WCAG 2.0.** Tables 1 and 2 answer every Level A and Level AA criterion of WCAG 2.0, the version the Section 508 standards ask for. 4.1.1 Parsing is among them, and its remark gives the rule W3C's errata set for it. The project also answers the 12 Level A and Level AA criteria WCAG 2.1 added, in its [accessibility self-assessment](ACCESSIBILITY.md#criteria-added-in-wcag-21). They are not part of this report.
+- **WCAG 2.0.** Tables 1 and 2 answer every Level A and Level AA criterion of WCAG 2.0, the version the Section 508 standards ask for. 4.1.1 Parsing is among them, and its remark gives the rule W3C's errata set for it. The 12 Level A and Level AA criteria WCAG 2.1 added are not part of this report. The [WCAG 2.1 report](ACCESSIBILITY_REPORT_WCAG.md) answers them, with those of WCAG 2.0.
 - **Section 508.** Chapter 4 has one row, since Alcove includes no hardware.
+
+#### In the WCAG report
+
+- **What the tables answer for.** Tables 1 and 2 answer for the web application and the console only. The command line application and the documentation have not been assessed against each WCAG criterion.
+- **WCAG versions.** Tables 1 and 2 answer every Level A and Level AA criterion of WCAG 2.1, which include those of WCAG 2.0. WCAG 2.2 is not included, and the template's rows for the criteria it added are left out. 4.1.1 Parsing has the level and remark the template sets for WCAG 2.0 and 2.1.
+- **Section 508.** This report does not answer the Section 508 standards. The [Section 508 report](ACCESSIBILITY_REPORT.md) answers them, with WCAG 2.0, and also covers the command line application, the documentation, and the support channels.
+- **Conformance requirements.** The notes to [Chapter 5 of the Section 508 report](ACCESSIBILITY_REPORT.md#chapter-5-software) say what the project holds for each of WCAG 2.0's five conformance requirements. The fourth, using technologies only in accessibility-supported ways, has not been confirmed, because no screen reader has been used.
 
 ### Evaluation Methods Used
 
@@ -54,8 +76,17 @@ This is a self-assessment, and no screen reader has been used for it yet.
   - resuming an open invitation;
   - an exchange's connection settings, the SFTP relay setting, and signing key, and typing an SFTP password again after a failed run;
   - the optional matching and data cleaning screens.
+
+#### In the Section 508 report
+
 - **Reading the code**, for a criterion no automated check can decide and for the command line application.
 - **An automated scan of the documentation site**, on December 26, 2026.
+
+#### In the WCAG report
+
+- **Reading the code**, for a criterion no automated check can decide.
+
+#### In both reports
 
 No person who uses assistive technology took part.
 Screen magnifiers, speech input, and the high contrast modes of operating systems were not tried.
@@ -81,7 +112,7 @@ Each criterion has one of four kinds of evidence:
 - **Judgment**: a written reason, for a criterion no check can decide. A judgment names the code or test it rests on.
 - **Not applicable**: the app has none of the content the criterion governs. Where that claim is about code, a source check holds it.
 
-The `Conformance` column is the level the conformance report states, one of Supports, Partially Supports, Does Not Support, and Not Applicable, and `Remarks` is the report's explanation of it, written for a reader who has not seen the code.
+The `Conformance` column is the level the conformance reports state, one of Supports, Partially Supports, Does Not Support, and Not Applicable, and `Remarks` is the reports' explanation of it, written for a reader who has not seen the code.
 
 Automated checks find only part of what a criterion asks.
 A passing check is evidence for the criterion, not proof that a person using assistive technology can complete the task.
@@ -157,7 +188,7 @@ Those source checks read every file under `apps/web/src`, the console's cards in
 ## Criteria added in WCAG 2.1
 
 WCAG 2.1 added 12 Level A and Level AA criteria to those of WCAG 2.0.
-They are answered in the tables below with the rest, and are not part of the conformance report:
+They are answered in the tables below with the rest. The [WCAG 2.1 report](ACCESSIBILITY_REPORT_WCAG.md) includes them, and the [Section 508 report](ACCESSIBILITY_REPORT.md) does not:
 
 - 1.3.4 Orientation
 - 1.3.5 Identify Input Purpose
@@ -327,14 +358,14 @@ It was run once by hand and is not a check in this repository.
 | Criterion | Evidence | Kind | Conformance | Remarks |
 | --- | --- | --- | --- | --- |
 | 602.2 Accessibility and Compatibility Features | [CLI.md](CLI.md#progress-while-a-long-run-works) explains turning off the redrawn line for a screen reader. No page explains keyboard use, zoom, or the light and dark schemes of the web application or the console. | Judgment | Partially Supports | The command line guide explains how to turn off the line that redraws itself, for use with a screen reader. The guides to the web application and the console do not describe their accessibility features, such as use by keyboard. |
-| 602.3 Electronic Support Documentation | The scan above: no rule failed, no page scrolled sideways, and the text of code samples and their language labels measured 4.5:1 or more. The highlighter themes are chosen for that contrast (`site/.vitepress/config.mjs`), and the reference pages' language label takes a darker color (`site/.vitepress/theme/reference.css`). The search box's results and the menus a narrow screen opens were not scanned. | Judgment | Partially Supports | The documentation is published as web pages. An automated scan of all 100 pages in the light and dark color schemes found no failure and no page that scrolls sideways at high zoom. The scan did not open the search results or menus, and the documentation has not been assessed against the criteria a scan cannot decide. |
+| 602.3 Electronic Support Documentation | The scan above: no rule failed, no page scrolled sideways, and the text of code samples and their language labels measured 4.5:1 or more. The highlighter themes are chosen for that contrast (`site/.vitepress/config.mjs`), and the reference pages' language label takes a darker color (`site/.vitepress/theme/reference.css`). The search box's results and the menus a narrow screen opens were not scanned. | Judgment | Partially Supports | The documentation is published as web pages. An automated scan on December 26, 2026, of all 100 pages published then, in the light and dark color schemes, found no failure and no page that scrolls sideways at high zoom. The scan did not open the search results or menus, and the documentation has not been assessed against the criteria a scan cannot decide. |
 | 602.4 Alternate Formats for Non-Electronic Support Documentation | All documentation is electronic. | Not applicable | Not Applicable | Alcove has no printed documentation. |
 | 603.2 Information on Accessibility and Compatibility Features | [SUPPORT.md](../SUPPORT.md) names no accessibility topic and points to the documentation, which 602.2 finds incomplete. | Judgment | Partially Supports | Questions about accessibility can be asked through the project's public issue page or, by a person who cannot use GitHub, by email. Maintainers answer as time allows. The information they can point to is incomplete, as 602.2 says. |
 | 603.3 Accommodation of Communication Needs | [SUPPORT.md](../SUPPORT.md): GitHub issues, and email for a person who cannot use GitHub, with no service-level agreement. | Judgment | Supports | Support is by text, so it needs no speech or hearing. It is offered through GitHub issues and, for a person who cannot use GitHub, by email, which needs no account on that site. Maintainers respond on a best-effort basis. |
 
 ## Totals
 
-These count the WCAG criteria by kind of evidence; the conformance report counts the criteria it holds by level.
+These count the WCAG criteria by kind of evidence; each conformance report counts the criteria it answers by level.
 
 | Kind | Criteria |
 | --- | --- |
@@ -360,5 +391,5 @@ These are known and not yet closed:
 
 - A route added to the router fails the route-state checks until `browser/routeStates.ts` gives it a state, and every check above then runs on it.
 - A route the console renders fails the console state checks until `browser/consoleStates.ts` gives it a state; a console card's new empty, error, or running state is added to its card states there.
-- A change to what a criterion rests on updates its row here, its level and remark included, and sets the `Report Date` under [Conformance report](#conformance-report).
-- `npm run check:accessibility-report` fails while [ACCESSIBILITY_REPORT.md](ACCESSIBILITY_REPORT.md) differs from what this document generates, or a criterion has no level or remark. `npm run check:accessibility-report -- --write` regenerates it.
+- A change to what a criterion rests on updates its row here, its level and remark included, and sets the `Report Date` under [Conformance reports](#conformance-reports).
+- `npm run check:accessibility-report` fails while [ACCESSIBILITY_REPORT.md](ACCESSIBILITY_REPORT.md) or [ACCESSIBILITY_REPORT_WCAG.md](ACCESSIBILITY_REPORT_WCAG.md) differs from what this document generates, or a criterion has no level or remark. `npm run check:accessibility-report -- --write` regenerates both.

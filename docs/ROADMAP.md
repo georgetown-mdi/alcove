@@ -27,13 +27,13 @@ Shipped in a published beta, 0.9.0-beta.2 or earlier:
 Built since 0.9.0-beta.2, for the next published release:
 
 - P-384 in place of P-256 for the private set intersection's masking, on a rebuilt PSI engine, as a flag day: a party on an earlier build and one on 0.9.0 refuse each other before any linkage data moves, naming the side to update ([psi-p384-data-path.md](notes/psi-p384-data-path.md))
-- An [accessibility conformance report](ACCESSIBILITY_REPORT.md) (VPAT®, Section 508 edition, self-assessed), answering WCAG 2.0 Level A and AA, generated from the [accessibility self-assessment](ACCESSIBILITY.md) and kept in step with it by a check
+- Two accessibility conformance reports (VPAT®, self-assessed), generated from the [accessibility self-assessment](ACCESSIBILITY.md) and kept in step with it by a check: the [Section 508 report](ACCESSIBILITY_REPORT.md), answering WCAG 2.0 Level A and AA and the Section 508 provisions, and the [WCAG 2.1 report](ACCESSIBILITY_REPORT_WCAG.md), answering WCAG 2.1 Level A and AA
 
 Still to build, the user-facing work it waits on:
 
 - Fewer warnings: a warning shown only where the operator has something to do, and failure advice written the same way on every path that ends a run
 - Faster and lighter large exchanges in the browser: the answering party's PSI step spread across workers, and fewer copies of each frame in memory
-- Screen-reader passes (NVDA on Windows, VoiceOver on a Mac) over the web application and the console, with the conformance report updated from what they find
+- Screen-reader passes (NVDA on Windows, VoiceOver on a Mac) over the web application and the console, with the conformance reports updated from what they find
 
 ## Version 1.0.0
 

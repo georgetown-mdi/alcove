@@ -19,13 +19,14 @@ import {
   LEVELS,
   MARK_LINE,
   REGENERATE,
-  REPORT,
-  REPORTED_WCAG,
+  REPORTS,
   SECTIONS,
   SECTION_508_CHAPTERS,
+  SECTION_508_REPORT,
   SOURCE,
   TEMPLATE_LINE,
   WCAG_CRITERIA,
+  WCAG_REPORT,
   readAssessment,
   renderReport,
   staleReason,
@@ -46,6 +47,23 @@ function withRow(name, change) {
   lines.splice(at, 1, ...changed.map((cells) => `| ${cells.join(" | ")} |`));
   return lines.join("\n");
 }
+
+/** The text of each `##` section of a report, by its heading, in order. */
+const fieldsOf = (markdown) =>
+  new Map(
+    markdown
+      .split(/^## /m)
+      .slice(1)
+      .map((text) => {
+        const [heading, ...body] = text.split("\n");
+        return [heading, body.join("\n").trim()];
+      }),
+  );
+
+/** The criteria WCAG 2.1 added, by name. */
+const added = WCAG_CRITERIA.filter(({ since }) => since === "2.1").map(
+  ({ name }) => name,
+);
 
 const replaced = (from, to) => {
   expect(source).toContain(from);
@@ -72,16 +90,13 @@ describe("the accessibility report's source", () => {
     expect(listed.filter(({ since }) => since === "2.0")).toHaveLength(in20);
   });
 
-  const added = WCAG_CRITERIA.filter(({ since }) => since === "2.1").map(
-    ({ name }) => name,
-  );
   it.each(added)("must answer %s, which WCAG 2.1 added", (name) => {
     expect(readAssessment(withRow(name, () => [])).problems).toEqual([
       expect.stringContaining(`"${name}" has no row.`),
     ]);
   });
 
-  it("lists the criteria WCAG 2.1 added, which the report leaves out", () => {
+  it("lists the criteria WCAG 2.1 added", () => {
     const [, section] = source.split("\n## Criteria added in WCAG 2.1\n");
     const [body] = section.split("\n## ");
     expect([...body.matchAll(/^- (.+)$/gm)].map(([, name]) => name)).toEqual(
@@ -124,7 +139,7 @@ describe("the accessibility report's source", () => {
     [
       "an unknown level",
       () => withRow(name, (cells) => [cells.with(-2, "Mostly Supports")]),
-      `"${name}" has the conformance level "Mostly Supports", which the report does not use. Change it to one of`,
+      `"${name}" has the conformance level "Mostly Supports", which the reports do not use. Change it to one of`,
     ],
     [
       "a level that is a property of every object",
@@ -152,7 +167,7 @@ describe("the accessibility report's source", () => {
       `"${name}" already has a row above. Keep one of the two.`,
     ],
     [
-      "a row for a criterion the report does not list",
+      "a row for a criterion the check does not list",
       () => withRow(name, (cells) => [cells, cells.with(0, "9.9.9 Unknown")]),
       '"9.9.9 Unknown" is not a criterion this check lists.',
     ],
@@ -183,7 +198,13 @@ describe("the accessibility report's source", () => {
     [
       "a missing opening section",
       () => replaced("### Evaluation Methods Used", "### Methods"),
-      'has no text under "### Evaluation Methods Used"',
+      'has no text for docs/ACCESSIBILITY_REPORT_WCAG.md under "### Evaluation Methods Used"',
+    ],
+    [
+      "opening text for a report there is not",
+      () =>
+        replaced("\n#### In both reports\n", "\n#### In the European report\n"),
+      '"#### In the European report" under "### Evaluation Methods Used" names no report. Change it to one of "#### In the Section 508 report", "#### In the WCAG report", "#### In both reports", "#### In a report with a "Partially Supports" row".',
     ],
     [
       "a chapter with no note",
@@ -203,7 +224,7 @@ describe("the accessibility report's source", () => {
     [
       "notes that open with no paragraph",
       () => replaced("### Notes\n\n", "### Notes\n\n- "),
-      '"### Notes" does not start with a paragraph.',
+      '"### Notes" does not start with a paragraph for docs/ACCESSIBILITY_REPORT.md.',
     ],
     [
       "a missing chapter",
@@ -212,8 +233,8 @@ describe("the accessibility report's source", () => {
     ],
     [
       "no report section at all",
-      () => replaced("\n## Conformance report\n", "\n## Something else\n"),
-      'there is no "## Conformance report" section. Add it',
+      () => replaced("\n## Conformance reports\n", "\n## Something else\n"),
+      'there is no "## Conformance reports" section. Add it',
     ],
   ])("fails on %s, saying what to do", (_, changed, message) => {
     const { problems } = readAssessment(changed());
@@ -231,15 +252,19 @@ describe("the accessibility report's source", () => {
   });
 });
 
-describe("the generated report", () => {
+describe.each(REPORTS)("the generated $path", (edition) => {
   const assessment = readAssessment(source);
-  const report = renderReport(assessment);
+  const report = renderReport(edition, assessment);
+  const fields = fieldsOf(report);
+  const text = assessment.sections.get(edition.path);
 
   it("states each criterion's level and remark as the source has them", () => {
     const rows = report.split("\n").map((line) => tableCells(line));
     const labels = [
-      ...REPORTED_WCAG.map(({ name, label }) => [name, label]),
-      ...SECTION_508_CHAPTERS.flatMap(({ criteria }) =>
+      ...edition.criteria
+        .filter(({ name }) => !edition.templateRows.has(name))
+        .map(({ name, label }) => [name, label]),
+      ...edition.chapters.flatMap(({ criteria }) =>
         criteria.map((name) => [name, name]),
       ),
     ];
@@ -250,71 +275,18 @@ describe("the generated report", () => {
     }
   });
 
-  it("answers WCAG 2.0 alone, saying where the criteria 2.1 added are answered", () => {
-    const answered = report
-      .split("\n")
-      .map((line) => tableCells(line)?.[0].split(" ")[0]);
-    for (const { name, since } of WCAG_CRITERIA)
-      expect(answered.includes(name.split(" ")[0]), name).toBe(since === "2.0");
-    expect(fields.get("Applicable Standards/Guidelines")).toContain(
-      "| Web Content Accessibility Guidelines 2.0 | Level A (Yes), Level AA (Yes), Level AAA (No) |",
-    );
-    expect(fields.get("Notes")).toContain(
-      "(ACCESSIBILITY.md#criteria-added-in-wcag-21). They are not part of this report.",
-    );
-    for (const [heading, text] of fields)
-      if (heading !== "Notes")
-        expect(text, heading).not.toMatch(
-          /2\.1 Level|WCAG 2\.1|Guidelines 2\.1/,
-        );
-  });
-
   it("opens with the first paragraph of the source's Notes", () => {
-    const [first] = assessment.sections.get("Notes").split("\n\n");
+    const [first] = text.get("Notes").split("\n\n");
     expect(report).toContain(`\n\n**${first}** [Notes](#notes) says more.\n`);
     const changed = readAssessment(
       replaced(first, "This is a self-assessment made with a screen reader."),
     );
     expect(changed.problems).toEqual([]);
-    const opening = renderReport(changed).split("\n## ")[0];
+    const opening = renderReport(edition, changed).split("\n## ")[0];
     expect(opening).toContain(
       "**This is a self-assessment made with a screen reader.**",
     );
     expect(opening).not.toContain(first);
-  });
-
-  /** The text of each `##` section, by its heading, in order. */
-  const fields = new Map(
-    report
-      .split(/^## /m)
-      .slice(1)
-      .map((text) => {
-        const [heading, ...body] = text.split("\n");
-        return [heading, body.join("\n").trim()];
-      }),
-  );
-
-  // The names below are typed out from the template, not read from the script.
-  it("opens with the template's title, version line, and fields, in order", () => {
-    const opening = report.slice(0, report.indexOf("\n## "));
-    expect(opening).toContain(
-      "\n# Alcove Accessibility Conformance Report\n\nRevised Section 508 Edition\n\n(Based on VPAT\u00ae Version 2.5Rev)\n",
-    );
-    expect(TEMPLATE_LINE).toBe("(Based on VPAT\u00ae Version 2.5Rev)");
-    expect([...fields.keys()]).toEqual([
-      "Name of Product/Version",
-      "Report Date",
-      "Product Description",
-      "Contact Information",
-      "Notes",
-      "Evaluation Methods Used",
-      "Applicable Standards/Guidelines",
-      "Terms",
-      "Summary",
-      "WCAG 2.0 Report",
-      "Revised Section 508 Report",
-      "Evidence",
-    ]);
   });
 
   it("fills in each field from the source", () => {
@@ -323,9 +295,8 @@ describe("the generated report", () => {
     );
     for (const name of DETAILS.filter((detail) => detail !== "Report Date"))
       expect(fields.get(name)).toBe(assessment.details.get(name));
-    for (const name of SECTIONS)
-      expect(fields.get(name)).toBe(assessment.sections.get(name));
-    const dated = renderReport({
+    for (const name of SECTIONS) expect(fields.get(name)).toBe(text.get(name));
+    const dated = renderReport(edition, {
       ...assessment,
       details: new Map(assessment.details).set("Report Date", "2027-01-02"),
     });
@@ -344,16 +315,112 @@ describe("the generated report", () => {
     });
     for (const [level, meaning] of Object.entries(LEVELS))
       expect(fields.get("Terms")).toContain(`- **${level}**: ${meaning}`);
-    expect(fields.get("Notes")).toContain('"Partially Supports" is used more');
+  });
+
+  it("says that it uses a level more widely only while a row has that level", () => {
+    const note = '"Partially Supports" is used more widely than the template';
+    const pointer = "[Notes](#notes) says where this report uses one more";
+    const render = (markdown) => {
+      const changed = readAssessment(markdown);
+      expect(changed.problems).toEqual([]);
+      return fieldsOf(renderReport(edition, changed));
+    };
+    const used = render(
+      withRow("1.1.1 Non-text Content", (cells) => [
+        cells.with(-2, "Partially Supports"),
+      ]),
+    );
+    expect(used.get("Notes")).toContain(note);
+    expect(used.get("Terms")).toContain(pointer);
+    const unused = render(
+      source.replaceAll("| Partially Supports |", "| Supports |"),
+    );
+    expect(unused.get("Notes")).not.toContain(note);
+    expect(unused.get("Terms")).not.toContain(pointer);
+  });
+
+  it("states whose marks it uses and shows the mark wherever it names them", () => {
+    expect(MARK_LINE).toBe(
+      '"Voluntary Product Accessibility Template" and "VPAT" are registered service marks of the Information Technology Industry Council (ITI).',
+    );
+    expect(report).toContain(`\n${MARK_LINE}\n`);
+    expect(report.replace(MARK_LINE, "")).not.toMatch(/VPAT(?!\u00ae)/);
+  });
+
+  it("is checked for staleness, naming the command that regenerates it", () => {
+    const { path } = edition;
+    expect(staleReason(path, report, report)).toBeNull();
+    expect(staleReason(path, null, report)).toContain(
+      `${path} does not exist. Generate it with: ${REGENERATE}`,
+    );
+    const stale = staleReason(
+      path,
+      report.replace("Supports", "Fails"),
+      report,
+    );
+    expect(stale).toContain(`${path} is not what ${SOURCE} generates`);
+    expect(stale).toContain(`run: ${REGENERATE}`);
+  });
+});
+
+// The names, labels, and remarks in the two blocks below are typed out from the
+// template's editions, not read from the script.
+const columns = "| Criteria | Conformance Level | Remarks and Explanations |";
+const openingFields = [
+  "Name of Product/Version",
+  "Report Date",
+  "Product Description",
+  "Contact Information",
+  "Notes",
+  "Evaluation Methods Used",
+  "Applicable Standards/Guidelines",
+  "Terms",
+];
+
+describe("the Section 508 edition", () => {
+  const assessment = readAssessment(source);
+  const report = renderReport(SECTION_508_REPORT, assessment);
+  const fields = fieldsOf(report);
+
+  it.each(added)("does not answer %s, which WCAG 2.1 added", (name) => {
+    const [number] = name.split(" ");
+    const answered = report
+      .split("\n")
+      .map((line) => tableCells(line)?.[0].split(" ")[0]);
+    expect(answered).toContain("1.1.1");
+    expect(answered).not.toContain(number);
+  });
+
+  it("answers WCAG 2.0 alone, linking to the report that answers 2.1", () => {
+    expect(fields.get("Applicable Standards/Guidelines")).toContain(
+      "| Web Content Accessibility Guidelines 2.0 | Level A (Yes), Level AA (Yes), Level AAA (No) |",
+    );
+    expect(fields.get("Notes")).toContain(
+      "The [WCAG 2.1 report](ACCESSIBILITY_REPORT_WCAG.md) answers them",
+    );
+    for (const [heading, text] of fields)
+      if (heading !== "Notes")
+        expect(text, heading).not.toMatch(
+          /2\.1 Level|WCAG 2\.1|Guidelines 2\.1/,
+        );
+  });
+
+  it("opens with the template's title, version line, and fields, in order", () => {
+    expect(report.slice(0, report.indexOf("\n## "))).toContain(
+      "\n# Alcove Accessibility Conformance Report\n\nRevised Section 508 Edition\n\n(Based on VPAT\u00ae Version 2.5Rev)\n",
+    );
+    expect(TEMPLATE_LINE).toBe("(Based on VPAT\u00ae Version 2.5Rev)");
+    expect([...fields.keys()]).toEqual([
+      ...openingFields,
+      "Summary",
+      "WCAG 2.0 Report",
+      "Revised Section 508 Report",
+      "Evidence",
+    ]);
   });
 
   it("heads its tables, columns, and rows as the template does", () => {
-    expect(COLUMNS).toEqual([
-      "Criteria",
-      "Conformance Level",
-      "Remarks and Explanations",
-    ]);
-    const columns = `| ${COLUMNS.join(" | ")} |`;
+    expect(`| ${COLUMNS.join(" | ")} |`).toBe(columns);
     for (const heading of [
       "### Table 1: Success Criteria, Level A",
       "### Table 2: Success Criteria, Level AA",
@@ -365,6 +432,7 @@ describe("the generated report", () => {
       );
     expect(report).toContain("\n| 1.1.1 Non-text Content (Level A) |");
     expect(report).toContain("\n| 1.4.4 Resize text (Level AA) |");
+    expect(report).toContain("\n| 4.1.1 Parsing (Level A) |");
     const cell = "Heading cell - no response required";
     expect(
       report
@@ -383,23 +451,110 @@ describe("the generated report", () => {
       "603 Support Services",
     ]);
   });
+});
 
-  it("states whose marks it uses and shows the mark wherever it names them", () => {
-    expect(MARK_LINE).toBe(
-      '"Voluntary Product Accessibility Template" and "VPAT" are registered service marks of the Information Technology Industry Council (ITI).',
+describe("the WCAG edition", () => {
+  const assessment = readAssessment(source);
+  const report = renderReport(WCAG_REPORT, assessment);
+  const fields = fieldsOf(report);
+
+  it("prints no note about a level only a Section 508 provision has", () => {
+    const provision = withRow("302.1 Without Vision", (cells) => [
+      cells.with(-2, "Partially Supports"),
+    ]).replace(
+      /^(\| \d\.\d+\.\d+ .*)\| Partially Supports \|/gm,
+      "$1| Supports |",
     );
-    expect(report).toContain(`\n${MARK_LINE}\n`);
-    expect(report.replace(MARK_LINE, "")).not.toMatch(/VPAT(?!\u00ae)/);
+    const changed = readAssessment(provision);
+    const note = '"Partially Supports" is used more widely';
+    expect(renderReport(WCAG_REPORT, changed)).not.toContain(note);
+    expect(renderReport(SECTION_508_REPORT, changed)).toContain(note);
   });
 
-  it("is checked for staleness, naming the command that regenerates it", () => {
-    expect(staleReason(report, report)).toBeNull();
-    expect(staleReason(null, report)).toContain(
-      `does not exist. Generate it with: ${REGENERATE}`,
+  it("opens with the template's title, version line, and fields, in order", () => {
+    expect(report.slice(0, report.indexOf("\n## "))).toContain(
+      "\n# Alcove Accessibility Conformance Report\n\nWCAG Edition\n\n(Based on VPAT\u00ae Version 2.5Rev)\n",
     );
-    const stale = staleReason(report.replace("Supports", "Fails"), report);
-    expect(stale).toContain(`${REPORT} is not what ${SOURCE} generates`);
-    expect(stale).toContain(`run: ${REGENERATE}`);
+    expect([...fields.keys()]).toEqual([
+      ...openingFields,
+      "Summary",
+      "WCAG 2.x Report",
+      "Evidence",
+    ]);
+  });
+
+  it("covers WCAG 2.1 alone and says that 2.2 is not included", () => {
+    expect(fields.get("Applicable Standards/Guidelines")).toBe(
+      "| Standard/Guideline | Included In Report |\n| --- | --- |\n| Web Content Accessibility Guidelines 2.1 | Level A (Yes), Level AA (Yes), Level AAA (No) |",
+    );
+    expect(fields.get("Notes")).toContain("WCAG 2.2 is not included");
+    expect(report).not.toContain("2.2 only");
+  });
+
+  it("says that it is a self-assessment, what it answers for, and where Section 508 is answered", () => {
+    expect(fields.get("Notes")).toMatch(/^This is a self-assessment/);
+    expect(fields.get("Notes")).toContain(
+      "Tables 1 and 2 answer for the web application and the console only.",
+    );
+    expect(fields.get("Notes")).toContain(
+      "The [Section 508 report](ACCESSIBILITY_REPORT.md) answers them",
+    );
+    expect(fields.get("Product Description")).not.toContain("command line");
+    expect(fields.get("Evaluation Methods Used")).not.toContain("command line");
+  });
+
+  const rowsUnder = (heading) => {
+    const [, rest] = report.split(`\n### ${heading}\n`);
+    return rest
+      .split(/\n##/)[0]
+      .split("\n")
+      .map((line) => tableCells(line))
+      .filter((cells) => /^\d/.test(cells?.[0] ?? ""));
+  };
+
+  it.each([
+    ["Table 1: Success Criteria, Level A", "A", 30],
+    ["Table 2: Success Criteria, Level AA", "AA", 20],
+  ])("answers every criterion under %s", (heading, level, count) => {
+    expect(report).toContain(
+      `\n### ${heading}\n\nNotes: This table answers for the web application and the console only.\n\n${columns}\n`,
+    );
+    const rows = rowsUnder(heading);
+    expect(rows).toHaveLength(count);
+    expect(rows.map(([label]) => label.split(" ")[0])).toEqual(
+      WCAG_CRITERIA.filter((entry) => entry.level === level).map(
+        ({ name }) => name.split(" ")[0],
+      ),
+    );
+  });
+
+  it("labels its rows as the template does", () => {
+    const labels = [
+      ...rowsUnder("Table 1: Success Criteria, Level A"),
+      ...rowsUnder("Table 2: Success Criteria, Level AA"),
+    ].map(([label]) => label);
+    expect(labels.filter((label) => label.includes("2.1 and 2.2)"))).toEqual([
+      "2.1.4 Character Key Shortcuts (Level A 2.1 and 2.2)",
+      "2.5.1 Pointer Gestures (Level A 2.1 and 2.2)",
+      "2.5.2 Pointer Cancellation (Level A 2.1 and 2.2)",
+      "2.5.3 Label in Name (Level A 2.1 and 2.2)",
+      "2.5.4 Motion Actuation (Level A 2.1 and 2.2)",
+      "1.3.4 Orientation (Level AA 2.1 and 2.2)",
+      "1.3.5 Identify Input Purpose (Level AA 2.1 and 2.2)",
+      "1.4.10 Reflow (Level AA 2.1 and 2.2)",
+      "1.4.11 Non-text Contrast (Level AA 2.1 and 2.2)",
+      "1.4.12 Text Spacing (Level AA 2.1 and 2.2)",
+      "1.4.13 Content on Hover or Focus (Level AA 2.1 and 2.2)",
+      "4.1.3 Status Messages (Level AA 2.1 and 2.2)",
+    ]);
+    expect(labels).toContain("1.1.1 Non-text Content (Level A)");
+    expect(labels).toContain("1.4.4 Resize text (Level AA)");
+  });
+
+  it("answers 4.1.1 in the template's words", () => {
+    expect(report).toContain(
+      "\n| 4.1.1 Parsing (Level A) / WCAG 2.0 and 2.1 - Always answer 'Supports' / WCAG 2.2 (obsolete and removed) - Does not apply | Supports | For WCAG 2.0 and 2.1, the September 2023 errata update indicates this criterion is always supported. See the WCAG 2.0 Editorial Errata and the WCAG 2.1 Editorial Errata. |\n",
+    );
   });
 });
 
@@ -424,24 +579,39 @@ describe("the command", () => {
     );
   });
 
-  it("fails until --write generates the page, then passes", () => {
+  it("fails until --write generates both reports, then passes", () => {
     const before = run("--root", tree);
     expect(before.status).toBe(1);
     expect(before.stderr).toContain(REGENERATE);
+    for (const { path } of REPORTS)
+      expect(before.stderr).toContain(`${path} does not exist.`);
     expect(run("--write", "--root", tree).status).toBe(0);
     expect(run("--root", tree).status).toBe(0);
+  });
+
+  it.each(REPORTS)("fails by name when $path is out of step", ({ path }) => {
+    expect(run("--write", "--root", tree).status).toBe(0);
+    const file = join(tree, path);
+    writeFileSync(file, `${readFileSync(file, "utf8")}more\n`);
+    const { status, stderr } = run("--root", tree);
+    expect(status).toBe(1);
+    expect(stderr).toContain(`${path} is not what ${SOURCE} generates`);
+    for (const other of REPORTS.filter((report) => report.path !== path))
+      expect(stderr).not.toContain(other.path);
   });
 
   it("writes nothing from a source with a problem", () => {
     writeFileSync(
       join(tree, SOURCE),
-      withRow("1.4.3 Contrast (Minimum)", () => []),
+      withRow("1.4.10 Reflow", () => []),
     );
-    writeFileSync(join(tree, REPORT), "as it was\n");
+    for (const { path } of REPORTS)
+      writeFileSync(join(tree, path), "as it was\n");
     const { status, stderr } = run("--write", "--root", tree);
     expect(status).toBe(1);
     expect(stderr).toContain("has no row");
-    expect(readFileSync(join(tree, REPORT), "utf8")).toBe("as it was\n");
+    for (const { path } of REPORTS)
+      expect(readFileSync(join(tree, path), "utf8")).toBe("as it was\n");
   });
 
   it("refuses an argument it does not know", () => {

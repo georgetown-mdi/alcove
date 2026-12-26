@@ -1,5 +1,5 @@
 ---
-title: "Alcove Accessibility Conformance Report"
+title: "Alcove Accessibility Conformance Report, Revised Section 508 Edition"
 ---
 
 <!-- Generated from docs/ACCESSIBILITY.md. Edit that file, then run: npm run check:accessibility-report -- --write -->
@@ -42,7 +42,7 @@ This is a self-assessment, and no screen reader has been used for it yet.
 - **Screen readers.** Passes with NVDA on Windows and VoiceOver on a Mac are planned before release 0.9.0 and have not been run. A remark says so where a criterion depends on how a screen reader speaks a page.
 - **"Partially Supports" is used more widely than the template defines it.** It also marks a criterion that part of the product has not been shown to meet, with no failure known. The remark in each such row says what has not been shown.
 - **What each table answers for.** Tables 1 and 2 answer for the web application and the console only. The command line application is answered in Chapters 3 and 5, and the documentation and support channels in Chapter 6; neither has been assessed against each WCAG criterion. So 501.1 and 602.3, which the template answers through the WCAG tables, have answers of their own here. Where one row covers several parts, its level is that of the part that meets the criterion least, and a part the provision does not reach is left out.
-- **WCAG 2.0.** Tables 1 and 2 answer every Level A and Level AA criterion of WCAG 2.0, the version the Section 508 standards ask for. 4.1.1 Parsing is among them, and its remark gives the rule W3C's errata set for it. The project also answers the 12 Level A and Level AA criteria WCAG 2.1 added, in its [accessibility self-assessment](ACCESSIBILITY.md#criteria-added-in-wcag-21). They are not part of this report.
+- **WCAG 2.0.** Tables 1 and 2 answer every Level A and Level AA criterion of WCAG 2.0, the version the Section 508 standards ask for. 4.1.1 Parsing is among them, and its remark gives the rule W3C's errata set for it. The 12 Level A and Level AA criteria WCAG 2.1 added are not part of this report. The [WCAG 2.1 report](ACCESSIBILITY_REPORT_WCAG.md) answers them, with those of WCAG 2.0.
 - **Section 508.** Chapter 4 has one row, since Alcove includes no hardware.
 
 ## Evaluation Methods Used
@@ -222,7 +222,7 @@ Notes: Each row answers for the documentation site and the project's support, on
 | 601.1 Scope | Heading cell - no response required | Heading cell - no response required |
 | 602 Support Documentation | Heading cell - no response required | Heading cell - no response required |
 | 602.2 Accessibility and Compatibility Features | Partially Supports | The command line guide explains how to turn off the line that redraws itself, for use with a screen reader. The guides to the web application and the console do not describe their accessibility features, such as use by keyboard. |
-| 602.3 Electronic Support Documentation | Partially Supports | The documentation is published as web pages. An automated scan of all 100 pages in the light and dark color schemes found no failure and no page that scrolls sideways at high zoom. The scan did not open the search results or menus, and the documentation has not been assessed against the criteria a scan cannot decide. |
+| 602.3 Electronic Support Documentation | Partially Supports | The documentation is published as web pages. An automated scan on December 26, 2026, of all 100 pages published then, in the light and dark color schemes, found no failure and no page that scrolls sideways at high zoom. The scan did not open the search results or menus, and the documentation has not been assessed against the criteria a scan cannot decide. |
 | 602.4 Alternate Formats for Non-Electronic Support Documentation | Not Applicable | Alcove has no printed documentation. |
 | 603 Support Services | Heading cell - no response required | Heading cell - no response required |
 | 603.2 Information on Accessibility and Compatibility Features | Partially Supports | Questions about accessibility can be asked through the project's public issue page or, by a person who cannot use GitHub, by email. Maintainers answer as time allows. The information they can point to is incomplete, as 602.2 says. |

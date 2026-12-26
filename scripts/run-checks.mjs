@@ -336,7 +336,7 @@ export const CHECKS = [
     group: INDEPENDENT,
     expiresOn: "2027-06-30",
     description:
-      "docs/ACCESSIBILITY_REPORT.md is what docs/ACCESSIBILITY.md generates, and that document gives every criterion of the conformance report a level and a remark.",
+      "docs/ACCESSIBILITY_REPORT.md and docs/ACCESSIBILITY_REPORT_WCAG.md are what docs/ACCESSIBILITY.md generates, and that document gives every criterion of the two conformance reports a level and a remark.",
   },
   {
     script: "check:zero-setup-keys",
