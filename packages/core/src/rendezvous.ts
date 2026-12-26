@@ -81,14 +81,16 @@ export async function deriveRendezvousPeerId(
 }
 
 /**
- * URL delimiters refused anywhere in a signaling `host`; none appears in a
- * hostname or an IP literal.
+ * The URL delimiters, whitespace and control characters refused anywhere in a
+ * signaling `host`; none appears in a hostname or an IP literal. The URL parser
+ * drops a control character that ends `wss://<host>`, and refuses the same one
+ * in the address PeerJS builds, where `:<port>` follows it.
  */
-const HOST_AUTHORITY_DELIMITERS = /[@/?#\\]|\s/;
+const HOST_AUTHORITY_DELIMITERS = /[@/?#\\\u0000-\u001f\u007f]|\s/;
 
 /**
- * {@link HOST_AUTHORITY_DELIMITERS} less `/`, refused anywhere in a signaling
- * `path`. A leading `/` is required separately.
+ * URL delimiters and whitespace refused anywhere in a signaling `path`. A
+ * leading `/` is required separately.
  */
 const PATH_AUTHORITY_DELIMITERS = /[@?#\\]|\s/;
 
@@ -169,8 +171,9 @@ export function authorityMovingSignalingField(location: {
  */
 export const WEBRTC_BROKER_HOST_REFUSED =
   "this webrtc connection's server `host` could move the signaling socket to " +
-  "another server: it must include none of @ / ? # \\ or whitespace. Set `host` " +
-  "to the hostname alone, with the port in `port` and the mount point in `path`.";
+  "another server: it must include none of @ / ? # \\, whitespace or a control " +
+  "character. Set `host` to the hostname alone, with the port in `port` and the " +
+  "mount point in `path`.";
 
 /** The refusal a `server.path` whose shape could move the signaling socket gets. */
 export const WEBRTC_BROKER_PATH_REFUSED =

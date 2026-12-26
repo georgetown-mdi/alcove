@@ -116,6 +116,7 @@ describe("authorityMovingSignalingField", () => {
     ["a space", `${HOST} evil.example.org`],
     ["a tab", `${HOST}\tevil.example.org`],
     ["a newline", `${HOST}\nevil.example.org`],
+    ["a control character", `${HOST}\u0001evil.example.org`],
   ])("refuses a host with %s", (_shape, host) => {
     expect(authorityMovingSignalingField({ host, path: PATH })).toBe("host");
   });
@@ -182,6 +183,8 @@ describe("bareSignalingAuthority", () => {
     ["userinfo", `${HOST}@evil.example.org`],
     ["a path of its own", `${HOST}/x`],
     ["a tab the parser would strip", `${HOST}\tx`],
+    ["a control character the parser would strip", `${HOST}\u001f`],
+    ["a DEL", `${HOST}\u007f`],
     ["a percent-escaped colon", `${HOST}%3A99`],
     ["no host", ""],
   ])("refuses a host with %s for either scheme", (_shape, host) => {

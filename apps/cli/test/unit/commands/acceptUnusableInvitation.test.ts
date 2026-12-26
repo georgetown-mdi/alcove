@@ -219,10 +219,20 @@ test("no invitation that opens names a coordination server the dial refuses", ()
   };
   for (let unit = 0; unit <= 0xffff; unit++) {
     const character = String.fromCharCode(unit);
-    judge(`peer${character}example.org`, "/");
-    judge(character, "/");
-    judge("peer.example.org", `/p${character}q`);
-    judge("peer.example.org", character);
+    for (const host of [
+      character,
+      `${character}peer.example.org`,
+      `peer${character}example.org`,
+      `peer.example.org${character}`,
+    ])
+      judge(host, "/");
+    for (const endpointPath of [
+      character,
+      `${character}/p`,
+      `/p${character}q`,
+      `/p${character}`,
+    ])
+      judge("peer.example.org", endpointPath);
   }
   for (const host of [
     "[::1",
