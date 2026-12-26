@@ -10,13 +10,10 @@ import {
   SHARED_SECRET_REGEX,
   StunUrlSchema,
   TurnUrlSchema,
-  UNALLOCATED_SERVER_HOST_MESSAGE,
   generateSharedSecret,
   relayLocatorSchema,
   safeParseConnectionConfig,
-  safeParseConnectionConfigAwaitingAddress,
   safeParseFileSyncOptions,
-  statesServerHost,
   turnServerEntries,
   withRetainModeImplications,
 } from "../src/connection.ts";
@@ -783,142 +780,39 @@ test("a provision block's unknown mode is refused naming the value", () => {
   if (result.success) return;
   expect(result.error.issues[0].path).toEqual(["server", "provision", "mode"]);
   expect(result.error.issues[0].message).toBe(
-    'unknown mode "allocate"; use start (wake a server at a fixed address) ' +
-      "or create (make a new server when inviting)",
+    'unknown mode "allocate"; use start, which wakes a server at a fixed address',
   );
 });
 
-// --- A create-mode server block may leave host out ---------------------------
-
-const createModeProvision = { mode: "create", host: "api.example.org" };
-
-test.each([
-  ["sftp", { channel: "sftp", server: { provision: createModeProvision } }],
-  ["webrtc", { channel: "webrtc", server: { provision: createModeProvision } }],
-] as const)(
-  "a %s create-mode server with no host is read by the invite and refused by a connecting reader",
-  (_, connection) => {
-    const awaiting = safeParseConnectionConfigAwaitingAddress(connection);
-    expect(awaiting.success).toBe(true);
-    if (!awaiting.success) return;
-    expect(statesServerHost(awaiting.data)).toBe(false);
-    if (awaiting.data.channel === "filedrop") return;
-    expect(awaiting.data.server.host).toBeUndefined();
-
-    const connecting = safeParseConnectionConfig(connection);
-    expect(connecting.success).toBe(false);
-    if (connecting.success) return;
-    expect(connecting.error.issues).toHaveLength(1);
-    expect(connecting.error.issues[0]).toMatchObject({
-      code: "custom",
-      path: ["server", "host"],
-      message: UNALLOCATED_SERVER_HOST_MESSAGE,
-    });
-  },
-);
-
-test("a create-mode server with no host still has its other fields checked", () => {
-  const result = safeParseConnectionConfigAwaitingAddress({
-    channel: "sftp",
-    server: {
-      provision: createModeProvision,
-      password: "a",
-      privateKey: "b",
-    },
-  });
-  expect(result.success).toBe(false);
-  if (result.success) return;
-  expect(result.error.issues.map((issue) => issue.message)).toEqual([
-    "at most one primary authentication method may be specified " +
-      "(password or privateKey)",
-  ]);
-});
-
-test.each([
-  [
-    "sftp",
-    {
-      channel: "sftp",
-      server: { provision: createModeProvision, port: 70000 },
-    },
-  ],
-  [
-    "webrtc",
-    {
-      channel: "webrtc",
-      server: { provision: createModeProvision, port: 70000 },
-    },
-  ],
-] as const)(
-  "a %s create-mode server with no host and a bad port is refused naming both",
-  (_, connection) => {
-    const connecting = safeParseConnectionConfig(connection);
-    expect(connecting.success).toBe(false);
-    if (connecting.success) return;
-    expect(connecting.error.issues).toEqual([
-      expect.objectContaining({ code: "too_big", path: ["server", "port"] }),
-      expect.objectContaining({
-        code: "custom",
-        path: ["server", "host"],
-        message: UNALLOCATED_SERVER_HOST_MESSAGE,
-      }),
-    ]);
-
-    const awaiting = safeParseConnectionConfigAwaitingAddress(connection);
-    expect(awaiting.success).toBe(false);
-    if (awaiting.success) return;
-    expect(awaiting.error.issues).toEqual([
-      expect.objectContaining({ code: "too_big", path: ["server", "port"] }),
-    ]);
-  },
-);
-
-test("a create-mode server with no host and a bad connection option is refused naming both", () => {
-  const connecting = safeParseConnectionConfig({
-    channel: "sftp",
-    server: { provision: createModeProvision },
-    options: { poll_interval_ms: -5 },
-  });
-  expect(connecting.success).toBe(false);
-  if (connecting.success) return;
-  expect(connecting.error.issues.map((issue) => issue.path)).toEqual([
-    ["options", "pollIntervalMs"],
-    ["server", "host"],
-  ]);
-});
+// --- A server block with no host ---------------------------------------------
 
 test.each([
   ["sftp with no provision block", { channel: "sftp", server: {} }],
-  ["webrtc with no provision block", { channel: "webrtc", server: {} }],
-  [
-    "sftp with a start-mode provision block",
-    {
-      channel: "sftp",
-      server: { provision: { mode: "start", host: "api.example.org" } },
-    },
-  ],
   [
     "webrtc with a provision block stating no mode",
     { channel: "webrtc", server: { provision: { host: "api.example.org" } } },
   ],
-] as const)(
-  "%s and no host is refused by both readers as a missing field",
+  ...(["sftp", "webrtc"] as const).map((channel) => [
+    `${channel} with a provision block stating mode create`,
+    {
+      channel,
+      server: { provision: { mode: "create", host: "api.example.org" } },
+    },
+  ]),
+] as Array<[string, object]>)(
+  "%s and no host is refused naming where the address goes",
   (_, connection) => {
-    for (const result of [
-      safeParseConnectionConfig(connection),
-      safeParseConnectionConfigAwaitingAddress(connection),
-    ]) {
-      expect(result.success).toBe(false);
-      if (result.success) continue;
-      expect(result.error.issues).toEqual([
-        expect.objectContaining({
-          code: "invalid_type",
-          expected: "string",
-          path: ["server", "host"],
-          message: "Invalid input: expected string, received undefined",
-        }),
-      ]);
-    }
+    const result = safeParseConnectionConfig(connection);
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.error.issues).toEqual([
+      expect.objectContaining({
+        code: "invalid_type",
+        path: ["server", "host"],
+        message:
+          "the server's address is missing; put it in connection.server.host",
+      }),
+    ]);
   },
 );
 

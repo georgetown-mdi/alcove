@@ -12,7 +12,6 @@ import {
   getDefaultLinkageTerms,
   precisionFloorLabel,
 } from "@alcove/standardization/builtInLinkageTerms";
-import { CONFIG_SHOW_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { unusedCommonIdNote } from "@alcove/standardization/standardization";
 
@@ -722,62 +721,6 @@ describe("the load offer on the file step", () => {
       .toBeInTheDocument();
     await expect.element(page.getByText(error).first()).toBeInTheDocument();
     expect(document.body.textContent).not.toContain("Configuration opened");
-  });
-
-  test("a file refused for having no server yet makes its invitation from the steps", async () => {
-    const error =
-      "The alcove.yaml in your working folder has no server yet: its " +
-      "server is created when you make the invitation. Go through the " +
-      `steps and choose ${CREATE_INVITATION_LABEL}.`;
-    stubConfigRoute(
-      { status: 400, body: { error } },
-      {
-        files: [CLIENTS_FILE],
-        configShow: {
-          present: true,
-          version: CONFIG_SHOW_OUTPUT_VERSION,
-          settings: [
-            { key: "connection.channel", source: "file", value: "sftp" },
-            {
-              key: "connection.server.provision.mode",
-              source: "file",
-              value: "create",
-            },
-          ],
-        },
-      },
-    );
-    app.render(createElement(InviterScreen));
-    await page.getByRole("button", { name: OPEN_CONFIGURATION_LABEL }).click();
-    await expect.element(page.getByText(error).first()).toBeInTheDocument();
-
-    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
-    await commitFile();
-    await page
-      .getByRole("button", { name: "Continue to matching & sharing" })
-      .click();
-    await page
-      .getByRole("button", { name: "Continue to review & create" })
-      .click();
-    await expect
-      .element(page.getByText("connection.server.provision.mode"))
-      .toBeInTheDocument();
-    await page
-      .getByRole("button", { name: CREATE_INVITATION_LABEL, exact: true })
-      .click();
-
-    await expect
-      .element(page.getByRole("heading", { level: 1 }))
-      .toMatchTextContent("Your invitation is ready");
-    expect(mintedBodies).toEqual([
-      {
-        channel: "sftp",
-        side: "inviter",
-        inputFile: { name: "clients.csv" },
-        lifetimeSeconds: expect.any(Number) as number,
-      },
-    ]);
-    expect(mintHarness.mints).toBe(0);
   });
 });
 

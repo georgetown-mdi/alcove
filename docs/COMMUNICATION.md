@@ -107,10 +107,7 @@ Terminal failures are tagged with a `ConnectionErrorKind` (the kinds and their m
 
 The communication channels described above each depend on supporting infrastructure. Each such service is operated by a party, by a third party the parties choose, or -- for peer coordination, the relays, and the relay registrar, run for the hosted web application -- by the project. There is no project-run instance of any other supporting service, so a service a party does not operate is one it selected and answers for ([SHARED_RESPONSIBILITY.md](SHARED_RESPONSIBILITY.md#third-party-supporting-services)). Deployment guidance is in [DEPLOYMENT.md](DEPLOYMENT.md).
 
-A service reached at a static address needs nothing beyond the address in each party's connection block. For a primary server brought up per exchange instead, the configuration schema has one provisioning shape, `server.provision` ([EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md#on-demand-server-provisioning)):
-
-- In `start` mode the server has a fixed address and is started on demand: `alcove exchange` calls the endpoint once before its first connection to the server and stops the run if the call fails, and a run started from a URL or an invitation states it with `--server-provision` and calls it the same way.
-- In `create` mode a fresh server is allocated per invitation: an offline `alcove invite` calls the endpoint once, and the invitation names the server it returns.
+A service reached at a static address needs nothing beyond the address in each party's connection block. For a primary server started per exchange instead, the configuration names an endpoint in `server.provision` ([EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md#on-demand-server-provisioning)). The server has a fixed address: `alcove exchange` calls the endpoint once before its first connection to the server and stops the run if the call fails, and a run started from a URL or an invitation states it with `--server-provision` and calls it the same way.
 
 Which application ignores which key, and which refuses it outright, is stated per field in [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md#where-each-setting-is-edited); provision an ICE service out-of-band.
 

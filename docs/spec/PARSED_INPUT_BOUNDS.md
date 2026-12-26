@@ -153,7 +153,6 @@ Each cap's worst case is static: the last column is the most a body at the cap w
 | A client's frame, at the coordination server (`packages/peerjs-broker`) | 262,144 bytes (`MAX_SIGNALING_PAYLOAD_BYTES`, the socket's maximum message), an arbitrary working value, raised on request | As the signaling frame | 10.5 MB |
 | Published coordination-server document (`signalingDiscovery.ts`) | 4,096 bytes (`MAX_SIGNALING_DISCOVERY_BYTES`) | The document names one server address of at most 2,048 characters | 163 KB |
 | Relay registrar answer (`relayRegistrarClient.ts`) | 4,096 bytes | The registrar's requests are capped at 1,024 bytes, and an answer holds less | 163 KB |
-| Server provisioning answer (`serverProvision.ts`) | 32,768 bytes (`MAX_PROVISION_RESPONSE_BYTES`) | The widest answer the schema admits, every character escaped, is 26,632 bytes | 1.3 MB |
 
 A file-sync message over its cap is a terminal `UsageError` that leaves the file in place, and a relay control frame over its cap ends the relay connection as a `protocol` failure.
 A signaling frame over its cap, or one that is not text, ends the CLI's signaling socket as a `transport` failure.

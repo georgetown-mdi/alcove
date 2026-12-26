@@ -81,7 +81,6 @@ import {
   documentValueAt,
   namedFieldList,
   refusedDocumentFields,
-  refusesUnallocatedServerHost,
   relayUrlRefusalSentences,
   spaceAfterColonSentences,
 } from "@alcove/core/config/exchangeDocumentRefusal";
@@ -210,23 +209,11 @@ function schemaRefusal(
         "page. Reload this page and import it again.",
     );
   const fields = refusedDocumentFields(error, document);
-  const awaitingServerAddress = refusesUnallocatedServerHost(error);
-  if (awaitingServerAddress) {
-    const serverNotHeld = serverFieldsNotHeldInFile(document);
-    if (serverNotHeld.includes("server.provision"))
-      return connectionNotHeldRefusal(serverNotHeld);
-  }
-  if (fields.length === 0 && !awaitingServerAddress)
+  if (fields.length === 0)
     return new ManagedConfigurationRefusedError(
       "This file is not an Alcove exchange configuration. Check that you " +
         "chose the alcove.yaml this exchange runs under, and import it again.",
     );
-  const unallocatedServerHostRemedy =
-    "This configuration creates its server when you run alcove invite, " +
-    "which writes the server address into the file. Import it after " +
-    "alcove invite has written the address.";
-  if (fields.length === 0)
-    return new ManagedConfigurationRefusedError(unallocatedServerHostRemedy);
   const possiblyNewer = refusedDocumentFields(
     new ZodError(possiblyNewerSettingIssues(error.issues)),
     document,
@@ -249,7 +236,6 @@ function schemaRefusal(
       ...(possiblyNewer.length > 0
         ? [possiblyNewerSettingsSentence(possiblyNewer)]
         : []),
-      ...(awaitingServerAddress ? [unallocatedServerHostRemedy] : []),
     ].join(" "),
   );
 }
@@ -268,26 +254,8 @@ function possiblyNewerSettingsSentence(fields: ReadonlyArray<string>): string {
 }
 
 /**
- * The keys the file's own `connection.server` block holds outside what its
- * channel's configuration holds ({@link serverFieldsNotHeld}), read before the
- * schema accepts the file. None when the file names no channel this import
- * knows.
- */
-function serverFieldsNotHeldInFile(document: unknown): Array<string> {
-  const channel = documentValueAt(document, ["connection", "channel"]);
-  if (channel !== "webrtc" && channel !== "sftp" && channel !== "filedrop")
-    return [];
-  return serverFieldsNotHeld(
-    channel,
-    documentValueAt(document, ["connection", "server"]),
-  );
-}
-
-/**
  * The refusal of a command-line file whose connection holds the named
- * settings this app does not keep. A create-mode server with no `host` on a
- * channel that does not keep `server.provision` gets this refusal rather than
- * an `alcove invite` step that ends at it.
+ * settings this app does not keep.
  */
 function connectionNotHeldRefusal(
   outside: ReadonlyArray<string>,

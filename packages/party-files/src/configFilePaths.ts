@@ -13,6 +13,7 @@ import {
   type UnusablePathForm,
 } from "@alcove/cli-contract/config-paths";
 import { isTurnProviderEntry } from "@alcove/connection-settings/connection";
+import { serverProvisionOf } from "@alcove/core/config/serverProvision";
 import { UsageError } from "@alcove/errors/errors";
 import { keyNameForMessage } from "@alcove/untrusted-text/describeDecodeError";
 import { getLogger } from "@alcove/untrusted-text/logger";
@@ -26,7 +27,6 @@ import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type {
   ConnectionConfig,
   HttpAuth,
-  ServerProvision,
 } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
@@ -71,18 +71,21 @@ export function credentialSettingsReplacedBy(flags: {
 /**
  * The settings of `spec` a run under `flags` does not read: the SFTP
  * credentials a `--server-*` flag replaces, the auth of a `server.provision`
- * block `--server-provision` replaces, and the signing identity file of a
- * mode that signs with none. A path at one of them is neither resolved nor
- * refused.
+ * block that `--server-provision` replaces or that states `mode: create`,
+ * and the signing identity file of a mode that signs with none. A path at one
+ * of them is neither resolved nor refused.
  */
 export function settingsUnreadBy(
-  spec: Pick<ExchangeSpec, "signing">,
+  spec: Pick<ExchangeSpec, "connection" | "signing">,
   flags: Parameters<typeof credentialSettingsReplacedBy>[0] & {
     serverProvision?: unknown;
   },
 ): ReadonlySet<string> {
   const unread = new Set(credentialSettingsReplacedBy(flags));
-  if (flags.serverProvision !== undefined) {
+  if (
+    flags.serverProvision !== undefined ||
+    serverProvisionOf(spec.connection)?.mode === "create"
+  ) {
     unread.add(`${PROVISION_AUTH_SETTING}.bearer`);
     unread.add(`${PROVISION_AUTH_SETTING}.password`);
   }
@@ -262,14 +265,6 @@ function mapSpecPaths<S extends PathBearingSpec>(spec: S, map: PathMap): S {
   };
 }
 
-/** A map that records each local path as written, by setting. */
-function recordingMap(record: Map<string, string>): PathMap {
-  return (setting, written, shown) => {
-    record.set(setting, shown ?? written);
-    return written;
-  };
-}
-
 /** A local path a configuration names, at the setting that names it. */
 export interface NamedLocalPath {
   setting: string;
@@ -302,19 +297,6 @@ export function pathsAsWritten(
   return new Map(
     localPathsNamed(spec).map(({ setting, shown }) => [setting, shown]),
   );
-}
-
-/** {@link pathsAsWritten} for a `server.provision` block's auth. */
-export function provisionPathsAsWritten(
-  provision: ServerProvision,
-): ReadonlyMap<string, string> {
-  const record = new Map<string, string>();
-  mapHttpAuth(
-    recordingMap(record),
-    PROVISION_AUTH_SETTING,
-    structuredClone(provision.auth),
-  );
-  return record;
 }
 
 const shownPath = (filePath: string): string =>
@@ -616,24 +598,6 @@ export function resolveKeyStorePaths(
   return mapKeyStorePaths(keyStore, (setting, written, shown) =>
     resolveConfigFilePath(configFile, setting, written, shown),
   );
-}
-
-/**
- * The `server.provision` block of the configuration file `configFile` with
- * its auth `@path` references made absolute.
- */
-export function resolveProvisionPaths(
-  provision: ServerProvision,
-  configFile: string,
-): ServerProvision {
-  const resolved = structuredClone(provision);
-  mapHttpAuth(
-    (setting, written, shown) =>
-      resolveConfigFilePath(configFile, setting, written, shown),
-    PROVISION_AUTH_SETTING,
-    resolved.auth,
-  );
-  return resolved;
 }
 
 /**

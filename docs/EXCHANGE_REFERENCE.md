@@ -676,7 +676,7 @@ The primary server for the exchange. For WebRTC this is the PeerJS coordination 
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `host` | string | yes, except beside a create-mode `provision` | Hostname or IP address; a create-mode `server` may leave it out for `alcove invite` to fill (see [On-demand server provisioning](#on-demand-server-provisioning)) |
+| `host` | string | yes | Hostname or IP address |
 | `port` | integer | no | Port number. Unset, it is 22 for SFTP, the SSH library's default, to which Alcove passes no port; and 443 for WebRTC signaling, or 80 when `secure` is `false` |
 | `path` | string | no | URL path for WebRTC signaling; remote working directory (shared mode) for SFTP |
 | `inbound_path` | string | SFTP only | Inbound (peer-written) remote directory for a split-directory exchange; see [`connection.inbound_path` / `connection.outbound_path`](#connectioninbound_path--connectionoutbound_path). Set with `outbound_path`; mutually exclusive with `path`; requires retain mode |
@@ -695,7 +695,7 @@ SFTP requires at most one primary authentication method alongside `username`. `p
 | `private_key` | string | Path to SSH private key; `@`-file recommended |
 | `private_key_passphrase` | string | Passphrase for an encrypted private key; only valid with `private_key`; `@`-file recommended |
 | `keyboard_interactive` | boolean | Answer the server's `keyboard-interactive` authentication prompts with `password`, in addition to offering the direct `password` method; only valid with `password`. Enable this for a server that disables the SSH `password` method but accepts the same password over `keyboard-interactive`. Every prompt is answered with the same configured password, so it cannot satisfy a multi-prompt or one-time-code challenge. Default `false`. Applies to the CLI `sftp` channel only. |
-| `host_key_fingerprint` | string or list | OpenSSH SHA256 host-key fingerprint (`SHA256:<43 standard base64 chars>`, the `+`/`/` alphabet OpenSSH emits, not base64url), or a non-empty list of them. When set, the server's host key is verified before authentication and the connection is rejected unless it matches one listed fingerprint. A list allows host-key rotation with no failed exchange: pin the incoming key beside the current one for the rekey window, then drop the old entry. When absent, a non-interactive run is refused and an interactive run prompts with the presented fingerprint and records it on confirmation; see [CLI.md](CLI.md#sftp-host-key-trust). `alcove invite` also writes it from a [create-mode provisioning answer](#how-alcove-invite-calls-a-create-mode-endpoint) that states one. `@`-file supported (per entry). Applies to the CLI `sftp` channel only. |
+| `host_key_fingerprint` | string or list | OpenSSH SHA256 host-key fingerprint (`SHA256:<43 standard base64 chars>`, the `+`/`/` alphabet OpenSSH emits, not base64url), or a non-empty list of them. When set, the server's host key is verified before authentication and the connection is rejected unless it matches one listed fingerprint. A list allows host-key rotation with no failed exchange: pin the incoming key beside the current one for the rekey window, then drop the old entry. When absent, a non-interactive run is refused and an interactive run prompts with the presented fingerprint and records it on confirmation; see [CLI.md](CLI.md#sftp-host-key-trust). `@`-file supported (per entry). Applies to the CLI `sftp` channel only. |
 
 A `--server-password`, `--server-private-key`, or `--server-private-key-passphrase` flag replaces that field for one run, and the file's `@`-file for that field is then not read, so a run can name another file where the configuration's own cannot be read. A passphrase field the flags leave in place is still read.
 
@@ -715,25 +715,26 @@ connection:
 
 #### On-demand server provisioning
 
-When the primary server is brought up on demand rather than always running, a `provision` sub-object can be added to `server`. It names an HTTPS endpoint that Alcove calls to bring the server up. Its `mode` says which of two things the endpoint does:
+When the primary server is started on demand rather than always running, so that it uses no resources between exchanges, a `provision` sub-object can be added to `server`. It names an HTTPS endpoint that Alcove calls to start the server. The server has a fixed, known address: the static `host` and other `server` fields are in both parties' configs beside `provision`, and `alcove exchange` calls the endpoint before every run. An online `alcove invite` or `alcove accept` and a quick exchange call it too, taking the block from `--server-provision`, or, for an `accept`, from a [kept configuration](CLI.md#online-acceptance) for the same server. Both parties may call it independently.
 
-- **`start`** (the default): the server has a fixed, known address and is started on demand so it uses no resources between exchanges. The static `host` and other `server` fields are in both parties' configs beside `provision`, and `alcove exchange` calls the endpoint before every run. An online `alcove invite` or `alcove accept` and a quick exchange call it too, taking the block from `--server-provision`, or, for an `accept`, from a [kept configuration](CLI.md#online-acceptance) for the same server. Both parties may call it independently.
-- **`create`**: the endpoint makes a new server and answers with its address. The inviting party calls it once, with an offline `alcove invite` from its configuration; the invitation names the returned address, and the invite writes it into this configuration's `server`. Every later `alcove exchange` of this configuration connects to that written address without calling the endpoint, until the next invitation creates another server. The accepting party's configuration is seeded from the invitation and holds only static `server` fields.
+**Alcove waits a limited time for the endpoint's answer** ([SFTP_CONNECTION.md](spec/SFTP_CONNECTION.md#server-provisioning-endpoint-call)), and a `2xx` answer means the server accepts connections. Where no answer arrives in that time, the run stops with exit 69: run it again once the server is up, or call the endpoint from your own script far enough ahead of the run.
 
-Alcove never stops or deletes the server in either mode: stopping an idle server, or deleting a created one after its exchanges, is the endpoint's or its operator's job.
+Alcove never stops the server: stopping an idle one is the endpoint's or its operator's job.
+
+Alcove does not make servers. To use a new server for an exchange, make it with your own script, write its address into the configuration with `alcove config set connection.server.host=ADDRESS`, and then run `alcove invite`, which names that address in the invitation. Where the file pins the earlier server's host key, set `connection.server.host_key_fingerprint` to the new server's in the same way.
 
 The fields, a misspelled one refused:
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `mode` | string (`start` \| `create`) | no | `start` when unset; any other value is refused, naming it |
+| `mode` | string (`start`) | no | `start` when unset; see [Configurations with `mode: create`](#configurations-with-mode-create) for an older file |
 | `host` | string | yes | Hostname of the provisioning API |
 | `port` | integer | no | Port, 1-65535; defaults to 443 |
 | `path` | string | no | API path; defaults to `/` |
 | `auth` | object | no | Authentication credentials (see [HTTP service authentication](#http-service-authentication-auth)) |
 
 ```yaml
-# Start mode: wake a serverless PeerJS instance before connecting
+# Wake a serverless PeerJS instance before connecting
 connection:
   channel: webrtc
   server:
@@ -746,51 +747,23 @@ connection:
         bearer: "@provision.key"
 ```
 
-```yaml
-# Create mode: alcove invite makes a new SFTP server and writes its address
-connection:
-  channel: sftp
-  server:
-    username: alice
-    private_key: "@~/.ssh/id_ed25519"
-    provision:
-      mode: create
-      host: api.example.org
-      path: /sftp/create
-      auth:
-        bearer: "@/run/secrets/provision.key"
-```
-
-A create-mode `server` may leave `host` out, as above: the first `alcove invite` from the configuration writes the address the endpoint returns. Until then the configuration has no server to connect to, so `alcove exchange` and `alcove accept` refuse it, naming `connection.server.host` and `alcove invite` as the step that fills it. A start-mode `server`, and one with no `provision`, requires `host`.
-
-##### How `alcove exchange` calls a start-mode endpoint
+##### How `alcove exchange` calls the endpoint
 
 The call runs once per run, before the run's first connection to the server, [SFTP host-key trust](CLI.md#sftp-host-key-trust) included. Every check the run can make without contacting anything comes first, so a run refused by one of them sends nothing: the configuration and key file, the input file and linkage terms, the signing key, the shared secret's format and expiry, and, on an SFTP server with no pinned host key, whether the run is interactive. Host-key confirmation and verification, the key exchange, and terms agreement come after it. A `2xx` answer means the server now accepts connections, and the run connects to the static `server` fields. Each party calls independently, in either order or at once, so the endpoint must tolerate one call from each. Any other answer stops the run; the request and how an answer maps to an exit code are in [SFTP_CONNECTION.md](spec/SFTP_CONNECTION.md#server-provisioning-endpoint-call).
 
-An online `alcove invite` or `alcove accept`, and a quick exchange, take a start-mode block from `--server-provision` and its credential flags instead ([Starting the server on demand](CLI.md#starting-the-server-on-demand)), and send the call at the same point with the same exit codes: after the checks they can make from their own inputs and before the host-key probe and the first connection. An online invite sends it after printing the invitation. The configuration an online invite or accept, or a quick exchange with `--save`, writes keeps the block with its `@path` references, so every later `alcove exchange` sends the same call. An online `alcove accept` given no `--server-provision` over a kept configuration that names the same SFTP host and port takes that file's start-mode block. An invitation never carries the block: each party states its own endpoint and credential.
+An online `alcove invite` or `alcove accept`, and a quick exchange, take the block from `--server-provision` and its credential flags instead ([Starting the server on demand](CLI.md#starting-the-server-on-demand)), and send the call at the same point with the same exit codes: after the checks they can make from their own inputs and before the host-key probe and the first connection. An online invite sends it after printing the invitation. The configuration an online invite or accept, or a quick exchange with `--save`, writes keeps the block with its `@path` references, so every later `alcove exchange` sends the same call. An online `alcove accept` given no `--server-provision` over a kept configuration that names the same SFTP host and port takes that file's block. An invitation never carries the block: each party states its own endpoint and credential.
 
-##### How `alcove invite` calls a create-mode endpoint
+##### Configurations with `mode: create`
 
-An offline `alcove invite` from a configuration whose `server` states a create-mode `provision` sends the call after every check it can make from its own inputs (the configuration, the key-file path, the input file against the linkage terms) and before it creates the invitation. The endpoint answers `2xx` with a JSON object holding `host` and, optionally, `port`, `path`, and, for an SFTP server, `host_key_fingerprint`, and nothing else:
+Version 0.9.0-beta.2 and earlier read a second mode, `create`, in which `alcove invite` had the endpoint make a new server and wrote its address into `server`. A configuration with `mode: create` loads, and nothing calls the endpoint it names: `alcove exchange` and `alcove invite` use the address in `connection.server`, and `alcove invite` prints a warning with the command that takes the block out:
 
-```json
-{"host": "sftp-17.example.org", "port": 22, "path": "/exchange", "host_key_fingerprint": "SHA256:EXAMPLEfingerprintEXAMPLEfingerprintEXAMPLE"}
+```sh
+alcove config set --unset connection.server.provision
 ```
 
-The invitation names that address, and the invite writes `host` into the configuration's `connection.server`, and `port` and `path` when the answer states them, keeping every other field and the `provision` block. An answer the endpoint's status refuses, or one that is too large, not JSON, or holds a field out of range or any other field, stops the invite before it prints an invitation or writes the key file; the answer's limits and the exit codes are in [SFTP_CONNECTION.md](spec/SFTP_CONNECTION.md#server-provisioning-endpoint-call).
+Take out the whole block, as that command does. Until you do, a missing file that its `auth` names stops nothing. A block with only its `mode` removed is a `start` block, so every run would call its endpoint.
 
-The created server's host key:
-
-- **The answer states `host_key_fingerprint`.** It must be the server's key fingerprint in OpenSSH SHA256 form (`SHA256:` followed by 43 base64 characters); any other value stops the invite as above. The invite writes it into `connection.server.host_key_fingerprint`, replacing any pin already there, so every later run connects only to a server presenting that key. A webrtc configuration has no host key to pin, so an answer stating one for it stops the invite.
-- **The answer leaves it out.** The invite leaves `connection.server.host_key_fingerprint` as it is. With no pin, the first run confirms the server's key on first use ([SFTP host-key trust](CLI.md#sftp-host-key-trust)). A pin already in the configuration stays, so a created server presenting a different key fails it at the next run; remove it to confirm the new key on first use.
-
-An invitation over SFTP names no host-key fingerprint, so the accepting party confirms the new server's key on first use either way.
-
-An invite that stops after the call may leave a server the endpoint created and no configuration names; Alcove does not delete it:
-
-- When the endpoint's answer is a usable address that this configuration's `server` block cannot hold -- a returned `path` beside `inbound_path`, for example -- the refusal names the created server's host (never the returned path, which may hold a token).
-- When the invite then cannot write the key file or the configuration -- a path it may not write, say -- the failure names the created server's host and says that generating the invitation again creates another server.
-- When the answer itself is refused -- by its status, or as too large, not JSON, or holding a field out of range or any other field -- or does not arrive in time, Alcove has no address it can show. The endpoint's own logs are the lead for finding the server and removing it.
+Where such a configuration has no `connection.server.host`, every command that reads it exits 64. Put the server's address there, in the file.
 
 ### `connection.sftp_relay`
 
@@ -2006,8 +1979,8 @@ The cells:
 | `connection.server.host_key_fingerprint` | authored | carried | carried |
 | `connection.server.certificate` | refused | refused | refused |
 | `connection.server.known_hosts` | refused | refused | refused |
-| `connection.server.provision` (sftp) | authored (`alcove config set`) | carried (refused while the server has no `host` yet) | carried |
-| `connection.server.provision` (webrtc) | authored (`alcove config set`) | carried (refused while the server has no `host` yet) | refused |
+| `connection.server.provision` (sftp) | authored (`alcove config set`) | carried | carried |
+| `connection.server.provision` (webrtc) | authored (`alcove config set`) | carried | refused |
 | `connection.server.host`, `port`, `path` (webrtc) | authored | carried (shown on the review step) | carried |
 | `connection.server.secure` (webrtc) | authored | carried (shown on the review step as the address's scheme) | refused |
 | `connection.server.key` (webrtc) | carried | carried | refused |

@@ -415,8 +415,6 @@ export interface OfflineProvisioningCommand {
   writingFor: string;
   /** The step to repeat, e.g. `"accept the invitation again"`. */
   rerun: string;
-  /** What the failure adds after that step, e.g. what the repeat redoes. */
-  afterRerun?: string;
 }
 
 /**
@@ -449,9 +447,7 @@ export function refuseLocalWriteFault<T>(
       : err instanceof Error
         ? err.message
         : String(err);
-    const message = messageWithOperatorText`could not write ${written.what} for ${command.writingFor}: ${fault}. Fix the permissions or the fault on that path${otherFlagsClause}, then ${command.rerun}.${
-      command.afterRerun === undefined ? "" : ` ${command.afterRerun}`
-    }`;
+    const message = messageWithOperatorText`could not write ${written.what} for ${command.writingFor}: ${fault}. Fix the permissions or the fault on that path${otherFlagsClause}, then ${command.rerun}.`;
     throw keepOperatorSuppliedText(new UsageError(message.text), message);
   }
 }

@@ -601,8 +601,7 @@ This section is about stdout, not the event stream.
 It fixes the line `alcove config show --json` prints in place of the listing ([CLI.md](../CLI.md#showing-a-configurations-settings)), which a supervisor such as the console reads in place of reading the configuration itself.
 The line is declared in `@alcove/cli-contract` (`ConfigShowOutput`, `CONFIG_SHOW_OUTPUT_VERSION`, `CONFIG_SETTING_SOURCES`, and `CONFIG_SETTING_PROBLEMS` in `packages/cli-contract/src/configShowOutput.ts`).
 
-The command reads and validates the configuration as `alcove exchange` does, apart from the key, the `@path` references, the refusal of a placeholder, which it reports as a problem instead, and the refusal of a create-mode server with no `host`.
-An `sftp` or `webrtc` server whose create-mode `provision` block has not yet supplied its `host` is read as `alcove invite` reads it: `connection.server.host` is listed as a setting the file does not state, with no `value` and no `problems`, and every other setting as it is with a `host`.
+The command reads and validates the configuration as `alcove exchange` does, apart from the key, the `@path` references, and the refusal of a placeholder, which it reports as a problem instead.
 It writes nothing.
 On exit 0, stdout holds exactly one JSON object followed by `\n`.
 A configuration that is missing, cannot be read or parsed, or is otherwise not a valid configuration is refused (exit 64) as `alcove exchange` refuses it, naming the file and the cause on stderr, and stdout holds nothing.
@@ -615,7 +614,7 @@ A configuration that is missing, cannot be read or parsed, or is otherwise not a
 ### A setting
 
 `settings` lists each setting the file states, in the order the configuration schema reads them, the shared secret and its expiry in the `authentication` block among them.
-It lists after them, as not stated, the `connection.server.host` a create-mode `provision` block has yet to supply, each credential of an `sftp` connection's `server` block and each of this party's own settings the file's channel takes (`ownSettingNames`, `packages/party-files/src/ownSettings.ts`), where the file does not state it.
+It lists after them, as not stated, each credential of an `sftp` connection's `server` block and each of this party's own settings the file's channel takes (`ownSettingNames`, `packages/party-files/src/ownSettings.ts`), where the file does not state it.
 A mapping is entered key by key, and so is each entry of a list holding a mapping or a list.
 A list of plain values is one setting, and so is a transform's `params` and the connection's `provider_options`.
 
@@ -623,7 +622,7 @@ A list of plain values is one setting, and so is a transform's `params` and the 
 | ------ | ---- | ------- |
 | `key` | string | The setting as the file spells it: snake_case keys joined by `.`, with `[N]` for the entry at index `N` of a list, such as `connection.turn[0].url`. A name that holds a colon is cut after its first one, since what follows can be a credential typed with no space after the colon, so two names cut to the same text, such as `http://a.example` and `http://b.example` under `about`, are both listed, each as `about.http:`. A name that holds a `.`, `[`, or `]` is listed as it is written, so it can give the same key as a nested setting or a list entry, as a name `a.b` and the name `b` under `a` do, or a name `a[0]` and the first entry of a list `a`; each is listed. A `key` is therefore not unique. |
 | `source` | string | One of the [setting sources](#setting-sources). |
-| `value` | optional | The value a run uses, as JSON: the configuration as parsed, so a `csv_delimiter` the file writes as `tab` is the tab character. Absent for a credential, for a `connection.server.host` a create-mode `provision` block has yet to supply, and for a setting the file does not state whose default the run supplies itself ([EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md) states each default). |
+| `value` | optional | The value a run uses, as JSON: the configuration as parsed, so a `csv_delimiter` the file writes as `tab` is the tab character. Absent for a credential and for a setting the file does not state whose default the run supplies itself ([EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md) states each default). |
 | `secret` | optional string | Present only for a credential, in place of `value`: `present` or `absent`. |
 | `problems` | optional array of strings | The [problems](#setting-problems) of a setting the file states, each once. Absent where it has none, and on every setting whose source is `default`. |
 
@@ -658,7 +657,7 @@ This section is about stdout, not the event stream.
 It fixes the line `alcove check --json` prints in place of the report ([CLI.md](../CLI.md#checking-a-configuration-before-a-run)), which a supervisor such as the console reads to learn what a run of the configuration would meet on this machine and what to do about it.
 The line is declared in `@alcove/cli-contract` (`CheckOutput`, `CHECK_OUTPUT_VERSION`, `CHECK_CAUSE_KINDS`, `CHECK_PATH_CAUSE_KINDS`, `CHECK_CONFIGURATION_CAUSE_KINDS`, `CHECK_RELAY_CAUSE_KINDS`, `CHECK_REMEDY_KINDS`, and `CHECK_PROBLEMS_EXIT_CODE` in `packages/cli-contract/src/checkOutput.ts` and `exitCodes.ts`).
 
-The command reads and validates the configuration as `alcove config show` does, except that it refuses a create-mode server with no `host`, as `alcove exchange` does, then checks, as the process running it sees them, each shared folder of a `filedrop` connection and each local file a setting the run reads names: each `@path` reference, `signing.identity_file` where `signing.mode` is `certificate`, and `key_store.auth.service_account_token`.
+The command reads and validates the configuration as `alcove config show` does, then checks, as the process running it sees them, each shared folder of a `filedrop` connection and each local file a setting the run reads names: each `@path` reference, `signing.identity_file` where `signing.mode` is `certificate`, and `key_store.auth.service_account_token`.
 A relative path is resolved against the folder holding the configuration, as a run resolves it.
 Where the `key_store` block writes no `key_store.auth.service_account_token`, the file a run reads by default, `/var/run/secrets/kubernetes.io/serviceaccount/token`, is checked at that setting.
 A folder is checked as a run checks it before it connects: it is there, is a folder, can be listed, and can be read and written.
@@ -697,7 +696,7 @@ Without `--relay` the command contacts no host.
 The command writes no file; with `--relay`, the registrar records the enrollment, as it records a run's.
 
 On exit 0 and on exit 78, stdout holds exactly one JSON object followed by `\n`: exit 0 where `problems` is empty, and 78 (`EX_CONFIG`, as `alcove doctor` uses it) where it is not.
-A configuration that is missing, cannot be read or parsed, or is not a valid configuration, a create-mode server with no `host` included, is refused (exit 64) as `alcove exchange` refuses it, and so is a file path written in a form that cannot name a file on this system, as `alcove exchange` refuses it; each refusal names the file and the cause on stderr, and stdout holds nothing.
+A configuration that is missing, cannot be read or parsed, or is not a valid configuration is refused (exit 64) as `alcove exchange` refuses it, and so is a file path written in a form that cannot name a file on this system, as `alcove exchange` refuses it; each refusal names the file and the cause on stderr, and stdout holds nothing.
 With `--relay`, and where the command found no other problem, each `webrtc` configuration `alcove relay check` refuses, each key file or key store it cannot read, and each provider credential it cannot get, ends the command as it ends `alcove relay check`, with that exit code and nothing on stdout.
 Where the command had found a problem, each of these is a `relaysNotAsked` problem after it, exit 78: the report states the reason, and with `--json` the reason is on stderr alone.
 A fault in Alcove itself ends the command either way.

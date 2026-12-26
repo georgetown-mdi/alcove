@@ -1,9 +1,6 @@
 import { anchoredPath } from "@alcove/cli-contract/config-paths";
 import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
-import {
-  parseExchangeSpec,
-  parseExchangeSpecAwaitingAddress,
-} from "@alcove/core/config/exchangeSpec";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import {
   InternalConsistencyError,
   OperatorConfigError,
@@ -23,10 +20,7 @@ import type {
   ConnectionConfig,
   FileSyncOptions,
 } from "@alcove/connection-settings/connection";
-import type {
-  ExchangeSpec,
-  ExchangeSpecAwaitingAddress,
-} from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { ExchangeDataSpec } from "@alcove/core/exchange";
 import {
   pathsAsWritten,
@@ -374,16 +368,15 @@ function configLoadFailure(err: unknown, configFile: string): unknown {
 }
 
 /**
- * The configuration at `configFile`, read and parsed to its spec by `parse`,
- * with `stripInjected` applied to a top-level `authentication` block before the
+ * The configuration at `configFile`, read and parsed to its spec, with
+ * `stripInjected` applied to a top-level `authentication` block before the
  * schema sees it, and the document as read, less what `stripInjected`
  * removed.
  */
-function parseConfigSpec<S>(
+function parseConfigSpec(
   configFile: string,
   stripInjected: (rawAuth: Record<string, unknown>) => void,
-  parse: (raw: unknown) => S,
-): { document: unknown; spec: S } {
+): { document: unknown; spec: ExchangeSpec } {
   const rawConfig = readConfigDocument(configFile, {
     whenMissing: "refuse",
     refusal: (failure) => configReadRefusal(configFile, failure),
@@ -392,7 +385,7 @@ function parseConfigSpec<S>(
   if (typeof rawAuth === "object" && rawAuth !== null)
     stripInjected(rawAuth as Record<string, unknown>);
   try {
-    return { document: rawConfig, spec: parse(rawConfig) };
+    return { document: rawConfig, spec: parseExchangeSpec(rawConfig) };
   } catch (err) {
     // Well-formed YAML that fails schema validation is still invalid caller
     // configuration (exit 64), not a transport failure.
@@ -401,10 +394,10 @@ function parseConfigSpec<S>(
 }
 
 /** What {@link readConfigAsWritten} returns. */
-export interface ConfigAsWritten<S = ExchangeSpec> {
+export interface ConfigAsWritten {
   /** The document as the file writes it, less {@link injectedAuth}. */
   document: unknown;
-  spec: S;
+  spec: ExchangeSpec;
   /**
    * The settings of the top-level `authentication` block a run ignores in
    * the file, the shared secret and its expiry, each once by its snake_case
@@ -422,40 +415,17 @@ export interface ConfigAsWritten<S = ExchangeSpec> {
  * validated.
  */
 export function readConfigAsWritten(configFile: string): ConfigAsWritten {
-  return readAsWritten(configFile, parseExchangeSpec);
-}
-
-/**
- * {@link readConfigAsWritten} for a command that lists the configuration and
- * runs nothing: a server whose create-mode `provision` block has not yet
- * supplied its `host` is read, as `alcove invite` reads it, in place of
- * refused.
- */
-export function readConfigAsWrittenAwaitingAddress(
-  configFile: string,
-): ConfigAsWritten<ExchangeSpecAwaitingAddress> {
-  return readAsWritten(configFile, parseExchangeSpecAwaitingAddress);
-}
-
-function readAsWritten<S>(
-  configFile: string,
-  parse: (raw: unknown) => S,
-): ConfigAsWritten<S> {
   const injectedAuth: ConfigAsWritten["injectedAuth"] = [];
   try {
-    const { document, spec } = parseConfigSpec(
-      configFile,
-      (rawAuth) => {
-        for (const key of Object.keys(rawAuth)) {
-          if (!INJECTED_AUTH_FORMS.has(key)) continue;
-          const name = snakeizeKey(key);
-          if (!injectedAuth.some((found) => found.key === name))
-            injectedAuth.push({ key: name, value: rawAuth[key] });
-          delete rawAuth[key];
-        }
-      },
-      parse,
-    );
+    const { document, spec } = parseConfigSpec(configFile, (rawAuth) => {
+      for (const key of Object.keys(rawAuth)) {
+        if (!INJECTED_AUTH_FORMS.has(key)) continue;
+        const name = snakeizeKey(key);
+        if (!injectedAuth.some((found) => found.key === name))
+          injectedAuth.push({ key: name, value: rawAuth[key] });
+        delete rawAuth[key];
+      }
+    });
     return { document, spec, injectedAuth };
   } catch (err) {
     throw configLoadFailure(err, configFile);
@@ -614,16 +584,13 @@ function readExchangeConfig(
   // `authentication` block (their values come only from the key file). Operator-
   // policy fields under the same block are left for schema validation. Runs on
   // the raw config before parseExchangeSpec applies camelizeKeys + Zod.
-  const parsedSpec = parseConfigSpec(
-    options.configFile,
-    (rawAuth) =>
-      warnAndStripInjectedAuthFields(
-        rawAuth,
-        options.configFile,
-        log,
-        keyStoreKind,
-      ),
-    parseExchangeSpec,
+  const parsedSpec = parseConfigSpec(options.configFile, (rawAuth) =>
+    warnAndStripInjectedAuthFields(
+      rawAuth,
+      options.configFile,
+      log,
+      keyStoreKind,
+    ),
   ).spec;
 
   // Resolve @-file references in the supported credential/opaque fields after

@@ -65,8 +65,9 @@ const HttpAuthSchema: z.ZodType<HttpAuth> = z
 export interface ServerProvision {
   /**
    * `start` (the default) wakes a server at the fixed address `server` states,
-   * on every `alcove exchange`; `create` has `alcove invite` make a new server
-   * and write the address the endpoint returns into `server`.
+   * on every `alcove exchange`. `create` is accepted because configurations
+   * made for 0.9.0-beta.1 and 0.9.0-beta.2 state it; nothing calls the
+   * endpoint of such a block.
    */
   mode?: ServerProvisionMode;
   /** Hostname of the provisioning API. */
@@ -78,19 +79,17 @@ export interface ServerProvision {
   auth?: HttpAuth;
 }
 
-/** The values `server.provision.mode` takes. */
-export const SERVER_PROVISION_MODES = ["start", "create"] as const;
-
 /** How a `server.provision` endpoint is used; see {@link ServerProvision.mode}. */
-export type ServerProvisionMode = (typeof SERVER_PROVISION_MODES)[number];
+export type ServerProvisionMode = "start" | "create";
 
 const ServerProvisionSchema: z.ZodType<ServerProvision> = z.strictObject({
+  // A union, not an enum: the web app and console offer an enum's every value
+  // in their refusal of a wrong one.
   mode: z
-    .enum(SERVER_PROVISION_MODES, {
+    .union([z.literal("start"), z.literal("create")], {
       error: (issue) =>
-        `unknown mode ${JSON.stringify(issue.input)}; use start (wake a ` +
-        "server at a fixed address) or create (make a new server when " +
-        "inviting)",
+        `unknown mode ${JSON.stringify(issue.input)}; use start, which wakes ` +
+        "a server at a fixed address",
     })
     .optional(),
   host: z.string().min(1),
@@ -99,50 +98,15 @@ const ServerProvisionSchema: z.ZodType<ServerProvision> = z.strictObject({
   auth: HttpAuthSchema.optional(),
 });
 
-/**
- * A server block as a configuration may state it: `host` may be left out when
- * a create-mode `provision` block will supply it at `alcove invite`.
- */
-export type ServerAwaitingAddress<S extends { host: string }> = Omit<
-  S,
-  "host"
-> & { host?: string };
-
-function statesCreateModeProvision(server: object): boolean {
-  const provision: unknown = (server as { provision?: unknown }).provision;
-  return (
-    typeof provision === "object" &&
-    provision !== null &&
-    (provision as { mode?: unknown }).mode === "create"
-  );
-}
-
-/**
- * The `host` requirement of a server block, applied as a check so that a
- * create-mode block may leave `host` out; any other block missing it gets the
- * issue a required field raises. Runs beside the fields' own issues, as a
- * missing required field's does, and stops the block's later checks.
- */
-function serverHostRequirement<S extends { host?: string }>(
-  server: S,
-  ctx: z.core.$RefinementCtx<S>,
-): void {
-  if (server.host !== undefined || statesCreateModeProvision(server)) return;
-  ctx.addIssue({
-    code: "invalid_type",
-    expected: "string",
-    input: undefined,
-    path: ["host"],
-    continue: false,
-  });
-}
-
-const SERVER_HOST_REQUIREMENT_WHEN = {
-  when: (payload: z.core.ParsePayload) =>
-    typeof payload.value === "object" &&
-    payload.value !== null &&
-    !Array.isArray(payload.value),
-};
+// The `host` of a server block, whose absence is refused with the step.
+const ServerHostSchema = z
+  .string({
+    error: (issue) =>
+      issue.input === undefined
+        ? "the server's address is missing; put it in connection.server.host"
+        : undefined,
+  })
+  .min(1);
 
 // --- Servers -----------------------------------------------------------------
 
@@ -167,17 +131,15 @@ interface WebRTCServer {
   provision?: ServerProvision;
 }
 
-const WebRTCServerSchema: z.ZodType<ServerAwaitingAddress<WebRTCServer>> = z
-  .object({
-    host: z.string().min(1).optional(),
-    port: z.int().min(0).max(65535).optional(),
-    path: z.string().optional(),
-    username: z.string().optional(),
-    key: z.string().optional(),
-    secure: z.boolean().optional(),
-    provision: ServerProvisionSchema.optional(),
-  })
-  .superRefine(serverHostRequirement, SERVER_HOST_REQUIREMENT_WHEN);
+const WebRTCServerSchema: z.ZodType<WebRTCServer> = z.object({
+  host: ServerHostSchema,
+  port: z.int().min(0).max(65535).optional(),
+  path: z.string().optional(),
+  username: z.string().optional(),
+  key: z.string().optional(),
+  secure: z.boolean().optional(),
+  provision: ServerProvisionSchema.optional(),
+});
 
 /**
  * Regex matching a valid SSH host-key fingerprint in OpenSSH SHA256 format: the
@@ -249,9 +211,9 @@ interface SFTPServer {
 // host_key_fingerprint instead of an OpenSSH SHA256 fingerprint.
 const SIGNING_FINGERPRINT_SHAPE = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 
-const SFTPServerSchema: z.ZodType<ServerAwaitingAddress<SFTPServer>> = z
+const SFTPServerSchema: z.ZodType<SFTPServer> = z
   .object({
-    host: z.string().min(1).optional(),
+    host: ServerHostSchema,
     port: SftpPortSchema.optional(),
     path: z.string().optional(),
     inboundPath: z.string().min(1).optional(),
@@ -275,7 +237,6 @@ const SFTPServerSchema: z.ZodType<ServerAwaitingAddress<SFTPServer>> = z
     knownHosts: z.string().optional(),
     provision: ServerProvisionSchema.optional(),
   })
-  .superRefine(serverHostRequirement, SERVER_HOST_REQUIREMENT_WHEN)
   .refine(
     (s) =>
       [s.password, s.privateKey].filter((v) => v !== undefined).length <= 1,
@@ -2230,40 +2191,6 @@ export interface FileDropConnectionConfig {
 export type ConnectionConfig =
   WebRTCConnectionConfig | SFTPConnectionConfig | FileDropConnectionConfig;
 
-/**
- * A connection as a configuration may state it before `alcove invite` has run:
- * an sftp or webrtc server whose create-mode `provision` block has not yet
- * supplied its `host`. Only the invite that supplies the host and the
- * settings listing read this shape; a command that connects reads
- * {@link ConnectionConfig}.
- */
-export type ConnectionConfigAwaitingAddress =
-  | (Omit<WebRTCConnectionConfig, "server"> & {
-      server: ServerAwaitingAddress<WebRTCServer>;
-    })
-  | (Omit<SFTPConnectionConfig, "server"> & {
-      server: ServerAwaitingAddress<SFTPServer>;
-    })
-  | FileDropConnectionConfig;
-
-/** Whether the connection names its server's host, or has no server. */
-export function statesServerHost(
-  connection: ConnectionConfigAwaitingAddress,
-): connection is ConnectionConfig {
-  return (
-    connection.channel === "filedrop" || connection.server.host !== undefined
-  );
-}
-
-/**
- * The refusal of a create-mode server block with no `host`, by any reader that
- * needs the address, rendered after the `connection.server.host` path.
- */
-export const UNALLOCATED_SERVER_HOST_MESSAGE =
-  "the server this configuration's create-mode server.provision block " +
-  "makes has no address yet; run 'alcove invite' with this configuration, " +
-  "which creates the server and writes its address here";
-
 // These intermediate schemas are intentionally left without z.ZodType<T>
 // annotations: z.discriminatedUnion requires a concrete ZodObject, and the
 // explicit annotation would widen the type to ZodType<T>, breaking it.
@@ -2374,7 +2301,7 @@ const FileDropConnectionConfigSchema = z.object({
 // The directory fields of a file-sync connection: at the top level for
 // filedrop, under `server` for sftp; undefined for webrtc.
 function connectionDirectories(
-  conn: ConnectionConfigAwaitingAddress,
+  conn: ConnectionConfig,
 ): FileSyncDirectories | undefined {
   switch (conn.channel) {
     case "sftp":
@@ -2386,101 +2313,83 @@ function connectionDirectories(
   }
 }
 
-function retainsFiles(conn: ConnectionConfigAwaitingAddress): boolean {
+function retainsFiles(conn: ConnectionConfig): boolean {
   return (
     (conn.channel === "sftp" || conn.channel === "filedrop") &&
     conn.options?.retainFiles === true
   );
 }
 
-const awaitingAddressSchema = (
+function connectionConfigSchema(
   read: RelayUrlRead,
-): z.ZodType<ConnectionConfigAwaitingAddress> =>
-  z
-    .discriminatedUnion("channel", [
-      webRtcConnectionConfigSchema(read),
-      SFTPConnectionConfigSchema,
-      FileDropConnectionConfigSchema,
-    ])
-    // The registrar holds the key this party's own minted turn entries sign
-    // with, so one named with no such entry registers a key no run presents.
-    .refine(
-      (conn) =>
-        !(
-          conn.channel === "webrtc" &&
-          conn.relayRegistrar !== undefined &&
-          !hasMintedTurnEntry(conn.turn)
-        ),
-      {
-        message:
-          "relay_registrar registers the key this party's own turn entries " +
-          "mint their credential from, so it requires a turn entry that sets " +
-          "no username or credential",
-      },
-    )
-    // File-sync directory mode (filedrop and sftp). A directory is given either
-    // as a single shared path or as a split inbound/outbound pair, never both and
-    // never just one half; a configured outbound directory (split mode) requires
-    // retain mode; and the two directories must differ, by the rule each
-    // channel's open() applies (fileSyncDirectories.ts).
-    .refine((conn) => directoryFormsAreExclusive(connectionDirectories(conn)), {
-      message:
-        "set either a single shared folder (path / server.path) or the " +
-        "inbound_path/outbound_path pair, not both",
-    })
-    .refine((conn) => splitDirectoriesAreWhole(connectionDirectories(conn)), {
-      message:
-        "inbound_path and outbound_path must be set together; a split " +
-        "directory needs both halves",
-    })
-    .refine((conn) => splitDirectoriesDiffer(connectionDirectories(conn)), {
-      message: "inbound_path and outbound_path must differ",
-    })
-    .refine(
-      (conn) =>
-        !namesSplitDirectories(connectionDirectories(conn)) ||
-        retainsFiles(conn),
-      {
-        message:
-          "a separate outbound directory (inbound_path/outbound_path) requires " +
-          "retain_files: true",
-      },
-    )
-    .refine(
-      (conn) =>
-        filedropNamesDirectory(conn.channel, connectionDirectories(conn)),
-      {
-        message:
-          "filedrop requires a directory: set path, or both inbound_path and " +
-          "outbound_path",
-      },
-    );
-
-/**
- * Whether a connection is anything but an sftp or webrtc server block with a
- * create-mode `provision` and no `host`. Runs beside the connection's other
- * issues, so it reads only the fields it needs from a value that may be
- * partly invalid.
- */
-function statesCreatedServerHost(
-  connection: ConnectionConfigAwaitingAddress,
-): connection is ConnectionConfig {
-  if (connection.channel !== "sftp" && connection.channel !== "webrtc")
-    return true;
-  const server: unknown = connection.server;
-  if (typeof server !== "object" || server === null) return true;
+): z.ZodType<ConnectionConfig> {
   return (
-    (server as { host?: unknown }).host !== undefined ||
-    !statesCreateModeProvision(server)
+    z
+      .discriminatedUnion("channel", [
+        webRtcConnectionConfigSchema(read),
+        SFTPConnectionConfigSchema,
+        FileDropConnectionConfigSchema,
+      ])
+      // The registrar holds the key this party's own minted turn entries sign
+      // with, so one named with no such entry registers a key no run presents.
+      .refine(
+        (conn) =>
+          !(
+            conn.channel === "webrtc" &&
+            conn.relayRegistrar !== undefined &&
+            !hasMintedTurnEntry(conn.turn)
+          ),
+        {
+          message:
+            "relay_registrar registers the key this party's own turn entries " +
+            "mint their credential from, so it requires a turn entry that sets " +
+            "no username or credential",
+        },
+      )
+      // File-sync directory mode (filedrop and sftp). A directory is given either
+      // as a single shared path or as a split inbound/outbound pair, never both and
+      // never just one half; a configured outbound directory (split mode) requires
+      // retain mode; and the two directories must differ, by the rule each
+      // channel's open() applies (fileSyncDirectories.ts).
+      .refine(
+        (conn) => directoryFormsAreExclusive(connectionDirectories(conn)),
+        {
+          message:
+            "set either a single shared folder (path / server.path) or the " +
+            "inbound_path/outbound_path pair, not both",
+        },
+      )
+      .refine((conn) => splitDirectoriesAreWhole(connectionDirectories(conn)), {
+        message:
+          "inbound_path and outbound_path must be set together; a split " +
+          "directory needs both halves",
+      })
+      .refine((conn) => splitDirectoriesDiffer(connectionDirectories(conn)), {
+        message: "inbound_path and outbound_path must differ",
+      })
+      .refine(
+        (conn) =>
+          !namesSplitDirectories(connectionDirectories(conn)) ||
+          retainsFiles(conn),
+        {
+          message:
+            "a separate outbound directory (inbound_path/outbound_path) requires " +
+            "retain_files: true",
+        },
+      )
+      .refine(
+        (conn) =>
+          filedropNamesDirectory(conn.channel, connectionDirectories(conn)),
+        {
+          message:
+            "filedrop requires a directory: set path, or both inbound_path and " +
+            "outbound_path",
+        },
+      )
   );
 }
 
-/**
- * A connection block's schema for a command that connects: a create-mode
- * server block with no `host` is refused with
- * {@link UNALLOCATED_SERVER_HOST_MESSAGE}, listed with the block's other
- * issues.
- */
+/** A connection block's schema. */
 export const ConnectionConfigSchema: z.ZodType<ConnectionConfig> =
   connectionConfigSchema("refuse");
 
@@ -2494,24 +2403,6 @@ export const ConnectionConfigSchema: z.ZodType<ConnectionConfig> =
  */
 export const StoredRecordConnectionConfigSchema: z.ZodType<ConnectionConfig> =
   connectionConfigSchema("keep");
-
-function connectionConfigSchema(
-  read: RelayUrlRead,
-): z.ZodType<ConnectionConfig> {
-  return awaitingAddressSchema(read).refine(statesCreatedServerHost, {
-    path: ["server", "host"],
-    message: UNALLOCATED_SERVER_HOST_MESSAGE,
-    ...SERVER_HOST_REQUIREMENT_WHEN,
-  });
-}
-
-/**
- * {@link ConnectionConfigSchema} for a reader that takes a create-mode
- * server's `host` left out: `alcove invite`, which supplies it, and `alcove
- * config show`, which lists it as not set. Every other rule holds.
- */
-export const ConnectionConfigAwaitingAddressSchema: z.ZodType<ConnectionConfigAwaitingAddress> =
-  awaitingAddressSchema("refuse");
 
 // --- Parse -------------------------------------------------------------------
 
@@ -2527,15 +2418,6 @@ export const ConnectionConfigAwaitingAddressSchema: z.ZodType<ConnectionConfigAw
  */
 export function safeParseConnectionConfig(raw: unknown) {
   return safeParseCamelized(ConnectionConfigSchema, raw);
-}
-
-/**
- * Non-throwing parse of a connection block that may leave a create-mode
- * server's `host` out, for `alcove invite`, which supplies it; every other
- * rule of {@link safeParseConnectionConfig} holds.
- */
-export function safeParseConnectionConfigAwaitingAddress(raw: unknown) {
-  return safeParseCamelized(ConnectionConfigAwaitingAddressSchema, raw);
 }
 
 // The relay url lists of a connection block alone, refused as the block's own

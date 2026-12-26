@@ -1,14 +1,18 @@
-import type { ConnectionConfigAwaitingAddress } from "@alcove/connection-settings/connection";
+import type {
+  ConnectionConfig,
+  FileDropConnectionConfig,
+  SFTPConnectionConfig,
+  WebRTCConnectionConfig,
+} from "@alcove/connection-settings/connection";
 import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type { ProvisionedServerAddress } from "@alcove/core/config/serverProvision";
 import type {
   PartnerPredecessor,
   SigningConfig,
 } from "@alcove/core/config/signing";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
-import { safeParseConnectionConfigAwaitingAddress } from "@alcove/connection-settings/connection";
+import { safeParseConnectionConfig } from "@alcove/connection-settings/connection";
 import { safeParseKeyStoreEntry } from "@alcove/core/config/keyStore";
 import { safeParseLinkageTermsTheReaderWrote } from "@alcove/linkage-terms/linkageTermsSchema";
 import { safeParseMetadataTheReaderWrote } from "@alcove/linkage-terms/metadata";
@@ -35,10 +39,7 @@ import {
   type ConfigDocumentFailure,
   type SchemaIssue,
 } from "@alcove/party-files/configDocument";
-import {
-  configFileRefusal,
-  editConfigInPlace,
-} from "@alcove/party-files/configInPlaceEdit";
+import { configFileRefusal } from "@alcove/party-files/configInPlaceEdit";
 
 // --- Config reader -----------------------------------------------------------
 
@@ -290,18 +291,6 @@ function readRetainFilesDeclaration(config: Record<string, unknown>): boolean {
   return entry["retain_files"] === true || entry["retainFiles"] === true;
 }
 
-/** A webrtc connection block whose create-mode server may still lack `host`. */
-export type WebRTCConnectionAwaitingAddress = Extract<
-  ConnectionConfigAwaitingAddress,
-  { channel: "webrtc" }
->;
-
-/** An sftp connection block whose create-mode server may still lack `host`. */
-export type SFTPConnectionAwaitingAddress = Extract<
-  ConnectionConfigAwaitingAddress,
-  { channel: "sftp" }
->;
-
 /** Whether a raw connection block is sftp and its server states `provision`. */
 function isProvisionedSFTPBlock(block: Record<string, unknown>): boolean {
   if (block["channel"] !== "sftp") return false;
@@ -312,12 +301,6 @@ function isProvisionedSFTPBlock(block: Record<string, unknown>): boolean {
     (server as Record<string, unknown>)["provision"] !== undefined
   );
 }
-
-/** An sftp or filedrop connection block whose create-mode server may still lack `host`. */
-export type FileSyncConnectionAwaitingAddress = Extract<
-  ConnectionConfigAwaitingAddress,
-  { channel: "sftp" | "filedrop" }
->;
 
 /**
  * The blocks an offline `invite` reads from the configuration it takes its
@@ -338,13 +321,14 @@ export interface InviteConfigSource {
   signing: () => SigningConfig | undefined;
   /**
    * The connection block when it is webrtc, or sftp with a server that states
-   * `provision`, or `undefined` otherwise. A misspelled `mode` is refused
-   * rather than minting an invitation that names no server. A webrtc block that
-   * fails the schema is refused: an invitation minted without it would name no
-   * coordination server or relay while the operator's file names both.
+   * `provision`, or `undefined` otherwise. A provisioned server that fails the
+   * schema, such as one with no `host`, is refused even while the block holds a
+   * placeholder, rather than minting an invitation that names no server. A
+   * webrtc block that fails the schema is refused: an invitation minted without
+   * it would name no coordination server or relay while the operator's file
+   * names both.
    */
-  connection: () =>
-    WebRTCConnectionAwaitingAddress | SFTPConnectionAwaitingAddress | undefined;
+  connection: () => WebRTCConnectionConfig | SFTPConnectionConfig | undefined;
   /**
    * The connection block when it is sftp or filedrop and `isComplete` accepts
    * the raw block, or `undefined` otherwise: a block still holding a
@@ -354,7 +338,7 @@ export interface InviteConfigSource {
    */
   completeFileSyncConnection: (
     isComplete: (block: Record<string, unknown>) => boolean,
-  ) => FileSyncConnectionAwaitingAddress | undefined;
+  ) => SFTPConnectionConfig | FileDropConnectionConfig | undefined;
 }
 
 /**
@@ -390,7 +374,7 @@ function completeFileSyncConnectionFrom(
   raw: unknown,
   configPath: string,
   isComplete: (block: Record<string, unknown>) => boolean,
-): FileSyncConnectionAwaitingAddress | undefined {
+): SFTPConnectionConfig | FileDropConnectionConfig | undefined {
   const statesSftpRelayOnFiledrop = (block: Record<string, unknown>) =>
     block["channel"] === "filedrop" &&
     (block["sftp_relay"] !== undefined || block["sftpRelay"] !== undefined);
@@ -420,14 +404,14 @@ function configConnectionBlockFrom(
     block: Record<string, unknown>,
     issue: { path: ReadonlyArray<PropertyKey> },
   ) => boolean = () => true,
-): ConnectionConfigAwaitingAddress | undefined {
+): ConnectionConfig | undefined {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw))
     return undefined;
   const connection = (raw as Record<string, unknown>)["connection"];
   if (connection === null || typeof connection !== "object") return undefined;
   const block = connection as Record<string, unknown>;
   if (!wanted(block)) return undefined;
-  const result = safeParseConnectionConfigAwaitingAddress(connection);
+  const result = safeParseConnectionConfig(connection);
   if (!result.success)
     throw configFileRefusal(
       configPath,
@@ -585,56 +569,6 @@ function configKeyStoreFrom(
     );
   return result.data.keyStore;
 }
-
-/**
- * Write the server address a create-mode `server.provision` endpoint returned
- * into `connection.server` of an existing `alcove.yaml`, in place: `host`
- * always, `port`, `path` and `host_key_fingerprint` when the answer states
- * them, every other field -- `provision` among them -- and the operator's
- * comments and key order left as they are. A returned fingerprint replaces any
- * pin the file states; a list it replaces takes the comments on its key and
- * entries with it. Written through {@link editConfigInPlace}; throws if the
- * file cannot be updated.
- */
-export function persistProvisionedServerAddress(
-  configPath: string,
-  address: ProvisionedServerAddress,
-): void {
-  const fields: Array<[string, string | number]> = [["host", address.host]];
-  if (address.port !== undefined) fields.push(["port", address.port]);
-  if (address.path !== undefined) fields.push(["path", address.path]);
-  if (address.hostKeyFingerprint !== undefined)
-    fields.push(["host_key_fingerprint", address.hostKeyFingerprint]);
-  editConfigInPlace(
-    configPath,
-    (doc) => {
-      for (const [field, value] of fields) {
-        try {
-          doc.setIn(["connection", "server", field], value);
-        } catch (err) {
-          throw configFileRefusal(
-            configPath,
-            "could not be updated with the created server's address " +
-              `(${err instanceof Error ? err.message : String(err)}); ` +
-              "connection.server must be a mapping.",
-          );
-        }
-      }
-    },
-    { writes: fields.map(([field]) => ["connection", "server", field]) },
-  );
-}
-
-/**
- * Every key path {@link persistProvisionedServerAddress} may write, for a
- * check made before the endpoint answers which of them it states.
- */
-export const PROVISIONED_SERVER_ADDRESS_WRITES: readonly string[][] = [
-  "host",
-  "port",
-  "path",
-  "host_key_fingerprint",
-].map((field) => ["connection", "server", field]);
 
 /**
  * The linkage-terms source of an invitation: the config named at

@@ -21,7 +21,6 @@ import {
   type CheckProblem,
   type CheckRemedy,
 } from "@alcove/cli-contract";
-import { UNALLOCATED_SERVER_HOST_MESSAGE } from "@alcove/connection-settings/connection";
 import {
   BESIDE_CONFIGURATION_IDENTITY_FILE_NAME,
   SIGNING_FOLDER_VARIABLE,
@@ -347,35 +346,6 @@ describe("alcove check, a Common ID in no linkage key", () => {
     expect(stdout).toContain("No linkage key uses the Common ID column");
     expect(stdout).not.toContain("\u0406");
   });
-});
-
-describe("alcove check, a create-mode server with no host yet", () => {
-  test.each([
-    ["sftp", { username: "alice" }],
-    ["webrtc", {}],
-  ])(
-    "refuses a %s file, naming the host and alcove invite, with nothing on stdout",
-    async (channel, fields) => {
-      writeConfig({
-        ...filedropConfig(),
-        connection: {
-          channel,
-          server: {
-            ...fields,
-            provision: { mode: "create", host: "api.example.org" },
-          },
-        },
-      });
-      for (const args of [[], ["--json"]]) {
-        const { exit, stdout, stderr } = await check(...args);
-        expect(exit).toBe("exit:64");
-        expect(stdout).toBe("");
-        expect(stderr).toContain(
-          `connection.server.host: ${UNALLOCATED_SERVER_HOST_MESSAGE}`,
-        );
-      }
-    },
-  );
 });
 
 describe("alcove check on Windows, a folder's write access", () => {
@@ -1264,6 +1234,45 @@ describe("alcove check, the signing identity", () => {
       });
     });
   });
+});
+
+describe("alcove check, the auth file of a provision block", () => {
+  const AUTH = "connection.server.provision.auth";
+  const problemSettings = async (
+    connection: object,
+    mode: string,
+    auth: object,
+  ): Promise<string[]> => {
+    writeConfig({
+      connection: {
+        ...connection,
+        server: {
+          host: "server.example.org",
+          provision: { mode, host: "api.example.org", auth },
+        },
+      },
+      linkage_terms: LINKAGE_TERMS,
+    });
+    return (await checkJson()).problems.map(({ setting }) => setting);
+  };
+
+  test.each([
+    ["sftp", { channel: "sftp" }],
+    ["webrtc", { channel: "webrtc", role: "inviter" }],
+  ])(
+    "on %s is reported missing in mode start and not in mode create",
+    async (_channel, connection) => {
+      for (const [field, auth] of [
+        ["bearer", { bearer: "@./absent" }],
+        ["password", { username: "agency", password: "@./absent" }],
+      ] as Array<[string, object]>) {
+        expect(await problemSettings(connection, "start", auth)).toEqual([
+          `${AUTH}.${field}`,
+        ]);
+        expect(await problemSettings(connection, "create", auth)).toEqual([]);
+      }
+    },
+  );
 });
 
 describe("alcove check, a secret", () => {

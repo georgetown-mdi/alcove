@@ -18,7 +18,7 @@ Not documented for any role: the ports and transports of a direct (non-relayed) 
 | -------- | ------------------------- | --------- | --------------- | ---------------- |
 | SFTP server | SSH, TCP 22 | Out | The SSH session and the exchange's files | [`connection.server`](EXCHANGE_REFERENCE.md#connectionserver) |
 | DNS resolver | DNS, UDP and TCP 53 | Out | The server's name; nothing when the server is named by address | The host, or `--dns` ([An allowlist for an SFTP exchange](#an-allowlist-for-an-sftp-exchange)) |
-| Provisioning endpoint | HTTPS, 443 | Out, before each run, online invite, accept or quick exchange in start mode, once per invitation in create mode | A request to start or create the server, with optional credentials | [On-demand server provisioning](EXCHANGE_REFERENCE.md#on-demand-server-provisioning) |
+| Provisioning endpoint | HTTPS, 443 | Out, before each run, online invite, accept or quick exchange | A request to start the server, with optional credentials | [On-demand server provisioning](EXCHANGE_REFERENCE.md#on-demand-server-provisioning) |
 
 `alcove doctor host-key` dials the same SFTP endpoint and sends no credential ([CLI.md](CLI.md#reading-a-host-key-with-doctor-host-key)).
 
@@ -40,7 +40,7 @@ Not documented for any role: the ports and transports of a direct (non-relayed) 
 | Cloudflare's TURN credential API, `rtc.live.cloudflare.com` | HTTPS, 443 | Out, only where a `turn` entry names Cloudflare as its provider: as the run is prepared, before a later connection attempt that would outlast the credential, and on `alcove relay check` | Your own Cloudflare account's TURN key id and API token; the credential it issues | [`connection.turn`](EXCHANGE_REFERENCE.md#connectionturn) |
 | WebSocket relay | `wss:`, 443 | Out, as the run starts waiting for the partner | The exchange id and role; the exchange's messages when no WebRTC path opens | [`connection.websocket_relay`](EXCHANGE_REFERENCE.md#connectionwebsocket_relay) |
 | Relay registrar | HTTPS, 443; the url's port when it names one (the reference registrar's own is 8443) | Out: `alcove relay enroll`; after each run that rotates the key; before contacting the partner when the last registration is unconfirmed; before connecting at an invitation's registrar; and on `alcove relay check` where the run would enroll there | The exchange id and its relay key (a rotation signed with the key it replaces); the relay-owner token on `relay enroll` only | [Registering the relay key at your relay](CLI.md#registering-the-relay-key-at-your-relay) |
-| Provisioning endpoint | HTTPS, 443 | Out, before each run, online invite, accept or quick exchange in start mode, once per invitation in create mode | A request to start or create the server, with optional credentials | [On-demand server provisioning](EXCHANGE_REFERENCE.md#on-demand-server-provisioning) |
+| Provisioning endpoint | HTTPS, 443 | Out, before each run, online invite, accept or quick exchange | A request to start the server, with optional credentials | [On-demand server provisioning](EXCHANGE_REFERENCE.md#on-demand-server-provisioning) |
 | Partner's computer | WebRTC data channel; ports not documented | Both, by ICE | The exchange, under application-layer encryption | -- |
 
 To find which of these a failed run could not reach, see [When a WebRTC exchange does not connect](CLI.md#when-a-webrtc-exchange-does-not-connect) and [Checking the relay of a WebRTC exchange](CLI.md#checking-the-relay-of-a-webrtc-exchange).
