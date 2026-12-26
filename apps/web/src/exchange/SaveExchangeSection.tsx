@@ -139,7 +139,7 @@ export function SaveExchangeSection({
             description="Optional. When blank, add it to the file before you run it."
             classNames={{ input: styles.mono }}
             value={fields.username}
-            autoComplete="off"
+            autoComplete="username"
             onChange={(event) =>
               onFields({ ...fields, username: event.currentTarget.value })
             }
