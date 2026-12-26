@@ -30,13 +30,12 @@ import {
 } from "@alcove/csv/csvDelimiter";
 import {
   AuthenticationSchema,
-  ConnectionConfigAwaitingAddressSchema,
   ConnectionConfigSchema,
   StoredRecordConnectionConfigSchema,
   isSftpRelayKey,
   isTurnServerOnlyKey,
 } from "@alcove/connection-settings/connection";
-import type { ConnectionConfigAwaitingAddress } from "@alcove/connection-settings/connection";
+import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import { StandardizationSchema } from "@alcove/linkage-terms/standardizationSchema";
 import {
   MetadataSchema,
@@ -88,18 +87,7 @@ export const StoredRecordExchangeSpecSchema = exchangeSpecSchema(
   StoredRecordConnectionConfigSchema,
 );
 
-/**
- * {@link ExchangeSpecSchema} for a file whose create-mode server may leave its
- * `host` out: its connection reads under
- * {@link ConnectionConfigAwaitingAddressSchema}, as `alcove invite` reads it.
- */
-const AwaitingAddressExchangeSpecSchema = exchangeSpecSchema(
-  ConnectionConfigAwaitingAddressSchema,
-);
-
-function exchangeSpecSchema<C extends ConnectionConfigAwaitingAddress>(
-  connection: z.ZodType<C>,
-) {
+function exchangeSpecSchema(connection: z.ZodType<ConnectionConfig>) {
   return z
     .strictObject({
       // The file's format version, distinct from linkageTerms.version. Absent
@@ -212,14 +200,6 @@ function exchangeSpecSchema<C extends ConnectionConfigAwaitingAddress>(
 
 export type ExchangeSpec = z.infer<typeof ExchangeSpecSchema>;
 
-/**
- * An {@link ExchangeSpec} whose create-mode server may have no `host` yet
- * ({@link parseExchangeSpecAwaitingAddress}).
- */
-export type ExchangeSpecAwaitingAddress = Omit<ExchangeSpec, "connection"> & {
-  connection: ConnectionConfigAwaitingAddress;
-};
-
 // --- Parse -------------------------------------------------------------------
 
 /**
@@ -270,25 +250,6 @@ export function parseExchangeSpec(
 }
 
 /**
- * {@link parseExchangeSpec} for a reader that connects to nothing: a server
- * whose create-mode `provision` block has not yet supplied its `host` is
- * taken, as `alcove invite` takes it. Every other refusal holds.
- *
- * @throws {ZodError} as {@link parseExchangeSpec} does.
- */
-export function parseExchangeSpecAwaitingAddress(
-  raw: unknown,
-): ExchangeSpecAwaitingAddress {
-  const result = safeParseWith(
-    AwaitingAddressExchangeSpecSchema,
-    raw,
-    EXCHANGE_FILE_VERSION_POLICY,
-  );
-  if (!result.success) throw result.error;
-  return result.data;
-}
-
-/**
  * {@link parseExchangeSpec} for the document a web record's backup holds: a
  * relay url list holding a refused url is kept as written
  * ({@link StoredRecordExchangeSpecSchema}). Every other refusal holds.
@@ -317,18 +278,18 @@ export function safeParseExchangeSpec(
   return safeParseWith(ExchangeSpecSchema, raw, policy);
 }
 
-function safeParseWith<S extends ExchangeSpecAwaitingAddress>(
-  schema: z.ZodType<S>,
+function safeParseWith(
+  schema: z.ZodType<ExchangeSpec>,
   raw: unknown,
   policy: FormatVersionPolicy,
-): z.ZodSafeParseResult<S> {
+): z.ZodSafeParseResult<ExchangeSpec> {
   // A synthesized failure holds no `data`, so the cast's output type is never
   // read (as in safeParseCamelized).
   const failure = (
     issues: Array<z.core.$ZodIssue>,
-  ): z.ZodSafeParseResult<S> => ({
+  ): z.ZodSafeParseResult<ExchangeSpec> => ({
     success: false,
-    error: new z.ZodError(issues) as z.ZodError<S>,
+    error: new z.ZodError(issues) as z.ZodError<ExchangeSpec>,
   });
   const newer = newerExchangeFileIssue(raw, policy);
   if (newer !== undefined) return failure([newer]);
@@ -441,7 +402,7 @@ export function atLowestExchangeFileVersion(
  */
 function exchangeFileVersionIssues(
   camelized: unknown,
-  parsed: ExchangeSpecAwaitingAddress,
+  parsed: ExchangeSpec,
   policy: FormatVersionPolicy,
 ): Array<z.core.$ZodIssue> {
   return formatVersionBelowNeededIssues(

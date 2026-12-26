@@ -406,16 +406,15 @@ export function resolveHostKeyFingerprintRef(
 /**
  * A `server.provision` block with its auth `@path` references read, for a
  * command that sends the call from a connection block it did not load through
- * {@link resolveExchangeSpecRefs}, its auth given at `names` and written as
- * `asWritten` holds. The input is not mutated.
+ * {@link resolveExchangeSpecRefs}, its auth given at `names`. The input is not
+ * mutated.
  */
 export function resolveServerProvisionAtSignRefs(
   provision: ServerProvision,
   names: HttpAuthReferenceNames,
-  asWritten: ReferencesAsWritten = new Map(),
 ): ServerProvision {
   const resolved = structuredClone(provision);
-  resolveHttpAuthAtSignRefs(resolved.auth, names, asWritten);
+  resolveHttpAuthAtSignRefs(resolved.auth, names, new Map());
   return resolved;
 }
 

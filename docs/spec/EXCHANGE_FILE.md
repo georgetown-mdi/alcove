@@ -145,14 +145,15 @@ A command that writes a path given on the command line into the file (`pathToSav
 
 ## The `server.provision` block
 
-`connection.server.provision` states an HTTPS endpoint a run calls before it connects to its server, or that `alcove invite` calls to make a new server. It is a sub-object of `connection.server` on the `sftp` and `webrtc` channels; a `filedrop` connection has no primary server and no block (`serverProvisionOf`, `packages/core/src/config/serverProvision.ts`). The field table is [On-demand server provisioning](../EXCHANGE_REFERENCE.md#on-demand-server-provisioning), and the request and its answers are [Server-provisioning endpoint call](SFTP_CONNECTION.md#server-provisioning-endpoint-call).
+`connection.server.provision` states an HTTPS endpoint a run calls before it connects to its server. It is a sub-object of `connection.server` on the `sftp` and `webrtc` channels; a `filedrop` connection has no primary server and no block (`serverProvisionOf`, `packages/core/src/config/serverProvision.ts`). The field table is [On-demand server provisioning](../EXCHANGE_REFERENCE.md#on-demand-server-provisioning), and the request and its answers are [Server-provisioning endpoint call](SFTP_CONNECTION.md#server-provisioning-endpoint-call).
 
 A `bearer` or `password` in the block's `auth` may be an `@path` reference, resolved as [Local paths the file names](#local-paths-the-file-names) sets out.
+
+`mode` is `start`, or absent. The schema also accepts `create`, because files made for 0.9.0-beta.1 and 0.9.0-beta.2 state it, and no command calls the endpoint of such a block. A refusal of another value names `start` alone.
 
 ### Who writes it
 
 - **The operator.** Authors it in the file by hand. A configuration saved from an online `alcove invite` or `alcove accept`, or a quick exchange with `--save`, keeps the block `--server-provision` stated, its credential as the `@path` reference given and not the secret.
-- **`alcove invite`.** Writes only the server's address fields, never a field of the block.
 - **The mint layer.** Builds none: an exchange file's locator types have no `provision` field.
 - **The invitation.** Carries none; each party states its own endpoint and credential.
 

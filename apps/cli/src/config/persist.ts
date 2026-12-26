@@ -50,10 +50,10 @@ import { isMap } from "yaml";
 import type { Document } from "yaml";
 
 /**
- * Refuse a run, before it opens a connection or creates a server, whose
+ * Refuse a run, before it opens a connection or makes an invitation, whose
  * configuration file at `configPath` puts a YAML anchor, alias, or merge key
  * on a key path the run may write once it has made contact
- * ({@link exchangeRunConfigWrites}) or created the server: the check
+ * ({@link exchangeRunConfigWrites}) or made the invitation: the check
  * {@link editConfigInPlace} makes at that write, made where stopping costs
  * the partner nothing. Nothing is written. `stoppedBefore` names the
  * step the refusal comes ahead of, `connecting` unless given.

@@ -1028,7 +1028,8 @@ describe("what the load refuses", () => {
     expect(message).not.toContain("70000");
   });
 
-  /** A document whose server is created by `alcove invite`, `host` left out. */
+  /** A document whose server states a `provision` block with `mode: create`,
+   * `host` left out. */
   function createModeDocument(
     channel: "sftp" | "webrtc",
     server: Record<string, unknown> = {},
@@ -1051,14 +1052,10 @@ describe("what the load refuses", () => {
   }
 
   test.each(["sftp", "webrtc"] as const)(
-    "a %s create-mode server with no host, with the invite step and no file value",
+    "a %s server with mode create and no host, naming the host and no file value",
     (channel) => {
       const message = refusal(createModeDocument(channel, { port: 2222 }));
-      expect(message).toBe(
-        "The alcove.yaml in your working folder has no server yet: its " +
-          "server is created when you make the invitation. Go through the " +
-          "steps and choose Create invitation.",
-      );
+      expect(message).toContain("connection.server.host");
       expect(message).not.toMatch(/from-file|2222/);
     },
   );
