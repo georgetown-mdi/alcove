@@ -199,7 +199,7 @@ function managedDetail({
       resetAccounting: () => Promise.resolve(),
       retryAccountingRead: () => undefined,
       retryParkedResultsRead: () => undefined,
-      removeMayHaveSentRun: () => Promise.resolve(),
+      removeMayHaveSentRun: () => Promise.resolve(true),
       clearParked: () => Promise.resolve(),
       saveLocalFields: () => Promise.resolve(),
       grantWorkingFolder: () => Promise.resolve(),
@@ -3980,7 +3980,7 @@ describe("a run whose record never reached the accounting", () => {
       unrecordedRunFlagged?: boolean;
       onFileUnfiledDisclosures?: () => Promise<void>;
       onUnrecordedRunFlagShown?: () => void;
-      onRemoveMayHaveSent?: (at: string) => Promise<void>;
+      onRemoveMayHaveSent?: (at: string) => Promise<boolean>;
       runInFlight?: boolean;
     } = {},
   ) {
@@ -3996,7 +3996,7 @@ describe("a run whose record never reached the accounting", () => {
           fileUnfiled:
             overrides.onFileUnfiledDisclosures ?? (() => Promise.resolve()),
           removeMayHaveSentRun:
-            overrides.onRemoveMayHaveSent ?? (() => Promise.resolve()),
+            overrides.onRemoveMayHaveSent ?? (() => Promise.resolve(true)),
           runInFlight: overrides.runInFlight ?? false,
         },
       }),
@@ -4106,15 +4106,15 @@ describe("a run whose record never reached the accounting", () => {
     ],
   };
 
-  const checkedButtons = () =>
-    page.getByRole("button", { name: "I have checked this run" });
+  const removeButtons = () =>
+    page.getByRole("button", { name: "Remove from this warning" });
 
   test("each run that may have sent has its own removal, naming its time", async () => {
-    const onRemoveMayHaveSent = vi.fn(() => Promise.resolve());
+    const onRemoveMayHaveSent = vi.fn(() => Promise.resolve(true));
     renderUnfiled(MAY_HAVE_SENT, { onRemoveMayHaveSent });
 
-    await expect.element(checkedButtons().first()).toBeInTheDocument();
-    const buttons = checkedButtons().elements();
+    await expect.element(removeButtons().first()).toBeInTheDocument();
+    const buttons = removeButtons().elements();
     expect(buttons).toHaveLength(2);
     expect(
       buttons.map(
@@ -4138,22 +4138,28 @@ describe("a run whose record never reached the accounting", () => {
       onRemoveMayHaveSent: () => Promise.reject(new Error("quota exceeded")),
     });
 
-    await checkedButtons().first().click();
+    await removeButtons().first().click();
 
     await expect
-      .element(page.getByText("Could not remove the run.", { exact: false }))
+      .element(
+        page.getByText(
+          "Could not remove the run from this warning. It is still listed. " +
+            "Reload this page and try again.",
+        ),
+      )
       .toBeInTheDocument();
-    expect(checkedButtons().elements()).toHaveLength(2);
+    expect(removeButtons().elements()).toHaveLength(2);
     expect(
       page.getByText("Removed the run of", { exact: false }).query(),
     ).toBeNull();
+    expect(page.getByText("is under way", { exact: false }).query()).toBeNull();
   });
 
   test("no run is removable while a run of the exchange is under way", async () => {
     renderUnfiled(MAY_HAVE_SENT, { runInFlight: true });
 
-    await expect.element(checkedButtons().first()).toBeDisabled();
-    await expect.element(checkedButtons().nth(1)).toBeDisabled();
+    await expect.element(removeButtons().first()).toBeDisabled();
+    await expect.element(removeButtons().nth(1)).toBeDisabled();
     await expect
       .element(
         page.getByText("A run of this exchange is under way.", {
@@ -4302,8 +4308,8 @@ describe("removing a run that may have sent from the stored exchange", () => {
     return stored;
   }
 
-  const checkedButtons = () =>
-    page.getByRole("button", { name: "I have checked this run" });
+  const removeButtons = () =>
+    page.getByRole("button", { name: "Remove from this warning" });
 
   async function notedInstants(id: string) {
     const read = await readUnfiledDisclosures(id);
@@ -4315,12 +4321,12 @@ describe("removing a run that may have sent from the stored exchange", () => {
     const before = await getManagedExchange(stored.id);
     const accounting = await readDisclosureAccounting(stored.id);
     app.render(createElement(ManagedRunSurface, { id: stored.id }));
-    await expect.element(checkedButtons().first()).toBeEnabled();
+    await expect.element(removeButtons().first()).toBeEnabled();
     const heading = page.getByRole("heading", {
       name: "Accounting of disclosures",
     });
 
-    await checkedButtons().first().click();
+    await removeButtons().first().click();
 
     await expect
       .element(
@@ -4330,10 +4336,10 @@ describe("removing a run that may have sent from the stored exchange", () => {
       )
       .toBeInTheDocument();
     await expect.element(heading).toHaveFocus();
-    expect(checkedButtons().elements()).toHaveLength(1);
+    expect(removeButtons().elements()).toHaveLength(1);
     expect(await notedInstants(stored.id)).toEqual([UNBUILT_AT, SECOND_AT]);
 
-    await checkedButtons().click();
+    await removeButtons().click();
 
     await expect
       .element(
@@ -4356,27 +4362,43 @@ describe("removing a run that may have sent from the stored exchange", () => {
     await expect
       .element(page.getByText("A run's record is missing", { exact: false }))
       .toBeInTheDocument();
-    expect(checkedButtons().query()).toBeNull();
+    expect(removeButtons().query()).toBeNull();
   });
 
   test("removes nothing while a run the page has not seen holds the exchange", async () => {
     const stored = await savedWithNotedRuns();
     // The page's reading of the lock is a poll, so a run can start after it.
-    vi.spyOn(navigator.locks, "query").mockResolvedValue({
-      held: [],
-      pending: [],
-    });
+    const query = vi
+      .spyOn(navigator.locks, "query")
+      .mockResolvedValue({ held: [], pending: [] });
     app.render(createElement(ManagedRunSurface, { id: stored.id }));
-    await expect.element(checkedButtons().first()).toBeEnabled();
+    await expect.element(removeButtons().first()).toBeEnabled();
+
+    const underWay = page.getByText("A run of this exchange is under way.", {
+      exact: false,
+    });
+    const failure = page.getByText("Could not remove the run", {
+      exact: false,
+    });
 
     await withManagedExchangeLock(stored.id, async () => {
-      await checkedButtons().first().click();
-      await expect
-        .element(page.getByText("Could not remove the run.", { exact: false }))
-        .toBeInTheDocument();
+      // No reading answers from here, so only the refusal can show the run.
+      query.mockReturnValue(new Promise<LockManagerSnapshot>(() => undefined));
+      await removeButtons().first().click();
+      await expect.element(underWay).toBeInTheDocument();
+      await expect.element(removeButtons().first()).toBeDisabled();
+      await expect.element(removeButtons().nth(1)).toBeDisabled();
+      expect(failure.query()).toBeNull();
     });
+    query.mockRestore();
 
-    expect(checkedButtons().elements()).toHaveLength(2);
+    await expect.element(removeButtons().first()).toBeEnabled();
+    expect(underWay.query()).toBeNull();
+    expect(failure.query()).toBeNull();
+    expect(
+      page.getByText("Removed the run of", { exact: false }).query(),
+    ).toBeNull();
+    expect(removeButtons().elements()).toHaveLength(2);
     expect(await notedInstants(stored.id)).toEqual([
       UNBUILT_AT,
       FIRST_AT,

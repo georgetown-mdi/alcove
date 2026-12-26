@@ -192,9 +192,9 @@ export interface ManagedRunSurfaceHost {
    * where the store refused it or the accounting cannot be appended to. */
   fileUnfiled: () => Promise<void>;
   /** Remove the entry of the run that may have sent at `at`, which the operator
-   * has checked. Rejects, removing nothing, while a run of the exchange holds
-   * its lock or where the write fails. */
-  removeMayHaveSentRun: (at: string) => Promise<void>;
+   * has checked. Resolves false, removing nothing, while a run of the exchange
+   * holds its lock; rejects where the removal fails. */
+  removeMayHaveSentRun: (at: string) => Promise<boolean>;
   /** Delete the accounting this build cannot read, then re-read; rejects on a
    * store failure. */
   resetAccounting: () => Promise<void>;
@@ -865,14 +865,24 @@ export function useManagedRunSurface(
 
   // Under the run lock, since a run's entry is the only statement of it until
   // the run ends. The note alone is read again, so the section stays on screen.
-  async function removeMayHaveSentRun(at: string): Promise<void> {
-    await withManagedExchangeLock(id, () => dropMayHaveSentRun(id, at), {
-      ifAvailable: true,
-    });
+  async function removeMayHaveSentRun(at: string): Promise<boolean> {
+    try {
+      await withManagedExchangeLock(id, () => dropMayHaveSentRun(id, at), {
+        ifAvailable: true,
+      });
+    } catch (error) {
+      if (error instanceof ManagedExchangeLockUnavailableError) {
+        lockRefused();
+        return false;
+      }
+      whenDiagnostic(() => console.error(error));
+      throw error;
+    }
     dispatchSurface({
       type: "unfiled-disclosures-read",
       read: await readUnfiledDisclosures(id),
     });
+    return true;
   }
 
   // Destroy the accounting this build cannot read, then re-read it: the surface

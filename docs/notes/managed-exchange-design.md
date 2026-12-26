@@ -208,6 +208,7 @@ Two tabs of the same origin cannot both enter it: the second waits or is refused
 So a scheduled run and an operator-opened tab, or two tabs, on one device cannot fork the secret by racing a run, and no two of them exchange with the partner for one record at the same time.
 
 Runs take the lock, attended and scheduled, and so do the writes that replace the secret or change where a run's key is registered: a re-invite, relay enrollment and stopping registration, and an import's replace of the stored record.
+So does the removal of a run that may have sent, which is neither kind of write: a run's entry is the only statement of that run until it ends.
 A run holds it for minutes and a scheduled window for hours, so a control that takes it is out of reach for exactly the stretch an operator is most likely to be on the page.
 The exports and the terms writes therefore take no lock and stay offered during a run.
 None of them replaces the secret, and a run reads its terms and its secret when it takes the lock, so a terms write landing mid-run changes the next run, not this one.

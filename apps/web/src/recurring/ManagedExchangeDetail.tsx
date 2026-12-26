@@ -1394,7 +1394,7 @@ function DisclosureAccountingView({
   /** Whether a run of this exchange is under way in any window or tab, which
    * withholds removing a run that may have sent. */
   runInFlight: boolean;
-  onRemoveMayHaveSent: (at: string) => Promise<void>;
+  onRemoveMayHaveSent: (at: string) => Promise<boolean>;
   /** Fired where the flag's alert renders, which is what drops the flag (see
    * {@link UnrecordedRunAlert}). */
   onUnrecordedRunFlagShown: () => void;
@@ -1411,7 +1411,7 @@ function DisclosureAccountingView({
     button: HTMLElement,
   ): Promise<void> {
     setRemovedAnnouncement("");
-    await onRemoveMayHaveSent(at);
+    if (!(await onRemoveMayHaveSent(at))) return;
     setRemovedAnnouncement(`Removed the run of ${when} from the warning.`);
     const focused = document.activeElement;
     if (focused === button || focused === document.body)
@@ -1684,8 +1684,8 @@ function MayHaveSentAlert({
   onRemove: RemoveMayHaveSent;
 }) {
   const [removeFailed, setRemoveFailed] = useState(false);
-  // A second press during the write would meet the first one's lock and report
-  // a failure. Disabling the button instead would drop its focus.
+  // A second press during the write would meet the first one's lock and read
+  // as a run under way. Disabling the button instead would drop its focus.
   const removing = useRef(false);
   const idPrefix = useId();
 
@@ -1729,7 +1729,7 @@ function MayHaveSentAlert({
             disabled={runInFlight}
             onClick={(event) => remove(run, event.currentTarget)}
           >
-            I have checked this run
+            Remove from this warning
           </Button>
         </div>
       ))}
@@ -1738,6 +1738,8 @@ function MayHaveSentAlert({
         ends. If not, and you keep an account of disclosures, check that it has{" "}
         {runs.length === 1 ? "this run" : "these runs"}. Your partner can tell
         you whether they received anything. You can run this exchange again.
+        {!runInFlight &&
+          " Once you have checked a run, you can remove it from this warning."}
       </p>
       {runInFlight && (
         <p className={styles.small}>
@@ -1747,8 +1749,8 @@ function MayHaveSentAlert({
       )}
       {removeFailed && (
         <p className={styles.small}>
-          Could not remove the run. Try again once no run of this exchange is
-          under way.
+          Could not remove the run from this warning. It is still listed. Reload
+          this page and try again.
         </p>
       )}
     </Alert>
