@@ -32,12 +32,10 @@ import {
   encodeManagedExchangeArtifact,
   serializeManagedExchangeArtifact,
 } from "./managedExchangeArtifact";
-import {
-  refuseManagedRelayUrlHold,
-  runnableManagedExchangeOrRefuse,
-} from "./managedExchangeRecord";
 import { backupLocationNameFits } from "./managedLocalStateShape";
+import { backupRefusal } from "./managedCommandLineDocument";
 import { composeManagedCronExport } from "./managedCronExport";
+import { runnableManagedExchangeOrRefuse } from "./managedExchangeRecord";
 import { storedWorkingDirectoryUsable } from "./managedWorkingDirectory";
 
 import type {
@@ -93,11 +91,11 @@ export interface ManagedExportDeps {
 /** The bytes of a backup of `record`: the one composition every backup file
  * holds, downloaded or written into the working folder.
  *
- * @throws {Error} if the record holds a configuration only.
- * @throws {ManagedRelayUrlHeldError} if a relay url holds the record's runs,
- *   which the backup's restore would refuse. */
+ * @throws {Error} if the record holds a configuration only, or what a
+ *   restore refuses ({@link backupRefusal}). */
 function backupArtifactBytes(record: ManagedExchangeRecord): string {
-  refuseManagedRelayUrlHold(record, "backed up");
+  const refusal = backupRefusal(record);
+  if (refusal !== undefined) throw new Error(refusal);
   return serializeManagedExchangeArtifact(
     encodeManagedExchangeArtifact(runnableManagedExchangeOrRefuse(record)),
   );
@@ -128,9 +126,8 @@ interface ManagedBackupResult {
  * Returns the mark instant, the file name, and the record read, so the host
  * renders the same instant it persisted.
  *
- * @throws {Error} if no record with `id` exists.
- * @throws {ManagedRelayUrlHeldError} if a relay url holds the record's runs;
- *   no marker is stamped.
+ * @throws {Error} if no record with `id` exists, or a restore would refuse the
+ *   backup ({@link backupRefusal}); no marker is stamped.
  * @throws {ZodError} if the stored record or its sibling entry is invalid.
  */
 export async function exportManagedBackup(

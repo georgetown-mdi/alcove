@@ -7,6 +7,7 @@ import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { dateTimeLabel } from "@psi/formatting";
 
 import { SFTP_RECORD_FIELDS } from "../../utils/sftpNoShow";
+import { heldRecordFields } from "../../utils/heldRecords";
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 
 import type {
@@ -410,6 +411,65 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
       });
 
     expect(forDisposition("desynced")).toEqual(forDisposition("failed"));
+  });
+});
+
+describe("betweenVisitNotice: a window passed while a setting holds the runs", () => {
+  test.each([
+    {
+      kind: "a url in its own relay",
+      tag: "own-relay:turn:1",
+      title: "Runs are held until a relay url is fixed",
+      line:
+        "Runs are held: a url in TURN server urls cannot be used. Correct it " +
+        "under Connection settings on the exchange's page.",
+    },
+    {
+      kind: "the coordination server of the accepting party",
+      tag: "coordination-server:host",
+      title: "Runs are held until a setting is corrected",
+      line:
+        "Runs are held: the coordination server in your partner's invitation " +
+        "cannot be used. Ask your partner for a new invitation, and accept it.",
+    },
+    {
+      kind: "a standardization step",
+      tag: "configuration:standardization.0.steps.0.params",
+      title: "Runs are held until a setting is corrected",
+      line:
+        'Runs are held: standardization, step 1 for "last_name" cannot be ' +
+        "used. Open the exchange to see how to correct it.",
+    },
+  ])("$kind is named with its step", ({ kind, tag, title, line }) => {
+    expect(
+      betweenVisitNotice({
+        record: record({
+          ...heldRecordFields(kind),
+          label: "Riverbend quarterly",
+        }),
+        local: undefined,
+        caughtUpMisses: 0,
+        heldWindows: 1,
+        now: NOW,
+      }),
+    ).toEqual({
+      kind: "setting-held",
+      title,
+      body: `Riverbend quarterly did not run in its last scheduled window. ${line}`,
+      tag: `riverbend|setting-held:${tag}`,
+    });
+  });
+
+  test("a hold corrected before the notice says nothing", () => {
+    expect(
+      betweenVisitNotice({
+        record: record(),
+        local: undefined,
+        caughtUpMisses: 0,
+        heldWindows: 1,
+        now: NOW,
+      }),
+    ).toBeUndefined();
   });
 });
 

@@ -3,6 +3,9 @@ import { useState } from "react";
 import { Alert, Button } from "@mantine/core";
 import { Link } from "@tanstack/react-router";
 
+import { COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+
 import { dateLabel } from "@psi/formatting";
 import { deriveManagedBackupState } from "@psi/managed/managedBackupState";
 
@@ -51,10 +54,21 @@ interface BackupPanelProps {
   /** Whether this copy has a schedule on, which the notice beside the download
    * names. */
   scheduleOn: boolean;
-  /** Whether the download is withheld: a relay url holds the exchange's runs,
-   * and the backup's restore would refuse it. */
-  withheld: boolean;
+  /** Why no backup of this exchange can be made, shown in place of the
+   * download; absent where one can. */
+  refusal?: string;
   onBackUp: () => void;
+}
+
+/** Why no backup can be made, in place of a control that downloads one. */
+export function BackupRefusedAlert({ refusal }: { refusal: string }) {
+  return (
+    <Alert color="warn" title="No backup can be made" mb="sm">
+      {redactAndSanitizeForDisplay(refusal, {
+        maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+      })}
+    </Alert>
+  );
 }
 
 /** The pre-run backup panel: the derived backup state ("backed up as of <date>" or
@@ -71,7 +85,7 @@ export function BackupPanel({
   failed,
   runInFlight,
   scheduleOn,
-  withheld,
+  refusal,
   onBackUp,
 }: BackupPanelProps) {
   const state = deriveManagedBackupState(marker);
@@ -112,12 +126,14 @@ export function BackupPanel({
           Nothing changed here; try again.
         </Alert>
       )}
-      {!withheld && (
+      {refusal === undefined ? (
         <Button mt="sm" variant="default" onClick={onBackUp} loading={busy}>
           Download a backup
         </Button>
+      ) : (
+        <BackupRefusedAlert refusal={refusal} />
       )}
-      {!withheld && runInFlight && (
+      {refusal === undefined && runInFlight && (
         <p className={styles.small}>{RUN_IN_FLIGHT_EXPORT_NOTE}</p>
       )}
     </div>

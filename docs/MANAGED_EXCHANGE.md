@@ -554,6 +554,9 @@ fires for each of these:
   exchange that never saved its rotated secret, or a restore from a backup, it
   names the cause and the re-invite, once (see [A missed window is neither
   desync nor attack](#a-missed-window-is-neither-desync-nor-attack)).
+- **A window passed while a setting held the runs.** Sent once, however many
+  windows pass, it names the setting and the step (see [When a setting holds the
+  runs](#when-a-setting-holds-the-runs)).
 - **A run failed and needs you.** The title says what comes next, and the text
   says what happened and the step. At your next visit, the recurring exchanges
   list names the cause.
@@ -615,6 +618,9 @@ The app never asks for notification permission on its own: the prompt follows a
 press of **Notify me between visits**, shown with the recurring exchanges and
 only in the installed app. Each notification names the exchange by its label and
 shows the next window's time and how many windows have been missed in a row.
+Where a setting holds the runs, it shows that setting's name, which can include
+a column name from the exchange's cleaning steps, and never a value, a url, or a
+host.
 The operating system may show it on a locked screen or mirror it to your other
 devices. A denied permission, a dismissed prompt, a browser with no
 notification support, and never turning it on all mean nothing is shown between
@@ -945,6 +951,58 @@ The note blocks nothing: the run control, the cadence, and the unattended
 windows stay as they are. It shows nothing where the time cannot be read, where
 the exchange has no successful run, or where the exchange has no schedule.
 
+### When a setting holds the runs
+
+A saved exchange can hold a setting no run can use, such as a coordination
+server with a path written in its host, or a relay url with a port of 99999.
+The exchange still opens, but it does not run, on its schedule or from its
+page, and a scheduled window that passes meanwhile is not counted as missed. It
+can be backed up unless a setting may hold a credential, such as a relay url
+with a user name in it; the page then says what to do. Its page and its row in
+the list name the setting:
+
+- **Your own relay url, or the coordination server of an exchange you invited
+  your partner to.** Correct it under **Connection settings** on the exchange's
+  page and save.
+- **What your partner's invitation set.** Ask your partner to invite you again,
+  and accept the new invitation.
+- **A setting this app does not edit**, such as the SFTP host or username or a
+  cleaning step of your own. Export the exchange for the command line, correct
+  the setting in the `alcove.yaml`, remove the exchange here, and import the
+  `alcove.yaml` and `.alcove.key` together. Or set up the exchange again with
+  your partner. For an SFTP exchange that signs in with this browser's key, also
+  write `@` and a key file's path at `private_key` before the import.
+
+Removing the exchange and importing its two files loses what the files do not
+hold. Note these first, and set them again after the import:
+
+- the label, the schedule, and the working folder
+- your own STUN and WebSocket relay urls, and your own TURN urls, which the
+  files hold only for an exchange enrolled at a relay registrar
+- the API token of a Cloudflare TURN key, and whether the exchange uses this
+  site's relay server
+- the SFTP sign-in key: this browser makes a new one, whose line on the
+  exchange's page the server's administrator adds to the account before the next
+  run
+
+The run history, the accounting of disclosures, and any results kept here are
+deleted with the exchange and do not come back, so export the accounting and
+download the results first. The import asks again for your signing key, and for
+the relay and your side of an SFTP exchange. Your partner has nothing to do,
+unless they administer the SFTP server: the files hold the current shared
+secret. Turn on the same schedule you agreed with them.
+
+Runs start again once the setting is corrected. An exchange restored from a
+backup that holds such a setting is held the same way. A cleaning step in the
+agreed terms does not hold the runs.
+
+No backup is made of an exchange whose settings hold a credential written as a
+value, or a relay url that may hold one, since this app would refuse to restore
+it. Its page names the setting and the step: correct your own relay url under
+**Connection settings**, ask your partner for a new invitation where theirs set
+the url, and otherwise set the exchange up again with your partner, leaving that
+setting out.
+
 ## Running from one device
 
 A recurring exchange runs from one browser on one device. Two copies that both
@@ -1232,8 +1290,9 @@ What the import accepts:
 - **A file Alcove itself would load**, or a refusal naming the fields to fix. A
   file from a newer version of Alcove is refused as one, and a setting this app
   does not recognize as possibly from one; reload the page and import the file
-  again. A cleaning step this app does not know is imported, and a run is refused
-  on it.
+  again. A cleaning step this app does not know is imported. One of your own holds the
+  runs ([When a setting holds the runs](#when-a-setting-holds-the-runs)), and a
+  run is refused on one in the agreed terms.
 - **A connection this app can hold.** A webrtc connection may hold a rendezvous
   address and its `allowed_relays`; a TURN credential or a PeerJS server key
   is refused by field name. A filedrop or sftp

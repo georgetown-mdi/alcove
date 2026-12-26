@@ -114,9 +114,11 @@ import {
   runnableManagedExchangeOrRefuse,
 } from "./managedExchangeRecord";
 import {
+  backupConnectionFieldsNotHeld,
   connectionFieldsNotHeld,
   fieldsOutsideComposableDocument,
   literalCredentialFields,
+  relayListsNotHeld,
   serverFieldsNotHeld,
 } from "./managedCommandLineDocument";
 import { buildManagedExchangeRecord } from "./managedRecordBuild";
@@ -344,11 +346,9 @@ function importedConnection(
   const connection = document.connection;
   const outside = [
     ...new Set([
-      ...connectionFieldsNotHeld(
-        source === "backup"
-          ? withoutRole(connection)
-          : withoutLocalConnectionFields(connection),
-      ),
+      ...(source === "backup"
+        ? backupConnectionFieldsNotHeld(connection)
+        : connectionFieldsNotHeld(withoutLocalConnectionFields(connection))),
       ...serverFieldsNotHeld(
         connection.channel,
         documentValueAt(raw, ["connection", "server"]),
@@ -601,6 +601,25 @@ export function refuseDocumentNotHeld(
 ): void {
   importedConnection(document, raw, "backup");
   refuseFieldsOutsideComposableDocument(document, "backup");
+}
+
+/**
+ * Refuse a backup file's own-relay setting holding a url a credential may be
+ * written in ({@link relayListsNotHeld}).
+ *
+ * @throws {ManagedConfigurationRefusedError} naming the refused lists.
+ */
+export function refuseOwnRelayNotHeld(ownRelay: OwnRelay | undefined): void {
+  const lists = relayListsNotHeld(ownRelay);
+  if (lists.length === 0) return;
+  throw new ManagedConfigurationRefusedError(
+    "This backup's own relay setting holds a url that names a user, sets a " +
+      "query other than transport, or holds another = sign, where a " +
+      "credential may be: " +
+      lists.map((kind) => `local.ownRelay.${kind}`).join(", ") +
+      ". This app does not store a credential. Take that part out of the url " +
+      "in the backup file and import it again.",
+  );
 }
 
 /**

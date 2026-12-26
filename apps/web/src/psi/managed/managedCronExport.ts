@@ -97,6 +97,7 @@ import {
   connectionFieldsNotHeld,
   fieldsOutsideComposableDocument,
   literalCredentialFields,
+  storedCredentialRefusal,
 } from "./managedCommandLineDocument";
 
 import {
@@ -230,7 +231,10 @@ const IMPORT_AGAIN_THEN_EXPORT =
  * content the import would have refused, reachable only through a hand-crafted
  * artifact.
  */
-function heldConnectionOrRefuse(exchangeFile: ExchangeSpec): ConnectionConfig {
+function heldConnectionOrRefuse({
+  exchangeFile,
+  sharedSecret,
+}: ManagedExchangeRecord): ConnectionConfig {
   const connection = exchangeFile.connection;
   const outside = connectionFieldsNotHeld(connection);
   if (outside.length > 0)
@@ -242,11 +246,11 @@ function heldConnectionOrRefuse(exchangeFile: ExchangeSpec): ConnectionConfig {
   const literal = literalCredentialFields(connection);
   if (literal.length > 0)
     throw new Error(
-      "This exchange's connection settings state a credential as a value, " +
-        "which the command-line export cannot write. These fields hold a " +
-        "literal value where a file reference beginning with @ is needed: " +
-        `${literal.join(", ")}. ` +
-        IMPORT_AGAIN_THEN_EXPORT,
+      storedCredentialRefusal(
+        literal,
+        "exported for the command line",
+        sharedSecret !== undefined,
+      ),
     );
   return connection;
 }
@@ -445,8 +449,8 @@ function assertComposableDocumentFields(document: ExchangeSpec): void {
 function composeCronExportDocument(
   record: ManagedExchangeRecord,
 ): ExchangeSpec {
-  refuseManagedRelayUrlHold(record, "exported for the command line");
-  const connection = heldConnectionOrRefuse(record.exchangeFile);
+  refuseManagedRelayUrlHold(record);
+  const connection = heldConnectionOrRefuse(record);
   assertNoStoredAuthentication(record.exchangeFile);
   const identityFile = exportedIdentityFile(record);
   const document = ExchangeSpecSchema.parse({

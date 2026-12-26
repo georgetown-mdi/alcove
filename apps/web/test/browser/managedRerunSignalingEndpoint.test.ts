@@ -15,6 +15,7 @@ import {
   clearManagedExchanges,
   createManagedExchange,
   getManagedExchange,
+  updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
@@ -29,11 +30,10 @@ import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
 // An accepting party's attended re-run, from the Run button through the real
 // driver to the dial: the dial goes to the signaling server the record saved
-// from the invitation it accepted, never to this page's own server, and a
-// saved address that fails the invitation endpoint's validation stops the run
-// before anything is dialled, naming the exchange. An inviting party's run
-// from such a record stops with the exchange's own server setting as its
-// remedy.
+// from the invitation it accepted, never to this page's own server. A saved
+// address no run can use holds the runs before anything is dialled: an
+// accepting party is sent to its partner for a new invitation, an inviting
+// party to the exchange's own server setting.
 
 const LABEL = "Riverbend quarterly";
 
@@ -89,7 +89,7 @@ async function folderWithInput(
 
 const FOLDER_NAMES: Array<string> = [];
 
-/** A saved host the invitation endpoint's validation refuses. */
+/** A saved host no run can use. */
 const REFUSED_HOST = "partner.example@attacker.example";
 
 async function acceptorExchange(
@@ -153,57 +153,38 @@ describe("an accepting party's re-run", () => {
       .toBeInTheDocument();
   });
 
-  test("a saved address that fails validation stops the run before any dial, naming the exchange and offering no retry", async () => {
-    expectConsole("error", /ManagedSignalingEndpointRefusedError/);
-    const exchange = await acceptorExchange("rerun-refused-endpoint");
-    const created = await createManagedExchange({
-      ...exchange,
-      exchangeFile: composeManagedExchangeFile({
-        connection: { ...savedLocator, host: REFUSED_HOST },
-        linkageTerms,
+  test("a saved address no run can use holds the run, asking for a new invitation", async () => {
+    const created = await createManagedExchange(
+      await acceptorExchange("rerun-refused-endpoint", {
+        exchangeFile: composeManagedExchangeFile({
+          connection: { ...savedLocator, host: REFUSED_HOST },
+          linkageTerms,
+        }),
       }),
-    });
+    );
 
-    await pressRun(created.id);
+    app.render(createElement(ManagedRunSurface, { id: created.id }));
 
     await expect
       .element(
         page.getByText(
-          `The saved exchange "${LABEL}" cannot run: the coordination server ` +
-            "address it saved names a host that is not a host name or IP address alone " +
-            "(an IPv6 address in square brackets), " +
-            "so this app does not connect to it.",
+          "The coordination server in your partner's invitation cannot be used",
           { exact: false },
         ),
       )
       .toBeInTheDocument();
-    expect(dials.endpoints).toHaveLength(0);
-
-    const alert = page.getByRole("alert").filter({
-      hasText: "The saved coordination server address cannot be used",
-    });
-    await expect.element(alert).toBeInTheDocument();
-    const alertText = alert.element().textContent;
-    expect(alertText).toContain(
-      "Running it again stops the same way; this exchange needs a fresh " +
-        "invitation.",
+    await expect
+      .element(page.getByRole("button", { name: "Run exchange" }))
+      .toBeDisabled();
+    expect(app.container.textContent).toContain(
+      "until your partner invites you again and you accept the new invitation.",
     );
-    expect(alertText).not.toMatch(/try again/i);
-    expect(
-      page.getByText("The run could not be completed").elements(),
-    ).toHaveLength(0);
-    await expect
-      .element(page.getByText("Ask your partner to re-invite."))
-      .toBeInTheDocument();
-    await expect
-      .element(page.getByRole("link", { name: "Back to recurring exchanges" }))
-      .toBeInTheDocument();
+    expect(dials.endpoints).toHaveLength(0);
   });
 });
 
-describe("an inviting party's run from a record whose saved address a run refuses", () => {
-  test("stops, says where to change the server, and offers no fresh invitation", async () => {
-    expectConsole("error", /ManagedSignalingEndpointRefusedError/);
+describe("an inviting party's record whose saved address no run can use", () => {
+  test("holds the run until the server is corrected, keeping the secret", async () => {
     const exchange = await acceptorExchange("inviter-refused-endpoint", {
       side: "inviter",
       exchangeFile: composeManagedExchangeFile({
@@ -213,19 +194,27 @@ describe("an inviting party's run from a record whose saved address a run refuse
     });
     const created = await createManagedExchange(exchange);
 
-    await pressRun(created.id);
-    const alert = page.getByRole("alert").filter({
-      hasText: "The saved coordination server address cannot be used",
-    });
-    await expect.element(alert).toBeInTheDocument();
-    expect(alert.element().textContent).toContain(
-      "Running it again stops the same way. Change the coordination server " +
-        "under Connection settings on this exchange's page.",
-    );
+    app.render(createElement(ManagedRunSurface, { id: created.id }));
+    const runButton = page.getByRole("button", { name: "Run exchange" });
+    await expect
+      .element(
+        page.getByText(
+          "The Coordination server under Connection settings cannot be used",
+          { exact: false },
+        ),
+      )
+      .toBeInTheDocument();
+    await expect.element(runButton).toBeDisabled();
     expect(dials.endpoints).toHaveLength(0);
-    expect(
-      page.getByRole("button", { name: "Create a fresh invitation" }).query(),
-    ).toBeNull();
+
+    await flushPendingUpdates();
+    app.unmount();
+    await updateManagedExchangeLocalFields(created.id, {
+      signalingServer: { host: savedLocator.host, path: "/signal/" },
+    });
+    app.render(createElement(ManagedRunSurface, { id: created.id }));
+
+    await expect.element(runButton).toBeEnabled();
     expect((await getManagedExchange(created.id))?.sharedSecret).toBe(
       exchange.sharedSecret,
     );

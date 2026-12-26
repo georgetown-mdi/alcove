@@ -3,7 +3,7 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
-import { stringify as stringifyYaml } from "yaml";
+import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 import { readManagedCommandLineConfiguration } from "@psi/managed/managedCommandLineImport";
 
@@ -41,9 +41,15 @@ import {
 } from "@psi/managed/managedExchangeArtifact";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
+import { SFTP_RECORD_FIELDS } from "../../utils/sftpNoShow";
+import { managedRecordFixture } from "../../utils/managedRecordFixture";
+
+import type {
+  ManagedExchangeRecord,
+  RunnableManagedExchangeRecord,
+} from "@psi/managed/managedExchangeRecord";
 import type { ManagedStoredCopy } from "@psi/managed/managedPairRecognition";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
-import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { WebRTCConnectionConfig } from "@alcove/connection-settings/connection";
 import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
@@ -172,39 +178,124 @@ describe("a backup file the artifact schema rejects", () => {
   });
 });
 
-describe("a backup file holding a relay url this app refuses", () => {
-  test("names the setting, the url's position, the reason and the fix, never the url, for its own relay", () => {
-    const document = artifactDocument();
-    document.local = {
-      ...(document.local as Record<string, unknown>),
-      ownRelay: { turn: [], stun: ["stun:a.example.org,ftp:SECRET.example"] },
-    };
-
-    const reason = reasonForImporting(serialize(document));
-
-    expect(reason).toBe(
-      "This backup file's STUN server urls hold one this app does not " +
-        "accept: the 2nd stun url in the 1st entry must begin with stun: or " +
-        "stuns:, for example stun:stun.example.org:3478. Make that change in " +
-        "the backup file and import it again, or set up the exchange again.",
+describe("a backup file holding a relay url this app does not accept", () => {
+  /** The reason for the backup of a record with `fields`, whose `local` block and
+   * embedded connection hold `local` and `connection` beside what it does. */
+  function reasonFor({
+    fields = {},
+    local = {},
+    connection = {},
+  }: {
+    fields?: Partial<ManagedExchangeRecord>;
+    local?: Record<string, unknown>;
+    connection?: Record<string, unknown>;
+  }): string {
+    const document = encodeManagedExchangeArtifact(
+      runnableManagedExchangeOrRefuse(managedRecordFixture(fields)),
+    ) as unknown as Record<string, unknown>;
+    const file = parseYaml(document.exchangeDocument as string) as Record<
+      string,
+      unknown
+    >;
+    return reasonForImporting(
+      serialize({
+        ...document,
+        local: { ...(document.local as Record<string, unknown>), ...local },
+        exchangeDocument: stringifyYaml({
+          ...file,
+          connection: {
+            ...(file.connection as Record<string, unknown>),
+            ...connection,
+          },
+        }),
+      }),
     );
-    expect(reason).not.toContain("SECRET");
-    expect(reason).not.toContain("Remove this record");
+  }
+
+  const URL_WITH_USER = "wss://user:not-shown@relay.example.org/";
+  const LONG = `turn:${"n".repeat(1100)}`;
+
+  test.each([
+    [
+      "local.ownRelay.websocket",
+      {
+        local: { ownRelay: { turn: [], stun: [], websocket: URL_WITH_USER } },
+      },
+    ],
+    [
+      "local.ownRelay.turn",
+      { local: { ownRelay: { turn: [LONG], stun: [] } } },
+    ],
+    [
+      "local.ownRelay.stun",
+      {
+        local: {
+          ownRelay: {
+            turn: [],
+            stun: Array.from({ length: 40 }, () => "stun:relay.example.org"),
+          },
+        },
+      },
+    ],
+    [
+      "connection.websocket_relay",
+      { connection: { websocket_relay: URL_WITH_USER } },
+    ],
+    [
+      "connection.invitation_relay.websocket",
+      {
+        connection: {
+          invitation_relay: {
+            stun: ["stun:relay.example.org"],
+            websocket: URL_WITH_USER,
+          },
+        },
+      },
+    ],
+    [
+      "connection.invitation_relay.turn",
+      { connection: { invitation_relay: { turn: [LONG] } } },
+    ],
+    [
+      "local.sftpRelayUrl",
+      {
+        fields: SFTP_RECORD_FIELDS,
+        local: { sftpRelayUrl: URL_WITH_USER },
+      },
+    ],
+  ])("names %s and the way on, and not its value", (setting, holding) => {
+    const reason = reasonFor(holding);
+    expect(reason).toBe(
+      `This backup file's ${setting} setting holds a relay url this app does ` +
+        "not accept, or too many of them. Correct it in the backup file and " +
+        "import it again, or set up the exchange again with your partner.",
+    );
+    expect(reason).not.toContain("not-shown");
   });
 
-  test("names an empty part of its embedded document's turn entry", () => {
-    const document = artifactDocument();
-    document.exchangeDocument = (document.exchangeDocument as string).replace(
-      /^connection:\n/m,
-      "connection:\n  invitation_relay:\n    turn:\n" +
-        "      - turns:relay.example.org:443,\n",
-    );
+  test.each([
+    ["local.ownRelay.turn", "turn:relay.example.org?transport=udp;credential="],
+    ["local.ownRelay.turn", "turn:relay.example.org#credential="],
+    ["local.ownRelay.turn", "password="],
+  ])("names %s where it may hold a credential: %s", (setting, prefix) => {
+    const reason = reasonFor({
+      local: { ownRelay: { turn: [`${prefix}not-shown`], stun: [] } },
+    });
+    expect(reason).toContain(setting);
+    expect(reason).toContain("where a credential may be");
+    expect(reason).toContain("import it again");
+    expect(reason).not.toContain("not-shown");
+  });
 
-    expect(reasonForImporting(serialize(document))).toContain(
-      "This backup file's TURN server urls hold one this app does not " +
-        "accept: the 2nd turn url in the 1st entry is empty; remove the " +
-        "extra comma.",
-    );
+  test("keeps the version wording beside anything else refused", () => {
+    expect(
+      reasonFor({
+        local: {
+          ownRelay: { turn: [], stun: [], websocket: URL_WITH_USER },
+          later: true,
+        },
+      }),
+    ).toBe(UNRECOGNIZED_IMPORT_REASON);
   });
 });
 
