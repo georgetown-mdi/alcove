@@ -31,9 +31,9 @@ import {
   IN_PLACE_IDENTITY_WRITTEN_NOTICE,
   NO_CONFIGURATION_IN_FOLDER,
   OPENED_ALLOWED_RELAYS_ONLY,
-  OPENED_CREDENTIAL_MISSING_TITLE,
   OPENED_EXCHANGE_RUNS_IN_PLACE,
   OPENED_NO_ALLOWED_RELAYS,
+  OPENED_SAVED_NOT_STARTED_TITLE,
   OPENED_SFTP_SERVER_EDITED_NOTE,
   OPENED_SFTP_SERVER_NOTE,
   OPENED_SIGNALING_SERVER_NOTE,
@@ -76,6 +76,7 @@ import {
 import { APPLY_TERMS_LABEL } from "@console/termsChangeRecoveryModel";
 import { CONSOLE_ALGORITHM_GUIDE_URL } from "@exchange/userGuide";
 import { InviterScreen } from "@exchange/InviterScreen";
+import { NEW_SHARED_FOLDER_WARNING } from "@console/sharedFolderWarnings";
 import { OPENED_SHARED_FOLDER_EXPOSURE_NOTICE } from "@console/filedropRendezvousChoice";
 import { SHARED_SIGNING_KEY_TITLE } from "@console/sharedSigningKeyModel";
 import { TERMS_UPDATE_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
@@ -382,6 +383,12 @@ const SIGNALING_PROJECTION = {
 /** Each body a `POST /api/jobs/invitation` sent, in order. */
 const mintedBodies: Array<unknown> = [];
 
+/** What the console answers of a shared folder the operator changed to. */
+interface SharedFolderAnswers {
+  opened: unknown;
+  sharedKeys?: Array<SharedSigningKey>;
+}
+
 /** Answer the console's job API, with `GET /api/jobs/config` under this test's
  * control. The work directory is empty and nothing else is provisioned unless
  * the test says otherwise. */
@@ -408,6 +415,9 @@ function stubConfigRoute(
     rendezvous?: unknown;
     /** The keys `POST /api/jobs/signing/shared` names; none by default. */
     sharedKeys?: Array<SharedSigningKey>;
+    /** The answers to a save that writes `connection.path` and to every read
+     * after it, by the folder it writes. */
+    folders?: Record<string, SharedFolderAnswers>;
     /** The body `GET /api/jobs/config` answers once a save was written. */
     afterSave?: unknown;
     /** The body `GET /api/jobs/config` answers once an apply was applied, or
@@ -429,6 +439,8 @@ function stubConfigRoute(
   let signalingServerSet = false;
   let saved = false;
   let applied = false;
+  let folder: SharedFolderAnswers | undefined;
+  let folderShown: unknown;
   vi.stubGlobal(
     "fetch",
     (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -452,6 +464,21 @@ function stubConfigRoute(
           writes.push("save");
           saved = true;
           if (mount.saveAnswerLost === true) return json({}, 500);
+          const { otherSettings } = savedBodies.at(-1) as {
+            otherSettings?: Record<string, string>;
+          };
+          const written = otherSettings?.["connection.path"];
+          if (written !== undefined && mount.folders !== undefined) {
+            folder = mount.folders[written];
+            folderShown = {
+              present: true,
+              version: CONFIG_SHOW_OUTPUT_VERSION,
+              settings: [
+                { key: "connection.path", source: "file", value: written },
+              ],
+            };
+            return json({ written: true, reopened: folder.opened });
+          }
           return json(mount.saveAnswer ?? { written: true });
         });
       }
@@ -531,6 +558,7 @@ function stubConfigRoute(
         if (failingRead.on) return json({}, 500);
         if (applied && mount.afterApply !== undefined)
           return json(mount.afterApply);
+        if (folder !== undefined) return json(folder.opened);
         return saved && mount.afterSave !== undefined
           ? json(mount.afterSave)
           : json(answer.body, answer.status);
@@ -556,7 +584,9 @@ function stubConfigRoute(
         });
       if (url === "/api/jobs/signing/shared") {
         sharedKeyRequests.push(JSON.parse(String(init?.body)) as unknown);
-        return json({ sharedKeys: mount.sharedKeys ?? [] });
+        return json({
+          sharedKeys: folder?.sharedKeys ?? mount.sharedKeys ?? [],
+        });
       }
       if (url === "/api/jobs/signing/fingerprint") {
         fingerprintRequests.push(url);
@@ -571,6 +601,7 @@ function stubConfigRoute(
       if (url === "/api/jobs/config/show")
         return json(
           (saved ? mount.configShowAfterSave : undefined) ??
+            folderShown ??
             mount.configShow ?? { present: false },
         );
       if (url === "/api/jobs/config/settings")
@@ -2277,10 +2308,205 @@ describe("the open configuration over the files it is derived across", () => {
       .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
       .click();
     await expect
-      .element(page.getByText(OPENED_CREDENTIAL_MISSING_TITLE))
+      .element(page.getByText(OPENED_SAVED_NOT_STARTED_TITLE))
       .toBeInTheDocument();
     expect(writes).toEqual(["save"]);
   });
+
+  const FILEDROP_DOCUMENT = {
+    channel: "filedrop",
+    linkageTerms: CONFIG_DOCUMENT.linkageTerms,
+    metadata: STATED_COLUMNS,
+  };
+  const openedFolder = (flags: Record<string, unknown> = {}) => ({
+    ...(openedBody(FILEDROP_DOCUMENT) as Record<string, unknown>),
+    ...flags,
+  });
+
+  /** Open a filedrop configuration, reach its review step, and show the
+   * fields of its other settings. `folders` answers for each folder a save
+   * writes. */
+  async function reviewSharedFolder(
+    folders: Record<string, SharedFolderAnswers>,
+    initial: SharedFolderAnswers = { opened: openedFolder() },
+  ): Promise<void> {
+    stubConfigRoute(
+      { status: 200, body: initial.opened },
+      {
+        files: [CLIENTS_FILE],
+        rendezvous: { configured: true, locator: "rendezvous-folder" },
+        sharedKeys: initial.sharedKeys ?? [],
+        folders,
+        otherSettings: [
+          {
+            name: "connection.path",
+            channels: ["filedrop"],
+            forms: [{ kind: "text" }],
+            help: "The shared folder.",
+          },
+          {
+            name: "about",
+            channels: ["filedrop"],
+            forms: [{ kind: "text" }],
+            help: "A note.",
+          },
+        ],
+        configShow: {
+          present: true,
+          version: CONFIG_SHOW_OUTPUT_VERSION,
+          settings: [
+            { key: "connection.channel", source: "file", value: "filedrop" },
+            { key: "connection.path", source: "file", value: "/first" },
+          ],
+        },
+      },
+    );
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    await commitFile();
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+    await vi.waitFor(() => expect(sharedKeyRequests).not.toHaveLength(0));
+    await openDisclosure(/^Other settings in alcove\.yaml/);
+    await openDisclosure(/^Connection(?! tuning)/);
+  }
+
+  async function changeFolder(folder: string): Promise<void> {
+    await page.getByLabelText("connection.path", { exact: true }).fill(folder);
+  }
+
+  const startButton = () =>
+    page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL });
+
+  test("saving another shared folder asks again whether it holds the signing key", async () => {
+    await reviewSharedFolder({
+      "/keys": {
+        opened: openedFolder(),
+        sharedKeys: [{ place: "workingFolder" }],
+      },
+      "/first": { opened: openedFolder() },
+    });
+    const warning = page.getByText(SHARED_SIGNING_KEY_TITLE);
+    expect(warning.query()).toBeNull();
+    const save = page.getByRole("button", {
+      name: "Save changes to alcove.yaml",
+    });
+    await changeFolder("/keys");
+    await save.click();
+    await expect.element(warning).toBeInTheDocument();
+    await changeFolder("/first");
+    await save.click();
+    await expect.element(warning).not.toBeInTheDocument();
+    expect(writes).toEqual(["save", "save"]);
+  });
+
+  test.each([
+    {
+      name: "the working folder",
+      folder: {
+        opened: openedFolder({ sharedFolderHoldsWorkingFolder: true }),
+      },
+      shown: OPENED_SHARED_FOLDER_EXPOSURE_NOTICE,
+    },
+    {
+      name: "a signing key",
+      folder: {
+        opened: openedFolder(),
+        sharedKeys: [{ place: "workingFolder" as const }],
+      },
+      shown: SHARED_SIGNING_KEY_TITLE,
+    },
+    {
+      name: "the signing key's folder",
+      signed: true,
+      folder: {
+        opened: {
+          ...(openedBody({
+            ...FILEDROP_DOCUMENT,
+            signing: { mode: "certificate" },
+          }) as Record<string, unknown>),
+          sharedFolderHoldsKeyFolder: true,
+        },
+      },
+      shown: sharedKeyFolderAdvisory("opened", { onWindows: false }),
+    },
+  ])(
+    "a start that saves a shared folder holding $name stops once with the warning, and the next one runs",
+    async ({ folder, shown, signed }) => {
+      await reviewSharedFolder({ "/new": folder });
+      if (signed === true) {
+        await openDisclosure(/Receipts and record keeping/);
+        await userEvent.selectOptions(
+          page.getByLabelText("What this exchange produces"),
+          "certificate",
+        );
+        await expect
+          .element(page.getByLabelText("Your signing key fingerprint"))
+          .toBeInTheDocument();
+        await disclosureToggle(/Receipts and record keeping/).click();
+      }
+      await changeFolder("/new");
+      expect(page.getByText(shown).query()).toBeNull();
+      await expect.element(startButton()).toBeEnabled();
+      await startButton().click();
+      await expect
+        .element(page.getByText(NEW_SHARED_FOLDER_WARNING))
+        .toBeInTheDocument();
+      await expect.element(page.getByText(shown)).toBeVisible();
+      expect(writes).toEqual(["save"]);
+
+      await startButton().click();
+      await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+    },
+  );
+
+  test.each([
+    {
+      name: "a shared folder that draws no warning",
+      change: "folder",
+      initial: undefined,
+      folder: { opened: openedFolder() },
+    },
+    {
+      name: "a shared folder that draws only the warnings already shown",
+      change: "folder",
+      initial: {
+        opened: openedFolder({ sharedFolderHoldsWorkingFolder: true }),
+        sharedKeys: [{ place: "workingFolder" as const }],
+      },
+      folder: {
+        opened: openedFolder({ sharedFolderHoldsWorkingFolder: true }),
+        sharedKeys: [{ place: "workingFolder" as const }],
+      },
+    },
+    {
+      name: "another setting",
+      change: "note",
+      initial: undefined,
+      folder: { opened: openedFolder() },
+    },
+  ])(
+    "a start that saves $name runs in one click",
+    async ({ change, initial, folder }) => {
+      await reviewSharedFolder({ "/new": folder }, initial);
+      if (initial !== undefined)
+        await expect
+          .element(page.getByText(SHARED_SIGNING_KEY_TITLE))
+          .toBeInTheDocument();
+      if (change === "folder") await changeFolder("/new");
+      else {
+        await openDisclosure(/^Everything else/);
+        await page.getByLabelText("about", { exact: true }).fill("a note");
+      }
+      await startButton().click();
+      await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+      expect(writes).toEqual(["save", "create"]);
+    },
+  );
 
   test("a changed key passphrase stops Start waiting for the one the file names", async () => {
     const setting = "connection.server.private_key_passphrase";

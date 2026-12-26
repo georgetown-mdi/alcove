@@ -572,3 +572,51 @@ describe("POST /api/jobs/config", () => {
     });
   });
 });
+
+describe("a save's other settings", () => {
+  const TYPED = "typed-value";
+  const unlistedNames = [
+    "__proto__",
+    "constructor.prototype",
+    "authentication.shared_secret",
+    "connection.pathx",
+  ];
+  const values: Array<unknown> = [TYPED, null, [TYPED], { [TYPED]: TYPED }];
+
+  test.each(
+    unlistedNames.flatMap((name) => values.map((value) => ({ name, value }))),
+  )(
+    "$name set to $value is refused on both saves, unrepeated, with nothing written",
+    async ({ name, value }) => {
+      const dataRoot = enable();
+      const [webrtcDocument] = webrtcDocuments();
+      for (const { document, save, body } of [
+        { document: savedSftpDocument(), save: saveSettings, body: {} },
+        {
+          document: webrtcDocument,
+          save: handBack,
+          body: { signing: { mode: "none" } },
+        },
+      ]) {
+        writeConfiguration(dataRoot, document);
+        expect((await load()).status).toBe(200);
+        const before = fs.readFileSync(path.join(dataRoot, "alcove.yaml"));
+        const response = await save({
+          ...body,
+          otherSettings: Object.fromEntries([
+            ["retention_disposition", "Filed."],
+            [name, value],
+          ]),
+        });
+        expect(response.status).toBe(400);
+        const text = await response.text();
+        expect(text).toContain("setting");
+        expect(text).not.toContain(name);
+        expect(text).not.toContain(TYPED);
+        expect(fs.readFileSync(path.join(dataRoot, "alcove.yaml"))).toEqual(
+          before,
+        );
+      }
+    },
+  );
+});

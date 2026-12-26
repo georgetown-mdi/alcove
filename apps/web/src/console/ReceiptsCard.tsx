@@ -324,6 +324,7 @@ export function ReceiptsCard({
   inPlaceSigningIdentity,
   partnerFingerprint,
   chosenOnReview = false,
+  warningStops = 0,
   onMakingKey,
   onUpgrade,
   onChange,
@@ -367,6 +368,9 @@ export function ReceiptsCard({
   chosenOnReview?: boolean;
   /** Told whether a request that makes the missing key is running. */
   onMakingKey?: (making: boolean) => void;
+  /** Counts the starts stopped for a new warning on this card, which each one
+   * opens. */
+  warningStops?: number;
   /** Told that an upgrade is being sent. What it returns is told the answer,
    * even once the card has disowned the request or left the screen. */
   onUpgrade?: () => (outcome: SigningFingerprintOutcome) => void;
@@ -378,6 +382,11 @@ export function ReceiptsCard({
     draft.mode === "certificate" &&
     draft.ownFingerprint === undefined;
   const [open, setOpen] = useState(keyOwedToReview);
+  const [stopsSeen, setStopsSeen] = useState(warningStops);
+  if (warningStops !== stopsSeen) {
+    setStopsSeen(warningStops);
+    setOpen(true);
+  }
   const [resolving, setResolving] = useState(false);
   const [failure, setFailure] = useState<FingerprintFailure>();
   const [locationPickerOpen, setLocationPickerOpen] = useState(false);

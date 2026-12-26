@@ -29,6 +29,7 @@ const LINKAGE_TERMS = {
 
 const TYPED_PASSWORD = "typed-sftp-password-value";
 const TYPED_SHARED_SECRET = "typed-shared-secret-value";
+const TYPED_KEY_STORE_TOKEN = "typed-key-store-token-value";
 const TURN_CREDENTIAL = "turn-static-credential-value";
 const TURN_API_TOKEN = "turn-provider-api-token-value";
 const SERVER_KEY = "coordination-server-key-value";
@@ -704,6 +705,21 @@ describe("alcove config show refuses", () => {
         }),
       /the server's address is missing; put it in connection\.server\.host/,
     ],
+    [
+      "a key store token stated as itself",
+      () =>
+        writeConfig({
+          ...SFTP_CONFIG,
+          key_store: {
+            ...SFTP_CONFIG.key_store,
+            auth: {
+              ...SFTP_CONFIG.key_store.auth,
+              service_account_token: TYPED_KEY_STORE_TOKEN,
+            },
+          },
+        }),
+      /service_account_token must name the token's file as @path/,
+    ],
   ];
 
   test.each(refusals)(
@@ -716,6 +732,7 @@ describe("alcove config show refuses", () => {
         expect(stdout).toBe("");
         expect(stderr).toContain(configFile);
         expect(stderr).toMatch(cause);
+        expect(stderr).not.toContain(TYPED_KEY_STORE_TOKEN);
       }
     },
   );

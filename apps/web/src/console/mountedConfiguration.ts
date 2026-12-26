@@ -698,9 +698,9 @@ export function sftpServerChangedMessage(
 /** The label of the control that holds a credential for the run. */
 export const USE_CREDENTIAL_FOR_RUN_LABEL = "Use for this run";
 
-/** The title of a start that saved the connection and then found the run
- * needs a credential chosen. */
-export const OPENED_CREDENTIAL_MISSING_TITLE =
+/** The title of a start that saved the changes and then stopped, for a
+ * credential to be chosen or a new warning to be read. */
+export const OPENED_SAVED_NOT_STARTED_TITLE =
   "Your changes were saved, but the exchange did not start";
 
 /** Why a run of the opened configuration is withheld while a credential it

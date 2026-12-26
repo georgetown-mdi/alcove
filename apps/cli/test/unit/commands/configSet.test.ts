@@ -428,6 +428,12 @@ describe("a refused name", () => {
       "--unset argument 1 names no setting.",
     ],
     [
+      "an empty name to unset",
+      ["--unset", ""],
+      "--unset argument 1 names no setting. Run 'alcove config show' for " +
+        "the names of the settings, or edit alcove.yaml.",
+    ],
+    [
       "a key an older configuration may hold",
       ["connection.options.unexpected_files=hunter2"],
       "NAME=VALUE argument 1 names no setting in connection.options.",

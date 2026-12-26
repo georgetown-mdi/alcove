@@ -1390,11 +1390,27 @@ export const jobCreateIntentSchema: z.ZodType<JobCreateIntent> = z
     UNNAMED_CERTIFICATE_PARTY_ISSUE,
   );
 
-/** The settings no card edits that a save changes. The edit judges each name
- * and value (`otherSettingRequests` in `apps/console/src/jobs`). */
-const otherSettingValuesSchema: z.ZodType<OtherSettingValues> = z.record(
+const otherSettingValueSchema = z.union([
   z.string(),
-  z.union([z.string(), z.number(), z.boolean(), z.array(z.string()), z.null()]),
+  z.number(),
+  z.boolean(),
+  z.array(z.string()),
+  z.null(),
+]);
+
+/** The settings no card edits that a save changes. The edit judges each name
+ * and value (`otherSettingRequests` in `apps/console/src/jobs`). `z.record`
+ * would drop a `__proto__` name unjudged, and state the submitted name in the
+ * path of an issue. */
+const otherSettingValuesSchema = z.custom<OtherSettingValues>(
+  (given) =>
+    typeof given === "object" &&
+    given !== null &&
+    !Array.isArray(given) &&
+    Object.values(given).every(
+      (value) => otherSettingValueSchema.safeParse(value).success,
+    ),
+  "each setting takes text, a number, true or false, a list of texts, or null",
 );
 
 const TERMS_BLOCKS_NEED_TERMS_ISSUE = {

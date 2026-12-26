@@ -130,7 +130,7 @@ function nameRefusal(keyPath: readonly string[], where: string): string {
       break;
   }
   const kinds = settingKinds(keyPath);
-  if (known === name || kinds.has("entry"))
+  if ((name !== "" && known === name) || kinds.has("entry"))
     return `'alcove config set' does not change ${
       kinds.has("entry") ? `a single entry of ${known}` : known
     }. Edit it in alcove.yaml.`;

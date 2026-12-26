@@ -132,6 +132,7 @@ import type { RunDiagnosticsDraft } from "@psi/runDiagnosticsModel";
 import type { SftpConnectionFormValues } from "@console/sftpConnectionForm";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
 import type { SftpRelayRead } from "@psi/transport/sftpRelaySetting";
+import type { SharedSigningKey } from "@psi/jobClient/signingIdentityClient";
 import type { SignalingServerProjection } from "@alcove/console-job-api/signalingServer";
 import type { TermsSaveAndMakeAction } from "@console/MountedConfigurationCard";
 
@@ -171,6 +172,9 @@ export function ReviewCreateSection({
   openedSftpEditing,
   openedSharedFolderHoldsWorkingFolder = false,
   openedSharedFolderHoldsKeyFolder = false,
+  configurationGeneration,
+  onSharedKeysShown,
+  receiptsWarningStops,
   openedSignalingServer,
   openedRelayTurnUrls = [],
   openedAllowedRelays,
@@ -255,6 +259,13 @@ export function ReviewCreateSection({
   /** Whether one of those folders is or holds the folder of the console's
    * default signing key, which the receipts card warns of. */
   openedSharedFolderHoldsKeyFolder?: boolean;
+  /** Passed to {@link SharedSigningKeyWarning}, which asks again when it
+   * changes. */
+  configurationGeneration?: number;
+  /** Told which keys {@link SharedSigningKeyWarning} names. */
+  onSharedKeysShown?: (sharedKeys: ReadonlyArray<SharedSigningKey>) => void;
+  /** Counts the starts stopped for a warning {@link ReceiptsCard} holds. */
+  receiptsWarningStops?: number;
   /** The coordination server address that configuration names, shown in
    * place of the console's own server, which its run does not use. */
   openedSignalingServer?: string;
@@ -957,6 +968,7 @@ export function ReviewCreateSection({
             inPlaceSigningIdentity={inPlaceSigningIdentity}
             partnerFingerprint={partnerFingerprint}
             onMakingKey={setMakingSigningKey}
+            warningStops={receiptsWarningStops}
             onChange={onReceipts}
           />
         </>
@@ -1137,6 +1149,8 @@ export function ReviewCreateSection({
           }
           signingKey={signingKeyInUse(receipts, rendezvous)}
           fingerprint={receipts.ownFingerprint}
+          configurationGeneration={configurationGeneration}
+          onSharedKeysShown={onSharedKeysShown}
         />
       )}
       <div className={styles.workFoot}>
