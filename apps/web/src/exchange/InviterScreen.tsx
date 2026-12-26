@@ -798,6 +798,7 @@ export function InviterScreen() {
   function holdUnconfirmedWrite(write: ConfigurationWrite): void {
     dispatch({ type: "configuration-write-unconfirmed", write });
     setConfigurationSave({ status: "idle" });
+    setStartSaveWarnings([]);
     setTermsUpdate(CONSOLE_TERMS_UPDATE_IDLE);
     setTermsSaveAndMake(TERMS_SAVE_AND_MAKE_IDLE);
     setTermsApply((held) => ({ ...held, state: CONSOLE_TERMS_APPLY_IDLE }));
