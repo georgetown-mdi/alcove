@@ -1,4 +1,6 @@
-import { UsageError } from "@alcove/errors/errors";
+import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
+import { certificateAuthorizesIdentity } from "@alcove/core/records/signingIdentity";
+import { reasonTermsCannotStateIdentity } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
@@ -15,7 +17,10 @@ import {
   missingDefaultIdentityError,
 } from "@alcove/party-files/signingIdentityLocation";
 import type { SigningIdentityLocation } from "@alcove/party-files/signingIdentityLocation";
-import { configFileArgument } from "@alcove/party-files/commandLine";
+import {
+  configFileArgument,
+  shownCommandArgument,
+} from "@alcove/party-files/commandLine";
 import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
 
 import { assertIdentityMatchesAgreedTerms } from "@alcove/party-files/signingIdentityDivergence";
@@ -48,14 +53,77 @@ function identitySettingNaming(
       )}'`;
 }
 
+/** The check that a certificate is bound to the name a run states. */
+type NameCheck = (
+  certificate: CertificateBody,
+  termsIdentity: string | undefined,
+) => void;
+
+/**
+ * The check of a certificate against `supplied`, the name `--identity` gives in
+ * place of `configured`, the `linkage_terms.identity` of the configuration at
+ * `configPath`; undefined where no flag gives one, for the shared check. Its
+ * refusal names the flag, and each step passes with the flag given or left out.
+ *
+ * @throws {OperatorConfigError} from the check, for a certificate bound to
+ *   another name.
+ */
+export function suppliedNameCheck(
+  supplied: string | undefined,
+  configured: string | undefined,
+  configPath: string,
+): NameCheck | undefined {
+  if (supplied === undefined) return undefined;
+  return (certificate) => {
+    if (certificateAuthorizesIdentity(certificate, supplied)) return;
+    const boundName = certificate.identity;
+    const unstatable = reasonTermsCannotStateIdentity(boundName);
+    const fault =
+      unstatable === undefined
+        ? "other than the one --identity gives"
+        : `linkage terms cannot hold (${unstatable})`;
+    const names =
+      unstatable === undefined
+        ? `The signing key is bound to "${boundName}"; --identity is "${supplied}".`
+        : `--identity is "${supplied}".`;
+    const withoutFlag =
+      unstatable === undefined &&
+      configured !== undefined &&
+      certificateAuthorizesIdentity(certificate, configured);
+    const newKey =
+      "for the name --identity gives with the command below; a new key " +
+      "changes your fingerprint, so your partner must pin the new one.";
+    const step = withoutFlag
+      ? "Run this command again without --identity: the key is for the name " +
+        "in linkage_terms.identity."
+      : unstatable === undefined
+        ? "Run this command again with --identity giving the name the key is " +
+          `bound to, or create a key ${newKey} Where linkage_terms.identity ` +
+          "is another name, give each 'alcove exchange' the same --identity."
+        : `Create a key ${newKey}`;
+    const refusal = new OperatorConfigError(
+      "this exchange signs receipts (signing.mode: certificate), but the " +
+        `signing key is bound to a name ${fault}, so your partner would ` +
+        `refuse it before any data is sent. ${step} ${names}`,
+    );
+    throw withoutFlag
+      ? refusal
+      : withCommandsToCopy(refusal, [
+          `alcove signing fingerprint${configFileArgument(configPath)} ` +
+            `--force --identity ${shownCommandArgument(supplied)}`,
+        ]);
+  };
+}
+
 /**
  * The signing identity a `certificate`-mode configuration signs with, at
  * `location`, refused on the same terms for `alcove exchange`, which signs
  * with it, and `alcove invite`, which states its fingerprint in the
  * invitation: an identity the run would refuse is never handed to a partner
- * to pin. `termsIdentity` is the configuration's `linkage_terms.identity`,
- * `asWritten` the path as its `signing.identity_file` writes it, and
- * `configPath` the configuration the run was given.
+ * to pin. `termsIdentity` is the configuration's `linkage_terms.identity`, or
+ * the `--identity` in its place, with {@link suppliedNameCheck} as
+ * `assertMatchesTerms`; `asWritten` is the path as its `signing.identity_file`
+ * writes it, and `configPath` the configuration the run was given.
  *
  * @throws {UsageError} when no file is at the location, or it is malformed
  *   or unreadable ({@link loadSigningIdentity}).
@@ -67,12 +135,14 @@ export async function loadCertificateModeIdentity(
   termsIdentity: string | undefined,
   configPath: string,
   asWritten?: string,
+  assertMatchesTerms?: NameCheck,
 ): Promise<SigningIdentity> {
   const identityPath = location.path;
   const identity = await loadExistingCertificateModeIdentity(
     identityPath,
     termsIdentity,
     asWritten,
+    assertMatchesTerms,
   );
   if (identity !== undefined) return identity;
   if (isDefaultLocation(location))
@@ -100,10 +170,7 @@ export async function loadExistingCertificateModeIdentity(
   identityPath: string,
   termsIdentity: string | undefined,
   asWritten?: string,
-  assertMatchesTerms: (
-    certificate: CertificateBody,
-    termsIdentity: string | undefined,
-  ) => void = assertIdentityMatchesAgreedTerms,
+  assertMatchesTerms: NameCheck = assertIdentityMatchesAgreedTerms,
 ): Promise<SigningIdentity | undefined> {
   const identity = await loadSigningIdentity(identityPath, asWritten);
   if (identity === undefined) return undefined;

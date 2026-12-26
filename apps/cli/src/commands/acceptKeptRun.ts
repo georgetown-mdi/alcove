@@ -25,7 +25,10 @@ import {
   settingsUnreadBy,
 } from "@alcove/party-files/configFilePaths";
 
-import { loadCertificateModeIdentity } from "../certificateModeIdentity";
+import {
+  loadCertificateModeIdentity,
+  suppliedNameCheck,
+} from "../certificateModeIdentity";
 import {
   announceRetainMode,
   applyConnectionOverrides,
@@ -184,6 +187,7 @@ async function refuseRunSigningOrWrites(params: {
       flagIdentity ?? kept.linkageTerms.identity,
       configFile,
       params.identityFileAsWritten,
+      suppliedNameCheck(flagIdentity, kept.linkageTerms.identity, configFile),
     );
 }
 

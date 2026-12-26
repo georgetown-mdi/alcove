@@ -72,7 +72,10 @@ import {
 } from "../keyFile";
 import { keyStoreWords } from "../keyStoreWords";
 import { optionalIdentity } from "../partyIdentity";
-import { loadCertificateModeIdentity } from "../certificateModeIdentity";
+import {
+  loadCertificateModeIdentity,
+  suppliedNameCheck,
+} from "../certificateModeIdentity";
 import { displayExchangeDisclosure } from "../exchangeDisclosure";
 import {
   payloadReceiveFillConfirmation,
@@ -593,7 +596,8 @@ export function certificateModeIdentityLocation(
  * connection, the credentials it presents, or the terms it puts on the wire.
  *
  * `identityFileAsWritten` is the path as the configuration file writes it,
- * which a refusal names beside the absolute path read.
+ * which a refusal names beside the absolute path read. `assertMatchesTerms` is
+ * the {@link suppliedNameCheck} of a run whose name came from `--identity`.
  *
  * @throws {UsageError} when `mode: certificate` is set but no signing identity
  *   exists at the location, or the file is malformed/unreadable.
@@ -606,6 +610,7 @@ export async function resolveSigningPersist(
   configPath: string,
   identityFileAsWritten: string | undefined,
   location: SigningIdentityLocation | undefined,
+  assertMatchesTerms?: ReturnType<typeof suppliedNameCheck>,
 ): Promise<SigningPersist | null> {
   if (signing?.mode !== "certificate") return null;
   if (location === undefined)
@@ -618,6 +623,7 @@ export async function resolveSigningPersist(
     termsIdentity,
     configPath,
     identityFileAsWritten,
+    assertMatchesTerms,
   );
   return signingPersistFor({
     identity,
@@ -886,6 +892,7 @@ export async function runExchangeFromConfiguration(
   // identity at all rather than a label the operator never chose.
   let termsIdentity: string | undefined;
   const flagIdentity = optionalIdentity(options.identity);
+  const configuredIdentity = exchangeDataSpec.linkageTerms?.identity;
   if (flagIdentity !== undefined) {
     termsIdentity = flagIdentity;
     if (exchangeDataSpec.linkageTerms)
@@ -894,7 +901,7 @@ export async function runExchangeFromConfiguration(
         identity: flagIdentity,
       };
   } else {
-    termsIdentity = exchangeDataSpec.linkageTerms?.identity;
+    termsIdentity = configuredIdentity;
   }
   assertNoConfigPlaceholder({
     value: exchangeDataSpec,
@@ -934,6 +941,7 @@ export async function runExchangeFromConfiguration(
     options.configFile,
     identityFileAsWritten,
     signingLocation,
+    suppliedNameCheck(flagIdentity, configuredIdentity, options.configFile),
   );
   if (signing !== null && signingLocation !== undefined)
     log.info(signingWithLine(signingLocation));

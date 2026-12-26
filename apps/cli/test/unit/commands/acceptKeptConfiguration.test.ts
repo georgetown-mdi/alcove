@@ -3967,8 +3967,7 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
       expect(refused.exitCalls, refused.stderr).toEqual([[64]]);
       expect(refused.stderr).toContain(
         'The signing key is bound to "Agency Z"; ' +
-          `${form.runs ? "linkage_terms.identity" : "--identity"} is ` +
-          '"Agency Y".',
+          '--identity is "Agency Y".',
       );
       expectNothingWrittenOrAsked(files);
       const { exitCalls, stderr } = await acceptAs(named("Agency Z"), files);
@@ -4018,12 +4017,12 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
     const refused = await as("Agency Y");
     expect(refused.exitCalls).toEqual([[64]]);
     expect(refused.stderr).toContain(
-      "the existing configuration signs receipts (signing.mode: " +
-        "certificate), but the signing key is bound to a name other than the " +
-        "one --identity gives, so your partner would refuse it and nothing " +
-        "was written. Run this command again with --identity giving the name " +
-        "the key is bound to, or create a key for the name you gave with the " +
-        "command below; a new key changes your fingerprint, so your partner " +
+      "this exchange signs receipts (signing.mode: certificate), but the " +
+        "signing key is bound to a name other than the one --identity gives, " +
+        "so your partner would refuse it before any data is sent. Run this " +
+        "command again with --identity giving the name the key is bound to, " +
+        "or create a key for the name --identity gives with the command " +
+        "below; a new key changes your fingerprint, so your partner " +
         "must pin the new one. Where linkage_terms.identity is another name, " +
         "give each 'alcove exchange' the same --identity.",
     );
@@ -4059,7 +4058,7 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
     const refused = await as("Agency Y");
     expect(refused.exitCalls).toEqual([[64]]);
     expect(refused.stderr).toContain(
-      "nothing was written. Run this command again without --identity: the " +
+      "before any data is sent. Run this command again without --identity: the " +
         "key is for the name in linkage_terms.identity. The signing key is " +
         'bound to "Agency B"; --identity is "Agency Y".',
     );
@@ -4268,8 +4267,9 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
       );
       expect(exitCalls, stderr).toEqual([[64]]);
       expect(stderr).toContain(
-        'The signing key is bound to "Agency B"; linkage_terms.identity is ' +
-          '"Agency Q".',
+        "Run this command again without --identity: the key is for the name " +
+          "in linkage_terms.identity. The signing key is bound to " +
+          '"Agency B"; --identity is "Agency Q".',
       );
       expectNothingWrittenOrAsked(files);
     },
