@@ -229,9 +229,13 @@ test("a kept file whose key is for another name is refused at review and at acce
     path.join(dataRoot, name),
   );
   const before = files.map((file) => readFileSync(file, "utf8"));
-  const refusal =
-    'The signing key is bound to "Agency Z, z@agency-z.example"; ' +
-    `linkage_terms.identity is "${CONSOLE_IDENTITY}".`;
+  const refusal = [
+    'is bound to the name "Agency Z, z@agency-z.example", but your name in ' +
+      `these terms is "${CONSOLE_IDENTITY}"`,
+    `create a signing key for "${CONSOLE_IDENTITY}" at another path with the ` +
+      "command below, with PATH replaced by that path, and name that path in " +
+      "signing.identity_file",
+  ];
 
   const reviewed = await manager.reviewInvitation({
     kind: "pasted",
@@ -241,9 +245,10 @@ test("a kept file whose key is for another name is refused at review and at acce
     kind: "refused",
     reason: "keptConfiguration",
   });
-  expect(JSON.stringify(reviewed)).toContain(
-    JSON.stringify(refusal).slice(1, -1),
-  );
+  for (const text of refusal)
+    expect(JSON.stringify(reviewed)).toContain(
+      JSON.stringify(text).slice(1, -1),
+    );
 
   const accepted = await startCli({
     args: acceptArgs(invitation),
@@ -251,6 +256,6 @@ test("a kept file whose key is for another name is refused at review and at acce
     timeoutMs: 60_000,
   });
   expect(accepted.exitCode, accepted.output).toBe(64);
-  expect(accepted.output).toContain(refusal);
+  for (const text of refusal) expect(accepted.output).toContain(text);
   expect(files.map((file) => readFileSync(file, "utf8"))).toEqual(before);
 });
