@@ -12,7 +12,7 @@
   <!-- Windows matches an installed copy to its upgrade by UpgradeCode, so it never changes. -->
   <Package
     Name="Alcove"
-    Manufacturer="Georgetown University Massive Data Institute"
+    Manufacturer="Georgetown University's Massive Data Institute"
     Version="$(ProductVersion)"
     UpgradeCode="d1a869bb-bfde-4c8c-a973-28b589e0e39b"
     Scope="perUserOrMachine">

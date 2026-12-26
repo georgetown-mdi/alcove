@@ -82,11 +82,14 @@ foreach ($file in $userFiles) {
 Assert-Version $version
 
 # The entry Apps shows. Windows Installer has no prerelease suffix in it.
-$shown = @(Get-ChildItem -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue |
-        Where-Object { $_.GetValue('DisplayName') -eq 'Alcove' } |
-        ForEach-Object { $_.GetValue('DisplayVersion') })
+$entry = @(Get-ChildItem -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue |
+        Where-Object { $_.GetValue('DisplayName') -eq 'Alcove' })
+$shown = @($entry | ForEach-Object { $_.GetValue('DisplayVersion') })
 $expected = $version -replace '[-+].*$'
 if ("$shown" -ne $expected) { throw "Apps shows version '$shown', expected '$expected'." }
+$publisher = @($entry | ForEach-Object { $_.GetValue('Publisher') })
+$expected = "Georgetown University's Massive Data Institute"
+if ("$publisher" -cne $expected) { throw "Apps shows publisher '$publisher', expected '$expected'." }
 
 # Windows Installer can leave out a file that both versions have, so the whole
 # list is compared.

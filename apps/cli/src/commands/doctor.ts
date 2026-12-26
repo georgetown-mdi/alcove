@@ -107,13 +107,19 @@ export async function checkKeyStore(configFile: string): Promise<DoctorReport> {
 }
 
 export function builder(cmd: Argv): Argv {
+  // A native Windows install has no `smbclient`, which the probe needs.
+  const sharedFolderHelp =
+    process.platform === "win32"
+      ? "Check a network shared folder before an exchange: run doctor mount\n" +
+        "on its network path. doctor probe does not finish here. Check the\n"
+      : "Check a network shared folder before an exchange: doctor probe over\n" +
+        "the network, doctor mount through the mount. Run both. Check the\n";
   return registerMovedCommands(
     cmd
       .usage(
         "Usage: $0 doctor <probe | mount DIRECTORY | key-store | " +
           "host-key SFTP_URL> [options]\n\n" +
-          "Check a network shared folder before an exchange: doctor probe over\n" +
-          "the network, doctor mount through the mount. Run both. Check the\n" +
+          sharedFolderHelp +
           "Vault secret a key_store block names: doctor key-store. Read an\n" +
           "SFTP server's host-key fingerprint: doctor host-key.",
       )
