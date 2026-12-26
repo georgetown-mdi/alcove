@@ -19,16 +19,13 @@
  * - a `connection` on a channel outside {@link OPENED_CHANNELS};
  * - an `authentication` block holding a shared secret or an expiry, which
  *   belong in the key file rather than the document: a run of the opened
- *   configuration uses the `.alcove.key` beside it ({@link ./mountedKeyFile});
- * - one of the records whose absence turns an enforcement off that a run
- *   composed here could not state back ({@link assertRecordsSurvive}).
+ *   configuration uses the `.alcove.key` beside it ({@link ./mountedKeyFile}).
  *
  * No opened configuration is composed into a job folder: the browser edits
  * its settings, the console writes the edits into the file
- * ({@link ./ownSettingsEdit}), and a run here runs that file in place. Its
- * `connection` is not measured, since no run here composes or replaces it. Of
- * a webrtc one, only its coordination server's address, the TURN urls its run
- * relays through ({@link relayTurnUrls}) and its allowed relays are
+ * ({@link ./ownSettingsEdit}), and a run here runs that file in place. Of a
+ * webrtc connection, only its coordination server's address, the TURN urls
+ * its run relays through ({@link relayTurnUrls}) and its allowed relays are
  * disclosed; of an sftp one, the server fields {@link disclosedServer} names;
  * of a filedrop one, none of its folders.
  *
@@ -37,11 +34,9 @@
  * is their own, so the load proceeds and the response names the field
  * ({@link credentialFieldFindings}).
  *
- * Nothing the console cannot edit is dropped. {@link carriedThroughFields}
- * measures which of the document's settings no form here edits, by composing
- * probes and diffing key paths against them rather than restating a list, and
- * the response names them so the operator knows which settings this surface
- * holds without an editor.
+ * Nothing the console cannot edit is dropped: an edit leaves every line it does
+ * not name as it is. The response names the settings with no control on the
+ * page ({@link settingsWithNoControl}).
  */
 
 import fs from "node:fs";
@@ -52,7 +47,6 @@ import { ZodError } from "zod";
 import {
   NEWER_EXCHANGE_FILE_HINT,
   exchangeFileRefusedAsNewer,
-  parseExchangeSpec,
   possiblyNewerSettingIssues,
   safeParseExchangeSpec,
 } from "@alcove/core/config/exchangeSpec";
@@ -68,10 +62,8 @@ import {
   relayUrlRefusalSentences,
   spaceAfterColonSentences,
 } from "@alcove/core/config/exchangeDocumentRefusal";
-import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
 import { selectRunRelay } from "@alcove/core/relayCredential";
-import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 
 import {
   CREDENTIAL_FILE_FIELDS,
@@ -87,7 +79,6 @@ import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@alcove/printed-run-comman
 
 import { readBoundedMountedFile } from "./boundedMountedFile";
 
-import { composeConfigDocument, composeSftpConfigSpec } from "./intentConfig";
 import {
   consoleOwnedCredentialField,
   credentialReferencePath,
@@ -104,16 +95,10 @@ import {
   rendezvousHoldsDirectory,
 } from "./jobRendezvous";
 import { isPathWithin } from "./pathContainment";
-import { otherSettings } from "./otherSettings";
 import { resolveWorkdirFile } from "./workdir";
+import { settingsWithNoControl } from "./otherSettings";
 import { unreadableCredentialFields } from "./credentialReadability";
 
-import type {
-  ComposedJobSigningChoice,
-  JobExchangeIntentBase,
-  JobFiledropExchangeIntent,
-  JobSftpExchangeIntent,
-} from "@alcove/console-job-api/intentSchemas";
 import type {
   DisclosedExchangeDocument,
   DisclosedFileSyncOptions,
@@ -124,7 +109,6 @@ import type {
 import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { FileSyncOptions } from "@alcove/connection-settings/connection";
-import type { JobSftpServerEntry } from "@alcove/console-job-api/sftpConnection";
 import type { RefusedSftpServer } from "@alcove/console-job-api/jobCreateRefusal";
 import type { RendezvousLeg } from "./jobRendezvous";
 
@@ -179,6 +163,8 @@ export interface LoadedConfigurationResponse {
   configured: boolean;
   present: boolean;
   document?: DisclosedExchangeDocument;
+  /** The settings the document states that the page has no control for
+   * ({@link settingsWithNoControl}). */
   carriedThrough: Array<string>;
   /** The credential fields naming a file inside the working folder
    * ({@link CredentialFieldFindings}). */
@@ -207,258 +193,6 @@ export interface LoadedConfigurationResponse {
   /** One of those folders is or holds the folder a key at the console's default
    * location is made in ({@link sharedFolderHoldsKeyFolder}). */
   sharedFolderHoldsKeyFolder?: true;
-}
-
-/**
- * The intent fields every composition probe below states, each optional field
- * among them present, so what the probes measure is the widest document this
- * console composes rather than the narrowest. The column roles and the cleaning
- * pipeline are among them: the columns step edits both and a run here writes
- * what that step holds, so a document stating either is adopted rather than
- * held. Only the composed document's KEYS are read, never these values.
- */
-function probeIntentFields(): JobExchangeIntentBase & {
-  signing: ComposedJobSigningChoice;
-} {
-  return {
-    linkageTerms: probeLinkageTerms(),
-    sharedSecret: "",
-    metadata: [
-      {
-        name: "probe_column",
-        type: "other",
-        role: "ignored",
-        isPayload: false,
-      },
-    ],
-    standardization: [
-      { output: "probe_field", input: "probe_column", steps: [] },
-    ],
-    expectedPartnerDeduplicate: false,
-    includeOwnColumns: "all",
-    includeMatchingKey: true,
-    csvDelimiter: "|",
-    retentionDisposition: "composition probe",
-    tokenMaxAgeDays: 1,
-    side: "acceptor",
-    signing: {
-      mode: "certificate",
-      partnerFingerprint: PROBE_FINGERPRINT,
-      partnerPredecessor: {
-        fingerprint: PROBE_FINGERPRINT,
-        replacedOn: "2000-01-01",
-      },
-    },
-    options: {
-      pollIntervalMs: 1000,
-      peerTimeoutMs: 1000,
-      inactivityTimeoutMs: 1000,
-      serverConnectTimeoutMs: 1000,
-      maxReconnectAttempts: 1,
-      timestampInFilename: true,
-      locklessRendezvous: true,
-      peerId: "probe",
-      retainFiles: true,
-      writeWithoutRenaming: true,
-      ignoreFilesOlderThanMs: 1000,
-    },
-  };
-}
-
-/** The path a certificate-mode composition names, for the probe alone. */
-const PROBE_IDENTITY_FILE = "/probe/identity.json";
-
-/**
- * An sftp composition over one shape of authored connection, as a validated
- * spec. `server` supplies the shapes that vary: the credential, which the
- * server schema admits one primary of at a time, and the remote directory,
- * which is either the single `path` or the inbound/outbound pair.
- */
-function sftpProbeSpec(server: Partial<JobSftpServerEntry>): ExchangeSpec {
-  const intent: JobSftpExchangeIntent = {
-    ...probeIntentFields(),
-    channel: "sftp",
-    options: { ...probeIntentFields().options, connectionPerPoll: true },
-  };
-  return composeSftpConfigSpec(
-    intent,
-    {
-      host: "probe.invalid",
-      port: 22,
-      username: "probe",
-      hostKeyFingerprint: PROBE_HOST_KEY_FINGERPRINT,
-      ...server,
-    },
-    PROBE_IDENTITY_FILE,
-  );
-}
-
-/**
- * Every sftp composition this console emits, over the connection shapes the
- * authored entry can hold: a password or a private key with its passphrase,
- * and a single remote directory or the inbound/outbound pair.
- * `keyboard_interactive` rides the password shape, the only one the schema
- * admits it beside. An invitation's mint composes either shape, so both are
- * settings a composition here writes.
- */
-function sftpProbeSpecs(): Array<ExchangeSpec> {
-  return [
-    sftpProbeSpec({
-      path: "/probe",
-      password: "@/probe/password",
-      keyboardInteractive: true,
-    }),
-    sftpProbeSpec({
-      inboundPath: "/probe/inbound",
-      outboundPath: "/probe/outbound",
-      privateKey: "@/probe/key",
-      privateKeyPassphrase: "@/probe/key-passphrase",
-    }),
-  ];
-}
-
-/**
- * A filedrop composition, in whichever rendezvous form the console was
- * provisioned for. Both are probed: a console with one shared folder composes
- * `path` and a split one composes the `inbound_path`/`outbound_path` pair, and
- * a setting either form emits is one this console writes rather than holds.
- */
-function filedropProbeSpec(split: boolean): ExchangeSpec {
-  const intent: JobFiledropExchangeIntent = {
-    ...probeIntentFields(),
-    channel: "filedrop",
-  };
-  const document = composeConfigDocument(
-    intent,
-    "/probe/rendezvous",
-    split ? "/probe/rendezvous-outbound" : undefined,
-    PROBE_IDENTITY_FILE,
-  );
-  return parseExchangeSpec(
-    parseSensitiveYaml(document, "console composition probe"),
-  );
-}
-
-/** A host-key fingerprint of the canonical shape, for the composition probe
- * alone: the schema grades the value, and the probe never dials. */
-const PROBE_HOST_KEY_FINGERPRINT =
-  "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
-
-/** A signing fingerprint of the canonical shape, for the composition probe. */
-const PROBE_FINGERPRINT = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
-
-/**
- * The linkage terms the composition probe states: core's own defaults with both
- * halves of `output` on. Only the composed document's KEYS are read, never what
- * they hold.
- */
-function probeLinkageTerms(): ExchangeSpec["linkageTerms"] {
-  const terms = getDefaultLinkageTerms("composition probe");
-  return { ...terms, output: { expectsOutput: true, shareWithPartner: true } };
-}
-
-/**
- * The blocks a composition emits KEY BY KEY, so a setting inside one the
- * composition does not emit is held without an editor and belongs in the
- * carried-through notice. Every other block is adopted or held whole -- the
- * linkage terms, the metadata, the standardization pipeline -- and comparing
- * inside one would name a key the composition simply did not need for its
- * probe values.
- */
-const BLOCKS_READ_KEY_BY_KEY: ReadonlySet<string> = new Set([
-  "connection",
-  "connection.server",
-  "connection.options",
-  "signing",
-  "authentication",
-]);
-
-/**
- * Every setting a document states, as the FILE spells it: snake_case keys under
- * the path of the block holding them, descending only into the blocks composed
- * key by key ({@link BLOCKS_READ_KEY_BY_KEY}).
- */
-function documentKeyPaths(value: unknown, parent = ""): Array<string> {
-  if (typeof value !== "object" || value === null || Array.isArray(value))
-    return [];
-  return Object.entries(value).flatMap(([key, nested]) => {
-    const camelPath = parent === "" ? key : `${parent}.${key}`;
-    if (BLOCKS_READ_KEY_BY_KEY.has(camelPath))
-      return documentKeyPaths(nested, camelPath);
-    return [camelPath.split(".").map(snakeizeKey).join(".")];
-  });
-}
-
-/**
- * The settings this console's compositions write at all, over every channel and
- * rendezvous form it composes. Measured once off the composers themselves, so a
- * field they stop emitting shows up as held rather than in a restated list that
- * would go on claiming it.
- */
-const COMPOSED_FIELD_PATHS: ReadonlySet<string> = new Set([
-  ...sftpProbeSpecs().flatMap((spec) => documentKeyPaths(spec)),
-  ...documentKeyPaths(filedropProbeSpec(false)),
-  ...documentKeyPaths(filedropProbeSpec(true)),
-]);
-
-/** Whether the page's other settings give a value to `field`, or to a setting
- * in the block it names. */
-function inOtherSettings(field: string): boolean {
-  return otherSettings().some(
-    ({ name, readOnly }) =>
-      readOnly === undefined &&
-      (name === field || name.startsWith(`${field}.`)),
-  );
-}
-
-/**
- * The document's settings no form here edits, named as the file spells them
- * and sorted: the settings the console keeps unchanged in the file. The
- * `connection` block is left out whole, since every opened file runs in
- * place with its own.
- */
-export function carriedThroughFields(document: ExchangeSpec): Array<string> {
-  return documentKeyPaths(document)
-    .filter(
-      (field) =>
-        field.split(".")[0] !== "connection" &&
-        !COMPOSED_FIELD_PATHS.has(field) &&
-        !inOtherSettings(field),
-    )
-    .sort();
-}
-
-/**
- * The records whose ABSENCE is a valid state turning an enforcement off, so a
- * load that could not put one back into the composed document would silently
- * release this party from it (docs/spec/EXCHANGE_FILE.md, "The record that
- * must survive"). Named here as the file spells them; whether the composition
- * still emits each is measured, never assumed.
- */
-const RECORDS_THAT_MUST_SURVIVE: ReadonlyArray<string> = [
-  "expected_partner_deduplicate",
-];
-
-/**
- * Refuse a load that would lose one of {@link RECORDS_THAT_MUST_SURVIVE}: the
- * document states it and this console's composition has no key to put it back
- * in. It cannot be held unchanged instead -- holding a record no run enforces is
- * the same failure one exchange later.
- */
-function assertRecordsSurvive(document: ExchangeSpec): void {
-  const stated = new Set(documentKeyPaths(document));
-  const lost = RECORDS_THAT_MUST_SURVIVE.filter(
-    (field) => stated.has(field) && !COMPOSED_FIELD_PATHS.has(field),
-  );
-  if (lost.length === 0) return;
-  throw new ConfigurationLoadRefusedError(
-    "This configuration states " +
-      (lost.length === 1 ? "a setting" : "settings") +
-      " the console cannot run and cannot keep, and each one turns off a " +
-      "check this exchange is held to: " +
-      lost.join(", ") +
-      ". Run this configuration with Alcove on the command line instead.",
-  );
 }
 
 /**
@@ -866,13 +600,12 @@ function openedConfiguration(source: string): ExchangeSpec {
   const document = parsedDocument(raw);
   openedChannel(document);
   assertNoStatedSecret(document);
-  assertRecordsSurvive(document);
   return document;
 }
 
 /**
  * The same read as a response body: the settings the authoring forms edit and
- * the ones the console holds without an editor. No credential warning: that
+ * the ones the page has no control for. No credential warning: that
  * reads the working folder ({@link openMountedConfiguration}).
  *
  * @throws {ConfigurationLoadRefusedError} when the file is not a configuration
@@ -890,7 +623,7 @@ function responseFor(document: ExchangeSpec): LoadedConfigurationResponse {
     configured: true,
     present: true,
     document: disclosedDocument(document),
-    carriedThrough: carriedThroughFields(document),
+    carriedThrough: settingsWithNoControl(document),
     warnings: [],
     ...(namesRelayRegistrar(document)
       ? { relayRegistrarNamed: true as const }

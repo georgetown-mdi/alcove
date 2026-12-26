@@ -1992,7 +1992,7 @@ The cells:
 | `connection.server.provision` (webrtc) | authored (`alcove config set`) | carried | refused |
 | `connection.server.host`, `port`, `path` (webrtc) | authored | carried (shown on the review step) | carried |
 | `connection.server.secure` (webrtc) | authored | carried (shown on the review step as the address's scheme) | refused |
-| `connection.server.key` (webrtc) | carried | carried | refused |
+| `connection.server.key` (webrtc) | carried | carried with a notice | refused |
 | `connection.server.username` (webrtc) | not applicable | not applicable | refused |
 | `connection.sftp_relay` (sftp) | authored (an online `alcove invite --sftp-relay` saves it, and `alcove accept` saves an SFTP invitation's) | refused | authored (an import with the key file asks for the relay, filled in from this value) |
 | `connection.role` | authored | carried | carried |
@@ -2022,9 +2022,9 @@ The cells:
 | `signing.mode` | authored (`alcove config set`) | authored | carried with a notice (a mode of `none` asks for no receipt and runs; `certificate` runs once imported with its key file and the signing key you choose for it) |
 | `signing.identity_file` | authored (`alcove config set`, which warns where a replacement holds another signing key) | carried with a notice (an opened file's signed run starts only where it names a signing key in a folder the console reads one from) | carried (the browser opens no file it names; imported with its key file, you load the signing key yourself or choose one already in the browser; the export names the file this browser offered where the configuration named none) |
 | `signing.partner_fingerprint` | authored (recorded on accept, pinned on first contact, moved by a verified succession, or written by `alcove config set`) | authored (recorded on accept, or pinned on first contact or moved by a verified succession by any run; shown on the receipts card, with no control) | carried (the fingerprint a run checks the partner against, once imported with its key file), and authored where none is set (pinned on first contact) or where a run meets a verified succession (moved, with the replaced one kept) |
-| `signing.partner_predecessor` | authored (written by `alcove exchange` with a pin a verified succession moves, or written by `alcove config set`) | authored (written with a moved pin by the same runs that write `signing.partner_fingerprint`; held unchanged in the hand-off) | authored (written with a moved pin by a run of the saved exchange; kept by its imports and written back by its export) |
+| `signing.partner_predecessor` | authored (written by `alcove exchange` with a pin a verified succession moves, or written by `alcove config set`) | authored (written with a moved pin by the same runs that write `signing.partner_fingerprint`; carried with a notice otherwise) | authored (written with a moved pin by a run of the saved exchange; kept by its imports and written back by its export) |
 | **Other top-level settings** | | | |
-| `key_store` | authored (`alcove config set`, or the Vault flags for a new configuration) | carried with a notice | refused |
+| `key_store` | authored (`alcove config set`, or the Vault flags for a new configuration) | authored | refused |
 | `retention_disposition` | authored (`alcove config set`) | authored | authored |
 | `include_own_columns` | authored (`alcove config set`) | authored | authored |
 | `include_matching_key` | authored (`--include-matching-key` overrides it for one run) | authored | carried |
@@ -2040,7 +2040,7 @@ The cells:
 A refused cell has one of these reasons:
 
 - **The web application stores no credential and connects with this browser's own settings**, so a connection setting outside the locator the invitation named is refused on import; which settings and why: [MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md#the-connection-block-credential-free-by-composition).
-- **The console runs an opened file in place**, so its connection block runs as the file states it. A setting inside another block the console writes from its own controls, with no control of its own, cannot be written back, so the file is refused rather than the setting dropped; which settings: [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md#what-it-refuses).
+- **The console runs an opened file in place**, so its connection block runs as the file states it. What it refuses to open: [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md#what-it-refuses).
 - **It belongs in the key file.** `authentication.shared_secret` and `authentication.expires` belong in the key file beside the configuration, not in the configuration.
 
 ---

@@ -44,7 +44,7 @@ const EDIT_REFUSED_MESSAGE = "Your changes were not saved to alcove.yaml.";
  *
  * `document` is an explicit projection, never the parsed file: no credential,
  * no passphrase, no `@path` reference value, no shared secret, and no container
- * path. `carriedThrough` names the settings the console holds without an editor
+ * path. `carriedThrough` names the settings the page has no control for
  * and `warnings` the credential fields naming a file inside the working
  * folder; `inlineCredentials` and `consoleOwnedCredentials` name those stated
  * inline and those naming one of the console's own files -- names only in

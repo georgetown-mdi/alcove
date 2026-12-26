@@ -11,11 +11,11 @@
  * The SFTP credential and its passphrase are the one thing the connection form
  * does not start pre-filled: neither value leaves the server, so the operator
  * picks or types the file again. The METHOD the configuration states is adopted,
- * so the form opens on the right one. Which settings a load did not adopt, and
- * which it holds without an editor, are the load's own answers
- * (`credentialFieldsNotAdopted` and `carriedThroughFields`,
- * apps/console/src/jobs/configLoad.ts), since the values that decide them stay
- * server-side.
+ * so the form opens on the right one. Which of the file's settings have no
+ * control here is the load's own answer (`settingsWithNoControl`,
+ * apps/console/src/jobs/otherSettings.ts), since the file stays server-side;
+ * the terms settings among them are named here
+ * ({@link termsSettingsWithNoControl}), as the draft can drop them.
  *
  * The linkage terms, the column roles, and the cleaning pipeline reach the
  * invitation editor together, through `editorWithLoadedTerms`, which needs the

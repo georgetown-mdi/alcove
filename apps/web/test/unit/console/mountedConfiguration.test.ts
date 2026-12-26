@@ -87,9 +87,8 @@ const FINGERPRINT = "SHA256:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA";
 /** What a state with nothing to say beside the control yields. */
 const NO_NOTICES = { warnings: [], information: [] };
 
-/** A setting outside every block a run here composes, as a later schema
- * version could add one: the load names it as held, and no run applies it. */
-const UNCOMPOSED_SETTING = "added_setting";
+/** A setting the load names as having no control. */
+const NAMED_SETTING = "expected_partner_deduplicate";
 
 function document(
   overrides: Partial<DisclosedExchangeDocument> = {},
@@ -160,12 +159,12 @@ describe("each answer lands the control in one state", () => {
 
   test("an opened configuration reports both lists and the authoring state", () => {
     const read = mountedConfigurationRead(
-      opened({}, [UNCOMPOSED_SETTING], ["connection.server.password"]),
+      opened({}, [NAMED_SETTING], ["connection.server.password"]),
     );
     expect(read.state).toEqual({
       status: "opened",
       channel: "sftp",
-      carriedThrough: [UNCOMPOSED_SETTING],
+      carriedThrough: [NAMED_SETTING],
       warnings: ["connection.server.password"],
       runsInPlace: true,
       sftpServer: {
@@ -188,7 +187,7 @@ const RELAY_TURN_URL = "turns:relay.example.org:443?transport=tcp";
 function openedWebrtcFile(
   relayTurnUrls: Array<string>,
   overrides: Partial<DisclosedExchangeDocument> = {},
-  carriedThrough: Array<string> = ["authentication.token_max_age_days"],
+  carriedThrough: Array<string> = ["connection.server.key"],
 ): MountedConfigurationAnswer {
   return {
     kind: "opened",
@@ -218,7 +217,7 @@ describe("a webrtc configuration stating a relay", () => {
     expect(read.state).toEqual({
       status: "opened",
       channel: "webrtc",
-      carriedThrough: ["authentication.token_max_age_days"],
+      carriedThrough: ["connection.server.key"],
       warnings: [],
       runsInPlace: true,
       signalingServer: "wss://signal.example.org/api/",
@@ -256,9 +255,7 @@ describe("a webrtc configuration stating a relay", () => {
     const { state } = mountedConfigurationRead(openedWebrtc());
     expect(mountedConfigurationNotices(state, {})).toEqual({
       warnings: [],
-      information: [
-        carriedThroughNotice(["authentication.token_max_age_days"]),
-      ],
+      information: [carriedThroughNotice(["connection.server.key"])],
     });
   });
 
@@ -272,9 +269,7 @@ describe("a webrtc configuration stating a relay", () => {
     expect(state).toMatchObject({ relayEnrollment: true, runsInPlace: true });
     expect(mountedConfigurationNotices(state, {})).toEqual({
       warnings: [RELAY_ENROLLMENT_NOTICE],
-      information: [
-        carriedThroughNotice(["authentication.token_max_age_days"]),
-      ],
+      information: [carriedThroughNotice(["connection.server.key"])],
     });
     expect(RELAY_ENROLLMENT_NOTICE).toMatch(/^If this exchange is not yet/);
     expect(RELAY_ENROLLMENT_NOTICE).toContain("alcove invite or alcove accept");
@@ -490,69 +485,38 @@ describe("a webrtc configuration stating a relay", () => {
     );
     expect(warnings).toEqual([]);
     expect(information).toHaveLength(3);
-    expect(information[0]).toContain("token_max_age_days");
+    expect(information[0]).toContain("connection.server.key");
     expect(information[1]).toContain("metadata");
   });
 });
 
-describe("a record this flow has no control for opens and is named", () => {
-  test.each([
-    ["expectedPartnerDeduplicate", "expected_partner_deduplicate", true],
-  ] as const)(
-    "%s is held and named as the file spells it",
-    (field, spelling, value) => {
-      const read = mountedConfigurationRead(opened({ [field]: value }));
-      expect(read.loaded?.records[field]).toEqual(value);
-      if (read.state.status !== "opened")
-        throw new Error("expected an open configuration");
-      expect(read.state.carriedThrough).toContain(spelling);
-      const notice = mountedConfigurationNotices(read.state).information[0];
-      expect(notice).toBe(`Kept unchanged, with no control here: ${spelling}.`);
-    },
-  );
-
-  test("it is named beside the settings the route itself held", () => {
-    const read = mountedConfigurationRead(
-      opened(
-        {
-          expectedPartnerDeduplicate: false,
-        },
-        [UNCOMPOSED_SETTING],
-      ),
-    );
-    if (read.state.status !== "opened")
-      throw new Error("expected an open configuration");
-    expect(read.state.carriedThrough).toEqual([
-      UNCOMPOSED_SETTING,
-      "expected_partner_deduplicate",
-    ]);
-  });
-});
-
 describe("the notices name the settings and say what happens to them", () => {
-  test("a held setting the run does not apply says so", () => {
-    expect(carriedThroughNotice([UNCOMPOSED_SETTING])).toBe(
-      `Kept unchanged, with no control here: ${UNCOMPOSED_SETTING}. ` +
-        `The run here does not apply ${UNCOMPOSED_SETTING}.`,
-    );
-  });
-
-  test("a record the run states is not named as unapplied", () => {
-    expect(carriedThroughNotice(["expected_partner_deduplicate"])).toBe(
+  test("the settings with no control are all named, and nothing said of the run", () => {
+    expect(carriedThroughNotice([NAMED_SETTING])).toBe(
       "Kept unchanged, with no control here: expected_partner_deduplicate.",
     );
+    expect(carriedThroughNotice(["connection.server.key", NAMED_SETTING])).toBe(
+      "Kept unchanged, with no control here: connection.server.key, " +
+        "expected_partner_deduplicate.",
+    );
   });
 
-  test("several held settings are all named", () => {
-    expect(
-      carriedThroughNotice([
-        UNCOMPOSED_SETTING,
-        "expected_partner_deduplicate",
-      ]),
-    ).toBe(
-      "Kept unchanged, with no control here: " +
-        `${UNCOMPOSED_SETTING}, expected_partner_deduplicate. ` +
-        `The run here does not apply ${UNCOMPOSED_SETTING}.`,
+  test("the terms settings no step edits are named beside the load's own", () => {
+    const terms = getDefaultLinkageTerms("County Health");
+    const { state } = mountedConfigurationRead(
+      opened(
+        {
+          linkageTerms: {
+            ...terms,
+            payload: { receive: [{ name: "program_code" }] },
+          },
+        },
+        [NAMED_SETTING],
+      ),
+    );
+    expect(mountedConfigurationNotices(state).information[0]).toBe(
+      "Kept unchanged, with no control here: expected_partner_deduplicate, " +
+        "linkage_terms.payload.receive.",
     );
   });
 
@@ -668,13 +632,13 @@ describe("the notices name the settings and say what happens to them", () => {
 
   test("the credential to supply is a warning, the held settings information", () => {
     const read = mountedConfigurationRead(
-      opened({}, [UNCOMPOSED_SETTING], ["connection.server.password"]),
+      opened({}, [NAMED_SETTING], ["connection.server.password"]),
     );
     const { warnings, information } = mountedConfigurationNotices(read.state);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain("connection.server.password");
     expect(information).toHaveLength(1);
-    expect(information[0]).toContain(UNCOMPOSED_SETTING);
+    expect(information[0]).toContain(NAMED_SETTING);
   });
 
   test("a shared-folder file opens to run in place with no notice of its own", () => {
@@ -726,7 +690,7 @@ describe("the notices name the settings and say what happens to them", () => {
   test("each group keeps its own order", () => {
     const answer = opened(
       { channel: "sftp" },
-      [UNCOMPOSED_SETTING],
+      [NAMED_SETTING],
       ["connection.server.password"],
     );
     if (answer.kind !== "opened") throw new Error("expected an opened answer");
@@ -741,7 +705,7 @@ describe("the notices name the settings and say what happens to them", () => {
     expect(warnings[0]).toContain("connection.server.private_key");
     expect(warnings[1]).toContain("connection.server.password");
     expect(information).toHaveLength(2);
-    expect(information[0]).toContain(UNCOMPOSED_SETTING);
+    expect(information[0]).toContain(NAMED_SETTING);
     expect(information[1]).toContain("metadata");
   });
 
@@ -789,7 +753,7 @@ describe("no value of the document reaches a notice", () => {
           retentionDisposition: `note-${secret}`,
           signing: { mode: "certificate", partnerFingerprint: FINGERPRINT },
         },
-        [UNCOMPOSED_SETTING],
+        [NAMED_SETTING],
         ["connection.server.password"],
       ),
     );
@@ -856,7 +820,7 @@ describe("a webrtc configuration stating no relay settings", () => {
     expect(state).toEqual({
       status: "opened",
       channel: "webrtc",
-      carriedThrough: ["authentication.token_max_age_days"],
+      carriedThrough: ["connection.server.key"],
       warnings: [],
       runsInPlace: true,
       signalingServer: "wss://signal.example.org/api/",
@@ -952,9 +916,7 @@ describe("a webrtc configuration stating no relay settings", () => {
   test("names no channel notice", () => {
     expect(mountedConfigurationNotices(state, {})).toEqual({
       warnings: [],
-      information: [
-        carriedThroughNotice(["authentication.token_max_age_days"]),
-      ],
+      information: [carriedThroughNotice(["connection.server.key"])],
     });
   });
 

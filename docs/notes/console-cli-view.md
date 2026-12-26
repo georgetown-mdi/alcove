@@ -48,6 +48,7 @@ The CLI exposes an interface for the console, declared once in `@alcove/cli-cont
 
 What each setting is (type, allowed values, help, whether it can be edited) comes from no command: it is one list in code both apps use, `@alcove/party-files/changeableSettings`.
 `alcove config set` judges a name by it, and the console's server hands the page the part its cards do not edit.
+The settings of an opened file the page says it has no control for are worked out from the same list, not from a copy of the file the console composes.
 
 ### 2. A server that decides nothing
 

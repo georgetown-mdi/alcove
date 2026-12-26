@@ -60,13 +60,6 @@ import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
  * sends the two lists ({@link ../jobs/configLoad}), and nothing here reverses
  * that.
  *
- * The two records whose absence turns an enforcement off have no control on
- * the invitation-authoring path this offer sits in. A document stating one is
- * opened with its value held: the record rides the authoring state into the
- * intent the run submits, so the configuration composed for that run states it
- * exactly as the file did (docs/spec/EXCHANGE_FILE.md, "The record that must
- * survive"). Having no control, each one is named in the carry-through notice.
- *
  * An opened configuration runs in place: the run saves the steps into its
  * file and runs that file with the key file beside it, as `alcove exchange`
  * does in the working folder, with the connection the file names.
@@ -1177,44 +1170,9 @@ export function configurationSavedLine(
       : SETTINGS_SAVED;
 }
 
-/**
- * The records this flow holds without an editor, as the file spells them beside
- * the field the load reads them into. An invitation authored here states none of
- * its own, so each rides the run unchanged and the command line is where a value
- * is edited.
- */
-const RECORDS_WITH_NO_CONTROL: ReadonlyArray<
-  [keyof LoadedAuthoringState["records"], string]
-> = [["expectedPartnerDeduplicate", "expected_partner_deduplicate"]];
-
 /** A list of setting names as a sentence fragment, in the file's own spelling. */
 function nameList(fields: ReadonlyArray<string>): string {
   return fields.join(", ");
-}
-
-/**
- * The records a loaded document states that this flow has no control for, named
- * as the file spells them, for the carry-through notice. Each is composed back
- * into the run's own configuration all the same.
- */
-function recordsWithNoControl(loaded: LoadedAuthoringState): Array<string> {
-  return RECORDS_WITH_NO_CONTROL.filter(
-    ([key]) => loaded.records[key] !== undefined,
-  ).map(([, field]) => field);
-}
-
-/**
- * The held settings a run here states from the authoring state, as the file
- * spells them: the records above and the terms settings the draft holds
- * ({@link termsSettingsWithNoControl}). Every other held setting sits outside
- * the blocks a run here composes, so the export keeps it and the run does not
- * apply it.
- */
-function heldSettingTheRunStates(field: string): boolean {
-  return (
-    RECORDS_WITH_NO_CONTROL.some(([, record]) => record === field) ||
-    Object.values<string>(HELD_TERMS_SETTINGS).includes(field)
-  );
 }
 
 /**
@@ -1236,21 +1194,14 @@ function carriedThroughStated(
 }
 
 /**
- * What the operator is told about the settings the console holds without an
- * editor, or undefined when the document states none. The console writes each
- * back unchanged. A held setting the run itself does not apply is named again
- * with that said, so the notice promises nothing about the run keeping it in
- * force.
+ * What the operator is told about the settings the file states that no control
+ * here changes, or undefined when there are none.
  */
 export function carriedThroughNotice(
   fields: ReadonlyArray<string>,
 ): string | undefined {
   if (fields.length === 0) return undefined;
-  const notApplied = fields.filter((field) => !heldSettingTheRunStates(field));
-  const kept = `Kept unchanged, with no control here: ${nameList(fields)}.`;
-  return notApplied.length === 0
-    ? kept
-    : `${kept} The run here does not apply ${nameList(notApplied)}.`;
+  return `Kept unchanged, with no control here: ${nameList(fields)}.`;
 }
 
 /**
@@ -1509,7 +1460,6 @@ export function mountedConfigurationRead(answer: MountedConfigurationAnswer): {
           carriedThrough: [
             ...new Set([
               ...answer.carriedThrough,
-              ...recordsWithNoControl(loaded),
               ...termsSettingsWithNoControl(loaded.linkageTerms),
             ]),
           ].sort(),

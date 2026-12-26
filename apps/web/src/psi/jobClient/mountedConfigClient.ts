@@ -35,7 +35,7 @@ import type { FieldCredential } from "@alcove/console-job-api/sftpConnection";
 export type MountedConfigurationAnswer =
   /** The mount holds no configuration -- the ordinary first run. */
   | { kind: "absent" }
-  /** The configuration, with the settings the console holds without an editor,
+  /** The configuration, with the settings the page has no control for,
    * the credential fields it cannot pre-fill, and the signing and shared-folder
    * paths it states, each named as the file spells them. */
   | {

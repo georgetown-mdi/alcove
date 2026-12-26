@@ -1222,13 +1222,6 @@ describe("the records the console cannot edit reach the run unchanged", () => {
     const spec = composeSftpConfigSpec(intent, testSftpServerEntry());
     expect(spec.expectedPartnerDeduplicate).toBe(false);
   });
-
-  test("the notice beside the load names it", () => {
-    const state = loadedInto(INVITER_SCREEN_INITIAL, sftpDocument(records));
-    const notices = noticesOf(state);
-    expect(notices).toHaveLength(1);
-    expect(notices[0]).toContain("expected_partner_deduplicate");
-  });
 });
 
 // The file step reads a file, and the held terms go into the editor against the

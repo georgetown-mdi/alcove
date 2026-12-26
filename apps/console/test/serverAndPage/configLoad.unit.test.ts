@@ -5,12 +5,15 @@ import path from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { stringify as stringifyYaml } from "yaml";
 
+import {
+  camelizeKey,
+  snakeizeKeys,
+} from "@alcove/document-schema/camelizeKeys";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
+import { settingNames } from "@alcove/core/config/settingKinds";
 
 import {
   ConfigurationLoadRefusedError,
-  carriedThroughFields,
   disclosedDocument,
   loadMountedConfiguration,
   mountedConfigurationUnchanged,
@@ -35,14 +38,17 @@ import {
   composeWebrtcConfigDocument,
 } from "@jobs/intentConfig";
 import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@alcove/printed-run-commands/handoffBindPaths";
+import { JobManager } from "@jobs/jobManager";
 import { authoringStateFromDocument } from "@console/loadedConfig";
 import { editOwnSettings } from "@jobs/ownSettingsEdit";
 import { fetchMountedConfiguration } from "@psi/jobClient/mountedConfigClient";
+import { settingsWithNoControl } from "@jobs/otherSettings";
 import { signingIdentityPath } from "@jobs/signingIdentity";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import {
+  STUB_CLI_PATH,
   VALID_SHARED_SECRET,
   acceptedConfigDocument,
   testSftpServerEntry,
@@ -53,7 +59,7 @@ import {
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 // The mount load's server half: what it reads, what it refuses, what it
-// discloses, and which settings it reports holding without an editor.
+// discloses, and which settings it reports the page has no control for.
 //
 // Every document here is written as YAML and read through the real
 // readMountedConfiguration, so the sensitive-parse chokepoint, core's own
@@ -836,9 +842,9 @@ describe("a webrtc configuration", () => {
     );
   });
 
-  test("holds no setting its cards or its other settings edit, and measures nothing in its connection", () => {
+  test("names of its connection only the coordination server's key as having no control", () => {
     const response = loadDocument(webrtcDocument());
-    expect(response.carriedThrough).toEqual([]);
+    expect(response.carriedThrough).toEqual(["connection.server.key"]);
     expect(response.warnings).toEqual([]);
   });
 
@@ -1085,7 +1091,6 @@ describe("what the load refuses", () => {
     });
     const response = loadDocument(document);
     expect(response.present).toBe(true);
-    expect(response.carriedThrough).toEqual([]);
     expect(JSON.stringify(response)).not.toContain("provisioner-from-file");
   });
 
@@ -1249,7 +1254,6 @@ describe("what the load reads and does not adopt", () => {
       "connection.server.private_key",
       "connection.server.private_key_passphrase",
     ]);
-    expect(response.carriedThrough).toEqual([]);
   });
 
   test("a credential reached through a link into the working folder is named", () => {
@@ -1337,10 +1341,6 @@ describe("what the load reads and does not adopt", () => {
     expect(loadDocument(savedSftpDocument()).warnings).toEqual([]);
   });
 
-  test("a split remote directory is the file's own, not held without an editor", () => {
-    expect(loadDocument(privateKeySftpDocument()).carriedThrough).toEqual([]);
-  });
-
   test("a filedrop connection draws no credential warning of its own", () => {
     const document = {
       connection: { channel: "filedrop", path: "/mnt/partner-drop" },
@@ -1350,171 +1350,9 @@ describe("what the load reads and does not adopt", () => {
       [],
     );
   });
-
-  test("the rendezvous directory a filedrop file names is not held", () => {
-    // A run here writes its own rendezvous folder and the hand-off writes a
-    // placeholder for it, so the document's value is replaced rather than
-    // kept, and the held list does not claim it.
-    const spec = {
-      connection: { channel: "filedrop", path: "/mnt/partner-drop" },
-      linkageTerms: terms(),
-    } as unknown as ExchangeSpec;
-    expect(carriedThroughFields(spec)).toEqual([]);
-  });
 });
 
-describe("the settings the console holds without an editor", () => {
-  test("a max-age policy is opened into the console's control, not held", () => {
-    const response = loadDocument(
-      savedSftpDocument({ authentication: { token_max_age_days: 30 } }),
-    );
-    expect(response.carriedThrough).toEqual([]);
-    expect(response.document?.tokenMaxAgeDays).toBe(30);
-  });
-
-  test("the signing paths the console pins itself are not held", () => {
-    const response = loadDocument(
-      savedSftpDocument({
-        signing: {
-          mode: "certificate",
-          partner_fingerprint: PARTNER_FINGERPRINT,
-          identity_file: "/home/operator/.alcove/identity.json",
-        },
-      }),
-    );
-    expect(response.carriedThrough).toEqual([]);
-  });
-
-  test.each([
-    ["an sftp", savedSftpDocument],
-    [
-      "a webrtc",
-      (overrides: Record<string, unknown>) => ({
-        connection: { channel: "webrtc", server: { host: "broker.example" } },
-        linkage_terms: snakeizeKeys(terms()),
-        ...overrides,
-      }),
-    ],
-  ])(
-    "%s file the CLI wrote a replaced partner fingerprint into opens with nothing named as held",
-    (_channel, document) => {
-      const response = loadDocument(
-        document({
-          signing: {
-            mode: "certificate",
-            partner_fingerprint: PARTNER_FINGERPRINT,
-            identity_file: "/home/operator/.alcove/identity.json",
-            partner_predecessor: {
-              fingerprint: "D".repeat(42) + "A",
-              replaced_on: "2026-12-14",
-            },
-          },
-        }),
-      );
-      expect(response.carriedThrough).toEqual([]);
-    },
-  );
-
-  test("a key_store block, whose settings the other settings edit, is not reported as held", () => {
-    const keyStore = {
-      backend: "vault",
-      address: "https://vault.example.org:8200",
-      path: "alcove/agency-b",
-      auth: { method: "kubernetes", role: "alcove-agency-b" },
-    };
-    expect(
-      loadDocument(savedSftpDocument({ key_store: keyStore })).carriedThrough,
-    ).toEqual([]);
-    expect(
-      loadDocument({
-        connection: { channel: "webrtc", server: { host: "broker.example" } },
-        linkage_terms: snakeizeKeys(terms()),
-        key_store: keyStore,
-      }).carriedThrough,
-    ).toEqual([]);
-  });
-
-  test("a setting the console composes is not reported as held", () => {
-    const response = loadDocument(savedSftpDocument());
-    expect(response.carriedThrough).toEqual([]);
-  });
-
-  test("the column roles and the cleaning pipeline are not reported as held", () => {
-    // The columns step edits both and the run writes what it holds, so a
-    // document stating either is opened into that step rather than kept
-    // unchanged.
-    const response = loadDocument(
-      savedSftpDocument({
-        metadata: [
-          {
-            name: "own_notes",
-            type: "other",
-            role: "ignored",
-            is_payload: false,
-          },
-        ],
-        standardization: [
-          { output: "first_name", input: "own_notes", steps: [] },
-        ],
-      }),
-    );
-    expect(response.carriedThrough).toEqual([]);
-  });
-
-  test("names only: no value of a held setting is reported", () => {
-    const spec = {
-      connection: { channel: "webrtc", server: { host: "broker.example" } },
-      linkageTerms: terms(),
-      about: { note: "agreed in March" },
-    } as unknown as ExchangeSpec;
-    expect(carriedThroughFields(spec)).toEqual(["about"]);
-  });
-});
-
-describe("a setting inside a block the composition writes", () => {
-  // The export writes a composed block over the opened document's whole
-  // (apps/console/src/jobs/handoff.ts), so a setting inside one cannot be kept.
-  // An sftp file runs in place, so its connection block is the file's own and
-  // no composition writes it.
-  const CONNECTION_SETTINGS: ReadonlyArray<[string, Record<string, unknown>]> =
-    [
-      [
-        "connection.server.provision",
-        { provision: { host: "wake.partner.example", port: 8080 } },
-      ],
-      ["connection.provider_options", { provider_options: {} }],
-    ];
-
-  test.each(CONNECTION_SETTINGS)(
-    "%s on an sftp file opens, kept in the file the run uses",
-    (field, stated) => {
-      const document = savedSftpDocument();
-      const connection = document.connection as Record<string, unknown>;
-      const inServer = field.startsWith("connection.server.");
-      document.connection = inServer
-        ? {
-            ...connection,
-            server: { ...(connection.server as object), ...stated },
-          }
-        : { ...connection, ...stated };
-      const response = loadDocument(document);
-      expect(response.present).toBe(true);
-      expect(response.carriedThrough).toEqual([]);
-      expect(JSON.stringify(response)).not.toContain("wake.partner.example");
-    },
-  );
-
-  test("a setting a composition writes key by key is adopted, not refused", () => {
-    // The counter-case the refusal above is measured against: a run composes
-    // `authentication.token_max_age_days` from the console's own control, so
-    // the file's value opens into that control and the run states it.
-    const response = loadDocument(
-      savedSftpDocument({ authentication: { token_max_age_days: 30 } }),
-    );
-    expect(response.carriedThrough).toEqual([]);
-    expect(response.document?.tokenMaxAgeDays).toBe(30);
-  });
-
+describe("a file-handling option", () => {
   test.each([
     ["sftp", savedSftpDocument()],
     [
@@ -1538,7 +1376,6 @@ describe("a setting inside a block the composition writes", () => {
           },
         },
       });
-      expect(response.carriedThrough).toEqual([]);
       expect(response.document?.options?.writeWithoutRenaming).toBe(true);
       if (response.document === undefined)
         throw new Error("the load disclosed no document");
@@ -1550,28 +1387,221 @@ describe("a setting inside a block the composition writes", () => {
   );
 });
 
-describe("the records that must survive a load", () => {
-  const MUST_SURVIVE = ["expected_partner_deduplicate"];
+describe("the settings the page has no control for", () => {
+  const CHANNELS = ["sftp", "filedrop", "webrtc"] as const;
 
-  test("none of them is reported as held without an editor", () => {
-    // Held-without-an-editor is what a setting the composition cannot emit
-    // gets, and these records have no such fallback: one this console cannot
-    // put back into the document it composes turns off a check the operator
-    // wrote.
-    const response = loadDocument(savedSftpDocument());
-    for (const field of MUST_SURVIVE)
-      expect(response.carriedThrough).not.toContain(field);
+  /** A document of `channel` stating every setting its schema names. */
+  function statingEverySetting(
+    channel: (typeof CHANNELS)[number],
+  ): ExchangeSpec {
+    const document: Record<string, unknown> = {};
+    const names = settingNames(channel);
+    for (const name of names) {
+      if (names.some((other) => other.startsWith(`${name}.`))) continue;
+      const keys = name.split(".").map(camelizeKey);
+      const last = keys.pop() as string;
+      let block = document;
+      for (const key of keys)
+        block = (block[key] ??= {}) as Record<string, unknown>;
+      block[last] = name === "connection.channel" ? channel : "stated";
+    }
+    return document as unknown as ExchangeSpec;
+  }
+
+  // The load refuses a file stating one of these, and on sftp one stating
+  // `certificate` or `known_hosts`, so none of them reaches the page.
+  const REFUSED = ["authentication.expires", "authentication.shared_secret"];
+
+  test.each([
+    [
+      "sftp",
+      ["connection.server.certificate", "connection.server.known_hosts"],
+    ],
+    ["filedrop", []],
+    ["webrtc", ["connection.server.key"]],
+  ] as const)(
+    "of every setting a %s file can state, are these and no other",
+    (channel, own) => {
+      expect(settingsWithNoControl(statingEverySetting(channel))).toEqual([
+        ...REFUSED,
+        ...own,
+        "expected_partner_deduplicate",
+        "signing.partner_predecessor",
+      ]);
+    },
+  );
+
+  test("a setting the file leaves out is not named", () => {
+    expect(
+      loadDocument({
+        connection: { channel: "webrtc", server: { host: "broker.example" } },
+        linkage_terms: snakeizeKeys(terms()),
+      }).carriedThrough,
+    ).toEqual([]);
   });
 
-  test("each reaches the disclosed document with the value the file states", () => {
+  test("settings a run applies and the page edits are not named", () => {
+    const response = loadDocument(
+      savedSftpDocument({
+        about: { note: "agreed in March" },
+        authentication: { token_max_age_days: 30 },
+        key_store: {
+          backend: "vault",
+          address: "https://vault.example.org:8200",
+          path: "alcove/agency-b",
+          auth: { method: "kubernetes", role: "alcove-agency-b" },
+        },
+      }),
+    );
+    expect(response.carriedThrough).toEqual(["expected_partner_deduplicate"]);
+    expect(response.document?.tokenMaxAgeDays).toBe(30);
+  });
+
+  test("a partner's replaced certificate is named by its block, never its value", () => {
+    const fingerprint = "D".repeat(42) + "A";
+    const response = loadDocument(
+      savedSftpDocument({
+        signing: {
+          mode: "certificate",
+          partner_fingerprint: PARTNER_FINGERPRINT,
+          identity_file: "/home/operator/.alcove/identity.json",
+          partner_predecessor: { fingerprint, replaced_on: "2026-12-14" },
+        },
+      }),
+    );
+    expect(response.carriedThrough).toEqual([
+      "expected_partner_deduplicate",
+      "signing.partner_predecessor",
+    ]);
+    expect(JSON.stringify(response)).not.toContain(fingerprint);
+  });
+
+  test("the page names them, and says nothing of what the run applies", async () => {
+    const response = loadDocument(savedSftpDocument());
+    const answer = await fetchMountedConfiguration(() =>
+      Promise.resolve(
+        new Response(JSON.stringify(response), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      ),
+    );
+    expect(
+      mountedConfigurationNotices(mountedConfigurationRead(answer).state)
+        .information,
+    ).toEqual([
+      "Kept unchanged, with no control here: expected_partner_deduplicate.",
+    ]);
+  });
+});
+
+describe("an edit of an opened file", () => {
+  const { scratchDir, cleanup } = trackScratchDirs();
+  const managers: Array<JobManager> = [];
+  afterEach(() => {
+    for (const manager of managers.splice(0)) manager.shutdown();
+    cleanup();
+  });
+
+  const CONNECTION_LINES = {
+    sftp: `connection:
+  channel: sftp
+  server:
+    host: sftp.partner.example # their IT desk
+    username: county
+    password: "@/run/secrets/sftp-password"
+    host_key_fingerprint: ${FINGERPRINT}
+    provision: { host: wake.partner.example, port: 8080 }
+  options:
+    poll_interval_ms: 120000
+  provider_options: { keepaliveInterval: 10000 }
+`,
+    filedrop: `connection:
+  channel: filedrop
+  path: /srv/partner-drop # synced nightly
+  options:
+    lockless_rendezvous: true
+`,
+    webrtc: `connection:
+  channel: webrtc
+  role: acceptor
+  server:
+    host: broker.example
+    key: "@/run/secrets/broker-key" # from the broker's owner
+  turn:
+    - url: turn:turn.example.org:3478
+      username: relay-user
+      credential: "@/run/secrets/turn-credential"
+  allowed_relays: [turn.example.org]
+`,
+  };
+
+  /** A setting of each kind outside the connection: a term, a record, a block
+   * of its own, a free-form block, and settings of the cards. */
+  const OTHER_LINES = `# agreed with the county in March
+about: { ticket: "INTAKE-7", note: 'renew in June' }
+expected_partner_deduplicate: false   # recorded on accept
+csv_delimiter: "|"
+retention_disposition: Filed with the 2026 intake.
+authentication:
+  token_max_age_days: 30
+signing:
+  mode: none
+  partner_fingerprint: ${PARTNER_FINGERPRINT}
+  partner_predecessor:
+    fingerprint: ${"D".repeat(42)}A
+    replaced_on: 2026-12-14
+key_store:
+  backend: vault
+  address: https://vault.example.org:8200
+  path: alcove/agency-b
+  auth: { method: kubernetes, role: alcove-agency-b }
+`;
+
+  test.each(["sftp", "filedrop", "webrtc"] as const)(
+    "keeps every line of a %s file but the one it names",
+    async (channel) => {
+      const root = scratchDir("configload-edit");
+      const file = path.join(root, "alcove.yaml");
+      const before =
+        CONNECTION_LINES[channel] +
+        OTHER_LINES +
+        stringifyYaml({ linkage_terms: snakeizeKeys(terms()) });
+      fs.writeFileSync(file, before);
+      const manager = new JobManager({
+        dataRoot: root,
+        binaryPath: STUB_CLI_PATH,
+        childEnv: {},
+      });
+      managers.push(manager);
+      expect(manager.openMountedConfiguration().present).toBe(true);
+      const values = { "key_store.path": "alcove/agency-c" };
+      const result =
+        channel === "webrtc"
+          ? await manager.handBackOpenedConfiguration({
+              signing: { mode: "none" },
+              csvDelimiter: "|",
+              retentionDisposition: "Filed with the 2026 intake.",
+              otherSettings: values,
+            })
+          : await manager.saveOpenedConfigurationSettings({
+              otherSettings: values,
+            });
+      expect(result).toMatchObject({ kind: "saved" });
+      expect(fs.readFileSync(file, "utf8")).toBe(
+        before.replace("path: alcove/agency-b", "path: alcove/agency-c"),
+      );
+    },
+  );
+});
+
+describe("the record of the partner's deduplication", () => {
+  test("reaches the disclosed document with the value the file states", () => {
     const { document } = loadDocument(savedSftpDocument());
     expect(document?.expectedPartnerDeduplicate).toBe(false);
   });
 
-  test("each survives the whole cycle: load, authoring state, composition", () => {
-    // The cycle a console run makes of a mounted configuration. Each record's
-    // absence is a valid state that turns its own enforcement off, so the
-    // composed configuration has to state what the file stated.
+  test("is stated by a configuration composed from the opened one", () => {
     const { document } = loadDocument(savedSftpDocument());
     if (document === undefined)
       throw new Error("the load disclosed no document");
@@ -1581,22 +1611,6 @@ describe("the records that must survive a load", () => {
       testSftpServerEntry(),
     );
     expect(composed.expectedPartnerDeduplicate).toBe(false);
-  });
-
-  test("a document stating one the composition cannot emit refuses by name", () => {
-    // Driven against carriedThroughFields directly: were the record to leave
-    // the composers, it would appear here, which is the condition the load's
-    // own refusal reads. This is the check standing in for a comment claiming
-    // it survives.
-    const spec = {
-      connection: {
-        channel: "sftp",
-        server: { host: "h", hostKeyFingerprint: FINGERPRINT },
-      },
-      linkageTerms: terms(),
-      expectedPartnerDeduplicate: true,
-    } as unknown as ExchangeSpec;
-    expect(carriedThroughFields(spec)).toEqual([]);
   });
 });
 

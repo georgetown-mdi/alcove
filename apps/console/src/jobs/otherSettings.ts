@@ -3,14 +3,17 @@
  * list the page draws a field from for each, and the edit a save asks for by
  * name. Both come from the list `alcove config set` judges a name by
  * (@alcove/party-files/changeableSettings), so a setting added there appears
- * on the page. Contract: docs/spec/SERVER_JOB_CONFIGURATION.md, "The other
- * settings of an opened configuration".
+ * on the page. The same list says which settings of a file have no control
+ * there. Contract: docs/spec/SERVER_JOB_CONFIGURATION.md, "The other settings
+ * of an opened configuration" and "Which settings have no control".
  */
 
 import path from "node:path";
 
 import { UsageError } from "@alcove/errors/errors";
+import { camelizeKey } from "@alcove/document-schema/camelizeKeys";
 import { changeableSettings } from "@alcove/party-files/changeableSettings";
+import { settingNames } from "@alcove/core/config/settingKinds";
 import { settingToChange } from "@alcove/party-files/ownSettings";
 
 import { CARD_SETTING_KEYS, WEBRTC_CARD_SETTINGS } from "./cardSettings";
@@ -21,9 +24,11 @@ import type {
   OtherSettingValues,
 } from "@alcove/console-job-api/otherSettings";
 import type { ChangeableSetting } from "@alcove/party-files/changeableSettings";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { JobSftpServerEntry } from "@alcove/console-job-api/sftpConnection";
 import type { OpenedChannel } from "@alcove/console-job-api/disclosedConfiguration";
 import type { OwnSettingRequest } from "@alcove/party-files/ownSettings";
+import type { TermsBlockName } from "@alcove/party-files/settingsEdit";
 
 /** Every `connection.server` setting the SFTP connection card edits. */
 const SFTP_SERVER_CARD_KEYS = {
@@ -51,16 +56,22 @@ const CARD_SETTINGS: Readonly<Record<OpenedChannel, ReadonlySet<string>>> = {
   webrtc: new Set(WEBRTC_CARD_SETTINGS.map((name) => CARD_SETTING_KEYS[name])),
 };
 
+/** The terms blocks, each edited on the page's own steps. */
+const STEP_BLOCKS: Readonly<Record<TermsBlockName, true>> = {
+  linkage_terms: true,
+  metadata: true,
+  standardization: true,
+};
+
+/** The version Alcove writes itself, and the channel, which the page shows as
+ * how the exchange runs. */
+const VERSION_AND_CHANNEL = ["format_version", "connection.channel"];
+
 /**
- * The settings the page does not show: the version Alcove writes itself, the
- * channel, which the page shows as how the exchange runs, and the partner's
+ * The settings the page draws no field for: the two above, and the partner's
  * earlier certificate, which a trust of a new one records.
  */
-const NOT_SHOWN = [
-  "format_version",
-  "connection.channel",
-  "signing.partner_predecessor",
-];
+const NOT_SHOWN = [...VERSION_AND_CHANNEL, "signing.partner_predecessor"];
 
 const SIGNING_KEY_FILE = "signing.identity_file";
 
@@ -114,6 +125,54 @@ export function otherSettings(): ReadonlyArray<OtherSetting> {
     }))
     .filter(({ channels }) => channels.length > 0);
   return listed;
+}
+
+/** Whether a file of `channel` has its setting `name` edited, removed or
+ * otherwise accounted for on the page. */
+function hasControl(name: string, channel: OpenedChannel): boolean {
+  return (
+    Object.hasOwn(STEP_BLOCKS, name.split(".")[0]) ||
+    VERSION_AND_CHANNEL.includes(name) ||
+    CARD_SETTINGS[channel].has(name) ||
+    otherSettings().some(
+      (setting) => setting.name === name && setting.channels.includes(channel),
+    )
+  );
+}
+
+/** Whether `document` states the setting `name`. */
+function states(document: ExchangeSpec, name: string): boolean {
+  let value: unknown = document;
+  for (const key of name.split(".")) {
+    if (typeof value !== "object" || value === null) return false;
+    value = (value as Record<string, unknown>)[camelizeKey(key)];
+  }
+  return value !== undefined;
+}
+
+/**
+ * The settings `document` states that no step, card or field of the page
+ * changes, sorted and named as the file spells them. A block none of whose
+ * settings has a control is named once, as the block.
+ */
+export function settingsWithNoControl(document: ExchangeSpec): Array<string> {
+  const { channel } = document.connection;
+  const names = settingNames(channel);
+  const uncontrolled = names.filter(
+    (name) =>
+      !names.some(
+        (other) =>
+          (other === name || other.startsWith(`${name}.`)) &&
+          hasControl(other, channel),
+      ),
+  );
+  return uncontrolled
+    .filter(
+      (name) =>
+        !uncontrolled.some((block) => name.startsWith(`${block}.`)) &&
+        states(document, name),
+    )
+    .sort();
 }
 
 /** `value`, each `@path` of it from the folder of the configuration file, as
