@@ -699,9 +699,14 @@ export function sftpServerChangedMessage(
 export const USE_CREDENTIAL_FOR_RUN_LABEL = "Use for this run";
 
 /** The title of a start that saved the changes and then stopped, for a
- * credential to be chosen or a new warning to be read. */
+ * credential to be chosen or a changed shared folder to be checked. */
 export const OPENED_SAVED_NOT_STARTED_TITLE =
   "Your changes were saved, but the exchange did not start";
+
+/** What a start says under that title where its save changed a shared folder. */
+export const SHARED_FOLDER_CHANGED_STOP =
+  "Nothing has started because you changed the shared folder. Check this step " +
+  `for any warnings about it, then choose ${START_OPENED_EXCHANGE_LABEL} again.`;
 
 /** Why a run of the opened configuration is withheld while a credential it
  * cannot read is not chosen, or undefined where none is missing. */

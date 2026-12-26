@@ -35,6 +35,24 @@ export interface OtherSettingRow {
   within: ReadonlyArray<ConfigShowSetting>;
 }
 
+/** The settings that name an opened filedrop configuration's shared folders. */
+const SHARED_FOLDER_SETTINGS = [
+  "connection.path",
+  "connection.inbound_path",
+  "connection.outbound_path",
+];
+
+/** Whether a save of `values` changes a shared folder of the opened
+ * configuration. */
+export function changesSharedFolder(
+  values: OtherSettingValues | undefined,
+): boolean {
+  return (
+    values !== undefined &&
+    SHARED_FOLDER_SETTINGS.some((name) => Object.hasOwn(values, name))
+  );
+}
+
 /** The rows of one subject. */
 export interface OtherSettingGroup {
   label: string;

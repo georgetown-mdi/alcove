@@ -111,17 +111,12 @@ describe("SharedSigningKeyWarning", () => {
     );
   });
 
-  test("asks again once the configuration changed, and reports the keys it names", async () => {
+  test("asks again once the configuration changed", async () => {
     stubSharedKeys(naming(SHARED), naming());
-    const reports: Array<ReadonlyArray<SharedSigningKey>> = [];
-    const onSharedKeysShown = (keys: ReadonlyArray<SharedSigningKey>) =>
-      void reports.push(keys);
-    show({ configurationGeneration: 1, onSharedKeysShown });
+    show({ configurationGeneration: 1 });
     const warning = page.getByText(SHARED_SIGNING_KEY_TITLE);
     await expect.element(warning).toBeInTheDocument();
-    expect(reports.at(-1)).toEqual([SHARED]);
-    show({ configurationGeneration: 2, onSharedKeysShown });
+    show({ configurationGeneration: 2 });
     await expect.element(warning).not.toBeInTheDocument();
-    expect(reports.at(-1)).toEqual([]);
   });
 });

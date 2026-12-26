@@ -1,6 +1,5 @@
 import {
   Fragment,
-  useCallback,
   useEffect,
   useMemo,
   useReducer,
@@ -175,15 +174,11 @@ import {
 import { consoleAcquiredCsv } from "@console/consoleAcquiredCsv";
 
 import {
-  NEW_SHARED_FOLDER_WARNING,
-  changesSharedFolder,
-  openedSharedFolderWarnings,
-} from "@console/sharedFolderWarnings";
-import {
   OPENED_SAVED_NOT_STARTED_TITLE,
   OPENED_SETTINGS_UNREADY,
   OPENED_SIGNALING_SERVER_UNREADABLE,
   REOPEN_CONFIGURATION_LABEL,
+  SHARED_FOLDER_CHANGED_STOP,
   UNCONFIRMED_WRITE_HOLD,
   configurationNotReopenedReason,
   configurationNotSavedLine,
@@ -194,7 +189,6 @@ import {
   editedTermsWarning,
   inPlaceSigningIdentityShown,
   inPlaceSigningIdentityWithheldReason,
-  mountedConfigurationRead,
   openedAllowedRelays,
   openedChannel,
   openedPartnerFingerprint,
@@ -240,8 +234,8 @@ import { ConfigurationCheckNotice } from "@console/ConfigurationCheckNotice";
 import { MountedConfigurationCard } from "@console/MountedConfigurationCard";
 import { OpenedCredentialCard } from "@console/OpenedCredentialCard";
 import { OtherSettingsCard } from "@console/OtherSettingsCard";
+import { changesSharedFolder } from "@console/otherSettingsModel";
 import { fetchConfigurationCheck } from "@psi/jobClient/configurationCheckClient";
-import { fetchSharedSigningKeys } from "@psi/jobClient/signingIdentityClient";
 import { useOtherSettings } from "@console/useOtherSettings";
 
 import {
@@ -406,10 +400,6 @@ import type {
   TermsSaveAndMakeState,
 } from "@console/termsUpdateModel";
 import type {
-  ConfigurationHandBackAnswer,
-  MountedConfigurationAnswer,
-} from "@psi/jobClient/mountedConfigClient";
-import type {
   ConfigurationSaveState,
   ConfigurationWrite,
 } from "@console/mountedConfiguration";
@@ -420,6 +410,7 @@ import type {
 } from "./manageOfferModel";
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { ColumnSamples } from "@psi/columnSamples";
+import type { ConfigurationHandBackAnswer } from "@psi/jobClient/mountedConfigClient";
 import type { ConfigurationTerms } from "@console/configurationHandBack";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { MintedConsoleInvitation } from "@alcove/console-job-api/consoleInvitation";
@@ -428,8 +419,6 @@ import type { PageMint } from "./keptConfigurationSettingsModel";
 import type { PendingInvitation } from "./pendingInvitation";
 import type { Section } from "./stepRestore";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
-import type { SharedFolderWarning } from "@console/sharedFolderWarnings";
-import type { SharedSigningKey } from "@psi/jobClient/signingIdentityClient";
 import type { SignalingServerProjection } from "@alcove/console-job-api/signalingServer";
 
 import type {
@@ -809,47 +798,21 @@ export function InviterScreen() {
   }
   // Read the configuration again after the console wrote it, keeping any
   // credential held for the run that follows.
-  async function rereadMountedConfiguration(): Promise<MountedConfigurationAnswer> {
+  async function rereadMountedConfiguration(): Promise<void> {
     nextConfigurationGeneration();
-    return readMountedConfiguration();
+    await readMountedConfiguration();
   }
-  async function readMountedConfiguration(): Promise<MountedConfigurationAnswer> {
+  async function readMountedConfiguration(): Promise<void> {
     otherSettings.reset();
     dispatch({ type: "mounted-configuration-reading" });
-    const answer = await fetchMountedConfiguration();
-    dispatch({ type: "mounted-configuration-read", answer });
-    return answer;
+    dispatch({
+      type: "mounted-configuration-read",
+      answer: await fetchMountedConfiguration(),
+    });
   }
-  // The signing keys the review step's warning names, as a start reads them.
-  const sharedKeysShown = useRef<ReadonlyArray<SharedSigningKey>>([]);
-  const noteSharedKeysShown = useCallback(
-    (sharedKeys: ReadonlyArray<SharedSigningKey>) => {
-      sharedKeysShown.current = sharedKeys;
-    },
-    [],
-  );
-  // Counts the starts stopped for a warning the receipts card holds, each of
-  // which opens it.
-  const [receiptsWarningStops, setReceiptsWarningStops] = useState(0);
-  // The warnings the review step shows of the shared folders of the file
-  // `reread` holds and that `warnedBefore` lacks.
-  async function newSharedFolderWarnings(
-    reread: MountedConfigurationAnswer,
-    warnedBefore: ReadonlyArray<SharedFolderWarning>,
-  ): Promise<Array<SharedFolderWarning>> {
-    const keys = await fetchSharedSigningKeys(
-      "configuration",
-      receipts.identityLocation,
-    );
-    return openedSharedFolderWarnings(
-      mountedConfigurationRead(reread).state,
-      receipts,
-      rendezvous,
-      keys.kind === "answered" ? keys.sharedKeys : [],
-    ).filter(
-      ({ warning }) => !warnedBefore.some((shown) => shown.warning === warning),
-    );
-  }
+  // Counts the starts stopped for a changed shared folder, each of which opens
+  // the receipts card.
+  const [sharedFolderStops, setSharedFolderStops] = useState(0);
   // A write of the opened configuration whose answer did not say whether it
   // was made: until the operator opens the file again, no step's action writes
   // it or runs it. The ref is what a handler closed over an earlier render
@@ -2638,16 +2601,6 @@ export function InviterScreen() {
         dispatch({ type: "mint-finished" });
         return;
       }
-      const warnedBefore =
-        transport === "filedrop" &&
-        changesSharedFolder(otherSettings.toSave?.values)
-          ? openedSharedFolderWarnings(
-              mountedConfiguration,
-              receipts,
-              rendezvous,
-              sharedKeysShown.current,
-            )
-          : undefined;
       const written =
         transport === "webrtc"
           ? await writeHandBack({ savesTerms: true })
@@ -2676,33 +2629,30 @@ export function InviterScreen() {
         return;
       }
       setStartSaveWarnings(written.save.warnings ?? []);
-      const reread =
-        written.save.unchanged === true
-          ? undefined
-          : await rereadMountedConfiguration();
+      // The save's own answer updates the step's warnings about the folder, so
+      // this stops before the file is read again.
+      if (
+        written.save.unchanged !== true &&
+        changesSharedFolder(otherSettings.toSave?.values)
+      ) {
+        setSharedFolderStops((stops) => stops + 1);
+        dispatch({
+          type: "mint-failed",
+          alert: {
+            title: OPENED_SAVED_NOT_STARTED_TITLE,
+            message: SHARED_FOLDER_CHANGED_STOP,
+          },
+        });
+        dispatch({ type: "mint-finished" });
+        return;
+      }
+      if (written.save.unchanged !== true) await rereadMountedConfiguration();
       if (written.credentialMissing !== undefined) {
         dispatch({
           type: "mint-failed",
           alert: {
             title: OPENED_SAVED_NOT_STARTED_TITLE,
             message: written.credentialMissing,
-          },
-        });
-        dispatch({ type: "mint-finished" });
-        return;
-      }
-      const newWarnings =
-        reread === undefined || warnedBefore === undefined
-          ? []
-          : await newSharedFolderWarnings(reread, warnedBefore);
-      if (newWarnings.length > 0) {
-        if (newWarnings.some(({ inReceiptsCard }) => inReceiptsCard))
-          setReceiptsWarningStops((stops) => stops + 1);
-        dispatch({
-          type: "mint-failed",
-          alert: {
-            title: OPENED_SAVED_NOT_STARTED_TITLE,
-            message: NEW_SHARED_FOLDER_WARNING,
           },
         });
         dispatch({ type: "mint-finished" });
@@ -3361,8 +3311,7 @@ export function InviterScreen() {
                   mountedConfiguration,
                 )}
                 configurationGeneration={shownConfigurationGeneration}
-                onSharedKeysShown={noteSharedKeysShown}
-                receiptsWarningStops={receiptsWarningStops}
+                sharedFolderStops={sharedFolderStops}
                 openedSignalingServer={openedSignalingServer(
                   mountedConfiguration,
                 )}

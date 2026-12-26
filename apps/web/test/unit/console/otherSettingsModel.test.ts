@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  changesSharedFolder,
   enteredValue,
   otherSettingControl,
   otherSettingGroups,
@@ -218,6 +219,23 @@ describe("the edits held until a save", () => {
     expect(
       otherSettingsSummary(rows, edits, { [HOST.name]: "Too long." }),
     ).toBe("A value needs correcting");
+  });
+
+  test("a value of any shared folder setting, or none, changes the folder", () => {
+    for (const name of [
+      "connection.path",
+      "connection.inbound_path",
+      "connection.outbound_path",
+    ]) {
+      expect(changesSharedFolder({ [name]: "/new", about: "a note" })).toBe(
+        true,
+      );
+      expect(changesSharedFolder({ [name]: null })).toBe(true);
+    }
+    expect(changesSharedFolder({ "connection.server.path": "/new" })).toBe(
+      false,
+    );
+    expect(changesSharedFolder(undefined)).toBe(false);
   });
 
   test("a standing says where the value comes from", () => {

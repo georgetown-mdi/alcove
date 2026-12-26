@@ -42,6 +42,7 @@ import {
   REOPEN_CONFIGURATION_LABEL,
   SETTINGS_ALREADY_SAVED,
   SETTINGS_SAVED,
+  SHARED_FOLDER_CHANGED_STOP,
   START_OPENED_EXCHANGE_LABEL,
   UNCONFIRMED_WRITE_ALERTS,
   unreadableCredentialPrompt,
@@ -61,6 +62,10 @@ import {
   SPLIT_PAIR_RETAIN_LOCKED_REASON,
 } from "@console/exchangeFilesModel";
 import {
+  SHARED_SIGNING_KEY_TITLE,
+  SHARED_SIGNING_KEY_UNANSWERED,
+} from "@console/sharedSigningKeyModel";
+import {
   TERMS_APPLY_APPLIED_TEXT,
   TERMS_APPLY_INPUT_LABEL,
   TERMS_APPLY_NOT_APPLIED_TEXT,
@@ -76,9 +81,7 @@ import {
 import { APPLY_TERMS_LABEL } from "@console/termsChangeRecoveryModel";
 import { CONSOLE_ALGORITHM_GUIDE_URL } from "@exchange/userGuide";
 import { InviterScreen } from "@exchange/InviterScreen";
-import { NEW_SHARED_FOLDER_WARNING } from "@console/sharedFolderWarnings";
 import { OPENED_SHARED_FOLDER_EXPOSURE_NOTICE } from "@console/filedropRendezvousChoice";
-import { SHARED_SIGNING_KEY_TITLE } from "@console/sharedSigningKeyModel";
 import { TERMS_UPDATE_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
 import { isolatedColumnName } from "@components/ColumnName";
 
@@ -386,7 +389,9 @@ const mintedBodies: Array<unknown> = [];
 /** What the console answers of a shared folder the operator changed to. */
 interface SharedFolderAnswers {
   opened: unknown;
-  sharedKeys?: Array<SharedSigningKey>;
+  sharedKeys?: Array<SharedSigningKey> | "unanswered";
+  /** The file already named the folder. */
+  unchanged?: true;
 }
 
 /** Answer the console's job API, with `GET /api/jobs/config` under this test's
@@ -477,8 +482,14 @@ function stubConfigRoute(
                 { key: "connection.path", source: "file", value: written },
               ],
             };
-            return json({ written: true, reopened: folder.opened });
+            return json(
+              folder.unchanged === true
+                ? { written: true, unchanged: true }
+                : { written: true, reopened: folder.opened },
+            );
           }
+          if (folder !== undefined)
+            return json({ written: true, unchanged: true });
           return json(mount.saveAnswer ?? { written: true });
         });
       }
@@ -584,9 +595,10 @@ function stubConfigRoute(
         });
       if (url === "/api/jobs/signing/shared") {
         sharedKeyRequests.push(JSON.parse(String(init?.body)) as unknown);
-        return json({
-          sharedKeys: folder?.sharedKeys ?? mount.sharedKeys ?? [],
-        });
+        const sharedKeys = folder?.sharedKeys ?? mount.sharedKeys ?? [];
+        return sharedKeys === "unanswered"
+          ? json({}, 500)
+          : json({ sharedKeys });
       }
       if (url === "/api/jobs/signing/fingerprint") {
         fingerprintRequests.push(url);
@@ -2335,7 +2347,6 @@ describe("the open configuration over the files it is derived across", () => {
       {
         files: [CLIENTS_FILE],
         rendezvous: { configured: true, locator: "rendezvous-folder" },
-        sharedKeys: initial.sharedKeys ?? [],
         folders,
         otherSettings: [
           {
@@ -2404,109 +2415,120 @@ describe("the open configuration over the files it is derived across", () => {
     expect(writes).toEqual(["save", "save"]);
   });
 
-  test.each([
+  /** Start, and expect the start to save the changed folder and stop. */
+  async function startStopsOnce(): Promise<void> {
+    await startButton().click();
+    await expect
+      .element(page.getByText(SHARED_FOLDER_CHANGED_STOP))
+      .toBeInTheDocument();
+    await expect.element(startButton()).toBeEnabled();
+    await flushPendingUpdates();
+    expect(writes).toEqual(["save"]);
+  }
+
+  async function startRuns(): Promise<void> {
+    await startButton().click();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+  }
+
+  test.each<{
+    name: string;
+    folder: SharedFolderAnswers;
+    readFails?: true;
+    shown?: string;
+  }>([
     {
-      name: "the working folder",
+      name: "draws no warning",
+      folder: { opened: openedFolder() },
+    },
+    {
+      name: "holds the working folder",
       folder: {
         opened: openedFolder({ sharedFolderHoldsWorkingFolder: true }),
       },
       shown: OPENED_SHARED_FOLDER_EXPOSURE_NOTICE,
     },
     {
-      name: "a signing key",
+      name: "holds the working folder, the file no longer read,",
+      folder: {
+        opened: openedFolder({ sharedFolderHoldsWorkingFolder: true }),
+      },
+      readFails: true,
+      shown: OPENED_SHARED_FOLDER_EXPOSURE_NOTICE,
+    },
+    {
+      name: "holds a signing key",
       folder: {
         opened: openedFolder(),
-        sharedKeys: [{ place: "workingFolder" as const }],
+        sharedKeys: [{ place: "workingFolder" }],
       },
       shown: SHARED_SIGNING_KEY_TITLE,
     },
     {
-      name: "the signing key's folder",
-      signed: true,
-      folder: {
-        opened: {
-          ...(openedBody({
-            ...FILEDROP_DOCUMENT,
-            signing: { mode: "certificate" },
-          }) as Record<string, unknown>),
-          sharedFolderHoldsKeyFolder: true,
-        },
-      },
-      shown: sharedKeyFolderAdvisory("opened", { onWindows: false }),
+      name: "cannot be checked for a signing key",
+      folder: { opened: openedFolder(), sharedKeys: "unanswered" },
+      shown: SHARED_SIGNING_KEY_UNANSWERED,
     },
   ])(
-    "a start that saves a shared folder holding $name stops once with the warning, and the next one runs",
-    async ({ folder, shown, signed }) => {
+    "a start that saves a shared folder that $name stops once, and the next one runs",
+    async ({ folder, readFails, shown }) => {
       await reviewSharedFolder({ "/new": folder });
-      if (signed === true) {
-        await openDisclosure(/Receipts and record keeping/);
-        await userEvent.selectOptions(
-          page.getByLabelText("What this exchange produces"),
-          "certificate",
-        );
-        await expect
-          .element(page.getByLabelText("Your signing key fingerprint"))
-          .toBeInTheDocument();
-        await disclosureToggle(/Receipts and record keeping/).click();
-      }
       await changeFolder("/new");
-      expect(page.getByText(shown).query()).toBeNull();
-      await expect.element(startButton()).toBeEnabled();
-      await startButton().click();
-      await expect
-        .element(page.getByText(NEW_SHARED_FOLDER_WARNING))
-        .toBeInTheDocument();
-      await expect.element(page.getByText(shown)).toBeVisible();
-      expect(writes).toEqual(["save"]);
-
-      await startButton().click();
-      await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+      if (readFails === true) failingRead.on = true;
+      await startStopsOnce();
+      if (shown !== undefined)
+        await expect.element(page.getByText(shown)).toBeVisible();
+      await startRuns();
     },
   );
 
-  test.each([
-    {
-      name: "a shared folder that draws no warning",
-      change: "folder",
-      initial: undefined,
-      folder: { opened: openedFolder() },
-    },
-    {
-      name: "a shared folder that draws only the warnings already shown",
-      change: "folder",
-      initial: {
-        opened: openedFolder({ sharedFolderHoldsWorkingFolder: true }),
-        sharedKeys: [{ place: "workingFolder" as const }],
+  test("a start stopped for a changed shared folder opens the receipts card, whose warning the old folder drew too", async () => {
+    const signedOver = {
+      opened: {
+        ...(openedBody({
+          ...FILEDROP_DOCUMENT,
+          signing: { mode: "certificate" },
+        }) as Record<string, unknown>),
+        sharedFolderHoldsKeyFolder: true,
       },
-      folder: {
-        opened: openedFolder({ sharedFolderHoldsWorkingFolder: true }),
-        sharedKeys: [{ place: "workingFolder" as const }],
-      },
-    },
-    {
-      name: "another setting",
-      change: "note",
-      initial: undefined,
-      folder: { opened: openedFolder() },
-    },
-  ])(
-    "a start that saves $name runs in one click",
-    async ({ change, initial, folder }) => {
-      await reviewSharedFolder({ "/new": folder }, initial);
-      if (initial !== undefined)
-        await expect
-          .element(page.getByText(SHARED_SIGNING_KEY_TITLE))
-          .toBeInTheDocument();
-      if (change === "folder") await changeFolder("/new");
-      else {
-        await openDisclosure(/^Everything else/);
-        await page.getByLabelText("about", { exact: true }).fill("a note");
-      }
-      await startButton().click();
-      await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
-      expect(writes).toEqual(["save", "create"]);
-    },
-  );
+    };
+    await reviewSharedFolder({ "/new": signedOver }, signedOver);
+    await openDisclosure(/Receipts and record keeping/);
+    await page
+      .getByRole("button", { name: "Create or show my fingerprint" })
+      .click();
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toBeInTheDocument();
+    const receipts = disclosureToggle(/Receipts and record keeping/);
+    await receipts.click();
+    const warning = page.getByText(
+      sharedKeyFolderAdvisory("opened", { onWindows: false }),
+    );
+    await expect.element(warning).not.toBeVisible();
+    await changeFolder("/new");
+    await startStopsOnce();
+    await expect.element(warning).toBeVisible();
+    await startRuns();
+  });
+
+  test("a start whose save of a shared folder changes nothing runs in one click", async () => {
+    await reviewSharedFolder({
+      "/new": { opened: openedFolder(), unchanged: true },
+    });
+    await changeFolder("/new");
+    await startRuns();
+    expect(writes).toEqual(["save", "create"]);
+  });
+
+  test("a start that saves another setting runs in one click", async () => {
+    await reviewSharedFolder({});
+    await openDisclosure(/^Everything else/);
+    await page.getByLabelText("about", { exact: true }).fill("a note");
+    await startRuns();
+    expect(writes).toEqual(["save", "create"]);
+    expect(savedBodies).toEqual([{ otherSettings: { about: "a note" } }]);
+  });
 
   test("a changed key passphrase stops Start waiting for the one the file names", async () => {
     const setting = "connection.server.private_key_passphrase";
