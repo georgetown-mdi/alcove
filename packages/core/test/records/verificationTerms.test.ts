@@ -395,6 +395,48 @@ describe("verificationTerms with the partner's copy of the receipt", () => {
     });
   });
 
+  test.each([
+    ["another column", [{ name: "other" }]],
+    ["no column", []],
+  ])(
+    "two parties whose terms are identical keep it beside a configuration whose receive list names %s",
+    async (_name, receive) => {
+      const named: LinkageTerms = {
+        ...localTerms,
+        payload: { ...localTerms.payload, receive },
+      };
+      expect(
+        await verificationTerms({
+          namedLocalTerms: named,
+          receipt: await partnersReceipt(localTerms, localTerms),
+        }),
+      ).toEqual({
+        localTerms: named,
+        partnerTerms: localTerms,
+        agreedTermsFileDifferences: [],
+      });
+    },
+  );
+
+  test("a pair that gives the signed hash is kept where the receipt's copy alone does not", async () => {
+    const named: LinkageTerms = {
+      ...localTerms,
+      payload: { ...localTerms.payload, receive: [{ name: "other" }] },
+    };
+    const termsHash = await computeTermsHash(named, localTerms);
+    expect(await computeTermsHash(localTerms, localTerms)).not.toBe(termsHash);
+    expect(
+      await verificationTerms({
+        namedLocalTerms: named,
+        receipt: receiptHolding(localTerms, termsHash),
+      }),
+    ).toEqual({
+      localTerms: named,
+      partnerTerms: localTerms,
+      agreedTermsFileDifferences: [],
+    });
+  });
+
   test("two parties under one name, one column apart, are told apart by their terms", async () => {
     const partnerOfOneName: LinkageTerms = {
       ...partnerTerms,
@@ -550,6 +592,49 @@ describe("verifyExchangeRecord with the agreed-terms file", () => {
     expect(await statusWith(localTerms, otherPartnerTerms)).toBe("mismatch");
     expect(await statusWith(localTerms, changed)).toBe("mismatch");
   });
+
+  // With identical terms, your own copy of the receipt and the partner's hold
+  // equal documents.
+  test.each<[string, LinkageTerms["payload"], string]>([
+    ["nothing changed", localTerms.payload, "verified"],
+    [
+      "the receive list a run filled in",
+      { ...localTerms.payload, receive: [{ name: "dose" }] },
+      "verified",
+    ],
+    [
+      "a receive list set to another column",
+      { ...localTerms.payload, receive: [{ name: "other" }] },
+      "mismatch",
+    ],
+    [
+      "an empty receive list",
+      { ...localTerms.payload, receive: [] },
+      "mismatch",
+    ],
+  ])(
+    "identical terms, no file, and a configuration with %s",
+    async (_name, payload, expected) => {
+      const theirs = structuredClone(localTerms);
+      const { record, keys } = await buildExchangeRecord({
+        ...inputs,
+        partnerTerms: theirs,
+        partnerPayloadReceived: { columns: ["dose"], rows: [["5mg"]] },
+      });
+      for (const [copy, carried] of [
+        ["your own copy", theirs],
+        ["the partner's copy", localTerms],
+      ] as const) {
+        const report = await verifyExchangeRecord(record, keys, {
+          ...(await verificationTerms({
+            namedLocalTerms: { ...localTerms, payload },
+            receipt: receiptHolding(carried, record.termsHash),
+          })),
+        });
+        expect(report.termsHash, copy).toBe(expected);
+      }
+    },
+  );
 
   test("a matching file adds nothing to the report", async () => {
     const { record, keys } = await buildExchangeRecord(inputs);

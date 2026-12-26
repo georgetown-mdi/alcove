@@ -45,8 +45,9 @@ export interface VerificationTerms {
   localTerms?: LinkageTerms;
   partnerTerms?: LinkageTerms;
   agreedTermsFileDifferences: AgreedTermsFileDifference[];
-  /** Present when the receipt's copy states this party's terms, as the
-   * partner's copy of the receipt does, so it supplied no partner's half. */
+  /** Present when the receipt's copy states this party's terms and not also
+   * the partner's, as the partner's copy of the receipt does, so it supplied
+   * no partner's half. */
   receiptStatesLocalTerms?: true;
 }
 
@@ -166,9 +167,11 @@ function localHalfDifferences(terms: VerificationTerms): number {
  *
  * Either party's copy of the receipt serves too. Where its copy of the terms
  * states the half the verifier named, it is the partner's receipt and
- * supplies no partner's half: that comes from the file, or is missing. Two
- * parties may state identical terms, so a pair that gives the hash the
- * signatures cover is kept as the two halves.
+ * supplies no partner's half: that comes from the file, or is missing. The
+ * exception is a receipt whose signed hash its copy gives, paired with the
+ * named half or with itself: the copy is then the partner's half too. Paired
+ * with itself, it shows two parties whose terms are identical, so a named half
+ * changed since the run is a mismatch.
  */
 export async function verificationTerms(
   sources: VerificationTermsSources,
@@ -187,6 +190,8 @@ export async function verificationTerms(
         withoutReceipt.partnerTerms,
       ) &&
       (await computeTermsHash(namedLocalTerms, receiptTerms)) !==
+        receipt.content.termsHash &&
+      (await computeTermsHash(receiptTerms, receiptTerms)) !==
         receipt.content.termsHash
     )
       return { ...withoutReceipt, receiptStatesLocalTerms: true };
