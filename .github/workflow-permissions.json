@@ -44,6 +44,10 @@
     "hosted": "contents: read, id-token: write",
     "relay": "contents: read, id-token: write"
   },
+  "infra_hosted.yaml": {
+    "apply": "contents: read, id-token: write",
+    "plan": "contents: read, id-token: write"
+  },
   "infra_relay.yaml": {
     "apply": "contents: read, id-token: write",
     "plan": "contents: read, id-token: write"

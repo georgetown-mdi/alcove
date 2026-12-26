@@ -10,10 +10,7 @@ site_name               = "<zone apex>"
 demo_pages_project_name = "<CLOUDFLARE_DEMO_PAGES_PROJECT>"
 demo_name               = "<demo site name>"
 
-public_names = {
-  production = "<production public name>"
-  staging    = "<staging public name>"
-}
+public_names = { production = "<production public name>", staging = "<staging public name>" }
 
 dns_only_names = ["<each DNS-only name in the zone>"]
 
@@ -26,8 +23,5 @@ second_zone_dnssec = false
 
 # The second zone's site names, set with second_zone_id: the apex serves the
 # project site, and these the web application and the demo site.
-# second_zone_public_names = {
-#   production = "<production public name in the second zone>"
-#   staging    = "<staging public name in the second zone>"
-# }
+# second_zone_public_names = { production = "<production public name in the second zone>", staging = "<staging public name in the second zone>" }
 # second_zone_demo_name = "<demo site name in the second zone>"

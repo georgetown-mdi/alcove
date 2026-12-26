@@ -9,7 +9,8 @@
 // an AWS resource id (`i-...`, `vpc-...`, `sg-...` and the rest of
 // AWS_ID_PREFIXES), an IAM unique id, a public IPv4 address and the EC2
 // host name built from it, a global IPv6 address or prefix, a 32-character
-// hex Cloudflare id, and an email address.
+// hex Cloudflare id, a UUID (the id of a Pages deployment and its project), and
+// an email address.
 //
 // What it cannot see: a value of any other shape, such as a resource name, a
 // tag, a private or wildcard CIDR, or a port. Those stay readable, which is
@@ -60,6 +61,7 @@ export const IDENTIFIER_PATTERNS = [
   /\bec2-\d{1,3}(?:-\d{1,3}){3}\b/g,
   /\b[23][0-9a-f]{3}(?::[0-9a-f]{0,4}){2,7}(?:\/\d{1,3})?/g,
   /(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])/g,
+  /\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/g,
   /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/g,
 ];
 

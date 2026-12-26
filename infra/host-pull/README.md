@@ -45,7 +45,7 @@ Run a newer copy's `infra/host-pull/install.sh` there once, as root ([Install](#
    A tree already on disk for the tip is never reused: step 4 stages a new one and replaces it.
 2. Reads the tip's GitHub Actions workflow runs from GitHub's API without a token: `GET /repos/georgetown-mdi/alcove/actions/runs?head_sha=<commit>&event=push&per_page=100`, reading further pages while the answer's `total_count` is larger than the runs read, up to 10 pages.
    The commit's runs on the `staging` branch do not count: a newer push to `staging` can cancel them, and the push to `main` runs the same tests again.
-   The project site's staging preview ([`site_deploy.yaml`](../../.github/workflows/site_deploy.yaml)) and the relay infrastructure's apply ([`infra_relay.yaml`](../../.github/workflows/infra_relay.yaml)) run on `staging` alone, so neither gates the pull.
+   The project site's staging preview ([`site_deploy.yaml`](../../.github/workflows/site_deploy.yaml)) and the infrastructure applies ([`infra_relay.yaml`](../../.github/workflows/infra_relay.yaml), [`infra_hosted.yaml`](../../.github/workflows/infra_hosted.yaml)) run on `staging` alone, so none of them gates the pull.
    A run that GitHub lists with no branch name counts.
    The tip is green when at least one run counts and every one that does has completed with conclusion `success`, except that a run completed as `cancelled` counts when a run of the same workflow on the same branch completed as `success`.
    That is how a run cancelled as a duplicate looks when the commit is pushed twice to one branch.
