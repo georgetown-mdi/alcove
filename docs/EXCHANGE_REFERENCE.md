@@ -2014,7 +2014,7 @@ The cells:
 | `connection.options.peer_id` | authored | authored (a value holding [fields](#fields-in-peer_id) opens and is carried; the name control takes none) | carried with a notice |
 | `connection.options.connection_per_poll` | authored | authored | carried with a notice (a browser run does not use it) |
 | `connection.options.write_without_renaming` | authored | authored | carried with a notice |
-| `connection.provider_options` (sftp) | carried | carried (shown under Other settings, which can remove it) | not applicable |
+| `connection.provider_options` (sftp) | carried | carried (shown under Other settings, which can remove it) | carried with a notice (a credential in it as an `@path` only; a browser run does not use it) |
 | `connection.provider_options` (webrtc) | not applicable | not applicable | refused |
 | **[Authentication](#authentication)** | | | |
 | `authentication.shared_secret` | not applicable | refused | refused |

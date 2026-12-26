@@ -321,6 +321,20 @@ describe("accepting a configuration on a channel this app does not run", () => {
     );
   });
 
+  test("an sftp file's provider options are kept unchanged, and the notice names them", () => {
+    const document = documentOn(sftpLocator);
+    const providerOptions = { algorithms: { cipher: ["aes256-gcm"] } };
+    const record = readManagedCommandLineConfiguration(
+      configText({
+        ...document,
+        connection: { ...(document.connection as object), providerOptions },
+      }),
+    );
+
+    expect(record.exchangeFile.connection).toMatchObject({ providerOptions });
+    expect(heldSettingsNotice(record)).toContain("connection.provider_options");
+  });
+
   test("a role on a connection that has none is refused by name", () => {
     const document = documentOn(sftpLocator);
     const message = refusal(
