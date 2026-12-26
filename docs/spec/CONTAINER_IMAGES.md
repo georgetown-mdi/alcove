@@ -436,6 +436,12 @@ by default.
 | `layer.sh` | The final stage | Picks the Node, checks the module's sha256 again, makes the uid 1000 account and the folders, and clears setuid and setgid bits |
 | `clear-setuid.mjs` | The final stage, run by `layer.sh` | Clears the setuid and setgid bits of every file on the root file system's device, following no links |
 
+**How the scripts reach a `RUN`.** A stage from `scratch`, which the build
+discards, copies the three files from the build context, and each `RUN` mounts
+what it runs from that stage, so the image holds none of them. A mount from the
+build context is not used: on RHEL 9.9 with SELinux enforcing, `podman build`
+could not read a script mounted that way.
+
 `/app` and the fips-only OpenSSL configuration are copied from the Alcove image
 unchanged. The image's entrypoint is the `-fips` image's own, which reads the
 module's name and version from that file.

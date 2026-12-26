@@ -1,6 +1,7 @@
 # Layers a released Alcove -fips image onto a FIPS base image your agency has
 # approved, and leaves that base's FIPS module as it is:
 #   docker build --build-arg BASE_IMAGE=<your base image> -t alcove:fips support/fips-base
+# `podman build` takes the same arguments.
 # The base needs a glibc userland, dnf or microdnf, and its vendor's FIPS
 # provider at /usr/lib64/ossl-modules/fips.so. docs/DEPLOYMENT.md, "Building on
 # your agency's FIPS base image", is the guide.
@@ -12,11 +13,17 @@ ARG ALCOVE_IMAGE=docker.io/gumdi/alcove:latest-fips
 
 FROM ${ALCOVE_IMAGE} AS alcove
 
+# The scripts the RUN lines below mount. They are not mounted from the build
+# context: with SELinux enforcing, `podman build` cannot read a script mounted
+# that way.
+FROM scratch AS scripts
+COPY read-module.sh layer.sh clear-setuid.mjs /
+
 # Reads which module the base has. The openssl command it may install stays in
 # this stage.
 FROM ${BASE_IMAGE} AS module
 USER root
-RUN --mount=type=bind,source=read-module.sh,target=/tmp/read-module.sh \
+RUN --mount=type=bind,from=scripts,source=/read-module.sh,target=/tmp/read-module.sh \
   sh /tmp/read-module.sh /out/fips-module.env
 
 FROM ${BASE_IMAGE}
@@ -25,8 +32,8 @@ COPY --from=module /out/fips-module.env /etc/alcove/fips-module.env
 COPY --from=alcove /etc/alcove/fips-only.cnf /etc/alcove/fips-only.cnf
 COPY --from=alcove /app /app
 RUN --mount=type=bind,from=alcove,source=/opt/node,target=/tmp/alcove-node \
-  --mount=type=bind,source=layer.sh,target=/tmp/layer.sh \
-  --mount=type=bind,source=clear-setuid.mjs,target=/tmp/clear-setuid.mjs \
+  --mount=type=bind,from=scripts,source=/layer.sh,target=/tmp/layer.sh \
+  --mount=type=bind,from=scripts,source=/clear-setuid.mjs,target=/tmp/clear-setuid.mjs \
   sh /tmp/layer.sh
 
 # As Dockerfile.fips sets them, but for the Node folder layer.sh fills. They
