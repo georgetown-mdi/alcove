@@ -327,7 +327,7 @@ Items 12 and 14 test an optional hardening recipe on a real Windows host, and th
 - [SECURITY_DESIGN.md](../SECURITY_DESIGN.md): the console's trust boundary on a native install, including that other users of a shared host can reach it.
 - [THIRD_PARTY_CODE.md](../spec/THIRD_PARTY_CODE.md) and [DEPENDENCY_PINS.md](../spec/DEPENDENCY_PINS.md): the shipped Windows addon and the pinned Node runtime.
 - [DESIGN.md](../DESIGN.md), Architecture, and the opening of [CONSOLE.md](../CONSOLE.md), which call the CLI containerized.
-- `CHANGELOG.md`: an entry under Unreleased, as a new capability ([CONTRIBUTING.md](../../CONTRIBUTING.md#changelog)). It says the installer is not in a release yet, and its words are updated when a release first includes the installer.
+- `CHANGELOG.md`: an entry under Unreleased, as a new capability ([CONTRIBUTING.md](../../CONTRIBUTING.md#changelog)). It says the installer is not in a release yet, and its words are updated when a release first includes the installer, as are the pointers to the page that say the same (`grep -rn 'not in a release yet' README.md docs`).
 
 ### The product wording
 

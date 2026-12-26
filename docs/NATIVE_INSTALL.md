@@ -138,7 +138,7 @@ What the checks mean: [Checking a network shared folder](CLI.md#checking-a-netwo
 Removing Alcove leaves your working folders and `%LOCALAPPDATA%\alcove`.
 Keep that folder if you will sign receipts again: a new signing key has a new fingerprint, which your partners must check and trust.
 Its `sftp-credentials` folder can hold an SFTP password or key you pasted into the console, and uninstalling does not delete it.
-If no scheduled run still uses it, delete `%LOCALAPPDATA%\alcove\sftp-credentials`.
+If you will not run an exchange whose `alcove.yaml` names a file there again, delete `%LOCALAPPDATA%\alcove\sftp-credentials`.
 
 ## See also
 

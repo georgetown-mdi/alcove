@@ -411,6 +411,14 @@ describe("the wording in the container image and outside it", () => {
       "check that your account may create and change files in this folder, " +
         "and that the share has free space.",
     );
+    const unmatched = runMountChecks(tempDirectory(), {
+      marker: "",
+      token: "",
+    });
+    expect(checkById(unmatched, "marker").summary).toBe(
+      "this check is for the container image, where `alcove doctor probe` " +
+        "tests the folder first.",
+    );
   });
 
   test("in the image the checks name the volume, the container and the troubleshooting page", () => {
@@ -439,6 +447,14 @@ describe("the wording in the container image and outside it", () => {
     expect(refused.action).toBe(
       "see 'The folder cannot be written to' on the troubleshooting page, " +
         TROUBLESHOOTING_URL,
+    );
+    const unmatched = runMountChecks(tempDirectory(), {
+      marker: "",
+      token: "",
+    });
+    expect(checkById(unmatched, "marker").summary).toBe(
+      "no marker and token were supplied, so this folder was not " +
+        "cross-checked against the one `alcove doctor probe` tested.",
     );
   });
 });

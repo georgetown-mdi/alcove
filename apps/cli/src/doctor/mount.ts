@@ -96,6 +96,9 @@ function wordingFor(inImage: boolean) {
         "container was started with it attached.",
       realPathReference: ` See ${windowsTroubleshootingSection("Reading the real path from Windows")}`,
       otherRunReached: "The mount reached the folder either way.",
+      notComparedSummary:
+        "no marker and token were supplied, so this folder was not " +
+        "cross-checked against the one `alcove doctor probe` tested.",
       writeRefusedMeaning:
         "the mount reached a folder but Alcove cannot write in it. Either " +
         "the account this container runs as does not own the folder, or it " +
@@ -111,6 +114,9 @@ function wordingFor(inImage: boolean) {
       "Explorer on Windows.",
     realPathReference: "",
     otherRunReached: "The folder opens either way.",
+    notComparedSummary:
+      "this check is for the container image, where `alcove doctor probe` " +
+      "tests the folder first.",
     writeRefusedMeaning:
       "the folder opens but Alcove cannot write in it. Either the account " +
       "you are running as does not own the folder, or it can open the " +
@@ -129,16 +135,11 @@ function markerCheck(
   wording: ReturnType<typeof wordingFor>,
 ): DoctorCheckRecord {
   if (input.marker === "" || input.token === "")
-    return skipped(
-      "marker",
-      "no marker and token were supplied, so this folder was not cross-checked " +
-        "against the one `alcove doctor probe` tested.",
-      {
-        meaning:
-          "does not apply to the inputs given: no marker and token were " +
-          "supplied.",
-      },
-    );
+    return skipped("marker", wording.notComparedSummary, {
+      meaning:
+        "does not apply to the inputs given: no marker and token were " +
+        "supplied.",
+    });
   const markerPath = pathInFolder(directory, input.marker);
   let contents: string;
   try {

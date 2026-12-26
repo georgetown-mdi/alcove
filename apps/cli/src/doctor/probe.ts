@@ -667,13 +667,15 @@ export async function runProbe(
                 "Explorer can fail here."
             : "the server name may be wrong, or this computer may not be " +
                 "connected to the VPN or DNS server that knows it.",
-          `on Windows, run Resolve-DnsName ${input.server} and use the full ` +
-            "name or the address it prints. See " +
-            (inImage
-              ? windowsTroubleshootingSection(
+          inImage
+            ? `on Windows, run Resolve-DnsName ${input.server} and use the ` +
+                "full name or the address it prints. See " +
+                windowsTroubleshootingSection(
                   "The container cannot find the server",
                 )
-              : NATIVE_FILE_SERVER_DOC_URL),
+            : `check that ${input.server} is the server's name, and connect ` +
+                "to your VPN if the server needs it. See " +
+                NATIVE_FILE_SERVER_DOC_URL,
         ),
       );
       return finish();
