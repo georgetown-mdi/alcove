@@ -113,7 +113,9 @@ export function acceptRelayLine(
         : DIRECT_CONNECTION,
     ];
   const turn = runRelays.find((used) => used.kind !== "websocket");
-  const webSocket = runRelays.filter((used) => used.kind === "websocket");
+  const webSocket = runRelays.flatMap((used) =>
+    used.kind === "websocket" ? [used] : [],
+  );
   return [
     ...(turn === undefined
       ? []
