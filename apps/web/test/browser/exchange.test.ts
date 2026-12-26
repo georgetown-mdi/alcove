@@ -62,6 +62,7 @@ import { isolatedColumnName } from "@components/ColumnName";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { captureDownloads } from "./captureDownloads";
 import { expectConsole } from "./expectedConsole";
+import { openDisclosure } from "./collapsePanels";
 import { reachReviewCreate as reachSharedReviewCreate } from "./acceptFixtures";
 import { tabTo } from "./keyboardOnly";
 
@@ -4028,15 +4029,15 @@ describe("a hosted SFTP invite run in this tab", () => {
       page.getByLabelText("Password", { exact: true }),
       PASSWORD,
     );
-    await page.getByRole("button", { name: "How files are handled" }).click();
-    // The box slides down the page while its panel opens, and a click aimed at
-    // it then can miss. Mantine's Collapse clips the panel until it is open.
-    await vi.waitFor(() =>
-      expect(keep().element().closest('[style*="overflow"]')).toBeNull(),
-    );
+    await openDisclosure(/How files are handled/);
   }
 
   const keep = () => page.getByLabelText("Keep every exchange file");
+
+  async function keepEveryFile() {
+    await keep().click();
+    await expect.element(keep()).toBeChecked();
+  }
 
   test("separate folders turn keeping every file on for the invitation and the run", async () => {
     await fillHostedSftpCard();
@@ -4122,10 +4123,7 @@ describe("a hosted SFTP invite run in this tab", () => {
     "going back to one folder restores keeping every file %s, as the person had it",
     async (_label, chosen) => {
       await fillHostedSftpCard();
-      if (chosen) {
-        await keep().click();
-        await expect.element(keep()).toBeChecked();
-      }
+      if (chosen) await keepEveryFile();
       await page.getByRole("button", { name: "Use separate folders" }).click();
       await userEvent.fill(
         page.getByLabelText("Folder you write to"),
@@ -4169,7 +4167,7 @@ describe("a hosted SFTP invite run in this tab", () => {
     ],
     [
       "keeping every file",
-      () => keep().click(),
+      keepEveryFile,
       { path: "/exchanges/from-partner" },
       ["path: /exchanges/from-partner"],
     ],

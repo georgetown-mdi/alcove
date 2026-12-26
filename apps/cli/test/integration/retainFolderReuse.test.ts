@@ -202,7 +202,11 @@ describe("a retain folder on an SFTP server, reused", () => {
       const adapterOf = (conn: FileSyncConnection) =>
         (conn as unknown as { client: SSH2SFTPClientAdapter }).client;
       try {
-        const before = Date.now();
+        // Read from a file's own stamp: the kernel may stamp files from a clock
+        // a few milliseconds behind Date.now().
+        const earlier = path.join(local, "earlier.json");
+        await fsp.writeFile(earlier, "{}");
+        const before = (await fsp.stat(earlier)).mtimeMs;
         await adapterOf(writer).put(
           Buffer.from("{}"),
           `${remotePath(srv, namespace)}/written.json`,

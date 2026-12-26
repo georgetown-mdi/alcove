@@ -6,6 +6,7 @@ import tls from "node:tls";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { once } from "node:events";
 
 import {
   PROXIED_HOST,
@@ -33,6 +34,8 @@ let plain: Server;
 let secure: Server | undefined;
 let proxy: ConnectProxy;
 let closedPort: number;
+let portHolder: net.Socket;
+let portHolderPeer: net.Server;
 let installedAuthorities: string[];
 let undo: () => void = () => undefined;
 
@@ -99,10 +102,16 @@ beforeAll(async () => {
   });
   plain.on("upgrade", acceptUpgrade);
   await listen(plain);
-  const closed = http.createServer();
-  await listen(closed);
-  closedPort = portOf(closed);
-  await new Promise((resolve) => closed.close(resolve));
+  // The local port of an open connection: nothing listens on it, and no other
+  // socket can bind it while the connection is open.
+  portHolderPeer = net.createServer();
+  await listen(portHolderPeer);
+  portHolder = net.connect(
+    (portHolderPeer.address() as AddressInfo).port,
+    "127.0.0.1",
+  );
+  await once(portHolder, "connect");
+  closedPort = portHolder.localPort!;
   installedAuthorities = tls.getCACertificates("default");
   if (loopbackTlsCert === null) return;
   tls.setDefaultCACertificates([loopbackTlsCert.cert]);
@@ -121,6 +130,8 @@ afterEach(async () => {
 });
 
 afterAll(() => {
+  portHolder.destroy();
+  portHolderPeer.close();
   tls.setDefaultCACertificates(installedAuthorities);
   for (const server of [plain, secure]) {
     server?.closeAllConnections();
