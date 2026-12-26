@@ -373,8 +373,8 @@ describe("verdictViewModel: no re-supply", () => {
     const view = verdictViewModel(report, [], false, false);
     expect(view.termsHash.explanation).toContain(
       "With neither copy, if the exchange signed a receipt, alcove record " +
-        "verify can check it from the signed receipt (--signed-record) and " +
-        "your configuration (--config-file)",
+        "verify can check it from your own copy of the signed receipt " +
+        "(--signed-record) and your configuration (--config-file)",
     );
   });
 
@@ -383,7 +383,7 @@ describe("verdictViewModel: no re-supply", () => {
     const report = await verifyExchangeRecord(record, keys, {});
     const view = verdictViewModel(report, [], false, false, true);
     expect(view.termsHash.explanation).toBe(
-      "The copy of your partner's terms in the signed receipt you loaded " +
+      "The copy of one party's terms in the signed receipt you loaded " +
         "could not be read, so it was not used. Load the agreed-terms file " +
         "from this exchange, your copy or your partner's, to check the " +
         "agreed-terms hash.",
@@ -397,7 +397,7 @@ describe("verdictViewModel: no re-supply", () => {
     const report = await verifyExchangeRecord(record, keys, {});
     const view = verdictViewModel(report, [], false, true);
     expect(view.termsHash.explanation).toContain(
-      "holds no copy of your partner's linkage terms",
+      "holds no copy of either party's linkage terms",
     );
   });
 
@@ -1318,7 +1318,7 @@ describe("verifySignedRecord: what the record cannot attest to itself", () => {
     const view = signedVerdictViewModel(report);
     expect(view.termsHash.status).toBe("Not checked");
     expect(view.termsHash.explanation).toContain(
-      "holds no copy of your partner's linkage terms",
+      "holds no copy of either party's linkage terms",
     );
     for (const party of view.parties) {
       expect(party.rows[3]?.status).toBe("Not checked");
@@ -1500,24 +1500,24 @@ describe("signedVerdictViewModel: over a report built by hand", () => {
       outcome: "incomplete",
       termsHash: "not-checked",
     });
-    // With the partner's half in the receipt, the command line can check the
-    // hash from this party's configuration; without it, it cannot.
+    // With terms in the receipt, the command line can check the hash from this
+    // party's own copy and its configuration; without them, it cannot.
     const ownTermsMissing = signedVerdictViewModel(report, {
       partnerTerms: true,
     });
     expect(ownTermsMissing.termsHash.explanation).toBe(
-      "The signed receipt you loaded holds your partner's linkage terms but " +
-        "not yours. Load the agreed-terms file from this exchange, your copy " +
-        "or your partner's, or this exchange's record, to check the " +
-        "agreed-terms hash. With neither, alcove record verify can check it " +
-        "from the receipt and your configuration (--config-file).",
+      "The signed receipt you loaded holds one party's linkage terms, not " +
+        "both. Load the agreed-terms file from this exchange, your copy or " +
+        "your partner's, or this exchange's record, to check the agreed-terms " +
+        "hash. With neither, alcove record verify can check it from your own " +
+        "copy of the receipt and your configuration (--config-file).",
     );
 
     const neitherSupplied = signedVerdictViewModel(report, {
       partnerTerms: false,
     });
     expect(neitherSupplied.termsHash.explanation).toBe(
-      "The signed receipt you loaded holds no copy of your partner's linkage " +
+      "The signed receipt you loaded holds no copy of either party's linkage " +
         "terms. Load the agreed-terms file from this exchange, your copy or " +
         "your partner's, or this exchange's record, to check the " +
         "agreed-terms hash.",
@@ -1535,7 +1535,7 @@ describe("signedVerdictViewModel: over a report built by hand", () => {
     });
     expect(view.termsHash.status).toBe("Not checked");
     expect(view.termsHash.explanation).toBe(
-      "The copy of your partner's terms in the signed receipt you loaded " +
+      "The copy of one party's terms in the signed receipt you loaded " +
         "could not be read, so it was not used. Load the agreed-terms file " +
         "from this exchange, your copy or your partner's, or this exchange's " +
         "record, to check the agreed-terms hash.",

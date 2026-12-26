@@ -520,8 +520,8 @@ const LOAD_AGREED_TERMS_FILE =
 const TERMS_NOT_CHECKED =
   `${LOAD_AGREED_TERMS_FILE}, to check the agreed-terms hash. With neither ` +
   "copy, if the exchange signed a receipt, alcove record verify can check " +
-  "it from the signed receipt (--signed-record) and your configuration " +
-  "(--config-file).";
+  "it from your own copy of the signed receipt (--signed-record) and your " +
+  "configuration (--config-file).";
 
 /** Why a loaded agreed-terms file fails a verdict: a half it states
  * differently from another source, or, as `record-hash`, terms that do not give
@@ -541,7 +541,7 @@ function agreedTermsFileExplanation(failure: AgreedTermsFileFailure): string {
         "named, which this page never takes",
     );
   return (
-    "Its copy of your partner's terms differs from the copy in the signed " +
+    "Its copy of one party's terms differs from the copy in the signed " +
     "receipt."
   );
 }
@@ -560,11 +560,11 @@ function agreedTermsFileRows(
 }
 
 const TERMS_NOT_CHECKED_RECEIPT_WITHOUT_TERMS =
-  "The signed receipt you loaded holds no copy of your partner's linkage " +
+  "The signed receipt you loaded holds no copy of either party's linkage " +
   `terms. ${LOAD_AGREED_TERMS_FILE}, to check the agreed-terms hash.`;
 
 const TERMS_NOT_CHECKED_RECEIPT_TERMS_SET_ASIDE =
-  "The copy of your partner's terms in the signed receipt you loaded could " +
+  "The copy of one party's terms in the signed receipt you loaded could " +
   `not be read, so it was not used. ${LOAD_AGREED_TERMS_FILE}, to check the ` +
   "agreed-terms hash.";
 
@@ -1022,8 +1022,9 @@ export interface SignedVerdictTermsSupplied {
 }
 
 // What a not-checked agreed-terms hash is still waiting on. Only a receipt
-// holding the partner's terms leaves the command line a hash to check with this
-// party's configuration, so only that reader is told of it.
+// holding terms leaves the command line a hash to check with this party's
+// configuration, and only where it is this party's own copy, which this page
+// cannot tell.
 function signedTermsNotCheckedExplanation(
   supplied: SignedVerdictTermsSupplied,
 ): string {
@@ -1032,15 +1033,15 @@ function signedTermsNotCheckedExplanation(
     "agreed-terms hash.";
   if (supplied.partnerTerms)
     return (
-      "The signed receipt you loaded holds your partner's linkage terms but " +
-      `not yours. ${load} With neither, alcove record verify can check it ` +
-      "from the receipt and your configuration (--config-file)."
+      "The signed receipt you loaded holds one party's linkage terms, not " +
+      `both. ${load} With neither, alcove record verify can check it from ` +
+      "your own copy of the receipt and your configuration (--config-file)."
     );
   const cause =
     supplied.carriedTermsSetAside === true
-      ? "The copy of your partner's terms in the signed receipt you loaded " +
+      ? "The copy of one party's terms in the signed receipt you loaded " +
         "could not be read, so it was not used."
-      : "The signed receipt you loaded holds no copy of your partner's " +
+      : "The signed receipt you loaded holds no copy of either party's " +
         "linkage terms.";
   return `${cause} ${load}`;
 }

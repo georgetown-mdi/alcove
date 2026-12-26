@@ -569,7 +569,8 @@ export interface DualSignedRecord {
    * UNSIGNED: neither signature covers it, so a verifier re-derives the
    * hash from it and compares (recordVerification.ts,
    * signedReceiptVerification.ts) rather than trusting the copy -- terms
-   * that do not reproduce `content.termsHash` are a mismatch. Absent from a
+   * that do not reproduce `content.termsHash` are a mismatch, unless they
+   * state the verifier's own terms (verificationTerms.ts). Absent from a
    * receipt whose holder stripped them, or whose copy this build could not
    * read (see {@link readDualSignedRecord}): it verifies exactly as it does
    * with them and leaves the hash to be checked against a supplied

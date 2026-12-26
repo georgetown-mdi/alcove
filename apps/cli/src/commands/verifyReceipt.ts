@@ -427,6 +427,9 @@ export interface SuppliedVerificationInputs {
   /** Whether the signed receipt carried partner terms this version could not
    * read and set aside, so that "not checked" names the cause. */
   carriedTermsSetAside?: boolean;
+  /** Whether the signed receipt's copy of the terms is this party's own half,
+   * as in the partner's copy of the receipt. */
+  receiptStatesLocalTerms?: boolean;
   /** The path of the agreed-terms file beside the record, which this command
    * found itself rather than the operator naming it. */
   agreedTermsFile?: string;
@@ -483,35 +486,47 @@ function recordTermsRemediation(
           operatorSuppliedText(supplied.agreedTermsFile),
         )}`;
   const file = `save either party's agreed-terms file ${place}`;
+  if (supplied.receiptStatesLocalTerms === true)
+    return `${file}, or pass your own copy of the signed receipt with --signed-record`;
   if (signedRecordSupplied && !supplied.partnerTerms) return file;
+  const yourTerms = supplied.localTerms
+    ? ""
+    : ` and your terms with ${localTermsFlag(supplied)}`;
   if (supplied.partnerTerms)
-    return `${file}, or pass ${localTermsFlag(supplied)}`;
-  const flags = [
-    "--signed-record",
-    ...(supplied.localTerms ? [] : [localTermsFlag(supplied)]),
-  ];
+    return (
+      `${file}, or pass your own copy of the signed receipt with ` +
+      `--signed-record${yourTerms}`
+    );
   return (
-    `${file}, or, if the exchange signed a receipt, pass ` + flags.join(" and ")
+    `${file}, or, if the exchange signed a receipt, pass your own copy of ` +
+    `it with --signed-record${yourTerms}`
   );
 }
 
 // What supplies the terms a signed receipt verified alone is still waiting on.
 // The exchange record holds the hash outright; this party's configuration
-// serves only beside the partner's terms the receipt itself holds.
+// serves only beside this party's own copy of the receipt, and without the
+// configuration nothing says whose copy is in hand.
 function receiptTermsRemediation(supplied: SuppliedVerificationInputs): string {
   refuseCompleteTerms(supplied);
+  if (supplied.receiptStatesLocalTerms === true)
+    return "pass the exchange record, or your own copy of the signed receipt";
   return supplied.partnerTerms
-    ? `pass the exchange record, or ${localTermsFlag(supplied)}`
+    ? `pass the exchange record, or your terms with ` +
+        `${localTermsFlag(supplied)} beside your own copy of the signed receipt`
     : "pass the exchange record";
 }
 
-// Why a hash that would have been re-derived from the receipt's own copy of the
-// partner's terms is not checked: the copy was unreadable, so a receipt that
-// carries terms reads as one that carries none. Stated only where the partner's
-// terms are still missing, since the agreed-terms file takes the copy's place.
-function carriedTermsCause(supplied: SuppliedVerificationInputs): string {
-  return supplied.carriedTermsSetAside === true && !supplied.partnerTerms
-    ? "the copy of your partner's terms in the signed receipt could not be " +
+// Why a receipt that holds a copy of terms supplied no partner's half: the copy
+// was unreadable, or it states this party's terms. Stated only where the
+// partner's terms are still missing, since the agreed-terms file takes the
+// copy's place.
+function receiptTermsCause(supplied: SuppliedVerificationInputs): string {
+  if (supplied.partnerTerms) return "";
+  if (supplied.receiptStatesLocalTerms === true)
+    return "the signed receipt holds your terms, not your partner's; ";
+  return supplied.carriedTermsSetAside === true
+    ? "the copy of one party's terms in the signed receipt could not be " +
         "read, so it was not used; "
     : "";
 }
@@ -523,7 +538,7 @@ function termsWord(
 ): string {
   if (status === "verified") return "re-derives and matches";
   if (status === "mismatch") return "DOES NOT MATCH";
-  return `not checked (${carriedTermsCause(supplied)}${recordTermsRemediation(supplied, signedRecordSupplied)})`;
+  return `not checked (${receiptTermsCause(supplied)}${recordTermsRemediation(supplied, signedRecordSupplied)})`;
 }
 
 // The note a config defining no linkage_terms earns: it names a path the
@@ -569,13 +584,11 @@ function agreedTermsFileLine(
       : `agreed-terms file ${redactAndRenderOperatorSuppliedText(
           operatorSuppliedText(agreedTermsFile),
         )}`;
-  const whose =
-    difference.half === "localTerms" ? "your terms" : "the partner's terms";
-  const source =
-    difference.source === "receipt"
-      ? "the copy in the signed receipt"
-      : "the terms in --config-file";
-  return `  ${file}: its copy of ${whose} DOES NOT MATCH ${source}`;
+  return difference.source === "receipt"
+    ? `  ${file}: its copy of one party's terms DOES NOT MATCH the copy in ` +
+        "the signed receipt"
+    : `  ${file}: its copy of your terms DOES NOT MATCH the terms in ` +
+        "--config-file";
 }
 
 /** The headline of a failure that re-supplied files from another run of the
@@ -741,7 +754,7 @@ function signedTermsWord(
   if (status === "verified") return "matches the terms this exchange agreed on";
   if (status === "mismatch")
     return "DOES NOT MATCH the terms this exchange agreed on";
-  return `not checked (${carriedTermsCause(supplied)}${receiptTermsRemediation(supplied)})`;
+  return `not checked (${receiptTermsCause(supplied)}${receiptTermsRemediation(supplied)})`;
 }
 
 // What pairing this receipt to one run says. The `not-checked` remediation names
@@ -1467,7 +1480,7 @@ export async function handler(argv: Arguments): Promise<void> {
             ? readSignedRecordFile(signedRecordArg)
             : undefined;
       const signedRecord = signedRead?.record;
-      const terms = verificationTerms({
+      const terms = await verificationTerms({
         namedLocalTerms,
         receipt: signedRecord,
         agreedTermsFile: agreedTerms,
@@ -1492,6 +1505,7 @@ export async function handler(argv: Arguments): Promise<void> {
         localTerms: localTerms !== undefined,
         partnerTerms: partnerTerms !== undefined,
         carriedTermsSetAside: signedRead?.carriedTermsSetAside === true,
+        receiptStatesLocalTerms: terms.receiptStatesLocalTerms === true,
         ...(artifact.kind === "record"
           ? { agreedTermsFile: agreedTermsPathFor(recordPath) }
           : {}),
