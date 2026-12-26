@@ -256,6 +256,7 @@ describe("a status body over its cap fails the reader safely", () => {
       fingerprint: `${"B".repeat(42)}A`,
       created: true,
       identityFileName: ".alcove-signing-identity.json",
+      boundIdentity: "me",
     });
     await expect(
       resolveSigningFingerprint("me", {}, answering(body)),

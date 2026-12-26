@@ -508,6 +508,7 @@ function stubConfigRoute(
           fingerprint: "B".repeat(42) + "A",
           created: false,
           identityFileName: ".alcove-signing-identity.json",
+          boundIdentity: "County Health",
         });
       }
       if (url === "/api/jobs/inputs")

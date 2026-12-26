@@ -123,6 +123,7 @@ function okBody(
     fingerprint: FINGERPRINT,
     created: true,
     identityFileName: IDENTITY_FILE,
+    boundIdentity: IDENTITY,
     ...overrides,
   };
 }
@@ -461,7 +462,7 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
 
   test("says nothing about a bound name that matches this exchange", async () => {
     stubSigningApi({
-      responses: [{ body: okBody({ boundIdentity: IDENTITY }) }],
+      responses: [{ body: okBody() }],
     });
     await renderCard();
     await chooseCertificateMode();
@@ -1650,7 +1651,7 @@ describe("ReceiptsCard: where the default key is kept", () => {
     await chooseCertificateMode();
     for (const sentence of [
       "The command below upgrades it, or prints the reason it cannot",
-      "The upgrade did not finish. Run the command below: it says",
+      "Run the command below: it upgrades",
     ]) {
       await page
         .getByRole("button", { name: "Upgrade my signing key" })
@@ -2109,6 +2110,54 @@ describe("ReceiptsCard: upgrading the signing identity", () => {
     );
     expect(app.container.textContent).not.toContain("--export-certificate");
   });
+
+  test.each(["error", "timeout"])(
+    "an upgrade answering %s drops the fingerprint until the button is pressed",
+    async (status) => {
+      const stub = stubSigningApi({
+        responses: [
+          { body: okBody({ created: false, upgradable: true }) },
+          { body: { status } },
+          { body: okBody({ created: false, upgradable: true }) },
+        ],
+      });
+      await renderCard();
+      await chooseCertificateMode();
+
+      await upgradeButton().click();
+
+      await expect
+        .element(
+          page.getByText(
+            "The console could not tell whether your signing key was " +
+              "upgraded, so its fingerprint is no longer shown here. Run the " +
+              "command below for your system: it upgrades your signing key if " +
+              "that is still needed, or prints the reason it cannot. Then " +
+              "show your fingerprint again before you send it to your partner.",
+          ),
+        )
+        .toBeInTheDocument();
+      await drainSettledResponse();
+      expectWorkingFolderCommandPerShell(
+        app.container,
+        "signing fingerprint --identity-file .alcove-signing-identity.json --upgrade",
+      );
+      expect(app.container.textContent).not.toContain(FINGERPRINT);
+      expect(app.container.textContent).not.toContain("Send your partner this");
+      expect(upgradeButton().query()).toBeNull();
+      expect(latestDraft.ownFingerprint).toBeUndefined();
+      expect(latestDraft.boundIdentity).toBeUndefined();
+      expect(stub.bodies).toHaveLength(2);
+
+      await createButton().click();
+
+      await expect
+        .element(page.getByLabelText("Your signing key fingerprint"))
+        .toMatchTextContent(FINGERPRINT);
+      await expect.element(upgradeButton()).toBeInTheDocument();
+      expect(stub.bodies).toHaveLength(3);
+    },
+  );
 
   test("a refused upgrade that asked for the export names the same command with the export", async () => {
     stubSigningApi({

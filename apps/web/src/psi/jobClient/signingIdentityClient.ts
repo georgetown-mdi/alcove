@@ -31,10 +31,9 @@ import type { JobSigningIdentityLocation } from "@alcove/console-job-api/intentS
  *   states where that can be outside the working folder.
  *   `boundIdentity` is the party name the identity is bound to, which a reused
  *   identity holds from when it was created rather than from this request's
- *   label: it is what the console compares with the run's agreed terms. Absent
- *   when the server could read no name there, which is nothing to compare
- *   rather than agreement. `upgradable` says the identity has no ML-DSA-87 key
- *   and the console can add one, and `replacedFingerprint` is the fingerprint
+ *   label: it is what the console compares with the run's agreed terms.
+ *   `upgradable` says the identity has no ML-DSA-87 key and the console can add
+ *   one, and `replacedFingerprint` is the fingerprint
  *   an upgrade replaced. `certificateExportFailed` says an upgrade replaced
  *   the identity but the certificate export it was asked for did not happen.
  * - `refused`: the console's own `signing fingerprint` run refused the
@@ -68,7 +67,7 @@ export type SigningFingerprintOutcome =
       identityFileName: string;
       identityFolder?: string;
       certificateFileName?: string;
-      boundIdentity?: string;
+      boundIdentity: string;
       upgradable?: true;
       replacedFingerprint?: string;
       certificateExportFailed?: true;
@@ -86,7 +85,7 @@ export type SigningFingerprintOutcome =
  * canonical regex client-side, require the file names to be non-empty single
  * segments -- they are rendered as names the operator goes looking for, so a
  * separator-bearing value is a malformed body rather than something to show --
- * and hold the bound party name to the length a terms document admits. */
+ * and require the bound party name, no longer than a terms document admits. */
 function fingerprintOutcomeOf(body: unknown): SigningFingerprintOutcome {
   if (!isRecord(body)) return { kind: "error" };
   const { status } = body;
@@ -129,8 +128,7 @@ function fingerprintOutcomeOf(body: unknown): SigningFingerprintOutcome {
     !isPlainFileName(certificateFileName)
   )
     return { kind: "error" };
-  if (boundIdentity !== undefined && !isBoundIdentity(boundIdentity))
-    return { kind: "error" };
+  if (!isBoundIdentity(boundIdentity)) return { kind: "error" };
   return {
     kind: "ok",
     fingerprint,
@@ -138,7 +136,7 @@ function fingerprintOutcomeOf(body: unknown): SigningFingerprintOutcome {
     identityFileName,
     ...(identityFolder !== undefined ? { identityFolder } : {}),
     ...(certificateFileName !== undefined ? { certificateFileName } : {}),
-    ...(boundIdentity !== undefined ? { boundIdentity } : {}),
+    boundIdentity,
     ...(upgradable === true ? { upgradable } : {}),
     ...(replacedFingerprint !== undefined ? { replacedFingerprint } : {}),
     ...(certificateExportFailed === true ? { certificateExportFailed } : {}),

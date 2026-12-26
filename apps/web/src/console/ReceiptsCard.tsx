@@ -51,6 +51,7 @@ import {
   receiptsSummary,
   receiptsWithField,
   receiptsWithResolvedIdentity,
+  receiptsWithoutResolvedIdentity,
   sharedFolderReportAwaited,
   signingIdentityDivergence,
   signingKeyFolderShown,
@@ -208,8 +209,8 @@ function fingerprintFailureMessage(
  * The CLI's reason is on the stderr the console discards, so the refusal and
  * the failure name the command the console ran, which upgrades the identity
  * or prints why it cannot; the other outcomes are the fingerprint request's
- * own. An upgrade that replaced the identity is an `ok` outcome, whatever
- * the child's exit. */
+ * own. An upgrade the console read as having replaced the identity is an
+ * `ok` outcome, whatever the child's exit. */
 function upgradeFailureMessage(
   outcome: Exclude<SigningFingerprintOutcome, { kind: "ok" }>,
   exportCertificate: boolean,
@@ -230,9 +231,11 @@ function upgradeFailureMessage(
     case "error":
       return {
         message:
-          `The upgrade did not finish. Run the ${defaultCommandBelow(account)}: ` +
-          "it says what your signing key file holds, and upgrades it if " +
-          "it was not.",
+          "The console could not tell whether your signing key was " +
+          "upgraded, so its fingerprint is no longer shown here. Run the " +
+          `${defaultCommandBelow(account)}: it upgrades your signing key if ` +
+          "that is still needed, or prints the reason it cannot. Then show " +
+          "your fingerprint again before you send it to your partner.",
         command: upgradeIdentityCommand(exportCertificate, account),
       };
     default:
@@ -292,6 +295,7 @@ export function ReceiptsCard({
   partnerFingerprint,
   chosenOnReview = false,
   onMakingKey,
+  onUpgrade,
   onChange,
 }: {
   draft: ReceiptsDraft;
@@ -333,6 +337,9 @@ export function ReceiptsCard({
   chosenOnReview?: boolean;
   /** Told whether a request that makes the missing key is running. */
   onMakingKey?: (making: boolean) => void;
+  /** Told that an upgrade is being sent. What it returns is told the answer,
+   * even once the card has disowned the request or left the screen. */
+  onUpgrade?: () => (outcome: SigningFingerprintOutcome) => void;
   onChange: (draft: ReceiptsDraft) => void;
 }) {
   const requestProblemId = useId();
@@ -365,6 +372,8 @@ export function ReceiptsCard({
   // which holds the same value without depending on when it ran.
   const draftRef = useRef(draft);
   draftRef.current = draft;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
   // Set by the operator's own choice of the signed receipt and read once the
   // draft states that mode, so a draft that arrives with it on asks nothing.
   // It stays set while the report that choice needs is awaited.
@@ -470,6 +479,17 @@ export function ReceiptsCard({
     void resolveFingerprint(true);
   });
 
+  // A card gone before an upgrade is answered cannot correct the draft then, so
+  // the fingerprint read before the upgrade is dropped as the card leaves.
+  useEffect(
+    () => () => {
+      const sent = running.current;
+      if (sent !== undefined && sent.readsAt === undefined)
+        onChangeRef.current(receiptsWithoutResolvedIdentity(draftRef.current));
+    },
+    [],
+  );
+
   useEffect(() => {
     onMakingKey?.(makingKey);
     return () => onMakingKey?.(false);
@@ -513,15 +533,19 @@ export function ReceiptsCard({
     setFailure(undefined);
     setUpgradedStatement(undefined);
     setCertificateNotExported(false);
+    const answered = onUpgrade?.();
     const outcome = await send(() =>
       upgradeSigningIdentity({ exportCertificate }),
     );
+    answered?.(outcome);
     if (!fingerprintRequests.isCurrent(request)) return;
     setUpgrading(false);
     if (outcome.kind !== "ok") {
       setFailure(
         upgradeFailureMessage(outcome, exportCertificate, account, onWindows),
       );
+      if (outcome.kind === "timeout" || outcome.kind === "error")
+        onChange(receiptsWithoutResolvedIdentity(draftRef.current));
       return;
     }
     showIdentity(outcome);

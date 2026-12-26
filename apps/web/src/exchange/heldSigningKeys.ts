@@ -4,6 +4,10 @@ import {
 } from "@psi/signingIdentityStore";
 import { fetchHeldSigningKey } from "@psi/jobClient/signingIdentityClient";
 
+import type {
+  HeldConsoleSigningKey,
+  SigningFingerprintOutcome,
+} from "@psi/jobClient/signingIdentityClient";
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { ReceiptsDraft } from "@psi/receiptsModel";
 
@@ -12,7 +16,7 @@ import type { ReceiptsDraft } from "@psi/receiptsModel";
 export type HeldSigningKeys =
   | { kind: "none" }
   | { kind: "browser"; identities: ReadonlyArray<BrowserSigningIdentity> }
-  | { kind: "console"; key: { fingerprint: string; boundIdentity?: string } };
+  | { kind: "console"; key: HeldConsoleSigningKey };
 
 /** `held`, with the console's default key as the last step's receipts settings
  * have since read it: an upgrade there replaces the key. */
@@ -23,13 +27,26 @@ export function heldKeysAfterReceipts(
   if (
     held.kind !== "console" ||
     identityLocation !== undefined ||
-    ownFingerprint === undefined
+    ownFingerprint === undefined ||
+    boundIdentity === undefined
   )
     return held;
   return {
     kind: "console",
     key: { fingerprint: ownFingerprint, boundIdentity },
   };
+}
+
+/** What is held once an upgrade of the console's default key is answered,
+ * `before` being what was held when it was sent. */
+export function heldKeysAfterUpgrade(
+  before: HeldSigningKeys,
+  outcome: SigningFingerprintOutcome,
+): HeldSigningKeys {
+  if (outcome.kind === "refused") return before;
+  if (outcome.kind !== "ok") return { kind: "none" };
+  const { fingerprint, boundIdentity } = outcome;
+  return { kind: "console", key: { fingerprint, boundIdentity } };
 }
 
 /** This browser's usable signing keys that no other replaced. Empty where the

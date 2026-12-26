@@ -607,6 +607,7 @@ describe("a picked location is read, never created", () => {
     ).resolves.toEqual({
       kind: "ok",
       fingerprint: OWN_FINGERPRINT,
+      boundIdentity: "Agency A",
       created: false,
       certificateExported: false,
     });
@@ -757,6 +758,7 @@ describe("the boundary shows no container path", () => {
     expect(JSON.parse(text)).toEqual({
       status: "ok",
       fingerprint: OWN_FINGERPRINT,
+      boundIdentity: "Agency A",
       created: false,
       identityFileName: PICKED_IDENTITY_NAME,
     });

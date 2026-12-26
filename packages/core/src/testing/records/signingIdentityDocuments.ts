@@ -1,12 +1,9 @@
 // The signing-identity documents a certificate-only load is held to, each with
-// the party name that load must report for it. One set,
-// so the two loaders that answer whose certificate is in a file --
-// the CLI's `loadSigningCertificate`, which the run itself reads through, and
-// the console's `readBoundIdentity`, which tells an operator whether the run
-// would refuse the identity they are about to sign with -- cannot drift: a
-// name the console reports that the run then refuses is what this set catches.
+// the party name that load must report for it. One set, driven by the CLI's
+// `loadSigningCertificate` and by the console's read of a key through the
+// built `alcove signing fingerprint --json`, which loads the private key too.
 // The set holds the documents and the expected answer only; each leg writes
-// the file and drives its own loader.
+// the file and drives its own read.
 
 import {
   SIGNING_IDENTITY_VERSION,
@@ -18,7 +15,7 @@ import {
 /**
  * @internal
  *
- * One document, keyed so a case added here fails both legs to compile.
+ * One document.
  */
 export type CertificateOnlyLoadCaseId =
   | "wellFormed"
@@ -60,14 +57,7 @@ export const CERTIFICATE_ONLY_LOAD_IDENTITY = "Agency A, County Registrar";
  * @internal
  *
  * The name a certificate-only load reports for a document, with a refusal read
- * as no name: the question the console asks of the identity file, put to either
- * app's loader by its own leg.
- *
- * The two loaders report "no name" differently -- the CLI rejects with a
- * UsageError where the console resolves undefined -- and that difference is not
- * the parity, so folding a refusal into no name leaves the legs comparing the
- * one thing they must agree on. Each app's own suite pins the exit shape it
- * owes its own callers.
+ * as no name.
  */
 export async function boundIdentityOf(
   load: () => Promise<string | undefined>,

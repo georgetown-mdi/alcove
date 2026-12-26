@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 import {
@@ -6,15 +7,11 @@ import {
   resolveWrittenPath,
   settledPath,
 } from "@alcove/cli-contract/config-paths";
-import {
-  certificateFromIdentityDocument,
-  computeCertificateFingerprint,
-} from "@alcove/core/records/signingIdentity";
 import { FINGERPRINT_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
+import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { locateSigningIdentity } from "@alcove/cli-contract/signing-identity-location";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
-import { parseSensitiveJson } from "@alcove/document-schema/sensitiveFile";
 
 import {
   JOB_FILE_NAMES,
@@ -34,7 +31,6 @@ import { linkTargetOrAsNamed, resolveMountPath } from "./mountBrowse";
 
 import type { InPlaceSigningIdentity } from "@alcove/console-job-api/disclosedConfiguration";
 import type { JobSigningIdentityLocation } from "@alcove/console-job-api/intentSchemas";
-import type { SigningCertificate } from "@alcove/core/records/signingIdentity";
 
 import type { CapturedChildStop } from "./capturedCliChild";
 
@@ -42,11 +38,12 @@ import type { CapturedChildStop } from "./capturedCliChild";
  * The console's signing-identity driver. It spawns the CLI's `signing
  * fingerprint` subcommand -- the same binary the exchange runs -- rather than
  * re-implementing key generation, certificate binding, or the fingerprint
- * digest.
+ * digest. What the console shows of an identity file is that command's
+ * answer.
  *
  * The command is create-or-reuse (`apps/cli/src/commands/fingerprint.ts`),
- * or `--upgrade` at the console's default location; the console never passes
- * `--force`.
+ * a read where no name is given ({@link readSigningKey}), or `--upgrade` at
+ * the console's default location; the console never passes `--force`.
  *
  * The child prints its result as the `--json` line (`@alcove/cli-contract`,
  * `FingerprintOutput`), decoded as untrusted input with each fingerprint
@@ -294,79 +291,6 @@ export function signingIdentityTargetExists(identityPath: string): boolean {
 }
 
 /**
- * The party name the signing identity at `identityPath` is bound to, or
- * undefined when this console cannot read one there: no file, an unreadable
- * one, a document of an unrecognized format, or a certificate that does not
- * validate.
- *
- * Read for one question -- whether the identity this run would sign under is
- * bound to the party the agreed terms name -- and it answers that question with
- * a value, never with a verdict: undefined means "nothing to compare", never
- * "the two agree". The run's own refusal at identity load
- * (`assertIdentityMatchesAgreedTerms`, `apps/cli`) stays the authority on
- * whether a diverging run may proceed.
- *
- * The CERTIFICATE half of the file, on the terms the CLI's own
- * `loadSigningCertificate` reads it (`packages/party-files/src/signingIdentityFile.ts`):
- * the version literal around the certificate is checked so an unrecognized
- * format is not mined for one, and the private key beside it is never imported.
- * The document holds that key, so it is parsed through the sensitive-file
- * chokepoint, which reports path-only.
- *
- * Both loaders are driven over one set of documents
- * (`packages/core/src/testing/records/signingIdentityDocuments.ts`, this leg `apps/console/test/unit/jobs/boundIdentityParity.test.ts`), so a
- * document the CLI comes to refuse is not left reported here as a name.
- */
-export async function readBoundIdentity(
-  identityPath: string,
-): Promise<string | undefined> {
-  return (await readIdentityCertificate(identityPath))?.identity;
-}
-
-/** What {@link readDefaultSigningKey} finds. */
-export type DefaultSigningKeyRead =
-  | { kind: "ok"; fingerprint: string; boundIdentity: string }
-  | { kind: "absent" }
-  | { kind: "unreadable" };
-
-/** The public facts of the signing key at the console's default location
- * ({@link defaultSigningIdentity}). It makes no key and starts no child. */
-export async function readDefaultSigningKey(
-  dataRoot: string,
-): Promise<DefaultSigningKeyRead> {
-  const { path: identityPath } = defaultSigningIdentity(dataRoot);
-  if (!signingIdentityTargetExists(identityPath)) return { kind: "absent" };
-  const certificate = await readIdentityCertificate(identityPath);
-  const fingerprint = await fingerprintOf(certificate);
-  return certificate === undefined || fingerprint === undefined
-    ? { kind: "unreadable" }
-    : { kind: "ok", fingerprint, boundIdentity: certificate.identity };
-}
-
-/**
- * The certificate of the signing identity at `identityPath`, read as
- * {@link readBoundIdentity} reads it, or undefined where none can be read.
- */
-async function readIdentityCertificate(
-  identityPath: string,
-): Promise<SigningCertificate | undefined> {
-  let document: unknown;
-  try {
-    document = parseSensitiveJson(
-      fs.readFileSync(identityPath, "utf8"),
-      `signing identity at ${identityPath}`,
-    );
-  } catch {
-    return undefined;
-  }
-  try {
-    return await certificateFromIdentityDocument(document);
-  } catch {
-    return undefined;
-  }
-}
-
-/**
  * Why a configured identity location does not name a file on this console. The
  * message names the field and a shape reason only, never a resolved path or a
  * mount name, on the discipline every authoring rejection keeps.
@@ -450,13 +374,19 @@ const FINGERPRINT_SIGTERM_MS = 15_000;
 const FINGERPRINT_SIGKILL_GRACE_MS = 5_000;
 
 /**
+ * The cap on the line the child prints, in UTF-16 code units: the longest name
+ * the CLI binds with every unit a six-character `\uXXXX` escape, and room for
+ * the other members.
+ */
+const FINGERPRINT_STDOUT_CAP = 6 * MAX_TEXT_LENGTH + 1024;
+
+/**
  * The reconciled outcome of a fingerprint attempt:
  * - `ok`: identity created or loaded, fingerprint read. `created`
  *   distinguishes the two; `certificateExported` is true only when an
  *   export was requested and the child exited cleanly. `boundIdentity` is the
- *   party name the identity is bound to, absent when the file names none this
- *   console can read ({@link readBoundIdentity}). It is the value a reused
- *   identity was bound to when it was created, which the label this request
+ *   party name the identity is bound to, as the child states it. A reused
+ *   identity keeps the name it was created with, which the label this request
  *   sent does not rebind, so it is the only way the console can tell the run's
  *   agreed terms and the certificate apart. `upgradable` is set where the
  *   child reported that `alcove signing fingerprint --upgrade` can add an
@@ -464,14 +394,15 @@ const FINGERPRINT_SIGKILL_GRACE_MS = 5_000;
  *   identity, and names the one it replaced. An upgrade whose child did not
  *   succeed after replacing the identity file is `ok` too, with
  *   `certificateExportFailed` set where an export was asked for
- *   ({@link upgradedDespiteFailure}).
+ *   ({@link failedUpgradeResult}).
  * - `refused`: the CLI exited 64 (usage error). The request is schema-valid
  *   and every path is server-composed, so the cause is a condition in the
  *   console's mounted working directory (an unreadable or unparsable
  *   identity file, a create/delete race, a failed certificate-export
  *   write, or a malformed default `alcove.yaml`; see
  *   {@link runSigningFingerprint}) -- not distinguishable here since stderr
- *   is discarded, so all are reported as one category.
+ *   is discarded, so all are reported as one category. An upgrade answers it
+ *   only as {@link failedUpgradeResult} allows.
  * - `syncing`: no child ran. Creating the identity would have written the
  *   private key into a folder a live file-drop exchange is syncing to the
  *   partner ({@link JobManager.resolveSigningFingerprint}).
@@ -480,8 +411,8 @@ const FINGERPRINT_SIGKILL_GRACE_MS = 5_000;
  *   its default location, so a configured one is read and its absence
  *   reported ({@link JobManager.resolveSigningFingerprint}).
  * - `timeout`: the watchdog killed the child.
- * - `error`: any other non-zero exit, no valid fingerprint line, or the
- *   child could not be spawned.
+ * - `error`: any other non-zero exit, no valid fingerprint line, the child
+ *   could not be spawned, or a failed upgrade whose outcome is not known.
  */
 export type SigningFingerprintResult =
   | {
@@ -489,7 +420,7 @@ export type SigningFingerprintResult =
       fingerprint: string;
       created: boolean;
       certificateExported: boolean;
-      boundIdentity?: string;
+      boundIdentity: string;
       upgradable?: true;
       replacedFingerprint?: string;
       certificateExportFailed?: true;
@@ -503,6 +434,7 @@ export type SigningFingerprintResult =
 /** What the console reads off the child's `--json` line. */
 export interface FingerprintReport {
   fingerprint: string;
+  boundIdentity: string;
   upgradable: boolean;
   replacedFingerprint?: string;
 }
@@ -510,8 +442,9 @@ export interface FingerprintReport {
 /**
  * Decode the child's stdout as the one `alcove signing fingerprint --json`
  * line, or undefined unless it is a single line holding the version this
- * reader takes, a canonical fingerprint, a boolean `upgradable`, and either
- * no `replacedFingerprint` or a canonical one other than the fingerprint.
+ * reader takes, a canonical fingerprint, a `boundIdentity` that is not empty,
+ * a boolean `upgradable`, and either no `replacedFingerprint` or a canonical
+ * one other than the fingerprint.
  * A field this reader does not know is ignored.
  *
  * @internal exported for testing
@@ -529,20 +462,28 @@ export function parseFingerprintStdout(
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
     return undefined;
-  const { version, fingerprint, upgradable, replacedFingerprint } =
-    parsed as Record<string, unknown>;
+  const {
+    version,
+    fingerprint,
+    boundIdentity,
+    upgradable,
+    replacedFingerprint,
+  } = parsed as Record<string, unknown>;
   if (
     version !== FINGERPRINT_OUTPUT_VERSION ||
     typeof fingerprint !== "string" ||
     !FINGERPRINT_REGEX.test(fingerprint) ||
+    typeof boundIdentity !== "string" ||
+    boundIdentity.length === 0 ||
     typeof upgradable !== "boolean"
   )
     return undefined;
-  if (replacedFingerprint === undefined) return { fingerprint, upgradable };
+  const report = { fingerprint, boundIdentity, upgradable };
+  if (replacedFingerprint === undefined) return report;
   return typeof replacedFingerprint === "string" &&
     FINGERPRINT_REGEX.test(replacedFingerprint) &&
     replacedFingerprint !== fingerprint
-    ? { fingerprint, upgradable, replacedFingerprint }
+    ? { ...report, replacedFingerprint }
     : undefined;
 }
 
@@ -569,6 +510,7 @@ export function reconcileFingerprintExit(
     fingerprint: report.fingerprint,
     created: context.created,
     certificateExported: context.exportRequested,
+    boundIdentity: report.boundIdentity,
     ...(report.upgradable && { upgradable: true as const }),
     ...(report.replacedFingerprint !== undefined && {
       replacedFingerprint: report.replacedFingerprint,
@@ -606,11 +548,7 @@ export function fingerprintArgv(
   } & FingerprintAction,
 ): Array<string> {
   return [
-    args.binaryPath,
-    "signing",
-    "fingerprint",
-    "--json",
-    `--identity-file=${args.identityPath}`,
+    ...signingKeyReadArgv(args),
     args.upgrade === true ? "--upgrade" : identityFlag(args.identityLabel),
     ...(args.exportPath !== undefined
       ? [`--export-certificate=${args.exportPath}`]
@@ -618,13 +556,106 @@ export function fingerprintArgv(
   ];
 }
 
-/** The fingerprint of `certificate`, or undefined where there is none. */
-async function fingerprintOf(
-  certificate: SigningCertificate | undefined,
-): Promise<string | undefined> {
-  return certificate === undefined
-    ? undefined
-    : await computeCertificateFingerprint(certificate);
+/**
+ * The argv that reads the identity at `identityPath` and gives no name to
+ * bind a new one to.
+ *
+ * @internal exported for testing
+ */
+export function signingKeyReadArgv(args: {
+  binaryPath: string;
+  identityPath: string;
+}): Array<string> {
+  return [
+    args.binaryPath,
+    "signing",
+    "fingerprint",
+    "--json",
+    `--identity-file=${args.identityPath}`,
+  ];
+}
+
+/** What a fingerprint child is run with, whichever argv it is given. */
+interface FingerprintChildRun {
+  binaryPath: string;
+  identityPath: string;
+  childEnv?: NodeJS.ProcessEnv;
+  sigtermMs?: number;
+  sigkillGraceMs?: number;
+  stop?: CapturedChildStop;
+}
+
+/** Run a fingerprint child in `cwd` through the shared captured-child
+ * boundary, under this driver's budgets and cap. */
+function spawnFingerprintChild(
+  args: FingerprintChildRun,
+  argv: Array<string>,
+  cwd: string,
+): ReturnType<typeof runCapturedCliChild> {
+  return runCapturedCliChild({
+    argv,
+    cwd,
+    ...(args.childEnv !== undefined ? { childEnv: args.childEnv } : {}),
+    stdoutCap: FINGERPRINT_STDOUT_CAP,
+    sigtermMs: args.sigtermMs ?? FINGERPRINT_SIGTERM_MS,
+    sigkillGraceMs: args.sigkillGraceMs ?? FINGERPRINT_SIGKILL_GRACE_MS,
+    ...(args.stop !== undefined ? { stop: args.stop } : {}),
+  });
+}
+
+/**
+ * What a read of a signing key finds: its public facts, `absent` where
+ * nothing is at the path, and `unreadable` where the command did not answer
+ * for the file there: it refused it, failed, ran out of time, or printed no
+ * line this reader takes.
+ */
+export type SigningKeyRead =
+  | { kind: "ok"; fingerprint: string; boundIdentity: string }
+  | { kind: "absent" }
+  | { kind: "unreadable" };
+
+/**
+ * The public facts of the signing key at `args.identityPath`, as `alcove
+ * signing fingerprint --json` states them. The command makes a key where none
+ * is there and it has a name to bind, so nothing is run where no file is
+ * there, and the child runs in a new empty folder: no `alcove.yaml` there
+ * gives it a name, for a file removed since the check, or refuses the read.
+ */
+export async function readSigningKey(
+  args: FingerprintChildRun,
+): Promise<SigningKeyRead> {
+  const identityPath = path.resolve(args.identityPath);
+  if (!signingIdentityTargetExists(identityPath)) return { kind: "absent" };
+  if (args.stop?.signal.aborted === true) return { kind: "unreadable" };
+  let emptyFolder: string;
+  try {
+    emptyFolder = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-key-read-"));
+  } catch {
+    return { kind: "unreadable" };
+  }
+  try {
+    const outcome = await spawnFingerprintChild(
+      args,
+      signingKeyReadArgv({ binaryPath: args.binaryPath, identityPath }),
+      emptyFolder,
+    );
+    if (
+      outcome.kind !== "exited" ||
+      outcome.code !== 0 ||
+      outcome.stdout === undefined
+    )
+      return { kind: "unreadable" };
+    const report = parseFingerprintStdout(outcome.stdout);
+    return report === undefined
+      ? { kind: "unreadable" }
+      : {
+          kind: "ok",
+          fingerprint: report.fingerprint,
+          boundIdentity: report.boundIdentity,
+        };
+  } finally {
+    fs.rmSync(emptyFolder, { recursive: true, force: true });
+  }
 }
 
 /**
@@ -636,13 +667,11 @@ async function fingerprintOf(
  *
  * `created` is read from the identity file's presence before the child
  * runs, not from its stderr banner, which this boundary discards. The bound
- * party name is read from the file after it ({@link readBoundIdentity}), and a
- * file that names none this console can read leaves the field absent rather
- * than failing an attempt the child completed. Whether the identity can be
- * upgraded, and the fingerprint a successful upgrade replaced, are the
- * child's own report on its `--json` line. The file's fingerprint is read
- * before an upgrade's child only for a child that did not succeed
- * ({@link upgradedDespiteFailure}), which prints no line.
+ * party name, whether the identity can be upgraded, and the fingerprint a
+ * successful upgrade replaced are the child's own report on its `--json`
+ * line. An upgrade's child that does not succeed prints no line, so the key is
+ * read before every upgrade and again after one that failed
+ * ({@link failedUpgradeResult}).
  *
  * The child's cwd is `dataRoot` rather than inherited, and rather than the
  * identity's own directory: an inherited cwd would let an unmounted
@@ -675,48 +704,42 @@ export function runSigningFingerprint(
 }
 
 /** The inputs of {@link runSigningFingerprint}. */
-type SigningFingerprintRun = {
-  binaryPath: string;
+type SigningFingerprintRun = FingerprintChildRun & {
   dataRoot: string;
-  identityPath: string;
   exportPath?: string;
-  childEnv?: NodeJS.ProcessEnv;
-  sigtermMs?: number;
-  sigkillGraceMs?: number;
-  stop?: CapturedChildStop;
 } & FingerprintAction;
 
 /**
- * The upgraded result for an upgrade child that did not succeed, where it
- * had already replaced the identity file: the CLI replaces the identity
- * before it writes the certificate export, so an export that fails exits
- * non-zero with the identity changed. Undefined where the file is as it was.
+ * The result for an upgrade child that did not succeed, from the key as read
+ * before it and as read now. The CLI replaces the identity before it writes
+ * the certificate export, so an export that fails exits non-zero with the
+ * identity changed: two fingerprints that differ are the upgraded result.
+ * `failed` stands where the two are the same, or no file was there either
+ * time. Any other pair leaves the outcome unknown, which is `error` unless the
+ * child timed out.
  */
-async function upgradedDespiteFailure(
+async function failedUpgradeResult(
   args: SigningFingerprintRun,
-  fingerprintBefore: string | undefined,
-): Promise<SigningFingerprintResult | undefined> {
-  if (args.upgrade !== true || fingerprintBefore === undefined)
-    return undefined;
-  const certificate = await readIdentityCertificate(args.identityPath);
-  const fingerprint = await fingerprintOf(certificate);
-  if (
-    certificate === undefined ||
-    fingerprint === undefined ||
-    fingerprint === fingerprintBefore
-  )
-    return undefined;
-  return {
-    kind: "ok",
-    fingerprint,
-    created: false,
-    certificateExported: false,
-    boundIdentity: certificate.identity,
-    replacedFingerprint: fingerprintBefore,
-    ...(args.exportPath !== undefined && {
-      certificateExportFailed: true as const,
-    }),
-  };
+  before: SigningKeyRead,
+  failed: SigningFingerprintResult,
+): Promise<SigningFingerprintResult> {
+  const after = await readSigningKey(args);
+  if (before.kind === "ok" && after.kind === "ok") {
+    if (after.fingerprint === before.fingerprint) return failed;
+    return {
+      kind: "ok",
+      fingerprint: after.fingerprint,
+      created: false,
+      certificateExported: false,
+      boundIdentity: after.boundIdentity,
+      replacedFingerprint: before.fingerprint,
+      ...(args.exportPath !== undefined && {
+        certificateExportFailed: true as const,
+      }),
+    };
+  }
+  if (before.kind === "absent" && after.kind === "absent") return failed;
+  return failed.kind === "timeout" ? failed : { kind: "error" };
 }
 
 /** The child half of {@link runSigningFingerprint}, once its checks passed. */
@@ -725,19 +748,14 @@ async function runFingerprintChild(
   childCwd: string,
   created: boolean,
 ): Promise<SigningFingerprintResult> {
-  const fingerprintBefore =
-    args.upgrade === true
-      ? await fingerprintOf(await readIdentityCertificate(args.identityPath))
-      : undefined;
+  const before = args.upgrade === true ? await readSigningKey(args) : undefined;
+  if (args.stop?.signal.aborted === true) return { kind: "error" };
 
-  const outcome = await runCapturedCliChild({
-    argv: fingerprintArgv(args),
-    cwd: childCwd,
-    ...(args.childEnv !== undefined ? { childEnv: args.childEnv } : {}),
-    sigtermMs: args.sigtermMs ?? FINGERPRINT_SIGTERM_MS,
-    sigkillGraceMs: args.sigkillGraceMs ?? FINGERPRINT_SIGKILL_GRACE_MS,
-    ...(args.stop !== undefined ? { stop: args.stop } : {}),
-  });
+  const outcome = await spawnFingerprintChild(
+    args,
+    fingerprintArgv(args),
+    childCwd,
+  );
   if (outcome.kind === "spawnFailed") return { kind: "error" };
   const result: SigningFingerprintResult =
     outcome.kind === "timedOut"
@@ -746,13 +764,7 @@ async function runFingerprintChild(
           created,
           exportRequested: args.exportPath !== undefined,
         });
-  if (result.kind !== "ok")
-    return (await upgradedDespiteFailure(args, fingerprintBefore)) ?? result;
-  // Read after the child, not before: on a first run the file the bound name
-  // is in does not exist until the child writes it.
-  const boundIdentity = await readBoundIdentity(args.identityPath);
-  return {
-    ...result,
-    ...(boundIdentity !== undefined && { boundIdentity }),
-  };
+  return before === undefined || result.kind === "ok"
+    ? result
+    : failedUpgradeResult(args, before, result);
 }

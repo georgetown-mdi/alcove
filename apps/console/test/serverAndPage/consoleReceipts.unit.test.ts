@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { parse as parseYaml } from "yaml";
 
@@ -80,7 +80,7 @@ import {
   assertExportPathDistinct,
   fingerprintArgv,
   parseFingerprintStdout,
-  readBoundIdentity,
+  readSigningKey,
   reconcileFingerprintExit,
   runSigningFingerprint,
   signingCertificatePath,
@@ -783,6 +783,13 @@ describe("the certificate export never overwrites the identity file", () => {
 });
 
 describe("the fingerprint driver", () => {
+  const LINE_FIELDS = {
+    version: 1,
+    fingerprint: OWN_FINGERPRINT,
+    boundIdentity: "Agency A",
+    upgradable: false,
+  };
+
   test("never emits --force, and states every value as a single =token", () => {
     const argv = fingerprintArgv({
       binaryPath: "/cli/index.js",
@@ -834,12 +841,20 @@ describe("the fingerprint driver", () => {
   test("the child's --json line is read, with every fingerprint canonical", () => {
     expect(
       parseFingerprintStdout(fingerprintJsonLine(OWN_FINGERPRINT)),
-    ).toEqual({ fingerprint: OWN_FINGERPRINT, upgradable: false });
+    ).toEqual({
+      fingerprint: OWN_FINGERPRINT,
+      boundIdentity: "Agency A",
+      upgradable: false,
+    });
     expect(
       parseFingerprintStdout(
         fingerprintJsonLine(OWN_FINGERPRINT, { upgradable: true }),
       ),
-    ).toEqual({ fingerprint: OWN_FINGERPRINT, upgradable: true });
+    ).toEqual({
+      fingerprint: OWN_FINGERPRINT,
+      boundIdentity: "Agency A",
+      upgradable: true,
+    });
     expect(
       parseFingerprintStdout(
         fingerprintJsonLine(OWN_FINGERPRINT, {
@@ -848,14 +863,19 @@ describe("the fingerprint driver", () => {
       ),
     ).toEqual({
       fingerprint: OWN_FINGERPRINT,
+      boundIdentity: "Agency A",
       upgradable: false,
       replacedFingerprint: PARTNER_FINGERPRINT,
     });
     expect(
       parseFingerprintStdout(
-        `${JSON.stringify({ version: 1, fingerprint: OWN_FINGERPRINT, upgradable: false, later: 1 })}\n`,
+        `${JSON.stringify({ ...LINE_FIELDS, later: 1 })}\n`,
       ),
-    ).toEqual({ fingerprint: OWN_FINGERPRINT, upgradable: false });
+    ).toEqual({
+      fingerprint: OWN_FINGERPRINT,
+      boundIdentity: "Agency A",
+      upgradable: false,
+    });
   });
 
   test.each([
@@ -864,20 +884,29 @@ describe("the fingerprint driver", () => {
     ["two lines", fingerprintJsonLine(OWN_FINGERPRINT).repeat(2)],
     ["not JSON", "not a fingerprint\n"],
     ["an array", "[]\n"],
+    ["another version", `${JSON.stringify({ ...LINE_FIELDS, version: 2 })}\n`],
     [
-      "another version",
-      `${JSON.stringify({ version: 2, fingerprint: OWN_FINGERPRINT, upgradable: false })}\n`,
+      "no bound name, as an older release prints it",
+      `${JSON.stringify({ ...LINE_FIELDS, boundIdentity: undefined })}\n`,
+    ],
+    [
+      "an empty bound name",
+      fingerprintJsonLine(OWN_FINGERPRINT, { boundIdentity: "" }),
+    ],
+    [
+      "a bound name that is not a string",
+      `${JSON.stringify({ ...LINE_FIELDS, boundIdentity: ["Agency A"] })}\n`,
     ],
     // A non-canonical final character decodes to the same digest but is not the
     // value Alcove prints, so it is refused rather than shown to share.
     ["a non-canonical fingerprint", fingerprintJsonLine("D".repeat(43))],
     [
       "no upgradable flag",
-      `${JSON.stringify({ version: 1, fingerprint: OWN_FINGERPRINT })}\n`,
+      `${JSON.stringify({ ...LINE_FIELDS, upgradable: undefined })}\n`,
     ],
     [
       "an upgradable flag that is not a boolean",
-      `${JSON.stringify({ version: 1, fingerprint: OWN_FINGERPRINT, upgradable: "yes" })}\n`,
+      `${JSON.stringify({ ...LINE_FIELDS, upgradable: "yes" })}\n`,
     ],
     [
       "a non-canonical replaced fingerprint",
@@ -919,6 +948,7 @@ describe("the fingerprint driver", () => {
       fingerprint: OWN_FINGERPRINT,
       created: true,
       certificateExported: true,
+      boundIdentity: "Agency A",
     });
   });
 
@@ -934,6 +964,7 @@ describe("the fingerprint driver", () => {
       fingerprint: OWN_FINGERPRINT,
       created: false,
       certificateExported: false,
+      boundIdentity: "Agency A",
       upgradable: true,
     });
     expect(
@@ -949,6 +980,7 @@ describe("the fingerprint driver", () => {
       fingerprint: OWN_FINGERPRINT,
       created: false,
       certificateExported: false,
+      boundIdentity: "Agency A",
       replacedFingerprint: PARTNER_FINGERPRINT,
     });
   });
@@ -991,6 +1023,7 @@ describe("the fingerprint driver", () => {
       fingerprint: OWN_FINGERPRINT,
       created: true,
       certificateExported: false,
+      boundIdentity: "Agency A",
     });
     expect(fs.existsSync(identityPath)).toBe(true);
 
@@ -1009,6 +1042,7 @@ describe("the fingerprint driver", () => {
       fingerprint: OWN_FINGERPRINT,
       created: false,
       certificateExported: true,
+      boundIdentity: "Agency A",
     });
     expect(fs.existsSync(signingCertificatePath(root))).toBe(true);
   });
@@ -1097,65 +1131,46 @@ describe("the fingerprint driver", () => {
     expect(result).toEqual({ kind: "timeout" });
   });
 
-  test("reads the party name the identity on disk is bound to", async () => {
-    // The name a reused identity holds, which the label a later request sends
-    // does not rebind. Read from a real identity document rather than a stand-in,
-    // so the certificate's own validation is part of what is asserted.
-    const dir = scratchDir("receipts");
-    const identityPath = path.join(dir, SIGNING_IDENTITY_FILE_NAME);
+  test("the name is the child's report, whatever the file holds", async () => {
+    const root = scratchDir("receipts");
+    const identityPath = signingIdentityPath(root);
     fs.writeFileSync(
       identityPath,
-      serializeSigningIdentity(
-        await generateSigningIdentity("County Registrar"),
-      ),
+      serializeSigningIdentity(await generateSigningIdentity("Agency A")),
     );
-    await expect(readBoundIdentity(identityPath)).resolves.toBe(
-      "County Registrar",
-    );
+    const result = await runSigningFingerprint({
+      binaryPath: STUB_CLI_PATH,
+      dataRoot: root,
+      identityPath,
+      identityLabel: "Agency A",
+      childEnv: {
+        STUB_FINGERPRINT_STDOUT: fingerprintJsonLine(OWN_FINGERPRINT, {
+          boundIdentity: "County Registrar",
+        }),
+      },
+    });
+    expect(result).toMatchObject({
+      kind: "ok",
+      boundIdentity: "County Registrar",
+    });
   });
 
-  test("reads a dual identity file at the largest size one takes, re-indented with CRLF line ends", async () => {
-    // The name at the terms' cap, every code unit a six-byte escape, then the
-    // document indented eight spaces with CRLF line ends: the largest file an
-    // operator's editor plausibly leaves of one Alcove wrote.
-    const dir = scratchDir("receipts");
-    const identityPath = path.join(dir, SIGNING_IDENTITY_FILE_NAME);
-    const name = "\u0001".repeat(MAX_TEXT_LENGTH);
-    const dual = await generateSigningIdentity(name, { format: "v2" });
-    const written = (JSON.stringify(dual, null, 8) + "\n").replace(
-      /\n/g,
-      "\r\n",
-    );
-    fs.writeFileSync(identityPath, written);
-    await expect(readBoundIdentity(identityPath)).resolves.toBe(name);
-    fs.writeFileSync(identityPath, serializeSigningIdentity(dual));
-    await expect(readBoundIdentity(identityPath)).resolves.toBe(name);
-  });
-
-  test("a file that holds no readable identity names nobody", async () => {
-    // Each of these is "nothing to compare" rather than a name: a missing file, a
-    // document that is not an identity of a recognized format, and one whose
-    // certificate does not validate. None of them may report a name the console
-    // would then compare a run against.
-    const dir = scratchDir("receipts");
-    const absent = path.join(dir, "no-such-identity.json");
-    await expect(readBoundIdentity(absent)).resolves.toBeUndefined();
-    const unparseable = path.join(dir, "unparseable.json");
-    fs.writeFileSync(unparseable, "{ not json");
-    await expect(readBoundIdentity(unparseable)).resolves.toBeUndefined();
-    const unrecognized = path.join(dir, "unrecognized.json");
-    fs.writeFileSync(unrecognized, JSON.stringify({ stub: "identity" }));
-    await expect(readBoundIdentity(unrecognized)).resolves.toBeUndefined();
-    const tampered = path.join(dir, "tampered.json");
-    const identity = await generateSigningIdentity("County Registrar");
-    fs.writeFileSync(
-      tampered,
-      serializeSigningIdentity({
-        ...identity,
-        certificate: { ...identity.certificate, identity: "Agency A" },
-      }),
-    );
-    await expect(readBoundIdentity(tampered)).resolves.toBeUndefined();
+  test("a line holding the longest name, every unit escaped, is read", async () => {
+    const root = scratchDir("receipts");
+    const boundIdentity = "\u0001".repeat(MAX_TEXT_LENGTH);
+    const result = await runSigningFingerprint({
+      binaryPath: STUB_CLI_PATH,
+      dataRoot: root,
+      identityPath: signingIdentityPath(root),
+      identityLabel: "Agency A",
+      childEnv: {
+        STUB_FINGERPRINT_STDOUT: fingerprintJsonLine(OWN_FINGERPRINT, {
+          boundIdentity,
+          replacedFingerprint: PARTNER_FINGERPRINT,
+        }),
+      },
+    });
+    expect(result).toMatchObject({ kind: "ok", boundIdentity });
   });
 
   test.each([
@@ -1324,6 +1339,96 @@ describe("the fingerprint driver", () => {
     expect(await run("1")).toEqual({ kind: "error" });
   });
 
+  test.each([
+    { failingRead: "the read before", call: 0 },
+    { failingRead: "the read after", call: 1 },
+  ])(
+    "a failed upgrade is an error where $failingRead fails, though the key was replaced",
+    async ({ call }) => {
+      const root = scratchDir("receipts");
+      const identityPath = signingIdentityPath(root);
+      fs.writeFileSync(
+        identityPath,
+        serializeSigningIdentity(
+          await generateSigningIdentity("Agency A", { format: "v1" }),
+        ),
+      );
+      const replacement = serializeSigningIdentity(
+        await generateSigningIdentity("Agency A", {
+          format: "v2",
+          mlDsa87: SIGNS,
+        }),
+      );
+      // Each read makes one temporary folder, and fails where it cannot.
+      const mkdtemp = fs.mkdtempSync;
+      let reads = 0;
+      const spy = vi
+        .spyOn(fs, "mkdtempSync")
+        .mockImplementation((prefix: string) => {
+          if (reads++ === call) throw new Error("no temporary directory");
+          return mkdtemp(prefix);
+        });
+      const result = await runSigningFingerprint({
+        binaryPath: STUB_CLI_PATH,
+        dataRoot: root,
+        identityPath,
+        upgrade: true,
+        childEnv: {
+          STUB_EXIT_CODE: "64",
+          STUB_FINGERPRINT_REPLACE_IDENTITY: replacement,
+        },
+      });
+      spy.mockRestore();
+      expect(result).toEqual({ kind: "error" });
+      expect(reads).toBe(2);
+      expect(fs.readFileSync(identityPath, "utf8")).toBe(replacement);
+    },
+  );
+
+  test("a failed upgrade of a key file that cannot be read is an error", async () => {
+    const root = scratchDir("receipts");
+    const identityPath = signingIdentityPath(root);
+    fs.writeFileSync(identityPath, "not a signing key");
+    const result = await runSigningFingerprint({
+      binaryPath: STUB_CLI_PATH,
+      dataRoot: root,
+      identityPath,
+      upgrade: true,
+      childEnv: { STUB_EXIT_CODE: "64" },
+    });
+    expect(result).toEqual({ kind: "error" });
+  });
+
+  test("a failed upgrade with no key before or after stays refused", async () => {
+    const root = scratchDir("receipts");
+    const identityPath = signingIdentityPath(root);
+    const result = await runSigningFingerprint({
+      binaryPath: STUB_CLI_PATH,
+      dataRoot: root,
+      identityPath,
+      upgrade: true,
+      // Exit 64 with nothing written at the path.
+      childEnv: { STUB_EXIT_CODE: "64" },
+    });
+    expect(result).toEqual({ kind: "refused" });
+    expect(fs.existsSync(identityPath)).toBe(false);
+  });
+
+  test("an upgrade that timed out on a key file that cannot be read stays a timeout", async () => {
+    const root = scratchDir("receipts");
+    const identityPath = signingIdentityPath(root);
+    fs.writeFileSync(identityPath, "not a signing key");
+    const result = await runSigningFingerprint({
+      binaryPath: STUB_CLI_PATH,
+      dataRoot: root,
+      identityPath,
+      upgrade: true,
+      sigtermMs: 1_000,
+      childEnv: { STUB_DELAY_MS: "30000" },
+    });
+    expect(result).toEqual({ kind: "timeout" });
+  });
+
   test("an upgrade that failed after replacing the identity, with no export asked for, names no export failure", async () => {
     const root = scratchDir("receipts");
     const identityPath = signingIdentityPath(root);
@@ -1372,6 +1477,124 @@ describe("the fingerprint driver", () => {
         },
       }),
     ).resolves.toEqual({ kind: "error" });
+  });
+});
+
+describe("reading a signing key", () => {
+  async function keyAt(
+    name: string,
+    label = "County Registrar",
+  ): Promise<{ identityPath: string; fingerprint: string }> {
+    const identityPath = path.join(scratchDir("receipts-key"), name);
+    const identity = await generateSigningIdentity(label);
+    fs.writeFileSync(identityPath, serializeSigningIdentity(identity));
+    return {
+      identityPath,
+      fingerprint: await computeCertificateFingerprint(identity.certificate),
+    };
+  }
+
+  test("asks the command for the file by its path, and gives it no name to bind", async () => {
+    const { identityPath, fingerprint } = await keyAt("key.json");
+    const argvFile = path.join(scratchDir("receipts-argv"), "argv.json");
+    expect(
+      await readSigningKey({
+        binaryPath: STUB_CLI_PATH,
+        identityPath,
+        childEnv: { STUB_ARGV_FILE: argvFile },
+      }),
+    ).toEqual({ kind: "ok", fingerprint, boundIdentity: "County Registrar" });
+    const [, ...argv] = JSON.parse(
+      fs.readFileSync(argvFile, "utf8"),
+    ) as Array<string>;
+    expect(argv).toEqual([
+      STUB_CLI_PATH,
+      "signing",
+      "fingerprint",
+      "--json",
+      `--identity-file=${identityPath}`,
+    ]);
+  });
+
+  test("runs the command in an empty folder of its own, and removes it", async () => {
+    const { identityPath } = await keyAt("key.json");
+    const cwdFile = path.join(scratchDir("receipts-cwd"), "cwd");
+    await readSigningKey({
+      binaryPath: STUB_CLI_PATH,
+      identityPath,
+      childEnv: { STUB_CWD_FILE: cwdFile },
+    });
+    const cwd = fs.readFileSync(cwdFile, "utf8");
+    expect(path.basename(cwd)).toMatch(/^alcove-key-read-/);
+    expect(fs.existsSync(cwd)).toBe(false);
+  });
+
+  test("nothing at the path is absent, and no command runs", async () => {
+    const folder = scratchDir("receipts-key");
+    const argvFile = path.join(scratchDir("receipts-argv"), "argv.json");
+    const dangling = path.join(folder, "link.json");
+    fs.symlinkSync(path.join(folder, "nowhere.json"), dangling);
+    for (const identityPath of [path.join(folder, "none.json"), dangling])
+      expect(
+        await readSigningKey({
+          binaryPath: STUB_CLI_PATH,
+          identityPath,
+          childEnv: { STUB_ARGV_FILE: argvFile },
+        }),
+      ).toEqual({ kind: "absent" });
+    expect(fs.existsSync(argvFile)).toBe(false);
+    expect(fs.readdirSync(folder)).toEqual(["link.json"]);
+  });
+
+  test("a command stopped by its watchdog leaves the key unreadable", async () => {
+    const { identityPath } = await keyAt("key.json");
+    expect(
+      await readSigningKey({
+        binaryPath: STUB_CLI_PATH,
+        identityPath,
+        childEnv: { STUB_IGNORE_SIGTERM: "1", STUB_DELAY_MS: "5000" },
+        sigtermMs: 50,
+        sigkillGraceMs: 50,
+      }),
+    ).toEqual({ kind: "unreadable" });
+  });
+
+  test.each([
+    ["another version", { version: 2 }],
+    ["no bound name", { boundIdentity: undefined }],
+  ])(
+    "a command of another release, printing %s, leaves the key unreadable",
+    async (_case, fields) => {
+      const { identityPath, fingerprint } = await keyAt("key.json");
+      const line = {
+        version: 1,
+        fingerprint,
+        boundIdentity: "County Registrar",
+        upgradable: false,
+      };
+      const read = (printed: object) =>
+        readSigningKey({
+          binaryPath: STUB_CLI_PATH,
+          identityPath,
+          childEnv: {
+            STUB_FINGERPRINT_READ_STDOUT: `${JSON.stringify(printed)}\n`,
+          },
+        });
+      expect(await read(line)).toMatchObject({ kind: "ok" });
+      expect(await read({ ...line, ...fields })).toEqual({
+        kind: "unreadable",
+      });
+    },
+  );
+
+  test("a command that does not start leaves the key unreadable", async () => {
+    const { identityPath } = await keyAt("key.json");
+    expect(
+      await readSigningKey({
+        binaryPath: path.join(scratchDir("receipts-key"), "no-such-cli.mjs"),
+        identityPath,
+      }),
+    ).toEqual({ kind: "unreadable" });
   });
 });
 
@@ -2728,19 +2951,6 @@ describe("the signing identity's bound name against the agreed terms", () => {
     const unresolved = draft({ mode: "certificate" });
     expect(signingIdentityDivergence(unresolved, THIS_PARTY)).toBeUndefined();
     expect(problemsFor(unresolved)).toContain(IDENTITY_MISSING_PROBLEM);
-  });
-
-  test("an identity whose bound name could not be read states no divergence", () => {
-    // The console reports no name for a file it cannot read one from, which is
-    // nothing to compare rather than disagreement. The run's own refusal, which
-    // reads the file itself, stays the authority.
-    const unread = receiptsWithResolvedIdentity(
-      draft({ mode: "certificate" }),
-      OWN_FINGERPRINT,
-      undefined,
-    );
-    expect(unread.boundIdentity).toBeUndefined();
-    expect(signingIdentityDivergence(unread, THIS_PARTY)).toBeUndefined();
   });
 
   test("a draft that signs nothing is never held over an identity", () => {

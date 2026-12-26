@@ -78,13 +78,11 @@ export interface ReceiptsDraft {
    */
   ownFingerprint?: string;
   /**
-   * The party name the resolved signing identity is bound to, as the console
-   * read it from the identity file. Not an input either, and present only
-   * beside {@link ownFingerprint}: a reused identity holds the name bound when
-   * it was created, so this is the value the pre-launch divergence statement
-   * compares with the run's agreed terms
-   * ({@link signingIdentityDivergence}). Absent when the console could read no
-   * name there, which is nothing to compare rather than agreement.
+   * The party name the resolved signing identity is bound to, as the console's
+   * answer states it. Not an input either, and present only beside
+   * {@link ownFingerprint}: a reused identity holds the name bound when it was
+   * created, so this is the value the pre-launch divergence statement compares
+   * with the run's agreed terms ({@link signingIdentityDivergence}).
    */
   boundIdentity?: string;
   /** The retention/disposition note as raw field text; blank means no note. */
@@ -155,39 +153,34 @@ export function receiptsWithField<TField extends keyof ReceiptsDraft>(
   value: ReceiptsDraft[TField],
 ): ReceiptsDraft {
   const changed: ReceiptsDraft = { ...draft, [field]: value };
-  if (field === "identityLocation") {
-    const {
-      ownFingerprint: _stale,
-      boundIdentity: _staleName,
-      ...moved
-    } = changed;
-    return moved;
-  }
-  if (changed.mode === "certificate") return changed;
-  const {
-    ownFingerprint: _dropped,
-    boundIdentity: _droppedName,
-    ...rest
-  } = changed;
+  if (field !== "identityLocation" && changed.mode === "certificate")
+    return changed;
+  return receiptsWithoutResolvedIdentity(changed);
+}
+
+/** The draft as it stands before the console has read a signing key: no
+ * fingerprint and no bound name. */
+export function receiptsWithoutResolvedIdentity(
+  draft: ReceiptsDraft,
+): ReceiptsDraft {
+  const { ownFingerprint: _fingerprint, boundIdentity: _name, ...rest } = draft;
   return rest;
 }
 
 /**
  * The draft with this party's resolved fingerprint and the name its identity is
- * bound to, set together. The two are read from one file in one request, so a
- * draft holding the fingerprint beside a name read at some earlier moment would
- * compare the run against a name that is no longer there: a bound name the
- * console could not read this time drops the one it read before.
+ * bound to. Both come from one answer of the console and are set together, so
+ * the name compared with the run is never one from an earlier answer.
  */
 export function receiptsWithResolvedIdentity(
   draft: ReceiptsDraft,
   fingerprint: string,
-  boundIdentity: string | undefined,
+  boundIdentity: string,
 ): ReceiptsDraft {
-  const resolved = receiptsWithField(draft, "ownFingerprint", fingerprint);
-  if (boundIdentity !== undefined) return { ...resolved, boundIdentity };
-  const { boundIdentity: _unread, ...withoutName } = resolved;
-  return withoutName;
+  return {
+    ...receiptsWithField(draft, "ownFingerprint", fingerprint),
+    boundIdentity,
+  };
 }
 
 /** The heading of the receipts card's control for where the signing identity
@@ -548,10 +541,9 @@ export const SIGNING_IDENTITY_DIVERGENCE_POINTER =
  * Applications); this run cannot complete either way, so the console holds the
  * launch rather than spending the operator's press on it.
  *
- * Undefined in each of the three states that leave nothing to compare: no
- * certificate asked for, no identity resolved yet, and an identity whose bound
- * name the console could not read ({@link ReceiptsDraft.boundIdentity}) -- a
- * refusal is owed a positive finding.
+ * Undefined in each of the two states that leave nothing to compare: no
+ * certificate asked for, and no identity resolved yet -- a refusal is owed a
+ * positive finding.
  *
  * The comparison is exact, over the terms identity as the run will state it
  * rather than a trimmed form of it, because that is the value the partner

@@ -82,8 +82,8 @@ export interface HeldSigningKeyNotice {
 
 /** A signing key as the page names it. */
 export interface NamedSigningKey {
-  /** The name it signs as, absent where none was read from the key. */
-  name?: string;
+  /** The name it signs as. */
+  name: string;
   fingerprint: string;
 }
 
@@ -231,8 +231,8 @@ export function consoleHeldKeyNotice(
 }
 
 /** The notice for a key file picked in the console's receipts settings, which
- * signs in place of the default one. `fingerprint` is absent until those
- * settings read it. */
+ * signs in place of the default one. `fingerprint` and `name` are absent until
+ * those settings read it. */
 export function consolePickedKeyNotice(
   fingerprint: string | undefined,
   name: string | undefined,
@@ -243,7 +243,10 @@ export function consolePickedKeyNotice(
       "You sign with the signing key file you picked in the settings on the " +
         "last step.",
     ],
-    keys: fingerprint === undefined ? [] : [{ name, fingerprint }],
+    keys:
+      fingerprint === undefined || name === undefined
+        ? []
+        : [{ name, fingerprint }],
   };
 }
 

@@ -29,7 +29,6 @@ import {
   SIGNING_CERTIFICATE_FILE_NAME,
   SigningIdentityLocationError,
   defaultSigningIdentity,
-  readDefaultSigningKey,
 } from "@jobs/signingIdentity";
 import {
   jobEmptyResponse,
@@ -105,7 +104,7 @@ function asksForUpgrade(body: unknown): boolean {
  * fingerprint, whether this call created the identity, the two FILE
  * NAMES the console's copy points the operator at, the default identity's
  * folder on Windows, and the party name the identity is
- * bound to, absent when the file names none the console can read. Anything else
+ * bound to, as the CLI states it. Anything else
  * is a category (`refused` / `absent` / `timeout` / `error`), so the client
  * reads the outcome from the body rather than from the status.
  *
@@ -132,9 +131,7 @@ function fingerprintEnvelope(
     ...(result.certificateExported
       ? { certificateFileName: SIGNING_CERTIFICATE_FILE_NAME }
       : {}),
-    ...(result.boundIdentity !== undefined
-      ? { boundIdentity: result.boundIdentity }
-      : {}),
+    boundIdentity: result.boundIdentity,
     ...(result.upgradable === true ? { upgradable: true } : {}),
     ...(result.replacedFingerprint !== undefined
       ? { replacedFingerprint: result.replacedFingerprint }
@@ -197,7 +194,7 @@ function identityPlace(
  *
  * `GET` reads the key already at the default location, for the accept page to
  * name: its fingerprint and the party name it is bound to, or `absent` or
- * `unreadable`. It makes no key.
+ * `unreadable` ({@link JobManager.readDefaultSigningKey}). It makes no key.
  */
 export const route = defineJobRoute({
   path: "/api/jobs/signing/fingerprint",
@@ -205,9 +202,15 @@ export const route = defineJobRoute({
     GET: async ({ request }) => {
       const gate = gateJobRoute(request);
       if (gate.kind === "response") return gate.response;
-      const { kind, ...key } = await readDefaultSigningKey(
-        readJobApiConfig().dataRoot,
-      );
+      let read: Awaited<ReturnType<typeof gate.manager.readDefaultSigningKey>>;
+      try {
+        read = await gate.manager.readDefaultSigningKey();
+      } catch (error) {
+        if (error instanceof ConsoleShuttingDownError)
+          return jobEmptyResponse(503);
+        throw error;
+      }
+      const { kind, ...key } = read;
       return jobJsonResponse({ status: kind, ...key });
     },
     POST: async ({ request }) => {

@@ -201,9 +201,9 @@ priced -- not this note.
   package.
 - `signingIdentityDocuments.ts` -- test-only. Signing-identity documents and the
   party name a certificate-only load owes each, driving the CLI's
-  `loadSigningCertificate` and the console's `readBoundIdentity` bound-identity
-  parity tests. Same handling: a case wanted on both loaders reaches them by
-  living in a published package.
+  `loadSigningCertificate` and the console's read of a key through the built
+  CLI. Same handling: a case wanted in both apps reaches them by living in a
+  published package.
 - `webrtcInboundFrameFixtures.ts` -- test-only. The labelled WebRTC inbound
   frames, chunk envelopes, chunk sequences and malformed datagrams both
   transports' parity suites drive, built with the packer core declares.
