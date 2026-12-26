@@ -1,4 +1,0 @@
-- The list does not mark the replaced identity: it and its successor show the same name and differ only in fingerprint, in the list and in the exchange screens' choice of identity. -> While a held identity's succession statement names an identity as its predecessor, the list marks that identity as replaced, with the first eight characters of the successor's fingerprint, and each identity choice appends "(replaced)" to its option; the mark is absent once the successor is deleted.
-- - -> The replaced identity stays selectable.
-- - -> Its Copy fingerprint, Save certificate, and Delete controls name its fingerprint's first eight characters in their accessible labels, as every identity's do, and the upgrade's result shows the successor's whole fingerprint.
-- - -> The replaced identity's delete confirmation says that an exchange still signing with it, saved or from an invitation already sent, cannot sign once it is deleted.

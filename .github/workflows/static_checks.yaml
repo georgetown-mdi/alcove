@@ -72,12 +72,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The comment history-narration check reads the comment lines the pull
-          # request adds against its base, and the spec sentence comparison the
-          # spec text, each through `git merge-base` in the checkout. The
-          # default single-commit fetch carries neither the base sha the step
-          # below hands the narration check nor a base branch to fall back to,
-          # and that check fails rather than passing an empty range, so this
-          # job takes the full history. The job beside it keeps the default.
+          # request adds against its base, through `git merge-base` in the
+          # checkout. The default single-commit fetch carries neither the base
+          # sha the step below hands it nor a base branch to fall back to, and
+          # the check fails rather than passing an empty range, so this job
+          # takes the full history. The job beside it keeps the default.
           fetch-depth: 0
       # Pins Node and installs from the lockfile. Most of the checks below read
       # their parsers and fixtures out of the install.

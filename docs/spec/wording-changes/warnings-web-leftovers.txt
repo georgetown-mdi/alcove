@@ -1,1 +1,0 @@
-- - -> The rebuilt notice omits what the CLI's own wording adds where an offline `alcove invite` cleared a pin first (`signing.partner_fingerprint_before_invite`): whether the new fingerprint differs from the cleared one, and the request to check with the partner when it does.

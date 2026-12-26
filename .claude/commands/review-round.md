@@ -128,6 +128,12 @@ For each entry of TARGETS (or, with none given, for the one branch
    --stat` for a fix review). If it reports no changes, say there is nothing to
    review on that ref and drop it from the round. Record HEAD, the full sha
    `git rev-parse <ref>` prints, for the ledger row.
+4. If that diff changes a file under `docs/spec/`, run `node
+   <PRIMARY>/scripts/list-spec-sentence-changes.mjs --head <ref> >
+   PRIMARY/scratch/review-rounds/<key>.spec-sentences.txt` (`mkdir -p` the
+   directory; add `--base <base>` for a fix review) and add that file's absolute
+   path to this target's DOCS. It lists the spec sentences the diff adds, drops
+   and rewords. An exit other than 0 is a failure to fix before the round runs.
 
 Three-dot (`origin/staging...<ref>`) means "what that ref changed since its merge-base
 with staging", i.e. PR semantics -- it ignores commits staging gained after the branch

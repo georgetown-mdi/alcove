@@ -317,13 +317,13 @@ describe("spec citation check over a planted tree", () => {
     expect(errors[3]).toMatch(/3 spec citation\(s\)/);
   });
 
-  it("does not read the wording lists, whose old sides cite retired anchors", () => {
+  it("does not read a file under a fixture directory, whose citations may be dead", () => {
     dir = mkdtempSync(resolve(tmpdir(), "spec-citations-"));
     execFileSync("git", ["init", "-q"], { cwd: dir, stdio: "ignore" });
     const files = {
       [SPEC]: GUIDE,
       "src/planted.ts": `// ${SPEC}#the-memory-ceiling-and-the-csv-intake-cap`,
-      "docs/spec/wording-changes/some-branch.txt": `- Old text citing ${SPEC}#gone-anchor. -> New text.`,
+      ".claude/hooks/fixtures/pr-ready/body.txt": `A body citing ${SPEC}#gone-anchor.`,
     };
     for (const [file, text] of Object.entries(files)) {
       mkdirSync(resolve(dir, dirname(file)), { recursive: true });
@@ -338,9 +338,10 @@ describe("spec citation check over a planted tree", () => {
   });
 
   it("skips a file under a fixture directory, and only under it", () => {
-    expect(isFixture("docs/spec/wording-changes/README.txt")).toBe(true);
-    expect(isFixture("docs/spec/wording-changes/a-branch.txt")).toBe(true);
-    expect(isFixture("docs/spec/wording-changes.txt")).toBe(false);
-    expect(isFixture("docs/spec/wording-changes-other/a.txt")).toBe(false);
+    expect(isFixture(".claude/hooks/fixtures/pr-ready/body.txt")).toBe(true);
+    expect(isFixture(".claude/hooks/fixtures/pr-ready.txt")).toBe(false);
+    expect(isFixture(".claude/hooks/fixtures/pr-ready-other/a.txt")).toBe(
+      false,
+    );
   });
 });

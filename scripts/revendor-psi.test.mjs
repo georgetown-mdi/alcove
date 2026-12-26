@@ -169,10 +169,7 @@ describe("REFERENCE_FILES", () => {
       .split("\n")
       .filter(Boolean)
       .filter(
-        (file) =>
-          !file.startsWith("lib/") &&
-          file !== "package-lock.json" &&
-          !file.startsWith("docs/spec/wording-changes/"),
+        (file) => !file.startsWith("lib/") && file !== "package-lock.json",
       );
     expect(naming.sort()).toEqual([...REFERENCE_FILES].sort());
   });

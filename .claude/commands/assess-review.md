@@ -407,9 +407,8 @@ review nor "not re-reviewed".
   verifying that the move changed nothing the branch itself authored: the
   branch's diff against its base holds the same paths, and each holds the same
   program at both ends -- or, in a TypeScript/JavaScript file the staging range
-  also changed, the same hunks -- once comments are removed and markdown and the
-  spec wording-change lists (the `.txt` files under `docs/spec/wording-changes/`
-  and the legacy `docs/spec/wording-changes.txt`) are excluded.
+  also changed, the same hunks -- once comments are removed and markdown is
+  excluded.
   Verified mechanically or not at all, by `node
   .claude/scripts/verify-rebase-invariance.mjs <pre-rebase-base>
   <pre-rebase-head> <post-rebase-base> <post-rebase-head> --ledger

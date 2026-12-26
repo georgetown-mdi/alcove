@@ -1,9 +1,0 @@
-- The reference engine's update from `re2js` 2.8.8 to 2.9.1 is such a change for one shape only: a class that can never match, such as `[^\d\D]` or `\P{Any}`, inside a group or a repetition, where 2.8.8 fails with an internal error on some inputs and can report a different `programSize()`, and so a different weighted size. -> **2.8.8 to 2.9.1**, for one shape only: a class that can never match, such as `[^\d\D]` or `\P{Any}`, inside a group or a repetition, where 2.8.8 fails with an internal error on some inputs and can report a different `programSize()`, and so a different weighted size.
-- - -> **Regex engine (`re2js`).**
-- - -> Not pinned: `packages/core/package.json` declares a range, and minor and patch updates arrive in the routine Dependabot batch.
-- - -> Each release reads what `re2js` changed since the previous one ([RELEASES.md](../RELEASES.md#read-what-re2js-changed)).
-- - -> These updates of the reference engine, `re2js`, changed which patterns are valid:
-- - -> **2.9.1 to 2.10.0**, for a `\p{...}` or `\P{...}` class named after a built-in property of JavaScript objects, which is no Unicode class.
-- - -> 2.9.1 accepts `constructor` and `isPrototypeOf` as names, `\p{constructor}` matching nothing and `\P{constructor}` any character, and fails with an internal error on the others, such as `toString` and `__proto__`.
-- - -> 2.10.0 refuses each as a syntax error.
-- - -> Compared on 2026-12-23 over every property name of `Object.prototype`.

@@ -324,7 +324,6 @@ function grepStaging(words, root) {
     STAGING_REF,
     "--",
     "docs",
-    ":(exclude)docs/spec/wording-changes",
     "CONTRIBUTING.md",
     "CLAUDE.md",
     ":(glob).claude/**/*.md",

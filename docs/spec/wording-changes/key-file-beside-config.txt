@@ -1,1 +1,0 @@
-- - -> Stated limit: the rename replaces whatever the destination name held, so a key file that another name reaches through a symlink or a hard link is detached from that name at its next rewrite, and the other name keeps the previous key.

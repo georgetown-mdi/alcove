@@ -1,4 +1,0 @@
-- Every runner -- the attended Run and the scheduled one alike -- records its `lastRun` through one field-scoped store write (`recordManagedExchangeLastRun` in `apps/web/src/psi/managed/managedExchangeStore.ts`), which touches neither the secret nor the document. -> Every runner -- the attended Run and the scheduled one alike -- records its `lastRun` through one field-scoped store write (`recordManagedExchangeLastRun` in `apps/web/src/psi/managed/managedExchangeStore.ts`), which leaves the secret, the document, and the schedule untouched.
-- - -> Where that rule drops the entry, the schedule still advances, since the window did close.
-- - -> Both writes compare stamps as the instants they denote, never as strings: the record schema admits fractional seconds of any length, so the order of two strings is not the order of their instants.
-- - -> A stamp with no UTC designator, which the schema refuses, denotes no instant, so a stored entry with one holds nothing off.

@@ -915,9 +915,9 @@ function dayRecord(day) {
 }
 
 /**
- * The `docs/spec` lines (outside `wording-changes/`) naming a file's stem or
- * exported name as a whole word, each with `code`: the files whose names it
- * uses, each mapped to the sorted names it uses from that file.
+ * The `docs/spec` lines naming a file's stem or exported name as a whole word,
+ * each with `code`: the files whose names it uses, each mapped to the sorted
+ * names it uses from that file.
  */
 function specStatements(git, sha, files, tracked) {
   const names = new Map();
@@ -937,11 +937,7 @@ function specStatements(git, sha, files, tracked) {
       if (isDistinctiveName(name)) nameFile(name, path);
   }
   if (names.size === 0) return [];
-  const specPaths = tracked.filter(
-    (path) =>
-      path.startsWith("docs/spec/") &&
-      !path.startsWith("docs/spec/wording-changes/"),
-  );
+  const specPaths = tracked.filter((path) => path.startsWith("docs/spec/"));
   const codeNamed = (named) => {
     const code = {};
     for (const name of [...named].sort())
