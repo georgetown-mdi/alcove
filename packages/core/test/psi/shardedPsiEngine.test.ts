@@ -320,6 +320,53 @@ describe("the sharded engine's split", () => {
     }
   });
 
+  test.each([
+    ["at the most it splits, across every engine", TOTAL, 1],
+    ["one above it, on the primary alone", TOTAL - 1, 0],
+  ] as const)(
+    "a request %s, is answered to one engine's bytes",
+    async (_name, maxSplitAnswerElements, helperAnswers) => {
+      const mode = "identifier-revealing";
+      const single = keyedEngine(wasm, "starter", mode);
+      const helper = keyedEngine(wasm, "starter", shardHelperMode(mode));
+      const answers = vi.spyOn(helper, "processClientRequest");
+      const joiner = keyedEngine(wasm, "joiner", mode);
+      const engine = new ShardedPsiEngine(
+        "starter",
+        mode,
+        keyedEngine(wasm, "starter", mode),
+        [helper],
+        { minShardElements: MIN_SHARD_ELEMENTS, maxSplitAnswerElements },
+      );
+      try {
+        const request = await joiner.createClientRequest(serverValues);
+        expect(await engine.processClientRequest(request)).toEqual(
+          await single.processClientRequest(request),
+        );
+        expect(answers).toHaveBeenCalledTimes(helperAnswers);
+      } finally {
+        for (const each of [engine, single, joiner]) each.dispose();
+      }
+    },
+  );
+
+  test("the most elements an answer is split at leaves request creation split at any size", async () => {
+    const engines = [fakeEngine(), fakeEngine()];
+    for (const engine of engines)
+      engine.createClientRequest.mockResolvedValue(new Uint8Array(0));
+    const engine = new ShardedPsiEngine(
+      "joiner",
+      "identifier-revealing",
+      engines[0]!,
+      engines.slice(1),
+      { minShardElements: 1, maxSplitAnswerElements: 1 },
+    );
+    await engine.createClientRequest(["a", "b"]);
+    for (const each of engines)
+      expect(each.createClientRequest).toHaveBeenCalledOnce();
+    engine.dispose();
+  });
+
   test("the running count sums the shards and stops short of the total", async () => {
     const engine = shardedEngine(wasm, "joiner", "identifier-revealing", 3);
     const reported: Array<number> = [];

@@ -60,7 +60,7 @@ test("the progress timeout is four measured gaps over the largest chunk, rounded
   expect(PSI_PROGRESS_TIMEOUT_MS % 60_000).toBe(0);
   expect(PSI_PROGRESS_TIMEOUT_MS).toBeGreaterThanOrEqual(fourGapsMs);
   expect(PSI_PROGRESS_TIMEOUT_MS - fourGapsMs).toBeLessThan(60_000);
-  expect(PSI_PROGRESS_TIMEOUT_MS).toBe(7 * 60_000);
+  expect(PSI_PROGRESS_TIMEOUT_MS).toBe(9 * 60_000);
 });
 
 test("a worker silent for the timeout fails its call with the stall, and every later call at once", async () => {

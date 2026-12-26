@@ -1,28 +1,37 @@
-import { createPooledBrowserPsiEngineFactory } from "../../src/psi/workers/psiWorkerPool";
+import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/core/psi/psiProgressTimeout";
+
+import {
+  createPooledBrowserPsiEngineFactory,
+  startPsiWorkerPool,
+} from "../../src/psi/workers/psiWorkerPool";
 import { encodePsiWorkerInit } from "../../src/psi/workers/psiCryptoController";
 
 import { dial, runRound, wrap } from "./wrappedRoundParty";
 import { partyValues } from "./partyValues";
 
 import type {
+  PsiCryptoWorker,
+  SpawnPsiCryptoWorker,
+} from "../../src/psi/workers/psiCryptoController";
+import type {
   PsiEngine,
   PsiProcessedElementsReporter,
 } from "@alcove/core/psi/psiEngine";
 import type { RoundOutcome, RoundSide } from "./wrappedRoundParty";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { PsiCryptoWorker } from "../../src/psi/workers/psiCryptoController";
 
 // The measured page of browserWrappedRound.ts, bundled by it: the web app's own
-// PSI engine, on as many workers as it runs in this browser and role (the
-// shipped psiWorkerPool.ts factory and psiCrypto.worker.ts entry), in one PSI
-// round of core's participant, over a PeerJS data channel wrapped in core's
-// EncryptedMessageConnection. Around each engine operation the page calls the
-// bench, which forces a collection in the primary worker and reads its memory,
-// and between calls it samples its own heap.
+// PSI engine, on as many workers as it runs in this browser and role, or as
+// many as the bench names (the shipped psiWorkerPool.ts and psiCrypto.worker.ts
+// entry), in one PSI round of core's participant, over a PeerJS data channel
+// wrapped in core's EncryptedMessageConnection. Around each engine operation
+// the page calls the bench, which forces a collection in the primary worker and
+// reads its memory, and between calls it samples its own heap.
 
 /** The calls browserWrappedRound.ts makes on the measured page. */
 export interface MeasuredProbe {
-  makeEngine: (side: RoundSide) => void;
+  /** `workers` of 0 runs as many as the web app does. */
+  makeEngine: (side: RoundSide, workers: number) => void;
   connect: (
     brokerPort: number,
     sharedSecret: string,
@@ -137,16 +146,30 @@ function steppedEngine(inner: PsiEngine): PsiEngine {
 }
 
 const probe: MeasuredProbe = {
-  makeEngine(side) {
+  makeEngine(side, workers) {
+    const spawn: SpawnPsiCryptoWorker = (init) =>
+      new Worker("/worker.js", {
+        type: "module",
+        name: encodePsiWorkerInit(init),
+      }) as unknown as PsiCryptoWorker;
     engine = steppedEngine(
-      createPooledBrowserPsiEngineFactory(
-        (init) =>
-          new Worker("/worker.js", {
-            type: "module",
-            name: encodePsiWorkerInit(init),
-          }) as unknown as PsiCryptoWorker,
-        navigator,
-      )(side.role, side.id, side.mode),
+      workers === 0
+        ? createPooledBrowserPsiEngineFactory(spawn, navigator)(
+            side.role,
+            side.id,
+            side.mode,
+            side.role === "starter"
+              ? { local: side.starterElements, partner: side.joinerElements }
+              : { local: side.joinerElements, partner: side.starterElements },
+          )
+        : startPsiWorkerPool(
+            spawn,
+            side.role,
+            side.id,
+            side.mode,
+            workers,
+            PSI_PROGRESS_TIMEOUT_MS,
+          ),
     );
   },
   async connect(brokerPort, sharedSecret, sessionKey) {

@@ -53,8 +53,8 @@ import type { PsiEngineMode } from "@alcove/core/psi/psiEngine";
 // EncryptedMessageConnection, so the part framing, the element scan, the
 // receive ceiling and the wrap's copies of each frame all run. The measured
 // page's engine is the web app's own WebAssembly engine, on as many workers as
-// the app runs in this browser: up to four for the joiner off macOS, and one
-// for the starter or on a Mac. The partner is core's participant in a second
+// the app runs in this browser, role and set size (psiShardPolicy.ts), or as
+// many as --workers names. The partner is core's participant in a second
 // Chromium, driving a Node engine on the native addon where one ships. It
 // records what browserSameSizeRound.ts records for each engine operation, the
 // same way, and for the measured page
@@ -63,7 +63,8 @@ import type { PsiEngineMode } from "@alcove/core/psi/psiEngine";
 // `performance.memory.usedJSHeapSize` (sampled in the page every 100 ms),
 // and its renderer's resident set, each by phase, a phase being one engine
 // operation or the transport after one. The worker's figures are the primary
-// worker's; the renderer's resident set covers every worker.
+// worker's, with each helper's heap peak in `helperHeapPeaksMiB`; the
+// renderer's resident set covers every worker.
 //
 // Each operation's `longestProgressGapMs` is the longest the page went without
 // a progress report, its start and end counted as reports. With several workers
@@ -73,7 +74,7 @@ import type { PsiEngineMode } from "@alcove/core/psi/psiEngine";
 //   node apps/web/test/bench/browserWrappedRound.ts \
 //     --role starter --elements 8388608 [--partner-elements 8388608]
 //     [--mode identifier-revealing] [--overlap 1000] [--out results.jsonl]
-//     [--trace-out v8-trace.log] [--strategy single-pass]
+//     [--trace-out v8-trace.log] [--strategy single-pass] [--workers 4]
 //
 // --elements is the browser's set, --partner-elements the partner's (the
 // same by default). --strategy single-pass runs a single-pass exchange of one
@@ -139,6 +140,7 @@ interface WrappedRoundRecord {
   readonly partnerStepsMs: Record<string, number>;
   readonly workerHeap: Record<string, WorkerHeapStep>;
   readonly workerHeapLimitBytes?: number;
+  readonly helperHeapPeaksMiB: ReadonlyArray<number>;
   readonly pageHeapLimitBytes: number;
   /** The page's V8 heap at the start of its fullest full collection. */
   readonly pageHeapPeakMiB?: number;
@@ -197,6 +199,7 @@ async function main(): Promise<void> {
   const out = flagValue("out", "");
   const traceOut = flagValue("trace-out", "");
   const strategy = flagValue("strategy", "cascade") as RoundSide["strategy"];
+  const pinnedWorkers = Number(flagValue("workers", "0"));
   const partnerRole = role === "joiner" ? "starter" : "joiner";
   const starterElements = role === "starter" ? elements : partnerElements;
   const joinerElements = role === "joiner" ? elements : partnerElements;
@@ -412,9 +415,12 @@ async function main(): Promise<void> {
       page.waitForFunction(() => "measuredProbe" in globalThis),
       partnerPage.waitForFunction(() => "partnerProbe" in globalThis),
     ]);
-    await page.evaluate((roundSide) => {
-      measuredProbe().makeEngine(roundSide);
-    }, side);
+    await page.evaluate(
+      ([roundSide, count]) => {
+        measuredProbe().makeEngine(roundSide, count);
+      },
+      [side, pinnedWorkers] as const,
+    );
     psiWorker = page.workers().at(0) ?? (await page.waitForEvent("worker"));
     const seed = await psiWorker.evaluate(() => self.name);
     if (!seed.includes('"shard":"primary"'))
@@ -510,6 +516,7 @@ async function main(): Promise<void> {
       ]),
     ),
     workerHeapLimitBytes: heap.workerHeapLimitBytes,
+    helperHeapPeaksMiB: heap.helperHeapPeaksMiB,
     pageHeapLimitBytes,
     pageHeapPeakMiB: heap.pageHeapPeakMiB,
     pagePeaks: {

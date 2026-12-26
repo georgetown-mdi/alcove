@@ -184,7 +184,7 @@ Request and frame charges are multiples of the frame's size, beyond the frame it
 | Limit | Before | After | Measurement behind it |
 | --- | --- | --- | --- |
 | Masking chunk | at most 5 chunks, no size cap | at most 5 chunks up to 256,000 elements, more past it so that none passes 51,200 | Same rate at every call size (Chunk size) |
-| Worker progress timeout | 33 min | 7 min | Longest gap 826.7 s over 419,430 elements, 1.971 ms; four times 1.98 ms over 51,200 |
+| Worker progress timeout | 33 min | 7 min, raised to 9 min on 2026-12-26 | Longest gap 826.7 s over 419,430 elements, 1.971 ms; four times 1.98 ms over 51,200. Raised for a gap of 133.4 s in a pooled answer, counted against one chunk: four times 2.61 ms ([PROTOCOL.md](../spec/PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute), "How the timeout is sized") |
 | WebAssembly masking memory budget | 1,610,612,736 bytes a call | removed | The 51,200 cap keeps every call far below the engine's 2,147,483,648 bytes |
 | Browser set ceiling | 8,388,608 | unchanged | Both rounds at 2^23 completed |
 | Per-set maximum | 16,777,216 | unchanged | Not run on P-384 |

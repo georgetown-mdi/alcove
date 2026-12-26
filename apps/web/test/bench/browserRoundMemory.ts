@@ -67,6 +67,11 @@ export interface HeapTrace {
   readonly workerSteps: ReadonlyArray<WorkerHeapStep>;
   readonly workerHeapLimitBytes?: number;
   readonly pageHeapPeakMiB?: number;
+  /**
+   * The most heap each helper worker's isolate had in use at the start of a
+   * full collection, fullest first; empty where the page's was not forced.
+   */
+  readonly helperHeapPeaksMiB: ReadonlyArray<number>;
 }
 
 /** Bundles one page or worker entry for the browser, as ES module source. */
@@ -279,12 +284,20 @@ export function parseHeapTrace(
   const page = others.filter(
     (c) => pageIsolate === undefined || c.isolate === pageIsolate,
   );
+  const helperPeaks = new Map<string, number>();
+  for (const { isolate, beforeMiB } of others)
+    if (pageIsolate !== undefined && isolate !== pageIsolate)
+      helperPeaks.set(
+        isolate,
+        Math.max(helperPeaks.get(isolate) ?? 0, beforeMiB),
+      );
   return {
     workerSteps,
     workerHeapLimitBytes,
     pageHeapPeakMiB: page.length
       ? Math.max(...page.map((c) => c.beforeMiB))
       : undefined,
+    helperHeapPeaksMiB: [...helperPeaks.values()].sort((a, b) => b - a),
   };
 }
 

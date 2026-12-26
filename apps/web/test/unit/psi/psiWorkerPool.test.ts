@@ -4,9 +4,12 @@ import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,
 } from "@alcove/errors/errors";
+import { prepareForExchange, runExchange } from "@alcove/core/exchange";
 import { InProcessPsiEngine } from "@alcove/core/psi/psiEngine";
 import PSI from "@openmined/psi.js";
 import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/core/psi/psiProgressTimeout";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
+import { psiSetElementCount } from "@alcove/connection/psiElementScan";
 import { shardStalledError } from "@alcove/core/psi/shardedPsiEngine";
 
 import {
@@ -17,6 +20,7 @@ import {
   createPooledBrowserPsiEngineFactory,
   startPsiWorkerPool,
 } from "../../../src/psi/workers/psiWorkerPool.js";
+import { BROWSER_PSI_STARTER_POOL_MAX_ELEMENTS } from "../../../src/psi/workers/psiShardPolicy.js";
 import { runPsiCryptoWorker } from "../../../src/psi/workers/psiCryptoWorkerProgram.js";
 
 import type * as ShardedPsiEngineModule from "@alcove/core/psi/shardedPsiEngine";
@@ -1119,6 +1123,8 @@ describe("the browser's one-worker PSI engine", () => {
 });
 
 describe("the web exchange's PSI engine factory", () => {
+  const SMALL_SETS = { local: 1, partner: 1 };
+  const POOL_MAX = BROWSER_PSI_STARTER_POOL_MAX_ELEMENTS;
   const chrome = (platform: string, agent: string) => ({
     hardwareConcurrency: 8,
     platform,
@@ -1139,6 +1145,7 @@ describe("the web exchange's PSI engine factory", () => {
         role,
         id,
         "identifier-revealing",
+        SMALL_SETS,
       ).dispose();
       expect(workers.map((worker) => worker.seed)).toEqual([
         {
@@ -1153,12 +1160,13 @@ describe("the web exchange's PSI engine factory", () => {
     },
   );
 
-  test("elsewhere runs the joiner on the core count up to four, one primary and the rest helpers", () => {
+  test("elsewhere runs the joiner on the core count up to four at any size, one primary and the rest helpers", () => {
     const { spawn, workers } = fakeSpawner();
     createPooledBrowserPsiEngineFactory(spawn, linux)(
       "joiner",
       "client",
       "identifier-revealing",
+      { local: POOL_MAX + 1, partner: POOL_MAX + 1 },
     ).dispose();
     const seed = { role: "joiner", id: "client", mode: "identifier-revealing" };
     expect(workers.map((worker) => worker.seed)).toEqual([
@@ -1176,6 +1184,7 @@ describe("the web exchange's PSI engine factory", () => {
       "joiner",
       "client",
       "count-only-permuted",
+      SMALL_SETS,
     ).dispose();
     const seed = { role: "joiner", id: "client", mode: "count-only-permuted" };
     expect(workers.map((worker) => worker.seed)).toEqual([
@@ -1186,30 +1195,240 @@ describe("the web exchange's PSI engine factory", () => {
     ]);
   });
 
-  test("elsewhere runs the starter on one worker, which answers the request with no split", async () => {
+  test.each([
+    ["both sets at the most it pools", { local: POOL_MAX, partner: POOL_MAX }],
+    ["two small sets", SMALL_SETS],
+  ] as const)("elsewhere runs the starter on the pool for %s", (_, sizes) => {
     const { spawn, workers } = fakeSpawner();
-    const engine = createPooledBrowserPsiEngineFactory(spawn, linux)(
+    createPooledBrowserPsiEngineFactory(spawn, linux)(
       "starter",
       "server",
-      "count-only-permuted",
-    );
+      "identifier-revealing",
+      sizes,
+    ).dispose();
+    const seed = {
+      role: "starter",
+      id: "server",
+      mode: "identifier-revealing",
+    };
     expect(workers.map((worker) => worker.seed)).toEqual([
-      {
-        role: "starter",
-        id: "server",
-        mode: "count-only-permuted",
-        shard: "primary",
-        helpers: 0,
-      },
+      { ...seed, shard: "primary", helpers: 3 },
+      { ...seed, shard: "helper" },
+      { ...seed, shard: "helper" },
+      { ...seed, shard: "helper" },
     ]);
-    const [worker] = workers as [FakeWorker];
-    const done = engine.processClientRequest(EMPTY_REQUEST);
-    await vi.waitFor(() => expect(worker.requests).toHaveLength(1));
-    worker.answer(EMPTY_REQUEST);
-    expect(await done).toEqual(EMPTY_REQUEST);
-    engine.dispose();
-    expect(worker.keyPorts).toEqual([]);
-    expect(worker.splits).toEqual([]);
-    expect(workers).toHaveLength(1);
   });
+
+  test.each([
+    [
+      "the partner's set can pass the most it pools",
+      "identifier-revealing",
+      { local: 1, partner: POOL_MAX + 1 },
+    ],
+    [
+      "its own set can pass the most it pools",
+      "identifier-revealing",
+      { local: POOL_MAX + 1, partner: 1 },
+    ],
+    ["the mode is count-only-permuted", "count-only-permuted", SMALL_SETS],
+  ] as const)(
+    "elsewhere runs the starter on one worker, which answers with no split, where %s",
+    async (_, mode, sizes) => {
+      const { spawn, workers } = fakeSpawner();
+      const engine = createPooledBrowserPsiEngineFactory(spawn, linux)(
+        "starter",
+        "server",
+        mode,
+        sizes,
+      );
+      expect(workers.map((worker) => worker.seed)).toEqual([
+        { role: "starter", id: "server", mode, shard: "primary", helpers: 0 },
+      ]);
+      const [worker] = workers as [FakeWorker];
+      const done = engine.processClientRequest(EMPTY_REQUEST);
+      await vi.waitFor(() => expect(worker.requests).toHaveLength(1));
+      worker.answer(EMPTY_REQUEST);
+      expect(await done).toEqual(EMPTY_REQUEST);
+      engine.dispose();
+      expect(worker.keyPorts).toEqual([]);
+      expect(worker.splits).toEqual([]);
+      expect(workers).toHaveLength(1);
+    },
+  );
+
+  // Four workers' split floor, so a request at the stand-in threshold takes
+  // all four.
+  const STAND_IN_MAX = 4 * SMALL_SHARD;
+
+  test.each([
+    ["at the threshold, on four workers", STAND_IN_MAX, 4, 3],
+    ["one above it, on one worker", STAND_IN_MAX + 1, 1, 0],
+  ] as const)(
+    "the starter's answer %s is one engine's bytes",
+    async (_, elements, workerCount, helperParts) => {
+      const library = keyLoggingLibrary({ generated: 0, given: [] });
+      const { spawn, workers, toWorkers } = inProcessSpawner(() =>
+        loadOf(library),
+      );
+      const answer = vi.spyOn(
+        InProcessPsiEngine.prototype,
+        "processClientRequest",
+      );
+      const engine = createPooledBrowserPsiEngineFactory(
+        spawn,
+        linux,
+        STAND_IN_MAX,
+      )("starter", "server", "identifier-revealing", {
+        local: elements,
+        partner: elements,
+      });
+      const single = new InProcessPsiEngine(
+        wasm,
+        "starter",
+        "server",
+        "identifier-revealing",
+        { secretKey: KEY },
+      );
+      const partner = new InProcessPsiEngine(
+        wasm,
+        "joiner",
+        "client",
+        "identifier-revealing",
+      );
+      try {
+        const request = await partner.createClientRequest(values(elements));
+        const answered = await engine.processClientRequest(request);
+        expect(answer).toHaveBeenCalledTimes(1 + helperParts);
+        expect(answered).toEqual(await single.processClientRequest(request));
+        expect(workers).toHaveLength(workerCount);
+        expect(toWorkers.some(holdsKey)).toBe(false);
+      } finally {
+        answer.mockRestore();
+        engine.dispose();
+        single.dispose();
+        partner.dispose();
+      }
+    },
+    30_000,
+  );
+
+  // Two keys of one value a record, on fields no record of the other party
+  // shares, so every record is still in the second round.
+  const cascadeParty = (identity: string, letter: string) =>
+    prepareForExchange(
+      {
+        linkageTerms: {
+          version: "1.0.0",
+          identity,
+          date: "2026-01-01",
+          algorithm: "psi",
+          linkageStrategy: "cascade",
+          deduplicate: false,
+          output: { expectsOutput: true, shareWithPartner: true },
+          linkageFields: [
+            { name: "first", type: "first_name" },
+            { name: "last", type: "last_name" },
+          ],
+          linkageKeys: [
+            { name: "First", elements: [{ field: "first" }] },
+            { name: "Last", elements: [{ field: "last" }] },
+          ],
+        },
+      },
+      identity,
+      Array.from({ length: STAND_IN_MAX }, (_, index) => {
+        const name = `${letter}q${String.fromCharCode(97 + Math.floor(index / 26), 97 + (index % 26))}`;
+        return { first_name: name, last_name: name };
+      }),
+      ["first_name", "last_name"],
+    );
+
+  test.each([
+    [
+      "first",
+      0,
+      [2 * STAND_IN_MAX, SMALL_SHARD, SMALL_SHARD, SMALL_SHARD, SMALL_SHARD],
+    ],
+    [
+      "second",
+      1,
+      [SMALL_SHARD, SMALL_SHARD, SMALL_SHARD, SMALL_SHARD, 2 * STAND_IN_MAX],
+    ],
+  ] as const)(
+    "a cascade request above the threshold in the %s round, from a partner whose round size is at it, is answered on the primary alone, and the other round's is split",
+    async (_, oversizeRound, expectedParts) => {
+      const library = keyLoggingLibrary({ generated: 0, given: [] });
+      const { spawn, workers } = inProcessSpawner(() => loadOf(library));
+      const pooled = createPooledBrowserPsiEngineFactory(
+        spawn,
+        linux,
+        STAND_IN_MAX,
+      );
+      const single = new InProcessPsiEngine(
+        wasm,
+        "starter",
+        "server",
+        "identifier-revealing",
+        { secretKey: KEY },
+      );
+      const parts: Array<number> = [];
+      const answerPart = InProcessPsiEngine.prototype.processClientRequest;
+      const answer = vi
+        .spyOn(InProcessPsiEngine.prototype, "processClientRequest")
+        .mockImplementation(function (this: InProcessPsiEngine, ...args) {
+          if (this !== single) parts.push(psiSetElementCount(args[0].length));
+          return answerPart.apply(this, args);
+        });
+      const starterSizes: Array<unknown> = [];
+      const answers: Array<{ request: Uint8Array; answered: Uint8Array }> = [];
+      const psiEngineFactory: NonNullable<
+        Parameters<typeof runExchange>[3]
+      >["psiEngineFactory"] = (role, id, mode, roundSizes) => {
+        if (role === "starter") {
+          starterSizes.push(roundSizes);
+          const engine = pooled(role, id, mode, roundSizes);
+          const process = engine.processClientRequest.bind(engine);
+          engine.processClientRequest = async (request, ...rest) => {
+            const answered = await process(request, ...rest);
+            answers.push({
+              request: request.slice(),
+              answered: answered.slice(),
+            });
+            return answered;
+          };
+          return engine;
+        }
+        const engine = new InProcessPsiEngine(wasm, role, id, mode);
+        const create = engine.createClientRequest.bind(engine);
+        let round = 0;
+        engine.createClientRequest = (own) =>
+          create(
+            round++ === oversizeRound
+              ? [...own, ...values(2 * STAND_IN_MAX - own.length)]
+              : own,
+          );
+        return engine;
+      };
+      const options = { psiLibrary: wasm, psiEngineFactory };
+      try {
+        const [first, second] = createMessagePipe();
+        await Promise.all([
+          runExchange(first, "initiator", cascadeParty("A", "b"), options),
+          runExchange(second, "responder", cascadeParty("B", "z"), options),
+        ]);
+        expect(starterSizes).toEqual([
+          { local: STAND_IN_MAX, partner: STAND_IN_MAX },
+        ]);
+        expect(workers).toHaveLength(4);
+        expect(parts).toEqual(expectedParts);
+        expect(answers).toHaveLength(2);
+        for (const { request, answered } of answers)
+          expect(answered).toEqual(await single.processClientRequest(request));
+      } finally {
+        answer.mockRestore();
+        single.dispose();
+      }
+    },
+    30_000,
+  );
 });

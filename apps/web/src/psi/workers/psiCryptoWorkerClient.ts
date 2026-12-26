@@ -28,9 +28,10 @@ export const defaultSpawnPsiCryptoWorker: SpawnPsiCryptoWorker = (init) =>
   }) as unknown as PsiCryptoWorker;
 
 /**
- * The PSI engine factory a web exchange runs, over the real worker: for the
- * joiner the worker pool this browser's platform and core count give
- * (./psiShardPolicy.ts), for the starter one worker.
+ * The PSI engine factory a web exchange runs, over the real worker: the worker
+ * pool this browser's platform and core count give (./psiShardPolicy.ts), and
+ * one worker for a starter in the count-only-permuted mode or whose round is
+ * too large to answer on it.
  */
 export function browserPsiEngineFactory(): BrowserPsiEngineFactory {
   return createPooledBrowserPsiEngineFactory(

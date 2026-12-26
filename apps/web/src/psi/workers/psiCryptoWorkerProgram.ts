@@ -146,7 +146,10 @@ async function startPrimary(
       seed.mode,
       engine,
       ports.map((port) => new WorkerPsiEngine(helperOverPort(port))),
-      { shardProgressTimeoutMs: message.progressTimeoutMs },
+      {
+        shardProgressTimeoutMs: message.progressTimeoutMs,
+        maxSplitAnswerElements: message.maxSplitAnswerElements,
+      },
     );
     serve = servePsiEngine(sharded, post);
   });
