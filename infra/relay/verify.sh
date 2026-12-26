@@ -565,6 +565,8 @@ else
   REGISTRAR_HOST="$REALM"
   REGISTRAR_PORT="${ALCOVE_RELAY_REGISTRAR_PORT:-8443}"
 fi
+# The registrar answers with a failure once its table has been locked for 10 s
+# (BUSY_TIMEOUT_SECONDS in relay_table.py), well inside the limit given here.
 registrar_status() {
   local method="$1" token="$2" body="$3" target="${4:-$CONNECT}"
   {
@@ -576,7 +578,7 @@ registrar_status() {
       printf 'header = "Content-Type: application/json"\n'
       printf 'data = "%s"\n' "${body//\"/\\\"}"
     fi
-  } | bounded 150 curl -sS -K - --noproxy '*' --connect-to "$REGISTRAR_HOST:$REGISTRAR_PORT:$target:$REGISTRAR_PORT" \
+  } | bounded 30 curl -sS -K - --noproxy '*' --connect-to "$REGISTRAR_HOST:$REGISTRAR_PORT:$target:$REGISTRAR_PORT" \
     -o /dev/null -w '%{http_code}' 2>/dev/null
 }
 # 0 when the mapping points the id at this run's key and the table lists it, 3
