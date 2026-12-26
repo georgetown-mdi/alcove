@@ -51,7 +51,7 @@ import { useDirectExchange } from "@exchange/useDirectExchange";
 import { CONTROLS_ONLY_HEADER_PROFILE } from "../utils/unnamedColumnProfiles";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
-import { expectCommittedText } from "./collapsePanels";
+import { expectCommittedText, openDisclosure } from "./collapsePanels";
 import { expectConsole } from "./expectedConsole";
 
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
@@ -1569,7 +1569,7 @@ describe("direct exchange transport step", () => {
       )
       .toBeInTheDocument();
 
-    await page.getByRole("button", { name: /How files are handled/ }).click();
+    await openDisclosure(/How files are handled/);
     await page.getByLabelText("Keep every exchange file").click();
     await expect
       .element(
@@ -1592,7 +1592,7 @@ describe("direct exchange file-handling gate", () => {
       .toBeInTheDocument();
     // The disclosure's accessible name has its collapsed summary, so match on
     // the label rather than the whole name.
-    await page.getByRole("button", { name: /How files are handled/ }).click();
+    await openDisclosure(/How files are handled/);
   }
 
   test("states the bilateral agreement as soon as retain mode goes on", async () => {

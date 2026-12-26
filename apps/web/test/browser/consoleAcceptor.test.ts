@@ -868,7 +868,7 @@ describe("console acceptor once the invitation is accepted", () => {
     ).toEqual(["Back to your columns"]);
 
     await page.getByRole("button", { name: "Back to your columns" }).click();
-    await page.getByRole("button", { name: /How files are handled/ }).click();
+    await openDisclosure(/How files are handled/);
     await page.getByLabelText("Keep every exchange file").click();
     await page.getByRole("button", { name: "Start exchange" }).click();
     await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
@@ -2712,7 +2712,7 @@ describe("console acceptor file-handling gate", () => {
     await reachAcceptColumns();
     // The disclosure's accessible name holds its collapsed summary, so match on
     // the label rather than the whole name.
-    await page.getByRole("button", { name: /How files are handled/ }).click();
+    await openDisclosure(/How files are handled/);
   }
 
   test("states the bilateral agreement as soon as retain mode goes on", async () => {

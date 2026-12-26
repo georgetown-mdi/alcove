@@ -591,31 +591,15 @@ const reachReviewCreate = () => reachSharedReviewCreate({ console: true });
 /** Open the file-handling card on Review & create. Its accessible name holds the
  * collapsed summary, so match on the label rather than the whole name. */
 async function openExchangeFiles() {
-  await page.getByRole("button", { name: /How files are handled/ }).click();
+  await openDisclosure(/How files are handled/);
 }
 
-/**
- * Drive a checkbox on an open card to `on`, from whichever state it is in.
- *
- * The click sits inside the poll rather than ahead of it: under CPU contention
- * in the full browser suite, a click the browser reports delivered can leave the
- * control in its starting state (seen in CI on the split-rendezvous gate below).
- * Re-reading before each click retries only a delivery that did nothing, so a
- * control that already changed is not toggled back, and a UI that genuinely
- * refuses the change still fails here.
- */
+/** Click a checkbox on an open card and check that it changed to `on`. */
 async function setCheckbox(label: string, on: boolean) {
   const box = page.getByLabelText(label);
-  const checked = () => (box.element() as HTMLInputElement).checked;
-  await expect
-    .poll(
-      async () => {
-        if (checked() !== on) await box.click();
-        return checked();
-      },
-      { interval: 500, timeout: 5_000 },
-    )
-    .toBe(on);
+  await box.click();
+  if (on) await expect.element(box).toBeChecked();
+  else await expect.element(box).not.toBeChecked();
 }
 
 /** Drive the retain-mode checkbox on the open file-handling card to `on`. */
@@ -1418,9 +1402,7 @@ describe("console inviter diagnostics gate", () => {
     stubJobApi({ sftp: RUN_HERE_SFTP });
     app.render(createElement(InviterScreen));
     await reachReviewCreate();
-    await page
-      .getByRole("button", { name: /Diagnostics and recovery/ })
-      .click();
+    await openDisclosure(/Diagnostics and recovery/);
 
     // A sweep deletes what a crashed run left behind, so it runs only on the
     // operator's word that nothing else is using the directory. Asking for one
