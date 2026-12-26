@@ -40,6 +40,7 @@ import { parseStoredInstant } from "./managedExchangeRecord";
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
 import type { ManagedFailedTier } from "./managedFailureNotice";
 import type { ManagedLocalState } from "./managedLocalStateShape";
+import type { ManagedRunHold } from "./managedRunHold";
 import type { ManagedScheduleWindowDisposition } from "./managedSchedule";
 
 /** Which moment a notice reports. Each maps to a state the next visit shows. */
@@ -139,8 +140,9 @@ export function betweenVisitNotice(
 /**
  * The notice a window passed over a held record earns: the hold as the
  * exchange's row in the list names it, or `undefined` where the setting has
- * been corrected since. The tag names the standing state, so the windows
- * passed after it say nothing further.
+ * been corrected since. The tag names the setting by its place, so the windows
+ * passed under one hold say nothing further, and another hold left on the
+ * exchange is announced.
  */
 function heldNotice(
   record: ManagedExchangeRecord,
@@ -152,8 +154,31 @@ function heldNotice(
     kind: "setting-held",
     title: runHoldTitle(hold),
     body: `${name} did not run in its last scheduled window. ${runHoldRowLine(hold)}`,
-    tag: noticeTag(record.id, "setting-held"),
+    tag: noticeTag(record.id, `setting-held:${heldPlace(hold)}`),
   };
+}
+
+/** The place in the record of the setting that holds the runs. */
+function heldPlace(hold: ManagedRunHold): string {
+  switch (hold.setting) {
+    case "own-relay":
+      return `${hold.setting}:${hold.kind}:${hold.problem.line ?? ""}`;
+    case "exchange-file":
+    case "invitation-relay": {
+      const { position } = hold;
+      const place =
+        "pastLimit" in position
+          ? "past-limit"
+          : `${position.entry}.${position.url ?? ""}`;
+      return `${hold.setting}:${hold.kind}:${place}`;
+    }
+    case "coordination-server":
+      return `${hold.setting}:${hold.field}`;
+    case "configuration":
+      return `${hold.setting}:${hold.settings
+        .map(({ path }) => path.join("."))
+        .join(",")}`;
+  }
 }
 
 /**

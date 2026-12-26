@@ -418,6 +418,7 @@ describe("betweenVisitNotice: a window passed while a setting holds the runs", (
   test.each([
     {
       kind: "a url in its own relay",
+      tag: "own-relay:turn:1",
       title: "Runs are held until a relay url is fixed",
       line:
         "Runs are held: a url in TURN server urls cannot be used. Correct it " +
@@ -425,6 +426,7 @@ describe("betweenVisitNotice: a window passed while a setting holds the runs", (
     },
     {
       kind: "the coordination server of the accepting party",
+      tag: "coordination-server:host",
       title: "Runs are held until a setting is corrected",
       line:
         "Runs are held: the coordination server in your partner's invitation " +
@@ -432,12 +434,13 @@ describe("betweenVisitNotice: a window passed while a setting holds the runs", (
     },
     {
       kind: "a standardization step",
+      tag: "configuration:standardization.0.steps.0.params",
       title: "Runs are held until a setting is corrected",
       line:
         'Runs are held: standardization, step 1 for "last_name" cannot be ' +
         "used. Open the exchange to see how to correct it.",
     },
-  ])("$kind is named with its step", ({ kind, title, line }) => {
+  ])("$kind is named with its step", ({ kind, tag, title, line }) => {
     expect(
       betweenVisitNotice({
         record: record({
@@ -453,7 +456,7 @@ describe("betweenVisitNotice: a window passed while a setting holds the runs", (
       kind: "setting-held",
       title,
       body: `Riverbend quarterly did not run in its last scheduled window. ${line}`,
-      tag: "riverbend|setting-held",
+      tag: `riverbend|setting-held:${tag}`,
     });
   });
 

@@ -25,6 +25,8 @@ import type { UnusableSetting } from "@alcove/core/config/unusableSettings";
 /** A setting only the exchange's `alcove.yaml` can correct, since no page of
  * this app edits it. */
 export interface UneditableSetting {
+  /** Where the setting is in the stored document, by key and position. */
+  path: ReadonlyArray<string | number>;
   /** The setting as the file names it. */
   name: string;
   /** What is wrong and the form the setting takes, as whole sentences. */
@@ -98,6 +100,7 @@ export function managedRunHold(
       connection.server.password === undefined &&
       connection.server.privateKey === undefined,
     settings: unusable.map((each) => ({
+      path: each.path,
       name: settingName(each, exchangeFile),
       message: each.message,
     })),

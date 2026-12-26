@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
+import { applyManagedExchangeLocalEdits } from "../../../src/psi/managed/managedRecordLocalEdits.js";
 import { providerTurnMintError } from "../../../src/psi/transport/providerTurn.js";
 import { raiseBetweenVisitNotices } from "../../../src/psi/managed/managedScheduleRuntime.js";
 import { rerunFailureLastRun } from "../../../src/psi/managed/managedRun.js";
@@ -291,6 +292,28 @@ describe("raiseBetweenVisitNotices: windows passed while a setting holds the run
     expect(boundary.shown.map((notice) => notice.kind)).toEqual([
       "setting-held",
     ]);
+  });
+
+  test("a second hold is announced once the first is corrected", async () => {
+    const boundary = notifier();
+    const both = {
+      ...held,
+      ...heldRecordFields("a standardization step"),
+    };
+    boundary.store(both);
+    await raiseBetweenVisitNotices(passed(1), announced, boundary.seams);
+
+    boundary.store(
+      applyManagedExchangeLocalEdits(both, {
+        ownRelay: { turn: ["turns:relay.example.org:443"], stun: [] },
+      }),
+    );
+    await raiseBetweenVisitNotices(passed(1), announced, boundary.seams);
+    await raiseBetweenVisitNotices(passed(1), announced, boundary.seams);
+
+    expect(boundary.shown).toHaveLength(2);
+    expect(boundary.shown[0].body).toContain("a url in TURN server urls");
+    expect(boundary.shown[1].body).toContain('step 1 for "last_name"');
   });
 
   test("three passed at one wake are announced once", async () => {

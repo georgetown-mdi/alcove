@@ -87,6 +87,7 @@ describe.each(HELD_RECORD_CASES)("$kind", ({ fields, names, remedy }) => {
     const line = savedExchangeRow(record(fields), undefined, NOW).runHoldLine;
 
     expect(line).toContain(`${names.row} cannot be used.`);
+    expect(line).not.toMatch(/example\.org|:\/\/|99999|site\/one|substring/);
     expect(line).toMatch(
       /Correct it under Connection settings on the exchange's page\.$|Set up this exchange again\.$|Ask your partner for a new invitation, and accept it\.$|Open the exchange to see how to correct it\.$/,
     );
@@ -223,6 +224,34 @@ describe("a private key block typed as a name", () => {
       expect(shown).toContain("standardization, the output");
       expect(shown).not.toContain("b3BlbnNzaC1rZXk");
     }
+  });
+});
+
+describe("a private key marker with no end, typed as a name", () => {
+  test("leaves the page the explanation of the problem", () => {
+    const { exchangeFile } = record();
+    const stored = record({
+      exchangeFile: {
+        ...exchangeFile,
+        standardization: [
+          {
+            output: "-----BEGIN OPENSSH PRIVATE KEY-----b3BlbnNzaC1rZXk",
+            input: "last_name",
+            steps: [{ function: "substring", params: { start: 0, length: 3 } }],
+          },
+        ],
+      },
+    });
+    const hold = managedRunHold(stored);
+    if (hold?.setting !== "configuration")
+      throw new Error("no setting of the file held the runs");
+    const step = hold.settings.find(({ path }) => path.includes("steps"));
+    if (step === undefined) throw new Error("the step held no runs");
+
+    const shown = runHoldMessage(hold, stored);
+
+    expect(shown).toContain(`[redacted private key]: ${step.message}`);
+    expect(shown).not.toContain("b3BlbnNzaC1rZXk");
   });
 });
 

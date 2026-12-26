@@ -4,8 +4,11 @@
  * app does not edit it, as the exchange's page says it.
  */
 
+import {
+  redactAndSanitizeForDisplay,
+  redactPrivateKeyMaterial,
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { RELAY_URL_FIELD_LABELS } from "@psi/transport/ownRelaySetting";
 import { SFTP_PRIVATE_KEY_PLACEHOLDER } from "@psi/managed/managedCronExport";
@@ -103,9 +106,10 @@ export function runHoldMessage(
     }
     case "configuration": {
       const problems = hold.settings.map(({ name, message }) =>
-        redactAndSanitizeForDisplay(`${name}: ${message}`, {
-          maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
-        }),
+        redactAndSanitizeForDisplay(
+          `${redactPrivateKeyMaterial(name)}: ${message}`,
+          { maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH },
+        ),
       );
       return (
         `${problems.join(" ")} ${HELD_RUNS} until you correct it. ` +

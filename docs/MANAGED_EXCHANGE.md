@@ -618,6 +618,9 @@ The app never asks for notification permission on its own: the prompt follows a
 press of **Notify me between visits**, shown with the recurring exchanges and
 only in the installed app. Each notification names the exchange by its label and
 shows the next window's time and how many windows have been missed in a row.
+Where a setting holds the runs, it shows that setting's name, which can include
+a column name from the exchange's cleaning steps, and never a value, a url, or a
+host.
 The operating system may show it on a locked screen or mirror it to your other
 devices. A denied permission, a dismissed prompt, a browser with no
 notification support, and never turning it on all mean nothing is shown between
@@ -994,8 +997,11 @@ backup that holds such a setting is held the same way. A cleaning step in the
 agreed terms does not hold the runs.
 
 No backup is made of an exchange whose settings hold a credential written as a
-value, since this app would refuse to restore it. Its page names the setting. Set
-the exchange up again with your partner, leaving that setting out.
+value, or a relay url that may hold one, since this app would refuse to restore
+it. Its page names the setting and the step: correct your own relay url under
+**Connection settings**, ask your partner for a new invitation where theirs set
+the url, and otherwise set the exchange up again with your partner, leaving that
+setting out.
 
 ## Running from one device
 
