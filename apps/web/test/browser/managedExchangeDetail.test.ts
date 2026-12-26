@@ -91,8 +91,18 @@ import {
   UNCHANGED_INPUT_TITLE,
   partnerScheduleText,
 } from "@recurring/scheduleSurfacingModel";
+import {
+  appendDisclosureRecordToStore,
+  readDisclosureAccounting,
+} from "@psi/disclosureAccountingStore";
+import {
+  noteMayHaveSentRun,
+  noteUnfiledDisclosureRun,
+  readUnfiledDisclosures,
+} from "@psi/unfiledDisclosureStore";
 import { PARTNER_SCHEDULE_NOT_A_SCHEDULE } from "@recurring/scheduleEntryModel";
 import { UNFILED_DISCLOSURE_MIGRATIONS } from "@psi/unfiledDisclosure";
+import { withManagedExchangeLock } from "@psi/managed/managedExchangeLock";
 
 import {
   disclosureRecord,
@@ -189,6 +199,7 @@ function managedDetail({
       resetAccounting: () => Promise.resolve(),
       retryAccountingRead: () => undefined,
       retryParkedResultsRead: () => undefined,
+      removeMayHaveSentRun: () => Promise.resolve(),
       clearParked: () => Promise.resolve(),
       saveLocalFields: () => Promise.resolve(),
       grantWorkingFolder: () => Promise.resolve(),
@@ -3969,6 +3980,8 @@ describe("a run whose record never reached the accounting", () => {
       unrecordedRunFlagged?: boolean;
       onFileUnfiledDisclosures?: () => Promise<void>;
       onUnrecordedRunFlagShown?: () => void;
+      onRemoveMayHaveSent?: (at: string) => Promise<void>;
+      runInFlight?: boolean;
     } = {},
   ) {
     app.render(
@@ -3982,6 +3995,9 @@ describe("a run whose record never reached the accounting", () => {
             overrides.onUnrecordedRunFlagShown ?? (() => undefined),
           fileUnfiled:
             overrides.onFileUnfiledDisclosures ?? (() => Promise.resolve()),
+          removeMayHaveSentRun:
+            overrides.onRemoveMayHaveSent ?? (() => Promise.resolve()),
+          runInFlight: overrides.runInFlight ?? false,
         },
       }),
     );
@@ -4054,7 +4070,7 @@ describe("a run whose record never reached the accounting", () => {
     ).toBeNull();
   });
 
-  test("a run that may have sent is stated apart, asks nothing, and is not counted as a disclosure", async () => {
+  test("a run that may have sent is stated apart, and is not counted as a disclosure", async () => {
     const accounting = appendDisclosureRecord(
       undefined,
       await disclosureRecord(),
@@ -4079,7 +4095,72 @@ describe("a run whose record never reached the accounting", () => {
       "The accounting below may have no entry for this run.",
     );
     expect(alert?.textContent).toContain("check that it has this run.");
-    expect(alert?.querySelectorAll("button")).toHaveLength(0);
+    expect(alert?.querySelectorAll("button")).toHaveLength(1);
+  });
+
+  const MAY_HAVE_SENT: UnfiledDisclosureRead = {
+    kind: "unfiled",
+    disclosures: [
+      { at: "2026-08-01T09:00:00.000Z", mayHaveSent: true },
+      { at: "2026-08-02T09:00:00.000Z", mayHaveSent: true },
+    ],
+  };
+
+  const checkedButtons = () =>
+    page.getByRole("button", { name: "I have checked this run" });
+
+  test("each run that may have sent has its own removal, naming its time", async () => {
+    const onRemoveMayHaveSent = vi.fn(() => Promise.resolve());
+    renderUnfiled(MAY_HAVE_SENT, { onRemoveMayHaveSent });
+
+    await expect.element(checkedButtons().first()).toBeInTheDocument();
+    const buttons = checkedButtons().elements();
+    expect(buttons).toHaveLength(2);
+    expect(
+      buttons.map(
+        (button) =>
+          document.getElementById(button.getAttribute("aria-describedby") ?? "")
+            ?.textContent,
+      ),
+    ).toEqual([
+      dateTimeLabel(new Date("2026-08-01T09:00:00.000Z")),
+      dateTimeLabel(new Date("2026-08-02T09:00:00.000Z")),
+    ]);
+
+    await userEvent.click(buttons[1]);
+    expect(onRemoveMayHaveSent.mock.calls).toEqual([
+      ["2026-08-02T09:00:00.000Z"],
+    ]);
+  });
+
+  test("a removal that fails leaves the run listed and says so", async () => {
+    renderUnfiled(MAY_HAVE_SENT, {
+      onRemoveMayHaveSent: () => Promise.reject(new Error("quota exceeded")),
+    });
+
+    await checkedButtons().first().click();
+
+    await expect
+      .element(page.getByText("Could not remove the run.", { exact: false }))
+      .toBeInTheDocument();
+    expect(checkedButtons().elements()).toHaveLength(2);
+    expect(
+      page.getByText("Removed the run of", { exact: false }).query(),
+    ).toBeNull();
+  });
+
+  test("no run is removable while a run of the exchange is under way", async () => {
+    renderUnfiled(MAY_HAVE_SENT, { runInFlight: true });
+
+    await expect.element(checkedButtons().first()).toBeDisabled();
+    await expect.element(checkedButtons().nth(1)).toBeDisabled();
+    await expect
+      .element(
+        page.getByText("A run of this exchange is under way.", {
+          exact: false,
+        }),
+      )
+      .toBeInTheDocument();
   });
 
   test("a run whose record this build cannot read is not told none is kept", async () => {
@@ -4193,6 +4274,114 @@ describe("a run whose record never reached the accounting", () => {
     ).toBeNull();
     await flushPendingUpdates();
     expect(onUnrecordedRunFlagShown).not.toHaveBeenCalled();
+  });
+});
+
+describe("removing a run that may have sent from the stored exchange", () => {
+  const FIRST_AT = "2026-08-01T09:00:00.000Z";
+  const SECOND_AT = "2026-08-02T09:00:00.000Z";
+  const UNBUILT_AT = "2026-08-03T09:00:00.000Z";
+
+  beforeEach(clearManagedExchanges);
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await clearManagedExchanges();
+  });
+
+  async function savedWithNotedRuns() {
+    const stored = await createManagedExchange({
+      label: "Riverbend quarterly",
+      exchangeFile: exchangeFile(),
+      side: "inviter",
+      sharedSecret: "A".repeat(43),
+    });
+    await appendDisclosureRecordToStore(stored.id, await disclosureRecord());
+    await noteUnfiledDisclosureRun(stored.id, undefined, UNBUILT_AT);
+    await noteMayHaveSentRun(stored.id, FIRST_AT);
+    await noteMayHaveSentRun(stored.id, SECOND_AT);
+    return stored;
+  }
+
+  const checkedButtons = () =>
+    page.getByRole("button", { name: "I have checked this run" });
+
+  async function notedInstants(id: string) {
+    const read = await readUnfiledDisclosures(id);
+    return read.kind === "unfiled" ? read.disclosures.map(({ at }) => at) : [];
+  }
+
+  test("removes that entry alone, for good, and moves focus and says so", async () => {
+    const stored = await savedWithNotedRuns();
+    const before = await getManagedExchange(stored.id);
+    const accounting = await readDisclosureAccounting(stored.id);
+    app.render(createElement(ManagedRunSurface, { id: stored.id }));
+    await expect.element(checkedButtons().first()).toBeEnabled();
+    const heading = page.getByRole("heading", {
+      name: "Accounting of disclosures",
+    });
+
+    await checkedButtons().first().click();
+
+    await expect
+      .element(
+        page.getByText(
+          `Removed the run of ${dateTimeLabel(new Date(FIRST_AT))} from the warning.`,
+        ),
+      )
+      .toBeInTheDocument();
+    await expect.element(heading).toHaveFocus();
+    expect(checkedButtons().elements()).toHaveLength(1);
+    expect(await notedInstants(stored.id)).toEqual([UNBUILT_AT, SECOND_AT]);
+
+    await checkedButtons().click();
+
+    await expect
+      .element(
+        page.getByText(
+          `Removed the run of ${dateTimeLabel(new Date(SECOND_AT))} from the warning.`,
+        ),
+      )
+      .toBeInTheDocument();
+    await expect.element(heading).toHaveFocus();
+    expect(
+      page.getByText("may have sent your columns", { exact: false }).query(),
+    ).toBeNull();
+    expect(await notedInstants(stored.id)).toEqual([UNBUILT_AT]);
+    expect(await getManagedExchange(stored.id)).toEqual(before);
+    expect(await readDisclosureAccounting(stored.id)).toEqual(accounting);
+
+    await flushPendingUpdates();
+    app.unmount();
+    app.render(createElement(ManagedRunSurface, { id: stored.id }));
+    await expect
+      .element(page.getByText("A run's record is missing", { exact: false }))
+      .toBeInTheDocument();
+    expect(checkedButtons().query()).toBeNull();
+  });
+
+  test("removes nothing while a run the page has not seen holds the exchange", async () => {
+    const stored = await savedWithNotedRuns();
+    // The page's reading of the lock is a poll, so a run can start after it.
+    vi.spyOn(navigator.locks, "query").mockResolvedValue({
+      held: [],
+      pending: [],
+    });
+    app.render(createElement(ManagedRunSurface, { id: stored.id }));
+    await expect.element(checkedButtons().first()).toBeEnabled();
+
+    await withManagedExchangeLock(stored.id, async () => {
+      await checkedButtons().first().click();
+      await expect
+        .element(page.getByText("Could not remove the run.", { exact: false }))
+        .toBeInTheDocument();
+    });
+
+    expect(checkedButtons().elements()).toHaveLength(2);
+    expect(await notedInstants(stored.id)).toEqual([
+      UNBUILT_AT,
+      FIRST_AT,
+      SECOND_AT,
+    ]);
   });
 });
 

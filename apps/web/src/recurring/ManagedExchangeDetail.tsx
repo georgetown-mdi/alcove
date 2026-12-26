@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import {
   Alert,
@@ -7,6 +7,7 @@ import {
   Loader,
   TextInput,
   Textarea,
+  VisuallyHidden,
 } from "@mantine/core";
 import { Link } from "@tanstack/react-router";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -191,6 +192,7 @@ export function ManagedExchangeDetail({
   host: Pick<
     ManagedRunSurfaceHost,
     | "fileUnfiled"
+    | "removeMayHaveSentRun"
     | "dropUnrecordedRunFlag"
     | "resetAccounting"
     | "retryAccountingRead"
@@ -248,6 +250,7 @@ export function ManagedExchangeDetail({
 }) {
   const {
     fileUnfiled,
+    removeMayHaveSentRun,
     dropUnrecordedRunFlag,
     resetAccounting,
     retryAccountingRead,
@@ -352,6 +355,8 @@ export function ManagedExchangeDetail({
         completedRunOnRecord={completedRunRecorded(record)}
         lastRunMayHaveSent={lastRunMayHaveSentPayload(record)}
         onFileUnfiled={fileUnfiled}
+        runInFlight={runInFlight}
+        onRemoveMayHaveSent={removeMayHaveSentRun}
         onUnrecordedRunFlagShown={dropUnrecordedRunFlag}
         onReset={resetAccounting}
         onRetryRead={retryAccountingRead}
@@ -1364,6 +1369,8 @@ function DisclosureAccountingView({
   completedRunOnRecord,
   lastRunMayHaveSent,
   onFileUnfiled,
+  runInFlight,
+  onRemoveMayHaveSent,
   onUnrecordedRunFlagShown,
   onReset,
   onRetryRead,
@@ -1384,6 +1391,10 @@ function DisclosureAccountingView({
    * {@link EmptyAccountingNotice}). */
   lastRunMayHaveSent: boolean;
   onFileUnfiled: () => Promise<void>;
+  /** Whether a run of this exchange is under way in any window or tab, which
+   * withholds removing a run that may have sent. */
+  runInFlight: boolean;
+  onRemoveMayHaveSent: (at: string) => Promise<void>;
   /** Fired where the flag's alert renders, which is what drops the flag (see
    * {@link UnrecordedRunAlert}). */
   onUnrecordedRunFlagShown: () => void;
@@ -1391,6 +1402,21 @@ function DisclosureAccountingView({
   onRetryRead: () => void;
 }) {
   const [openedNonce, setOpenedNonce] = useState<string>();
+  const [removedAnnouncement, setRemovedAnnouncement] = useState("");
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  // The pressed button goes with its row, so focus moves to the section's
+  // heading unless the operator has since moved on.
+  async function removeMayHaveSent(
+    { at, when }: { at: string; when: string },
+    button: HTMLElement,
+  ): Promise<void> {
+    setRemovedAnnouncement("");
+    await onRemoveMayHaveSent(at);
+    setRemovedAnnouncement(`Removed the run of ${when} from the warning.`);
+    const focused = document.activeElement;
+    if (focused === button || focused === document.body)
+      headingRef.current?.focus();
+  }
   // Entries come only from the validated accounting, so the stored form the
   // recovery hands back as a file has no path into anything rendered here.
   const accounting = read?.kind === "accounting" ? read.accounting : undefined;
@@ -1413,16 +1439,28 @@ function DisclosureAccountingView({
   };
   return (
     <div className={styles.callout}>
-      <h2 className={styles.eyebrow}>Accounting of disclosures</h2>
+      <h2
+        className={styles.eyebrow}
+        ref={headingRef}
+        tabIndex={-1}
+        style={{ outline: "none" }}
+      >
+        Accounting of disclosures
+      </h2>
       <p className={styles.small}>
         Each run that sent your columns files a record here, even if it failed.
         A run cut off, as by a closed tab, may leave none. Records are unsigned
         and cannot prove to anyone else what was sent.
       </p>
+      <VisuallyHidden role="status" aria-live="polite" aria-atomic="true">
+        {removedAnnouncement}
+      </VisuallyHidden>
       <UnfiledDisclosureNotice
         read={unfiledRead}
         flagged={unrecordedRunFlagged}
         onFile={onFileUnfiled}
+        runInFlight={runInFlight}
+        onRemoveMayHaveSent={removeMayHaveSent}
         onFlagShown={onUnrecordedRunFlagShown}
       />
       {read === undefined ? (
@@ -1526,11 +1564,15 @@ function UnfiledDisclosureNotice({
   read,
   flagged,
   onFile,
+  runInFlight,
+  onRemoveMayHaveSent,
   onFlagShown,
 }: {
   read: UnfiledDisclosureRead | undefined;
   flagged: boolean;
   onFile: () => Promise<void>;
+  runInFlight: boolean;
+  onRemoveMayHaveSent: RemoveMayHaveSent;
   onFlagShown: () => void;
 }) {
   const rows =
@@ -1541,7 +1583,13 @@ function UnfiledDisclosureNotice({
   return (
     <>
       {flagged && <UnrecordedRunAlert onShown={onFlagShown} />}
-      {mayHaveSent.length > 0 && <MayHaveSentAlert runs={mayHaveSent} />}
+      {mayHaveSent.length > 0 && (
+        <MayHaveSentAlert
+          runs={mayHaveSent}
+          runInFlight={runInFlight}
+          onRemove={onRemoveMayHaveSent}
+        />
+      )}
       {read?.kind === "unreadable" && (
         <Alert
           color="warn"
@@ -1612,17 +1660,49 @@ function UnfiledDisclosureNotice({
   );
 }
 
+/** Remove the entry of one run that may have sent, on the press of `button`. */
+type RemoveMayHaveSent = (
+  run: { at: string; when: string },
+  button: HTMLElement,
+) => Promise<void>;
+
 /**
  * The runs whose note that they may have sent still stands, each by the time it
  * was about to send: a run that did not finish, one that could not clear its
  * note, and one still going in another tab. A run's record can be in the
- * accounting all the same, so the copy does not say there is none.
+ * accounting all the same, so the copy does not say there is none. Each has a
+ * button that removes its entry once the operator has checked it, disabled
+ * while a run of the exchange is under way.
  */
 function MayHaveSentAlert({
   runs,
+  runInFlight,
+  onRemove,
 }: {
-  runs: ReadonlyArray<{ key: string; when: string }>;
+  runs: ReadonlyArray<{ at: string; when: string }>;
+  runInFlight: boolean;
+  onRemove: RemoveMayHaveSent;
 }) {
+  const [removeFailed, setRemoveFailed] = useState(false);
+  // A second press during the write would meet the first one's lock and report
+  // a failure. Disabling the button instead would drop its focus.
+  const removing = useRef(false);
+  const idPrefix = useId();
+
+  function remove(
+    run: { at: string; when: string },
+    button: HTMLElement,
+  ): void {
+    if (removing.current) return;
+    removing.current = true;
+    setRemoveFailed(false);
+    void onRemove(run, button)
+      .catch(() => setRemoveFailed(true))
+      .finally(() => {
+        removing.current = false;
+      });
+  }
+
   return (
     <Alert
       color="warn"
@@ -1638,9 +1718,19 @@ function MayHaveSentAlert({
         {runs.length === 1 ? "this run" : "these runs"}. Some, all, or none of
         your data may have reached your partner.
       </p>
-      {runs.map(({ key, when }) => (
-        <div key={key} className={styles.dlRow}>
-          <span className={styles.dlLabel}>{when}</span>
+      {runs.map((run) => (
+        <div key={run.at} className={styles.dlRow}>
+          <span id={`${idPrefix}-${run.at}`} className={styles.dlLabel}>
+            {run.when}
+          </span>
+          <Button
+            variant="default"
+            aria-describedby={`${idPrefix}-${run.at}`}
+            disabled={runInFlight}
+            onClick={(event) => remove(run, event.currentTarget)}
+          >
+            I have checked this run
+          </Button>
         </div>
       ))}
       <p>
@@ -1649,6 +1739,18 @@ function MayHaveSentAlert({
         {runs.length === 1 ? "this run" : "these runs"}. Your partner can tell
         you whether they received anything. You can run this exchange again.
       </p>
+      {runInFlight && (
+        <p className={styles.small}>
+          A run of this exchange is under way. You can remove a run from this
+          warning once it ends.
+        </p>
+      )}
+      {removeFailed && (
+        <p className={styles.small}>
+          Could not remove the run. Try again once no run of this exchange is
+          under way.
+        </p>
+      )}
     </Alert>
   );
 }

@@ -456,7 +456,7 @@ describe("the runs the accounting is short", () => {
       noted[0].at,
     ]);
     expect(mayHaveSentRuns(noted)).toEqual([
-      { key: noted[1].at, when: dateTimeLabel(new Date(noted[1].at)) },
+      { at: noted[1].at, when: dateTimeLabel(new Date(noted[1].at)) },
     ]);
   });
 });

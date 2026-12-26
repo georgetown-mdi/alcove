@@ -842,9 +842,10 @@ export function runManagedExchangeInBrowser(
 
   /** Tell the operator, before any contact, of each earlier run whose note
    * that it may have sent still stands, until a run that completed or failed is
-   * recorded after it; the exchange's page goes on showing it. A missed window
-   * does not count, since it can be stamped with no run made. This run holds
-   * the lock, so none of them is still going in this browser. */
+   * recorded after it; the exchange's page shows it until the operator removes
+   * it. A missed window does not count, since it can be stamped with no run
+   * made. This run holds the lock, so none of them is still going in this
+   * browser. */
   async function reportRunsThatMayHaveSent(
     current: RunnableManagedExchangeRecord,
   ): Promise<void> {

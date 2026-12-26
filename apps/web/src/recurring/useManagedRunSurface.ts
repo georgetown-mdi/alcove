@@ -13,12 +13,20 @@ import {
   trustManagedExchangePartnerCertificate,
   updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
+import {
+  dropMayHaveSentRun,
+  fileUnfiledDisclosures,
+  readUnfiledDisclosures,
+} from "@psi/unfiledDisclosureStore";
 import { clearParkedResults } from "@psi/parkedResultsStore";
 import { exportManagedBackup } from "@psi/managed/managedExchangeExport";
-import { fileUnfiledDisclosures } from "@psi/unfiledDisclosureStore";
 import { resetDisclosureAccounting } from "@psi/disclosureAccountingStore";
 import { routeConfirmationReply } from "@psi/managed/managedFailureConfirmation";
 
+import {
+  ManagedExchangeLockUnavailableError,
+  withManagedExchangeLock,
+} from "@psi/managed/managedExchangeLock";
 import {
   ManagedReinviteTermsRefusedError,
   canReinviteFromRecord,
@@ -32,7 +40,6 @@ import {
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
 import { MANAGED_EXCHANGE_ARTIFACT_MIME } from "@psi/managed/managedExchangeArtifact";
-import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
 import { ManagedPartnerCertificateRefusalChangedError } from "@psi/managed/managedRecordPartnerCertificate";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
 import { stopWaitingManagedWindowRun } from "@psi/managed/managedWindowRuns";
@@ -184,6 +191,10 @@ export interface ManagedRunSurfaceHost {
   /** File the disclosures the unfiled-run note retained, then re-read; rejects
    * where the store refused it or the accounting cannot be appended to. */
   fileUnfiled: () => Promise<void>;
+  /** Remove the entry of the run that may have sent at `at`, which the operator
+   * has checked. Rejects, removing nothing, while a run of the exchange holds
+   * its lock or where the write fails. */
+  removeMayHaveSentRun: (at: string) => Promise<void>;
   /** Delete the accounting this build cannot read, then re-read; rejects on a
    * store failure. */
   resetAccounting: () => Promise<void>;
@@ -852,6 +863,18 @@ export function useManagedRunSurface(
     readAccountingAgain();
   }
 
+  // Under the run lock, since a run's entry is the only statement of it until
+  // the run ends. The note alone is read again, so the section stays on screen.
+  async function removeMayHaveSentRun(at: string): Promise<void> {
+    await withManagedExchangeLock(id, () => dropMayHaveSentRun(id, at), {
+      ifAvailable: true,
+    });
+    dispatchSurface({
+      type: "unfiled-disclosures-read",
+      read: await readUnfiledDisclosures(id),
+    });
+  }
+
   // Destroy the accounting this build cannot read, then re-read it: the surface
   // shows what the store holds afterwards, so a delete that did not take leaves
   // the unreadable state standing rather than a stale empty one.
@@ -937,6 +960,7 @@ export function useManagedRunSurface(
     grantWorkingFolder,
     stopUsingWorkingFolder,
     fileUnfiled,
+    removeMayHaveSentRun,
     resetAccounting,
     retryAccountingRead,
     retryParkedResultsRead,

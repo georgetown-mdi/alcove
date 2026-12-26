@@ -1835,8 +1835,10 @@ file no record either, and this browser cannot tell whether your partner
 received them. The page lists that run by its time as one that may have sent
 your columns, and the exchange's next run says so as it starts. If you keep an
 account of disclosures, check that it has that run; your partner can tell you
-whether they received anything. There is nothing to clear, and you can run the
-exchange again.
+whether they received anything. You can run the exchange again. Once you have
+checked a run, press "I have checked this run" beside it: that removes it from
+the warning and changes nothing else. The button is unavailable while a run of
+the exchange is under way.
 
 Filing can fail again for the same reason, most often an accounting this version
 cannot read: clear it first (below), then add the records again.

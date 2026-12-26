@@ -9,12 +9,12 @@
  * Three operations, one per state the shortfall can be in: note it as the run
  * ends, read it at the next visit, and file the retained records once the store
  * takes them. Two more keep the entry a run notes just before it sends: note
- * that it may have sent, and drop that entry once the run has filed its record
- * or where it owes none; a run that notes that it could not file drops the
- * entry in that same transaction. The filing is the append the run would have
- * made -- the accounting's own pure append, idempotent on the record's binding
- * nonce -- so a retry that reaches the store twice cannot inflate the count of
- * disclosures.
+ * that it may have sent, and drop that entry once the run has filed its record,
+ * where it owes none, or once the operator has checked the run; a run that
+ * notes that it could not file drops the entry in that same transaction. The
+ * filing is the append the run would have made -- the accounting's own pure
+ * append, idempotent on the record's binding nonce -- so a retry that reaches
+ * the store twice cannot inflate the count of disclosures.
  *
  * Filing what the note retained writes the note and the accounting in ONE
  * transaction, so an entry cannot be dropped from the note without landing in
@@ -252,8 +252,8 @@ export async function noteMayHaveSentRun(
 
 /**
  * Drop the entry {@link noteMayHaveSentRun} left at `at`, for a run that filed
- * its record or ended owing none. Where no such entry is stored, nothing is
- * written.
+ * its record or ended owing none, or for the operator who has checked a run
+ * that has ended. Where no such entry is stored, nothing is written.
  *
  * @throws as {@link noteMayHaveSentRun} does.
  */
