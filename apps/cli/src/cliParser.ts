@@ -46,6 +46,9 @@ import {
 } from "./usageHints";
 import { endRun } from "./util/exit";
 import { joinFingerprintFlagValues } from "./util/fingerprintFlags";
+import { parseOrExit } from "./util/flags";
+import { readOnOffFlags } from "./util/onOffFlags";
+import type { OnOffFlagTable } from "./util/onOffFlags";
 import { protectBareDashes, restoreBareDashes } from "./util/stdinDash";
 
 /**
@@ -101,6 +104,68 @@ function failUsage(message: string): never {
 }
 
 /**
+ * The on/off flags yargs itself acts on, before it runs any command's builder,
+ * so their values are read before yargs is given the command line.
+ */
+const HELP_AND_VERSION_FLAGS: OnOffFlagTable = {
+  boolean: ["help", "version"],
+  alias: { help: ["h"], version: ["V"] },
+};
+
+/**
+ * Whether a positional of `command`, written as it is registered, can be a file
+ * or folder: one named as a URL cannot.
+ */
+function takesPaths(command: string): boolean {
+  return (
+    command === "$0" ||
+    [...command.matchAll(/[<[]([^\]>]+)[\]>]/g)].some(
+      ([, name]) => !name!.endsWith("url"),
+    )
+  );
+}
+
+/**
+ * Have every command and subcommand registered on `cli` read the values of its
+ * on/off flags ({@link readOnOffFlags}) once its builder has declared them.
+ *
+ * yargs parses the command line again after the builder returns, from the same
+ * array `yargs()` was given, so the values are rewritten in `args` in place. A
+ * refusal ends the run there, before validation and any handler. A builder run
+ * only to print help or the version refuses nothing.
+ */
+function readOnOffFlagsOfCommands(cli: Argv, args: string[]): void {
+  type Builder = (command: Argv, helpOrVersionSet: boolean) => unknown;
+  type Register = (
+    command: string,
+    description: string | false,
+    builder: Builder,
+    ...rest: unknown[]
+  ) => Argv;
+  const register = cli.command.bind(cli) as unknown as Register;
+  const registerReading: Register = (command, description, builder, ...rest) =>
+    register(
+      command,
+      description,
+      (built, helpOrVersionSet) => {
+        const result = builder(built, helpOrVersionSet);
+        if (!helpOrVersionSet) {
+          const table = (
+            built as unknown as { getOptions(): OnOffFlagTable }
+          ).getOptions();
+          const read = parseOrExit(() =>
+            readOnOffFlags(args, table, takesPaths(command)),
+          );
+          args.splice(0, args.length, ...read);
+        }
+        return result;
+      },
+      ...rest,
+    );
+  cli.command = registerReading as unknown as Argv["command"];
+}
+
+/**
  * Build the configured Alcove yargs parser for `argv`, up to but NOT including
  * `.parseAsync()`. Kept separate from the entry point (`index.ts`) so importing
  * it has no side effect: the entry point drives it against the real process argv,
@@ -109,7 +174,15 @@ function failUsage(message: string): never {
  * a test may parse repeatedly.
  */
 export function buildCli(argv: string[]): Argv {
-  const cli = yargs(protectBareDashes(joinFingerprintFlagValues(argv)));
+  const args = parseOrExit(() =>
+    readOnOffFlags(
+      protectBareDashes(joinFingerprintFlagValues(argv)),
+      HELP_AND_VERSION_FLAGS,
+      false,
+    ),
+  );
+  const cli = yargs(args);
+  readOnOffFlagsOfCommands(cli, args);
   registerMovedCommands(cli, []);
   return (
     cli
