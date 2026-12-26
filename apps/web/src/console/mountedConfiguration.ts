@@ -918,27 +918,29 @@ export const CONFIGURATION_SAVE_BUSY =
  * the console could not open again. */
 export const REOPEN_CONFIGURATION_LABEL = "Open alcove.yaml again";
 
-/** What the review step says when the save did not answer. */
-export const CONFIGURATION_SAVE_UNAVAILABLE =
-  "The console did not answer, so your changes were not saved to " +
-  "alcove.yaml. Save again.";
+/** What the review step says once the file is opened again after a save the
+ * console did not confirm. */
+export const CONFIGURATION_SAVE_UNCONFIRMED = {
+  title: "Your changes may not be saved to alcove.yaml",
+  message:
+    "The console did not confirm the save. Check these steps, redo any " +
+    "change they no longer show, then try again.",
+} as const;
 
-/** Whether the console may have written `alcove.yaml` on a save that ended in
- * `answer`, so what the page held from the earlier file may no longer hold: a
- * save it wrote, and one whose answer the page did not get. */
-export function configurationMayBeRewritten(
+/** Whether a save's `answer` says the console wrote `alcove.yaml`, which it
+ * then opens again, so what the page held from the earlier file no longer
+ * holds. */
+export function configurationRewritten(
   answer: ConfigurationHandBackAnswer,
 ): boolean {
-  return (
-    answer.kind === "unavailable" ||
-    (answer.kind === "written" && answer.unchanged !== true)
-  );
+  return answer.kind === "written" && answer.unchanged !== true;
 }
 
 /** The save state one answer from the console leaves for `sent`, what of the
- * steps the save covered. */
+ * steps the save covered. A save it did not confirm leaves none: the file is
+ * opened again ({@link CONFIGURATION_SAVE_UNCONFIRMED}). */
 export function configurationSaveState(
-  answer: ConfigurationHandBackAnswer,
+  answer: Exclude<ConfigurationHandBackAnswer, { kind: "unavailable" }>,
   sent: object,
 ): ConfigurationSaveState {
   switch (answer.kind) {
@@ -963,8 +965,6 @@ export function configurationSaveState(
       };
     case "busy":
       return { status: "failed", message: CONFIGURATION_SAVE_BUSY };
-    case "unavailable":
-      return { status: "failed", message: CONFIGURATION_SAVE_UNAVAILABLE };
   }
 }
 

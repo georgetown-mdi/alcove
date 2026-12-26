@@ -61,7 +61,7 @@ describe("makeConsoleTermsUpdate", () => {
     [
       "a made update with no file",
       answering({ status: "made", update: UPDATE }),
-      { kind: "error" },
+      { kind: "unconfirmed" },
     ],
     [
       "a made update whose file is not one the command line names",
@@ -70,12 +70,12 @@ describe("makeConsoleTermsUpdate", () => {
         update: UPDATE,
         file: { name: "../alcove.yaml", written: true },
       }),
-      { kind: "error" },
+      { kind: "unconfirmed" },
     ],
     [
       "a made update whose written file has no name",
       answering({ status: "made", update: UPDATE, file: { written: true } }),
-      { kind: "error" },
+      { kind: "unconfirmed" },
     ],
     [
       "a made update whose file is neither written nor not",
@@ -84,7 +84,7 @@ describe("makeConsoleTermsUpdate", () => {
         update: UPDATE,
         file: { ...WRITTEN, written: "yes" },
       }),
-      { kind: "error" },
+      { kind: "unconfirmed" },
     ],
     [
       "a made update the CLI warned about",
@@ -109,7 +109,7 @@ describe("makeConsoleTermsUpdate", () => {
         file: WRITTEN,
         cliWarning: null,
       }),
-      { kind: "error" },
+      { kind: "unconfirmed" },
     ],
     [
       "a refusal with the CLI's message",
@@ -135,14 +135,15 @@ describe("makeConsoleTermsUpdate", () => {
       { kind: "exchange-running" },
     ],
     ["another request", answering(undefined, 409), { kind: "busy" }],
-    ["a timeout", answering({ status: "timeout" }), { kind: "error" }],
-    ["an error", answering({ status: "error" }), { kind: "error" }],
-    ["a shutdown", answering(undefined, 503), { kind: "error" }],
-    ["no answer", failing, { kind: "error" }],
+    ["a timeout", answering({ status: "timeout" }), { kind: "unconfirmed" }],
+    ["an error", answering({ status: "error" }), { kind: "unconfirmed" }],
+    ["a shutdown", answering(undefined, 503), { kind: "unconfirmed" }],
+    ["a request turned down", answering(undefined, 404), { kind: "error" }],
+    ["no answer", failing, { kind: "unconfirmed" }],
     [
       "an update with padding",
       answering({ status: "made", update: `${UPDATE}=`, file: WRITTEN }),
-      { kind: "error" },
+      { kind: "unconfirmed" },
     ],
     [
       "an update over the bound",
@@ -151,14 +152,18 @@ describe("makeConsoleTermsUpdate", () => {
         update: `${"A".repeat(MAX_ENCODED_TERMS_UPDATE_LENGTH)}.B`,
         file: WRITTEN,
       }),
-      { kind: "error" },
+      { kind: "unconfirmed" },
     ],
     [
       "a refusal whose message is not text",
       answering({ status: "refused", cliMessage: 7 }),
-      { kind: "error" },
+      { kind: "unconfirmed" },
     ],
-    ["an unknown status", answering({ status: "applied" }), { kind: "error" }],
+    [
+      "an unknown status",
+      answering({ status: "applied" }),
+      { kind: "unconfirmed" },
+    ],
   ])("%s", async (_name, fetchImpl, outcome) => {
     expect(await makeConsoleTermsUpdate(fetchImpl)).toEqual(outcome);
   });
@@ -273,7 +278,7 @@ describe("applyConsoleTermsUpdate", () => {
     [
       "a refusal whose message is not text",
       answering({ status: "refused", cliMessage: 7 }),
-      { kind: "error" },
+      { kind: "unconfirmed" },
     ],
     [
       "a changed file",
@@ -286,15 +291,22 @@ describe("applyConsoleTermsUpdate", () => {
       { kind: "exchange-running" },
     ],
     ["another request", answering(undefined, 409), { kind: "busy" }],
-    ["a timeout", answering({ status: "timeout" }), { kind: "error" }],
+    ["a timeout", answering({ status: "timeout" }), { kind: "unconfirmed" }],
+    ["an error", answering({ status: "error" }), { kind: "unconfirmed" }],
+    ["a shutdown", answering(undefined, 503), { kind: "unconfirmed" }],
+    ["a body over the cap", answering(undefined, 413), { kind: "error" }],
     ["a malformed body", answering(undefined, 400), { kind: "error" }],
     [
       "a file status the apply never answers",
       answering({ status: "file-unavailable" }),
-      { kind: "error" },
+      { kind: "unconfirmed" },
     ],
-    ["no answer", failing, { kind: "error" }],
-    ["an unknown status", answering({ status: "made" }), { kind: "error" }],
+    ["no answer", failing, { kind: "unconfirmed" }],
+    [
+      "an unknown status",
+      answering({ status: "made" }),
+      { kind: "unconfirmed" },
+    ],
   ])("%s", async (_name, fetchImpl, outcome) => {
     expect(
       await applyConsoleTermsUpdate(

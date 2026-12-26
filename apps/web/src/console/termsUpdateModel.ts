@@ -34,11 +34,19 @@ import type { SecretsEntriesResult } from "@psi/jobClient/sftpAuthoringClient";
 import type { TermsProposalApplyOutcome } from "@psi/jobClient/termsProposalClient";
 import type { WorkingFolderFileChooserText } from "./workingFolderFileChooserModel";
 
+/** The outcomes the review step shows beside the action. After one the
+ * console did not confirm, the file is opened again
+ * ({@link TERMS_UPDATE_UNCONFIRMED}). */
+export type ShownTermsUpdateOutcome = Exclude<
+  TermsUpdateOutcome,
+  { kind: "unconfirmed" }
+>;
+
 /** Where making a terms update from the opened configuration stands. */
 export type ConsoleTermsUpdateState =
   | { status: "idle" }
   | { status: "making" }
-  | { status: "done"; outcome: TermsUpdateOutcome };
+  | { status: "done"; outcome: ShownTermsUpdateOutcome };
 
 /** The state before any update is asked for. */
 export const CONSOLE_TERMS_UPDATE_IDLE: ConsoleTermsUpdateState = {
@@ -130,7 +138,7 @@ export function termsUpdateNextStep(file: TermsUpdateFileAnswer): string {
  * was not, whose reason the command's warning gives; undefined for any
  * other outcome. */
 export function termsUpdateFileLine(
-  outcome: TermsUpdateOutcome,
+  outcome: ShownTermsUpdateOutcome,
 ): { message: string; written: boolean } | undefined {
   if (outcome.kind !== "made") return undefined;
   const { file } = outcome;
@@ -163,6 +171,15 @@ export const TERMS_UPDATE_NOT_MADE_TEXT = {
     "An exchange is using this folder's files. Make the update after it ends.",
   busy: "The console is still changing alcove.yaml. Try again in a moment.",
   error: "The terms update could not be made. Try again.",
+} as const;
+
+/** What the review step says once the file is opened again after an update
+ * the console did not confirm. */
+export const TERMS_UPDATE_UNCONFIRMED = {
+  title: "The terms update may not have been made",
+  message:
+    "The console did not confirm the terms update. Check the terms on these " +
+    "steps, then make the update again.",
 } as const;
 
 /**
@@ -200,7 +217,7 @@ const TERMS_UPDATE_WARNED_LEAD =
 /** The notice beside a made update the CLI warned about, its own warning
  * escaped here; undefined where it gave none. */
 export function termsUpdateWarningNotice(
-  outcome: TermsUpdateOutcome,
+  outcome: ShownTermsUpdateOutcome,
 ): string | undefined {
   return outcome.kind === "made" && outcome.cliWarning !== undefined
     ? `${TERMS_UPDATE_WARNED_LEAD} ${cliMessageSentence(outcome.cliWarning)}`
@@ -380,6 +397,12 @@ export const TERMS_APPLY_APPLIED_TEXT =
   "Your partner's terms were written to alcove.yaml and opened here. Review " +
   "them before you start the exchange.";
 
+/** What the review step says once the file is opened again after an apply
+ * the console did not confirm. */
+export const TERMS_APPLY_UNCONFIRMED_TEXT =
+  "The console did not confirm that the update was applied, so it may or may " +
+  "not be. The steps show what the file holds now.";
+
 const TERMS_APPLY_REFUSED_LEAD =
   "The command line did not apply the terms update.";
 
@@ -403,6 +426,8 @@ export function termsApplyStatusLine(outcome: TermsApplyOutcome): string {
   switch (outcome.kind) {
     case "applied":
       return TERMS_APPLY_APPLIED_TEXT;
+    case "unconfirmed":
+      return TERMS_APPLY_UNCONFIRMED_TEXT;
     case "refused":
       return [
         TERMS_APPLY_REFUSED_LEAD,
@@ -548,7 +573,7 @@ export function termsPreviewStatusLine(
 /** The line a finished request shows, the CLI's own message escaped here;
  * undefined for a made update, which shows the update instead. */
 export function termsUpdateStatusLine(
-  outcome: TermsUpdateOutcome,
+  outcome: ShownTermsUpdateOutcome,
 ): string | undefined {
   switch (outcome.kind) {
     case "made":

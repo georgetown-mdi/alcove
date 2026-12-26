@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   TERMS_APPLY_APPLIED_TEXT,
   TERMS_APPLY_NOT_APPLIED_TEXT,
+  TERMS_APPLY_UNCONFIRMED_TEXT,
   TERMS_PREVIEW_CHECKING_TEXT,
   TERMS_PREVIEW_LEAD,
   TERMS_PREVIEW_NOT_LISTED_TEXT,
@@ -254,6 +255,13 @@ describe("what applying a pasted update says", () => {
     expect(TERMS_APPLY_NOT_APPLIED_TEXT["exchange-running"]).toMatch(
       /after it ends/,
     );
+  });
+
+  test("an apply the console did not confirm says it may be applied, never that it was not", () => {
+    const line = termsApplyStatusLine({ kind: "unconfirmed" });
+    expect(line).toBe(TERMS_APPLY_UNCONFIRMED_TEXT);
+    expect(line).toMatch(/may or may not be/);
+    expect(line).not.toBe(TERMS_APPLY_NOT_APPLIED_TEXT.error);
   });
 
   test("a list that changed by the apply says the update was checked again and to review the changes", () => {

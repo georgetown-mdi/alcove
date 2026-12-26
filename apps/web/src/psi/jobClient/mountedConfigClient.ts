@@ -338,11 +338,11 @@ export type ConfigurationHandBackAnswer =
     }
   /** Another save is running. */
   | { kind: "busy" }
-  /** The request did not answer -- a network fault, or a non-2xx that is not
-   * a refusal. */
+  /** Whether the file was written is not known: a network fault, a 5xx, or a
+   * body that does not say it was. */
   | { kind: "unavailable" };
 
-/** The refusal text when a 400 carried none. */
+/** The refusal text when a refusal carried none. */
 const UNNAMED_HAND_BACK_REFUSAL =
   "The console did not save your changes to alcove.yaml. Check the " +
   "settings, then save again.";
@@ -408,7 +408,7 @@ async function sendConfigurationSave(
       body: JSON.stringify(sent),
     });
     if (response.status === 409) return { kind: "busy" };
-    if (response.status === 400) {
+    if (response.status >= 400 && response.status < 500) {
       const body: unknown = await readJsonOrNull(
         response,
         MAX_JOB_STATUS_RESPONSE_BYTES,

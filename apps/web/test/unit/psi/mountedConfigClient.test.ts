@@ -392,6 +392,30 @@ describe("saving an opened configuration's settings", () => {
     });
   });
 
+  test.each([404, 413])(
+    "a %i wrote nothing, so it is a refusal",
+    async (status) => {
+      const { fetchImpl } = answering(status, undefined);
+      expect(await saveOpenedConfigurationSettings({}, fetchImpl)).toEqual({
+        kind: "refused",
+        error:
+          "The console did not save your changes to alcove.yaml. Check the " +
+          "settings, then save again.",
+      });
+    },
+  );
+
+  test.each<[string, typeof fetch]>([
+    ["a 500", answering(500, undefined).fetchImpl],
+    ["a shutdown", answering(503, undefined).fetchImpl],
+    ["a body that does not say it was written", answering(200, {}).fetchImpl],
+    ["no answer", () => Promise.reject(new TypeError("failed"))],
+  ])("%s leaves the write unknown", async (_name, fetchImpl) => {
+    expect(await saveOpenedConfigurationSettings({}, fetchImpl)).toEqual({
+      kind: "unavailable",
+    });
+  });
+
   test("a refused edit carries why", async () => {
     const { fetchImpl } = answering(400, {
       error: "Your changes were not saved to alcove.yaml.",

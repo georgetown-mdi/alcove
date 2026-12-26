@@ -8,7 +8,6 @@ import {
   CONFIGURATION_READ_UNAVAILABLE,
   CONFIGURATION_SAVED,
   CONFIGURATION_SAVE_BUSY,
-  CONFIGURATION_SAVE_UNAVAILABLE,
   IN_PLACE_IDENTITY_WRITTEN_NOTICE,
   MOUNTED_CONFIGURATION_UNREAD,
   NO_CONFIGURATION_IN_FOLDER,
@@ -19,8 +18,8 @@ import {
   SETTINGS_SAVED_REOPEN_REFUSED,
   carriedThroughNotice,
   columnsNotCoveredNotice,
-  configurationMayBeRewritten,
   configurationNotSavedLine,
+  configurationRewritten,
   configurationSaveShown,
   configurationSaveState,
   configurationSaveWarnings,
@@ -310,29 +309,29 @@ describe("a webrtc configuration stating a relay", () => {
     expect(mountedConfigurationNotices(state, {}).warnings).toEqual([]);
   });
 
-  test("only a save that changed the file, or whose answer is not known, may have rewritten it", () => {
-    expect(configurationMayBeRewritten({ kind: "written" })).toBe(true);
+  test("only a save that wrote and changed the file rewrote it", () => {
+    expect(configurationRewritten({ kind: "written" })).toBe(true);
     expect(
-      configurationMayBeRewritten({
+      configurationRewritten({
         kind: "written",
         reopenRefusal: "Not valid.",
       }),
     ).toBe(true);
+    expect(configurationRewritten({ kind: "written", unchanged: true })).toBe(
+      false,
+    );
     expect(
-      configurationMayBeRewritten({ kind: "written", unchanged: true }),
+      configurationRewritten({ kind: "refused", error: "Change them." }),
     ).toBe(false);
     expect(
-      configurationMayBeRewritten({ kind: "refused", error: "Change them." }),
-    ).toBe(false);
-    expect(
-      configurationMayBeRewritten({
+      configurationRewritten({
         kind: "refused",
         error: "Open it again.",
         changedSinceOpened: true,
       }),
     ).toBe(false);
-    expect(configurationMayBeRewritten({ kind: "busy" })).toBe(false);
-    expect(configurationMayBeRewritten({ kind: "unavailable" })).toBe(true);
+    expect(configurationRewritten({ kind: "busy" })).toBe(false);
+    expect(configurationRewritten({ kind: "unavailable" })).toBe(false);
   });
 
   test("a save leaves the state its answer names", () => {
@@ -346,10 +345,6 @@ describe("a webrtc configuration stating a relay", () => {
         HAND_BACK,
       ),
     ).toEqual({ status: "failed", message: "Change them." });
-    expect(configurationSaveState({ kind: "unavailable" }, HAND_BACK)).toEqual({
-      status: "failed",
-      message: CONFIGURATION_SAVE_UNAVAILABLE,
-    });
     expect(
       configurationSaveState({ kind: "written", unchanged: true }, HAND_BACK),
     ).toEqual({
@@ -419,7 +414,7 @@ describe("a webrtc configuration stating a relay", () => {
     expect(configurationSaveShown(saved, undefined)).toEqual({
       status: "idle",
     });
-    const failed = configurationSaveState({ kind: "unavailable" }, HAND_BACK);
+    const failed = configurationSaveState({ kind: "busy" }, HAND_BACK);
     expect(
       configurationSaveShown(failed, { ...HAND_BACK, csvDelimiter: ";" }),
     ).toEqual(failed);

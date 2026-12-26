@@ -173,12 +173,13 @@ import {
 import { consoleAcquiredCsv } from "@console/consoleAcquiredCsv";
 
 import {
+  CONFIGURATION_SAVE_UNCONFIRMED,
   OPENED_CREDENTIAL_MISSING_TITLE,
   OPENED_SETTINGS_UNREADY,
   OPENED_SIGNALING_SERVER_UNREADABLE,
   REOPEN_CONFIGURATION_LABEL,
-  configurationMayBeRewritten,
   configurationNotSavedLine,
+  configurationRewritten,
   configurationSaveShown,
   configurationSaveState,
   connectionSettingsHeldNotice,
@@ -236,6 +237,7 @@ import {
   CONSOLE_TERMS_UPDATE_IDLE,
   TERMS_PREVIEW_DELAY_MS,
   TERMS_SAVE_AND_MAKE_IDLE,
+  TERMS_UPDATE_UNCONFIRMED,
   shownTermsPreview,
   termsApplyUpdate,
   termsPreviewSourceOf,
@@ -694,11 +696,10 @@ export function InviterScreen() {
   );
 
   // Each open and each close of the mounted configuration starts a generation,
-  // and so does each answer after which the console may have written it and
-  // opened it again: a written save, a made update and an applied one. What
-  // an action on the opened configuration reached is shown only under the
-  // generation it started in; the ref is the one an answer arriving later
-  // compares against.
+  // and so does each answer that says the console wrote it and opened it
+  // again: a written save, a made update and an applied one. What an action
+  // on the opened configuration reached is shown only under the generation it
+  // started in; the ref is the one an answer arriving later compares against.
   const configurationGeneration = useRef(0);
   const [shownConfigurationGeneration, setShownConfigurationGeneration] =
     useState(0);
@@ -707,9 +708,8 @@ export function InviterScreen() {
     setShownConfigurationGeneration(configurationGeneration.current);
     return configurationGeneration.current;
   }
-  // The console may have written the open configuration's file, which the
-  // screen does not read again: a new generation, whose check has yet to
-  // answer.
+  // The console wrote the open configuration's file, which the screen does
+  // not read again: a new generation, whose check has yet to answer.
   function markConfigurationRewritten(): void {
     nextConfigurationGeneration();
     dispatch({ type: "opened-configuration-rewritten" });
@@ -767,11 +767,35 @@ export function InviterScreen() {
     await readMountedConfiguration();
   }
   async function readMountedConfiguration(): Promise<void> {
+    setUnconfirmedWrite(undefined);
     dispatch({ type: "mounted-configuration-reading" });
     dispatch({
       type: "mounted-configuration-read",
       answer: await fetchMountedConfiguration(),
     });
+  }
+  // What the review step says of a save or a made update whose answer did not
+  // say whether alcove.yaml was written. The file is read again first, so the
+  // steps show what it holds before any run, and an edit it lacks is dropped.
+  const [unconfirmedWrite, setUnconfirmedWrite] = useState<
+    AlertContent | undefined
+  >(undefined);
+  const mountedConfigurationStatus = useRef(mountedConfiguration.status);
+  useEffect(() => {
+    mountedConfigurationStatus.current = mountedConfiguration.status;
+  }, [mountedConfiguration.status]);
+  function configurationStaysOpen(): boolean {
+    return (
+      mountedConfigurationStatus.current === "opened" ||
+      mountedConfigurationStatus.current === "reading"
+    );
+  }
+  async function readAfterUnconfirmedWrite(alert: AlertContent): Promise<void> {
+    if (!configurationStaysOpen()) return;
+    const generation = nextConfigurationGeneration();
+    await readMountedConfiguration();
+    if (generation === configurationGeneration.current)
+      setUnconfirmedWrite(alert);
   }
 
   // Where saving the opened configuration back to the folder stands. Cleared
@@ -883,6 +907,7 @@ export function InviterScreen() {
     const sent = currentHandBack;
     const { terms, saved } = termsToSave(editor, savesTerms);
     const generation = configurationGeneration.current;
+    setUnconfirmedWrite(undefined);
     const answer = await saveOpenedConfiguration(
       terms !== undefined
         ? { ...sent, ...terms }
@@ -896,23 +921,27 @@ export function InviterScreen() {
             }),
           ),
     );
+    if (answer.kind === "unavailable") return saveUnconfirmed();
     return {
       save: configurationSaveState(answer, sent),
       termsTaken: afterSave(answer, saved, generation),
     };
   }
-  // A save that may have written the file leaves it to a new check. A written
-  // save that sent the terms, of a configuration still the one open when it
-  // was sent, moves the terms the steps are compared against to
-  // those it wrote, which the console opened again; the terms it took, where
-  // it did.
+  async function saveUnconfirmed(): Promise<WrittenSave> {
+    await readAfterUnconfirmedWrite(CONFIGURATION_SAVE_UNCONFIRMED);
+    return { save: { status: "idle" }, termsTaken: undefined };
+  }
+  // A save that wrote the file leaves it to a new check. A written save that
+  // sent the terms, of a configuration still the one open when it was sent,
+  // moves the terms the steps are compared against to those it wrote, which
+  // the console opened again; the terms it took, where it did.
   function afterSave(
     answer: ConfigurationHandBackAnswer,
     savedTerms: ReturnType<typeof openedTermsSaved>,
     generation: number,
   ): string | undefined {
     const onTime = generation === configurationGeneration.current;
-    if (configurationMayBeRewritten(answer)) markConfigurationRewritten();
+    if (configurationRewritten(answer)) markConfigurationRewritten();
     if (
       !onTime ||
       savedTerms === undefined ||
@@ -929,6 +958,7 @@ export function InviterScreen() {
   // everything else the load filled, a pasted or chosen terms update included.
   function closeMountedConfiguration() {
     nextConfigurationGeneration();
+    setUnconfirmedWrite(undefined);
     if (isConsoleBuild()) void dropSuppliedCredentials();
     setPastedTermsUpdate("");
     setChosenTermsUpdateFile(undefined);
@@ -1142,13 +1172,14 @@ export function InviterScreen() {
   // A made update may rewrite alcove.yaml, which the console then opens
   // again, so it starts a configuration generation, as an applied update
   // does: a list of changes held from before is dropped and asked for again.
-  // One whose answer is not known may have rewritten it too.
   async function makeTermsUpdate(): Promise<void> {
     const generation = termsUpdateGeneration.current;
+    setUnconfirmedWrite(undefined);
     setTermsUpdate({ status: "making" });
     const outcome = await makeConsoleTermsUpdate();
-    if (outcome.kind === "made" || outcome.kind === "error")
-      markConfigurationRewritten();
+    if (outcome.kind === "unconfirmed")
+      return readAfterUnconfirmedWrite(TERMS_UPDATE_UNCONFIRMED);
+    if (outcome.kind === "made") markConfigurationRewritten();
     if (outcome.kind === "made" && outcome.file.written)
       setTermsUpdateFilesListed((listed) => listed + 1);
     if (generation !== termsUpdateGeneration.current) return;
@@ -1209,20 +1240,16 @@ export function InviterScreen() {
   // the configuration generation its outcome belongs to. Whether an apply is
   // in flight does not follow the generation: it holds from the start until
   // the answer arrives, across reopens and closes, so no second apply starts.
-  // An answer arriving under a later generation is dropped, except an applied
-  // one while a configuration is open: the file changed, so it is read again
-  // and the outcome belongs to that read. An apply whose answer is not known
-  // may have changed the file, so its outcome belongs to a new generation.
+  // An answer arriving under a later generation is dropped, except, while a
+  // configuration is open, one that applied the update or does not say whether
+  // it did: the file changed or may have, so it is read again and the outcome
+  // belongs to that read.
   const [termsApply, setTermsApply] = useState<{
     state: ConsoleTermsApplyState;
     generation: number;
   }>({ state: CONSOLE_TERMS_APPLY_IDLE, generation: 0 });
   const [termsApplying, setTermsApplying] = useState(false);
   const termsApplyInFlight = useRef(false);
-  const mountedConfigurationStatus = useRef(mountedConfiguration.status);
-  useEffect(() => {
-    mountedConfigurationStatus.current = mountedConfiguration.status;
-  }, [mountedConfiguration.status]);
   const termsApplyShown: ConsoleTermsApplyState = termsApplying
     ? { status: "applying" }
     : termsApply.generation === shownConfigurationGeneration
@@ -1296,7 +1323,8 @@ export function InviterScreen() {
   const termsApplyRequest = termsApplyUpdate(termsPreviewShown);
   // A `preview-changed` answer replaces the held list with the one the
   // console's check just listed, in the same update that ends the apply, so
-  // Apply is offered again only beside that list.
+  // Apply is offered again only beside that list. An update not known to be
+  // applied stays given, to be checked against the file as read again.
   async function applyTermsUpdate(): Promise<void> {
     if (termsApplyInFlight.current) return;
     const source = termsUpdateSource;
@@ -1315,25 +1343,20 @@ export function InviterScreen() {
         outcome: { ...outcome, kind: "preview" },
       });
     setTermsApplying(false);
-    if (outcome.kind !== "applied") {
-      if (outcome.kind === "error") markConfigurationRewritten();
+    if (outcome.kind !== "applied" && outcome.kind !== "unconfirmed") {
       if (onTime)
-        setTermsApply({
-          state: { status: "done", outcome },
-          generation: configurationGeneration.current,
-        });
+        setTermsApply({ state: { status: "done", outcome }, generation });
       return;
     }
-    if (source.kind === "pasted")
-      setPastedTermsUpdate((held) => (held === source.update ? "" : held));
-    else
-      setChosenTermsUpdateFile((held) =>
-        held?.choice === source.choice ? undefined : held,
-      );
-    const configurationOpen =
-      mountedConfigurationStatus.current === "opened" ||
-      mountedConfigurationStatus.current === "reading";
-    if (!onTime && !configurationOpen) return;
+    if (outcome.kind === "applied") {
+      if (source.kind === "pasted")
+        setPastedTermsUpdate((held) => (held === source.update ? "" : held));
+      else
+        setChosenTermsUpdateFile((held) =>
+          held?.choice === source.choice ? undefined : held,
+        );
+    }
+    if (!onTime && !configurationStaysOpen()) return;
     setTermsApply({
       state: { status: "done", outcome },
       generation: nextConfigurationGeneration(),
@@ -1424,6 +1447,7 @@ export function InviterScreen() {
       includeMatchingKey: choices.includeMatchingKey,
     });
     const generation = configurationGeneration.current;
+    setUnconfirmedWrite(undefined);
     const answer = await saveOpenedConfigurationSettings(
       ownSettingsSave(
         openedOwnSettings,
@@ -1435,6 +1459,7 @@ export function InviterScreen() {
           : undefined,
       ),
     );
+    if (answer.kind === "unavailable") return saveUnconfirmed();
     const connection =
       answer.kind === "written" ? answer.connection : undefined;
     if (answer.kind === "written")
@@ -3409,6 +3434,17 @@ export function InviterScreen() {
                     }
                   : {})}
               />
+              {unconfirmedWrite !== undefined && (
+                <Alert
+                  role="alert"
+                  color="error"
+                  title={unconfirmedWrite.title}
+                  icon={<IconAlertCircle />}
+                  mt="md"
+                >
+                  {unconfirmedWrite.message}
+                </Alert>
+              )}
               {createAlert !== undefined && (
                 <Alert
                   role="alert"

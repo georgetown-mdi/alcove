@@ -55,8 +55,8 @@ function isMapping(value: unknown): value is Record<string, unknown> {
 }
 
 /** The setting's key as it is printed: as the file spells it, `a.b[0].c`, each
- * name cut after a colon ({@link keyNameForMessage}), so two settings can have
- * one key. */
+ * name cut after a colon ({@link keyNameForMessage}) and otherwise as written,
+ * so two settings can have one key. */
 function keyOf(path: readonly Segment[]): string {
   return path
     .map((segment, index) => {

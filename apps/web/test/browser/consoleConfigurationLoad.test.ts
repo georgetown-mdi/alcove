@@ -26,6 +26,7 @@ import { USE_BUILT_IN_RULES_LABEL } from "@psi/authoring/advancedInvite";
 import {
   CLOSE_CONFIGURATION_LABEL,
   CONFIGURATION_SAVED,
+  CONFIGURATION_SAVE_UNCONFIRMED,
   CONFIGURATION_SAVE_WARNED_TITLE,
   CONFIGURATION_TERMS_NOT_SAVED,
   CREATE_INVITATION_LABEL,
@@ -67,11 +68,13 @@ import {
   TERMS_APPLY_INPUT_LABEL,
   TERMS_APPLY_NOT_APPLIED_TEXT,
   TERMS_APPLY_OFFER_TEXT,
+  TERMS_APPLY_UNCONFIRMED_TEXT,
   TERMS_PREVIEW_CHECKING_TEXT,
   TERMS_PREVIEW_LEAD,
   TERMS_PREVIEW_RETRY_LABEL,
   TERMS_UPDATE_FILE_LABEL,
   TERMS_UPDATE_FILE_LISTING_TEXT,
+  TERMS_UPDATE_UNCONFIRMED,
   termsApplyWithheldReason,
   termsUpdateFileUseLabel,
 } from "@console/termsUpdateModel";
@@ -400,8 +403,11 @@ function stubConfigRoute(
     rendezvous?: unknown;
     /** The body `GET /api/jobs/config` answers once a save was written. */
     afterSave?: unknown;
-    /** The body `GET /api/jobs/config` answers once an apply was applied. */
+    /** The body `GET /api/jobs/config` answers once an apply was applied, or
+     * its answer was lost. */
     afterApply?: unknown;
+    /** The body `GET /api/jobs/config` answers once an update was asked for. */
+    afterTermsUpdate?: unknown;
     secretsEntries?: Array<{ name: string; kind: "dir" | "file" }>;
     /** The body `GET /api/jobs/config/show` answers, no file by default. */
     configShow?: unknown;
@@ -500,8 +506,8 @@ function stubConfigRoute(
           status: "applied",
         };
         return (applyTermsRoute.gate ?? Promise.resolve()).then(() => {
-          if ((applyAnswer as { status?: string }).status === "applied")
-            applied = true;
+          const { status } = applyAnswer as { status?: string };
+          if (status === "applied" || status === "timeout") applied = true;
           return json(applyAnswer);
         });
       }
@@ -515,6 +521,11 @@ function stubConfigRoute(
         configReads.push(url);
         if (applied && mount.afterApply !== undefined)
           return json(mount.afterApply);
+        if (
+          termsUpdateAnswer.requests > 0 &&
+          mount.afterTermsUpdate !== undefined
+        )
+          return json(mount.afterTermsUpdate);
         return saved && mount.afterSave !== undefined
           ? json(mount.afterSave)
           : json(answer.body, answer.status);
@@ -2833,6 +2844,11 @@ describe("the review step of an opened configuration's run", () => {
       warnings?: Array<string>;
     },
     saveRefusal?: { error: string; reason?: string; detail?: string },
+    lost: {
+      saveAnswerLost?: true;
+      afterSave?: unknown;
+      afterTermsUpdate?: unknown;
+    } = {},
   ): Promise<void> {
     stubConfigRoute(
       {
@@ -2854,6 +2870,7 @@ describe("the review step of an opened configuration's run", () => {
         ...(afterApply !== undefined ? { afterApply } : {}),
         ...(saveAnswer !== undefined ? { saveAnswer } : {}),
         ...(saveRefusal !== undefined ? { saveRefusal } : {}),
+        ...lost,
       },
     );
     app.render(createElement(InviterScreen));
@@ -3786,16 +3803,103 @@ describe("the review step of an opened configuration's run", () => {
     ).toBeNull();
   });
 
-  test("an apply whose answer is lost checks the configuration again and keeps its message", async () => {
-    await goToReview();
-    await expect.poll(() => checkRoute.signals).toHaveLength(1);
-    applyTermsRoute.answers.push({});
+  const openedKeysLine = () =>
+    page.getByText(
+      `${CONFIG_DOCUMENT.linkageTerms.linkageKeys.length} keys, tried in order`,
+    );
+  const appliedKeysLine = () =>
+    page.getByText("1 key, tried in order", { exact: true });
+
+  test("an apply the console made whose answer is lost shows the file's new terms on the review step", async () => {
+    await goToReview({}, openedBody(appliedTerms()));
+    await expect.element(openedKeysLine()).toBeInTheDocument();
+    const reads = configReads.length;
+    applyTermsRoute.answers.push({ status: "timeout" });
     await applyPasted("PASTED-UPDATE");
-    await expect.poll(() => checkRoute.signals).toHaveLength(2);
+    await expect.element(appliedKeysLine()).toBeInTheDocument();
+    expect(configReads.length).toBe(reads + 1);
     await expect
-      .element(page.getByText(TERMS_APPLY_NOT_APPLIED_TEXT.error))
+      .element(page.getByText(TERMS_APPLY_UNCONFIRMED_TEXT))
       .toBeInTheDocument();
+    await expect
+      .element(page.getByLabelText(TERMS_APPLY_INPUT_LABEL))
+      .toHaveValue("PASTED-UPDATE");
+    expect(createdBodies).toEqual([]);
   });
+
+  test("a refused apply reads nothing again and keeps an unsaved edit", async () => {
+    await goToReview({ tokenMaxAgeDays: 30 }, openedBody(appliedTerms()));
+    await page
+      .getByRole("button", { name: /Receipts and record keeping/ })
+      .click();
+    const days = page.getByLabelText("Days of inactivity");
+    await userEvent.fill(days, "45");
+    const reads = configReads.length;
+    applyTermsRoute.answers.push({ status: "refused", cliMessage: "expired" });
+    await applyPasted("PASTED-UPDATE");
+    await expect
+      .element(page.getByText(/did not apply the terms update/))
+      .toBeInTheDocument();
+    expect(configReads.length).toBe(reads);
+    await expect.element(days).toHaveValue("45");
+  });
+
+  test("a made update whose answer is lost shows the file's terms and says it was not confirmed", async () => {
+    termsUpdateAnswer.body = { status: "timeout" };
+    await goToReview({}, undefined, undefined, undefined, {
+      afterTermsUpdate: openedBody(appliedTerms()),
+    });
+    await expect.element(openedKeysLine()).toBeInTheDocument();
+    await page
+      .getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL, exact: true })
+      .click();
+    await expect.element(appliedKeysLine()).toBeInTheDocument();
+    await expect
+      .element(page.getByText(TERMS_UPDATE_UNCONFIRMED.title))
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByRole("button", {
+          name: MAKE_TERMS_UPDATE_LABEL,
+          exact: true,
+        }),
+      )
+      .toBeEnabled();
+  });
+
+  test.each([
+    [
+      "Save",
+      () => page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }),
+    ],
+    ["the warning's action", () => saveAndMakeButton()],
+    [
+      "a start",
+      () => page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }),
+    ],
+  ])(
+    "a save by %s whose answer is lost shows the file's terms and starts nothing",
+    async (_name, action) => {
+      await goToReview({}, undefined, undefined, undefined, {
+        saveAnswerLost: true,
+        afterSave: openedBody(appliedTerms()),
+      });
+      await editTerms();
+      await action().click();
+      await expect.element(appliedKeysLine()).toBeInTheDocument();
+      await expect
+        .element(page.getByText(CONFIGURATION_SAVE_UNCONFIRMED.title))
+        .toBeInTheDocument();
+      expect(app.container.textContent).not.toContain(EDITED_TERMS_TITLE);
+      expect(createdBodies).toEqual([]);
+      expect(termsUpdateAnswer.requests).toBe(0);
+      await expect
+        .element(
+          page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }),
+        )
+        .toBeEnabled();
+    },
+  );
 
   test("a refused update's message goes once the configuration is opened again, and the pasted text stays", async () => {
     await goToReview();
