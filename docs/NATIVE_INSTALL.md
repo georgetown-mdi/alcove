@@ -17,8 +17,8 @@ Until one does, use the container image, or the [web app](WEB_APP.md), which nee
 
 - **It is a preview.** The installer is not signed, so Windows will warn you when you install it.
 - **It is for x64 computers**, those with an Intel or AMD processor.
-- **It is tested on GitHub's Windows machines**, with exchanges over SFTP, a shared folder on the same machine, and WebRTC.
-- **Not tested yet:** a Windows desktop, Windows on ARM, and an exchange through a network folder.
+- **It is tested on GitHub's Windows machines**, with command line exchanges over SFTP, a shared folder on the same machine, and WebRTC.
+- **Not tested yet:** a Windows desktop, Windows on ARM, an exchange through a network folder, an exchange completed from the console, an install by an account that is not an administrator, and an upgrade over an earlier version.
 
 ## What you give up
 
@@ -86,6 +86,9 @@ More: [Running it without a container](CONSOLE.md#running-it-without-a-container
    alcove exchange input.csv ./
    ```
 
+In PowerShell, put quotes around a file name that starts with `@`, as in `"@invitation.txt"`.
+Where a guide saves an invitation with `>`, use `| Set-Content -Encoding ascii invitation.txt` instead: Windows PowerShell's `>` writes a file that `alcove accept` refuses.
+
 In `alcove.yaml`, write the real path of a shared folder, not a container path such as `/rendezvous`.
 
 To set up a first exchange, follow [Your first recurring exchange](CLI.md#your-first-recurring-exchange).
@@ -134,6 +137,8 @@ What the checks mean: [Checking a network shared folder](CLI.md#checking-a-netwo
 
 Removing Alcove leaves your working folders and `%LOCALAPPDATA%\alcove`.
 Keep that folder if you will sign receipts again: a new signing key has a new fingerprint, which your partners must check and trust.
+Its `sftp-credentials` folder can hold an SFTP password or key you pasted into the console, and uninstalling does not delete it.
+If no scheduled run still uses it, delete `%LOCALAPPDATA%\alcove\sftp-credentials`.
 
 ## See also
 

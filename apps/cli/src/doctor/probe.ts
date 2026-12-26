@@ -660,10 +660,13 @@ export async function runProbe(
         fail(
           "name_resolution",
           `cannot resolve '${input.server}'.`,
-          "this machine looks names up with its own resolver, which may not " +
-            "use Windows' DNS suffix search list and has no NetBIOS name " +
-            "resolution, so a short server name that works in File Explorer " +
-            "can fail here.",
+          inImage
+            ? "this machine looks names up with its own resolver, which may " +
+                "not use Windows' DNS suffix search list and has no NetBIOS " +
+                "name resolution, so a short server name that works in File " +
+                "Explorer can fail here."
+            : "the server name may be wrong, or this computer may not be " +
+                "connected to the VPN or DNS server that knows it.",
           `on Windows, run Resolve-DnsName ${input.server} and use the full ` +
             "name or the address it prints. See " +
             (inImage

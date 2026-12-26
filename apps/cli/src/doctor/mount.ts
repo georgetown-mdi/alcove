@@ -1,6 +1,7 @@
 import fs from "node:fs";
 
 import { pathInFolder } from "@alcove/cli-contract/config-paths";
+import { defaultSigningFolder } from "@alcove/cli-contract/signing-identity-location";
 
 import { windowsTroubleshootingSection } from "../docLinks";
 import type { SmbMountInput } from "./smbEnvironment";
@@ -83,11 +84,49 @@ function errorCode(err: unknown): string {
   return (err as NodeJS.ErrnoException).code ?? "unknown error";
 }
 
+/**
+ * The words that differ between the container image, where the folder is a
+ * volume, and a machine that opens the folder itself.
+ */
+function wordingFor(inImage: boolean) {
+  if (inImage)
+    return {
+      unreadableAction:
+        "check that the volume is mounted at this path and that the " +
+        "container was started with it attached.",
+      realPathReference: ` See ${windowsTroubleshootingSection("Reading the real path from Windows")}`,
+      otherRunReached: "The mount reached the folder either way.",
+      writeRefusedMeaning:
+        "the mount reached a folder but Alcove cannot write in it. Either " +
+        "the account this container runs as does not own the folder, or it " +
+        "can open the folder but not create files in it, or the share is " +
+        "out of space.",
+      writeRefusedAction:
+        "see " +
+        windowsTroubleshootingSection("The folder cannot be written to"),
+    };
+  return {
+    unreadableAction:
+      "check the path, and that this folder opens on this computer, in File " +
+      "Explorer on Windows.",
+    realPathReference: "",
+    otherRunReached: "The folder opens either way.",
+    writeRefusedMeaning:
+      "the folder opens but Alcove cannot write in it. Either the account " +
+      "you are running as does not own the folder, or it can open the " +
+      "folder but not create files in it, or the share is out of space.",
+    writeRefusedAction:
+      "check that your account may create and change files in this folder, " +
+      "and that the share has free space.",
+  };
+}
+
 /** The marker cross-check: is the mounted folder the one the probe tested? */
 function markerCheck(
   directory: string,
   input: SmbMountInput,
   mountFs: MountFs,
+  wording: ReturnType<typeof wordingFor>,
 ): DoctorCheckRecord {
   if (input.marker === "" || input.token === "")
     return skipped(
@@ -115,8 +154,7 @@ function markerCheck(
         "somewhere, and a DFS path is the usual reason, because the " +
         "namespace and the real location can differ in all three.",
       "read the real path from the folder's Properties, DFS tab, and set " +
-        "SMB_SERVER, SMB_SHARE, and SMB_PATH from it. See " +
-        windowsTroubleshootingSection("Reading the real path from Windows"),
+        `SMB_SERVER, SMB_SHARE, and SMB_PATH from it.${wording.realPathReference}`,
     );
   }
   if (contents.trim() !== input.token)
@@ -124,8 +162,7 @@ function markerCheck(
       "marker",
       `${input.marker} is here but is not this run's file.`,
       "either someone else is setting up this same share right now, or an " +
-        "earlier run left the file behind. The mount reached the folder either " +
-        "way.",
+        `earlier run left the file behind. ${wording.otherRunReached}`,
       `to tell the two apart, delete ${input.marker} from the drop folder ` +
         "and run this again: if it comes back, you have company.",
     );
@@ -157,6 +194,7 @@ export function runMountChecks(
   mountFs: MountFs = nodeMountFs,
 ): DoctorReport {
   const checks: DoctorCheckRecord[] = [];
+  const wording = wordingFor(defaultSigningFolder().inImage);
   const at = (name: string): string => pathInFolder(directory, name);
 
   // A working name the checks cannot clear -- usually a directory someone left
@@ -190,8 +228,7 @@ export function runMountChecks(
         "the folder the exchange runs in is not there, or is not a directory " +
           "this process can list. Nothing about the share itself has been " +
           "established.",
-        "check that the volume is mounted at this path and that the container " +
-          "was started with it attached.",
+        wording.unreadableAction,
         { blocksRun: true },
       ),
     );
@@ -202,7 +239,7 @@ export function runMountChecks(
   }
   checks.push(ok("mount_readable", `${directory} is readable.`));
 
-  checks.push(markerCheck(directory, input, mountFs));
+  checks.push(markerCheck(directory, input, mountFs, wording));
 
   const writeBlocked = !clearName(WRITE_NAME)
     ? WRITE_NAME
@@ -229,12 +266,8 @@ export function runMountChecks(
       fail(
         "write_rename",
         `could not write and rename in this folder (${errorCode(err)}).`,
-        "the mount reached a folder but Alcove cannot write in it. Either " +
-          "the account this container runs as does not own the folder, or it " +
-          "can open the folder but not create files in it, or the share is " +
-          "out of space.",
-        "see " +
-          windowsTroubleshootingSection("The folder cannot be written to"),
+        wording.writeRefusedMeaning,
+        wording.writeRefusedAction,
       ),
     );
     clearName(WRITE_NAME);

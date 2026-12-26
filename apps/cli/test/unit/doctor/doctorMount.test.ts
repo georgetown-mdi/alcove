@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { SIGNING_FOLDER_VARIABLE } from "@alcove/cli-contract/signing-identity-location";
 
 import {
   MOUNT_CHECK_IDS,
@@ -197,11 +198,6 @@ describe("shares whose semantics differ from a local disk", () => {
     const check = checkById(report, "write_rename");
     expect(check.status).toBe("fail");
     expect(check.summary).toContain("EACCES");
-    expect(check.action).toBe(
-      "see 'The folder cannot be written to' on the troubleshooting page, " +
-        "https://github.com/georgetown-mdi/alcove/blob/main/support/" +
-        "windows-network-filedrop/troubleshooting.md",
-    );
     expect(overallOf(report)).toBe("fix_and_retry");
   });
 
@@ -354,5 +350,95 @@ describe("the marker token must match exactly", () => {
     const report = runMountChecks(directory, INPUT);
     expect(checkById(report, "marker").status).toBe("warn");
     expect(fs.existsSync(path.join(directory, MARKER))).toBe(true);
+  });
+});
+
+describe("the wording in the container image and outside it", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  const TROUBLESHOOTING_URL =
+    "https://github.com/georgetown-mdi/alcove/blob/main/support/" +
+    "windows-network-filedrop/troubleshooting.md";
+
+  const readOnly: MountFs = {
+    ...nodeMountFs,
+    writeFile: () => {
+      throw Object.assign(new Error("read-only"), { code: "EACCES" });
+    },
+  };
+
+  /** One run for each failure and warning whose text could name a container. */
+  function troubledRuns() {
+    const stale = tempDirectory();
+    fs.writeFileSync(path.join(stale, MARKER), "someone-else\n");
+    const occupied = tempDirectory();
+    for (const name of [".alcove-x.tmp", ".alcove-a.tmp"])
+      fs.mkdirSync(path.join(occupied, name));
+    return {
+      unreadable: runMountChecks(path.join(tempDirectory(), "absent"), INPUT),
+      noMarker: runMountChecks(tempDirectory(), INPUT),
+      staleMarker: runMountChecks(stale, INPUT),
+      writeRefused: runMountChecks(tempDirectory(), INPUT, readOnly),
+      occupied: runMountChecks(occupied, INPUT),
+    };
+  }
+
+  test("outside the image no check says anything about a container", () => {
+    vi.stubEnv(SIGNING_FOLDER_VARIABLE, "");
+    const runs = troubledRuns();
+
+    expect(JSON.stringify(runs)).not.toMatch(
+      /container|volume|mount reached|troubleshooting/i,
+    );
+    expect(checkById(runs.unreadable, "mount_readable").action).toBe(
+      "check the path, and that this folder opens on this computer, in File " +
+        "Explorer on Windows.",
+    );
+    expect(checkById(runs.noMarker, "marker").action).toBe(
+      "read the real path from the folder's Properties, DFS tab, and set " +
+        "SMB_SERVER, SMB_SHARE, and SMB_PATH from it.",
+    );
+    expect(checkById(runs.staleMarker, "marker").meaning).toMatch(
+      /The folder opens either way\.$/,
+    );
+    const refused = checkById(runs.writeRefused, "write_rename");
+    expect(refused.meaning).toBe(
+      "the folder opens but Alcove cannot write in it. Either the account " +
+        "you are running as does not own the folder, or it can open the " +
+        "folder but not create files in it, or the share is out of space.",
+    );
+    expect(refused.action).toBe(
+      "check that your account may create and change files in this folder, " +
+        "and that the share has free space.",
+    );
+  });
+
+  test("in the image the checks name the volume, the container and the troubleshooting page", () => {
+    vi.stubEnv(SIGNING_FOLDER_VARIABLE, "/run/signing");
+    const runs = troubledRuns();
+
+    expect(checkById(runs.unreadable, "mount_readable").action).toBe(
+      "check that the volume is mounted at this path and that the container " +
+        "was started with it attached.",
+    );
+    expect(checkById(runs.noMarker, "marker").action).toBe(
+      "read the real path from the folder's Properties, DFS tab, and set " +
+        "SMB_SERVER, SMB_SHARE, and SMB_PATH from it. See 'Reading the real " +
+        `path from Windows' on the troubleshooting page, ${TROUBLESHOOTING_URL}`,
+    );
+    expect(checkById(runs.staleMarker, "marker").meaning).toMatch(
+      /The mount reached the folder either way\.$/,
+    );
+    const refused = checkById(runs.writeRefused, "write_rename");
+    expect(refused.meaning).toBe(
+      "the mount reached a folder but Alcove cannot write in it. Either the " +
+        "account this container runs as does not own the folder, or it can " +
+        "open the folder but not create files in it, or the share is out of " +
+        "space.",
+    );
+    expect(refused.action).toBe(
+      "see 'The folder cannot be written to' on the troubleshooting page, " +
+        TROUBLESHOOTING_URL,
+    );
   });
 });

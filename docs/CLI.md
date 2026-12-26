@@ -6,7 +6,7 @@ title: "Alcove CLI"
 
 This document covers the CLI commands, configuration files, invitations, and recovery procedures for Alcove. The PSI protocol is in [PROTOCOL.md](spec/PROTOCOL.md), the security and authentication model in [SECURITY_DESIGN.md](SECURITY_DESIGN.md), and the supporting services in [DEPLOYMENT.md](DEPLOYMENT.md). Intended readers are IT staff and power users.
 
-To install Alcove, use the container image, the recommended default ([Install and run](../site/guides/cli-install.md)). For a Windows computer with no container engine, see [NATIVE_INSTALL.md](NATIVE_INSTALL.md).
+To install Alcove, use the container image, the recommended default ([Install and run](../site/guides/cli-install.md)). For a Windows computer with no container engine, see [NATIVE_INSTALL.md](NATIVE_INSTALL.md) (a preview, not in a release yet).
 
 Before a first SFTP exchange against a server you do not administer, work through the [SFTP server checklist](DEPLOYMENT.md#sftp-server). A server setting it covers is the usual cause of an SFTP exchange that stalls without an error naming the cause.
 

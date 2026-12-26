@@ -24,7 +24,7 @@ All three run the same protocol, so you and your partner do not have to pick the
   Read [the console guide](CONSOLE.md).
 
 For the command line app and the console, the Docker image is the recommended default.
-For a Windows computer with no container engine: [Installing Alcove on Windows without a container](NATIVE_INSTALL.md).
+For a Windows computer with no container engine: [Installing Alcove on Windows without a container](NATIVE_INSTALL.md) (a preview, not in a release yet).
 
 How many records each one handles, and roughly how long an exchange takes: [How large an exchange can be](DEPLOYMENT.md#how-large-an-exchange-can-be).
 
