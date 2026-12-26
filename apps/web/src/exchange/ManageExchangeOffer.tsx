@@ -39,7 +39,11 @@ import {
   retentionNoteValue,
 } from "./manageOfferModel";
 
-import type { ManageOfferChoices, ManageOfferStatus } from "./manageOfferModel";
+import type {
+  ManageOfferChoices,
+  ManageOfferStatus,
+  TurnTokenSave,
+} from "./manageOfferModel";
 import type { AlertContent } from "@components/csvIntake";
 
 /** What saving does with the API token of a run's Cloudflare TURN key, before
@@ -47,6 +51,18 @@ import type { AlertContent } from "@components/csvIntake";
 export const SAVED_WITH_TURN_TOKEN =
   "The saved exchange keeps your Cloudflare TURN key's API token in this " +
   "browser, where anyone who can open this browser profile can read it.";
+
+/** What saving does where the page no longer holds that token, before and
+ * after the save. */
+export const SAVED_WITHOUT_TURN_TOKEN =
+  "The saved exchange keeps your Cloudflare TURN key id but not its API " +
+  "token. Enter the token on the exchange's page, under Connection settings, " +
+  "before the next run.";
+
+const TURN_TOKEN_SAVE_TEXT: Readonly<Record<TurnTokenSave, string>> = {
+  stored: SAVED_WITH_TURN_TOKEN,
+  "not-held": SAVED_WITHOUT_TURN_TOKEN,
+};
 
 /** Whether this browser can open the managed store, probed once on mount:
  * `undefined` while the probe is in flight, then the settled answer. The offer
@@ -81,7 +97,7 @@ export function ManageExchangeOffer({
   refusal,
   signs = false,
   sftp = false,
-  savesTurnToken = false,
+  turnToken,
   authorizedKeysLine,
   onManage,
 }: {
@@ -97,9 +113,9 @@ export function ManageExchangeOffer({
   /** Whether the run went over SFTP, so the saved exchange signs in with a
    * key this browser makes at the save. */
   sftp?: boolean;
-  /** Whether the save stores the API token of the Cloudflare TURN key the run
-   * used. */
-  savesTurnToken?: boolean;
+  /** What the save does, or did, with the API token of the Cloudflare TURN key
+   * the run used; absent where the saved exchange's runs use none. */
+  turnToken?: TurnTokenSave;
   /** The saved SFTP exchange's `authorized_keys` line, shown once saved. */
   authorizedKeysLine?: string;
   onManage: (choices: ManageOfferChoices) => void;
@@ -146,8 +162,8 @@ export function ManageExchangeOffer({
           </Anchor>
           .
         </p>
-        {savesTurnToken && (
-          <p className={styles.small}>{SAVED_WITH_TURN_TOKEN}</p>
+        {turnToken !== undefined && (
+          <p className={styles.small}>{TURN_TOKEN_SAVE_TEXT[turnToken]}</p>
         )}
         {authorizedKeysLine !== undefined && (
           <>
@@ -229,9 +245,9 @@ export function ManageExchangeOffer({
           administrator adds it to the account before the next run.
         </p>
       )}
-      {savesTurnToken && (
+      {turnToken !== undefined && (
         <p className={`${styles.small} ${styles.sub}`}>
-          {SAVED_WITH_TURN_TOKEN}
+          {TURN_TOKEN_SAVE_TEXT[turnToken]}
         </p>
       )}
       {signs && (

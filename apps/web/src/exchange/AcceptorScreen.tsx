@@ -245,6 +245,7 @@ import {
   TURN_KEY_UNFINISHED_TEXT,
   TURN_TOKEN_CLEARED_SINCE_CONTINUE,
 } from "./TurnProviderFields";
+import { turnTokenSave, turnTokenToSave } from "./oneOffTurnKey";
 import { AcceptorCleaningStep } from "./AcceptorCleaningStep";
 import { AcceptorColumnsStep } from "./AcceptorColumnsStep";
 import { AcceptorExchangeSection } from "./AcceptorExchangeSection";
@@ -256,7 +257,6 @@ import { SignedReceiptCard } from "./SignedReceiptCard";
 import { WorkShell } from "./WorkShell";
 import { createdFromSampleInThisBrowser } from "./sampleInvitationRecord";
 import { samplePartnerFile } from "./sampleData";
-import { turnTokenToSave } from "./oneOffTurnKey";
 
 import { Ledger } from "./Ledger";
 import { ManageExchangeOffer } from "./ManageExchangeOffer";
@@ -1806,7 +1806,11 @@ function AcceptorInvitationScreen({
         allowedRelays: undefined,
       };
     else return;
-    dispatch({ type: "manage-offer-started" });
+    const turnToken = turnTokenSave(launched, turnKeyText.token);
+    dispatch({
+      type: "manage-offer-started",
+      ...(turnToken !== undefined && { turnToken }),
+    });
     try {
       const retiredInvitationSecret =
         await invitationHistoryEntry(invitationToken);
@@ -1847,6 +1851,7 @@ function AcceptorInvitationScreen({
       );
       dispatch({
         type: "manage-offer-deposited",
+        ...(turnToken !== undefined && { turnToken }),
         ...(authorizedKeysLine !== undefined && { authorizedKeysLine }),
       });
     } catch (error) {
@@ -2750,8 +2755,9 @@ function AcceptorInvitationScreen({
                   status={manageOffer.status}
                   refusal={manageOffer.refusal}
                   sftp={decode.invitation.endpoint.channel === "sftp"}
-                  savesTurnToken={
-                    turnTokenToSave(launched, turnKeyText.token) !== undefined
+                  turnToken={
+                    manageOffer.turnToken ??
+                    turnTokenSave(launched, turnKeyText.token)
                   }
                   {...(manageOffer.status === "deposited" &&
                     manageOffer.authorizedKeysLine !== undefined && {

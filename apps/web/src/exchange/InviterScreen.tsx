@@ -302,6 +302,7 @@ import { sampleInviterFile } from "./sampleData";
 import { PRE_RUN_TRUST_FOOTER, partnerResultOf } from "./trustFooter";
 import { recordSampleInvitation } from "./sampleInvitationRecord";
 
+import { turnTokenSave, turnTokenToSave } from "./oneOffTurnKey";
 import { useBeforeUnloadPrompt, useUnloadGuard } from "./useUnloadGuard";
 import { AgreementTab } from "./AgreementTab";
 import { WorkShell } from "./WorkShell";
@@ -321,7 +322,6 @@ import { SaveExchangeSection } from "./SaveExchangeSection";
 import { TopBar } from "./TopBar";
 import { YourFileSection } from "./YourFileSection";
 import { timelineSteps } from "./exchangeRun";
-import { turnTokenToSave } from "./oneOffTurnKey";
 import { useConfirmedHostKeyMemory } from "./hostedSftpRun";
 import { useHostKeyConfirmation } from "./HostKeyConfirmDialog";
 
@@ -1791,7 +1791,11 @@ export function InviterScreen() {
       rotatedSecret === undefined
     )
       return;
-    dispatch({ type: "manage-offer-started" });
+    const turnToken = turnTokenSave(minted, turnKeyText.token);
+    dispatch({
+      type: "manage-offer-started",
+      ...(turnToken !== undefined && { turnToken }),
+    });
     try {
       const endpoint = minted.connectionEndpoint;
       // An SFTP exchange keeps the connection its run signed in over and the
@@ -1869,6 +1873,7 @@ export function InviterScreen() {
       );
       dispatch({
         type: "manage-offer-deposited",
+        ...(turnToken !== undefined && { turnToken }),
         ...(authorizedKeysLine !== undefined && { authorizedKeysLine }),
       });
     } catch (error) {
@@ -3739,9 +3744,9 @@ export function InviterScreen() {
                   status={manageOffer.status}
                   refusal={manageOffer.refusal}
                   sftp={transport === "sftp"}
-                  savesTurnToken={
-                    turnTokenToSave(invitationMinted, turnKeyText.token) !==
-                    undefined
+                  turnToken={
+                    manageOffer.turnToken ??
+                    turnTokenSave(invitationMinted, turnKeyText.token)
                   }
                   {...(manageOffer.status === "deposited" &&
                     manageOffer.authorizedKeysLine !== undefined && {

@@ -36,6 +36,7 @@ import type {
   ExchangeConnectionRead,
   TurnProviderText,
 } from "@recurring/managedConnectionSettingsModel";
+import type { ManageOfferState, TurnTokenSave } from "./manageOfferModel";
 import type {
   OwnRelay,
   OwnRelayProvider,
@@ -43,7 +44,6 @@ import type {
 } from "@psi/transport/ownRelaySetting";
 import type { AcceptorStep } from "./acceptorModel";
 import type { InvitationDecodeRefusal } from "./invitationDecodeRefusal";
-import type { ManageOfferState } from "./manageOfferModel";
 
 import type { BrowserSigningChoice } from "@psi/browserSigning";
 import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -484,8 +484,12 @@ export type AcceptorScreenAction =
    * sets the committed name to the one its certificate states. */
   | { type: "browser-signing-chosen"; choice: BrowserSigningChoice }
   /** The managed-exchange deposit began, landed, or failed. */
-  | { type: "manage-offer-started" }
-  | { type: "manage-offer-deposited"; authorizedKeysLine?: string }
+  | { type: "manage-offer-started"; turnToken?: TurnTokenSave }
+  | {
+      type: "manage-offer-deposited";
+      turnToken?: TurnTokenSave;
+      authorizedKeysLine?: string;
+    }
   | { type: "manage-offer-failed"; refusal?: AlertContent };
 
 /** What the review step's Connection settings name. They have no server
@@ -898,12 +902,23 @@ export function acceptorScreenReducer(
           }
         : { ...state, browserSigning: action.choice };
     case "manage-offer-started":
-      return { ...state, manageOffer: { status: "depositing" } };
+      return {
+        ...state,
+        manageOffer: {
+          status: "depositing",
+          ...(action.turnToken !== undefined && {
+            turnToken: action.turnToken,
+          }),
+        },
+      };
     case "manage-offer-deposited":
       return {
         ...state,
         manageOffer: {
           status: "deposited",
+          ...(action.turnToken !== undefined && {
+            turnToken: action.turnToken,
+          }),
           ...(action.authorizedKeysLine !== undefined && {
             authorizedKeysLine: action.authorizedKeysLine,
           }),

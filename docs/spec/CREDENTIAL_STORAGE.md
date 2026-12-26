@@ -1162,9 +1162,11 @@ code is `apps/web/src/psi/managed/managedExchangeStore.ts` and
   The save writes no token where the saved exchange's runs would not mint with
   it (`turnTokenToSave` in `apps/web/src/exchange/oneOffTurnKey.ts`): an SFTP
   exchange, or allowed relays that leave the provider's TURN host out. The
-  offer states that the token is saved only where the save writes one. An
-  operator who leaves the finished screen and returns to it can still save the
-  exchange, with the key id and no token.
+  offer says nothing of a token there. An operator who leaves the finished
+  screen and returns to it can still save the exchange, with the key id and no
+  token. The offer states which of the two the save does, and once saved the
+  screen states what that save stored, whether or not the page still holds the
+  token.
 - **Removal.** `deleteManagedExchange` deletes the token in the same
   transaction as the record, and `clearManagedExchanges` clears every token.
 - **What it exposes.** The token is readable at rest: script running in the
@@ -1196,8 +1198,9 @@ log, the failure copy, the saved record and its exports, dropped when the
 run fails or the operator leaves it by the page's own controls, kept by a
 browser Back from a run under way, and asked for only where the run mints;
 after a finished run, written by a save to the token store alone, written
-nowhere without a save or by one that fails, dropped by a browser Back, and
-not saved where the allowed relays leave the provider out).
+nowhere without a save or by one that fails, dropped by a browser Back, the
+offer and the saved state stating what the save stores, and not saved where
+the allowed relays leave the provider out).
 
 ## Browser SFTP run password
 

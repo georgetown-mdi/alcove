@@ -34,6 +34,7 @@ import type { ExchangeSeat } from "./exchangeRun";
 import type { ProviderTurnMintError } from "@psi/transport/providerTurn";
 import type { RunFailure } from "./runFailure";
 import type { TurnProviderTransport } from "@alcove/core/turnProvider";
+import type { TurnTokenSave } from "./manageOfferModel";
 
 /** The API token typed for a one-off run's TURN key, read each time a run
  * starts. */
@@ -61,6 +62,16 @@ export function turnTokenToSave(
 ): string | undefined {
   const token = typed.trim();
   return token !== "" && runNeedsTurnToken(settings) ? token : undefined;
+}
+
+/** What a save does with the typed token ({@link turnTokenToSave}), or
+ * `undefined` where the saved exchange's runs would not use one. */
+export function turnTokenSave(
+  settings: Parameters<typeof runNeedsTurnToken>[0],
+  typed: string,
+): TurnTokenSave | undefined {
+  if (!runNeedsTurnToken(settings)) return undefined;
+  return turnTokenToSave(settings, typed) === undefined ? "not-held" : "stored";
 }
 
 /** The relay settings a one-off exchange committed. */

@@ -16,6 +16,10 @@ import {
   listManagedExchanges,
 } from "@psi/managed/managedExchangeStore";
 import {
+  SAVED_WITHOUT_TURN_TOKEN,
+  SAVED_WITH_TURN_TOKEN,
+} from "@exchange/ManageExchangeOffer";
+import {
   TURN_KEY_UNFINISHED_TEXT,
   TURN_PROVIDER_INTRO,
   TURN_PROVIDER_TOKEN_ONE_OFF,
@@ -42,7 +46,6 @@ import { CHANGE_CONNECTION_SETTINGS_LABEL } from "@exchange/AcceptorExchangeSect
 import { CLOUDFLARE_RELAY_NOT_CHECKED } from "@exchange/exchangeRelayCheckModel";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { PENDING_INVITATION_STORAGE_KEY } from "@exchange/pendingInvitationKey";
-import { SAVED_WITH_TURN_TOKEN } from "@exchange/ManageExchangeOffer";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 import { getManagedTurnProviderToken } from "@psi/managed/managedTurnProviderToken";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
@@ -351,6 +354,7 @@ async function completeRun(index: number) {
 
 const saveButton = () => button("Save as a recurring exchange");
 const savedWithToken = () => page.getByText(SAVED_WITH_TURN_TOKEN);
+const savedWithoutToken = () => page.getByText(SAVED_WITHOUT_TURN_TOKEN);
 
 /** Save the completed run as recurring. */
 async function save() {
@@ -784,17 +788,31 @@ describe.each([
     expect(await listManagedExchanges()).toEqual([]);
   });
 
-  test("is dropped by a browser Back, so a later save stores none and says nothing of it", async () => {
+  test("is dropped by a browser Back, so a later save stores none and says so before and after", async () => {
     await finish();
     await goBack(1);
     await expect.element(saveButton()).not.toBeInTheDocument();
     await goBack(-1);
     await expect.element(saveButton()).toBeInTheDocument();
+    await expect.element(savedWithoutToken()).toBeInTheDocument();
     expect(savedWithToken().query()).toBeNull();
 
     const saved = await save();
+    await expect.element(savedWithoutToken()).toBeInTheDocument();
+    expect(savedWithToken().query()).toBeNull();
     expect(await getManagedTurnProviderToken(saved.id)).toBeUndefined();
     await expectTokenWrittenNowhere();
+  });
+
+  test("is still said to be kept where the person saves it, leaves and returns", async () => {
+    await finish();
+    const saved = await save();
+    await goBack(1);
+    await expect.element(savedWithToken()).not.toBeInTheDocument();
+    await goBack(-1);
+    await expect.element(savedWithToken()).toBeInTheDocument();
+    expect(savedWithoutToken().query()).toBeNull();
+    expect(await getManagedTurnProviderToken(saved.id)).toBe(TOKEN);
   });
 
   test.each([
@@ -830,8 +848,10 @@ describe("a typed token the saved exchange would not use", () => {
   async function saveSayingNothing() {
     await completeRun(0);
     expect(savedWithToken().query()).toBeNull();
+    expect(savedWithoutToken().query()).toBeNull();
     const saved = await save();
     expect(savedWithToken().query()).toBeNull();
+    expect(savedWithoutToken().query()).toBeNull();
     expect(saved.ownRelay?.provider?.keyId).toBe(KEY_ID);
     await expectTokenWrittenNowhere();
   }

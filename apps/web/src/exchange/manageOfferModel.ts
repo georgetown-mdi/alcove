@@ -49,17 +49,29 @@ import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 /** The deposit's progress, driven by the host that owns the store write. */
 export type ManageOfferStatus = "idle" | "depositing" | "deposited" | "error";
 
+/** What a save does with the API token of the Cloudflare TURN key the
+ * exchange's runs use: stores it, or stores none because the page no longer
+ * holds it. */
+export type TurnTokenSave = "stored" | "not-held";
+
 /**
  * The offer's whole host-held state. A refusal is representable only beside
  * `error`, so a reset cannot clear the progress and leave a refusal disabling
  * the deposit with nothing on screen to explain it. An SFTP deposit's
  * `authorized_keys` line, which the server must hold before the first run, is
- * held beside `deposited`.
+ * held beside `deposited`. `turnToken` is what the save under way or landed
+ * does with the token, which the page may drop after the save took it.
  */
 export type ManageOfferState =
-  | { status: "idle" | "depositing"; refusal?: undefined }
-  | { status: "deposited"; refusal?: undefined; authorizedKeysLine?: string }
-  | { status: "error"; refusal?: AlertContent };
+  | { status: "idle"; refusal?: undefined; turnToken?: undefined }
+  | { status: "depositing"; refusal?: undefined; turnToken?: TurnTokenSave }
+  | {
+      status: "deposited";
+      refusal?: undefined;
+      turnToken?: TurnTokenSave;
+      authorizedKeysLine?: string;
+    }
+  | { status: "error"; refusal?: AlertContent; turnToken?: undefined };
 
 /** The offer's state before any deposit, and the value every path that abandons
  * or restarts an exchange resets to. */
