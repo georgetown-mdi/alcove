@@ -59,7 +59,6 @@ const FINGERPRINT = "B".repeat(42) + "A";
 const UPGRADED = "C".repeat(42) + "A";
 
 const IDENTITY_FILE = ".alcove-signing-identity.json";
-const CERTIFICATE_FILE = "alcove-certificate.json";
 
 /** The exchange's `linkage_terms.identity`, the one value the request holds. */
 const IDENTITY = "Dana Okafor, Riverside Health";
@@ -485,28 +484,6 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
     expect(app.container.textContent).not.toContain(
       SIGNING_IDENTITY_DIVERGENCE_POINTER,
     );
-  });
-
-  test("holds the export toggle and names what it wrote", async () => {
-    const stub = stubSigningApi({
-      responses: [{ body: okBody({ certificateFileName: CERTIFICATE_FILE }) }],
-    });
-    await renderCard(IDENTITY, undefined, SIGNED_DRAFT);
-
-    await page.getByLabelText("Also write out my public certificate").click();
-    await createButton().click();
-
-    await expect
-      .element(page.getByLabelText("Your signing key fingerprint"))
-      .toMatchTextContent(FINGERPRINT);
-    expect(app.container.textContent).toContain(
-      `Your public certificate is in ${CERTIFICATE_FILE}.`,
-    );
-    expect(JSON.parse(stub.bodies[0])).toEqual({
-      identity: IDENTITY,
-      sharedFolders: "console",
-      exportCertificate: true,
-    });
   });
 
   test("a picked location rides the request as a locator, never a path", async () => {
@@ -948,40 +925,6 @@ describe("ReceiptsCard: choosing the signed receipt", () => {
       identity: IDENTITY,
       sharedFolders: "console",
       identityLocation: { mount: "secrets", subPath: [PICKED_IDENTITY] },
-    });
-  });
-
-  test("with the fingerprint shown, ticking the export names the button for it", async () => {
-    const stub = stubSigningApi({
-      responses: [
-        { body: okBody() },
-        {
-          body: okBody({
-            created: false,
-            certificateFileName: CERTIFICATE_FILE,
-          }),
-        },
-      ],
-    });
-    await renderCard();
-    await chooseCertificateMode();
-    await expect
-      .element(page.getByRole("button", { name: "Show it again" }))
-      .toBeInTheDocument();
-    await page.getByLabelText("Also write out my public certificate").click();
-    await page
-      .getByRole("button", { name: "Write out my certificate" })
-      .click();
-
-    await expect
-      .element(
-        page.getByText(`Your public certificate is in ${CERTIFICATE_FILE}.`),
-      )
-      .toBeInTheDocument();
-    expect(JSON.parse(stub.bodies[1])).toEqual({
-      identity: IDENTITY,
-      sharedFolders: "console",
-      exportCertificate: true,
     });
   });
 
@@ -1694,42 +1637,6 @@ describe("ReceiptsCard: where the default key is kept", () => {
     expect(shown()).not.toContain("docker");
   });
 
-  test("an upgrade that failed its export names the export of the account's key", async () => {
-    stubSigningApi({
-      responses: [
-        { body: okBody({ created: false, upgradable: true }) },
-        {
-          body: okBody({
-            created: false,
-            fingerprint: UPGRADED,
-            replacedFingerprint: FINGERPRINT,
-            certificateExportFailed: true,
-          }),
-        },
-      ],
-    });
-    await renderCard(
-      IDENTITY,
-      undefined,
-      SIGNED_DRAFT,
-      undefined,
-      ACCOUNT_RENDEZVOUS,
-    );
-    await page.getByLabelText("Also write out my public certificate").click();
-    await createButton().click();
-    await page.getByRole("button", { name: "Upgrade my signing key" }).click();
-    await expect
-      .element(
-        page.getByText(
-          "Your public certificate was not exported. Export it with the command below.",
-        ),
-      )
-      .toBeInTheDocument();
-    expect(commands()[0]).toBe(
-      `${ACCOUNT_COMMAND} --export-certificate ${CERTIFICATE_FILE}`,
-    );
-  });
-
   test("states a second key in the working folder, and still asks for the key", async () => {
     const stub = stubSigningApi();
     const key = { ...ACCOUNT_KEY, alsoInWorkingFolder: true };
@@ -2154,7 +2061,6 @@ describe("ReceiptsCard: upgrading the signing identity", () => {
     expect(app.container.textContent).toContain(
       "upgrades it, or prints the reason it cannot",
     );
-    expect(app.container.textContent).not.toContain("--export-certificate");
   });
 
   test.each([
@@ -2233,76 +2139,6 @@ describe("ReceiptsCard: upgrading the signing identity", () => {
       expect(stub.bodies).toHaveLength(3);
     },
   );
-
-  test("a refused upgrade that asked for the export names the same command with the export", async () => {
-    stubSigningApi({
-      responses: [
-        { body: okBody({ created: false, upgradable: true }) },
-        { body: { status: "refused" } },
-      ],
-    });
-    await renderCard(IDENTITY, undefined, SIGNED_DRAFT);
-    await page.getByLabelText("Also write out my public certificate").click();
-    await createButton().click();
-
-    await upgradeButton().click();
-
-    await expect
-      .element(page.getByText("Your signing key was not upgraded"))
-      .toBeInTheDocument();
-    expectWorkingFolderCommandPerShell(
-      app.container,
-      "signing fingerprint --identity-file .alcove-signing-identity.json --upgrade " +
-        "--export-certificate alcove-certificate.json",
-    );
-    expect(latestDraft.ownFingerprint).toBe(FINGERPRINT);
-  });
-
-  test("an upgrade that replaced the identity but failed its export shows the upgrade and the export command", async () => {
-    const stub = stubSigningApi({
-      responses: [
-        { body: okBody({ created: false, upgradable: true }) },
-        {
-          body: okBody({
-            created: false,
-            fingerprint: UPGRADED,
-            replacedFingerprint: FINGERPRINT,
-            certificateExportFailed: true,
-          }),
-        },
-      ],
-    });
-    await renderCard(IDENTITY, undefined, SIGNED_DRAFT);
-    await page.getByLabelText("Also write out my public certificate").click();
-    await createButton().click();
-
-    await upgradeButton().click();
-
-    await expect
-      .element(page.getByLabelText("Your signing key fingerprint"))
-      .toMatchTextContent(UPGRADED);
-    expect(JSON.parse(stub.bodies[1])).toEqual({
-      upgrade: true,
-      sharedFolders: "console",
-      exportCertificate: true,
-    });
-    expect(app.container.textContent).toContain(
-      `Replaced fingerprint: ${FINGERPRINT}. New fingerprint: ${UPGRADED}.`,
-    );
-    expect(app.container.textContent).toContain(
-      "Delete every other copy of the replaced signing key file",
-    );
-    expect(app.container.textContent).toContain(
-      "Your public certificate was not exported.",
-    );
-    expect(app.container.textContent).not.toContain("was not upgraded");
-    expectWorkingFolderCommandPerShell(
-      app.container,
-      "signing fingerprint --identity-file .alcove-signing-identity.json " +
-        "--export-certificate alcove-certificate.json",
-    );
-    expect(latestDraft.ownFingerprint).toBe(UPGRADED);
-  });
 
   test("at a picked location names the command, with the secrets folder writable", async () => {
     const stub = stubSigningApi({

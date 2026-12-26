@@ -401,8 +401,6 @@ interface ResolveSigningIdentityInput {
   /** `--force`: regenerate even if an identity already exists. */
   force: boolean;
   log: { warn: (message: string) => void; info: (message: string) => void };
-  /** The identity file as the caller already loaded it, read instead. */
-  onDisk?: { identity: SigningIdentity | undefined };
   /** What this runtime does with ML-DSA-87; the process's probes by default.
    * A new identity is dual where it signs, and ECDSA-only where it cannot. */
   mlDsa87?: MlDsa87Support;
@@ -452,14 +450,11 @@ export async function resolveSigningIdentity(
   let existing: SigningIdentity | undefined;
   let unloadable: { error: unknown } | undefined;
   try {
-    existing =
-      input.onDisk !== undefined
-        ? input.onDisk.identity
-        : await loadSigningIdentity(
-            input.identityPath,
-            input.identityFileAsWritten,
-            { mlDsa87 },
-          );
+    existing = await loadSigningIdentity(
+      input.identityPath,
+      input.identityFileAsWritten,
+      { mlDsa87 },
+    );
   } catch (err) {
     if (!input.force) throw err;
     unloadable = { error: err };

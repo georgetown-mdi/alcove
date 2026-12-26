@@ -12,7 +12,6 @@ import {
   generateSigningIdentity,
   isDualCertificate,
   parseSigningIdentity,
-  serializeCertificate,
   serializeSigningIdentity,
   signingKeyHandleFromIdentity,
   verifyPartnerSuccession,
@@ -30,7 +29,6 @@ import {
   ALREADY_UPGRADED_MESSAGE,
   MAX_SIGNING_IDENTITY_FILE_BYTES,
   RESUME_IDENTITY_FILE_STEP,
-  SIGNING_CERTIFICATE_FILE_NAME,
   SIGNING_IDENTITY_FILE_NAME,
   SigningIdentityRefusedError,
   UPGRADE_MISSING_MESSAGE,
@@ -47,7 +45,6 @@ import {
   loadSigningIdentityFile,
   replacedFingerprints,
   resumeIdentityFailureMessage,
-  signingCertificateFile,
   signingIdentityFailureMessage,
   signingIdentityFileName,
   successorOf,
@@ -544,30 +541,6 @@ describe("what a refused identity file says", () => {
     const error = new Error("quota exceeded");
     expect(resumeIdentityFailureMessage(error)).toBe(
       signingIdentityFailureMessage(error),
-    );
-  });
-});
-
-describe("an identity's certificate file", () => {
-  test("is the certificate as the command line exports it, with no private key", async () => {
-    const { identity, file } =
-      await createSigningIdentity("County Health Dept");
-    file.discard();
-
-    const saved = signingCertificateFile(identity);
-
-    expect(saved.fileName).toBe("alcove-certificate-County-Health-Dept.json");
-    expect(saved.contents).toBe(
-      serializeCertificate(identity.handle.certificate),
-    );
-    expect(saved.contents).not.toContain("privateKey");
-  });
-
-  test("is named for the command line's export where the name reduces to nothing", async () => {
-    const { identity, file } = await createSigningIdentity("保健所");
-    file.discard();
-    expect(signingCertificateFile(identity).fileName).toBe(
-      SIGNING_CERTIFICATE_FILE_NAME,
     );
   });
 });

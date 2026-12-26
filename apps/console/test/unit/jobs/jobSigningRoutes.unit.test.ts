@@ -23,7 +23,6 @@ import {
 
 import { JobManager } from "@jobs/jobManager";
 import { MAX_SIGNING_FINGERPRINT_BODY_BYTES } from "@jobs/routeSupport";
-import { SIGNING_CERTIFICATE_FILE_NAME } from "@jobs/signingIdentity";
 import { SigningFingerprintBusyError } from "@jobs/jobErrors";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
@@ -260,11 +259,6 @@ describe("POST /api/jobs/signing/fingerprint maps each condition", () => {
       },
       absent: ["exportPath", SIGNING_IDENTITY_FILE_NAME],
     },
-    {
-      label: "an export toggle that is not a boolean",
-      body: { identity: "A", exportCertificate: "yes" },
-      absent: ["yes"],
-    },
   ])(
     "$label is a 400 naming a field and no value",
     async ({ body, absent }) => {
@@ -461,8 +455,6 @@ describe("POST /api/jobs/signing/fingerprint maps each condition", () => {
       identityFileName: SIGNING_IDENTITY_FILE_NAME,
     });
     expect(typeof body.fingerprint).toBe("string");
-    // No export was asked for, so the envelope names no certificate file.
-    expect("certificateFileName" in body).toBe(false);
   });
 
   test("the envelope reports the name the child states, not the label sent", async () => {
@@ -544,7 +536,7 @@ describe("POST /api/jobs/signing/fingerprint maps each condition", () => {
     expect(argv.some((token) => token.startsWith("--identity="))).toBe(false);
   });
 
-  test("an upgrade whose export failed after it replaced the identity answers ok with the export failure", async () => {
+  test("an upgrade that failed after it replaced the identity answers ok with both fingerprints", async () => {
     const replacement = await generateSigningIdentity("County Registrar", {
       format: "v2",
       mlDsa87: {
@@ -553,7 +545,7 @@ describe("POST /api/jobs/signing/fingerprint maps each condition", () => {
       },
     });
     const { dataRoot } = seedManager({
-      STUB_EXIT_CODE: "64",
+      STUB_EXIT_CODE: "69",
       STUB_FINGERPRINT_REPLACE_IDENTITY: serializeSigningIdentity(replacement),
     });
     const predecessor = await generateSigningIdentity("County Registrar", {
@@ -563,10 +555,7 @@ describe("POST /api/jobs/signing/fingerprint maps each condition", () => {
       path.join(dataRoot, SIGNING_IDENTITY_FILE_NAME),
       serializeSigningIdentity(predecessor),
     );
-    const response = await postFingerprint({
-      upgrade: true,
-      exportCertificate: true,
-    });
+    const response = await postFingerprint({ upgrade: true });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       status: "ok",
@@ -577,7 +566,6 @@ describe("POST /api/jobs/signing/fingerprint maps each condition", () => {
       replacedFingerprint: await computeCertificateFingerprint(
         predecessor.certificate,
       ),
-      certificateExportFailed: true,
     });
   });
 
@@ -589,10 +577,7 @@ describe("POST /api/jobs/signing/fingerprint maps each condition", () => {
         await generateSigningIdentity("County Registrar", { format: "v1" }),
       ),
     );
-    const response = await postFingerprint({
-      upgrade: true,
-      exportCertificate: true,
-    });
+    const response = await postFingerprint({ upgrade: true });
     expect(await response.json()).toEqual({ status: "refused" });
   });
 
@@ -614,24 +599,16 @@ describe("POST /api/jobs/signing/fingerprint maps each condition", () => {
     }
   });
 
-  test("a second attempt reports created:false, and an export adds one name", async () => {
-    const { dataRoot } = seedManager();
+  test("a second attempt reports created:false", async () => {
+    seedManager();
     expect((await postFingerprint({ identity: "Agency A" })).status).toBe(200);
-    const response = await postFingerprint({
-      identity: "Agency A",
-      exportCertificate: true,
-    });
+    const response = await postFingerprint({ identity: "Agency A" });
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
       status: "ok",
       created: false,
       identityFileName: SIGNING_IDENTITY_FILE_NAME,
-      certificateFileName: SIGNING_CERTIFICATE_FILE_NAME,
     });
-    // The name the envelope gave is a file that is really there.
-    expect(
-      fs.existsSync(path.join(dataRoot, SIGNING_CERTIFICATE_FILE_NAME)),
-    ).toBe(true);
   });
 
   test("the CLI's exit 64 is a 200 refused envelope, not an HTTP failure", async () => {

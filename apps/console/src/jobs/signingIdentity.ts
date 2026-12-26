@@ -19,7 +19,6 @@ import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 
 import {
   JOB_FILE_NAMES,
-  SIGNING_CERTIFICATE_FILE_NAME,
   SIGNING_IDENTITY_FILE_NAME,
 } from "@alcove/console-job-api/intentSchemas";
 
@@ -56,13 +55,11 @@ import type { CapturedChildStop } from "./capturedCliChild";
  * name filesystem paths), and the child is watchdog-bounded.
  */
 
-export { SIGNING_CERTIFICATE_FILE_NAME };
-
 /**
  * A fixed-name file's absolute path in the console's mounted data root,
  * resolved through the same containment check a job artifact's path takes
- * ({@link resolveWorkdirFile}) rather than joined. Both names below are
- * server constants; a null resolution is a caller bug and throws here
+ * ({@link resolveWorkdirFile}) rather than joined. `name` is a
+ * server constant; a null resolution is a caller bug and throws here
  * rather than falling back to a path outside the mount.
  */
 function mountFilePath(dataRoot: string, name: string): string {
@@ -277,17 +274,6 @@ function subPathNaming(
 }
 
 /**
- * The exported certificate's absolute path in the mounted data root -- always
- * there, never beside the identity file. The operator may keep the identity in
- * a read-only mount of its own, where an export would fail; the data root is
- * the one directory the console writes to, and the certificate is the artifact
- * they are meant to find and hand over.
- */
-export function signingCertificatePath(dataRoot: string): string {
-  return mountFilePath(dataRoot, SIGNING_CERTIFICATE_FILE_NAME);
-}
-
-/**
  * The directories a signing identity file sits in: the one its name is in and,
  * where the name is a link, the one the file it names is in
  * ({@link linkTargetOrAsNamed}, as a picked location is resolved).
@@ -430,28 +416,6 @@ export function presentSigningIdentities(args: {
 }
 
 /**
- * Refuse an export path that resolves to the identity file itself, matching
- * the CLI's own `--export-certificate` guard
- * (`apps/cli/src/commands/fingerprint.ts`): overwriting it would destroy the
- * private key and every partner pin.
- *
- * Comparison is lexical on resolved paths: the export's `rename()` replaces
- * a symlink rather than following it, so only a path naming the identity
- * file itself needs catching.
- */
-export function assertExportPathDistinct(
-  identityPath: string,
-  exportPath: string,
-): void {
-  if (path.resolve(exportPath) === path.resolve(identityPath))
-    throw new Error(
-      "the certificate export path is the signing identity file itself; " +
-        "exporting there would overwrite the private key with the public " +
-        "certificate",
-    );
-}
-
-/**
  * The server-side watchdog for a fingerprint child. Key generation and a file
  * write are fast and local -- there is no network leg at all -- so the budget is
  * generous rather than tuned, and its only job is to keep a wedged child from
@@ -473,8 +437,7 @@ const FINGERPRINT_STDOUT_CAP = 6 * MAX_TEXT_LENGTH + 1024;
 /**
  * The reconciled outcome of a fingerprint attempt:
  * - `ok`: identity created or loaded, fingerprint read. `created`
- *   distinguishes the two; `certificateExported` is true only when an
- *   export was requested and the child exited cleanly. `boundIdentity` is the
+ *   distinguishes the two. `boundIdentity` is the
  *   party name the identity is bound to, as the child states it. A reused
  *   identity keeps the name it was created with, which the label this request
  *   sent does not rebind, so it is the only way the console can tell the run's
@@ -482,14 +445,12 @@ const FINGERPRINT_STDOUT_CAP = 6 * MAX_TEXT_LENGTH + 1024;
  *   child reported that `alcove signing fingerprint --upgrade` can add an
  *   ML-DSA-87 key. `replacedFingerprint` is set where an upgrade replaced the
  *   identity, and names the one it replaced. An upgrade whose child did not
- *   succeed after replacing the identity file is `ok` too, with
- *   `certificateExportFailed` set where an export was asked for
+ *   succeed after replacing the identity file is `ok` too
  *   ({@link failedUpgradeResult}).
  * - `refused`: the CLI exited 64 (usage error). The request is schema-valid
  *   and every path is server-composed, so the cause is a condition in the
  *   console's mounted working directory (an unreadable or unparsable
- *   identity file, a create/delete race, a failed certificate-export
- *   write, or a malformed default `alcove.yaml`; see
+ *   identity file, a create/delete race, or a malformed default `alcove.yaml`; see
  *   {@link runSigningFingerprint}) -- not distinguishable here since stderr
  *   is discarded, so all are reported as one category. An upgrade answers it
  *   only as {@link failedUpgradeResult} allows.
@@ -511,11 +472,9 @@ export type SigningFingerprintResult =
       kind: "ok";
       fingerprint: string;
       created: boolean;
-      certificateExported: boolean;
       boundIdentity: string;
       upgradable?: true;
       replacedFingerprint?: string;
-      certificateExportFailed?: true;
     }
   | { kind: "refused" }
   | { kind: "sharedFolder" }
@@ -592,7 +551,7 @@ export function parseFingerprintStdout(
 export function reconcileFingerprintExit(
   code: number | null,
   stdout: string | undefined,
-  context: { created: boolean; exportRequested: boolean },
+  context: { created: boolean },
 ): SigningFingerprintResult {
   if (code === 64) return { kind: "refused" };
   if (code !== 0 || stdout === undefined) return { kind: "error" };
@@ -602,7 +561,6 @@ export function reconcileFingerprintExit(
     kind: "ok",
     fingerprint: report.fingerprint,
     created: context.created,
-    certificateExported: context.exportRequested,
     boundIdentity: report.boundIdentity,
     ...(report.upgradable && { upgradable: true as const }),
     ...(report.replacedFingerprint !== undefined && {
@@ -620,7 +578,7 @@ export type FingerprintAction =
 
 /**
  * The argv a fingerprint run drives: a fixed template, with `--json` so the
- * result is the contract line, plus two server-composed absolute paths and
+ * result is the contract line, plus a server-composed absolute path and
  * the operator's identity label, or `--upgrade` in its place. Each
  * value-bearing flag is a single `--flag=value` token so a `-`-leading label
  * cannot be misparsed by yargs as its own flag; the label is quoted
@@ -637,15 +595,11 @@ export function fingerprintArgv(
   args: {
     binaryPath: string;
     identityPath: string;
-    exportPath?: string;
   } & FingerprintAction,
 ): Array<string> {
   return [
     ...signingKeyReadArgv(args),
     args.upgrade === true ? "--upgrade" : identityFlag(args.identityLabel),
-    ...(args.exportPath !== undefined
-      ? [`--export-certificate=${args.exportPath}`]
-      : []),
   ];
 }
 
@@ -775,24 +729,16 @@ export async function readSigningKey(
  * config. The data root is created if missing, owner-only, and so is
  * `ownerOnlyFolder`, where given: the command makes no folder owner-only for a
  * path `--identity-file` names. An existing folder keeps its mode.
- *
- * @throws {Error} synchronously, before any child spawns, when the export
- *   path names the identity file ({@link assertExportPathDistinct}) -- a
- *   caller bug, not a run outcome; the manager's `async` wrapper turns it
- *   into a rejection for its own callers.
  */
 export function runSigningFingerprint(
   args: SigningFingerprintRun,
 ): Promise<SigningFingerprintResult> {
-  if (args.exportPath !== undefined)
-    assertExportPathDistinct(args.identityPath, args.exportPath);
   const childCwd = path.resolve(args.dataRoot);
   try {
     fs.mkdirSync(childCwd, { recursive: true, mode: WORKDIR_MODE });
   } catch {
     // A mount path occupied by a regular file returns a result kind rather
-    // than rejecting: the endpoint reconciles kinds, and the one rejection this
-    // driver raises is the export-path caller bug above.
+    // than rejecting: the endpoint reconciles kinds.
     return Promise.resolve({ kind: "error" });
   }
   if (args.ownerOnlyFolder !== undefined)
@@ -820,7 +766,6 @@ function signingIdentityBytes(identityPath: string): Buffer | undefined {
 /** The inputs of {@link runSigningFingerprint}. */
 type SigningFingerprintRun = FingerprintChildRun & {
   dataRoot: string;
-  exportPath?: string;
   /** A folder to make owner-only where it is not there
    * ({@link ownerOnlySigningFolder}). */
   ownerOnlyFolder?: string;
@@ -828,9 +773,9 @@ type SigningFingerprintRun = FingerprintChildRun & {
 
 /**
  * The result for an upgrade child that did not succeed, from the key as read
- * before it and as read now. The CLI replaces the identity before it writes
- * the certificate export, so an export that fails exits non-zero with the
- * identity changed: two fingerprints that differ are the upgraded result.
+ * before it and as read now. A write can fail after it has replaced the
+ * identity file, and the watchdog can stop a child that already has: two
+ * fingerprints that differ are the upgraded result.
  * `failed` stands where the two are the same, or no file was there either
  * time. Any other pair leaves the outcome unknown, which is `error` unless the
  * child timed out.
@@ -847,12 +792,8 @@ async function failedUpgradeResult(
       kind: "ok",
       fingerprint: after.fingerprint,
       created: false,
-      certificateExported: false,
       boundIdentity: after.boundIdentity,
       replacedFingerprint: before.fingerprint,
-      ...(args.exportPath !== undefined && {
-        certificateExportFailed: true as const,
-      }),
     };
   }
   if (before.kind === "absent" && after.kind === "absent") return failed;
@@ -887,7 +828,6 @@ async function runFingerprintChild(
       ? { kind: "timeout" }
       : reconcileFingerprintExit(outcome.code, outcome.stdout, {
           created,
-          exportRequested: args.exportPath !== undefined,
         });
   return before === undefined || result.kind === "ok"
     ? result

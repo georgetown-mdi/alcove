@@ -2677,7 +2677,7 @@ describe("a filedrop run that shares the signing identity", () => {
       // an SFTP or WebRTC exchange out of that mount publishes nothing.
       const root = scratchDir("fingerprint-mint");
       const manager = makeSigningManager({ dataRoot: root });
-      const make = { identityLabel: "Agency A", exportCertificate: false };
+      const make = { identityLabel: "Agency A" };
       await expect(
         manager.resolveSigningFingerprint({
           ...make,
@@ -2692,7 +2692,6 @@ describe("a filedrop run that shares the signing identity", () => {
       await expect(
         manager.resolveSigningFingerprint({
           upgrade: true,
-          exportCertificate: false,
           sharedFolders: "console",
         }),
       ).resolves.toEqual({ kind: "sharedFolder" });
@@ -2713,7 +2712,6 @@ describe("a filedrop run that shares the signing identity", () => {
         await expect(
           manager.resolveSigningFingerprint({
             identityLabel: "Agency A",
-            exportCertificate: false,
             sharedFolders: "console",
           }),
         ).resolves.toMatchObject({ kind: "ok", created: true });
@@ -2727,7 +2725,6 @@ describe("a filedrop run that shares the signing identity", () => {
       await expect(
         manager.resolveSigningFingerprint({
           identityLabel: "Agency A",
-          exportCertificate: false,
         }),
       ).resolves.toMatchObject({ kind: "ok", created: false });
     });
@@ -2742,7 +2739,6 @@ describe("a filedrop run that shares the signing identity", () => {
       await expect(
         manager.resolveSigningFingerprint({
           identityLabel: "Agency A",
-          exportCertificate: false,
         }),
       ).resolves.toEqual({ kind: "openExchange" });
       expect(fs.existsSync(path.join(root, SIGNING_IDENTITY_FILE_NAME))).toBe(
@@ -2763,7 +2759,6 @@ describe("a filedrop run that shares the signing identity", () => {
       await expect(
         manager.resolveSigningFingerprint({
           identityLabel: "Agency A",
-          exportCertificate: false,
         }),
       ).resolves.toMatchObject({ kind: "ok", created: true });
     });
@@ -2776,7 +2771,6 @@ describe("a filedrop run that shares the signing identity", () => {
       await expect(
         manager.resolveSigningFingerprint({
           identityLabel: "Agency A",
-          exportCertificate: false,
         }),
       ).resolves.toMatchObject({ kind: "ok", created: true });
     });
@@ -2793,7 +2787,6 @@ describe("a filedrop run that shares the signing identity", () => {
       await expect(
         manager.resolveSigningFingerprint({
           identityLabel: "Agency A",
-          exportCertificate: false,
         }),
       ).resolves.toMatchObject({ kind: "ok", created: false });
     });

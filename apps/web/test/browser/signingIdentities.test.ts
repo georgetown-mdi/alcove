@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
-import { createElement, useState } from "react";
+import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
@@ -45,7 +45,6 @@ import {
 import { ImportSigningIdentityQuestion } from "@recurring/ImportSigningIdentityQuestion";
 import { SignedReceiptCard } from "@exchange/SignedReceiptCard";
 import { SigningIdentities } from "@components/SigningIdentities";
-import { parseCertificateDocument } from "@exchange/verifyReceiptModel";
 
 import certVectorsRaw from "../../../../packages/testkit/vectors/signing-cert-vectors.json?raw";
 import receiptVectorsRaw from "../../../../packages/testkit/vectors/signed-receipt-vectors.json?raw";
@@ -53,7 +52,6 @@ import receiptVectorsRaw from "../../../../packages/testkit/vectors/signed-recei
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { alertStatus } from "./alertStatus";
 import { captureDownloads } from "./captureDownloads";
-import { clickSettled } from "./collapsePanels";
 
 import type { BrowserSigningChoice } from "@psi/browserSigning";
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
@@ -373,119 +371,6 @@ describe("the list", () => {
       .element(page.getByText("This browser holds no signing keys."))
       .toBeInTheDocument();
     expect(await rawStored(fingerprint)).toBeUndefined();
-  });
-
-  test("saves an identity's certificate, with no private key, as the Verify page reads it", async () => {
-    app.render(createElement(SigningIdentities));
-    await makeIdentity("County Health Dept");
-    const fingerprint = await fingerprintNamed("County Health Dept");
-
-    const downloads = captureDownloads();
-    try {
-      await userEvent.click(
-        page.getByRole("button", {
-          name: "Save certificate of County Health Dept",
-        }),
-      );
-      await downloads.settled();
-    } finally {
-      downloads.restore();
-    }
-    expect(downloads.captured).toHaveLength(1);
-    const [saved] = downloads.captured;
-    expect(saved.fileName).toBe("alcove-certificate-County-Health-Dept.json");
-    expect(Object.keys(JSON.parse(saved.text) as object)).not.toContain(
-      "privateKey",
-    );
-    expect(saved.text).not.toMatch(/"d"\s*:/);
-    const parsed = await parseCertificateDocument(saved.text);
-    expect(parsed.kind).toBe("ok");
-    if (parsed.kind === "ok") expect(parsed.fingerprint).toBe(fingerprint);
-  });
-
-  test("a loaded identity's saved certificate, from the list and from the signing card, carries no key material", async () => {
-    const [, a] = certVectors;
-    const secret = a.identityFile.privateKey.d;
-    expect(typeof secret).toBe("string");
-    const smuggled = {
-      ...a.identityFile,
-      certificate: {
-        ...a.identityFile.certificate,
-        privateKey: a.identityFile.privateKey,
-        publicKey: { ...a.identityFile.certificate.publicKey, d: secret },
-        extra: secret,
-      },
-    };
-    const name = a.identityFile.certificate.identity;
-    const saveName = `Save certificate of ${name}`;
-
-    const assertWritten = (saved: { text: string }) => {
-      const written = JSON.parse(saved.text) as Record<string, unknown>;
-      expect(Object.keys(written).sort()).toEqual([
-        "algorithm",
-        "identity",
-        "publicKey",
-        "signature",
-        "version",
-      ]);
-      expect(
-        Object.keys(written.publicKey as Record<string, unknown>).sort(),
-      ).toEqual(["crv", "kty", "x", "y"]);
-      expect(saved.text).not.toContain(secret);
-    };
-    const saveFrom = async () => {
-      const downloads = captureDownloads();
-      try {
-        await clickSettled(page.getByRole("button", { name: saveName }));
-        await downloads.settled();
-      } finally {
-        downloads.restore();
-      }
-      expect(downloads.captured).toHaveLength(1);
-      return downloads.captured[0];
-    };
-    const upload = () =>
-      userEvent.upload(
-        fileInput(),
-        new File([JSON.stringify(smuggled)], "alcove-signing-identity.json"),
-      );
-
-    app.render(createElement(SigningIdentities));
-    await expect
-      .element(
-        page.getByRole("button", { name: "Load a signing key from a file" }),
-      )
-      .toBeEnabled();
-    await upload();
-    await expect
-      .element(page.getByText(`Loaded "${name}".`))
-      .toBeInTheDocument();
-    assertWritten(await saveFrom());
-
-    await clearIdentities();
-    function Card() {
-      const [choice, setChoice] = useState<BrowserSigningChoice>({
-        kind: "on",
-        identity: undefined,
-      });
-      return createElement(SignedReceiptCard, {
-        choice,
-        partyName: name,
-        onChoice: setChoice,
-      });
-    }
-    app.render(createElement(Card));
-    await clickSettled(page.getByRole("button", { name: /^Signed receipt/ }));
-    await expect
-      .element(
-        page.getByRole("button", { name: "Load a signing key from a file" }),
-      )
-      .toBeEnabled();
-    await upload();
-    await expect
-      .element(page.getByRole("button", { name: saveName }))
-      .toBeInTheDocument();
-    assertWritten(await saveFrom());
   });
 
   test("loads an identity file and refuses a mismatched one with what to do", async () => {
@@ -811,11 +696,7 @@ describe("the list", () => {
 
     for (const identity of [old, successor]) {
       const start = `(${fingerprintStart(identity.fingerprint)})`;
-      for (const action of [
-        "Copy fingerprint of",
-        "Save certificate of",
-        "Delete",
-      ])
+      for (const action of ["Copy fingerprint of", "Delete"])
         await expect
           .element(
             page.getByRole("button", {

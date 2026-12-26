@@ -1584,7 +1584,6 @@ describe("console acceptor browser signing identity", () => {
       page.getByRole("button", { name: /^Signed receipt/ }),
       page.getByRole("checkbox", { name: "Sign a receipt" }),
       page.getByRole("button", { name: "Load a signing key from a file" }),
-      page.getByRole("button", { name: "Save certificate" }),
     ])
       expect(control.query()).toBeNull();
   });

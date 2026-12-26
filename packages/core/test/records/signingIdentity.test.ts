@@ -17,7 +17,6 @@ import {
   matchesPinnedFingerprint,
   parseCertificate,
   parseSigningIdentity,
-  serializeCertificate,
   serializeSigningIdentity,
   signingKeyHandleFromIdentity,
   verifyCertificateSelfSignature,
@@ -183,8 +182,7 @@ describe("parseSigningIdentity / parseCertificate", () => {
     const id = await freshIdentity();
     const raw = JSON.parse(serializeSigningIdentity(id));
     await expect(parseSigningIdentity(raw)).resolves.toBeDefined();
-    const certRaw = JSON.parse(serializeCertificate(id.certificate));
-    await expect(parseCertificate(certRaw)).resolves.toBeDefined();
+    await expect(parseCertificate(raw.certificate)).resolves.toBeDefined();
   });
 
   test("rejects a missing certificate / identity (empty object)", async () => {

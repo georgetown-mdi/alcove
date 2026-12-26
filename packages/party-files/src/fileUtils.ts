@@ -593,8 +593,8 @@ export function writeFileOwnerOnly(
 
 /**
  * Atomically write `content` to `destPath` with an explicit mode (default
- * `0644`), for a NON-secret, shareable artifact -- the exported public
- * certificate -- where {@link writeFileOwnerOnly} would force the wrong mode.
+ * `0644`), for a file that holds no secret, where {@link writeFileOwnerOnly}
+ * would force the wrong mode.
  * The write path is {@link writeFileOwnerOnly}'s, including its `exclusive`
  * create-if-absent and its durability, except that no mode makes the file
  * owner-only on Windows: the mode only sets the read-only bit there, and the

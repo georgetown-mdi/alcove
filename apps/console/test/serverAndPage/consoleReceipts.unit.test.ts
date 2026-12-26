@@ -34,7 +34,6 @@ import {
   RETENTION_NOTE_PROBLEM,
   SIGNING_IDENTITY_DIVERGENCE_POINTER,
   UNNAMED_PARTY_PROBLEM,
-  certificateNotExportedNotice,
   fingerprintCommand,
   fingerprintRequestProblem,
   identityLocationLabel,
@@ -68,17 +67,6 @@ import { alcoveVersion } from "@utils/clientConfig";
 import { buildImageReference } from "@alcove/printed-run-commands/dockerRunCommand";
 
 import {
-  SIGNING_CERTIFICATE_FILE_NAME,
-  assertExportPathDistinct,
-  fingerprintArgv,
-  parseFingerprintStdout,
-  readSigningKey,
-  reconcileFingerprintExit,
-  runSigningFingerprint,
-  signingCertificatePath,
-  signingIdentityPath,
-} from "@jobs/signingIdentity";
-import {
   SIGNING_IDENTITY_FILE_NAME,
   jobCreateIntentSchema,
   jobExchangeIntentSchema,
@@ -87,6 +75,14 @@ import {
   buildAdvancedTerms,
   seedAdvancedInvite,
 } from "@psi/authoring/advancedInvite";
+import {
+  fingerprintArgv,
+  parseFingerprintStdout,
+  readSigningKey,
+  reconcileFingerprintExit,
+  runSigningFingerprint,
+  signingIdentityPath,
+} from "@jobs/signingIdentity";
 import { browseSegment } from "@alcove/console-job-api/workInputName";
 import { importLinkageTerms } from "@psi/linkageTermsIO";
 import { resolveWorkdirFile } from "@jobs/workdir";
@@ -702,16 +698,12 @@ describe("the signing artifacts resolve inside the directory that owns them", ()
     expect(signingIdentityPath("/data")).toBe(
       path.resolve("/data", SIGNING_IDENTITY_FILE_NAME),
     );
-    expect(signingCertificatePath("/data")).toBe(
-      path.resolve("/data", SIGNING_CERTIFICATE_FILE_NAME),
-    );
   });
 
   test("every constant these paths are built from is a single segment", () => {
     for (const name of [
       runArtifactNames(stamp).receipt,
       SIGNING_IDENTITY_FILE_NAME,
-      SIGNING_CERTIFICATE_FILE_NAME,
     ]) {
       expect(name).toBe(path.basename(name));
       expect(name.includes("/")).toBe(false);
@@ -720,7 +712,7 @@ describe("the signing artifacts resolve inside the directory that owns them", ()
   });
 
   test("a name that escapes the directory is refused rather than resolved elsewhere", () => {
-    // The check the three paths compose through, driven with the shapes a
+    // The check the two paths compose through, driven with the shapes a
     // constant that stopped resolving inside its directory would take -- the
     // last of them a sibling that merely shares the workdir's prefix.
     for (const escape of [
@@ -742,57 +734,6 @@ describe("the signing artifacts resolve inside the directory that owns them", ()
   });
 });
 
-describe("the certificate export never overwrites the identity file", () => {
-  test("an export path equal to the identity path is refused", () => {
-    expect(() =>
-      assertExportPathDistinct("/data/identity.json", "/data/identity.json"),
-    ).toThrow(/private key/);
-    // A relative or dot-laden spelling of the same file is caught too, matching
-    // the CLI's own resolved-path compare.
-    expect(() =>
-      assertExportPathDistinct("/data/identity.json", "/data/./identity.json"),
-    ).toThrow(/private key/);
-    expect(() =>
-      assertExportPathDistinct(
-        "/data/identity.json",
-        "/data/sub/../identity.json",
-      ),
-    ).toThrow(/private key/);
-  });
-
-  test("the two names the console composes can never collide", () => {
-    const root = "/data";
-    expect(signingIdentityPath(root)).not.toBe(signingCertificatePath(root));
-    expect(() =>
-      assertExportPathDistinct(
-        signingIdentityPath(root),
-        signingCertificatePath(root),
-      ),
-    ).not.toThrow();
-  });
-
-  test("the identity file is dot-prefixed, so the input picker's own rule hides it", () => {
-    expect(SIGNING_IDENTITY_FILE_NAME.startsWith(".")).toBe(true);
-    expect(SIGNING_CERTIFICATE_FILE_NAME.startsWith(".")).toBe(false);
-  });
-
-  test("the driver refuses synchronously, before any child is spawned", () => {
-    const root = scratchDir("receipts");
-    expect(() =>
-      runSigningFingerprint({
-        binaryPath: STUB_CLI_PATH,
-        dataRoot: root,
-        identityPath: signingIdentityPath(root),
-        identityLabel: "Agency A",
-        exportPath: signingIdentityPath(root),
-      }),
-    ).toThrow(/private key/);
-    // Nothing was written: the stub CLI creates the identity file, so its absence
-    // is what proves no child ran.
-    expect(fs.existsSync(signingIdentityPath(root))).toBe(false);
-  });
-});
-
 describe("the fingerprint driver", () => {
   const LINE_FIELDS = {
     version: 1,
@@ -806,7 +747,6 @@ describe("the fingerprint driver", () => {
       binaryPath: "/cli/index.js",
       identityPath: "/data/.alcove-signing-identity.json",
       identityLabel: "-Agency A, contact@example.org",
-      exportPath: "/data/alcove-certificate.json",
     });
     expect(argv).toEqual([
       "/cli/index.js",
@@ -815,7 +755,6 @@ describe("the fingerprint driver", () => {
       "--json",
       "--identity-file=/data/.alcove-signing-identity.json",
       '--identity="-Agency A, contact@example.org"',
-      "--export-certificate=/data/alcove-certificate.json",
     ]);
     expect(argv).not.toContain("--force");
     // No config file is named, so which document the child could read for hints
@@ -837,16 +776,6 @@ describe("the fingerprint driver", () => {
       "--identity-file=/data/.alcove-signing-identity.json",
       "--upgrade",
     ]);
-  });
-
-  test("omits the export flag when no export was asked for", () => {
-    expect(
-      fingerprintArgv({
-        binaryPath: "/cli/index.js",
-        identityPath: "/data/id.json",
-        identityLabel: "Agency A",
-      }),
-    ).not.toContain("--export-certificate=/data/id.json");
   });
 
   test("the child's --json line is read, with every fingerprint canonical", () => {
@@ -943,22 +872,19 @@ describe("the fingerprint driver", () => {
     expect(
       reconcileFingerprintExit(64, "", {
         created: true,
-        exportRequested: false,
       }),
     ).toEqual({ kind: "refused" });
   });
 
-  test("a clean exit has the created flag and the export acknowledgement", () => {
+  test("a clean exit has the created flag", () => {
     expect(
       reconcileFingerprintExit(0, fingerprintJsonLine(OWN_FINGERPRINT), {
         created: true,
-        exportRequested: true,
       }),
     ).toEqual({
       kind: "ok",
       fingerprint: OWN_FINGERPRINT,
       created: true,
-      certificateExported: true,
       boundIdentity: "Agency A",
     });
   });
@@ -968,13 +894,12 @@ describe("the fingerprint driver", () => {
       reconcileFingerprintExit(
         0,
         fingerprintJsonLine(OWN_FINGERPRINT, { upgradable: true }),
-        { created: false, exportRequested: false },
+        { created: false },
       ),
     ).toEqual({
       kind: "ok",
       fingerprint: OWN_FINGERPRINT,
       created: false,
-      certificateExported: false,
       boundIdentity: "Agency A",
       upgradable: true,
     });
@@ -984,13 +909,12 @@ describe("the fingerprint driver", () => {
         fingerprintJsonLine(OWN_FINGERPRINT, {
           replacedFingerprint: PARTNER_FINGERPRINT,
         }),
-        { created: false, exportRequested: false },
+        { created: false },
       ),
     ).toEqual({
       kind: "ok",
       fingerprint: OWN_FINGERPRINT,
       created: false,
-      certificateExported: false,
       boundIdentity: "Agency A",
       replacedFingerprint: PARTNER_FINGERPRINT,
     });
@@ -1000,19 +924,16 @@ describe("the fingerprint driver", () => {
     expect(
       reconcileFingerprintExit(0, undefined, {
         created: false,
-        exportRequested: false,
       }),
     ).toEqual({ kind: "error" });
     expect(
       reconcileFingerprintExit(0, "garbage", {
         created: false,
-        exportRequested: false,
       }),
     ).toEqual({ kind: "error" });
     expect(
       reconcileFingerprintExit(69, fingerprintJsonLine(OWN_FINGERPRINT), {
         created: false,
-        exportRequested: false,
       }),
     ).toEqual({ kind: "error" });
   });
@@ -1033,7 +954,6 @@ describe("the fingerprint driver", () => {
       kind: "ok",
       fingerprint: OWN_FINGERPRINT,
       created: true,
-      certificateExported: false,
       boundIdentity: "Agency A",
     });
     expect(fs.existsSync(identityPath)).toBe(true);
@@ -1043,7 +963,6 @@ describe("the fingerprint driver", () => {
       dataRoot: root,
       identityPath,
       identityLabel: "Agency A",
-      exportPath: signingCertificatePath(root),
       childEnv: {
         STUB_FINGERPRINT_STDOUT: fingerprintJsonLine(OWN_FINGERPRINT),
       },
@@ -1052,10 +971,8 @@ describe("the fingerprint driver", () => {
       kind: "ok",
       fingerprint: OWN_FINGERPRINT,
       created: false,
-      certificateExported: true,
       boundIdentity: "Agency A",
     });
-    expect(fs.existsSync(signingCertificatePath(root))).toBe(true);
   });
 
   test("a key removed after it was found and made again by the child is reported as created", async () => {
@@ -1318,7 +1235,7 @@ await import(${JSON.stringify(pathToFileURL(STUB_CLI_PATH).href)});
     expect(result).not.toHaveProperty("replacedFingerprint");
   });
 
-  test("an upgrade that replaced the identity and then failed its export is reported as upgraded, with the export failure", async () => {
+  test("an upgrade that failed after it replaced the identity is reported as upgraded, with both fingerprints", async () => {
     const root = scratchDir("receipts");
     const identityPath = signingIdentityPath(root);
     const predecessor = await generateSigningIdentity("Agency A", {
@@ -1333,10 +1250,9 @@ await import(${JSON.stringify(pathToFileURL(STUB_CLI_PATH).href)});
       binaryPath: STUB_CLI_PATH,
       dataRoot: root,
       identityPath,
-      exportPath: path.join(root, "alcove-certificate.json"),
       upgrade: true,
       childEnv: {
-        STUB_EXIT_CODE: "64",
+        STUB_EXIT_CODE: "69",
         STUB_FINGERPRINT_REPLACE_IDENTITY:
           serializeSigningIdentity(replacement),
       },
@@ -1345,12 +1261,10 @@ await import(${JSON.stringify(pathToFileURL(STUB_CLI_PATH).href)});
       kind: "ok",
       fingerprint: await computeCertificateFingerprint(replacement.certificate),
       created: false,
-      certificateExported: false,
       boundIdentity: "Agency A",
       replacedFingerprint: await computeCertificateFingerprint(
         predecessor.certificate,
       ),
-      certificateExportFailed: true,
     });
   });
 
@@ -1368,7 +1282,6 @@ await import(${JSON.stringify(pathToFileURL(STUB_CLI_PATH).href)});
         binaryPath: STUB_CLI_PATH,
         dataRoot: root,
         identityPath,
-        exportPath: path.join(root, "alcove-certificate.json"),
         upgrade: true,
         childEnv: { STUB_EXIT_CODE: exitCode },
       });
@@ -1464,35 +1377,6 @@ await import(${JSON.stringify(pathToFileURL(STUB_CLI_PATH).href)});
       childEnv: { STUB_DELAY_MS: "30000" },
     });
     expect(result).toEqual({ kind: "timeout" });
-  });
-
-  test("an upgrade that failed after replacing the identity, with no export asked for, names no export failure", async () => {
-    const root = scratchDir("receipts");
-    const identityPath = signingIdentityPath(root);
-    fs.writeFileSync(
-      identityPath,
-      serializeSigningIdentity(
-        await generateSigningIdentity("Agency A", { format: "v1" }),
-      ),
-    );
-    const result = await runSigningFingerprint({
-      binaryPath: STUB_CLI_PATH,
-      dataRoot: root,
-      identityPath,
-      upgrade: true,
-      childEnv: {
-        STUB_EXIT_CODE: "1",
-        STUB_FINGERPRINT_REPLACE_IDENTITY: serializeSigningIdentity(
-          await generateSigningIdentity("Agency A", {
-            format: "v2",
-            mlDsa87: SIGNS,
-          }),
-        ),
-      },
-    });
-    expect(result).toMatchObject({ kind: "ok", created: false });
-    expect(result).toHaveProperty("replacedFingerprint");
-    expect(result).not.toHaveProperty("certificateExportFailed");
   });
 
   test("a mount that cannot be created resolves as an error, not an unhandled throw", async () => {
@@ -2672,19 +2556,9 @@ describe("the receipts card's model", () => {
     expect(regeneration.message).toContain(
       "with the command below and NAME your name, because",
     );
-    const notExported = certificateNotExportedNotice(WINDOWS_ACCOUNT_KEY);
-    expect(notExported.command).toEqual(
-      line(" --export-certificate alcove-certificate.json"),
-    );
-    expect(notExported.message).toBe(
-      "Your public certificate was not exported. Export it with the command below.",
-    );
     expect(fingerprintCommand(WINDOWS_ACCOUNT_KEY)).toEqual(line(""));
-    expect(upgradeIdentityCommand(false, WINDOWS_ACCOUNT_KEY)).toEqual(
+    expect(upgradeIdentityCommand(WINDOWS_ACCOUNT_KEY)).toEqual(
       line(" --upgrade"),
-    );
-    expect(upgradeIdentityCommand(true, WINDOWS_ACCOUNT_KEY)).toEqual(
-      line(" --upgrade --export-certificate alcove-certificate.json"),
     );
   });
 
@@ -2692,24 +2566,9 @@ describe("the receipts card's model", () => {
     expect(fingerprintCommand(WORKING_FOLDER_KEY)).toEqual(
       DEFAULT_IDENTITY_COMMAND,
     );
-    expect(upgradeIdentityCommand(false, WORKING_FOLDER_KEY)).toEqual(
+    expect(upgradeIdentityCommand(WORKING_FOLDER_KEY)).toEqual(
       withArgs(DEFAULT_IDENTITY_COMMAND, "--upgrade"),
     );
-    expect(upgradeIdentityCommand(true, WORKING_FOLDER_KEY)).toEqual(
-      withArgs(
-        DEFAULT_IDENTITY_COMMAND,
-        "--upgrade --export-certificate alcove-certificate.json",
-      ),
-    );
-    expect(certificateNotExportedNotice(WORKING_FOLDER_KEY)).toEqual({
-      message:
-        "Your public certificate was not exported. Export it with the " +
-        "command below for your system.",
-      command: withArgs(
-        DEFAULT_IDENTITY_COMMAND,
-        "--export-certificate alcove-certificate.json",
-      ),
-    });
   });
 
   test("each command on a key in the folder the image names mounts it there, read-only only to read", () => {
@@ -2748,12 +2607,7 @@ describe("the receipts card's model", () => {
       };
     };
     expect(fingerprintCommand(mountedKey)).toEqual(lines(",readonly", ""));
-    expect(certificateNotExportedNotice(mountedKey).command).toEqual(
-      lines(",readonly", " --export-certificate alcove-certificate.json"),
-    );
-    expect(upgradeIdentityCommand(false, mountedKey)).toEqual(
-      lines("", " --upgrade"),
-    );
+    expect(upgradeIdentityCommand(mountedKey)).toEqual(lines("", " --upgrade"));
     expect(identityRegenerationNotice(mountedKey).command).toEqual(
       lines("", ' --force --identity "NAME"'),
     );

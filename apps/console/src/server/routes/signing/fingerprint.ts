@@ -28,7 +28,6 @@ import {
   readJobRequestBody,
 } from "@jobs/routeSupport";
 import {
-  SIGNING_CERTIFICATE_FILE_NAME,
   SigningIdentityLocationError,
   defaultSigningIdentity,
 } from "@jobs/signingIdentity";
@@ -46,12 +45,11 @@ import type { SigningFingerprintResult } from "@jobs/signingIdentity";
 
 /**
  * The strict fingerprint body: an identity label to bind to a NEW identity,
- * whether to also write the public certificate out, which location holds the
- * identity, and, for a shared-folder exchange, whose folders it uses, so no key
- * is made in one of them. `.strictObject` rejects any unmodeled key, and
- * `identityLocation` is a mount id plus path segments the SERVER resolves, so
- * the request still cannot name a path to read or write. A blank label is refused by the test the CLI reads `--identity`
- * with, since the CLI takes a blank one as absent and would bind the working
+ * which location holds the identity, and, for a shared-folder exchange, whose
+ * folders it uses, so no key is made in one of them. `.strictObject` rejects any
+ * unmodeled key, and `identityLocation` is a mount id plus path segments the
+ * SERVER resolves, so the request still cannot name a path to read or write. A
+ * blank label is refused by the test the CLI reads `--identity` with, since the CLI takes a blank one as absent and would bind the working
  * folder's `alcove.yaml` name instead. The label is otherwise held to the
  * shared label contract (`@alcove/console-job-api/intentSchemas`): bounded by
  * {@link MAX_IDENTITY_LENGTH}, refused a leading `-`, and refused any control or
@@ -78,7 +76,6 @@ const fingerprintBodySchema = z.strictObject({
     .refine((label) => !holdsPrivateKeyMaterial(label), {
       message: IDENTITY_PRIVATE_KEY_MESSAGE,
     }),
-  exportCertificate: z.boolean().optional(),
   identityLocation: jobSigningIdentityLocationSchema.optional(),
   sharedFolders: jobSharedFoldersSchema.optional(),
 });
@@ -91,7 +88,6 @@ const fingerprintBodySchema = z.strictObject({
  */
 const upgradeBodySchema = z.strictObject({
   upgrade: z.literal(true),
-  exportCertificate: z.boolean().optional(),
   sharedFolders: jobSharedFoldersSchema.optional(),
 });
 
@@ -107,8 +103,8 @@ function asksForUpgrade(body: unknown): boolean {
 /**
  * The typed 200 envelope for a fingerprint attempt that RAN: a completed attempt
  * is always a 200 with a discriminated body. Success includes the re-validated
- * fingerprint, whether this call created the identity, the two FILE
- * NAMES the console's copy points the operator at, the default identity's
+ * fingerprint, whether this call created the identity, the FILE
+ * NAME the console's copy points the operator at, the default identity's
  * folder where that is one to show, and the party name the identity is
  * bound to, as the CLI states it. Anything else
  * is a category (`refused` / `sharedFolder` / `openExchange` / `absent` /
@@ -134,16 +130,10 @@ function fingerprintEnvelope(
     fingerprint: result.fingerprint,
     created: result.created,
     ...place,
-    ...(result.certificateExported
-      ? { certificateFileName: SIGNING_CERTIFICATE_FILE_NAME }
-      : {}),
     boundIdentity: result.boundIdentity,
     ...(result.upgradable === true ? { upgradable: true } : {}),
     ...(result.replacedFingerprint !== undefined
       ? { replacedFingerprint: result.replacedFingerprint }
-      : {}),
-    ...(result.certificateExportFailed === true
-      ? { certificateExportFailed: true }
       : {}),
   };
 }
@@ -190,15 +180,14 @@ function identityPlace(
  * a location of the operator's own, where nothing there is answered `absent`.
  *
  * It is the console's whole signing-identity surface, narrow by design: it can
- * create-or-reuse, upgrade the identity at the default location
- * (`{ upgrade: true }`, which partners' pins follow), and export the PUBLIC
- * certificate, but cannot regenerate --
+ * create-or-reuse, and upgrade the identity at the default location
+ * (`{ upgrade: true }`, which partners' pins follow), but cannot regenerate --
  * re-keying invalidates every partner-pinned fingerprint, so that coordinated
  * action stays on the command line (`alcove signing fingerprint --force`).
  *
- * The request contains an identity label, a boolean, a mount locator, and a word
+ * The request contains an identity label, a mount locator, and a word
  * for the shared folders ONLY; the response contains a fingerprint, a created
- * flag, file names, the default identity's folder ({@link identityPlace}), and
+ * flag, a file name, the default identity's folder ({@link identityPlace}), and
  * the bound party name ONLY (child stderr is discarded before it reaches this
  * layer). `gateJobRoute` 404s a hosted build or an unset
  * `JOB_DATA_ROOT`; the body is capped at
@@ -250,7 +239,6 @@ export const route = defineJobRoute({
         "identityLocation" in parsed.data
           ? parsed.data.identityLocation
           : undefined;
-      const exportCertificate = parsed.data.exportCertificate === true;
       const { sharedFolders } = parsed.data;
       // Read before the run, in the same turn as the manager resolves the path
       // it hands the child, so both are one file.
@@ -258,7 +246,6 @@ export const route = defineJobRoute({
       let result: SigningFingerprintResult;
       try {
         result = await gate.manager.resolveSigningFingerprint({
-          exportCertificate,
           ...(sharedFolders !== undefined ? { sharedFolders } : {}),
           ...("identity" in parsed.data
             ? {

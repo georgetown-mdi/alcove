@@ -1222,23 +1222,16 @@ export const MAX_SIGNING_IDENTITY_DOCUMENT_BYTES =
   LARGEST_IDENTITY_FILE_REST_BYTES +
   IDENTITY_FILE_WHITESPACE_ALLOWANCE_BYTES;
 
-// Pretty JSON with a trailing newline, matching the exchange-record on-disk
-// form. This is the human-readable persisted form, NOT the canonical encoding
-// (which is only the bytes that are signed or hashed).
-function serialize(value: SigningIdentity | SigningCertificate): string {
-  return JSON.stringify(value, null, 2) + "\n";
-}
-
-/** Serialize a signing identity (including the private key) to its on-disk
- * string form. The caller is responsible for writing it owner-read-only. */
+/**
+ * Serialize a signing identity (including the private key) to its on-disk
+ * string form. The caller is responsible for writing it owner-read-only.
+ *
+ * Pretty JSON with a trailing newline, matching the exchange-record on-disk
+ * form: the human-readable persisted form, NOT the canonical encoding, which
+ * is only the bytes that are signed or hashed.
+ */
 export function serializeSigningIdentity(id: SigningIdentity): string {
-  return serialize(id);
-}
-
-/** Serialize a certificate (public; no private key) to its shareable/export
- * string form. */
-export function serializeCertificate(cert: SigningCertificate): string {
-  return serialize(cert);
+  return JSON.stringify(id, null, 2) + "\n";
 }
 
 // --- Identity binding --------------------------------------------------------

@@ -20,8 +20,6 @@ import {
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
-  serializeCertificate,
-  serializeSigningIdentity,
   signingKeyHandleFromIdentity,
 } from "@alcove/core/records/signingIdentity";
 import {
@@ -35,9 +33,7 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
-  OWN_CERTIFICATE_HINT,
   SAVED_EXCHANGE_UNREADABLE_MESSAGE,
-  parseCertificateDocument,
   parseKeysDocument,
   parseRecordDocument,
   parseSignedRecordDocument,
@@ -842,133 +838,6 @@ describe("parseSignedRecordDocument", () => {
       expect(parsed.message).not.toContain(esc);
       expect(parsed.message).not.toContain(bel);
     }
-  });
-});
-
-describe("parseCertificateDocument", () => {
-  test("an exported certificate parses, with the fingerprint recomputed from it", async () => {
-    const identity = await generateSigningIdentity("Party A");
-    const parsed = await parseCertificateDocument(
-      serializeCertificate(identity.certificate),
-    );
-    expect(parsed.kind).toBe("ok");
-    if (parsed.kind === "ok")
-      expect(parsed.fingerprint).toBe(
-        await computeCertificateFingerprint(identity.certificate),
-      );
-  });
-
-  test("a signing identity file is refused, and points at the certificate export", async () => {
-    // The private-key-bearing file is refused on its version alone rather than
-    // mined for the certificate beside the key: no private key is accepted,
-    // required, imported, or used on any path this page runs.
-    const identity = await generateSigningIdentity("Party A");
-    const parsed = await parseCertificateDocument(
-      serializeSigningIdentity(identity),
-    );
-    expect(parsed.kind).toBe("signing-identity");
-    if (parsed.kind === "signing-identity") {
-      expect(parsed.message).toContain("private signing key");
-      expect(parsed.message).toContain(
-        "'alcove signing fingerprint --export-certificate <path>', " +
-          "'alcove identity fingerprint --export-certificate <path>' on " +
-          "Alcove 0.9.0-beta.2, or 'alcove fingerprint " +
-          "--export-certificate <path>' on Alcove 0.9.0-beta.1.",
-      );
-      expect(parsed.message).not.toContain(identity.privateKey.d);
-    }
-  });
-
-  test("a certificate that does not parse names the export in each version's words", async () => {
-    const parsed = await parseCertificateDocument("{ not json");
-    expect(parsed.kind).toBe("malformed");
-    if (parsed.kind === "malformed")
-      expect(parsed.message).toContain(
-        "exported with 'alcove signing fingerprint --export-certificate " +
-          "<path>', 'alcove identity fingerprint --export-certificate <path>' " +
-          "on Alcove 0.9.0-beta.2, or 'alcove fingerprint " +
-          "--export-certificate <path>' on " +
-          "Alcove 0.9.0-beta.1, and that it has not been edited since.",
-      );
-  });
-
-  test("the certificate hint names the export command in each version's words, each whole", () => {
-    expect(OWN_CERTIFICATE_HINT).toContain(
-      "They run the command for their version of Alcove: 'alcove signing " +
-        "fingerprint --export-certificate <path>', 'alcove identity " +
-        "fingerprint --export-certificate <path>' on Alcove 0.9.0-beta.2, " +
-        "or 'alcove fingerprint " +
-        "--export-certificate <path>' on Alcove 0.9.0-beta.1.",
-    );
-  });
-
-  test("a v2 certificate parses, and a v2 identity file is refused as an identity file", async () => {
-    const dual = await generateSigningIdentity("Party A", { format: "v2" });
-    const parsed = await parseCertificateDocument(
-      serializeCertificate(dual.certificate),
-    );
-    expect(parsed.kind).toBe("ok");
-    if (parsed.kind === "ok")
-      expect(parsed.fingerprint).toBe(
-        await computeCertificateFingerprint(dual.certificate),
-      );
-    const identityFile = await parseCertificateDocument(
-      serializeSigningIdentity(dual),
-    );
-    expect(identityFile.kind).toBe("signing-identity");
-  });
-
-  test("private key material in a supplied document does not survive the parse", async () => {
-    // The certificate schema keeps only the public coordinates, so a document
-    // holding a private scalar beside them yields a certificate that does not:
-    // the model-level half of "no private key is used here", pinned as a check
-    // rather than asserted in prose.
-    const identity = await generateSigningIdentity("Party A");
-    const parsed = await parseCertificateDocument(
-      JSON.stringify({
-        ...identity.certificate,
-        publicKey: {
-          ...identity.certificate.publicKey,
-          d: identity.privateKey.d,
-        },
-      }),
-    );
-    expect(parsed.kind).toBe("ok");
-    if (parsed.kind === "ok") {
-      expect(JSON.stringify(parsed.certificate)).not.toContain(
-        identity.privateKey.d,
-      );
-      expect(parsed.certificate.publicKey).not.toHaveProperty("d");
-    }
-  });
-
-  test("a document that is not a certificate at all is an unrecognized version", async () => {
-    const { record } = await fixtures();
-    const parsed = await parseCertificateDocument(
-      serializeExchangeRecord(record),
-    );
-    expect(parsed.kind).toBe("unrecognized-version");
-    if (parsed.kind === "unrecognized-version")
-      expect(parsed.message).toContain("alcove-signing-cert/v1");
-  });
-
-  test("a certificate whose self-signature does not verify is malformed", async () => {
-    // An edited identity: the body no longer matches the signature over it, so
-    // the certificate binds nothing and is refused before it can anchor a slot.
-    const identity = await generateSigningIdentity("Party A");
-    const parsed = await parseCertificateDocument(
-      JSON.stringify({ ...identity.certificate, identity: "Party Z" }),
-    );
-    expect(parsed.kind).toBe("malformed");
-    if (parsed.kind === "malformed")
-      expect(parsed.message).toContain("self-signature must verify");
-  });
-
-  test("a syntactically broken document never echoes control bytes", async () => {
-    const esc = String.fromCharCode(0x1b);
-    const parsed = await parseCertificateDocument(`{"x": ${esc}[31m`);
-    expect(parsed.kind).toBe("malformed");
-    if (parsed.kind === "malformed") expect(parsed.message).not.toContain(esc);
   });
 });
 

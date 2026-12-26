@@ -4,7 +4,6 @@ import path from "node:path";
 
 import { FINGERPRINT_OUTPUT_VERSION } from "@alcove/cli-contract";
 import type { FingerprintOutput } from "@alcove/cli-contract";
-import { anchoredPath } from "@alcove/cli-contract/config-paths";
 import { UsageError } from "@alcove/errors/errors";
 import { RUNTIME_ML_DSA_87_SUPPORT } from "@alcove/core/records/mlDsa87";
 import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
@@ -14,7 +13,6 @@ import {
   generateSigningIdentity,
   isDualCertificate,
   parseSigningIdentity,
-  serializeCertificate,
   serializeSigningIdentity,
   SIGNING_IDENTITY_V2_VERSION,
   signingKeyHandleFromIdentity,
@@ -35,15 +33,10 @@ import type {
 import { resolveConfigFilePath } from "@alcove/party-files/configFilePaths";
 import {
   expandTilde,
-  FileExistsError,
   rewriteFileOwnerOnly,
   warnIfHardLinked,
-  writeFileAtomic,
 } from "@alcove/party-files/fileUtils";
-import {
-  loadSigningIdentity,
-  loadSigningIdentityFile,
-} from "@alcove/party-files/signingIdentityFile";
+import { loadSigningIdentityFile } from "@alcove/party-files/signingIdentityFile";
 import type { LoadedSigningIdentityFile } from "@alcove/party-files/signingIdentityFile";
 import {
   isDefaultLocation,
@@ -145,17 +138,6 @@ export function builder(cmd: Argv): Argv {
         "and a statement signed with the old key, from which a partner who " +
         "pinned the old fingerprint accepts the new one. Not with --force or " +
         "--identity",
-    })
-    .option("export-certificate", {
-      type: "string",
-      describe:
-        "also write this party's public certificate (no private key) to the " +
-        "given path, for sharing with a partner. A file there holding this " +
-        "key's certificate from before its upgrade is replaced. Any " +
-        "other file already at the path is replaced only with --force, which " +
-        "also regenerates the signing key and invalidates every " +
-        "partner's pin; remove the stale file yourself to replace only the " +
-        "export",
     })
     .option("json", {
       type: "boolean",
@@ -375,7 +357,6 @@ async function upgradeSigningIdentity(
   loaded: LoadedSigningIdentityFile,
   mlDsa87: MlDsa87Support,
   writeIdentity: IdentityWriter,
-  exportRequested: boolean,
   log: ReturnType<typeof getLogger>,
 ): Promise<SigningIdentityV2> {
   const predecessor = loaded.identity;
@@ -434,7 +415,6 @@ async function upgradeSigningIdentity(
       serialized,
       predecessor,
       upgraded,
-      exportRequested,
       err,
     );
   }
@@ -443,13 +423,6 @@ async function upgradeSigningIdentity(
 
 /** Writes an identity file's content atomically, owner-only. */
 type IdentityWriter = (path: string, content: string) => void;
-
-/** An identity file this run replaced, and the two fingerprints it moved between. */
-interface UpgradedIdentity {
-  readonly path: string;
-  readonly replacedFingerprint: string;
-  readonly newFingerprint: string;
-}
 
 const DELETE_REPLACED_COPIES =
   "Delete every other copy of the replaced signing key file, including the " +
@@ -491,7 +464,6 @@ async function identityWriteFailure(
   serialized: string,
   predecessor: SigningIdentity,
   upgraded: SigningIdentityV2,
-  exportRequested: boolean,
   cause: unknown,
 ): Promise<Error> {
   let onDisk: Buffer | undefined;
@@ -510,7 +482,7 @@ async function identityWriteFailure(
       predecessor.certificate,
     )}. New fingerprint: ${await computeCertificateFingerprint(
       upgraded.certificate,
-    )}. ${DELETE_REPLACED_COPIES}${exportRequested ? " Run the same command again to write the certificate export." : ""}`;
+    )}. ${DELETE_REPLACED_COPIES}`;
   } else if (onDisk === undefined || !onDisk.equals(original)) {
     const unknown =
       onDisk === undefined
@@ -540,7 +512,6 @@ async function identityWriteFailure(
 async function runUpgrade(input: {
   identityPath: string;
   identityFileAsWritten: string | undefined;
-  exportPath: string | undefined;
   mlDsa87: MlDsa87Support;
   writeIdentity: IdentityWriter;
   log: ReturnType<typeof getLogger>;
@@ -548,7 +519,7 @@ async function runUpgrade(input: {
   writeRefusal: UsageError | undefined;
   json: boolean;
 }): Promise<void> {
-  const { identityPath, exportPath, mlDsa87, writeIdentity, log } = input;
+  const { identityPath, mlDsa87, writeIdentity, log } = input;
   const loaded = await loadSigningIdentityFile(
     identityPath,
     input.identityFileAsWritten,
@@ -564,17 +535,6 @@ async function runUpgrade(input: {
   const alreadyDual = isDualCertificate(before.certificate);
   if (!alreadyDual && input.writeRefusal !== undefined)
     throw input.writeRefusal;
-  const replacesExport =
-    exportPath === undefined
-      ? undefined
-      : alreadyDual
-        ? preflightExport(
-            exportPath,
-            before.certificate,
-            successionPredecessor(before),
-          )
-        : preflightExport(exportPath, undefined, before.certificate);
-
   const identity = alreadyDual
     ? before
     : await upgradeSigningIdentity(
@@ -582,12 +542,11 @@ async function runUpgrade(input: {
         loaded,
         mlDsa87,
         writeIdentity,
-        exportPath !== undefined,
         log,
       );
 
   const fingerprint = await computeCertificateFingerprint(identity.certificate);
-  let upgraded: UpgradedIdentity | undefined;
+  let replacedFingerprint: string | undefined;
   if (alreadyDual) {
     const predecessor = successionPredecessor(identity);
     log.info(
@@ -605,14 +564,9 @@ async function runUpgrade(input: {
         operatorSuppliedText(identityPath),
       )}. It signs with ${signsWith(identity.certificate)}.`,
     );
-    const replacedFingerprint = await computeCertificateFingerprint(
+    replacedFingerprint = await computeCertificateFingerprint(
       before.certificate,
     );
-    upgraded = {
-      path: identityPath,
-      replacedFingerprint,
-      newFingerprint: fingerprint,
-    };
     log.warn(
       "Replaced fingerprint: " +
         `${replacedFingerprint}. New ` +
@@ -625,189 +579,13 @@ async function runUpgrade(input: {
         DELETE_REPLACED_COPIES,
     );
   }
-  if (exportPath !== undefined)
-    writeExport(exportPath, identity.certificate, {
-      force: false,
-      replaces: replacesExport,
-      log,
-      ...(upgraded !== undefined && { upgraded }),
-    });
   printResult(input.json, {
     fingerprint,
     boundIdentity: identity.certificate.identity,
     upgradable: await upgradeCanAddMlDsa87Key(identity.certificate, mlDsa87),
-    ...(upgraded !== undefined && {
-      replacedFingerprint: upgraded.replacedFingerprint,
-    }),
+    ...(replacedFingerprint !== undefined && { replacedFingerprint }),
   });
 }
-
-/**
- * Decide, before the identity changes, what an existing file at the export
- * path allows: `undefined` where the path is free or already holds `current`,
- * the file's bytes where they are `replaceable`, which the export then
- * replaces. Any other file is refused. Files are compared as bytes: two
- * different byte sequences can decode to the same text.
- */
-function preflightExport(
-  exportPath: string,
-  current: SigningCertificate | undefined,
-  replaceable: SigningCertificate | undefined,
-): Buffer | undefined {
-  const existing = readExistingExport(exportPath);
-  if (existing === undefined) return undefined;
-  if (current !== undefined && holdsCertificate(existing, current))
-    return undefined;
-  if (replaceable !== undefined && holdsCertificate(existing, replaceable))
-    return existing;
-  throw exportWouldReplaceFileError(exportPath);
-}
-
-/** Whether `existing` is, byte for byte, the serialized `certificate`. */
-function holdsCertificate(
-  existing: Buffer | null,
-  certificate: SigningCertificate,
-): existing is Buffer {
-  return (
-    existing !== null &&
-    existing.equals(Buffer.from(serializeCertificate(certificate), "utf8"))
-  );
-}
-
-/**
- * Write `certificate` to the export path: over any file with `force`, over
- * the file {@link preflightExport} found replaceable where it is still there,
- * and otherwise as an exclusive create that leaves a file already holding
- * the certificate in place and refuses any other.
- */
-function writeExport(
-  exportPath: string,
-  certificate: SigningCertificate,
-  options: {
-    force: boolean;
-    replaces: Buffer | undefined;
-    log: ReturnType<typeof getLogger>;
-    /** The identity file this run replaced just before, when it did. */
-    upgraded?: UpgradedIdentity;
-  },
-): void {
-  const serialized = serializeCertificate(certificate);
-  const afterUpgrade =
-    options.upgraded === undefined
-      ? ""
-      : messageWithOperatorText`the signing key at ${operatorSuppliedText(
-          options.upgraded.path,
-        )} was upgraded (replaced fingerprint ${options.upgraded.replacedFingerprint}, new fingerprint ${options.upgraded.newFingerprint}) and only the certificate export failed: `;
-  const deleteCopies =
-    options.upgraded === undefined ? "" : ` ${DELETE_REPLACED_COPIES}`;
-  const existingBeforeWrite = readExistingExport(exportPath);
-  const replacing =
-    options.replaces !== undefined &&
-    existingBeforeWrite instanceof Buffer &&
-    existingBeforeWrite.equals(options.replaces);
-  try {
-    // Public, shareable artifact: world-readable and atomic, NOT owner-only.
-    writeFileAtomic(exportPath, serialized, undefined, {
-      exclusive: !options.force && !replacing,
-    });
-  } catch (err) {
-    if (err instanceof FileExistsError) {
-      if (
-        !holdsCertificate(readExistingExport(exportPath) ?? null, certificate)
-      )
-        throw exportWouldReplaceFileError(
-          exportPath,
-          afterUpgrade,
-          deleteCopies,
-        );
-      return;
-    }
-    const message = messageWithOperatorText`${afterUpgrade}could not write certificate to ${operatorSuppliedText(
-      exportPath,
-    )}: ${err instanceof Error ? err.message : String(err)}${options.upgraded === undefined ? "" : "."}${deleteCopies}`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
-  }
-  if (replacing)
-    options.log.info(
-      `replaced the certificate at ${redactAndRenderOperatorSuppliedText(
-        operatorSuppliedText(exportPath),
-      )}, which held this key's certificate from before its upgrade, ` +
-        "with its current one.",
-    );
-}
-
-/** Whether two stats describe one inode. */
-function sameInode(statA: fs.Stats, statB: fs.Stats): boolean {
-  return statA.ino !== 0 && statA.dev === statB.dev && statA.ino === statB.ino;
-}
-
-/**
- * Whether a rename onto `exportPath` would replace the file `identityPath`
- * holds the private key in. Beyond a lexical match, the export's entry is
- * compared by device and inode through `lstat`, which resolves every directory
- * on the way (a symlinked parent, `/var` against `/private/var`) and the name's
- * case as the filesystem itself does, but not a symlink in the final
- * component: renaming onto such a link replaces the link and leaves its target
- * intact. The identity side is compared both as its own entry and, when it is
- * a symlink, as the file the link resolves to.
- */
-function exportReplacesIdentity(
-  exportPath: string,
-  identityPath: string,
-): boolean {
-  if (anchoredPath(exportPath) === anchoredPath(identityPath)) return true;
-  let exportStat: fs.Stats;
-  let identityStat: fs.Stats;
-  try {
-    exportStat = fs.lstatSync(exportPath);
-    identityStat = fs.lstatSync(identityPath);
-  } catch {
-    return false;
-  }
-  if (sameInode(exportStat, identityStat)) return true;
-  if (!identityStat.isSymbolicLink()) return false;
-  try {
-    return sameInode(exportStat, fs.statSync(identityPath));
-  } catch {
-    return false;
-  }
-}
-
-/**
- * The bytes of an existing file at the export path: `undefined` when the path
- * is free, `null` when something is there that cannot be read (a folder, an
- * unreadable file).
- */
-function readExistingExport(exportPath: string): Buffer | null | undefined {
-  try {
-    return fs.readFileSync(exportPath);
-  } catch (err) {
-    return (err as NodeJS.ErrnoException).code === "ENOENT" ? undefined : null;
-  }
-}
-
-/** The refusal an export onto a different existing file gets. */
-function exportWouldReplaceFileError(
-  exportPath: string,
-  afterUpgrade: ReturnType<typeof messageWithOperatorText> | "" = "",
-  deleteCopies = "",
-): UsageError {
-  const message = messageWithOperatorText`${afterUpgrade}--export-certificate path ${operatorSuppliedText(
-    exportPath,
-  )}${EXPORT_OVER_EXISTING_REMEDY}${deleteCopies}`;
-  return keepOperatorSuppliedText(new UsageError(message.text), message);
-}
-
-/** What {@link exportWouldReplaceFileError} states behind the path. */
-const EXPORT_OVER_EXISTING_REMEDY =
-  " already holds a different file; nothing was written to it. Choose a " +
-  "path that does not exist yet, or move that file away and run the " +
-  "command again.";
-
-/** What the export refusal states behind the path it was asked to write. */
-const EXPORT_OVER_IDENTITY_REMEDY =
-  " is the signing key file itself; refusing to overwrite the private " +
-  "key with the public certificate. Choose a different path for the export.";
 
 /**
  * The `alcove signing fingerprint` command. `options.mlDsa87` is what this
@@ -853,8 +631,6 @@ export async function handler(
       if (upgrade && identityArg !== undefined)
         throw new UsageError(UPGRADE_WITH_IDENTITY_REFUSAL);
       const mlDsa87 = options.mlDsa87 ?? RUNTIME_ML_DSA_87_SUPPORT;
-      const exportCertificate = singleValue(argv, "export-certificate") as
-        string | undefined;
       const hints = readConfigHints(
         configFileArg,
         configFileArg !== undefined,
@@ -877,27 +653,10 @@ export async function handler(
       )
         throw writeRefusal;
       warnOfSigningIdentityLocation(location, log);
-      const exportPath =
-        exportCertificate !== undefined
-          ? expandTilde(exportCertificate)
-          : undefined;
-      // Pointing --export-certificate at the identity file would replace the
-      // private key with the public certificate, destroying the key and every
-      // partner's pin.
-      if (
-        exportPath !== undefined &&
-        exportReplacesIdentity(exportPath, identityPath)
-      ) {
-        const message = messageWithOperatorText`--export-certificate path ${operatorSuppliedText(
-          exportPath,
-        )}${EXPORT_OVER_IDENTITY_REMEDY}`;
-        throw keepOperatorSuppliedText(new UsageError(message.text), message);
-      }
       if (upgrade) {
         await runUpgrade({
           identityPath,
           identityFileAsWritten,
-          exportPath,
           mlDsa87,
           writeIdentity: options.writeIdentity ?? rewriteFileOwnerOnly,
           log,
@@ -906,28 +665,6 @@ export async function handler(
         });
         return;
       }
-      // An existing file at the export path is replaced only on --force, or
-      // where it holds the certificate the identity's `succession` names as
-      // its predecessor. One already holding the certificate of the identity
-      // on disk is left as it is, so a repeated run succeeds. Decided before
-      // anything may change the identity.
-      let onDisk: { identity: SigningIdentity | undefined } | undefined;
-      let replacesExport: Buffer | undefined;
-      if (exportPath !== undefined && !force) {
-        onDisk = {
-          identity: await loadSigningIdentity(
-            identityPath,
-            identityFileAsWritten,
-            { mlDsa87 },
-          ),
-        };
-        replacesExport = preflightExport(
-          exportPath,
-          onDisk.identity?.certificate,
-          successionPredecessor(onDisk.identity),
-        );
-      }
-
       const { identity, action, newKeyWarned } = await resolveSigningIdentity({
         identityPath,
         ...(identityFileAsWritten !== undefined && { identityFileAsWritten }),
@@ -936,7 +673,6 @@ export async function handler(
         force,
         log,
         mlDsa87,
-        ...(onDisk !== undefined ? { onDisk } : {}),
         ownerOnlyFolder: ownerOnlySigningFolder(location),
       });
       if (action === "Created")
@@ -945,13 +681,6 @@ export async function handler(
       const fingerprint = await computeCertificateFingerprint(
         identity.certificate,
       );
-
-      if (exportPath !== undefined)
-        writeExport(exportPath, identity.certificate, {
-          force,
-          replaces: replacesExport,
-          log,
-        });
 
       await report(
         log,

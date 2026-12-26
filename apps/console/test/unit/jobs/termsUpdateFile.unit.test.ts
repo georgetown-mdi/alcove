@@ -30,7 +30,6 @@ describe("a terms update file the operator chose", () => {
       ".alcove.key",
       "alcove.yaml",
       "alcove.yaml.previous",
-      "alcove-certificate.json",
       "3f2b8c1e-4d5a-4b6c-8d7e-9f0a1b2c3d4e",
       "../update",
       "sub/update",

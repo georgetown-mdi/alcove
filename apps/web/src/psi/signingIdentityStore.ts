@@ -26,7 +26,6 @@ import {
   isDualCertificate,
   parseCertificate,
   parseSigningIdentity,
-  serializeCertificate,
   serializeSigningIdentity,
   signingKeyHandleFromIdentity,
   verifyPartnerSuccession,
@@ -647,36 +646,6 @@ export async function loadPartySigningIdentityFile(
   if (document.certificate.identity !== partyName)
     return { kind: "other-party", name: document.certificate.identity };
   return { kind: "loaded", ...(await storeLoadedIdentity(document)) };
-}
-
-/** The certificate file of an identity, which holds no private key: what a
- * partner or the Verify page reads as this party's exported certificate. */
-export interface SigningCertificateFile {
-  /** The file name the download suggests. */
-  fileName: string;
-  /** The file's text, the certificate as the command line's
-   * `--export-certificate` writes it. */
-  contents: string;
-}
-
-/** The command line's own name for an exported certificate, offered for a
- * name that reduces to no file-name fragment. */
-export const SIGNING_CERTIFICATE_FILE_NAME = "alcove-certificate.json";
-
-/** The certificate file of `identity`, named
- * `alcove-certificate-<name>.json` as {@link signingIdentityFileName} reduces
- * the name, or {@link SIGNING_CERTIFICATE_FILE_NAME}. */
-export function signingCertificateFile(
-  identity: BrowserSigningIdentity,
-): SigningCertificateFile {
-  const fragment = exchangeLabelFileFragment(identity.name);
-  return {
-    fileName:
-      fragment === ""
-        ? SIGNING_CERTIFICATE_FILE_NAME
-        : `alcove-certificate-${fragment}.json`,
-    contents: serializeCertificate(identity.handle.certificate),
-  };
 }
 
 /** A stored key, refused where it is not a private `CryptoKey` held not

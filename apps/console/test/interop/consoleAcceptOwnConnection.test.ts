@@ -796,7 +796,6 @@ describe("an unsigned run over a kept alcove.yaml, through the real alcove", () 
       expect(
         await manager.resolveSigningFingerprint({
           identityLabel: "Inviting Org",
-          exportCertificate: false,
         }),
       ).toMatchObject({ kind: "ok", created: true });
       const { token } = await manager.mintInvitation({

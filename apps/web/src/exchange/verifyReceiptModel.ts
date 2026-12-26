@@ -16,23 +16,11 @@ import {
   readDualSignedRecord,
 } from "@alcove/core/records/signedReceipt";
 import {
-  SIGNING_CERTIFICATE_V2_VERSION,
-  SIGNING_CERTIFICATE_VERSION,
-  SIGNING_IDENTITY_MIGRATIONS,
-  computeCertificateFingerprint,
-  parseCertificate,
-} from "@alcove/core/records/signingIdentity";
-import {
   anchorsPhrase,
   decideSignedReceiptVerdict,
   signedRecordExpectations,
   verifyDualSignedRecord,
 } from "@alcove/core/records/signedReceiptVerification";
-import {
-  partnerCommandsInline,
-  partnerCommandsSentence,
-  partnerFingerprintCommands,
-} from "@alcove/failure-causes/partnerCommands";
 import {
   recordAlterationIsTheOnlyExplanation,
   recordedVersionMatches,
@@ -83,7 +71,6 @@ import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { PartnerPredecessor } from "@alcove/core/config/signing";
-import type { SigningCertificate } from "@alcove/core/records/signingIdentity";
 
 /**
  * The pure model behind the "Verify an exchange record" console: it turns each
@@ -105,11 +92,7 @@ import type { SigningCertificate } from "@alcove/core/records/signingIdentity";
  * decision core returns, which is the same decision the CLI renders.
  *
  * No private signing key is accepted, required, imported, or used on any path
- * here. The verifier's own slot is anchored by the fingerprint of a dropped
- * EXPORTED certificate (the public half), and the signing identity file that
- * holds the private key is refused by {@link parseCertificateDocument} on its
- * version alone. A dropped document is read and parsed whichever it turns out to
- * be, so this is a narrower USE of the identity file, not a narrower read of it.
+ * here: each certificate slot is anchored by a fingerprint alone.
  *
  * Every embedded string has passed the display boundary before it reaches this
  * model's output: a malformed document's parse error through
@@ -158,18 +141,6 @@ type AgreedTermsParseResult =
   | { kind: "malformed"; message: string }
   | { kind: "unrecognized-version"; message: string };
 
-/**
- * A parsed exported certificate, with the fingerprint recomputed from it -- the
- * anchor for the slot holding the verifier's own certificate. `signing-identity`
- * is the private-key-bearing identity file, refused as its own outcome rather
- * than mined for the certificate inside it.
- */
-type CertificateParseResult =
-  | { kind: "ok"; certificate: SigningCertificate; fingerprint: string }
-  | { kind: "malformed"; message: string }
-  | { kind: "unrecognized-version"; message: string }
-  | { kind: "signing-identity"; message: string };
-
 // The parse label handed to parseSensitiveJson: it reports path-only, so this
 // fixed string is all that ever reaches an error message -- never the file's
 // bytes. The web app's JSON is non-secret here (a receipt holds no values), but
@@ -177,7 +148,6 @@ type CertificateParseResult =
 const RECORD_LABEL = "the record file";
 const KEYS_LABEL = "the verification-keys file";
 const SIGNED_RECORD_LABEL = "the signed receipt file";
-const CERTIFICATE_LABEL = "the certificate file";
 const AGREED_TERMS_LABEL = "the agreed-terms file";
 
 const MALFORMED_AGREED_TERMS_MESSAGE =
@@ -200,39 +170,6 @@ const MALFORMED_SIGNED_RECORD_MESSAGE =
   "alcove-receipt-<time>.json file (the receipt both parties signed), not the " +
   "exchange record or another document.";
 
-// The commands that export a certificate on the command line. Whoever ran a
-// side there may still run an earlier release, so each version's is named.
-const EXPORT_CERTIFICATE_COMMANDS = partnerFingerprintCommands(
-  "--export-certificate <path>",
-);
-
-const MALFORMED_CERTIFICATE_MESSAGE =
-  "This is not a usable signing certificate. Check that you loaded the " +
-  "certificate you saved from the web app or exported with " +
-  `${partnerCommandsInline(EXPORT_CERTIFICATE_COMMANDS)}, and that it has ` +
-  "not been edited since. Its own self-signature must verify.";
-
-// The identity file is refused rather than mined for the certificate beside the
-// key: the key is what makes the file worth protecting, and nothing this page
-// does needs it. The message names the export that replaces it, so the refusal
-// leaves the operator somewhere to go.
-const SIGNING_IDENTITY_MESSAGE =
-  "This is a signing key file, which holds your private signing key. " +
-  "Nothing here needs it and this page never uses one: load your public " +
-  "certificate instead, saved with Save certificate in the web app or " +
-  `exported with ${partnerCommandsInline(EXPORT_CERTIFICATE_COMMANDS)}.`;
-
-/** The hint beneath the page's control for this side's own certificate. */
-export const OWN_CERTIFICATE_HINT =
-  "The public certificate for your side of the exchange. If your side " +
-  "signed in the web app, choose Save certificate beside its key under " +
-  "Signing keys on the recurring exchanges page of the browser that " +
-  "signed. Whoever ran your side with the command-line tool or the console " +
-  "exports it and gives it to you. " +
-  `${partnerCommandsSentence(EXPORT_CERTIFICATE_COMMANDS)} Not a signing ` +
-  "key file: nothing here signs, so this page never imports or uses a " +
-  "private key.";
-
 /**
  * The message for a chosen file whose read failed -- moved, deleted, or its
  * permission withdrawn after it was chosen -- naming the file, escaped, and
@@ -251,10 +188,6 @@ const RECOGNIZED_VERSIONS = {
   "signed-record": {
     what: "signed receipt",
     version: `${SIGNED_RECEIPT_VERSION} or ${SIGNED_RECEIPT_MIGRATIONS.current}`,
-  },
-  certificate: {
-    what: "certificate",
-    version: `${SIGNING_CERTIFICATE_VERSION} or ${SIGNING_CERTIFICATE_V2_VERSION}`,
   },
   "agreed-terms": { what: "agreed-terms", version: AGREED_TERMS_VERSION },
 } as const;
@@ -381,55 +314,6 @@ export function parseSignedRecordDocument(
     if (error instanceof FormatMigrationError)
       return { kind: "malformed", message: sanitizeErrorForDisplay(error) };
     return { kind: "malformed", message: MALFORMED_SIGNED_RECORD_MESSAGE };
-  }
-}
-
-/**
- * Parse the verifier's own EXPORTED certificate -- the public half -- and
- * recompute its fingerprint, which is what anchors the slot holding it. The
- * private-key-bearing signing identity file is refused on its version alone: the
- * document is read and parsed to reach that version, but no key material is
- * imported, compared, or used on this path, and a document of any other version
- * is refused as well rather than searched for a certificate to use.
- *
- * The returned certificate is core's parsed shape, whose schema keeps only the
- * public coordinates: private key material in a supplied document does not
- * survive the parse into this model's output.
- */
-export async function parseCertificateDocument(
-  text: string,
-): Promise<CertificateParseResult> {
-  let raw: unknown;
-  try {
-    raw = parseSensitiveJson(text, CERTIFICATE_LABEL);
-  } catch (error) {
-    return {
-      kind: "malformed",
-      message: `${MALFORMED_CERTIFICATE_MESSAGE} ${sanitizeErrorForDisplay(error)}`,
-    };
-  }
-  if (recordedVersionReadable(raw, SIGNING_IDENTITY_MIGRATIONS))
-    return { kind: "signing-identity", message: SIGNING_IDENTITY_MESSAGE };
-  if (
-    !recordedVersionMatches(raw, SIGNING_CERTIFICATE_VERSION) &&
-    !recordedVersionMatches(raw, SIGNING_CERTIFICATE_V2_VERSION)
-  )
-    return {
-      kind: "unrecognized-version",
-      message: unrecognizedVersionMessage("certificate"),
-    };
-  try {
-    // parseCertificate self-verifies (key encoding and self-signature), so a
-    // certificate that reaches the fingerprint below is internally consistent;
-    // what it is NOT is trusted, which is the anchoring's job.
-    const certificate = await parseCertificate(raw);
-    return {
-      kind: "ok",
-      certificate,
-      fingerprint: await computeCertificateFingerprint(certificate),
-    };
-  } catch {
-    return { kind: "malformed", message: MALFORMED_CERTIFICATE_MESSAGE };
   }
 }
 
