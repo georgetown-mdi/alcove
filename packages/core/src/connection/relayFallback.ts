@@ -20,10 +20,10 @@ import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 
 /**
  * How long a relay that has not started waits before it dials again after a
- * close that calls for it (docs/spec/WEBSOCKET_RELAY.md, Dialing again), and how long an inviter's start goes unanswered on one relay before
- * it moves to another holding the partner's start
- * (docs/spec/WEBRTC_TRANSPORT.md, Falling back to the WebSocket relay). An
- * arbitrary working value.
+ * close that calls for it (docs/spec/WEBSOCKET_RELAY.md, Dialing again), and
+ * how long an inviter's start goes unanswered on one relay before it moves to
+ * another holding the partner's start (docs/spec/WEBRTC_TRANSPORT.md, Falling
+ * back to the WebSocket relay). An arbitrary working value.
  */
 export const RELAY_REDIAL_INTERVAL_MS = 5_000;
 
