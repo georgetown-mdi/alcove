@@ -585,11 +585,11 @@ describe("formatSignedRecordReport", () => {
     expect(lines[0]).toBe(
       "SIGNED RECEIPT VERIFIED: every check below passed. Both signatures " +
         "verify, and something outside the receipt anchors each certificate: " +
-        "the initiator's by your own signing identity, and the responder's by " +
+        "the initiator's by your own signing key, and the responder's by " +
         "a fingerprint you supplied.",
     );
     const out = lines.join("\n");
-    expect(out).toContain("is your own signing identity's certificate");
+    expect(out).toContain("is your own signing key's certificate");
     expect(out).not.toContain("not anchored");
   });
 
@@ -757,7 +757,7 @@ describe("formatSignedRecordReport", () => {
       { localTerms: true, partnerTerms: true },
     );
     expect(lines.join("\n")).toContain(
-      "the signing identity you named matches NEITHER certificate",
+      "the signing key you named matches NEITHER certificate",
     );
   });
 
@@ -773,9 +773,9 @@ describe("formatSignedRecordReport", () => {
     );
     const out = lines.join("\n");
     expect(out).toContain(
-      "note: your own signing identity matches neither certificate in this " +
+      "note: your own signing key matches neither certificate in this " +
         "signed receipt, so it anchors neither. You were not a party to this " +
-        "exchange, or you have made a new signing identity since.",
+        "exchange, or you have made a new signing key since.",
     );
     expect(out).not.toContain("NEITHER certificate");
     expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
@@ -1614,7 +1614,7 @@ describe("handler", () => {
     expect(stdout).toContain("matches a fingerprint you supplied");
     // The same config names this party's signing identity, so its own slot is
     // anchored without a second value on the command line.
-    expect(stdout).toContain("is your own signing identity's certificate");
+    expect(stdout).toContain("is your own signing key's certificate");
     expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
   });
 
@@ -1631,7 +1631,7 @@ describe("handler", () => {
         "identity-file": named,
       });
       expect(exits).toEqual([]);
-      expect(stdout).toContain("is your own signing identity's certificate");
+      expect(stdout).toContain("is your own signing key's certificate");
       expect(fs.existsSync(join(dirname(identityPath), "gone"))).toBe(false);
     });
 
@@ -1661,7 +1661,7 @@ describe("handler", () => {
         ),
       });
       expect(exits).toEqual([]);
-      expect(stdout).toContain("is your own signing identity's certificate");
+      expect(stdout).toContain("is your own signing key's certificate");
     });
   });
 
@@ -1714,7 +1714,7 @@ describe("handler", () => {
         ),
       ).toHaveLength(2);
       expect(stderr).not.toContain("anchors no certificate");
-      expect(stdout).toContain("is your own signing identity's certificate");
+      expect(stdout).toContain("is your own signing key's certificate");
       expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
     } finally {
       process.chdir(cwd);
@@ -2947,7 +2947,7 @@ describe("handler", () => {
     expect(exits).toEqual([]);
     expect(stdout).toContain("SIGNED RECEIPT VERIFICATION FAILED");
     expect(stdout).toContain(
-      "the signing identity you named matches NEITHER certificate",
+      "the signing key you named matches NEITHER certificate",
     );
     expect(exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
   });
@@ -2993,7 +2993,7 @@ describe("handler", () => {
       "identity-file": identityPath,
     });
     expect(exits).toEqual([]);
-    expect(stdout).toContain("is your own signing identity's certificate");
+    expect(stdout).toContain("is your own signing key's certificate");
     expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
   });
 
@@ -3032,7 +3032,7 @@ describe("handler", () => {
     expect(stdout).toContain(
       "Nothing you supplied confirms who holds the initiator's certificate",
     );
-    expect(stdout).toContain("name your own signing identity with");
+    expect(stdout).toContain("name your own signing key with");
     expect(stderr).toBe("");
     expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
   });
@@ -3079,7 +3079,7 @@ describe("handler", () => {
       runVerify({ record: signedPath, "partner-fingerprint": pin }),
     );
     expect(exits).toEqual([]);
-    expect(stdout).toContain("is your own signing identity's certificate");
+    expect(stdout).toContain("is your own signing key's certificate");
   });
 
   describe("an identity beside the configuration at the default location", () => {
@@ -3111,7 +3111,7 @@ describe("handler", () => {
           }),
       );
       expect(exits).toEqual([]);
-      expect(stdout).toContain("is your own signing identity's certificate");
+      expect(stdout).toContain("is your own signing key's certificate");
       expect(stderr).not.toContain("Nothing is mounted");
       expect(stderr).not.toContain("beside your configuration");
     });
@@ -3130,7 +3130,7 @@ describe("handler", () => {
           }),
       );
       expect(exits).toEqual([]);
-      expect(stdout).toContain("is your own signing identity's certificate");
+      expect(stdout).toContain("is your own signing key's certificate");
       expect(stderr).toContain(
         `checking this party's certificate against ${beside} (beside your configuration)`,
       );
@@ -3176,9 +3176,9 @@ describe("handler", () => {
         }),
       );
       expect(exits).toEqual([]);
-      expect(stdout).toContain("is your own signing identity's certificate");
+      expect(stdout).toContain("is your own signing key's certificate");
       expect(stderr).toContain(
-        `Your signing identity is beside your configuration, at ${beside}, ` +
+        `Your signing key is beside your configuration, at ${beside}, ` +
           `not in your signing folder, ${folder}.`,
       );
     });
@@ -3224,7 +3224,7 @@ describe("handler", () => {
           "identity-file": mounted,
         });
         expect(exits).toEqual([]);
-        expect(stdout).toContain("is your own signing identity's certificate");
+        expect(stdout).toContain("is your own signing key's certificate");
         expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
         expect(fs.readdirSync(readOnlyDir).sort()).toEqual(before);
         expect(fs.readFileSync(mounted, "utf8")).toBe(
@@ -3254,7 +3254,7 @@ describe("handler", () => {
         "config-file": configPath,
       });
       expect(exits).toEqual([]);
-      expect(stdout).toContain("is your own signing identity's certificate");
+      expect(stdout).toContain("is your own signing key's certificate");
       expect(stderr).toContain(identityPath);
       expect(stderr).toContain("restrict to 0600");
       expect(stderr).toContain("signing private key");
@@ -3706,7 +3706,7 @@ describe("handler", () => {
       "identity-file": identityPath,
     });
     expect(exits).toEqual([]);
-    expect(stdout).toContain("is your own signing identity's certificate");
+    expect(stdout).toContain("is your own signing key's certificate");
     expect(stdout).toContain("SIGNED RECEIPT VERIFIED");
     expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
   });

@@ -145,7 +145,7 @@ export async function identityFileChangeNotice(params: {
   words?: EditWords;
 }): Promise<string | undefined> {
   const { configPath, before, after, words = CONFIG_SET_WORDS } = params;
-  const { shownPath, signingIdentity } = words;
+  const { shownPath } = words;
   const beforeRead = await settle(() =>
     loadOwnCertificateFingerprints(
       resolveNamedFile(
@@ -165,15 +165,15 @@ export async function identityFileChangeNotice(params: {
     if (location.kind === "unavailable") {
       now = `${IDENTITY_FILE_SETTING} is removed`;
       nowUnusable =
-        `${now}, and there is no default location for a ${signingIdentity.full}, ` +
-        "so a signed exchange cannot run until you name an identity file " +
+        `${now}, and there is no default location for a signing key, ` +
+        "so a signed exchange cannot run until you name a signing key file " +
         `with 'alcove config set${configFileArgument(configPath)} ` +
         "signing.identity_file=PATH'.";
       afterRead = { kind: "missing" };
     } else {
       now =
-        `the configuration names no ${signingIdentity.full} file, so a signed ` +
-        `exchange uses the ${signingIdentity.short} at ${shownPath(location.path)} ` +
+        `the configuration names no signing key file, so a signed ` +
+        `exchange uses the key at ${shownPath(location.path)} ` +
         `(${signingIdentitySourceWords(location.source)})`;
       afterRead = await settle(() =>
         loadOwnCertificateFingerprints(location.path),
@@ -183,7 +183,7 @@ export async function identityFileChangeNotice(params: {
   const pinned =
     beforeRead.kind === "found"
       ? beforeRead.fingerprints.certificate
-      : `the fingerprint of the ${signingIdentity.short} it named before`;
+      : "the fingerprint of the key it named before";
   const consequence =
     `A partner who pinned ${pinned} refuses your signed exchanges until ` +
     `they check your new fingerprint with you and ${words.partnerTrusts}.`;
@@ -191,7 +191,7 @@ export async function identityFileChangeNotice(params: {
     if (sameIdentity(beforeRead.fingerprints, afterRead.fingerprints))
       return undefined;
     return (
-      `${now}, a different ${signingIdentity.full} from the one at ` +
+      `${now}, a different signing key from the one at ` +
       `${shownPath(before)}: its fingerprint is ` +
       `${afterRead.fingerprints.certificate}, not ` +
       `${beforeRead.fingerprints.certificate}. ${consequence}`
@@ -202,13 +202,13 @@ export async function identityFileChangeNotice(params: {
     (afterRead.kind === "found"
       ? `${now}, fingerprint ${afterRead.fingerprints.certificate}.`
       : afterRead.kind === "missing"
-        ? `${now}, where there is no ${signingIdentity.full} yet.`
-        : `${now}, where the ${signingIdentity.full} ${unloadedIdentityReason(afterRead).reason}.`);
+        ? `${now}, where there is no signing key yet.`
+        : `${now}, where the signing key ${unloadedIdentityReason(afterRead).reason}.`);
   const beforeLost =
     beforeRead.kind === "found"
       ? ""
-      : ` The ${signingIdentity.short} it named before, at ${shownPath(before)}, ` +
+      : ` The key it named before, at ${shownPath(before)}, ` +
         `${unloadedIdentityReason(beforeRead).reason}, so the two cannot be shown to be the ` +
-        `same ${signingIdentity.short}.`;
+        "same key.";
   return `${nowFound}${beforeLost} ${consequence}`;
 }

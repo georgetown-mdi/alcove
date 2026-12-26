@@ -215,8 +215,8 @@ A browser party without one types the server's fingerprint, or is shown the key 
 `inviterSigningFingerprint` is the fingerprint of the certificate the inviting party signs its exchanges with, as `computeCertificateFingerprint` computes it ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning)).
 The acceptance pins it as the partner's fingerprint, so the accepting party's signed exchanges refuse any other certificate from the inviter from the first run on, instead of pinning whichever certificate the first run presents.
 
-`alcove invite` states it when it mints from a configuration whose `signing` block has `mode: certificate` and names an `identity_file`, after loading that identity as `alcove exchange` loads it: a malformed or unreadable file, or one bound to a name other than `linkage_terms.identity`, is refused before the mint.
-A configuration with no `signing` block, another mode, no `identity_file`, or no file yet at the path `identity_file` names mints a token without it (the last with a notice that the file was not found), as do the invitations that write a new configuration (an online `alcove invite`, and one whose terms are inferred from the input).
+`alcove invite` states it when it mints from a configuration whose `signing` block has `mode: certificate`, after loading the identity at `identity_file`, or at the default location when none is named, as `alcove exchange` loads it: a missing, malformed or unreadable file, or one bound to a name other than `linkage_terms.identity`, is refused before the mint.
+A configuration with no `signing` block or with another mode mints a token without it, as do the invitations that write a new configuration (an online `alcove invite`, and one whose terms are inferred from the input).
 The web application states it for an exchange that signs with a browser signing identity: an invitation from the invite screen, and a re-invite from a saved exchange, state the fingerprint of the identity the exchange signs with.
 The console's invitations are minted by `alcove invite`, over a configuration naming the receipts card's identity file.
 

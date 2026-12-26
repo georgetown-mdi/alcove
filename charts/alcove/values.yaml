@@ -43,7 +43,7 @@ provisioning:
   invitationSecret: alcove-invitation
 
 signing:
-  # An existing Secret holding the signing identity, copied owner-only into a
+  # An existing Secret holding the signing key file, copied owner-only into a
   # memory volume mounted read-only at /run/signing. Name the file in
   # alcove.yaml with signing.identity_file.
   identitySecret: ""

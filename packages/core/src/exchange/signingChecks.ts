@@ -183,7 +183,7 @@ export function assertLocalCertificateAuthorizesAgreedIdentity(
     throw new OperatorConfigError(
       "your signing certificate is bound to a name linkage terms cannot " +
         `hold (${unstatable}), so your partner cannot accept it. Create a ` +
-        "new signing identity with 'alcove signing fingerprint --force " +
+        "new signing key with 'alcove signing fingerprint --force " +
         "--identity' under a name linkage_terms.identity can hold, then have " +
         "every partner pin the new fingerprint. The agreed terms name " +
         `"${agreedIdentity}".`,
@@ -192,7 +192,7 @@ export function assertLocalCertificateAuthorizesAgreedIdentity(
     "your signing certificate is bound to a name other than the identity " +
       "in your agreed linkage terms, so your partner would refuse it. Set " +
       "linkage_terms.identity to the name on the certificate, or sign " +
-      "with an identity bound to the name in the agreed terms. The " +
+      "with a key bound to the name in the agreed terms. The " +
       `certificate is bound to "${certificate.identity}"; the agreed terms ` +
       `name "${agreedIdentity}".`,
   );
@@ -220,7 +220,7 @@ export function assertPartnerReadsLocalCertificate(
       "this run stopped before sending your linkage terms or any data. Its " +
       "identity is longer than linkage terms admit, or the certificate is " +
       "damaged. Make a new signing " +
-      "identity with 'alcove signing fingerprint --force', then have every " +
+      "key with 'alcove signing fingerprint --force', then have every " +
       "partner pin the new fingerprint.",
   );
 }
@@ -275,7 +275,7 @@ export async function assertReceiptBindingsOrAbort(
  */
 const FIRST_CONTACT_CHECK_FAILURE_STEPS = {
   unverified:
-    "Their signing identity is damaged. Ask your partner to make a new one " +
+    "Their signing key is damaged. Ask your partner to make a new one " +
     "and send you only its fingerprint, and set signing.partner_fingerprint " +
     "to it.",
   unauthorizedIdentity:
@@ -293,8 +293,8 @@ const FIRST_CONTACT_CHECK_FAILURE_STEPS = {
  */
 export const PINNED_PARTNER_CERTIFICATE_CHECK_FAILURE_STEPS = {
   unverified:
-    "Their signing identity is damaged. The pin on file is unchanged. Ask " +
-    "your partner to make a new signing identity, then run the exchange again.",
+    "Their signing key is damaged. The pin on file is unchanged. Ask " +
+    "your partner to make a new signing key, then run the exchange again.",
   unauthorizedIdentity:
     "The pin on file is unchanged. Ask your partner to sign with the " +
     "certificate bound to the identity in their terms, then run the exchange " +
@@ -332,7 +332,7 @@ const PARTNER_CERTIFICATE_REFUSALS = {
       "your partner presented a signing certificate this version of Alcove " +
       "cannot read. The run stopped before any linkage key or payload row " +
       "was sent. Ask your partner to check that you both run the same " +
-      "Alcove version. If the versions match, their signing identity is " +
+      "Alcove version. If the versions match, their signing key is " +
       "damaged: ask them to make a new one and send you only its " +
       "fingerprint, and set signing.partner_fingerprint to it. Or set " +
       'signing.mode to "none" to run unsigned.',
@@ -343,7 +343,7 @@ const PARTNER_CERTIFICATE_REFUSALS = {
       "your partner does not sign receipts, and this exchange does " +
       "(signing.mode: certificate), so the run stopped before any of your " +
       "data was sent. Ask your partner to sign receipts " +
-      '(signing.mode "certificate" with a signing identity of their own on ' +
+      '(signing.mode "certificate" with a signing key of their own on ' +
       `the command line, or ${WEB_SIGNING_TURNED_ON} in the web app), or ` +
       'set signing.mode to "none" to run without a receipt.',
   },
@@ -487,12 +487,12 @@ export function divergentPartnerCertificateMessage({
     "pin, ask your partner for their fingerprint " +
     `(${WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT}) and check it against the ` +
     "presented one. " +
-    "If they changed signing identity and the presented fingerprint is " +
+    "If they changed signing keys and the presented fingerprint is " +
     "theirs, trust it with " +
     `'alcove config set signing.partner_fingerprint=${presented}', giving it the ` +
     "same --config-file if this run was given one, and run again. If they " +
     "did not change it, keep the pin and ask them to sign with the pinned " +
-    "identity, then run the exchange again."
+    "key, then run the exchange again."
   );
 }
 
@@ -524,8 +524,8 @@ export function replacedPartnerCertificateMessage(
     `${REPLACED_PARTNER_CERTIFICATE_SENTENCE} Your configuration records it ` +
     `as replaced on ${replacedOn}. Pinned fingerprint: ${pinned}. Presented ` +
     `fingerprint: ${presented}. Ask your partner to sign with their current ` +
-    "signing identity, the one whose fingerprint is pinned, then run the " +
-    "exchange again. The replaced identity's signatures are only as strong as P-256. If they tell you they went back to the replaced identity on " +
+    "signing key, the one whose fingerprint is pinned, then run the " +
+    "exchange again. The replaced key's signatures are only as strong as P-256. If they tell you they went back to the replaced key on " +
     "purpose, trust it with " +
     `'alcove config set signing.partner_fingerprint=${presented}', giving it the ` +
     "same --config-file if this run was given one."

@@ -341,7 +341,7 @@ const REFUSALS: readonly SinkCase<RefusalOutcome>[] = [
   },
   {
     name: "exchange: a signing identity file that is not there",
-    says: ["no signing identity was found at"],
+    says: ["no signing key was found at"],
     drive: async () => {
       const filePath = backslashedPath("identity.json");
       const signing = {
@@ -1111,7 +1111,7 @@ const MORE_COMMAND_LINES: readonly SinkCase<LineOutcome>[] = [
   },
   {
     name: "fingerprint: the identity file it wrote",
-    says: ["signing identity"],
+    says: ["signing key"],
     drive: async () => {
       const filePath = backslashedPath("identity.json");
       const lines = await stderrLinesOf(() =>
@@ -1128,7 +1128,7 @@ const MORE_COMMAND_LINES: readonly SinkCase<LineOutcome>[] = [
   },
   {
     name: "fingerprint: an --export-certificate path that is the identity file",
-    says: ["is the signing identity file itself"],
+    says: ["is the signing key file itself"],
     drive: async () => {
       const filePath = backslashedPath("identity.json");
       const lines = await stderrLinesOf(() =>
@@ -1394,7 +1394,7 @@ const MORE_COMMAND_LINES: readonly SinkCase<LineOutcome>[] = [
   },
   {
     name: "record verify: an --identity-file that does not exist",
-    says: ["signing identity file", "does not exist"],
+    says: ["signing key file", "does not exist"],
     drive: async () => {
       const filePath = backslashedPath("identity.json");
       const record = path.join(dir, "receipt.json");

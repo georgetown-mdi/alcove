@@ -2728,7 +2728,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       );
       expect(stderr).toContain(
         "signing.mode: set to certificate, signing with your signing " +
-          `identity at ${path.join(configHome, "alcove", "alcove-signing-identity.json")}; ` +
+          `key at ${path.join(configHome, "alcove", "alcove-signing-identity.json")}; ` +
           "accepting makes your signing key there",
       );
       expectUnchanged(files);
@@ -2792,7 +2792,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       expect(exitCalls).toEqual([]);
       expect(promptConfirmMock.mock.calls).toEqual([[TAKE_QUESTION]]);
       expect(stderr).toContain(
-        "Signed receipts are not offered: your signing identity would be " +
+        "Signed receipts are not offered: your signing key would be " +
           "written at ",
       );
       expect(stderr).toContain(
@@ -3058,7 +3058,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
         },
       );
       expect(exitCalls).toEqual([]);
-      expect(stderr).not.toContain("no signing identity file is at");
+      expect(stderr).not.toContain("no signing key file is at");
       expect(runExchangeMock).toHaveBeenCalledTimes(1);
       expect(fs.existsSync(path.join(dir, "gone"))).toBe(false);
     });
@@ -3075,7 +3075,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       );
       expect(exitCalls).toEqual([[64]]);
       expect(stderr).toContain(
-        `no signing identity file is at ${named} (which resolves to ` +
+        `no signing key file is at ${named} (which resolves to ` +
           `${path.join(fs.realpathSync(dir), "absent.json")}), the path --identity-file names`,
       );
       expect(runExchangeMock).not.toHaveBeenCalled();

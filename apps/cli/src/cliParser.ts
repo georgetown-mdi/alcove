@@ -166,7 +166,7 @@ export function buildCli(argv: string[]): Argv {
       )
       .command(
         "check",
-        "Check that alcove.yaml's files, folders, and signing identity can " +
+        "Check that alcove.yaml's files, folders, and signing key can " +
           "be used here, and with --relay its relays, without running an " +
           "exchange",
         checkBuilder,

@@ -47,7 +47,7 @@ import { firstNameTerms, prepared } from "../utils/support.ts";
  * literal, written out whole so a byte moving in core fails here. */
 const FIRST_CONTACT_STEP = {
   unverified:
-    "Their signing identity is damaged. Ask your partner to make a new one " +
+    "Their signing key is damaged. Ask your partner to make a new one " +
     "and send you only its fingerprint, and set signing.partner_fingerprint " +
     "to it.",
   unauthorizedIdentity:
@@ -1026,11 +1026,11 @@ describe("every terms-time pin refusal states its own next step and condition", 
       "Before you change the pin, ask your partner for their fingerprint",
     );
     const changed = message.indexOf(
-      "If they changed signing identity and the presented fingerprint is theirs",
+      "If they changed signing keys and the presented fingerprint is theirs",
     );
     const didNot = message.indexOf(
       "If they did not change it, keep the pin and ask them to sign with the " +
-        "pinned identity, then run the exchange again.",
+        "pinned key, then run the exchange again.",
     );
     expect(check).toBeGreaterThan(0);
     expect(changed).toBeGreaterThan(check);
@@ -1049,7 +1049,7 @@ describe("every terms-time pin refusal states its own next step and condition", 
       "your partner does not sign receipts, and this exchange does " +
         "(signing.mode: certificate), so the run stopped before any of your " +
         "data was sent. Ask your partner to sign receipts " +
-        '(signing.mode "certificate" with a signing identity of their own on ' +
+        '(signing.mode "certificate" with a signing key of their own on ' +
         "the command line, or 'Sign a receipt' turned on under 'Signed " +
         'receipt\' in the web app), or set signing.mode to "none" to run ' +
         "without a receipt.",

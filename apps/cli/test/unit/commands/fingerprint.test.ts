@@ -255,9 +255,9 @@ test.skipIf(process.platform === "win32").each([false, true])(
     const { error, tempFilesOpened } = await resolveRefused(linkPath, force);
     expect(error).toBeInstanceOf(UsageError);
     expect((error as Error).message).toBe(
-      `signing identity file ${linkPath} is a symbolic link that names no ` +
-        "file. Remove the link, point it at the identity file, or name the " +
-        "identity file itself; no key was written.",
+      `signing key file ${linkPath} is a symbolic link that names no ` +
+        "file. Remove the link, point it at the signing key file, or name the " +
+        "signing key file itself; no key was written.",
     );
     expect(tempFilesOpened).toEqual([]);
     expect(entriesBelow(dir)).toEqual(before);
@@ -273,9 +273,9 @@ test.skipIf(process.platform === "win32")(
     const { error, tempFilesOpened } = await resolveRefused(linkPath, true);
     expect(error).toBeInstanceOf(UsageError);
     expect((error as Error).message).toBe(
-      `signing identity file ${linkPath} is a symbolic link that cannot be ` +
-        "followed (ELOOP). Remove the link, point it at the identity file, or " +
-        "name the identity file itself; no key was written.",
+      `signing key file ${linkPath} is a symbolic link that cannot be ` +
+        "followed (ELOOP). Remove the link, point it at the signing key file, or " +
+        "name the signing key file itself; no key was written.",
     );
     expect(tempFilesOpened).toEqual([]);
     expect(fs.readdirSync(dir)).toEqual(["id.json"]);
@@ -294,9 +294,9 @@ test.skipIf(process.platform === "win32").each([false, true])(
     expect(error).toBeInstanceOf(UsageError);
     if (force)
       expect((error as Error).message).toBe(
-        `signing identity file ${linkPath} exists but is not a regular file ` +
+        `signing key file ${linkPath} exists but is not a regular file ` +
           `(directory, through a link to ${fs.realpathSync(folder)}). Remove ` +
-          "or rename it, or name another identity file; no key was written.",
+          "or rename it, or name another signing key file; no key was written.",
       );
     expect(tempFilesOpened).toEqual([]);
     expect(entriesBelow(dir)).toEqual(before);
@@ -315,8 +315,8 @@ test.each([false, true])(
     if (force) {
       expect(error).toBeInstanceOf(UsageError);
       expect((error as Error).message).toBe(
-        `signing identity file ${idPath} exists but is not a regular file ` +
-          "(directory). Remove or rename it, or name another identity file; " +
+        `signing key file ${idPath} exists but is not a regular file ` +
+          "(directory). Remove or rename it, or name another signing key file; " +
           "no key was written.",
       );
     }
@@ -344,7 +344,7 @@ test.skipIf(process.platform === "win32")(
       log: { warn, info: () => {} },
     });
     expect(warn).toHaveBeenCalledWith(
-      `signing identity file ${idPath} has another name (a hard link). This ` +
+      `signing key file ${idPath} has another name (a hard link). This ` +
         `run writes a new file at ${idPath}, and the other name keeps the ` +
         `previous signing private key. Use ${idPath} wherever the file is ` +
         "needed, or remove the other name.",
@@ -413,8 +413,8 @@ test("--force regenerates over a corrupt identity file", async () => {
   expect(info).not.toHaveBeenCalled();
   expect(warn.mock.calls).toEqual([
     [
-      `Replacing the signing identity at ${idPath}: it is not a signing ` +
-        "identity this version can read. --force makes a new key, and " +
+      `Replacing the signing key at ${idPath}: it is not a signing ` +
+        "key file this version can read. --force makes a new key, and " +
         "partners who saved the old fingerprint must trust the new one.",
     ],
   ]);
@@ -445,7 +445,7 @@ test("--force over an identity this version cannot move warns once, without the 
   expect(info).not.toHaveBeenCalled();
   expect(warn.mock.calls).toEqual([
     [
-      `Replacing the signing identity at ${idPath}: it is in an older ` +
+      `Replacing the signing key at ${idPath}: it is in an older ` +
         "format this version cannot use. --force makes a new key, and " +
         "partners who saved the old fingerprint must trust the new one.",
     ],
@@ -484,7 +484,7 @@ test("on a lost create race, adopts the winner's identity instead of failing", a
     expect(warn).not.toHaveBeenCalled();
     expect(info).toHaveBeenCalledOnce();
     expect(info.mock.calls[0]?.[0]).toBe(
-      "another process created the signing identity concurrently; using the " +
+      "another process created the signing key concurrently; using the " +
         "existing file rather than overwriting it.",
     );
     // proves the race path ran: existence check + recovery re-load
@@ -1239,7 +1239,7 @@ test("handler warns on a divergent load and still prints the bare value", async 
   const fingerprint = await computeCertificateFingerprint(stored.certificate);
   expect(stdoutWrites.join("")).toBe(`${fingerprint}\n`);
   const stderr = stderrWrites.join("");
-  expect(stderr).toContain("Loaded signing identity");
+  expect(stderr).toContain("Loaded signing key");
   expect(stderr).toContain("linkage_terms.identity");
   expect(stderr).toContain("Party From Config");
   expect(stderr).toContain("Party A");
@@ -1310,7 +1310,7 @@ test("with no path named, the handler creates the identity in an owner-only sign
     if (process.platform !== "win32")
       expect(fs.statSync(folder).mode & 0o777).toBe(0o700);
     expect(stderr).toContain(
-      `Created signing identity at ${idPath}, in your signing folder.`,
+      `Created signing key at ${idPath}, in your signing folder.`,
     );
     expect(stderr).toContain("It is optional");
     expect(fs.readdirSync(dir)).toEqual([]);
@@ -1376,7 +1376,7 @@ test.each([
     const text = `linkage_terms:\n  identity: "${name}"\n`;
     try {
       fs.writeFileSync(path.join(dir, "alcove.yaml"), text);
-      const unavailable = "no identity available to create a signing identity";
+      const unavailable = "no identity available to create a signing key";
       for (const [options, refusal] of [
         [{}, unavailable],
         [
@@ -1487,9 +1487,7 @@ describe.each([
     });
     expect((thrown as Error).message).toBe("exit:64");
     expect(stdout).toBe("");
-    expect(stderr).toContain(
-      "no identity available to create a signing identity",
-    );
+    expect(stderr).toContain("no identity available to create a signing key");
     expect(fs.readFileSync(idPath).equals(before)).toBe(true);
   });
 });
@@ -1592,7 +1590,7 @@ test("a second run with no path named loads the same identity rather than making
     const second = await run();
     expect(second.thrown).toBeUndefined();
     expect(second.stdout).toBe(first.stdout);
-    expect(second.stderr).toContain("Loaded signing identity");
+    expect(second.stderr).toContain("Loaded signing key");
     expect(second.stderr).not.toContain("It is optional");
   } finally {
     fs.rmSync(configHome, { recursive: true, force: true });
@@ -1614,7 +1612,7 @@ test.skipIf(process.platform === "win32")(
       expect((thrown as Error).message).toBe("exit:64");
       expect(stdout).toBe("");
       expect(stderr).toContain(
-        `signing identity file ${linkPath} is a symbolic link that names no file.`,
+        `signing key file ${linkPath} is a symbolic link that names no file.`,
       );
       expect(fs.readdirSync(folder)).toEqual(["alcove-signing-identity.json"]);
     } finally {
@@ -1660,7 +1658,7 @@ test("in the image with nothing mounted, the handler keeps the identity beside t
     `${await computeCertificateFingerprint(stored.certificate)}\n`,
   );
   expect(stderr).toContain(
-    `Your signing identity is beside your configuration because nothing is ` +
+    `Your signing key is beside your configuration because nothing is ` +
       `mounted at ${signingFolder}. A folder of its own is ` +
       `optional. To give it one, mount a folder at ${signingFolder} and move ` +
       "the file into it, renamed to alcove-signing-identity.json.",
@@ -1702,7 +1700,7 @@ test("in the image with nothing mounted, the handler writes no identity beside a
   expect((thrown as Error).message).toBe("exit:64");
   expect(stdout).toBe("");
   expect(stderr).toContain(
-    "your signing identity would be written beside your configuration, in " +
+    "your signing key would be written beside your configuration, in " +
       `${shared}. That folder is, or is inside, the shared folder, where ` +
       "your partner can read its private key and sign as you; nothing was " +
       "written.",
@@ -1824,14 +1822,14 @@ test.each([
         ),
     );
     expect(thrown).toBeUndefined();
-    expect(stderr).toContain("Created signing identity at");
+    expect(stderr).toContain("Created signing key at");
     expect(stderr).not.toContain(KEY_FOLDER_LINE);
   },
 );
 
 describe("a named identity path under the image's signing folder with nothing mounted", () => {
   const refusal = (named: string, folder: string): string =>
-    `your signing identity would be written at ${named}, under ${folder} ` +
+    `your signing key would be written at ${named}, under ${folder} ` +
     "where nothing is mounted, so it would be kept inside the container and " +
     "lost when the container is removed; nothing was written. Mount a " +
     `folder at ${folder}, or name a path in a folder that is mounted with ` +
@@ -1847,7 +1845,7 @@ describe("a named identity path under the image's signing folder with nothing mo
     expect((thrown as Error).message).toBe("exit:64");
     expect(stdout).toBe("");
     expect(stderr).toContain(refusal(named, signingFolder));
-    expect(stderr).not.toContain("Created signing identity");
+    expect(stderr).not.toContain("Created signing key");
     expect(fs.readdirSync(dir)).toEqual([]);
   });
 
@@ -1889,7 +1887,7 @@ describe("a named identity path under the image's signing folder with nothing mo
     );
     expect((thrown as Error).message).toBe("exit:64");
     expect(stderr).toContain(
-      `your signing identity would be written at ${named}, which resolves to ${path.join(signingFolder, "mine.json")}, under ${signingFolder} where nothing is mounted`,
+      `your signing key would be written at ${named}, which resolves to ${path.join(signingFolder, "mine.json")}, under ${signingFolder} where nothing is mounted`,
     );
     expect(fs.readdirSync(dir)).toEqual([]);
   });
@@ -1933,7 +1931,7 @@ describe("a named identity path under the image's signing folder with nothing mo
       );
       expect((thrown as Error).message).toBe("exit:64");
       expect(stderr).toContain(
-        `your signing identity would be written at ${named}, which resolves to ${path.join(signingFolder, "mine.json")}, under ${signingFolder} where nothing is mounted`,
+        `your signing key would be written at ${named}, which resolves to ${path.join(signingFolder, "mine.json")}, under ${signingFolder} where nothing is mounted`,
       );
       expect(fs.readdirSync(dir)).toEqual(["alias"]);
     },
@@ -2081,7 +2079,7 @@ test("an identity named by --identity-file that does not exist is created there,
     expect(thrown).toBeUndefined();
     expect(fs.existsSync(idPath)).toBe(true);
     expect(fs.existsSync(path.join(configHome, "alcove"))).toBe(false);
-    expect(stderr).toContain(`Created signing identity at ${idPath}.`);
+    expect(stderr).toContain(`Created signing key at ${idPath}.`);
   } finally {
     fs.rmSync(configHome, { recursive: true, force: true });
   }
@@ -2110,7 +2108,7 @@ test("a different identity beside the configuration from the one in the signing 
       `${await computeCertificateFingerprint(stored.certificate)}\n`,
     );
     expect(stderr).toContain(
-      `this run uses the signing identity in your signing folder, ${inFolder}, ` +
+      `this run uses the signing key in your signing folder, ${inFolder}, ` +
         `and a different one is beside your configuration, at ${beside}.`,
     );
   } finally {
@@ -2134,7 +2132,7 @@ test("an identity beside the configuration while the signing folder is on a host
     );
     expect(thrown).toBeUndefined();
     expect(stderr).toContain(
-      `Your signing identity is beside your configuration, at ${beside}, not ` +
+      `Your signing key is beside your configuration, at ${beside}, not ` +
         `in your signing folder, ${folder}. Move it into your signing folder, ` +
         "renamed to alcove-signing-identity.json, or name it with " +
         "signing.identity_file to keep it where it is.",
@@ -2159,7 +2157,7 @@ test("in the image with the signing folder mounted and empty, an identity beside
   );
   expect(thrown).toBeUndefined();
   expect(stderr).toContain(
-    `Your signing identity is beside your configuration, at ${beside}, not in ` +
+    `Your signing key is beside your configuration, at ${beside}, not in ` +
       `the signing folder mounted at ${signingFolder}. Move the file into that ` +
       "folder, renamed to alcove-signing-identity.json.",
   );
@@ -2204,8 +2202,8 @@ test.each([
     remedy:
       "Replace it with the command below, with NAME the identity your " +
       "agreed terms name " +
-      "(linkage_terms.identity). The replacement is a new identity: a " +
-      "new key with a new fingerprint, which every partner who pinned the old " +
+      "(linkage_terms.identity). The replacement is a new signing key with a " +
+      "new fingerprint, which every partner who pinned the old " +
       "one refuses until they trust the new one on their side, from their " +
       "refusal of it.",
   },
@@ -2226,7 +2224,7 @@ test.each([
     expect((thrown as Error).message).toBe("exit:64");
     expect(stdout).toBe("");
     expect(stderr).toContain(
-      `signing identity at ${idPath} was written by ` +
+      `signing key file at ${idPath} was written by ` +
         `${age === "newer" ? "a" : "an"} ${age} version of Alcove: its ` +
         `format is ${foundVersion}, and this version reads ` +
         `${READ_VERSIONS_TEXT}. ${remedy}\n`,
@@ -2288,7 +2286,7 @@ test.skipIf(process.platform === "win32")(
 /** The warning a `--force` run gives before it replaces a file it cannot load. */
 function replacingWarning(idPath: string, why: string): string {
   return (
-    `Replacing the signing identity at ${idPath}: ${why}. --force makes a ` +
+    `Replacing the signing key at ${idPath}: ${why}. --force makes a ` +
     "new key, and partners who saved the old fingerprint must trust the new " +
     "one."
   );
@@ -2323,7 +2321,7 @@ test.each([
         ),
       ),
     ).toBe(1);
-    expect(stderr).not.toContain("This is a new identity");
+    expect(stderr).not.toContain("This is a new signing key");
     expect(stderr).not.toContain("Run ");
     const stored = await loadSigningIdentity(idPath);
     if (stored === undefined) throw new Error("the identity was not persisted");
@@ -2368,7 +2366,7 @@ describe("--force over an identity file this version cannot load", () => {
         force: true,
       });
       expect(thrown).toBeUndefined();
-      expect(stderr).toContain("Replacing the signing identity at ");
+      expect(stderr).toContain("Replacing the signing key at ");
       const stored = await loadSigningIdentity(idPath);
       if (stored === undefined)
         throw new Error("the identity was not persisted");
@@ -2438,7 +2436,7 @@ describe("--force over an identity file this version cannot load", () => {
       const warn = vi.fn();
       const info = vi.fn();
       const refusal =
-        `Cannot replace the signing identity at ${idPath}: ${why}, and it ` +
+        `Cannot replace the signing key at ${idPath}: ${why}, and it ` +
         "states no name this command can use. Nothing was changed. Run again with --force " +
         '--identity "Name, Organization, contact".';
       await expect(
@@ -2470,7 +2468,7 @@ describe("--force over an identity file this version cannot load", () => {
     });
     expect((thrown as Error).message).toBe("exit:64");
     expect(stderr).toContain(
-      `signing identity at ${idPath} was written by a newer version of ` +
+      `signing key file at ${idPath} was written by a newer version of ` +
         `Alcove: its format is ${NEWER_IDENTITY_VERSION}, and this version ` +
         `reads ${READ_VERSIONS_TEXT}. Run the newer version of Alcove that ` +
         "wrote it.\n",

@@ -483,7 +483,7 @@ describe("a signing identity's succession at load", () => {
     expect((refusal as Error).message).toMatch(/its succession statement/);
     expect((refusal as Error).message).toMatch(message);
     expect((refusal as Error).message).toMatch(
-      /Remove the succession member from the identity file/,
+      /Remove the succession member from the signing key file/,
     );
   });
 

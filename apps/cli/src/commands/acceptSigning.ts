@@ -164,7 +164,7 @@ function identityFileOrigin(
   if (namedBy === "flag")
     return messageWithOperatorText`the path --identity-file names`;
   if (namedBy === "default")
-    return messageWithOperatorText`the default location for your signing identity`;
+    return messageWithOperatorText`the default location for your signing key`;
   return messageWithOperatorText`the path signing.identity_file in ${operatorSuppliedText(
     configPath,
   )} names`;
@@ -189,7 +189,7 @@ function acceptWrongNameRefusal(params: {
   const { identityFile, namedBy, boundName, termsIdentity, configPath } =
     params;
   const file = namedIdentityFile(identityFile, params.resolvedFile);
-  const create = `create an identity for "${termsIdentity}" at another path with the command below, with PATH replaced by that path, and name that path in ${identityFileSetting(namedBy)}`;
+  const create = `create a signing key for "${termsIdentity}" at another path with the command below, with PATH replaced by that path, and name that path in ${identityFileSetting(namedBy)}`;
   const origin = identityFileOrigin(namedBy, configPath);
   const stateName = params.keptConfiguration
     ? messageWithOperatorText`set linkage_terms.identity in ${operatorSuppliedText(
@@ -199,8 +199,8 @@ function acceptWrongNameRefusal(params: {
   const unstatable = reasonTermsCannotStateIdentity(boundName);
   const message =
     unstatable === undefined
-      ? messageWithOperatorText`the signing identity file ${file}, ${origin}, is bound to the name "${boundName}", but your name in these terms is "${termsIdentity}", so your partner would refuse it and nothing was written. If "${boundName}" is your name in these terms, ${stateName} and run this command again; otherwise ${create}.`
-      : messageWithOperatorText`the signing identity file ${file}, ${origin}, is bound to a name linkage terms cannot hold (${unstatable}), so your partner would refuse it and nothing was written. To proceed, ${create}.`;
+      ? messageWithOperatorText`the signing key file ${file}, ${origin}, is bound to the name "${boundName}", but your name in these terms is "${termsIdentity}", so your partner would refuse it and nothing was written. If "${boundName}" is your name in these terms, ${stateName} and run this command again; otherwise ${create}.`
+      : messageWithOperatorText`the signing key file ${file}, ${origin}, is bound to a name linkage terms cannot hold (${unstatable}), so your partner would refuse it and nothing was written. To proceed, ${create}.`;
   return withCommandsToCopy(
     keepOperatorSuppliedText(new UsageError(message.text), message),
     [
@@ -281,7 +281,7 @@ export async function acceptSigningIdentity(params: {
         `configuration at ${shownPath(configPath)} signs receipts` +
         (keptIdentityFile === undefined
           ? " (signing.mode: certificate), which it keeps."
-          : ` with the signing identity file ${shownPath(keptIdentityFile)}, which it keeps.`),
+          : ` with the signing key file ${shownPath(keptIdentityFile)}, which it keeps.`),
     );
     return undefined;
   }
@@ -297,7 +297,7 @@ export async function acceptSigningIdentity(params: {
         "to sign receipts, run this once it finishes" +
         (keptIdentityFile === undefined
           ? ":\n"
-          : `, to sign with the identity file ${shownPath(keptIdentityFile)}, ` +
+          : `, to sign with the signing key file ${shownPath(keptIdentityFile)}, ` +
             "which the existing configuration names:\n") +
         `  alcove config set${configFileArgument(configPath)}${identityArgument} ` +
         "signing.mode=certificate",
@@ -314,19 +314,19 @@ export async function acceptSigningIdentity(params: {
     const keeps =
       "--identity-file has no effect on this acceptance: the existing " +
       `configuration at ${shownPath(configPath)} names another signing ` +
-      `identity file, ${shownPath(keptIdentityFile)}, which it keeps.`;
+      `key file, ${shownPath(keptIdentityFile)}, which it keeps.`;
     log.warn(
       params.runsSigned
         ? `${keeps} If this acceptance runs the exchange, it signs with ` +
             `${shownPath(keptIdentityFile)}, and your partner pins that ` +
-            "identity. To sign with the identity --identity-file names " +
+            "key. To sign with the key --identity-file names " +
             "after that, run the command below once this acceptance " +
             "finishes; your partner then refuses your signed exchanges " +
             "until they check your new fingerprint with you and trust it on " +
             "their side with 'alcove config set " +
             "signing.partner_fingerprint=FINGERPRINT':\n" +
             switchCommand
-        : `${keeps} To sign with the identity --identity-file names ` +
+        : `${keeps} To sign with the key --identity-file names ` +
             `instead, run this once it finishes:\n${switchCommand}`,
     );
     return undefined;
@@ -356,7 +356,7 @@ export async function acceptSigningIdentity(params: {
     "signing: accepting sets signing.mode to certificate and " +
       `signing.identity_file to ${shownPath(savedIdentityFile)} in ` +
       `${shownPath(configPath)}, so your exchanges sign receipts with that ` +
-      `identity, fingerprint ${fingerprint}. It also pins your partner's ` +
+      `key, fingerprint ${fingerprint}. It also pins your partner's ` +
       "signing fingerprint, " +
       `${redactAndSanitizeForDisplay(inviterSigningFingerprint)}, from the ` +
       "invitation.",
@@ -424,7 +424,7 @@ export async function foundAcceptSigningIdentity(
   params.emit(
     "signing: accepting sets signing.mode to certificate in " +
       `${shownPath(configPath)}, so your exchanges sign receipts with the ` +
-      `signing identity at ${shownPath(location.path)} ` +
+      `signing key at ${shownPath(location.path)} ` +
       `(${signingIdentitySourceWords(location.source)}), fingerprint ` +
       `${fingerprint}. It also pins your partner's signing fingerprint, ` +
       `${redactAndSanitizeForDisplay(inviterSigningFingerprint)}, from the ` +
@@ -654,7 +654,7 @@ function acceptIdentityLocation(
   if (location.kind === "unavailable")
     throw new InternalConsistencyError(
       "internal error: an acceptance with a configuration path found no " +
-        "place for its signing identity",
+        "place for its signing key",
     );
   return location;
 }
@@ -712,7 +712,7 @@ async function loadAcceptSigningIdentity(
   );
   if (identity !== undefined || params.whenMissing === "findNone")
     return identity;
-  const message = messageWithOperatorText`no signing identity file is at ${namedIdentityFile(
+  const message = messageWithOperatorText`no signing key file is at ${namedIdentityFile(
     shownFile,
     params.identityPath,
   )}, ${identityFileOrigin(namedBy, configPath)}, so nothing was written. Create one there with the command below, then run this command again.`;

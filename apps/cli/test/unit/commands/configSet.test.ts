@@ -1144,7 +1144,7 @@ describe("signing.identity_file", () => {
       expect(loaded().signing?.identityFile).toBe(other);
       expect(stderr).toContain(
         `signing.identity_file now names ${other}, a different signing ` +
-          `identity from the one at ${old}: its fingerprint is ` +
+          `key from the one at ${old}: its fingerprint is ` +
           `${newFingerprint}, not ${oldFingerprint}. A partner who pinned ` +
           `${oldFingerprint} ${PIN_BROKEN} invitation you create with ` +
           "'alcove invite'.",
@@ -1162,13 +1162,13 @@ describe("signing.identity_file", () => {
       expect(exit).toBe("");
       expect(loaded().signing?.identityFile).toBe(other);
       expect(stderr).toContain(
-        'the signing identity is bound to "Agency B", which differs from ' +
+        'the signing key is bound to "Agency B", which differs from ' +
           'linkage_terms.identity "Test Party" in the config. Your partner ' +
           "verifies a receipt against the identity in the agreed terms, so " +
           "they will reject a receipt signed with this key, and an " +
           "exchange configured this way is refused before it runs. Set " +
-          "linkage_terms.identity to the name the identity is bound to, or " +
-          "create a new identity",
+          "linkage_terms.identity to the name the key is bound to, or " +
+          "create a new key",
       );
     });
 
@@ -1182,9 +1182,9 @@ describe("signing.identity_file", () => {
       expect(loaded().signing?.identityFile).toBe(other);
       expect(stderr).toContain(
         `signing.identity_file now names ${other}, fingerprint ` +
-          `${newFingerprint}. The identity it named before, at ${old}, is ` +
-          "not there, so the two cannot be shown to be the same identity. " +
-          "A partner who pinned the fingerprint of the identity it named " +
+          `${newFingerprint}. The key it named before, at ${old}, is ` +
+          "not there, so the two cannot be shown to be the same key. " +
+          "A partner who pinned the fingerprint of the key it named " +
           `before ${PIN_BROKEN}`,
       );
     });
@@ -1223,7 +1223,7 @@ describe("signing.identity_file", () => {
           `signing.identity_file=${other}`,
         ]);
         expect(exit).toBe("exit:64");
-        expect(stderr).toContain(`signing identity at ${other} `);
+        expect(stderr).toContain(`signing key file at ${other} `);
         expect(stderr).toContain(says);
         for (let start = 0; start + 12 <= scalar.length; start += 1)
           expect(stderr).not.toContain(scalar.slice(start, start + 12));
@@ -1241,7 +1241,7 @@ describe("signing.identity_file", () => {
       ]);
       expect(exit).toBe("exit:64");
       expect(stderr).toContain(
-        `no signing identity file is at ${missing}, the path given for ` +
+        `no signing key file is at ${missing}, the path given for ` +
           "signing.identity_file, so nothing was written. Create one there " +
           "with the command below, then run this command again.\n" +
           `  alcove signing fingerprint --identity-file=${pathAsShellWord(missing)} ` +
@@ -1285,10 +1285,10 @@ describe("signing.identity_file", () => {
           expect(exit).toBe("");
           expect(loaded().signing?.identityFile).toBeUndefined();
           expect(stderr).toContain(
-            "the configuration names no signing identity file, so a signed " +
-              "exchange uses the identity at ",
+            "the configuration names no signing key file, so a signed " +
+              "exchange uses the key at ",
           );
-          expect(stderr).toContain("where there is no signing identity yet.");
+          expect(stderr).toContain("where there is no signing key yet.");
           expect(stderr).toContain(
             `A partner who pinned ${oldFingerprint} ${PIN_BROKEN}`,
           );

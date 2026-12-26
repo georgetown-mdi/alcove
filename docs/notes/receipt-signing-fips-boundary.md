@@ -13,7 +13,7 @@ Ed25519 to ECDSA over P-256 through `crypto.subtle`, the two alternatives
 weighed against it and rejected, what the migration surrenders and what it does
 not, and what a scoped FIPS claim may and may not say about receipt signing as a
 result. It extends the signing-identity decision in
-[SECURITY_DESIGN.md](../SECURITY_DESIGN.md#receipt-signing-identities) rather
+[SECURITY_DESIGN.md](../SECURITY_DESIGN.md#receipt-signing-keys) rather
 than replacing it: the pinned self-signed trust model is untouched. The
 normative constructions are specified in
 [SIGNED_RECEIPT.md](../spec/SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning) and
@@ -402,7 +402,7 @@ before it is relied on again.
 
 ## See also
 
-- [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#receipt-signing-identities) -- the
+- [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#receipt-signing-keys) -- the
   signing-identity decision this record extends, and the custody model.
 - [SIGNED_RECEIPT.md](../spec/SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning) --
   the normative constructions: the certificate document, the self-signature, the

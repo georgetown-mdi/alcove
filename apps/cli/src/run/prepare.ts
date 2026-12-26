@@ -803,7 +803,7 @@ export async function prepareTransport(
   // it would get a receipt-less exchange with no signal why.
   if (!auth && signing !== null)
     throw new InternalConsistencyError(
-      "a signing identity is only valid on an authenticated exchange; an " +
+      "a signing key is only valid on an authenticated exchange; an " +
         "unauthenticated (zero-setup) exchange has no session key to bind the " +
         "signed receipt to",
     );

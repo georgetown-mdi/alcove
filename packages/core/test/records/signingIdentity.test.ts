@@ -604,8 +604,8 @@ describe("partner certificate pinning", () => {
       assertPartnerCertificateTrusted(a.certificate, pinnedB),
     ).rejects.toThrow(
       "partner certificate fingerprint does not match the pinned value; the " +
-        "certificate is not the partner's pinned identity; if the partner " +
-        "made a new identity, check its fingerprint with them and trust " +
+        "certificate is not for the partner's pinned signing key; if the partner " +
+        "made a new signing key, check its fingerprint with them and trust " +
         "it: on the command line, set signing.partner_fingerprint to it",
     );
   });

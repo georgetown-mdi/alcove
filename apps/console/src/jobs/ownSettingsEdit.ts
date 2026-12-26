@@ -223,7 +223,6 @@ function unescapedFragment(text: string): string {
  * operator's next step on its screens, and the paths and names it holds. */
 const CONSOLE_EDIT_WORDS: EditWords = {
   editor: "Alcove",
-  signingIdentity: { full: "signing key", short: "key" },
   again: "try again",
   unloadedIdentity: ({ named, read }) => {
     const { kind, reason } = unloadedIdentityReason(read);

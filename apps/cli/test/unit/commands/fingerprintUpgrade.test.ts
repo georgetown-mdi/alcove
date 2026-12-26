@@ -41,7 +41,7 @@ const CANNOT_SIGN: MlDsa87Support = {
 };
 
 const DELETE_COPIES_SENTENCE =
-  "Delete every other copy of the replaced identity file, including the " +
+  "Delete every other copy of the replaced signing key file, including the " +
   "original a copy was upgraded from and any other name a hard link gave " +
   "the replaced file: its key can still move your partners' pins.";
 
@@ -134,7 +134,7 @@ describe("making an identity", () => {
       );
       expect(created.thrown).toBeUndefined();
       expect(created.stderr).toContain(
-        `Created signing identity at ${idPath}. It signs with ${signsWith}.`,
+        `Created signing key at ${idPath}. It signs with ${signsWith}.`,
       );
       expect(written(idPath).version).toBe(SIGNING_IDENTITY_V2_VERSION);
       expect(written(idPath).mlDsaPrivateKey !== undefined).toBe(dual);
@@ -147,7 +147,7 @@ describe("making an identity", () => {
       const forced = await run({ "identity-file": idPath, force: true }, probe);
       expect(forced.thrown).toBeUndefined();
       expect(forced.stderr).toContain(
-        `Regenerated signing identity at ${idPath}. It signs with ${signsWith}.`,
+        `Regenerated signing key at ${idPath}. It signs with ${signsWith}.`,
       );
       const second = await loadSigningIdentity(idPath);
       expect(written(idPath).version).toBe(SIGNING_IDENTITY_V2_VERSION);
@@ -182,8 +182,8 @@ describe("making an identity", () => {
 
 describe("the upgrade notice", () => {
   const NOTICE =
-    "This identity has no ML-DSA-87 key. Add one with 'alcove signing fingerprint " +
-    "--upgrade' on the same identity file";
+    "This signing key file has no ML-DSA-87 key. Add one with 'alcove signing fingerprint " +
+    "--upgrade' on the same signing key file";
 
   test.each([
     { kind: "v1", make: () => v1Identity() },
@@ -292,7 +292,7 @@ describe("--upgrade", () => {
 
       expect(stdout).toBe(`${fresh}\n`);
       expect(stderr).toContain(
-        `Upgraded the signing identity at ${idPath}. It signs with ECDSA ` +
+        `Upgraded the signing key at ${idPath}. It signs with ECDSA ` +
           "P-256 and ML-DSA-87.",
       );
       expect(stderr).toContain(
@@ -358,7 +358,7 @@ describe("--upgrade", () => {
       });
       expect(thrown).toBeUndefined();
       expect(stderr).toContain(
-        `signing identity file ${idPath} has another name (a hard link). ` +
+        `signing key file ${idPath} has another name (a hard link). ` +
           `This run writes a new file at ${idPath}, and the other name keeps ` +
           "the previous signing private key.",
       );
@@ -406,7 +406,7 @@ describe("--upgrade", () => {
     expect(stdout).toBe(`${fingerprint}\n`);
     expect(stderr.trim().split("\n")).toHaveLength(1);
     expect(stderr).toContain(
-      `the signing identity at ${idPath} already signs with ECDSA P-256 and ` +
+      `the signing key at ${idPath} already signs with ECDSA P-256 and ` +
         "ML-DSA-87; nothing was changed.",
     );
     expect(stderr).not.toContain("Replaced fingerprint");
@@ -464,7 +464,7 @@ describe("--upgrade", () => {
       options: {},
       probe: CANNOT_SIGN,
       says:
-        "this runtime cannot make an ML-DSA-87 key, so the signing identity " +
+        "this runtime cannot make an ML-DSA-87 key, so the signing key " +
         "at {path} was not upgraded and is unchanged. Run the upgrade where " +
         "alcove signs with ML-DSA-87, such as the alcove image (not the " +
         "-fips image).",
@@ -494,7 +494,7 @@ describe("--upgrade", () => {
     expect((thrown as Error).message).toBe("exit:64");
     expect(stdout).toBe("");
     expect(stderr).toContain(
-      `there is no signing identity at ${idPath} to upgrade; nothing was ` +
+      `there is no signing key at ${idPath} to upgrade; nothing was ` +
         "written.",
     );
     expect(fs.existsSync(idPath)).toBe(false);
@@ -527,8 +527,8 @@ describe("--upgrade", () => {
     });
     expect((thrown as Error).message).toBe("exit:64");
     expect(stderr).toContain(
-      "An upgrade keeps the name the identity is bound to, so the " +
-        "identity was not upgraded. Make a new one with 'alcove signing fingerprint " +
+      "An upgrade keeps the name the signing key is bound to, so the " +
+        "key was not upgraded. Make a new one with 'alcove signing fingerprint " +
         "--force --identity NAME' instead",
     );
     expect(stderr).not.toContain("Supply");
@@ -555,7 +555,7 @@ describe("--upgrade", () => {
     expect((thrown as Error).message).toBe("exit:64");
     expect(stdout).toBe("");
     expect(stderr).toContain(
-      `the signing identity file at ${idPath} changed while the upgrade ran, ` +
+      `the signing key file at ${idPath} changed while the upgrade ran, ` +
         "so the upgrade was not written.",
     );
     expect(fs.readFileSync(idPath, "utf8")).toBe(replacement);
@@ -574,7 +574,7 @@ describe("--upgrade", () => {
         ),
         says: [
           "EACCES: permission denied, open 'id.json.tmp.1'.",
-          "The upgrade writes a new file beside the identity file, so ",
+          "The upgrade writes a new file beside the signing key file, so ",
         ],
         silent: [] as string[],
       },
@@ -599,7 +599,7 @@ describe("--upgrade", () => {
         expect((thrown as Error).message).toBe("exit:69");
         expect(stdout).toBe("");
         expect(stderr).toContain(
-          `the signing identity at ${idPath} is unchanged: writing the ` +
+          `the signing key at ${idPath} is unchanged: writing the ` +
             "upgrade failed: ",
         );
         for (const text of says) expect(stderr).toContain(text);
@@ -620,7 +620,7 @@ describe("--upgrade", () => {
       );
       expect((thrown as Error).message).toBe("exit:69");
       expect(stderr).toContain(
-        "The upgrade writes a new file beside the identity file, so " +
+        "The upgrade writes a new file beside the signing key file, so " +
           `${fs.realpathSync(dir)} must be writable.`,
       );
       expect(stderr).not.toContain("a link at that path names");
@@ -676,7 +676,7 @@ describe("--upgrade", () => {
           "The upgrade writes a new file beside the file the link at that " +
             `path names, so ${fs.realpathSync(home)} must be writable.`,
         );
-        expect(stderr).not.toContain("beside the identity file");
+        expect(stderr).not.toContain("beside the signing key file");
         expect(stderr).not.toContain(`${fs.realpathSync(dir)} must be`);
       },
     );
@@ -702,10 +702,10 @@ describe("--upgrade", () => {
       expect(isDualCertificate(upgraded!.certificate)).toBe(true);
       const fresh = await computeCertificateFingerprint(upgraded!.certificate);
       expect(stderr).toContain(
-        `the signing identity at ${idPath} was upgraded, but writing it ` +
+        `the signing key at ${idPath} was upgraded, but writing it ` +
           "did not finish: EINVAL: invalid argument, fsync. Replaced " +
           `fingerprint: ${old}. New fingerprint: ${fresh}. Delete every ` +
-          "other copy of the replaced identity file",
+          "other copy of the replaced signing key file",
       );
       expect(stderr).not.toContain("is unchanged");
     });
@@ -756,8 +756,8 @@ describe("--upgrade", () => {
       expect((thrown as Error).message).toBe("exit:69");
       expect(stdout).toBe("");
       expect(stderr).toContain(
-        `writing the upgraded signing identity to ${idPath} failed: EIO: ` +
-          "i/o error, write. The file holds neither the identity it held " +
+        `writing the upgraded signing key to ${idPath} failed: EIO: ` +
+          "i/o error, write. The file holds neither the key it held " +
           "before nor the upgrade, so check what the file holds " +
           "before running anything that uses it.",
       );
@@ -777,7 +777,7 @@ describe("--upgrade", () => {
       );
       expect((thrown as Error).message).toBe("exit:69");
       expect(stderr).toContain(
-        `writing the upgraded signing identity to ${idPath} failed: EIO: ` +
+        `writing the upgraded signing key to ${idPath} failed: EIO: ` +
           "i/o error, write. The file could not be read afterwards",
       );
       expect(stderr).not.toContain("is unchanged");
@@ -831,12 +831,12 @@ describe("--export-certificate", () => {
       const upgraded = await loadSigningIdentity(idPath);
       const fresh = await computeCertificateFingerprint(upgraded!.certificate);
       expect(isDualCertificate(upgraded!.certificate)).toBe(true);
-      expect(stderr).toContain(`Upgraded the signing identity at ${idPath}.`);
+      expect(stderr).toContain(`Upgraded the signing key at ${idPath}.`);
       expect(stderr).toContain(
         `Replaced fingerprint: ${old}. New fingerprint: ${fresh}.`,
       );
       expect(stderr).toContain(
-        `the signing identity at ${idPath} was upgraded (replaced ` +
+        `the signing key at ${idPath} was upgraded (replaced ` +
           `fingerprint ${old}, new fingerprint ${fresh}) and only the ` +
           `certificate export failed: could not write certificate to ${certPath}`,
       );
@@ -881,7 +881,7 @@ describe("--export-certificate", () => {
     );
     expect(stderr).not.toContain("Replaced fingerprint:");
     expect(stderr).toContain(
-      `the signing identity at ${idPath} was upgraded (replaced fingerprint ` +
+      `the signing key at ${idPath} was upgraded (replaced fingerprint ` +
         `${old}, new fingerprint ${fresh}) and `,
     );
     expect(stderr.trimEnd().endsWith(DELETE_COPIES_SENTENCE)).toBe(true);
@@ -939,7 +939,7 @@ describe("--export-certificate", () => {
     expect(thrown).toBeUndefined();
     expect(fs.readFileSync(certPath, "utf8")).toBe(current);
     expect(stderr).toContain(
-      `replaced the certificate at ${certPath}, which held this identity's ` +
+      `replaced the certificate at ${certPath}, which held this key's ` +
         "certificate from before its upgrade, with its current one.",
     );
   });

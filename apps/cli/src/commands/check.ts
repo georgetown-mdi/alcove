@@ -1508,7 +1508,7 @@ export function builder(cmd: Argv): Argv {
           "Check that a run of alcove.yaml can use the files and folders it\n" +
           "names, as this process sees them (inside the container when run\n" +
           "there): each file is there and readable, the shared folder is\n" +
-          "there and can be read and written, the signing identity loads,\n" +
+          "there and can be read and written, the signing key loads,\n" +
           "and, where no key_store is set, the key file holds a shared\n" +
           "secret that has not expired. Also report a webrtc connection\n" +
           "with no role, and terms every exchange is refused under: an\n" +

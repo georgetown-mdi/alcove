@@ -175,7 +175,7 @@ export function runFilesInSharedFolderWarnings(params: {
       : undefined;
   if (signingIdentityFilePath !== undefined && identityFileShared !== undefined)
     warnings.push(
-      `the signing identity file ${shown(signingIdentityFilePath)} is ` +
+      `the signing key file ${shown(signingIdentityFilePath)} is ` +
         `inside the shared folder ${shownFolder(identityFileShared)}, so anyone ` +
         "who can read that folder, your partner included, can read the " +
         "private key that signs your receipts. Move it outside the folder " +
@@ -192,7 +192,7 @@ export function runFilesInSharedFolderWarnings(params: {
     if (shared === undefined || warnedOf.has(canonical)) continue;
     warnedOf.add(canonical);
     warnings.push(
-      `the signing identity file ${shown(identityFile)} is inside the shared ` +
+      `the signing key file ${shown(identityFile)} is inside the shared ` +
         `folder ${shownFolder(shared)}. This run does not sign with it, but ` +
         "anyone who can read that folder, your partner included, can read its " +
         "private key and sign as you. Move it outside the folder, or remove " +

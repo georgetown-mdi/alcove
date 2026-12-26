@@ -168,9 +168,9 @@ const PARTNER_REFUSED_CERTIFICATE_REMEDIES = {
     "none, then run again. Or " +
     `${PARTNER_STOPS_SIGNING_STEP}, then run again.`,
   divergent:
-    "If your partner pinned another of your signing identities, set " +
+    "If your partner pinned another of your signing keys, set " +
     "signing.identity_file to it and run again. If you changed signing " +
-    "identity, their run stopped too and shows them your new fingerprint: " +
+    "keys, their run stopped too and shows them your new fingerprint: " +
     "check it with them ('alcove signing fingerprint' prints it), ask them " +
     "to trust it on their side, then run again.",
 } as const;

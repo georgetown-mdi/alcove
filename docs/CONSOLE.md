@@ -446,7 +446,7 @@ A directory holding a **retain-mode transcript** refuses the sweep. The console 
 
 ## Signing a receipt, and noting where the result is filed
 
-"Receipts and record keeping", collapsed, holds two audit settings. Every exchange already writes an unsigned record of what it did. Custody of the signing key is described in [SECURITY_DESIGN.md](SECURITY_DESIGN.md#custody-and-persistence), and its container mounts in [Mounting the signing identity](DEPLOYMENT.md#mounting-the-signing-identity).
+"Receipts and record keeping", collapsed, holds two audit settings. Every exchange already writes an unsigned record of what it did. Custody of the signing key is described in [SECURITY_DESIGN.md](SECURITY_DESIGN.md#custody-and-persistence), and its container mounts in [Mounting the signing key](DEPLOYMENT.md#mounting-the-signing-key).
 
 - **What this exchange produces.** "No receipt", or a **signed receipt** (`signing.mode: certificate`): both parties sign the same terms and data-flow facts, so a third party given both signing fingerprints can check them later. Choosing the signed receipt makes your signing key if there is none (in your working folder, or in `%LOCALAPPDATA%\alcove` on a native Windows install) and shows its fingerprint: send it to your partner, so they can check that the key is yours.
   - Where the exchange has no name for you yet, the card says so and makes nothing: fill in **your name**, then choose **Create or show my fingerprint**.
@@ -486,7 +486,7 @@ A directory holding a **retain-mode transcript** refuses the sweep. The console 
 - **Also write out my public certificate** saves the public half to your working folder for an auditor. With your fingerprint shown, tick it, then choose **Write out my certificate**.
 - **A retention note** (`retention_disposition`) says where the result is filed and how long it is kept. It is saved with your records and never sent to your partner.
 
-Treat the folder your key is in as you treat the results: readable only by you, not on shared storage. By default that is your working folder, or `%LOCALAPPDATA%\alcove` on a native Windows install. Apart from the upgrade, the console offers no way to replace the key; `alcove signing fingerprint --force` at the command line does, with the re-pinning above. Keys and receipt format: [SECURITY_DESIGN.md](SECURITY_DESIGN.md#receipt-signing-identities); configuration keys: [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md#signing).
+Treat the folder your key is in as you treat the results: readable only by you, not on shared storage. By default that is your working folder, or `%LOCALAPPDATA%\alcove` on a native Windows install. Apart from the upgrade, the console offers no way to replace the key; `alcove signing fingerprint --force` at the command line does, with the re-pinning above. Keys and receipt format: [SECURITY_DESIGN.md](SECURITY_DESIGN.md#receipt-signing-keys); configuration keys: [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md#signing).
 
 **A shared-folder exchange is refused while your signing key file is in a folder your partner syncs**, because the run would hand your partner the private key that signs for you with every partner.
 
@@ -585,7 +585,7 @@ Job state is memory-only, so restarting the server, or changing its folder on a 
 
 Within one server lifetime, reloading or reopening the console from the same browser finds an exchange still running and picks it back up. Leaving the page does not stop the exchange; only discarding it does.
 
-The endpoint contract and the gate and startup rules are in [SERVER_JOB_API.md](spec/SERVER_JOB_API.md); the request schema is in [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md); the recurring-run hand-off, the accept kit, the console's image report, and the signing identity are in [SERVER_JOB_HANDOFF.md](spec/SERVER_JOB_HANDOFF.md); the SFTP connection, the coordination server, their checks, and the secrets mount are in [SERVER_JOB_CONNECTIONS.md](spec/SERVER_JOB_CONNECTIONS.md); the working-directory layout and file permissions are in [SERVER_JOB_SUBPROCESS.md](spec/SERVER_JOB_SUBPROCESS.md).
+The endpoint contract and the gate and startup rules are in [SERVER_JOB_API.md](spec/SERVER_JOB_API.md); the request schema is in [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md); the recurring-run hand-off, the accept kit, the console's image report, and the signing key are in [SERVER_JOB_HANDOFF.md](spec/SERVER_JOB_HANDOFF.md); the SFTP connection, the coordination server, their checks, and the secrets mount are in [SERVER_JOB_CONNECTIONS.md](spec/SERVER_JOB_CONNECTIONS.md); the working-directory layout and file permissions are in [SERVER_JOB_SUBPROCESS.md](spec/SERVER_JOB_SUBPROCESS.md).
 
 ## What the console does without the CLI
 
@@ -609,7 +609,7 @@ The console runs `alcove` to create an invitation, accept one, run an exchange, 
 - [NATIVE_INSTALL.md](NATIVE_INSTALL.md) - installing Alcove on Windows without a container
 - [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) - the field-level meaning of every setting the console composes into a configuration
 - [SERVER_JOB_API.md](spec/SERVER_JOB_API.md) - the endpoint contract and the gate and startup rules behind the console
-- [SERVER_JOB_HANDOFF.md](spec/SERVER_JOB_HANDOFF.md) - the recurring-run hand-off, the accept kit, the console's image report, and the signing identity behind the console
+- [SERVER_JOB_HANDOFF.md](spec/SERVER_JOB_HANDOFF.md) - the recurring-run hand-off, the accept kit, the console's image report, and the signing key behind the console
 - [SERVER_JOB_CONNECTIONS.md](spec/SERVER_JOB_CONNECTIONS.md) - the SFTP connection, the coordination server, their checks, and the secrets mount behind the console
 - [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md) - the request schema, the composed configuration, and loading and saving the mounted one behind the console
 - [SERVER_JOB_SUBPROCESS.md](spec/SERVER_JOB_SUBPROCESS.md) - the working-directory layout, the CLI subprocess invocations, the event relay, and the job lifetime behind the console

@@ -29,18 +29,18 @@ export const LOCAL_CHECK_CAUSE_SENTENCES = {
   folderUnreachable: (shown: string) =>
     `This process could not read and write in the folder ${shown}.`,
   identityMalformed: (shown: string) =>
-    `${shown} is not a signing identity this version of Alcove can read.`,
+    `${shown} is not a signing key file this version of Alcove can read.`,
   identityFormatNewer: (shown: string) =>
-    `The signing identity at ${shown} was written by a newer version of ` +
+    `The signing key file at ${shown} was written by a newer version of ` +
     "Alcove, in a format this version cannot read.",
   identityFormatOlder: (shown: string) =>
-    `The signing identity at ${shown} is in an older format this version ` +
+    `The signing key file at ${shown} is in an older format this version ` +
     "of Alcove cannot use.",
   identityKeyUnsupported: (shown: string) =>
-    `The signing identity at ${shown} has an ML-DSA-87 key, and this ` +
+    `The signing key file at ${shown} holds an ML-DSA-87 key, and this ` +
     "system cannot sign with ML-DSA-87.",
   identityNameDiffers: (shown: string) =>
-    `The signing identity at ${shown} is bound to a name other than ` +
+    `The signing key at ${shown} is bound to a name other than ` +
     "linkage_terms.identity, so your partner would refuse it.",
   keyMalformed: (shown: string) =>
     `${shown} is not a key file this version of Alcove can read.`,

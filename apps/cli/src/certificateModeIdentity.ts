@@ -22,7 +22,7 @@ import { assertIdentityMatchesAgreedTerms } from "@alcove/party-files/signingIde
 
 /** What {@link loadCertificateModeIdentity} states ahead of the identity path. */
 const MISSING_SIGNING_IDENTITY_PREAMBLE =
-  "signing is configured (mode: certificate) but no signing identity was " +
+  "signing is configured (mode: certificate) but no signing key was " +
   "found at ";
 
 /** What {@link loadCertificateModeIdentity} states behind the setting. */

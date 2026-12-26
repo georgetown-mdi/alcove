@@ -821,7 +821,7 @@ const IDENTITY_CASES: Array<{
     kind: "identityMalformed",
     remedy: () => ({ kind: "changeSetting", setting: "signing.identity_file" }),
     line: (file) =>
-      `${file} is not a signing identity this version of Alcove can read.`,
+      `${file} is not a signing key file this version of Alcove can read.`,
   },
   {
     name: "a file that is not JSON",
@@ -832,7 +832,7 @@ const IDENTITY_CASES: Array<{
     kind: "identityMalformed",
     remedy: () => ({ kind: "changeSetting", setting: "signing.identity_file" }),
     line: (file) =>
-      `${file} is not a signing identity this version of Alcove can read.`,
+      `${file} is not a signing key file this version of Alcove can read.`,
   },
   {
     name: "an identity a newer version wrote",
@@ -841,7 +841,7 @@ const IDENTITY_CASES: Array<{
     kind: "identityFormatNewer",
     remedy: () => ({ kind: "updateAlcove" }),
     line: (file) =>
-      `The signing identity at ${file} was written by a newer version of Alcove, in a format this version cannot read.`,
+      `The signing key file at ${file} was written by a newer version of Alcove, in a format this version cannot read.`,
   },
   {
     name: "an identity in a format older than this version reads",
@@ -851,7 +851,7 @@ const IDENTITY_CASES: Array<{
     remedy: () =>
       fingerprintCommand("--force", `--identity=${LINKAGE_TERMS.identity}`),
     line: (file) =>
-      `The signing identity at ${file} is in an older format this version of Alcove cannot use.`,
+      `The signing key file at ${file} is in an older format this version of Alcove cannot use.`,
   },
   {
     name: "an older-format identity this version cannot move to its own",
@@ -861,7 +861,7 @@ const IDENTITY_CASES: Array<{
     remedy: () =>
       fingerprintCommand("--force", `--identity=${LINKAGE_TERMS.identity}`),
     line: (file) =>
-      `The signing identity at ${file} is in an older format this version of Alcove cannot use.`,
+      `The signing key file at ${file} is in an older format this version of Alcove cannot use.`,
   },
   {
     name: "an identity bound to a name other than linkage_terms.identity",
@@ -876,7 +876,7 @@ const IDENTITY_CASES: Array<{
       setting: "linkage_terms.identity",
     }),
     line: (file) =>
-      `The signing identity at ${file} is bound to a name other than linkage_terms.identity, so your partner would refuse it.`,
+      `The signing key at ${file} is bound to a name other than linkage_terms.identity, so your partner would refuse it.`,
   },
   {
     name: "an identity bound to a name linkage terms cannot hold",
@@ -889,7 +889,7 @@ const IDENTITY_CASES: Array<{
     remedy: () =>
       fingerprintCommand("--force", `--identity=${LINKAGE_TERMS.identity}`),
     line: (file) =>
-      `The signing identity at ${file} is bound to a name other than linkage_terms.identity, so your partner would refuse it.`,
+      `The signing key at ${file} is bound to a name other than linkage_terms.identity, so your partner would refuse it.`,
   },
 ];
 
@@ -1379,7 +1379,7 @@ describe("alcove check, a secret", () => {
     { name: "an identity that loads", arrange: writeIdentity },
     ...IDENTITY_CASES,
   ])(
-    "of the signing identity, $name, appears in neither form",
+    "of the signing key, $name, appears in neither form",
     async ({ arrange }) => {
       const file = path.join(dir, "identity.json");
       await arrange(file);
