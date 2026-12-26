@@ -169,6 +169,7 @@ import {
   keptConfigurationSigning,
   partnerSigningUnknownLine,
   partnerSignsNote,
+  refuseKeptSigningKey,
   signingKeyOffer,
   signingKeyOfferPrompt,
   type AcceptSigning,
@@ -272,7 +273,7 @@ import {
   logOnlineBootstrapOutcome,
   runOnlineBootstrap,
 } from "../onlineBootstrap";
-import { filedropFolders } from "../resultFile";
+import { filedropFolders, preflightOutputFolder } from "../resultFile";
 import type { SharedFolderConnection } from "../resultFile";
 import {
   assertBootstrapUrlPasswordStorable,
@@ -571,20 +572,22 @@ export function reviewOnlyInvitation(
  * The `--review-only` checks over a configuration at `options.configFile`,
  * those {@link validateAccept} runs over a kept configuration and the key
  * stored for it before its prompt ({@link openKeptAcceptance}, {@link
- * checkAcceptance}, {@link reconcileAcceptConfig}), and then what accepting
- * `token` would write ({@link keptConfigurationReviewOf}), and why every
- * exchange from it would be refused, if so. Undefined where no configuration
- * is there. It writes nothing. A refusal is told to `refused`
- * once: under the reason {@link checkDecodedInvitation} gives its own, else as
- * `keptConfiguration`.
+ * checkAcceptance}, {@link reconcileAcceptConfig}, {@link
+ * refuseKeptSigningKey}), and then what accepting `token` would write
+ * ({@link keptConfigurationReviewOf}), and why every exchange from it would be
+ * refused, if so. Undefined where no configuration is there. It writes
+ * nothing. A refusal is told to `refused` once: under the reason {@link
+ * checkDecodedInvitation} gives its own, else as `keptConfiguration`.
  */
 async function reviewKeptConfiguration(params: {
   token: InvitationToken;
   options: CommonBootstrapOptions;
+  /** `--identity-file`, checked and stated as the acceptance takes it. */
+  identityFile: string | undefined;
   log: ReturnType<typeof getLogger>;
   refused: (reason: InvitationRefusalReason) => void;
 }): ReturnType<KeptConfigurationReviewer> {
-  const { token, options, log, refused } = params;
+  const { token, options, identityFile, log, refused } = params;
   let told = false;
   const refuseOnce = (reason: InvitationRefusalReason): void => {
     if (told) return;
@@ -610,6 +613,9 @@ async function reviewKeptConfiguration(params: {
       identity,
       options,
       log,
+      ...(identityFile !== undefined && {
+        identityFlag: { identityFile, runsSigned: false },
+      }),
       emit: () => {},
       onRefusal: refuseOnce,
     });
@@ -622,6 +628,8 @@ async function reviewKeptConfiguration(params: {
       ...(keptTake !== undefined && { takenInvitation: token }),
       log,
     });
+    if (signing === undefined)
+      await refuseKeptSigningKey(kept.config, options.configFile);
     return {
       keptConfiguration: keptConfigurationReviewOf({
         kept: kept.config,
@@ -2215,6 +2223,9 @@ async function validateOnlineAccept(
   // A stop writes the connection the URL and flags built, as the run's
   // handshake would have, and contacts nothing.
   if (stop !== undefined) {
+    // An --identity-file that takes effect replaces the kept file's key.
+    if (keptConfig !== undefined && signing === undefined)
+      await refuseKeptSigningKey(keptConfig, options.configFile);
     if (output !== undefined) log.info(OUTPUT_FOLDER_UNUSED);
     reportKeptIdentity(validation);
     // A kept take writes no connection, so the flags reach nothing.
@@ -2267,9 +2278,10 @@ async function validateOnlineAccept(
   // the configuration it loads; the preparation above only refuses an
   // input before the consent prompt.
   if (keptTake !== undefined && keptConfig !== undefined) {
-    const keptRun = keptRunFor({
+    const keptRun = await keptRunFor({
       kept: keptConfig,
       turnsSigningOn: signing !== undefined,
+      identity: myIdentity,
       token,
       options,
       input,
@@ -2498,9 +2510,10 @@ async function validateOfflineAccept(
     keptConfig !== undefined &&
     rows !== undefined &&
     resolved.input !== undefined
-      ? keptRunFor({
+      ? await keptRunFor({
           kept: keptConfig,
           turnsSigningOn: signing !== undefined,
+          identity: myIdentity,
           token,
           options,
           input: resolved.input,
@@ -2513,7 +2526,11 @@ async function validateOfflineAccept(
       : undefined;
   if (keptRun !== undefined)
     checkExchangeOnly(exchangeOnly, keptRun.dataSpec.linkageTerms);
-  else if (mayRunKept) reportServerOverrides();
+  else {
+    if (keptConfig !== undefined && signing === undefined)
+      await refuseKeptSigningKey(keptConfig, options.configFile);
+    if (mayRunKept) reportServerOverrides();
+  }
   const runsExchange =
     runnableConnection !== undefined || keptRun !== undefined;
   if (runsExchange && refusedRuns !== undefined) throw refusedRuns.refusal;
@@ -3347,6 +3364,10 @@ export async function handler(argv: Arguments): Promise<void> {
       // positionals rather than the top-level strictOptions; reject it here,
       // before the invitation decode, any connection, or any file write.
       assertNoUnknownOptions(positionalsBeforeDoubleDash(argv, positionals));
+      const identityFile =
+        argv["identity-file"] !== undefined
+          ? (singleValue(argv, "identity-file") as string)
+          : undefined;
       if (argv["review-only"] === true) {
         const invitation = reviewOnlyInvitation(
           positionals,
@@ -3365,7 +3386,13 @@ export async function handler(argv: Arguments): Promise<void> {
           invitation,
           (line) => process.stdout.write(`${line}\n`),
           (token, refused) =>
-            reviewKeptConfiguration({ token, options, log, refused }),
+            reviewKeptConfiguration({
+              token,
+              options,
+              identityFile,
+              log,
+              refused,
+            }),
         );
         return;
       }
@@ -3431,9 +3458,7 @@ export async function handler(argv: Arguments): Promise<void> {
           ? { folderPath: singleValue(argv, "folder-path") as string }
           : {}),
         keepUrlFolder: argv["keep-url-folder"] === true,
-        ...(argv["identity-file"] !== undefined && {
-          identityFile: singleValue(argv, "identity-file") as string,
-        }),
+        ...(identityFile !== undefined && { identityFile }),
         exchangeOnly,
         log,
         // The identity question is asked exactly where the consent question is:
@@ -3977,6 +4002,8 @@ async function takeIntoKeptConfiguration(
     options.configFile,
     take.retainModeSettings,
   );
+  if (keptRun?.args.output !== undefined)
+    preflightOutputFolder(keptRun.args.output, log);
   await ready.signing?.signsWith();
   // Widened by the assertion: the write callback assigns it, which
   // control-flow narrowing does not follow.
@@ -4092,6 +4119,8 @@ async function writeAcceptedFiles(
     assertReusedConfigPresent(options.configFile);
     assertKeptRecordsUnanchored(ready, options.configFile);
   }
+  if (keptRun?.args.output !== undefined)
+    preflightOutputFolder(keptRun.args.output, log);
   // Ahead of the writes, so a key that cannot be made leaves them unmade.
   await signing?.signsWith();
   const spec: ExchangeSpec = {
