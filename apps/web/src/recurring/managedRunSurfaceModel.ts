@@ -103,7 +103,7 @@ export type ManagedRunPhase =
 /** The attended run's whole state on the surface. */
 export interface ManagedRunState {
   phase: ManagedRunPhase;
-  /** The run's non-fatal notices, in arrival order. Shown while the run goes on,
+  /** The run's non-fatal warnings, in arrival order. Shown while the run goes on,
    * then beside its outputs or its failure. */
   warnings: ReadonlyArray<Displayable>;
   /** The run's lines that ask nothing of the operator, shown as information
