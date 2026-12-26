@@ -327,6 +327,29 @@ ghcr.io's two hosts allowed:
 The steps are in
 [RELEASES.md](../RELEASES.md#verifying-without-internet-access).
 
+### A damaged layer
+
+A run on the maintainer's machine on 2026-12-26 (a Mac, arm64), with Cosign
+v3.1.7, saved v0.9.0-beta.2's default image from ghcr.io with `cosign save`.
+It then copied the folder and damaged one file in each copy: the largest
+`linux/arm64` layer, or the index the signature covers.
+
+| Folder                  | `cosign verify --local-image` | Each file against its name | Checksum list from the undamaged folder |
+| ----------------------- | ----------------------------- | -------------------------- | --------------------------------------- |
+| Undamaged               | passed                        | passed                     | passed                                  |
+| Layer altered, one byte | passed                        | named the file             | named the file                          |
+| Layer cut to half       | passed                        | named the file             | named the file                          |
+| Layer removed           | passed                        | passed                     | named the file                          |
+| Signed index altered    | refused                       | not run                    | not run                                 |
+
+- The two file checks gave these results with `shasum -a 256` on macOS and with
+  `sha256sum` in a Linux container.
+- The checksum list was made in the undamaged folder with
+  `find . -type f -exec shasum -a 256 {} +`, then checked in each copy with
+  `shasum -a 256 -c`.
+- [RELEASES.md](../RELEASES.md#verifying-without-internet-access) gives the
+  comparison with file names, which does not find a missing file.
+
 ## The Docker Hub copy
 
 Two runs on the maintainer's machine on 2026-10-31, with Cosign v3.1.4 against
@@ -359,9 +382,6 @@ in all.
 
 **The SFTP relay image and the Helm chart.** Which route or tag serves their
 signatures has not been read.
-
-**A damaged layer.** Whether `cosign verify --local-image` refuses a folder with
-a damaged layer has not been measured.
 
 **The Docker Hub copy on a restricted network.** It has not been verified with
 only Docker Hub's own hosts allowed.

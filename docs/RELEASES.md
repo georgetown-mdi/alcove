@@ -1029,11 +1029,28 @@ cosign verify-blob \
 
 - **The image.** The first command prints the digest it checked as `docker-manifest-digest`. Compare it with the one in the release notes. To check the [build provenance](#build-provenance) in the folder too, add `--local-image` and `--trusted-root trusted_root.json` to the `cosign verify-attestation` command, and name `alcove-image` in place of the registry reference.
 - **The manifest.** The second command prints `Verified OK`.
-- **What this does not cover.** Whether the image check refuses a folder with a damaged or altered layer file has not been measured, so a pass is evidence about the signed digest and not about every file in the folder. These steps do not cover loading the folder into Docker.
+
+**Then compare each file of the image folder with its name.** The image check above passes a folder with an altered or shortened layer file. Each file under `alcove-image/blobs/sha256` is named by the SHA-256 of its contents. Run the command for your system beside the `alcove-image` folder.
+
+On Linux:
+
+```sh
+(cd alcove-image/blobs/sha256 && for f in *; do echo "$f  $f"; done | sha256sum -c --quiet)
+```
+
+On a Mac:
+
+```sh
+(cd alcove-image/blobs/sha256 && for f in *; do echo "$f  $f"; done | shasum -a 256 -c --quiet)
+```
+
+It prints nothing when every file matches. Otherwise it names each file that does not, with `FAILED`: copy the folder again, then repeat the image check and this comparison. Cosign shows who signed the image; the comparison shows that no file under `blobs/sha256` was altered or cut short.
+
+**What this does not cover.** Neither the image check nor the comparison finds a file that is missing from the folder. These steps do not cover loading the folder into Docker.
 
 **On a network that reaches only the registry**, copy there a `trusted_root.json` made as above for the release you are checking, and add `--trusted-root trusted_root.json` to the `cosign verify` or `cosign verify-attestation` command for ghcr.io. Both passed on a network that allowed only `ghcr.io` and `pkg-containers.githubusercontent.com`.
 
-These checks were run on 2026-12-25 with Cosign v3.1.7, on v0.9.0-beta.2's default image from ghcr.io and its manifest, and passed. With the network cut, a check that named a different signer for the image was refused, and so was an altered manifest. The Docker Hub copy, the FIPS variant, and the SFTP relay image were not tried this way.
+These checks were run on 2026-12-25 with Cosign v3.1.7, on v0.9.0-beta.2's default image from ghcr.io and its manifest, and passed. With the network cut, a check that named a different signer for the image was refused, and so was an altered manifest. The comparison of file names was run on 2026-12-26 on a saved folder of the same image, on a Mac and in a Linux container ([A damaged layer](notes/cosign-keyless-signing.md#a-damaged-layer)). The Docker Hub copy, the FIPS variant, and the SFTP relay image were not tried this way.
 
 ### Source integrity
 
