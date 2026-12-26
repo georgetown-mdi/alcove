@@ -334,14 +334,14 @@ v3.1.7, saved v0.9.0-beta.2's default image from ghcr.io with `cosign save`.
 It then copied the folder and damaged one file in each copy: the largest
 `linux/arm64` layer, or the index the signature covers.
 
-| Folder                  | `cosign verify --local-image` | Each file against its name | Checksum list from the undamaged folder | `sha256sum` list, stand-in folder | Windows PowerShell list |
-| ----------------------- | ----------------------------- | -------------------------- | --------------------------------------- | --------------------------------- | ----------------------- |
-| Undamaged               | passed                        | passed                     | passed                                  | passed                            | not run yet             |
-| Layer altered, one byte | passed                        | named the file             | named the file                          | named the file                    | not run yet             |
-| Layer cut to half       | passed                        | named the file             | named the file                          | named the file                    | not run yet             |
-| Layer removed           | passed                        | passed                     | named the file                          | named the file                    | not run yet             |
-| A file added            | not run                       | not run                    | not run                                 | passed, file not named            | not run yet             |
-| Signed index altered    | refused                       | not run                    | not run                                 | not run                           | not run yet             |
+| Folder                  | `cosign verify --local-image` | Each file against its name | Checksum list from the undamaged folder | `sha256sum` list, stand-in folder | Windows PowerShell list, stand-in folder |
+| ----------------------- | ----------------------------- | -------------------------- | --------------------------------------- | --------------------------------- | ---------------------------------------- |
+| Undamaged               | passed                        | passed                     | passed                                  | passed                            | passed                                   |
+| Layer altered, one byte | passed                        | named the file             | named the file                          | named the file                    | named the file                           |
+| Layer cut to half       | passed                        | named the file             | named the file                          | named the file                    | named the file                           |
+| Layer removed           | passed                        | passed                     | named the file                          | named the file                    | named the file                           |
+| A file added            | not run                       | not run                    | not run                                 | passed, file not named            | passed, file not named                   |
+| Signed index altered    | refused                       | not run                    | not run                                 | not run                           | not run                                  |
 
 - The two file checks gave these results with `shasum -a 256` on macOS and with
   `sha256sum` in a Linux container.
@@ -356,6 +356,14 @@ It then copied the folder and damaged one file in each copy: the largest
 - A byte order mark at the start of a list made both skip the first file with a
   warning and exit 0. With CRLF line ends, `sha256sum` passed the undamaged
   folder and `shasum` failed every file.
+- The Windows column is the release page's two PowerShell commands, each saved
+  to a script file and run on 2026-12-26 in Windows PowerShell 5.1.26100.10248
+  on Windows 11, with random files in the same layout, the damaged one 100 MB.
+  PowerShell 7 was not installed, and `cosign` was not run.
+- The list made there had no byte order mark, LF line ends, and `/` in paths.
+  Git for Windows' `sha256sum` read it, and the PowerShell check passed the
+  list the Linux `sha256sum` had made.
+- Making the list with no folder, and checking with no list, each exited 1.
 - [RELEASES.md](../RELEASES.md#verifying-without-internet-access) gives the
   checksum list, and the comparison with file names for a folder that came
   without a list or with the list beside it. The comparison needs no list and
