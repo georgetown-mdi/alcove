@@ -363,7 +363,9 @@ describe("the release-line script run against a repository", () => {
     expect(result.stdout).toBe(
       "newest=false\nprerelease=true\nmoves_latest=true\n",
     );
-    expect(result.stderr).toMatch(/moves latest and latest-fips/);
+    expect(result.stderr).toMatch(
+      /moves latest, latest-fips and latest-fips-ubi9/,
+    );
     expect(ghArguments()).toBe(
       "api\n--paginate\n--slurp\nrepos/georgetown-mdi/alcove/releases?per_page=100\n",
     );

@@ -292,8 +292,9 @@ jobs:
   # FIPS image on UBI 9 from the image they pushed, and push it the same way.
   #
   # No build here reads or writes the GitHub Actions layer cache (type=gha),
-  # which other runs in the repository can write, so every image is built from
-  # the checkout and the pinned bases alone.
+  # which other runs in the repository can write, so no image takes a layer
+  # another run built. What a build downloads beyond its pinned bases is in
+  # docs/spec/DEPENDENCY_PINS.md.
   build:
     name: Build the ${{ matrix.image }} image (${{ matrix.arch }})
     needs: [cli, web, test, verify-tag, prepare]
@@ -413,7 +414,9 @@ jobs:
           echo "image=${base}" >>"$GITHUB_OUTPUT"
 
       # The recipe an agency builds with, over this leg's own FIPS image, by
-      # the digest just pushed. It compiles nothing and installs nothing here.
+      # the digest just pushed. A stage it discards installs Red Hat's `openssl`
+      # package, at no pinned version, to read the module's name and version
+      # (docs/spec/DEPENDENCY_PINS.md, "What the build installs").
       - name: Build the FIPS image on UBI 9 and push by digest
         id: push_ubi9
         if: ${{ matrix.image == 'fips' }}

@@ -735,6 +735,71 @@ separates two services the same way, and there the call surface determines which
 one is reached: every `crypto.subtle` AES-GCM call supplies an external IV
 ([fips-variant-image.md](../notes/fips-variant-image.md)).
 
+## What certificate 5573 attests
+
+The FIPS image on UBI 9 uses the module its base brings. CMVP certificate 5573
+is that module's. What Alcove claims of the image is in
+[COMPLIANCE.md](../COMPLIANCE.md#the-condition-the-claim-rests-on).
+
+The sources, each read on the date beside it:
+
+- **The certificate**:
+  [CMVP certificate 5573](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5573),
+  2026-12-13.
+- **The policy**: the module's
+  [security policy](https://csrc.nist.gov/CSRC/media/projects/cryptographic-module-validation-program/documents/security-policies/140sp5573.pdf),
+  document version 1.1 of 2026/11/09, 2026-12-13.
+- **Red Hat's page**:
+  [FIPS - Federal Information Processing Standards](https://access.redhat.com/compliance/fips),
+  2026-12-26.
+- **The image**: the release workflow's dry run of 2026-12-26.
+
+| Fact | Value | Source |
+| --- | --- | --- |
+| Module name | "Red Hat Enterprise Linux 9 - OpenSSL FIPS Provider" | The certificate; the image |
+| Standard and level | FIPS 140-3, Overall Level 1 | The certificate |
+| Status | Active, initial validation 11/9/2026 by atsec information security corporation, sunset 10/28/2029 | The certificate |
+| Vendor | Red Hat(R), Inc. | The certificate |
+| Module version | `3.0.7-cda111b5812c30d4` | The policy, Tables 2 and 3 (pp. 9-10); the image |
+| Package the image holds | `openssl-fips-provider-3.0.7-11.el9_8` | [`NOTICE-os-packages-fips-ubi9.tsv`](../../NOTICE-os-packages-fips-ubi9.tsv) |
+| Packages the policy names | The one above and `openssl-fips-provider-3.0.7-11.el9_0` | The policy, section 11.1 (p. 83) |
+
+`scripts/fips-base.test.mjs` holds the package and module version in this table to
+the package list and to what `scripts/fips-base-smoke.mjs` expects of the base, so
+a base with another package fails until this section is read again.
+
+**The Caveat**, verbatim from the certificate:
+
+> When operated in approved mode. The module generates SSPs (e.g., keys) whose strengths are modified by available entropy. No assurance of minimum security of SSPs (e.g., keys, bit strings) that are externally loaded, or of SSPs established with externally loaded SSPs.
+
+Section 11.1 (p. 83) requires the RHEL 9 system to be in the approved mode before
+the package is installed. That is the host's to supply, and a container image
+cannot.
+
+**The operational environments** (the policy, Tables 3 and 4, p. 10). Each tested
+platform has a row with the processor's cryptographic acceleration and one without:
+
+| Operating system | Platform | Processor | Standing |
+| --- | --- | --- | --- |
+| Red Hat Enterprise Linux 9 | Dell PowerEdge R440 | Intel Xeon Silver 4216 | Tested |
+| Red Hat Enterprise Linux 9 | IBM z16 3931-A01 | IBM z16 | Tested |
+| Red Hat Enterprise Linux 9 | IBM 9080-HEX | IBM POWER10 | Tested |
+| Red Hat Enterprise Linux 9 | Intel Xeon E5 | Not stated | Vendor-affirmed |
+
+No row names a container or an ARM processor. Every tested row gives its hypervisor
+as N/A, though a POWER10 row names IBM's PowerVM beside the operating system. Below
+the vendor-affirmed table the policy prints the same CMVP sentence
+[certificate 5438's does](#the-tested-and-vendor-affirmed-operational-environments).
+
+**What Red Hat's page says**, under "Note on Applicability":
+
+> FIPS 140 certificates issued to Red Hat are not generally applicable to non-Red Hat products.
+
+Its table gives certificate 5573 another version and package for RHEL 9.9,
+`3.0.7-395c1a240fbfffd8` in `openssl-fips-provider-3.0.7-6.el9`. The policy and the
+image agree with each other, and the policy is what the certificate rests on, so
+this repository follows them. Why Red Hat's page differs is not known.
+
 ## The runtime posture measured on each built image
 
 Five properties are settled by running the image `image_smoke.yaml` just

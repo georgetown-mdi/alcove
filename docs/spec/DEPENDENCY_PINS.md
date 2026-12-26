@@ -112,6 +112,8 @@ These resolve at build or run time, so they have no pin to route:
   is the one `check-libc-floor.sh` holds in the same workflow's build legs.
 - The default image's `apk add samba-client`, against the Alpine mirror
   ([CONTAINER_IMAGES.md](CONTAINER_IMAGES.md#the-docker-images-dependency-freeze)).
+- Red Hat's `openssl` package, which the build of the FIPS image on UBI 9
+  installs in a stage it discards ([What the build installs](#what-the-build-installs)).
 - The development container's `node:26-bookworm` base and its Claude Code
   install at `latest`.
 - The development container's apt archive keys for the GitHub CLI and, in the
@@ -621,7 +623,11 @@ OpenSSL are both that base's own packages, so they move with it. In one diff:
 3. Where the new base reports another module, set the name and version
    `scripts/fips-base-smoke.mjs` expects, and read the module's certificate
    before stating anything about it. What this repository states of the present
-   one is in [COMPLIANCE.md](../COMPLIANCE.md#the-condition-the-claim-rests-on).
+   one is in
+   [CONTAINER_IMAGES.md](CONTAINER_IMAGES.md#what-certificate-5573-attests).
+   `scripts/fips-base.test.mjs` fails until the package version there is the one
+   in the regenerated list: read the certificate's sources again before changing
+   it.
 4. Where the new base has a label `scripts/fips-ubi9-labels.mjs` does not know,
    the check fails and names it: set it to Alcove's value, empty it, or keep it.
 5. Where Red Hat has changed the license of its base images, replace
@@ -632,6 +638,32 @@ OpenSSL are both that base's own packages, so they move with it. In one diff:
 The release workflow's dry run builds it on both architectures, prints each
 one's packages, and checks its labels and packages against the base's. A fix Red
 Hat has not shipped has no route but its next image.
+
+### What the build installs
+
+The pinned base has no `openssl` command, so `support/fips-base/read-module.sh`
+installs one to ask the base's module for its name and version. This happens on
+every build of the image, a release's included.
+
+- **What and from where:** the `openssl` package, with `microdnf`, from the
+  repositories the base names, at whatever version they serve. On 2026-12-26 that
+  was `openssl-1:3.5.10-1.el9_9` from `ubi-9-baseos-rpms`, and no other package.
+  A repository that does not answer fails the build, and so the release.
+- **What vouches for it:** Red Hat's package signature, which `microdnf` checks
+  against the keys in the base. No digest or version is pinned here, and no build
+  has tried a package with a bad signature.
+- **What reaches the image:** one file, `/etc/alcove/fips-module.env`, holding the
+  module's name, version, package and sha256. The rest of the stage is discarded.
+  The build and the entrypoint read that file as shell assignments, so a hostile
+  package could put commands in it: the signature is what stands against that.
+- **What holds the file's text:** `scripts/fips-base-smoke.mjs` compares the name
+  and version a started image reports with the ones it expects, on amd64, in
+  `fips_base_image.yaml`. The dry run and the release print the file and compare
+  nothing. The build stops if installing the package, or anything after it,
+  changed the module itself.
+
+Node's `crypto` has no call that returns a provider's name or version, so the
+Node already in the base cannot take the command's place.
 
 Red Hat is a trademark of Red Hat, LLC, registered in the United States and
 other countries.

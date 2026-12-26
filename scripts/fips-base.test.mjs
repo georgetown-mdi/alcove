@@ -287,6 +287,30 @@ describe("clearing setuid and setgid bits", () => {
   );
 });
 
+describe("what the spec records of the UBI 9 base's module", () => {
+  const section = read("docs/spec/CONTAINER_IMAGES.md")
+    .split(/^(?=## )/m)
+    .find((part) => part.startsWith("## What certificate 5573 attests\n"));
+  const value = (fact) =>
+    section?.match(new RegExp(`^\\| ${fact} \\| \`([^\`]+)\` \\|`, "m"))?.[1];
+
+  // A failure here means the base moved to another package: read the
+  // certificate's sources again before changing the section.
+  it("is the package the image's list holds", () => {
+    const [, version] = read("NOTICE-os-packages-fips-ubi9.tsv").match(
+      /^openssl-fips-provider\t0:(\S+)\t/m,
+    );
+    expect(value("Package the image holds")).toBe(
+      `openssl-fips-provider-${version}`,
+    );
+  });
+
+  it("is the module version the built image must report", () => {
+    const base = baseImages().find(({ name }) => name === "ubi9-node-minimal");
+    expect(value("Module version")).toBe(base.moduleVersion);
+  });
+});
+
 describe("the recipe's Dockerfiles", () => {
   const recipe = read("support/fips-base/Dockerfile");
   const env = (dockerfile) =>
