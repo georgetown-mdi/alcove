@@ -25,17 +25,26 @@ import { credentialReferencePath } from "@jobs/consoleOwnedFiles";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import { route as FingerprintRoute } from "../../../src/server/routes/signing/fingerprint";
+import { route as InvitationRoute } from "../../../src/server/routes/invitation";
 import { route as JobsRoute } from "../../../src/server/routes/index";
 
 import {
   STUB_CLI_PATH,
   TEST_HOST_KEY_FINGERPRINT,
+  TEST_INVITE_INPUT_NAME,
+  filedropInvitationRequest,
   fingerprintJsonLine,
+  inviteInputDir,
+  inviteStubEnv,
+  openedConfigurationRun,
+  sftpInvitationRequest,
   validIntent,
-  validSftpIntent,
 } from "../../utils/jobFixtures";
 
-import type { JobCreateIntent } from "@alcove/console-job-api/intentSchemas";
+import type {
+  JobCreateIntent,
+  JobSigningChoice,
+} from "@alcove/console-job-api/intentSchemas";
 
 // The signing identity's LOCATION as a console option: what the operator's
 // picked mount locator resolves to, which directory the two refusals compare
@@ -112,11 +121,16 @@ function makeManager(options: {
   /** Where a spawned stub child records its argv, so a test can assert that
    * no child ran at all rather than that its writes happened to fail. */
   argvFile?: string;
+  /** What a manager that mints takes: the input folder, and the environment
+   * of `alcove invite`. */
+  jobInputDir?: string;
+  inviteEnv?: Record<string, string>;
 }): JobManager {
   const manager = new JobManager({
     dataRoot: options.dataRoot,
     binaryPath: STUB_CLI_PATH,
     childEnv: {
+      ...options.inviteEnv,
       STUB_FD3_EVENTS: "[]",
       STUB_FINGERPRINT_STDOUT: fingerprintJsonLine(OWN_FINGERPRINT),
       ...(options.delayMs !== undefined
@@ -130,15 +144,29 @@ function makeManager(options: {
     ...(options.jobSecretsDir !== undefined
       ? { jobSecretsDir: options.jobSecretsDir }
       : {}),
+    ...(options.jobInputDir !== undefined
+      ? { jobInputDir: options.jobInputDir }
+      : {}),
   });
   managers.push(manager);
   return manager;
 }
 
-/** The `signing` block of a job's composed alcove.yaml. */
-function composedSigning(workdir: string): Record<string, unknown> {
+/** What {@link makeManager} takes for a manager that mints. */
+async function minting(): Promise<{
+  jobInputDir: string;
+  inviteEnv: Record<string, string>;
+}> {
+  return {
+    jobInputDir: inviteInputDir(scratchDir),
+    inviteEnv: await inviteStubEnv(),
+  };
+}
+
+/** The `signing` block of the alcove.yaml a mint composed into `dataRoot`. */
+function composedSigning(dataRoot: string): Record<string, unknown> {
   const text = fs.readFileSync(
-    path.join(workdir, JOB_FILE_NAMES.config),
+    path.join(dataRoot, JOB_FILE_NAMES.config),
     "utf8",
   );
   const parsed = parseYaml(text) as { signing?: Record<string, unknown> };
@@ -147,17 +175,28 @@ function composedSigning(workdir: string): Record<string, unknown> {
   return parsed.signing;
 }
 
-/** A certificate-mode filedrop intent pointed at a picked location, or at the
+/** A create of the opened, unsigned configuration in `dataRoot`, over
+ * `sharedFolder`. */
+function openedIn(
+  dataRoot: string,
+  sharedFolder = scratchDir("opened-shared"),
+): JobCreateIntent {
+  return openedConfigurationRun(dataRoot, validIntent(), { sharedFolder });
+}
+
+/** Certificate-mode signing with the identity at a picked location, or at the
  * console default when `subPath` is undefined. */
-function signedIntent(subPath: Array<string> | undefined): JobCreateIntent {
-  return validIntent({
+function signedAt(subPath: Array<string> | undefined): {
+  signing: JobSigningChoice;
+} {
+  return {
     signing: {
       mode: "certificate",
       ...(subPath !== undefined
         ? { identityLocation: { mount: "secrets" as const, subPath } }
         : {}),
     },
-  });
+  };
 }
 
 describe("resolveSigningIdentityPath", () => {
@@ -284,7 +323,7 @@ describe("resolveSigningIdentityPath", () => {
   });
 });
 
-describe("the job resolves the identity through the option", () => {
+describe("a mint and a run resolve the identity through the option", () => {
   test("a picked location is what the composed signing block names", async () => {
     const root = scratchDir("job-picked");
     const secrets = scratchDir("job-picked-secrets");
@@ -293,9 +332,12 @@ describe("the job resolves the identity through the option", () => {
       dataRoot: root,
       jobSecretsDir: secrets,
       jobRendezvousDir: scratchDir("job-picked-rvz"),
+      ...(await minting()),
     });
-    const id = await manager.createJob(signedIntent([PICKED_IDENTITY_NAME]));
-    expect(composedSigning(path.join(root, id))).toMatchObject({
+    await manager.mintInvitation(
+      filedropInvitationRequest(signedAt([PICKED_IDENTITY_NAME])),
+    );
+    expect(composedSigning(root)).toMatchObject({
       identity_file: path.join(fs.realpathSync(secrets), PICKED_IDENTITY_NAME),
     });
   });
@@ -306,55 +348,67 @@ describe("the job resolves the identity through the option", () => {
     const manager = makeManager({
       dataRoot: root,
       jobRendezvousDir: scratchDir("job-default-rvz"),
+      ...(await minting()),
     });
-    const id = await manager.createJob(signedIntent(undefined));
-    expect(composedSigning(path.join(root, id))).toMatchObject({
+    await manager.mintInvitation(
+      filedropInvitationRequest(signedAt(undefined)),
+    );
+    expect(composedSigning(root)).toMatchObject({
       identity_file: path.join(root, SIGNING_IDENTITY_FILE_NAME),
     });
   });
 
-  test("a location naming nothing in the mount is refused before a workdir exists", async () => {
+  test("a location naming nothing in the mount is refused before a file is written", async () => {
     const root = scratchDir("job-unresolvable");
     const manager = makeManager({
       dataRoot: root,
       jobSecretsDir: scratchDir("job-unresolvable-secrets"),
       jobRendezvousDir: scratchDir("job-unresolvable-rvz"),
+      ...(await minting()),
     });
     await expect(
-      manager.createJob(signedIntent(["missing-dir", PICKED_IDENTITY_NAME])),
+      manager.mintInvitation(
+        filedropInvitationRequest(
+          signedAt(["missing-dir", PICKED_IDENTITY_NAME]),
+        ),
+      ),
     ).rejects.toBeInstanceOf(SigningIdentityLocationError);
     expect(fs.readdirSync(root)).toEqual([]);
   });
 
-  test("an sftp run whose saved credential is the picked identity is refused before a workdir exists", async () => {
+  test("an sftp mint whose saved credential is the picked identity is refused before a file is written", async () => {
     const root = scratchDir("job-credential-identity");
     const secrets = scratchDir("job-credential-identity-secrets");
     const identity = path.join(secrets, PICKED_IDENTITY_NAME);
     writeIdentity(identity);
-    const manager = makeManager({ dataRoot: root, jobSecretsDir: secrets });
+    const manager = makeManager({
+      dataRoot: root,
+      jobSecretsDir: secrets,
+      ...(await minting()),
+    });
     manager.authorSftpServer({
       host: "sftp.partner.example",
       hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
       credential: { kind: "ref", ref: `@${identity}`, credType: "password" },
     });
-    const intent = validSftpIntent({
-      signing: {
-        mode: "certificate",
-        identityLocation: { mount: "secrets", subPath: [PICKED_IDENTITY_NAME] },
-      },
-    });
-    await expect(manager.createJob(intent)).rejects.toBeInstanceOf(
-      JobSftpCredentialConsoleOwnedError,
-    );
+    await expect(
+      manager.mintInvitation(
+        sftpInvitationRequest(signedAt([PICKED_IDENTITY_NAME])),
+      ),
+    ).rejects.toBeInstanceOf(JobSftpCredentialConsoleOwnedError);
     expect(fs.readdirSync(root)).toEqual([]);
   });
 
-  test("an unsigned sftp run whose saved credential file holds a signing identity is refused", async () => {
+  test("an unsigned sftp mint whose saved credential file holds a signing identity is refused", async () => {
     const root = scratchDir("job-credential-identity-shape");
     const secrets = scratchDir("job-credential-identity-shape-secrets");
     const credential = path.join(secrets, "my-identity.json");
     fs.writeFileSync(credential, "pw");
-    const manager = makeManager({ dataRoot: root, jobSecretsDir: secrets });
+    const manager = makeManager({
+      dataRoot: root,
+      jobSecretsDir: secrets,
+      ...(await minting()),
+    });
     manager.authorSftpServer({
       host: "sftp.partner.example",
       hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
@@ -368,36 +422,34 @@ describe("the job resolves the identity through the option", () => {
         certificate: {},
       }),
     );
-    await expect(manager.createJob(validSftpIntent())).rejects.toBeInstanceOf(
-      JobSftpCredentialConsoleOwnedError,
-    );
+    await expect(
+      manager.mintInvitation(sftpInvitationRequest()),
+    ).rejects.toBeInstanceOf(JobSftpCredentialConsoleOwnedError);
     expect(fs.readdirSync(root)).toEqual([]);
   });
 
-  test("an sftp run on an ordinary credential file is not refused", async () => {
+  test("an sftp mint on an ordinary credential file is not refused", async () => {
     const root = scratchDir("job-credential-ordinary");
     const secrets = scratchDir("job-credential-ordinary-secrets");
     writeIdentity(path.join(secrets, PICKED_IDENTITY_NAME));
     const password = path.join(secrets, "sftp-password");
     fs.writeFileSync(password, "pw");
-    const manager = makeManager({ dataRoot: root, jobSecretsDir: secrets });
+    const manager = makeManager({
+      dataRoot: root,
+      jobSecretsDir: secrets,
+      ...(await minting()),
+    });
     manager.authorSftpServer({
       host: "sftp.partner.example",
       hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
       credential: { kind: "ref", ref: `@${password}`, credType: "password" },
     });
-    const id = await manager.createJob(
-      validSftpIntent({
-        signing: {
-          mode: "certificate",
-          identityLocation: {
-            mount: "secrets",
-            subPath: [PICKED_IDENTITY_NAME],
-          },
-        },
-      }),
+    await manager.mintInvitation(
+      sftpInvitationRequest(signedAt([PICKED_IDENTITY_NAME])),
     );
-    expect(fs.readdirSync(root)).toEqual([id]);
+    expect(fs.readdirSync(root)).toEqual(
+      expect.arrayContaining([JOB_FILE_NAMES.config, JOB_FILE_NAMES.key]),
+    );
   });
 
   test("an occupied console answers the busy rejection, location or not", async () => {
@@ -412,9 +464,9 @@ describe("the job resolves the identity through the option", () => {
       jobRendezvousDir: scratchDir("job-unresolvable-busy-rvz"),
       delayMs: 800,
     });
-    const running = await manager.createJob(validIntent());
+    const running = await manager.createJob(openedIn(root));
     const error = await manager
-      .createJob(signedIntent(["missing-dir", PICKED_IDENTITY_NAME]))
+      .createJob(validIntent(signedAt(["missing-dir", PICKED_IDENTITY_NAME])))
       .catch((thrown: unknown) => thrown);
     expect(error).toBeInstanceOf(ExchangeBusyError);
     expect((error as ExchangeBusyError).activeJobId).toBe(running);
@@ -451,11 +503,17 @@ describe("the shared-folder warning follows the configured identity", () => {
     const root = scratchDir("refusal-moved");
     const secrets = scratchDir("refusal-moved-secrets");
     writeIdentity(path.join(secrets, PICKED_IDENTITY_NAME));
-    const manager = makeManager({ dataRoot: root, jobSecretsDir: secrets });
+    const manager = makeManager({
+      dataRoot: root,
+      jobSecretsDir: secrets,
+      ...(await minting()),
+    });
     expect(warnedOf(manager)).toEqual([]);
     await expect(
-      manager.createJob(signedIntent([PICKED_IDENTITY_NAME])),
-    ).resolves.toEqual(expect.any(String));
+      manager.mintInvitation(
+        filedropInvitationRequest(signedAt([PICKED_IDENTITY_NAME])),
+      ),
+    ).resolves.toMatchObject({ token: expect.any(String) });
   });
 
   test("a key left at the default path is warned of, whatever this run loads", () => {
@@ -518,9 +576,12 @@ describe("the shared-folder warning follows the configured identity", () => {
       dataRoot: root,
       jobSecretsDir: secrets,
       jobRendezvousDir: rendezvous,
+      ...(await minting()),
     });
     await expect(
-      manager.createJob(signedIntent([PICKED_IDENTITY_NAME])),
+      manager.mintInvitation(
+        filedropInvitationRequest(signedAt([PICKED_IDENTITY_NAME])),
+      ),
     ).rejects.toBeInstanceOf(SigningIdentityLocationError);
   });
 
@@ -529,7 +590,7 @@ describe("the shared-folder warning follows the configured identity", () => {
     // in question -- and with nothing there, nothing is published.
     const root = scratchDir("refusal-unsigned");
     const manager = makeManager({ dataRoot: root });
-    await expect(manager.createJob(validIntent())).resolves.toEqual(
+    await expect(manager.createJob(openedIn(root, root))).resolves.toEqual(
       expect.any(String),
     );
   });
@@ -618,7 +679,7 @@ describe("a picked location is read, never created", () => {
       jobSecretsDir: secrets,
       delayMs: 800,
     });
-    await manager.createJob(validIntent());
+    await manager.createJob(openedIn(root, root));
     await expect(
       manager.resolveSigningFingerprint({
         identityLabel: "Agency A",
@@ -629,7 +690,7 @@ describe("a picked location is read, never created", () => {
 });
 
 describe("the console creates nothing at a picked path on the paths these cases drive", () => {
-  test("the fingerprint request, the export, and the run leave a read-only mount untouched", async () => {
+  test("the fingerprint request, the mint, and the run leave a read-only mount untouched", async () => {
     const root = scratchDir("readonly-mount");
     const secrets = scratchDir("readonly-mount-secrets");
     writeIdentity(path.join(secrets, PICKED_IDENTITY_NAME));
@@ -644,6 +705,7 @@ describe("the console creates nothing at a picked path on the paths these cases 
       dataRoot: root,
       jobSecretsDir: secrets,
       jobRendezvousDir: scratchDir("readonly-mount-rvz"),
+      ...(await minting()),
     });
     const location = {
       mount: "secrets" as const,
@@ -659,7 +721,15 @@ describe("the console creates nothing at a picked path on the paths these cases 
     ).resolves.toMatchObject({ kind: "ok", created: false });
 
     // And a signed exchange loading the same identity.
-    await manager.createJob(signedIntent([PICKED_IDENTITY_NAME]));
+    const signed = signedAt([PICKED_IDENTITY_NAME]);
+    await manager.mintInvitation(filedropInvitationRequest(signed));
+    await manager.createJob(
+      validIntent({
+        ...signed,
+        inputFile: { name: TEST_INVITE_INPUT_NAME },
+        inputCsv: undefined,
+      }),
+    );
 
     expect(treeOf(secrets)).toEqual(before);
     expect(modeEnforced || process.getuid?.() === 0).toBe(true);
@@ -705,6 +775,7 @@ describe("the boundary shows no container path", () => {
   function seed(options: {
     jobRendezvousDir?: string;
     identityIn?: "secrets" | "none";
+    mints?: Awaited<ReturnType<typeof minting>>;
   }): { root: string; secrets: string } {
     const root = scratchDir("route-location");
     const secrets = scratchDir("route-location-secrets");
@@ -718,6 +789,7 @@ describe("the boundary shows no container path", () => {
       ...(options.jobRendezvousDir !== undefined
         ? { jobRendezvousDir: options.jobRendezvousDir }
         : {}),
+      ...options.mints,
     });
     (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
       manager;
@@ -780,14 +852,18 @@ describe("the boundary shows no container path", () => {
   });
 
   test("a job create with an unresolvable location is an empty-bodied 400", async () => {
-    seed({
+    const { root } = seed({
       identityIn: "none",
       jobRendezvousDir: scratchDir("route-location-rvz"),
     });
     const response = (await handlersOf(JobsRoute).POST({
       request: jobRequest(
         "http://localhost/api/jobs",
-        signedIntent(["missing-dir", PICKED_IDENTITY_NAME]),
+        openedConfigurationRun(
+          root,
+          validIntent(signedAt(["missing-dir", PICKED_IDENTITY_NAME])),
+          { sharedFolder: scratchDir("route-location-shared") },
+        ),
       ),
       params: {},
     })) as Response;
@@ -795,8 +871,11 @@ describe("the boundary shows no container path", () => {
     expect(await response.text()).toBe("");
   });
 
-  test("a job create on a saved credential that is the picked identity answers its refusal token", async () => {
-    const { root, secrets } = seed({ identityIn: "secrets" });
+  test("a mint on a saved credential that is the picked identity answers its refusal token", async () => {
+    const { root, secrets } = seed({
+      identityIn: "secrets",
+      mints: await minting(),
+    });
     const manager = (globalThis as { jobManagerInstance?: JobManager })
       .jobManagerInstance!;
     manager.authorSftpServer({
@@ -808,18 +887,10 @@ describe("the boundary shows no container path", () => {
         credType: "private_key",
       },
     });
-    const response = (await handlersOf(JobsRoute).POST({
+    const response = (await handlersOf(InvitationRoute).POST({
       request: jobRequest(
-        "http://localhost/api/jobs",
-        validSftpIntent({
-          signing: {
-            mode: "certificate",
-            identityLocation: {
-              mount: "secrets",
-              subPath: [PICKED_IDENTITY_NAME],
-            },
-          },
-        }),
+        "http://localhost/api/jobs/invitation",
+        sftpInvitationRequest(signedAt([PICKED_IDENTITY_NAME])),
       ),
       params: {},
     })) as Response;
@@ -858,11 +929,15 @@ describe("the boundary shows no container path", () => {
 });
 
 describe("the intent schema bounds the location", () => {
-  test("an sftp run resolves the option the same way", async () => {
+  test("an sftp mint resolves the option the same way", async () => {
     const root = scratchDir("sftp-location");
     const secrets = scratchDir("sftp-location-secrets");
     writeIdentity(path.join(secrets, PICKED_IDENTITY_NAME));
-    const manager = makeManager({ dataRoot: root, jobSecretsDir: secrets });
+    const manager = makeManager({
+      dataRoot: root,
+      jobSecretsDir: secrets,
+      ...(await minting()),
+    });
     const credentialDir = scratchDir("sftp-location-cred");
     const credentialPath = path.join(credentialDir, "password");
     fs.writeFileSync(credentialPath, "s3cret\n");
@@ -877,18 +952,10 @@ describe("the intent schema bounds the location", () => {
         credType: "password",
       },
     });
-    const id = await manager.createJob(
-      validSftpIntent({
-        signing: {
-          mode: "certificate",
-          identityLocation: {
-            mount: "secrets",
-            subPath: [PICKED_IDENTITY_NAME],
-          },
-        },
-      }),
+    await manager.mintInvitation(
+      sftpInvitationRequest(signedAt([PICKED_IDENTITY_NAME])),
     );
-    expect(composedSigning(path.join(root, id))).toMatchObject({
+    expect(composedSigning(root)).toMatchObject({
       identity_file: path.join(fs.realpathSync(secrets), PICKED_IDENTITY_NAME),
     });
   });

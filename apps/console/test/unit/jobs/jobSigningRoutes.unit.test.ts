@@ -35,12 +35,11 @@ import {
   STUB_CLI_PATH,
   fingerprintJsonLine,
   multiChunkText,
+  openedConfigurationRun,
   readBodyChunks,
   validIntent,
   validZeroSetupIntent,
 } from "../../utils/jobFixtures";
-
-import type { JobCreateIntent } from "@alcove/console-job-api/intentSchemas";
 
 // The HTTP boundary of the console's signing surface: what the fingerprint route
 // maps each condition to, what the receipt route will and will not serve, and
@@ -680,10 +679,17 @@ describe("POST /api/jobs/signing/fingerprint maps each condition", () => {
  */
 async function createSettledJob(
   stubEnv: NodeJS.ProcessEnv = {},
-  intent: JobCreateIntent = validIntent({ signing: { mode: "certificate" } }),
+  intent = validIntent({ signing: { mode: "certificate" } }),
 ): Promise<{ manager: JobManager; id: string }> {
-  const { manager } = seedManager({ STUB_OUTPUT_FILE: "id\n1\n", ...stubEnv });
-  const id = await manager.createJob(intent);
+  const { manager, dataRoot } = seedManager({
+    STUB_OUTPUT_FILE: "id\n1\n",
+    ...stubEnv,
+  });
+  const id = await manager.createJob(
+    openedConfigurationRun(dataRoot, intent, {
+      sharedFolder: scratchDir("signing-shared"),
+    }),
+  );
   await waitFor(() => (manager.getJob(id)?.terminal ?? null) !== null, {
     message: "timed out waiting for the job to settle",
   });

@@ -288,9 +288,9 @@ export function createErrorResponse(error: unknown): Response | undefined {
  * Which error answers which token, and the one on a 500 rather than a 400:
  * docs/spec/SERVER_JOB_API.md, Endpoints, `POST /api/jobs`.
  *
- * A schema-valid intent that core refuses while the CLI configuration or the
- * hand-off is composed from it is a 400 `{ "error": "<field>: <reason>" }`,
- * the field naming the composed configuration's.
+ * A schema-valid intent whose choices or allowed relays core refuses for the
+ * working folder's `alcove.yaml` is a 400 `{ "error": "<field>: <reason>" }`,
+ * the field naming that configuration's.
  */
 export const route = defineJobRoute({
   path: "/api/jobs",

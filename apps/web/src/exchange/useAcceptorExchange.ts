@@ -254,7 +254,7 @@ export interface AcceptorLaunch {
   signer?: SigningKeyHandle;
   /** The field delimiter this party's file was read by at the consent gate,
    * written into its own result file so that file reads back the way its input
-   * did, and composed into the config a server-job accept hands the CLI.
+   * did, and passed to the CLI by a server-job accept.
    * Undefined reads and writes commas, the default for a party that named
    * none. */
   csvDelimiter?: string;

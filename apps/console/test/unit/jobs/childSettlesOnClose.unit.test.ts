@@ -9,7 +9,11 @@ import { runCapturedCliChild } from "@jobs/capturedCliChild";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
-import { STUB_CLI_PATH, validIntent } from "../../utils/jobFixtures";
+import {
+  STUB_CLI_PATH,
+  openedConfigurationRun,
+  validIntent,
+} from "../../utils/jobFixtures";
 
 import type * as ChildProcessModule from "node:child_process";
 import type { ChildProcess } from "node:child_process";
@@ -114,13 +118,17 @@ describe("an exchange child settles on close only", () => {
   test("an error on a running child leaves the run unsettled until close", async () => {
     const child = liveFakeChild();
     spawnMock.mockImplementationOnce(() => child);
+    const dataRoot = scratchDir("exchange-close-root");
     const manager = new JobManager({
-      dataRoot: scratchDir("exchange-close-root"),
+      dataRoot,
       binaryPath: STUB_CLI_PATH,
-      jobRendezvousDir: scratchDir("exchange-close-rvz"),
     });
     managers.push(manager);
-    const id = await manager.createJob(validIntent());
+    const id = await manager.createJob(
+      openedConfigurationRun(dataRoot, validIntent(), {
+        sharedFolder: scratchDir("exchange-close-rvz"),
+      }),
+    );
     const record = manager.getJob(id)!;
 
     child.emit("error", new Error("kill EPERM"));

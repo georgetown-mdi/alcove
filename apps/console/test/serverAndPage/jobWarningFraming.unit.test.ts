@@ -14,7 +14,11 @@ import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import { route as EventsRoute } from "../../src/server/routes/$jobId/events";
 
-import { STUB_CLI_PATH, validIntent } from "../utils/jobFixtures";
+import {
+  STUB_CLI_PATH,
+  openedConfigurationRun,
+  validIntent,
+} from "../utils/jobFixtures";
 
 // A manager-composed warning skips the relay's re-sanitization: the rendezvous
 // preflight names partner-chosen directory entries raw, so `JSON.stringify`
@@ -64,7 +68,6 @@ async function jobOverMountHolding(
   const manager = new JobManager({
     dataRoot,
     binaryPath: STUB_CLI_PATH,
-    jobRendezvousDir: rendezvousDir,
     childEnv: {
       STUB_FD3_EVENTS: JSON.stringify([
         { v: 1, type: "result", resultWritten: true },
@@ -75,7 +78,14 @@ async function jobOverMountHolding(
   managers.push(manager);
   (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
     manager;
-  return { manager, id: await manager.createJob(validIntent()) };
+  return {
+    manager,
+    id: await manager.createJob(
+      openedConfigurationRun(dataRoot, validIntent(), {
+        sharedFolder: rendezvousDir,
+      }),
+    ),
+  };
 }
 
 /** The job's whole SSE body, read off the real route. The stream closes once the

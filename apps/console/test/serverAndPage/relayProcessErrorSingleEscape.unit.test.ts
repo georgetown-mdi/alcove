@@ -21,6 +21,7 @@ import { route as EventsRoute } from "../../src/server/routes/$jobId/events";
 import {
   STUB_CLI_PATH,
   awaitTerminalEmitted,
+  openedConfigurationRun,
   validIntent,
 } from "../utils/jobFixtures";
 
@@ -96,14 +97,17 @@ async function runFailingJob(
   const manager = new JobManager({
     dataRoot,
     binaryPath: STUB_CLI_PATH,
-    jobRendezvousDir: scratchDir("process-error-rvz"),
     childEnv: {},
   });
   managers.push(manager);
   (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
     manager;
   spawnMock.mockImplementationOnce(() => failingChild(message));
-  const id = await manager.createJob(validIntent());
+  const id = await manager.createJob(
+    openedConfigurationRun(dataRoot, validIntent(), {
+      sharedFolder: scratchDir("process-error-rvz"),
+    }),
+  );
   const record = manager.getJob(id)!;
   await awaitTerminalEmitted(record);
   return { record, id };

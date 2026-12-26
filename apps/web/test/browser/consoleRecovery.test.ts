@@ -100,14 +100,12 @@ const RECOVERY_HANDOFF = {
   mode: "exchange",
   channel: "sftp",
   usedKeyFile: true,
-  keyFileBesideConfiguration: false,
   credentialPasted: false,
   usedSigningIdentity: false,
   bindPaths: [],
   template: {
-    kind: "config",
+    kind: "workingFolder",
     argv: ["alcove", "exchange", "input.csv", "./"],
-    yaml: "connection:\n  channel: sftp\n",
   },
 } satisfies JobHandoff;
 

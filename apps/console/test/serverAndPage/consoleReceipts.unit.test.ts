@@ -621,64 +621,41 @@ describe("the retention note reaches the composed config verbatim", () => {
 });
 
 describe("the graduation hand-off handles the identity path accurately", () => {
-  const handoffYaml = (
-    intent = validIntent({
-      signing: PINNED_SIGNING,
-      retentionDisposition: RETENTION_NOTE,
-    }),
-  ) => {
-    const handoff = buildJobHandoff(intent, undefined, {
-      credentialPasted: false,
-      filedropSplit: false,
-    });
-    expect(handoff.template.kind).toBe("config");
-    if (handoff.template.kind !== "config") throw new Error("unreachable");
-    return { handoff, spec: composedSpec(handoff.template.yaml) };
-  };
+  const FACTS = {
+    credentialPasted: false,
+    filedropSplit: false,
+    credentials: {},
+  } as const;
+  const signedHandoff = () =>
+    buildJobHandoff(
+      validIntent({
+        signing: PINNED_SIGNING,
+        retentionDisposition: RETENTION_NOTE,
+      }),
+      undefined,
+      FACTS,
+    );
 
   test("the identity file is a placeholder, never the console's own path", () => {
-    const { spec } = handoffYaml();
-    const signing = spec["signing"] as Record<string, unknown>;
-    expect(signing["identity_file"]).toBe(HANDOFF_SIGNING_IDENTITY_PLACEHOLDER);
-    expect(JSON.stringify(spec)).not.toContain("/data/");
-    expect(JSON.stringify(spec)).not.toContain(SIGNING_IDENTITY_FILE_NAME);
-  });
-
-  test("the signing block names no receipt path and keeps the pin", () => {
-    const { spec } = handoffYaml();
-    const signing = spec["signing"] as Record<string, unknown>;
-    expect(signing["receipt_output"]).toBeUndefined();
-    expect(signing["mode"]).toBe("certificate");
-    // The partner's pin is portable and passes through verbatim.
-    expect(signing["partner_fingerprint"]).toBe(PARTNER_FINGERPRINT);
-  });
-
-  test("the retention note passes through verbatim", () => {
-    const { spec } = handoffYaml();
-    expect(spec["retention_disposition"]).toBe(RETENTION_NOTE);
-  });
-
-  test("the shared folder is named at its fixed mount point in the template", () => {
-    const { handoff } = handoffYaml();
-    if (handoff.template.kind !== "config") throw new Error("unreachable");
-    expect(handoff.template.yaml).toMatch(/^ *path: "?\/rendezvous"?$/m);
+    const handoff = signedHandoff();
+    expect(handoff.bindPaths).toContainEqual({
+      path: HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
+      readOnly: true,
+    });
+    expect(JSON.stringify(handoff)).not.toContain("/data/");
+    expect(JSON.stringify(handoff)).not.toContain(SIGNING_IDENTITY_FILE_NAME);
   });
 
   test("usedSigningIdentity flags the copy-the-key caveat only for a signed run", () => {
-    const { handoff } = handoffYaml();
+    const handoff = signedHandoff();
     expect(handoff.usedSigningIdentity).toBe(true);
     expect(
-      buildJobHandoff(validIntent(), undefined, {
-        credentialPasted: false,
-        filedropSplit: false,
-      }).usedSigningIdentity,
+      buildJobHandoff(validIntent(), undefined, FACTS).usedSigningIdentity,
     ).toBe(false);
-    // A zero-setup run composes no config and signs nothing.
+    // A zero-setup run signs nothing.
     expect(
-      buildJobHandoff(validZeroSetupIntent(), undefined, {
-        credentialPasted: false,
-        filedropSplit: false,
-      }).usedSigningIdentity,
+      buildJobHandoff(validZeroSetupIntent(), undefined, FACTS)
+        .usedSigningIdentity,
     ).toBe(false);
   });
 });

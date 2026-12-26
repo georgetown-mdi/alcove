@@ -49,6 +49,7 @@ import {
   STUB_CLI_PATH,
   acceptedConfigDocument,
   awaitTerminalEmitted,
+  openedConfigurationRun,
   validIntent,
 } from "../utils/jobFixtures";
 
@@ -216,7 +217,6 @@ async function runJob(
   const manager = new JobManager({
     dataRoot,
     binaryPath: STUB_CLI_PATH,
-    jobRendezvousDir: scratchDir(`${label}-rvz`),
     childEnv: {
       STUB_EXIT_CODE: "0",
       STUB_FD3_RAW: fd3,
@@ -228,7 +228,11 @@ async function runJob(
   managers.push(manager);
   (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
     manager;
-  const id = await manager.createJob(validIntent());
+  const id = await manager.createJob(
+    openedConfigurationRun(dataRoot, validIntent(), {
+      sharedFolder: scratchDir(`${label}-rvz`),
+    }),
+  );
   const record = manager.getJob(id)!;
   await awaitTerminalEmitted(record);
   return { record, id };

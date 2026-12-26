@@ -147,9 +147,10 @@ export interface ServerJobExchangeDriverConfig {
   /** Which side of the partnership this run is. Every caller states it. */
   side: JobExchangeSide;
   linkageTerms: LinkageTerms;
-  /** The shared secret the run's key file holds. Absent exactly on a run of the
-   * configuration opened off the mount ({@link mountedConfigurationOpened}),
-   * which uses the key file beside that configuration on the server. */
+  /** The invitation's shared secret, which selects the pair its mint left in
+   * the working folder. Absent exactly on a run of the configuration opened off
+   * the mount ({@link mountedConfigurationOpened}), which uses the key file
+   * beside that configuration on the server. */
   sharedSecret?: string;
   /** Where the console reads this party's input from: inline CSV content, or a
    * reference to a file in the operator-mounted work-input directory
@@ -192,9 +193,7 @@ export interface ServerJobExchangeDriverConfig {
   options?: JobExchangeOptions;
   /** Whether this run's settings came from the configuration the operator
    * opened off the mount. Forwarded to the intent, where it has the run use the
-   * key file beside that configuration and decides whether the recurring-run
-   * hand-off merges the opened document into its template: a run authored in
-   * the console states nothing from a file nobody read. */
+   * configuration and the key file beside it as they stand. */
   mountedConfigurationOpened?: boolean;
   /** The operator's per-run diagnostic and recovery choices, forwarded to the
    * intent unchanged ({@link RunDiagnosticsIntentFields}). Absent for a run

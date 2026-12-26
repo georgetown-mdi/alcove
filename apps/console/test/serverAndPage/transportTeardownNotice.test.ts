@@ -20,6 +20,7 @@ import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 import {
   STUB_CLI_PATH,
   VALID_SHARED_SECRET,
+  openedConfigurationRun,
   validIntent,
   validLinkageTerms,
 } from "../utils/jobFixtures";
@@ -60,11 +61,11 @@ function makeManager(options: {
   events: Array<unknown>;
   stderr?: string;
   exitCode?: number;
-}): JobManager {
+}): { manager: JobManager; dataRoot: string } {
+  const dataRoot = scratchDir("teardown-root");
   const manager = new JobManager({
-    dataRoot: scratchDir("teardown-root"),
+    dataRoot,
     binaryPath: STUB_CLI_PATH,
-    jobRendezvousDir: scratchDir("teardown-rvz"),
     childEnv: {
       STUB_EXIT_CODE: String(options.exitCode ?? 0),
       STUB_FD3_EVENTS: JSON.stringify(options.events),
@@ -72,14 +73,24 @@ function makeManager(options: {
     },
   });
   managers.push(manager);
-  return manager;
+  return { manager, dataRoot };
 }
 
 /** Run one job to its reconciled exit and return the manager and the record. */
-async function runJob(
-  manager: JobManager,
-): Promise<{ manager: JobManager; record: JobRecord }> {
-  const record = manager.getJob(await manager.createJob(validIntent()))!;
+async function runJob({
+  manager,
+  dataRoot,
+}: ReturnType<typeof makeManager>): Promise<{
+  manager: JobManager;
+  record: JobRecord;
+}> {
+  const record = manager.getJob(
+    await manager.createJob(
+      openedConfigurationRun(dataRoot, validIntent(), {
+        sharedFolder: scratchDir("teardown-rvz"),
+      }),
+    ),
+  )!;
   await waitFor(() => record.terminal !== null, {
     timeoutMs: 5000,
     message: "timed out waiting for the exit",

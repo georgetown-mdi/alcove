@@ -12,10 +12,16 @@ import {
   FINGERPRINT_OUTPUT_VERSION,
   TERMS_UPDATE_OUTPUT_VERSION,
 } from "@alcove/cli-contract";
+import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { waitFor } from "@alcove/testkit/waitFor";
 
+import {
+  composeConfigDocument,
+  composeSftpConfigDocument,
+} from "@jobs/intentConfig";
 import { spawnExchangeJob, spawnZeroSetupJob } from "@jobs/cliDriver";
 import { HeldInvitations } from "@jobs/heldInvitations";
+import { signingIdentityPath } from "@jobs/signingIdentity";
 
 import { REVIEWED_INVITATION } from "@alcove/testkit/reviewedInvitation";
 
@@ -23,9 +29,11 @@ import type { CliRunControls, JobTerminalState } from "@jobs/cliDriver";
 import type {
   JobFiledropAcceptanceIntent,
   JobFiledropExchangeIntent,
+  JobFiledropInvitationRequest,
   JobInputFileReference,
   JobSftpAcceptanceIntent,
   JobSftpExchangeIntent,
+  JobSftpInvitationRequest,
   JobSignalingServerEndpoint,
   JobWebrtcAcceptanceIntent,
   JobWebrtcExchangeIntent,
@@ -112,6 +120,7 @@ export function validIntent(
 ): JobFiledropExchangeIntent {
   return {
     channel: "filedrop",
+    side: "inviter",
     linkageTerms: validLinkageTerms(),
     sharedSecret: VALID_SHARED_SECRET,
     inputCsv: "ssn,last_name,date_of_birth\n111223333,smith,1990-01-01\n",
@@ -133,6 +142,7 @@ export function validInputFileIntent(
 ): JobFiledropExchangeIntent {
   return {
     channel: "filedrop",
+    side: "inviter",
     linkageTerms: validLinkageTerms(),
     sharedSecret: VALID_SHARED_SECRET,
     inputFile,
@@ -153,11 +163,61 @@ export function validSftpIntent(
 ): JobSftpExchangeIntent {
   return {
     channel: "sftp",
+    side: "inviter",
     linkageTerms: validLinkageTerms(),
     sharedSecret: VALID_SHARED_SECRET,
     inputCsv: "ssn,last_name,date_of_birth\n111223333,smith,1990-01-01\n",
     ...overrides,
   };
+}
+
+/**
+ * `intent` as a create of the configuration the operator opened, after writing
+ * the pair that run reads into the working folder `dataRoot`: an `alcove.yaml`
+ * stating the intent's settings over `connection`, and a `.alcove.key` holding
+ * its secret. The run reads both in place, so the stub CLI's environment is the
+ * run's alone; a minted pair's is `alcove invite`'s too.
+ *
+ * A filedrop intent needs `sharedFolder`; an sftp one connects to `sftpServer`,
+ * by default {@link testSftpServerEntry}.
+ */
+export function openedConfigurationRun<
+  T extends JobFiledropExchangeIntent | JobSftpExchangeIntent,
+>(
+  dataRoot: string,
+  intent: T,
+  connection: {
+    sharedFolder?: string;
+    outboundSharedFolder?: string;
+    sftpServer?: JobSftpServerEntry;
+  } = {},
+): T {
+  const { sharedFolder, outboundSharedFolder } = connection;
+  const identityFile = signingIdentityPath(dataRoot);
+  let document: string;
+  if (intent.channel === "sftp")
+    document = composeSftpConfigDocument(
+      intent,
+      connection.sftpServer ?? testSftpServerEntry(),
+      identityFile,
+    );
+  else if (sharedFolder !== undefined)
+    document = composeConfigDocument(
+      intent,
+      sharedFolder,
+      outboundSharedFolder,
+      identityFile,
+    );
+  else throw new Error("a filedrop run needs the shared folder its file names");
+  const { sharedSecret, ...opened } = intent;
+  fs.mkdirSync(dataRoot, { recursive: true });
+  fs.writeFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), document);
+  fs.writeFileSync(
+    path.join(dataRoot, JOB_FILE_NAMES.key),
+    JSON.stringify({ sharedSecret }),
+    { mode: 0o600 },
+  );
+  return { ...opened, mountedConfigurationOpened: true } as T;
 }
 
 /** A valid webrtc job intent naming {@link TEST_SIGNALING_SERVER}; overrides
@@ -341,6 +401,22 @@ export function validWebrtcInvitationRequest(
     lifetimeSeconds: 3600,
     ...overrides,
   };
+}
+
+/** {@link validWebrtcInvitationRequest} for an sftp invitation. */
+export function sftpInvitationRequest(
+  overrides: Partial<JobSftpInvitationRequest> = {},
+): JobSftpInvitationRequest {
+  const { signalingServer: _server, ...base } = validWebrtcInvitationRequest();
+  return { ...base, channel: "sftp", ...overrides };
+}
+
+/** {@link validWebrtcInvitationRequest} for a filedrop invitation. */
+export function filedropInvitationRequest(
+  overrides: Partial<JobFiledropInvitationRequest> = {},
+): JobFiledropInvitationRequest {
+  const { signalingServer: _server, ...base } = validWebrtcInvitationRequest();
+  return { ...base, channel: "filedrop", ...overrides };
 }
 
 /** A directory holding {@link TEST_INVITE_INPUT_NAME}, for a manager's

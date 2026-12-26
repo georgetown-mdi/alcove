@@ -1856,6 +1856,7 @@ describe("createFetchJobApiClient over an injected fetch", () => {
       client.createJob(
         {
           channel: "filedrop",
+          side: "inviter",
           linkageTerms: validLinkageTerms(),
           sharedSecret: VALID_SHARED_SECRET,
           inputCsv: "x\n",
@@ -1882,6 +1883,7 @@ describe("createFetchJobApiClient over an injected fetch", () => {
       .createJob(
         {
           channel: "filedrop",
+          side: "inviter",
           linkageTerms: validLinkageTerms(),
           sharedSecret: VALID_SHARED_SECRET,
           inputCsv: "x\n",
@@ -1906,6 +1908,7 @@ describe("createFetchJobApiClient over an injected fetch", () => {
       .createJob(
         {
           channel: "filedrop",
+          side: "inviter",
           linkageTerms: validLinkageTerms(),
           sharedSecret: VALID_SHARED_SECRET,
           inputCsv: "x\n",
@@ -1935,6 +1938,7 @@ describe("createFetchJobApiClient over an injected fetch", () => {
       .createJob(
         {
           channel: "filedrop",
+          side: "inviter",
           linkageTerms: validLinkageTerms(),
           sharedSecret: VALID_SHARED_SECRET,
           inputCsv: "x\n",
@@ -1960,6 +1964,7 @@ describe("createFetchJobApiClient over an injected fetch", () => {
         .createJob(
           {
             channel: "filedrop",
+            side: "inviter",
             linkageTerms: validLinkageTerms(),
             sharedSecret: VALID_SHARED_SECRET,
             inputCsv: "x\n",
@@ -1999,6 +2004,7 @@ describe("createFetchJobApiClient over an injected fetch", () => {
         .createJob(
           {
             channel: "filedrop",
+            side: "inviter",
             linkageTerms: validLinkageTerms(),
             sharedSecret: VALID_SHARED_SECRET,
             inputCsv: "x\n",
@@ -2026,6 +2032,7 @@ describe("createFetchJobApiClient over an injected fetch", () => {
         .createJob(
           {
             channel: "filedrop",
+            side: "inviter",
             linkageTerms: validLinkageTerms(),
             sharedSecret: VALID_SHARED_SECRET,
             inputCsv: "x\n",

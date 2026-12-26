@@ -155,8 +155,7 @@ describe("a run of the shared-folder configuration the operator opened", () => {
     );
     const before = fs.readFileSync(configPathIn(dataRoot), "utf8");
     const id = await manager.createJob(openedRun);
-    const record = await exited(manager, id);
-    expect(record.runsInWorkingFolder).toBe(true);
+    await exited(manager, id);
     expect(argvOf(argvFile)[2]).toBe("exchange");
     expect(argvFlag(argvFile, "--config-file")).toBe(configPathIn(dataRoot));
     expect(argvFlag(argvFile, "--key-file")).toBe(keyPathIn(dataRoot));

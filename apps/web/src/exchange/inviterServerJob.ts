@@ -127,9 +127,8 @@ export function inviterServerJobConfig({
    * Absent for an exchange authored here, which states none. */
   loadedEnforcementRecords?: LoadedEnforcementRecords;
   /** Whether the operator opened the mounted configuration for this exchange,
-   * forwarded unchanged. False for an exchange authored here, whose hand-off
-   * then merges nothing from the mount. True sends no secret: the run uses
-   * the key file beside the opened configuration. */
+   * forwarded unchanged. False for an exchange authored here. True sends no
+   * secret: the run uses the key file beside the opened configuration. */
   mountedConfigurationOpened?: boolean;
 } & ServerJobRunChoices): ServerJobExchangeDriverConfig {
   return {

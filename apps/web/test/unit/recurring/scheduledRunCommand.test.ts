@@ -660,7 +660,6 @@ describe("a hand-off whose argv is not an alcove command line", () => {
           mode: "zeroSetup",
           channel: "filedrop",
           usedKeyFile: false,
-          keyFileBesideConfiguration: false,
           credentialPasted: false,
           usedSigningIdentity: false,
           bindPaths: [],

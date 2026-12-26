@@ -21,6 +21,7 @@ import {
   STUB_CLI_PATH,
   STUB_CONFIG_FILE_TOKEN,
   awaitTerminalEmitted,
+  openedConfigurationRun,
   validIntent,
   validLinkageTerms,
 } from "../../utils/jobFixtures";
@@ -57,7 +58,7 @@ async function awaitTerminal(
   return record;
 }
 
-/** A composed exchange configuration on disk, as the manager writes one, with
+/** An exchange configuration on disk, as a mint composes one, with
  * the signing block the intent's mode produces. Composed rather than
  * hand-written: what the reader has to find is the key the composer emits, so a
  * document built any other way would stop testing that pairing. */
@@ -94,15 +95,18 @@ async function runJob(
   const manager = new JobManager({
     dataRoot,
     binaryPath: STUB_CLI_PATH,
-    jobRendezvousDir: scratchDir(`${label}-rvz`),
     childEnv,
   });
   managers.push(manager);
   const id = await manager.createJob(
-    validIntent({
-      linkageTerms: { ...validLinkageTerms(), identity: "Agency A" },
-      ...(signing !== undefined ? { signing } : {}),
-    }),
+    openedConfigurationRun(
+      dataRoot,
+      validIntent({
+        linkageTerms: { ...validLinkageTerms(), identity: "Agency A" },
+        ...(signing !== undefined ? { signing } : {}),
+      }),
+      { sharedFolder: scratchDir(`${label}-shared`) },
+    ),
   );
   return { dataRoot, record: await awaitTerminal(manager, id) };
 }
@@ -215,34 +219,17 @@ describe("the notice states the pin without naming a file", () => {
     expect(notice).not.toMatch(/compare|channel|out of band|out-of-band/i);
     // A partner may be a web party, whose fingerprint no command prints.
     expect(notice).not.toMatch(/alcove ((identity|signing) )?fingerprint/);
-    // An adopted pin is not written back into the configuration in the mounted
-    // folder, so the next run accepts any certificate again unless the
-    // operator adds it to that file by hand: no screen holds a field for it.
     expect(notice).toBe(
       "This exchange had no partner fingerprint on file, so it pinned the " +
-        `signing certificate your partner presented: ${ADOPTED_FINGERPRINT}. ` +
-        "That fingerprint is not saved to your alcove.yaml, so the next " +
-        "exchange will again accept whatever certificate your partner " +
-        "presents. To make it accept only this one, add it to alcove.yaml " +
-        "as signing.partner_fingerprint.",
+        "signing certificate your partner presented. Your partner's " +
+        `fingerprint is ${ADOPTED_FINGERPRINT}. The pin is saved to ` +
+        "alcove.yaml in your working folder, so the next exchange from that " +
+        "folder checks your partner against it.",
     );
   });
 
-  test("a value it could not read back takes the fingerprint from the partner, not from a later run", () => {
-    const notice = partnerCertificatePinnedNotice(undefined);
-    expect(notice).toBe(
-      "This exchange had no partner fingerprint on file, so it pinned the " +
-        "signing certificate your partner presented. Its fingerprint is not " +
-        "saved to your alcove.yaml, so the next exchange will again accept " +
-        "whatever certificate your partner presents. To make it accept only " +
-        "theirs, get their fingerprint from your partner and add it to " +
-        "alcove.yaml as signing.partner_fingerprint.",
-    );
-    expect(notice).not.toMatch(/compare|run it|invitation/i);
-  });
-
-  test("a pin saved to the working folder without a readable value asks for nothing", () => {
-    expect(partnerCertificatePinnedNotice(undefined, true)).toBe(
+  test("a value it could not read back asks for nothing", () => {
+    expect(partnerCertificatePinnedNotice(undefined)).toBe(
       "This exchange had no partner fingerprint on file, so it pinned the " +
         "signing certificate your partner presented. The pin is saved to " +
         "alcove.yaml in your working folder, so the next exchange from that " +
@@ -301,16 +288,11 @@ describe("a pinned certificate whose ML-DSA-87 self-signature was not checked", 
   });
 
   test("the notice ends on the qualifier only where the event states it", () => {
-    for (const saved of [false, true]) {
-      expect(
-        partnerCertificatePinnedNotice(ADOPTED_FINGERPRINT, saved, true),
-      ).toBe(
-        partnerCertificatePinnedNotice(ADOPTED_FINGERPRINT, saved) + QUALIFIER,
-      );
-      expect(
-        partnerCertificatePinnedNotice(ADOPTED_FINGERPRINT, saved),
-      ).not.toContain("ML-DSA-87");
-    }
+    const plain = partnerCertificatePinnedNotice(ADOPTED_FINGERPRINT);
+    expect(partnerCertificatePinnedNotice(ADOPTED_FINGERPRINT, true)).toBe(
+      plain + QUALIFIER,
+    );
+    expect(plain).not.toContain("ML-DSA-87");
   });
 
   test("the relayed notice keeps the field and states the qualifier", async () => {
@@ -321,7 +303,7 @@ describe("a pinned certificate whose ML-DSA-87 self-signature was not checked", 
     const notice = soleWarning(record);
     expect(notice.mlDsa87SelfSignature).toBe("notChecked");
     expect(notice.message).toBe(
-      partnerCertificatePinnedNotice(ADOPTED_FINGERPRINT, false, true),
+      partnerCertificatePinnedNotice(ADOPTED_FINGERPRINT, true),
     );
   });
 
@@ -362,7 +344,7 @@ describe("the relayed notice states no container path", () => {
     // the same gate the failure rebuild holds. A `partnerCertificatePinned`
     // warning on an unsigned run is a claim about the child's run this server
     // did not ask for, and it reaches the operator in the child's own words.
-    const { record } = await runJob(
+    const { dataRoot, record } = await runJob(
       "pin-unsigned",
       pinAdoptingChildEnv(),
       undefined,
@@ -372,17 +354,17 @@ describe("the relayed notice states no container path", () => {
     expect(notice.message).toBe(
       PARTNER_PINNED_WARNING.replace(
         STUB_CONFIG_FILE_TOKEN,
-        path.join(record.workdir, JOB_FILE_NAMES.config),
+        path.join(dataRoot, JOB_FILE_NAMES.config),
       ),
     );
   });
 
   test("a run created with a pin on file relays the CLI's warning as written", async () => {
     // The console's copy states a first contact -- nothing was on file, so the
-    // run adopted whatever the partner presented. A run whose composed
+    // run adopted whatever the partner presented. A run whose
     // configuration already named a fingerprint had no first contact to
     // report, so its warning reaches the operator in the CLI's own words.
-    const { record } = await runCertificateJob(
+    const { dataRoot, record } = await runCertificateJob(
       "pin-on-file",
       pinAdoptingChildEnv(),
       ADOPTED_FINGERPRINT,
@@ -390,7 +372,7 @@ describe("the relayed notice states no container path", () => {
     expect(soleWarning(record).message).toBe(
       PARTNER_PINNED_WARNING.replace(
         STUB_CONFIG_FILE_TOKEN,
-        path.join(record.workdir, JOB_FILE_NAMES.config),
+        path.join(dataRoot, JOB_FILE_NAMES.config),
       ),
     );
   });

@@ -44,10 +44,9 @@ export const MAX_INVITATION_MINT_RESPONSE_BYTES =
 export const MAX_SFTP_CONNECTION_RESPONSE_BYTES = 64 * 1024;
 
 /**
- * The cap on the recurring-run hand-off (`GET /api/jobs/:jobId/handoff`), derived
- * from the create intent's field caps; an intent inflating a standardization
- * step's `function` or `params` past it gets no hand-off.
- * jobHandoffResponseCap.unit.test.ts pins the derivation.
+ * The cap on the recurring-run hand-off (`GET /api/jobs/:jobId/handoff`), a
+ * command and the paths it needs: far above the longest one a create admits,
+ * which jobHandoffResponseCap.unit.test.ts checks.
  */
 export const MAX_JOB_HANDOFF_RESPONSE_BYTES = 32 * 1024 ** 2;
 

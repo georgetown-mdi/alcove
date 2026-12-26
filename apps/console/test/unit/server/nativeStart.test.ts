@@ -25,7 +25,11 @@ import {
 import { isFullPath, startConsole } from "../../../src/server/nativeStart";
 import { jobRoutes } from "../../../src/server/routeTable";
 
-import { STUB_CLI_PATH, validIntent } from "../../utils/jobFixtures";
+import {
+  STUB_CLI_PATH,
+  openedConfigurationRun,
+  validIntent,
+} from "../../utils/jobFixtures";
 
 import { resetConsoleServerTests, scratchDir, send } from "./serverHarness";
 
@@ -597,7 +601,6 @@ describe("a change of the working folder", () => {
     const manager = new JobManager({
       dataRoot: exchange,
       binaryPath: STUB_CLI_PATH,
-      jobRendezvousDir: scratchDir("change-during-run-share"),
       childEnv: {
         STUB_FD3_EVENTS: "[]",
         STUB_DELAY_MS: "30000",
@@ -607,7 +610,13 @@ describe("a change of the working folder", () => {
       },
     });
     globalThis.jobManagerInstance = manager;
-    const run = manager.getJob(await manager.createJob(validIntent()))!;
+    const run = manager.getJob(
+      await manager.createJob(
+        openedConfigurationRun(exchange, validIntent(), {
+          sharedFolder: scratchDir("change-during-run-share"),
+        }),
+      ),
+    )!;
     await waitFor(() => fs.existsSync(readyFile));
 
     expect(await changeTo(other)).toEqual({ status: "changed" });

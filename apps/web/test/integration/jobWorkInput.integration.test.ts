@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
 
 import {
   consoleRoot,
@@ -18,11 +19,11 @@ import {
 import type { ChildProcess } from "node:child_process";
 
 // The mounted-input drive path, against the real built server: a job can be
-// driven from an operator-mounted directory with no UI -- a single POST
-// names a mounted file and the CLI reads it in place, so no input.csv is
-// copied into the workdir. The job API runs only in a console build, so the
-// server sets VITE_DEPLOYMENT_PROFILE=console and stubs the CLI; a filedrop
-// job needs JOB_RENDEZVOUS_DIR for its rendezvous mount.
+// driven from an operator-mounted directory with no UI -- a single POST runs
+// the configuration in the working folder over a mounted file it names, and the
+// CLI reads that file in place, so no input.csv is copied into the workdir. The
+// job API runs only in a console build, so the server sets
+// VITE_DEPLOYMENT_PROFILE=console and stubs the CLI.
 const stubCli = resolve(consoleRoot, "test/utils/stubCli.mjs");
 
 const READY_TIMEOUT_MS = 30_000;
@@ -74,15 +75,29 @@ describe.skipIf(!hasConsoleBuild)(
     });
 
     test("POST /api/jobs with an inputFile reference reads the mount in place", async () => {
-      if (dataRoot === undefined || inputDir === undefined)
+      if (dataRoot === undefined || rendezvousDir === undefined)
         throw new Error("fixtures not initialized");
+      const linkageTerms = {
+        ...getDefaultLinkageTerms("wp2-smoke"),
+        date: "2026-07-18",
+      };
+      writeFileSync(
+        join(dataRoot, "alcove.yaml"),
+        serializeExchangeDocument({
+          connection: { channel: "filedrop", path: rendezvousDir },
+          linkageTerms,
+        }),
+      );
+      writeFileSync(
+        join(dataRoot, ".alcove.key"),
+        JSON.stringify({ sharedSecret: VALID_SHARED_SECRET }),
+        { mode: 0o600 },
+      );
       const intent = {
         channel: "filedrop",
-        linkageTerms: {
-          ...getDefaultLinkageTerms("wp2-smoke"),
-          date: "2026-07-18",
-        },
-        sharedSecret: VALID_SHARED_SECRET,
+        side: "inviter",
+        linkageTerms,
+        mountedConfigurationOpened: true,
         inputFile: { name: "mounted.csv" },
       };
 

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
   WorkingFolderFilesRefusedError,
-  createWorkingFolderExchangeFiles,
+  createWorkingFolderConfiguration,
   invitationIdOf,
   workingFolderExchangeFileDigests,
   workingFolderExchangeFilesMatch,
@@ -14,6 +14,8 @@ import {
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 
 import { tempDataRoot } from "@alcove/testkit/scratchDirs";
+
+import type { ExchangeFileDigests } from "@jobs/workingFolderExchangeFiles";
 
 const SECRET = "A".repeat(43);
 const CONFIG = "connection:\n  channel: webrtc\n";
@@ -44,61 +46,41 @@ function refusal(write: () => unknown): string | undefined {
   return undefined;
 }
 
-describe("createWorkingFolderExchangeFiles", () => {
-  test("writes the pair owner-only into an empty folder", () => {
+/** Put the pair a mint leaves into `root`, and return its digests. */
+function writePair(root: string): ExchangeFileDigests {
+  fs.writeFileSync(path.join(root, JOB_FILE_NAMES.config), CONFIG);
+  fs.writeFileSync(path.join(root, JOB_FILE_NAMES.key), KEY);
+  const digests = workingFolderExchangeFileDigests(root);
+  if (digests === undefined) throw new Error("the pair could not be read");
+  return digests;
+}
+
+describe("createWorkingFolderConfiguration", () => {
+  test("writes the configuration alone, owner-only, into an empty folder", () => {
     const root = folder();
-    const written = createWorkingFolderExchangeFiles(root, {
-      config: CONFIG,
-      key: KEY,
-    });
+    expect(createWorkingFolderConfiguration(root, CONFIG)).toBe(true);
     const configPath = path.join(root, JOB_FILE_NAMES.config);
-    const keyPath = path.join(root, JOB_FILE_NAMES.key);
     expect(fs.readFileSync(configPath, "utf8")).toBe(CONFIG);
-    expect(fs.readFileSync(keyPath, "utf8")).toBe(KEY);
-    for (const file of [configPath, keyPath])
-      expect(fs.statSync(file).mode & 0o777).toBe(0o600);
-    expect(workingFolderExchangeFileDigests(root)).toEqual(written);
+    expect(fs.statSync(configPath).mode & 0o777).toBe(0o600);
+    expect(fs.readdirSync(root)).toEqual([JOB_FILE_NAMES.config]);
   });
 
-  test.each([JOB_FILE_NAMES.config, JOB_FILE_NAMES.key])(
-    "a link at %s, live or dangling, is refused and not followed",
-    (name) => {
-      const root = folder();
-      const outside = path.join(root, "outside");
-      fs.mkdirSync(outside);
-      const live = path.join(outside, "live");
-      fs.writeFileSync(live, "the operator's file\n");
-      for (const target of [live, path.join(outside, "dangling")]) {
-        fs.symlinkSync(target, path.join(root, name));
-        expect(workingFolderExchangeFilesPresent(root)).toBe(true);
-        expect(
-          refusal(() =>
-            createWorkingFolderExchangeFiles(root, {
-              config: CONFIG,
-              key: KEY,
-            }),
-          ),
-        ).toBe("present");
-        expect(fs.readdirSync(root).sort()).toEqual([name, "outside"].sort());
-        fs.rmSync(path.join(root, name));
-      }
-      expect(fs.readFileSync(live, "utf8")).toBe("the operator's file\n");
-      expect(fs.readdirSync(outside)).toEqual(["live"]);
-    },
-  );
-
-  test("a key file already there is never replaced, and no configuration is left", () => {
+  test("a link at alcove.yaml, live or dangling, is left and not followed", () => {
     const root = folder();
-    fs.writeFileSync(path.join(root, JOB_FILE_NAMES.key), ROTATED_KEY);
-    expect(
-      refusal(() =>
-        createWorkingFolderExchangeFiles(root, { config: CONFIG, key: KEY }),
-      ),
-    ).toBe("present");
-    expect(fs.readdirSync(root)).toEqual([JOB_FILE_NAMES.key]);
-    expect(fs.readFileSync(path.join(root, JOB_FILE_NAMES.key), "utf8")).toBe(
-      ROTATED_KEY,
-    );
+    const outside = path.join(root, "outside");
+    fs.mkdirSync(outside);
+    const live = path.join(outside, "live");
+    fs.writeFileSync(live, "the operator's file\n");
+    const configPath = path.join(root, JOB_FILE_NAMES.config);
+    for (const target of [live, path.join(outside, "dangling")]) {
+      fs.symlinkSync(target, configPath);
+      expect(workingFolderExchangeFilesPresent(root)).toBe(true);
+      expect(createWorkingFolderConfiguration(root, CONFIG)).toBe(false);
+      expect(fs.readlinkSync(configPath)).toBe(target);
+      fs.rmSync(configPath);
+    }
+    expect(fs.readFileSync(live, "utf8")).toBe("the operator's file\n");
+    expect(fs.readdirSync(outside)).toEqual(["live"]);
   });
 
   test("a folder that refuses the write is unwritable", () => {
@@ -106,59 +88,33 @@ describe("createWorkingFolderExchangeFiles", () => {
     const notAFolder = path.join(root, "not-a-folder");
     fs.writeFileSync(notAFolder, "");
     expect(
-      refusal(() =>
-        createWorkingFolderExchangeFiles(notAFolder, {
-          config: CONFIG,
-          key: KEY,
-        }),
-      ),
+      refusal(() => createWorkingFolderConfiguration(notAFolder, CONFIG)),
     ).toBe("unwritable");
   });
 
-  test.each([
-    ["alcove.yaml", 1],
-    [".alcove.key", 2],
-  ])(
-    "a write that fails after %s is opened leaves neither file behind",
-    (_name, failingWrite) => {
-      const root = folder();
-      const realWrite = fs.writeFileSync;
-      let writes = 0;
-      const write = vi
-        .spyOn(fs, "writeFileSync")
-        .mockImplementation((...args: Parameters<typeof fs.writeFileSync>) => {
-          writes += 1;
-          if (writes === failingWrite)
-            throw Object.assign(new Error("no space left on device"), {
-              code: "ENOSPC",
-            });
-          realWrite(...args);
-        });
-      try {
-        expect(
-          refusal(() =>
-            createWorkingFolderExchangeFiles(root, {
-              config: CONFIG,
-              key: KEY,
-            }),
-          ),
-        ).toBe("unwritable");
-      } finally {
-        write.mockRestore();
-      }
-      expect(writes).toBe(failingWrite);
-      expect(fs.readdirSync(root)).toEqual([]);
-    },
-  );
+  test("a write that fails after the file is opened leaves no file behind", () => {
+    const root = folder();
+    const write = vi.spyOn(fs, "writeFileSync").mockImplementation(() => {
+      throw Object.assign(new Error("no space left on device"), {
+        code: "ENOSPC",
+      });
+    });
+    try {
+      expect(
+        refusal(() => createWorkingFolderConfiguration(root, CONFIG)),
+      ).toBe("unwritable");
+      expect(write).toHaveBeenCalledTimes(1);
+    } finally {
+      write.mockRestore();
+    }
+    expect(fs.readdirSync(root)).toEqual([]);
+  });
 });
 
 describe("workingFolderExchangeFilesMatch", () => {
   test("matches the bytes recorded, or a key file holding the invitation's original secret", () => {
     const root = folder();
-    const written = createWorkingFolderExchangeFiles(root, {
-      config: CONFIG,
-      key: KEY,
-    });
+    const written = writePair(root);
     const invitation = invitationIdOf(SECRET);
     expect(workingFolderExchangeFilesMatch(root, written, invitation)).toBe(
       true,
@@ -185,10 +141,7 @@ describe("workingFolderExchangeFilesMatch", () => {
 
   test("another configuration, another key, a missing file or a link does not match", () => {
     const root = folder();
-    const written = createWorkingFolderExchangeFiles(root, {
-      config: CONFIG,
-      key: KEY,
-    });
+    const written = writePair(root);
     const invitation = invitationIdOf(SECRET);
     const configPath = path.join(root, JOB_FILE_NAMES.config);
     const keyPath = path.join(root, JOB_FILE_NAMES.key);

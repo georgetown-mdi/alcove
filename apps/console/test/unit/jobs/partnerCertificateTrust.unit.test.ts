@@ -171,7 +171,9 @@ describe("trusting the partner certificate a console run refused", () => {
       message: "the slot was not freed",
     });
     const next = await manager.createJob(openedSignedIntent());
-    expect(manager.getJob(next)!.runsInWorkingFolder).toBe(true);
+    expect(manager.getJob(next)!.exchangeFiles?.configPath).toBe(
+      path.join(root, "alcove.yaml"),
+    );
     const runConfiguration = fs.readFileSync(
       path.join(root, "alcove.yaml"),
       "utf8",

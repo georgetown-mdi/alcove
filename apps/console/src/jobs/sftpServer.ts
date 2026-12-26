@@ -797,7 +797,7 @@ function credentialContainmentWarning(
  * not hold and this endpoint cannot know (the operator sets retain mode on the
  * exchange, not the connection). The precondition is enforced where the two are
  * known together instead: the console's authoring form states it,
- * `composeSftpConfigDocument` re-parses the whole spec at create, and a
+ * `composeSftpConfigDocument` parses the whole spec at the mint, and a
  * zero-setup run meets the CLI's own `--outbound-path` guard.
  */
 function assertComposesThroughCoreSchema(entry: JobSftpServerEntry): void {

@@ -22,6 +22,7 @@ import {
   awaitJobTerminalState,
   awaitTerminalEmitted,
   inviteInputDir,
+  openedConfigurationRun,
   testHeldInvitations,
   validIntent,
   validWebrtcAcceptanceIntent,
@@ -297,11 +298,10 @@ describe("an fd-3 event outside the schema", () => {
 
 describe("the stamped source reaches the job's event stream", () => {
   /** A manager on a stub CLI that writes one malformed fd-3 line, then exits. */
-  function makeManager(rendezvousDir: string): JobManager {
+  function makeManager(dataRoot: string): JobManager {
     const manager = new JobManager({
-      dataRoot: scratchDir("relay-source-root"),
+      dataRoot,
       binaryPath: STUB_CLI_PATH,
-      jobRendezvousDir: rendezvousDir,
       childEnv: {
         STUB_EXIT_CODE: "0",
         STUB_FD3_RAW: "this is not json\n",
@@ -323,8 +323,13 @@ describe("the stamped source reaches the job's event stream", () => {
   }
 
   test("a degradation rides the buffered warning beside its degraded mark", async () => {
-    const manager = makeManager(scratchDir("relay-source-rvz"));
-    const id = await manager.createJob(validIntent());
+    const dataRoot = scratchDir("relay-source-root");
+    const manager = makeManager(dataRoot);
+    const id = await manager.createJob(
+      openedConfigurationRun(dataRoot, validIntent(), {
+        sharedFolder: scratchDir("relay-source-shared"),
+      }),
+    );
     const warnings = await warningsOf(manager.getJob(id)!);
     expect(warnings).toEqual([
       expect.objectContaining({
@@ -336,12 +341,15 @@ describe("the stamped source reaches the job's event stream", () => {
   });
 
   test("a rendezvous preflight notice names the preflight and is not degraded", async () => {
-    // A mount that does not exist raises the preflight's own notice; the job
+    // A folder that does not exist raises the preflight's own notice; the job
     // still runs, so the degradation above follows it onto the same stream.
-    const manager = makeManager(
-      path.join(scratchDir("relay-source-rvz"), "no"),
+    const dataRoot = scratchDir("relay-source-root");
+    const manager = makeManager(dataRoot);
+    const id = await manager.createJob(
+      openedConfigurationRun(dataRoot, validIntent(), {
+        sharedFolder: path.join(dataRoot, "no"),
+      }),
     );
-    const id = await manager.createJob(validIntent());
     const warnings = await warningsOf(manager.getJob(id)!);
     expect(warnings[0]).toEqual(
       expect.objectContaining({ type: "warning", source: PREFLIGHT_SOURCE }),
@@ -392,10 +400,10 @@ describe("the stamped source reaches the job's event stream", () => {
   });
 
   test("a CLI warning keeps the source the child put on fd 3", async () => {
+    const dataRoot = scratchDir("relay-source-root");
     const manager = new JobManager({
-      dataRoot: scratchDir("relay-source-root"),
+      dataRoot,
       binaryPath: STUB_CLI_PATH,
-      jobRendezvousDir: scratchDir("relay-source-rvz"),
       childEnv: {
         STUB_EXIT_CODE: "0",
         STUB_FD3_EVENTS: JSON.stringify([
@@ -410,7 +418,11 @@ describe("the stamped source reaches the job's event stream", () => {
       },
     });
     managers.push(manager);
-    const id = await manager.createJob(validIntent());
+    const id = await manager.createJob(
+      openedConfigurationRun(dataRoot, validIntent(), {
+        sharedFolder: scratchDir("relay-source-shared"),
+      }),
+    );
     const warnings = await warningsOf(manager.getJob(id)!);
     expect(warnings).toEqual([
       expect.objectContaining({

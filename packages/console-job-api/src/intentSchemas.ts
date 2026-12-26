@@ -434,8 +434,7 @@ const jobSigningChoiceSchema: z.ZodType<JobSigningChoice> = z
  * The `signing` block a validated intent composes: only `certificate` composes
  * one, and an absent pin or replaced fingerprint composes no key. `identityFile`
  * is the block's `identity_file`, supplied by the caller: the console's own
- * path for a live run, or a placeholder for the hand-off template
- * (`handoff.ts`). Throws when a certificate intent has none. Contract:
+ * path. Throws when a certificate intent has none. Contract:
  * docs/spec/SERVER_JOB_CONFIGURATION.md, "Composed CLI configuration".
  */
 export function composedSigning(
@@ -465,9 +464,9 @@ export type JobExchangeSide = "inviter" | "acceptor";
 
 /**
  * The fields shared by every {@link JobExchangeIntent} arm. No field becomes a
- * path, host, credential reference or argv string: `sharedSecret` and
- * `inputCsv` are written to fixed-name files, and the rest are bounded data,
- * enums or booleans. Field contracts: docs/spec/SERVER_JOB_CONFIGURATION.md,
+ * path, host, credential reference or argv string: `sharedSecret` is only
+ * compared, `inputCsv` is written to a fixed-name file, and the rest are
+ * bounded data, enums or booleans. Field contracts: docs/spec/SERVER_JOB_CONFIGURATION.md,
  * "The exchange intent".
  */
 export interface JobExchangeIntentBase {
@@ -475,7 +474,9 @@ export interface JobExchangeIntentBase {
    * ({@link jobCreateIntentSchema}). */
   mode?: "exchange";
   linkageTerms: LinkageTerms;
-  /** Absent exactly when `mountedConfigurationOpened` is true: that run uses
+  /** The secret of the invitation the run is of, which the console compares
+   * with the one its mint left in the working folder and writes nowhere.
+   * Absent exactly when `mountedConfigurationOpened` is true: that run uses
    * the key file beside the opened configuration, which the browser never
    * receives. */
   sharedSecret?: string;
@@ -501,8 +502,8 @@ export interface JobExchangeIntentBase {
    * (core's `csv_delimiter`), graded by {@link jobCsvDelimiterSchema}. Absent
    * means commas. */
   csvDelimiter?: string;
-  /** Optional on the wire; the server-job driver's config requires it. */
-  side?: JobExchangeSide;
+  /** Which side of the partnership the run is; on webrtc, its `role`. */
+  side: JobExchangeSide;
   /**
    * Whether this run is of the configuration opened off the mount: it runs
    * the mounted file itself with the `.alcove.key` beside it
@@ -520,9 +521,10 @@ export interface JobExchangeIntentBase {
   tokenMaxAgeDays?: number;
 }
 
-/** A filedrop exchange intent: no host or credential. The server chooses the
- * shared folder, except for a run of the opened configuration, which runs
- * that file in place over the folders it names ({@link runsInPlace}). */
+/** A filedrop exchange intent: no host or credential. A run of an invitation
+ * the console created uses the shared folder its mint wrote, and a run of the
+ * opened configuration runs that file in place over the folders it names
+ * ({@link runsInPlace}). */
 export interface JobFiledropExchangeIntent extends JobExchangeIntentBase {
   channel: "filedrop";
 }
@@ -536,13 +538,11 @@ export interface JobSftpExchangeIntent extends JobExchangeIntentBase {
 
 /**
  * A webrtc exchange intent: the coordination server is the one the operator
- * authored on the server, and `side` is required, since it is the run's
- * `role`. A run of an opened configuration runs that file in place
+ * authored on the server. A run of an opened configuration runs that file in place
  * ({@link runsInPlace}), with the role and server it states.
  */
 export interface JobWebrtcExchangeIntent extends JobExchangeIntentBase {
   channel: "webrtc";
-  side: JobExchangeSide;
   /**
    * The coordination server an inviter's invitation names, which the mint
    * refuses unless it is the one the console holds, so the run dials the
@@ -959,7 +959,7 @@ const jobExchangeIntentCommonFields = {
   includeOwnColumns: OwnColumnSelectionSchema.optional(),
   includeMatchingKey: z.boolean().optional(),
   csvDelimiter: jobCsvDelimiterSchema.optional(),
-  side: z.enum(["inviter", "acceptor"]).optional(),
+  side: z.enum(["inviter", "acceptor"]),
   mountedConfigurationOpened: z.boolean().optional(),
   eventStream: z.boolean().optional(),
   signing: jobSigningChoiceSchema.optional(),
@@ -1022,7 +1022,6 @@ const jobWebrtcExchangeIntentSchema = z
     mode: z.literal("exchange"),
     channel: z.literal("webrtc"),
     ...jobExchangeIntentCommonFields,
-    side: z.enum(["inviter", "acceptor"]),
     signalingServer: jobSignalingServerEndpointSchema.optional(),
     allowedRelays: z.array(AllowedRelaySchema).optional(),
     options: jobWebrtcExchangeOptionsSchema.optional(),

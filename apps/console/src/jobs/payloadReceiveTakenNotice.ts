@@ -45,42 +45,25 @@ function fitsRunViewWarning(message: string): boolean {
   );
 }
 
-/** The facts of a run that decide its notice, both off its job record. */
-export interface TakingRun {
-  mode: JobHandoff["mode"];
-  /** Whether the run's configuration is the working folder's `alcove.yaml`. */
-  runsInWorkingFolder: boolean;
-}
-
 /** The notice's sentences before the column names. */
-function noticeLead({ mode, runsInWorkingFolder }: TakingRun): string {
+function noticeLead(mode: JobHandoff["mode"]): string {
   if (mode === "zeroSetup")
     return (
       "Your partner declares payload columns it sends you, and this quick " +
       "exchange took them without asking. It records them in no " +
       "configuration."
     );
-  if (runsInWorkingFolder)
-    return (
-      "Your partner declares payload columns it sends you, and your " +
-      "alcove.yaml listed none you receive, so the run took them without " +
-      "asking and recorded them there under linkage_terms.payload.receive. " +
-      "Later exchanges from that file refuse a partner that sends a " +
-      "different list unless you accept the change."
-    );
   return (
-    "Your partner declares payload columns it sends you, and this run's " +
-    "configuration listed none you receive, so the run took them without " +
-    "asking. The console records them only in this run's own " +
-    "configuration, not in the alcove.yaml in your working folder or in " +
-    "the recurring-run configuration. To have later exchanges refuse a " +
-    "partner that sends a different list, add them there under " +
-    "linkage_terms.payload.receive."
+    "Your partner declares payload columns it sends you, and your " +
+    "alcove.yaml listed none you receive, so the run took them without " +
+    "asking and recorded them there under linkage_terms.payload.receive. " +
+    "Later exchanges from that file refuse a partner that sends a " +
+    "different list unless you accept the change."
   );
 }
 
 /**
- * The console's notice for `run`, which took `taken`. Composed raw:
+ * The console's notice for a run of `mode`, which took `taken`. Composed raw:
  * the column names are the partner's, and the run view's warning sink escapes
  * the whole message once as it shows it. A double quote inside a name is
  * doubled, so the name cannot fake the end of its quotes and the sink's escape
@@ -89,10 +72,10 @@ function noticeLead({ mode, runsInWorkingFolder }: TakingRun): string {
  * counted.
  */
 export function payloadReceiveTakenConsoleNotice(
-  run: TakingRun,
+  mode: JobHandoff["mode"],
   taken: TakenColumns | undefined,
 ): string {
-  const lead = noticeLead(run);
+  const lead = noticeLead(mode);
   if (taken === undefined || taken.columns.length === 0) return lead;
   const quoted = taken.columns.map((name) => `"${name.replaceAll('"', '""')}"`);
   const noticeShowing = (shown: number): string => {
@@ -117,13 +100,13 @@ export function payloadReceiveTakenConsoleNotice(
 
 /**
  * `event` with the console's notice in place of the CLI's where it is a
- * `payloadReceiveTaken` warning from `run`; any other event
+ * `payloadReceiveTaken` warning from a run of `mode`; any other event
  * unchanged. The served `columns` is escaped here, the one pass that field
  * takes; a list not in the CLI's shape is dropped.
  */
 export function withConsolePayloadReceiveTakenNotice(
   event: RelayEvent,
-  run: TakingRun,
+  mode: JobHandoff["mode"],
 ): RelayEvent {
   if (event.type !== "warning" || event.source !== PAYLOAD_RECEIVE_TAKEN_SOURCE)
     return event;
@@ -131,7 +114,7 @@ export function withConsolePayloadReceiveTakenNotice(
   const taken = relayedTakenColumns(event);
   return {
     ...rest,
-    message: payloadReceiveTakenConsoleNotice(run, taken),
+    message: payloadReceiveTakenConsoleNotice(mode, taken),
     ...(taken !== undefined
       ? { columns: taken.columns.map((name) => sanitizeForDisplay(name)) }
       : {}),

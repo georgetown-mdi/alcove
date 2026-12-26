@@ -33,6 +33,7 @@ import { route as CreateRoute } from "../../../src/server/routes/index";
 import { route as EventsRoute } from "../../../src/server/routes/$jobId/events";
 import { route as FolderRoute } from "../../../src/server/routes/$jobId/folder";
 import { route as InputsRoute } from "../../../src/server/routes/inputs/index";
+import { route as InvitationRoute } from "../../../src/server/routes/invitation";
 import { route as JobRoute } from "../../../src/server/routes/$jobId/index";
 import { route as KeysRoute } from "../../../src/server/routes/$jobId/keys";
 import { route as LogRoute } from "../../../src/server/routes/$jobId/log";
@@ -52,20 +53,22 @@ import {
   TEST_RUN_STAMP,
   VALID_SHARED_SECRET,
   composedServer,
+  inviteInputDir,
+  inviteStubEnv,
   multiChunkText,
+  openedConfigurationRun,
   readBodyChunks,
+  sftpInvitationRequest,
   validInputFileIntent,
   validIntent,
   validSftpIntent,
   validWebrtcIntent,
+  validZeroSetupIntent,
   validZeroSetupSftpIntent,
 } from "../../utils/jobFixtures";
 
-import type {
-  JobCreateIntent,
-  JobInputFileReference,
-} from "@alcove/console-job-api/intentSchemas";
 import type { ExchangeRecordOutcome } from "@alcove/core/records/exchangeRecord";
+import type { JobInputFileReference } from "@alcove/console-job-api/intentSchemas";
 import type { JobManager as JobManagerType } from "@jobs/jobManager";
 
 /** The artifact names of a run whose record states the `createdAt` these
@@ -155,6 +158,44 @@ function createRequest(body: unknown, headers: Record<string, string> = {}) {
   });
 }
 
+/** `intent` as a run of the configuration opened in `root`, by default the
+ * enabled API's data root. */
+function openedRun(intent = validIntent(), root = process.env.JOB_DATA_ROOT!) {
+  return openedConfigurationRun(root, intent, {
+    sharedFolder: scratchDir("routes-shared"),
+  });
+}
+
+/** Enable the API over a manager that mints, returning its data root. */
+async function enableMintingApi(): Promise<{
+  manager: JobManager;
+  root: string;
+}> {
+  const root = scratchDir("routes-mint");
+  vi.stubEnv("JOB_DATA_ROOT", root);
+  const manager = new JobManager({
+    dataRoot: root,
+    binaryPath: STUB_CLI_PATH,
+    jobInputDir: inviteInputDir(scratchDir),
+    childEnv: await inviteStubEnv(),
+  });
+  (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
+    manager;
+  return { manager, root };
+}
+
+/** POST an sftp invitation request. */
+async function postSftpInvitation(): Promise<Response> {
+  return (await handlersOf(InvitationRoute).POST({
+    request: jobRequest("http://localhost/api/jobs/invitation", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(sftpInvitationRequest()),
+    }),
+    params: {},
+  })) as Response;
+}
+
 /** A record body with the given createdAt, outcome, and certificate-mismatch
  * marker, matching the shape the status route reads. Every record has all three,
  * so the defaults are the completed run that observed no mismatch and each other
@@ -210,7 +251,7 @@ async function recordPairStatuses(
 async function createFinishedJob(
   target: "succeeded" | "failed",
   stubEnv: NodeJS.ProcessEnv,
-  intent: JobCreateIntent = validIntent(),
+  intent = validIntent(),
 ): Promise<string> {
   // Create the rendezvous dir first so the data root stays the last-pushed cleanup
   // entry.
@@ -226,7 +267,7 @@ async function createFinishedJob(
   });
   (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
     manager;
-  const id = await manager.createJob(intent);
+  const id = await manager.createJob(openedRun(intent));
   await waitFor(() => manager.getJob(id)?.status === target, {
     message: `timed out waiting for the job to reach ${target}`,
   });
@@ -235,7 +276,7 @@ async function createFinishedJob(
 
 async function createSucceededJob(
   stubEnv: NodeJS.ProcessEnv,
-  intent: JobCreateIntent = validIntent(),
+  intent = validIntent(),
 ): Promise<string> {
   return createFinishedJob("succeeded", stubEnv, intent);
 }
@@ -277,7 +318,7 @@ describe("create validates and never CORS", () => {
   test("no Access-Control-Allow-Origin header is emitted", async () => {
     enableJobApi();
     const response = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validIntent(), {
+      request: createRequest(openedRun(), {
         host: "localhost",
         origin: "http://localhost",
       }),
@@ -293,7 +334,7 @@ describe("the browser-CSRF gate rejects a cross-origin browser request", () => {
   test("a same-origin Origin (matching Host) passes", async () => {
     enableJobApi();
     const response = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validIntent(), {
+      request: createRequest(openedRun(), {
         host: "localhost",
         origin: "http://localhost",
       }),
@@ -305,7 +346,7 @@ describe("the browser-CSRF gate rejects a cross-origin browser request", () => {
   test("a Sec-Fetch-Site: same-origin request passes", async () => {
     enableJobApi();
     const response = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validIntent(), {
+      request: createRequest(openedRun(), {
         "sec-fetch-site": "same-origin",
       }),
       params: {},
@@ -316,7 +357,7 @@ describe("the browser-CSRF gate rejects a cross-origin browser request", () => {
   test("a request with neither Origin nor Sec-Fetch-Site passes (non-browser client)", async () => {
     enableJobApi();
     const response = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validIntent()),
+      request: createRequest(openedRun()),
       params: {},
     })) as Response;
     expect(response.status).toBe(201);
@@ -356,7 +397,7 @@ describe("the browser-CSRF gate rejects a cross-origin browser request", () => {
   ])("Origin $origin passes for Host $host", async ({ host, origin }) => {
     enableJobApi();
     const response = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validIntent(), { host, origin }),
+      request: createRequest(openedRun(), { host, origin }),
       params: {},
     })) as Response;
     expect(response.status).toBe(201);
@@ -366,7 +407,7 @@ describe("the browser-CSRF gate rejects a cross-origin browser request", () => {
     enableJobApi();
     vi.stubEnv("JOB_ALLOWED_HOSTS", "console.lan");
     const response = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validIntent(), {
+      request: createRequest(openedRun(), {
         host: "console.lan",
         origin: "https://console.lan",
       }),
@@ -385,7 +426,7 @@ describe("the browser-CSRF gate rejects a cross-origin browser request", () => {
   ])("Origin $origin is 403 for Host $host", async ({ host, origin }) => {
     enableJobApi();
     const response = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validIntent(), { host, origin }),
+      request: createRequest(openedRun(), { host, origin }),
       params: {},
     })) as Response;
     expect(response.status).toBe(403);
@@ -429,7 +470,7 @@ describe("the loopback Host-allowlist closes DNS rebinding", () => {
     enableJobApi();
     // No Origin or Sec-Fetch-Site, so only the Host rule is under test.
     const response = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validIntent(), { host }),
+      request: createRequest(openedRun(), { host }),
       params: {},
     })) as Response;
     expect(response.status).toBe(201);
@@ -458,7 +499,7 @@ describe("the loopback Host-allowlist closes DNS rebinding", () => {
     enableJobApi();
     vi.stubEnv("JOB_ALLOWED_HOSTS", "attacker.example");
     const response = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validIntent(), {
+      request: createRequest(openedRun(), {
         host: "attacker.example:3000",
         origin: "http://attacker.example:3000",
         "sec-fetch-site": "same-origin",
@@ -500,7 +541,7 @@ describe("the loopback Host-allowlist closes DNS rebinding", () => {
     enableJobApi();
     vi.stubEnv("JOB_ALLOWED_HOSTS", "proxy.internal");
     const response = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validIntent(), { host: "proxy.internal:3000" }),
+      request: createRequest(openedRun(), { host: "proxy.internal:3000" }),
       params: {},
     })) as Response;
     expect(response.status).toBe(201);
@@ -561,7 +602,7 @@ describe("GET /api/jobs/:id/events guards an already-aborted request", () => {
     });
     (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
       manager;
-    const id = await manager.createJob(validIntent());
+    const id = await manager.createJob(openedRun());
     const record = manager.getJob(id)!;
 
     const response = (await handlersOf(EventsRoute).GET({
@@ -703,7 +744,7 @@ describe("record and keys routes serve the exchange-record pair after success", 
     enableJobApi();
     vi.stubEnv("STUB_DELAY_MS", "5000");
     const created = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validIntent()),
+      request: createRequest(openedRun()),
       params: {},
     })) as Response;
     const { id } = (await created.json()) as { id: string };
@@ -795,7 +836,7 @@ describe("record and keys routes serve the exchange-record pair after success", 
       enableJobApi();
       vi.stubEnv("STUB_DELAY_MS", "5000");
       const created = (await handlersOf(CreateRoute).POST({
-        request: createRequest(validIntent()),
+        request: createRequest(openedRun()),
         params: {},
       })) as Response;
       const { id } = (await created.json()) as { id: string };
@@ -955,7 +996,7 @@ describe("the diagnostic log route serves only a workdir-contained log", () => {
     (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
       manager;
     const id = await manager.createJob({
-      ...validIntent(),
+      ...openedRun(),
       diagnosticRun: true,
     });
     const record = manager.getJob(id)!;
@@ -1293,7 +1334,7 @@ describe("status route reports record availability", () => {
     });
     (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
       manager;
-    const id = await manager.createJob(validIntent());
+    const id = await manager.createJob(openedRun());
 
     const body = await recordStatusOf(id);
     expect(body.status).toBe("running");
@@ -1328,7 +1369,7 @@ describe("status route reports record availability", () => {
     });
     (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
       manager;
-    const id = await manager.createJob(validIntent());
+    const id = await manager.createJob(openedRun());
     const record = manager.getJob(id)!;
     await waitFor(() => record.terminalEmitted);
     expect(record.terminal).toBeNull();
@@ -1564,17 +1605,26 @@ describe("status route reports record availability", () => {
 
 /** Write a secret outside the roots and author a file-reference SFTP connection on
  * the manager, returning the credential `@path`. */
-function authorSftpOn(manager: JobManager, host = "sftp.example.org"): string {
+function authorSftpOn(
+  manager: JobManager,
+  directories: {
+    path?: string;
+    inboundPath?: string;
+    outboundPath?: string;
+  } = {
+    path: "/exchange",
+  },
+): string {
   const dir = tempDataRoot("routes-secret");
   roots.push(dir);
   fs.mkdirSync(dir, { recursive: true });
   const secretPath = path.join(dir, "password");
   fs.writeFileSync(secretPath, "s3cret\n");
   manager.authorSftpServer({
-    host,
+    host: "sftp.example.org",
     port: 2222,
     username: "linkage",
-    path: "/exchange",
+    ...directories,
     hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
     credential: { kind: "ref", ref: `@${secretPath}`, credType: "password" },
   });
@@ -1643,7 +1693,7 @@ describe("POST /api/jobs drives a job from a mounted work input", () => {
   test("a valid inputFile reference creates a job that reads the mount in place", async () => {
     const { dataRoot, ref } = enableJobApiWithInputDir();
     const response = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validInputFileIntent(ref)),
+      request: createRequest(openedRun(validInputFileIntent(ref))),
       params: {},
     })) as Response;
     expect(response.status).toBe(201);
@@ -1655,7 +1705,9 @@ describe("POST /api/jobs drives a job from a mounted work input", () => {
   test("an unknown mounted name is an empty-bodied 400", async () => {
     enableJobApiWithInputDir();
     const response = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validInputFileIntent({ name: "absent.csv" })),
+      request: createRequest(
+        openedRun(validInputFileIntent({ name: "absent.csv" })),
+      ),
       params: {},
     })) as Response;
     expect(response.status).toBe(400);
@@ -1667,14 +1719,14 @@ describe("POST /api/jobs and the authored sftp connection", () => {
   test("a second concurrent sftp create is a 409 with the occupying job id", async () => {
     enableJobApiWithSftpServer({ STUB_DELAY_MS: "5000" });
     const first = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validSftpIntent()),
+      request: createRequest(validZeroSetupSftpIntent()),
       params: {},
     })) as Response;
     expect(first.status).toBe(201);
     const { id: firstId } = (await first.json()) as { id: string };
 
     const second = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validSftpIntent()),
+      request: createRequest(validZeroSetupSftpIntent()),
       params: {},
     })) as Response;
     expect(second.status).toBe(409);
@@ -1683,46 +1735,23 @@ describe("POST /api/jobs and the authored sftp connection", () => {
     expect(await second.json()).toEqual({ id: firstId });
   });
 
-  test("an sftp intent without an authored connection is an empty-bodied 400", async () => {
+  test("a quick sftp exchange without an authored connection is an empty-bodied 400", async () => {
     enableJobApi();
     const response = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validSftpIntent()),
+      request: createRequest(validZeroSetupSftpIntent()),
       params: {},
     })) as Response;
     expect(response.status).toBe(400);
     expect(await response.text()).toBe("");
   });
 
-  test("an intent core refuses at compose is a 400 naming the rule, with nothing left behind", async () => {
-    const root = tempDataRoot("routes-sftp-split");
-    roots.push(root);
-    vi.stubEnv("JOB_DATA_ROOT", root);
-    const manager = new JobManager({
-      dataRoot: root,
-      binaryPath: STUB_CLI_PATH,
-      childEnv: { STUB_FD3_EVENTS: JSON.stringify([]), STUB_DELAY_MS: "5000" },
-    });
-    (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
-      manager;
-    const secretDir = tempDataRoot("routes-secret");
-    roots.push(secretDir);
-    fs.mkdirSync(secretDir, { recursive: true });
-    const secretPath = path.join(secretDir, "password");
-    fs.writeFileSync(secretPath, "s3cret\n");
-    manager.authorSftpServer({
-      host: "sftp.example.org",
-      port: 2222,
-      username: "linkage",
+  test("settings core refuses at compose are a 400 naming the rule, with nothing left behind", async () => {
+    const { manager, root } = await enableMintingApi();
+    authorSftpOn(manager, {
       inboundPath: "/exchange/in",
       outboundPath: "/exchange/out",
-      hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
-      credential: { kind: "ref", ref: `@${secretPath}`, credType: "password" },
     });
-
-    const response = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validSftpIntent()),
-      params: {},
-    })) as Response;
+    const response = await postSftpInvitation();
     expect(response.status).toBe(400);
     const body = (await response.json()) as { error: string };
     expect(body.error).toMatch(/^connection: .*requires retain_files: true$/);
@@ -1730,29 +1759,14 @@ describe("POST /api/jobs and the authored sftp connection", () => {
     expect(manager.occupiedSlotId()).toBeNull();
   });
 
-  test("the create path composes the authored connection into the job config", async () => {
+  test("the mint composes the authored connection into the working folder's config", async () => {
     // The connection material comes only from the authored entry: the composed
     // alcove.yaml has its host and @path credential ref, and nothing
     // client-chosen.
-    const root = tempDataRoot("routes-sftp-compose");
-    roots.push(root);
-    vi.stubEnv("JOB_DATA_ROOT", root);
-    const manager = new JobManager({
-      dataRoot: root,
-      binaryPath: STUB_CLI_PATH,
-      childEnv: { STUB_FD3_EVENTS: JSON.stringify([]), STUB_DELAY_MS: "5000" },
-    });
-    (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
-      manager;
+    const { manager, root } = await enableMintingApi();
     const credentialRef = authorSftpOn(manager);
-
-    const response = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validSftpIntent()),
-      params: {},
-    })) as Response;
-    expect(response.status).toBe(201);
-    const { id } = (await response.json()) as { id: string };
-    const composed = fs.readFileSync(`${root}/${id}/alcove.yaml`, "utf8");
+    expect((await postSftpInvitation()).status).toBe(201);
+    const composed = fs.readFileSync(`${root}/alcove.yaml`, "utf8");
     const server = composedServer(composed);
     expect(server.host).toBe("sftp.example.org");
     expect(server.password).toBe(credentialRef);
@@ -1807,7 +1821,7 @@ describe("POST /api/jobs rejects a concurrent filedrop job", () => {
       manager;
 
     const first = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validIntent()),
+      request: createRequest(openedRun()),
       params: {},
     })) as Response;
     expect(first.status).toBe(201);
@@ -1835,7 +1849,7 @@ describe("POST /api/jobs rejects a concurrent filedrop job", () => {
       manager;
 
     const first = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validIntent()),
+      request: createRequest(openedRun()),
       params: {},
     })) as Response;
     expect(first.status).toBe(201);
@@ -1879,7 +1893,7 @@ describe("POST /api/jobs on a split-provisioned console", () => {
   test("a filedrop intent without retain mode is a 400 naming the retain refusal", async () => {
     enableSplitRendezvous();
     const response = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validIntent()),
+      request: createRequest(validZeroSetupIntent()),
       params: {},
     })) as Response;
     // The documented rejection for the precondition, not the generic 500 a
@@ -1894,7 +1908,7 @@ describe("POST /api/jobs on a split-provisioned console", () => {
   test("the same intent with retain mode is created (so the 400 was the retain gate)", async () => {
     enableSplitRendezvous();
     const response = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validIntent({ options: RETAIN_OPTIONS })),
+      request: createRequest(validZeroSetupIntent({ options: RETAIN_OPTIONS })),
       params: {},
     })) as Response;
     // Only the file-handling options differ from the 400 above, so that 400 was
@@ -1905,14 +1919,14 @@ describe("POST /api/jobs on a split-provisioned console", () => {
   test("an intent without retain mode is a 409 while another run holds the slot", async () => {
     enableSplitRendezvous();
     const first = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validIntent({ options: RETAIN_OPTIONS })),
+      request: createRequest(validZeroSetupIntent({ options: RETAIN_OPTIONS })),
       params: {},
     })) as Response;
     expect(first.status).toBe(201);
     const { id: firstId } = (await first.json()) as { id: string };
 
     const second = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validIntent()),
+      request: createRequest(validZeroSetupIntent()),
       params: {},
     })) as Response;
     expect(second.status).toBe(409);
@@ -1930,7 +1944,7 @@ describe("DELETE frees the slot for a new POST", () => {
     // Reject-until-DELETE: the settled exchange holds the slot, and the busy body
     // still names it so the browser can re-attach.
     const busy = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validIntent()),
+      request: createRequest(openedRun()),
       params: {},
     })) as Response;
     expect(busy.status).toBe(409);
@@ -1945,7 +1959,7 @@ describe("DELETE frees the slot for a new POST", () => {
     expect(del.status).toBe(204);
 
     const created = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validIntent()),
+      request: createRequest(openedRun()),
       params: {},
     })) as Response;
     expect(created.status).toBe(201);
@@ -2280,7 +2294,7 @@ describe("GET /api/jobs/slot reports single-slot occupancy", () => {
   test("reports occupied and the occupant id, and nothing else, while occupied", async () => {
     enableJobApi();
     const created = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validIntent()),
+      request: createRequest(openedRun()),
       params: {},
     })) as Response;
     expect(created.status).toBe(201);
@@ -2561,17 +2575,12 @@ describe("PUT/DELETE /api/jobs/sftp (authoring the connection)", () => {
     expect((await deleteSftp()).status).toBe(204);
   });
 
-  test("the authored connection composes into an sftp job's config", async () => {
-    const dataRoot = enableJobApi();
+  test("the authored connection composes into the config a mint writes", async () => {
+    const { root } = await enableMintingApi();
     const ref = secretFileOutside();
     expect((await putSftp(authoredBody(ref))).status).toBe(200);
-    const response = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validSftpIntent()),
-      params: {},
-    })) as Response;
-    expect(response.status).toBe(201);
-    const { id } = (await response.json()) as { id: string };
-    const composed = fs.readFileSync(`${dataRoot}/${id}/alcove.yaml`, "utf8");
+    expect((await postSftpInvitation()).status).toBe(201);
+    const composed = fs.readFileSync(`${root}/alcove.yaml`, "utf8");
     const server = composedServer(composed);
     expect(server.host).toBe("authored.partner.example");
     expect(server.password).toBe(`@${ref}`);
@@ -2954,7 +2963,7 @@ describe("create failure is a clean 500", () => {
     vi.stubEnv("JOB_RENDEZVOUS_DIR", scratchDir("routes-rvz"));
     vi.stubEnv("JOB_CLI_BINARY", STUB_CLI_PATH);
     const response = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validIntent()),
+      request: createRequest(validZeroSetupIntent()),
       params: {},
     })) as Response;
     expect(response.status).toBe(500);
@@ -3348,7 +3357,7 @@ describe("POST /api/jobs and the signing identity in the rendezvous", () => {
   test("a filedrop intent over that layout is created", async () => {
     enableSharedMountConsole();
     const response = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validIntent()),
+      request: createRequest(openedRun()),
       params: {},
     })) as Response;
     expect(response.status).toBe(201);
@@ -3365,7 +3374,7 @@ async function getFolder(jobId: string): Promise<Response> {
 describe("GET /api/jobs/:id/folder names what a run's folder holds", () => {
   const LEFTOVER_ID = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b";
 
-  test("the console's own run is live, with its results and shared secret", async () => {
+  test("the console's own run is live, with its results", async () => {
     const id = await createSucceededJob({
       STUB_OUTPUT_FILE: "id\n1\n",
       STUB_RECORD_JSON: recordJson("2026-07-08T14:32:00.000Z"),
@@ -3376,7 +3385,7 @@ describe("GET /api/jobs/:id/folder names what a run's folder holds", () => {
       live: true,
       results: true,
       record: true,
-      sharedSecret: true,
+      sharedSecret: false,
       receipt: false,
       log: false,
       input: true,

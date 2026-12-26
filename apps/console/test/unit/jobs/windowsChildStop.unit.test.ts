@@ -10,7 +10,11 @@ import { waitFor } from "@alcove/testkit/waitFor";
 import { JobManager } from "@jobs/jobManager";
 import { runCapturedCliChild } from "@jobs/capturedCliChild";
 
-import { STUB_CLI_PATH, validIntent } from "../../utils/jobFixtures";
+import {
+  STUB_CLI_PATH,
+  openedConfigurationRun,
+  validIntent,
+} from "../../utils/jobFixtures";
 import { stubIcacls } from "../../utils/stubIcacls";
 import { stubPlatform } from "../../utils/stubPlatform";
 
@@ -39,10 +43,10 @@ async function runningJob(
   childEnv: NodeJS.ProcessEnv = {},
 ): Promise<{ manager: JobManager; record: JobRecord }> {
   const readyFile = path.join(scratchDir("windows-stop"), "ready");
+  const dataRoot = scratchDir("windows-stop-root");
   const manager = new JobManager({
-    dataRoot: scratchDir("windows-stop-root"),
+    dataRoot,
     binaryPath: STUB_CLI_PATH,
-    jobRendezvousDir: scratchDir("windows-stop-rvz"),
     cancelSigtermGraceMs: 200,
     cancelSigkillGraceMs: 200,
     childEnv: {
@@ -52,7 +56,13 @@ async function runningJob(
       ...childEnv,
     },
   });
-  const record = manager.getJob(await manager.createJob(validIntent()))!;
+  const record = manager.getJob(
+    await manager.createJob(
+      openedConfigurationRun(dataRoot, validIntent(), {
+        sharedFolder: scratchDir("windows-stop-rvz"),
+      }),
+    ),
+  )!;
   await waitFor(() => fs.existsSync(readyFile));
   return { manager, record };
 }

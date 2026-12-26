@@ -17,6 +17,7 @@ import { route as EventsRoute } from "../../src/server/routes/$jobId/events";
 import {
   STUB_CLI_PATH,
   awaitTerminalEmitted,
+  openedConfigurationRun,
   validIntent,
 } from "../utils/jobFixtures";
 
@@ -67,13 +68,16 @@ async function runFailingJob(fd3: string): Promise<string> {
   const manager = new JobManager({
     dataRoot,
     binaryPath: STUB_CLI_PATH,
-    jobRendezvousDir: scratchDir("error-chain-rvz"),
     childEnv: { STUB_EXIT_CODE: "1", STUB_FD3_RAW: fd3 },
   });
   managers.push(manager);
   (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
     manager;
-  const id = await manager.createJob(validIntent());
+  const id = await manager.createJob(
+    openedConfigurationRun(dataRoot, validIntent(), {
+      sharedFolder: scratchDir("error-chain-rvz"),
+    }),
+  );
   await awaitTerminalEmitted(manager.getJob(id)!);
   return id;
 }

@@ -20,6 +20,7 @@ import {
   TEST_HOST_KEY_FINGERPRINT,
   TEST_SIGNALING_ADDRESS,
   VALID_SHARED_SECRET,
+  openedConfigurationRun,
   validIntent,
   validLinkageTerms,
 } from "../../utils/jobFixtures";
@@ -57,7 +58,6 @@ function manager(argvFile: string): { manager: JobManager; dataRoot: string } {
     manager: new JobManager({
       dataRoot,
       binaryPath: STUB_CLI_PATH,
-      jobRendezvousDir: scratchDir("spawn-refusal-rvz"),
       childEnv: { STUB_ARGV_FILE: argvFile },
     }),
   };
@@ -80,20 +80,31 @@ describe("spawns and pasted credentials are refused once shutdown has started", 
     const argvFile = path.join(scratchDir("spawn-refusal-argv"), "argv");
     const { manager: jobs, dataRoot } = manager(argvFile);
 
-    const created = jobs.createJob(validIntent());
+    const created = jobs.createJob(
+      openedConfigurationRun(dataRoot, validIntent(), {
+        sharedFolder: scratchDir("spawn-refusal-rvz"),
+      }),
+    );
     await jobs.shutdown();
 
     await expect(created).rejects.toBeInstanceOf(ConsoleShuttingDownError);
-    expect(fs.readdirSync(dataRoot)).toEqual([]);
+    expect(fs.readdirSync(dataRoot).sort()).toEqual([
+      JOB_FILE_NAMES.key,
+      JOB_FILE_NAMES.config,
+    ]);
     expect(fs.existsSync(argvFile)).toBe(false);
   });
 
   test("a failed folder removal does not replace the refusal", async () => {
     const argvFile = path.join(scratchDir("spawn-refusal-argv"), "argv");
-    const { manager: jobs } = manager(argvFile);
+    const { manager: jobs, dataRoot } = manager(argvFile);
     removal.fail = true;
 
-    const created = jobs.createJob(validIntent());
+    const created = jobs.createJob(
+      openedConfigurationRun(dataRoot, validIntent(), {
+        sharedFolder: scratchDir("spawn-refusal-rvz"),
+      }),
+    );
     await jobs.shutdown();
 
     await expect(created).rejects.toBeInstanceOf(ConsoleShuttingDownError);

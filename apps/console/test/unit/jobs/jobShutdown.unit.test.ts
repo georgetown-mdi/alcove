@@ -24,6 +24,7 @@ import {
 import {
   STUB_CLI_PATH,
   VALID_SHARED_SECRET,
+  openedConfigurationRun,
   validIntent,
   validLinkageTerms,
 } from "../../utils/jobFixtures";
@@ -55,10 +56,10 @@ async function runningJob(
   const scratch = scratchDir("shutdown-scratch");
   const readyFile = path.join(scratch, "ready");
   const cleanupFile = path.join(scratch, "cleaned-up");
+  const dataRoot = scratchDir("shutdown-root");
   const manager = new JobManager({
-    dataRoot: scratchDir("shutdown-root"),
+    dataRoot,
     binaryPath: STUB_CLI_PATH,
-    jobRendezvousDir: scratchDir("shutdown-rvz"),
     ...options,
     childEnv: {
       STUB_FD3_EVENTS: "[]",
@@ -68,7 +69,13 @@ async function runningJob(
       ...childEnv,
     },
   });
-  const record = manager.getJob(await manager.createJob(validIntent()))!;
+  const record = manager.getJob(
+    await manager.createJob(
+      openedConfigurationRun(dataRoot, validIntent(), {
+        sharedFolder: scratchDir("shutdown-rvz"),
+      }),
+    ),
+  )!;
   await waitFor(() => fs.existsSync(readyFile));
   return { manager, record, cleanupFile };
 }

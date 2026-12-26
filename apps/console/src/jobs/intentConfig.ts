@@ -1,12 +1,9 @@
-import { stringify as stringifyYaml } from "yaml";
-
 import {
   ExchangeSpecSchema,
   atLowestExchangeFileVersion,
 } from "@alcove/core/config/exchangeSpec";
 import { mintExchangeSpec } from "@alcove/core/config/exchangeFile";
 import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
-import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import { composedSigning } from "@alcove/console-job-api/intentSchemas";
 
@@ -27,8 +24,8 @@ import type {
 import type { AuthoredSignalingServer } from "./signalingServer";
 
 /**
- * Compose the CLI config document (snake_case YAML the CLI loads verbatim) from a
- * validated filedrop {@link JobExchangeIntent}. `rendezvousPath` is the
+ * Compose the `alcove.yaml` a filedrop inviter's mint writes into the working
+ * folder for `alcove invite` to run over. `rendezvousPath` is the
  * resolved rendezvous mount; with `outboundRendezvousPath` beside it, the two
  * are a split pair's inbound and outbound legs, composed as
  * `inbound_path`/`outbound_path` in place of `path`. Both are server-side
@@ -49,25 +46,18 @@ export function composeConfigDocument(
   outboundRendezvousPath?: string,
   identityFile?: string,
 ): string {
-  return stringifyYaml(
-    snakeizeKeys(
-      composeFiledropConfigSpec(
-        intent,
-        rendezvousPath,
-        outboundRendezvousPath,
-        identityFile,
-      ),
+  return serializeExchangeDocument(
+    composeFiledropConfigSpec(
+      intent,
+      rendezvousPath,
+      outboundRendezvousPath,
+      identityFile,
     ),
   );
 }
 
-/**
- * The validated spec {@link composeConfigDocument} serializes. Exported as the
- * spec beside {@link composeSftpConfigSpec} so a caller that merges this
- * composition with another document, or renders it through a different writer,
- * reads the same composition rather than re-parsing its text.
- */
-export function composeFiledropConfigSpec(
+/** The validated spec {@link composeConfigDocument} serializes. */
+function composeFiledropConfigSpec(
   intent: JobFiledropExchangeIntent,
   rendezvousPath: string,
   outboundRendezvousPath?: string,
@@ -115,8 +105,8 @@ export function composeFiledropConfigSpec(
 }
 
 /**
- * Compose the validated exchange spec an sftp job runs under, from a validated
- * sftp intent and the operator-authored server entry.
+ * Compose the validated exchange spec an sftp inviter's mint writes, from its
+ * settings and the operator-authored server entry.
  *
  * The connection's `server` block is exactly the authored entry, its `@path`
  * credential references verbatim; the intent contributes nothing to it. The
@@ -254,22 +244,20 @@ function assembledConfigSpec(
   return ExchangeSpecSchema.parse(atLowestExchangeFileVersion(assembled));
 }
 
-/**
- * The sftp config document: {@link composeSftpConfigSpec}'s validated spec under
- * the same snakeize + yaml discipline `mintExchangeFile` uses.
- */
+/** {@link composeSftpConfigSpec}'s spec as the `alcove.yaml` an sftp
+ * inviter's mint writes into the working folder. */
 export function composeSftpConfigDocument(
   intent: JobSftpExchangeIntent,
   serverEntry: JobSftpServerEntry,
   identityFile?: string,
 ): string {
-  return stringifyYaml(
-    snakeizeKeys(composeSftpConfigSpec(intent, serverEntry, identityFile)),
+  return serializeExchangeDocument(
+    composeSftpConfigSpec(intent, serverEntry, identityFile),
   );
 }
 
 /**
- * The `authentication` block a run's configuration states: the intent's
+ * The `authentication` block a composed configuration states: the intent's
  * max-age policy alone, or no block at all. The shared secret and its
  * `expires` belong to the key file, so neither is representable here. The
  * run's CLI reads the policy as a command-line run does: it stamps the rotated
@@ -282,21 +270,6 @@ function composedAuthentication(
   return intent.tokenMaxAgeDays === undefined
     ? undefined
     : { tokenMaxAgeDays: intent.tokenMaxAgeDays };
-}
-
-/**
- * Serialize the CLI key file body. Only the shared secret is written; no
- * `expires` is stamped, so a job whose key file the console writes holds no
- * invitation-token lifetime of its own. A webrtc inviter's key file is the
- * one `alcove invite` wrote, with the invitation's `expires`.
- *
- * @throws {Error} for an intent stating no secret -- a run of the opened
- *   configuration, which uses the key file beside it and composes none.
- */
-export function composeKeyFileDocument(intent: JobExchangeIntent): string {
-  if (intent.sharedSecret === undefined)
-    throw new Error("a key file was composed for an intent stating no secret");
-  return JSON.stringify({ sharedSecret: intent.sharedSecret });
 }
 
 /**

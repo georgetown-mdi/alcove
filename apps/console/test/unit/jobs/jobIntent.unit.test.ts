@@ -30,7 +30,6 @@ import {
 
 import {
   composeConfigDocument,
-  composeKeyFileDocument,
   composeSftpConfigDocument,
   composeWebrtcConfigDocument,
 } from "@jobs/intentConfig";
@@ -444,18 +443,15 @@ describe("the pattern cap reaches only the params a step compiles", () => {
 });
 
 describe("the side is read by no composition rule", () => {
-  test("the composed config and key file are the same whichever side is stated", () => {
-    const sides = [{}, { side: "inviter" }, { side: "acceptor" }] as const;
+  test("the composed config is the same whichever side is stated", () => {
+    const sides = [{ side: "inviter" }, { side: "acceptor" }] as const;
     const filedrop = sides.map((side) =>
       composeConfigDocument(validIntent(side), "/srv/jobs/abc/exchange"),
     );
     const sftp = sides.map((side) =>
       composeSftpConfigDocument(validSftpIntent(side), testSftpServerEntry()),
     );
-    const keyFiles = sides.map((side) =>
-      composeKeyFileDocument(validIntent(side)),
-    );
-    for (const documents of [filedrop, sftp, keyFiles])
+    for (const documents of [filedrop, sftp])
       expect(new Set(documents).size).toBe(1);
   });
 });
@@ -1053,11 +1049,11 @@ describe("jobExchangeIntentSchema rejects injection-shaped intents", () => {
   });
 
   test("rejects an unknown channel", () => {
-    const intent = { ...validIntent(), channel: "webrtc" };
+    const intent = { ...validIntent(), channel: "ftp" };
     expect(jobExchangeIntentSchema.safeParse(intent).success).toBe(false);
   });
 
-  test("admits only the two sides, and admits an intent stating none", () => {
+  test("admits only the two sides, and refuses an exchange stating none", () => {
     expect(
       jobExchangeIntentSchema.safeParse({ ...validIntent(), side: "inviter" })
         .success,
@@ -1070,7 +1066,21 @@ describe("jobExchangeIntentSchema rejects injection-shaped intents", () => {
       jobExchangeIntentSchema.safeParse({ ...validIntent(), side: "auditor" })
         .success,
     ).toBe(false);
-    expect(jobExchangeIntentSchema.safeParse(validIntent()).success).toBe(true);
+    for (const exchange of [
+      validIntent(),
+      validSftpIntent(),
+      validWebrtcIntent(),
+    ]) {
+      expect(jobExchangeIntentSchema.safeParse(exchange).success).toBe(true);
+      const { side: _side, ...sideless } = exchange;
+      for (const schema of [jobExchangeIntentSchema, jobCreateIntentSchema]) {
+        const parsed = schema.safeParse(sideless);
+        expect(parsed.success, exchange.channel).toBe(false);
+        expect(parsed.error?.issues.map((issue) => issue.path)).toContainEqual([
+          "side",
+        ]);
+      }
+    }
   });
 
   test("rejects an unknown top-level key (no smuggled path/host)", () => {
@@ -1631,23 +1641,6 @@ describe("composeSftpConfigDocument", () => {
     expect(() =>
       composeSftpConfigDocument(validSftpIntent(), testSplitSftpServerEntry()),
     ).toThrow(/retain_files/);
-  });
-});
-
-describe("composeKeyFileDocument", () => {
-  test("writes only the shared secret, no expiry", () => {
-    const body = JSON.parse(composeKeyFileDocument(validIntent())) as {
-      sharedSecret: string;
-      expires?: string;
-    };
-    expect(body.sharedSecret).toBe(validIntent().sharedSecret);
-    expect(body.expires).toBeUndefined();
-  });
-
-  test("serializes the sftp arm's secret identically", () => {
-    expect(composeKeyFileDocument(validSftpIntent())).toBe(
-      composeKeyFileDocument(validIntent()),
-    );
   });
 });
 

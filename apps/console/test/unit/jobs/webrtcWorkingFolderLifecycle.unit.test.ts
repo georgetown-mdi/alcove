@@ -1049,7 +1049,7 @@ describe("after the handshake", () => {
       .map((entry) => entry.event)
       .find((event) => event.type === "warning");
     expect(notice?.message).toBe(
-      partnerCertificatePinnedNotice(ADOPTED_FINGERPRINT, true),
+      partnerCertificatePinnedNotice(ADOPTED_FINGERPRINT),
     );
     expect(notice?.message).not.toContain(dataRoot);
     expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toContain(
@@ -1081,7 +1081,7 @@ describe("after the handshake", () => {
         "./",
       ],
     });
-    expect(handoff?.keyFileBesideConfiguration).toBe(true);
+    expect(handoff?.usedKeyFile).toBe(true);
     expect(handoff?.usedSigningIdentity).toBe(true);
     expect(JSON.stringify(handoff)).not.toContain("partner_fingerprint");
   });
@@ -1450,10 +1450,7 @@ describe("a run of the webrtc configuration the operator opened", () => {
     await exited(manager, id);
     expect(argvFlag(argvFile, "--config-file")).toBe(configPathIn(dataRoot));
     expect(fs.existsSync(keyPathIn(dataRoot))).toBe(false);
-    expect(manager.getJobHandoff(id)).toMatchObject({
-      usedKeyFile: false,
-      keyFileBesideConfiguration: false,
-    });
+    expect(manager.getJobHandoff(id)).toMatchObject({ usedKeyFile: false });
   });
 
   test("is refused once the file is gone", async () => {

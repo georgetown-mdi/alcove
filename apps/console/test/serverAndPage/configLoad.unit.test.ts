@@ -33,7 +33,6 @@ import {
   runWithheldReason,
 } from "@console/mountedConfiguration";
 import {
-  composeKeyFileDocument,
   composeSftpConfigSpec,
   composeWebrtcConfigDocument,
 } from "@jobs/intentConfig";
@@ -941,7 +940,7 @@ describe("the console's own relay through alcove.yaml", () => {
     );
     fs.writeFileSync(
       path.join(dir, ".alcove.key"),
-      composeKeyFileDocument(validWebrtcIntent()),
+      JSON.stringify({ sharedSecret: VALID_SHARED_SECRET }),
     );
     expect(mountedInPlaceConfiguration(dir, "webrtc")).toBeDefined();
 

@@ -1,10 +1,4 @@
-import fs from "node:fs";
-import path from "node:path";
-
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { stringify as stringifyYaml } from "yaml";
-
-import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
@@ -16,13 +10,9 @@ import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 import {
   STUB_CLI_PATH,
   STUB_CONFIG_FILE_TOKEN,
-  TEST_INVITE_INPUT_NAME,
-  TEST_SIGNALING_SERVER,
-  VALID_SHARED_SECRET,
-  inviteInputDir,
+  openedConfigurationRun,
   validIntent,
   validLinkageTerms,
-  validWebrtcIntent,
 } from "../../utils/jobFixtures";
 
 import type {
@@ -78,16 +68,6 @@ describe("the console's notice of a moved pin", () => {
     ).toContain(`as signing.partner_predecessor, in place of ${DROPPED}.`);
   });
 
-  test("a move a run composed into its own folder states the two settings that save it", () => {
-    const notice = partnerCertificateMoveNotice(MOVE, "composed", DATE);
-    expect(notice).toContain("The change is not saved to your alcove.yaml.");
-    expect(notice).toContain(
-      `set signing.partner_fingerprint in alcove.yaml to ${SUCCESSOR}, and ` +
-        `signing.partner_predecessor to fingerprint: ${PREDECESSOR} and ` +
-        `replaced_on: ${DATE}.`,
-    );
-  });
-
   test("a move a run of the working folder could not save names no cause, sends the operator to any change of the signing settings, then states the two settings", () => {
     const notice = partnerCertificateMoveNotice(MOVE, "unsaved", DATE);
     expect(notice).toContain(
@@ -104,7 +84,7 @@ describe("the console's notice of a moved pin", () => {
   });
 
   test("without the event's fingerprints it states the change and no value", () => {
-    for (const recording of ["saved", "unsaved", "composed"] as const) {
+    for (const recording of ["saved", "unsaved"] as const) {
       const notice = partnerCertificateMoveNotice(undefined, recording, DATE);
       expect(notice).toContain("Your partner's signing certificate changed");
       expect(notice).not.toMatch(/[A-Za-z0-9_-]{43}/);
@@ -126,8 +106,12 @@ const CLI_MOVED_NOTICE =
   `${SUCCESSOR} as signing.partner_fingerprint in ${STUB_CONFIG_FILE_TOKEN}.`;
 
 /** The stub environment of a run that reports a move under `source`, with
- * `move` as the event's field. */
-function moveEnv(source: string, move: unknown): Record<string, string> {
+ * `move` as the event's field and `extra` beside it. */
+function moveEnv(
+  source: string,
+  move: unknown,
+  extra: Record<string, unknown> = {},
+): Record<string, string> {
   return {
     STUB_EXIT_CODE: "0",
     STUB_FD3_EVENTS: JSON.stringify([
@@ -137,6 +121,7 @@ function moveEnv(source: string, move: unknown): Record<string, string> {
         source,
         message: CLI_MOVED_NOTICE,
         partnerCertificateMove: move,
+        ...extra,
       },
       { v: 1, type: "result", resultWritten: true },
     ]),
@@ -146,13 +131,11 @@ function moveEnv(source: string, move: unknown): Record<string, string> {
 function managerOver(
   dataRoot: string,
   childEnv: Record<string, string>,
-  extra: { jobRendezvousDir?: string; jobInputDir?: string } = {},
 ): JobManager {
   const manager = new JobManager({
     dataRoot,
     binaryPath: STUB_CLI_PATH,
     childEnv,
-    ...extra,
   });
   managers.push(manager);
   return manager;
@@ -177,19 +160,25 @@ function soleWarning(record: JobRecord): RelayEvent {
   return warnings[0];
 }
 
-/** A certificate-mode run composed into its own folder, its child reporting
- * a move under `source`. */
-async function composedRun(source: string, move: unknown): Promise<JobRecord> {
-  const manager = managerOver(scratchDir("move-root"), moveEnv(source, move), {
-    jobRendezvousDir: scratchDir("move-rvz"),
-  });
-  return finished(
+/** A certificate-mode run of the opened configuration, its child running under
+ * `childEnv`. */
+async function openedRun(
+  childEnv: Record<string, string>,
+): Promise<{ dataRoot: string; record: JobRecord }> {
+  const dataRoot = scratchDir("move-root");
+  const manager = managerOver(dataRoot, childEnv);
+  const record = await finished(
     manager,
-    validIntent({
-      linkageTerms: { ...validLinkageTerms(), identity: "Agency A" },
-      signing: pinnedSigning(PREDECESSOR),
-    }),
+    openedConfigurationRun(
+      dataRoot,
+      validIntent({
+        linkageTerms: { ...validLinkageTerms(), identity: "Agency A" },
+        signing: pinnedSigning(PREDECESSOR),
+      }),
+      { sharedFolder: scratchDir("move-shared") },
+    ),
   );
+  return { dataRoot, record };
 }
 
 describe("the relayed notice of a moved pin", () => {
@@ -201,27 +190,13 @@ describe("the relayed notice of a moved pin", () => {
     vi.useRealTimers();
   });
 
-  test.each(["partnerCertificateMoved", "partnerCertificateMoveUnrecorded"])(
-    "%s on a run composed into its own folder is not saved, and names no path",
-    async (source) => {
-      const record = await composedRun(source, MOVE);
-      const notice = soleWarning(record);
-      expect(notice.source).toBe(source);
-      expect(notice.partnerCertificateMove).toEqual(MOVE);
-      expect(notice.message).toContain(
-        "The change is not saved to your alcove.yaml.",
-      );
-      expect(notice.message).toContain(SUCCESSOR);
-      expect(notice.message).not.toContain(record.workdir);
-      expect(notice.message).not.toContain(`/${JOB_FILE_NAMES.config}`);
-    },
-  );
-
   test("a field that is not two canonical fingerprints is dropped, and the notice states no value", async () => {
-    const record = await composedRun("partnerCertificateMoved", {
-      predecessor: PREDECESSOR,
-      successor: PREDECESSOR,
-    });
+    const { record } = await openedRun(
+      moveEnv("partnerCertificateMoveUnrecorded", {
+        predecessor: PREDECESSOR,
+        successor: PREDECESSOR,
+      }),
+    );
     const notice = soleWarning(record);
     expect(notice).not.toHaveProperty("partnerCertificateMove");
     expect(notice.message).toContain("The change is not saved");
@@ -232,43 +207,18 @@ describe("the relayed notice of a moved pin", () => {
     ["partnerCertificateMoved", "saved"],
     ["partnerCertificateMoveUnrecorded", "unsaved"],
   ] as const)(
-    "%s on a run of the working folder's alcove.yaml reads as a move %s there",
+    "%s reads as a move %s in the working folder's alcove.yaml, and names no path",
     async (source, recording) => {
-      const dataRoot = scratchDir("move-opened");
-      fs.writeFileSync(
-        path.join(dataRoot, JOB_FILE_NAMES.config),
-        stringifyYaml(
-          snakeizeKeys({
-            connection: {
-              channel: "webrtc",
-              server: TEST_SIGNALING_SERVER,
-              role: "inviter",
-            },
-            linkageTerms: validLinkageTerms(),
-          }),
-        ),
-      );
-      fs.writeFileSync(
-        path.join(dataRoot, ".alcove.key"),
-        JSON.stringify({ sharedSecret: VALID_SHARED_SECRET }),
-        { mode: 0o600 },
-      );
-      const manager = managerOver(dataRoot, moveEnv(source, MOVE), {
-        jobInputDir: inviteInputDir(scratchDir),
-      });
-      manager.openMountedConfiguration();
-      const { sharedSecret: _omitted, ...intent } = validWebrtcIntent({
-        inputFile: { name: TEST_INVITE_INPUT_NAME },
-        inputCsv: undefined,
-      });
-      const record = await finished(manager, {
-        ...intent,
-        mountedConfigurationOpened: true,
-        signing: { mode: "certificate" },
-      });
-      expect(soleWarning(record).message).toBe(
+      const { dataRoot, record } = await openedRun(moveEnv(source, MOVE));
+      const notice = soleWarning(record);
+      expect(notice.source).toBe(source);
+      expect(notice.partnerCertificateMove).toEqual(MOVE);
+      expect(notice.message).toBe(
         partnerCertificateMoveNotice(MOVE, recording, DATE),
       );
+      expect(notice.message).toContain(SUCCESSOR);
+      expect(notice.message).not.toContain(dataRoot);
+      expect(notice.message).not.toContain(`/${JOB_FILE_NAMES.config}`);
     },
   );
 });
@@ -283,7 +233,7 @@ describe("a move to a certificate whose ML-DSA-87 self-signature was not checked
   });
 
   test("the notice ends on the qualifier only where the event states it", () => {
-    for (const recording of ["saved", "unsaved", "composed"] as const) {
+    for (const recording of ["saved", "unsaved"] as const) {
       const qualified = partnerCertificateMoveNotice(
         MOVE,
         recording,
@@ -306,39 +256,20 @@ describe("a move to a certificate whose ML-DSA-87 self-signature was not checked
     }
   });
 
-  test.each(["partnerCertificateMoved", "partnerCertificateMoveUnrecorded"])(
+  test.each([
+    ["partnerCertificateMoved", "saved"],
+    ["partnerCertificateMoveUnrecorded", "unsaved"],
+  ] as const)(
     "%s relays the field and states the qualifier",
-    async (source) => {
-      const manager = managerOver(
-        scratchDir("move-ml-dsa-root"),
-        {
-          STUB_EXIT_CODE: "0",
-          STUB_FD3_EVENTS: JSON.stringify([
-            {
-              v: 1,
-              type: "warning",
-              source,
-              message: CLI_MOVED_NOTICE,
-              partnerCertificateMove: MOVE,
-              mlDsa87SelfSignature: "notChecked",
-            },
-            { v: 1, type: "result", resultWritten: true },
-          ]),
-        },
-        { jobRendezvousDir: scratchDir("move-ml-dsa-rvz") },
-      );
-      const record = await finished(
-        manager,
-        validIntent({
-          linkageTerms: { ...validLinkageTerms(), identity: "Agency A" },
-          signing: pinnedSigning(PREDECESSOR),
-        }),
+    async (source, recording) => {
+      const { record } = await openedRun(
+        moveEnv(source, MOVE, { mlDsa87SelfSignature: "notChecked" }),
       );
       const notice = soleWarning(record);
       expect(notice.mlDsa87SelfSignature).toBe("notChecked");
       expect(notice.partnerCertificateMove).toEqual(MOVE);
       expect(notice.message).toBe(
-        partnerCertificateMoveNotice(MOVE, "composed", DATE, true),
+        partnerCertificateMoveNotice(MOVE, recording, DATE, true),
       );
     },
   );
