@@ -1057,6 +1057,7 @@ test("a paired partner that never starts, met again on each later dial, ends the
   const first = await socketDialed(sockets);
   first.open();
   first.control("paired");
+  await vi.waitFor(() => expect(sockets).toHaveLength(2));
   const second = await socketDialed(sockets, 2);
   expect(first.closeCalls).toEqual([RELAY_ABANDON_CLOSE_CODE]);
   second.open();
@@ -1087,6 +1088,7 @@ test("a partner that does not answer and nobody after it end the wait stating th
   const first = await socketDialed(sockets);
   first.open();
   first.control("paired");
+  await vi.waitFor(() => expect(sockets).toHaveLength(2));
   (await socketDialed(sockets, 2)).open();
   expectRelayCause(
     await opening.catch((err: unknown) => err),
