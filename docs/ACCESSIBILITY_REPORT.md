@@ -32,13 +32,13 @@ It is open-source software, and the report covers these parts of it:
 
 ## Contact Information
 
-Open a [GitHub issue](https://github.com/georgetown-mdi/alcove/issues) with "evaluation" in its title ([Getting support](../SUPPORT.md))
+Open a [GitHub issue](https://github.com/georgetown-mdi/alcove/issues) with "evaluation" in its title or, if you cannot use GitHub, email [vincent.dorie@georgetown.edu](mailto:vincent.dorie@georgetown.edu) ([Getting support](../SUPPORT.md))
 
 ## Notes
 
 This is a self-assessment, and no screen reader has been used for it yet.
 
-- **Who wrote it.** The project that makes Alcove wrote it, and no third party has audited it.
+- **Who wrote it.** The project that makes Alcove wrote it, and no third party has audited it. AI agents working for the project read the code, ran the tests, and wrote the answers.
 - **Screen readers.** Passes with NVDA on Windows and VoiceOver on a Mac are planned before release 0.9.0 and have not been run. A remark says so where a criterion depends on how a screen reader speaks a page.
 - **"Partially Supports" is used more widely than the template defines it.** It also marks a criterion that part of the product has not been shown to meet, with no failure known. The remark in each such row says what has not been shown.
 - **What each table answers for.** Tables 1 and 2 answer for the web application and the console only. The command line application is answered in Chapters 3 and 5, and the documentation and support channels in Chapter 6; neither has been assessed against each WCAG criterion. So 501.1 and 602.3, which the template answers through the WCAG tables, have answers of their own here. Where one row covers several parts, its level is that of the part that meets the criterion least, and a part the provision does not reach is left out.
@@ -85,7 +85,7 @@ These are the template's definitions of the conformance levels. [Notes](#notes) 
 | Chapter 3: Functional Performance Criteria (FPC) | 4 | 2 | 0 | 3 |
 | Chapter 4: Hardware | 0 | 0 | 0 | 1 |
 | Chapter 5: Software | 2 | 1 | 0 | 24 |
-| Chapter 6: Support Documentation and Services | 0 | 4 | 0 | 1 |
+| Chapter 6: Support Documentation and Services | 1 | 3 | 0 | 1 |
 
 ## WCAG 2.0 Report
 
@@ -215,7 +215,7 @@ The exception does not cover the command line application, which every row below
 
 ### Chapter 6: Support Documentation and Services
 
-Notes: Each row answers for the documentation site and the project's support on GitHub. 602.3 rests on an automated scan of the documentation, not on Tables 1 and 2, which do not cover it.
+Notes: Each row answers for the documentation site and the project's support, on GitHub and by email. 602.3 rests on an automated scan of the documentation, not on Tables 1 and 2, which do not cover it.
 
 | Criteria | Conformance Level | Remarks and Explanations |
 | --- | --- | --- |
@@ -226,7 +226,7 @@ Notes: Each row answers for the documentation site and the project's support on 
 | 602.4 Alternate Formats for Non-Electronic Support Documentation | Not Applicable | Alcove has no printed documentation. |
 | 603 Support Services | Heading cell - no response required | Heading cell - no response required |
 | 603.2 Information on Accessibility and Compatibility Features | Partially Supports | Questions about accessibility can be asked through the project's public issue page, where maintainers answer as time allows. The information they can point to is incomplete, as 602.2 says. |
-| 603.3 Accommodation of Communication Needs | Partially Supports | Support is by text on GitHub, so it needs no speech or hearing. It needs a GitHub account, and no other channel is offered to a person who cannot use that site. |
+| 603.3 Accommodation of Communication Needs | Supports | Support is by text, so it needs no speech or hearing. It is offered through GitHub issues and, for a person who cannot use GitHub, by email, which needs no account on that site. Maintainers respond on a best-effort basis. |
 
 ## Evidence
 

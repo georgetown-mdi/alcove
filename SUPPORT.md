@@ -10,6 +10,12 @@ Alcove is open-source software maintained on a best-effort basis. This page desc
 
 Do not open a public issue. Follow the private reporting process in [SECURITY.md](SECURITY.md).
 
+## I cannot use GitHub
+
+Where this page says to open a GitHub issue, you can instead email the maintainer at [vincent.dorie@georgetown.edu](mailto:vincent.dorie@georgetown.edu) to ask a question or to report a problem using Alcove. For a problem, include the details listed under the next heading, with any sensitive values redacted. Maintainers respond on a best-effort basis.
+
+For a security vulnerability, follow [SECURITY.md](SECURITY.md) instead, which says what to do if you cannot use GitHub.
+
 ## I found a bug or have a feature request
 
 Open a [GitHub issue](https://github.com/georgetown-mdi/alcove/issues). Please include:
