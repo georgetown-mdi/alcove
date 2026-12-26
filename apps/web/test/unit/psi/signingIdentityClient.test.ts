@@ -403,7 +403,8 @@ describe("which signing keys an exchange shares", () => {
   test("POSTs whose folders and which key, and reads the keys named", async () => {
     const sharedKeys = [
       { place: "workingFolder", signs: false },
-      { place: "picked", signs: true },
+      { place: "signingFolder" },
+      { place: "picked", signs: true, namedInFile: true },
     ];
     const sent: Array<{ url: unknown; body: unknown }> = [];
     const recording: typeof fetch = (url, init) => {
@@ -435,8 +436,8 @@ describe("which signing keys an exchange shares", () => {
       answering({ sharedKeys: [{ place: "elsewhere", signs: true }] }),
     ],
     [
-      "a key it does not say signs or not",
-      answering({ sharedKeys: [{ place: "workingFolder" }] }),
+      "a use that is not true or false",
+      answering({ sharedKeys: [{ place: "workingFolder", signs: "yes" }] }),
     ],
     ["no answer", () => Promise.reject(new TypeError("offline"))],
   ])("%s is unanswered, never an answer of none", async (_name, answered) => {

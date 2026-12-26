@@ -190,6 +190,48 @@ describe("what the warning before Start says of a key the partner can read", () 
     ]);
   });
 
+  test("a key alcove.yaml names is replaced there, not at the default", () => {
+    expect(
+      sharedSigningKeyParagraphs(
+        [{ place: "workingFolder", signs: true, namedInFile: true }],
+        MOUNTED,
+      )[1],
+    ).toBe(
+      `You can still start. ${MOVE_OUT} Make a new key in a folder your ` +
+        "partner does not sync, and name that file in alcove.yaml. " +
+        NEW_FINGERPRINT,
+    );
+  });
+
+  test("a key the console cannot tell the use of is called neither used nor unused", () => {
+    expect(
+      sharedSigningKeyParagraphs([{ place: "workingFolder" }], MOUNTED),
+    ).toEqual([
+      `A folder this exchange shares holds your signing key: ${WORKING_PLACE}. ` +
+        "Your partner can read its private key and sign as you, and may " +
+        "already have a copy.",
+      "You can still start. The console could not tell which signing key your " +
+        "alcove.yaml names. Move its file out of the shared folder. If this " +
+        "exchange signs with it, make a new key in a folder your partner does " +
+        `not sync, and name that file in alcove.yaml. ${NEW_FINGERPRINT}`,
+    ]);
+    expect(
+      sharedSigningKeyParagraphs(
+        [{ place: "workingFolder" }, { place: "signingFolder" }],
+        MOUNTED,
+      ),
+    ).toEqual([
+      "A folder this exchange shares holds your signing keys: " +
+        `${WORKING_PLACE}; ${FOLDER_PLACE}. Your partner can read their ` +
+        "private keys and sign as you, and may already have copies.",
+      "You can still start. The console could not tell which signing key your " +
+        "alcove.yaml names. Move their files out of the shared folder. If " +
+        "this exchange signs with one of them, make a new key in a folder " +
+        "your partner does not sync, and name that file in alcove.yaml. " +
+        NEW_FINGERPRINT,
+    ]);
+  });
+
   test("two copies of the key in use are one key to replace", () => {
     expect(
       sharedSigningKeyParagraphs(

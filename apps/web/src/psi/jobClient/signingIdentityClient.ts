@@ -288,7 +288,10 @@ export async function fetchHeldSigningKey(
  * about; and whether it is the key the exchange signs with, or a copy of it. */
 export interface SharedSigningKey {
   place: "workingFolder" | "signingFolder" | "picked";
-  signs: boolean;
+  /** Absent where the console cannot tell which key a kept file names. */
+  signs?: boolean;
+  /** Set where the kept file names the key the exchange signs with. */
+  namedInFile?: true;
 }
 
 /** Which signing keys a shared-folder exchange shares with the partner, or
@@ -299,7 +302,8 @@ export type SharedSigningKeysAnswer =
 
 const isSharedSigningKey = (value: unknown): value is SharedSigningKey =>
   isRecord(value) &&
-  typeof value.signs === "boolean" &&
+  (value.signs === undefined || typeof value.signs === "boolean") &&
+  (value.namedInFile === undefined || value.namedInFile === true) &&
   (value.place === "workingFolder" ||
     value.place === "signingFolder" ||
     value.place === "picked");
@@ -328,9 +332,10 @@ export async function fetchSharedSigningKeys(
       body.sharedKeys.every(isSharedSigningKey)
       ? {
           kind: "answered",
-          sharedKeys: body.sharedKeys.map(({ place, signs }) => ({
+          sharedKeys: body.sharedKeys.map(({ place, signs, namedInFile }) => ({
             place,
-            signs,
+            ...(signs !== undefined ? { signs } : {}),
+            ...(namedInFile === true ? { namedInFile } : {}),
           })),
         }
       : { kind: "unanswered" };

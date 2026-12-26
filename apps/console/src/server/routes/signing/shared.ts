@@ -27,8 +27,9 @@ const sharedSigningKeyBodySchema = z.strictObject({
  * `POST /api/jobs/signing/shared` -- which of this party's signing keys a
  * shared-folder exchange shares with the partner, for the warning beside the
  * control that starts it. The body is `{ sharedKeys }`, each a word for the key
- * (`place`: `workingFolder`, `signingFolder` or `picked`) and whether the
- * exchange signs with it (`signs`); no path crosses. It runs no child and
+ * (`place`: `workingFolder`, `signingFolder` or `picked`), whether the exchange
+ * signs with it (`signs`, absent where the console cannot tell), and whether
+ * the kept file names it (`namedInFile`); no path crosses. It runs no child and
  * changes nothing. What the comparison can establish:
  * {@link JobManager.signingKeysInSharedFolders}.
  */

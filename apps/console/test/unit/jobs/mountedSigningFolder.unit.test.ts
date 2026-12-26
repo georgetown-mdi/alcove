@@ -201,6 +201,44 @@ describe("a key made for a shared-folder exchange", () => {
   });
 });
 
+describe.skipIf(process.platform === "win32")(
+  "the account's own signing folder, with no folder of the image's",
+  () => {
+    const modeOf = (folder: string) => fs.statSync(folder).mode & 0o777;
+    let configHome: string;
+    let accountFolder: string;
+
+    beforeEach(() => {
+      configHome = path.join(scratchDir("account-home"), "config");
+      accountFolder = path.join(configHome, "alcove");
+      vi.stubEnv("ALCOVE_SIGNING_DIR", "");
+      vi.stubEnv("XDG_CONFIG_HOME", configHome);
+    });
+
+    async function makeKey(): Promise<void> {
+      await expect(
+        makeManager().resolveSigningFingerprint({
+          identityLabel: "Agency A",
+          exportCertificate: false,
+        }),
+      ).resolves.toMatchObject({ kind: "ok", created: true });
+      expect(fs.readdirSync(accountFolder)).toEqual([FILE_NAME]);
+    }
+
+    test("is made owner-only with the first key", async () => {
+      await makeKey();
+      expect(modeOf(accountFolder)).toBe(0o700);
+    });
+
+    test("keeps its mode where it is there already", async () => {
+      fs.mkdirSync(accountFolder, { recursive: true });
+      fs.chmodSync(accountFolder, 0o755);
+      await makeKey();
+      expect(modeOf(accountFolder)).toBe(0o755);
+    });
+  },
+);
+
 describe("what the page is told", () => {
   const request = (url: string, init: RequestInit = {}): Request =>
     new Request(url, {

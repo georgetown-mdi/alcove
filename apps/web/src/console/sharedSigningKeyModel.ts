@@ -38,6 +38,23 @@ function keyPlace({ place }: SharedSigningKey, key: SigningKeyInUse): string {
   return identityLocationLabel(key.location, key.account);
 }
 
+const NAME_NEW_KEY =
+  "Make a new key in a folder your partner does not sync, and name that file " +
+  "in alcove.yaml.";
+
+/** What to do where the console cannot tell whether the exchange signs with any
+ * of `count` shared keys: right whether it does or not. */
+function untoldSteps(count: number): string {
+  const [files, one] =
+    count === 1 ? ["its file", "it"] : ["their files", "one of them"];
+  return (
+    "You can still start. The console could not tell which signing key your " +
+    `alcove.yaml names. Move ${files} out of the shared folder. If this ` +
+    `exchange signs with ${one}, make a new key in a folder your partner does ` +
+    `not sync, and name that file in alcove.yaml. ${NEW_SIGNING_KEY_TRUST}`
+  );
+}
+
 /** How to replace the key in use, as sentences, `inUse` being the shared files
  * that hold it; each path ends with a new key in a folder the exchange does not
  * share. Where only a copy of the signing folder's key is shared, that folder's
@@ -51,10 +68,11 @@ function replacementSteps(
       ? REPLACE_SHARED_SIGNING_KEY_COPIES
       : REPLACE_SHARED_SIGNING_KEY;
   const moveOut = `${replace}.`;
+  if (inUse.some(({ namedInFile }) => namedInFile))
+    return `${moveOut} ${NAME_NEW_KEY}`;
   if (location?.mount === "secrets")
     return `${moveOut} Make a new key in a folder your partner does not sync, and choose that file.`;
-  if (location !== undefined)
-    return `${moveOut} Make a new key in a folder your partner does not sync, and name that file in alcove.yaml.`;
+  if (location !== undefined) return `${moveOut} ${NAME_NEW_KEY}`;
   if (
     account !== undefined &&
     !inUse.some(({ place }) => place === "signingFolder")
@@ -72,17 +90,19 @@ function replacementSteps(
  * folder: what was found, then what to do about any key the exchange does not
  * sign with, then about the one it does. That order is the one to act in: with
  * the key in use gone and another left behind, the console would sign with the
- * other where a new key was to be made. */
+ * other where a new key was to be made. Where the console could not tell which
+ * key signs, one paragraph covers both. */
 export function sharedSigningKeyParagraphs(
   sharedKeys: ReadonlyArray<SharedSigningKey>,
   key: SigningKeyInUse,
 ): Array<string> {
-  const inUse = sharedKeys.filter(({ signs }) => signs);
-  const unused = sharedKeys.filter(({ signs }) => !signs);
+  const untold = sharedKeys.some(({ signs }) => signs === undefined);
+  const inUse = sharedKeys.filter(({ signs }) => signs === true);
+  const unused = sharedKeys.filter(({ signs }) => signs === false);
   const named = (keys: ReadonlyArray<SharedSigningKey>) =>
     keys.map((shared) => keyPlace(shared, key));
   const places = named(sharedKeys).join("; ");
-  const severalKeys = sharedKeys.length > 1 && unused.length > 0;
+  const severalKeys = sharedKeys.length > 1 && (untold || unused.length > 0);
   const holds =
     sharedKeys.length === 1
       ? "your signing key"
@@ -95,6 +115,7 @@ export function sharedSigningKeyParagraphs(
         ? SHARED_SIGNING_KEYS_CONSEQUENCE
         : SHARED_SIGNING_KEY_CONSEQUENCE),
   ];
+  if (untold) return [...paragraphs, untoldSteps(sharedKeys.length)];
   if (unused.length > 0) {
     const which =
       sharedKeys.length === 1

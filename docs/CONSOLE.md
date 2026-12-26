@@ -514,10 +514,12 @@ A partner who can read your signing key can sign as you, with every partner. A f
 - **It warns before you start a shared-folder exchange whose folder holds a key of yours**, above the button that starts it, whether or not the exchange signs. You can start anyway. Your partner may already have a copy, so if it is the key you sign with, or a copy of it, replace it:
   1. Move the key file, and any other signing key of yours, out of the shared folder. If your signing folder holds the same key, move that file away too, or the console goes on using it.
   2. Give the new key a folder of its own, as above.
-  3. Make a new key.
+  3. Make a new key. If your `alcove.yaml` names the old one in `signing.identity_file`, name the new file there.
   4. Send each partner its new fingerprint. Each must trust it on their side before the next signed exchange with you.
 
 If you sign with another key, no new key is needed: move the file out of the shared folder, or remove it if you do not use it, and ask any partner who trusts its fingerprint to trust the other key's instead.
+
+For a run over an `alcove.yaml` you kept in your folder, the console reads which key the file names. If it cannot tell, it says so: move the key file out of the shared folder, and replace the key if the exchange signs with it.
 
 For the key you sign with, moving it is enough only where it was never in a folder your partner syncs.
 

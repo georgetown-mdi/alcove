@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 
@@ -1055,6 +1056,32 @@ describe("the fingerprint driver", () => {
       boundIdentity: "Agency A",
     });
     expect(fs.existsSync(signingCertificatePath(root))).toBe(true);
+  });
+
+  test("a key removed after it was found and made again by the child is reported as created", async () => {
+    const root = scratchDir("receipts");
+    const identityPath = signingIdentityPath(root);
+    fs.writeFileSync(identityPath, "OLD");
+    const cli = path.join(root, "cli.mjs");
+    fs.writeFileSync(
+      cli,
+      `import fs from "node:fs";
+fs.rmSync(${JSON.stringify(identityPath)});
+await import(${JSON.stringify(pathToFileURL(STUB_CLI_PATH).href)});
+`,
+    );
+    expect(
+      await runSigningFingerprint({
+        binaryPath: cli,
+        dataRoot: root,
+        identityPath,
+        identityLabel: "Agency A",
+        childEnv: {
+          STUB_FINGERPRINT_STDOUT: fingerprintJsonLine(OWN_FINGERPRINT),
+        },
+      }),
+    ).toMatchObject({ kind: "ok", created: true });
+    expect(fs.readFileSync(identityPath, "utf8")).not.toBe("OLD");
   });
 
   test("runs the child in the mount, so the server's own alcove.yaml is out of reach", async () => {

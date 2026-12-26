@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -14,6 +15,7 @@ import {
 } from "@alcove/cli-contract/signing-identity-location";
 import { FINGERPRINT_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
+import { MAX_SIGNING_IDENTITY_DOCUMENT_BYTES } from "@alcove/core/records/signingIdentity";
 import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 
@@ -32,6 +34,7 @@ import {
 } from "./workdir";
 import { identityFlag, runCapturedCliChild } from "./capturedCliChild";
 import { linkTargetOrAsNamed, resolveMountPath } from "./mountBrowse";
+import { readBoundedMountedBytes } from "./boundedMountedFile";
 
 import type { InPlaceSigningIdentity } from "@alcove/console-job-api/disclosedConfiguration";
 import type { JobSigningIdentityLocation } from "@alcove/console-job-api/intentSchemas";
@@ -119,6 +122,23 @@ export function defaultSigningIdentity(
     folderInImage: false,
     alsoInWorkingFolder: false,
   };
+}
+
+/**
+ * The signing folder of the account's own that the default signing identity is
+ * in, which is made owner-only before a key is written there. Undefined where
+ * the default is in the working folder, or in the folder the image names, which
+ * a person mounts.
+ */
+export function ownerOnlySigningFolder(dataRoot: string): string | undefined {
+  const {
+    path: identityPath,
+    inSigningFolder,
+    folderInImage,
+  } = defaultSigningIdentity(dataRoot);
+  return inSigningFolder && !folderInImage
+    ? path.dirname(identityPath)
+    : undefined;
 }
 
 /**
@@ -373,25 +393,40 @@ export type KnownSigningIdentity = "workingFolder" | "signingFolder" | "picked";
  * exchange signs with: that file, or a copy of it. */
 export interface KnownSigningIdentityUse {
   place: KnownSigningIdentity;
-  signs: boolean;
+  /** Absent where the console cannot tell which key a kept file names. */
+  signs?: boolean;
+  /** Set where a kept file names the key the exchange signs with, so a new one
+   * has to be named there. */
+  namedInFile?: true;
 }
+
+/**
+ * The signing identity a kept `alcove.yaml` signs with: the file it names, as
+ * it spells it, the default where it names none, or `unknown` where the console
+ * cannot tell.
+ */
+export type KeptFileSigningIdentity =
+  | { kind: "named"; identityFile: string }
+  | { kind: "default" }
+  | { kind: "unknown" };
 
 /**
  * The signing identity files that are there among those the console knows: the
  * one `location` names, and its own ({@link consoleSigningIdentityPaths}),
  * keeping the names `isListed` takes. A file two of them name is reported once,
- * under the first name taken. An exchange signs with the one `location` names,
- * or the default; a copy is told by its content, as
- * {@link locateSigningIdentity} tells one.
+ * under the first name taken. An exchange signs with the one `keptFile` states,
+ * for a run over a kept file, else the one `location` names, or the default; a
+ * copy is told by its content, as {@link locateSigningIdentity} tells one.
  */
 export function presentSigningIdentities(args: {
   dataRoot: string;
   secretsDir: string | undefined;
   location: JobSigningIdentityLocation | undefined;
+  keptFile?: KeptFileSigningIdentity;
   isListed: (identityPath: string) => boolean;
 }): Array<KnownSigningIdentityUse> {
-  const { dataRoot, location, isListed } = args;
-  const signingPath = resolveSigningIdentityPath(args);
+  const { dataRoot, location, keptFile, isListed } = args;
+  const locatedPath = resolveSigningIdentityPath(args);
   const standard = defaultSigningIdentity(dataRoot);
   const known: Array<{ place: KnownSigningIdentity; path: string }> = [
     { place: "workingFolder", path: signingIdentityPath(dataRoot) },
@@ -399,10 +434,19 @@ export function presentSigningIdentities(args: {
       ? [{ place: "signingFolder" as const, path: standard.path }]
       : []),
     ...(location !== undefined
-      ? [{ place: "picked" as const, path: signingPath }]
+      ? [{ place: "picked" as const, path: locatedPath }]
       : []),
   ];
-  const signingReal = realOrLexicalPath(signingPath);
+  const signingPath =
+    keptFile === undefined
+      ? locatedPath
+      : keptFile.kind === "named"
+        ? resolveWrittenPath(dataRoot, keptFile.identityFile)
+        : keptFile.kind === "default"
+          ? standard.path
+          : undefined;
+  const signingReal =
+    signingPath === undefined ? undefined : realOrLexicalPath(signingPath);
   const seen = new Set<string>();
   return known.flatMap(({ place, path: identityPath }) => {
     const real = realOrLexicalPath(identityPath);
@@ -413,9 +457,16 @@ export function presentSigningIdentities(args: {
     )
       return [];
     seen.add(real);
+    if (signingPath === undefined) return [{ place }];
     const signs =
       real === signingReal || sameFileContent(identityPath, signingPath);
-    return [{ place, signs }];
+    return [
+      {
+        place,
+        signs,
+        ...(signs && keptFile?.kind === "named" && { namedInFile: true }),
+      },
+    ];
   });
 }
 
@@ -748,11 +799,12 @@ export async function readSigningKey(
  * discarded stderr, and the watchdog. This driver owns the argv, the two
  * budgets, and the exit-to-result mapping.
  *
- * `created` is read from the identity file's presence before the child
- * runs, not from its stderr banner, which this boundary discards. The bound
- * party name, whether the identity can be upgraded, and the fingerprint a
- * successful upgrade replaced are the child's own report on its `--json`
- * line. An upgrade's child that does not succeed prints no line, so the key is
+ * `created` is read from the identity file before and after the child runs
+ * ({@link signingIdentityDigest}), not from its stderr banner, which this
+ * boundary discards: the child makes a new key where the file was removed after
+ * the caller found it. The bound party name, whether the identity can be
+ * upgraded, and the fingerprint a successful upgrade replaced are the child's
+ * own report on its `--json` line. An upgrade's child that does not succeed prints no line, so the key is
  * read before every upgrade and again after one that failed
  * ({@link failedUpgradeResult}).
  *
@@ -761,7 +813,9 @@ export async function readSigningKey(
  * `alcove.yaml` decide the CLI's default config lookup, and the identity's
  * directory is the operator's secrets mount whenever they configured a
  * location of their own, which would make a document there the child's
- * config. The data root is created if missing, owner-only.
+ * config. The data root is created if missing, owner-only, and so is
+ * `ownerOnlyFolder`, where given: the command makes no folder owner-only for a
+ * path `--identity-file` names. An existing folder keeps its mode.
  *
  * @throws {Error} synchronously, before any child spawns, when the export
  *   path names the identity file ({@link assertExportPathDistinct}) -- a
@@ -773,7 +827,6 @@ export function runSigningFingerprint(
 ): Promise<SigningFingerprintResult> {
   if (args.exportPath !== undefined)
     assertExportPathDistinct(args.identityPath, args.exportPath);
-  const created = !jobFileExists(args.identityPath);
   const childCwd = path.resolve(args.dataRoot);
   try {
     fs.mkdirSync(childCwd, { recursive: true, mode: WORKDIR_MODE });
@@ -783,13 +836,37 @@ export function runSigningFingerprint(
     // driver raises is the export-path caller bug above.
     return Promise.resolve({ kind: "error" });
   }
-  return runFingerprintChild(args, childCwd, created);
+  if (args.ownerOnlyFolder !== undefined)
+    try {
+      fs.mkdirSync(args.ownerOnlyFolder, {
+        recursive: true,
+        mode: WORKDIR_MODE,
+      });
+    } catch {
+      // The child cannot write there either, and its exit is the answer.
+    }
+  return runFingerprintChild(args, childCwd);
+}
+
+/** The digest of the identity file at `identityPath`, or undefined where no
+ * regular file of an identity's size can be read there. */
+function signingIdentityDigest(identityPath: string): string | undefined {
+  const read = readBoundedMountedBytes(
+    identityPath,
+    MAX_SIGNING_IDENTITY_DOCUMENT_BYTES,
+  );
+  return read.outcome === "read"
+    ? createHash("sha256").update(read.bytes).digest("hex")
+    : undefined;
 }
 
 /** The inputs of {@link runSigningFingerprint}. */
 type SigningFingerprintRun = FingerprintChildRun & {
   dataRoot: string;
   exportPath?: string;
+  /** A folder to make owner-only where it is not there
+   * ({@link ownerOnlySigningFolder}). */
+  ownerOnlyFolder?: string;
 } & FingerprintAction;
 
 /**
@@ -829,16 +906,21 @@ async function failedUpgradeResult(
 async function runFingerprintChild(
   args: SigningFingerprintRun,
   childCwd: string,
-  created: boolean,
 ): Promise<SigningFingerprintResult> {
   const before = args.upgrade === true ? await readSigningKey(args) : undefined;
   if (args.stop?.signal.aborted === true) return { kind: "error" };
 
+  const wasThere = jobFileExists(args.identityPath);
+  const digestBefore = signingIdentityDigest(args.identityPath);
   const outcome = await spawnFingerprintChild(
     args,
     fingerprintArgv(args),
     childCwd,
   );
+  const digestAfter = signingIdentityDigest(args.identityPath);
+  const created =
+    args.upgrade !== true &&
+    (!wasThere || (digestAfter !== undefined && digestAfter !== digestBefore));
   if (outcome.kind === "spawnFailed") return { kind: "error" };
   const result: SigningFingerprintResult =
     outcome.kind === "timedOut"

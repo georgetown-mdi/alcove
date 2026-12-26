@@ -141,6 +141,7 @@ import {
 import {
   ConfigurationLoadRefusedError,
   inPlaceSigningIdentityFile,
+  keptFileSigningIdentity,
   mountedConfigurationDocument,
   mountedConfigurationUnchanged,
   mountedInPlaceConfiguration,
@@ -159,6 +160,7 @@ import {
   consoleSigningIdentityPaths,
   defaultSigningIdentity,
   namesSigningIdentity,
+  ownerOnlySigningFolder,
   presentSigningIdentities,
   readSigningKey,
   resolveSigningIdentityPath,
@@ -1507,7 +1509,9 @@ export class JobManager {
    * one of the exchange's folders is or holds
    * ({@link sharedFoldersHoldIdentityDirectory}). A key the run does not sign
    * with counts, since the partner reads the file either way, and each states
-   * whether the run signs with it.
+   * whether the run signs with it. A run over a kept `alcove.yaml` signs with
+   * the key that file names ({@link keptFileSigningIdentity}), whatever
+   * `identityLocation` is.
    *
    * @throws {SigningIdentityLocationError} when `identityLocation` does not
    *   resolve in its folder.
@@ -1521,6 +1525,9 @@ export class JobManager {
       dataRoot: this.dataRoot,
       secretsDir: this.jobSecretsDir,
       location: args.identityLocation,
+      ...(args.sharedFolders === "keptConfiguration"
+        ? { keptFile: keptFileSigningIdentity(this.dataRoot) }
+        : {}),
       isListed: (identityPath) =>
         sharedFoldersHoldIdentityDirectory(folders, identityPath),
     });
@@ -2655,6 +2662,10 @@ export class JobManager {
       );
       if (refusal !== undefined) return { kind: refusal };
     }
+    const ownerOnlyFolder =
+      identityLocation === undefined && args.upgrade !== true
+        ? ownerOnlySigningFolder(this.dataRoot)
+        : undefined;
     return this.runSingleFlight("signingFingerprint", (stop) =>
       runSigningFingerprint({
         binaryPath: this.binaryPath,
@@ -2666,6 +2677,7 @@ export class JobManager {
         ...(args.exportCertificate
           ? { exportPath: signingCertificatePath(this.dataRoot) }
           : {}),
+        ...(ownerOnlyFolder !== undefined ? { ownerOnlyFolder } : {}),
         ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
         stop,
       }),
