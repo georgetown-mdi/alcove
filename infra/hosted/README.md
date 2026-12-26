@@ -27,7 +27,7 @@ Nothing this root reads or writes as a secret is in the repository:
 - **Values** are in a gitignored `terraform.tfvars` (template: `terraform.tfvars.example`), which `tofu` reads from this directory by default.
 - **Credentials** come from the environment and are never variables: `CLOUDFLARE_API_TOKEN`, and the S3 state backend's AWS credentials, which the backend reads itself from its default chain (`AWS_PROFILE`, or the `AWS_*` variables): the maintainer's profile for the member account, or in a workflow one of two roles:
   - **Plan:** `alcove-infra-plan`, read-only, in the environments `infra-plan` and `infra-drift` ([infra/account/README.md, Plan role](../account/README.md#plan-role)).
-  - **Apply:** `alcove-hosted-apply`, in the environment `infra-hosted-apply`, assumed through GitHub OIDC for at most one hour a session. It holds `s3:GetObject` and `s3:PutObject` on `alcove/hosted/terraform.tfstate`; `s3:GetObject`, `s3:PutObject` and `s3:DeleteObject` on its lock object, `alcove/hosted/terraform.tfstate.tflock`; and `s3:ListBucket` only where `s3:prefix` matches `alcove/hosted/*`. It reaches nothing else in AWS, the relay root's state included ([infra/account/README.md, Hosted apply role](../account/README.md#hosted-apply-role)).
+  - **Apply:** `alcove-hosted-apply`, in the environment `infra-hosted-apply`, reads and writes this root's state and lock objects and nothing else ([infra/account/README.md, Hosted apply role](../account/README.md#hosted-apply-role)).
 
   With no AWS provider in this root, nothing checks which AWS account the credentials belong to; the backend's bucket name binds the state to the account that owns it.
 
@@ -55,7 +55,7 @@ The relay host's names (`dns_only_names`, whose address records this root does n
 
 `.gitignore` in this directory keeps `.terraform/`, state, plan files, tfvars and `backend.hcl` out of a commit. Commit `.terraform.lock.hcl`, which `tofu init` writes: it pins the provider builds a later run installs.
 
-A plan prints the account ids and the resource names this repository otherwise keeps redacted. Do not paste plan output anywhere public.
+A plan run by hand prints the account ids unmasked, so do not paste its output anywhere public. What a workflow run's public log and summary mask, and what stays readable there: [infra/account/README.md](../account/README.md#what-a-runs-log-shows).
 
 ## Applying
 
@@ -63,7 +63,21 @@ A plan prints the account ids and the resource names this repository otherwise k
 2. **Read the plan.** Read every `will be destroyed` and `must be replaced` in it. `prevent_destroy` refuses to destroy or replace a record that serves a name, a Pages project or DNSSEC while its block is in the configuration, but removing the block removes the protection with it, and the Pages custom domains have none ([What it describes](#what-it-describes)).
 3. **Merge.** The apply waits for the maintainer's approval in `infra-hosted-apply`, then plans again and applies that plan in the same job.
 
-An apply that fails partway keeps in the state what it changed, and a new run applies the rest. How to start one, how the runs queue, what they print and what Dependabot's pull requests need: [infra/account/README.md](../account/README.md#the-infrastructure-workflows).
+An apply that fails partway keeps in the state what it changed, and [a run started by hand](#starting-a-run-by-hand) applies the rest. How the runs queue, what they print and what Dependabot's pull requests need: [infra/account/README.md](../account/README.md#the-infrastructure-workflows).
+
+### Starting a run by hand
+
+This plans and applies `staging` with the stored values, once the maintainer approves it in `infra-hosted-apply`:
+
+```sh
+gh workflow run infra_hosted.yaml --ref staging
+```
+
+GitHub accepts `gh workflow run` only for a workflow file that is on the default branch, `main`. While `infra_hosted.yaml` is not there, do this instead:
+
+- **A changed value:** store it in all three environments ([Changing a value](#changing-a-value)), then apply [by hand](#by-hand).
+- **A failed apply:** re-run the failed run (`gh run rerun <id> --failed`) while `staging` holds no newer change to this root, since a re-run applies that run's own commit. Otherwise apply [by hand](#by-hand).
+- **Drift:** apply [by hand](#by-hand) to put the declared setting back. A change to the configuration goes through a pull request, whose merge starts its own run.
 
 ### Changing a value
 
@@ -76,11 +90,7 @@ The values are in the `TFVARS_HOSTED` secret, not in the repository, so changing
    gh workflow run infra_drift.yaml --ref main
    ```
 
-2. Store it in `infra-plan` and `infra-hosted-apply` with the same command, then start the apply and approve it:
-
-   ```sh
-   gh workflow run infra_hosted.yaml --ref staging
-   ```
+2. Store it in `infra-plan` and `infra-hosted-apply` with the same command, then [start the apply](#starting-a-run-by-hand) and approve it.
 
 A value a merged change needs is stored in all three before the merge. Write each map on one line ([infra/account/README.md](../account/README.md#secrets)).
 
@@ -91,7 +101,7 @@ These take the maintainer's own machine:
 - **The tokens and secrets:** creating a Cloudflare token, and storing it and `TFVARS_HOSTED` in the GitHub environments.
 - **Adopting live resources** into a fresh state ([below](#adopting-the-live-resources)), and any `tofu state` command.
 - **The dashboard steps:** renaming a Pages project, and moving a zone between accounts or its DS record ([DNSSEC](#dnssec), [The order around the move](#the-order-around-the-move)).
-- **An apply while GitHub Actions is unavailable.** Apply `staging`'s tip and nothing else: the next workflow run applies `staging`, and so undoes anything it does not hold. The state's lock keeps the two from running at once.
+- **An apply without the workflow**, while GitHub Actions is unavailable or [no run can be started by hand](#starting-a-run-by-hand). Apply `staging`'s tip with the values `TFVARS_HOSTED` holds, and nothing else: the next workflow run applies those, and so undoes anything they do not hold. The state's lock keeps the two from running at once.
 
 ```sh
 cd infra/hosted
@@ -105,9 +115,19 @@ tofu apply hosted.tfplan
 
 `tofu init` and `tofu plan` run with the plan token. An apply whose plan changes a record, a zone setting, the redirect ruleset, DNSSEC or a Pages project runs with the apply token, exported as `CLOUDFLARE_API_TOKEN` for that apply alone; an apply whose plan lists no Cloudflare change runs with the plan token.
 
+### Changing state and values together
+
+A `tofu import` or `tofu state` change made by hand and a changed value reach the workflow separately, and a run between the two can plan to create, replace or remove live resources. For a change that needs both:
+
+1. See that no `infra_hosted.yaml` run is in progress or waiting for approval. Until the last step, merge nothing that changes this root and approve no run of it.
+2. Make the imports or state changes with the new values in `terraform.tfvars`, until a plan by hand shows only what you expect.
+3. Store those values in `TFVARS_HOSTED`'s three environments, and apply if the plan lists a change ([Changing a value](#changing-a-value)). Do this before opening or merging any pull request that touches this root.
+
+[Removing the second zone from this root](#removing-the-second-zone-from-this-root) stores the values first, for the reason given there.
+
 ### Adopting the live resources
 
-On a fresh state the resources already exist, so the first run adopts them into state rather than creating them: an apply that tried to create them would collide with the live ones. The maintainer does this by hand, with no apply run waiting for approval: import each once, after `tofu init` and before the first plan, until the plan lists nothing to create. The import needs the plan token and the maintainer's own AWS profile, since the plan role cannot write the state.
+On a fresh state the resources already exist, so the first run adopts them into state rather than creating them: an apply that tried to create them would collide with the live ones. The maintainer does this by hand, with no apply run waiting for approval: import each once, after `tofu init` and before any apply, then plan, and import whatever the plan still lists as a create but already exists live. The import needs the plan token and the maintainer's own AWS profile, since the plan role cannot write the state.
 
 A single live resource added to a state that already holds the others goes through a pull request instead, with an `import` block beside its declaration, removed once applied. Its pull request's plan lists it under `to import`, and the merge imports it. Name the ids by variable, as [`infra/relay-cloud/dns.tf`](../relay-cloud/dns.tf) does, since the repository is public:
 
@@ -141,7 +161,13 @@ tofu import cloudflare_pages_domain.production '<account-id>/<project-name>/<pro
 tofu import cloudflare_pages_domain.staging '<account-id>/<project-name>/<staging public name>'
 ```
 
-Renaming a Pages project is a dashboard step, not a change to `pages_project_name` alone: the provider replaces a project whose `name` changes, which `prevent_destroy` refuses. Rename the project in the dashboard, set the deploy variable that names it on both environments before any deploy runs, then `tofu state rm` the project and its domains and import them again under the new name with the ids above, and update `terraform.tfvars`; the next plan has no changes. The rename keeps the project's `pages.dev` address, so the records pointing at it need no change: the web application's project, `alcove-app`, answers at `alcove-link.pages.dev`, the address it was created with.
+Renaming a Pages project is a dashboard step, not a change to `pages_project_name` alone: the provider replaces a project whose `name` changes, which `prevent_destroy` refuses. With no run of this root able to start in between ([Changing state and values together](#changing-state-and-values-together)):
+
+1. Rename the project in the dashboard, and set the deploy variable that names it on both environments before any deploy runs.
+2. Update `terraform.tfvars`, then `tofu state rm` the project and its domains, in both zones, and import them again under the new name with the ids above. The next plan has no changes.
+3. Store the new name in `TFVARS_HOSTED`'s three environments ([Changing a value](#changing-a-value)). There is nothing to apply. A workflow run before this step fails, since the old name against the new state plans a replacement.
+
+The rename keeps the project's `pages.dev` address, so the records pointing at it need no change: the web application's project, `alcove-app`, answers at `alcove-link.pages.dev`, the address it was created with.
 
 A record id is the `id` of `GET https://api.cloudflare.com/client/v4/zones/<zone-id>/dns_records?name=<public name>`.
 
@@ -162,7 +188,7 @@ Import the ruleset only when the zone already has an entry point for the redirec
 
 Run `tofu plan -detailed-exitcode`. Its exit code is the answer: `0` the zone and the Pages project match this root, `2` they differ and the plan lists how, `1` the plan could not run. Read a `2` as follows:
 
-- **`~` on a `cloudflare_zone_setting`, or on `content` or `proxied` of a record.** An edge setting or a record was changed in the dashboard. Apply to put it back, by a manual run of the workflow (`gh workflow run infra_hosted.yaml --ref staging`), or change `cloudflare.tf` and apply, if the change was meant.
+- **`~` on a `cloudflare_zone_setting`, or on `content` or `proxied` of a record.** An edge setting or a record was changed in the dashboard. [Start a run by hand](#starting-a-run-by-hand) to put it back, or change `cloudflare.tf` and apply, if the change was meant.
 - **`~` on the Pages project or a domain.** A project setting was changed in the dashboard. The same choice.
 - **`~` on `cloudflare_ruleset.redirects` or `cloudflare_zone_dnssec.zone`.** A redirect rule or the DNSSEC setting was changed in the dashboard. The same choice; for DNSSEC, read [DNSSEC](#dnssec) first.
 - **Anything that must be replaced.** Stop and read it. `prevent_destroy` makes the plan fail for the records and the project rather than proposing it.
@@ -205,13 +231,23 @@ The second zone's DNSSEC follows the same order, around its move between account
 
 Until the baseline and site names are applied after the transfer, no name in the zone answers; once they are, the apex and the three site names serve their projects, and `www` answers only with a redirect to the apex.
 
-The site names' records, `cloudflare_dns_record.second_zone_www` and `cloudflare_zone_dnssec.second_zone` have `prevent_destroy`, so emptying `second_zone_id` or changing it to another zone's id fails the plan rather than proposing their removal. To stop managing the zone, or to point the root at a new id, `tofu state rm` each of its resources first; for DNSSEC, read [DNSSEC](#dnssec) before.
+The site names' records, `cloudflare_dns_record.second_zone_www` and `cloudflare_zone_dnssec.second_zone` have `prevent_destroy`, so emptying `second_zone_id` or changing it to another zone's id fails the plan rather than proposing their removal.
 
 Observed on the move: a Pages project takes custom domains in two zones at once. The apply of 2026-12-11 added the four second-zone `cloudflare_pages_domain` resources beside the first zone's with no error, and on 2026-12-14 the apex and the three site names each served their project's pages.
 
+### Removing the second zone from this root
+
+To stop managing the zone, with no run of this root able to start in between ([Changing state and values together](#changing-state-and-values-together)); for DNSSEC, read [DNSSEC](#dnssec) before:
+
+1. Empty the second-zone values in `terraform.tfvars` and store them in `TFVARS_HOSTED`'s three environments first. Until step 2, `prevent_destroy` fails any plan that reads them. In the other order, a run would plan to create every resource of the zone again.
+2. `tofu state rm` every second-zone resource in one command. With only the protected ones removed, a plan would destroy the rest.
+3. The next plan lists one change: the first zone's names stop redirecting, `www` apart ([Redirecting to the second zone](#redirecting-to-the-second-zone)). [Start a run](#starting-a-run-by-hand) to apply it.
+
+To point the root at a new id instead, `tofu state rm` every second-zone resource in one command, then follow [Adopting or creating it](#adopting-or-creating-it) with the new id, which stores the values once the imports are done.
+
 ### Adopting or creating it
 
-Set `second_zone_id`, `second_zone_apex`, `second_zone_public_names` and `second_zone_demo_name` in `terraform.tfvars` only once the zone is in the project's account, because before the move nothing of the second zone is in state. Leave `second_zone_dnssec` false, and plan with the plan token. Import the four zone settings, as the first zone's were, so the plan shows each one's change from the values the zone has:
+Set `second_zone_id`, `second_zone_apex`, `second_zone_public_names` and `second_zone_demo_name` in `terraform.tfvars` only once the zone is in the project's account, because before the move nothing of the second zone is in state. No run of this root may start until they are stored, below ([Changing state and values together](#changing-state-and-values-together)): with the old values, it would plan to remove what the imports added. Leave `second_zone_dnssec` false, and plan with the plan token. Import the four zone settings, as the first zone's were, so the plan shows each one's change from the values the zone has:
 
 ```sh
 tofu import 'cloudflare_zone_setting.second_zone_ssl[0]' '<zone-id>/ssl'
@@ -220,7 +256,9 @@ tofu import 'cloudflare_zone_setting.second_zone_min_tls_version[0]' '<zone-id>/
 tofu import 'cloudflare_zone_setting.second_zone_hsts[0]' '<zone-id>/security_header'
 ```
 
-The records, the Pages custom domains and the redirect entry point are created by the apply. Before it, list what the zone holds with the requests in [Adopting the live resources](#adopting-the-live-resources), against the second zone's id: a record at `www`, at the apex or at a site name, an `MX`, an SPF or DMARC `TXT`, or a `CAA` record, or an entry point for the redirect phase, is deleted or imported under the name `second_zone.tf` or `second_zone_sites.tf` gives it, with the id forms above and `[0]` or `["<name>"]` after the resource name. A record at the apex or at a site name of type `A`, `AAAA` or `CNAME` collides with the site name's record. List each Pages project's custom domains too (`GET .../accounts/<account-id>/pages/projects/<project-name>/domains`): a second-zone name already there is imported with the Pages domain id form above, as `'cloudflare_pages_domain.second_zone_public_name["production"]'`, `["staging"]`, `cloudflare_pages_domain.second_zone_site[0]` or `cloudflare_pages_domain.second_zone_demo[0]`. The apply runs with the apply token.
+The records, the Pages custom domains and the redirect entry point are created by the apply. Before it, list what the zone holds with the requests in [Adopting the live resources](#adopting-the-live-resources), against the second zone's id: a record at `www`, at the apex or at a site name, an `MX`, an SPF or DMARC `TXT`, or a `CAA` record, or an entry point for the redirect phase, is deleted or imported under the name `second_zone.tf` or `second_zone_sites.tf` gives it, with the id forms above and `[0]` or `["<name>"]` after the resource name. A record at the apex or at a site name of type `A`, `AAAA` or `CNAME` collides with the site name's record. List each Pages project's custom domains too (`GET .../accounts/<account-id>/pages/projects/<project-name>/domains`): a second-zone name already there is imported with the Pages domain id form above, as `'cloudflare_pages_domain.second_zone_public_name["production"]'`, `["staging"]`, `cloudflare_pages_domain.second_zone_site[0]` or `cloudflare_pages_domain.second_zone_demo[0]`.
+
+Once the plan by hand lists only what the next paragraph describes, store the values in `TFVARS_HOSTED`'s three environments and apply, as [Changing a value](#changing-a-value) sets out, before any pull request or merge that touches this root.
 
 With the four settings imported and nothing else in the zone, the plan with `second_zone_dnssec` false changes the four settings whose values differ from the baseline ([as measured](#the-second-zone-as-measured), all four) and adds 23 resources: the nine of the baseline (`www`, the redirect entry point, DMARC, two `CAA`, and a null MX and SPF on the apex and `www`), and fourteen for the site names (four records, four Pages custom domains, and a null MX and SPF on each of the three names). It changes and destroys nothing in the first zone, apart from the first zone's minimum TLS version when its value differs ([Adopting the live resources](#adopting-the-live-resources)).
 
@@ -230,9 +268,9 @@ The zone is held in another Cloudflare account until its registration moves to t
 
 1. **Before the move:** the DS record is removed at the registrar, and DNSSEC is turned off in the source account only after the registry's DS TTL has passed since the removal (`dig DS alcoveproject.org` shows the TTL). No name in the zone answers, so nothing is lost while it is unsigned.
 2. **The move.**
-3. **The zone id:** after the move, read the zone's id in the project's account and set `second_zone_id`, `second_zone_apex`, `second_zone_public_names` and `second_zone_demo_name`, then import or create the resources as above. If its name servers differ from those [measured](#the-second-zone-as-measured), check that the registry names the new ones (`dig +short NS alcoveproject.org`) before going on.
-4. **The baseline, site names and redirect:** plan and apply with `second_zone_dnssec` false, then re-plan with `-detailed-exitcode`, which exits `0`. The one apply creates the second zone's names and turns on the redirect from the first zone's ([Redirecting to the second zone](#redirecting-to-the-second-zone)), so the old names redirect before the new names' certificates are issued, and a redirected request reaches a name that does not serve yet. On this deployment the names already serve, from an apply of 2026-12-11 that declared no redirect, so its next apply only turns the redirect on. Read each new Pages custom domain's `status` (`GET .../accounts/<account-id>/pages/projects/<project-name>/domains/<name>`) until it is `active`, then check that each name serves `/.well-known/security.txt` as `text/plain` and that `www` answers with a `301` to the apex, then read each name's certificate issuer as [Certificate authorities](#certificate-authorities) describes and compare it with the CAA set.
-5. **DNSSEC:** set `second_zone_dnssec` to true and apply, so Cloudflare signs the zone.
+3. **The zone id:** after the move, read the zone's id in the project's account and set `second_zone_id`, `second_zone_apex`, `second_zone_public_names` and `second_zone_demo_name`, then import what the zone already holds and store the values, as [Adopting or creating it](#adopting-or-creating-it) sets out. If its name servers differ from those [measured](#the-second-zone-as-measured), check that the registry names the new ones (`dig +short NS alcoveproject.org`) before going on.
+4. **The baseline, site names and redirect:** apply the values stored in step 3, `second_zone_dnssec` false among them, then re-plan with `-detailed-exitcode`, which exits `0`. The one apply creates the second zone's names and turns on the redirect from the first zone's ([Redirecting to the second zone](#redirecting-to-the-second-zone)), so the old names redirect before the new names' certificates are issued, and a redirected request reaches a name that does not serve yet. On this deployment the names already serve, from an apply of 2026-12-11 that declared no redirect, so its next apply only turns the redirect on. Read each new Pages custom domain's `status` (`GET .../accounts/<account-id>/pages/projects/<project-name>/domains/<name>`) until it is `active`, then check that each name serves `/.well-known/security.txt` as `text/plain` and that `www` answers with a `301` to the apex, then read each name's certificate issuer as [Certificate authorities](#certificate-authorities) describes and compare it with the CAA set.
+5. **DNSSEC:** set `second_zone_dnssec` to true, store it and apply ([Changing a value](#changing-a-value)), so Cloudflare signs the zone.
 6. **The DS record:** Cloudflare Registrar adds the DS record itself, and its DNSSEC card offers no control to add it ("DNSSEC is pending while we automatically add the DS record on your domain.", 2026-12-11). Check that the registry publishes the one the resource shows (`ds`) with `dig DS alcoveproject.org`, then check it from a validating resolver: `dig @1.1.1.1 alcoveproject.org SOA +dnssec` answers with the `ad` flag. On the move, the DS record did not reach the registry for about two and a half days, until DNSSEC was turned off and on again; which of the two restarts published it is not known.
 
 Before any name in the zone serves, read its plan, its Logpush jobs and its Web Analytics in the project's account, and correct what [PRIVACY.md](../../PRIVACY.md#hosted-web-application) states for it. On 2026-12-14 the plan token was refused both the Logpush and the Web Analytics read (Cloudflare error `10000`), and the maintainer read them in the dashboard instead: no Logpush job, and Web Analytics real user measurements enabled, excluding visitor data in the EU, which the maintainer turned off.

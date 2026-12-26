@@ -267,7 +267,7 @@ Each calls `.github/workflows/tofu_root.yaml`, which runs one root in the enviro
 - **Dependabot's pull requests:** GitHub gives a run Dependabot started no environment secret, so its plan fails with `Credentials could not be loaded` once approved. A run started by a maintainer's push to the same branch plans it (both observed 2026-12-24, on the relay root).
 - **Applies queue:** for each root, one apply runs at a time, and GitHub keeps one more waiting; a newer push replaces the waiting run, and its plan covers both changes.
 - **Drift:** a difference or an error fails the scheduled run, and GitHub's notice of the failed run is the alert. The run's summary shows the plan.
-- **A failed apply:** what it changed before it failed is in the state, and a new run of the workflow on `staging` (`gh workflow run <file> --ref staging`) plans and applies the rest. Do not re-run the failed run once `staging` has moved on: a re-run applies that run's own, older commit.
+- **A failed apply:** what it changed before it failed is in the state, and a new run of the workflow on `staging` (`gh workflow run <file> --ref staging`) plans and applies the rest. When GitHub refuses that command: [infra/hosted/README.md](../hosted/README.md#starting-a-run-by-hand). Do not re-run the failed run once `staging` has moved on: a re-run applies that run's own, older commit.
 - **A missing secret:** a run with no `TFVARS_<ROOT>` stops before `tofu init` with `The environment has no TFVARS_<ROOT> secret.`, and one with no `CLOUDFLARE_API_TOKEN` fails at the plan. Neither changes anything.
 
 ### Secrets

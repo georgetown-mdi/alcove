@@ -4,19 +4,9 @@
 account_id         = "<the member account's 12-digit id>"
 cloudflare_zone_id = "<Cloudflare zone id>"
 
-relay_names = {
-  turn      = "<turn name>"
-  signal    = "<signal name>"
-  relay     = "<relay name>"
-  registrar = "<registrar name>"
-}
+relay_names = { turn = "<turn name>", signal = "<signal name>", relay = "<relay name>", registrar = "<registrar name>" }
 
-relay_record_ids = {
-  turn      = "<record id of the turn name's A record>"
-  signal    = "<record id of the signal name's A record>"
-  relay     = "<record id of the relay name's A record>"
-  registrar = "<record id of the registrar name's A record>"
-}
+relay_record_ids = { turn = "<record id of the turn name's A record>", signal = "<record id of the signal name's A record>", relay = "<record id of the relay name's A record>", registrar = "<record id of the registrar name's A record>" }
 
 # The address the four names resolve to, normally the relay_address output.
 relay_record_address = "<IPv4 address>"
