@@ -9,9 +9,10 @@
 //
 // On the base support/fips-ubi9/Dockerfile pins, which a release publishes an
 // image on, it also fails when what it built still describes itself as the base
-// does, or has a package the base has not, and prints the labels, size, package
-// tools and packages of what it built, the build's time, and the size of the
-// -fips image.
+// does, has a package the base has not, or comes from a base whose package
+// manager would install an unsigned package. It prints the labels, size, package
+// tools and packages of what it built, the build's time, the base's repository
+// configuration, and the size of the -fips image.
 // --build-only builds on that base alone, and runs nothing but those checks.
 //
 // Run by fips_base_image.yaml on the -fips image it just built, and with
@@ -199,6 +200,49 @@ export function publishedImageProblems(packageList, base, built) {
   ];
 }
 
+/** The sections of a dnf configuration, each as `[name, settings]`. */
+function dnfSections(text) {
+  const sections = [];
+  let last;
+  for (const line of text.split("\n")) {
+    if (/^\s*([#;]|$)/.test(line)) continue;
+    const header = /^\[(.+)\]\s*$/.exec(line);
+    const setting = /^(\w+)\s*=\s*(.*?)\s*$/.exec(line);
+    const settings = sections.at(-1)?.[1];
+    if (header) {
+      sections.push([header[1], {}]);
+      last = undefined;
+    } else if (setting && settings) {
+      last = setting[1];
+      settings[last] = setting[2];
+    } else if (/^\s/.test(line) && last !== undefined) {
+      settings[last] = `${settings[last]} ${line.trim()}`.trim();
+    }
+  }
+  return sections;
+}
+
+/**
+ * Why microdnf could install an unsigned package, given the text of its
+ * dnf.conf and of its .repo files: an enabled repository whose signature check
+ * is not on, or that names no key. A repository is enabled unless it says
+ * otherwise, and the check is off where neither it nor `[main]` states it.
+ */
+export function unsignedPackageProblems(conf, repos) {
+  const main = Object.fromEntries(dnfSections(conf)).main ?? {};
+  const enabled = dnfSections(repos).filter(
+    ([name, { enabled: value = "1" }]) =>
+      name !== "main" && !/^(0|no|false|off)$/i.test(value),
+  );
+  if (enabled.length === 0) return ["the base image enables no repository"];
+  return enabled.flatMap(([name, { gpgcheck = main.gpgcheck, gpgkey }]) => [
+    ...(/^(1|yes|true|on)$/i.test(gpgcheck ?? "")
+      ? []
+      : [`the repository ${name} does not check package signatures`]),
+    ...(gpgkey ? [] : [`the repository ${name} names no gpgkey`]),
+  ]);
+}
+
 const captured = (args) => {
   const { stdout } = run("docker", args, ["ignore", "pipe", "inherit"]);
   console.log(stdout);
@@ -213,9 +257,24 @@ const readImage = (packageList, name) => ({
   packages: captured(dockerQueryArgv(packageList, name)),
 });
 
+/** The files `pattern` matches in the image `name`, joined and printed. */
+const readFiles = (name, pattern) =>
+  captured([
+    "run",
+    "--rm",
+    "--user",
+    "0",
+    "--entrypoint",
+    "sh",
+    name,
+    "-ec",
+    `for file in ${pattern}; do if [ -e "$file" ]; then cat "$file"; echo; fi; done`,
+  ]);
+
 /**
  * Prints what a page about the image is written from, and fails when the image
- * differs from its base in its packages or still has its base's labels.
+ * differs from its base in its packages or still has its base's labels, or when
+ * the base would let read-module.sh install an unsigned package.
  */
 function checkPublishedImage(base, image, alcoveImage) {
   run("docker", ["pull", "--quiet", base.image]);
@@ -236,11 +295,17 @@ function checkPublishedImage(base, image, alcoveImage) {
     "-c",
     'for tool in npm npx corepack microdnf; do command -v "$tool" || echo "no $tool"; done',
   ]);
-  const problems = publishedImageProblems(
-    base.packageList,
-    readImage(base.packageList, base.image),
-    readImage(base.packageList, image),
-  );
+  const problems = [
+    ...unsignedPackageProblems(
+      readFiles(base.image, "/etc/dnf/dnf.conf"),
+      readFiles(base.image, "/etc/yum.repos.d/*.repo"),
+    ),
+    ...publishedImageProblems(
+      base.packageList,
+      readImage(base.packageList, base.image),
+      readImage(base.packageList, image),
+    ),
+  ];
   if (problems.length > 0)
     throw new Error(`${image} cannot be published:\n${problems.join("\n")}`);
 }

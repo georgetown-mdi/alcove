@@ -23,6 +23,7 @@ import {
   expectedReport,
   publishedImageProblems,
   runsExpectedNode,
+  unsignedPackageProblems,
 } from "./fips-base-smoke.mjs";
 import { ubi9Labels } from "./fips-ubi9-labels.mjs";
 
@@ -225,6 +226,55 @@ describe("reading a base image's FIPS module", () => {
     const { status, stderr } = readModule();
     expect(status).toBe(1);
     expect(stderr).toContain("Installing the openssl command replaced");
+  });
+});
+
+describe("whether a base's package manager checks signatures", () => {
+  const KEY = "gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-vendor";
+  const ON = "[main]\ngpgcheck=1\n";
+  const repo = (...lines) => `[repo]\nname=A repository\n${lines.join("\n")}\n`;
+  const OFF = "the repository repo does not check package signatures";
+
+  it.each([
+    ["on in the repository", "[main]\n", repo("gpgcheck = True", KEY), []],
+    ["inherited from main", ON, repo("enabled=1", KEY), []],
+    ["off over an on main", ON, repo("gpgcheck=0", KEY), [OFF]],
+    ["stated nowhere", "", repo(KEY), [OFF]],
+    ["empty over an on main", ON, repo("gpgcheck=", KEY), [OFF]],
+    ["commented out", "[main]\n#gpgcheck=1\n", repo(KEY), [OFF]],
+    ["on with no gpgkey", ON, repo(), ["the repository repo names no gpgkey"]],
+    [
+      "on with an empty gpgkey",
+      ON,
+      repo("gpgkey="),
+      ["the repository repo names no gpgkey"],
+    ],
+    [
+      "on with its gpgkey on the next line",
+      ON,
+      repo("gpgkey=", "  file:///etc/pki/rpm-gpg/RPM-GPG-KEY-vendor"),
+      [],
+    ],
+    [
+      "off in a disabled repository",
+      ON,
+      `${repo(KEY)}\n[other]\nenabled = 0\ngpgcheck=0\n`,
+      [],
+    ],
+    [
+      "off in the second of two repositories",
+      ON,
+      `${repo(KEY)}\n[other]\ngpgcheck=0\n${KEY}\n`,
+      ["the repository other does not check package signatures"],
+    ],
+    [
+      "on, with every repository disabled",
+      ON,
+      repo("enabled=0", KEY),
+      ["the base image enables no repository"],
+    ],
+  ])("reads a check that is %s", (_label, conf, repos, problems) => {
+    expect(unsignedPackageProblems(conf, repos)).toEqual(problems);
   });
 });
 

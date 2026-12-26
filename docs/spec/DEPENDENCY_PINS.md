@@ -649,9 +649,13 @@ every build of the image, a release's included.
   repositories the base names, at whatever version they serve. On 2026-12-26 that
   was `openssl-1:3.5.10-1.el9_9` from `ubi-9-baseos-rpms`, and no other package.
   A repository that does not answer fails the build, and so the release.
-- **What vouches for it:** Red Hat's package signature, which `microdnf` checks
-  against the keys in the base. No digest or version is pinned here, and no build
-  has tried a package with a bad signature.
+- **What vouches for it:** Red Hat's package signature. No digest or version is
+  pinned here. `scripts/fips-base-smoke.mjs` reads `/etc/dnf/dnf.conf` and
+  `/etc/yum.repos.d/*.repo` in the pinned base, prints them, and fails when an
+  enabled repository has `gpgcheck` off or stated nowhere, or names no `gpgkey`.
+  `fips_base_image.yaml` runs that on amd64, and the release workflow's dry run
+  on amd64 and arm64; a release does not repeat it. It reads the settings alone:
+  no build has tried a package with a bad signature.
 - **What reaches the image:** one file, `/etc/alcove/fips-module.env`, holding the
   module's name, version, package and sha256. The rest of the stage is discarded.
   The build and the entrypoint read that file as shell assignments, so a hostile

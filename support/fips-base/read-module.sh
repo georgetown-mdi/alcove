@@ -23,8 +23,6 @@ if [ "$(sha256sum "$so" | cut -d' ' -f1)" != "$sha256" ]; then
 fi
 # Asked by path and with no configuration, so the answer is about $so whatever
 # else the base's environment points OpenSSL at.
-# Asked by path and with no configuration, so the answer is about $so whatever
-# else the base's environment points OpenSSL at.
 providers="$(OPENSSL_CONF=/dev/null openssl list -providers \
   -provider-path "$(dirname "$so")" -provider fips)" || {
   echo "The base image's FIPS provider did not load. Reinstall its vendor's FIPS provider package in the base image, then build again." >&2
