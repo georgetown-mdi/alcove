@@ -62,7 +62,7 @@ Only the response status is read:
 | Answer | Exit | Reasoning |
 |--------|------|-----------|
 | `408`, `429`, `502`, `503`, `504`, or `524`; no answer within the time for one ask; or a connection closed before an answer | none until the limit, then 69 (`ConnectionError`, kind `transport`) | The server may still be starting: asked again |
-| No connection -- the name did not resolve, the connection was refused or timed out, or an HTTP proxy did not open one, whatever status it answered `CONNECT` with | 69 on the first ask; on a later one, as the row above | On the first, `host` or `port` may be wrong; a later one follows an ask that got through |
+| No connection -- the name did not resolve, the connection was refused or timed out, or an HTTP proxy did not open one, whatever status it answered `CONNECT` with (a proxy that resets the connection instead reads as the row above) | 69 on the first ask; on a later one, as the row above | On the first, `host` or `port` may be wrong; a later one follows an ask that got through |
 | Any other `5xx`, a TLS failure, or an answer that is not HTTP | 69, at once | A later run can succeed |
 | `401` or `403` | 64 (`UsageError`) | The endpoint refused the credential in `auth` |
 | A redirect (3xx, or `opaqueredirect`), or any other non-2xx status | 64 (`UsageError`) | Fix `host`, `port`, or `path` |
@@ -96,6 +96,7 @@ The run connects at once, and each connection waits only its own short time, so 
 
 **Repeated calls.**
 Each party's run asks independently, in either order and possibly at the same time, and each may ask many times: at most one ask every 15 seconds for 11 minutes.
+One ask can reach the endpoint as two requests a few milliseconds apart: `fetch` itself sends it again, to the same host, after a `421` answer or a refused HTTP/2 stream.
 An ask Alcove gave up on may still be running in the service when the next arrives.
 So the endpoint must accept an ask that lands while the server is already starting, without starting it a second time or restarting it, and must answer `2xx` to one that lands once the server is live.
 
