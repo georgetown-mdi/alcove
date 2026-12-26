@@ -1145,8 +1145,8 @@ function AcceptorInvitationScreen({
   const offered = ready
     ? acceptorOfferedControls(decode.invitation)
     : undefined;
-  // The kept file's identity and deduplicate, read from alcove config show on
-  // entering the review and consent steps and on a return to the tab.
+  // The kept file's identity and deduplicate, read on entering the review and
+  // consent steps and on a return to the tab.
   const keptFileSettings = useWorkingFolderSettings(
     consoleBuild &&
       keptConfiguration !== undefined &&

@@ -12,7 +12,6 @@ import {
   getDefaultLinkageTerms,
   precisionFloorLabel,
 } from "@alcove/standardization/builtInLinkageTerms";
-import { CONFIG_SHOW_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { unusedCommonIdNote } from "@alcove/standardization/standardization";
 
@@ -432,7 +431,7 @@ function stubConfigRoute(
      * its answer was lost. */
     afterApply?: unknown;
     secretsEntries?: Array<{ name: string; kind: "dir" | "file" }>;
-    /** The body `GET /api/jobs/config/show` answers, no file by default. */
+    /** The body `GET /api/jobs/config/values` answers, no file by default. */
     configShow?: unknown;
     /** What that route answers once a save was written. */
     configShowAfterSave?: unknown;
@@ -480,7 +479,6 @@ function stubConfigRoute(
             folder = mount.folders[written];
             folderShown = {
               present: true,
-              version: CONFIG_SHOW_OUTPUT_VERSION,
               settings: [
                 { key: "connection.path", source: "file", value: written },
               ],
@@ -615,7 +613,7 @@ function stubConfigRoute(
           boundIdentity: "County Health",
         });
       }
-      if (url === "/api/jobs/config/show")
+      if (url === "/api/jobs/config/values")
         return json(
           (saved ? mount.configShowAfterSave : undefined) ??
             folderShown ??
@@ -1361,7 +1359,6 @@ describe("the open configuration over the files it is derived across", () => {
   async function editOtherHost(host: string): Promise<void> {
     const shown = (value: string) => ({
       present: true,
-      version: CONFIG_SHOW_OUTPUT_VERSION,
       settings: [
         { key: "connection.channel", source: "file", value: "webrtc" },
         { key: "connection.server.host", source: "file", value },
@@ -2222,7 +2219,6 @@ describe("the open configuration over the files it is derived across", () => {
         ],
         configShow: {
           present: true,
-          version: CONFIG_SHOW_OUTPUT_VERSION,
           settings: [
             { key: "connection.channel", source: "file", value: "sftp" },
           ],
@@ -2369,7 +2365,6 @@ describe("the open configuration over the files it is derived across", () => {
         ],
         configShow: {
           present: true,
-          version: CONFIG_SHOW_OUTPUT_VERSION,
           settings: [
             { key: "connection.channel", source: "file", value: "filedrop" },
             { key: "connection.path", source: "file", value: "/first" },

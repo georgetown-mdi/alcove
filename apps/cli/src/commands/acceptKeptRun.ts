@@ -18,6 +18,7 @@ import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { ExchangeDataSpec } from "@alcove/core/exchange";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { getLogger } from "@alcove/untrusted-text/logger";
+import { invalidExchangeSpecError } from "@alcove/party-files/configAsWritten";
 import { readConfigDocument } from "@alcove/party-files/configDocument";
 import {
   pathsAsWritten,
@@ -36,7 +37,6 @@ import {
 } from "../config";
 import {
   assertNoConnectionPlaceholder,
-  invalidExchangeSpecError,
   reportConnectionFlags,
 } from "../config/exchangeConfig";
 import { relayCredentialForRun } from "../connection/webrtc/weriftPeer";

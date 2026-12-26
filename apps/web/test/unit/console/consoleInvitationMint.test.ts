@@ -289,6 +289,12 @@ describe("mintConsoleInvitation", () => {
       },
     ],
     [
+      "a refusal of the alcove.yaml already in the working folder",
+      400,
+      { reason: "kept-configuration-refused", detail: "bad key" },
+      { kind: "kept-file-refused", detail: "bad key" },
+    ],
+    [
       "a refusal about the console's state",
       400,
       { reason: "coordination-server-changed" },
@@ -480,6 +486,21 @@ describe("consoleInvitationMintAlert", () => {
         "that file as it is. Check that file and your input file, then " +
         "choose Create invitation again.",
     );
+  });
+
+  test("a kept file the console cannot read gives the reason, escaped, and what to do", () => {
+    expect(
+      consoleInvitationMintAlert({
+        kind: "kept-file-refused",
+        detail: "config file alcove.yaml is not valid: bad \u202e key",
+      }),
+    ).toEqual({
+      title: "The invitation was not created",
+      message:
+        "The console could not read the alcove.yaml in your working folder. " +
+        "Config file alcove.yaml is not valid: bad \\u202e key. Fix " +
+        "alcove.yaml, then choose Create invitation again.",
+    });
   });
 
   test("a refusal over both kept files points to opening the configuration, and names what it wrote and could not remove", () => {

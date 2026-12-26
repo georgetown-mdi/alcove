@@ -5,7 +5,7 @@ import { route as ConfigCheckRoute } from "./routes/config/check";
 import { route as ConfigPreviewTermsRoute } from "./routes/config/preview-terms";
 import { route as ConfigRoute } from "./routes/config";
 import { route as ConfigSettingsRoute } from "./routes/config/settings";
-import { route as ConfigShowRoute } from "./routes/config/show";
+import { route as ConfigValuesRoute } from "./routes/config/values";
 import { route as ConsoleIdRoute } from "./routes/console-id";
 import { route as CoverageRoute } from "./routes/inputs/coverage";
 import { route as EventsRoute } from "./routes/$jobId/events";
@@ -55,7 +55,7 @@ const JOB_API_PREFIX = "/api/jobs";
 export const jobRoutes: ReadonlyArray<JobRouteDefinition> = [
   JobsRoute,
   ConfigRoute,
-  ConfigShowRoute,
+  ConfigValuesRoute,
   ConfigSettingsRoute,
   ConfigCheckRoute,
   TermsUpdateRoute,

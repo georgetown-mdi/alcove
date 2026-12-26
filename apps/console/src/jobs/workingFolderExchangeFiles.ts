@@ -289,16 +289,6 @@ export function workingFolderExchangeFileDigests(
     : undefined;
 }
 
-/** Whether the working folder's `alcove.yaml`, read once without following a
- * link, names a `key_store`, under either spelling of its key. */
-export function workingFolderNamesKeyStore(dataRoot: string): boolean {
-  const document = workingFolderDocument(dataRoot);
-  return (
-    document !== undefined &&
-    (document.key_store !== undefined || document.keyStore !== undefined)
-  );
-}
-
 /**
  * Whether the working folder's pair is the one `expected` describes: the
  * configuration's bytes match `expected.config`, and, unless the secret is in

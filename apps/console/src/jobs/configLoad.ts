@@ -62,7 +62,9 @@ import {
   relayUrlRefusalSentences,
   spaceAfterColonSentences,
 } from "@alcove/core/config/exchangeDocumentRefusal";
+import { UsageError } from "@alcove/errors/errors";
 import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
+import { readConfigAsWritten } from "@alcove/party-files/configAsWritten";
 import { selectRunRelay } from "@alcove/core/relayCredential";
 
 import {
@@ -89,14 +91,15 @@ import {
   defaultSigningIdentity,
   signingIdentityDirectories,
 } from "./signingIdentity";
+import { jobPathPresent, resolveWorkdirFile } from "./workdir";
 import {
   jobRendezvousLegs,
   rendezvousHoldsAnyDirectory,
   rendezvousHoldsDirectory,
 } from "./jobRendezvous";
 import { isPathWithin } from "./pathContainment";
-import { resolveWorkdirFile } from "./workdir";
 import { settingsWithNoControl } from "./otherSettings";
+import { sharedCodeRefusalDetail } from "./consoleRelayRewrite";
 import { unreadableCredentialFields } from "./credentialReadability";
 
 import type {
@@ -106,6 +109,7 @@ import type {
   InPlaceSigningIdentity,
   OpenedChannel,
 } from "@alcove/console-job-api/disclosedConfiguration";
+import type { ConfigAsWritten } from "@alcove/party-files/configAsWritten";
 import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { FileSyncOptions } from "@alcove/connection-settings/connection";
@@ -752,6 +756,32 @@ export function mountedExchangeDocument(
   const source = mountedConfigurationSource(dataRoot);
   if (source === null) return null;
   return { source, document: parsedDocument(parsedYaml(source)) };
+}
+
+/**
+ * The mounted `alcove.yaml` as it is now, read and validated by the code
+ * `alcove config show` reads it with, and refused with that code's reason.
+ * Null where nothing is at the name.
+ *
+ * @throws {ConfigurationLoadRefusedError} when something is there and is not a
+ *   configuration that code reads.
+ */
+export function mountedConfigurationAsWritten(
+  dataRoot: string,
+): ConfigAsWritten | null {
+  const source = mountedConfigurationSource(dataRoot);
+  if (source === null) {
+    const filePath = resolveWorkdirFile(dataRoot, JOB_FILE_NAMES.config);
+    if (filePath !== null && jobPathPresent(filePath))
+      throw new ConfigurationLoadRefusedError(UNREADABLE_CONFIGURATION_MESSAGE);
+    return null;
+  }
+  try {
+    return readConfigAsWritten(JOB_FILE_NAMES.config, { source });
+  } catch (error) {
+    if (!(error instanceof UsageError)) throw error;
+    throw new ConfigurationLoadRefusedError(sharedCodeRefusalDetail(error));
+  }
 }
 
 /**

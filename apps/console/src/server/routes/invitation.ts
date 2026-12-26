@@ -1,6 +1,11 @@
 import {
+  INVITATION_REFUSED_REASON,
+  KEPT_CONFIGURATION_REFUSED_REASON,
+} from "@alcove/console-job-api/consoleInvitation";
+import {
   InvitationFilesLeftError,
   InvitationRefusedError,
+  KeptConfigurationRefusedError,
 } from "@jobs/jobErrors";
 import {
   MAX_JOB_BODY_BYTES,
@@ -8,7 +13,6 @@ import {
   readJobRequestBody,
 } from "@jobs/routeSupport";
 import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
-import { INVITATION_REFUSED_REASON } from "@alcove/console-job-api/consoleInvitation";
 import { jobInvitationRequestSchema } from "@alcove/console-job-api/intentSchemas";
 
 import { defineJobRoute } from "../jobRoute";
@@ -18,6 +22,7 @@ import { createErrorResponse } from "./index";
 import type {
   InvitationFailedBody,
   InvitationRefusedBody,
+  KeptConfigurationRefusedBody,
   MintedConsoleInvitation,
 } from "@alcove/console-job-api/consoleInvitation";
 
@@ -31,9 +36,9 @@ import type {
  * byte cap. `201 { token, filesKept, locklessRendezvous? }`, `filesKept`
  * naming the exchange files already in the working folder before the CLI ran,
  * and `locklessRendezvous`, over a kept `alcove.yaml`, whether that file turns
- * the lockless rendezvous on. Over a kept `alcove.yaml` the console first asks
- * `alcove config show` for the file's settings, and that command's refusal
- * answers as `alcove invite`'s does. A child that exited non-zero is a `400 {
+ * the lockless rendezvous on. A kept `alcove.yaml` the console cannot read is
+ * a `400 { reason: "kept-configuration-refused", detail }`, and no child runs.
+ * A child that exited non-zero is a `400 {
  * reason: "invitation-refused", cliMessage, filesLeft, filesKept }`, `filesLeft`
  * naming the exchange files the console could not remove after it and
  * `filesKept` those already there before it ran. Any other failure
@@ -63,6 +68,13 @@ export const route = defineJobRoute({
             cliMessage: error.cliMessage,
             filesLeft: [...error.filesLeft],
             filesKept: [...error.filesKept],
+          };
+          return jobJsonResponse(refused, 400);
+        }
+        if (error instanceof KeptConfigurationRefusedError) {
+          const refused: KeptConfigurationRefusedBody = {
+            reason: KEPT_CONFIGURATION_REFUSED_REASON,
+            detail: error.detail,
           };
           return jobJsonResponse(refused, 400);
         }

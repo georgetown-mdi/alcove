@@ -326,7 +326,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "line.",
   },
   {
-    file: "apps/cli/src/config/exchangeConfig.ts",
+    file: "packages/party-files/src/configAsWritten.ts",
     anchor: "configReadRefusal",
     raises: "OperatorConfigError",
     interpolates: ["configFile"],
@@ -336,7 +336,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "The rest is fixed prose naming the command that writes one.",
   },
   {
-    file: "apps/cli/src/config/exchangeConfig.ts",
+    file: "packages/party-files/src/configAsWritten.ts",
     anchor: "configReadRefusal",
     raises: "OperatorConfigError",
     interpolates: ["configFile", "errnoClause(failure.code)"],
@@ -348,7 +348,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "quoted.",
   },
   {
-    file: "apps/cli/src/config/exchangeConfig.ts",
+    file: "packages/party-files/src/configAsWritten.ts",
     anchor: "configReadRefusal",
     raises: "OperatorConfigError",
     interpolates: ["at", "configFile"],
@@ -361,7 +361,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "document reaches the message.",
   },
   {
-    file: "apps/cli/src/config/exchangeConfig.ts",
+    file: "packages/party-files/src/configAsWritten.ts",
     anchor: "invalidExchangeSpecError",
     raises: "OperatorConfigError",
     interpolates: ["configFile", "describeConfigSchemaError(err)"],

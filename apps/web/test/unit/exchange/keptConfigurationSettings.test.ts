@@ -155,14 +155,14 @@ describe("the kept alcove.yaml's settings as the page lists them", () => {
     expect(row.value).not.toContain("\u001b");
   });
 
-  test("a refusal states the console's sentence, the CLI's reason, and what to do", () => {
+  test("a refusal states the console's sentence, the reason, and what to do", () => {
     const text = keptConfigurationRefusal({
       kind: "refused",
-      error: "alcove config show could not read it.",
-      cliMessage: "bad key",
+      error: "The console could not read it.",
+      detail: "bad key",
     });
     expect(text).toBe(
-      "alcove config show could not read it. Bad key. Fix alcove.yaml, " +
+      "The console could not read it. Bad key. Fix alcove.yaml, " +
         "then open this step again.",
     );
   });
@@ -175,8 +175,8 @@ describe("the kept alcove.yaml's settings as the page lists them", () => {
       keptConfigurationView({ kind: "shown", settings: SETTINGS }),
     ).toEqual(SHOWN);
     expect(
-      keptConfigurationView({ kind: "refused", error: "e", cliMessage: null }),
-    ).toEqual({ kind: "refused", error: "e", cliMessage: null });
+      keptConfigurationView({ kind: "refused", error: "e", detail: null }),
+    ).toEqual({ kind: "refused", error: "e", detail: null });
   });
 
   test("the one line says the file's terms, connection and settings apply", () => {
@@ -315,7 +315,7 @@ describe("the create step", () => {
     const refused: KeptConfigurationView = {
       kind: "refused",
       error: "e",
-      cliMessage: null,
+      detail: null,
     };
     const shape = reviewCreateKeptControls({
       keptConfiguration: refused,
@@ -349,7 +349,7 @@ describe("the transport an invitation over a kept alcove.yaml runs on", () => {
   });
 
   test.each(["sftp", "filedrop", "webrtc"] as const)(
-    "is the file's connection.channel as config show lists it: %s",
+    "is the file's connection.channel as the console lists it: %s",
     (channel) => {
       expect(keptConfigurationTransport(keptOn(channel))).toBe(channel);
     },
@@ -362,7 +362,7 @@ describe("the transport an invitation over a kept alcove.yaml runs on", () => {
       keptConfigurationTransport({
         kind: "refused",
         error: "e",
-        cliMessage: null,
+        detail: null,
       }),
     ).toBeUndefined();
     expect(keptConfigurationTransport(keptOn("browser"))).toBeUndefined();

@@ -18,7 +18,7 @@ import {
   persistTermsUpdate,
   readInviteConfigSource,
 } from "../../src/config";
-import { readConfigAsWritten } from "../../src/config/exchangeConfig";
+import { readConfigAsWritten } from "@alcove/party-files/configAsWritten";
 import {
   readPartnershipConfig,
   readPartnershipTermsSource,

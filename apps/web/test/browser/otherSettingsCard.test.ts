@@ -20,7 +20,7 @@ import type { OtherSettings } from "@console/useOtherSettings";
 import type { ReactElement } from "react";
 import type { WorkingFolderSettingsAnswer } from "@psi/jobClient/workingFolderSettingsClient";
 
-// The card over a stubbed list and a held `alcove config show` answer: one
+// The card over a stubbed list and a held answer for the file: one
 // field for each type of setting, what each says of the file, and the edits a
 // save would send.
 

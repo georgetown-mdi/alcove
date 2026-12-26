@@ -304,7 +304,7 @@ describe("the kept file's identity and deduplicate on the accept page", () => {
       undefined,
       { kind: "absent" },
       { kind: "unavailable" },
-      { kind: "refused", error: "refused", cliMessage: null },
+      { kind: "refused", error: "refused", detail: null },
     ] satisfies Array<WorkingFolderSettingsAnswer | undefined>) {
       expect(keptTermsLines(answer)).toEqual([]);
       expect(keptIdentityLine(answer)).toBeUndefined();

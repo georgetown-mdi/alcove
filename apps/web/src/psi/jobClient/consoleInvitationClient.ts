@@ -2,6 +2,7 @@ import {
   ACCEPTANCE_CHOICES_REFUSED_REASON,
   ACCEPTANCE_REFUSED_REASON,
   INVITATION_REFUSED_REASON,
+  KEPT_CONFIGURATION_REFUSED_REASON,
   WORKING_FOLDER_EXCHANGE_FILE_NAMES,
 } from "@alcove/console-job-api/consoleInvitation";
 import { isJobCreateRefusalReason } from "@alcove/console-job-api/jobCreateRefusal";
@@ -21,10 +22,12 @@ import type { JobInvitationRequest } from "@alcove/console-job-api/intentSchemas
 
 /**
  * Why the console minted no invitation:
- * - `cli-refused`: `alcove invite`, or the `alcove config show` run over a
- *   kept `alcove.yaml` before it, exited non-zero; `cliMessage` is its
+ * - `cli-refused`: `alcove invite` exited non-zero; `cliMessage` is its
  *   labelled stderr link, raw apart from control characters, which the one
  *   sink showing it escapes, or null where it wrote nothing.
+ * - `kept-file-refused`: the console could not read the `alcove.yaml` already
+ *   in the working folder; `detail` is why, raw, which the one sink showing it
+ *   escapes.
  * - `console-state`: a refusal token about the console's own state, as a
  *   job create names it.
  * - `busy`: an exchange holds the console, another invitation is being
@@ -44,6 +47,7 @@ export type ConsoleInvitationRefusal =
       filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>;
       filesKept: ReadonlyArray<WorkingFolderExchangeFileName>;
     }
+  | { kind: "kept-file-refused"; detail: string }
   | { kind: "console-state"; reason: JobCreateRefusalReason }
   | { kind: "busy" }
   | {
@@ -125,6 +129,12 @@ function refusalOf(status: number, body: unknown): ConsoleInvitationRefusal {
       filesLeft: filesLeftOf(body.filesLeft),
       filesKept: filesLeftOf(body.filesKept),
     };
+  if (
+    status === 400 &&
+    body.reason === KEPT_CONFIGURATION_REFUSED_REASON &&
+    typeof body.detail === "string"
+  )
+    return { kind: "kept-file-refused", detail: body.detail };
   if (
     (status === 400 || status === 500) &&
     isJobCreateRefusalReason(body.reason)

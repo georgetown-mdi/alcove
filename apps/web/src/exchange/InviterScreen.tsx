@@ -717,11 +717,11 @@ export function InviterScreen() {
     dispatch({ type: "opened-configuration-rewritten" });
   }
   // The settings of an alcove.yaml in the working folder, which an invitation
-  // made here takes in place of these steps', read from alcove config show
-  // each time the operator reaches a step before the run, each time an open
-  // configuration's file is opened or written, and when the tab regains
-  // focus. A read started on return does not overlap one in flight, and keeps
-  // the held answer where it fails.
+  // made here takes in place of these steps', read each time the operator
+  // reaches a step before the run, each time an open configuration's file is
+  // opened or written, and when the tab regains focus. A read started on
+  // return does not overlap one in flight, and keeps the held answer where it
+  // fails.
   const workingFolderSettings = useWorkingFolderSettings(
     isConsoleBuild() && section !== "share",
     section,

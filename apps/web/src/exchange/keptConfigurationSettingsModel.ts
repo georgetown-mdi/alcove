@@ -1,10 +1,10 @@
 /**
  * What the console's pages show of an `alcove.yaml` kept in the working
- * folder, from the CLI's own listing of it, `alcove config show --json`
- * (docs/spec/CLI_EVENTS.md, The configuration settings line): one line
- * saying the file decides, and its connection and other settings read-only
- * in place of the controls the file overrides. Nothing here works out a
- * setting the CLI did not list.
+ * folder, from the console's listing of its settings, which `alcove config
+ * show` prints too (docs/spec/CLI_EVENTS.md, The configuration settings
+ * line): one line saying the file decides, and its connection and other
+ * settings read-only in place of the controls the file overrides. Nothing here
+ * works out a setting that listing leaves out.
  */
 
 import { CONFIG_SETTING_PROBLEM_TEXT } from "@alcove/cli-contract";
@@ -28,13 +28,12 @@ export const KEPT_CONFIGURATION_SETTINGS_LINE =
   "alcove.yaml in your working folder, not the ones on these steps.";
 
 /**
- * What the page knows of a kept `alcove.yaml`: its settings as the CLI
- * listed them, the CLI's refusal to read it, or, after a mint that reported
- * the file, nothing more.
+ * What the page knows of a kept `alcove.yaml`: its settings, why the console
+ * could not read it, or, after a mint that reported the file, nothing more.
  */
 export type KeptConfigurationView =
   | { kind: "shown"; settings: ReadonlyArray<ConfigShowSetting> }
-  | { kind: "refused"; error: string; cliMessage: string | null }
+  | { kind: "refused"; error: string; detail: string | null }
   | { kind: "unread" };
 
 /** The view `answer` gives, or undefined where the working folder holds no
@@ -48,7 +47,7 @@ export function keptConfigurationView(
     return {
       kind: "refused",
       error: answer.error,
-      cliMessage: answer.cliMessage,
+      detail: answer.detail,
     };
   return undefined;
 }
@@ -61,7 +60,7 @@ export interface PageMint {
 
 /**
  * The kept `alcove.yaml`: one that was in the working folder before this
- * page's own mint. Before the page mints, the CLI's listing of the folder's
+ * page's own mint. Before the page mints, the listing of the folder's
  * file (`answer`) says whether one is there. Once the page has minted
  * (`pageMint`), the file there is kept only where the mint's answer reported
  * it was already there, and is otherwise the one that mint wrote.
@@ -84,8 +83,8 @@ const KEPT_TRANSPORTS: ReadonlyArray<Exclude<Transport, "browser">> = [
 
 /**
  * The transport an invitation made over a kept `alcove.yaml` runs on: the
- * file's `connection.channel`, as `alcove config show` lists it. Undefined
- * where the page holds no listing of the file, as where the CLI refused it.
+ * file's `connection.channel`. Undefined where the page holds no listing of
+ * the file, as where the console could not read it.
  */
 export function keptConfigurationTransport(
   view: KeptConfigurationView | undefined,
@@ -114,8 +113,8 @@ export function invitationTransport({
   return keptConfigurationTransport(kept) ?? chosen ?? fallback;
 }
 
-/** One setting as the page lists it, with what the CLI says is wrong with
- * it, in the CLI's own words. */
+/** One setting as the page lists it, with what is wrong with it, in the words
+ * `alcove config show` gives. */
 export interface KeptSettingRow {
   key: string;
   value: string;
@@ -169,7 +168,7 @@ function hasValue(setting: ConfigShowSetting): boolean {
   );
 }
 
-/** `settings` as the page lists them, in the CLI's order. A setting with a
+/** `settings` as the page lists them, in the listing's order. A setting with a
  * problem is listed whatever its block. */
 export function keptSettingGroups(
   settings: ReadonlyArray<ConfigShowSetting>,
@@ -247,12 +246,12 @@ export function keptRunWithheld(
   return rendezvous.problem ?? KEPT_SHARED_FOLDER_UNMOUNTED;
 }
 
-/** What the page says where the CLI could not read the kept file. */
+/** What the page says where the console could not read the kept file. */
 export function keptConfigurationRefusal(
   view: Extract<KeptConfigurationView, { kind: "refused" }>,
 ): string {
   return (
-    `${sanitizeForDisplay(view.error)} ${cliMessageSentence(view.cliMessage)} ` +
+    `${sanitizeForDisplay(view.error)} ${cliMessageSentence(view.detail)} ` +
     "Fix alcove.yaml, then open this step again."
   );
 }

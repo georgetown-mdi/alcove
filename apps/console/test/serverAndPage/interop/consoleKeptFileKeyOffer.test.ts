@@ -21,15 +21,17 @@ import { keptConfigurationOffer } from "@exchange/partnerSignsOfferModel";
 import { keptSettingGroups } from "@exchange/keptConfigurationSettingsModel";
 import { reviewConsoleInvitationPaste } from "@psi/jobClient/invitationFileClient";
 
-import { route as ConfigShowRoute } from "../../../src/server/routes/config/show";
+import { route as ConfigValuesRoute } from "../../../src/server/routes/config/values";
 import { route as InvitationPasteRoute } from "../../../src/server/routes/invitation/paste";
+
+import type { ConfigShowOutput } from "@alcove/cli-contract";
 
 /**
  * What the console's pages show over an `alcove.yaml` kept in the working
- * folder, from the real `alcove`'s own answers, each through the console's
- * route and the page's client: whether the accept page offers to make the
- * signing key, from the review of the invitation and the `config show` listing
- * of the file, and the settings the invite page lists, from that listing.
+ * folder, each through the console's route and the page's client: whether the
+ * accept page offers to make the signing key, from the real `alcove`'s review
+ * of the invitation and the settings of the file, and the settings the invite
+ * page lists, which are those `alcove config show` lists.
  */
 
 const CSV =
@@ -73,7 +75,7 @@ async function routeFetch(
   init?: RequestInit,
 ): Promise<Response> {
   const url = new URL(String(input), "http://localhost");
-  const route = [ConfigShowRoute, InvitationPasteRoute].find(
+  const route = [ConfigValuesRoute, InvitationPasteRoute].find(
     ({ path: routePath }) => routePath === url.pathname,
   );
   if (route === undefined) throw new Error(`no route for ${url.pathname}`);
@@ -209,6 +211,11 @@ test("no setting of a kept file's provision block with mode create is listed wit
 
   const answer = await fetchWorkingFolderSettings(routeFetch);
   if (answer.kind !== "shown") throw new Error(`not shown: ${answer.kind}`);
+  const { output } = await alcove(dataRoot, "config", "show", "--json");
+  const printed = output.split("\n").find((line) => line.startsWith("{"));
+  expect(answer.settings).toEqual(
+    (JSON.parse(printed ?? "") as ConfigShowOutput).settings,
+  );
   const provisionRows = keptSettingGroups(answer.settings).connection.filter(
     ({ key }) => key.startsWith("connection.server.provision."),
   );

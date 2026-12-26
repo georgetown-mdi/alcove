@@ -23,7 +23,7 @@ import type { WorkingFolderSettingsAnswer } from "@psi/jobClient/workingFolderSe
 export type OtherSettingsView =
   | { status: "reading" }
   | { status: "unavailable" }
-  | { status: "refused"; error: string; cliMessage: string | null }
+  | { status: "refused"; error: string; detail: string | null }
   | { status: "read"; groups: ReadonlyArray<OtherSettingGroup> };
 
 /** The edits a save sends, and the values it writes for them. */
@@ -64,7 +64,7 @@ function viewOf(
     return {
       status: "refused",
       error: shown.error,
-      cliMessage: shown.cliMessage,
+      detail: shown.detail,
     };
   if (shown.kind !== "shown") return { status: "unavailable" };
   return {
@@ -76,7 +76,8 @@ function viewOf(
 /**
  * The settings no card edits of the open configuration on `channel`, and the
  * operator's edits of them. The list of them is read when `active` becomes
- * true and is held; `shown` is what `alcove config show` last answered.
+ * true and is held; `shown` is the console's last answer of the file's
+ * settings.
  */
 export function useOtherSettings(
   active: boolean,

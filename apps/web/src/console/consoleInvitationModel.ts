@@ -146,8 +146,9 @@ function escapedCliMessage(message: string): string {
   return /[.!?]$/.test(shown) ? shown : `${shown}.`;
 }
 
-/** The CLI's message, escaped, as a sentence of its own. Its line breaks are
- * kept, so the element showing it takes `white-space: pre-line`. */
+/** The CLI's message, or the reason the console gives for not reading a file,
+ * escaped, as a sentence of its own. Its line breaks are kept, so the element
+ * showing it takes `white-space: pre-line`. */
 export function cliMessageSentence(cliMessage: string | null): string {
   if (cliMessage === null) return "It gave no reason.";
   return upperFirst(escapedCliMessage(cliMessage));
@@ -231,6 +232,14 @@ export function consoleInvitationMintAlert(refusal: ConsoleInvitationRefusal): {
           `${pronoun}, ${CHECK_SETTINGS_REMEDY}, ${RUN_AGAIN}`,
       };
     }
+    case "kept-file-refused":
+      return {
+        title: "The invitation was not created",
+        message:
+          `The console could not read the ${JOB_FILE_NAMES.config} in your ` +
+          `working folder. ${cliMessageSentence(refusal.detail)} Fix ` +
+          `${JOB_FILE_NAMES.config}, ${RUN_AGAIN}`,
+      };
     case "busy":
       return {
         title: "The console is busy",

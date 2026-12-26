@@ -6,8 +6,7 @@
 
 import { JOB_FILE_NAMES } from "./intentSchemas.ts";
 
-/** The refusal a mint answers when `alcove invite`, or the `alcove config
- * show` run over a kept `alcove.yaml` before it, exited non-zero; the body
+/** The refusal a mint answers when `alcove invite` exited non-zero; the body
  * holds the CLI's message beside it ({@link InvitationRefusedBody}). */
 export const INVITATION_REFUSED_REASON = "invitation-refused";
 
@@ -32,6 +31,17 @@ export interface InvitationRefusedBody {
   cliMessage: string | null;
   filesLeft: Array<WorkingFolderExchangeFileName>;
   filesKept: Array<WorkingFolderExchangeFileName>;
+}
+
+/** The refusal a mint answers, before `alcove invite` runs, when the console
+ * could not read the `alcove.yaml` already in the working folder. */
+export const KEPT_CONFIGURATION_REFUSED_REASON = "kept-configuration-refused";
+
+/** The body of that refusal: `detail` is why, raw apart from redacted key
+ * material. */
+export interface KeptConfigurationRefusedBody {
+  reason: typeof KEPT_CONFIGURATION_REFUSED_REASON;
+  detail: string;
 }
 
 /** The refusal an acceptance's create answers when `alcove accept`

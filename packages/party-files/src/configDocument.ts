@@ -51,8 +51,7 @@ export function readConfigDocument(
   configPath: string,
   options: ReadConfigDocumentOptions,
 ): unknown {
-  const refuse = (failure: ConfigDocumentFailure): Error =>
-    (options.refusal ?? configDocumentRefusal(configPath))(failure);
+  const refuse = options.refusal ?? configDocumentRefusal(configPath);
   let source: string;
   try {
     source = fs.readFileSync(configPath, "utf8");
@@ -64,11 +63,23 @@ export function readConfigDocument(
     }
     throw refuse({ reason: "unreadable", code });
   }
+  return parseConfigDocument(configPath, source, refuse);
+}
+
+/**
+ * `source`, the text of the configuration file at `configPath`, parsed as
+ * {@link readConfigDocument} parses it.
+ */
+export function parseConfigDocument(
+  configPath: string,
+  source: string,
+  refusal: (failure: ConfigDocumentFailure) => Error,
+): unknown {
   try {
     return parseSensitiveYaml(source, configFileLabel(configPath));
   } catch (err) {
     if (!(err instanceof SensitiveYamlParseError)) throw err;
-    throw refuse({ reason: "unparseable", error: err });
+    throw refusal({ reason: "unparseable", error: err });
   }
 }
 

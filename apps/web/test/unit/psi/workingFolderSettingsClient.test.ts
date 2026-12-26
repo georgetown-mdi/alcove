@@ -1,17 +1,14 @@
 import { describe, expect, test } from "vitest";
 
-import { CONFIG_SHOW_OUTPUT_VERSION } from "@alcove/cli-contract";
-
 import { fetchWorkingFolderSettings } from "@psi/jobClient/workingFolderSettingsClient";
 
 import type { ConfigShowSetting } from "@alcove/cli-contract";
 
-// The browser's read of the working folder's alcove.yaml as `alcove config
-// show --json` lists it. It fails toward `unavailable`, which the page treats
-// as no answer.
+// The browser's read of the settings of the working folder's alcove.yaml. It
+// fails toward `unavailable`, which the page treats as no answer.
 
-/** Settings as `alcove config show --json` printed them over an `alcove
- * init` template naming an sftp server. */
+/** Settings as the console lists them over an `alcove init` template naming an
+ * sftp server. */
 const SETTINGS: Array<ConfigShowSetting> = [
   { key: "format_version", source: "file", value: 1 },
   { key: "connection.channel", source: "file", value: "sftp" },
@@ -49,13 +46,12 @@ describe("fetchWorkingFolderSettings", () => {
     expect(await fetchWorkingFolderSettings(fetchImpl)).toEqual({
       kind: "absent",
     });
-    expect(urls).toEqual(["/api/jobs/config/show"]);
+    expect(urls).toEqual(["/api/jobs/config/values"]);
   });
 
-  test("the CLI's settings are passed on as listed", async () => {
+  test("the settings are passed on as listed", async () => {
     const { fetchImpl } = answering(200, {
       present: true,
-      version: CONFIG_SHOW_OUTPUT_VERSION,
       settings: SETTINGS,
     });
     expect(await fetchWorkingFolderSettings(fetchImpl)).toEqual({
@@ -64,15 +60,15 @@ describe("fetchWorkingFolderSettings", () => {
     });
   });
 
-  test("a refusal keeps the console's sentence and the CLI's reason", async () => {
+  test("a refusal keeps the console's sentence and the reason", async () => {
     const { fetchImpl } = answering(400, {
-      error: "alcove config show could not read it.",
-      cliMessage: "the CLI wrote on stderr: bad key",
+      error: "The console could not read it.",
+      detail: "bad key",
     });
     expect(await fetchWorkingFolderSettings(fetchImpl)).toEqual({
       kind: "refused",
-      error: "alcove config show could not read it.",
-      cliMessage: "the CLI wrote on stderr: bad key",
+      error: "The console could not read it.",
+      detail: "bad key",
     });
   });
 
@@ -80,27 +76,17 @@ describe("fetchWorkingFolderSettings", () => {
     const { fetchImpl } = answering(400, undefined);
     const answer = await fetchWorkingFolderSettings(fetchImpl);
     expect(answer.kind).toBe("refused");
-    expect(answer).toHaveProperty("cliMessage", null);
+    expect(answer).toHaveProperty("detail", null);
   });
 
   test.each<[string, number, unknown]>([
     ["a 500", 500, undefined],
     ["a body that is not an object", 200, ["settings"]],
     [
-      "another version",
-      200,
-      {
-        present: true,
-        version: CONFIG_SHOW_OUTPUT_VERSION + 1,
-        settings: SETTINGS,
-      },
-    ],
-    [
       "a setting of an unknown source",
       200,
       {
         present: true,
-        version: CONFIG_SHOW_OUTPUT_VERSION,
         settings: [{ key: "csv_delimiter", source: "guess" }],
       },
     ],
@@ -109,7 +95,6 @@ describe("fetchWorkingFolderSettings", () => {
       200,
       {
         present: true,
-        version: CONFIG_SHOW_OUTPUT_VERSION,
         settings: [
           { key: "a", source: "file", value: 1, problems: ["unknown"] },
         ],
@@ -120,7 +105,6 @@ describe("fetchWorkingFolderSettings", () => {
       200,
       {
         present: true,
-        version: CONFIG_SHOW_OUTPUT_VERSION,
         settings: [{ key: "a", source: "file", secret: "hunter2" }],
       },
     ],

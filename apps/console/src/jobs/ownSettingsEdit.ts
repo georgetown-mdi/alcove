@@ -25,11 +25,6 @@ import {
   warnOfIdentityChange,
 } from "@alcove/party-files/ownSettings";
 import {
-  joinErrorCauseChain,
-  redactAndFitUnescaped,
-  redactPrivateKeyMaterial,
-} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
@@ -37,11 +32,12 @@ import { DEFAULT_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDi
 import { UsageError } from "@alcove/errors/errors";
 import { keyStoreLocation } from "@alcove/core/config/keyStore";
 import { pathToWriteInConfigFile } from "@alcove/party-files/configFilePaths";
+import { redactAndFitUnescaped } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { unloadedIdentityReason } from "@alcove/party-files/editWords";
 
 import { CARD_SETTING_KEYS } from "./cardSettings";
 import { otherSettingRequests } from "./otherSettings";
-import { rawChainLinks } from "./consoleRelayRewrite";
+import { sharedCodeRefusalDetail } from "./consoleRelayRewrite";
 
 import type {
   EditWords,
@@ -316,16 +312,7 @@ export async function editOwnSettings(
     if (keyStoreNotice !== undefined) log.warn(keyStoreNotice);
     await warnOfIdentityChange(configPath, change, log, CONSOLE_EDIT_WORDS);
   } catch (error) {
-    return {
-      kind: "refused",
-      reason: redactPrivateKeyMaterial(
-        joinErrorCauseChain(
-          rawChainLinks(
-            error instanceof Error ? error : new Error(String(error)),
-          ),
-        ),
-      ),
-    };
+    return { kind: "refused", reason: sharedCodeRefusalDetail(error) };
   }
   return { kind: "set", warnings };
 }

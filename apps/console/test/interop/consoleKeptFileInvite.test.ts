@@ -8,6 +8,7 @@ import { parse, parseDocument } from "yaml";
 import {
   InvitationRefusedError,
   JobRendezvousUnavailableError,
+  KeptConfigurationRefusedError,
 } from "@jobs/jobErrors";
 import {
   cliEntry,
@@ -25,8 +26,7 @@ import type { AddressInfo } from "node:net";
 
 /**
  * An invitation the console creates over an `alcove.yaml` kept in its working
- * folder, with the facts it needs of that file read by the real `alcove config
- * show` and the invitation made by the real `alcove invite`.
+ * folder, made by the real `alcove invite`.
  */
 
 const { scratchDir, cleanup } = trackScratchDirs();
@@ -174,14 +174,14 @@ test("over a kept shared-folder file with no shared folder mounted, it is refuse
   expect(fs.readFileSync(configPath)).toEqual(before);
 });
 
-test("over a kept file the command refuses, it is refused with the command's reason and writes nothing", async () => {
+test("over a kept file that is not a configuration, it is refused with the reason and writes nothing", async () => {
   keep({ connection: { channel: "filedrop", path: "not/absolute" } });
   const before = fs.readFileSync(configPath);
   const error: unknown = await mint().catch((thrown: unknown) => thrown);
-  expect(error).toBeInstanceOf(InvitationRefusedError);
-  const refused = error as InvitationRefusedError;
-  expect(refused.cliMessage).toContain("path must be an absolute path");
-  expect(refused.filesKept).toEqual([JOB_FILE_NAMES.config]);
+  expect(error).toBeInstanceOf(KeptConfigurationRefusedError);
+  expect((error as KeptConfigurationRefusedError).detail).toContain(
+    "path must be an absolute path",
+  );
   expect(fs.readdirSync(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
   expect(fs.readFileSync(configPath)).toEqual(before);
 });

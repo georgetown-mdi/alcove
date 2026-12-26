@@ -49,6 +49,12 @@ export const SFTP_CREDENTIAL_SETTING_NAMES = {
   privateKeyPassphrase: "connection.server.private_key_passphrase",
 } as const;
 
+/** Where a configuration file writes the provisioning endpoint's auth. */
+export const PROVISION_AUTH_SETTING_NAMES = {
+  bearer: `${PROVISION_AUTH_SETTING}.bearer`,
+  password: `${PROVISION_AUTH_SETTING}.password`,
+} as const;
+
 /**
  * The settings of the SFTP credentials a `--server-*` flag in `flags`
  * replaces for a run, which the run does not read.
@@ -95,8 +101,8 @@ export function settingsUnreadBy(
     flags.serverProvision !== undefined ||
     serverProvisionOf(spec.connection)?.mode === "create"
   ) {
-    unread.add(`${PROVISION_AUTH_SETTING}.bearer`);
-    unread.add(`${PROVISION_AUTH_SETTING}.password`);
+    unread.add(PROVISION_AUTH_SETTING_NAMES.bearer);
+    unread.add(PROVISION_AUTH_SETTING_NAMES.password);
   }
   if (spec.signing?.mode !== "certificate") unread.add("signing.identity_file");
   return unread;
