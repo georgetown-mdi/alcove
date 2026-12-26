@@ -1247,7 +1247,9 @@ name with letters outside a-z, is left out of the order. `renew.sh` renews and
 deploys for the others, and then fails naming the entry. The authority can issue
 for such an entry under another spelling, which `renew.sh` would not find on the
 certificate, so each daily run would issue again, past the limit of five
-duplicate certificates a week.
+duplicate certificates a week. The realm and the first name in
+`ALCOVE_BROKER_NAME` are the exception: where either is not a DNS name,
+`renew.sh` stops before it orders, and nothing renews.
 
 **Taking a name out.** lego keeps every name the stored certificate has when it
 renews, listed or not (measured 2026-12-26, v5.4.1). Removing a name from the

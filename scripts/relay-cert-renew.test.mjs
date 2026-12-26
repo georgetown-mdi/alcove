@@ -290,19 +290,35 @@ describe("the relay certificate renewal by TLS-ALPN-01", () => {
     },
   );
 
-  it("gives lego further names in lower case with no trailing dot, and the realm as given", () => {
-    const realm = "TURN.example.org";
+  const MISSPELLED_REALMS = ["TURN.example.org", `${REALM}.`];
+
+  it.each(MISSPELLED_REALMS)(
+    "refuses the realm %s before it runs lego, naming the spelling to use",
+    (realm) => {
+      const { result, args } = fixtureHost({ client: "lego", realm }).attempt();
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(`ALCOVE_RELAY_REALM is '${realm}'`);
+      expect(result.stderr).toContain(`write it as ${REALM} there`);
+      expect(args).toEqual([]);
+    },
+  );
+
+  it.each(MISSPELLED_REALMS)("gives acme.sh the realm %s as given", (realm) => {
+    const args = fixtureHost({ client: "acme.sh", realm }).run();
+    expect(namesAfter(args, "-d")).toEqual([realm, REGISTRAR, WEBSOCKET]);
+  });
+
+  it("gives lego further names in lower case with no trailing dot", () => {
     const host = fixtureHost({
       client: "lego",
       challenge: "tls-alpn-01",
-      realm,
       names: [
         `ALCOVE_RELAY_REGISTRAR_NAME="Registrar.Example.ORG."`,
-        `ALCOVE_RELAY_TURN_NAMES="${REALM}. Turn.Example.NET"`,
+        `ALCOVE_RELAY_TURN_NAMES="${REALM.toUpperCase()}. Turn.Example.NET"`,
       ],
     });
     expect(namesAfter(host.run(), "--domains")).toEqual([
-      realm,
+      REALM,
       REGISTRAR,
       "turn.example.net",
     ]);

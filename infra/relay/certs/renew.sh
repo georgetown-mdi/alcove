@@ -81,6 +81,7 @@ NAMES=("$REALM")
 LISTED="$REALM"
 REALM_SPELLED="$(spelled "$REALM")"
 is_dns_name "$REALM_SPELLED" || die "ALCOVE_RELAY_REALM is '$REALM' in $ENV_FILE, which is not a DNS name; correct it there and run renew.sh again"
+[ "$CLIENT" != lego ] || [ "$REALM" = "$REALM_SPELLED" ] || die "ALCOVE_RELAY_REALM is '$REALM' in $ENV_FILE, and lego gets no certificate for a name written that way; write it as $REALM_SPELLED there and run renew.sh again"
 INVALID=()
 read -r -d '' -a FURTHER <<< "${ALCOVE_RELAY_REGISTRAR_NAME:-} ${ALCOVE_RELAY_WEBSOCKET_NAME:-} ${ALCOVE_RELAY_TURN_NAMES:-}" || true
 for given in ${FURTHER[@]+"${FURTHER[@]}"}; do

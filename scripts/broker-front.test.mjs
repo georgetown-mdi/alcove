@@ -1097,6 +1097,19 @@ describeOnScriptHost("renew.sh", { timeout: SCRIPT_TIMEOUT }, () => {
     },
   );
 
+  it.each([NAME.toUpperCase(), `${NAME}.`])(
+    "refuses the first name %s before running lego, naming the spelling to use",
+    (first) => {
+      const host = brokerHost();
+      host.setNames(`${first} ${NEW_NAME}`);
+      const result = host.runRenew();
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(`ALCOVE_BROKER_NAME is '${first}'`);
+      expect(result.stderr).toContain(`write it as ${NAME} there`);
+      expect(legoArgs(result)).toEqual([]);
+    },
+  );
+
   it("gives lego further names in lower case with no trailing dot, each once beside the first", () => {
     const host = brokerHost();
     host.setNames(`${NAME} BROKER.Example.NET. ${NAME.toUpperCase()}.`);

@@ -96,11 +96,12 @@ renew_certificate() {
   local -a listed names invalid=()
   read -r -d '' -a listed <<< "${ALCOVE_BROKER_NAME:-}" || true
   [ "${#listed[@]}" -gt 0 ] || die "ALCOVE_BROKER_NAME is unset in $ENV_FILE; refusing to guess a name"
-  # The first name stays as given, since it names lego's stored files.
+  # The first name names lego's stored files.
   local given name first
   first="$(spelled "${listed[0]}")"
   is_dns_name "$first" || die "the first name in ALCOVE_BROKER_NAME is '${listed[0]}' in $ENV_FILE, which is not a DNS name; correct it there and run install.sh again"
-  names=("${listed[0]}")
+  [ "${listed[0]}" = "$first" ] || die "the first name in ALCOVE_BROKER_NAME is '${listed[0]}' in $ENV_FILE, and lego gets no certificate for a name written that way; write it as $first there and run install.sh again"
+  names=("$first")
   for given in ${listed[@]+"${listed[@]:1}"}; do
     # The form a certificate holds a name in: lego gets no certificate for one
     # spelled any other way.
