@@ -16,12 +16,9 @@ import { CONFIG_SHOW_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { unusedCommonIdNote } from "@alcove/standardization/standardization";
 
-import {
-  IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY,
-  IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY,
-} from "@psi/receiptsModel";
 import { COMMON_ID_NEEDS_KEY_MESSAGE } from "@psi/authoring/advancedInviteValidation";
 import { USE_BUILT_IN_RULES_LABEL } from "@psi/authoring/advancedInvite";
+import { sharedKeyFolderAdvisory } from "@psi/receiptsModel";
 
 import {
   CLOSE_CONFIGURATION_LABEL,
@@ -80,6 +77,7 @@ import { APPLY_TERMS_LABEL } from "@console/termsChangeRecoveryModel";
 import { CONSOLE_ALGORITHM_GUIDE_URL } from "@exchange/userGuide";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { OPENED_SHARED_FOLDER_EXPOSURE_NOTICE } from "@console/filedropRendezvousChoice";
+import { SHARED_SIGNING_KEY_TITLE } from "@console/sharedSigningKeyModel";
 import { TERMS_UPDATE_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
 import { isolatedColumnName } from "@components/ColumnName";
 
@@ -95,6 +93,7 @@ import { mintedInvitationResponse } from "./consoleMint";
 
 import type { CheckProblem } from "@alcove/cli-contract";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { SharedSigningKey } from "@psi/jobClient/signingIdentityClient";
 
 // The load offer as the operator meets it on the file step: the three states the
 // console's own route puts it in, and the notices beside an opened
@@ -366,6 +365,9 @@ const configReads: Array<string> = [];
 /** Each request for this party's signing key. */
 const fingerprintRequests: Array<string> = [];
 
+/** The bodies `POST /api/jobs/signing/shared` received. */
+const sharedKeyRequests: Array<unknown> = [];
+
 /** The coordination server `wss://signal.example.org/api/` as the console
  * answers it once set. */
 const SIGNALING_PROJECTION = {
@@ -402,6 +404,8 @@ function stubConfigRoute(
     createRefusal?: string;
     /** The body `GET /api/jobs/rendezvous` answers, no mount by default. */
     rendezvous?: unknown;
+    /** The keys `POST /api/jobs/signing/shared` names; none by default. */
+    sharedKeys?: Array<SharedSigningKey>;
     /** The body `GET /api/jobs/config` answers once a save was written. */
     afterSave?: unknown;
     /** The body `GET /api/jobs/config` answers once an apply was applied, or
@@ -544,6 +548,10 @@ function stubConfigRoute(
           readable: true,
           entries: mount.secretsEntries ?? [],
         });
+      if (url === "/api/jobs/signing/shared") {
+        sharedKeyRequests.push(JSON.parse(String(init?.body)) as unknown);
+        return json({ sharedKeys: mount.sharedKeys ?? [] });
+      }
       if (url === "/api/jobs/signing/fingerprint") {
         fingerprintRequests.push(url);
         return json({
@@ -622,6 +630,7 @@ afterEach(() => {
   checkRoute.signals.splice(0);
   configReads.splice(0);
   fingerprintRequests.splice(0);
+  sharedKeyRequests.splice(0);
   termsUpdateHold.gate = undefined;
   termsUpdateHold.release = undefined;
   termsUpdateAnswer.body = undefined;
@@ -888,94 +897,60 @@ describe("what alcove check finds in the opened configuration", () => {
   const KEY_MISSING =
     /signing\.identity_file: There is no file at .*alcove-signing-identity\.json\./;
 
-  test.each([
-    ["no problem", []],
-    [
-      "no key in the signing folder, which the run does not sign with",
-      [
-        {
-          setting: "signing.identity_file",
-          cause: {
-            kind: "fileMissing",
-            path: "/run/signing/alcove-signing-identity.json",
-          },
-          remedy: { kind: "runCommand", command: ["alcove", "signing"] },
-        },
-      ] satisfies Array<CheckProblem>,
-    ],
-  ])(
-    "a check of a signing file that names no key, finding %s, is not said to be clean before the card has the key",
-    async (_case, problems) => {
+  const REPORTS = [
+    ["in the container", { configured: false }, "/run/signing/"],
+    ["on Windows", { configured: false, onWindows: true }, "C:\\alcove\\"],
+  ] as const;
+
+  test.each(REPORTS)(
+    "%s, a check of a signing file that names no key is said to be clean",
+    async (_name, rendezvous) => {
       stubConfigRoute(
         { status: 200, body: SIGNED_BODY },
-        { files: [CLIENTS_FILE] },
+        {
+          files: [CLIENTS_FILE],
+          rendezvous,
+          check: checkBody([], { mode: "certificate" }),
+        },
       );
-      const release = heldAnswer(checkBody(problems, { mode: "certificate" }));
       app.render(createElement(InviterScreen));
       await openConfiguration();
       await expect
-        .element(page.getByText(CONFIGURATION_CHECK_RUNNING))
+        .element(page.getByText(CONFIGURATION_CHECK_CLEAN))
         .toBeInTheDocument();
-      release();
-      await expect
-        .element(page.getByText(CONFIGURATION_CHECK_RUNNING))
-        .not.toBeInTheDocument();
-      expect(app.container.textContent).not.toContain(
-        CONFIGURATION_CHECK_CLEAN,
-      );
-      expect(app.container.textContent).not.toMatch(KEY_MISSING);
-      await toReview();
-      await expect.element(start()).toBeInTheDocument();
-      expect(app.container.textContent).not.toContain(
-        CONFIGURATION_CHECK_CLEAN,
-      );
-      expect(app.container.textContent).not.toMatch(KEY_MISSING);
     },
   );
 
-  test("on Windows, a check of a signing file that names no key is said to be clean", async () => {
-    stubConfigRoute(
-      { status: 200, body: SIGNED_BODY },
-      {
-        files: [CLIENTS_FILE],
-        rendezvous: { configured: false, onWindows: true },
-        check: checkBody([], { mode: "certificate" }),
-      },
-    );
-    app.render(createElement(InviterScreen));
-    await openConfiguration();
-    await expect
-      .element(page.getByText(CONFIGURATION_CHECK_CLEAN))
-      .toBeInTheDocument();
-  });
-
-  test("on Windows, a missing default signing key is shown on the file step and beside Start", async () => {
-    stubConfigRoute(
-      { status: 200, body: SIGNED_BODY },
-      {
-        files: [CLIENTS_FILE],
-        rendezvous: { configured: false, onWindows: true },
-        check: checkBody(
-          [
-            {
-              setting: "signing.identity_file",
-              cause: {
-                kind: "fileMissing",
-                path: "C:\\alcove\\alcove-signing-identity.json",
+  test.each(REPORTS)(
+    "%s, a missing default signing key is shown on the file step and beside Start",
+    async (_name, rendezvous, folder) => {
+      stubConfigRoute(
+        { status: 200, body: SIGNED_BODY },
+        {
+          files: [CLIENTS_FILE],
+          rendezvous,
+          check: checkBody(
+            [
+              {
+                setting: "signing.identity_file",
+                cause: {
+                  kind: "fileMissing",
+                  path: `${folder}alcove-signing-identity.json`,
+                },
+                remedy: { kind: "runCommand", command: ["alcove", "signing"] },
               },
-              remedy: { kind: "runCommand", command: ["alcove", "signing"] },
-            },
-          ],
-          { mode: "certificate" },
-        ),
-      },
-    );
-    app.render(createElement(InviterScreen));
-    await openConfiguration();
-    await expect.element(page.getByText(KEY_MISSING)).toBeInTheDocument();
-    await toReview();
-    await expect.element(page.getByText(KEY_MISSING)).toBeInTheDocument();
-  });
+            ],
+            { mode: "certificate" },
+          ),
+        },
+      );
+      app.render(createElement(InviterScreen));
+      await openConfiguration();
+      await expect.element(page.getByText(KEY_MISSING)).toBeInTheDocument();
+      await toReview();
+      await expect.element(page.getByText(KEY_MISSING)).toBeInTheDocument();
+    },
+  );
 
   test("the settings show before the check answers", async () => {
     stubConfigRoute({ status: 200, body: BODY });
@@ -1461,7 +1436,9 @@ describe("the open configuration over the files it is derived across", () => {
       .toBeDisabled();
     await expect
       .element(
-        page.getByText(/signs with a signing key file of its own/).first(),
+        page
+          .getByText(/names a signing key file the console cannot use/)
+          .first(),
       )
       .toBeInTheDocument();
     await openDisclosure(/Receipts and record keeping/);
@@ -1728,6 +1705,7 @@ describe("the open configuration over the files it is derived across", () => {
     answered: Record<string, unknown> = {},
     rendezvous: unknown = { configured: true, locator: "rendezvous-folder" },
     saveAnswer?: { written: true; connection?: unknown },
+    sharedKeys: Array<SharedSigningKey> = [],
   ): Promise<void> {
     stubConfigRoute(
       {
@@ -1754,6 +1732,7 @@ describe("the open configuration over the files it is derived across", () => {
           path: "/exchange",
         },
         rendezvous,
+        sharedKeys,
         ...(createRefusal !== undefined ? { createRefusal } : {}),
         ...(saveRefusal !== undefined ? { saveRefusal } : {}),
         ...(saveAnswer !== undefined ? { saveAnswer } : {}),
@@ -1862,7 +1841,9 @@ describe("the open configuration over the files it is derived across", () => {
       "certificate",
     );
     await expect
-      .element(page.getByText(IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY))
+      .element(
+        page.getByText(sharedKeyFolderAdvisory("opened", { onWindows: false })),
+      )
       .toBeInTheDocument();
     await flushPendingUpdates();
     expect(fingerprintRequests).toEqual([]);
@@ -1874,6 +1855,52 @@ describe("the open configuration over the files it is derived across", () => {
       .element(page.getByLabelText("Your signing key fingerprint"))
       .toBeInTheDocument();
     expect(fingerprintRequests).toHaveLength(1);
+  });
+
+  test("a file naming a key in its shared folder opens signed with it, warns of it before Start, and starts", async () => {
+    const identityLocation = { mount: "signingFolder", subPath: ["ours.json"] };
+    await reviewOpenedRun(
+      "filedrop",
+      undefined,
+      undefined,
+      {
+        document: {
+          channel: "filedrop",
+          linkageTerms: CONFIG_DOCUMENT.linkageTerms,
+          metadata: STATED_COLUMNS,
+          signing: { mode: "certificate" },
+        },
+        inPlaceSigningIdentity: {
+          identityFile: "/run/signing/ours.json",
+          consoleLocation: identityLocation,
+        },
+      },
+      undefined,
+      undefined,
+      [{ place: "picked", signs: true }],
+    );
+    await expect
+      .element(page.getByText(SHARED_SIGNING_KEY_TITLE))
+      .toBeInTheDocument();
+    expect(app.container.textContent).toContain(
+      "holds your signing key: ours.json in /run/signing.",
+    );
+    expect(sharedKeyRequests).toContainEqual({
+      sharedFolders: "configuration",
+      identityLocation,
+    });
+    await openDisclosure(/Receipts and record keeping/);
+    await page.getByRole("button", { name: "Show my fingerprint" }).click();
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toBeInTheDocument();
+    await page
+      .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
+      .click();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
+    expect(createdBodies[0]).toMatchObject({
+      signing: { mode: "certificate", identityLocation },
+    });
   });
 
   test("choosing the signed receipt for a shared-folder file whose folder is apart from the working folder makes the key, with no warning", async () => {
@@ -1888,7 +1915,9 @@ describe("the open configuration over the files it is derived across", () => {
       .toBeInTheDocument();
     expect(fingerprintRequests).toHaveLength(1);
     expect(
-      page.getByText(IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY).query(),
+      page
+        .getByText(sharedKeyFolderAdvisory("opened", { onWindows: false }))
+        .query(),
     ).toBeNull();
   });
 
@@ -1921,7 +1950,11 @@ describe("the open configuration over the files it is derived across", () => {
     async (channel) => {
       await chooseReceiptWithWorkingFolderShared(channel, true);
       await expect
-        .element(page.getByText(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY))
+        .element(
+          page.getByText(
+            sharedKeyFolderAdvisory("console", { onWindows: false }),
+          ),
+        )
         .toBeInTheDocument();
       await flushPendingUpdates();
       expect(fingerprintRequests).toEqual([]);

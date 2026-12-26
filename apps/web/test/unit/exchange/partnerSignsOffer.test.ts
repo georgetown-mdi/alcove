@@ -142,18 +142,18 @@ describe("the offer over a kept alcove.yaml", () => {
   );
 
   test.each([
-    ["the working folder", SHARED, /mount of its own at \/rendezvous/],
+    ["the working folder", SHARED, /Mount a folder of its own.*\/run\/signing/],
     [
       "the working folder on Windows",
       { ...SHARED, onWindows: true },
-      /JOB_RENDEZVOUS_DIR set to a folder that does not hold your key, input/,
+      /ALCOVE_SIGNING_DIR set to a folder of its own/,
     ],
     [
       "the account's folder",
       {
         ...APART,
         onWindows: true,
-        accountSigningIdentity: {
+        signingFolderIdentity: {
           folder: "C:\\Users\\sam\\AppData\\Local\\alcove",
           fileName: "alcove-signing-identity.json",
           inSharedFolder: true,
@@ -161,10 +161,10 @@ describe("the offer over a kept alcove.yaml", () => {
           alsoInWorkingFolder: false,
         },
       },
-      /JOB_RENDEZVOUS_DIR set to a folder that does not hold it, then/,
+      /ALCOVE_SIGNING_DIR set to a folder of its own/,
     ],
   ] as const)(
-    "says a shared-folder run is refused while the key is in %s, which is shared",
+    "says the console makes no key in %s, which is shared, and where one goes",
     (_state, rendezvous, remedy) => {
       const offer = keptConfigurationOffer(
         kept,
@@ -174,7 +174,7 @@ describe("the offer over a kept alcove.yaml", () => {
       );
       const text = offer.lines.join(" ");
       expect(text).toContain("is shared with your partner");
-      expect(text).toContain("refused while your key is there");
+      expect(text).toContain("The console makes no key there");
       expect(text).toMatch(remedy);
       expect(text).not.toMatch(CHECK_FOLDER);
       expect(offer.makesKeyFor).toBe("Harbor Clinic");
@@ -186,7 +186,7 @@ describe("the offer over a kept alcove.yaml", () => {
     const text = offer.lines.join(" ");
     expect(text).toContain("is shared with your partner");
     expect(text).not.toMatch(
-      /refused while your key|Start the console|mount of its own/,
+      /makes no key there|start the console|\/run\/signing/,
     );
     expect(text).not.toMatch(CHECK_FOLDER);
     expect(offer.makesKeyFor).toBe("Harbor Clinic");

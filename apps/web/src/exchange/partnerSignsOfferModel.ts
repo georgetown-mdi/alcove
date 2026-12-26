@@ -14,14 +14,14 @@ import {
 } from "@alcove/core/consent/partnerSigns";
 import {
   RECEIPTS_DEFAULT,
-  accountSigningKeyPlace,
-  consoleSharedFolderRemedy,
+  WORKING_FOLDER_KEY_PLACE,
   defaultKeyFolderMayBeShared,
   receiptsAdvisories,
   sharedFolderHoldsDefaultKey,
   sharedFolderReportAwaited,
+  signingFolderKeyPlace,
+  signingFolderRemedy,
 } from "@psi/receiptsModel";
-import { SIGNING_IDENTITY_FILE_NAME } from "@alcove/console-job-api/intentSchemas";
 
 import {
   keptConfigurationTransport,
@@ -133,7 +133,8 @@ const CHECK_KEY_FOLDER =
   "partner could read the key and sign as you.";
 
 /** The kept file's offer over a key folder the console established is shared.
- * The console refuses the run for it on a shared-folder exchange only. */
+ * The console refuses to make the key there for a shared-folder exchange
+ * only. */
 function keptKeyFolderShared(
   rendezvous: JobRendezvousConfig | undefined,
   runSyncsSharedFolder: boolean,
@@ -142,9 +143,9 @@ function keptKeyFolderShared(
     "The folder your signing key goes in is shared with your partner, who " +
     "could read the key and sign as you.";
   return runSyncsSharedFolder
-    ? `${shared} A shared-folder exchange is refused while your key is ` +
-        `there. ${consoleSharedFolderRemedy(rendezvous)}, then open this ` +
-        "invitation again."
+    ? `${shared} The console makes no key there. ` +
+        `${signingFolderRemedy(rendezvous?.onWindows === true)}, then open ` +
+        "this invitation again."
     : shared;
 }
 
@@ -179,12 +180,12 @@ function consoleKeyPlace(
   rendezvous: JobRendezvousConfig | undefined,
   runSyncsSharedFolder: boolean,
 ): ConsoleKeyPlace {
-  const account = rendezvous?.accountSigningIdentity;
+  const account = rendezvous?.signingFolderIdentity;
   return {
     place:
       account === undefined
-        ? `${SIGNING_IDENTITY_FILE_NAME} in your working folder`
-        : accountSigningKeyPlace(account),
+        ? WORKING_FOLDER_KEY_PLACE
+        : signingFolderKeyPlace(account),
     shared: sharedFolderHoldsDefaultKey(
       rendezvous,
       undefined,

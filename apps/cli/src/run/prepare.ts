@@ -29,6 +29,7 @@ import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PreparedExchange } from "@alcove/core/exchange";
 import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
 import type { RelayCredential } from "@alcove/core/relayCredential";
+import type { OwnSigningIdentityFiles } from "@alcove/party-files/signingIdentityLocation";
 
 import { allowedRelaysRunNotice } from "../allowedRelays";
 import { LocalFSClient } from "../connection/localFSClient";
@@ -729,7 +730,7 @@ export async function prepareTransport(
     saveIntent: boolean | undefined;
     onlineSetup: OnlineSetup | undefined;
     signing: SigningPersist | null;
-    ownSigningIdentityFiles: readonly string[] | undefined;
+    ownSigningIdentityFiles: OwnSigningIdentityFiles | undefined;
     writeRecord: boolean;
     signingWithoutRecordWarned: boolean;
     undeclaredColumnsWarned: boolean;

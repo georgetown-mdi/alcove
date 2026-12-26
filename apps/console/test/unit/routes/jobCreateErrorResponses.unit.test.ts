@@ -12,7 +12,6 @@ import {
   JobRendezvousRetainRequiredError,
   JobRendezvousUnavailableError,
   JobSftpCredentialConsoleOwnedError,
-  JobSigningIdentityExposedError,
   MountedSigningIdentityMismatchError,
   OpenedConfigurationNotRunnableError,
   SftpUnavailableError,
@@ -82,12 +81,6 @@ describe("POST /api/jobs maps each create error to its answer", () => {
     ["saving settings", new ConfigurationSaveBusyError(), 409, ""],
     ["applying terms", new TermsApplyBusyError(), 409, ""],
     ["shutting down", new ConsoleShuttingDownError(), 503, ""],
-    [
-      "signing identity exposed",
-      new JobSigningIdentityExposedError(),
-      400,
-      reason("signing-identity-in-rendezvous"),
-    ],
     [
       "remote directory",
       new ZeroSetupRemoteDirectoryError(),

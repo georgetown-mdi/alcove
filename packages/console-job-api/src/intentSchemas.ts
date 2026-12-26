@@ -347,24 +347,42 @@ export interface JobInputFileReference {
 }
 
 /**
- * Where this party's signing identity file is: a secrets mount id and path
- * segments the server resolves against `JOB_SECRETS_DIR`, never a path. Absent
- * means the default ({@link SIGNING_IDENTITY_FILE_NAME}), created on demand; a
- * named location is read, never created. Contract:
+ * Where this party's signing identity file is, as the folder holding it and,
+ * for the secrets mount and the signing folder, path segments the server
+ * resolves in that folder; never a path. `workingFolder` is the fixed name
+ * there ({@link SIGNING_IDENTITY_FILE_NAME}). Absent means the default, created
+ * on demand; a named location is read, never created. Contract:
  * docs/spec/SERVER_JOB_HANDOFF.md, "Where the identity is: the console's option".
  */
-export interface JobSigningIdentityLocation {
-  mount: "secrets";
-  subPath: Array<string>;
-}
+export type JobSigningIdentityLocation =
+  | { mount: "secrets" | "signingFolder"; subPath: Array<string> }
+  | { mount: "workingFolder" };
 
-/** The secrets mount only. Resolving the location re-checks each segment's
- * shape and confines it by realpath. */
+/** Resolving the location re-checks each segment's shape and confines it by
+ * realpath. */
 export const jobSigningIdentityLocationSchema: z.ZodType<JobSigningIdentityLocation> =
-  z.strictObject({
-    mount: z.literal("secrets"),
-    subPath: z.array(z.string().min(1)).min(1),
-  });
+  z.union([
+    z.strictObject({
+      mount: z.enum(["secrets", "signingFolder"]),
+      subPath: z.array(z.string().min(1)).min(1),
+    }),
+    z.strictObject({ mount: z.literal("workingFolder") }),
+  ]);
+
+/**
+ * Whose shared folders a shared-folder exchange uses: the console's own
+ * (`console`); the ones the working folder's `alcove.yaml` names, for that file
+ * run in place (`configuration`); or both, for an invitation or acceptance over
+ * a kept one (`keptConfiguration`).
+ */
+export type JobSharedFolders =
+  "console" | "configuration" | "keptConfiguration";
+
+export const jobSharedFoldersSchema: z.ZodType<JobSharedFolders> = z.enum([
+  "console",
+  "configuration",
+  "keptConfiguration",
+]);
 
 /**
  * The receipt-signing choice a request states: the mode, plus an identity

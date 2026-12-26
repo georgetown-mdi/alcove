@@ -12,7 +12,7 @@ import { readBoundedJsonBody } from "@alcove/untrusted-text/boundedJsonBody";
  * The cap on a fixed-shape status body: `GET /api/jobs/:jobId`, the `{ id }` of
  * a created or busy `POST /api/jobs`, `GET /api/jobs/slot`,
  * `GET /api/jobs/rendezvous`, `GET /api/jobs/image`,
- * `POST /api/jobs/signing/fingerprint`,
+ * `POST /api/jobs/signing/fingerprint`, `POST /api/jobs/signing/shared`,
  * `POST /api/jobs/sftp/probe`, and a 400's `{ error }` body. Headroom over a few
  * hundred bytes, not a shape check.
  */

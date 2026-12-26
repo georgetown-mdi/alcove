@@ -83,6 +83,7 @@ import {
   receiptsWithField,
   receiptsWithResolvedIdentity,
   signingIdentityDivergence,
+  signingKeyInUse,
 } from "@psi/receiptsModel";
 import {
   runDiagnosticsIntentFields,
@@ -123,6 +124,7 @@ import { ReceiptsCard } from "@console/ReceiptsCard";
 import { RunDiagnosticsCard } from "@console/RunDiagnosticsCard";
 import { ServerFilePicker } from "@console/ServerFilePicker";
 import { SharedFolderExposureNotice } from "@console/SharedFolderExposureNotice";
+import { SharedSigningKeyWarning } from "@console/SharedSigningKeyWarning";
 import { acceptedSignalingServer } from "@console/signalingServerModel";
 import { acceptorSftpLocator } from "@console/sftpConnectionForm";
 import { consoleAcquiredCsv } from "@console/consoleAcquiredCsv";
@@ -1380,7 +1382,6 @@ function AcceptorInvitationScreen({
     abandonRun,
   } = useAcceptorExchange({
     launch,
-    accountSigningIdentity: rendezvous?.accountSigningIdentity,
     turnToken: {
       token: turnKeyText.token,
       dropToken: () => setTurnToken(""),
@@ -2084,6 +2085,7 @@ function AcceptorInvitationScreen({
                         review={keptFileReview}
                         turnsOn={keptSigningTurnsOn}
                         onWindows={rendezvous?.onWindows === true}
+                        sharesFolders={acceptChannel === "filedrop"}
                         onKey={(fingerprint) => {
                           setKeptFileKey(fingerprint);
                           void reviewKeptFileAgain();
@@ -2549,6 +2551,21 @@ function AcceptorInvitationScreen({
               }
               deduplicatePairRefused={pairRefusal !== undefined}
               deduplicateChangedAfterConsent={deduplicateChangedAfterConsent}
+              startWarning={
+                consoleBuild &&
+                acceptServerJob &&
+                acceptChannel === "filedrop" ? (
+                  <SharedSigningKeyWarning
+                    sharedFolders={
+                      keptConfiguration === undefined
+                        ? "console"
+                        : "keptConfiguration"
+                    }
+                    signingKey={signingKeyInUse(receipts, rendezvous)}
+                    fingerprint={receipts.ownFingerprint ?? keptFileKey}
+                  />
+                ) : undefined
+              }
               connectionBlocked={
                 sftpConnectionMissing || hostedSftpHeld !== undefined
               }

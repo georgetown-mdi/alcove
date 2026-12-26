@@ -48,10 +48,9 @@ function opened(
   };
 }
 
-const OFF_WINDOWS: ConfigurationCheckContext = {
+const CONTEXT: ConfigurationCheckContext = {
   receipts: SIGNING,
   onReviewStep: false,
-  onWindows: false,
 };
 
 function lines(
@@ -62,7 +61,7 @@ function lines(
 ) {
   return shownConfigurationProblems(
     opened({ status: "checked", problems: [problem], signing }, overrides),
-    { ...OFF_WINDOWS, ...context },
+    { ...CONTEXT, ...context },
   );
 }
 
@@ -77,7 +76,7 @@ const IDENTITY_MISSING: ConfigurationProblem = {
 
 describe("a signing key problem", () => {
   test("a missing key points at the page's card and names no command", () => {
-    const [{ remedy }] = lines(IDENTITY_MISSING, { onWindows: true });
+    const [{ remedy }] = lines(IDENTITY_MISSING);
     expect(remedy).toContain("Receipts and record keeping");
     expect(remedy).not.toContain("alcove signing");
   });
@@ -86,12 +85,9 @@ describe("a signing key problem", () => {
     expect(
       lines(IDENTITY_MISSING, {
         receipts: { ...SIGNING, ownFingerprint: "B".repeat(43) },
-        onWindows: true,
       }),
     ).toEqual([]);
-    expect(
-      lines(IDENTITY_MISSING, { receipts: RECEIPTS_DEFAULT, onWindows: true }),
-    ).toEqual([]);
+    expect(lines(IDENTITY_MISSING, { receipts: RECEIPTS_DEFAULT })).toEqual([]);
   });
 
   const HELD = { ...SIGNING, ownFingerprint: "B".repeat(43) };
@@ -170,9 +166,7 @@ describe("a signing key problem", () => {
         remedy: { kind: "runCommand" },
       },
     };
-    expect(lines(problem, { onWindows: true })[0].remedy).toContain(
-      "About your signing key",
-    );
+    expect(lines(problem)[0].remedy).toContain("About your signing key");
     expect(
       lines(
         problem,
@@ -219,28 +213,17 @@ describe("a signing key problem", () => {
       },
     };
 
-    test("every problem is left to the receipts card", () => {
-      for (const problem of PROBLEMS)
-        for (const receipts of [SIGNING, HELD, PICKED])
-          expect(lines(problem, { receipts })).toEqual([]);
-    });
-
-    test("every problem is shown on Windows while no key is picked", () => {
+    test("every problem is shown while no key is picked, whose key the check did not judge", () => {
       for (const problem of PROBLEMS) {
-        expect(lines(problem, { onWindows: true })).toHaveLength(1);
-        expect(lines(problem, { receipts: PICKED, onWindows: true })).toEqual(
-          [],
-        );
+        expect(lines(problem)).toHaveLength(1);
+        expect(lines(problem, { receipts: PICKED })).toEqual([]);
       }
     });
 
     test("every problem of a file naming the hand-off's placeholder is left to the receipts card", () => {
       for (const problem of PROBLEMS)
         for (const receipts of [SIGNING, HELD, PICKED])
-          for (const onWindows of [false, true])
-            expect(
-              lines(problem, { receipts, onWindows }, {}, PLACEHOLDER),
-            ).toEqual([]);
+          expect(lines(problem, { receipts }, {}, PLACEHOLDER)).toEqual([]);
     });
 
     test("every problem is shown for a file that names a key", () => {
@@ -265,16 +248,14 @@ describe("whether the page says the check found no problem", () => {
   const clean = (
     context: Partial<ConfigurationCheckContext> = {},
     state = opened(CLEAN),
-  ) => configurationCheckClean(state, { ...OFF_WINDOWS, ...context });
+  ) => configurationCheckClean(state, { ...CONTEXT, ...context });
 
-  test("not for a file naming no signing key while the card has none", () => {
-    expect(clean()).toBe(false);
+  test("not for a file naming no signing key while a key is picked and not read", () => {
     expect(clean({ receipts: PICKED })).toBe(false);
-    expect(clean({ receipts: PICKED, onWindows: true })).toBe(false);
   });
 
-  test("on Windows while no key is picked", () => {
-    expect(clean({ onWindows: true })).toBe(true);
+  test("for a file naming no signing key while no key is picked", () => {
+    expect(clean()).toBe(true);
   });
 
   test("once the card has the key, or the run signs nothing", () => {
@@ -307,15 +288,12 @@ describe("whether the page says the check found no problem", () => {
           },
         },
       ];
-      for (const place of keyPlaces)
-        for (const onWindows of [false, true]) {
-          const state = opened({ ...CLEAN, signing }, place);
-          expect(clean({ onWindows }, state)).toBe(false);
-          expect(clean({ onWindows, receipts: HELD }, state)).toBe(true);
-          expect(clean({ onWindows, receipts: RECEIPTS_DEFAULT }, state)).toBe(
-            true,
-          );
-        }
+      for (const place of keyPlaces) {
+        const state = opened({ ...CLEAN, signing }, place);
+        expect(clean({}, state)).toBe(false);
+        expect(clean({ receipts: HELD }, state)).toBe(true);
+        expect(clean({ receipts: RECEIPTS_DEFAULT }, state)).toBe(true);
+      }
     },
   );
 
@@ -324,9 +302,8 @@ describe("whether the page says the check found no problem", () => {
       { ...CLEAN, signing: { ...NAMED, mode: "none" } },
       { inPlaceSigningIdentity: { identityFile: "/home/operator/id.json" } },
     );
-    for (const onWindows of [false, true])
-      for (const receipts of [SIGNING, HELD])
-        expect(clean({ receipts, onWindows }, state)).toBe(false);
+    for (const receipts of [SIGNING, HELD])
+      expect(clean({ receipts }, state)).toBe(false);
   });
 
   test("not where the check found a problem the page leaves out, or did not run", () => {

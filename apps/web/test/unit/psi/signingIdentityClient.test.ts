@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import {
+  fetchSharedSigningKeys,
   resolveSigningFingerprint,
   upgradeSigningIdentity,
 } from "@psi/jobClient/signingIdentityClient";
@@ -93,6 +94,16 @@ describe("the request has the label and the toggle only", () => {
       identityLocation: { mount: "secrets", subPath: [".ssh", "id.json"] },
     });
     expect(String(init?.body)).not.toContain("/.ssh");
+  });
+
+  test("a shared-folder exchange names whose folders it shares, and no path", async () => {
+    const { init } = await captureRequest("Agency A", {
+      sharedFolders: "configuration",
+    });
+    expect(JSON.parse(String(init?.body))).toEqual({
+      identity: "Agency A",
+      sharedFolders: "configuration",
+    });
   });
 
   test("the export toggle adds one boolean, and no path field ever appears", async () => {
@@ -321,9 +332,11 @@ describe("the upgrade", () => {
     };
     await upgradeSigningIdentity({}, recording);
     await upgradeSigningIdentity({ exportCertificate: true }, recording);
+    await upgradeSigningIdentity({ sharedFolders: "console" }, recording);
     expect(bodies).toEqual([
       { upgrade: true },
       { upgrade: true, exportCertificate: true },
+      { upgrade: true, sharedFolders: "console" },
     ]);
   });
 
@@ -386,10 +399,58 @@ describe("the upgrade", () => {
   });
 });
 
+describe("which signing keys an exchange shares", () => {
+  test("POSTs whose folders and which key, and reads the keys named", async () => {
+    const sharedKeys = [
+      { place: "workingFolder", signs: false },
+      { place: "picked", signs: true },
+    ];
+    const sent: Array<{ url: unknown; body: unknown }> = [];
+    const recording: typeof fetch = (url, init) => {
+      sent.push({ url, body: JSON.parse(String(init?.body)) });
+      return Promise.resolve(new Response(JSON.stringify({ sharedKeys })));
+    };
+    const location = { mount: "secrets" as const, subPath: ["id.json"] };
+    await fetchSharedSigningKeys("console", undefined, recording);
+    expect(
+      await fetchSharedSigningKeys("keptConfiguration", location, recording),
+    ).toEqual({ kind: "answered", sharedKeys });
+    expect(sent).toEqual([
+      { url: "/api/jobs/signing/shared", body: { sharedFolders: "console" } },
+      {
+        url: "/api/jobs/signing/shared",
+        body: {
+          sharedFolders: "keptConfiguration",
+          identityLocation: location,
+        },
+      },
+    ]);
+  });
+
+  test.each([
+    ["a failure status", answering({ sharedKeys: [] }, 500)],
+    ["no list", answering({})],
+    [
+      "a key it does not know",
+      answering({ sharedKeys: [{ place: "elsewhere", signs: true }] }),
+    ],
+    [
+      "a key it does not say signs or not",
+      answering({ sharedKeys: [{ place: "workingFolder" }] }),
+    ],
+    ["no answer", () => Promise.reject(new TypeError("offline"))],
+  ])("%s is unanswered, never an answer of none", async (_name, answered) => {
+    expect(
+      await fetchSharedSigningKeys("console", undefined, answered),
+    ).toEqual({ kind: "unanswered" });
+  });
+});
+
 describe("the outcome is read from the body's status, not from the HTTP status", () => {
   test.each([
     ["refused", { kind: "refused" }],
-    ["syncing", { kind: "syncing" }],
+    ["sharedFolder", { kind: "sharedFolder" }],
+    ["openExchange", { kind: "openExchange" }],
     ["absent", { kind: "absent" }],
     ["timeout", { kind: "timeout" }],
   ])("a 200 holding status %s is that category", async (status, expected) => {

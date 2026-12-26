@@ -15,7 +15,7 @@ import {
 } from "@console/termsChangeRecoveryModel";
 import {
   IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT,
-  IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY,
+  sharedKeyFolderAdvisory,
 } from "@psi/receiptsModel";
 import {
   OPEN_CONFIGURATION_LABEL,
@@ -830,7 +830,9 @@ for (const scheme of ["light", "dark"] as const) {
     await expect
       .element(page.getByText("About your signing key"))
       .toBeInTheDocument();
-    await expectReceiptNotices(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY);
+    await expectReceiptNotices(
+      sharedKeyFolderAdvisory("console", { onWindows: false }),
+    );
     await expectStepClean(scheme, "a signed receipt's setup");
   });
 

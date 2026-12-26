@@ -21,15 +21,10 @@ import {
   ExchangeBusyError,
   JobRendezvousRetainRequiredError,
   JobRendezvousUnavailableError,
-  JobSigningIdentityExposedError,
   MountedSigningIdentityMismatchError,
   OpenedConfigurationNotRunnableError,
   SftpUnavailableError,
 } from "@jobs/jobErrors";
-import {
-  JobApiRequestError,
-  createServerJobExchangeDriver,
-} from "@psi/jobClient/serverJobExchangeDriver";
 import {
   MAX_MOUNTED_KEY_FILE_BYTES,
   MountedKeyFileRefusedError,
@@ -39,14 +34,12 @@ import {
   SIGNING_IDENTITY_FILE_NAME,
   TERMS_PROPOSAL_FILE_NAME,
 } from "@alcove/console-job-api/intentSchemas";
-import {
-  SFTP_URL_DIRECTORY_REFUSAL,
-  SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL,
-} from "@alcove/console-job-api/jobCreateRefusal";
 import { generateJobId, writeJobFile } from "@jobs/workdir";
 import { JobInputNotFoundError } from "@jobs/workInputs";
 import { JobManager } from "@jobs/jobManager";
+import { SFTP_URL_DIRECTORY_REFUSAL } from "@alcove/console-job-api/jobCreateRefusal";
 import { ZeroSetupRemoteDirectoryError } from "@jobs/intentArgv";
+import { createServerJobExchangeDriver } from "@psi/jobClient/serverJobExchangeDriver";
 import { failureFor } from "@exchange/runFailure";
 import { runArtifactNames } from "@alcove/console-job-api/runArtifactNames";
 
@@ -2465,7 +2458,7 @@ describe("the disk-only DELETE arm", () => {
  * must hold. */
 const PARTNER_FINGERPRINT = "C".repeat(42) + "A";
 
-describe("a filedrop run that would publish the signing identity", () => {
+describe("a filedrop run that shares the signing identity", () => {
   /** A manager over an explicit data root, so a test can put the rendezvous mount
    * exactly where the layout under test wants it relative to the folder holding
    * the signing identity. */
@@ -2502,18 +2495,24 @@ describe("a filedrop run that would publish the signing identity", () => {
     );
   }
 
-  test("refuses when the rendezvous mount IS the folder holding the identity", async () => {
+  /** What the page is told before the run starts. */
+  const warnedOf = (manager: JobManager) =>
+    manager.signingKeysInSharedFolders({ sharedFolders: "console" });
+
+  test("is warned of, and starts, when the rendezvous mount IS the folder holding the identity", async () => {
     // The single-mount console: JOB_RENDEZVOUS_DIR falls back to the data root,
     // so the folder the partner writes into is the folder the key sits in.
     const root = scratchDir("signing-shared");
     writeIdentity(root);
     const manager = makeSigningManager({ dataRoot: root });
-    await expect(manager.createJob(validIntent())).rejects.toBeInstanceOf(
-      JobSigningIdentityExposedError,
-    );
-    // Refused before the slot is claimed, so no workdir is left and the next
-    // create is not met with a busy rejection.
-    expect(fs.readdirSync(root)).toEqual([SIGNING_IDENTITY_FILE_NAME]);
+    expect(warnedOf(manager)).toEqual([
+      { place: "workingFolder", signs: true },
+    ]);
+    for (const mode of ["none", "certificate"] as const) {
+      const id = await manager.createJob(validIntent({ signing: { mode } }));
+      await awaitTerminalEmitted(manager.getJob(id)!);
+      await manager.deleteJob(id);
+    }
   });
 
   /** Whether this process is root, which reads a mode-`000` file regardless of
@@ -2523,24 +2522,23 @@ describe("a filedrop run that would publish the signing identity", () => {
   const runningAsRoot = process.getuid?.() === 0;
 
   test.skipIf(runningAsRoot)(
-    "refuses on an identity file the console cannot read",
-    async () => {
+    "is warned of for an identity file the console cannot read",
+    () => {
       // The probe answers presence, not readability. A key the console's own uid
       // cannot open -- mode 000 here, a uid-mapped mount or a key minted under
       // another account in the field -- is a key the partner's sync copies all the
-      // same, so a readability test would admit exactly the run this refusal is
-      // for.
+      // same.
       const root = scratchDir("signing-unreadable");
       writeIdentity(root);
       fs.chmodSync(path.join(root, SIGNING_IDENTITY_FILE_NAME), 0o000);
       const manager = makeSigningManager({ dataRoot: root });
-      await expect(manager.createJob(validIntent())).rejects.toBeInstanceOf(
-        JobSigningIdentityExposedError,
-      );
+      expect(warnedOf(manager)).toEqual([
+        { place: "workingFolder", signs: true },
+      ]);
     },
   );
 
-  test("refuses when the rendezvous mount HOLDS the folder holding the identity", async () => {
+  test("is warned of when the rendezvous mount HOLDS the folder holding the identity", () => {
     const rendezvous = scratchDir("signing-holder");
     const root = path.join(rendezvous, "work");
     fs.mkdirSync(root, { recursive: true });
@@ -2549,43 +2547,43 @@ describe("a filedrop run that would publish the signing identity", () => {
       dataRoot: root,
       jobRendezvousDir: rendezvous,
     });
-    await expect(manager.createJob(validIntent())).rejects.toBeInstanceOf(
-      JobSigningIdentityExposedError,
-    );
+    expect(warnedOf(manager)).toEqual([
+      { place: "workingFolder", signs: true },
+    ]);
   });
 
-  test("refuses when the OUTBOUND leg of a split console holds it", async () => {
+  test("is warned of when either folder of a pair holds it", () => {
     // Both legs are partner-synced, so which leg the collision is on does not
-    // change what the run would publish.
+    // change what the run publishes.
     const root = scratchDir("signing-split");
     writeIdentity(root);
-    const manager = makeSigningManager({
-      dataRoot: root,
-      jobRendezvousDir: scratchDir("signing-split-inbound"),
-      jobRendezvousOutboundDir: root,
-    });
-    const intent = validIntent();
-    await expect(
-      manager.createJob({
-        ...intent,
-        options: { ...intent.options, retainFiles: true },
-      }),
-    ).rejects.toBeInstanceOf(JobSigningIdentityExposedError);
+    const other = scratchDir("signing-split-other");
+    for (const [jobRendezvousDir, jobRendezvousOutboundDir] of [
+      [other, root],
+      [root, other],
+    ])
+      expect(
+        warnedOf(
+          makeSigningManager({
+            dataRoot: root,
+            jobRendezvousDir,
+            jobRendezvousOutboundDir,
+          }),
+        ),
+      ).toEqual([{ place: "workingFolder", signs: true }]);
   });
 
-  test("admits a rendezvous mount beside the identity's folder", async () => {
+  test("is not warned of with a rendezvous mount beside the identity's folder", () => {
     const root = scratchDir("signing-sibling");
     writeIdentity(root);
     const manager = makeSigningManager({
       dataRoot: root,
       jobRendezvousDir: scratchDir("signing-sibling-rvz"),
     });
-    await expect(manager.createJob(validIntent())).resolves.toBeTypeOf(
-      "string",
-    );
+    expect(warnedOf(manager)).toEqual([]);
   });
 
-  test("admits a rendezvous mount INSIDE the identity's folder", async () => {
+  test("is not warned of with a rendezvous mount INSIDE the identity's folder", () => {
     // Directional: the partner writes into a folder below the one the key sits
     // in, so the key is not among the files that run publishes.
     const root = scratchDir("signing-nested");
@@ -2596,9 +2594,7 @@ describe("a filedrop run that would publish the signing identity", () => {
       dataRoot: root,
       jobRendezvousDir: rendezvous,
     });
-    await expect(manager.createJob(validIntent())).resolves.toBeTypeOf(
-      "string",
-    );
+    expect(warnedOf(manager)).toEqual([]);
   });
 
   test("admits the shared layout for an unsigned run with no identity", async () => {
@@ -2606,6 +2602,7 @@ describe("a filedrop run that would publish the signing identity", () => {
     // none.
     const root = scratchDir("signing-absent");
     const manager = makeSigningManager({ dataRoot: root });
+    expect(warnedOf(manager)).toEqual([]);
     await expect(
       manager.createJob(validIntent({ signing: { mode: "none" } })),
     ).resolves.toBeTypeOf("string");
@@ -2623,11 +2620,10 @@ describe("a filedrop run that would publish the signing identity", () => {
     ).resolves.toBeTypeOf("string");
   });
 
-  test("admits a shared layout the comparison could not establish", async () => {
+  test("is not warned of on a layout the comparison could not establish", () => {
     // A leg whose real path cannot be read cannot be ruled out of holding the
-    // identity's folder, and a refusal is owed a positive finding: the run goes
-    // ahead and the receipts card's advisory is what the operator gets. The key
-    // is on disk, so the other half of the refusal holds.
+    // identity's folder, and the warning is owed a positive finding: the
+    // receipts card's advisory is what the operator gets.
     const root = scratchDir("signing-unresolved");
     writeIdentity(root);
     const rendezvous = scratchDir("signing-unresolved-rvz");
@@ -2649,19 +2645,15 @@ describe("a filedrop run that would publish the signing identity", () => {
         return realpathSync(target, options);
       });
     try {
-      await expect(manager.createJob(validIntent())).resolves.toBeTypeOf(
-        "string",
-      );
+      expect(warnedOf(manager)).toEqual([]);
     } finally {
       spy.mockRestore();
     }
   });
 
-  test("answers an occupied console with the busy rejection, not this one", async () => {
+  test("answers an occupied console with the busy rejection", async () => {
     // A create posted to recover a lost attachment folds onto the running
-    // exchange on the busy rejection alone, so the refusal is raised after it: a
-    // browser that lost its attachment while the identity appeared mid-run would
-    // otherwise meet this refusal and have no way back to its own exchange.
+    // exchange on the busy rejection alone.
     const root = scratchDir("signing-busy");
     const manager = makeSigningManager({ dataRoot: root, delayMs: 5000 });
     const running = await manager.createJob(validIntent());
@@ -2685,139 +2677,53 @@ describe("a filedrop run that would publish the signing identity", () => {
     );
   });
 
-  test("names the refusal to the operator through the console's alert", () => {
-    // The layers that compose the operator's copy: the route answers the
-    // manager's refusal with the fixed token, the driver reads it off the body,
-    // and the seat composes the alert.
-    const alert = failureFor(
-      "config",
-      new JobApiRequestError(
-        400,
-        "POST /api/jobs failed with status 400",
-        undefined,
-        SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL,
-      ),
-    );
-    expect(alert.category).toBe("config");
-    expect(alert.message).toBe(
-      "The console did not start this exchange: a file at your signing " +
-        "key's path is in a folder the exchange shares with your " +
-        "partner, who could use a signing key there to sign receipts in your " +
-        "name. Share a folder that does not hold that file, then run the " +
-        "exchange again. A key " +
-        "that was in that folder may already have been copied: the console " +
-        "guide says what to do, under " +
-        '"Signing a receipt, and noting where the result is filed".',
-    );
-  });
-
-  test("the refusal's copy claims the path, not the file at it", () => {
-    // What the check read is the presence of one fixed name in the folder the
-    // partner syncs into -- never the file's contents, and never a key the run
-    // would go on to create, which no run does. Copy calling that file the
-    // operator's signing key asserts what nothing verified, and a partner who
-    // plants a file at that name makes the console say it. So the message states
-    // the path alone. True of both layouts' copy.
-    for (const [picked, sentence] of [
-      [false, "a file at your signing key's path"],
-      [true, "a file at the location you picked for your signing key"],
-    ] as const) {
-      const alert = failureFor(
-        "config",
-        new JobApiRequestError(
-          400,
-          "POST /api/jobs failed with status 400",
-          undefined,
-          SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL,
-        ),
-        { seat: "inviter", identityLocationPicked: picked },
-      );
-      expect(alert.message).toContain(sentence);
-      expect(alert.message).not.toMatch(/create|mint/);
-      expect(alert.title).toBe(
-        "This exchange shares your signing key's folder",
-      );
-      const section = /under "([^"]+)"\.$/.exec(alert.message)?.[1];
-      expect(
-        fs
-          .readFileSync(
-            new URL("../../../../docs/CONSOLE.md", import.meta.url),
-            "utf8",
-          )
-          .split("\n"),
-      ).toContain(`## ${section}`);
-    }
-  });
-
-  test("the refusal's copy names both paths the check reads", () => {
-    // With a location picked the refusal fires on the identity this run loads OR
-    // on the key left at the console's default path, and the token names neither.
-    // An operator who moved their identity into the secrets mount and is refused
-    // over the leftover key would inspect the file they picked -- which is in no
-    // synced folder -- and read the console as wrong, leaving the disclosed key
-    // where it is. So the copy names both paths. What replacing a signing key
-    // costs is in the guide (docs/CONSOLE.md).
-    const alert = failureFor(
-      "config",
-      new JobApiRequestError(
-        400,
-        "POST /api/jobs failed with status 400",
-        undefined,
-        SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL,
-      ),
-      { seat: "inviter", identityLocationPicked: true },
-    );
-    expect(alert.message).toBe(
-      "The console did not start this exchange: a file at the location you " +
-        "picked for your signing key, or at its default path in your " +
-        "working folder, is in a folder the exchange shares with your " +
-        "partner, who could use a signing key there to sign receipts in your " +
-        "name. Move the file out of every folder you share with a partner. " +
-        "If you moved the one you picked, pick it again in its new place. " +
-        "Then run the exchange again. A key that was in that folder may " +
-        "already have been copied: the console guide says what to do, under " +
-        '"Signing a receipt, and noting where the result is filed".',
-    );
-  });
-
-  test("the refusal's copy on the default layout names one path", () => {
-    // With no location picked there is one path the check reads, and the file at
-    // it is this party's only signing key rather than a leftover: copy telling
-    // the operator to move a file at a location they never picked names an
-    // action they cannot take, and a removal remedy costs them the key every
-    // partner pinned. Which layout the operator is in is the client's own draft
-    // field, not anything the refusal reports, so the copy is chosen from it.
-    const alert = failureFor(
-      "config",
-      new JobApiRequestError(
-        400,
-        "POST /api/jobs failed with status 400",
-        undefined,
-        SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL,
-      ),
-    );
-    expect(alert.message).toContain(
-      "Share a folder that does not hold that file",
-    );
-    expect(alert.message).not.toMatch(/location you picked/);
-    expect(alert.message).not.toMatch(/remove|delete/i);
-  });
-
   describe("the fingerprint request into the same layout", () => {
-    test("creates the identity on demand, whatever the layout", async () => {
-      // The key is created in the working directory on demand -- the default
-      // this console keeps. Refusing here instead would take certificate mode
-      // away from every channel on a one-mount console, since the rendezvous
-      // falls back to the data root: an SFTP or WebRTC exchange out of that
-      // mount publishes nothing, and only a shared-folder run is refused.
+    test("creates the identity for an exchange over SFTP or WebRTC, and not for one over the shared folder", async () => {
+      // The rendezvous falls back to the data root on a one-mount console, and
+      // an SFTP or WebRTC exchange out of that mount publishes nothing.
       const root = scratchDir("fingerprint-mint");
       const manager = makeSigningManager({ dataRoot: root });
+      const make = { identityLabel: "Agency A", exportCertificate: false };
       await expect(
         manager.resolveSigningFingerprint({
-          identityLabel: "Agency A",
-          exportCertificate: false,
+          ...make,
+          sharedFolders: "console",
         }),
+      ).resolves.toEqual({ kind: "sharedFolder" });
+      expect(fs.readdirSync(root)).toEqual([]);
+      await expect(
+        manager.resolveSigningFingerprint(make),
       ).resolves.toMatchObject({ kind: "ok", created: true });
+      writeIdentity(root);
+      await expect(
+        manager.resolveSigningFingerprint({
+          upgrade: true,
+          exportCertificate: false,
+          sharedFolders: "console",
+        }),
+      ).resolves.toEqual({ kind: "sharedFolder" });
+    });
+
+    test("creates it for a shared-folder exchange over a folder, or a pair, apart from the working folder", async () => {
+      for (const jobRendezvousOutboundDir of [
+        undefined,
+        scratchDir("fingerprint-outbound"),
+      ]) {
+        const manager = makeSigningManager({
+          dataRoot: scratchDir("fingerprint-apart"),
+          jobRendezvousDir: scratchDir("fingerprint-shared"),
+          ...(jobRendezvousOutboundDir !== undefined
+            ? { jobRendezvousOutboundDir }
+            : {}),
+        });
+        await expect(
+          manager.resolveSigningFingerprint({
+            identityLabel: "Agency A",
+            exportCertificate: false,
+            sharedFolders: "console",
+          }),
+        ).resolves.toMatchObject({ kind: "ok", created: true });
+      }
     });
 
     test("reads an identity already in that folder", async () => {
@@ -2833,9 +2739,9 @@ describe("a filedrop run that would publish the signing identity", () => {
     });
 
     test("refuses the create while a shared-folder run is syncing that folder", async () => {
-      // The run's own create-time check ran before this key existed, so nothing
-      // else stops the console dropping a private key into the folder that run
-      // is syncing as it goes. No child spawns, so no key is written.
+      // The request states no shared-folder exchange of its own; the run in the
+      // slot syncs the folder as it goes. No child spawns, so no key is
+      // written.
       const root = scratchDir("fingerprint-live-filedrop");
       const manager = makeSigningManager({ dataRoot: root, delayMs: 5000 });
       await manager.createJob(validIntent());
@@ -2844,7 +2750,7 @@ describe("a filedrop run that would publish the signing identity", () => {
           identityLabel: "Agency A",
           exportCertificate: false,
         }),
-      ).resolves.toEqual({ kind: "syncing" });
+      ).resolves.toEqual({ kind: "openExchange" });
       expect(fs.existsSync(path.join(root, SIGNING_IDENTITY_FILE_NAME))).toBe(
         false,
       );

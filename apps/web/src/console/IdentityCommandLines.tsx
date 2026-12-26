@@ -6,8 +6,8 @@ import { WorkingFolderCommandLines } from "./WorkingFolderCommandLines";
 import type { IdentityCommand } from "@psi/receiptsModel";
 
 /**
- * A command on the signing identity: one PowerShell line where it is for an
- * installed Alcove on Windows, else the image's command for each shell
+ * A command on the signing identity: one line where it is for an installed
+ * Alcove, else the image's command for each shell
  * ({@link WorkingFolderCommandLines}).
  */
 export function IdentityCommandLines({
@@ -23,7 +23,10 @@ export function IdentityCommandLines({
     );
   return (
     <div>
-      <p className={styles.small}>In PowerShell, from your working folder:</p>
+      <p className={styles.small}>
+        {command.powerShell ? "In PowerShell, from" : "From"} your working
+        folder:
+      </p>
       <CopyableCode code={command.installedCommand} ariaLabel={ariaLabel} />
     </div>
   );

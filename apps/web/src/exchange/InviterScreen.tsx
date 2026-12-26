@@ -1630,7 +1630,6 @@ export function InviterScreen() {
     partnerCertificateAnswered,
     abandonRun,
   } = useInviterExchange({
-    accountSigningIdentity: rendezvous?.accountSigningIdentity,
     invitation: runsLive ? invitation : undefined,
     inviterName: editor?.draft.identity ?? "",
     channel: transport,
@@ -3053,7 +3052,6 @@ export function InviterScreen() {
             sealed={sealed}
             disclosure={runDisclosure}
             receipts={receipts}
-            onWindows={rendezvous?.onWindows === true}
             onOpen={() => void openMountedConfiguration()}
             onClose={closeMountedConfiguration}
           />
@@ -3265,7 +3263,6 @@ export function InviterScreen() {
                     context={{
                       receipts,
                       onReviewStep: true,
-                      onWindows: rendezvous?.onWindows === true,
                     }}
                   />
                 }

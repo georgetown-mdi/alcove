@@ -8,6 +8,8 @@ import { deleteSftpConnection } from "@psi/jobClient/sftpAuthoringClient";
 import { fetchJobRendezvous } from "@psi/jobClient/workInputClient";
 import { fetchSftpConnection } from "@psi/jobClient/serverJobExchangeDriver";
 
+import { signingKeyInUse } from "@psi/receiptsModel";
+
 import { isConsoleBuild } from "@utils/clientConfig";
 
 import {
@@ -39,6 +41,7 @@ import {
 import { AppPage } from "@components/AppPage";
 import { NewTabLink } from "@components/NewTabLink";
 import { ServerFilePicker } from "@console/ServerFilePicker";
+import { SharedSigningKeyWarning } from "@console/SharedSigningKeyWarning";
 import styles from "@styles/app.module.css";
 import { usesSeparateFolders } from "@console/sftpConnectionChoice";
 
@@ -430,6 +433,14 @@ export function DirectExchangeScreen() {
             onRun={runExchange}
             onBack={() => goTo("server")}
             running={started}
+            startWarning={
+              transport === "filedrop" && (
+                <SharedSigningKeyWarning
+                  sharedFolders="console"
+                  signingKey={signingKeyInUse({}, rendezvous)}
+                />
+              )
+            }
           />
         )}
         {step === "run" && (

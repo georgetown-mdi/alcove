@@ -7,13 +7,16 @@ import {
   readJsonOrNull,
 } from "./jobApiBody";
 
-import type { JobSigningIdentityLocation } from "@alcove/console-job-api/intentSchemas";
+import type {
+  JobSharedFolders,
+  JobSigningIdentityLocation,
+} from "@alcove/console-job-api/intentSchemas";
 
 /**
  * The browser-side client for the console's signing-identity surface
- * (`/api/jobs/signing/fingerprint`). One same-origin fetch to a
- * `gateJobRoute`-protected endpoint; off the console it answers 404, so
- * a hosted build never reaches it.
+ * (`/api/jobs/signing/fingerprint` and `/api/jobs/signing/shared`). Each call
+ * is one same-origin fetch to a `gateJobRoute`-protected endpoint; off the
+ * console it answers 404, so a hosted build never reaches it.
  *
  * The response is validated defensively -- the console is trusted, but a
  * malformed body degrades to an accurate error state rather than filling a
@@ -41,11 +44,12 @@ import type { JobSigningIdentityLocation } from "@alcove/console-job-api/intentS
  *   operator's mounted folder and none is distinguishable from the console
  *   (`SigningFingerprintResult` states which and why), so it is named apart from a
  *   generic error to hold copy that points at that folder.
- * - `syncing`: the identity was not created because a shared-folder exchange is
- *   still open on the console and syncs the folder it would be created in.
- *   Distinct from `refused` because the operator's answer is to let that
- *   exchange finish and discard it, or to give the synced folder a mount of its
+ * - `sharedFolder`: the identity was not created, or not upgraded, because the
+ *   new key would be in a folder this exchange shares. Distinct from
+ *   `refused` because the operator's answer is to give the key a folder of its
  *   own, not to go looking at the folder's contents.
+ * - `openExchange`: the same, for a folder shared by another exchange, the one
+ *   open on this console. The operator's answer is to close that exchange.
  * - `absent`: the operator picked a location of their own and no identity is at
  *   it. The console reads a picked location and never creates there, apart
  *   from a file removed between the check and the read (closed by a
@@ -73,7 +77,8 @@ export type SigningFingerprintOutcome =
       certificateExportFailed?: true;
     }
   | { kind: "refused" }
-  | { kind: "syncing" }
+  | { kind: "sharedFolder" }
+  | { kind: "openExchange" }
   | { kind: "absent" }
   | { kind: "invalid"; message: string }
   | { kind: "busy" }
@@ -90,7 +95,8 @@ function fingerprintOutcomeOf(body: unknown): SigningFingerprintOutcome {
   if (!isRecord(body)) return { kind: "error" };
   const { status } = body;
   if (status === "refused") return { kind: "refused" };
-  if (status === "syncing") return { kind: "syncing" };
+  if (status === "sharedFolder") return { kind: "sharedFolder" };
+  if (status === "openExchange") return { kind: "openExchange" };
   if (status === "absent") return { kind: "absent" };
   if (status === "timeout") return { kind: "timeout" };
   if (status !== "ok") return { kind: "error" };
@@ -202,15 +208,18 @@ export async function resolveSigningFingerprint(
     exportCertificate?: boolean;
     /** The operator's own identity location; omitted for the console default. */
     identityLocation?: JobSigningIdentityLocation;
+    /** For a shared-folder exchange, whose folders it shares. */
+    sharedFolders?: JobSharedFolders;
   } = {},
   fetchImpl: typeof fetch = fetch,
 ): Promise<SigningFingerprintOutcome> {
-  const { exportCertificate, identityLocation } = options;
+  const { exportCertificate, identityLocation, sharedFolders } = options;
   return postFingerprintRequest(
     {
       identity,
       ...(exportCertificate === true ? { exportCertificate } : {}),
       ...(identityLocation !== undefined ? { identityLocation } : {}),
+      ...(sharedFolders !== undefined ? { sharedFolders } : {}),
     },
     fetchImpl,
   );
@@ -224,7 +233,11 @@ export async function resolveSigningFingerprint(
  * as it is.
  */
 export async function upgradeSigningIdentity(
-  options: { exportCertificate?: boolean } = {},
+  options: {
+    exportCertificate?: boolean;
+    /** For a shared-folder exchange, whose folders it shares. */
+    sharedFolders?: JobSharedFolders;
+  } = {},
   fetchImpl: typeof fetch = fetch,
 ): Promise<SigningFingerprintOutcome> {
   return postFingerprintRequest(
@@ -232,6 +245,9 @@ export async function upgradeSigningIdentity(
       upgrade: true,
       ...(options.exportCertificate === true
         ? { exportCertificate: true }
+        : {}),
+      ...(options.sharedFolders !== undefined
+        ? { sharedFolders: options.sharedFolders }
         : {}),
     },
     fetchImpl,
@@ -265,6 +281,62 @@ export async function fetchHeldSigningKey(
     isBoundIdentity(boundIdentity)
     ? { fingerprint, boundIdentity }
     : undefined;
+}
+
+/** A signing key of this party as `POST /api/jobs/signing/shared` names it: the
+ * working folder's, the signing folder's, or the one at the location asked
+ * about; and whether it is the key the exchange signs with, or a copy of it. */
+export interface SharedSigningKey {
+  place: "workingFolder" | "signingFolder" | "picked";
+  signs: boolean;
+}
+
+/** Which signing keys a shared-folder exchange shares with the partner, or
+ * `unanswered` where the console did not say. */
+export type SharedSigningKeysAnswer =
+  | { kind: "answered"; sharedKeys: Array<SharedSigningKey> }
+  | { kind: "unanswered" };
+
+const isSharedSigningKey = (value: unknown): value is SharedSigningKey =>
+  isRecord(value) &&
+  typeof value.signs === "boolean" &&
+  (value.place === "workingFolder" ||
+    value.place === "signingFolder" ||
+    value.place === "picked");
+
+/** Ask the console which signing keys an exchange over `sharedFolders`, signing
+ * with the key at `identityLocation`, shares with the partner. It changes
+ * nothing there. */
+export async function fetchSharedSigningKeys(
+  sharedFolders: JobSharedFolders,
+  identityLocation: JobSigningIdentityLocation | undefined,
+  fetchImpl: typeof fetch = fetch,
+): Promise<SharedSigningKeysAnswer> {
+  try {
+    const response = await fetchImpl("/api/jobs/signing/shared", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sharedFolders,
+        ...(identityLocation !== undefined ? { identityLocation } : {}),
+      }),
+    });
+    if (!response.ok) return { kind: "unanswered" };
+    const body = await readJsonOrNull(response, MAX_JOB_STATUS_RESPONSE_BYTES);
+    return isRecord(body) &&
+      Array.isArray(body.sharedKeys) &&
+      body.sharedKeys.every(isSharedSigningKey)
+      ? {
+          kind: "answered",
+          sharedKeys: body.sharedKeys.map(({ place, signs }) => ({
+            place,
+            signs,
+          })),
+        }
+      : { kind: "unanswered" };
+  } catch {
+    return { kind: "unanswered" };
+  }
 }
 
 /** Post a fingerprint request body and read its outcome. */

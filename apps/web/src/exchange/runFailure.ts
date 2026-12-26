@@ -56,7 +56,6 @@ import {
   SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
   SFTP_SERVER_CHANGED_REFUSAL,
   SFTP_URL_DIRECTORY_REFUSAL,
-  SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL,
   WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
   WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL,
   WORKING_FOLDER_INVITATION_ABSENT_REFUSAL,
@@ -73,10 +72,6 @@ import {
   moveOutOfWorkingFolderStep,
 } from "@console/consoleInvitationModel";
 import {
-  JOB_FILE_NAMES,
-  SIGNING_IDENTITY_FILE_NAME,
-} from "@alcove/console-job-api/intentSchemas";
-import {
   JobApiRequestError,
   JobIntentColumnNameError,
   RelayedSelfExplainingError,
@@ -86,6 +81,7 @@ import {
   NEWER_KEY_FILE_REMEDY,
   NEWER_KEY_FILE_TITLE,
   SFTP_SERVER_CHANGED_TITLE,
+  USE_FILE_IDENTITY_LABEL,
   sftpServerChangedMessage,
 } from "@console/mountedConfiguration";
 import {
@@ -100,8 +96,8 @@ import {
 } from "@console/consoleFailureCause";
 import { AcceptedSignalingServerUnsetError } from "@psi/jobClient/signalingServerClient";
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
+import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { SPLIT_RENDEZVOUS_RETAIN_ALERT } from "@console/filedropRendezvousChoice";
-import { accountSigningKeyPlace } from "@psi/receiptsModel";
 import { browserSftpSignInRecovery } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { consoleJobColumnRefusalAlert } from "@psi/columnNames";
 import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
@@ -166,7 +162,6 @@ import type {
   JobInputSource,
   RelayedTermsChange,
 } from "@psi/jobClient/serverJobExchangeDriver";
-import type { AccountSigningIdentity } from "@psi/jobClient/workInputClient";
 import type { ExchangeErrorCategory } from "@psi/exchangeLifecycle";
 import type { ExchangeSeat } from "./exchangeRun";
 
@@ -379,11 +374,6 @@ export interface FailureContext {
   channel?: Transport;
   /** The seat whose alert this is, which decides the recovery it names. */
   seat?: ExchangeSeat;
-  /** Whether the draft picked a signing identity location. */
-  identityLocationPicked?: boolean;
-  /** Where the console's default signing key is, where that is outside the
-   * working folder. */
-  accountSigningIdentity?: AccountSigningIdentity;
   /** Whether this party's input read as a single column. */
   singleColumnInput?: boolean;
   /** Whether this side set a name for itself under the exchange-files card. */
@@ -517,29 +507,8 @@ type JobCreateRefusalFailure = Omit<RunFailure, "retry" | "category"> & {
 /** What a refusal's copy reads beyond its token. */
 interface JobCreateRefusalContext {
   seat: ExchangeSeat;
-  identityLocationPicked: boolean;
-  /** The console's default signing key, where that is outside the working
-   * folder. */
-  accountSigningIdentity?: AccountSigningIdentity;
   /** The server a changed-server refusal names. */
   sftpServer?: RefusedSftpServer;
-}
-
-/** The docs/CONSOLE.md section on the signing identity's refusal. */
-const SIGNING_IDENTITY_GUIDE_SECTION =
-  "Signing a receipt, and noting where the result is filed";
-
-const SIGNING_KEY_MAY_BE_COPIED_SENTENCE =
-  "A key that was in that folder may already have been copied: the console " +
-  `guide says what to do, under "${SIGNING_IDENTITY_GUIDE_SECTION}".`;
-
-/** The files a console whose default signing key is `account` refuses a
- * shared-folder run over. */
-function defaultKeyFilesPhrase(account: AccountSigningIdentity): string {
-  return (
-    `${accountSigningKeyPlace(account)}, a file it links to, or ${SIGNING_IDENTITY_FILE_NAME} in ` +
-    "your working folder"
-  );
 }
 
 /**
@@ -552,43 +521,6 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
   JobCreateRefusalReason,
   (context: JobCreateRefusalContext) => JobCreateRefusalFailure
 > = {
-  // A file sits at one of the two paths the console reads this party's
-  // signing identity from -- the picked location and the default in the data
-  // root a pick leaves behind -- in a folder the exchange shares with the
-  // partner. The token names neither, and the client holds which layout the
-  // draft is in, so the copy is chosen here: naming a location the operator
-  // never picked calls their only signing key a leftover and offers an action
-  // they cannot take. Both claim presence alone -- the console reads the path
-  // and never the file. A default outside the working folder adds a path: the
-  // console refuses over a key file in the working folder there too.
-  [SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL]: ({
-    identityLocationPicked,
-    accountSigningIdentity,
-  }) => ({
-    category: "config",
-    title: "This exchange shares your signing key's folder",
-    message: identityLocationPicked
-      ? "The console did not start this exchange: a file at the location you " +
-        "picked for your signing key, or " +
-        (accountSigningIdentity === undefined
-          ? "at its default path in your working folder"
-          : defaultKeyFilesPhrase(accountSigningIdentity)) +
-        ", is in a folder the exchange shares with your " +
-        "partner, who could use a signing key there to sign receipts in your " +
-        "name. Move the file out of every folder you share with a partner. " +
-        "If you moved the one you picked, pick it again in its new place. " +
-        "Then run the exchange again. " +
-        SIGNING_KEY_MAY_BE_COPIED_SENTENCE
-      : "The console did not start this exchange: " +
-        (accountSigningIdentity === undefined
-          ? "a file at your signing key's path"
-          : `${defaultKeyFilesPhrase(accountSigningIdentity)},`) +
-        " is in a folder the exchange shares with your " +
-        "partner, who could use a signing key there to sign receipts in your " +
-        "name. Share a folder that does not hold that file, then run the " +
-        "exchange again. " +
-        SIGNING_KEY_MAY_BE_COPIED_SENTENCE,
-  }),
   // A direct sftp run refused over a remote directory its sftp:// URL cannot
   // state.
   [SFTP_URL_DIRECTORY_REFUSAL]: () => quickExchangeSftpFailure(),
@@ -729,10 +661,9 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
     title: "This configuration names its own signing key",
     message:
       "The console did not start this exchange. Your alcove.yaml signs " +
-      "with a signing key file other than the one under Receipts and " +
-      "record keeping, and the console signs only with its own key. " +
-      "If the file names one of this console's signing key files, choose that " +
-      "file under Where your signing key is kept. Or turn the signed " +
+      "with a signing key file other than the one in use under Receipts and " +
+      `record keeping. Open the file again, and choose ${USE_FILE_IDENTITY_LABEL} ` +
+      "there if it is offered. Or turn the signed " +
       "receipt off to run this exchange unsigned, then start the run " +
       "again: the start saves that change to alcove.yaml. Or run the file " +
       "with Alcove on the command line, which signs with the key it " +
@@ -763,13 +694,8 @@ function workingFolderHoldsExchangeFailure(
 type FailureContent = Omit<RunFailure, "retry">;
 
 /** {@link FailureContext} with its defaults filled in. */
-type ResolvedFailureContext = Pick<
-  FailureContext,
-  "inputSource" | "channel" | "accountSigningIdentity"
-> &
-  Required<
-    Omit<FailureContext, "inputSource" | "channel" | "accountSigningIdentity">
-  >;
+type ResolvedFailureContext = Pick<FailureContext, "inputSource" | "channel"> &
+  Required<Omit<FailureContext, "inputSource" | "channel">>;
 
 /** The alert of one family of failures, or undefined for a failure outside
  * it. */
@@ -784,13 +710,7 @@ type FailureFamily = (
 function consoleApiRefusalContent(
   category: ExchangeErrorCategory,
   error: unknown,
-  {
-    inputSource,
-    channel,
-    seat,
-    identityLocationPicked,
-    accountSigningIdentity,
-  }: ResolvedFailureContext,
+  { inputSource, channel, seat }: ResolvedFailureContext,
 ): FailureContent | undefined {
   // The console already holds an exchange (its single slot is occupied), so the
   // create was rejected 409 -- the driver categorizes it retryable `exchange`. The
@@ -825,8 +745,6 @@ function consoleApiRefusalContent(
   )
     return JOB_CREATE_REFUSAL_FAILURES[error.refusalReason]({
       seat,
-      identityLocationPicked,
-      accountSigningIdentity,
       ...(error.refusedSftpServer !== undefined
         ? { sftpServer: error.refusedSftpServer }
         : {}),
@@ -1662,8 +1580,6 @@ function failureContentFor(
     inputSource,
     channel,
     seat = "inviter",
-    identityLocationPicked = false,
-    accountSigningIdentity,
     singleColumnInput = false,
     thisSideNamed = false,
     sweepExchangeFiles = false,
@@ -1674,8 +1590,6 @@ function failureContentFor(
     inputSource,
     channel,
     seat,
-    identityLocationPicked,
-    accountSigningIdentity,
     singleColumnInput,
     thisSideNamed,
     sweepExchangeFiles,

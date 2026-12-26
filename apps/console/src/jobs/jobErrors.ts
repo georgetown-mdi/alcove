@@ -320,26 +320,6 @@ export class JobRendezvousRetainRequiredError extends Error {
 }
 
 /**
- * Thrown by {@link JobManager.createJob} when a filedrop intent would sync the
- * folder this party's signing identity sits in: the run publishes everything in
- * the shared folder to the partner, and a long-lived private key there
- * lets whoever reads it sign receipts in this party's name with every partner.
- *
- * Raised only where a rendezvous leg IS or HOLDS the identity's directory,
- * positively established (see {@link rendezvousHoldsDirectory}), and an identity
- * file is there. The route maps it to a 400 naming the refusal, which is the one
- * create rejection whose body says which it is.
- */
-export class JobSigningIdentityExposedError extends Error {
-  constructor() {
-    super(
-      "a shared folder holds this party's signing identity, so the run would publish the private key",
-    );
-    this.name = "JobSigningIdentityExposedError";
-  }
-}
-
-/**
  * Thrown by {@link JobManager.createJob} when a credential file of the saved
  * SFTP connection is one of the console's own files
  * ({@link consoleOwnedCredentialField}). None of them is ever a credential,
@@ -358,8 +338,8 @@ export class JobSftpCredentialConsoleOwnedError extends Error {
 /**
  * Thrown by {@link JobManager.createJob} for a signed run in place whose file
  * signs with an identity file other than the one the intent's identity
- * location resolves to: that run signs as its file states, and the console
- * signs only with its own identity. The browser withholds this run; this is
+ * location resolves to: that run signs as its file states, and the key the
+ * page showed would not be the one signing. The browser withholds this run; this is
  * the server's own check on it. The route maps it to a 400 naming the
  * refusal.
  */

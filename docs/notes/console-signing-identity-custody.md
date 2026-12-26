@@ -4,7 +4,7 @@ title: "The Console's Signing-Identity Custody"
 
 # The console's signing-identity custody: keep the default, refuse the one harmful run
 
-_Status: decided on the maintainer's ruling; the refusal and the identity-location option are both built. The behaviour is specified in [SERVER_JOB_HANDOFF.md](../spec/SERVER_JOB_HANDOFF.md#refusing-a-run-that-would-publish-the-signing-identity), the option in [Where the identity is: the console's option](../spec/SERVER_JOB_HANDOFF.md#where-the-identity-is-the-consoles-option), with the operator-facing account in [CONSOLE.md](../CONSOLE.md#signing-a-receipt-and-noting-where-the-result-is-filed); this note records the posture and why it was taken rather than restating those rows. The CLI's own posture is [signing-identity-custody.md](signing-identity-custody.md), the decision this one was left out of. See [docs/notes/README.md](README.md)._
+_Status: decided on the maintainer's ruling, and amended on 2026-12-26: the default location is the command line's, and a warning replaces the refusal of the run ([Amended](#amended-the-command-lines-rule-and-a-warning-in-place-of-the-refusal)). The sections between this one and the amendment record the first decision as it was taken; where the two differ, the amendment holds. The identity-location option stands. The behaviour is specified in [SERVER_JOB_HANDOFF.md](../spec/SERVER_JOB_HANDOFF.md#keeping-the-signing-identity-out-of-a-shared-folder), the option in [Where the identity is: the console's option](../spec/SERVER_JOB_HANDOFF.md#where-the-identity-is-the-consoles-option), with the operator-facing account in [CONSOLE.md](../CONSOLE.md#signing-a-receipt-and-noting-where-the-result-is-filed); this note records the posture and why it was taken rather than restating those rows. The CLI's own posture is [signing-identity-custody.md](signing-identity-custody.md), the decision this one was left out of. See [docs/notes/README.md](README.md)._
 
 The console creates and reads this party's signing identity in the one working directory the operator mounts, unless they point it somewhere else. On a single-mount console that directory is also the folder a shared-directory exchange rendezvouses out of, because `JOB_RENDEZVOUS_DIR` falls back to `JOB_DATA_ROOT` -- so the long-lived private key sits in the folder the partner writes into, and the operator's sync tool hands it over. Advisory copy on the receipts card is the console's whole answer to that layout without this decision; the decision adds a refusal for the one run where copy is not enough, and holds the copy to what the refusal does and does not see.
 
@@ -79,11 +79,35 @@ The console compares a value it reads rather than deciding the question: the fin
 
 Both remedies are stated only where both are open. A name field is not a way to reach every string: what is typed there reaches the agreed terms trimmed and NFC-normalized, so an identity bound to a name with space around it, or to another Unicode form of one, is a name no entry restates. Sending that operator to the field would hand them back the same refusal over two names that look alike on the screen, with nothing to see for the attempt -- so that class states the re-key alone, and names which of the two differences it is instead of quoting a value whose difference is invisible. It is the same shape as a bound name no terms document may state, one step earlier: there the terms close the edit, here the field does.
 
+## Amended: the command line's rule, and a warning in place of the refusal
+
+The maintainer decided two things on 2026-12-26: which key the console uses ("Use the command line's rule.") and what it does about a key in a shared folder ("Option 1.": make no key there, and warn before a run where one is there).
+Both are built.
+
+**Which key.** The console asks the function the CLI asks (`locateSigningIdentity`) on every system, where it asked it on Windows alone.
+A folder mounted at `/run/signing` holds the key, and with nothing mounted the working folder does, as before.
+The image sets `ALCOVE_SIGNING_DIR` and the operator's guide describes that mount, so a console that ignored it made a second key beside the mounted one, and an `alcove.yaml` naming the mounted key did not start signed.
+An `alcove.yaml` that names a key signs with that key wherever the console can read it, so an existing exchange does not change keys because a folder was mounted.
+Where both places hold a key and the file names neither, the mounted one signs, and the card names the other.
+
+**A key in a shared folder.** The refusal stopped a run after the harm it named: the operator's sync tool copies the folder whether or not an exchange starts, as [What the refusal is not](#what-the-refusal-is-not) says.
+It also stopped, in the console, a run the CLI starts with a warning.
+What the console can still prevent is its own write, so it moves there.
+
+- **The console makes no key in a folder the exchange shares.** The create and the upgrade are refused for a shared-directory exchange, not only while one runs, and the message says to mount a folder at `/run/signing`, or on Windows to set `ALCOVE_SIGNING_DIR`. The CLI does the same for its default location. An SFTP or WebRTC exchange on a one-mount console still makes its key in the working folder, for the reason in [Why the default location stays](#why-the-default-location-stays). An upgrade is included because it writes a new private key.
+- **A key already there is warned of, above the control that starts the run.** The warning says that the partner can sign with it and may have a copy, how to replace it, and that partners must trust the new fingerprint. The run starts on the same press: there is no box to tick, since that would ask for an agreement to something that has already happened.
+- **The page and the CLI give one account.** The CLI warns of the same file during the run, and both take the sentences from one place. Both tell the key in use from one left behind by its content, since a key copied to `/run/signing` is still the key in the shared folder, and only the key in use needs a new one.
+
+Two of the limits above go with the refusal.
+No run is refused over a file a partner plants at the key's name: it raises a warning over no key.
+The window between a create and a run is narrower, since a create for a shared-directory exchange is refused before any run; what is left is a create for an SFTP or WebRTC exchange that is under way when a shared-directory run starts.
+The other limits stand, and so does the refusal of a name the terms do not state.
+
 ## See also
 
-- [SERVER_JOB_HANDOFF.md](../spec/SERVER_JOB_HANDOFF.md#refusing-a-run-that-would-publish-the-signing-identity) - the refusal's conditions, its comparison, and the `400` body that names it
+- [SERVER_JOB_HANDOFF.md](../spec/SERVER_JOB_HANDOFF.md#keeping-the-signing-identity-out-of-a-shared-folder) - when the console makes no key, when it warns, and what the comparison sees
 - [CONSOLE.md](../CONSOLE.md#signing-a-receipt-and-noting-where-the-result-is-filed) - what the operator meets, and the steps that resolve it
 - [SERVER_JOB_HANDOFF.md](../spec/SERVER_JOB_HANDOFF.md#where-the-identity-is-the-consoles-option) - the location option: the locator, its resolution, and what a picked location is read rather than created
 - [DEPLOYMENT.md](../DEPLOYMENT.md#mounting-the-signing-key) - the CLI's own mounts for the identity, read-only after creation
-- [signing-identity-custody.md](signing-identity-custody.md) - the CLI's posture: no invented location, and what each command does without one
+- [signing-identity-custody.md](signing-identity-custody.md) - the CLI's posture, whose default location the console takes
 - [SERVER_JOB_HANDOFF.md](../spec/SERVER_JOB_HANDOFF.md#the-signing-identity) - the bound party name the fingerprint response holds, how it is read, and when it is absent

@@ -8,6 +8,10 @@ import {
   SAVE_AND_MAKE_TERMS_UPDATE_LABEL,
   SAVE_AND_MAKE_TERMS_UPDATE_STEP,
 } from "@psi/termsUpdateLabels";
+import {
+  WORKING_FOLDER_KEY_PLACE,
+  receiptsWithField,
+} from "@psi/receiptsModel";
 import { commonIdColumnNotStated } from "@psi/authoring/advancedInvite";
 import { runsInPlace } from "@alcove/console-job-api/intentSchemas";
 
@@ -261,7 +265,7 @@ export function openedSharedFolderHoldsWorkingFolder(
 }
 
 /** {@link openedSharedFolderHoldsWorkingFolder} for the folder of the
- * console's default signing key, which on Windows can be the account's. */
+ * console's default signing key, which can be the signing folder. */
 export function openedSharedFolderHoldsKeyFolder(
   state: MountedConfigurationState,
 ): boolean {
@@ -750,13 +754,18 @@ export function editedTermsWarning(
  * Which identity a signed run of the open configuration in place signs with,
  * as the receipts card shows it: `written` where the file names none, so the
  * save writes the console's identity into it; `console` where it names the
- * identity the card holds; `file` where it names another, which the console
- * does not sign with. Undefined where no signed run in place is set up.
+ * identity the card holds, as it does once opened; `file` where it names
+ * another, with its `consoleLocation` where the console can sign with that one
+ * too. Undefined where no signed run in place is set up.
  */
 export type InPlaceSigningIdentityShown =
   | { kind: "written" }
   | { kind: "console" }
-  | { kind: "file"; identityFile: string; consoleLocation: boolean };
+  | {
+      kind: "file";
+      identityFile: string;
+      consoleLocation?: InPlaceSigningIdentity["consoleLocation"];
+    };
 
 /** What the receipts card says where the file run in place names no identity
  * file. */
@@ -767,8 +776,12 @@ export const IN_PLACE_IDENTITY_WRITTEN_NOTICE =
 /** What the receipts card says beside the identity file the file run in place
  * names, where that is not the identity the card holds. */
 export const IN_PLACE_IDENTITY_FILE_NOTICE =
-  "Your alcove.yaml signs with this file, and the console signs only with " +
-  "its own signing key, so this run does not start.";
+  "Your alcove.yaml signs with this file, and it is not the signing key the " +
+  "console is set to use here, so this run does not start.";
+
+/** The control that sets the console to the signing key file the file run in
+ * place names. */
+export const USE_FILE_IDENTITY_LABEL = "Use the key alcove.yaml names";
 
 /** {@link InPlaceSigningIdentityShown} for the open configuration and the
  * receipts card's mode and identity location. */
@@ -786,20 +799,65 @@ export function inPlaceSigningIdentityShown(
   if (named === undefined) return { kind: "written" };
   const location = named.consoleLocation;
   const held = receipts.identityLocation;
-  const namesHeld =
-    location !== undefined &&
-    (location.mount === "folder"
-      ? held === undefined
-      : held !== undefined &&
-        held.subPath.length === location.subPath.length &&
-        held.subPath.every((segment, i) => segment === location.subPath[i]));
-  return namesHeld
+  return location !== undefined && namesLocation(location, held)
     ? { kind: "console" }
     : {
         kind: "file",
         identityFile: named.identityFile,
-        consoleLocation: location !== undefined,
+        ...(location !== undefined ? { consoleLocation: location } : {}),
       };
+}
+
+/**
+ * `receipts` with the signing key location the open configuration names, where
+ * it names one the console can sign with, so a signed run of it starts with
+ * that key.
+ */
+export function receiptsNamingOpenedIdentity(
+  receipts: ReceiptsDraft,
+  state: MountedConfigurationState,
+): ReceiptsDraft {
+  const location =
+    state.status === "opened"
+      ? state.inPlaceSigningIdentity?.consoleLocation
+      : undefined;
+  return location === undefined ||
+    namesLocation(location, receipts.identityLocation)
+    ? receipts
+    : receiptsWithField(
+        receipts,
+        "identityLocation",
+        location.mount === "folder" ? undefined : location,
+      );
+}
+
+/** `receipts` once the configuration `state` held is closed: a signing key
+ * location it named goes with it. */
+export function receiptsWithoutOpenedIdentity(
+  receipts: ReceiptsDraft,
+  state: MountedConfigurationState,
+): ReceiptsDraft {
+  return state.status === "opened" &&
+    state.inPlaceSigningIdentity?.consoleLocation !== undefined &&
+    receipts.identityLocation !== undefined
+    ? receiptsWithField(receipts, "identityLocation", undefined)
+    : receipts;
+}
+
+/** Whether `location`, as the open states it, is the one the receipts card
+ * holds, whose absence is the default. */
+function namesLocation(
+  location: NonNullable<InPlaceSigningIdentity["consoleLocation"]>,
+  held: ReceiptsDraft["identityLocation"],
+): boolean {
+  if (location.mount === "folder") return held === undefined;
+  if (held?.mount !== location.mount) return false;
+  if (held.mount === "workingFolder" || location.mount === "workingFolder")
+    return true;
+  return (
+    held.subPath.length === location.subPath.length &&
+    held.subPath.every((segment, i) => segment === location.subPath[i])
+  );
 }
 
 /**
@@ -814,11 +872,15 @@ export function inPlaceSigningIdentityWithheldReason(
   const shown = inPlaceSigningIdentityShown(state, receipts);
   if (shown?.kind !== "file") return undefined;
   return [
-    "This configuration signs with a signing key file of its own, and " +
-      "the console signs only with its own signing key.",
-    ...(shown.consoleLocation
+    shown.consoleLocation !== undefined
+      ? "This configuration names a signing key file other than the one in " +
+        "use here."
+      : "This configuration names a signing key file the console cannot use. " +
+        `The console signs only with ${WORKING_FOLDER_KEY_PLACE}, or a file ` +
+        "in your signing folder or secrets folder.",
+    ...(shown.consoleLocation !== undefined
       ? [
-          "Choose the file it names under Where your signing key is " +
+          `Choose ${USE_FILE_IDENTITY_LABEL} under Where your signing key is ` +
             "kept to sign with that key here.",
           "Or turn the signed receipt off to run this exchange unsigned.",
         ]

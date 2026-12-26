@@ -600,11 +600,10 @@ describe("what the page says of the check once the file is rewritten", () => {
     });
   const rewritten = (state: InviterScreenState) =>
     inviterScreenReducer(state, { type: "opened-configuration-rewritten" });
-  const said = (state: InviterScreenState, onWindows = false) => {
+  const said = (state: InviterScreenState) => {
     const context = {
       receipts: state.receipts,
       onReviewStep: false,
-      onWindows,
     };
     return {
       clean: configurationCheckClean(state.mountedConfiguration, context),
@@ -649,20 +648,19 @@ describe("what the page says of the check once the file is rewritten", () => {
   );
 
   test.each(FILES)(
-    "the default key of a %s file on Windows is judged once a signed run is saved and checked",
+    "the default key of a %s file is judged once a signed run is saved and checked",
     (_channel, document) => {
       const open = signedInCard(
         checked(loadedInto(INVITER_SCREEN_INITIAL, document), CLEAN),
       );
-      expect(said(open, true).clean).toBe(false);
+      expect(said(open).clean).toBe(false);
       const after = rewritten(open);
-      expect(said(after, true).clean).toBe(false);
+      expect(said(after).clean).toBe(false);
       const signed = checked(after, {
         ...CLEAN,
         signing: { mode: "certificate" },
       });
-      expect(said(signed, true).clean).toBe(true);
-      expect(said(signed).clean).toBe(false);
+      expect(said(signed).clean).toBe(true);
     },
   );
 

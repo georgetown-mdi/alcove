@@ -1905,7 +1905,7 @@ Describe 'The setup flow, driven against a stub engine' {
                         '        Signed receipts are optional: your signing key, a private key, signs a',
                         '        receipt of each exchange, so others can check later what you and your',
                         '        partner agreed. To keep the key in a folder of its own, mount that folder',
-                        '        at /run/signing and set signing.identity_file in alcove.yaml to its path.',
+                        '        at /run/signing.',
                         '') -join "`n")) -Because $shape
             @([regex]::Matches($run.Output, 'Signed receipts')).Count | Should -Be 1 -Because $shape
         }

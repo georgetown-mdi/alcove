@@ -42,6 +42,7 @@ import { route as RendezvousRoute } from "../../../src/server/routes/rendezvous"
 import { route as ResultRoute } from "../../../src/server/routes/$jobId/result";
 import { route as SftpProbeRoute } from "../../../src/server/routes/sftp/probe";
 import { route as SftpRoute } from "../../../src/server/routes/sftp/index";
+import { route as SigningSharedRoute } from "../../../src/server/routes/signing/shared";
 import { route as SlotRoute } from "../../../src/server/routes/slot";
 import { route as TermsRoute } from "../../../src/server/routes/$jobId/terms";
 
@@ -3313,25 +3314,39 @@ describe("POST /api/jobs and the signing identity in the rendezvous", () => {
     return root;
   }
 
-  test("a filedrop intent is a 400 naming the refusal, and nothing else", async () => {
-    enableSharedMountConsole();
-    const response = (await handlersOf(CreateRoute).POST({
-      request: createRequest(validIntent()),
-      params: {},
-    })) as Response;
-    expect(response.status).toBe(400);
-    // The token names which refusal it is and nothing more: no path, no mount
-    // name, no message the browser would render as it stands.
-    expect(await response.json()).toEqual({
-      reason: "signing-identity-in-rendezvous",
+  test("a filedrop intent starts, and the page is told of the key by a word alone", async () => {
+    const root = enableSharedMountConsole();
+    const shared = async (body: unknown): Promise<Response> =>
+      (await handlersOf(SigningSharedRoute).POST({
+        request: jobRequest("http://localhost/api/jobs/signing/shared", {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+        params: {},
+      })) as Response;
+    const answer = await shared({ sharedFolders: "console" });
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toEqual({
+      sharedKeys: [{ place: "workingFolder", signs: true }],
     });
+    fs.rmSync(path.join(root, SIGNING_IDENTITY_FILE_NAME));
+    const without = await shared({ sharedFolders: "console" });
+    expect(await without.json()).toEqual({ sharedKeys: [] });
+
+    expect((await shared({ sharedFolders: "/etc" })).status).toBe(400);
+    expect(
+      (await shared({ sharedFolders: "console", path: "/etc" })).status,
+    ).toBe(400);
+    const unresolved = await shared({
+      sharedFolders: "console",
+      identityLocation: { mount: "secrets", subPath: ["key.json"] },
+    });
+    expect(unresolved.status).toBe(400);
+    expect(await unresolved.text()).not.toContain(root);
   });
 
-  test("the same console admits the run once the identity is out of the folder", async () => {
-    // Only the identity's presence differs from the 400 above, so that 400 was
-    // the signing-identity gate rather than anything else about the intent.
-    const root = enableSharedMountConsole();
-    fs.rmSync(path.join(root, SIGNING_IDENTITY_FILE_NAME));
+  test("a filedrop intent over that layout is created", async () => {
+    enableSharedMountConsole();
     const response = (await handlersOf(CreateRoute).POST({
       request: createRequest(validIntent()),
       params: {},

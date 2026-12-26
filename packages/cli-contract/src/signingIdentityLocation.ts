@@ -4,7 +4,15 @@
 // named path is never replaced by a default one. Node-only, so it is a
 // subpath of its own and not part of the package's browser-safe index.
 
-import { lstatSync, readFileSync, statSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readFileSync,
+  statSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import * as path from "node:path";
 
@@ -142,6 +150,11 @@ export interface SigningIdentityLocationInput extends SigningIdentityEnvironment
   configuredPath?: string;
   /** The configuration file in use, where one is. */
   configFile?: string;
+  /**
+   * False leaves `alsoBesideConfiguration` out, so that no file is opened;
+   * true by default.
+   */
+  compareCopies?: boolean;
 }
 
 function entryAt(filePath: string): boolean {
@@ -161,11 +174,35 @@ function isFolder(folder: string): boolean {
   }
 }
 
-function sameContent(first: string, second: string): boolean {
+/**
+ * Whether both paths name regular files with the same bytes, as a key and its
+ * copy are. False where either cannot be opened or read, or is not a regular
+ * file. The open waits on no pipe's writer (`O_NONBLOCK`, absent on
+ * Windows), and a pipe is never read.
+ */
+export function sameFileContent(first: string, second: string): boolean {
+  const descriptors: number[] = [];
+  const open = (filePath: string) => {
+    const fd = openSync(
+      filePath,
+      constants.O_RDONLY | (constants.O_NONBLOCK ?? 0),
+    );
+    descriptors.push(fd);
+    return { fd, stats: fstatSync(fd) };
+  };
   try {
-    return readFileSync(first).equals(readFileSync(second));
+    const one = open(first);
+    const other = open(second);
+    return (
+      one.stats.isFile() &&
+      other.stats.isFile() &&
+      one.stats.size === other.stats.size &&
+      readFileSync(one.fd).equals(readFileSync(other.fd))
+    );
   } catch {
     return false;
+  } finally {
+    for (const fd of descriptors) closeSync(fd);
   }
 }
 
@@ -235,7 +272,8 @@ export function locateSigningIdentity(
     source: "signingFolder",
     folder,
     ...(besideFound !== undefined &&
-      !sameContent(inFolder, besideFound) && {
+      input.compareCopies !== false &&
+      !sameFileContent(inFolder, besideFound) && {
         alsoBesideConfiguration: besideFound,
       }),
   };

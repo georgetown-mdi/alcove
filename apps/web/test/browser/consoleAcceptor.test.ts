@@ -55,13 +55,14 @@ import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { CONFIG_SHOW_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { COORDINATION_SERVER_CHANGED_REFUSAL } from "@alcove/console-job-api/jobCreateRefusal";
 import { DISCARD_KEEPS_EXCHANGE_FILES } from "@exchange/discardFolder";
-import { IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY } from "@psi/receiptsModel";
 import { INVITATION_REFERENCE_PATTERN } from "@alcove/console-job-api/invitationFile";
 import { OFFER_NOT_TAKEN_TEXT } from "@exchange/partnerSignsOfferModel";
 import { PARTNER_SIGNS } from "@alcove/core/consent/partnerSigns";
 import { PARTNER_SIGNS_RECEIPT_OFF_PROBLEM } from "@psi/browserSigning";
+import { SHARED_SIGNING_KEY_TITLE } from "@console/sharedSigningKeyModel";
 import { SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT } from "@console/filedropRendezvousChoice";
 import { heldInvitationFragment } from "@exchange/invitationFile";
+import { sharedKeyFolderAdvisory } from "@psi/receiptsModel";
 
 import {
   INVITATION_HELD_URL,
@@ -86,6 +87,7 @@ import type {
 } from "@alcove/core/config/invitation";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { SharedSigningKey } from "@psi/jobClient/signingIdentityClient";
 
 // This suite exercises the CONSOLE acceptor seat: the accurate unsupported-shape
 // gate, the shared-folder confirmation, and the server-job run surface (the
@@ -1163,6 +1165,8 @@ interface AcceptStubOptions {
   fingerprint?: object | (() => object | Promise<object>);
   /** The body the `GET` there serves; `absent` when unset. */
   heldKey?: object;
+  /** The keys `POST /api/jobs/signing/shared` names; none when unset. */
+  sharedKeys?: Array<SharedSigningKey>;
   /** The files the secrets browse lists; a 404 when unset. */
   secretsFiles?: Array<string>;
   /** The body `GET /api/jobs/inputs/profile` serves. Defaults to
@@ -1337,6 +1341,10 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
       )
         return Promise.resolve(
           jsonResponse(options.heldKey ?? { status: "absent" }),
+        );
+      if (url === "/api/jobs/signing/shared")
+        return Promise.resolve(
+          jsonResponse({ sharedKeys: options.sharedKeys ?? [] }),
         );
       if (url === "/api/jobs/signing/fingerprint")
         return Promise.resolve(
@@ -1629,24 +1637,35 @@ describe("console acceptor signed receipt where the shared folder holds the work
   );
 
   test.each([
-    { run: "filedrop", endpoint: FILEDROP_ENDPOINT, mounted: false },
+    {
+      run: "filedrop",
+      endpoint: FILEDROP_ENDPOINT,
+      mounted: false,
+      sharedBy: "exchange" as const,
+    },
     {
       run: "sftp, shared folder mounted",
       endpoint: SFTP_ENDPOINT,
       mounted: true,
+      sharedBy: "console" as const,
     },
     {
       run: "webrtc, shared folder mounted",
       endpoint: WEBRTC_ENDPOINT,
       mounted: true,
+      sharedBy: "console" as const,
     },
   ])(
     "over $run, the choice warns, and only the button makes the key",
-    async ({ endpoint, mounted }) => {
+    async ({ endpoint, mounted, sharedBy }) => {
       const keyRequests = await chooseSignedReceipt(endpoint, mounted);
 
       await expect
-        .element(page.getByText(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY))
+        .element(
+          page.getByText(
+            sharedKeyFolderAdvisory(sharedBy, { onWindows: false }),
+          ),
+        )
         .toBeInTheDocument();
       await flushPendingUpdates();
       expect(keyRequests()).toEqual([]);
@@ -2198,7 +2217,11 @@ describe("console acceptor of an invitation from a partner who signs", () => {
     await yes().click();
     await reachAcceptColumns();
     await expect
-      .element(page.getByText(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY))
+      .element(
+        page.getByText(
+          sharedKeyFolderAdvisory("exchange", { onWindows: false }),
+        ),
+      )
       .toBeInTheDocument();
     await flushPendingUpdates();
     expect(keyRequests()).toEqual([]);
@@ -2403,6 +2426,25 @@ describe("console acceptor of an invitation from a partner who signs", () => {
         await says("Receipts: none, only the ordinary unsigned record.");
         expect(folder.reviews).toBe(load);
       }
+    });
+
+    test("a key another open exchange would share is not made, and that exchange is named", async () => {
+      const { options } = workingFolder();
+      stubServerJobAccept({
+        rendezvous: APART,
+        ...options,
+        fingerprint: { status: "openExchange" },
+      });
+      await openHeld(await heldFragment());
+      await turnOn().click();
+      await says(
+        "Another exchange is still open on this console, and it shares the " +
+          "folder the key goes in with your partner, who could read the key " +
+          "and sign as you. Wait for that exchange to finish and discard it, " +
+          "then open this invitation again.",
+      );
+      saysNothingOf("signing.mode=certificate");
+      await expect.element(next()).toBeDisabled();
     });
 
     test("after the printed command and a reload, the accept goes on", async () => {
@@ -2671,37 +2713,46 @@ describe("console acceptor of an invitation from a partner who signs", () => {
   });
 });
 
-describe("console acceptor refused over a signing key outside the working folder", () => {
-  test("the alert names the folder and file the console reported", async () => {
-    expectConsole(
-      "error",
-      "JobApiRequestError: POST /api/jobs failed with status 400",
-    );
-    const folder = "C:\\Users\\dana\\AppData\\Local\\alcove";
-    stubServerJobAccept({
-      rendezvous: {
-        configured: true,
-        locator: "rendezvous-folder",
-        accountSigningIdentity: {
-          folder,
-          fileName: "alcove-signing-identity.json",
-          inSharedFolder: false,
-          inSharedFolderUncertain: false,
-          alsoInWorkingFolder: false,
-        },
-      },
-      createRefusalOnce: { reason: "signing-identity-in-rendezvous" },
+describe("console acceptor with a signing key in the shared folder", () => {
+  test("warns beside Start, which starts the exchange with no confirmation", async () => {
+    const { captured } = stubServerJobAccept({
+      sharedKeys: [{ place: "workingFolder", signs: true }],
     });
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
     app.render(createElement(AcceptorScreen));
-    await reachAcceptStart();
-
+    await reachAcceptColumns();
     await expect
-      .element(page.getByRole("alert"))
-      .toMatchTextContent(
-        `alcove-signing-identity.json in ${folder}, a file it links to, or ` +
-          ".alcove-signing-identity.json in your working folder, is in a folder",
-      );
+      .element(page.getByText(SHARED_SIGNING_KEY_TITLE))
+      .toBeInTheDocument();
+    expect(
+      captured
+        .filter(({ url }) => url === "/api/jobs/signing/shared")
+        .map(({ body }) => JSON.parse(String(body)) as unknown),
+    ).toContainEqual({ sharedFolders: "console" });
+    const start = page.getByRole("button", { name: "Start exchange" });
+    await expect.element(start).toBeEnabled();
+    await start.click();
+    await vi.waitFor(() =>
+      expect(
+        captured.some(
+          ({ url, method }) => url === "/api/jobs" && method === "POST",
+        ),
+      ).toBe(true),
+    );
+  });
+
+  test("asks nothing for an exchange over SFTP", async () => {
+    const { captured } = stubServerJobAccept({
+      sharedKeys: [{ place: "workingFolder", signs: true }],
+    });
+    window.location.hash = await encodeToken(SFTP_ENDPOINT);
+    app.render(createElement(AcceptorScreen));
+    await reachAcceptColumns();
+    await flushPendingUpdates();
+    expect(page.getByText(SHARED_SIGNING_KEY_TITLE).query()).toBeNull();
+    expect(
+      captured.filter(({ url }) => url === "/api/jobs/signing/shared"),
+    ).toEqual([]);
   });
 });
 

@@ -1212,8 +1212,7 @@ export function sharedFolderHoldsWorkingFolder(
 /**
  * Whether a shared folder a filedrop `document` names IS or HOLDS the folder of
  * the console's default signing key ({@link defaultSigningIdentity}), or of the
- * file a link there names. On Windows that folder can be the account's rather
- * than the working folder. A hold that cannot be ruled out counts, as in
+ * file a link there names. A hold that cannot be ruled out counts, as in
  * {@link sharedFolderHoldsWorkingFolder}.
  */
 function sharedFolderHoldsKeyFolder(

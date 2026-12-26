@@ -3,6 +3,13 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { pathInFolder } from "@alcove/cli-contract/config-paths";
+import { sameFileContent } from "@alcove/cli-contract/signing-identity-location";
+import {
+  NEW_SIGNING_KEY_TRUST,
+  REPLACE_SHARED_SIGNING_KEY,
+  SHARED_SIGNING_KEY_CONSEQUENCE,
+  UNUSED_SHARED_SIGNING_KEY_REMEDY,
+} from "@alcove/failure-causes/sharedSigningKey";
 import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
 import { UsageError } from "@alcove/errors/errors";
 import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
@@ -17,6 +24,7 @@ import {
   redactAndSanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { pathForSystem } from "@alcove/party-files/realPath";
+import type { OwnSigningIdentityFiles } from "@alcove/party-files/signingIdentityLocation";
 
 /** Basename stem of the result file a run names itself. */
 export const DEFAULT_RESULT_BASENAME = "alcove-results";
@@ -109,6 +117,19 @@ export function sharedFolderHolding(
   );
 }
 
+/** What the key in use risks in the shared folder and how to replace it, as the
+ * console says before the run. `copy` is the file the run reads it from, where
+ * the shared one is a copy. */
+function sharedKeyInUseAccount(copy?: string): string {
+  return (
+    `${SHARED_SIGNING_KEY_CONSEQUENCE} ${REPLACE_SHARED_SIGNING_KEY}, ` +
+    (copy === undefined ? "" : `move ${copy} somewhere else, `) +
+    "make a new key outside the shared folder with alcove signing " +
+    "fingerprint, and set signing.identity_file to the new file if your " +
+    `configuration names the old one. ${NEW_SIGNING_KEY_TRUST}`
+  );
+}
+
 /**
  * The warnings a file-drop run gets for each of its own files placed inside a
  * folder the channel shares ({@link sharedFolderHolding}): the output folder,
@@ -123,7 +144,7 @@ export function runFilesInSharedFolderWarnings(params: {
   writeRecord: boolean;
   keyFilePath: string | undefined;
   signingIdentityFilePath?: string;
-  ownSigningIdentityFiles?: readonly string[];
+  ownSigningIdentityFiles?: OwnSigningIdentityFiles;
   logFilePath?: string;
 }): string[] {
   const {
@@ -132,7 +153,7 @@ export function runFilesInSharedFolderWarnings(params: {
     writeRecord,
     keyFilePath,
     signingIdentityFilePath,
-    ownSigningIdentityFiles = [],
+    ownSigningIdentityFiles,
     logFilePath,
   } = params;
   if (connection.channel !== "filedrop") return [];
@@ -173,33 +194,49 @@ export function runFilesInSharedFolderWarnings(params: {
     signingIdentityFilePath !== undefined
       ? holding(signingIdentityFilePath)
       : undefined;
+  // A leftover key is warned of first: with the key in use moved away and a
+  // leftover still beside the configuration, the command that makes a new key
+  // would take the leftover.
+  const leftoverKeyWarnings: string[] = [];
+  const keyInUseWarnings: string[] = [];
   if (signingIdentityFilePath !== undefined && identityFileShared !== undefined)
-    warnings.push(
+    keyInUseWarnings.push(
       `the signing key file ${shown(signingIdentityFilePath)} is ` +
-        `inside the shared folder ${shownFolder(identityFileShared)}, so anyone ` +
-        "who can read that folder, your partner included, can read the " +
-        "private key that signs your receipts. Move it outside the folder " +
-        "and set signing.identity_file to its new path.",
+        `inside the shared folder ${shownFolder(identityFileShared)}. ` +
+        sharedKeyInUseAccount(),
     );
   const warnedOf = new Set(
     signingIdentityFilePath === undefined
       ? []
       : [canonicalPath(signingIdentityFilePath)],
   );
-  for (const identityFile of ownSigningIdentityFiles) {
+  const keyInUse = signingIdentityFilePath ?? ownSigningIdentityFiles?.inUse;
+  const canonicalKeyInUse =
+    keyInUse === undefined ? undefined : canonicalPath(keyInUse);
+  for (const identityFile of ownSigningIdentityFiles?.present ?? []) {
     const canonical = canonicalPath(identityFile);
     const shared = holding(identityFile);
     if (shared === undefined || warnedOf.has(canonical)) continue;
     warnedOf.add(canonical);
-    warnings.push(
+    const found =
       `the signing key file ${shown(identityFile)} is inside the shared ` +
-        `folder ${shownFolder(shared)}. This run does not sign with it, but ` +
-        "anyone who can read that folder, your partner included, can read its " +
-        "private key and sign as you. Move it outside the folder, or remove " +
-        "it if you do not use it. If you sign with it, set " +
-        "signing.identity_file to its new path.",
-    );
+      `folder ${shownFolder(shared)}.`;
+    if (canonical === canonicalKeyInUse)
+      keyInUseWarnings.push(
+        `${found} This run does not sign with it. ${sharedKeyInUseAccount()}`,
+      );
+    else if (keyInUse !== undefined && sameFileContent(identityFile, keyInUse))
+      keyInUseWarnings.push(
+        `${found} It is a copy of your signing key ${shown(keyInUse)}. ` +
+          sharedKeyInUseAccount(shown(keyInUse)),
+      );
+    else
+      leftoverKeyWarnings.push(
+        `${found} This run does not sign with it. ` +
+          `${SHARED_SIGNING_KEY_CONSEQUENCE} ${UNUSED_SHARED_SIGNING_KEY_REMEDY}`,
+      );
   }
+  warnings.push(...leftoverKeyWarnings, ...keyInUseWarnings);
   const logFileShared =
     logFilePath !== undefined ? holding(logFilePath) : undefined;
   if (logFilePath !== undefined && logFileShared !== undefined)

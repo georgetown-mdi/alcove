@@ -4,8 +4,8 @@ import {
   fetchRecurringHandoff,
   handoffCaveats,
 } from "@psi/managed/recurringHandoff";
-import { accountSigningKeyPlace } from "@psi/receiptsModel";
 import { readJobRendezvous } from "@psi/jobClient/workInputClient";
+import { signingFolderKeyPlace } from "@psi/receiptsModel";
 
 import { CopyableCode } from "@components/CopyableCode";
 import { DisclosureSection } from "@components/DisclosureSection";
@@ -137,11 +137,11 @@ export function RecurringHandoff({
 /** Where the console keeps its default signing key, as the copy step's
  * sentence ends. */
 function defaultKeyPlaceIn({
-  accountSigningIdentity,
+  signingFolderIdentity,
 }: JobRendezvousConfig): string {
-  return accountSigningIdentity === undefined
+  return signingFolderIdentity === undefined
     ? "in your working folder"
-    : `as ${accountSigningKeyPlace(accountSigningIdentity)}`;
+    : `as ${signingFolderKeyPlace(signingFolderIdentity)}`;
 }
 
 /** Which key the copy step means: the default, with where the console keeps it
@@ -154,8 +154,8 @@ function SigningKeyToCopy({
   return (
     <>
       This run signs its receipt with the signing key at the location you chose
-      on the console: the default one, or the file you picked in your secrets
-      folder.
+      on the console: the default one, or the file you picked or your
+      alcove.yaml names.
       {defaultKeyPlace !== undefined &&
         ` The console keeps the default one ${defaultKeyPlace}.`}
     </>

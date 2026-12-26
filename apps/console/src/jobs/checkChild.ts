@@ -13,7 +13,6 @@ import {
   CHECK_PROBLEMS_EXIT_CODE,
 } from "@alcove/cli-contract";
 import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/connection-settings/connection";
-import { SIGNING_FOLDER_VARIABLE } from "@alcove/cli-contract/signing-identity-location";
 
 import { runJsonLineChild } from "./jsonLineChild";
 
@@ -52,13 +51,6 @@ export function checkArgv(args: {
   ];
 }
 
-/** The image's variable for its signing folder, which tells the command it runs
- * in the image, or nothing where the server has none. */
-function imageEnv(): NodeJS.ProcessEnv {
-  const folder = process.env[SIGNING_FOLDER_VARIABLE];
-  return folder === undefined ? {} : { [SIGNING_FOLDER_VARIABLE]: folder };
-}
-
 /** Run `alcove check --json` on `configPath` and `keyPath` in the working
  * folder. It prints its line with or without problems. */
 export function runCheckChild({
@@ -73,7 +65,6 @@ export function runCheckChild({
 }): Promise<JsonLineChildResult<CheckOutput>> {
   return runJsonLineChild<CheckOutput>({
     ...setting,
-    childEnv: { ...imageEnv(), ...setting.childEnv },
     argv: checkArgv({ binaryPath, configPath, keyPath }),
     version: CHECK_OUTPUT_VERSION,
     list: "problems",

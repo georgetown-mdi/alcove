@@ -24,6 +24,7 @@ export default defineConfig({
         test: {
           name: "unit",
           include: ["test/unit/**/*.test.ts", "test/serverAndPage/*.test.ts"],
+          setupFiles: ["test/signingFolder.setup.ts"],
           environment: "node",
           // Above the default so a CPU-bound case still finishes when other
           // suites share the machine.
@@ -38,6 +39,7 @@ export default defineConfig({
             "test/interop/**/*.test.ts",
             "test/serverAndPage/interop/**/*.test.ts",
           ],
+          setupFiles: ["test/signingFolder.setup.ts"],
           environment: "node",
           // A test here is a whole exchange with the built CLI: a rendezvous, a
           // key exchange, and a round per linkage key. The real deadlines are

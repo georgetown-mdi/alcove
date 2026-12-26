@@ -217,6 +217,13 @@ describe("preflightOutputFolder", () => {
 });
 
 describe("runFilesInSharedFolderWarnings", () => {
+  const SHARED_KEY_ACCOUNT =
+    "Your partner can read its private key and sign as you, and may already " +
+    "have a copy. To replace it, move its file out of the shared folder, make " +
+    "a new key outside the shared folder with alcove signing fingerprint, and " +
+    "set signing.identity_file to the new file if your configuration names " +
+    "the old one. Each partner must then trust the new key's fingerprint.";
+
   function sharedFolder(): string {
     const shared = path.join(dir, "shared");
     fs.mkdirSync(shared);
@@ -275,10 +282,8 @@ describe("runFilesInSharedFolderWarnings", () => {
     });
     expect(warnings).toEqual([
       `the signing key file ${signingIdentityFilePath} is inside the ` +
-        `shared folder ${redactAndSanitizeForDisplay(shared)}, so anyone who can read that folder, your ` +
-        "partner included, can read the private key that signs your " +
-        "receipts. Move it outside the folder and set " +
-        "signing.identity_file to its new path.",
+        `shared folder ${redactAndSanitizeForDisplay(shared)}. ` +
+        SHARED_KEY_ACCOUNT,
     ]);
   });
 
@@ -299,30 +304,87 @@ describe("runFilesInSharedFolderWarnings", () => {
           output: undefined,
           writeRecord: false,
           keyFilePath: undefined,
-          ownSigningIdentityFiles: [key],
+          ownSigningIdentityFiles: { inUse: key, present: [key] },
         }),
       ).toEqual(
         warned
           ? [
               `the signing key file ${key} is inside the shared folder ` +
                 `${redactAndSanitizeForDisplay(shared)}. This run does not ` +
-                "sign with it, but anyone who can read that folder, your " +
-                "partner included, can read its private key and sign as you. " +
-                "Move it outside the folder, or remove it if you do not use " +
-                "it. If you sign with it, set signing.identity_file to its " +
-                "new path.",
+                `sign with it. ${SHARED_KEY_ACCOUNT}`,
             ]
           : [],
       );
     },
   );
 
+  test.each([
+    { run: "signs with", signs: true },
+    { run: "would sign with", signs: false },
+  ])(
+    "a key left beside the one a run $run is to be moved or removed, not replaced",
+    ({ signs }) => {
+      const shared = sharedFolder();
+      const inUse = path.join(dir, "identity.json");
+      const leftover = path.join(shared, "old.json");
+      fs.writeFileSync(inUse, "PRIVATE");
+      fs.writeFileSync(leftover, "OLD");
+      const warnings = () =>
+        runFilesInSharedFolderWarnings({
+          connection: { channel: "filedrop", path: shared },
+          output: undefined,
+          writeRecord: false,
+          keyFilePath: undefined,
+          ...(signs && { signingIdentityFilePath: inUse }),
+          ownSigningIdentityFiles: { inUse, present: [inUse, leftover] },
+        });
+      const found =
+        `the signing key file ${leftover} is inside the shared folder ` +
+        `${redactAndSanitizeForDisplay(shared)}.`;
+      expect(warnings()).toEqual([
+        `${found} This run does not sign with it. Your partner can read its ` +
+          "private key and sign as you, and may already have a copy. Move " +
+          "its file out of the shared folder, or remove it if you do not use " +
+          "it. Any partner who trusts its fingerprint should trust the key " +
+          "you sign with afterwards instead.",
+      ]);
+
+      fs.writeFileSync(leftover, "PRIVATE");
+      expect(warnings()).toEqual([
+        `${found} It is a copy of your signing key ${inUse}. ` +
+          SHARED_KEY_ACCOUNT.replace(
+            "make a new key",
+            `move ${inUse} somewhere else, make a new key`,
+          ),
+      ]);
+    },
+  );
+
+  test("a key left beside a named key file that is missing is not the one in use", () => {
+    const shared = sharedFolder();
+    const leftover = path.join(shared, "old.json");
+    fs.writeFileSync(leftover, "OLD");
+    const warnings = runFilesInSharedFolderWarnings({
+      connection: { channel: "filedrop", path: shared },
+      output: undefined,
+      writeRecord: false,
+      keyFilePath: undefined,
+      ownSigningIdentityFiles: {
+        inUse: path.join(dir, "gone.json"),
+        present: [leftover],
+      },
+    });
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("remove it if you do not use it");
+    expect(warnings[0]).not.toContain("make a new key");
+  });
+
   test("a signing run is warned once of the key it signs with, and of each other key", () => {
     const shared = sharedFolder();
     const signsWith = path.join(shared, "identity.json");
     const other = path.join(shared, "other.json");
     const link = path.join(dir, "link");
-    for (const key of [signsWith, other]) fs.writeFileSync(key, "PRIVATE");
+    for (const key of [signsWith, other]) fs.writeFileSync(key, key);
     fs.symlinkSync(shared, link, "junction");
     const warnings = runFilesInSharedFolderWarnings({
       connection: { channel: "filedrop", path: shared },
@@ -330,13 +392,48 @@ describe("runFilesInSharedFolderWarnings", () => {
       writeRecord: false,
       keyFilePath: undefined,
       signingIdentityFilePath: signsWith,
-      ownSigningIdentityFiles: [path.join(link, "identity.json"), other],
+      ownSigningIdentityFiles: {
+        inUse: signsWith,
+        present: [path.join(link, "identity.json"), other],
+      },
     });
     expect(warnings).toHaveLength(2);
-    expect(warnings[0]).toContain("the private key that signs your receipts");
-    expect(warnings[1]).toContain(`${other} is inside`);
-    expect(warnings[1]).toContain("This run does not sign with it");
+    expect(warnings[0]).toContain(`${other} is inside`);
+    expect(warnings[0]).toContain("This run does not sign with it");
+    expect(warnings[1]).toContain(`${signsWith} is inside`);
+    expect(warnings[1]).not.toContain("This run does not sign with it");
   });
+
+  test.each([
+    { run: "signs", signs: true },
+    { run: "does not sign", signs: false },
+  ])(
+    "a run that $run is warned of a leftover key before the key in use and its copy",
+    ({ signs }) => {
+      const shared = sharedFolder();
+      const inUse = path.join(shared, "identity.json");
+      const copy = path.join(shared, "copy.json");
+      const leftover = path.join(shared, "old.json");
+      fs.writeFileSync(inUse, "PRIVATE");
+      fs.writeFileSync(copy, "PRIVATE");
+      fs.writeFileSync(leftover, "OLD");
+      const warnings = runFilesInSharedFolderWarnings({
+        connection: { channel: "filedrop", path: shared },
+        output: undefined,
+        writeRecord: false,
+        keyFilePath: undefined,
+        ...(signs && { signingIdentityFilePath: inUse }),
+        ownSigningIdentityFiles: { inUse, present: [inUse, copy, leftover] },
+      });
+      expect(
+        warnings.map((warning) =>
+          [inUse, copy, leftover].find((key) =>
+            warning.startsWith(`the signing key file ${key} is inside`),
+          ),
+        ),
+      ).toEqual([leftover, inUse, copy]);
+    },
+  );
 
   test("a log file inside a split-directory outbound folder is named", () => {
     const outbound = sharedFolder();
@@ -395,7 +492,7 @@ describe("runFilesInSharedFolderWarnings", () => {
       }
       expect(warnings).toHaveLength(5);
       for (const warning of warnings)
-        expect(warning).toContain(`the shared folder ${shownFolder}, so`);
+        expect(warning).toContain(`the shared folder ${shownFolder}`);
       for (const [at, name] of [
         "results",
         ".alcove.key",

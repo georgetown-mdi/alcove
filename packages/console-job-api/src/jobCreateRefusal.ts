@@ -14,11 +14,6 @@ import { sftpUrlDirectoryFault } from "@alcove/connection-settings/sftpUrl";
  * `apps/web/src/exchange/runFailure.ts`).
  */
 
-/** The token for a filedrop run refused because a shared folder holds
- * this party's signing identity. */
-export const SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL =
-  "signing-identity-in-rendezvous";
-
 /** The token for a direct (zero-setup) sftp run refused because the saved
  * connection's remote directory is `/` or has a `.` or `..` segment, which
  * the run's `sftp://` URL cannot state. */
@@ -137,7 +132,6 @@ export function refusedSftpServerOf(
  * over a rejection's body, and the browser's copy table all derive from it, so
  * a token added here does not compile until that table gives it copy. */
 const JOB_CREATE_REFUSAL_REASONS = [
-  SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL,
   SFTP_URL_DIRECTORY_REFUSAL,
   MOUNTED_KEY_FILE_ABSENT_REFUSAL,
   MOUNTED_KEY_FILE_INVALID_REFUSAL,

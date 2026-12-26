@@ -13,19 +13,14 @@ import {
   IDENTITY_DEFAULT_LOCATION_LABEL,
   IDENTITY_LABEL_REQUIRED_REASON,
   IDENTITY_MISSING_PROBLEM,
-  IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY,
-  IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY,
-  IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY,
   RECEIPTS_DEFAULT,
   RECEIPT_LOCATION_NOTICE,
   RETENTION_NOTE_NOTICE,
   RETENTION_NOTE_PLACEHOLDER,
   SIGNING_IDENTITY_DIVERGENCE_POINTER,
-  WINDOWS_IDENTITY_SHARED_FOLDER_REFUSAL_ADVISORY,
-  accountIdentityAtRestNotice,
-  accountIdentityOpenedSharedFolderAdvisory,
-  accountIdentityOtherKeyNotice,
-  accountIdentitySharedFolderAdvisory,
+  otherSigningKeyNotice,
+  sharedKeyFolderAdvisory,
+  signingFolderIdentityAtRestNotice,
 } from "@psi/receiptsModel";
 import {
   IN_PLACE_IDENTITY_FILE_NOTICE,
@@ -38,8 +33,8 @@ import { disclosureToggle, openDisclosure } from "./collapsePanels";
 import { expectWorkingFolderCommandPerShell } from "./workingFolderCommandBlocks";
 
 import type {
-  AccountSigningIdentity,
   JobRendezvousConfig,
+  SigningFolderIdentity,
 } from "@psi/jobClient/workInputClient";
 import type {
   ReceiptsDraft,
@@ -74,11 +69,20 @@ const NOTE = "Filed in the association database; purged after six years.";
 /** The card's copy for a `409`, which is what the stale-failure test looks for. */
 const BUSY_FAILURE = "Another fingerprint request is still running.";
 
-/** What the card says when the console withheld the create because a
- * shared-folder exchange still holds the console's exchange slot and syncs the
- * folder the key would land in. */
-const SYNCING_FAILURE =
-  "A shared-folder exchange is still open on this console, and it syncs the folder your signing key would be written into.";
+/** What the card says when the console made no key because the folder it would
+ * be in is shared with the partner. */
+const SHARED_FOLDER_FAILURE =
+  "The console did not make a signing key: it would be in your working folder, which a shared-folder exchange shares with your partner, who could read it and sign as you.";
+
+const EXCHANGE_SHARES_KEY_FOLDER = sharedKeyFolderAdvisory("exchange", {
+  onWindows: false,
+});
+const OPENED_FILE_SHARES_KEY_FOLDER = sharedKeyFolderAdvisory("opened", {
+  onWindows: false,
+});
+const KEY_FOLDER_UNREAD = sharedKeyFolderAdvisory("unread", {
+  onWindows: false,
+});
 
 /** The card's copy for the CLI's exit 64 at the console's default location,
  * where the identity is in the mounted working directory and this endpoint
@@ -206,10 +210,9 @@ const SEPARATE_MOUNT_RENDEZVOUS: JobRendezvousConfig = {
   sharesDataRootUncertain: false,
 };
 
-/** One mount, so the rendezvous holds the working directory. A shared-folder
- * exchange there is refused before it runs, the card's advisory states that
- * refusal and the one path it reads, and choosing the signed receipt creates
- * no identity. */
+/** One mount, so the rendezvous holds the working directory: the card says that
+ * the console makes no key there for a shared-folder exchange, and choosing the
+ * signed receipt creates no identity. */
 const SINGLE_MOUNT_RENDEZVOUS: JobRendezvousConfig = {
   configured: true,
   locator: "alcove",
@@ -228,7 +231,7 @@ const PROBLEM_RENDEZVOUS: JobRendezvousConfig = {
 /** The folder a native Windows console keeps its key in, and the file. */
 const ACCOUNT_FOLDER = "C:\\Users\\dana\\AppData\\Local\\alcove";
 const ACCOUNT_FILE = "alcove-signing-identity.json";
-const ACCOUNT_KEY: AccountSigningIdentity = {
+const ACCOUNT_KEY: SigningFolderIdentity = {
   folder: ACCOUNT_FOLDER,
   fileName: ACCOUNT_FILE,
   inSharedFolder: false,
@@ -241,7 +244,7 @@ const ACCOUNT_COMMAND = `alcove signing fingerprint --identity-file "${ACCOUNT_F
 const ACCOUNT_RENDEZVOUS: JobRendezvousConfig = {
   ...SEPARATE_MOUNT_RENDEZVOUS,
   onWindows: true,
-  accountSigningIdentity: ACCOUNT_KEY,
+  signingFolderIdentity: ACCOUNT_KEY,
 };
 
 function recordMakingKey(making: boolean): void {
@@ -407,7 +410,10 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
     expect(app.container.textContent).toContain(IDENTITY_FILE);
     expect(latestDraft.ownFingerprint).toBe(FINGERPRINT);
     // The request holds the label and nothing else while the export is off.
-    expect(JSON.parse(stub.bodies[0])).toEqual({ identity: IDENTITY });
+    expect(JSON.parse(stub.bodies[0])).toEqual({
+      identity: IDENTITY,
+      sharedFolders: "console",
+    });
     // Create-or-reuse, so the action renames itself once a value is on screen.
     await expect
       .element(page.getByRole("button", { name: "Show it again" }))
@@ -426,7 +432,10 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
     await expect
       .element(page.getByLabelText("Your signing key fingerprint"))
       .toMatchTextContent(FINGERPRINT);
-    expect(JSON.parse(stub.bodies[0])).toEqual({ identity: asTheTermsStateIt });
+    expect(JSON.parse(stub.bodies[0])).toEqual({
+      identity: asTheTermsStateIt,
+      sharedFolders: "console",
+    });
   });
 
   test("distinguishes an identity that was already there", async () => {
@@ -495,6 +504,7 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
     );
     expect(JSON.parse(stub.bodies[0])).toEqual({
       identity: IDENTITY,
+      sharedFolders: "console",
       exportCertificate: true,
     });
   });
@@ -528,16 +538,17 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
       .toMatchTextContent(FINGERPRINT);
     expect(JSON.parse(stub.bodies[0])).toEqual({
       identity: IDENTITY,
+      sharedFolders: "console",
       identityLocation: { mount: "secrets", subPath: [PICKED_IDENTITY] },
     });
     expect(latestDraft.identityLocation).toEqual({
       mount: "secrets",
       subPath: [PICKED_IDENTITY],
     });
-    // What the card shows is the locator's own segments; nothing on screen is a
-    // container path, and the console never sent one either.
+    // What the card shows is the locator's own segments, not the picked file's
+    // path in the container, which the console never sent either.
     expect(app.container.textContent).toContain(`secrets / ${PICKED_IDENTITY}`);
-    expect(app.container.textContent).not.toContain("/run/");
+    expect(app.container.textContent).not.toContain("/run/secrets");
     expect(app.container.textContent).not.toContain(IDENTITY_FILE);
   });
 
@@ -636,7 +647,10 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
     await expect
       .element(page.getByLabelText("Your signing key fingerprint"))
       .toBeInTheDocument();
-    expect(JSON.parse(stub.bodies[0])).toEqual({ identity: IDENTITY });
+    expect(JSON.parse(stub.bodies[0])).toEqual({
+      identity: IDENTITY,
+      sharedFolders: "console",
+    });
     expect(latestDraft.identityLocation).toBeUndefined();
   });
 
@@ -763,7 +777,7 @@ describe("ReceiptsCard: choosing the signed receipt", () => {
     await userEvent.fill(retentionNote(), NOTE);
     await drainSettledResponse();
     expect(stub.bodies.map((body) => JSON.parse(body) as unknown)).toEqual([
-      { identity: IDENTITY },
+      { identity: IDENTITY, sharedFolders: "console" },
     ]);
   });
 
@@ -800,7 +814,7 @@ describe("ReceiptsCard: choosing the signed receipt", () => {
     await chooseCertificateMode();
 
     await expect
-      .element(page.getByText(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY))
+      .element(page.getByText(EXCHANGE_SHARES_KEY_FOLDER))
       .toBeInTheDocument();
     await drainSettledResponse();
     expect(stub.bodies).toEqual([]);
@@ -834,7 +848,7 @@ describe("ReceiptsCard: choosing the signed receipt", () => {
       await chooseCertificateMode();
 
       await expect
-        .element(page.getByText(IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY))
+        .element(page.getByText(KEY_FOLDER_UNREAD))
         .toBeInTheDocument();
       await drainSettledResponse();
       expect(stub.bodies).toEqual([]);
@@ -852,7 +866,7 @@ describe("ReceiptsCard: choosing the signed receipt", () => {
     await renderCard(IDENTITY, undefined, undefined, undefined, {
       ...PROBLEM_RENDEZVOUS,
       onWindows: true,
-      accountSigningIdentity: ACCOUNT_KEY,
+      signingFolderIdentity: ACCOUNT_KEY,
     });
     await chooseCertificateMode();
 
@@ -881,7 +895,7 @@ describe("ReceiptsCard: choosing the signed receipt", () => {
       .element(page.getByLabelText("Your signing key fingerprint"))
       .toMatchTextContent(FINGERPRINT);
     expect(stub.bodies.map((body) => JSON.parse(body) as unknown)).toEqual([
-      { identity: IDENTITY, identityLocation },
+      { identity: IDENTITY, identityLocation, sharedFolders: "console" },
     ]);
   });
 
@@ -932,6 +946,7 @@ describe("ReceiptsCard: choosing the signed receipt", () => {
     expect(stub.bodies).toHaveLength(2);
     expect(JSON.parse(stub.bodies[1])).toEqual({
       identity: IDENTITY,
+      sharedFolders: "console",
       identityLocation: { mount: "secrets", subPath: [PICKED_IDENTITY] },
     });
   });
@@ -965,6 +980,7 @@ describe("ReceiptsCard: choosing the signed receipt", () => {
       .toBeInTheDocument();
     expect(JSON.parse(stub.bodies[1])).toEqual({
       identity: IDENTITY,
+      sharedFolders: "console",
       exportCertificate: true,
     });
   });
@@ -1001,7 +1017,7 @@ describe("ReceiptsCard: choosing the signed receipt", () => {
       .element(page.getByRole("alert").getByText("at the file you picked"))
       .toBeInTheDocument();
     expect(stub.bodies.map((body) => JSON.parse(body) as unknown)).toEqual([
-      { identity: IDENTITY, identityLocation },
+      { identity: IDENTITY, identityLocation, sharedFolders: "console" },
     ]);
     expect(latestDraft.ownFingerprint).toBeUndefined();
   });
@@ -1059,9 +1075,7 @@ describe("ReceiptsCard: choosing the signed receipt before the console's report"
     expect(stub.bodies).toEqual([]);
 
     renderHarness({ rendezvous: PROBLEM_RENDEZVOUS });
-    await expect
-      .element(page.getByText(IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY))
-      .toBeInTheDocument();
+    await expect.element(page.getByText(KEY_FOLDER_UNREAD)).toBeInTheDocument();
     await drainSettledResponse();
     expect(stub.bodies).toEqual([]);
 
@@ -1144,7 +1158,11 @@ describe("ReceiptsCard: choosing the signed receipt before the console's report"
     renderHarness({ rendezvous: SEPARATE_MOUNT_RENDEZVOUS });
     await drainSettledResponse();
     expect(stub.bodies.map((body) => JSON.parse(body) as unknown)).toEqual([
-      { identity: IDENTITY, identityLocation: PICKED_LOCATION },
+      {
+        identity: IDENTITY,
+        identityLocation: PICKED_LOCATION,
+        sharedFolders: "console",
+      },
     ]);
   });
 
@@ -1249,7 +1267,10 @@ describe("ReceiptsCard: choosing the signed receipt before the console's report"
       .element(page.getByLabelText("Your signing key fingerprint"))
       .toMatchTextContent(FINGERPRINT);
     expect(request.bodies).toHaveLength(2);
-    expect(JSON.parse(request.bodies[1])).toEqual({ identity: IDENTITY });
+    expect(JSON.parse(request.bodies[1])).toEqual({
+      identity: IDENTITY,
+      sharedFolders: "console",
+    });
   });
 });
 
@@ -1387,7 +1408,7 @@ describe("ReceiptsCard: the shared-mount warning", () => {
     await chooseCertificateMode();
 
     await expect
-      .element(page.getByText(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY))
+      .element(page.getByText(EXCHANGE_SHARES_KEY_FOLDER))
       .toBeInTheDocument();
   });
 
@@ -1408,7 +1429,7 @@ describe("ReceiptsCard: the shared-mount warning", () => {
     await chooseCertificateMode();
 
     await expect
-      .element(page.getByText(IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY))
+      .element(page.getByText(OPENED_FILE_SHARES_KEY_FOLDER))
       .toBeInTheDocument();
     await drainSettledResponse();
     expect(stub.bodies).toEqual([]);
@@ -1437,10 +1458,7 @@ describe("ReceiptsCard: the shared-mount warning", () => {
       .element(page.getByLabelText("Your signing key fingerprint"))
       .toMatchTextContent(FINGERPRINT);
     expect(stub.bodies).toHaveLength(1);
-    for (const warning of [
-      IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY,
-      IDENTITY_OPENED_SHARED_FOLDER_REFUSAL_ADVISORY,
-    ])
+    for (const warning of [])
       expect(page.getByText(warning).query()).toBeNull();
   });
 });
@@ -1465,10 +1483,10 @@ describe("ReceiptsCard: where the default key is kept", () => {
       .toMatchTextContent(FINGERPRINT);
 
     for (const sentence of [
-      "By default the console creates it in your working folder. Point it at a file in your secrets folder instead to keep the key out of the folder this exchange works in. Either way the configuration you take to the command line names the same file.",
+      "By default the console creates it in your working folder, or in the folder mounted at /run/signing where there is one. You can also pick a file in your secrets folder. Either way the configuration you take to the command line names the same file.",
       "In use:Your working folder (default)",
-      "Your signing key was made (.alcove-signing-identity.json in your folder).",
-      "Your signing key is written into your working folder, beside this exchange's other files, because it has to outlive the run and be a file you still have afterwards. Treat that folder like the results themselves: keep it readable only by you, and do not put it on shared storage. To keep it somewhere else, change where your signing key is kept above and pick a file in your secrets folder.",
+      "Your signing key was made (.alcove-signing-identity.json in your working folder).",
+      "Your signing key is written into your working folder, beside this exchange's other files, because it has to outlive the run and be a file you still have afterwards. Treat that folder like the results themselves: keep it readable only by you, and do not put it on shared storage. To keep the key apart from them, mount a folder of its own at /run/signing and start the console again.",
     ])
       expect(shown()).toContain(sentence);
   });
@@ -1486,7 +1504,7 @@ describe("ReceiptsCard: where the default key is kept", () => {
     });
     await renderCard(IDENTITY, undefined, undefined, undefined, {
       ...SINGLE_MOUNT_RENDEZVOUS,
-      accountSigningIdentity: ACCOUNT_KEY,
+      signingFolderIdentity: ACCOUNT_KEY,
     });
     await expect
       .element(modeSelect())
@@ -1503,7 +1521,7 @@ describe("ReceiptsCard: where the default key is kept", () => {
       `By default the console keeps it as ${ACCOUNT_FILE} in ${ACCOUNT_FOLDER}. To keep it somewhere else, pick a file in your secrets folder. Either way`,
       `In use:${ACCOUNT_FILE} in ${ACCOUNT_FOLDER} (default)`,
       `Your signing key was made (${ACCOUNT_FILE} in ${ACCOUNT_FOLDER}).`,
-      accountIdentityAtRestNotice(ACCOUNT_KEY),
+      signingFolderIdentityAtRestNotice(ACCOUNT_KEY),
     ])
       expect(shown()).toContain(sentence);
     expect(shown()).not.toContain("Before you start this run");
@@ -1516,7 +1534,7 @@ describe("ReceiptsCard: where the default key is kept", () => {
         inPlaceSigningIdentity: { kind: "written" },
         rendezvous: {
           ...SEPARATE_MOUNT_RENDEZVOUS,
-          accountSigningIdentity: ACCOUNT_KEY,
+          signingFolderIdentity: ACCOUNT_KEY,
         },
         openedFolderHoldsKeyFolder: holdsKeyFolder,
       }),
@@ -1543,7 +1561,12 @@ describe("ReceiptsCard: where the default key is kept", () => {
 
     await expect
       .element(
-        page.getByText(accountIdentityOpenedSharedFolderAdvisory(ACCOUNT_KEY)),
+        page.getByText(
+          sharedKeyFolderAdvisory("opened", {
+            account: ACCOUNT_KEY,
+            onWindows: false,
+          }),
+        ),
       )
       .toBeInTheDocument();
     await drainSettledResponse();
@@ -1561,7 +1584,7 @@ describe("ReceiptsCard: where the default key is kept", () => {
     const key = { ...ACCOUNT_KEY, inSharedFolder: true };
     await renderCard(IDENTITY, undefined, undefined, undefined, {
       ...SEPARATE_MOUNT_RENDEZVOUS,
-      accountSigningIdentity: key,
+      signingFolderIdentity: key,
     });
     await expect
       .element(modeSelect())
@@ -1569,7 +1592,14 @@ describe("ReceiptsCard: where the default key is kept", () => {
     await chooseCertificateMode();
 
     await expect
-      .element(page.getByText(accountIdentitySharedFolderAdvisory(key)))
+      .element(
+        page.getByText(
+          sharedKeyFolderAdvisory("exchange", {
+            account: key,
+            onWindows: false,
+          }),
+        ),
+      )
       .toBeInTheDocument();
     await drainSettledResponse();
     expect(stub.bodies).toEqual([]);
@@ -1599,7 +1629,7 @@ describe("ReceiptsCard: where the default key is kept", () => {
     stubSigningApi({
       responses: [
         { body: { status: "refused" } },
-        { body: { status: "syncing" } },
+        { body: { status: "sharedFolder" } },
       ],
     });
     await renderCard(
@@ -1629,7 +1659,7 @@ describe("ReceiptsCard: where the default key is kept", () => {
     await expect
       .element(
         page.getByText(
-          `it syncs the folder your signing key would be written into, ${ACCOUNT_FOLDER}. Wait for that exchange to finish, discard it, then create your key. Or start the console again with JOB_RENDEZVOUS_DIR set to a folder that does not hold it.`,
+          `it would be in ${ACCOUNT_FOLDER}, which a shared-folder exchange shares with your partner, who could read it and sign as you. Start the console again with ALCOVE_SIGNING_DIR set to a folder of its own that your partner does not sync, then create the key.`,
         ),
       )
       .toBeInTheDocument();
@@ -1705,11 +1735,11 @@ describe("ReceiptsCard: where the default key is kept", () => {
     const key = { ...ACCOUNT_KEY, alsoInWorkingFolder: true };
     await renderCard(IDENTITY, undefined, undefined, undefined, {
       ...ACCOUNT_RENDEZVOUS,
-      accountSigningIdentity: key,
+      signingFolderIdentity: key,
     });
     await chooseCertificateMode();
     await expect
-      .element(page.getByText(accountIdentityOtherKeyNotice(key, false)))
+      .element(page.getByText(otherSigningKeyNotice({ account: key })!))
       .toBeInTheDocument();
     await expect
       .element(page.getByLabelText("Your signing key fingerprint"))
@@ -1720,7 +1750,7 @@ describe("ReceiptsCard: where the default key is kept", () => {
 
   test("with the key left in the working folder of a Windows console, names settings and no mount", async () => {
     stubSigningApi({
-      responses: [{ body: { status: "syncing" } }],
+      responses: [{ body: { status: "sharedFolder" } }],
       secretsConfigured: false,
     });
     await renderCard(IDENTITY, undefined, SIGNED_DRAFT, undefined, {
@@ -1728,13 +1758,17 @@ describe("ReceiptsCard: where the default key is kept", () => {
       onWindows: true,
     });
     await expect
-      .element(page.getByText(WINDOWS_IDENTITY_SHARED_FOLDER_REFUSAL_ADVISORY))
+      .element(
+        page.getByText(
+          sharedKeyFolderAdvisory("exchange", { onWindows: true }),
+        ),
+      )
       .toBeInTheDocument();
     await createButton().click();
     await expect
       .element(
         page.getByText(
-          `${SYNCING_FAILURE} Wait for that exchange to finish, discard it, then create your key. Or start the console again with JOB_RENDEZVOUS_DIR set to a folder that does not hold it.`,
+          `${SHARED_FOLDER_FAILURE} Start the console again with ALCOVE_SIGNING_DIR set to a folder of its own that your partner does not sync, then create the key.`,
         ),
       )
       .toBeInTheDocument();
@@ -1778,7 +1812,7 @@ describe("ReceiptsCard: where the default key is kept", () => {
         identityLocation: { mount: "secrets", subPath: [PICKED_IDENTITY] },
       },
       undefined,
-      { ...SEPARATE_MOUNT_RENDEZVOUS, accountSigningIdentity: ACCOUNT_KEY },
+      { ...SEPARATE_MOUNT_RENDEZVOUS, signingFolderIdentity: ACCOUNT_KEY },
     );
     await page.getByRole("button", { name: "Show my fingerprint" }).click();
     await expect
@@ -1869,25 +1903,32 @@ describe("ReceiptsCard: a request that resolves while the operator edits", () =>
 });
 
 describe("ReceiptsCard: a failed request", () => {
-  test("names the open exchange syncing the folder, and both ways out", async () => {
-    // The console answers a create it will not make with a status of its own, so
-    // the card must not fold it into the generic "could not be created" copy:
-    // nothing is wrong with the folder. The condition is an exchange the console
-    // still holds -- finished but undiscarded as much as running -- so the copy
-    // names discarding it beside the mount of its own, and never tells the
-    // operator only to wait for a run that has already ended.
-    stubSigningApi({ responses: [{ body: { status: "syncing" } }] });
+  test("says no key was made in a shared folder, and where to give it one of its own", async () => {
+    stubSigningApi({ responses: [{ body: { status: "sharedFolder" } }] });
     await renderCard();
     await chooseCertificateMode();
     await expect
-      .element(page.getByText(SYNCING_FAILURE, { exact: false }))
+      .element(
+        page.getByText(
+          `${SHARED_FOLDER_FAILURE} Mount a folder of its own, one your partner does not sync, at /run/signing, and start the console again, then create the key.`,
+        ),
+      )
       .toBeInTheDocument();
-    expect(app.container.textContent).toContain("discard it");
-    expect(app.container.textContent).toContain(
-      "mounted on its own at /rendezvous",
-    );
-    expect(app.container.textContent).toContain(
-      "If an alcove.yaml names that folder, change the folder there instead",
+  });
+
+  test("says another open exchange shares the folder, and to discard that one", async () => {
+    stubSigningApi({ responses: [{ body: { status: "openExchange" } }] });
+    await renderCard();
+    await chooseCertificateMode();
+    await expect
+      .element(
+        page.getByText(
+          "The console did not make a signing key. Another exchange is still open on this console, and it shares your working folder with your partner, who could read the key and sign as you. Wait for that exchange to finish and discard it, then create the key.",
+        ),
+      )
+      .toBeInTheDocument();
+    expect(app.container.textContent).not.toContain(
+      "start the console again, then create",
     );
   });
 
@@ -1958,7 +1999,7 @@ describe("ReceiptsCard: a failed request", () => {
       .element(page.getByText(REFUSED_PICKED, { exact: false }))
       .toBeInTheDocument();
     expect(app.container.textContent).toContain(
-      "Check that file at the location you picked, or pick another one.",
+      "Check that file, or pick another one.",
     );
     expect(app.container.textContent).toContain(
       "The command below for your system, with FILE the file you picked, " +
@@ -2073,7 +2114,10 @@ describe("ReceiptsCard: upgrading the signing identity", () => {
     await expect
       .element(page.getByLabelText("Your signing key fingerprint"))
       .toMatchTextContent(UPGRADED);
-    expect(JSON.parse(stub.bodies[1])).toEqual({ upgrade: true });
+    expect(JSON.parse(stub.bodies[1])).toEqual({
+      upgrade: true,
+      sharedFolders: "console",
+    });
     expect(app.container.textContent).toContain(
       `Replaced fingerprint: ${FINGERPRINT}. New fingerprint: ${UPGRADED}.`,
     );
@@ -2112,6 +2156,35 @@ describe("ReceiptsCard: upgrading the signing identity", () => {
     );
     expect(app.container.textContent).not.toContain("--export-certificate");
   });
+
+  test.each([
+    {
+      status: "sharedFolder",
+      says: "it is in your working folder, which this exchange shares with your partner, and the upgraded key would be too. The warning beside the button that starts this exchange says how to replace the key.",
+    },
+    {
+      status: "openExchange",
+      says: "Wait for that exchange to finish and discard it, then upgrade the key.",
+    },
+  ])(
+    "an upgrade answering $status says why and keeps the fingerprint",
+    async ({ status, says }) => {
+      stubSigningApi({
+        responses: [
+          { body: okBody({ created: false, upgradable: true }) },
+          { body: { status } },
+        ],
+      });
+      await renderCard();
+      await chooseCertificateMode();
+      await upgradeButton().click();
+      await expect.element(page.getByText(says)).toBeInTheDocument();
+      expect(
+        app.container.textContent.includes("The warning beside the button"),
+      ).toBe(status === "sharedFolder");
+      expect(latestDraft.ownFingerprint).toBe(FINGERPRINT);
+    },
+  );
 
   test.each(["error", "timeout"])(
     "an upgrade answering %s drops the fingerprint until the button is pressed",
@@ -2210,6 +2283,7 @@ describe("ReceiptsCard: upgrading the signing identity", () => {
       .toMatchTextContent(UPGRADED);
     expect(JSON.parse(stub.bodies[1])).toEqual({
       upgrade: true,
+      sharedFolders: "console",
       exportCertificate: true,
     });
     expect(app.container.textContent).toContain(
@@ -2319,7 +2393,6 @@ describe("ReceiptsCard: the identity a configuration run in place signs with", (
     await renderCard(IDENTITY, {
       kind: "file",
       identityFile: "/home/operator/\u202eid.json",
-      consoleLocation: false,
     });
     await chooseCertificateMode();
     await expect

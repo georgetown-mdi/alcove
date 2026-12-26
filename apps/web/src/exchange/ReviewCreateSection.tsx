@@ -28,7 +28,11 @@ import {
   transportChooserCopy,
   transportRunMode,
 } from "@psi/transportChooser";
-import { receiptsHold, signingIdentityDivergence } from "@psi/receiptsModel";
+import {
+  receiptsHold,
+  signingIdentityDivergence,
+  signingKeyInUse,
+} from "@psi/receiptsModel";
 import { runDiagnosticsProblems } from "@psi/runDiagnosticsModel";
 import { runsInPlace } from "@alcove/console-job-api/intentSchemas";
 
@@ -74,6 +78,7 @@ import { ReceiptsCard } from "@console/ReceiptsCard";
 import { RelayCheckPanel } from "@console/RelayCheckPanel";
 import { RunDiagnosticsCard } from "@console/RunDiagnosticsCard";
 import { SftpConnectionCard } from "@console/SftpConnectionCard";
+import { SharedSigningKeyWarning } from "@console/SharedSigningKeyWarning";
 import { SignalingServerCard } from "@console/SignalingServerCard";
 import { splitRendezvousRetainProblem } from "@console/filedropRendezvousChoice";
 import styles from "@styles/app.module.css";
@@ -1105,6 +1110,19 @@ export function ReviewCreateSection({
             ? OPENED_EXCHANGE_RUNS_IN_PLACE
             : OPENED_EXCHANGE_CONTINUES}
         </p>
+      )}
+      {consoleRun && transport === "filedrop" && (
+        <SharedSigningKeyWarning
+          sharedFolders={
+            kept !== undefined
+              ? "keptConfiguration"
+              : runsOpenedSharedFolders
+                ? "configuration"
+                : "console"
+          }
+          signingKey={signingKeyInUse(receipts, rendezvous)}
+          fingerprint={receipts.ownFingerprint}
+        />
       )}
       <div className={styles.workFoot}>
         <Button disabled={!canCreate} loading={minting} onClick={onCreate}>

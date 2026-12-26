@@ -43,6 +43,7 @@ import {
   WRITE_WITHOUT_RENAMING_NOTICE,
 } from "@console/exchangeFilesModel";
 import { DirectExchangeScreen } from "@exchange/DirectExchangeScreen";
+import { SHARED_SIGNING_KEY_TITLE } from "@console/sharedSigningKeyModel";
 import { SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT } from "@console/sftpConnectionForm";
 import { SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT } from "@console/filedropRendezvousChoice";
 import { UNDESCRIBABLE_RECORD_LEAD } from "@exchange/RecordDownload";
@@ -55,6 +56,7 @@ import { expectCommittedText } from "./collapsePanels";
 import { expectConsole } from "./expectedConsole";
 
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
+import type { SharedSigningKey } from "@psi/jobClient/signingIdentityClient";
 
 // The exchange screens touch the router boundary.
 vi.mock("@tanstack/react-router", async () =>
@@ -129,6 +131,8 @@ interface CapturedRequest {
 }
 
 interface StubOptions {
+  /** The keys `POST /api/jobs/signing/shared` names; none when unset. */
+  sharedKeys?: Array<SharedSigningKey>;
   sftp?: unknown;
   rendezvous?: unknown;
   /** The body `GET /api/jobs/inputs/profile` serves. Defaults to
@@ -252,6 +256,10 @@ function stubJobApi(options: StubOptions = {}): {
       if (url === "/api/jobs/sftp")
         return Promise.resolve(
           jsonResponse(options.sftp ?? { configured: false }),
+        );
+      if (url === "/api/jobs/signing/shared")
+        return Promise.resolve(
+          jsonResponse({ sharedKeys: options.sharedKeys ?? [] }),
         );
       if (url === "/api/jobs/rendezvous")
         return Promise.resolve(
@@ -1511,6 +1519,30 @@ describe("direct exchange transport step", () => {
         .getByText("an invitation from it gives your partner", { exact: false })
         .query(),
     ).toBeNull();
+  });
+
+  test("a signing key in the shared directory is warned of beside Start, which stays available", async () => {
+    stubJobApi({
+      sftp: { configured: false },
+      rendezvous: { configured: true, locator: "work", sharesDataRoot: true },
+      sharedKeys: [{ place: "workingFolder", signs: true }],
+    });
+    app.render(createElement(DirectExchangeScreen));
+    await page.getByRole("button", { name: "Select clients.csv" }).click();
+    await page.getByRole("button", { name: "Use this file" }).click();
+    await page
+      .getByRole("radio", { name: "A shared folder", exact: false })
+      .click();
+    await page
+      .getByRole("button", { name: "Continue to confirm and start" })
+      .click();
+    await expect
+      .element(page.getByText(SHARED_SIGNING_KEY_TITLE))
+      .toBeInTheDocument();
+    await trustAffirmation().click();
+    await expect
+      .element(page.getByRole("button", { name: "Start exchange" }))
+      .toBeEnabled();
   });
 
   test("names no shared directory where the console could not name one", async () => {

@@ -15,7 +15,6 @@ import {
   JobRendezvousRetainRequiredError,
   JobRendezvousUnavailableError,
   JobSftpCredentialConsoleOwnedError,
-  JobSigningIdentityExposedError,
   MountedSigningIdentityMismatchError,
   OpenedConfigurationNotRunnableError,
   SftpUnavailableError,
@@ -36,7 +35,6 @@ import {
   SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
   SFTP_SERVER_CHANGED_REFUSAL,
   SFTP_URL_DIRECTORY_REFUSAL,
-  SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL,
   WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
   WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL,
   WORKING_FOLDER_INVITATION_ABSENT_REFUSAL,
@@ -146,9 +144,6 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
     };
     return answerJson(refused, 400);
   }),
-  answering(JobSigningIdentityExposedError, () =>
-    refusalAnswer(SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL),
-  ),
   answering(ZeroSetupRemoteDirectoryError, () =>
     refusalAnswer(SFTP_URL_DIRECTORY_REFUSAL),
   ),
