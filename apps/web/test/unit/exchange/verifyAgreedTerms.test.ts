@@ -70,6 +70,13 @@ const agreedTermsFile = (partnerTerms = PARTNER_TERMS): AgreedTerms => ({
   partnerTerms,
 });
 
+/** The file the partner's run wrote: the same documents from its own side. */
+const partnersAgreedTermsFile = (): AgreedTerms => ({
+  version: AGREED_TERMS_VERSION,
+  localTerms: PARTNER_TERMS,
+  partnerTerms: LOCAL_TERMS,
+});
+
 // Only the receipt's unsigned envelope is read by the terms resolution; its
 // signatures are the signed verdict's, which these tests do not run.
 const receiptHolding = (partnerTerms: LinkageTerms): DualSignedRecord =>
@@ -209,6 +216,37 @@ describe("the agreed-terms file on the Verify page", () => {
     expect(verdictViewModel(report, page.notes).agreedTermsFile).toEqual([]);
   });
 
+  test.each([
+    ["beside a signed receipt", { receipt: receiptHolding(PARTNER_TERMS) }],
+    ["with this party's terms pasted", { local: { terms: LOCAL_TERMS } }],
+    ["with neither", {}],
+  ])(
+    "the partner's file gives the same verdict, %s",
+    async (_name, sources) => {
+      const { record: built, keys } = await record();
+      const verdictWith = async (file: AgreedTerms) => {
+        const page = pageVerificationTerms({
+          ...sources,
+          agreedTermsFile: file,
+        });
+        const report = await verifyExchangeRecord(built, keys, {
+          ...page.terms,
+        });
+        return verdictViewModel(report, page.notes);
+      };
+      const partners = await verdictWith(partnersAgreedTermsFile());
+      expect(partners).toEqual(await verdictWith(agreedTermsFile()));
+      expect(partners.termsHash.tone).toBe("verified");
+      expect(partners.agreedTermsFile).toEqual([]);
+
+      const changed = await verdictWith({
+        ...partnersAgreedTermsFile(),
+        localTerms: { ...PARTNER_TERMS, date: "2020-02-02" },
+      });
+      expect(changed.headline.tone).toBe("failed");
+    },
+  );
+
   test("pasted terms come before the file and are compared with it", async () => {
     const { record: built, keys } = await record();
     const page = pageVerificationTerms({
@@ -280,5 +318,31 @@ describe("the agreed-terms file beside a signed receipt with no record", () => {
     // Short of verified only because no record pairs the receipt to a run.
     expect(view.headline.tone).toBe("incomplete");
     expect(view.runBinding.tone).not.toBe("failed");
+  });
+
+  test("the partner's file gives the same verdict, each identity included", async () => {
+    const view = await signedVerdictWith(partnersAgreedTermsFile());
+    const own = await signedVerdictWith(agreedTermsFile());
+    // Each run signs with keys of its own, so the fingerprints differ.
+    const checks = ({ parties, ...rest }: typeof view) => ({
+      ...rest,
+      parties: parties.map(({ fingerprint: _fingerprint, ...party }) => party),
+    });
+    expect(checks(view)).toEqual(checks(own));
+    expect(view.termsHash.tone).toBe("verified");
+    expect(view.headline.tone).toBe("incomplete");
+  });
+
+  test("a changed half of the partner's file fails the verdict and names the half", async () => {
+    const view = await signedVerdictWith({
+      ...partnersAgreedTermsFile(),
+      localTerms: { ...PARTNER_TERMS, date: "2020-02-02" },
+    });
+    expect(view.headline.tone).toBe("failed");
+    expect(view.termsHash.tone).toBe("verified");
+    expect(view.agreedTermsFile.map((row) => row.explanation)).toEqual([
+      "Its copy of your partner's terms differs from the copy in the signed " +
+        "receipt.",
+    ]);
   });
 });
