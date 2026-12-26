@@ -221,6 +221,8 @@ Once, on a new or replaced box. Its disk keeps the result across stops.
      PasswordAuthentication yes
      PubkeyAuthentication no
      DisableForwarding yes
+     X11Forwarding no
+     AllowAgentForwarding no
    EOF
    sshd -t && systemctl restart sshd
    ```
