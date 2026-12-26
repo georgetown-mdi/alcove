@@ -1,7 +1,6 @@
 import type { Argv, Arguments } from "yargs";
 import logLibrary from "loglevel";
 
-import { defaultSigningFolder } from "@alcove/cli-contract/signing-identity-location";
 import { UsageError } from "@alcove/errors/errors";
 import { proxyFailureSteps } from "@alcove/connection-settings/environmentProxy";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -110,7 +109,7 @@ export async function checkKeyStore(configFile: string): Promise<DoctorReport> {
 export function builder(cmd: Argv): Argv {
   // A native Windows install has no `smbclient`, which the probe needs.
   const sharedFolderHelp =
-    process.platform === "win32" && !defaultSigningFolder().inImage
+    process.platform === "win32"
       ? "Check a network shared folder before an exchange: run doctor mount\n" +
         "on its network path. doctor probe does not finish here. Check the\n"
       : "Check a network shared folder before an exchange: doctor probe over\n" +

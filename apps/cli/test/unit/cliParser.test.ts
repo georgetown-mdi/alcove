@@ -285,6 +285,12 @@ const DOCTOR_RUN_MOUNT_ALONE =
 
 test.each([
   ["a native Windows install", "win32", "", DOCTOR_RUN_MOUNT_ALONE],
+  [
+    "a native Windows install with a signing folder set",
+    "win32",
+    "D:\\keys",
+    DOCTOR_RUN_MOUNT_ALONE,
+  ],
   ["the image", "linux", "/run/signing", DOCTOR_RUN_BOTH],
   ["another machine without the image", "linux", "", DOCTOR_RUN_BOTH],
 ] as const)(
