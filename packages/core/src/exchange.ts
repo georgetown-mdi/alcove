@@ -1365,9 +1365,10 @@ export interface RunExchangeOptions {
    * verify, which a caller tells its operator beside the pin. A caller
    * records it here rather than after the run, so a run that pins and then
    * fails mid-round does not re-pin blind on the next attempt. It is awaited,
-   * and a throw or a rejected promise stops the run before the bootstrap
-   * frame and before any linkage key or payload row moves. Not called when a pin was already on file, and not called on
-   * any run that does not sign in band.
+   * and a throw or a rejected promise stops the run before this party sends
+   * the bootstrap frame, any linkage key or any payload row. Not called when a
+   * pin was already on file, and not called on any run that does not sign in
+   * band.
    */
   onPartnerCertificatePinned?: PartnerCertificatePinRecorder;
   /**
