@@ -17,7 +17,9 @@
 // session is `<id>.jsonl`, its subagents `<id>/subagents/agent-*.jsonl`, its
 // workflow agents `<id>/subagents/workflows/wf_*/agent-*.jsonl`, and a workflow
 // run's record `<id>/workflows/<wf>.json`. --pr-range bounds the PR numbers
-// recorded from mentions.
+// recorded from mentions. SESSION is a session id or the start of one; the
+// output's `excluded` lists the sessions --exclude left out, and an --exclude
+// or --only that starts no session id of the store is named on stdout.
 //
 // Parsing rules, each with a fixture in aggregate.test.mjs:
 //   - A line ends at "\n" only. JSON escapes \n and \r inside a string but not
@@ -35,6 +37,9 @@
 //     call.
 //   - Cache writes split into 5m and 1h by `usage.cache_creation`; without it,
 //     `cache_creation_input_tokens` is counted as 5m.
+//   - A request whose prompt (input plus cache reads and writes) is over
+//     100,000 tokens is also counted in its bucket's `over100k`, which
+//     cost.mjs prices apart for a model with rates by prompt length.
 //   - A main-session entry with `isSidechain` goes to the sidechain bucket.
 //   - A message.id and requestId already seen in an earlier file of this run
 //     is also added to the duplicates bucket.
@@ -43,8 +48,9 @@
 //     the typed, command and interrupt kinds. A message sent while the
 //     session is working is written instead as an `attachment` entry of type
 //     `queued_command` with its text in `prompt`, and is an owner turn on the
-//     same terms. Text starting `<cross-session-message` is another
-//     session's (`peer`), never the owner's.
+//     same terms. Text starting `<cross-session-message` or
+//     `<agent-message` is another session's or an agent's (`peer`), never
+//     the owner's.
 //   - A slash command typed with arguments is logged twice, as the command
 //     entry and as typed text starting with the command's name, in either
 //     order. The second of such a pair within 3 s is kind `command-twin`, so
@@ -91,6 +97,8 @@ const USAGE =
   "         [--exclude SESSION]... [--only SESSION]... (--root DIR | PROJECT_DIR)...\n";
 
 const USAGE_FIELDS = ["in", "out", "cacheRead", "cache5m", "cache1h"];
+
+const LONG_PROMPT_TOKENS = 100000;
 
 const TWIN_MS = 3000;
 
@@ -185,15 +193,25 @@ export function usageVector(u) {
   };
 }
 
-function addUsage(bucket, model, v, first) {
+const promptTokens = (v) => v.in + v.cacheRead + v.cache5m + v.cache1h;
+
+function newLongUsage() {
+  return { in: 0, out: 0, outFirst: 0, cacheRead: 0, cache1h: 0, cache5m: 0 };
+}
+
+// Add one message's usage `v` to its model's row, or take it out with `sign`
+// -1; `outFirst` is its first entry's output count.
+function addUsage(bucket, model, v, outFirst, sign = 1) {
   const m = bucket[model] || (bucket[model] = newUsage());
-  if (first) {
-    m.calls++;
-    m.outFirst += v.out;
+  const rows = [m];
+  if (promptTokens(v) > LONG_PROMPT_TOKENS) {
+    rows.push(m.over100k || (m.over100k = newLongUsage()));
   }
-  for (const k of USAGE_FIELDS) m[k] += v[k];
-  const ctx = v.in + v.cacheRead + v.cache5m + v.cache1h;
-  if (first && ctx > m.ctxMax) m.ctxMax = ctx;
+  for (const row of rows) {
+    row.outFirst += sign * outFirst;
+    for (const k of USAGE_FIELDS) row[k] += sign * v[k];
+  }
+  return m;
 }
 
 function textOf(content) {
@@ -255,7 +273,7 @@ export function ownerKind(txt, e) {
   }
   const t = txt.trimStart();
   if (t.startsWith("<task-notification>")) return "notification";
-  if (t.startsWith("<cross-session-message")) return "peer";
+  if (/^<(?:cross-session|agent)-message/.test(t)) return "peer";
   if (
     t.startsWith("<local-command-stdout>") ||
     t.startsWith("<local-command-stderr>") ||
@@ -400,13 +418,13 @@ function scanAssistant(e, state, side, inWin, seenMsg, run) {
   const reorienting = state.reorient && !side;
   if (isCall && !seen) {
     const v = usageVector(u);
-    const counted = { v, model, buckets: [] };
+    const counted = { v, outFirst: v.out, model, buckets: [] };
     seenMsg.set(mid, counted);
     const gkey = mid + "|" + (e.requestId || "");
     const dup = run.globalSeen.has(gkey);
     run.globalSeen.add(gkey);
     if (inWin) {
-      const ctx = v.in + v.cacheRead + v.cache5m + v.cache1h;
+      const ctx = promptTokens(v);
       if (ctx > rec.ctxPeak) rec.ctxPeak = ctx;
       if (ctx > 300000) rec.callsOver300k++;
       if (ctx > 500000) rec.callsOver500k++;
@@ -422,18 +440,19 @@ function scanAssistant(e, state, side, inWin, seenMsg, run) {
         );
       }
     }
-    for (const b of counted.buckets) addUsage(b, model, v, true);
+    for (const b of counted.buckets) {
+      const m = addUsage(b, model, v, v.out);
+      m.calls++;
+      m.ctxMax = Math.max(m.ctxMax, promptTokens(v));
+    }
   } else if (seen) {
     const last = usageVector(u);
     const target = { ...last, out: Math.max(seen.v.out, last.out) };
-    const delta = {};
-    let changed = false;
-    for (const k of USAGE_FIELDS) {
-      delta[k] = target[k] - seen.v[k];
-      if (delta[k]) changed = true;
-    }
-    if (changed) {
-      for (const b of seen.buckets) addUsage(b, seen.model, delta, false);
+    if (USAGE_FIELDS.some((k) => target[k] !== seen.v[k])) {
+      for (const b of seen.buckets) {
+        addUsage(b, seen.model, seen.v, seen.outFirst, -1);
+        addUsage(b, seen.model, target, seen.outFirst);
+      }
       seen.v = target;
       rec.streamRepeatsChanged++;
     }
@@ -657,7 +676,11 @@ export function targetRef(prompt) {
   return m ? m[1].replace(/[.,;:]+$/, "") : null;
 }
 
-function agentFiles(sessDir) {
+/**
+ * The transcripts of the agents under a session's directory: `[{ f, wf }]`,
+ * `wf` the workflow run of a workflow agent, else null.
+ */
+export function agentFiles(sessDir) {
   const subDir = path.join(sessDir, "subagents");
   const files = [];
   if (!fs.existsSync(subDir)) return files;
@@ -707,8 +730,13 @@ export async function aggregate(options) {
     globalSeen: new Set(),
     errPrefixes: {},
   };
-  const exclude = new Set(options.exclude);
-  const only = new Set(options.only);
+  const excluded = [];
+  const matched = new Set();
+  const startsWithOneOf = (id, prefixes) => {
+    const hits = prefixes.filter((p) => id.startsWith(p));
+    for (const p of hits) matched.add(p);
+    return hits.length > 0;
+  };
   const projectDirs = [...options.projectDirs];
   for (const root of options.roots) {
     for (const e of fs.readdirSync(root, { withFileTypes: true })) {
@@ -726,8 +754,11 @@ export async function aggregate(options) {
     for (const ent of entries) {
       if (!ent.isFile() || !ent.name.endsWith(".jsonl")) continue;
       const id = ent.name.replace(/\.jsonl$/, "");
-      if (exclude.has(id)) continue;
-      if (only.size && !only.has(id)) continue;
+      if (startsWithOneOf(id, options.exclude)) {
+        excluded.push(id);
+        continue;
+      }
+      if (options.only.length && !startsWithOneOf(id, options.only)) continue;
       const file = path.join(pd, ent.name);
       const sessDir = path.join(pd, id);
       const subFiles = agentFiles(sessDir);
@@ -774,8 +805,11 @@ export async function aggregate(options) {
     store: options.store,
     cut: options.cut,
     end: options.end,
-    excluded: [...exclude],
-    only: [...only],
+    excluded,
+    only: options.only,
+    unmatched: [...options.exclude, ...options.only].filter(
+      (p) => !matched.has(p),
+    ),
     topUnclassifiedErrors,
     elapsedSec: Math.round((Date.now() - t0) / 1000),
     sessions,
@@ -795,6 +829,14 @@ async function main(argv) {
     `${result.store}: ${result.sessions.length} sessions, ${nsub} subagents, ` +
       `${nwf} workflow agents, ${result.elapsedSec}s -> ${options.out}`,
   );
+  if (result.excluded.length) {
+    console.log(
+      `excluded ${result.excluded.length}: ${result.excluded.join(", ")}`,
+    );
+  }
+  for (const p of result.unmatched) {
+    console.log(`no session of ${result.store} has an id starting ${p}`);
+  }
 }
 
 runWhenMain(import.meta.url, USAGE, main);

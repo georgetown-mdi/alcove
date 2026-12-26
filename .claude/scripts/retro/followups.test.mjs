@@ -182,22 +182,52 @@ describe("the series over real git", () => {
   const { makeFixture, cleanup } = createGitFixtures();
   afterAll(cleanup);
 
+  // git reads a small @-timestamp in --until as something other than epoch
+  // seconds, so the fixture's dates are recent ones.
+  const committer = (repo) => (days, message) => {
+    const date = `@${1_700_000_000 + days * DAY} +0000`;
+    execFileSync("git", ["add", "-A"], { cwd: repo.dir });
+    execFileSync("git", ["commit", "-q", "-m", message], {
+      cwd: repo.dir,
+      env: {
+        ...process.env,
+        GIT_AUTHOR_DATE: date,
+        GIT_COMMITTER_DATE: date,
+      },
+    });
+  };
+
+  it("links a follow-up to the PR that wrote its lines, not to one that moved them between files", async () => {
+    const repo = makeFixture("retro-followups-moved-");
+    const commitAt = committer(repo);
+    const block = Array.from(
+      { length: 8 },
+      (_, i) => `export const movedSetting${i} = "the value of setting ${i}";`,
+    );
+    const write = (file, lines) => repo.write(file, lines.join("\n") + "\n");
+    write("a.mjs", ["// a"]);
+    write("b.mjs", ["// b"]);
+    commitAt(1, "Start the settings (#9)");
+    write("a.mjs", ["// a", ...block]);
+    commitAt(10, "Add the settings (#10)");
+    write("a.mjs", ["// a"]);
+    write("b.mjs", ["// b", ...block]);
+    commitAt(11, "Move the settings (#11)");
+    write("b.mjs", ["// b"]);
+    commitAt(12, "Drop the settings (#12)");
+    const { prs } = await followups({
+      repo: repo.dir,
+      ref: "HEAD",
+      prRange: { lo: 12, hi: 12 },
+      jobs: 2,
+      bodies: new Map(),
+    });
+    expect(prs[0].follows.map((l) => [l.pr, l.lines])).toEqual([[10, 8]]);
+  });
+
   it("links a follow-up to its source, and leaves out an old source and a Bump PR", async () => {
     const repo = makeFixture("retro-followups-");
-    // git reads a small @-timestamp in --until as something other than epoch
-    // seconds, so the fixture's dates are recent ones.
-    const commitAt = (days, message) => {
-      const date = `@${1_700_000_000 + days * DAY} +0000`;
-      execFileSync("git", ["add", "-A"], { cwd: repo.dir });
-      execFileSync("git", ["commit", "-q", "-m", message], {
-        cwd: repo.dir,
-        env: {
-          ...process.env,
-          GIT_AUTHOR_DATE: date,
-          GIT_COMMITTER_DATE: date,
-        },
-      });
-    };
+    const commitAt = committer(repo);
     const base = Array.from({ length: 20 }, (_, i) => `base line ${i}`);
     const added = [
       "-- join the tables",

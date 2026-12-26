@@ -149,7 +149,8 @@ push:
   rows from the review-round ledgers and the instruction files' sizes in
   git. Every input -- store
   paths, window bounds, PR range, output directory -- is an argument, and
-  each script states its own in its header. The transcript parsing rules are
+  each script states its own in its header. `--exclude` and `--only` take a
+  session id or the start of one. The transcript parsing rules are
   in `aggregate.mjs`'s header, each with a synthetic fixture in
   `aggregate.test.mjs` built by `transcriptFixtures.mjs`. One window, two
   stores, compared with a baseline directory the same steps wrote:
@@ -206,13 +207,23 @@ push:
   cluster did not count. `trend.mjs` reads `escapes.json` for its two
   escaped-defect rows.
 
+  `tool-calls.mjs` writes a compact index of both stores, one line per tool
+  call (its input, wait, error and output size) and one per model request, for
+  a scout's own counts:
+
+  ```sh
+  node .claude/scripts/retro/tool-calls.mjs --cut <iso> --end <iso> \
+    --out-dir <index dir> --project host=<a's project dir> \
+    --root container=<b's projects dir> --exclude <session>
+  ```
+
   For the project share, aggregate every project of a store
   (`aggregate.mjs --root <projects dir>`) into a second directory, price it
   with `cost.mjs`, and pass it to `review-day.mjs` as
   `--all-projects <dir> --project <the alcove project dir>`.
 
   `analyze.mjs --call-index` reads a per-store table whose shape its header
-  gives.
+  gives; `tool-calls.mjs` does not write it.
 
   Two steps leave a scout only what a script cannot judge. `owner-turns.mjs`
   extracts every owner turn from both stores with `aggregate.mjs`'s

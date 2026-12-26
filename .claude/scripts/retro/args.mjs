@@ -1,6 +1,7 @@
-// Argument and file helpers the retro kit's four steps share.
+// Argument and file helpers the retro kit's steps share.
 
 import fs from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 // A date-only value is UTC; a value with a time names its zone, since a bare
@@ -66,6 +67,34 @@ export function parseRange(value) {
   const lo = Number(m[1]);
   const hi = Number(m[2]);
   return lo <= hi ? { lo, hi } : null;
+}
+
+/**
+ * The stores of repeated `--project NAME=DIR` and `--root NAME=DIR` values in
+ * `lists` (as parseFlags returns them): `{ stores: [{ name, dir, root }] }`,
+ * `root` true for a `projects` directory, or `{ message }`.
+ */
+export function parseStores(lists) {
+  const stores = [];
+  for (const flag of ["--project", "--root"]) {
+    for (const value of lists[flag]) {
+      const m = /^([^=]+)=(.+)$/.exec(value);
+      if (!m) return { message: `${flag} is not NAME=DIR` };
+      stores.push({ name: m[1], dir: m[2], root: flag === "--root" });
+    }
+  }
+  if (!stores.length)
+    return { message: "name a store with --project or --root" };
+  return { stores };
+}
+
+/** The project directories of a store parseStores returned. */
+export function projectDirs(store) {
+  if (!store.root) return [store.dir];
+  return fs
+    .readdirSync(store.dir, { withFileTypes: true })
+    .filter((e) => e.isDirectory())
+    .map((e) => path.join(store.dir, e.name));
 }
 
 /** Round to cents, the precision every dollar figure is written at. */

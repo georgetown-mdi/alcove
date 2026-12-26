@@ -116,6 +116,41 @@ describe("pricing", () => {
     expect(rollups.grandTotalSonnetIntroUSD).toBe(10);
   });
 
+  it("prices a request whose prompt is over 100,000 tokens, cache counted, at its model's over100k rates", async () => {
+    const pricing = readJson(new URL("./pricing.json", import.meta.url)).models;
+    const priced = async (cache1h) => {
+      const haiku = (extra) =>
+        assistant("2026-01-11T10:00:00Z", {
+          id: `msg_fixture_haiku_${extra.isSidechain ?? "main"}`,
+          model: "claude-haiku-5-5",
+          u: usage({
+            input: 10000,
+            output: 100000,
+            cacheRead: 40000,
+            cache5m: 20000,
+            cache1h,
+          }),
+          ...extra,
+        });
+      const agg = await aggregateStore("a", {
+        [S1]: { main: [haiku({}), haiku({ isSidechain: true })] },
+      });
+      return cost([agg], pricing).enriched[0].cost.main;
+    };
+    // Two requests each, at (0.10, 0.50, 0.01, 0.125, 0.20) and five times it.
+    const at = (rate, cache1h) =>
+      (2 *
+        rate *
+        (10000 * 0.1 +
+          100000 * 0.5 +
+          40000 * 0.01 +
+          20000 * 0.125 +
+          cache1h * 0.2)) /
+      M;
+    expect(await priced(30000)).toBeCloseTo(at(1, 30000), 2);
+    expect(await priced(30001)).toBeCloseTo(at(5, 30001), 2);
+  });
+
   it("tallies an unknown model's calls without pricing them", async () => {
     const agg = await aggregateStore("a", {
       [S1]: {
@@ -162,7 +197,14 @@ describe("pricing", () => {
   it("has five rates per model in the committed table, cache writes at 1.25x and 2x input", () => {
     const table = readJson(new URL("./pricing.json", import.meta.url));
     expect(typeof table._source).toBe("string");
-    for (const [model, rates] of Object.entries(table.models)) {
+    const rows = Object.entries(table.models).flatMap(
+      ([model, { over100k, ...rates }]) => [
+        [model, rates],
+        ...(over100k ? [[`${model} over100k`, over100k]] : []),
+      ],
+    );
+    expect(rows.map(([model]) => model)).toContain("claude-haiku-5-5 over100k");
+    for (const [model, rates] of rows) {
       expect(Object.keys(rates).sort(), model).toEqual([
         "cache1h",
         "cache5m",

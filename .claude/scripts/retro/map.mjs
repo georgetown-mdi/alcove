@@ -13,7 +13,9 @@
 // An agent whose own branches and target ref name no window PR -- Claude Code
 // from 2.1.333 records `main` even in a feature worktree -- takes the PR its
 // words name most often (namedRefs.mjs): a branch it names, or the branch a
-// worktree it names was checked out to by any file of the store. That PR
+// worktree it names was checked out to by any file of the store. A main
+// checkout, the directory a session of the store was started in when it is not
+// itself a worktree, names no PR: agents of every PR run git there. That PR
 // joins its session's A set (a subagent) or B set (a workflow agent) and is
 // the agent's own under D, ahead of its mentions; a tie splits evenly.
 // Writes pr-cost.json (one row per merged PR) and map-summary.json (the true
@@ -120,9 +122,15 @@ export function mapToPrs(sessions, agents, allPrs, prRange) {
     if (!agentsBySession.has(k)) agentsBySession.set(k, []);
     agentsBySession.get(k).push(a);
   }
+  const startDirs = new Set(sessions.map((s) => s.store + "\0" + s.projectDir));
+  // Claude Code names a project directory by its path, non-alphanumerics as `-`.
+  const isMainCheckout = (store, tree) =>
+    !tree.includes("/worktrees/") &&
+    startDirs.has(store + "\0" + tree.replace(/[^A-Za-z0-9]/g, "-"));
   const treeBranches = new Map();
   for (const s of sessions) {
     for (const [tree, branches] of Object.entries(s.worktreeBranches || {})) {
+      if (isMainCheckout(s.store, tree)) continue;
       const k = s.store + "\0" + tree;
       const t = treeBranches.get(k) || {};
       for (const [b, n] of Object.entries(branches)) t[b] = (t[b] || 0) + n;

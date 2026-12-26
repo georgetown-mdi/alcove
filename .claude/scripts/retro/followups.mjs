@@ -15,13 +15,17 @@
 //     --search "merged:>=DATE" --json number,body,headRefName
 // writes it, DATE 7 days before the window's cut so each source's body is
 // there. This step reads only the bodies; escapes.mjs reads the same file for
-// the head branches. --jobs (default 8) bounds the concurrent blames.
+// the head branches. --jobs (default 8) bounds the concurrent git processes.
 //
 // The rule:
 //   - F's deleted lines are `git diff -M -U0 F^ F`, lockfiles and CHANGELOG.md
 //     left out. Each is blamed with `git blame -w -M -C` at F^, with lines
 //     older than 7 days cut off at a boundary commit. A file whose blame fails
 //     is left out of F's count and recorded.
+//   - `-M -C` takes about ten times as long as a plain `git blame -w` and can
+//     only move a line to an older commit. So every file is blamed plainly
+//     first, and again with `-M -C` only where F has enough lines newer than
+//     the boundary for a link and the file has one of them.
 //   - F follows S when at least 5 and at least 50% of F's deleted lines blame
 //     to S's commit, and S's committer time is under 7 days before F's.
 //   - The link is planned when F's Part of, Follow-on or Follows line names S
@@ -31,7 +35,7 @@
 //     in a package.json or are image pins (a FROM or image: line, or an
 //     @sha256: reference).
 
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -142,6 +146,8 @@ export function parseDeletedLines(diff) {
   return files.filter((f) => f.file && f.lines.length);
 }
 
+const canLink = (n, deleted) => n >= MIN_LINES && n >= MIN_SHARE * deleted;
+
 /**
  * The sources F follows. `lines` are F's blamed deleted lines, `[{ sha,
  * manifest }]`; `commits` maps a sha to `{ ct, pr, title, boundary }`; `ct` is
@@ -160,7 +166,7 @@ export function followLinks({ ct, lines, commits }) {
   const links = [];
   for (const [sha, s] of bySha) {
     const c = commits.get(sha);
-    if (s.n < MIN_LINES || s.n < MIN_SHARE * lines.length) continue;
+    if (!canLink(s.n, lines.length)) continue;
     if (/^Bump /.test(c.title) || s.manifest === s.n) continue;
     links.push({ sha, pr: c.pr, lines: s.n });
   }
@@ -192,23 +198,35 @@ const prOf = (subject) => {
   return m ? Number(m[1]) : null;
 };
 
-function blame(repo, sha, file, boundary) {
-  const args = ["blame", "-w", "-M", "-C", "--porcelain"];
-  if (boundary) args.push("^" + boundary);
-  args.push(sha + "^", "--", file);
-  return new Promise((resolve) => {
+/**
+ * A function running git in `repo`, at most `jobs` at once in call order. It
+ * resolves to git's stdout, and rejects when git fails.
+ */
+function gitRunner(repo, jobs) {
+  const waiting = [];
+  let running = 0;
+  const start = () => {
+    if (running === jobs || !waiting.length) return;
+    running++;
+    const { args, resolve, reject } = waiting.shift();
     const p = spawn("git", args, { cwd: repo, env: GIT_ENV });
-    const chunks = [];
-    p.stdout.on("data", (d) => chunks.push(d));
-    p.stderr.resume();
-    p.on("close", (code) =>
-      resolve(
-        code === 0
-          ? parsePorcelain(Buffer.concat(chunks).toString("utf8"))
-          : null,
-      ),
-    );
-  });
+    const out = [];
+    const err = [];
+    p.stdout.on("data", (d) => out.push(d));
+    p.stderr.on("data", (d) => err.push(d));
+    p.on("error", reject);
+    p.on("close", (code) => {
+      running--;
+      if (code === 0) resolve(Buffer.concat(out).toString("utf8"));
+      else reject(new Error(`git ${args[0]}: ${Buffer.concat(err)}`));
+      start();
+    });
+  };
+  return (args) =>
+    new Promise((resolve, reject) => {
+      waiting.push({ args, resolve, reject });
+      start();
+    });
 }
 
 /**
@@ -240,49 +258,65 @@ export function parsePorcelain(text) {
   return { byLine, commits };
 }
 
-async function followsOf(repo, c) {
-  const git = (args) =>
-    execFileSync("git", args, {
-      cwd: repo,
-      env: GIT_ENV,
-      encoding: "utf8",
-      maxBuffer: 1 << 30,
-    });
-  const diff = git([
-    "diff",
-    "-M",
-    "-U0",
-    "--no-color",
-    "--no-ext-diff",
-    c.sha + "^",
-    c.sha,
-  ]);
-  const files = parseDeletedLines(diff).filter((f) => !excludedPath(f.file));
-  const boundary =
+async function followsOf(git, c) {
+  const before = c.sha + "^";
+  const [diff, boundaryLog] = await Promise.all([
+    git(["diff", "-M", "-U0", "--no-color", "--no-ext-diff", before, c.sha]),
     git([
       "log",
       "--first-parent",
       "--format=%H",
       `--until=@${c.ct - WEEK_S}`,
       "-1",
-      c.sha + "^",
-    ]).trim() || null;
+      before,
+    ]),
+  ]);
+  const boundary = boundaryLog.trim();
+  const blame = async (file, options) => {
+    const args = ["blame", "-w", ...options, "--porcelain"];
+    if (boundary) args.push("^" + boundary);
+    try {
+      return parsePorcelain(await git([...args, before, "--", file]));
+    } catch {
+      return null;
+    }
+  };
+  const files = await Promise.all(
+    parseDeletedLines(diff)
+      .filter((f) => !excludedPath(f.file))
+      .map(async (f) => ({ ...f, blamed: await blame(f.file, []) })),
+  );
+  const newLines = ({ blamed, lines }) =>
+    blamed
+      ? lines.filter((l) => !blamed.commits.get(blamed.byLine[l.n])?.boundary)
+          .length
+      : 0;
+  const count = (of) => files.reduce((t, f) => t + of(f), 0);
+  const deleted = count((f) => (f.blamed ? f.lines.length : 0));
+  if (canLink(count(newLines), deleted)) {
+    await Promise.all(
+      files
+        .filter((f) => newLines(f) > 0)
+        .map(async (f) => {
+          f.blamed = await blame(f.file, ["-M", "-C"]);
+        }),
+    );
+  }
   const lines = [];
   const commits = new Map();
   const failed = [];
-  for (const f of files) {
-    const b = await blame(repo, c.sha, f.file, boundary);
-    if (!b) {
-      failed.push(f.file);
+  for (const { file, lines: fileLines, blamed } of files) {
+    if (!blamed) {
+      failed.push(file);
       continue;
     }
-    for (const [sha, info] of b.commits) {
+    for (const [sha, info] of blamed.commits) {
       commits.set(sha, { ...info, pr: prOf(info.title) });
     }
-    for (const l of f.lines) {
+    for (const l of fileLines) {
       lines.push({
-        sha: b.byLine[l.n],
-        manifest: isManifestOrPin(f.file, l.text),
+        sha: blamed.byLine[l.n],
+        manifest: isManifestOrPin(file, l.text),
       });
     }
   }
@@ -298,11 +332,13 @@ async function followsOf(repo, c) {
  * a Map of PR number to body). Returns the object the step writes.
  */
 export async function followups(options) {
-  const log = execFileSync(
-    "git",
-    ["log", "--first-parent", options.ref, "--format=%H%x09%ct%x09%s"],
-    { cwd: options.repo, env: GIT_ENV, encoding: "utf8", maxBuffer: 1 << 30 },
-  );
+  const git = gitRunner(options.repo, options.jobs);
+  const log = await git([
+    "log",
+    "--first-parent",
+    options.ref,
+    "--format=%H%x09%ct%x09%s",
+  ]);
   const series = log
     .trim()
     .split("\n")
@@ -318,12 +354,8 @@ export async function followups(options) {
         c.pr <= options.prRange.hi,
     )
     .reverse();
-  const prs = new Array(series.length);
-  let next = 0;
-  const worker = async () => {
-    while (next < series.length) {
-      const i = next++;
-      const c = series[i];
+  const prs = await Promise.all(
+    series.map(async (c) => {
       const row = {
         pr: c.pr,
         sha: c.sha,
@@ -335,7 +367,7 @@ export async function followups(options) {
         follows: [],
       };
       if (!row.bump) {
-        const r = await followsOf(options.repo, c);
+        const r = await followsOf(git, c);
         row.deleted = r.deleted;
         row.failedFiles = r.failed;
         row.follows = r.links.map((l) => ({
@@ -347,10 +379,9 @@ export async function followups(options) {
           ),
         }));
       }
-      prs[i] = row;
-    }
-  };
-  await Promise.all(Array.from({ length: options.jobs }, worker));
+      return row;
+    }),
+  );
   const missingBodies = [
     ...new Set(prs.flatMap((p) => [p.pr, ...p.follows.map((l) => l.pr)])),
   ].filter((n) => n !== null && !options.bodies.has(n));
