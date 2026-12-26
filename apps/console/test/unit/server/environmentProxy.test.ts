@@ -1,6 +1,5 @@
 import path from "node:path";
 
-
 import {
   PROXY_VARIABLES,
   startConnectProxy,
