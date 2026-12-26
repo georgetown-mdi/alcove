@@ -4,8 +4,8 @@
  * the page's steps, decides the rendezvous and the file handling, so every
  * value the sheet states comes from what the mint reported: the locator, its
  * split shape and retain mode from the token, and the lockless rendezvous,
- * which no invitation states, from the console's read of the file after the
- * mint (docs/spec/SERVER_JOB_HANDOFF.md, The partner accept kit).
+ * which no invitation states, from the mint's `locklessRendezvous`
+ * (docs/spec/SERVER_JOB_HANDOFF.md, The partner accept kit).
  */
 
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";

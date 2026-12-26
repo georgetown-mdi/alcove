@@ -1,8 +1,10 @@
 /**
  * The `alcove config show --json` child that reads the `alcove.yaml` in the
  * working folder as an operator runs it there by hand. The console passes
- * the line it prints through as it is, checking only that it is one JSON
- * object of the version this reader takes, and writes nothing. Contract:
+ * the line it prints to the browser as it is, and a mint over a kept file
+ * reads facts from it (keptConfigurationFacts.ts). This reader checks only
+ * that it is one JSON object of the version it takes, and writes nothing.
+ * Contract:
  * docs/spec/SERVER_JOB_CONFIGURATION.md, "Showing the working folder's
  * configuration".
  */
