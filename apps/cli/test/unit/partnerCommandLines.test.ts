@@ -1,30 +1,28 @@
 import { expect, test } from "vitest";
-import {
-  EARLIER_COMMAND_RELEASE,
-  partnerCommands,
-} from "@alcove/failure-causes/partnerCommands";
+import { partnerFingerprintCommands } from "@alcove/failure-causes/partnerCommands";
 
 import {
   partnerCommandBlock,
   partnerCommandRows,
 } from "../../src/partnerCommandLines";
 
-const TWO_VERSIONS = partnerCommands("identity fingerprint", "fingerprint");
+const BY_VERSION = partnerFingerprintCommands();
 
 test("an earlier release's command is marked with that release, the marks starting past the longest command", () => {
-  expect(partnerCommandRows(TWO_VERSIONS, "    ")).toEqual([
-    "    alcove identity fingerprint",
-    `    alcove fingerprint            (${EARLIER_COMMAND_RELEASE})`,
+  expect(partnerCommandRows(BY_VERSION, "    ")).toEqual([
+    "    alcove signing fingerprint",
+    "    alcove identity fingerprint   (Alcove 0.9.0-beta.2)",
+    "    alcove fingerprint            (Alcove 0.9.0-beta.1)",
   ]);
 });
 
 test("the block introduces the commands, each on a line of its own, indented by two spaces unless told otherwise", () => {
-  const [current] = TWO_VERSIONS;
+  const [current] = BY_VERSION;
   expect(partnerCommandBlock([current])).toBe(
-    "They run this command:\n  alcove identity fingerprint",
+    "They run this command:\n  alcove signing fingerprint",
   );
-  expect(partnerCommandBlock(TWO_VERSIONS, "\t").split("\n")).toEqual([
+  expect(partnerCommandBlock(BY_VERSION, "\t").split("\n")).toEqual([
     "They run the command for their version of Alcove:",
-    ...partnerCommandRows(TWO_VERSIONS, "\t"),
+    ...partnerCommandRows(BY_VERSION, "\t"),
   ]);
 });
