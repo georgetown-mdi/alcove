@@ -1707,7 +1707,7 @@ metadata:
 | `type` | string | yes | Semantic type (see [Semantic Types](#semantic-types) above) |
 | `role` | enum | yes | `linkage`, `identifier`, `payload`, or `ignored` |
 | `is_payload` | boolean | yes | Whether this column is transmitted as payload data after the intersection is identified |
-| `description` | string | no | Human-readable description; shared with partner for payload columns |
+| `description` | string | no | Your own note on the column. It stays in this party's file: the description your partner sees is the one in [`linkage_terms.payload.send`](#linkage_termspayload) |
 
 **A `metadata` block is all-or-nothing per column.** `type`, `role`, and `is_payload` are required on every column the block lists, and a column missing any of them is rejected when the configuration is read. Inference runs only when the whole `metadata` block is absent, over the input file's header row:
 
@@ -2001,12 +2001,14 @@ The cells:
 | `connection.invitation_relay` | authored (recorded on accept) | authored (under Other settings, except its `turn` and `stun` lists, which are carried, shown there, and can be removed) | carried (recorded on accept; the browser relays through it on each re-run) |
 | `connection.relay_registrar` | authored (`alcove config set`) | authored (under Other settings; a notice names the enrollment step) | authored (enrolled under Relay registration; read from a file imported with its key file, refused in one imported alone) |
 | `connection.allowed_relays` | authored (`alcove config set`) | authored (under Other settings, and Allowed relays when accepting an invitation; the console writes it on acceptance and on a retry) | authored (Allowed relays on a saved exchange's page) |
+| `connection.websocket_relay` | authored (`alcove config set`) | authored (under Other settings) | refused |
 | `connection.options.peer_timeout_ms` | authored | authored | refused |
 | `connection.options.inactivity_timeout_ms` | authored | authored | refused |
 | `connection.options.server_connect_timeout_ms` | authored | authored | refused |
 | `connection.options.max_reconnect_attempts` | authored | authored | refused |
 | `connection.options.poll_interval_ms` | authored | authored | not applicable |
 | `connection.options.retain_files` | authored | authored | not applicable |
+| `connection.options.ignore_files_older_than_ms` | authored | authored | carried |
 | `connection.options.timestamp_in_filename` | authored | authored | not applicable |
 | `connection.options.lockless_rendezvous` | authored | authored | not applicable |
 | `connection.options.peer_id` | authored | authored (a value holding [fields](#fields-in-peer_id) opens and is carried; the name control takes none) | not applicable |
