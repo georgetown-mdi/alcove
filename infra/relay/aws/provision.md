@@ -134,7 +134,7 @@ output; a relay that starts and cannot allocate looks identical from the console
 
 ## The demo box
 
-The demo box is the EC2 instance `sftp-demo` in us-west-2, in the workload
+The demo box is the EC2 instance `sftp-demo` in us-west-2, in the member
 account. It has the demo SFTP server and is not the relay.
 [`infra/relay-cloud`](../../relay-cloud/README.md#the-demo-box) declares it, its
 network, and its security group, which admits TCP 22 from any address, and says
@@ -143,11 +143,14 @@ how it is created. It is created stopped, with no SFTP accounts.
 ### Starting and stopping it
 
 - **Env file.** Copy [`env.example`](env.example) to `env` (gitignored) and set
-  the profile to the workload account's. The scripts find the box by its tags,
+  the profile to the member account's. The scripts find the box by its tags,
   so no instance id is needed.
 - **Start.** `infra/relay/aws/demo-up.sh` starts the instance and prints its
   public address. There is no DNS name, and the address changes on every start,
   so give the partner the printed address each time.
+- **Update it before a demonstration.** Nothing updates the box while it is
+  stopped, and its port is open to any address. Once it has started, take
+  [steps 1 and 2 of Setting it up](#setting-it-up) before giving out the address.
 - **Accounts.** `usera` and `userb` log in by password only and get SFTP only.
   Both see one folder, `/exchange`: use it as the exchange's directory. The
   passwords are not in the repository.
@@ -162,25 +165,51 @@ Once, on a new or replaced box. Its disk keeps the result across stops.
    on it. There is no key pair:
 
    ```sh
-   aws ssm start-session --profile <workload account profile> \
+   aws ssm start-session --profile <member-account profile> \
      --region us-west-2 --target <instance id>
    ```
 
-2. On the box, make the accounts and their folder, and choose each password when
-   asked. Use long, random ones: the port is open to any address.
+2. On the box, become root. Run this command by itself: it opens a new shell.
 
    ```sh
    sudo -i
+   ```
+
+   Check that `swapon --show` lists `/swapfile`, which the box adds at each
+   start: without it, `dnf` runs out of memory. If it does not, stop and start
+   the box and look again. Then install the updates:
+
+   ```sh
+   dnf -y upgrade --releasever=latest && reboot
+   ```
+
+   Amazon Linux 2023 locks `dnf` to the release the box was launched from;
+   `--releasever=latest` moves it to the newest. The reboot starts the new
+   kernel, ends the session, and keeps the public address.
+
+3. Open a session again as in step 1, and run `sudo -i` by itself. Make the
+   accounts and their folder:
+
+   ```sh
    groupadd sftpusers
    useradd -M -d / -s /sbin/nologin -g sftpusers usera
    useradd -M -d / -s /sbin/nologin -g sftpusers userb
-   passwd usera
-   passwd userb
    install -d -m 755 /srv/sftp
    install -d -m 2770 -g sftpusers /srv/sftp/exchange
    ```
 
-3. Limit the accounts to SFTP. `PubkeyAuthentication no` is there for a client
+   Set the two passwords, running one command at a time: each asks for the
+   password. Use long, random ones: the port is open to any address.
+
+   ```sh
+   passwd usera
+   ```
+
+   ```sh
+   passwd userb
+   ```
+
+4. Limit the accounts to SFTP. `PubkeyAuthentication no` is there for a client
    with several keys in its agent, which would otherwise fail with "Too many
    authentication failures" before the password prompt.
 
@@ -199,7 +228,7 @@ Once, on a new or replaced box. Its disk keeps the result across stops.
    Paste it without this list's indentation: `EOF` ends the text only at the
    start of a line.
 
-4. From your own machine, `sftp usera@<address>` asks for the password, and `ls`
+5. From your own machine, `sftp usera@<address>` asks for the password, and `ls`
    shows `exchange`. Then stop the box with `demo-down.sh`.
 
 These steps have not been run on the box.

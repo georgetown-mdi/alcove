@@ -12,7 +12,7 @@ A merge into `staging` applies it through GitHub OIDC, in the GitHub environment
 | --- | --- |
 | `network.tf` | A VPC (`10.0.0.0/16`) with one subnet (`10.0.0.0/24`), an internet gateway, and a route table sending `0.0.0.0/0` to the gateway. The relay's security group, `alcove-relay`, with the inbound ports of provision.md, [Ports](../relay/aws/provision.md#ports): TCP 443, UDP 3478 and UDP 49152-49200 from any IPv4 address, TCP 8443 from any IPv4 address for the broker ([infra/broker/README.md, Port 8443, and 443 through the relay's front](../broker/README.md#port-8443-and-443-through-the-relays-front)), TCP 22 from `ssh_source_cidrs`, and `registrar_port` from `registrar_port_source_cidrs`; all outbound. The network has no IPv6, so no rule names `::/0` |
 | `instance.tf` | The instance: `t4g.nano`, the latest Amazon Linux 2023 arm64 AMI from AWS's public SSM parameter, the root volume of the AMI's size, 8 GiB, as encrypted `gp3`, IMDSv2 required with a hop limit of 1, and the instance profile `alcove-relay-instance`, looked up by name. Its network interface, made before it, and the Elastic IP on that interface (`prevent_destroy`) |
-| `demo.tf` | The demo box's network: a VPC (`10.1.0.0/24`) that is one subnet, an internet gateway, a route table and the security group `sftp-demo`, admitting TCP 22 from any IPv4 address and all outbound. With `demo_box` set, the instance too ([The demo box](#the-demo-box)) |
+| `demo.tf` | The demo box's network: a VPC (`10.1.0.0/24`) that is one subnet, in the relay subnet's availability zone, an internet gateway, a route table and the security group `sftp-demo`, admitting TCP 22 from any IPv4 address and all outbound. With `demo_box` set, the instance too ([The demo box](#the-demo-box)) |
 | `alarms.tf` | The SNS topic `alcove-relay-alarms` with an email subscription to `alarm_email`, and the fifteen relay alarms, each notifying the topic; two of them also stop the instance once it has sent about $1 of traffic in a day. Their thresholds are derived in [infra/relay/README.md, The alarms](../relay/README.md#the-alarms). The billing alarm and its topic are the management account's |
 | `dns.tf` | An unproxied `A` record for each of the relay's four names, `turn`, `signal`, `relay` and `registrar` (`prevent_destroy`), holding `relay_record_address`, and the `import` blocks that adopt the existing records. With `second_zone` set, the same for each name it lists in the second zone (`second_zone_relay_name`), created rather than imported ([The second zone](#the-second-zone)) |
 | `variables.tf` | Every account-specific value, with no default apart from `second_zone`'s, which declares nothing, and the switch `demo_box`, off by default ([Variables](#variables)) |
@@ -89,7 +89,7 @@ Once the records exist, a run whose `TFVARS_RELAY` has no `second_zone` fails at
 
 ### The demo box
 
-`demo_box = true` declares the demo SFTP server's instance, `sftp-demo`: a `t4g.nano` on the relay's AMI parameter, with an encrypted `gp3` root volume, IMDSv2 required, no key pair, and the instance profile `alcove-demo-instance`. Left out, this root declares only the box's network, which costs nothing.
+`demo_box = true` declares the demo SFTP server's instance, `sftp-demo`: a `t4g.nano` on the relay's AMI parameter, with an encrypted `gp3` root volume, IMDSv2 required, no key pair, user-data that adds a 2048 MB swapfile for `dnf`, and the instance profile `alcove-demo-instance`. Left out, this root declares only the box's network, which costs nothing.
 
 To turn it on, in this order:
 
@@ -100,7 +100,7 @@ To turn it on, in this order:
 
 - **Stopped and started.** EC2 creates an instance running, so the apply that creates the box also stops it. After that this root ignores whether it runs: [`demo-up.sh`](../relay/aws/demo-up.sh) and [`demo-down.sh`](../relay/aws/demo-down.sh) decide, and a plan shows no change either way.
 - **Cost, an estimate:** about $0.64 a month stopped, for the 8 GiB volume, and about 1 cent more for each hour it runs, or $7.36 for a month running throughout. The arithmetic is over the rates in [the deployment record](../../docs/notes/webrtc-relay-deployment.md#question-2-what-exchange-provisioned-means): $0.0042 an hour for a `t4g.nano`, $0.005 an hour for a public address, which a stopped box does not have, and $0.08 a GiB-month. Traffic is extra.
-- **A new AMI** plans nothing. `tofu apply -replace='aws_instance.demo[0]'` puts the box on the current one, stopped, with an empty disk: set the server up again.
+- **A new AMI or a user-data edit** plans nothing. `tofu apply -replace='aws_instance.demo[0]'` puts the box on the current one, stopped, with an empty disk: set the server up again.
 - **Turning it off** (`demo_box` removed or `false`) deletes the instance and its disk. A run whose `TFVARS_RELAY` lacks the value does the same, so store it in all three environments.
 
 ### Bringing up a host

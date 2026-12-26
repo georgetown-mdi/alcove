@@ -37,7 +37,7 @@ INSTANCE="$(aws_demo ec2 describe-instances --filters \
   --query 'Reservations[].Instances[].InstanceId' --output text)" \
   || die "could not list the instances in $ALCOVE_DEMO_REGION; check the profile, and sign in again if its session has expired"
 case "$INSTANCE" in
-  "") die "no instance named sftp-demo in $ALCOVE_DEMO_REGION; check that the profile is the workload account's, and that infra/relay-cloud is applied with demo_box = true" ;;
+  "") die "no instance named sftp-demo in $ALCOVE_DEMO_REGION; check that the profile is the member account's, and that infra/relay-cloud is applied with demo_box = true" ;;
   *[[:space:]]*) die "more than one instance is named sftp-demo; refusing to guess which to stop" ;;
 esac
 

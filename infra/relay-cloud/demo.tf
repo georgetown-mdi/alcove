@@ -9,9 +9,10 @@ resource "aws_vpc" "demo" {
 
 # The subnet assigns the public address, not the instance:
 # associate_public_ip_address reads as false on a stopped instance, and a plan
-# would then replace it.
+# would then replace it. The zone is the relay's, which offers a t4g.nano.
 resource "aws_subnet" "demo" {
   vpc_id                  = aws_vpc.demo.id
+  availability_zone       = aws_subnet.public.availability_zone
   cidr_block              = "10.1.0.0/24"
   map_public_ip_on_launch = true
 }
@@ -85,13 +86,22 @@ resource "aws_instance" "demo" {
     encrypted   = true
   }
 
+  # Swap for dnf, as the relay has. bootcmd runs at every boot, where a
+  # user-data script runs once and the stop below can interrupt it.
+  user_data = <<-EOT
+    #cloud-config
+    bootcmd:
+      - swapon /swapfile || { fallocate -l 2048M /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile; }
+  EOT
+
   tags = {
     Name = "sftp-demo"
   }
 
-  # A new AMI release would otherwise replace the box, and its accounts with it.
+  # A new AMI release would otherwise replace the box, and its accounts with
+  # it, and a user-data edit would stop it.
   lifecycle {
-    ignore_changes = [ami]
+    ignore_changes = [ami, user_data]
   }
 }
 
