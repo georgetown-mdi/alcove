@@ -5,19 +5,22 @@
 //
 // The report names the VPAT, which the Information Technology Industry Council
 // allows only for a report that keeps the template's Essential Requirements for
-// Authors: the title, the fields and their names, the level definitions, and
-// the registered mark. The names and definitions here are the template's own
+// Authors: the title, the fields and their names, the level definitions, the
+// registered mark, and no standard outside the edition, so no criterion that
+// WCAG 2.1 added. The names and definitions here are the template's own
 // (Version 2.5Rev, Section 508 edition); a new version of it changes them here.
 //
 // The levels, the remarks, the date and the opening text all come from the
-// source document; this script holds only the criteria the report must answer
-// (WCAG_CRITERIA, SECTION_508_CHAPTERS) and the page around them. It reads:
+// source document; this script holds only the criteria the source must answer
+// (WCAG_CRITERIA, SECTION_508_CHAPTERS), which of them the report prints
+// (REPORTED_WCAG), and the page around them. It reads:
 //
 //   - every table in the source with a `Conformance` and a `Remarks` column,
 //     its first column naming the criterion as listed here, and its `Level`
 //     column, where it has one, the criterion's WCAG level;
 //   - the two-column table under `## Conformance report` (DETAILS);
-//   - the `###` sections under that heading (SECTIONS), copied whole;
+//   - the `###` sections under that heading (SECTIONS), copied whole, the first
+//     paragraph of Notes also printed under the title;
 //   - the `Notes:` paragraph under each chapter's `###` heading.
 //
 // Fails (exit 1), generating nothing, on a listed criterion with no row or two,
@@ -71,13 +74,18 @@ export const COLUMNS = [
 /** What the cells of a heading row hold, in the template's words. */
 const HEADING_CELL = "Heading cell - no response required";
 
-const wcag = (id, title, level, since = "2.0") => ({
+const wcag = (id, title, level, since = "2.0", title20 = title) => ({
   name: `${id} ${title}`,
   level,
   since,
+  label: `${id} ${title20} (Level ${level})`,
 });
 
-/** The WCAG 2.1 Level A and AA success criteria, `since` the version adding each. */
+/**
+ * The WCAG 2.1 Level A and AA success criteria the source must answer: `name`
+ * as it writes them, `since` the version adding each, and `label` as the report
+ * writes one of WCAG 2.0, by that version's title.
+ */
 export const WCAG_CRITERIA = [
   wcag("1.1.1", "Non-text Content", "A"),
   wcag("1.2.1", "Audio-only and Video-only (Prerecorded)", "A"),
@@ -93,7 +101,7 @@ export const WCAG_CRITERIA = [
   wcag("1.4.1", "Use of Color", "A"),
   wcag("1.4.2", "Audio Control", "A"),
   wcag("1.4.3", "Contrast (Minimum)", "AA"),
-  wcag("1.4.4", "Resize Text", "AA"),
+  wcag("1.4.4", "Resize Text", "AA", "2.0", "Resize text"),
   wcag("1.4.5", "Images of Text", "AA"),
   wcag("1.4.10", "Reflow", "AA", "2.1"),
   wcag("1.4.11", "Non-text Contrast", "AA", "2.1"),
@@ -130,6 +138,11 @@ export const WCAG_CRITERIA = [
   wcag("4.1.2", "Name, Role, Value", "A"),
   wcag("4.1.3", "Status Messages", "AA", "2.1"),
 ];
+
+/** The criteria the report answers: those of WCAG 2.0. */
+export const REPORTED_WCAG = WCAG_CRITERIA.filter(
+  ({ since }) => since === "2.0",
+);
 
 const heading = (title) => ({ heading: title });
 
@@ -320,7 +333,7 @@ export function readAssessment(markdown) {
       }
       if (!expected.has(name)) {
         problems.push(
-          `${where}: "${name}" is not a criterion the report lists. Write its number and title as scripts/check-accessibility-report.mjs lists them.`,
+          `${where}: "${name}" is not a criterion this check lists. Write its number and title as scripts/check-accessibility-report.mjs lists them.`,
         );
         continue;
       }
@@ -368,10 +381,17 @@ export function readAssessment(markdown) {
 
   const notes = new Map();
   for (const { title } of SECTION_508_CHAPTERS) {
-    const note = sectionLines(lines, 3, title)?.find((line) =>
-      line.startsWith(NOTES),
-    );
-    if (note === undefined) {
+    const body = sectionLines(lines, 3, title) ?? [];
+    const start = body.findIndex((line) => line.startsWith(NOTES.trim()));
+    const end = body.findIndex((line, at) => at > start && line.trim() === "");
+    const note =
+      start === -1
+        ? undefined
+        : body
+            .slice(start, end === -1 ? body.length : end)
+            .join("\n")
+            .trim();
+    if (note === undefined || note === NOTES.trim()) {
       problems.push(
         `${SOURCE}: there is no "${NOTES.trim()}" paragraph under "### ${title}". Add one saying which parts of the product the chapter's answers cover.`,
       );
@@ -412,6 +432,12 @@ export function readAssessment(markdown) {
     }
     sections.set(heading, body ?? "");
   }
+  const notesText = sections.get("Notes");
+  if (notesText && !/^[A-Z]/.test(notesText)) {
+    problems.push(
+      `${SOURCE}: "### Notes" does not start with a paragraph. Start it with a sentence saying who assessed the product and whether a screen reader was used; the report prints it under its title.`,
+    );
+  }
   return { answers, details, sections, notes, problems };
 }
 
@@ -438,16 +464,12 @@ export function renderReport({ answers, details, sections, notes }) {
   const wcagTable = (wanted) =>
     table(
       COLUMNS,
-      WCAG_CRITERIA.filter(({ level }) => level === wanted).map(
-        ({ name, level, since }) =>
-          answer(
-            name,
-            `${name} (Level ${level}${since === "2.0" ? "" : `, added in WCAG ${since}`})`,
-          ),
+      REPORTED_WCAG.filter(({ level }) => level === wanted).map(
+        ({ name, label }) => answer(name, label),
       ),
     );
   const wcagNames = (wanted) =>
-    WCAG_CRITERIA.filter(({ level }) => level === wanted).map(
+    REPORTED_WCAG.filter(({ level }) => level === wanted).map(
       ({ name }) => name,
     );
   const levels = Object.keys(LEVELS);
@@ -458,6 +480,7 @@ export function renderReport({ answers, details, sections, notes }) {
     const value = details.get(name);
     return name === "Report Date" ? writtenDate(value) : value;
   };
+  const [opening] = sections.get("Notes").split(/\n\s*\n/);
 
   return [
     "---",
@@ -472,7 +495,7 @@ export function renderReport({ answers, details, sections, notes }) {
     "",
     TEMPLATE_LINE,
     "",
-    "**This is a self-assessment, and no screen reader has been used for it yet.** [Notes](#notes) says more.",
+    `**${opening}** [Notes](#notes) says more.`,
     "",
     ...FIELDS.flatMap((entry) => [`## ${entry.name}`, "", field(entry), ""]),
     "## Applicable Standards/Guidelines",
@@ -482,10 +505,6 @@ export function renderReport({ answers, details, sections, notes }) {
       [
         [
           "Web Content Accessibility Guidelines 2.0",
-          "Level A (Yes), Level AA (Yes), Level AAA (No)",
-        ],
-        [
-          "Web Content Accessibility Guidelines 2.1",
           "Level A (Yes), Level AA (Yes), Level AAA (No)",
         ],
         [
@@ -506,8 +525,8 @@ export function renderReport({ answers, details, sections, notes }) {
     ...table(
       ["Table", ...levels],
       [
-        ["Table 1: WCAG 2.1 Level A", wcagNames("A")],
-        ["Table 2: WCAG 2.1 Level AA", wcagNames("AA")],
+        ["Table 1: WCAG 2.0 Level A", wcagNames("A")],
+        ["Table 2: WCAG 2.0 Level AA", wcagNames("AA")],
         ...SECTION_508_CHAPTERS.map(({ title, criteria }) => [title, criteria]),
       ].map(([title, names]) => [
         title,
@@ -515,9 +534,9 @@ export function renderReport({ answers, details, sections, notes }) {
       ]),
     ),
     "",
-    "## WCAG 2.1 Report",
+    "## WCAG 2.0 Report",
     "",
-    "Notes: Tables 1 and 2 answer for the web application and the console only. A criterion with no mark is also in WCAG 2.0, which the Section 508 standards ask for.",
+    "Notes: Tables 1 and 2 answer for the web application and the console only.",
     "",
     "### Table 1: Success Criteria, Level A",
     "",

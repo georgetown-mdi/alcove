@@ -36,11 +36,13 @@ Open a [GitHub issue](https://github.com/georgetown-mdi/alcove/issues) with "eva
 
 ## Notes
 
-- **This is a self-assessment.** The project that makes Alcove wrote it, and no third party has audited it.
-- **No screen reader has been used yet.** Passes with NVDA on Windows and VoiceOver on a Mac are planned before release 0.9.0 and have not been run. A remark says so where a criterion depends on how a screen reader speaks a page.
+This is a self-assessment, and no screen reader has been used for it yet.
+
+- **Who wrote it.** The project that makes Alcove wrote it, and no third party has audited it.
+- **Screen readers.** Passes with NVDA on Windows and VoiceOver on a Mac are planned before release 0.9.0 and have not been run. A remark says so where a criterion depends on how a screen reader speaks a page.
 - **"Partially Supports" is used more widely than the template defines it.** It also marks a criterion that part of the product has not been shown to meet, with no failure known. The remark in each such row says what has not been shown.
 - **What each table answers for.** Tables 1 and 2 answer for the web application and the console only. The command line application is answered in Chapters 3 and 5, and the documentation and support channels in Chapter 6; neither has been assessed against each WCAG criterion. So 501.1 and 602.3, which the template answers through the WCAG tables, have answers of their own here. Where one row covers several parts, its level is that of the part that meets the criterion least, and a part the provision does not reach is left out.
-- **WCAG 2.1.** Tables 1 and 2 answer WCAG 2.1 Level A and Level AA. They hold every Level A and Level AA criterion of WCAG 2.0, the version the Section 508 standards ask for, and the 12 criteria WCAG 2.1 added, each marked. 4.1.1 Parsing, which WCAG 2.2 dropped, is in both versions and is answered; its remark gives the rule both now apply to it.
+- **WCAG 2.0.** Tables 1 and 2 answer every Level A and Level AA criterion of WCAG 2.0, the version the Section 508 standards ask for. 4.1.1 Parsing is among them, and its remark gives the rule W3C's errata set for it. The project also answers the 12 Level A and Level AA criteria WCAG 2.1 added, in its [accessibility self-assessment](ACCESSIBILITY.md#criteria-added-in-wcag-21). They are not part of this report.
 - **Section 508.** Chapter 4 has one row, since Alcove includes no hardware.
 
 ## Evaluation Methods Used
@@ -63,7 +65,6 @@ Screen magnifiers, speech input, and the high contrast modes of operating system
 | Standard/Guideline | Included In Report |
 | --- | --- |
 | Web Content Accessibility Guidelines 2.0 | Level A (Yes), Level AA (Yes), Level AAA (No) |
-| Web Content Accessibility Guidelines 2.1 | Level A (Yes), Level AA (Yes), Level AAA (No) |
 | Revised Section 508 standards published January 18, 2017 and corrected January 22, 2018 | (Yes) |
 
 ## Terms
@@ -79,16 +80,16 @@ These are the template's definitions of the conformance levels. [Notes](#notes) 
 
 | Table | Supports | Partially Supports | Does Not Support | Not Applicable |
 | --- | --- | --- | --- | --- |
-| Table 1: WCAG 2.1 Level A | 24 | 0 | 0 | 6 |
-| Table 2: WCAG 2.1 Level AA | 18 | 0 | 0 | 2 |
+| Table 1: WCAG 2.0 Level A | 21 | 0 | 0 | 4 |
+| Table 2: WCAG 2.0 Level AA | 11 | 0 | 0 | 2 |
 | Chapter 3: Functional Performance Criteria (FPC) | 4 | 2 | 0 | 3 |
 | Chapter 4: Hardware | 0 | 0 | 0 | 1 |
 | Chapter 5: Software | 2 | 1 | 0 | 24 |
 | Chapter 6: Support Documentation and Services | 0 | 4 | 0 | 1 |
 
-## WCAG 2.1 Report
+## WCAG 2.0 Report
 
-Notes: Tables 1 and 2 answer for the web application and the console only. A criterion with no mark is also in WCAG 2.0, which the Section 508 standards ask for.
+Notes: Tables 1 and 2 answer for the web application and the console only.
 
 ### Table 1: Success Criteria, Level A
 
@@ -105,7 +106,6 @@ Notes: Tables 1 and 2 answer for the web application and the console only. A cri
 | 1.4.2 Audio Control (Level A) | Not Applicable | The applications play no sound. |
 | 2.1.1 Keyboard (Level A) | Supports | Creating and accepting an invitation, directly between browsers and over SFTP, verifying a record, saving a recurring exchange, and the console's exchanges were each completed in tests with the keyboard alone. The screens no keyboard test reaches are described under Evaluation Methods Used. |
 | 2.1.2 No Keyboard Trap (Level A) | Supports | Focus can leave every control with the keyboard. Escape closes a dialog and returns focus to the control that opened it. |
-| 2.1.4 Character Key Shortcuts (Level A, added in WCAG 2.1) | Not Applicable | The applications define no keyboard shortcuts. |
 | 2.2.1 Timing Adjustable (Level A) | Supports | The user sets how long an invitation can be accepted, up to one year. During a live exchange the page states the time until which it waits for the partner. That wait cannot be changed on the page, because both parties must be present at the same time, and a run that ends without the partner can be started again without losing the setup. |
 | 2.2.2 Pause, Stop, Hide (Level A) | Supports | The only moving content is the spinner and progress bar of a run in progress. They stop when the run ends, and do not move when the operating system is set to reduce motion. |
 | 2.3.1 Three Flashes or Below Threshold (Level A) | Supports | Nothing in the applications flashes. |
@@ -113,16 +113,12 @@ Notes: Tables 1 and 2 answer for the web application and the console only. A cri
 | 2.4.2 Page Titled (Level A) | Supports | Every page has a title that describes it. |
 | 2.4.3 Focus Order (Level A) | Supports | The keyboard moves through controls in reading order. Focus goes to the new heading when a step changes, and into and back out of dialogs. |
 | 2.4.4 Link Purpose (In Context) (Level A) | Supports | Each link's purpose is clear from its text or the sentence it is in. A link that opens a new tab says so in its name. |
-| 2.5.1 Pointer Gestures (Level A, added in WCAG 2.1) | Supports | No control needs a multi-finger or path-based gesture. A file can be chosen with a button as well as dragged. |
-| 2.5.2 Pointer Cancellation (Level A, added in WCAG 2.1) | Supports | Controls act when the pointer is released, so a press can be cancelled by moving off the control. |
-| 2.5.3 Label in Name (Level A, added in WCAG 2.1) | Supports | The name a control gives to assistive technology contains the text shown on it. |
-| 2.5.4 Motion Actuation (Level A, added in WCAG 2.1) | Not Applicable | The applications do not respond to moving the device. |
 | 3.1.1 Language of Page (Level A) | Supports | Every page states that its language is English. |
 | 3.2.1 On Focus (Level A) | Supports | Moving focus to a control never changes the page or submits anything. |
 | 3.2.2 On Input (Level A) | Supports | Choosing a file or an option updates the current step. The step changes only when the user presses a button. |
 | 3.3.1 Error Identification (Level A) | Supports | An error is described in text, beside the field it is about or in an alert. This was checked in the page's code and has not been confirmed by listening with a screen reader. |
 | 3.3.2 Labels or Instructions (Level A) | Supports | Every field has a visible label, and fields that need more explanation have a description. |
-| 4.1.1 Parsing (Level A) | Supports | This criterion is always met for pages written in HTML: the September 2023 errata to WCAG 2.0 say so for WCAG 2.0 and the Section 508 standards, and WCAG 2.1 has the same rule. Alcove's pages also have no duplicate ids. |
+| 4.1.1 Parsing (Level A) | Supports | This criterion is always met for pages written in HTML: the September 2023 errata to WCAG 2.0 say so for WCAG 2.0 and the Section 508 standards. Alcove's pages also have no duplicate ids. |
 | 4.1.2 Name, Role, Value (Level A) | Supports | Controls have a name, a role, and a state that assistive technology can read. This was checked in the page's code and has not been confirmed by listening with a screen reader. |
 
 ### Table 2: Success Criteria, Level AA
@@ -131,15 +127,9 @@ Notes: Tables 1 and 2 answer for the web application and the console only. A cri
 | --- | --- | --- |
 | 1.2.4 Captions (Live) (Level AA) | Not Applicable | The applications contain no audio or video. |
 | 1.2.5 Audio Description (Prerecorded) (Level AA) | Not Applicable | The applications contain no audio or video. |
-| 1.3.4 Orientation (Level AA, added in WCAG 2.1) | Supports | The pages work in portrait and landscape and lock neither. |
-| 1.3.5 Identify Input Purpose (Level AA, added in WCAG 2.1) | Supports | Every field that asks for the user's own account name on an SFTP server identifies its purpose to the browser, so the browser can fill it in. The other fields about the user, such as the name or agency, match no purpose on the WCAG list. |
 | 1.4.3 Contrast (Minimum) (Level AA) | Supports | Text meets the 4.5:1 contrast ratio (3:1 for large text) in the light and dark color schemes on the screens and states the project measures. Some later steps of both applications were measured in the light scheme only, and their dark colors were judged from the same colors measured on other screens. |
-| 1.4.4 Resize Text (Level AA) | Supports | The browser's zoom is left on, and the pages were checked at a width equal to 400% zoom on a 1280-pixel-wide window without loss of content. |
+| 1.4.4 Resize text (Level AA) | Supports | The browser's zoom is left on, and the pages were checked at a width equal to 400% zoom on a 1280-pixel-wide window without loss of content. |
 | 1.4.5 Images of Text (Level AA) | Supports | The applications show no images of text. |
-| 1.4.10 Reflow (Level AA, added in WCAG 2.1) | Supports | At a width of 320 CSS pixels the pages need no sideways scrolling, apart from data tables and blocks of commands, which scroll on their own. |
-| 1.4.11 Non-text Contrast (Level AA, added in WCAG 2.1) | Supports | The borders of fields, checkboxes, radio buttons, and switches, the focus indicator, and icon buttons meet the 3:1 contrast ratio in the light and dark color schemes. |
-| 1.4.12 Text Spacing (Level AA, added in WCAG 2.1) | Supports | Content stays readable and unclipped with the line, paragraph, letter, and word spacing the criterion sets. |
-| 1.4.13 Content on Hover or Focus (Level AA, added in WCAG 2.1) | Supports | Tooltips open on hover and on keyboard focus, close with Escape, and stay open while the pointer moves onto them. |
 | 2.4.5 Multiple Ways (Level AA) | Supports | Each page outside the steps of an exchange can be reached in more than one way. The other pages are steps in a process, which the criterion excepts. |
 | 2.4.6 Headings and Labels (Level AA) | Supports | Each page has one main heading, and headings and field labels say what they are for. |
 | 2.4.7 Focus Visible (Level AA) | Supports | Every control the tests reached with the keyboard shows a visible focus indicator. |
@@ -148,7 +138,6 @@ Notes: Tables 1 and 2 answer for the web application and the console only. A cri
 | 3.2.4 Consistent Identification (Level AA) | Supports | Controls that do the same thing, such as copying a command, have the same name and look across screens. |
 | 3.3.3 Error Suggestion (Level AA) | Supports | An error message says what happened and what to do about it. |
 | 3.3.4 Error Prevention (Legal, Financial, Data) (Level AA) | Supports | Data goes to a partner only after a review step, and an accepting party must also give consent. Removing a saved exchange asks for confirmation first. |
-| 4.1.3 Status Messages (Level AA, added in WCAG 2.1) | Supports | Progress, results, and errors are marked as status messages or alerts, so they can be announced without moving focus. This was checked in the page's code and has not been confirmed by listening with a screen reader. |
 
 ## Revised Section 508 Report
 
@@ -178,7 +167,16 @@ Notes: Alcove includes no hardware, so one row answers the whole chapter.
 
 ### Chapter 5: Software
 
-Notes: Section 501.1 excepts a web application from 502 and 503 on two conditions: neither it nor any of its components has access to platform accessibility services, and it conforms to the Level A and Level AA success criteria and the conformance requirements of WCAG 2.0. The web application and the console meet the first: they are pages a browser displays, with no plug-in or other component that reaches those services. They meet the second on this project's own assessment, since every WCAG 2.0 row of Tables 1 and 2 is Supports or Not Applicable. No screen reader has confirmed that, and a failure found later would end the exception, so 502 and 503 would then need answers for both. The exception does not cover the command line application, which every row below answers for.
+Notes: Section 501.1 excepts a web application from 502 and 503 on two conditions: neither it nor any of its components has access to platform accessibility services, and it conforms to the Level A and Level AA success criteria and the conformance requirements of WCAG 2.0.
+The web application and the console meet the first: they are pages a browser displays, with no plug-in or other component that reaches those services.
+For the second, the project relies on the exception on the basis of its own assessment: what it holds for each of WCAG 2.0's five conformance requirements is listed here, and the fourth has not been confirmed.
+A failure found later would end the exception, and 502 and 503 would then need answers for both applications.
+The exception does not cover the command line application, which every row below answers for.
+- **Conformance level**: every row of Tables 1 and 2 is Supports or Not Applicable.
+- **Full pages**: the automated checks ran on whole screens, with no part left out, and the title, language, and zoom setting of the pages were checked in the code. Not checked as part of a page: the strip that says the browser is offline or a new version is ready, and the page shown after an unexpected error.
+- **Complete processes**: browser tests followed creating and accepting an invitation directly between browsers, verifying a record, and the console's exchanges from the first step to the result, and checked the screens on the way. Over SFTP in the web application they stop before the result. They did not follow running a saved recurring exchange or resuming an open invitation, or open the other screens Evaluation Methods Used lists as not reached.
+- **Only accessibility-supported ways of using technologies**: the pages are built from HTML and ARIA, and their names, roles, and states were checked in one browser, Chromium. That assistive technology can use them has not been shown, because no screen reader has been used.
+- **Non-interference**: the four criteria that apply to all content on a page are answered in Table 1: 1.4.2 is Not Applicable, since nothing plays sound, and 2.1.2, 2.2.2, and 2.3.1 are Supports.
 
 | Criteria | Conformance Level | Remarks and Explanations |
 | --- | --- | --- |
@@ -187,7 +185,7 @@ Notes: Section 501.1 excepts a web application from 502 and 503 on two condition
 | 502.2.1 User Control of Accessibility Features | Not Applicable | This applies to platform software, which Alcove is not. |
 | 502.2.2 No Disruption of Accessibility Features | Supports | Alcove changes no accessibility setting of the browser, the terminal, or the operating system. During a long run the command line application redraws one line each second, which can interrupt a screen reader; the documentation says how to turn it off. |
 | 502.3 Accessibility Services | Heading cell - no response required | Heading cell - no response required |
-| 502.3.1 Object Information | Not Applicable | On this self-assessment the web application and the console meet both conditions of the exception for web applications, stated in the notes above, so 502.3 does not apply to them. The command line application has no interface objects; the terminal gives its text to assistive technology. |
+| 502.3.1 Object Information | Not Applicable | For the web application and the console, the project relies on the exception for web applications, on the basis the notes above state. The command line application has no interface objects; the terminal gives its text to assistive technology. |
 | 502.3.2 Modification of Object Information | Not Applicable | As for 502.3.1. |
 | 502.3.3 Row, Column, and Headers | Not Applicable | As for 502.3.1. |
 | 502.3.4 Values | Not Applicable | As for 502.3.1. |

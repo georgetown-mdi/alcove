@@ -7,14 +7,16 @@ title: "Accessibility Self-Assessment"
 This document maps each WCAG 2.1 Level A and Level AA success criterion to the evidence the project holds for the public web application and the console.
 It also holds the project's answers to the Revised Section 508 Standards' own provisions, for those applications, the command line application, and the documentation.
 It is a self-assessment record kept by the project, not an audit.
-The [accessibility conformance report](ACCESSIBILITY_REPORT.md) (VPAT®, Section 508 edition, self-assessed) is generated from it for procurement offices.
+The [accessibility conformance report](ACCESSIBILITY_REPORT.md) (VPAT®, Section 508 edition, self-assessed) is generated from it for procurement offices, and answers WCAG 2.0, the version Section 508 asks for.
 A full screen-reader pass comes before the 0.9.0 release, and a second screen-reader pass over the screens the 1.0.0 review changes, during that review ([ROADMAP.md](ROADMAP.md)).
 
 ## Conformance report
 
 This section and the `Conformance` and `Remarks` columns of the criteria tables below are the source of [ACCESSIBILITY_REPORT.md](ACCESSIBILITY_REPORT.md).
 The generator copies the three subsections whole, and the `Notes:` paragraph under each Section 508 chapter.
-The report uses the VPAT® name, which its owner allows only for a report that keeps the template's required fields, field names, level definitions, and mark, so the field names below are the template's.
+The report uses the VPAT® name, which its owner allows only for a report that keeps the template's required fields, field names, level definitions, and mark, and that reports only the standards its edition covers.
+So the field names below are the template's, and the report answers WCAG 2.0 only: the rows for the [criteria added in WCAG 2.1](#criteria-added-in-wcag-21) stay in this document.
+The first paragraph under Notes is also printed under the report's title.
 
 | Detail | Value |
 | --- | --- |
@@ -34,11 +36,13 @@ It is open-source software, and the report covers these parts of it:
 
 ### Notes
 
-- **This is a self-assessment.** The project that makes Alcove wrote it, and no third party has audited it.
-- **No screen reader has been used yet.** Passes with NVDA on Windows and VoiceOver on a Mac are planned before release 0.9.0 and have not been run. A remark says so where a criterion depends on how a screen reader speaks a page.
+This is a self-assessment, and no screen reader has been used for it yet.
+
+- **Who wrote it.** The project that makes Alcove wrote it, and no third party has audited it.
+- **Screen readers.** Passes with NVDA on Windows and VoiceOver on a Mac are planned before release 0.9.0 and have not been run. A remark says so where a criterion depends on how a screen reader speaks a page.
 - **"Partially Supports" is used more widely than the template defines it.** It also marks a criterion that part of the product has not been shown to meet, with no failure known. The remark in each such row says what has not been shown.
 - **What each table answers for.** Tables 1 and 2 answer for the web application and the console only. The command line application is answered in Chapters 3 and 5, and the documentation and support channels in Chapter 6; neither has been assessed against each WCAG criterion. So 501.1 and 602.3, which the template answers through the WCAG tables, have answers of their own here. Where one row covers several parts, its level is that of the part that meets the criterion least, and a part the provision does not reach is left out.
-- **WCAG 2.1.** Tables 1 and 2 answer WCAG 2.1 Level A and Level AA. They hold every Level A and Level AA criterion of WCAG 2.0, the version the Section 508 standards ask for, and the 12 criteria WCAG 2.1 added, each marked. 4.1.1 Parsing, which WCAG 2.2 dropped, is in both versions and is answered; its remark gives the rule both now apply to it.
+- **WCAG 2.0.** Tables 1 and 2 answer every Level A and Level AA criterion of WCAG 2.0, the version the Section 508 standards ask for. 4.1.1 Parsing is among them, and its remark gives the rule W3C's errata set for it. The project also answers the 12 Level A and Level AA criteria WCAG 2.1 added, in its [accessibility self-assessment](ACCESSIBILITY.md#criteria-added-in-wcag-21). They are not part of this report.
 - **Section 508.** Chapter 4 has one row, since Alcove includes no hardware.
 
 ### Evaluation Methods Used
@@ -150,6 +154,24 @@ axe runs inside the mounted page, not the whole document, because the test runne
 The document-level facts axe would check there (title, language, viewport) are read from source by `unit/wcagSourceChecks.test.ts` instead.
 Those source checks read every file under `apps/web/src`, the console's cards included, so a criterion they decide holds for both builds.
 
+## Criteria added in WCAG 2.1
+
+WCAG 2.1 added 12 Level A and Level AA criteria to those of WCAG 2.0.
+They are answered in the tables below with the rest, and are not part of the conformance report:
+
+- 1.3.4 Orientation
+- 1.3.5 Identify Input Purpose
+- 1.4.10 Reflow
+- 1.4.11 Non-text Contrast
+- 1.4.12 Text Spacing
+- 1.4.13 Content on Hover or Focus
+- 2.1.4 Character Key Shortcuts
+- 2.5.1 Pointer Gestures
+- 2.5.2 Pointer Cancellation
+- 2.5.3 Label in Name
+- 2.5.4 Motion Actuation
+- 4.1.3 Status Messages
+
 ## Principle 1: Perceivable
 
 | Criterion | Level | Evidence | Kind | Conformance | Remarks |
@@ -216,7 +238,7 @@ Those source checks read every file under `apps/web/src`, the console's cards in
 
 | Criterion | Level | Evidence | Kind | Conformance | Remarks |
 | --- | --- | --- | --- | --- | --- |
-| 4.1.1 Parsing | A | The rule scan's `duplicate-id` rule; React writes the DOM, so no markup is hand-parsed. The errata W3C published for WCAG 2.0 in September 2023, and WCAG 2.1 itself, treat the criterion as satisfied for any content in HTML or XML. | Test | Supports | This criterion is always met for pages written in HTML: the September 2023 errata to WCAG 2.0 say so for WCAG 2.0 and the Section 508 standards, and WCAG 2.1 has the same rule. Alcove's pages also have no duplicate ids. |
+| 4.1.1 Parsing | A | The rule scan's `duplicate-id` rule; React writes the DOM, so no markup is hand-parsed. The errata W3C published for WCAG 2.0 in September 2023, and WCAG 2.1 itself, treat the criterion as satisfied for any content in HTML or XML. | Test | Supports | This criterion is always met for pages written in HTML: the September 2023 errata to WCAG 2.0 say so for WCAG 2.0 and the Section 508 standards. Alcove's pages also have no duplicate ids. |
 | 4.1.2 Name, Role, Value | A | The rule scan's `control-name`, `nested-interactive`, and `hidden-focusable` rules; axe's ARIA, `button-name`, and field-name rules. `browser/dialogKeyboard.test.ts` found the dialogs' close button unnamed; it is named Close (`apps/web/src/theme.ts`). | Test | Supports | Controls have a name, a role, and a state that assistive technology can read. This was checked in the page's code and has not been confirmed by listening with a screen reader. |
 | 4.1.3 Status Messages | AA | `browser/alertRole.test.ts` (a status is polite, an error is an alert); `browser/psiProgressLine.test.ts` (the run's progress line). On the console, the sample files' messages on the file step are a polite region (`apps/web/src/console/ConsoleSampleData.tsx`) and the start page's refusal an alert (`apps/web/src/exchange/Lobby.tsx`), both reached by `browser/keyboardConsoleInviteJourney.test.ts`. That journey also reaches the polite regions for a running relay check, its outcome, and a terms apply's result (`apps/web/src/console/RelayCheckPanel.tsx`, `apps/web/src/console/TermsChangeRecovery.tsx`). | Test | Supports | Progress, results, and errors are marked as status messages or alerts, so they can be announced without moving focus. This was checked in the page's code and has not been confirmed by listening with a screen reader. |
 
@@ -252,7 +274,16 @@ Notes: Alcove includes no hardware, so one row answers the whole chapter.
 
 ### Chapter 5: Software
 
-Notes: Section 501.1 excepts a web application from 502 and 503 on two conditions: neither it nor any of its components has access to platform accessibility services, and it conforms to the Level A and Level AA success criteria and the conformance requirements of WCAG 2.0. The web application and the console meet the first: they are pages a browser displays, with no plug-in or other component that reaches those services. They meet the second on this project's own assessment, since every WCAG 2.0 row of Tables 1 and 2 is Supports or Not Applicable. No screen reader has confirmed that, and a failure found later would end the exception, so 502 and 503 would then need answers for both. The exception does not cover the command line application, which every row below answers for.
+Notes: Section 501.1 excepts a web application from 502 and 503 on two conditions: neither it nor any of its components has access to platform accessibility services, and it conforms to the Level A and Level AA success criteria and the conformance requirements of WCAG 2.0.
+The web application and the console meet the first: they are pages a browser displays, with no plug-in or other component that reaches those services.
+For the second, the project relies on the exception on the basis of its own assessment: what it holds for each of WCAG 2.0's five conformance requirements is listed here, and the fourth has not been confirmed.
+A failure found later would end the exception, and 502 and 503 would then need answers for both applications.
+The exception does not cover the command line application, which every row below answers for.
+- **Conformance level**: every row of Tables 1 and 2 is Supports or Not Applicable.
+- **Full pages**: the automated checks ran on whole screens, with no part left out, and the title, language, and zoom setting of the pages were checked in the code. Not checked as part of a page: the strip that says the browser is offline or a new version is ready, and the page shown after an unexpected error.
+- **Complete processes**: browser tests followed creating and accepting an invitation directly between browsers, verifying a record, and the console's exchanges from the first step to the result, and checked the screens on the way. Over SFTP in the web application they stop before the result. They did not follow running a saved recurring exchange or resuming an open invitation, or open the other screens Evaluation Methods Used lists as not reached.
+- **Only accessibility-supported ways of using technologies**: the pages are built from HTML and ARIA, and their names, roles, and states were checked in one browser, Chromium. That assistive technology can use them has not been shown, because no screen reader has been used.
+- **Non-interference**: the four criteria that apply to all content on a page are answered in Table 1: 1.4.2 is Not Applicable, since nothing plays sound, and 2.1.2, 2.2.2, and 2.3.1 are Supports.
 
 A row of 502.3 is not applicable to the command line application because it draws no interface object: the terminal shows its text and exposes it to assistive technology.
 
@@ -261,7 +292,7 @@ A row of 502.3 is not applicable to the command line application because it draw
 | 501.1 Scope - Incorporation of WCAG 2.0 AA | The WCAG tables above for the web application and the console. The command line's output has no criterion-by-criterion assessment. | Judgment | Partially Supports | The web application and the console meet the WCAG 2.0 Level A and Level AA criteria that apply to them, as the WCAG tables show. The command line application has not been assessed against each criterion. |
 | 502.2.1 User Control of Accessibility Features | Alcove is not platform software. | Not applicable | Not Applicable | This applies to platform software, which Alcove is not. |
 | 502.2.2 No Disruption of Accessibility Features | The command line reads lines and writes text (`apps/cli/src/util/prompt.ts`) and changes no system setting. The redrawn line is off with `--log-file` or `TERM=dumb`. | Judgment | Supports | Alcove changes no accessibility setting of the browser, the terminal, or the operating system. During a long run the command line application redraws one line each second, which can interrupt a screen reader; the documentation says how to turn it off. |
-| 502.3.1 Object Information | The command line draws no interface objects. | Not applicable | Not Applicable | On this self-assessment the web application and the console meet both conditions of the exception for web applications, stated in the notes above, so 502.3 does not apply to them. The command line application has no interface objects; the terminal gives its text to assistive technology. |
+| 502.3.1 Object Information | The command line draws no interface objects. | Not applicable | Not Applicable | For the web application and the console, the project relies on the exception for web applications, on the basis the notes above state. The command line application has no interface objects; the terminal gives its text to assistive technology. |
 | 502.3.2 Modification of Object Information | As 502.3.1. | Not applicable | Not Applicable | As for 502.3.1. |
 | 502.3.3 Row, Column, and Headers | As 502.3.1; the command line draws no table object. | Not applicable | Not Applicable | As for 502.3.1. |
 | 502.3.4 Values | As 502.3.1. | Not applicable | Not Applicable | As for 502.3.1. |
@@ -303,7 +334,7 @@ It was run once by hand and is not a check in this repository.
 
 ## Totals
 
-These count the WCAG criteria by kind of evidence; the conformance report counts every criterion by level.
+These count the WCAG criteria by kind of evidence; the conformance report counts the criteria it holds by level.
 
 | Kind | Criteria |
 | --- | --- |
@@ -321,6 +352,7 @@ These are known and not yet closed:
 - **The documentation site (602.3).** The search results and menus are not scanned, and the criteria a scan cannot decide are not assessed.
 - **The guides (602.2).** None describes the accessibility features of the web application or the console.
 - **The command line (501.1).** Its output has no criterion-by-criterion WCAG assessment.
+- **Parts of a page outside the screen checks.** The strip that says the browser is offline or a new version is ready (`apps/web/src/components/AppShellStatus.tsx`) and the page shown after an unexpected error (`apps/web/src/components/DefaultCatchBoundary.tsx`) are not scanned.
 - **High contrast modes, screen magnifiers, and speech input.** None has been tried.
 - **Screen-reader passes.** Each criterion above that rests on an accessible name or announcement is checked in the DOM, not heard through NVDA or VoiceOver. A full pass comes before the 0.9.0 release, and a second screen-reader pass over the screens the 1.0.0 review changes comes during that review.
 
