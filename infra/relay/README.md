@@ -970,8 +970,9 @@ front keep running, so exchanges that connect directly keep working. The
 host uses 10 GB, $0.90. Unset, there is no budget.
 
 - **What counts.** Everything the host sends on the interfaces that hold its
-  default route, not the relays' traffic alone: coturn gives no byte count
-  without `verbose`. `alcove-relay-budget.service` reads the kernel's counters
+  default route, not the relays' traffic alone: without `verbose`, coturn's
+  byte counts take in a session only once it finishes.
+  `alcove-relay-budget.service` reads the kernel's counters
   every 2 seconds. It saves the count every 10 seconds, and a reboot forgets
   only what was sent since the last save.
 - **The pause.** At the budget it stops the WebSocket relay and restarts coturn
@@ -1543,7 +1544,7 @@ How each threshold is derived:
 - **Heartbeat.** A working publisher puts one heartbeat in each UTC day,
   whatever the relay's traffic, at the day's first run, normally 00:00 UTC,
   or 11:00 or later where the runs before the skipped hours failed or could
-  not read a certificate. Two days
+  not read a certificate or the open allocations. Two days
   rather than one, so the day in progress, before its first run, is not taken
   for a publisher that fails. It fires within about three days of the
   publisher's last success.

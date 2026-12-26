@@ -61,7 +61,8 @@ What a relayed exchange through this relay covers is in [standing-relay-delivery
 ## The counts publisher and the alarms
 
 - [The counts publisher and the alarms](../../infra/relay/README.md#monitoring) ran on the project's relay host on 2026-10-15.
-- [The playbook's responses](../../infra/relay/PLAYBOOK.md#responses) have not yet run there, and `alcove-relay-busy-refusals` is not yet created there.
+- [The playbook's responses](../../infra/relay/PLAYBOOK.md#responses) have not yet run there, and `alcove-relay-busy-refusals` and `alcove-relay-full` are not yet created there.
+- coturn's metrics endpoint and the publisher's `open_allocations` have not yet run there.
 - The tests drive the publisher against a stubbed `aws` and hold its timer out of the busy hours.
 
 ## The traffic budget

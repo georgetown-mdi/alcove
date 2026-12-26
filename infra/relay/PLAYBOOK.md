@@ -247,7 +247,11 @@ directly, keep working.
    If it falls, it was ordinary use: a connection closes at most 10 minutes
    after its client goes. If this happens often, the quota is too low for the
    use the relay gets.
-2. **If it stays at the quota,** something is holding the connections. They do
+2. **If it stays at the quota,** look at the last hour's traffic in
+   `diagnose.sh`. Where the server is sending much more than in a quiet hour,
+   with bytes in about equal to bytes out, it can still be ordinary use: new
+   exchanges take the place of finished ones. Wait, and read the count again.
+   Where it is sending little, something is holding the connections. They do
    not end by themselves, because a client that keeps asking keeps its
    connection, even after its key is revoked. First stop new ones:
    - If you know the exchange, [revoke it](#2-revoke-an-exchange).
@@ -536,7 +540,7 @@ systemctl restart alcove-relay-registrar.service
 
 - **Users lose:** the project's relay, for new browser runs. Those still try to
   connect directly, and fail where a network blocks that. Keys already enrolled
-  work until they lapse, within 70 minutes.
+  work for up to 81 minutes.
 - **Check:** `grep TOKENLESS /etc/alcove-relay/relay.env` says `off`,
   `systemctl is-active alcove-relay-registrar.service` says `active`, and
   `diagnose.sh` shows no new keys in the hours after.
