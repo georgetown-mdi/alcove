@@ -873,10 +873,10 @@ The CLI role runs on Kubernetes as a Job: one pod conducts one exchange and exit
 
 They were also run once by hand on two OpenShift builds, under `restricted-v2` with no SCC grant. On each, the SFTP and WebRTC exchanges completed the provisioning Job and a scheduled run.
 
-- **MicroShift 4.19** (the OKD build, Kubernetes 1.32.8, CRI-O, arm64), with an image built from staging after v0.9.0-beta.1: that release does not yet have the numeric `USER` and group-0 ownership these steps rely on. The chart with `podSecurityContext.fsGroup: null` was admitted and ran.
+- **MicroShift 4.19** (the OKD build, Kubernetes 1.32.8, CRI-O, arm64), with an image built from staging after v0.9.0-beta.1: that release does not yet have the numeric `USER` and group-0 ownership these steps rely on. The chart with `podSecurityContext.fsGroup: null` was admitted and ran. The node's kernel had no SELinux.
 - **OpenShift Local 2.66.0** (OpenShift 5.0.3, Kubernetes 1.36.6, arm64), a single-node cluster on one Mac, with the partner on the same Mac, outside the cluster. The image was built from staging after v0.9.0-beta.2, and both `fsGroup: 1000` lines were deleted. The node ran SELinux in enforcing mode. The chart with `podSecurityContext.fsGroup: null` was linted and admitted by a server dry run, and was not run.
 
-Not exercised: a managed cluster, a cluster of more than one node, and OpenShift on amd64. Confirm the key file's mode on your cluster, as below.
+Not exercised: a managed cluster, a cluster of more than one node, OpenShift on amd64, and, on OpenShift, a `filedrop` exchange or an exchange with a released image. Confirm the key file's mode on your cluster, as below.
 
 OpenShift's `ClusterImagePolicy` refused the signed release image ([Admitting only the released image](#admitting-only-the-released-image)).
 
@@ -889,7 +889,7 @@ CI tests the oldest and the newest Kubernetes minor version the Kubernetes proje
 | Kubernetes | 1.35.8 | 2026-12-10 | [run history](https://github.com/georgetown-mdi/alcove/actions/workflows/image_smoke.yaml) |
 | Kubernetes | 1.37.0 | 2026-12-10 | [run history](https://github.com/georgetown-mdi/alcove/actions/workflows/image_smoke.yaml) |
 | MicroShift (OKD) | 4.19, Kubernetes 1.32.8 | - | 2026-12-10, one run by hand, not in CI |
-| OpenShift Local | 2.66.0: OpenShift 5.0.3, Kubernetes 1.36.6 | - | 2026-12-25, one run by hand, not in CI: provisioning and a scheduled exchange, over SFTP and over WebRTC, under `restricted-v2` with no SCC grant, both `fsGroup` lines deleted |
+| OpenShift Local | 2.66.0: OpenShift 5.0.3, Kubernetes 1.36.6 | - | 2026-12-25, one run by hand, not in CI |
 
 #### The user the pod runs as
 
@@ -1347,7 +1347,7 @@ The example is two [Kyverno](https://kyverno.io/) `ImageValidatingPolicy` object
 The release signs with Cosign 3, which stores the signature as a Sigstore bundle. Two other admission checks have refused the signed release image:
 
 - **The Sigstore policy-controller** does not yet verify that format: version 0.13.1 refuses the image.
-- **OpenShift's own `ClusterImagePolicy`**, naming the release workflow's identity, refused v0.9.0-beta.2's image from Docker Hub on OpenShift Local (OpenShift 5.0.3). The pod did not start: `SignatureValidationFailed`, `A signature was required, but no signature exists`. The same image was pulled once the policy was removed ([the evidence](notes/cosign-keyless-signing.md#admission)).
+- **OpenShift's own `ClusterImagePolicy`**, naming the release workflow's identity, refused v0.9.0-beta.2's image from Docker Hub on OpenShift Local (OpenShift 5.0.3). The pod did not start: `SignatureValidationFailed`, `A signature was required, but no signature exists`. The same image was pulled once the policy was removed ([the evidence](notes/cosign-keyless-signing.md#admission)). The run did not establish why the policy found no signature, and it tried no image that the policy admits, so a fault in the policy as written is not ruled out.
 
 Do not apply either check to Alcove's image. Check the signature with `cosign verify` ([Verifying a Release](RELEASES.md#container-image)) and name the image by the digest you checked, or check at admission with the Kyverno policies below, which have not been run on OpenShift.
 
