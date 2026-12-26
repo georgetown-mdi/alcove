@@ -53,7 +53,6 @@ import {
   JobRendezvousRetainRequiredError,
   JobRendezvousUnavailableError,
   JobSftpCredentialConsoleOwnedError,
-  JobSigningIdentityExposedError,
   MountedSigningIdentityMismatchError,
   OpenedConfigurationNotRunnableError,
   RelayCheckBusyError,
@@ -160,6 +159,7 @@ import {
   consoleSigningIdentityPaths,
   defaultSigningIdentity,
   namesSigningIdentity,
+  presentSigningIdentities,
   readSigningKey,
   resolveSigningIdentityPath,
   runSigningFingerprint,
@@ -199,6 +199,7 @@ import type {
   JobExchangeIntent,
   JobInputFileReference,
   JobInvitationRequest,
+  JobSharedFolders,
   JobSigningIdentityLocation,
   JobWebrtcExchangeIntent,
 } from "@alcove/console-job-api/intentSchemas";
@@ -213,15 +214,16 @@ import type {
   TermsUpdatePreview,
   TermsUpdateSource,
 } from "@alcove/console-job-api/termsUpdate";
+import type {
+  KnownSigningIdentity,
+  SigningFingerprintResult,
+  SigningKeyRead,
+} from "./signingIdentity";
 import type { OwnSettingsEdit, OwnSettingsEditResult } from "./ownSettingsEdit";
 import type {
   PastedTermsApplyChildResult,
   PastedTermsPreviewChildResult,
 } from "./pastedTermsApply";
-import type {
-  SigningFingerprintResult,
-  SigningKeyRead,
-} from "./signingIdentity";
 import type { InvitationReviewAnswer } from "./invitationReview";
 import type { OpenedServerEdit } from "./openedSftpConnection";
 import type { SavedSftpConnection } from "@alcove/console-job-api/disclosedConfiguration";
@@ -1234,9 +1236,9 @@ export class JobManager {
       inPlace !== undefined
         ? mountedRunKeyFilePath(this.dataRoot, inPlace.namesKeyStore)
         : undefined;
-    // Resolved after the busy check for the reason the refusal below states,
-    // and before the slot is claimed, so a location naming no path in the
-    // secrets mount leaves the console free rather than mid-create.
+    // Resolved after the busy check for the same reason, and before the slot
+    // is claimed, so a location naming no path in its folder leaves the
+    // console free rather than mid-create.
     const identityPath = this.identityPathFor(intent);
     // A run in place signs with the identity its file names, which no
     // conversion replaces, so a run of a file signing with another identity is
@@ -1267,16 +1269,6 @@ export class JobManager {
                 ? { peerId: intent.options.peerId }
                 : {}),
             };
-    const sharedFolderPaths = (sharedFolders?.legs ?? []).map(([dir]) => dir);
-    // Refused rather than warned: the run would copy this party's long-lived
-    // private key to the partner, and no wording recovers a disclosed key.
-    // After the busy check, so a create posted to recover a lost attachment on
-    // an occupied console meets the rejection that re-attaches it.
-    if (
-      intent.channel === "filedrop" &&
-      this.runWouldPublishSigningIdentity(identityPath, sharedFolderPaths)
-    )
-      throw new JobSigningIdentityExposedError();
     // A run over the console's pair is checked only where it writes another
     // connection there: the mint or the accept checked the credential already
     // in that alcove.yaml. A run in place is not checked: its credential line
@@ -1451,11 +1443,6 @@ export class JobManager {
    * The absolute path of the signing identity a request or an intent names: the
    * operator's configured location, or the console's default when it names none.
    *
-   * A configured location resolves through its links
-   * ({@link resolveSigningIdentityPath}), so the directory
-   * {@link runWouldPublishSigningIdentity} compares is the one the key sits in
-   * rather than the one a link to it sits in.
-   *
    * @throws {SigningIdentityLocationError} when the location does not resolve in
    *   the secrets mount; the routes map it to a 400 naming the field.
    */
@@ -1470,71 +1457,70 @@ export class JobManager {
     });
   }
 
-  /**
-   * Whether a filedrop run would publish this party's signing identity: an
-   * identity file is at one of the paths below, and one of the run's shared
-   * folders (`sharedFolders`: the console's mounts, or the folders a file run
-   * in place names; never those a kept `alcove.yaml` names, which the CLI
-   * warns about) IS or HOLDS a directory it sits in
-   * ({@link signingIdentityDirectories}) -- the layout in which a key there is a
-   * key the partner reads. A folder INSIDE that directory and a folder beside
-   * it both hold nothing of it.
-   *
-   * More than one path is read: the identity this run loads (`identityPath`),
-   * and the console's own ({@link consoleSigningIdentityPaths}), which a run
-   * that configured a location leaves behind rather than moves. A key at any is
-   * a key the sync copies, and the file is what the partner reads whether or
-   * not this run is the one that loads it.
-   *
-   * A `certificate` run with no identity file publishes none either: the CLI
-   * loads this party's identity from the path the console names and refuses the
-   * run when nothing is there (`resolveSigningPersist` in `apps/cli`), so no run
-   * creates the key it would go on to sync.
-   *
-   * Both halves are read per request rather than at boot: the mounts can be
-   * re-pointed under a running console, and the identity is created between one
-   * run and the next.
-   *
-   * A hold the comparison could not establish -- an unreadable path component,
-   * or one host directory bound in at two container paths outside the ancestor
-   * chain -- counts as no hold: a refusal is owed a positive finding, and the
-   * console says what it cannot see beside the signing control instead.
-   */
-  private runWouldPublishSigningIdentity(
-    identityPath: string,
-    sharedFolders: ReadonlyArray<string>,
-  ): boolean {
-    return [identityPath, ...consoleSigningIdentityPaths(this.dataRoot)].some(
-      (candidate) =>
-        signingIdentityExists(candidate) &&
-        sharedFoldersHoldIdentityDirectory(sharedFolders, candidate),
-    );
+  /** The folders a shared-folder exchange over `sharedFolders` shares with the
+   * partner. Read per request, since the working folder's file can change and
+   * the mounts can be re-pointed under a running console. */
+  private exchangeSharedFolders(
+    sharedFolders: JobSharedFolders,
+  ): ReadonlyArray<string> {
+    return [
+      ...(sharedFolders === "configuration"
+        ? []
+        : this.rendezvousLegs().map(([dir]) => dir)),
+      ...(sharedFolders === "console"
+        ? []
+        : workingFolderSharedFolders(this.dataRoot)),
+    ];
   }
 
   /**
-   * Whether creating the identity now would write the private key into a folder
-   * a live filedrop exchange is syncing to the partner: the slot holds a filedrop
-   * run, no identity file is there yet, and one of the folders that run syncs
-   * holds the directory one would be created in.
+   * Whether a key written at `identityPath`, the console's default, would land
+   * in a folder shared with the partner: one the exchange this request is for
+   * shares (`sharedFolders`, absent for one over SFTP or WebRTC), or one the
+   * filedrop run in the slot syncs.
    *
-   * Asked of the path the create would land at, which is the console's
-   * default: a configured location is read and never created
-   * ({@link resolveSigningFingerprint}, apart from the file-removed exception
-   * it documents), so no other path is ever written.
-   *
-   * Reading an identity already there is not this case -- the key is on disk
-   * whatever this request does -- so only the create is refused, and only while
-   * that run occupies the slot. With no run in the slot, or an sftp run in it,
-   * the create proceeds: the key is created on demand at the console's
-   * default, and the create-time refusal is what stops the run that would
-   * publish it.
+   * Asked of the default alone: a configured location is read and never
+   * created ({@link resolveSigningFingerprint}, apart from the file-removed
+   * exception it documents).
    */
-  private mintWouldLandInSyncedFolder(identityPath: string): boolean {
-    return (
-      this.slot?.channel === "filedrop" &&
-      !signingIdentityExists(identityPath) &&
-      sharedFoldersHoldIdentityDirectory(this.slot.sharedFolders, identityPath)
-    );
+  private keyWouldLandInSharedFolder(
+    identityPath: string,
+    sharedFolders: JobSharedFolders | undefined,
+  ): boolean {
+    const folders = [
+      ...(sharedFolders === undefined
+        ? []
+        : this.exchangeSharedFolders(sharedFolders)),
+      ...(this.slot?.sharedFolders ?? []),
+    ];
+    return sharedFoldersHoldIdentityDirectory(folders, identityPath);
+  }
+
+  /**
+   * The signing keys of this party that a shared-folder exchange over
+   * `sharedFolders` shares with the partner, for the warning before it starts:
+   * each known key that is there ({@link presentSigningIdentities}) in a folder
+   * one of the exchange's folders is or holds
+   * ({@link sharedFoldersHoldIdentityDirectory}). A key the run does not sign
+   * with counts, since the partner reads the file either way.
+   *
+   * @throws {SigningIdentityLocationError} when `identityLocation` does not
+   *   resolve in its folder.
+   */
+  signingKeysInSharedFolders(args: {
+    sharedFolders: JobSharedFolders;
+    identityLocation?: JobSigningIdentityLocation;
+  }): Array<KnownSigningIdentity> {
+    const folders = this.exchangeSharedFolders(args.sharedFolders);
+    return presentSigningIdentities({
+      dataRoot: this.dataRoot,
+      secretsDir: this.jobSecretsDir,
+      location: args.identityLocation,
+    })
+      .filter((identity) =>
+        sharedFoldersHoldIdentityDirectory(folders, identity.path),
+      )
+      .map(({ place }) => place);
   }
 
   /**
@@ -2610,11 +2596,11 @@ export class JobManager {
    * {@link SigningFingerprintBusyError} (a 409) rather than a second child
    * racing the same file.
    *
-   * Creating the identity is answered `syncing` -- no child runs -- while a
-   * filedrop exchange occupies the exchange slot and a folder it syncs holds
-   * the directory the key would be written into
-   * ({@link mintWouldLandInSyncedFolder}); the run's own create-time refusal
-   * cannot see a key that did not exist when it started.
+   * Creating the identity, or upgrading one, is answered `sharedFolder` --
+   * no child runs -- where the key would be written into a folder shared with
+   * the partner ({@link keyWouldLandInSharedFolder}). `sharedFolders` states
+   * that the request is for a shared-folder exchange, and whose folders it
+   * uses.
    *
    * `identityLocation` is the operator's own location, or absent for the
    * console's default. Creation happens at the DEFAULT only: a location the
@@ -2635,10 +2621,10 @@ export class JobManager {
    * reads, so its upgrade is the operator's command-line action.
    *
    * @throws {SigningIdentityLocationError} when `identityLocation` does not
-   *   resolve in the secrets mount.
+   *   resolve in its folder.
    */
   async resolveSigningFingerprint(
-    args: { exportCertificate: boolean } & (
+    args: { exportCertificate: boolean; sharedFolders?: JobSharedFolders } & (
       | {
           identityLabel: string;
           upgrade?: false;
@@ -2659,8 +2645,11 @@ export class JobManager {
     });
     if (identityLocation !== undefined) {
       if (!signingIdentityTargetExists(identityPath)) return { kind: "absent" };
-    } else if (this.mintWouldLandInSyncedFolder(identityPath))
-      return { kind: "syncing" };
+    } else if (
+      (args.upgrade === true || !signingIdentityExists(identityPath)) &&
+      this.keyWouldLandInSharedFolder(identityPath, args.sharedFolders)
+    )
+      return { kind: "sharedFolder" };
     return this.runSingleFlight("signingFingerprint", (stop) =>
       runSigningFingerprint({
         binaryPath: this.binaryPath,
@@ -4304,8 +4293,11 @@ function liveRecordAvailability(record: JobRecord):
 /**
  * Whether one of `sharedFolders` IS or HOLDS a directory the given signing
  * identity sits in ({@link signingIdentityDirectories}), positively
- * established. An unestablished hold is false: a refusal is owed a positive
- * finding.
+ * established. A folder INSIDE that directory and a folder beside it both hold
+ * nothing of it. An unestablished hold -- an unreadable path component, or one
+ * host directory bound in at two container paths outside the ancestor chain --
+ * is false: a refusal, and a warning that a key may be with the partner, are
+ * owed a positive finding.
  */
 function sharedFoldersHoldIdentityDirectory(
   sharedFolders: ReadonlyArray<string>,

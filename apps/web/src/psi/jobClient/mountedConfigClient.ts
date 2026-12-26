@@ -132,16 +132,17 @@ function inPlaceSigningIdentityOf(
   const { identityFile, consoleLocation } = value;
   if (consoleLocation === undefined) return { identityFile };
   if (!isRecord(consoleLocation)) return null;
-  if (consoleLocation.mount === "folder")
-    return { identityFile, consoleLocation: { mount: "folder" } };
+  const { mount } = consoleLocation;
+  if (mount === "folder" || mount === "workingFolder")
+    return { identityFile, consoleLocation: { mount } };
   const subPath = namesOf(consoleLocation.subPath);
   if (
-    consoleLocation.mount !== "secrets" ||
+    (mount !== "secrets" && mount !== "signingFolder") ||
     subPath === null ||
     subPath.length === 0
   )
     return null;
-  return { identityFile, consoleLocation: { mount: "secrets", subPath } };
+  return { identityFile, consoleLocation: { mount, subPath } };
 }
 
 /**

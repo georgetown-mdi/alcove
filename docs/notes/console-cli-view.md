@@ -73,7 +73,7 @@ Each optional folder the console uses has a fixed path in the container, set by 
 - the input folder at `/input`, read-only
 - the shared folder, or the inbound one of a pair, at `/rendezvous`
 - the outbound shared folder of a pair at `/rendezvous-out`
-- the signing identity folder at `/run/signing`, read-only
+- the signing identity folder at `/run/signing`, which can be read-only once it holds the key
 
 The owner chose this over keeping one mount or removing the separate and split folders.
 The operator's file names these paths.
@@ -85,7 +85,7 @@ The paths are listed in [CONSOLE.md](../CONSOLE.md#running-the-container).
 - The "Use the console's paths" conversion.
 - The run's own copy of the configuration.
 - Folder substitution.
-- Console reads of the signing-identity file. Done: `alcove signing fingerprint --json` states what the console shows of a key. Two reads stay, which refuse to send a key to the partner and show nothing of it: `runWouldPublishSigningIdentity`, which looks for a key file in a shared folder, and `consoleOwnedCredentialField`, which tells whether a credential file is a signing key.
+- Console reads of the signing-identity file. Done: `alcove signing fingerprint --json` states what the console shows of a key. Two reads stay, which keep a key from the partner and show nothing of it: `signingKeysInSharedFolders`, which looks for a key file in a shared folder, and `consoleOwnedCredentialField`, which tells whether a credential file is a signing key.
 - The pre-mint read of a kept `alcove.yaml`.
 - Per-kind console remedy binding.
 - Piecemeal withholding of web-app features.

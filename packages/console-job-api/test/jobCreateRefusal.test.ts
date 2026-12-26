@@ -8,7 +8,6 @@ import {
 // The tokens a console sends today, written out rather than read from the
 // module, so a token dropped from or renamed in the list fails here.
 const SENT_TOKENS = [
-  "signing-identity-in-rendezvous",
   "sftp-url-directory",
   "mounted-key-file-absent",
   "mounted-key-file-invalid",

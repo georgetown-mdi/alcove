@@ -86,7 +86,6 @@ import type {
   JobRunStatus,
   ServerJobExchangeTransport,
 } from "@psi/jobClient/serverJobExchangeDriver";
-import type { AccountSigningIdentity } from "@psi/jobClient/workInputClient";
 import type { ExchangeDriver } from "@psi/exchangeDriver";
 import type { ExchangeRun } from "./exchangeRun";
 
@@ -174,7 +173,6 @@ export function useInviterExchange({
   signer,
   loadedEnforcementRecords,
   mountedConfigurationOpened,
-  accountSigningIdentity,
   hostedSftp,
   turnToken,
 }: {
@@ -209,9 +207,6 @@ export function useInviterExchange({
   /** The signing identity a browser run signs its receipt with; absent, it
    * signs none. Unused on a server-job run. */
   signer?: SigningKeyHandle;
-  /** The console's default signing key, where that is outside the working
-   * folder: what a refusal over a shared key names. */
-  accountSigningIdentity?: AccountSigningIdentity;
   /** The enforcement records a configuration opened from the mount stated,
    * forwarded to the intent unchanged; unused on the browser path, which
    * composes no configuration. */
@@ -611,19 +606,15 @@ export function useInviterExchange({
     const runMode = runModeFor(channel);
 
     // Raise a failure's alert and freeze the run: the terminal path for every
-    // error except a busy (409) create, which re-attaches instead. Whether a
-    // location was picked is the draft's own field, never anything the refusal
-    // reports, and it chooses that refusal's copy. So does whether this party's
-    // own file read as a single column, taken from the columns the mint bound.
+    // error except a busy (409) create, which re-attaches instead. Whether this
+    // party's own file read as a single column, which chooses a failure's copy,
+    // is taken from the columns the mint bound.
     const raiseFailure = (category: ExchangeErrorCategory, error: unknown) => {
       setFailure(
         failureFor(category, error, {
           inputSource,
           channel,
           seat: "inviter",
-          identityLocationPicked:
-            receipts?.signing?.identityLocation !== undefined,
-          accountSigningIdentity,
           singleColumnInput: minted.columns.length === 1,
           thisSideNamed: options?.peerId !== undefined,
           sweepExchangeFiles: runDiagnostics?.sweepExchangeFiles === true,

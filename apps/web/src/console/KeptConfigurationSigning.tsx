@@ -7,6 +7,7 @@ import {
 } from "@alcove/printed-run-commands/dockerRunCommand";
 import { alcoveVersion } from "@utils/clientConfig";
 import { resolveSigningFingerprint } from "@psi/jobClient/signingIdentityClient";
+import { signingFolderRemedy } from "@psi/receiptsModel";
 import styles from "@styles/app.module.css";
 import { useRequestGeneration } from "@utils/requestGeneration";
 
@@ -23,7 +24,10 @@ const TURN_ON_ARGS = ["config", "set", "signing.mode=certificate"];
  * `alcove.yaml`, for the installed Alcove on Windows or from the image. */
 function turnOnCommand(onWindows: boolean): IdentityCommand {
   return onWindows
-    ? { installedCommand: ["alcove", ...TURN_ON_ARGS].join(" ") }
+    ? {
+        installedCommand: ["alcove", ...TURN_ON_ARGS].join(" "),
+        powerShell: true,
+      }
     : workingFolderCommand(TURN_ON_ARGS, {
         image: buildImageReference(alcoveVersion()),
       });
@@ -45,6 +49,7 @@ export function KeptConfigurationSigning({
   review,
   turnsOn,
   onWindows,
+  sharesFolders,
   onKey,
   onReviewAgain,
 }: {
@@ -55,23 +60,29 @@ export function KeptConfigurationSigning({
   review: KeptFileReviewState;
   turnsOn: boolean;
   onWindows: boolean;
+  /** Whether the file's exchange is over a shared folder, where the console
+   * makes no key in a folder it shares. */
+  sharesFolders: boolean;
   onKey: (fingerprint: string) => void;
   onReviewAgain: () => void;
 }) {
   const [making, setMaking] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<"sharedFolder" | "other">();
   const keyRequests = useRequestGeneration();
 
   async function make(name: string): Promise<void> {
     const request = keyRequests.next();
     setMaking(true);
-    setFailed(false);
-    const outcome = await resolveSigningFingerprint(name);
+    setFailed(undefined);
+    const outcome = await resolveSigningFingerprint(
+      name,
+      sharesFolders ? { sharedFolders: "keptConfiguration" } : {},
+    );
     if (!keyRequests.isCurrent(request)) return;
     setMaking(false);
     if (outcome.kind === "ok" && outcome.boundIdentity === name)
       onKey(outcome.fingerprint);
-    else setFailed(true);
+    else setFailed(outcome.kind === "sharedFolder" ? outcome.kind : "other");
   }
 
   if (review === "asking")
@@ -101,7 +112,7 @@ export function KeptConfigurationSigning({
         the key is yours: <span className={styles.mono}>{fingerprint}</span>
       </Text>
     );
-  const notTurnedOn = failed || fingerprint !== undefined;
+  const notTurnedOn = failed === "other" || fingerprint !== undefined;
   return (
     <>
       {makesKeyFor !== undefined && (
@@ -112,6 +123,14 @@ export function KeptConfigurationSigning({
         >
           {TURN_ON_SIGNED_RECEIPTS_LABEL}
         </Button>
+      )}
+      {failed === "sharedFolder" && (
+        <Text size="sm" c="error" role="alert">
+          The console did not make a signing key: it would be in a folder your
+          alcove.yaml shares with your partner, who could read it and sign as
+          you. {signingFolderRemedy(onWindows)}, then open this invitation
+          again.
+        </Text>
       )}
       {notTurnedOn && (
         <Text size="sm" c="error" role="alert">

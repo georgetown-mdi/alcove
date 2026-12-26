@@ -119,6 +119,7 @@ export function AcceptorColumnsStep({
   runDiagnosticsBlocked = false,
   receiptsBlocked = false,
   signingIdentityDivergence,
+  startWarning,
   keptConfiguration,
   onMetadataChange,
   onRemap,
@@ -189,6 +190,8 @@ export function AcceptorColumnsStep({
    * launch and IS the blocked reason, since both of its remedies are off this
    * screen. */
   signingIdentityDivergence?: string;
+  /** A warning shown above the launch action, which holds nothing back. */
+  startWarning?: ReactNode;
   /** The CLI's review of the `alcove.yaml` kept in the console's working
    * folder, whose own columns and cleaning govern the run: where given, the
    * step shows the columns that file sends and no column controls. */
@@ -362,6 +365,7 @@ export function AcceptorColumnsStep({
             </Paper>
           )}
         </Stack>
+        {startWarning}
         <div className={styles.workFoot}>
           <Button
             onClick={onLaunch}
@@ -690,6 +694,7 @@ export function AcceptorColumnsStep({
         )}
       </Stack>
 
+      {startWarning}
       <div className={styles.workFoot}>
         <Button
           onClick={onLaunch}

@@ -1,0 +1,191 @@
+import fs from "node:fs";
+import path from "node:path";
+
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+
+import {
+  consoleSigningIdentityPaths,
+  defaultSigningIdentity,
+  signingIdentityPath,
+} from "@jobs/signingIdentity";
+import { JobManager } from "@jobs/jobManager";
+
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
+import { STUB_CLI_PATH } from "../../utils/jobFixtures";
+
+import { route as FingerprintRoute } from "../../../src/server/routes/signing/fingerprint";
+import { route as RendezvousRoute } from "../../../src/server/routes/rendezvous";
+
+// The image with a folder mounted at the one ALCOVE_SIGNING_DIR names. Each
+// case is what `alcove signing fingerprint` does with no `--identity-file` over
+// the same folders.
+
+const { scratchDir, cleanup } = trackScratchDirs();
+const managers: Array<JobManager> = [];
+const state = globalThis as {
+  jobManagerInstance?: JobManager;
+  jobRendezvousProvisioning?: unknown;
+};
+
+const FILE_NAME = "alcove-signing-identity.json";
+
+let dataRoot: string;
+let signingFolder: string;
+let sharedFolder: string;
+
+beforeEach(() => {
+  dataRoot = scratchDir("mounted-data");
+  signingFolder = scratchDir("mounted-signing");
+  sharedFolder = scratchDir("mounted-shared");
+  vi.stubEnv("VITE_DEPLOYMENT_PROFILE", "console");
+  vi.stubEnv("ALCOVE_SIGNING_DIR", signingFolder);
+  vi.stubEnv("JOB_DATA_ROOT", dataRoot);
+  vi.stubEnv("JOB_RENDEZVOUS_DIR", sharedFolder);
+  vi.stubEnv("JOB_CLI_BINARY", STUB_CLI_PATH);
+});
+
+afterEach(() => {
+  for (const manager of managers.splice(0)) manager.shutdown();
+  state.jobManagerInstance = undefined;
+  state.jobRendezvousProvisioning = undefined;
+  vi.unstubAllEnvs();
+  cleanup();
+});
+
+const mountedKey = () => path.join(signingFolder, FILE_NAME);
+
+function makeManager(jobRendezvousDir = sharedFolder): JobManager {
+  const manager = new JobManager({
+    dataRoot,
+    binaryPath: STUB_CLI_PATH,
+    jobRendezvousDir,
+    childEnv: { STUB_FD3_EVENTS: "[]" },
+  });
+  managers.push(manager);
+  state.jobManagerInstance = manager;
+  return manager;
+}
+
+const inMountedFolder = (alsoInWorkingFolder: boolean) => ({
+  path: mountedKey(),
+  inSigningFolder: true,
+  folderInImage: true,
+  alsoInWorkingFolder,
+});
+
+const inWorkingFolder = () => ({
+  path: signingIdentityPath(dataRoot),
+  inSigningFolder: false,
+  folderInImage: false,
+  alsoInWorkingFolder: false,
+});
+
+describe("the key the console uses", () => {
+  test("is the mounted folder's, made or not, on every platform", () => {
+    expect(defaultSigningIdentity(dataRoot)).toEqual(inMountedFolder(false));
+    fs.writeFileSync(mountedKey(), "MOUNTED");
+    expect(defaultSigningIdentity(dataRoot)).toEqual(inMountedFolder(false));
+  });
+
+  test("is the working folder's while the mounted folder holds none", () => {
+    fs.writeFileSync(signingIdentityPath(dataRoot), "FOLDER");
+    expect(defaultSigningIdentity(dataRoot)).toEqual(inWorkingFolder());
+  });
+
+  test("is the mounted folder's where both hold one, and the other is reported", () => {
+    fs.writeFileSync(mountedKey(), "MOUNTED");
+    fs.writeFileSync(signingIdentityPath(dataRoot), "FOLDER");
+    expect(defaultSigningIdentity(dataRoot)).toEqual(inMountedFolder(true));
+    expect(consoleSigningIdentityPaths(dataRoot)).toEqual([
+      signingIdentityPath(dataRoot),
+      mountedKey(),
+    ]);
+  });
+
+  test("is the working folder's where nothing is mounted, and follows a folder mounted later", () => {
+    vi.stubEnv("ALCOVE_SIGNING_DIR", path.join(signingFolder, "not-there"));
+    expect(defaultSigningIdentity(dataRoot)).toEqual(inWorkingFolder());
+    fs.mkdirSync(path.join(signingFolder, "not-there"));
+    expect(defaultSigningIdentity(dataRoot).inSigningFolder).toBe(true);
+  });
+});
+
+describe("a key made for a shared-folder exchange", () => {
+  test("is made in the mounted folder, though the working folder is the shared one", async () => {
+    await expect(
+      makeManager(dataRoot).resolveSigningFingerprint({
+        identityLabel: "Agency A",
+        exportCertificate: false,
+        sharedFolders: "console",
+      }),
+    ).resolves.toMatchObject({ kind: "ok", created: true });
+    expect(fs.existsSync(mountedKey())).toBe(true);
+    expect(fs.existsSync(signingIdentityPath(dataRoot))).toBe(false);
+  });
+
+  test("is refused where the shared folder is the mounted one", async () => {
+    await expect(
+      makeManager(signingFolder).resolveSigningFingerprint({
+        identityLabel: "Agency A",
+        exportCertificate: false,
+        sharedFolders: "console",
+      }),
+    ).resolves.toEqual({ kind: "sharedFolder" });
+    expect(fs.readdirSync(signingFolder)).toEqual([]);
+  });
+
+  test("leaves the old key warned of while it is still in the shared folder", () => {
+    fs.writeFileSync(mountedKey(), "MOUNTED");
+    fs.writeFileSync(signingIdentityPath(dataRoot), "FOLDER");
+    const warnedOf = () =>
+      makeManager(dataRoot).signingKeysInSharedFolders({
+        sharedFolders: "console",
+      });
+    expect(warnedOf()).toEqual(["workingFolder"]);
+    fs.rmSync(signingIdentityPath(dataRoot));
+    expect(warnedOf()).toEqual([]);
+  });
+});
+
+describe("what the page is told", () => {
+  const request = (url: string, init: RequestInit = {}): Request =>
+    new Request(url, {
+      ...init,
+      headers: { host: "localhost", "content-type": "application/json" },
+    });
+
+  test("names the mounted folder, that it is the image's, and the other key", async () => {
+    makeManager();
+    fs.writeFileSync(mountedKey(), "MOUNTED");
+    fs.writeFileSync(signingIdentityPath(dataRoot), "FOLDER");
+    const report = (await (
+      RendezvousRoute.handlers.GET?.({
+        request: request("http://localhost/api/jobs/rendezvous"),
+        params: {},
+      }) as Response
+    ).json()) as Record<string, unknown>;
+    expect(report).not.toHaveProperty("onWindows");
+    expect(report.signingFolderIdentity).toEqual({
+      folder: signingFolder,
+      fileName: FILE_NAME,
+      mountedInImage: true,
+      inSharedFolder: false,
+      inSharedFolderUncertain: false,
+      alsoInWorkingFolder: true,
+    });
+    const answer = (await FingerprintRoute.handlers.POST?.({
+      request: request("http://localhost/api/jobs/signing/fingerprint", {
+        method: "POST",
+        body: JSON.stringify({ identity: "Agency A" }),
+      }),
+      params: {},
+    })) as Response;
+    expect(await answer.json()).toMatchObject({
+      status: "ok",
+      created: false,
+      identityFileName: FILE_NAME,
+      identityFolder: signingFolder,
+    });
+  });
+});

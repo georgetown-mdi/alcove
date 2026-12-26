@@ -13,7 +13,6 @@ import {
   runsInPlace,
 } from "@alcove/console-job-api/intentSchemas";
 import {
-  JobSigningIdentityExposedError,
   MountedSigningIdentityMismatchError,
   OpenedConfigurationNotRunnableError,
 } from "@jobs/jobErrors";
@@ -242,16 +241,51 @@ describe("the signing identity and the folders a shared-folder file names", () =
     fs.writeFileSync(path.join(dataRoot, SIGNING_IDENTITY_FILE_NAME), "{}\n");
   }
 
-  test("is refused, before the slot is claimed, where the file's folder holds the identity", async () => {
+  test("is warned of, and not of the console's own folder, where the file's folder holds the identity", () => {
     const dataRoot = scratchDir("filedrop-folder");
     writeIdentity(dataRoot);
     const { manager } = opened({}, operatorConfiguration({ path: dataRoot }), {
       dataRoot,
+      jobRendezvousDir: scratchDir("own-mount"),
     });
-    await expect(manager.createJob(openedRun)).rejects.toBeInstanceOf(
-      JobSigningIdentityExposedError,
+    const warnedOf = (sharedFolders: "console" | "configuration") =>
+      manager.signingKeysInSharedFolders({ sharedFolders });
+    expect(warnedOf("configuration")).toEqual(["workingFolder"]);
+    expect(warnedOf("console")).toEqual([]);
+  });
+
+  test("a run over kept files counts the console's folder and the file's", () => {
+    const atHome = scratchDir("filedrop-folder");
+    writeIdentity(atHome);
+    const named = opened({}, operatorConfiguration({ path: atHome }), {
+      dataRoot: atHome,
+      jobRendezvousDir: scratchDir("own-mount"),
+    });
+    const mounted = opened(
+      {},
+      operatorConfiguration({ path: scratchDir("partner-drop") }),
+      { dataRoot: atHome, jobRendezvousDir: atHome },
     );
-    expect(manager.occupiedSlotId()).toBeNull();
+    const apart = opened(
+      {},
+      operatorConfiguration({ path: scratchDir("partner-drop") }),
+      { dataRoot: atHome, jobRendezvousDir: scratchDir("own-mount") },
+    );
+    const warnedOf = (manager: JobManager) =>
+      manager.signingKeysInSharedFolders({
+        sharedFolders: "keptConfiguration",
+      });
+    fs.writeFileSync(
+      configPathIn(atHome),
+      operatorConfiguration({ path: atHome }),
+    );
+    expect(warnedOf(named.manager)).toEqual(["workingFolder"]);
+    fs.writeFileSync(
+      configPathIn(atHome),
+      operatorConfiguration({ path: scratchDir("partner-drop") }),
+    );
+    expect(warnedOf(mounted.manager)).toEqual(["workingFolder"]);
+    expect(warnedOf(apart.manager)).toEqual([]);
   });
 
   // Each spells the working folder with a backslash, which the CLI reads as
@@ -281,7 +315,7 @@ describe("the signing identity and the folders a shared-folder file names", () =
     },
   ])(
     "judges a folder written with $spelling as the CLI opens it",
-    async ({ connection }) => {
+    ({ connection }) => {
       const dataRoot = path.join(scratchDir("filedrop-parent"), "work");
       fs.mkdirSync(dataRoot);
       writeIdentity(dataRoot);
@@ -294,31 +328,21 @@ describe("the signing identity and the folders a shared-folder file names", () =
         sharedFolderHoldsKeyFolder: true,
         sharedFolderHoldsWorkingFolder: true,
       });
-      await expect(manager.createJob(openedRun)).rejects.toBeInstanceOf(
-        JobSigningIdentityExposedError,
-      );
-      expect(manager.occupiedSlotId()).toBeNull();
+      expect(
+        manager.signingKeysInSharedFolders({ sharedFolders: "configuration" }),
+      ).toEqual(["workingFolder"]);
     },
   );
 
-  test("runs once the refused file names a folder apart from the identity and is opened again", async () => {
+  test("runs where the file's folder holds the identity", async () => {
     const argvFile = path.join(scratchDir("filedrop-argv"), "argv.json");
     const dataRoot = scratchDir("filedrop-folder");
-    const ownMount = scratchDir("own-mount");
     writeIdentity(dataRoot);
     const { manager } = opened(
       failingRunEnv(argvFile),
       operatorConfiguration({ path: dataRoot }),
-      { dataRoot, jobRendezvousDir: ownMount },
+      { dataRoot, jobRendezvousDir: scratchDir("own-mount") },
     );
-    await expect(manager.createJob(openedRun)).rejects.toBeInstanceOf(
-      JobSigningIdentityExposedError,
-    );
-    fs.writeFileSync(
-      configPathIn(dataRoot),
-      operatorConfiguration({ path: ownMount }),
-    );
-    manager.openMountedConfiguration();
     await exited(manager, await manager.createJob(openedRun));
     expect(argvOf(argvFile)[2]).toBe("exchange");
   });
@@ -349,8 +373,73 @@ describe("the signing identity and the folders a shared-folder file names", () =
         identityLabel: "County Health",
         exportCertificate: false,
       }),
-    ).resolves.toEqual({ kind: "syncing" });
+    ).resolves.toEqual({ kind: "sharedFolder" });
     expect(fs.existsSync(signingIdentityPath(dataRoot))).toBe(false);
+  });
+
+  test("a file naming the working folder's key, or a file in the mounted signing folder, starts signed with it", async () => {
+    const signingFolder = scratchDir("mounted-signing");
+    vi.stubEnv("ALCOVE_SIGNING_DIR", signingFolder);
+    writeIdentity(signingFolder);
+    for (const name of ["alcove-signing-identity.json", "second.json"])
+      fs.writeFileSync(path.join(signingFolder, name), `{"${name}":1}`);
+    try {
+      for (const { identityFile, consoleLocation, identityLocation } of [
+        {
+          identityFile: path.join(
+            signingFolder,
+            "alcove-signing-identity.json",
+          ),
+          consoleLocation: { mount: "folder" },
+          identityLocation: undefined,
+        },
+        {
+          identityFile: path.join(signingFolder, "second.json"),
+          consoleLocation: { mount: "signingFolder", subPath: ["second.json"] },
+          identityLocation: {
+            mount: "signingFolder" as const,
+            subPath: ["second.json"],
+          },
+        },
+        {
+          identityFile: `./${SIGNING_IDENTITY_FILE_NAME}`,
+          consoleLocation: { mount: "workingFolder" },
+          identityLocation: { mount: "workingFolder" as const },
+        },
+      ]) {
+        const argvFile = path.join(scratchDir("filedrop-argv"), "argv.json");
+        const dataRoot = scratchDir("filedrop-folder");
+        writeIdentity(dataRoot);
+        const { manager } = opened(
+          failingRunEnv(argvFile),
+          operatorConfiguration(
+            { path: scratchDir("partner-drop") },
+            { signing: { mode: "certificate", identity_file: identityFile } },
+          ),
+          { dataRoot },
+        );
+        expect(
+          manager.openMountedConfiguration().inPlaceSigningIdentity,
+        ).toEqual({ identityFile, consoleLocation });
+        const before = fs.readFileSync(configPathIn(dataRoot), "utf8");
+        await exited(
+          manager,
+          await manager.createJob({
+            ...openedRun,
+            signing: {
+              mode: "certificate",
+              ...(identityLocation !== undefined ? { identityLocation } : {}),
+            },
+          }),
+        );
+        expect(argvFlag(argvFile, "--config-file")).toBe(
+          configPathIn(dataRoot),
+        );
+        expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(before);
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   test("a signed run of a file signing with another identity is refused", async () => {

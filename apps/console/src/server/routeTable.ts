@@ -34,6 +34,7 @@ import { route as SftpCredentialRoute } from "./routes/config/sftp-credential";
 import { route as SftpProbeRoute } from "./routes/sftp/probe";
 import { route as SftpRoute } from "./routes/sftp/index";
 import { route as SigningFingerprintRoute } from "./routes/signing/fingerprint";
+import { route as SigningSharedRoute } from "./routes/signing/shared";
 import { route as SlotRoute } from "./routes/slot";
 import { route as TermsRoute } from "./routes/$jobId/terms";
 import { route as TermsUpdateRoute } from "./routes/config/terms-update";
@@ -81,6 +82,7 @@ export const jobRoutes: ReadonlyArray<JobRouteDefinition> = [
   InvitationPasteRoute,
   InvitationHeldRoute,
   SigningFingerprintRoute,
+  SigningSharedRoute,
   VerifyRoute,
   JobRoute,
   ApplyTermsRoute,

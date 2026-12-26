@@ -5,6 +5,7 @@ import { describe, expect, test } from "vitest";
 import {
   IDENTITY_NAME_PLACEHOLDER,
   SECRETS_FOLDER_PLACEHOLDER,
+  SIGNING_FOLDER_PLACEHOLDER,
   WORKING_FOLDER_PATH_PLACEHOLDERS,
   WORKING_FOLDER_PLACEHOLDER,
   buildImageReference,
@@ -17,10 +18,39 @@ import {
 import { PASTED_TEXT_ESCAPING_NOTE } from "@recurring/scheduledRunCommand";
 import { alcoveVersion } from "@utils/clientConfig";
 
+import type { SigningKeyInUse } from "@psi/receiptsModel";
 import type { WorkingFolderCommandLines } from "@alcove/printed-run-commands/dockerRunCommand";
 
 /** The file name a picked-identity command names inside the secrets folder. */
 const FILE_PLACEHOLDER = "FILE";
+
+const PICKED: SigningKeyInUse = {
+  location: { mount: "secrets", subPath: ["id.json"] },
+  onWindows: false,
+};
+const MOUNTED: SigningKeyInUse = {
+  account: {
+    folder: "/run/signing",
+    fileName: "alcove-signing-identity.json",
+    mountedInImage: true,
+    inSharedFolder: false,
+    inSharedFolderUncertain: false,
+    alsoInWorkingFolder: false,
+  },
+  onWindows: false,
+};
+const REPLACE = ["--force", "--identity", IDENTITY_NAME_PLACEHOLDER];
+
+/** The image's lines for a command on `key`. */
+function imageCommand(
+  key: SigningKeyInUse,
+  args: ReadonlyArray<string> = [],
+): WorkingFolderCommandLines {
+  const command = fingerprintCommand(key, args);
+  if ("installedCommand" in command)
+    throw new Error("expected the image's command");
+  return command;
+}
 
 /** Each one-off command the console's copy names, by what it does. */
 const COMMANDS: Record<string, WorkingFolderCommandLines> = {
@@ -31,14 +61,17 @@ const COMMANDS: Record<string, WorkingFolderCommandLines> = {
     ["terms", "apply", "@job-1/alcove.proposed-terms"],
     { interactive: true, image: buildImageReference(alcoveVersion()) },
   ),
-  "fingerprint the default identity": fingerprintCommand(false),
-  "fingerprint a picked identity": fingerprintCommand(true),
+  "fingerprint the working folder's identity": imageCommand({
+    onWindows: false,
+  }),
+  "fingerprint the mounted signing folder's identity": imageCommand(MOUNTED),
+  "replace the mounted signing folder's identity": imageCommand(
+    MOUNTED,
+    REPLACE,
+  ),
+  "fingerprint a picked identity": imageCommand(PICKED),
   "create a picked identity": PICKED_IDENTITY_CREATE_COMMAND,
-  "replace a picked identity": fingerprintCommand(true, [
-    "--force",
-    "--identity",
-    IDENTITY_NAME_PLACEHOLDER,
-  ]),
+  "replace a picked identity": imageCommand(PICKED, REPLACE),
 };
 
 /** What an operator puts in place of each placeholder: a space and a single
@@ -46,6 +79,7 @@ const COMMANDS: Record<string, WorkingFolderCommandLines> = {
 const REPLACEMENTS: ReadonlyArray<[string, string]> = [
   [WORKING_FOLDER_PLACEHOLDER, "/home/pat/Alcove Working's"],
   [SECRETS_FOLDER_PLACEHOLDER, "/home/pat/Alcove Secrets's"],
+  [SIGNING_FOLDER_PLACEHOLDER, "/home/pat/Alcove Signing's"],
   [FILE_PLACEHOLDER, "pat's key.json"],
   [IDENTITY_NAME_PLACEHOLDER, "Pat O'Neil, Example Agency"],
 ];
@@ -65,6 +99,62 @@ const POSIX_LINES = Object.entries(COMMANDS).flatMap(
     [`${name} with rootless Podman`, podmanRunCommand],
   ],
 );
+
+describe("a command on the signing key names the folder in use", () => {
+  const FILE = "alcove-signing-identity.json";
+
+  test("a mounted signing folder is mounted at its path, writable only for a command that writes", () => {
+    const shown = imageCommand(MOUNTED);
+    expect(shown.runCommand).toContain(
+      '--mount "type=bind,src=/path/to/your/signing-folder,dst=/run/signing,readonly"',
+    );
+    expect(shown.windowsRunCommand).toContain(
+      "src=C:\\path\\to\\your\\signing-folder,dst=/run/signing,readonly",
+    );
+    for (const args of [REPLACE, ["--upgrade"], ["--identity", "NAME"]])
+      expect(imageCommand(MOUNTED, args).runCommand).toContain(
+        'src=/path/to/your/signing-folder,dst=/run/signing"',
+      );
+    for (const line of Object.values(shown))
+      expect(line).toContain(`--identity-file /run/signing/${FILE}`);
+  });
+
+  test("a key the file names in the signing folder is named there", () => {
+    expect(
+      imageCommand({
+        location: { mount: "signingFolder", subPath: ["ours", "id.json"] },
+        onWindows: false,
+      }).runCommand,
+    ).toContain("--identity-file /run/signing/ours/id.json");
+  });
+
+  test("an installed Alcove takes the file's own path", () => {
+    const { mountedInImage: _image, ...account } = MOUNTED.account!;
+    expect(
+      fingerprintCommand({
+        account: { ...account, folder: "C:\\Users\\pat\\alcove" },
+        onWindows: true,
+      }),
+    ).toEqual({
+      installedCommand: `alcove signing fingerprint --identity-file "C:\\Users\\pat\\alcove\\${FILE}"`,
+      powerShell: true,
+    });
+    expect(
+      fingerprintCommand({
+        account: { ...account, folder: "/home/pat/.config/alcove" },
+        onWindows: false,
+      }),
+    ).toEqual({
+      installedCommand: `alcove signing fingerprint --identity-file /home/pat/.config/alcove/${FILE}`,
+      powerShell: false,
+    });
+    expect(fingerprintCommand({ onWindows: true })).toEqual({
+      installedCommand:
+        "alcove signing fingerprint --identity-file .alcove-signing-identity.json",
+      powerShell: true,
+    });
+  });
+});
 
 describe("a one-off command over the working folder", () => {
   test.each(POSIX_LINES)(
