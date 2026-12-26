@@ -648,6 +648,7 @@ Limits:
 - `algorithms` is checked only for being a map, not for what its lists hold.
 - A negative `keepaliveInterval` or `keepaliveCountMax` is neither refused nor warned of.
 - `alcove check` gives no line for an empty `stun` list where a `turn` entry names a provider, whose answer decides whether the run uses the built-in server.
+- A `connection.server.provision` block with `mode: create`, which nothing calls, draws no warning from a run or `alcove check`. Only `alcove invite` [warns of it](../EXCHANGE_REFERENCE.md#configurations-with-mode-create).
 - The warning that `connection.allowed_relays` left out every TURN url quotes the urls it left out, those the partner's invitation set included, which no rule here refuses.
 - `alcove check` gives no line for an empty `stun` list while it reports a problem with an entry of `connection.turn`, since the line can quote that entry's url, which may hold a credential.
 

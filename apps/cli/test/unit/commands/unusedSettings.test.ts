@@ -295,6 +295,27 @@ test("a configuration that uses all it writes draws no warning", async () => {
   expect(lines).toEqual([]);
 });
 
+test("a provision block with mode: create draws no warning", async () => {
+  const provision = {
+    mode: "create",
+    host: "api.invalid",
+    auth: { bearer: "@absent.token" },
+  };
+  for (const connection of [
+    sftp({
+      server: { host: "sftp.invalid", username: "agency-a", provision },
+    }),
+    webrtc({}, { provision }),
+  ]) {
+    writeConfig(connection);
+    expect(await checkWarnings()).toBeUndefined();
+    const { lines } = await warningsOf(() =>
+      loadConfig({ configFile, keyFile }),
+    );
+    expect(lines).toEqual([]);
+  }
+});
+
 test("a flag that puts a setting to use ends its warning", async () => {
   writeConfig(filedrop({ options: { ignore_files_older_than_ms: 60000 } }));
   const { lines } = await warningsOf(() =>
