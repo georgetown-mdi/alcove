@@ -194,8 +194,13 @@ export function runFilesInSharedFolderWarnings(params: {
     signingIdentityFilePath !== undefined
       ? holding(signingIdentityFilePath)
       : undefined;
+  // A leftover key is warned of first: with the key in use moved away and a
+  // leftover still beside the configuration, the command that makes a new key
+  // would take the leftover.
+  const leftoverKeyWarnings: string[] = [];
+  const keyInUseWarnings: string[] = [];
   if (signingIdentityFilePath !== undefined && identityFileShared !== undefined)
-    warnings.push(
+    keyInUseWarnings.push(
       `the signing key file ${shown(signingIdentityFilePath)} is ` +
         `inside the shared folder ${shownFolder(identityFileShared)}. ` +
         sharedKeyInUseAccount(),
@@ -217,20 +222,21 @@ export function runFilesInSharedFolderWarnings(params: {
       `the signing key file ${shown(identityFile)} is inside the shared ` +
       `folder ${shownFolder(shared)}.`;
     if (canonical === canonicalKeyInUse)
-      warnings.push(
+      keyInUseWarnings.push(
         `${found} This run does not sign with it. ${sharedKeyInUseAccount()}`,
       );
     else if (keyInUse !== undefined && sameFileContent(identityFile, keyInUse))
-      warnings.push(
+      keyInUseWarnings.push(
         `${found} It is a copy of your signing key ${shown(keyInUse)}. ` +
           sharedKeyInUseAccount(shown(keyInUse)),
       );
     else
-      warnings.push(
+      leftoverKeyWarnings.push(
         `${found} This run does not sign with it. ` +
           `${SHARED_SIGNING_KEY_CONSEQUENCE} ${UNUSED_SHARED_SIGNING_KEY_REMEDY}`,
       );
   }
+  warnings.push(...leftoverKeyWarnings, ...keyInUseWarnings);
   const logFileShared =
     logFilePath !== undefined ? holding(logFilePath) : undefined;
   if (logFilePath !== undefined && logFileShared !== undefined)

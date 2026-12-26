@@ -398,10 +398,42 @@ describe("runFilesInSharedFolderWarnings", () => {
       },
     });
     expect(warnings).toHaveLength(2);
-    expect(warnings[0]).not.toContain("This run does not sign with it");
-    expect(warnings[1]).toContain(`${other} is inside`);
-    expect(warnings[1]).toContain("This run does not sign with it");
+    expect(warnings[0]).toContain(`${other} is inside`);
+    expect(warnings[0]).toContain("This run does not sign with it");
+    expect(warnings[1]).toContain(`${signsWith} is inside`);
+    expect(warnings[1]).not.toContain("This run does not sign with it");
   });
+
+  test.each([
+    { run: "signs", signs: true },
+    { run: "does not sign", signs: false },
+  ])(
+    "a run that $run is warned of a leftover key before the key in use and its copy",
+    ({ signs }) => {
+      const shared = sharedFolder();
+      const inUse = path.join(shared, "identity.json");
+      const copy = path.join(shared, "copy.json");
+      const leftover = path.join(shared, "old.json");
+      fs.writeFileSync(inUse, "PRIVATE");
+      fs.writeFileSync(copy, "PRIVATE");
+      fs.writeFileSync(leftover, "OLD");
+      const warnings = runFilesInSharedFolderWarnings({
+        connection: { channel: "filedrop", path: shared },
+        output: undefined,
+        writeRecord: false,
+        keyFilePath: undefined,
+        ...(signs && { signingIdentityFilePath: inUse }),
+        ownSigningIdentityFiles: { inUse, present: [inUse, copy, leftover] },
+      });
+      expect(
+        warnings.map((warning) =>
+          [inUse, copy, leftover].find((key) =>
+            warning.startsWith(`the signing key file ${key} is inside`),
+          ),
+        ),
+      ).toEqual([leftover, inUse, copy]);
+    },
+  );
 
   test("a log file inside a split-directory outbound folder is named", () => {
     const outbound = sharedFolder();

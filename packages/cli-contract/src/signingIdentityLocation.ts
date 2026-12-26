@@ -177,8 +177,7 @@ function isFolder(folder: string): boolean {
 /**
  * Whether both paths name regular files with the same bytes, as a key and its
  * copy are. False where either cannot be opened or read, or is not a regular
- * file. Each is opened once, and its type, size and bytes come from that
- * descriptor. The open waits on no pipe's writer (`O_NONBLOCK`, absent on
+ * file. The open waits on no pipe's writer (`O_NONBLOCK`, absent on
  * Windows), and a pipe is never read.
  */
 export function sameFileContent(first: string, second: string): boolean {

@@ -512,7 +512,7 @@ A partner who can read your signing key can sign as you, with every partner. A f
   - On a native Windows install, start the console again with `ALCOVE_SIGNING_DIR` set to such a folder. This is needed only where the shared folder holds `%LOCALAPPDATA%\alcove`; otherwise a new key goes there by itself.
 - **While a shared-folder exchange is open on the console, it makes and upgrades no key in that exchange's folders**, whichever exchange you are setting up. Wait for the open one to finish and discard it, then make the key.
 - **It warns before you start a shared-folder exchange whose folder holds a key of yours**, above the button that starts it, whether or not the exchange signs. You can start anyway. Your partner may already have a copy, so if it is the key you sign with, or a copy of it, replace it:
-  1. Move the key file out of the shared folder. If your signing folder holds the same key, move that file away too, or the console goes on using it.
+  1. Move the key file, and any other signing key of yours, out of the shared folder. If your signing folder holds the same key, move that file away too, or the console goes on using it.
   2. Give the new key a folder of its own, as above.
   3. Make a new key.
   4. Send each partner its new fingerprint. Each must trust it on their side before the next signed exchange with you.

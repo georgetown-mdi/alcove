@@ -69,8 +69,10 @@ function replacementSteps(
 }
 
 /** The warning's paragraphs for the keys the console found in the shared
- * folder: what was found, then what to do about the key the exchange signs
- * with and about any other. */
+ * folder: what was found, then what to do about any key the exchange does not
+ * sign with, then about the one it does. That order is the one to act in: with
+ * the key in use gone and another left behind, the console would sign with the
+ * other where a new key was to be made. */
 export function sharedSigningKeyParagraphs(
   sharedKeys: ReadonlyArray<SharedSigningKey>,
   key: SigningKeyInUse,
@@ -93,17 +95,6 @@ export function sharedSigningKeyParagraphs(
         ? SHARED_SIGNING_KEYS_CONSEQUENCE
         : SHARED_SIGNING_KEY_CONSEQUENCE),
   ];
-  if (inUse.length > 0) {
-    const signsWith =
-      unused.length === 0
-        ? ""
-        : inUse.length === 1
-          ? `This exchange signs with ${named(inUse)[0]}. `
-          : `This exchange signs with the key kept as ${named(inUse).join(" and as ")}. `;
-    paragraphs.push(
-      `You can still start. ${signsWith}${replacementSteps(inUse, key)} ${NEW_SIGNING_KEY_TRUST}`,
-    );
-  }
   if (unused.length > 0) {
     const which =
       sharedKeys.length === 1
@@ -112,11 +103,21 @@ export function sharedSigningKeyParagraphs(
           ? "those keys"
           : named(unused).join(" or ");
     paragraphs.push(
-      (inUse.length === 0 ? "You can still start. " : "") +
-        `This exchange does not sign with ${which}. ` +
+      `You can still start. This exchange does not sign with ${which}. ` +
         (unused.length === 1
           ? UNUSED_SHARED_SIGNING_KEY_REMEDY
           : UNUSED_SHARED_SIGNING_KEYS_REMEDY),
+    );
+  }
+  if (inUse.length > 0) {
+    const signsWith =
+      unused.length === 0
+        ? ""
+        : inUse.length === 1
+          ? `This exchange signs with ${named(inUse)[0]}. `
+          : `This exchange signs with the key kept as ${named(inUse).join(" and as ")}. `;
+    paragraphs.push(
+      `${unused.length === 0 ? "You can still start. " : ""}${signsWith}${replacementSteps(inUse, key)} ${NEW_SIGNING_KEY_TRUST}`,
     );
   }
   return paragraphs;

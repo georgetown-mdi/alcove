@@ -154,7 +154,7 @@ describe("what the warning before Start says of a key the partner can read", () 
     "it. Any partner who trusts its fingerprint should trust the key you " +
     "sign with instead.";
 
-  test("one key in use and one not are each named with their own advice", () => {
+  test("one key in use and one not are each advised on, the unused one first", () => {
     expect(
       sharedSigningKeyParagraphs(
         [{ place: "workingFolder", signs: false }, signing("signingFolder")],
@@ -164,9 +164,9 @@ describe("what the warning before Start says of a key the partner can read", () 
       "A folder this exchange shares holds your signing keys: " +
         `${WORKING_PLACE}; ${FOLDER_PLACE}. Your partner can read their ` +
         "private keys and sign as you, and may already have copies.",
-      `You can still start. This exchange signs with ${FOLDER_PLACE}. ` +
-        `${MOVE_OUT} ${REPLACE_MOUNTED}`,
-      `This exchange does not sign with ${WORKING_PLACE}. ${UNUSED_ONE}`,
+      "You can still start. This exchange does not sign with " +
+        `${WORKING_PLACE}. ${UNUSED_ONE}`,
+      `This exchange signs with ${FOLDER_PLACE}. ${MOVE_OUT} ${REPLACE_MOUNTED}`,
     ]);
   });
 
