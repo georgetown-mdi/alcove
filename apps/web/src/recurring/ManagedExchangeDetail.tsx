@@ -1747,7 +1747,7 @@ function MayHaveSentAlert({
           warning once it ends.
         </p>
       )}
-      {removeFailed && (
+      {removeFailed && !runInFlight && (
         <p className={styles.small}>
           Could not remove the run from this warning. It is still listed. Reload
           this page and try again.
