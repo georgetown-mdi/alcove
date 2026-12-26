@@ -8,10 +8,6 @@ import { firstFolderLabel } from "@console/SplitDirectoryField";
 import styles from "@styles/app.module.css";
 
 import {
-  PORT_DESCRIPTION,
-  SERVER_FINGERPRINT_DESCRIPTION,
-} from "./HostedSftpConnectionFields";
-import {
   credentialAlertCopy,
   runCommand,
   saveCapabilityCopy,
@@ -22,6 +18,7 @@ import {
 } from "./saveExchangeModel";
 import { CopyRow } from "./RunSurface";
 import { InvitationFileDownload } from "./InvitationFileDownload";
+import { PORT_DESCRIPTION } from "./HostedSftpConnectionFields";
 
 import type { CliTransport, SaveExchangeFields } from "./saveExchangeModel";
 import type { AlertContent } from "@components/csvIntake";
@@ -150,7 +147,7 @@ export function SaveExchangeSection({
           />
           <TextInput
             label="Server fingerprint"
-            description={SERVER_FINGERPRINT_DESCRIPTION}
+            description="Optional. It starts with SHA256:. Separate several with commas. When blank, run the exchange yourself in a terminal the first time: it shows the server's key and asks you to check it."
             classNames={{ input: styles.mono }}
             value={fields.hostKeyFingerprint}
             error={

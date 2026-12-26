@@ -27,7 +27,7 @@ export const RUN_PASSWORD_DESCRIPTION =
 export const PORT_DESCRIPTION = "Optional. 22 when blank.";
 
 /** The fingerprint field's description. */
-export const SERVER_FINGERPRINT_DESCRIPTION =
+const SERVER_FINGERPRINT_DESCRIPTION =
   "Optional. It starts with SHA256:. Separate several with commas. Leave it " +
   "blank to check the server's key when the exchange runs.";
 

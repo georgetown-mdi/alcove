@@ -103,7 +103,7 @@ below.
   identical wherever a config was minted.
 
 A `username` and the server's `host_key_fingerprint` that the composing party
-gave are written to the file as given, and are not in the invitation, whose
+gave are written to the file, the username without the spaces around it, and are not in the invitation, whose
 endpoint is made from the locator (`SftpExchangeLocator`), which has neither
 field.
 
