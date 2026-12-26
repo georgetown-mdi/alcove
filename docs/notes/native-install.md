@@ -337,7 +337,7 @@ The first quote's clause on the native install was changed later, at his request
 
 `CLAUDE.md`, Applications, the CLI bullet, from "**Command line application** (`apps/cli`, containerized): conducts ..." to:
 
-> **Command line application** (`apps/cli`): conducts SFTP, synced-folder (filedrop), and WebRTC exchanges. It ships as a container image, the recommended default and the one security teams can harden, and as a native Windows install for agencies that find running a container inconvenient, which gives up the container's confinement and is not audited, because the project lacks the resources to do more (`docs/NATIVE_INSTALL.md`).
+> **Command line application** (`apps/cli`): conducts SFTP, synced-folder (filedrop), and WebRTC exchanges. It ships as a container image, the recommended default and the one security teams can harden, and as a native install for agencies that find containers inconvenient, which gives up the container's confinement and is unaudited for lack of resources (`docs/NATIVE_INSTALL.md`).
 
 `CLAUDE.md`, Applications, the console bullet:
 
