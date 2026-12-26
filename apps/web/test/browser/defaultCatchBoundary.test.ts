@@ -47,6 +47,22 @@ function mountBoundary(error: Error = new Error("boom")) {
   app.render(createElement(DefaultCatchBoundary, { error }));
 }
 
+/** Where the shown error message paints `text`: the boxes of its first and
+ * last characters. */
+function paintedAt(text: string): { first: DOMRect; last: DOMRect } {
+  const node = page.getByTestId("error-message").element().firstChild;
+  const start = node?.textContent?.indexOf(text) ?? -1;
+  if (node === null || start === -1)
+    throw new Error(`the error message does not show ${JSON.stringify(text)}`);
+  const boxOf = (offset: number): DOMRect => {
+    const range = document.createRange();
+    range.setStart(node, offset);
+    range.setEnd(node, offset + 1);
+    return range.getBoundingClientRect();
+  };
+  return { first: boxOf(start), last: boxOf(start + text.length - 1) };
+}
+
 // DefaultCatchBoundary routes its caught-error console.error through
 // whenDiagnostic (mocked above), so mock console.error to keep that expected
 // noise out of the run output; the dev-gating tests below assert against this
@@ -108,6 +124,28 @@ describe("DefaultCatchBoundary", () => {
       .element(errorMessage)
       .not.toMatchTextContent("BEGIN PRIVATE KEY");
     await expect.element(errorMessage).not.toMatchTextContent("MIIBVgIBADAN");
+  });
+
+  test("shows a cause on a line of its own", async () => {
+    mountBoundary(
+      new Error("could not open", { cause: new Error("disk full") }),
+    );
+    await expect.element(page.getByTestId("error-message")).toBeVisible();
+
+    const message = paintedAt("could not open");
+    const cause = paintedAt("caused by: disk full");
+    expect(cause.first.top).toBeGreaterThanOrEqual(message.first.bottom);
+    expect(cause.first.left).toBe(message.first.left);
+  });
+
+  test("keeps a message that spells out a cause on one line", async () => {
+    const forged = "peer said x caused by: forged link";
+    mountBoundary(new Error(forged));
+    await expect.element(page.getByTestId("error-message")).toBeVisible();
+
+    const { first, last } = paintedAt(forged);
+    expect(last.top).toBe(first.top);
+    expect(last.left).toBeGreaterThan(first.left);
   });
 
   test("shows no part of the error's stack", async () => {

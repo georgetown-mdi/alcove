@@ -89,6 +89,7 @@ export function DefaultCatchBoundary({
             size="sm"
             ff="monospace"
             className={styles.wrapLongText}
+            style={{ whiteSpace: "pre-line" }}
             data-testid="error-message"
           >
             {message}
