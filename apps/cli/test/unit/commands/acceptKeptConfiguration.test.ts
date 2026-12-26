@@ -3385,7 +3385,14 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
   };
 
   function acceptAs(
-    { webrtc, url, input, flags }: Form,
+    {
+      webrtc,
+      url,
+      input,
+      flags,
+    }: Omit<Form, "flags"> & {
+      flags: Record<string, unknown>;
+    },
     files: KeptFiles,
     inviterTerms: Partial<LinkageTerms> = {},
     invitation: Partial<InvitationToken> = {},
