@@ -9,7 +9,7 @@ It is the implementation-level complement to [Server-enforced session limits](..
 It does not cover the heartbeat that keeps a quiet session from being dropped (see [TRANSPORT_LIVENESS.md](TRANSPORT_LIVENESS.md#sftp-session-heartbeat-and-tcp-keepalive)), the crash safety on a fatal packet and the host-key verification (see [SFTP_CONNECTION.md](SFTP_CONNECTION.md)), or the file-sync state machine across an idle boundary (see [FILE_SYNC.md](FILE_SYNC.md#session-lifetime-across-an-idle-boundary)).
 Intended readers are security auditors and implementors.
 
-Every net-new control specified here is subject to the explicit security review required by [CONTRIBUTING](../../CONTRIBUTING.md#dependency-policy) before merging.
+Every change that adds or modifies a control specified here is subject to the explicit security review required by [CONTRIBUTING](../../CONTRIBUTING.md#dependency-policy) before merging.
 
 ## SFTP mid-exchange session recovery
 

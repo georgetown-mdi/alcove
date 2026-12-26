@@ -9,7 +9,7 @@ It is the implementation-level complement to the **Console and log hygiene** ove
 It does not cover the private-key redaction, the message display budgets, or the consent summary display types (see [DISPLAY_REDACTION.md](DISPLAY_REDACTION.md)).
 Intended readers are security auditors, implementors, and anyone writing an error, a log line or a prompt.
 
-Every net-new control specified here is subject to the explicit security review required by [CONTRIBUTING](../../CONTRIBUTING.md#dependency-policy) before merging.
+Every change that adds or modifies a control specified here is subject to the explicit security review required by [CONTRIBUTING](../../CONTRIBUTING.md#dependency-policy) before merging.
 
 ## Display sanitization escape format
 

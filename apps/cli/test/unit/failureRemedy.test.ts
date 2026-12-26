@@ -1602,7 +1602,8 @@ test("the step for a key left in a Vault secret, with no configuration on disk, 
   );
   expect(step).toContain(
     "Before you start again, change --vault-path to a secret that holds no " +
-      "key, or have this secret's current version deleted in Vault. " +
+      "key and that your Vault policy covers, or have this secret's current " +
+      "version deleted in Vault. " +
       newSetupRemedy("vault"),
   );
   expect(step).toContain("'alcove accept' and the same Vault flags");
@@ -1629,8 +1630,9 @@ test("the step for a key left in a Vault secret, where a file appeared at the co
   expect(
     step.endsWith(
       " Before you start again, move the file at /k/alcove.yaml elsewhere, " +
-        "and change --vault-path to a secret that holds no key, or have this " +
-        "secret's current version deleted in Vault.",
+        "and change --vault-path to a secret that holds no key and that " +
+        "your Vault policy covers, or have this secret's current version " +
+        "deleted in Vault.",
     ),
   ).toBe(true);
 });
@@ -1671,8 +1673,9 @@ test.each([
     accepting: false,
     configPath: "/k/alcove.yaml",
     startOver:
-      "set key_store.path in /k/alcove.yaml to a secret that holds no key, " +
-      "or have this secret's current version deleted in Vault, then run " +
+      "set key_store.path in /k/alcove.yaml to a secret that holds no key " +
+      "and that your Vault policy covers, or have this secret's current " +
+      "version deleted in Vault, then run " +
       "'alcove invite' without a URL to make a new invitation from " +
       "/k/alcove.yaml.",
   },
@@ -1682,7 +1685,8 @@ test.each([
     configPath: "/srv/exchange/agency-b.yaml",
     startOver:
       "set key_store.path in /srv/exchange/agency-b.yaml to a secret that " +
-      "holds no key, or have this secret's current version deleted in Vault, " +
+      "holds no key and that your Vault policy covers, or have this " +
+      "secret's current version deleted in Vault, " +
       "then run 'alcove invite' without a URL to make a new invitation from " +
       "/srv/exchange/agency-b.yaml.",
   },

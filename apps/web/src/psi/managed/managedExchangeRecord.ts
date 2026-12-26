@@ -1151,7 +1151,7 @@ const SECRET_BOUND_FIELDS: ReadonlyArray<SecretBoundField> = [
     noneForm: true,
     named: "default relay refusal",
   },
-  { field: "signingIdentity", noneForm: true, named: "signing identity" },
+  { field: "signingIdentity", noneForm: true, named: "signing key" },
   { field: "workingDirectoryHandle", named: "platform handle" },
 ];
 
@@ -1358,7 +1358,7 @@ const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
       record.exchangeFile.signing?.mode === "certificate",
     {
       message:
-        "a signing identity is held only beside a document whose signing " +
+        "a signing key is held only beside a document whose signing " +
         "mode is certificate",
     },
   );

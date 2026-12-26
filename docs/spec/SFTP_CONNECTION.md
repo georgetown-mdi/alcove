@@ -9,7 +9,7 @@ It is the implementation-level complement to the host-key pinning in [SECURITY_D
 It does not cover the recovery of a session the server drops mid-exchange (see [SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md)) or the memory and liveness bounds on the transport operations (see [TRANSPORT_BOUNDS.md](TRANSPORT_BOUNDS.md) and [TRANSPORT_LIVENESS.md](TRANSPORT_LIVENESS.md)).
 Intended readers are security auditors and implementors.
 
-Every net-new control specified here is subject to the explicit security review required by [CONTRIBUTING](../../CONTRIBUTING.md#dependency-policy) before merging; the per-section notes below repeat this only where a control has an extra scope nuance (an internet-facing surface, a new security-relevant dependency, or a modification layered on an existing control).
+Every change that adds or modifies a control specified here is subject to the explicit security review required by [CONTRIBUTING](../../CONTRIBUTING.md#dependency-policy) before merging; the per-section notes below repeat this only where a control has an extra scope nuance (an internet-facing surface, a new security-relevant dependency, or a modification layered on an existing control).
 
 ## Server-provisioning endpoint call
 

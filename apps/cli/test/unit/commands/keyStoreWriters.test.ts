@@ -77,6 +77,21 @@ async function run(
   return { exit, stderr: stdio.stderrWrites.join("") };
 }
 
+const OTHER_PATH = "alcove/agency-b-2";
+
+/** Extend the policy to a second secret, at {@link OTHER_PATH}. */
+function coverOtherSecret(): FakeVault {
+  const other = fakeVault({ path: OTHER_PATH });
+  vi.stubGlobal("fetch", ((url: string | URL, init?: RequestInit) =>
+    new URL(String(url)).pathname.endsWith(`/data/${OTHER_PATH}`)
+      ? other.fetch(url, {
+          ...init,
+          headers: { "X-Vault-Token": "fake-vault-client-token" },
+        })
+      : vault.fetch(url, init)) as typeof fetch);
+  return other;
+}
+
 function occurrences(text: string, part: string): number {
   return text.split(part).length - 1;
 }
@@ -172,7 +187,44 @@ describe("alcove invite with the Vault flags", () => {
     const held = vault.stored();
     const { exit, stderr } = await invite();
     expect(exit).toBe("exit:64");
-    expect(stderr).toContain("already holds a key");
+    expect(stderr).toContain(
+      "already holds a key, so nothing was written. To start this exchange " +
+        "over with a new invitation, name a secret that holds no key and " +
+        "that your Vault policy covers with 'alcove config set " +
+        "--config-file=FILE key_store.path=PATH', or have this secret's " +
+        "current version deleted in Vault, then run the command again.",
+    );
+    expect(vault.stored()).toBe(held);
+    expect(fs.existsSync(keyFile)).toBe(false);
+  });
+
+  test("the refusal over the default configuration names the command with no --config-file", async () => {
+    expect((await invite([input, ...vaultFlags()])).exit).toBe("");
+    const previous = process.cwd();
+    process.chdir(dir);
+    try {
+      const { exit, stderr } = await run(["invite", "--no-record"]);
+      expect(exit).toBe("exit:64");
+      expect(stderr).toContain("'alcove config set key_store.path=PATH'");
+    } finally {
+      process.chdir(previous);
+    }
+  });
+
+  test("the config set command that refusal names lets the invite run again, saving its key in the other secret", async () => {
+    expect((await invite([input, ...vaultFlags()])).exit).toBe("");
+    const held = vault.stored();
+    const other = coverOtherSecret();
+    expect((await invite()).exit).toBe("exit:64");
+    const set = await run([
+      "config",
+      "set",
+      `--config-file=${configFile}`,
+      `key_store.path=${OTHER_PATH}`,
+    ]);
+    expect(set.exit).toBe("");
+    expect((await invite()).exit).toBe("");
+    expect(other.stored()).toBeDefined();
     expect(vault.stored()).toBe(held);
     expect(fs.existsSync(keyFile)).toBe(false);
   });
@@ -377,6 +429,47 @@ describe("alcove invite with the Vault flags", () => {
     expect(vault.requests).toEqual([]);
   });
 });
+
+// What an online setup leaves when it stops between saving its key and writing
+// its configuration (`keyFileSavedConfigNotWrittenRemedy`).
+describe.each([
+  { command: "invite", setUp: () => invite([input, ...vaultFlags()]) },
+  { command: "accept", setUp: () => accept(vaultFlags()) },
+])(
+  "alcove $command over a secret holding a key, with no configuration",
+  ({ command, setUp }) => {
+    beforeEach(async () => {
+      expect((await setUp()).exit).toBe("");
+      fs.rmSync(configFile);
+    });
+
+    test("is refused, writing nothing", async () => {
+      const held = vault.stored();
+      const { exit, stderr } = await setUp();
+      expect(exit).toBe("exit:64");
+      expect(stderr).toContain("already holds a key, so nothing was written");
+      expect(vault.stored()).toBe(held);
+      expect(fs.existsSync(configFile)).toBe(false);
+    });
+
+    test("runs with --vault-path naming another secret the policy covers", async () => {
+      const other = coverOtherSecret();
+      const flags = vaultFlags(OTHER_PATH);
+      const { exit } = await (command === "invite"
+        ? invite([input, ...flags])
+        : accept(flags));
+      expect(exit).toBe("");
+      expect(other.stored()).toBeDefined();
+      expect(writtenKeyStore()).toMatchObject({ path: OTHER_PATH });
+    });
+
+    test("runs once the secret's current version is deleted", async () => {
+      vault.deleteCurrent();
+      expect((await setUp()).exit).toBe("");
+      expect(storedKey()).toMatchObject({ sharedSecret: expect.any(String) });
+    });
+  },
+);
 
 describe("alcove accept with the Vault flags", () => {
   test("writes key_store into the new configuration and the invitation's secret into the store, with no key file", async () => {

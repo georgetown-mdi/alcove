@@ -22,11 +22,13 @@ import {
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   configFileArgument,
+  DEFAULT_CONFIG_PATH,
   shownCommandArgument,
 } from "@alcove/party-files/commandLine";
 import { referencesNameOneFile } from "@alcove/party-files/configFilePaths";
 
 import type { KeyStore } from "./keyStore";
+import { VAULT_SECRET_FOR_NEW_KEY } from "./keyStoreWords";
 import { singleValue } from "./util/flags";
 import { configFileVaultKeyStore, vaultKeyStore } from "./vaultKeyStore";
 
@@ -266,12 +268,15 @@ export function refuseKeyStoreFlagsBesideKeptConfig(
 }
 
 const HELD_KEY_STEPS = {
-  flags:
+  flags: () =>
     "Name a secret that holds none with --vault-path, then run the command " +
     "again.",
-  kept:
-    "To start this exchange over with a new invitation, delete the " +
-    "secret's current version in Vault, then run the command again.",
+  kept: (configFile = DEFAULT_CONFIG_PATH) =>
+    "To start this exchange over with a new invitation, name " +
+    `${VAULT_SECRET_FOR_NEW_KEY} with 'alcove config set` +
+    (configFile === DEFAULT_CONFIG_PATH ? "" : " --config-file=FILE") +
+    " key_store.path=PATH', or have this secret's current version deleted " +
+    "in Vault, then run the command again.",
 } as const;
 
 /**
@@ -294,6 +299,6 @@ export async function openEmptyKeyStore(
   if (store.startingContents() === undefined) return store;
   const message = messageWithOperatorText`${operatorSuppliedText(
     store.location,
-  )} already holds a key, so nothing was written. ${HELD_KEY_STEPS[namedBy]}`;
+  )} already holds a key, so nothing was written. ${HELD_KEY_STEPS[namedBy](configFile)}`;
   throw keepOperatorSuppliedText(new UsageError(message.text), message);
 }

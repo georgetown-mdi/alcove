@@ -9,7 +9,7 @@ It is the implementation-level complement to the **Console and log hygiene** ove
 It does not cover the display sanitization escape format or the compatibility diagnostic value delimiting (see [DISPLAY_ESCAPE.md](DISPLAY_ESCAPE.md)).
 Intended readers are security auditors, implementors, and anyone writing an error, a log line or a prompt.
 
-Every net-new control specified here is subject to the explicit security review required by [CONTRIBUTING](../../CONTRIBUTING.md#dependency-policy) before merging.
+Every change that adds or modifies a control specified here is subject to the explicit security review required by [CONTRIBUTING](../../CONTRIBUTING.md#dependency-policy) before merging.
 
 ## Private-key redaction
 

@@ -133,6 +133,10 @@ export function newSetupRemedy(kind: KeyStoreKind = "file"): string {
     : NEW_INVITATION_REMEDY;
 }
 
+/** The secret a step names in place of one that already holds a key. */
+export const VAULT_SECRET_FOR_NEW_KEY =
+  "a secret that holds no key and that your Vault policy covers";
+
 /** The step a Vault failure of `cause` names. */
 export function vaultStep(cause: KeyStoreFailureCause): string {
   return VAULT_STEPS[cause];
