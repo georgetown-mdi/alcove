@@ -13,6 +13,7 @@ import {
   newerFormatMemberMessage,
   newerFormatVersionMessage,
 } from "@alcove/document-schema/formatVersion";
+import { keyNameForMessage } from "@alcove/untrusted-text/describeDecodeError";
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type { RotationHistoryEntry } from "../rotationHistory.ts";
 
@@ -153,10 +154,12 @@ const SECRET_SHAPED_RUN = /[A-Za-z0-9_-]{32,}/;
 const KEY_FILE_NEWER_REMEDY =
   "Use the version of Alcove that wrote the key file, or a newer one.";
 
-/** A member name as a refusal shows it: the name, or a stand-in where it
- * contains a run that could be a shared secret. */
+/** A member name as a refusal shows it: the name, cut after a colon
+ * ({@link keyNameForMessage}), or a stand-in where it contains a run that could
+ * be a shared secret. */
 export function keyFileFieldNameForDisplay(name: string): string {
-  return SECRET_SHAPED_RUN.test(name) ? KEY_FILE_REDACTED_FIELD_NAME : name;
+  const named = keyNameForMessage(name);
+  return SECRET_SHAPED_RUN.test(named) ? KEY_FILE_REDACTED_FIELD_NAME : named;
 }
 
 const KeyFileVersionSchema = z.looseObject({

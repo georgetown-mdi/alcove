@@ -42,6 +42,7 @@ import type {
  */
 export function TermsUpdateApply({
   state,
+  heldReason,
   preview,
   chosenFile,
   onChooseFile,
@@ -54,6 +55,9 @@ export function TermsUpdateApply({
   onPreviewAgain,
 }: {
   state: ConsoleTermsApplyState;
+  /** Why no update can be applied until the configuration is opened again,
+   * where none can. */
+  heldReason?: string | undefined;
   /** What the update given would change in the opened configuration. */
   preview: ShownTermsPreview;
   /** The name of the file chosen, if any. */
@@ -95,7 +99,9 @@ export function TermsUpdateApply({
     outcome?.kind === "configuration-changed" ||
     previewOutcome?.kind === "configuration-changed";
   const withheldReason =
-    state.status === "applying" ? undefined : termsApplyWithheldReason(preview);
+    state.status === "applying"
+      ? undefined
+      : (heldReason ?? termsApplyWithheldReason(preview));
   return (
     <div className={styles.workFoot}>
       <p id={leadId} className={styles.small}>
@@ -162,7 +168,7 @@ export function TermsUpdateApply({
       <Button
         variant="default"
         loading={state.status === "applying"}
-        disabled={!termsApplyOffered(preview)}
+        disabled={heldReason !== undefined || !termsApplyOffered(preview)}
         {...(withheldReason !== undefined
           ? { "aria-describedby": withheldReasonId }
           : {})}

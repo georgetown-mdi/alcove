@@ -7,6 +7,7 @@ import {
   configurationNotSavedLine,
   configurationSaveWarnings,
   configurationSavedLine,
+  keyFileFault,
   termsPlacedInPart,
 } from "./mountedConfiguration";
 import {
@@ -33,11 +34,19 @@ import type { SecretsEntriesResult } from "@psi/jobClient/sftpAuthoringClient";
 import type { TermsProposalApplyOutcome } from "@psi/jobClient/termsProposalClient";
 import type { WorkingFolderFileChooserText } from "./workingFolderFileChooserModel";
 
+/** The outcomes the review step shows beside the action. One the console did
+ * not confirm has its own alert (`UNCONFIRMED_WRITE_ALERTS`,
+ * `mountedConfiguration.ts`). */
+export type ShownTermsUpdateOutcome = Exclude<
+  TermsUpdateOutcome,
+  { kind: "unconfirmed" }
+>;
+
 /** Where making a terms update from the opened configuration stands. */
 export type ConsoleTermsUpdateState =
   | { status: "idle" }
   | { status: "making" }
-  | { status: "done"; outcome: TermsUpdateOutcome };
+  | { status: "done"; outcome: ShownTermsUpdateOutcome };
 
 /** The state before any update is asked for. */
 export const CONSOLE_TERMS_UPDATE_IDLE: ConsoleTermsUpdateState = {
@@ -129,7 +138,7 @@ export function termsUpdateNextStep(file: TermsUpdateFileAnswer): string {
  * was not, whose reason the command's warning gives; undefined for any
  * other outcome. */
 export function termsUpdateFileLine(
-  outcome: TermsUpdateOutcome,
+  outcome: ShownTermsUpdateOutcome,
 ): { message: string; written: boolean } | undefined {
   if (outcome.kind !== "made") return undefined;
   const { file } = outcome;
@@ -175,7 +184,7 @@ export function termsUpdateOffered(
 ): boolean {
   return (
     state.status === "opened" &&
-    state.keyFileFault === undefined &&
+    keyFileFault(state) === undefined &&
     !termsEdited
   );
 }
@@ -199,7 +208,7 @@ const TERMS_UPDATE_WARNED_LEAD =
 /** The notice beside a made update the CLI warned about, its own warning
  * escaped here; undefined where it gave none. */
 export function termsUpdateWarningNotice(
-  outcome: TermsUpdateOutcome,
+  outcome: ShownTermsUpdateOutcome,
 ): string | undefined {
   return outcome.kind === "made" && outcome.cliWarning !== undefined
     ? `${TERMS_UPDATE_WARNED_LEAD} ${cliMessageSentence(outcome.cliWarning)}`
@@ -213,7 +222,7 @@ const TERMS_APPLY_WARNED_LEAD =
  * update or a run's proposal, its own warning escaped here; undefined where
  * it gave none. */
 export function termsApplyWarningNotice(
-  outcome: TermsApplyOutcome | TermsProposalApplyOutcome,
+  outcome: ShownTermsApplyOutcome | TermsProposalApplyOutcome,
 ): string | undefined {
   return outcome.kind === "applied" && outcome.cliWarning !== undefined
     ? `${TERMS_APPLY_WARNED_LEAD} ${cliMessageSentence(outcome.cliWarning)}`
@@ -233,11 +242,18 @@ export function termsPreviewWarningNotice(
     : undefined;
 }
 
+/** The outcomes of an apply the review step shows beside Apply, as
+ * {@link ShownTermsUpdateOutcome} is for a made update. */
+export type ShownTermsApplyOutcome = Exclude<
+  TermsApplyOutcome,
+  { kind: "unconfirmed" }
+>;
+
 /** Where applying a terms update the operator pasted stands. */
 export type ConsoleTermsApplyState =
   | { status: "idle" }
   | { status: "applying" }
-  | { status: "done"; outcome: TermsApplyOutcome };
+  | { status: "done"; outcome: ShownTermsApplyOutcome };
 
 /** The state before any update is applied. */
 export const CONSOLE_TERMS_APPLY_IDLE: ConsoleTermsApplyState = {
@@ -398,7 +414,7 @@ export const TERMS_APPLY_NOT_APPLIED_TEXT = {
 } as const;
 
 /** The line a finished apply shows, the CLI's own message escaped here. */
-export function termsApplyStatusLine(outcome: TermsApplyOutcome): string {
+export function termsApplyStatusLine(outcome: ShownTermsApplyOutcome): string {
   switch (outcome.kind) {
     case "applied":
       return TERMS_APPLY_APPLIED_TEXT;
@@ -547,7 +563,7 @@ export function termsPreviewStatusLine(
 /** The line a finished request shows, the CLI's own message escaped here;
  * undefined for a made update, which shows the update instead. */
 export function termsUpdateStatusLine(
-  outcome: TermsUpdateOutcome,
+  outcome: ShownTermsUpdateOutcome,
 ): string | undefined {
   switch (outcome.kind) {
     case "made":

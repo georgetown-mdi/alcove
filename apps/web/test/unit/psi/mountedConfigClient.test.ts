@@ -69,34 +69,6 @@ describe("a definitive answer", () => {
     expect(answer.warnings).toEqual(["connection.server.password"]);
   });
 
-  test("a key file fault the load named reaches the answer", async () => {
-    const { fetchImpl } = answering(200, {
-      configured: true,
-      present: true,
-      document: DOCUMENT,
-      carriedThrough: [],
-      warnings: [],
-      keyFileFault: "absent",
-    });
-    const answer = await fetchMountedConfiguration(fetchImpl);
-    if (answer.kind !== "opened") throw new Error("expected an opened answer");
-    expect(answer.keyFileFault).toBe("absent");
-  });
-
-  test("a key file fault outside the three it can be is not read", async () => {
-    const { fetchImpl } = answering(200, {
-      configured: true,
-      present: true,
-      document: DOCUMENT,
-      carriedThrough: [],
-      warnings: [],
-      keyFileFault: "missing",
-    });
-    expect(await fetchMountedConfiguration(fetchImpl)).toEqual({
-      kind: "unavailable",
-    });
-  });
-
   const HOLDS = [
     "sharedFolderHoldsWorkingFolder",
     "sharedFolderHoldsKeyFolder",
@@ -417,6 +389,30 @@ describe("saving an opened configuration's settings", () => {
     const { fetchImpl } = answering(409, undefined);
     expect(await saveOpenedConfigurationSettings({}, fetchImpl)).toEqual({
       kind: "busy",
+    });
+  });
+
+  test.each([404, 413])(
+    "a %i wrote nothing, so it is a refusal",
+    async (status) => {
+      const { fetchImpl } = answering(status, undefined);
+      expect(await saveOpenedConfigurationSettings({}, fetchImpl)).toEqual({
+        kind: "refused",
+        error:
+          "The console did not save your changes to alcove.yaml. Check the " +
+          "settings, then save again.",
+      });
+    },
+  );
+
+  test.each<[string, typeof fetch]>([
+    ["a 500", answering(500, undefined).fetchImpl],
+    ["a shutdown", answering(503, undefined).fetchImpl],
+    ["a body that does not say it was written", answering(200, {}).fetchImpl],
+    ["no answer", () => Promise.reject(new TypeError("failed"))],
+  ])("%s leaves the write unknown", async (_name, fetchImpl) => {
+    expect(await saveOpenedConfigurationSettings({}, fetchImpl)).toEqual({
+      kind: "unavailable",
     });
   });
 

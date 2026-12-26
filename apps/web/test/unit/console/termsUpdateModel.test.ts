@@ -33,6 +33,8 @@ import {
 
 import { runWithheldReason } from "@console/mountedConfiguration";
 
+import { keyFileFaultCheck } from "../../utils/configurationCheckFixtures";
+
 import type {
   HeldTermsPreview,
   TermsUpdateIntake,
@@ -76,9 +78,12 @@ describe("the offer", () => {
   });
 
   test("is withheld for a key file the command cannot use", () => {
-    for (const keyFileFault of ["absent", "invalid", "newer"] as const)
+    for (const fault of ["absent", "invalid", "newer"] as const)
       expect(
-        termsUpdateOffered({ ...OPENED, keyFileFault }, { termsEdited: false }),
+        termsUpdateOffered(
+          { ...OPENED, check: keyFileFaultCheck(fault) },
+          { termsEdited: false },
+        ),
       ).toBe(false);
   });
 
@@ -95,17 +100,12 @@ describe("the offer", () => {
     const states: Array<MountedConfigurationState> = [];
     for (const channel of ["sftp", "filedrop", "webrtc"] as const)
       for (const runsInPlace of [false, true])
-        for (const keyFileFault of [
-          undefined,
-          "absent",
-          "invalid",
-          "newer",
-        ] as const)
+        for (const fault of [undefined, "absent", "invalid", "newer"] as const)
           states.push({
             ...OPENED,
             channel,
             ...(runsInPlace ? { runsInPlace: true } : {}),
-            ...(keyFileFault !== undefined ? { keyFileFault } : {}),
+            ...(fault !== undefined ? { check: keyFileFaultCheck(fault) } : {}),
           });
     const savedBack = states.filter(
       (state) => runWithheldReason(state) !== undefined,

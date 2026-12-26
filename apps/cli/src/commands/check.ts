@@ -13,6 +13,7 @@ import {
   type CheckProblem,
   type CheckRelayCauseKind,
   type CheckRemedy,
+  type CheckSigning,
   type CheckUnfinishedRun,
 } from "@alcove/cli-contract";
 import { defaultSigningFolder } from "@alcove/cli-contract/signing-identity-location";
@@ -29,6 +30,16 @@ import { reasonTermsCannotStateIdentity } from "@alcove/linkage-terms/linkageTer
 import { unnamedPartyIdentity } from "@alcove/linkage-terms/partyIdentityLabel";
 import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
 import { classifyFailure } from "@alcove/core/failureClass";
+import {
+  changeSettingStep,
+  EXPIRED_KEY_STEP,
+  grantAccessStep,
+  LOCAL_CHECK_CAUSE_SENTENCES,
+  mountFolderStep,
+  mountPointStep,
+  NEW_SHARED_SECRET_STEP,
+  UPDATE_ALCOVE_STEP,
+} from "@alcove/failure-causes/checkProblem";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { withTimeout } from "@alcove/connection-settings/promise";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -77,7 +88,6 @@ import {
 } from "../keyFile";
 import {
   INSTEAD_OF_THE_KEY_FILE_ALONE,
-  KEY_FILE_MOUNT_POINT_FACT,
   keyFileIsMountPoint,
 } from "../keyFilePreflight";
 import { classifyKeyPath } from "../keyPathClassification";
@@ -94,19 +104,13 @@ import type {
   WebSocketRelayAnswer,
   WebSocketRelayAsking,
 } from "../doctor/websocketRelay";
-import { sentenceStart } from "../keyStoreWords";
 import {
   addLoggingOptions,
   configFileFlag,
   keyFileFlag,
 } from "../optionDefinitions";
 import { isUnnamedSuppliedIdentity } from "../partyIdentity";
-import {
-  everyExchangeRefused,
-  ownTermsRefusals,
-  ownTermsRemedy,
-} from "../refusedRuns";
-import { WEBRTC_ROLE_MISSING, WEBRTC_ROLE_REMEDY } from "../run/prepare";
+import { ownTermsRefusals } from "../refusedRuns";
 import {
   REGISTRAR_SETTING,
   RELAY_REGISTRAR_SETTING,
@@ -304,6 +308,31 @@ async function folderAccessRefused(folder: string): Promise<boolean> {
   }
 }
 
+/** The fixed mount point each shared folder setting's folder goes at in a
+ * container. */
+const FIXED_MOUNT_POINTS: Partial<Record<string, string>> = {
+  "connection.path": CONSOLE_MOUNT_POINTS.sharedFolder,
+  "connection.inbound_path": CONSOLE_MOUNT_POINTS.sharedFolder,
+  "connection.outbound_path": CONSOLE_MOUNT_POINTS.outboundSharedFolder,
+};
+
+/** The fixed mount point to offer for `setting`'s missing `folder`: undefined
+ * outside the image, which alone has mount points, and for a folder already at
+ * or under one. */
+function mountPointToOffer(
+  setting: string,
+  folder: string,
+): string | undefined {
+  const { sharedFolder, outboundSharedFolder } = CONSOLE_MOUNT_POINTS;
+  const atMountPoint = [sharedFolder, outboundSharedFolder].some(
+    (mountPoint) =>
+      folder === mountPoint || folder.startsWith(`${mountPoint}/`),
+  );
+  return atMountPoint || !defaultSigningFolder().inImage
+    ? undefined
+    : FIXED_MOUNT_POINTS[setting];
+}
+
 /**
  * The problem with the shared folder `named` names, if any, as the run's own
  * folder check finds it ({@link checkFiledropDirectory}).
@@ -322,11 +351,14 @@ async function folderProblem({
         kind: "changeSetting",
         setting,
       });
-    if (cause?.kind === "folder-missing")
+    if (cause?.kind === "folder-missing") {
+      const mountPoint = mountPointToOffer(setting, folder);
       return problem(setting, "folderMissing", folder, {
         kind: "mountFolder",
         folder,
+        ...(mountPoint !== undefined && { mountPoint }),
       });
+    }
     return problem(
       setting,
       "folderUnreachable",
@@ -1019,6 +1051,7 @@ export async function configurationProblems(
 ): Promise<{
   problems: CheckProblem[];
   abandoned: boolean;
+  signing: CheckSigning;
   relays?: RelayFindings;
   unusedCommonIds: string[];
   signedReceipts?: SignedReceipts;
@@ -1100,6 +1133,12 @@ export async function configurationProblems(
     abandoned: [...checked, identity, off, key].some(
       (result) => result?.abandoned === true,
     ),
+    signing: {
+      mode: signs ? "certificate" : "none",
+      ...(spec.signing?.identityFile !== undefined && {
+        identityFile: spec.signing.identityFile,
+      }),
+    },
     ...(relays !== undefined && { relays }),
     unusedCommonIds: commonIdsInNoKey(spec),
     ...(signedReceipts !== undefined && { signedReceipts }),
@@ -1113,35 +1152,7 @@ export async function configurationProblems(
  */
 const CAUSE_TEXT: Readonly<Record<CheckCauseKind, (shown: string) => string>> =
   {
-    fileMissing: (shown) => `There is no file at ${shown}.`,
-    notAFile: (shown) => `${shown} is not a file.`,
-    fileUnreadable: (shown) => `This process cannot read ${shown}.`,
-    folderMissing: (shown) => `There is no folder at ${shown}.`,
-    notAFolder: (shown) => `${shown} is not a folder.`,
-    folderUnreachable: (shown) =>
-      `This process could not read and write in the folder ${shown}.`,
-    identityMalformed: (shown) =>
-      `${shown} is not a signing identity this version of Alcove can read.`,
-    identityFormatNewer: (shown) =>
-      `The signing identity at ${shown} was written by a newer version of ` +
-      "Alcove, in a format this version cannot read.",
-    identityFormatOlder: (shown) =>
-      `The signing identity at ${shown} is in an older format this version ` +
-      "of Alcove cannot use.",
-    identityKeyUnsupported: (shown) =>
-      `The signing identity at ${shown} has an ML-DSA-87 key, and this ` +
-      "system cannot sign with ML-DSA-87.",
-    identityNameDiffers: (shown) =>
-      `The signing identity at ${shown} is bound to a name other than ` +
-      "linkage_terms.identity, so your partner would refuse it.",
-    keyMalformed: (shown) =>
-      `${shown} is not a key file this version of Alcove can read.`,
-    keyFormatNewer: (shown) =>
-      `The key file at ${shown} was written by a newer version of Alcove, ` +
-      "in a format this version cannot read.",
-    keyExpired: (shown) => `The shared secret in ${shown} has expired.`,
-    keyFileMounted: (shown) =>
-      `The key file ${shown} ${KEY_FILE_MOUNT_POINT_FACT}.`,
+    ...LOCAL_CHECK_CAUSE_SENTENCES,
     relayNotReached: (shown) =>
       `Nothing on this host reached the relay at ${shown}.`,
     relayNoAddress: (shown) =>
@@ -1153,9 +1164,6 @@ const CAUSE_TEXT: Readonly<Record<CheckCauseKind, (shown: string) => string>> =
       "verify on this host.",
     relayUnexpectedAnswer: (shown) =>
       `${shown} did not answer as an Alcove WebSocket relay does.`,
-    connectionRoleMissing: () => sentenceStart(WEBRTC_ROLE_MISSING),
-    termsRefused: (shown) =>
-      sentenceStart(everyExchangeRefused("these terms", [shown]).text),
     relaysNotAsked: (shown) => `The relays were not checked: ${shown}`,
   };
 
@@ -1198,51 +1206,22 @@ function replacesIdentity(remedy: CheckRemedy, cause: CheckCauseKind): boolean {
  * `alcove exchange --invitation`.
  */
 function newInvitationText(cause: CheckCauseKind): string {
-  const invitation =
-    "make a new shared secret with your partner: one of you runs alcove " +
-    "invite, and the other runs alcove accept with that invitation.";
-  if (cause === "keyExpired")
-    return `remove the expired key file and ${invitation}`;
+  if (cause === "keyExpired") return EXPIRED_KEY_STEP;
   if (cause === "fileMissing")
     return (
       "if your key file is elsewhere, name it with --key-file; if your " +
       "partner sent you an invitation, run alcove exchange --invitation " +
       "with it, which saves the key; otherwise " +
-      invitation
+      NEW_SHARED_SECRET_STEP
     );
   return (
     "if your key file is elsewhere, name it with --key-file; otherwise " +
-    `remove what is at that path and ${invitation}`
+    `remove what is at that path and ${NEW_SHARED_SECRET_STEP}`
   );
 }
 
 /** The configuration block an acceptance writes from the invitation's relay. */
 const INVITATION_RELAY_BLOCK = "connection.invitation_relay.";
-
-/** The fixed mount point each shared folder setting's folder goes at in a
- * container. */
-const FIXED_MOUNT_POINTS: Partial<Record<string, string>> = {
-  "connection.path": CONSOLE_MOUNT_POINTS.sharedFolder,
-  "connection.inbound_path": CONSOLE_MOUNT_POINTS.sharedFolder,
-  "connection.outbound_path": CONSOLE_MOUNT_POINTS.outboundSharedFolder,
-};
-
-/** The fixed mount point to offer for `setting`'s missing `folder`: undefined
- * outside the image, which alone has mount points, and for a folder already at
- * or under one. */
-function mountPointToOffer(
-  setting: string,
-  folder: string,
-): string | undefined {
-  const { sharedFolder, outboundSharedFolder } = CONSOLE_MOUNT_POINTS;
-  const atMountPoint = [sharedFolder, outboundSharedFolder].some(
-    (mountPoint) =>
-      folder === mountPoint || folder.startsWith(`${mountPoint}/`),
-  );
-  return atMountPoint || !defaultSigningFolder().inImage
-    ? undefined
-    : FIXED_MOUNT_POINTS[setting];
-}
 
 /**
  * `command` ending a line of the report, followed by the files `given` names.
@@ -1260,11 +1239,6 @@ function commandOverGivenFiles(
     ...(given.keyFile === undefined ? [] : [`--key-file=${given.keyFile}`]),
   ].map((word) => ` ${shownCommandWord(word)}`);
   return `${command}${words.join("") || "."}`;
-}
-
-/** `sentence` as it follows "To fix, " in the report. */
-function afterToFix(sentence: string): string {
-  return `${sentence.charAt(0).toLowerCase()}${sentence.slice(1)}`;
 }
 
 /** The path, url, reason, or refusal a problem's cause is shown with. */
@@ -1304,21 +1278,19 @@ function remedyText(
         "by your name, organization, and contact."
       );
     case "changeSetting":
-      if (cause.kind === "connectionRoleMissing")
-        return afterToFix(WEBRTC_ROLE_REMEDY);
-      if (cause.kind === "termsRefused")
-        return afterToFix(ownTermsRemedy([{ setting }], newInvitation));
-      return (
-        `set ${sanitizeForDisplay(remedy.setting)} in the config file` +
-        (remedy.setting === RELAY_REGISTRAR_SETTING
-          ? `, then run ${commandOverGivenFiles(
+      return remedy.setting === RELAY_REGISTRAR_SETTING
+        ? `set ${RELAY_REGISTRAR_SETTING} in the config file, then run ` +
+            commandOverGivenFiles(
               replaceRelayKey
                 ? "alcove relay enroll --replace-relay-key"
                 : "alcove relay enroll",
               given,
-            )}`
-          : ".")
-      );
+            )
+        : changeSettingStep(
+            cause.kind,
+            sanitizeForDisplay(remedy.setting),
+            newInvitation,
+          );
     case "runCommand":
       return (
         (cause.kind === "relaysNotAsked" ? "follow that message, then " : "") +
@@ -1331,39 +1303,24 @@ function remedyText(
           ? "which their invitation set."
           : "which names the same relay as their invitation.")
       );
-    case "mountFolder": {
-      const mountPoint =
-        cause.kind === "folderMissing"
-          ? mountPointToOffer(setting, remedy.folder)
-          : undefined;
-      if (mountPoint !== undefined)
-        return (
-          `mount the folder at ${shownPath(remedy.folder)}, or mount it at ` +
-          `${mountPoint} and set ${setting} to ${mountPoint} in the config ` +
-          "file."
+    case "mountFolder":
+      if (remedy.mountPoint !== undefined)
+        return mountPointStep(
+          shownPath(remedy.folder),
+          remedy.mountPoint,
+          setting,
         );
       if (cause.kind === "keyFileMounted")
         return `mount the folder ${shownPath(remedy.folder)}${INSTEAD_OF_THE_KEY_FILE_ALONE}.`;
-      if (setting === KEY_SETTING && cause.kind === "folderUnreachable")
-        return (
-          `mount the folder ${shownPath(remedy.folder)} that holds the key ` +
-          "file at that path, writable (for example without :ro): the run " +
-          "saves the rotated key there, and this process could not write in it."
-        );
-      return (
-        `mount ${shownPath(remedy.folder)} so this process can reach it; ` +
-        "in a container, mount it at that path."
+      return mountFolderStep(
+        cause.kind,
+        shownPath(remedy.folder),
+        setting === KEY_SETTING,
       );
-    }
     case "grantAccess":
-      return (
-        "give the user this process runs as permission to " +
-        `${cause.kind === "folderUnreachable" ? "read and write in" : "read"} ` +
-        `${shownPath(remedy.path)}; in a container, that is the user the ` +
-        "container runs as."
-      );
+      return grantAccessStep(cause.kind, shownPath(remedy.path));
     case "updateAlcove":
-      return "run the newer version of Alcove that wrote it.";
+      return UPDATE_ALCOVE_STEP;
     case "openOutboundAccess":
       return (
         `${outboundAccessStep({
@@ -1623,6 +1580,7 @@ export async function handler(argv: Arguments): Promise<void> {
       const {
         problems,
         abandoned,
+        signing,
         relays,
         unusedCommonIds,
         signedReceipts,
@@ -1641,6 +1599,7 @@ export async function handler(argv: Arguments): Promise<void> {
       const output: CheckOutput = {
         version: CHECK_OUTPUT_VERSION,
         problems,
+        signing,
         ...(unfinishedRun !== undefined && { unfinishedRun }),
       };
       const unchecked =

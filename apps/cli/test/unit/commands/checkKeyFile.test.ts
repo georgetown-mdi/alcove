@@ -127,6 +127,7 @@ describe("alcove check, the key file", () => {
     expect(JSON.parse(json.stdout)).toEqual({
       version: 1,
       problems: [],
+      signing: { mode: "none" },
       unfinishedRun: { path: notePath, startedAt },
     });
     const report = await check();

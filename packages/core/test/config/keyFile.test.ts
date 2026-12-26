@@ -60,6 +60,16 @@ describe("KeyFileSchema", () => {
     expect(JSON.stringify(result.error?.issues)).not.toContain(SECRET);
   });
 
+  test("names an unknown field holding a colon up to the colon", () => {
+    const file = { sharedSecret: SECRET, "extra:held": 1, [`x:${SECRET}`]: 1 };
+    const result = KeyFileSchema.safeParse(file);
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toContain('"extra:", "x:"');
+    expect(result.error?.message).not.toMatch(/held/);
+    expect(result.error?.message).not.toContain(SECRET);
+    expect(keyFileUnreadFieldNames(file)).toEqual(["extra:", "x:"]);
+  });
+
   test("reads a file stating version 1 or no version, returning the fields alone", () => {
     expect(KeyFileSchema.parse({ version: 1, sharedSecret: SECRET })).toEqual({
       sharedSecret: SECRET,

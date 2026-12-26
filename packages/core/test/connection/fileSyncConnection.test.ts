@@ -1287,6 +1287,23 @@ test("a dropped providerOptions key is logged", async () => {
   ).toBe(true);
 });
 
+test("a dropped providerOptions key is logged up to its colon", async () => {
+  const [, logs] = await withCapturedLogs(async () => {
+    await captureSftpConnectOptions({
+      channel: "sftp",
+      server: { host: "sftp.example.org" },
+      providerOptions: {
+        "password:held": null,
+        algorithms: { "password:held": null },
+      },
+    });
+  }, isInfoLevel);
+  const text = logs.map((l) => l.message).join("\n");
+  expect(text).toContain("providerOptions.password:");
+  expect(text).toContain("providerOptions.algorithms.password:");
+  expect(text).not.toContain("held");
+});
+
 test("a marker in a dropped providerOptions key does not delete the guidance", async () => {
   // The key is the operator's own config, but it is composed AHEAD of the
   // default-deny explanation, and the log prefixer's per-argument pass fails

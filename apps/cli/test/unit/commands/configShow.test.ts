@@ -739,3 +739,29 @@ describe("alcove config show refuses", () => {
     },
   );
 });
+
+test("two names cut to one key are both listed, and a placeholder is reported on its own", async () => {
+  fs.writeFileSync(
+    configFile,
+    YAML.stringify({
+      ...WEBRTC_CONFIG,
+      about: {
+        "http://a.example": "REPLACE_WITH_NOTE",
+        "http://b.example": "a note",
+      },
+    }),
+  );
+  const { stdout } = await show("--json");
+  const { settings } = JSON.parse(stdout) as ConfigShowOutput;
+  expect(settings.filter(({ key }) => key.startsWith("about"))).toEqual([
+    {
+      key: "about.http:",
+      source: "file",
+      value: "REPLACE_WITH_NOTE",
+      problems: ["placeholder"],
+    },
+    { key: "about.http:", source: "file", value: "a note" },
+  ]);
+  const listing = await show();
+  expect(listing.stdout.match(/^ {2}about\.http:: /gm)).toHaveLength(2);
+});

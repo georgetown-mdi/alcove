@@ -14,7 +14,10 @@ import {
   type FormatVersionPolicy,
 } from "@alcove/document-schema/formatVersion";
 import { safeParseCamelized } from "@alcove/document-schema/safeParseCamelized";
-import { droppedSettingIssues } from "@alcove/document-schema/unreadKeys";
+import {
+  droppedSettingIssues,
+  lacksSpaceAfterColon,
+} from "@alcove/document-schema/unreadKeys";
 import {
   LinkageTermsSchema,
   MAX_PARAMS_ENTRIES,
@@ -462,8 +465,9 @@ export function possiblyNewerSettingIssues(
   });
 }
 
-// The exceptions: one setting written in two spellings, an sftp relay on a
-// connection that takes none, and a server entry's key on a provider turn entry.
+// The exceptions: a key with no space after its colon, one setting written in
+// two spellings, an sftp relay on a connection that takes none, and a server
+// entry's key on a provider turn entry.
 function keysWithoutGuidance(
   issue: z.core.$ZodIssueUnrecognizedKeys,
 ): Array<string> {
@@ -471,6 +475,7 @@ function keysWithoutGuidance(
   const names = issue.keys.map(camelizeKey);
   return issue.keys.filter((_key, index) => {
     const name = names[index]!;
+    if (lacksSpaceAfterColon(name)) return false;
     if (names.indexOf(name) !== names.lastIndexOf(name)) return false;
     if (path === "connection") return !isSftpRelayKey(name);
     if (/^connection\.turn\.\d+$/.test(path)) return !isTurnServerOnlyKey(name);
@@ -519,14 +524,16 @@ export const NEWER_EXCHANGE_FILE_HINT =
 
 /**
  * Each schema-worded unknown-key refusal with the hint that a newer Alcove
- * may have made the file; a block's own guidance is left as it is.
+ * may have made the file; a block's own guidance, and a refusal of keys that
+ * only lack a space after the colon, are left as they are.
  */
 function withNewerFileHint(
   issues: ReadonlyArray<z.core.$ZodIssue>,
 ): Array<z.core.$ZodIssue> {
   return issues.map((issue) =>
     issue.code === "unrecognized_keys" &&
-    issue.message.startsWith("Unrecognized key")
+    issue.message.startsWith("Unrecognized key") &&
+    !issue.keys.every(lacksSpaceAfterColon)
       ? { ...issue, message: issue.message + NEWER_EXCHANGE_FILE_HINT }
       : issue,
   );

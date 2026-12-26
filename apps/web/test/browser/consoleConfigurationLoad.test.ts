@@ -46,8 +46,15 @@ import {
   SETTINGS_ALREADY_SAVED,
   SETTINGS_SAVED,
   START_OPENED_EXCHANGE_LABEL,
+  UNCONFIRMED_WRITE_ALERTS,
   unreadableCredentialPrompt,
 } from "@console/mountedConfiguration";
+import {
+  CONFIGURATION_CHECK_CLEAN,
+  CONFIGURATION_CHECK_NOT_RUN,
+  CONFIGURATION_CHECK_RUNNING,
+  configurationProblemsTitle,
+} from "@console/configurationCheck";
 import {
   OWN_FOLDER_LABEL,
   PARTNER_FOLDER_LABEL,
@@ -81,10 +88,12 @@ import {
   SAVE_AND_MAKE_TERMS_UPDATE_LABEL,
 } from "@psi/termsUpdateLabels";
 
+import { checkBody, keyFileProblem } from "../utils/configurationCheckFixtures";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { disclosureToggle, openDisclosure } from "./collapsePanels";
 import { mintedInvitationResponse } from "./consoleMint";
 
+import type { CheckProblem } from "@alcove/cli-contract";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 
 // The load offer as the operator meets it on the file step: the three states the
@@ -212,6 +221,9 @@ const termsUpdateAnswer: { body?: unknown; requests: number } = {
   requests: 0,
 };
 
+/** Whether `GET /api/jobs/config` fails. */
+const failingRead = { on: false };
+
 /** Holds the answer of a `PUT` or `POST` to `/api/jobs/config` until a test
  * releases it. */
 const saveHold: { gate?: Promise<void>; release?: () => void } = {};
@@ -338,6 +350,16 @@ const serverAddresses: Array<string> = [];
 /** The writes the job API received, in the order they arrived. */
 const writes: Array<"save" | "create"> = [];
 
+/** `alcove check` finding no key file beside the configuration. */
+const KEYLESS_CHECK = checkBody([keyFileProblem("absent")]);
+
+/** The answers `GET /api/jobs/config/check` gives before the stub's own, in
+ * order, and the signal of each request. */
+const checkRoute: {
+  answers: Array<() => Promise<Response>>;
+  signals: Array<AbortSignal>;
+} = { answers: [], signals: [] };
+
 /** Each read of `GET /api/jobs/config`. */
 const configReads: Array<string> = [];
 
@@ -368,6 +390,8 @@ function stubConfigRoute(
     profile?: unknown;
     sftp?: unknown;
     saveRefusal?: { error: string; reason?: string; detail?: string };
+    /** A save is written and its answer lost. */
+    saveAnswerLost?: true;
     /** The body a written save answers, `{ written: true }` by default. */
     saveAnswer?: {
       written: true;
@@ -380,11 +404,15 @@ function stubConfigRoute(
     rendezvous?: unknown;
     /** The body `GET /api/jobs/config` answers once a save was written. */
     afterSave?: unknown;
-    /** The body `GET /api/jobs/config` answers once an apply was applied. */
+    /** The body `GET /api/jobs/config` answers once an apply was applied, or
+     * its answer was lost. */
     afterApply?: unknown;
     secretsEntries?: Array<{ name: string; kind: "dir" | "file" }>;
     /** The body `GET /api/jobs/config/show` answers, no file by default. */
     configShow?: unknown;
+    /** The body `GET /api/jobs/config/check` answers, no problems by
+     * default. */
+    check?: unknown;
   } = {},
 ): void {
   const realFetch = window.fetch.bind(window);
@@ -413,6 +441,7 @@ function stubConfigRoute(
             return json(mount.saveRefusal, 400);
           writes.push("save");
           saved = true;
+          if (mount.saveAnswerLost === true) return json({}, 500);
           return json(mount.saveAnswer ?? { written: true });
         });
       }
@@ -476,13 +505,20 @@ function stubConfigRoute(
           status: "applied",
         };
         return (applyTermsRoute.gate ?? Promise.resolve()).then(() => {
-          if ((applyAnswer as { status?: string }).status === "applied")
-            applied = true;
+          const { status } = applyAnswer as { status?: string };
+          if (status === "applied" || status === "timeout") applied = true;
           return json(applyAnswer);
         });
       }
+      if (url === "/api/jobs/config/check") {
+        const held = checkRoute.answers.shift();
+        const signal = init?.signal ?? undefined;
+        if (signal !== undefined) checkRoute.signals.push(signal);
+        return held === undefined ? json(mount.check ?? checkBody()) : held();
+      }
       if (url === "/api/jobs/config") {
         configReads.push(url);
+        if (failingRead.on) return json({}, 500);
         if (applied && mount.afterApply !== undefined)
           return json(mount.afterApply);
         return saved && mount.afterSave !== undefined
@@ -582,12 +618,15 @@ afterEach(() => {
   mintedBodies.splice(0);
   serverAddresses.splice(0);
   writes.splice(0);
+  checkRoute.answers.splice(0);
+  checkRoute.signals.splice(0);
   configReads.splice(0);
   fingerprintRequests.splice(0);
   termsUpdateHold.gate = undefined;
   termsUpdateHold.release = undefined;
   termsUpdateAnswer.body = undefined;
   termsUpdateAnswer.requests = 0;
+  failingRead.on = false;
   saveHold.gate = undefined;
   saveHold.release = undefined;
   applyTermsRoute.answers.splice(0);
@@ -742,6 +781,274 @@ describe("the load offer on the file step", () => {
   });
 });
 
+describe("what alcove check finds in the opened configuration", () => {
+  const SHARED_FOLDER_MISSING: CheckProblem = {
+    setting: "connection.path",
+    cause: { kind: "folderMissing", path: "/srv/exchange" },
+    remedy: { kind: "mountFolder", folder: "/srv/exchange" },
+  };
+  const FOUND = /connection\.path: There is no folder at \/srv\/exchange\./;
+  const BODY = openedBody({
+    channel: "filedrop",
+    linkageTerms: CONFIG_DOCUMENT.linkageTerms,
+    metadata: STATED_COLUMNS,
+  });
+  const start = () =>
+    page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL });
+
+  /** An answer of `body` that waits for the returned release. */
+  function heldAnswer(body: unknown): () => void {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    checkRoute.answers.push(() =>
+      gate.then(() => new Response(JSON.stringify(body))),
+    );
+    return () => release();
+  }
+
+  async function toReview(): Promise<void> {
+    await commitFile();
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+  }
+
+  test("a problem is shown with its remedy on the file step and beside Start, which stays available", async () => {
+    stubConfigRoute(
+      { status: 200, body: BODY },
+      { check: checkBody([SHARED_FOLDER_MISSING]), files: [CLIENTS_FILE] },
+    );
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    await expect.element(page.getByText(FOUND)).toBeInTheDocument();
+    await expect
+      .element(page.getByText(/To fix, mount \/srv\/exchange so this process/))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByTestId("mounted-configuration-announcement"))
+      .toHaveTextContent(configurationProblemsTitle(1));
+    await toReview();
+    await expect.element(page.getByText(FOUND)).toBeInTheDocument();
+    await expect.element(start()).toBeEnabled();
+  });
+
+  const SIGNED_BODY = openedBody({
+    channel: "filedrop",
+    linkageTerms: CONFIG_DOCUMENT.linkageTerms,
+    metadata: STATED_COLUMNS,
+    signing: { mode: "certificate" },
+  });
+  const KEY_MISSING =
+    /signing\.identity_file: There is no file at .*alcove-signing-identity\.json\./;
+
+  test.each([
+    ["no problem", []],
+    [
+      "no key in the signing folder, which the run does not sign with",
+      [
+        {
+          setting: "signing.identity_file",
+          cause: {
+            kind: "fileMissing",
+            path: "/run/signing/alcove-signing-identity.json",
+          },
+          remedy: { kind: "runCommand", command: ["alcove", "signing"] },
+        },
+      ] satisfies Array<CheckProblem>,
+    ],
+  ])(
+    "a check of a signing file that names no key, finding %s, is not said to be clean before the card has the key",
+    async (_case, problems) => {
+      stubConfigRoute(
+        { status: 200, body: SIGNED_BODY },
+        { files: [CLIENTS_FILE] },
+      );
+      const release = heldAnswer(checkBody(problems, { mode: "certificate" }));
+      app.render(createElement(InviterScreen));
+      await openConfiguration();
+      await expect
+        .element(page.getByText(CONFIGURATION_CHECK_RUNNING))
+        .toBeInTheDocument();
+      release();
+      await expect
+        .element(page.getByText(CONFIGURATION_CHECK_RUNNING))
+        .not.toBeInTheDocument();
+      expect(app.container.textContent).not.toContain(
+        CONFIGURATION_CHECK_CLEAN,
+      );
+      expect(app.container.textContent).not.toMatch(KEY_MISSING);
+      await toReview();
+      await expect.element(start()).toBeInTheDocument();
+      expect(app.container.textContent).not.toContain(
+        CONFIGURATION_CHECK_CLEAN,
+      );
+      expect(app.container.textContent).not.toMatch(KEY_MISSING);
+    },
+  );
+
+  test("on Windows, a check of a signing file that names no key is said to be clean", async () => {
+    stubConfigRoute(
+      { status: 200, body: SIGNED_BODY },
+      {
+        files: [CLIENTS_FILE],
+        rendezvous: { configured: false, onWindows: true },
+        check: checkBody([], { mode: "certificate" }),
+      },
+    );
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    await expect
+      .element(page.getByText(CONFIGURATION_CHECK_CLEAN))
+      .toBeInTheDocument();
+  });
+
+  test("on Windows, a missing default signing key is shown on the file step and beside Start", async () => {
+    stubConfigRoute(
+      { status: 200, body: SIGNED_BODY },
+      {
+        files: [CLIENTS_FILE],
+        rendezvous: { configured: false, onWindows: true },
+        check: checkBody(
+          [
+            {
+              setting: "signing.identity_file",
+              cause: {
+                kind: "fileMissing",
+                path: "C:\\alcove\\alcove-signing-identity.json",
+              },
+              remedy: { kind: "runCommand", command: ["alcove", "signing"] },
+            },
+          ],
+          { mode: "certificate" },
+        ),
+      },
+    );
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    await expect.element(page.getByText(KEY_MISSING)).toBeInTheDocument();
+    await toReview();
+    await expect.element(page.getByText(KEY_MISSING)).toBeInTheDocument();
+  });
+
+  test("the settings show before the check answers", async () => {
+    stubConfigRoute({ status: 200, body: BODY });
+    const release = heldAnswer(checkBody());
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    await expect
+      .element(page.getByText(CONFIGURATION_CHECK_RUNNING))
+      .toBeInTheDocument();
+    release();
+    await expect
+      .element(page.getByText(CONFIGURATION_CHECK_CLEAN))
+      .toBeInTheDocument();
+  });
+
+  test("a start before the check answers saves the settings, and the run is refused over the key file", async () => {
+    stubConfigRoute(
+      { status: 200, body: BODY },
+      { files: [CLIENTS_FILE], createRefusal: "mounted-key-file-absent" },
+    );
+    heldAnswer(KEYLESS_CHECK);
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    await toReview();
+    await start().click();
+    await vi.waitFor(() => expect(writes).toEqual(["save", "create"]));
+  });
+
+  test("a check that fails says so and withholds nothing", async () => {
+    stubConfigRoute({ status: 200, body: BODY }, { files: [CLIENTS_FILE] });
+    checkRoute.answers.push(() =>
+      Promise.resolve(new Response(null, { status: 500 })),
+    );
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    await expect
+      .element(page.getByText(CONFIGURATION_CHECK_NOT_RUN).last())
+      .toBeInTheDocument();
+    await toReview();
+    await expect
+      .element(page.getByText(CONFIGURATION_CHECK_NOT_RUN))
+      .toBeInTheDocument();
+    await expect.element(start()).toBeEnabled();
+  });
+
+  test("a late answer for an earlier open is dropped, and its request given up", async () => {
+    stubConfigRoute({ status: 200, body: BODY });
+    const release = heldAnswer(checkBody([SHARED_FOLDER_MISSING]));
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    await vi.waitFor(() => expect(checkRoute.signals).toHaveLength(1));
+    await page.getByRole("button", { name: CLOSE_CONFIGURATION_LABEL }).click();
+    expect(checkRoute.signals[0].aborted).toBe(true);
+    await openConfiguration();
+    await expect
+      .element(page.getByText(CONFIGURATION_CHECK_CLEAN))
+      .toBeInTheDocument();
+    release();
+    await flushPendingUpdates();
+    await expect.element(page.getByText(FOUND)).not.toBeInTheDocument();
+    await expect
+      .element(page.getByText(CONFIGURATION_CHECK_CLEAN))
+      .toBeInTheDocument();
+  });
+
+  test.each([
+    ["save", "Save changes to alcove.yaml"],
+    ["made terms update", MAKE_TERMS_UPDATE_LABEL],
+  ])(
+    "after a %s, a clean check is not repeated before the file's new check answers",
+    async (_write, label) => {
+      stubConfigRoute({ status: 200, body: BODY }, { files: [CLIENTS_FILE] });
+      app.render(createElement(InviterScreen));
+      await openConfiguration();
+      await expect
+        .element(page.getByText(CONFIGURATION_CHECK_CLEAN))
+        .toBeInTheDocument();
+      const release = heldAnswer(checkBody());
+      await toReview();
+      await page.getByRole("button", { name: label, exact: true }).click();
+      await vi.waitFor(() => expect(checkRoute.signals).toHaveLength(2));
+      window.history.back();
+      window.history.back();
+      await expect
+        .element(page.getByText(CONFIGURATION_CHECK_RUNNING))
+        .toBeInTheDocument();
+      expect(app.container.textContent).not.toContain(
+        CONFIGURATION_CHECK_CLEAN,
+      );
+      release();
+      await expect
+        .element(page.getByText(CONFIGURATION_CHECK_CLEAN))
+        .toBeInTheDocument();
+    },
+  );
+
+  test("a save runs the check again", async () => {
+    stubConfigRoute({ status: 200, body: BODY }, { files: [CLIENTS_FILE] });
+    checkRoute.answers.push(() =>
+      Promise.resolve(
+        new Response(JSON.stringify(checkBody([SHARED_FOLDER_MISSING]))),
+      ),
+    );
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    await toReview();
+    await expect.element(page.getByText(FOUND)).toBeInTheDocument();
+    await page
+      .getByRole("button", { name: "Save changes to alcove.yaml" })
+      .click();
+    await expect.element(page.getByText(FOUND)).not.toBeInTheDocument();
+    expect(checkRoute.signals).toHaveLength(2);
+  });
+});
+
 async function reviewKeylessWebrtcRun(): Promise<void> {
   stubConfigRoute(
     {
@@ -753,10 +1060,10 @@ async function reviewKeylessWebrtcRun(): Promise<void> {
           linkageTerms: CONFIG_DOCUMENT.linkageTerms,
           metadata: STATED_COLUMNS,
         }) as Record<string, unknown>),
-        keyFileFault: "absent",
       },
     },
     {
+      check: KEYLESS_CHECK,
       files: [CLIENTS_FILE],
       sftp: {
         configured: true,
@@ -919,10 +1226,13 @@ describe("the open configuration over the files it is derived across", () => {
             linkageTerms: CONFIG_DOCUMENT.linkageTerms,
             metadata: STATED_COLUMNS,
           }) as Record<string, unknown>),
-          keyFileFault: "absent",
         },
       },
-      { files: [CLIENTS_FILE], saveRefusal: { error: refusal } },
+      {
+        check: KEYLESS_CHECK,
+        files: [CLIENTS_FILE],
+        saveRefusal: { error: refusal },
+      },
     );
     app.render(createElement(InviterScreen));
     await openConfiguration();
@@ -1905,6 +2215,7 @@ describe("an opened configuration over an input no built-in key covers", () => {
     answered: Record<string, unknown> = {},
     profile: unknown = UNCOVERED_PROFILE,
     sftp?: unknown,
+    check?: unknown,
   ): Promise<void> {
     stubConfigRoute(
       {
@@ -1918,6 +2229,7 @@ describe("an opened configuration over an input no built-in key covers", () => {
         files: [CLIENTS_FILE],
         profile,
         ...(sftp !== undefined ? { sftp } : {}),
+        ...(check !== undefined ? { check } : {}),
       },
     );
     app.render(createElement(InviterScreen));
@@ -2313,7 +2625,13 @@ describe("an opened configuration over an input no built-in key covers", () => {
   );
 
   test("a file whose run is held is still saved, with no terms", async () => {
-    await openOverUncoveredInput("webrtc", { keyFileFault: "absent" });
+    await openOverUncoveredInput(
+      "webrtc",
+      {},
+      UNCOVERED_PROFILE,
+      undefined,
+      KEYLESS_CHECK,
+    );
     await continueToReview();
     await page
       .getByRole("button", { name: "Save changes to alcove.yaml" })
@@ -2506,6 +2824,7 @@ describe("the review step of an opened configuration's run", () => {
       warnings?: Array<string>;
     },
     saveRefusal?: { error: string; reason?: string; detail?: string },
+    lost: { saveAnswerLost?: true } = {},
   ): Promise<void> {
     stubConfigRoute(
       {
@@ -2527,6 +2846,7 @@ describe("the review step of an opened configuration's run", () => {
         ...(afterApply !== undefined ? { afterApply } : {}),
         ...(saveAnswer !== undefined ? { saveAnswer } : {}),
         ...(saveRefusal !== undefined ? { saveRefusal } : {}),
+        ...lost,
       },
     );
     app.render(createElement(InviterScreen));
@@ -3458,6 +3778,131 @@ describe("the review step of an opened configuration's run", () => {
       page.getByRole("button", { name: REOPEN_CONFIGURATION_LABEL }).query(),
     ).toBeNull();
   });
+
+  const appliedKeysLine = () =>
+    page.getByText("1 key, tried in order", { exact: true });
+
+  const startButton = () =>
+    page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL });
+
+  test("an apply whose answer is lost holds the steps until the operator opens the file, which then shows its terms", async () => {
+    await goToReview({ tokenMaxAgeDays: 30 }, openedBody(appliedTerms()));
+    await page
+      .getByRole("button", { name: /Receipts and record keeping/ })
+      .click();
+    const days = page.getByLabelText("Days of inactivity");
+    await userEvent.fill(days, "45");
+    const reads = configReads.length;
+    const checks = checkRoute.signals.length;
+    applyTermsRoute.answers.push({ status: "timeout" });
+    await applyPasted("PASTED-UPDATE");
+    const { title } = UNCONFIRMED_WRITE_ALERTS["terms-apply"];
+    await expect.element(page.getByText(title)).toBeInTheDocument();
+    await expect.element(startButton()).toBeDisabled();
+    await expect.element(applyButton()).toBeDisabled();
+    await expect
+      .element(page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }))
+      .toBeDisabled();
+    await expect
+      .element(
+        page.getByRole("button", {
+          name: MAKE_TERMS_UPDATE_LABEL,
+          exact: true,
+        }),
+      )
+      .toBeDisabled();
+    await expect.element(days).toHaveValue("45");
+    expect(configReads.length).toBe(reads);
+    expect(checkRoute.signals).toHaveLength(checks);
+    expect(previewTermsRoute.texts).toEqual(["PASTED-UPDATE"]);
+
+    failingRead.on = true;
+    const reopen = page.getByRole("button", {
+      name: REOPEN_CONFIGURATION_LABEL,
+    });
+    await reopen.click();
+    await expect
+      .element(page.getByText(/console could not read your working folder/))
+      .toBeInTheDocument();
+    expect(configReads.length).toBe(reads + 1);
+    await expect.element(page.getByText(title)).toBeInTheDocument();
+    await expect.element(startButton()).toBeDisabled();
+    await expect.element(days).toHaveValue("45");
+
+    failingRead.on = false;
+    await reopen.click();
+    await expect.element(appliedKeysLine()).toBeInTheDocument();
+    await expect.element(page.getByText(title)).not.toBeInTheDocument();
+    await expect.element(startButton()).toBeEnabled();
+    await expect
+      .element(page.getByLabelText(TERMS_APPLY_INPUT_LABEL))
+      .toHaveValue("PASTED-UPDATE");
+    expect(createdBodies).toEqual([]);
+  });
+
+  test("a refused apply reads nothing again and keeps an unsaved edit", async () => {
+    await goToReview({ tokenMaxAgeDays: 30 }, openedBody(appliedTerms()));
+    await page
+      .getByRole("button", { name: /Receipts and record keeping/ })
+      .click();
+    const days = page.getByLabelText("Days of inactivity");
+    await userEvent.fill(days, "45");
+    const reads = configReads.length;
+    applyTermsRoute.answers.push({ status: "refused", cliMessage: "expired" });
+    await applyPasted("PASTED-UPDATE");
+    await expect
+      .element(page.getByText(/did not apply the terms update/))
+      .toBeInTheDocument();
+    expect(configReads.length).toBe(reads);
+    await expect.element(days).toHaveValue("45");
+  });
+
+  test.each<
+    [
+      string,
+      keyof typeof UNCONFIRMED_WRITE_ALERTS,
+      () => ReturnType<typeof page.getByRole>,
+    ]
+  >([
+    [
+      "a made update",
+      "terms-update",
+      () =>
+        page.getByRole("button", {
+          name: MAKE_TERMS_UPDATE_LABEL,
+          exact: true,
+        }),
+    ],
+    [
+      "a save",
+      "save",
+      () => page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }),
+    ],
+    ["a start's save", "save", startButton],
+  ])(
+    "%s whose answer is lost starts and reads nothing until the file is opened again",
+    async (_name, write, action) => {
+      termsUpdateAnswer.body = { status: "timeout" };
+      await goToReview({}, undefined, undefined, undefined, {
+        saveAnswerLost: true,
+      });
+      const reads = configReads.length;
+      await action().click();
+      await expect
+        .element(page.getByText(UNCONFIRMED_WRITE_ALERTS[write].title))
+        .toBeInTheDocument();
+      await expect.element(startButton()).toBeDisabled();
+      expect(configReads.length).toBe(reads);
+      expect(createdBodies).toEqual([]);
+      await page
+        .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+        .click();
+      await expect.element(startButton()).toBeEnabled();
+      await expect
+        .element(page.getByText(UNCONFIRMED_WRITE_ALERTS[write].title))
+        .not.toBeInTheDocument();
+    },
+  );
 
   test("a refused update's message goes once the configuration is opened again, and the pasted text stays", async () => {
     await goToReview();

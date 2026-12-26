@@ -40,8 +40,10 @@ import type {
  *   the console restarted, so nothing ran.
  * - `exchange-running`: an exchange is using the working folder's files.
  * - `busy`: the console is changing `alcove.yaml` for another request.
- * - `error`: anything else, a timeout and a request that did not complete
- *   included.
+ * - `error`: the console turned the request down for another reason, so
+ *   nothing ran.
+ * - `unconfirmed`: anything else, a timeout and a request that did not
+ *   complete included, so `alcove.yaml` may have been written.
  */
 export type TermsUpdateOutcome =
   | {
@@ -53,7 +55,19 @@ export type TermsUpdateOutcome =
   | { kind: "refused"; cliMessage: string | null }
   | {
       kind: "configuration-changed" | "exchange-running" | "busy" | "error";
-    };
+    }
+  | { kind: "unconfirmed" };
+
+/** What an answer other than a 2xx and the `409`s says of a request that can
+ * write `alcove.yaml`: a 4xx turned it down before anything ran, and any
+ * other leaves the write unknown. */
+function notOkOutcome(
+  response: Response,
+): { kind: "error" } | { kind: "unconfirmed" } {
+  return response.status >= 400 && response.status < 500
+    ? { kind: "error" }
+    : { kind: "unconfirmed" };
+}
 
 /** The `file` of a made update's answer, or undefined where it is not one
  * the command line saves. */
@@ -81,7 +95,7 @@ export async function makeConsoleTermsUpdate(
       method: "POST",
     });
   } catch {
-    return { kind: "error" };
+    return { kind: "unconfirmed" };
   }
   if (response.status === 409) {
     const busy = await readJsonOrNull(response, MAX_JOB_STATUS_RESPONSE_BYTES);
@@ -92,21 +106,21 @@ export async function makeConsoleTermsUpdate(
           : "busy",
     };
   }
-  if (!response.ok) return { kind: "error" };
+  if (!response.ok) return notOkOutcome(response);
   const body = await readJsonOrNull(
     response,
     MAX_INVITATION_MINT_RESPONSE_BYTES,
   );
-  if (!isRecord(body)) return { kind: "error" };
+  if (!isRecord(body)) return { kind: "unconfirmed" };
   if (body.status === "made") {
     const { update, cliWarning } = body;
     const file = termsUpdateFileAnswerOf(body.file);
     if (!isEncodedTermsUpdate(update) || file === undefined)
-      return { kind: "error" };
+      return { kind: "unconfirmed" };
     if (cliWarning === undefined) return { kind: "made", update, file };
     return typeof cliWarning === "string"
       ? { kind: "made", update, file, cliWarning }
-      : { kind: "error" };
+      : { kind: "unconfirmed" };
   }
   if (
     body.status === "refused" &&
@@ -115,7 +129,7 @@ export async function makeConsoleTermsUpdate(
     return { kind: "refused", cliMessage: body.cliMessage };
   if (body.status === "configuration-changed")
     return { kind: "configuration-changed" };
-  return { kind: "error" };
+  return { kind: "unconfirmed" };
 }
 
 /** A list of the changes a check of `update` printed, the digest of the line
@@ -146,8 +160,10 @@ const MAX_TERMS_LISTING_RESPONSE_BYTES =
  *   which an apply sends with `previewDigest`.
  * - `refused`: it refused and changed nothing; `cliMessage` is its message,
  *   raw as for {@link TermsUpdateOutcome}, or null.
- * - `configuration-changed`, `exchange-running`, `busy`, `error`: as for
- *   {@link TermsUpdateOutcome}.
+ * - `configuration-changed`, `exchange-running`, `busy`, `unconfirmed`: as
+ *   for {@link TermsUpdateOutcome}.
+ * - `error`: as for {@link TermsUpdateOutcome}, and an answer that the list
+ *   changed which states no list; nothing was applied.
  */
 export type TermsApplyOutcome =
   | { kind: "applied"; cliWarning?: string }
@@ -155,7 +171,8 @@ export type TermsApplyOutcome =
   | { kind: "refused"; cliMessage: string | null }
   | {
       kind: "configuration-changed" | "exchange-running" | "busy" | "error";
-    };
+    }
+  | { kind: "unconfirmed" };
 
 /**
  * How asking the console what a terms update the operator pasted or chose
@@ -171,8 +188,10 @@ export type TermsApplyOutcome =
  *   read it, so nothing ran.
  * - `file-too-large`: the chosen file is longer than an update can be, so
  *   nothing ran.
- * - `refused`, `configuration-changed`, `exchange-running`, `busy`, `error`:
- *   as for {@link TermsApplyOutcome}, a request aborted included in `error`.
+ * - `refused`, `configuration-changed`, `exchange-running`, `busy`: as for
+ *   {@link TermsApplyOutcome}.
+ * - `error`: anything else, a timeout and a request aborted included. A
+ *   preview writes nothing.
  */
 export type TermsPreviewOutcome =
   | ({ kind: "preview" } & TermsListedPreview)
@@ -213,6 +232,7 @@ async function postTermsUpdateBody(
 ): Promise<
   | { kind: "response"; response: Response }
   | { kind: "exchange-running" | "busy" | "error" }
+  | { kind: "unconfirmed" }
 > {
   let response: Response;
   try {
@@ -223,7 +243,7 @@ async function postTermsUpdateBody(
       ...(signal !== undefined ? { signal } : {}),
     });
   } catch {
-    return { kind: "error" };
+    return { kind: "unconfirmed" };
   }
   if (response.status === 409) {
     const busy = await readJsonOrNull(response, MAX_JOB_STATUS_RESPONSE_BYTES);
@@ -234,7 +254,7 @@ async function postTermsUpdateBody(
           : "busy",
     };
   }
-  if (!response.ok) return { kind: "error" };
+  if (!response.ok) return notOkOutcome(response);
   return { kind: "response", response };
 }
 
@@ -252,6 +272,7 @@ export async function previewConsoleTermsUpdate(
     fetchImpl,
     signal,
   );
+  if (posted.kind === "unconfirmed") return { kind: "error" };
   if (posted.kind !== "response") return posted;
   const body = await readJsonOrNull(
     posted.response,
@@ -311,9 +332,9 @@ export async function applyConsoleTermsUpdate(
     posted.response,
     MAX_TERMS_LISTING_RESPONSE_BYTES,
   );
-  if (!isRecord(body)) return { kind: "error" };
+  if (!isRecord(body)) return { kind: "unconfirmed" };
   // The file is written, so a warning of another type is dropped rather than
-  // answered as `error`, which says nothing was written.
+  // answered as `unconfirmed`.
   if (body.status === "applied")
     return typeof body.cliWarning === "string"
       ? { kind: "applied", cliWarning: body.cliWarning }
@@ -324,5 +345,5 @@ export async function applyConsoleTermsUpdate(
       ? { kind: "error" }
       : { kind: "preview-changed", ...listed };
   }
-  return sharedOutcomeOf(body) ?? { kind: "error" };
+  return sharedOutcomeOf(body) ?? { kind: "unconfirmed" };
 }

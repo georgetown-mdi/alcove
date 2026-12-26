@@ -52,6 +52,10 @@ import {
   termsSettingsWithNoControl,
 } from "@console/loadedConfig";
 import {
+  configurationCheckClean,
+  shownConfigurationProblems,
+} from "@console/configurationCheck";
+import {
   editorFromCsv,
   editorOffersUseBuiltInRules,
   editorWithAuthoredDraft,
@@ -122,6 +126,7 @@ import type {
   JobInputSource,
   ServerJobExchangeTransport,
 } from "@psi/jobClient/serverJobExchangeDriver";
+import type { ConfigurationCheck } from "@psi/jobClient/configurationCheckClient";
 import type { DisclosedExchangeDocument } from "@alcove/console-job-api/disclosedConfiguration";
 import type { InviterScreenState } from "@exchange/inviterScreenModel";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -565,6 +570,139 @@ describe("the receipts card's partner line follows the opened configuration", ()
         }),
       ),
     ).toBe(FROM_FILE);
+  });
+});
+
+describe("what the page says of the check once the file is rewritten", () => {
+  const CLEAN: ConfigurationCheck = { status: "checked", problems: [] };
+  const FOUND: ConfigurationCheck = {
+    status: "checked",
+    problems: [{ setting: "connection.path" }],
+  };
+  const FILES: Array<[string, DisclosedExchangeDocument]> = [
+    [
+      "filedrop",
+      { channel: "filedrop", linkageTerms: getDefaultLinkageTerms("County") },
+    ],
+    [
+      "webrtc",
+      {
+        channel: "webrtc",
+        signalingServer: "wss://signal.example.org/api/",
+        linkageTerms: getDefaultLinkageTerms("County"),
+      },
+    ],
+  ];
+  const checked = (state: InviterScreenState, check: ConfigurationCheck) =>
+    inviterScreenReducer(state, {
+      type: "opened-configuration-checked",
+      check,
+    });
+  const rewritten = (state: InviterScreenState) =>
+    inviterScreenReducer(state, { type: "opened-configuration-rewritten" });
+  const said = (state: InviterScreenState, onWindows = false) => {
+    const context = {
+      receipts: state.receipts,
+      onReviewStep: false,
+      onWindows,
+    };
+    return {
+      clean: configurationCheckClean(state.mountedConfiguration, context),
+      problems: shownConfigurationProblems(state.mountedConfiguration, context)
+        .length,
+    };
+  };
+  const signedInCard = (state: InviterScreenState): InviterScreenState => ({
+    ...state,
+    receipts: { ...state.receipts, mode: "certificate" },
+  });
+
+  test.each(FILES)(
+    "a %s file's clean check says nothing until the rewritten file's check answers",
+    (_channel, document) => {
+      const open = checked(loadedInto(INVITER_SCREEN_INITIAL, document), CLEAN);
+      expect(said(open).clean).toBe(true);
+      const after = rewritten(open);
+      expect(after.mountedConfiguration).toMatchObject({ status: "opened" });
+      expect(after.mountedConfiguration).toHaveProperty("check", undefined);
+      expect(said(after)).toEqual({ clean: false, problems: 0 });
+      expect(said(checked(after, CLEAN)).clean).toBe(true);
+      expect(said(checked(after, FOUND))).toEqual({
+        clean: false,
+        problems: 1,
+      });
+    },
+  );
+
+  test.each(FILES)(
+    "a %s file's problems stay until the rewritten file's check answers",
+    (_channel, document) => {
+      const after = rewritten(
+        checked(loadedInto(INVITER_SCREEN_INITIAL, document), FOUND),
+      );
+      expect(said(after)).toEqual({ clean: false, problems: 1 });
+      expect(said(checked(after, CLEAN))).toEqual({
+        clean: true,
+        problems: 0,
+      });
+    },
+  );
+
+  test.each(FILES)(
+    "the default key of a %s file on Windows is judged once a signed run is saved and checked",
+    (_channel, document) => {
+      const open = signedInCard(
+        checked(loadedInto(INVITER_SCREEN_INITIAL, document), CLEAN),
+      );
+      expect(said(open, true).clean).toBe(false);
+      const after = rewritten(open);
+      expect(said(after, true).clean).toBe(false);
+      const signed = checked(after, {
+        ...CLEAN,
+        signing: { mode: "certificate" },
+      });
+      expect(said(signed, true).clean).toBe(true);
+      expect(said(signed).clean).toBe(false);
+    },
+  );
+
+  test.each(FILES)(
+    "a problem with the key a signed save of a %s file wrote into it is shown",
+    (_channel, document) => {
+      const after = rewritten(
+        signedInCard(
+          checked(loadedInto(INVITER_SCREEN_INITIAL, document), CLEAN),
+        ),
+      );
+      const problems = [
+        {
+          setting: "signing.identity_file",
+          found: {
+            cause: "identityMalformed" as const,
+            subject: "/work/.alcove-signing-identity.json",
+            remedy: { kind: "runCommand" as const },
+          },
+        },
+      ];
+      const signing = {
+        mode: "certificate" as const,
+        identityFile: "/work/.alcove-signing-identity.json",
+      };
+      expect(
+        said(checked(after, { status: "checked", problems, signing })),
+      ).toEqual({ clean: false, problems: 1 });
+      expect(said(checked(after, { ...CLEAN, signing })).clean).toBe(true);
+    },
+  );
+
+  test("a write answering after the configuration was closed changes nothing", () => {
+    const closed = inviterScreenReducer(
+      loadedInto(INVITER_SCREEN_INITIAL, FILES[0][1]),
+      { type: "loaded-configuration-discarded" },
+    );
+    expect(rewritten(closed).mountedConfiguration).toEqual(
+      closed.mountedConfiguration,
+    );
   });
 });
 

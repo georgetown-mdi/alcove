@@ -9,13 +9,27 @@ import {
 import type { Displayable } from "./sanitizeForDisplay.ts";
 
 /**
- * One Zod issue-path segment, or any other object key a message names, fitted to
- * a single value's display budget. A segment can be a partner-written key bounded
- * only by the frame cap, and the path leads the description, so an unfitted one
- * would cut the refusal reason behind it.
+ * An object key of a document as a message names it. YAML reads `name:value`,
+ * typed with no space, as one key, so a key holding a colon is cut after its
+ * first one: what follows can be a credential.
+ */
+export function keyNameForMessage(key: string): string {
+  const colon = key.indexOf(":");
+  return colon < 0 ? key : key.slice(0, colon + 1);
+}
+
+/**
+ * One Zod issue-path segment, or any other object key a message names
+ * ({@link keyNameForMessage}), fitted to a single value's display budget. A
+ * segment can be a partner-written key bounded only by the frame cap, and the
+ * path leads the description, so an unfitted one would cut the refusal reason
+ * behind it.
  */
 export const fittedPathSegment = (segment: PropertyKey): string =>
-  redactAndFitUnescaped(String(segment), DEFAULT_MAX_DISPLAY_LENGTH);
+  redactAndFitUnescaped(
+    keyNameForMessage(String(segment)),
+    DEFAULT_MAX_DISPLAY_LENGTH,
+  );
 
 /**
  * An invitation decode or validation failure, composed raw for an `Error`

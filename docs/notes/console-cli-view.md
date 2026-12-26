@@ -4,7 +4,7 @@ title: "The console as a view over the CLI"
 
 # The console as a view over the CLI
 
-_Status: decided on 2026-12-18, not built: the console becomes a view over a JSON command line, built in the five steps under [Steps](#steps), the first of which is `alcove config show` and `alcove check`.
+_Status: decided on 2026-12-18, partly built: the console becomes a view over a JSON command line, built in the five steps under [Steps](#steps). The first step is built. Of the second, opening a configuration runs `alcove check`; the console still reads the file itself to fill in the steps.
 This note records why the console changes shape, the shape it takes, what it removes, and what the change costs.
 The design was drafted by an agent; the decision is the owner's, quoted under [Decision](#decision).
 See [docs/notes/README.md](README.md)._
@@ -29,7 +29,6 @@ That is the root of most console churn:
 - folder substitution and path conversion
 - console-side identity-file reads
 - a pre-mint read of a kept `alcove.yaml`
-- a credential chooser
 - per-kind remedy bindings in each app
 - web-app features withheld piecemeal
 - staleness questions

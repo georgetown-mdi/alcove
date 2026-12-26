@@ -154,6 +154,11 @@ const PATHS: Array<
         { update: UPDATE, previewDigest: PREVIEW_DIGEST },
         route.fetch,
       );
+      if (outcome.kind === "unconfirmed")
+        throw new Error(
+          "the pasted update's apply answered unconfirmed: the page could not " +
+            "tell whether the file was written",
+        );
       return { outcome, answeredBytes: route.answeredBytes() };
     },
   ],

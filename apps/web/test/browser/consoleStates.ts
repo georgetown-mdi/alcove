@@ -24,6 +24,8 @@ import {
   isInvitationReviewUrl,
 } from "@alcove/testkit/reviewedInvitation";
 
+import { checkBody } from "../utils/configurationCheckFixtures";
+
 import { acceptToken } from "./routeStates";
 import { mintedInvitationResponse } from "./consoleMint";
 
@@ -274,6 +276,7 @@ export function stubConsoleJobApi(
         },
         options.configStatus ?? 200,
       );
+    if (url === "/api/jobs/config/check") return jsonResponse(checkBody());
     if (url === "/api/jobs/config" && method === "POST")
       return jsonResponse({ written: true, unchanged: true });
     if (url.startsWith("/api/jobs/mounts/"))

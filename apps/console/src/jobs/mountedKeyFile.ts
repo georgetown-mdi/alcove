@@ -104,8 +104,7 @@ export function mountedRunKeyFilePath(
  * Which fault {@link checkedMountedKeyFilePath} would refuse a run
  * of the mounted configuration with, or undefined where the key file beside it
  * is usable or the configuration names a `key_store`, whose run reads no key
- * file: read when the configuration is opened, so the operator learns of it
- * then rather than when the run starts.
+ * file: read where the relay check is offered.
  */
 export function mountedKeyFileFault(
   dataRoot: string,

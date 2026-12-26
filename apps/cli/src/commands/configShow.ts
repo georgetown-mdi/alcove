@@ -14,12 +14,10 @@ import {
   turnEntryWrittenIndexes,
 } from "@alcove/connection-settings/connection";
 import { payloadColumnWrittenIndexes } from "@alcove/linkage-terms/linkageTermsSchema";
-import {
-  snakeizeKey,
-  snakeizeKeys,
-} from "@alcove/document-schema/camelizeKeys";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { keyNameForMessage } from "@alcove/untrusted-text/describeDecodeError";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ExchangeSpecAwaitingAddress } from "@alcove/core/config/exchangeSpec";
 import {
@@ -56,16 +54,16 @@ function isMapping(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-/** The setting's key as the file spells it: `a.b[0].c`. */
+/** The setting's key as it is printed: as the file spells it, `a.b[0].c`, each
+ * name cut after a colon ({@link keyNameForMessage}) and otherwise as written,
+ * so two settings can have one key. */
 function keyOf(path: readonly Segment[]): string {
   return path
-    .map((segment, index) =>
-      typeof segment === "number"
-        ? `[${segment}]`
-        : index === 0
-          ? segment
-          : `.${segment}`,
-    )
+    .map((segment, index) => {
+      if (typeof segment === "number") return `[${segment}]`;
+      const name = keyNameForMessage(segment);
+      return index === 0 ? name : `.${name}`;
+    })
     .join("");
 }
 
@@ -227,15 +225,13 @@ function isWithin(field: string, key: string): boolean {
   );
 }
 
-/** The problems of each setting by key, as the checks below find them. */
+/** The problems the checks below find by key, each at a key the schema names,
+ * which holds no colon. A placeholder is found in a setting's own value. */
 function problemsByKey(
   spec: ExchangeSpecAwaitingAddress,
   injectedKeys: readonly string[],
 ): Array<{ field: string; problem: ConfigSettingProblem }> {
   const found: Array<{ field: string; problem: ConfigSettingProblem }> = [];
-  for (const [key, value] of Object.entries(spec))
-    for (const field of configPlaceholderFields(value, [snakeizeKey(key)]))
-      found.push({ field, problem: "placeholder" });
   const server = (spec.connection as { server?: CredentialFields }).server;
   for (const { configField } of literalCredentials(server))
     found.push({ field: configField, problem: "typedCredential" });
@@ -263,6 +259,7 @@ export function configSettings(configFile: string): ConfigShowSetting[] {
   const asWritten = snakeizeKeys(document);
   const rereadLists = rereadListsOf(asWritten);
   const settings: ConfigShowSetting[] = [];
+  const holdingPlaceholder = new Set<ConfigShowSetting>();
   const setting = (
     path: readonly Segment[],
     source: ConfigSettingSource,
@@ -301,7 +298,13 @@ export function configSettings(configFile: string): ConfigShowSetting[] {
         : recordedFromInvitation(leaf.path)
           ? "invitation"
           : "file";
-    settings.push(setting(leaf.path, source, leaf.value));
+    const shown = setting(leaf.path, source, leaf.value);
+    settings.push(shown);
+    if (
+      !injected.includes(leaf) &&
+      configPlaceholderFields(leaf.value, []).length > 0
+    )
+      holdingPlaceholder.add(shown);
   }
   const listed = (key: string): boolean =>
     settings.some((shown) => isWithin(shown.key, key));
@@ -319,12 +322,11 @@ export function configSettings(configFile: string): ConfigShowSetting[] {
     injectedAuth.map(({ key }) => key),
   );
   return settings.map((shown) => {
-    const own =
-      shown.source === "default"
-        ? []
-        : problems
-            .filter(({ field }) => isWithin(field, shown.key))
-            .map(({ problem }) => problem);
+    if (shown.source === "default") return shown;
+    const own = problems
+      .filter(({ field }) => isWithin(field, shown.key))
+      .map(({ problem }) => problem);
+    if (holdingPlaceholder.has(shown)) own.unshift("placeholder");
     return own.length === 0 ? shown : { ...shown, problems: [...new Set(own)] };
   });
 }

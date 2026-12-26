@@ -14,7 +14,10 @@ import {
 } from "@alcove/connection-settings/connection";
 import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
-import { SFTP_CREDENTIAL_SETTING_NAMES } from "@alcove/party-files/configFilePaths";
+import {
+  SFTP_CREDENTIAL_SETTING_NAMES,
+  providerOptionName,
+} from "@alcove/party-files/configFilePaths";
 import { expandTilde } from "@alcove/party-files/fileUtils";
 
 /** The refusal of an `@path` reference whose file holds only whitespace. */
@@ -468,7 +471,11 @@ function resolveProviderOptionRefs(
     return Object.fromEntries(
       Object.entries(value as Record<string, unknown>).map(([key, entry]) => [
         key,
-        resolveProviderOptionRefs(entry, `${setting}.${key}`, asWritten),
+        resolveProviderOptionRefs(
+          entry,
+          providerOptionName(setting, key),
+          asWritten,
+        ),
       ]),
     );
   return value;

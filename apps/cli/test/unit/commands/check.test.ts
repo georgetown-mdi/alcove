@@ -185,6 +185,7 @@ describe("alcove check, a configuration with no problems", () => {
     expect(JSON.parse(json.stdout)).toEqual({
       version: CHECK_OUTPUT_VERSION,
       problems: [],
+      signing: { mode: "certificate", identityFile: "./identity.json" },
     });
     const report = await check();
     expect(report.exit).toBe("");
@@ -196,6 +197,26 @@ describe("alcove check, a configuration with no problems", () => {
       ).join("\n"),
     );
   });
+
+  test.each([
+    ["no signing block", undefined, { mode: "none" }],
+    [
+      "signing.mode: none and an identity file",
+      { mode: "none", identity_file: "./identity.json" },
+      { mode: "none", identityFile: "./identity.json" },
+    ],
+    [
+      "signing.mode: certificate and no identity file",
+      { mode: "certificate" },
+      { mode: "certificate" },
+    ],
+  ])(
+    "the line states the signing settings of a file with %s",
+    async (_file, signing, stated) => {
+      writeConfig({ ...filedropConfig(), signing });
+      expect((await checkJson()).signing).toEqual(stated);
+    },
+  );
 
   test("resolves a relative path against the configuration's folder", async () => {
     const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-cwd-"));
@@ -267,6 +288,7 @@ describe("alcove check, a Common ID in no linkage key", () => {
     expect(await checkJson()).toEqual({
       version: CHECK_OUTPUT_VERSION,
       problems: [],
+      signing: { mode: "none" },
     });
   });
 
@@ -512,7 +534,11 @@ describe("alcove check, the shared folder", () => {
       expect(await onlyProblem()).toEqual({
         setting: "connection.path",
         cause: { kind: "folderMissing", path: shown },
-        remedy: { kind: "mountFolder", folder: shown },
+        remedy: {
+          kind: "mountFolder",
+          folder: shown,
+          mountPoint: "/rendezvous",
+        },
       });
     });
 
@@ -544,6 +570,10 @@ describe("alcove check, the shared folder", () => {
           `    To fix, mount ${shown} so this process can reach it; in a ` +
             "container, mount it at that path.",
         ]);
+        expect((await onlyProblem()).remedy).toEqual({
+          kind: "mountFolder",
+          folder: shown,
+        });
       },
     );
   });
@@ -1680,13 +1710,21 @@ describe.each(["image", "native"] as const)(
     const signing = { mode: "certificate" };
 
     /** Both forms of a check with no problem, and the report's last line. */
-    async function lineWithNoProblem(config: object): Promise<string> {
+    async function lineWithNoProblem(config: {
+      signing?: { mode: string; identity_file?: string };
+    }): Promise<string> {
       writeConfig(config);
       const json = await check("--json");
       expect(json.exitCode).toBeUndefined();
       expect(JSON.parse(json.stdout)).toEqual({
         version: CHECK_OUTPUT_VERSION,
         problems: [],
+        signing: {
+          mode: config.signing?.mode ?? "none",
+          ...(config.signing?.identity_file !== undefined && {
+            identityFile: config.signing.identity_file,
+          }),
+        },
       });
       const report = await check();
       expect(report.exit).toBe("");

@@ -29,8 +29,8 @@ function SettingList({
         {heading}
       </Text>
       <List size="sm" withPadding listStyleType="disc" my={4}>
-        {rows.map((row) => (
-          <List.Item key={row.key}>
+        {rows.map((row, index) => (
+          <List.Item key={`${index} ${row.key}`}>
             <span className={styles.mono}>{row.key}</span>:{" "}
             <span className={styles.mono}>{row.value}</span>
             {row.problems.map((problem) => (

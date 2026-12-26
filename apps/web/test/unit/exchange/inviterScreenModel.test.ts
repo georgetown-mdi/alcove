@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
   editorFromCsv,
@@ -11,6 +12,10 @@ import {
 import { COMMON_ID_NEEDS_KEY_MESSAGE } from "@psi/authoring/advancedInviteValidation";
 import { reviewValidation } from "@psi/inviterModel";
 
+import {
+  UNCONFIRMED_WRITE_ALERTS,
+  configurationNotReopenedReason,
+} from "@console/mountedConfiguration";
 import { RUN_DIAGNOSTICS_DEFAULT } from "@psi/runDiagnosticsModel";
 
 import {
@@ -18,6 +23,7 @@ import {
   draftCanBeMatched,
   inviterScreenReducer,
   readFileAnnouncement,
+  unconfirmedWriteAlert,
   unmatchableFileAlert,
 } from "@exchange/inviterScreenModel";
 import { inviterServerJobConfig } from "@exchange/inviterServerJob";
@@ -29,6 +35,7 @@ import type {
 import type { AcquiredCsv } from "@psi/inviterEditor";
 import type { AlertContent } from "@components/csvIntake";
 import type { GeneratedInvitation } from "@psi/invitation";
+import type { MountedConfigurationAnswer } from "@psi/jobClient/mountedConfigClient";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
 
@@ -696,5 +703,120 @@ describe("what a voided commit can still compose", () => {
       kind: "workFile",
       name: csv.fileName,
     });
+  });
+});
+
+describe("a write of the opened configuration whose answer is lost", () => {
+  function openedAs(name: string): MountedConfigurationAnswer {
+    return {
+      kind: "opened",
+      document: {
+        channel: "webrtc",
+        signalingServer: "wss://signal.example.org/api/",
+        linkageTerms: getDefaultLinkageTerms(name),
+      },
+      carriedThrough: [],
+      warnings: [],
+    };
+  }
+  const READING = { type: "mounted-configuration-reading" } as const;
+  const OPENED = {
+    type: "mounted-configuration-read",
+    answer: openedAs("County Health"),
+  } as const;
+  const REOPENED = {
+    type: "mounted-configuration-read",
+    answer: openedAs("State Health"),
+  } as const;
+  const LOST = {
+    type: "configuration-write-unconfirmed",
+    write: "terms-apply",
+  } as const;
+  const opened = () => withFile("Dana Okafor", READING, OPENED);
+  const heldName = (state: InviterScreenState) =>
+    state.loadedConfiguration?.linkageTerms.identity;
+  const reduce = (
+    state: InviterScreenState,
+    ...actions: Array<InviterScreenAction>
+  ) => actions.reduce(inviterScreenReducer, state);
+
+  test.each(["save", "terms-update", "terms-apply"] as const)(
+    "a lost %s holds the steps, a read that fails keeps the hold, and one that opens the file ends it",
+    (write) => {
+      const before = opened();
+      const held = reduce(before, {
+        type: "configuration-write-unconfirmed",
+        write,
+      });
+      expect(held.createAlert).toMatchObject({
+        ...UNCONFIRMED_WRITE_ALERTS[write],
+        reopensConfiguration: true,
+      });
+      expect(held.editor).toBe(before.editor);
+
+      const failed = reduce(held, READING, {
+        type: "mounted-configuration-read",
+        answer: { kind: "refused", error: "Not an Alcove file." },
+      });
+      expect(failed.mountedConfiguration.status).toBe("opened");
+      expect(failed.editor).toBe(before.editor);
+      expect(failed.createAlert).toMatchObject(UNCONFIRMED_WRITE_ALERTS[write]);
+      expect(unconfirmedWriteAlert(failed)?.unconfirmedWrite.read).toEqual({
+        status: "refused",
+        error: "Not an Alcove file.",
+      });
+
+      const reopened = reduce(failed, READING, REOPENED);
+      expect(reopened.createAlert).toBeUndefined();
+      expect(heldName(reopened)).toBe("State Health");
+    },
+  );
+
+  test("no other alert replaces it, and a mint does not clear it", () => {
+    const state = reduce(
+      opened(),
+      LOST,
+      { type: "mint-started" },
+      { type: "mint-failed", alert: ALERT },
+      { type: "mint-finished" },
+    );
+    expect(state.createAlert).toMatchObject(
+      UNCONFIRMED_WRITE_ALERTS["terms-apply"],
+    );
+  });
+
+  test.each([
+    { type: "loaded-configuration-discarded" },
+    { type: "started-over" },
+  ] as const)("$type ends it", (action) => {
+    expect(reduce(opened(), LOST, action).createAlert).toBeUndefined();
+  });
+
+  test("an answer lost once the configuration was closed holds nothing", () => {
+    const closed = reduce(opened(), { type: "loaded-configuration-discarded" });
+    expect(reduce(closed, LOST)).toBe(closed);
+  });
+
+  test("a read begun before the answer was lost does not end it", () => {
+    const held = reduce(opened(), READING, LOST);
+    expect(held.mountedConfiguration.status).toBe("opened");
+    const landed = reduce(held, REOPENED);
+    expect(heldName(landed)).toBe("State Health");
+    expect(unconfirmedWriteAlert(landed)?.unconfirmedWrite).toEqual({
+      read: { status: "unread" },
+    });
+    expect(reduce(landed, READING, REOPENED).createAlert).toBeUndefined();
+  });
+
+  test("the reason a file did not open is shown escaped, and none for a read that has not failed", () => {
+    expect(
+      configurationNotReopenedReason({ status: "refused", error: "a\u202eb" }),
+    ).toBe("a\\u202eb");
+    for (const status of ["absent", "unavailable"] as const)
+      expect(configurationNotReopenedReason({ status })).toMatch(
+        /open(ing alcove.yaml| it) again/,
+      );
+    for (const status of ["unread", "reading"] as const)
+      expect(configurationNotReopenedReason({ status })).toBeUndefined();
   });
 });

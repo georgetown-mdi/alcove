@@ -16,14 +16,16 @@ import {
  * - `proposal-changed`: the partner's proposed terms changed after the run
  *   showed them, so nothing was applied.
  * - `busy`: an apply is running, or the run has not finished closing.
- * - `unavailable`: the console holds no proposal for this run to apply.
- * - `error`: anything else, a request that did not complete included.
+ * - `unavailable`: the console holds no proposal for this run to apply, which
+ *   is also its answer once the proposal was applied.
+ * - `error`: anything else, a request that did not complete included, so the
+ *   file may have been written.
  */
 export type TermsProposalApplyOutcome =
   | { kind: "applied"; cliWarning?: string }
   | { kind: TermsProposalApplyFailure };
 
-/** An outcome of {@link TermsProposalApplyOutcome} that applied nothing. */
+/** An outcome of {@link TermsProposalApplyOutcome} other than `applied`. */
 export type TermsProposalApplyFailure =
   | "refused"
   | "configuration-changed"
@@ -63,7 +65,7 @@ export async function applyJobTermsProposal(
   if (!isRecord(body)) return { kind: "error" };
   const { status, cliWarning } = body;
   // The file is written, so a warning of another type is dropped rather than
-  // answered as `error`, which says nothing was written.
+  // answered as `error`.
   if (status === "applied")
     return typeof cliWarning === "string"
       ? { kind: "applied", cliWarning }

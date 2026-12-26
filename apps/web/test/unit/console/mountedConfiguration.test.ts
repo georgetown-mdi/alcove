@@ -8,7 +8,6 @@ import {
   CONFIGURATION_READ_UNAVAILABLE,
   CONFIGURATION_SAVED,
   CONFIGURATION_SAVE_BUSY,
-  CONFIGURATION_SAVE_UNAVAILABLE,
   IN_PLACE_IDENTITY_WRITTEN_NOTICE,
   MOUNTED_CONFIGURATION_UNREAD,
   NO_CONFIGURATION_IN_FOLDER,
@@ -50,10 +49,13 @@ import {
   runsOpenedConfiguration,
   termsNotAppliedNotice,
   unsuppliedCredentialWithheldReason,
+  withConfigurationCheck,
   withPendingCredentials,
   withTermsNotApplied,
 } from "@console/mountedConfiguration";
 import { SAVE_AND_MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
+
+import { keyFileFaultCheck } from "../../utils/configurationCheckFixtures";
 
 import type {
   DisclosedExchangeDocument,
@@ -310,7 +312,10 @@ describe("a webrtc configuration stating a relay", () => {
   test("only a save that wrote and changed the file rewrote it", () => {
     expect(configurationRewritten({ kind: "written" })).toBe(true);
     expect(
-      configurationRewritten({ kind: "written", reopenRefusal: "Not valid." }),
+      configurationRewritten({
+        kind: "written",
+        reopenRefusal: "Not valid.",
+      }),
     ).toBe(true);
     expect(configurationRewritten({ kind: "written", unchanged: true })).toBe(
       false,
@@ -340,10 +345,6 @@ describe("a webrtc configuration stating a relay", () => {
         HAND_BACK,
       ),
     ).toEqual({ status: "failed", message: "Change them." });
-    expect(configurationSaveState({ kind: "unavailable" }, HAND_BACK)).toEqual({
-      status: "failed",
-      message: CONFIGURATION_SAVE_UNAVAILABLE,
-    });
     expect(
       configurationSaveState({ kind: "written", unchanged: true }, HAND_BACK),
     ).toEqual({
@@ -413,7 +414,7 @@ describe("a webrtc configuration stating a relay", () => {
     expect(configurationSaveShown(saved, undefined)).toEqual({
       status: "idle",
     });
-    const failed = configurationSaveState({ kind: "unavailable" }, HAND_BACK);
+    const failed = configurationSaveState({ kind: "busy" }, HAND_BACK);
     expect(
       configurationSaveShown(failed, { ...HAND_BACK, csvDelimiter: ";" }),
     ).toEqual(failed);
@@ -1149,7 +1150,7 @@ describe("the terms of an opened configuration changed here", () => {
 
   test("a key file the update cannot use offers no save and update", () => {
     const warning = editedTermsWarning(
-      { ...conducted, keyFileFault: "absent" } as MountedConfigurationState,
+      withConfigurationCheck(conducted, keyFileFaultCheck("absent")),
       { termsEdited: true, continuesOpenedExchange: true },
     );
     expect(warning?.savesAndMakesUpdate).toBe(false);
@@ -1190,10 +1191,10 @@ describe("an opened configuration whose key file would refuse its run", () => {
     fault: "absent" | "invalid" | "newer" = "absent",
     channel: DisclosedExchangeDocument["channel"] = "filedrop",
   ) {
-    return mountedConfigurationRead({
-      ...opened({ channel }),
-      keyFileFault: fault,
-    } as MountedConfigurationAnswer).state;
+    return withConfigurationCheck(
+      mountedConfigurationRead(opened({ channel })).state,
+      keyFileFaultCheck(fault),
+    );
   }
 
   test.each(["filedrop", "webrtc", "sftp"] as const)(

@@ -50,17 +50,16 @@ function termsApplyCommand(
   );
 }
 
-/** What the run step says after an apply that did not write the file, and
- * the `alcove terms apply` command its message points to, where it names
- * one. */
+/** What the run step says after an apply not answered as applied, and the
+ * `alcove terms apply` command its message points to, where it names one. */
 export interface TermsApplyOutcomeMessage {
   message: string;
   command?: WorkingFolderCommandLines;
 }
 
 /**
- * What the run step says after an apply of a run's proposal that did not
- * write the file, by outcome. Each states what happened and what to do.
+ * What the run step says after an apply of a run's proposal not answered as
+ * applied, by outcome. Each states what happened and what to do.
  */
 export function termsApplyOutcomeMessage(
   outcome: TermsProposalApplyFailure,
@@ -99,9 +98,10 @@ export function termsApplyOutcomeMessage(
     case "error":
       return {
         message:
-          "The change could not be applied and alcove.yaml was not changed. " +
-          "Start over, or apply it from the command line with the command " +
-          "below for your system.",
+          "The console did not confirm that the change was applied to " +
+          "alcove.yaml. Check the terms in that file. If they do not show " +
+          "the change, apply it from the command line with the command below " +
+          "for your system. Then start over, which opens alcove.yaml again.",
         command: termsApplyCommand(proposal),
       };
   }

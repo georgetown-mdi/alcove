@@ -24,7 +24,10 @@ import {
   payloadColumnWrittenIndexes,
   safeParseLinkageTermsTheReaderWrote,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import { unreadKeyIssues } from "@alcove/document-schema/unreadKeys";
+import {
+  SPACE_AFTER_COLON_STEP,
+  unreadKeyIssues,
+} from "@alcove/document-schema/unreadKeys";
 import {
   camelizeKeys,
   MAX_NESTING_DEPTH,
@@ -869,6 +872,43 @@ test("a strict block names its unrecognized key as the file spells it too", () =
     );
     expect(() => parseExchangeSpec(spec)).toThrow("zz_probe_key");
   }
+});
+
+test("a key with no space after its colon is named up to the colon", () => {
+  const refused = (keys: Record<string, unknown>) =>
+    safeParseExchangeSpec({ ...minimalSpec, ...keys }).error!;
+  const typed = refused({ "password:held_Value: x": null });
+  expect(typed.issues).toEqual([
+    {
+      code: "unrecognized_keys",
+      keys: ["password:"],
+      path: [],
+      message:
+        'Unrecognized key: "password:". Put a space after the colon, between ' +
+        "the setting's name and its value",
+    },
+  ]);
+  expect(typed.message).not.toMatch(/held/);
+  expect(possiblyNewerSettingIssues(typed.issues)).toEqual([]);
+
+  const both = refused({ "password:held_Value": null, zz_probe_key: 1 });
+  expect(both.issues[0].message).toBe(
+    'Unrecognized keys: "password:", "zz_probe_key". ' +
+      SPACE_AFTER_COLON_STEP +
+      NEWER_EXCHANGE_FILE_HINT,
+  );
+  expect(possiblyNewerSettingIssues(both.issues)).toEqual([
+    expect.objectContaining({ keys: ["zz_probe_key"] }),
+  ]);
+
+  const folded = refused({ "password:held_a": 1, "password:heldA": 1 });
+  expect(folded.message).not.toMatch(/held/);
+
+  const under = refused({ "password:held_Value": { a_b: 1, aB: 2 } });
+  expect(under.issues).toEqual([
+    expect.objectContaining({ path: ["password:"], keys: ["a_b", "aB"] }),
+  ]);
+  expect(under.message).not.toMatch(/held/);
 });
 
 test("only a version above this build's is refused as a newer file", () => {

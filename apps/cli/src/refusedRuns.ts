@@ -5,6 +5,7 @@
 // it only writes its files (docs/CLI.md, "When an acceptance runs the
 // exchange").
 
+import { refusedTermsRemedy } from "@alcove/failure-causes/checkProblem";
 import {
   adoptedTermsRefusals,
   everyRunRefusals,
@@ -101,12 +102,10 @@ export function ownTermsRemedy(
   refusals: ReadonlyArray<Pick<OwnTermsRefusal, "setting">>,
   fromInvitation: boolean,
 ): string {
-  const settings = [...new Set(refusals.map(({ setting }) => setting))].join(
-    " and ",
+  return refusedTermsRemedy(
+    refusals.map(({ setting }) => setting),
+    fromInvitation,
   );
-  return fromInvitation
-    ? `Agree with your partner on a correction to ${settings}, then set the exchange up from a new invitation.`
-    : `Agree with your partner on a correction to ${settings}: one of you changes it and runs 'alcove terms update', and the other applies that with 'alcove terms apply'.`;
 }
 
 /**

@@ -209,8 +209,9 @@ export function newerFormatVersionMessage(
 
 /**
  * The refusal of members this build does not read. Each name comes from the
- * file and is composed raw, fitted to one value's budget; the display sink
- * escapes it (CONTRIBUTING.md, Operator-facing escaping).
+ * file and is composed raw, cut after a colon and fitted to one value's budget
+ * ({@link fittedPathSegment}); the display sink escapes it (CONTRIBUTING.md,
+ * Operator-facing escaping).
  */
 export function newerFormatMemberMessage(
   fileName: string,

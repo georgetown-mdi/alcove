@@ -33,9 +33,13 @@
  * it never enters a message.
  */
 
+import {
+  snakeizeKey,
+  snakeizeKeyForDisplay,
+} from "@alcove/document-schema/camelizeKeys";
 import { connectionFromLocator } from "@alcove/core/config/exchangeFile";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
+import { keyNameForMessage } from "@alcove/untrusted-text/describeDecodeError";
 
 import {
   CREDENTIAL_FILE_FIELDS,
@@ -235,17 +239,18 @@ export function connectionFieldsNotHeld(
   const serverFields =
     typeof server === "object" && server !== null ? Object.keys(server) : [];
   return [
-    ...outside.map((field) => snakeizeKey(field)),
+    ...outside.map((field) => snakeizeKeyForDisplay(field)),
     ...serverFields
       .filter((field) => !held.server.has(field))
-      .map((field) => `server.${snakeizeKey(field)}`),
+      .map((field) => `server.${snakeizeKeyForDisplay(field)}`),
   ].sort();
 }
 
 /**
  * The keys a FILE's own `connection.server` block holds outside what a
- * configuration on the connection's channel holds, named verbatim under the
- * block and sorted. The shared exchange-file schema's server blocks are not
+ * configuration on the connection's channel holds, named under the block as
+ * the file spells them, cut after a colon ({@link keyNameForMessage}), and
+ * sorted. The shared exchange-file schema's server blocks are not
  * strict, so a key outside one is stripped by the parse and never reaches
  * {@link connectionFieldsNotHeld}: reading the document the operator wrote is
  * what refuses such a line rather than trimming it away. The allowlist is
@@ -264,7 +269,7 @@ export function serverFieldsNotHeld(
   ]);
   return Object.keys(server)
     .filter((field) => !allowed.has(field))
-    .map((field) => `server.${field}`)
+    .map((field) => `server.${keyNameForMessage(field)}`)
     .sort();
 }
 
@@ -327,7 +332,8 @@ function isProviderOptionCredentialKey(key: string): boolean {
 
 /**
  * The values a `provider_options` map states, walked through every key at every
- * depth and named by dotted key path (an array element by its array's path).
+ * depth and named by dotted key path (an array element by its array's path),
+ * each key cut after a colon ({@link keyNameForMessage}).
  * The whole value under a credential key is one credential position, whatever
  * its type; every other string is transport tuning.
  */
@@ -338,11 +344,12 @@ function providerOptionValues(
   if (Array.isArray(value))
     return value.flatMap((item) => providerOptionValues(path, item));
   if (typeof value === "object" && value !== null)
-    return Object.entries(value).flatMap(([key, nested]) =>
-      isProviderOptionCredentialKey(key)
-        ? [{ field: `${path}.${key}`, value: nested, credential: true }]
-        : providerOptionValues(`${path}.${key}`, nested),
-    );
+    return Object.entries(value).flatMap(([key, nested]) => {
+      const field = `${path}.${keyNameForMessage(key)}`;
+      return isProviderOptionCredentialKey(key)
+        ? [{ field, value: nested, credential: true }]
+        : providerOptionValues(field, nested);
+    });
   return typeof value === "string"
     ? [{ field: path, value, credential: false }]
     : [];

@@ -1,0 +1,67 @@
+import { describe, expect, test } from "vitest";
+
+import {
+  changeSettingStep,
+  grantAccessStep,
+  LOCAL_CHECK_CAUSE_SENTENCES,
+  mountFolderStep,
+  mountPointStep,
+} from "../src/checkProblem.ts";
+
+const SUBJECT = "/work/subject";
+
+describe("the sentence of each cause", () => {
+  test.each(Object.entries(LOCAL_CHECK_CAUSE_SENTENCES))(
+    "%s is a whole sentence naming what it is about",
+    (kind, sentence) => {
+      const text = sentence(SUBJECT);
+      expect(text).toMatch(/^[A-Z/].*\.$/);
+      expect(text.includes(SUBJECT)).toBe(kind !== "connectionRoleMissing");
+    },
+  );
+});
+
+describe("the steps", () => {
+  test("a setting to change is named, and a missing role and refused terms have steps of their own", () => {
+    expect(changeSettingStep("notAFile", "signing.identity_file", false)).toBe(
+      "set signing.identity_file in the config file.",
+    );
+    expect(
+      changeSettingStep("connectionRoleMissing", "connection.role", false),
+    ).toContain("role: acceptor");
+    expect(
+      changeSettingStep("termsRefused", "linkage_terms.output", false),
+    ).toContain("alcove terms update");
+    expect(
+      changeSettingStep("termsRefused", "linkage_terms.output", true),
+    ).toContain("from a new invitation");
+  });
+
+  test("a folder to mount says why where it holds the key file", () => {
+    expect(mountFolderStep("folderMissing", "/work", false)).toContain(
+      "mount /work so this process can reach it",
+    );
+    expect(mountFolderStep("folderUnreachable", "/work", true)).toContain(
+      "saves the rotated key there",
+    );
+    expect(mountFolderStep("keyFileMounted", "/work", true)).toBe(
+      "mount the folder /work instead of the key file alone.",
+    );
+  });
+
+  test("a folder the image has a mount point for is offered both", () => {
+    expect(mountPointStep("/sync", "/rendezvous", "connection.path")).toBe(
+      "mount the folder at /sync, or mount it at /rendezvous and set " +
+        "connection.path to /rendezvous in the config file.",
+    );
+  });
+
+  test("access is asked for as the cause needs it", () => {
+    expect(grantAccessStep("folderUnreachable", "/work")).toContain(
+      "read and write in /work",
+    );
+    expect(grantAccessStep("fileUnreadable", "/work/f")).toContain(
+      "to read /work/f",
+    );
+  });
+});
