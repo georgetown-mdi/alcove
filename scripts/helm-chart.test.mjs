@@ -591,6 +591,12 @@ describe(`the chart's values${HELM_NOTE}`, () => {
     });
     expect(inConfig.status).not.toBe(0);
     expect(inConfig.stderr).toMatch(/holds a key_store block/);
+    const inConfigCamel = helm(["template", "alcove"], {
+      ...keyStoreValues,
+      config: { alcoveYaml: "keyStore:\n  backend: vault\n" },
+    });
+    expect(inConfigCamel.status).not.toBe(0);
+    expect(inConfigCamel.stderr).toMatch(/holds a key_store block/);
     const existing = helm(["template", "alcove"], {
       keyStore,
       config: { existingConfigMap: "mine" },

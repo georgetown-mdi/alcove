@@ -72,7 +72,7 @@ empty are left out, so the CLI applies its own defaults.
 {{/* The alcove.yaml the chart's ConfigMap holds: the configuration as given, and the key_store block when keyStore is set. */}}
 {{- define "alcove.configYaml" -}}
 {{- if include "alcove.usesKeyStore" . -}}
-{{- if regexMatch "(?m)^key_store[ \t]*:" .Values.config.alcoveYaml -}}
+{{- if regexMatch "(?m)^(key_store|keyStore)[ \t]*:" .Values.config.alcoveYaml -}}
 {{- fail "config.alcoveYaml holds a key_store block and keyStore.backend is set: remove the block, and the chart writes it from the keyStore values" -}}
 {{- end -}}
 {{- printf "%s\n%s\n" (.Values.config.alcoveYaml | trimSuffix "\n") (include "alcove.keyStoreBlock" .) -}}
