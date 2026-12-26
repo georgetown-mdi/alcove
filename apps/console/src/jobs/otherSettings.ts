@@ -56,7 +56,9 @@ const CARD_SETTINGS: Readonly<Record<OpenedChannel, ReadonlySet<string>>> = {
   webrtc: new Set(WEBRTC_CARD_SETTINGS.map((name) => CARD_SETTING_KEYS[name])),
 };
 
-/** The terms blocks, each edited on the page's own steps. */
+/** The terms blocks, each edited on the page's own steps. The page names the
+ * settings inside one that no step edits (`termsSettingsWithNoControl`,
+ * apps/web/src/console/loadedConfig.ts). */
 const STEP_BLOCKS: Readonly<Record<TermsBlockName, true>> = {
   linkage_terms: true,
   metadata: true,

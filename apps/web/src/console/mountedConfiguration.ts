@@ -1177,8 +1177,8 @@ function nameList(fields: ReadonlyArray<string>): string {
 
 /**
  * The held settings the notice names: the load's own list, less each terms
- * setting the draft's terms no longer state once the loaded terms reached the
- * input file ({@link RunDisclosure.termsSettingsStated}).
+ * setting the draft no longer states once the loaded terms reached the input
+ * file ({@link RunDisclosure.termsSettingsStated}).
  */
 function carriedThroughStated(
   fields: ReadonlyArray<string>,
@@ -1337,10 +1337,10 @@ export function columnsNotCoveredNotice(
 /** What the run the console holds states, read by the notices beside an opened
  * configuration. Absent until an input file is read. */
 export interface RunDisclosure {
-  /** The terms settings with no control that the terms this draft builds
-   * state (`termsSettingsStatedBy`), once the open configuration's terms have
+  /** The terms settings with no control that this draft states
+   * (`termsSettingsStatedBy`), once the open configuration's terms have
    * reached the input file. Absent before then, where the load's own list is
-   * named, since the terms hold each setting once they reach it. */
+   * named, since the draft holds each setting once they reach it. */
   termsSettingsStated?: ReadonlyArray<string>;
   /** The common ID fields this draft has no column chosen for
    * (`commonIdsToBind`), by name, over the same span. */
@@ -1460,7 +1460,7 @@ export function mountedConfigurationRead(answer: MountedConfigurationAnswer): {
           carriedThrough: [
             ...new Set([
               ...answer.carriedThrough,
-              ...termsSettingsWithNoControl(loaded.linkageTerms),
+              ...termsSettingsWithNoControl(loaded),
             ]),
           ].sort(),
           warnings: answer.warnings,
