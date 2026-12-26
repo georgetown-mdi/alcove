@@ -269,6 +269,8 @@ test("help on a 40-column terminal keeps every command and option name whole", a
     expect(wide).toContain("--help");
     expect(optionNames(await helpAt(command, 40)), command).toEqual(wide);
   }
+  // A pty with no window size set reports 0 columns.
+  expect(await helpAt("", 0)).toBe(await helpAt("", 80));
 });
 
 test("top-level help puts every quick-exchange option in a named group", async () => {

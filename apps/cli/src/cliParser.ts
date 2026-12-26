@@ -175,7 +175,7 @@ const HELP_WIDTH = 80;
  * and mixes the pieces with their descriptions.
  */
 function helpWrapWidth(columns: number | undefined): number | null {
-  return columns !== undefined && columns < HELP_WIDTH ? null : HELP_WIDTH;
+  return columns && columns < HELP_WIDTH ? null : HELP_WIDTH;
 }
 
 /**
