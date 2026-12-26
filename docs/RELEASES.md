@@ -76,7 +76,8 @@ The v2 signing certificate, signing identity and signed receipt add an ML-DSA-87
 ## How long a release stays published
 
 - **A beta is removed 90 days after the version that replaces it is published**, whether that is the next beta or the final release. Its images, on ghcr.io and Docker Hub alike, its Helm chart, and its GitHub Release are removed ([step 13](#13-date-the-replaced-beta-and-remove-it-when-due)).
-- **A beta with a serious security problem can be removed sooner**, by the same steps. The problem itself is handled by the [incident response runbook](INCIDENT_RESPONSE.md).
+- **A beta with a serious security problem can be removed sooner**, by the same steps. A beta that `latest` or `latest-fips` still names on either registry is not removed: publish its replacement first, which moves them (before the first final release, [a prerelease does](#prereleases)). The problem itself is handled by the [incident response runbook](INCIDENT_RESPONSE.md).
+- **Release candidates.** This rule covers betas; no release candidate has been published, and the rule for one is to be set before the first.
 - **A finished release is never removed**, 0.9.0 included. A finished release is `X.Y.Z` with no `-beta.N` or `-rc.N`. Its images, chart, GitHub Release, and tag stay.
 - **An old finished release is marked as no longer supported.** When it leaves the [supported versions](../SECURITY.md#supported-versions), add this as the first line of its GitHub Release's notes, with the current version in both places:
 
@@ -89,12 +90,12 @@ The v2 signing certificate, signing identity and signed receipt add an ML-DSA-87
 | v0.9.0-beta.1 | v0.9.0-beta.2, published 2026-12-17 | 2027-03-17 |
 | v0.9.0-beta.2 | Not replaced yet | 90 days after the version that replaces it is published |
 
-### What stays after a beta is removed
+### What stays and what goes when a beta is removed
 
 - **The git tag.** It stays, signed, and checks as under [Source integrity](#source-integrity).
 - **The GitHub Release's files** go with the release: the setup scripts, the SBOM, and the hosted application's manifest and its bundle.
 - **The SBOM** is neither signed nor attested. It can be written again from the tag ([SBOM](#software-bill-of-materials-sbom)).
-- **Signatures and provenance.** The steps delete no signature or signed build provenance: not the registries' `sha256-<hex>` entries, GitHub's attestation store, or the entry in Rekor's public log. Whether a registry drops a signature it holds for an image when that image is deleted has not been tried. The provenance BuildKit attaches inside an image's index goes with the image.
+- **Signatures and provenance.** The steps delete no signature or signed build provenance: not the entries under ghcr.io's `sha256-<hex>` tags, what Docker Hub serves on the OCI referrers route, GitHub's attestation store, or the entry in Rekor's public log. Whether a registry drops a signature it holds for an image when that image is deleted has not been tried. The provenance BuildKit attaches inside an image's index goes with the image.
 
 What a person who still has the image can verify:
 
@@ -604,7 +605,7 @@ This step is for a release that replaces a beta. Nothing removes a release by it
 
 **On or after that date**, take the following in order.
 
-1. **Ask whether a pilot partner still runs the beta**, before removing it.
+1. **Ask whether a pilot partner still runs the beta**, before removing it. If one does, the owner decides whether to postpone the removal, before anything is removed.
 2. **Move what names it.** Search for the version, and for each image digest its GitHub Release notes list:
 
    ```sh
@@ -614,7 +615,7 @@ This step is for a release that replaces a beta. Nothing removes a release by it
    Move each file that downloads the beta, or checks against it on a registry, to a later release, and merge that before removing anything. A mention in a test, in code that names what an older release did, or in a record of a past run stays as written. For v0.9.0-beta.2, move at least:
    - `scripts/release-read-back-live.mjs`, which pins its digests and reads them from both registries on a pull request, and the description of that test under [The release verification](#the-release-verification);
    - `support/windows-network-filedrop/README.md`, whose download commands name its GitHub Release's files. Step 2 moves them at each release.
-3. **The owner removes it**, with the rights to delete from the `georgetown-mdi` packages on ghcr.io and the `gumdi` organization on Docker Hub.
+3. **The owner removes it**, with the rights to delete from the `georgetown-mdi` packages on ghcr.io and the `gumdi` organization on Docker Hub. Remove no beta that `latest` or `latest-fips` still names on either registry: publish its replacement first.
    1. **List what to delete.** Copy the digests from the release notes. For each image, `alcove:X.Y.Z-beta.N`, `alcove:X.Y.Z-beta.N-fips`, and `alcove-sftp-relay:X.Y.Z-beta.N`, also copy the digest of every manifest its index lists:
 
       ```sh
@@ -622,17 +623,19 @@ This step is for a release that replaces a beta. Nothing removes a release by it
       ```
 
       For the chart, `helm pull oci://ghcr.io/georgetown-mdi/alcove-chart --version X.Y.Z-beta.N` prints its `Digest:`. v0.9.0-beta.1 has the two `alcove` images alone: no SFTP relay image and no chart. To keep a copy of the SBOM or another of the release's files, download it too.
-   2. **Wait out a verification run.** `gh run list --workflow verify-release.yaml --limit 5` must show no run in progress: a daily run that has already listed the release reports its missing images.
-   3. **Delete the GitHub Release first**, and keep its tag, which `--cleanup-tag` would delete:
+   2. **Check the `latest` tags.** Run `docker buildx imagetools inspect` on `alcove:latest`, `alcove:latest-fips`, and `alcove-sftp-relay:latest`, under both `ghcr.io/georgetown-mdi` and `docker.io/gumdi`. No digest they print may be one listed above; where one is, stop and publish the replacement.
+   3. **Wait out a verification run.** `gh run list --workflow verify-release.yaml --limit 5` must show no run in progress: a daily run that has already listed the release reports its missing images.
+   4. **Delete the GitHub Release first**, and keep its tag, which `--cleanup-tag` would delete:
 
       ```sh
       gh release delete vX.Y.Z-beta.N
       ```
 
       The [daily re-check](#the-daily-re-check) reads the published GitHub Releases, so from here it does not read this one. Deleting the images first would leave a release it reports as failed.
-   4. **ghcr.io.** Under <https://github.com/orgs/georgetown-mdi/packages>, in each of the packages `alcove`, `alcove-sftp-relay`, and `alcove-chart`, delete the versions tagged `X.Y.Z-beta.N` and, in `alcove`, `X.Y.Z-beta.N-fips`, then the versions of the other digests listed above. Delete no version that also has another tag, such as `latest`. Leave the `sha256-<hex>` tags, which hold signatures.
-   5. **Docker Hub.** Delete the tag `X.Y.Z-beta.N` at <https://hub.docker.com/r/gumdi/alcove/tags> (there `X.Y.Z-beta.N-fips` too), <https://hub.docker.com/r/gumdi/alcove-sftp-relay/tags>, and <https://hub.docker.com/r/gumdi/alcove-chart/tags>.
-   6. **Check both registries.** Run `docker buildx imagetools inspect` on each listed digest, as `ghcr.io/georgetown-mdi/alcove@sha256:...` and `docker.io/gumdi/alcove@sha256:...`, and likewise for the SFTP relay; for the chart, `helm pull oci://ghcr.io/georgetown-mdi/alcove-chart@sha256:...` and the same on `registry-1.docker.io/gumdi`. Each must fail. No removal from either registry has been tried, so where one succeeds, the manifest is still there: delete it too.
+   5. **ghcr.io.** Under <https://github.com/orgs/georgetown-mdi/packages>, in each of the packages `alcove`, `alcove-sftp-relay`, and `alcove-chart`, delete the versions tagged `X.Y.Z-beta.N` and, in `alcove`, `X.Y.Z-beta.N-fips`, then the versions of the other digests listed above. Delete no version that also has another tag, such as `latest`, and no manifest that an index being kept lists. Leave the `sha256-<hex>` tags, which hold signatures.
+   6. **Docker Hub.** Delete the tag `X.Y.Z-beta.N` at <https://hub.docker.com/r/gumdi/alcove/tags> (there `X.Y.Z-beta.N-fips` too), <https://hub.docker.com/r/gumdi/alcove-sftp-relay/tags>, and <https://hub.docker.com/r/gumdi/alcove-chart/tags>.
+   7. **Check both registries.** Run `docker buildx imagetools inspect` on each listed digest, as `ghcr.io/georgetown-mdi/alcove@sha256:...` and `docker.io/gumdi/alcove@sha256:...`, and likewise for the SFTP relay; for the chart, `helm pull oci://ghcr.io/georgetown-mdi/alcove-chart@sha256:...` and the same on `registry-1.docker.io/gumdi`. Each must fail with the registry's not-found answer. Any other error, such as a network failure, a refused login, or a pull limit, does not show the removal: run that check again. No removal from either registry has been tried, so where one succeeds, the manifest is still there. On ghcr.io, delete it too. For Docker Hub, this repository records no way that has been tried to delete an untagged manifest, so while one is still served there, the removal is not finished: whoever does the first removal finds the way and writes it here.
+   8. **Record it.** Once every check fails that way, by a pull request into `staging`, change the beta's row in the table under [How long a release stays published](#how-long-a-release-stays-published) to the date it was removed, and correct each sentence on this page that says it is published.
 
 ## The post-release checks
 

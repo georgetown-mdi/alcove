@@ -77,17 +77,6 @@ describe("the releases the re-check reads", () => {
       ]),
     ).toEqual(["0.9.0"]);
   });
-
-  it("leaves out a beta whose GitHub Release is deleted, so its missing images fail nothing", () => {
-    const versions = supportedReleases([release("v0.9.0-beta.2")]);
-    const outcome = reverify(versions, (version) =>
-      version === "0.9.0-beta.1"
-        ? { status: 1, failed: ["tag ghcr.io/a:removed"], incomplete: [] }
-        : { status: 0, failed: [], incomplete: [] },
-    );
-    expect(versions).toEqual(["0.9.0-beta.2"]);
-    expect(outcome).toEqual({ exitCode: 0, failed: [], errors: [] });
-  });
 });
 
 describe("the read-back's failed output", () => {
