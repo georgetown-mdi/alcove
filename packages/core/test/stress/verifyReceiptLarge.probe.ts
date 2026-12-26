@@ -1,10 +1,10 @@
 // One exchange record built and then verified from a re-supplied input of
 // <rows> rows, each matched once, as the deduplicating side of the
-// whole-exchange figures in docs/spec/PROTOCOL.md: first through the input's
-// identifier column, then with the result's first column as the row index.
-// Run in its own process so it can raise its heap and its peak resident set is
-// its own: `verifyReceiptLarge.stress.test.ts` spawns it and reads the one
-// JSON line it prints.
+// whole-exchange figures in docs/spec/LINKAGE_MEMORY.md: first through the
+// input's identifier column, then with the result's first column as the row
+// index. Run in its own process so it can raise its heap and its peak resident
+// set is its own: `verifyReceiptLarge.stress.test.ts` spawns it and reads the
+// one JSON line it prints.
 //
 // Usage: node --max-old-space-size=<MiB> --import tsx verifyReceiptLarge.probe.ts <rows>
 

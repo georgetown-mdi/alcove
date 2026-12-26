@@ -244,7 +244,7 @@ Each item read in Alcove's source on the branch this note landed on.
   `packages/core/test/psi/psiMaskingKnownAnswer.test.ts` recomputes the P-256
   map. [PROTOCOL.md](../spec/PROTOCOL.md#the-masking-map) specifies the curve,
   the map and the 33-byte element, and the 33- and 35-byte figures recur in
-  PROTOCOL.md, TRANSPORT_BOUNDS.md, FILE_SYNC_MEMORY.md and
+  LINKAGE_MEMORY.md, TRANSPORT_BOUNDS.md, FILE_SYNC_MEMORY.md and
   WEBRTC_TRANSPORT.md.
 
 ## Build provenance

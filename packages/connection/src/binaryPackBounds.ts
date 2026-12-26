@@ -99,7 +99,7 @@ export const MAX_CHUNKS_PER_REASSEMBLY = 131_072;
  *
  * It must not exceed the last chunk's charge on the largest frame a sender
  * admits, or it would lower that frame (`webrtcFrameReceiveCharge`,
- * docs/spec/PROTOCOL.md).
+ * docs/spec/LINKAGE_MEMORY.md).
  */
 export const MIN_CHUNK_RESIDENT_BYTES = 768;
 

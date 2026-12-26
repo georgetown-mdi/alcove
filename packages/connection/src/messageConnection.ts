@@ -125,7 +125,7 @@ export interface MessageConnection {
    * held to the protocol's maximum alone. An exchange states it to the partner
    * on the terms exchange, and a round holds the partner's setup or request
    * to it at the set's first part and at the element scan. See
-   * docs/spec/PROTOCOL.md ("The receive ceiling").
+   * docs/spec/LINKAGE_MEMORY.md ("The receive ceiling").
    */
   inboundPsiSetElementCeiling?(): number | undefined;
   /**

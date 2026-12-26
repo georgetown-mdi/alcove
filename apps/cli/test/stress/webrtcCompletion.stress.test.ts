@@ -78,9 +78,9 @@ import type { PartyRun } from "./completionRun";
 //   summary names the candidate pair the channel opened over when the party
 //   logs at debug level (--log-level debug in the CLI arguments).
 
-// Past the 7,643,790 elements one WebRTC frame holds (docs/spec/PROTOCOL.md,
-// The memory ceiling and the CSV intake cap), so each first-round set goes in
-// two parts.
+// Past the 7,643,790 elements one WebRTC frame holds
+// (docs/spec/LINKAGE_MEMORY.md, The memory ceiling and the CSV intake cap), so
+// each first-round set goes in two parts.
 const ROWS = Number(process.env.ALCOVE_STRESS_COMPLETION_ROWS ?? 7_700_000);
 const BROKER_URL = new URL(
   process.env.ALCOVE_STRESS_COMPLETION_BROKER_URL ?? "ws://127.0.0.1:9000/api",

@@ -750,7 +750,7 @@ then covers every agreed key, before the change is saved.
 
 A run sends each set of values in as many messages as it needs, and each set
 must hold no more than the most values the partner states it can receive ([The
-receive ceiling](spec/PROTOCOL.md#the-receive-ceiling)). The party holding the
+receive ceiling](spec/LINKAGE_MEMORY.md#the-receive-ceiling)). The party holding the
 input checks its first round against that figure before building its first set,
 and a later round checks each of its sets before sending it. A set over the
 figure, or one that could not be counted, is refused. Retrying sends the same
@@ -765,7 +765,7 @@ counted, and the remedy.
 
 A browser can match a partner's set for one linkage key only up to a fixed size,
 which it states to the partner when the run starts ([The receive
-ceiling](spec/PROTOCOL.md#the-receive-ceiling)). The partner refuses to send a
+ceiling](spec/LINKAGE_MEMORY.md#the-receive-ceiling)). The partner refuses to send a
 larger set, or this browser refuses it at its first part and tells the partner.
 Either way, this party's own first set may already have been sent, so the run
 history says the run did not complete and that whether any data reached the

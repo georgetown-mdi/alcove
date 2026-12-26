@@ -215,7 +215,7 @@ export type PsiProgressReporter = (progress: PsiProgress) => void;
  * set may hold: `local`, this party's own, which a setup or a request it
  * receives is held to before decode; `partner`, the one the partner stated on
  * the terms exchange, which every set this party builds is held to
- * (docs/spec/PROTOCOL.md, "The receive ceiling").
+ * (docs/spec/LINKAGE_MEMORY.md, "The receive ceiling").
  */
 export interface PsiSetCeilings {
   readonly local: number;

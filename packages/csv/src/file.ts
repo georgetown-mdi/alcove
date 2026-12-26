@@ -417,7 +417,7 @@ async function runSharedCSVParse(
  * -- the WebRTC per-string cap, the parked-result bound, the job-intent input
  * length and the job body cap. The measurements, the row shapes they bracket,
  * that chain, and why this intake budget is distinct from the comparison-step
- * memory: `docs/spec/PROTOCOL.md`.
+ * memory: `docs/spec/LINKAGE_MEMORY.md`.
  *
  * No-silent-truncation is the invariant that matters here, and it is
  * pinned directly by a multi-chunk correctness test

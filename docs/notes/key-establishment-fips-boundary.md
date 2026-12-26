@@ -478,7 +478,7 @@ keys ([PROTOCOL.md](../spec/PROTOCOL.md#psi-base-function)). A value enters as
 a hashed PSI set element
 ([PROTOCOL.md](../spec/PROTOCOL.md#linkage-participation-the-role-axis)), and
 an encrypted element is a compressed P-384 point
-([PROTOCOL.md](../spec/PROTOCOL.md#the-memory-ceiling-and-the-csv-intake-cap)).
+([LINKAGE_MEMORY.md](../spec/LINKAGE_MEMORY.md#the-memory-ceiling-and-the-csv-intake-cap)).
 The privacy of a non-matching value rests on neither side being able to strip
 the other's key, and a linkage key built from too little PII is open to brute
 force

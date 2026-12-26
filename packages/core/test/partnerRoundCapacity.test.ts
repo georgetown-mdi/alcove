@@ -58,7 +58,7 @@ import { prepared } from "./utils/support.ts";
 // The checks a party makes once the terms are exchanged and before any PSI set
 // moves: its own capacity against the partner's round (docs/spec/FILE_SYNC_MEMORY.md,
 // "The partner's round"), and its own first round against the receive ceiling
-// the partner stated (docs/spec/PROTOCOL.md, "The receive ceiling").
+// the partner stated (docs/spec/LINKAGE_MEMORY.md, "The receive ceiling").
 
 function roundOneSetOverPartnerCeilingMessage(
   valueCount: number,

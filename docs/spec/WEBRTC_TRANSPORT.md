@@ -645,7 +645,7 @@ the repository's broker, on commit 85704c19c. Both exited 0 with the expected
 result. Each first-round set was past one frame, so it went in
 [parts](LINKAGE_MESSAGES.md#a-psi-set-is-sent-in-parts); the logs do not state how
 many. The same round with both parties on one host is in
-[PROTOCOL.md](PROTOCOL.md#the-receive-ceiling).
+[LINKAGE_MEMORY.md](LINKAGE_MEMORY.md#the-receive-ceiling).
 
 - **Hosts.** The inviter, PSI sender, on a Linux container (Intel i3-14100,
   6 CPUs, 29 GiB); the acceptor, PSI receiver, on macOS (Apple M1 Max,
@@ -734,7 +734,7 @@ Where the memory goes:
   the sender's encryption of the receiver's set left the worker for the
   channel: 295 to 315 bytes a record, measured on the P-256 suite, where an
   encoded element was 35 bytes; on the P-384 suite it is 49
-  ([PROTOCOL.md](PROTOCOL.md#the-memory-ceiling-and-the-csv-intake-cap)).
+  ([LINKAGE_MEMORY.md](LINKAGE_MEMORY.md#the-memory-ceiling-and-the-csv-intake-cap)).
   They hold the PSI sets the main thread passes between the worker and the
   channel, both directions' framing copies, and werift's datagrams. Of
   those, the send window stops handing datagrams to werift at 1 MiB buffered
@@ -782,7 +782,7 @@ those two rows are not the highest-of-three peaks in the first table:
 | 7,700,000, two hosts, 2026-10-03 | 15,353,800,000 | 0.19% | 17,202,600,000 | 0.88% |
 
 The round at 7,700,000 with both parties on one macOS host
-([PROTOCOL.md](PROTOCOL.md#the-receive-ceiling)) peaked at 12,180,897,792
+([LINKAGE_MEMORY.md](LINKAGE_MEMORY.md#the-receive-ceiling)) peaked at 12,180,897,792
 bytes (sender) and 13,268,779,008 (receiver), under both figures and not
 among the fitted points. A file-sync party's figure on the P-256 suite these
 peaks were measured on, the CLI's round budget of `271,000,000 + 1,176 * n`

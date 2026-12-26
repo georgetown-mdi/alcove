@@ -31,7 +31,7 @@ export interface ProbeResult {
 }
 
 // Own records per partner record: the deduplicating side of the
-// whole-exchange figures in docs/spec/PROTOCOL.md.
+// whole-exchange figures in docs/spec/LINKAGE_MEMORY.md.
 const RECORDS_PER_VALUE = 8;
 
 const terms: LinkageTerms = {

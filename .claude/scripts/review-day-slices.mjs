@@ -118,6 +118,7 @@ const BOUNDARIES = [
     except: [],
     specs: [
       "PROTOCOL",
+      "LINKAGE_MEMORY",
       "SINGLE_PASS_CEILING",
       "KEY_EXCHANGE",
       "PSI_C",
@@ -143,6 +144,7 @@ const BOUNDARIES = [
     specs: [
       "PSI_C",
       "PROTOCOL",
+      "LINKAGE_MEMORY",
       "SINGLE_PASS_CEILING",
       "THIRD_PARTY_CODE",
       "DEPENDENCY_PINS",
