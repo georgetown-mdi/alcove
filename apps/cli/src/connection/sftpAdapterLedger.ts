@@ -40,7 +40,7 @@ const LOSS_CAUSES = ["partner", "deliberate", "teardown", "fatal"] as const;
  * total and mutually exclusive partition: the session reading the release
  * leaves behind and the counter it moves are both projections of it (see
  * {@link ./ssh2SftpAdapter}). What each outcome means and what state it leaves
- * the session in: docs/spec/FILE_SYNC.md, "Session lifetime across an idle
+ * the session in: docs/spec/FILE_SYNC_RUN.md, "Session lifetime across an idle
  * boundary".
  */
 export type IdleBoundaryOutcome = (typeof IDLE_BOUNDARY_OUTCOMES)[number];

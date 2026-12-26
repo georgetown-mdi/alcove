@@ -6,7 +6,7 @@ title: "An Asymmetric Single-Writer Rendezvous Barrier"
 
 _Status: weighed and set aside. The barrier the file-sync transport runs is the
 symmetric two-ack one specified in
-[FILE_SYNC.md](../spec/FILE_SYNC.md#phase-1----rendezvous-lockless-path), which
+[FILE_SYNC_RUN.md](../spec/FILE_SYNC_RUN.md#phase-1----rendezvous-lockless-path), which
 is normative; this note records the leaner barrier considered against it, why
 the shipped one is correct without the change, and what would reopen the
 question. Nothing here is scheduled or binding. See
@@ -61,7 +61,7 @@ idle. The party waiting for the acknowledgment of its own hello is the party
 that runs the bounded entry-hello window, and receiving that acknowledgment is
 the rendezvous-time observation that clears an entry-present hello from the
 connection's residue attribution
-([FILE_SYNC.md](../spec/FILE_SYNC.md#phase-1----entry-present-peer-hello)
+([FILE_SYNC_RUN.md](../spec/FILE_SYNC_RUN.md#phase-1----entry-present-peer-hello)
 specifies both). Both exist for the case these deployments actually walk into: a
 directory holding a previous failed run's leftovers, cleaned by hand when an
 exchange is first established rather than never occurring.

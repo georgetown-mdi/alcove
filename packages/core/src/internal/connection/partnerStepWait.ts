@@ -1,6 +1,6 @@
 // How long a file-sync party waits on its partner through the PSI phase, where
 // no still-working frame shows that the partner is computing.
-// docs/spec/FILE_SYNC.md, "The wait through a partner's PSI step".
+// docs/spec/FILE_SYNC_RUN.md, "The wait through a partner's PSI step".
 import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import {
   BROWSER_PSI_SET_MAX_ELEMENTS,

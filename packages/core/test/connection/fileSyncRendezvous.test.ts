@@ -2077,7 +2077,8 @@ describe("FileSyncRendezvous entry-guard refusals at the display boundary", () =
       expect(files.has(`${REAL_DIR}/${name}`)).toBe(true);
     expect(shown.length + omitted).toBe(12);
     // Omitted for the budget earlier names spent, not for their own length:
-    // the figure docs/spec/FILE_SYNC.md states, and each is shown whole alone.
+    // the figure docs/spec/FILE_SYNC_RUN.md states, and each is shown whole
+    // alone.
     expect(omitted).toBe(11);
     await expectEachShownWholeAlone(
       [...files.keys()].filter(
@@ -2228,7 +2229,7 @@ describe("FileSyncRendezvous entry-guard refusals at the display boundary", () =
     for (const name of shown)
       expect(files.has(`${SPLIT_INBOUND}/${name}`)).toBe(true);
     expect(shown.length + omitted).toBe(3);
-    // As for the acks above: the count docs/spec/FILE_SYNC.md states, each
+    // As for the acks above: the count docs/spec/FILE_SYNC_RUN.md states, each
     // omitted name shown whole when it is the only file present.
     expect(omitted).toBe(2);
     await expectEachShownWholeAlone(
@@ -2271,7 +2272,7 @@ describe("FileSyncRendezvous entry-guard refusals at the display boundary", () =
     );
     expect(enumeration(rendered)).toBe(longest);
     // The reserved floor is this name's length: 112 characters at uuid
-    // identities, the figure docs/spec/FILE_SYNC.md states.
+    // identities, the figure docs/spec/FILE_SYNC_RUN.md states.
     expect(ENTRY_GUARD_NAME_BUDGET_FLOOR).toBe(longest.length);
     expect(ENTRY_GUARD_NAME_BUDGET_FLOOR).toBe(112);
   });

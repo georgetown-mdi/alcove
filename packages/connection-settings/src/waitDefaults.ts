@@ -29,7 +29,7 @@ export const DEFAULT_SFTP_POLLING_FREQUENCY_MS = 5000;
 /**
  * The `filedrop` channel's poll interval, in milliseconds, when
  * `pollIntervalMs` is unset. A working value set from the measured step cost;
- * see docs/spec/FILE_SYNC.md#poll-interval-and-step-pace.
+ * see docs/spec/FILE_SYNC_RUN.md#poll-interval-and-step-pace.
  */
 export const DEFAULT_FILEDROP_POLLING_FREQUENCY_MS = 250;
 

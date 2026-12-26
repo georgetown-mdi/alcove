@@ -1444,7 +1444,7 @@ export interface FileSyncOptions extends SharedOptions {
    *
    * **Local, not bilateral.** Not advertised in the hello or the invitation:
    * the directory holds the same final names either way. See
-   * docs/spec/FILE_SYNC.md, Writing without renaming.
+   * docs/spec/FILE_SYNC_RUN.md, Writing without renaming.
    */
   writeWithoutRenaming?: boolean;
 }

@@ -4,7 +4,7 @@ title: "A Retryable or Final Class in the Abort Marker"
 
 # A retryable or final class in the file-sync abort marker
 
-_Status: design only; nothing is built. Building waits on an observed base rate of partner-side stalls reaching the marker (below). The classless default is ruled: a fault with no class is final. The marker itself is specified in [CHANNEL_SECURITY.md](../spec/CHANNEL_SECURITY.md#authenticated-abort-marker), and its file-sync row, lifetime and exit code in [FILE_SYNC.md](../spec/FILE_SYNC.md#sender-side-peer-silence-attribution); this note does not restate them. See [docs/notes/README.md](README.md)._
+_Status: design only; nothing is built. Building waits on an observed base rate of partner-side stalls reaching the marker (below). The classless default is ruled: a fault with no class is final. The marker itself is specified in [CHANNEL_SECURITY.md](../spec/CHANNEL_SECURITY.md#authenticated-abort-marker), and its file-sync row, lifetime and exit code in [FILE_SYNC_RUN.md](../spec/FILE_SYNC_RUN.md#sender-side-peer-silence-attribution); this note does not restate them. See [docs/notes/README.md](README.md)._
 
 ## The problem
 
@@ -82,7 +82,7 @@ FILE_SYNC.md, the abort row's envelope cell:
 
 > yes (envelope: `version`, authenticated `token` whose derivation label states the final-or-retryable class, camelCase on disk; ...)
 
-FILE_SYNC.md, Abort-marker lifetime, the Written bullet: append "under the label for its fault's class; one marker per failing party whatever the class." Sender-side peer-silence attribution: replace the sentences from "The marker states only that the partner ended the exchange" to "which is why it exits 76 and not 69." with
+FILE_SYNC.md, Abort-marker lifetime, the Written bullet: append "under the label for its fault's class; one marker per failing party whatever the class." FILE_SYNC_RUN.md, Sender-side peer-silence attribution: replace the sentences from "The marker states only that the partner ended the exchange" to "which is why it exits 76 and not 69." with
 
 > The marker states that the partner ended the exchange and whether a retry may clear the partner's fault, and nothing else. A final marker exits 76: retrying alone does not help until the partner acts. A retryable marker -- the partner's own transport stall or drop -- exits 69, the code the partner's run reports for the same fault. The partner writes a retryable marker only for a fault it has classified as transient, and a final marker for every other fault.
 

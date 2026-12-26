@@ -174,7 +174,7 @@ export interface MessageConnection {
    * that is shorter; a budget the operator set is used as given. A connection
    * whose operator can set no budget reports a wait that runs out as the
    * `partner-stopped-responding` cause. An exchange over file-sync sets it to
-   * `partnerStepWaitMs`. See docs/spec/FILE_SYNC.md ("The wait through a
+   * `partnerStepWaitMs`. See docs/spec/FILE_SYNC_RUN.md ("The wait through a
    * partner's PSI step").
    */
   setPartnerStepWait?(waitMs: number | undefined): void;

@@ -163,19 +163,19 @@ function withTransportBudgetVoid(
 // Teardown bound on close()'s delete-mode wait for the peer to consume the last
 // sent frame, applied as min(this, inactivityTimeoutMs); when it expires
 // cleanup() deletes the frame as a fallback. Not a config setting. See
-// docs/spec/FILE_SYNC.md#phase-3----cleanup-and-close.
+// docs/spec/FILE_SYNC_RUN.md#phase-3----cleanup-and-close.
 /** @internal */
 export const TERMINAL_FRAME_DRAIN_TIMEOUT_MS = 1000 * 60;
 // Teardown bound on core's wait for the transport's end(), applied as
 // min(this, inactivityTimeoutMs). It abandons the wait only; a session-holding
 // transport bounds its own close below this (FileTransportClient.end). Not a
-// config setting. See docs/spec/FILE_SYNC.md#phase-3----cleanup-and-close.
+// config setting. See docs/spec/FILE_SYNC_RUN.md#phase-3----cleanup-and-close.
 /** @internal */
 export const CONNECTION_CLOSE_TIMEOUT_MS = 1000 * 30;
 // Teardown bound on close()'s wait for an in-flight synchronize() to settle,
 // applied as min(this, inactivityTimeoutMs); a write landing after it is not
 // swept. Not a config setting. See
-// docs/spec/FILE_SYNC.md#phase-3----cleanup-and-close.
+// docs/spec/FILE_SYNC_RUN.md#phase-3----cleanup-and-close.
 /** @internal */
 export const RENDEZVOUS_SETTLE_TIMEOUT_MS = 1000 * 30;
 const DEFAULT_VERBOSITY = 1;
@@ -185,7 +185,7 @@ const DEFAULT_VERBOSITY = 1;
 // visible, and the floor under every poll-cycle rendezvous bound
 // (rendezvousBoundMs), so lowering it can abort a live partner mid-round-trip.
 // Capped at the remaining peerTimeoutMs; not a config setting. See
-// docs/spec/FILE_SYNC.md#phase-1----entry-present-peer-hello.
+// docs/spec/FILE_SYNC_RUN.md#phase-1----entry-present-peer-hello.
 const DEFAULT_JOINER_RECOVERY_MS = 1000 * 30;
 
 interface Events {
@@ -347,7 +347,7 @@ export interface FileTransportClient {
    * transport in connection-per-poll mode can release its session for the idle
    * gap. A connectionless transport omits it; with the mode off it is a no-op.
    * The release must not prevent the next cycle's reconnect. See
-   * docs/spec/FILE_SYNC.md#session-lifetime-across-an-idle-boundary.
+   * docs/spec/FILE_SYNC_RUN.md#session-lifetime-across-an-idle-boundary.
    */
   releaseForIdle?: () => Promise<void>;
   /**
@@ -540,7 +540,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
    * delivered peer message); `undefined` when none predated the run. Such a
    * hello cannot be told apart from one an interrupted run left behind, so while
    * this is set a later silence is more likely that leftover than a partner-side
-   * fault. See docs/spec/FILE_SYNC.md#phase-1----entry-present-peer-hello.
+   * fault. See docs/spec/FILE_SYNC_RUN.md#phase-1----entry-present-peer-hello.
    */
   get unconfirmedEntryPeerHello(): string | undefined {
     return this.entryPeerHello;
@@ -1063,7 +1063,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
    * against a dead client, and cleanup deletes through the client so it runs
    * before end(). The settle, drain and end() waits use the short teardown
    * bounds. Idempotent, and safe on a connection never opened. See
-   * docs/spec/FILE_SYNC.md#phase-3----cleanup-and-close.
+   * docs/spec/FILE_SYNC_RUN.md#phase-3----cleanup-and-close.
    */
   async close() {
     // Before the marker gate, so the drain's and the marker write's re-dials
@@ -1100,7 +1100,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
       // starts, so a re-dial cannot time the drain out. The marker write above
       // does not get this call: it re-dials through the transport's own
       // recovery, which a second re-dial would race. See
-      // docs/spec/FILE_SYNC.md#session-lifetime-across-an-idle-boundary.
+      // docs/spec/FILE_SYNC_RUN.md#session-lifetime-across-an-idle-boundary.
       try {
         await this.client.ensureConnected?.();
       } catch {

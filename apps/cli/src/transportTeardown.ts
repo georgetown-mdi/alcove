@@ -14,7 +14,8 @@ import { heldResourceKinds } from "./util/exitGate";
 /**
  * How long a run waits for its transport to finish closing, per channel. Each
  * value is above the sum of that channel's own teardown budgets
- * (docs/spec/WEBRTC_TRANSPORT.md#budgets, docs/spec/FILE_SYNC.md#phase-3----cleanup-and-close).
+ * (docs/spec/WEBRTC_TRANSPORT.md#budgets,
+ * docs/spec/FILE_SYNC_RUN.md#phase-3----cleanup-and-close).
  */
 export const TRANSPORT_TEARDOWN_CEILING_MS: Record<
   ConnectionConfig["channel"],

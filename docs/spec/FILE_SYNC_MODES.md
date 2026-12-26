@@ -5,7 +5,7 @@ title: "File-sync modes and bilateral configuration"
 # File-sync modes and bilateral configuration
 
 This document specifies the settings of the file-sync transport that the two parties choose and that a run must agree on or survive: the rendezvous and message-loop mode axes, the split inbound and outbound directories, the retain-mode declaration the invitation token carries, the reuse of a retain-mode directory, the per-run peer id, and the detection of a bilateral mismatch, with the version selection at the rendezvous, and the version-bump policy of the token members that carry file-sync settings.
-It does not cover the file-sync state machine, its filenames, invariants and enforcement sites, nor its phases and error taxonomy (see [FILE_SYNC.md](FILE_SYNC.md)), the memory bounds of a round (see [FILE_SYNC_MEMORY.md](FILE_SYNC_MEMORY.md)), the invitation token's wire format (see [INVITATION_TOKEN.md](INVITATION_TOKEN.md)), or the user-facing configuration reference (see [EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md)).
+It does not cover the file-sync state machine, its filenames, invariants and enforcement sites (see [FILE_SYNC.md](FILE_SYNC.md)), its phases and error taxonomy (see [FILE_SYNC_RUN.md](FILE_SYNC_RUN.md)), the memory bounds of a round (see [FILE_SYNC_MEMORY.md](FILE_SYNC_MEMORY.md)), the invitation token's wire format (see [INVITATION_TOKEN.md](INVITATION_TOKEN.md)), or the user-facing configuration reference (see [EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md)).
 Intended readers are developers and designers.
 
 ## Two orthogonal mode axes
@@ -98,7 +98,7 @@ Everything else reaches the guard as before: a lock, a `joining` sentinel, a bar
 
 - **Only a lone hello.** The age is waived for an unanswered partner hello in the inbound directory only where it is the only one there. Beside another, the age applies to each, since the run cannot tell which partner is waiting.
 - **Every other run applies the age.** That includes a saved exchange's runs, either app's inviter, `alcove exchange`, and an `alcove accept` that finds a key stored. An age the operator set applies to a first `alcove accept` too.
-- **Limit -- a leftover is met too.** A lone hello that a killed run left, this side's own earlier attempt in a shared directory included, is taken for the inviter's at any age. The [bounded window](FILE_SYNC.md#phase-1----entry-present-peer-hello) then ends the run, naming the file.
+- **Limit -- a leftover is met too.** A lone hello that a killed run left, this side's own earlier attempt in a shared directory included, is taken for the inviter's at any age. The [bounded window](FILE_SYNC_RUN.md#phase-1----entry-present-peer-hello) then ends the run, naming the file.
 
 **An unanswered hello in a separate outbound directory.** A run that ends without closing, such as a browser run whose tab closes while it waits, leaves its hello in the outbound directory, and a later run under another id finds it there.
 

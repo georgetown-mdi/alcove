@@ -117,7 +117,7 @@ What the figures decide:
 ### File-sync
 
 The still-working message stays on WebRTC and the WebSocket relay only.
-Over file-sync a party waits for a time derived from the two parties' counts ([FILE_SYNC.md](../spec/FILE_SYNC.md#the-wait-through-a-partners-psi-step)).
+Over file-sync a party waits for a time derived from the two parties' counts ([FILE_SYNC_RUN.md](../spec/FILE_SYNC_RUN.md#the-wait-through-a-partners-psi-step)).
 
 - **Each message is a file.**
   Every 30 s it would be a write, a listing, a read, and a delete on a server or a synced folder the parties may not run.

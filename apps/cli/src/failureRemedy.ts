@@ -334,7 +334,7 @@ const memoryShortfall = (
 };
 
 // Hedged, since this side cannot know why its partner went silent:
-// docs/spec/FILE_SYNC.md#sender-side-peer-silence-attribution.
+// docs/spec/FILE_SYNC_RUN.md#sender-side-peer-silence-attribution.
 const PEER_SILENCE_STEP =
   "The peer completed the rendezvous but has sent nothing since. The likely " +
   "cause is on the peer's side: its process may have exited, or its exchange " +

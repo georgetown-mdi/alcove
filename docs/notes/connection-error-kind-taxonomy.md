@@ -31,7 +31,7 @@ supporting services (see [COMMUNICATION.md](../COMMUNICATION.md)), the
 channel-security construction (see
 [CHANNEL_SECURITY.md](../spec/CHANNEL_SECURITY.md)), the file-sync state machine
 and its `UsageError` -> exit-code mapping (see
-[FILE_SYNC.md](../spec/FILE_SYNC.md)), or the PSI and key-exchange protocol (see
+[FILE_SYNC_RUN.md](../spec/FILE_SYNC_RUN.md)), or the PSI and key-exchange protocol (see
 [PROTOCOL.md](../spec/PROTOCOL.md)). Intended readers are developers extending
 the core library's transport layer.
 
@@ -48,4 +48,5 @@ A failure to encrypt our *own* outbound data - or any comparable local crypto/ru
 - [COMMUNICATION.md](../COMMUNICATION.md) - the channels, synchronization, message-delivery contract, error-handling overview, and supporting services this document complements
 - [CHANNEL_SECURITY.md](../spec/CHANNEL_SECURITY.md) - the application-layer AEAD
 - [TRANSPORT_BOUNDS.md](../spec/TRANSPORT_BOUNDS.md) and [TRANSPORT_LIVENESS.md](../spec/TRANSPORT_LIVENESS.md) - the transport memory and liveness bounds, whose terminal errors use this taxonomy
-- [FILE_SYNC.md](../spec/FILE_SYNC.md) - the file-sync transport state machine and its `UsageError` -> exit-code mapping
+- [FILE_SYNC.md](../spec/FILE_SYNC.md) - the file-sync transport state machine
+- [FILE_SYNC_RUN.md](../spec/FILE_SYNC_RUN.md) - the file-sync transport's `UsageError` -> exit-code mapping
