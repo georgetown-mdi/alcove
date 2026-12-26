@@ -249,8 +249,8 @@ function keyStoreChangeNotice(
   if (before === undefined)
     return (
       "Runs now read the shared secret from the key store that key_store " +
-      "names. If they used a key file, move the secret there with 'alcove " +
-      "config move-key'."
+      "names. The secret was not moved: if runs used a key file, it is still " +
+      "there. Move it to the key store with 'alcove config move-key'."
     );
   return (
     (after === undefined
