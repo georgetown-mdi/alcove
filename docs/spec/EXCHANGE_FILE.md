@@ -113,7 +113,7 @@ A relative path written in the configuration file is read from the folder holdin
 
 ### The settings that name a path
 
-- **An `@path` reference.** A value of `@` followed by a path is read from the file that path names; a lone `@` is a literal. The settings that take one are `connection.server.password`, `private_key`, `private_key_passphrase`, and each `host_key_fingerprint` entry; `connection.server.provision.auth.bearer` and `password`; each `connection.turn` entry's `credential` or `api_token`; each string value in `connection.provider_options`; and `key_store.auth.service_account_token`.
+- **An `@path` reference.** A value of `@` followed by a path is read from the file that path names; an `@` with no path after it is refused ([Settings no run can use](#settings-no-run-can-use)). The settings that take one are `connection.server.password`, `private_key`, `private_key_passphrase`, and each `host_key_fingerprint` entry; `connection.server.provision.auth.bearer` and `password`; each `connection.turn` entry's `credential` or `api_token`; each string value in `connection.provider_options`; and `key_store.auth.service_account_token`.
 - **`signing.identity_file`.** A path with no `@`.
 - **No other setting.** A free-text value that begins with `@`, such as `linkage_terms.identity`, is a literal.
 
@@ -557,7 +557,7 @@ anything, except a `key_store` it reads first where a bullet below says so.
 | `connection.server`'s `host`, `port` and `path`, `webrtc` | What a run cannot dial: a `host` that is not a server name or IP address alone, or holds a control character, port 0, or a `path` that does not start with `/` or holds `?`, `#`, `@`, `\` or a space |
 | `connection.server`'s `path`, `inbound_path` and `outbound_path`, `sftp`; `connection`'s, `filedrop` | A NUL character |
 | `connection.server.provision` | A `host`, `path` or credential the call cannot be made with. A block with `mode: create`, which nothing calls, is not judged |
-| A credential that may be an `@path` reference | An `@` with no path after it |
+| A setting that takes an [`@path` reference](#the-settings-that-name-a-path) | An `@` with no path after it, anywhere in the map for `connection.provider_options`. The schema itself refuses it in `key_store.auth.service_account_token` |
 | `connection.turn` and `connection.stun` | A url whose port is not from 1 to 65535, or that has more after its scheme than a host, or an IPv6 address in brackets, with at most one port, such as `turn:alice:password:3478`. An IPv6 address without brackets, or with a zone such as `%eth0`, is refused |
 | `connection.options.peer_id`, `sftp` and `filedrop` | A `/` or a NUL character |
 | `connection.provider_options`, `sftp` | A `keepaliveInterval` or `keepaliveCountMax` that is not a number, a `strictVendor` that is not `true` or `false`, or an `algorithms` that is not a map |
@@ -566,8 +566,9 @@ anything, except a `key_store` it reads first where a bullet below says so.
 | `standardization`, a `parse_date` step | An `input_format` that matches no date, or an `output_format` that holds no part of one |
 | `standardization`, a `substring` step | Bounds that read nothing from any value: `start` or `length` left out or not a whole number, `start` or `length` 0, or a negative `length` with a `start` of -1 or with `start` plus `length` of 1 or more |
 
-- **Who refuses.** `alcove exchange`, `alcove config set`, and `alcove accept`
-  comparing an existing configuration exit 64. So do the commands that read part
+- **Who refuses.** `alcove exchange`, and `alcove accept` comparing an existing
+  configuration, exit 64. So does an `alcove config set` that writes such a value
+  (**Correcting one**, below). So do the commands that read part
   of the file, for that part: an offline `alcove invite`, for `standardization`
   and for the connection where the invitation takes its address from it;
   `alcove terms update`, for `standardization`; and `alcove relay check` and
@@ -581,21 +582,29 @@ anything, except a `key_store` it reads first where a bullet below says so.
   configuration, do not refuse the file's value where a flag given to them
   replaces that value: `--server-username`, `--peer-id`, `--server-provision`,
   or the flag of an SFTP credential. An empty `--server-username=`,
-  `--peer-id=` or `--server-provision=` is refused (exit 64). An empty flag of an
-  SFTP credential is taken, and the empty value replaces the file's.
+  `--server-password=`, `--server-private-key=`, `--peer-id=` or
+  `--server-provision=` is refused (exit 64), by every command that takes the
+  flag. An empty `--server-private-key-passphrase=` is taken, and the empty value
+  replaces the file's.
 - **An absent `username`.** Refused by a run, `alcove accept` making one
   included, and listed by `alcove check`. The other commands take such a file.
   `alcove accept` over a configuration with a `key_store` reads the store before
   it refuses this one, since what the store holds decides whether the run uses
   the file's connection.
 - **Correcting one.** `alcove config set`, and a console save, which edits
-  through the same code, read a file holding such a value. A result holding one
-  that `alcove config set` can change is refused, naming every such setting and
-  no other, so one command corrects them all. A `standardization` step or output,
-  an entry of `connection.turn`, and a provider option, which that command
-  cannot change, never
-  refuse an edit, also where a console save itself writes the step: where no
-  other is left, the edit goes through and each of them is warned of.
+  through the same code, read a file holding such values, and correct them one
+  at a time or together. An edit is refused, and nothing is written, for a
+  setting it leaves unusable where the edit gives that setting, or a block
+  holding it, even as the file already states it; or where the setting was not
+  unusable before the edit, such as a `connection.server.provision.host` that
+  removing `mode: create` puts to use. The refusal names each such setting and
+  no other. Any other unusable setting left in the file is warned of. A
+  `standardization` step or output, an entry of `connection.turn`, and a
+  provider option, which `alcove config set` cannot change, are only ever warned
+  of, also where a console save itself writes the step.
+- **What an edit cannot correct.** A file the schema refuses, such as one with an
+  unknown key or a value of the wrong type, is refused by every edit, the one
+  that would correct it included. Correct it in the file.
 - **What a refusal names.** An entry of `connection.turn` or `connection.stun` by
   its place in the file, or by the list alone where the place is not known.
 - **What a refusal holds.** A refusal under this rule never holds a host, a
@@ -635,6 +644,7 @@ problems](CLI_EVENTS.md#a-setting-a-run-does-not-use).
 | `connection.stun`, `webrtc` | An empty list, where the run then uses [the built-in STUN server](../CLI.md#stun-and-what-it-discloses). Where `connection.allowed_relays` left out every TURN url, the warning is at that setting |
 | `connection.options.ignore_files_older_than_ms`, `sftp` and `filedrop` | Without `retain_files: true` |
 | `authentication.shared_secret` and `expires` | Always: both come from the key file or the `key_store` |
+| `connection.server.provision`, `sftp` and `webrtc` | With `mode: create`, whose endpoint nothing calls. `alcove invite` [warns of it](../EXCHANGE_REFERENCE.md#configurations-with-mode-create) in its own words, and `alcove config set` and a console save refuse to write that mode |
 | `linkage_terms.payload.send` | A column listed again, which is read once, and a column the input file does not have, which is not sent |
 
 A flag a run does not use draws such a warning too, naming the flag, on every
@@ -646,10 +656,9 @@ Limits:
 
 - Only a run reports a `payload.send` column the input lacks: `alcove check` takes no input file.
 - A `payload.send` column that the input has and the metadata does not send draws no warning: the run lists it as held back.
-- `algorithms` is checked only for being a map, not for what its lists hold.
+- `algorithms` is checked only for being a map, not for what its lists hold. A name the SFTP library does not know fails a run before it reaches the server, with an error naming `connection.provider_options.algorithms`; `alcove check` does not report it.
 - A negative `keepaliveInterval` or `keepaliveCountMax` is neither refused nor warned of.
 - `alcove check` gives no line for an empty `stun` list where a `turn` entry names a provider, whose answer decides whether the run uses the built-in server.
-- A `connection.server.provision` block with `mode: create`, which nothing calls, draws no warning from a run or `alcove check`. Only `alcove invite` [warns of it](../EXCHANGE_REFERENCE.md#configurations-with-mode-create).
 - The warning that `connection.allowed_relays` left out every TURN url quotes the urls it left out, those the partner's invitation set included, which no rule here refuses.
 - `alcove check` gives no line for an empty `stun` list while it reports a problem with an entry of `connection.turn`, since the line can quote that entry's url, which may hold a credential.
 

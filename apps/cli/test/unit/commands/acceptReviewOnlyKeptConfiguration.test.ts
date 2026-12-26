@@ -688,11 +688,33 @@ describe("accept --review-only over a kept configuration", () => {
         reason: "keptConfiguration",
       });
       const refusal =
-        'The signing key is bound to "Agency Z"; linkage_terms.identity is ' +
-        '"Agency B".';
+        'is bound to the name "Agency Z", but your name in these terms is ' +
+        '"Agency B"';
       expect(run.stderr).toContain(refusal);
       expect(accepted.exitCodes).toEqual([64]);
       expect(accepted.stderr).toContain(refusal);
+      const named = await review(folder, token, {
+        "review-only": true,
+        identity: "Agency Z",
+      });
+      expect(named.exitCodes, named.stderr).toEqual([]);
+      expect(named.stderr).not.toContain("has no effect");
+      const otherwise = await review(folder, token, {
+        "review-only": true,
+        identity: "Agency Y",
+      });
+      expect(otherwise.exitCodes).toEqual([64]);
+      expect(outputOf(otherwise)).toMatchObject({
+        status: "refused",
+        reason: "keptConfiguration",
+      });
+      expect(otherwise.stderr).toContain(
+        "Run this command again with --identity giving the name the key is " +
+          "bound to",
+      );
+      expect(otherwise.stderr).toContain(
+        'The signing key is bound to "Agency Z"; --identity is "Agency Y".',
+      );
       expect(snapshot()).toEqual(before);
       expectNothingAskedOrDialed();
     },
@@ -767,6 +789,39 @@ describe("accept --review-only over a kept configuration", () => {
       }
     },
   );
+
+  test("--identity-file is compared with --identity where it is given", async () => {
+    const identityFile = path.join(dir, "identity.json");
+    saveSigningIdentity(
+      identityFile,
+      await generateSigningIdentity("Agency Z"),
+    );
+    const folder = keptFolder({ extra: { signing: { mode: "certificate" } } });
+    const token = {
+      ...sampleToken(FUTURE(), SFTP_ENDPOINT),
+      inviterSigningFingerprint: INVITER_FINGERPRINT,
+    };
+    const as = (identity: string) =>
+      review(folder, token, {
+        "review-only": true,
+        "identity-file": identityFile,
+        identity,
+      });
+    const named = await as("Agency Z");
+    expect(named.exitCodes, named.stderr).toEqual([]);
+    expect(keptConfigurationOf(named).setsCertificateSigning).toMatchObject({
+      identityFile: "identity.json",
+    });
+    const otherwise = await as("Agency Y");
+    expect(otherwise.exitCodes).toEqual([64]);
+    expect(outputOf(otherwise)).toMatchObject({
+      status: "refused",
+      reason: "keptConfiguration",
+    });
+    expect(otherwise.stderr).toContain(
+      'The signing key is bound to "Agency Z"; --identity is "Agency Y".',
+    );
+  });
 
   test("an invitation holding the stored secret is refused as in use", async () => {
     const token = sampleToken(FUTURE(), SFTP_ENDPOINT);

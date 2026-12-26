@@ -68,6 +68,7 @@ import { SFTP_TCP_KEEPALIVE_DELAY_MS } from "./sftpHeartbeat";
 import {
   constrainKexToPlatformCapabilities,
   explainKexNegotiationFailure,
+  explainUnknownAlgorithm,
   isUnperformableKexNegotiationFailure,
   unavailableKexPrimitives,
 } from "./sftpKexCapability";
@@ -1701,7 +1702,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
         () => {
           if (connectAttempted) this.ledger.countConnectRetry();
           connectAttempted = true;
-          return this.dialOnce(connectOptions, held);
+          return this.dialOnce(connectOptions, held).catch((error: unknown) => {
+            throw explainUnknownAlgorithm(error);
+          });
         },
         maxReconnects,
         1_000,
@@ -1734,8 +1737,8 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
       // operator is not left reading ssh2's bare "no matching key exchange
       // algorithm" as a server misconfiguration. Outside the retry loop rather
       // than inside it, which is required for the classification above: this
-      // REPLACES the message and keeps ssh2's own as the cause. For every other
-      // failure, the rejection passes through untouched.
+      // REPLACES the message and keeps ssh2's own as the cause. Every other
+      // rejection passes through untouched.
       throw await this.diagnoseDialFailure(
         explainKexNegotiationFailure(err, unavailablePrimitives),
         connectOptions,

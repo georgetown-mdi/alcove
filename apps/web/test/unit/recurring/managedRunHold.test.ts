@@ -309,6 +309,32 @@ describe("a setting that does not hold the runs", () => {
     expect(managedRunHold(record(SFTP_RECORD_FIELDS))).toBeUndefined();
   });
 
+  test.each([
+    ["webrtc", {}, { note: "@" }],
+    ["sftp", SFTP_RECORD_FIELDS, { algorithms: { cipher: ["@"] } }],
+    ["sftp", SFTP_RECORD_FIELDS, { keepaliveInterval: "often" }],
+  ])(
+    "a provider option over %s, which no run here uses",
+    (channel, fields, providerOptions) => {
+      const { exchangeFile } = record(fields);
+      const { connection } = exchangeFile;
+      expect(connection.channel).toBe(channel);
+      if (connection.channel === "filedrop")
+        throw new Error("no exchange here runs over a shared folder");
+      expect(
+        managedRunHold(
+          record({
+            ...fields,
+            exchangeFile: {
+              ...exchangeFile,
+              connection: { ...connection, providerOptions },
+            },
+          }),
+        ),
+      ).toBeUndefined();
+    },
+  );
+
   test("a step of the linkage terms", () => {
     const { exchangeFile } = record();
     const step = { function: "no_such_function" };

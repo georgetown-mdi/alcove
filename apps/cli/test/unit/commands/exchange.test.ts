@@ -2603,12 +2603,41 @@ test("handler compares the signing identity against --identity when it is given"
       handler({ ...argv, identity: "Overridden Party" } as Arguments),
     ).rejects.toThrow("exit:64");
     const reported = mockState.errors.join("\n");
-    expect(reported).toContain('"Test Party"');
-    expect(reported).toContain('"Overridden Party"');
+    expect(reported).toContain(
+      "signing key is bound to a name other than the one --identity gives, " +
+        "so your partner would refuse it before any data is sent. Run this " +
+        "command again without --identity: the key is for the name in " +
+        'linkage_terms.identity. The signing key is bound to "Test Party"; ' +
+        '--identity is "Overridden Party".',
+    );
     expect(vi.mocked(runProtocol)).not.toHaveBeenCalled();
   } finally {
     exitSpy.mockRestore();
   }
+});
+
+test("handler refuses a signing key for neither name with the steps for --identity", async () => {
+  const argv = await signedExchangeRun("Someone Else");
+  vi.mocked(runProtocol).mockReset();
+  const exitSpy = captureProcessExit();
+  try {
+    await expect(
+      handler({ ...argv, identity: "Overridden Party" } as Arguments),
+    ).rejects.toThrow("exit:64");
+    const reported = mockState.errors.join("\n");
+    expect(reported).toContain(
+      "Run this command again with --identity giving the name the key is " +
+        "bound to, or create a key for the name --identity gives with the " +
+        "command below;",
+    );
+    expect(reported).toContain("--force --identity 'Overridden Party'");
+    expect(vi.mocked(runProtocol)).not.toHaveBeenCalled();
+  } finally {
+    exitSpy.mockRestore();
+  }
+  vi.mocked(runProtocol).mockResolvedValueOnce({ outcome: "completed" });
+  await handler({ ...argv, identity: "Someone Else" } as Arguments);
+  expect(runProtocol).toHaveBeenCalledOnce();
 });
 
 test("handler takes the run's identity from the configuration", async () => {

@@ -177,6 +177,18 @@ describe("a setting no run can use is refused, naming it and the form it takes",
       "Write @ followed by the path",
     ],
     [
+      "a host key pin naming no file",
+      sftp({ host_key_fingerprint: "@" }),
+      "connection.server.hostKeyFingerprint",
+      "Write @ followed by the path",
+    ],
+    [
+      "a host key pin in a list naming no file",
+      sftp({ host_key_fingerprint: ["@pin", "@"] }),
+      "connection.server.hostKeyFingerprint.1",
+      "Write @ followed by the path",
+    ],
+    [
       "a turn credential naming no file",
       webrtc(
         {},
@@ -492,7 +504,26 @@ describe("connection.provider_options", () => {
     ).toEqual([]);
   });
 
-  test("judges nothing on webrtc, where nothing reads the map", () => {
+  test.each(["sftp", "webrtc"] as const)(
+    "refuses an @ with no file after it anywhere in the map on %s",
+    (channel) => {
+      for (const options of [
+        { algorithms: { cipher: ["aes256-ctr", "@"] } },
+        { note: "@" },
+      ]) {
+        const refusals = found(withOptions(channel, options));
+        expect(refusals).toHaveLength(1);
+        expect(refusals[0]).toContain(
+          "connection.providerOptions: an option here is an @ with no file",
+        );
+      }
+      expect(
+        found(withOptions(channel, { algorithms: { cipher: ["@cipher"] } })),
+      ).toEqual([]);
+    },
+  );
+
+  test("judges no option's type on webrtc, where nothing uses the map", () => {
     expect(
       found(withOptions("webrtc", { keepaliveInterval: "often" })),
     ).toEqual([]);

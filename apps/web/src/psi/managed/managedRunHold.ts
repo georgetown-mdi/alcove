@@ -50,14 +50,15 @@ export type ManagedRunHold =
       keyPlaceholder: boolean;
     };
 
-// The settings a run here does not read, as the file spells them: a credential
-// and a provisioning call are the command line's, and the relay lists are
-// managedRelayUrlHold's.
+// The settings a run here does not use, as the file spells them: a credential,
+// a provisioning call and `provider_options` are the command line's, and the
+// relay lists are managedRelayUrlHold's.
 const NOT_JUDGED: ReadonlySet<string> = new Set([
   "connection.server.password",
   "connection.server.private_key",
   "connection.server.private_key_passphrase",
   "connection.server.provision",
+  "connection.provider_options",
   "connection.turn",
   "connection.stun",
 ]);

@@ -330,6 +330,27 @@ export function isUnperformableKexNegotiationFailure(
 }
 
 /**
+ * `error`, or where ssh2 refused an algorithm name it does not know, an error
+ * naming the setting the name came from, with ssh2's own as its `cause`. ssh2
+ * raises that one itself before it dials, so the message starts with these
+ * words; a server's own text arrives behind the client's prefix.
+ *
+ * @internal
+ */
+export function explainUnknownAlgorithm(error: unknown): unknown {
+  if (
+    !(error instanceof Error) ||
+    !error.message.startsWith("Unsupported algorithm: ")
+  )
+    return error;
+  return new UsageError(
+    "connection.provider_options.algorithms names an algorithm the SFTP " +
+      "library does not know. Correct or remove that name.",
+    { cause: error },
+  );
+}
+
+/**
  * Given a dial rejection, return it as it stands, or -- when it is a
  * key-exchange negotiation failure on a process missing a primitive -- an
  * error tagged with the `sftp-key-exchange-unsupported` cause, holding the

@@ -98,6 +98,8 @@ vi.mock("../../../src/serverProvision", async () => {
 });
 
 import { handler as acceptHandler } from "../../../src/commands/accept";
+import { handler as configSetHandler } from "../../../src/commands/configSet";
+import { handler as fingerprintHandler } from "../../../src/commands/fingerprint";
 import { runExchangeFromConfiguration } from "../../../src/commands/exchange";
 import { diffLinkageTerms, saveConfig } from "../../../src/config";
 import { loadKeyFile, saveKeyFile } from "../../../src/keyFile";
@@ -4522,12 +4524,10 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
       });
       const { exitCalls, stderr } = await acceptAs(form, files);
       expect(exitCalls, stderr).toEqual([[64]]);
-      expect(stderr).toContain('"Agency Z"');
-      expect(stderr).toContain('"Agency B"');
-      if (form.keyFile)
-        expect(stderr).toContain(
-          "the signing key is bound to a name other than linkage_terms.identity",
-        );
+      expect(stderr).toContain(
+        'is bound to the name "Agency Z", but your name in these terms is ' +
+          '"Agency B"',
+      );
       expectNothingWrittenOrAsked(files);
     },
   );
@@ -4567,6 +4567,171 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
       expect(promptConfirmMock).toHaveBeenCalledTimes(1);
     },
   );
+
+  test.each(FORMS.filter(({ runs, keyFile }) => !runs || keyFile))(
+    "$form, $stored: the signing key is compared with --identity where it is given",
+    async (form) => {
+      const files = keptFiles({
+        extra: {
+          signing: {
+            mode: "certificate",
+            identityFile: await signingKeyFor("Agency Z"),
+          },
+        },
+        webrtc: form.webrtc,
+        keyFile: form.keyFile,
+      });
+      const named = (identity: string) => ({
+        ...form,
+        flags: { ...form.flags, identity },
+      });
+      const refused = await acceptAs(named("Agency Y"), files);
+      expect(refused.exitCalls, refused.stderr).toEqual([[64]]);
+      expect(refused.stderr).toContain(
+        'The signing key is bound to "Agency Z"; ' +
+          '--identity is "Agency Y".',
+      );
+      expectNothingWrittenOrAsked(files);
+      const { exitCalls, stderr } = await acceptAs(named("Agency Z"), files);
+      expect(exitCalls, stderr).toEqual([]);
+      expect(promptConfirmMock).toHaveBeenCalledTimes(1);
+      expect(stderr).not.toContain('--identity "Agency Z" has no effect');
+      expect(
+        stderr.includes(
+          '--identity "Agency Z" is used here only to check your signing ' +
+            "key. The existing configuration file keeps its own " +
+            'linkage_terms.identity ("Agency B"), which names you in the ' +
+            "terms this acceptance agrees to, and in every exchange you run " +
+            "from the file without --identity. Edit linkage_terms.identity " +
+            `in ${files.configFile} to change it.`,
+        ),
+      ).toBe(!form.runs);
+    },
+  );
+
+  test("a run over the URL's connection, no key stored, signs for the kept name and says --identity has no effect", async () => {
+    const files = keptFiles({
+      extra: {
+        signing: {
+          mode: "certificate",
+          identityFile: await signingKeyFor("Agency B"),
+        },
+      },
+      keyFile: false,
+    });
+    const form = FORMS.find((each) => each.form === "URL, run")!;
+    const { exitCalls, stderr } = await acceptAs(
+      { ...form, flags: { identity: "Agency Y" } },
+      files,
+    );
+    expect(exitCalls, stderr).toEqual([]);
+    expect(runOnlineBootstrapMock).toHaveBeenCalledTimes(1);
+    expect(stderr).toContain('--identity "Agency Y" has no effect on an ');
+  });
+
+  test("a signing key for another name than --identity is refused with steps that pass", async () => {
+    const identityFile = await signingKeyFor("Agency Z");
+    const files = keptFiles({
+      extra: { signing: { mode: "certificate", identityFile } },
+    });
+    const as = (identity: string | undefined) =>
+      accept(files, takeToken(), "yes", undefined, { identity });
+    const refused = await as("Agency Y");
+    expect(refused.exitCalls).toEqual([[64]]);
+    expect(refused.stderr).toContain(
+      "this exchange signs receipts (signing.mode: certificate), but the " +
+        "signing key is bound to a name other than the one --identity gives, " +
+        "so your partner would refuse it before any data is sent. Run this " +
+        "command again with --identity giving the name the key is bound to, " +
+        "or create a key for the name --identity gives with the command " +
+        "below; a new key changes your fingerprint, so your partner " +
+        "must pin the new one. Where linkage_terms.identity is another name, " +
+        "give each 'alcove exchange' the same --identity.",
+    );
+    expect(refused.stderr).toContain(
+      `alcove signing fingerprint --config-file=${files.configFile} --force ` +
+        "--identity 'Agency Y'",
+    );
+    const print = vi.spyOn(console, "log").mockImplementation(() => {});
+    await fingerprintHandler({
+      _: [],
+      $0: "alcove",
+      "config-file": files.configFile,
+      force: true,
+      identity: "Agency Y",
+      "log-level": "silent",
+    });
+    print.mockRestore();
+    const { exitCalls, stderr } = await as("Agency Y");
+    expect(exitCalls, stderr).toEqual([]);
+  });
+
+  test("a signing key for the kept name is refused beside another --identity, and taken without it", async () => {
+    const files = keptFiles({
+      extra: {
+        signing: {
+          mode: "certificate",
+          identityFile: await signingKeyFor("Agency B"),
+        },
+      },
+    });
+    const as = (identity: string | undefined) =>
+      accept(files, takeToken(), "yes", undefined, { identity });
+    const refused = await as("Agency Y");
+    expect(refused.exitCalls).toEqual([[64]]);
+    expect(refused.stderr).toContain(
+      "before any data is sent. Run this command again without --identity: the " +
+        "key is for the name in linkage_terms.identity. The signing key is " +
+        'bound to "Agency B"; --identity is "Agency Y".',
+    );
+    const { exitCalls, stderr } = await as(undefined);
+    expect(exitCalls, stderr).toEqual([]);
+  });
+
+  test("a signing key for a name terms cannot hold is refused naming --identity", async () => {
+    const files = keptFiles({
+      extra: {
+        signing: {
+          mode: "certificate",
+          identityFile: await signingKeyFor("Agency\u202eZ"),
+        },
+      },
+    });
+    const { exitCalls, stderr } = await accept(
+      files,
+      takeToken(),
+      "yes",
+      undefined,
+      { identity: "Agency Y" },
+    );
+    expect(exitCalls).toEqual([[64]]);
+    expect(stderr).toContain("is bound to a name linkage terms cannot hold (");
+    expect(stderr).toContain(
+      "Create a key for the name --identity gives with the command below; a " +
+        "new key changes your fingerprint, so your partner must pin the new " +
+        'one. --identity is "Agency Y".',
+    );
+  });
+
+  test("with no signing key there to check, --identity is reported as having no effect", async () => {
+    const files = keptFiles({
+      extra: {
+        signing: {
+          mode: "certificate",
+          identityFile: path.join(dir, "absent.json"),
+        },
+      },
+    });
+    const { exitCalls, stderr } = await accept(
+      files,
+      takeToken(),
+      "yes",
+      undefined,
+      { identity: "Agency Y" },
+    );
+    expect(exitCalls, stderr).toEqual([]);
+    expect(stderr).toContain('--identity "Agency Y" has no effect on an ');
+  });
 
   test.each(FORMS)(
     "$form, $stored: a missing signing key is refused only where the acceptance runs",
@@ -4724,34 +4889,350 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
       );
       expect(exitCalls, stderr).toEqual([[64]]);
       expect(stderr).toContain(
-        'The signing key is bound to "Agency B"; linkage_terms.identity is ' +
-          '"Agency Q".',
+        "Run this command again without --identity: the key is for the name " +
+          "in linkage_terms.identity. The signing key is bound to " +
+          '"Agency B"; --identity is "Agency Q".',
       );
       expectNothingWrittenOrAsked(files);
     },
   );
 
-  test.each(KEPT_RUN_FORMS)(
-    "$form, $stored: --identity-file turning signing on is refused beside an --identity the key is not for",
-    async (form) => {
-      const files = keptFiles({ webrtc: form.webrtc, keyFile: form.keyFile });
-      const flags = {
-        identity: "Agency Q",
-        "identity-file": await signingKeyFor("Agency B"),
+  const TAKEN_KEYS = [
+    { taken: "--identity-file, turning signing on", flag: true, signs: false },
+    {
+      taken: "--identity-file, over one that signs",
+      flag: true,
+      signs: true,
+    },
+    { taken: "a key found, turning signing on", flag: false, signs: false },
+  ];
+
+  test.each(
+    FORMS.flatMap((form) =>
+      TAKEN_KEYS.map((key) => ({
+        ...form,
+        ...key,
+        // The one form that runs without reading the kept file's exchange.
+        forKeptName: form.form === "URL, run" && !form.keyFile,
+      })),
+    ),
+  )(
+    "$form, $stored: the key of $taken is compared as the kept one is",
+    async ({ flag, signs, forKeptName, ...form }) => {
+      const as = async (identity: string, keyName: string) => {
+        await defaultKey(flag ? { name: "Agency B" } : { name: keyName });
+        const files = keptFiles({
+          extra: signs ? { signing: { mode: "certificate" } } : {},
+          webrtc: form.webrtc,
+          keyFile: form.keyFile,
+        });
+        const identityFile = await signingKeyFor(keyName);
+        const result = await acceptAs(
+          {
+            ...form,
+            flags: {
+              ...form.flags,
+              identity,
+              ...(flag && { "identity-file": identityFile }),
+            },
+          },
+          files,
+          {},
+          { inviterSigningFingerprint: INVITER_FINGERPRINT },
+        );
+        return { files, ...result };
       };
-      const { exitCalls, stderr } = await acceptAs(
-        { ...form, flags },
-        files,
-        {},
-        { inviterSigningFingerprint: INVITER_FINGERPRINT },
+
+      const forKept = await as("Agency Y", "Agency B");
+      if (forKeptName) {
+        expect(forKept.exitCalls, forKept.stderr).toEqual([]);
+        expect(forKept.stderr).toContain(
+          '--identity "Agency Y" has no effect on an ',
+        );
+        fs.rmSync(forKept.files.configFile);
+        fs.rmSync(forKept.files.keyFile, { force: true });
+        promptConfirmMock.mockClear();
+        runOnlineBootstrapMock.mockClear();
+      } else {
+        expect(forKept.exitCalls, forKept.stderr).toEqual([[64]]);
+        expect(forKept.stderr).toContain(
+          "Run this command again without --identity: the key is for the name " +
+            "in linkage_terms.identity. The signing key is bound to " +
+            '"Agency B"; --identity is "Agency Y".',
+        );
+        expectNothingWrittenOrAsked(forKept.files);
+      }
+
+      const forFlag = await as("Agency Z", "Agency Z");
+      if (forKeptName) {
+        expect(forFlag.exitCalls, forFlag.stderr).toEqual([[64]]);
+        expect(forFlag.stderr).toContain('is bound to the name "Agency Z"');
+        expectNothingWrittenOrAsked(forFlag.files);
+        return;
+      }
+      expect(forFlag.exitCalls, forFlag.stderr).toEqual([]);
+      expect(promptConfirmMock).toHaveBeenCalledTimes(1);
+      expect(forFlag.stderr).not.toContain("has no effect");
+      expect(
+        forFlag.stderr.includes(
+          '--identity "Agency Z" is used here only to check your signing key.',
+        ),
+      ).toBe(!form.runs);
+      expect(keptConfig(forFlag.files)["signing"]).toMatchObject({
+        mode: "certificate",
+        ...(flag && { identity_file: "identity.json" }),
+      });
+      if (form.runs)
+        expect(JSON.stringify(runExchangeMock.mock.calls[0])).toContain(
+          '"identity":"Agency Z"',
+        );
+    },
+  );
+
+  test("a run is refused beside an --identity the key it offers to make is not for", async () => {
+    await defaultKey(undefined);
+    const files = keptFiles();
+    const csv = path.join(dir, "input.csv");
+    fs.writeFileSync(
+      csv,
+      `${LINKAGE_COLUMNS.join(",")}\nJOHN,SMITH,1990-01-15,531247869\n`,
+    );
+    const { exitCalls, stderr } = await accept(
+      files,
+      takeToken({ inviterSigningFingerprint: INVITER_FINGERPRINT }),
+      "yes",
+      { url: URL_FORM, input: csv },
+      { identity: "Agency Q" },
+      "yes",
+    );
+    expect(exitCalls, stderr).toEqual([[64]]);
+    expect(stderr).toContain(
+      '--identity names you "Agency Q" for this run, but the signing key ' +
+        'this acceptance signs with is for "Agency B"',
+    );
+    expect(runExchangeMock).not.toHaveBeenCalled();
+    expectUnchanged(files);
+  });
+
+  /** Make a key as `alcove signing fingerprint` given `flags` does. */
+  async function makeKey(flags: Record<string, unknown>): Promise<void> {
+    const print = vi.spyOn(console, "log").mockImplementation(() => {});
+    await fingerprintHandler({
+      _: [],
+      $0: "alcove",
+      identity: "Agency Y",
+      "log-level": "silent",
+      ...flags,
+    });
+    print.mockRestore();
+  }
+
+  // Where the key is for another name, and what the invitation and the kept
+  // file say of signing, for each way a run or a stop reads the key.
+  const WRONG_KEYS = FORMS.filter(
+    ({ form, keyFile }) =>
+      (form === "offline" && keyFile) || form === "URL, run",
+  ).flatMap((form) =>
+    [
+      { signs: true, stated: true },
+      { signs: false, stated: true },
+      { signs: true, stated: false },
+    ].flatMap((signing) =>
+      (["the flag", "the configuration", "both", "neither"] as const)
+        // The flag has no effect where the invitation states no fingerprint.
+        .filter(
+          (namedBy) =>
+            signing.stated ||
+            namedBy === "the configuration" ||
+            namedBy === "neither",
+        )
+        .flatMap((namedBy) =>
+          [undefined, "Agency Y"].map((identity) => ({
+            ...form,
+            ...signing,
+            namedBy,
+            identity,
+          })),
+        ),
+    ),
+  );
+
+  test.each(WRONG_KEYS)(
+    "$form, $stored, signs $signs, fingerprint stated $stated: the steps for a key named by $namedBy, --identity $identity, end in a taken acceptance",
+    async ({ signs, stated, namedBy, identity, ...form }) => {
+      const byConfiguration =
+        namedBy === "the configuration" || namedBy === "both";
+      const byFlag = namedBy === "the flag" || namedBy === "both";
+      const setUp = async () => {
+        // A key an earlier acceptance of this test stored.
+        fs.rmSync(path.join(dir, ".alcove.key"), { force: true });
+        await defaultKey({ name: "Agency Z" });
+        const identityFile = await signingKeyFor("Agency Z");
+        const files = keptFiles({
+          extra:
+            signs || byConfiguration
+              ? {
+                  signing: {
+                    mode: signs ? "certificate" : "none",
+                    ...(byConfiguration && { identityFile }),
+                  },
+                }
+              : {},
+          keyFile: form.keyFile,
+        });
+        return { files, identityFile };
+      };
+      const as = (files: KeptFiles, flags: Record<string, unknown>) =>
+        acceptAs(
+          { ...form, flags: { ...form.flags, ...flags } },
+          files,
+          {},
+          stated ? { inviterSigningFingerprint: INVITER_FINGERPRINT } : {},
+        );
+      const keysAt = (identityFile: string) =>
+        [
+          identityFile,
+          path.join(
+            dir,
+            "config-home",
+            "alcove",
+            "alcove-signing-identity.json",
+          ),
+        ].map((file) => fs.readFileSync(file, "utf8"));
+
+      // The key as a full path, since the setting is read from the folder of
+      // the configuration.
+      const keptSigning = (files: KeptFiles) => {
+        const signing = keptConfig(files)["signing"] as Record<string, string>;
+        return {
+          mode: signing["mode"],
+          key:
+            signing["identity_file"] &&
+            path.resolve(dir, signing["identity_file"]),
+        };
+      };
+
+      const first = await setUp();
+      const flags = {
+        ...(identity !== undefined && { identity }),
+        ...(byFlag && { "identity-file": first.identityFile }),
+      };
+      const before = keysAt(first.identityFile);
+      const refused = await as(first.files, flags);
+      expect(refused.exitCalls, refused.stderr).toEqual([[64]]);
+      expectNothingWrittenOrAsked(first.files);
+
+      const forced = refused.stderr.includes("--force");
+      if (forced) {
+        expect(byConfiguration).toBe(true);
+        // Without --config-file the command would replace the default key.
+        expect(refused.stderr).toMatch(
+          /^\s*alcove signing fingerprint --config-file=\S+ --force --identity 'Agency Y'$/m,
+        );
+        expect(refused.stderr).toContain(
+          "a new key changes your fingerprint, so your partner must pin",
+        );
+        await makeKey({
+          "config-file": first.files.configFile,
+          force: true,
+          identity,
+        });
+        const taken = await as(first.files, flags);
+        expect(taken.exitCalls, taken.stderr).toEqual([]);
+        expect(keysAt(first.identityFile)[1]).toBe(before[1]);
+        expect(keptSigning(first.files)).toEqual({
+          mode: "certificate",
+          key: first.identityFile,
+        });
+      } else {
+        const [, name] =
+          /^\s*alcove signing fingerprint --identity-file PATH --identity '([^']+)'$/m.exec(
+            refused.stderr,
+          ) ?? [];
+        const [, namedIn] =
+          /name that path in (--identity-file|signing\.identity_file)\b/.exec(
+            refused.stderr,
+          ) ?? [];
+        expect(name, refused.stderr).toBeDefined();
+        const another = path.join(dir, "another.json");
+        await makeKey({ "identity-file": another, identity: name });
+        if (namedIn === "signing.identity_file")
+          await configSetHandler({
+            _: [],
+            $0: "alcove",
+            settings: [`signing.identity_file=${another}`],
+            "config-file": first.files.configFile,
+            "log-level": "silent",
+          });
+        else expect(namedIn, refused.stderr).toBe("--identity-file");
+        const inFlagToo = refused.stderr.includes(
+          "and in --identity-file if you give it",
+        );
+        const taken = await as(first.files, {
+          ...flags,
+          ...((namedIn === "--identity-file" || (inFlagToo && byFlag)) && {
+            "identity-file": another,
+          }),
+        });
+        expect(taken.exitCalls, taken.stderr).toEqual([]);
+        expect(keysAt(first.identityFile)).toEqual(before);
+        expect(keptSigning(first.files)).toEqual({
+          mode: "certificate",
+          key: another,
+        });
+      }
+
+      // The other step the refusal gives: the name the key is bound to.
+      const again = await setUp();
+      const renames = /set linkage_terms\.identity/i.test(refused.stderr);
+      if (renames)
+        fs.writeFileSync(
+          again.files.configFile,
+          again.files.config.replace("Agency B", "Agency Z"),
+        );
+      else
+        expect(refused.stderr).toContain(
+          "Run this command again with --identity giving the name",
+        );
+      const taken = await as(again.files, {
+        ...flags,
+        ...(!renames && { identity: "Agency Z" }),
+      });
+      expect(taken.exitCalls, taken.stderr).toEqual([]);
+    },
+  );
+
+  test.each(["the flag", "neither"] as const)(
+    "with no configuration to keep, the steps for a key named by %s end in an acceptance",
+    async (namedBy) => {
+      await defaultKey({ name: "Agency Z" });
+      const identityFile = await signingKeyFor("Agency Z");
+      const files = keptFiles();
+      const as = (flags: Record<string, unknown>) => {
+        fs.rmSync(files.configFile, { force: true });
+        fs.rmSync(files.keyFile, { force: true });
+        return accept(
+          files,
+          takeToken({ inviterSigningFingerprint: INVITER_FINGERPRINT }),
+          "yes",
+          undefined,
+          { identity: "Agency Y", ...flags },
+        );
+      };
+      const named =
+        namedBy === "the flag" ? { "identity-file": identityFile } : {};
+      const refused = await as(named);
+      expect(refused.exitCalls, refused.stderr).toEqual([[64]]);
+      expect(refused.stderr).toContain("name that path in --identity-file");
+      expect(refused.stderr).toContain(
+        "alcove signing fingerprint --identity-file PATH --identity 'Agency Y'",
       );
-      expect(exitCalls, stderr).toEqual([[64]]);
-      expect(stderr).toContain(
-        '--identity names you "Agency Q" for this run, but the signing key ' +
-          'this acceptance signs with is for "Agency B"',
-      );
-      expect(stderr).toContain("Run this command again without --identity.");
-      expectNothingWrittenOrAsked(files);
+      const another = path.join(dir, "another.json");
+      await makeKey({ "identity-file": another });
+      const made = await as({ "identity-file": another });
+      expect(made.exitCalls, made.stderr).toEqual([]);
+      const renamed = await as({ ...named, identity: "Agency Z" });
+      expect(renamed.exitCalls, renamed.stderr).toEqual([]);
     },
   );
 
@@ -5064,8 +5545,8 @@ describe("alcove accept over a kept configuration naming a key_store", () => {
       );
       expect(exitCalls, stderr).toEqual([[64]]);
       expect(stderr).toContain(
-        'The signing key is bound to "Agency Z"; linkage_terms.identity is ' +
-          '"Agency B".',
+        'is bound to the name "Agency Z", but your name in these terms is ' +
+          '"Agency B"',
       );
       expect(vault.stored()).toBe(before);
       expect(fs.readFileSync(files.configFile, "utf8")).toBe(files.config);

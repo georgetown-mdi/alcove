@@ -9,6 +9,7 @@
 
 import type { CheckWarning } from "@alcove/cli-contract";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
+import { serverProvisionOf } from "@alcove/core/config/serverProvision";
 import {
   SFTP_ALGORITHMS_ALLOWED_SUBKEYS,
   SFTP_PROVIDER_OPTIONS_ALLOWLIST,
@@ -30,6 +31,7 @@ import { keyStoreWords, type KeyStoreKind } from "../keyStoreWords";
 import { listedColumnNames } from "../run/notices";
 
 const PROVIDER_OPTIONS = "connection.provider_options";
+const PROVISION = "connection.server.provision";
 const PAYLOAD_SEND = "linkage_terms.payload.send";
 
 /** `message` as a terminal shows it. */
@@ -116,6 +118,14 @@ export function unusedConnectionSettings(
   document?: unknown,
 ): CheckWarning[] {
   const unused = unusedProviderOptions(connection, document);
+  if (serverProvisionOf(connection)?.mode === "create")
+    unused.push({
+      setting: PROVISION,
+      message:
+        `${PROVISION} does nothing with mode: create: the run calls no ` +
+        "endpoint and uses the server in connection.server. Remove the whole " +
+        "block.",
+    });
   if (connection.channel === "webrtc") {
     if (connection.server.username !== undefined)
       unused.push({

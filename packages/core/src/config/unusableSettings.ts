@@ -89,7 +89,11 @@ const PRIVATE_KEY_REFUSAL =
 
 const EMPTY_REFERENCE_REFUSAL =
   "this is an @ with no file after it. Write @ followed by the path of the " +
-  "file that holds the credential.";
+  "file that holds the value.";
+
+const EMPTY_OPTION_REFERENCE_REFUSAL =
+  "an option here is an @ with no file after it. Write @ followed by the " +
+  "path of the file that holds the value.";
 
 const FOLDER_REFUSAL =
   "the folder holds a NUL character, which no folder name can hold. Write its " +
@@ -157,6 +161,29 @@ function emptyReference(
   return value === "@" ? [{ path, message: EMPTY_REFERENCE_REFUSAL }] : [];
 }
 
+function holdsEmptyReference(value: unknown): boolean {
+  return typeof value === "object" && value !== null
+    ? Object.values(value).some(holdsEmptyReference)
+    : value === "@";
+}
+
+/** The refusal of a `providerOptions` map with an `@` alone anywhere in it: a
+ * run reads every reference there, those of options it drops included. The
+ * path stops at the map: its keys keep the casing they are written in, which a
+ * path in snake_case would misname. */
+function emptyOptionReference(
+  providerOptions: Record<string, unknown> | undefined,
+): UnusableSetting[] {
+  return holdsEmptyReference(providerOptions)
+    ? [
+        {
+          path: ["connection", "providerOptions"],
+          message: EMPTY_OPTION_REFERENCE_REFUSAL,
+        },
+      ]
+    : [];
+}
+
 function unusableFolders(
   at: string[],
   folders: FileSyncDirectories,
@@ -174,6 +201,7 @@ function unusableSftpServer({
   password,
   privateKey,
   privateKeyPassphrase,
+  hostKeyFingerprint,
 }: Extract<
   ConnectionConfig,
   { channel: "sftp" }
@@ -200,6 +228,11 @@ function unusableSftpServer({
     ...emptyReference(at("password"), password),
     ...emptyReference(at("privateKey"), privateKey),
     ...emptyReference(at("privateKeyPassphrase"), privateKeyPassphrase),
+    ...(Array.isArray(hostKeyFingerprint)
+      ? hostKeyFingerprint.flatMap((entry, index) =>
+          emptyReference([...at("hostKeyFingerprint"), index], entry),
+        )
+      : emptyReference(at("hostKeyFingerprint"), hostKeyFingerprint)),
   ];
 }
 
@@ -293,8 +326,6 @@ function unusableConnectionSettings(
       ? [
           ...unusableSftpServer(connection.server),
           ...unusableFolders(["connection", "server"], connection.server),
-          // The path stops at the map: its keys keep the casing they are
-          // written in, which a path in snake_case would misname.
           ...mistypedSftpProviderOptions(connection.providerOptions).map(
             (message) => ({ path: ["connection", "providerOptions"], message }),
           ),
@@ -309,6 +340,9 @@ function unusableConnectionSettings(
           ...unusableRelays(connection, document),
         ]
       : []),
+    ...(connection.channel === "filedrop"
+      ? []
+      : emptyOptionReference(connection.providerOptions)),
     ...(peerId === undefined
       ? []
       : [{ path: ["connection", "options", "peerId"], message: peerId }]),

@@ -853,7 +853,8 @@ export interface CommonBootstrapOptions {
  */
 function replacingFlag(
   argv: Arguments,
-  name: "server-username" | "peer-id",
+  name:
+    "server-username" | "server-password" | "server-private-key" | "peer-id",
   give: string,
 ): string | undefined {
   const raw = singleValue(argv, name) as string | undefined;
@@ -884,13 +885,20 @@ export function parseCommonBootstrapArgs(
       "server-username",
       "give your account name on the SFTP server",
     ),
-    // Credential values are kept verbatim; an `@path` ref is read only
+    // A credential is otherwise kept verbatim; an `@path` ref is read only
     // at the live-use boundary (readConnectionCredentials in
     // runOnlineBootstrap), so a persisted config keeps the `@path`, not the
     // resolved secret.
-    serverPassword: singleValue(argv, "server-password") as string | undefined,
-    serverPrivateKey: singleValue(argv, "server-private-key") as
-      string | undefined,
+    serverPassword: replacingFlag(
+      argv,
+      "server-password",
+      "give @ and the path of the file that holds your password",
+    ),
+    serverPrivateKey: replacingFlag(
+      argv,
+      "server-private-key",
+      "give @ and the path of your private key file",
+    ),
     serverPrivateKeyPassphrase: singleValue(
       argv,
       "server-private-key-passphrase",

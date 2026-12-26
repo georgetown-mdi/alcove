@@ -314,6 +314,18 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "the same split assertFanOutImplemented above keeps.",
   },
   {
+    file: "apps/cli/src/certificateModeIdentity.ts",
+    anchor: "suppliedNameCheck",
+    raises: "OperatorConfigError",
+    interpolates: ["fault", "names", "step"],
+    provenance:
+      "`fault` and `step` are fixed text of this build, `fault` holding at " +
+      "most one of the fixed clauses reasonTermsCannotStateIdentity returns. " +
+      "`names` quotes two of this party's own: the name bound into the " +
+      "signing identity file it wrote, and the --identity on its command " +
+      "line.",
+  },
+  {
     file: "apps/cli/src/config/exchangeConfig.ts",
     anchor: "configReadRefusal",
     raises: "OperatorConfigError",
