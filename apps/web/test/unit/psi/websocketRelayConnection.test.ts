@@ -403,8 +403,11 @@ describe("the hello", () => {
     expect(socket.closedWith).toBe(4000);
   });
 
-  test("gives up when a paired partner does not start", async () => {
-    const { socket, pending } = await startOpening({ startTimeoutMs: 20 });
+  test("gives up when a paired partner does not start and the pairing wait has ended", async () => {
+    const { socket, pending } = await startOpening({
+      startTimeoutMs: 200,
+      pairingTimeoutMs: 100,
+    });
     socket.open();
     socket.fromRelay(PAIRED);
     expectRelayCause(await pending.catch((e: unknown) => e), {
@@ -1417,7 +1420,10 @@ describe("a parked socket", () => {
   });
 
   test("the wait for the partner's start runs from this side's start on a pairing held parked", async () => {
-    const { parked, dialed } = park({ startTimeoutMs: 40 });
+    const { parked, dialed } = park({
+      startTimeoutMs: 40,
+      pairingTimeoutMs: 50,
+    });
     const socket = await dialed(1);
     socket.open();
     socket.fromRelay(PAIRED);

@@ -207,6 +207,7 @@ describe("ExchangeRelayCheck", () => {
         url: options.url,
         paired: false,
         partnerStarted: false,
+        unanswered: false,
         failure: undefined,
         onChange: () => () => undefined,
         start: () => new Promise<MessageConnection>(() => undefined),

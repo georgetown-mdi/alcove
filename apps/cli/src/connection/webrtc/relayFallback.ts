@@ -1,5 +1,5 @@
 import { raceWebRtcAgainstRelays } from "@alcove/core/connection/relayFallback";
-import { AuthenticationError } from "@alcove/errors/errors";
+import { AuthenticationError, ConnectionError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
@@ -32,10 +32,29 @@ import type { RelayFallbackAdapter } from "@alcove/core/connection/relayFallback
  */
 
 /**
+ * The key store held other secrets than the run loaded when the run was about
+ * to dial a WebSocket relay again, or when that relay opened.
+ *
+ * @internal exported for testing
+ */
+export class SecretsReplacedWhileWaitingError extends ConnectionError {
+  constructor() {
+    super(
+      "Another run of this exchange replaced its shared secret while this run " +
+        "waited for your partner at the WebSocket relay, so this run stopped " +
+        "and sent none of your data. If the other run did not complete the " +
+        "exchange, run it again.",
+      "usage",
+    );
+  }
+}
+
+/**
  * The command-line application's side of the race: a certificate that did not
  * verify, a partner's channel refused as unreliable, and a key store holding
- * other secrets than the run loaded stay fatal after a path failure, and a
- * relay's address and every failure are logged redacted and escaped.
+ * other secrets than the run loaded stay fatal while the other path could
+ * still open, and a relay's address and every failure are logged redacted and
+ * escaped.
  *
  * @internal
  */
@@ -48,6 +67,7 @@ export const CLI_RELAY_FALLBACK: RelayFallbackAdapter<MessageConnection> = {
   isFatal: (error) =>
     error instanceof AuthenticationError ||
     error instanceof StoredSecretsReplacedError ||
+    error instanceof SecretsReplacedWhileWaitingError ||
     failureCauseOf(error)?.kind === "partner-channel-not-reliable",
   displayUrl: (url) => redactAndSanitizeForDisplay(url),
   describeWebRtcFailure: (error) => sanitizeErrorForDisplay(error),
@@ -63,7 +83,9 @@ export const CLI_RELAY_FALLBACK: RelayFallbackAdapter<MessageConnection> = {
  * lists no WebSocket relay, which dials nothing else, and otherwise raced
  * against those relays by {@link raceWebRtcAgainstRelays}. A run the
  * coordination server refused as `ID-TAKEN` takes a partner on a relay only
- * while its key store holds the secrets it loaded, as over WebRTC.
+ * while its key store holds the secrets it loaded, as over WebRTC; so does a
+ * run whose relay partner did not answer, which also dials that relay again
+ * only while it does.
  *
  * @param relayOptions Tests only.
  */
@@ -73,12 +95,17 @@ export async function openWebRtcWithRelayFallback(
   relayOptions: WebSocketRelayConnectionOptions = {},
 ): Promise<MessageConnection> {
   if (relays.length === 0) return openWebRtcMessageConnection(options);
+  const assertSecretsNotReplaced = async (): Promise<void> => {
+    if ((await options.loadedSecretsStored?.()) === false)
+      throw new SecretsReplacedWhileWaitingError();
+  };
   const parked = relays.map((dial) =>
     parkWebSocketRelay(dial, {
       rendezvousTimeoutMs: options.rendezvousTimeoutMs,
       channelOpenTimeoutMs: options.channelOpenTimeoutMs,
       inactivityTimeoutMs: options.inactivityTimeoutMs,
       closeFlushTimeoutMs: options.closeFlushTimeoutMs,
+      beforeRedial: assertSecretsNotReplaced,
       ...relayOptions,
     }),
   );
@@ -100,9 +127,11 @@ export async function openWebRtcWithRelayFallback(
     },
     CLI_RELAY_FALLBACK,
   );
-  if (path.kind === "websocket-relay" && idTaken)
+  if (path.kind === "websocket-relay")
     try {
-      await assertLoadedSecretsStored(options);
+      if (idTaken) await assertLoadedSecretsStored(options);
+      else if (parked.some((relay) => relay.unanswered))
+        await assertSecretsNotReplaced();
     } catch (err) {
       CLI_RELAY_FALLBACK.closeUnused(connection);
       throw err;

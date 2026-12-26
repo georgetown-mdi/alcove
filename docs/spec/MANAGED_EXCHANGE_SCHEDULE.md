@@ -313,7 +313,8 @@ Two boundaries the occupancy holds:
   re-attempt would disclose a second time. The boundary gates the retry rather
   than the failure's kind.
 
-Within those, an attempt is re-made only for a partner who never arrived, for
+Within those, an attempt is re-made only for a partner who never arrived, which
+includes one that did not answer at a WebSocket relay ([WEBSOCKET_RELAY.md](WEBSOCKET_RELAY.md#a-partner-that-does-not-answer)), for
 a file with this side's own name in the exchange folder, for a failure with no
 determinate local cause, and for a refusal of the single-writer lock (above). A lapsed `expires`, a stored copy the
 run cannot use, a signing identity this browser does not hold, an unusable input, a shortfall against the standing terms, a refused disclosure, a signing certificate either party refused, a data channel the partner opened that this run refused, a failed rotation

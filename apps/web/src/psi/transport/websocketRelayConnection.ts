@@ -496,12 +496,13 @@ export type ParkedWebSocketRelayConnection = ParkedRelay;
  * {@link ParkedRelay.start} (docs/spec/WEBSOCKET_RELAY.md,
  * The web application's client).
  *
- * Until the exchange begins, a close the spec lists is followed by a new
- * socket {@link RELAY_REDIAL_INTERVAL_MS} later, while the pairing wait
- * lasts. A proof the relay refuses as expired is signed again once, on the
- * second the refusal states as the relay's clock, and so is every later
- * proof. It never throws: an address or relay key it refuses is its
- * {@link ParkedRelay.failure}, of kind `usage`.
+ * Until the exchange begins, a close the spec lists, or a partner that does
+ * not answer this side's start within its wait, is followed by a new socket
+ * {@link RELAY_REDIAL_INTERVAL_MS} later, while the pairing wait lasts. A proof
+ * the relay refuses as expired is signed again once, on the second the refusal
+ * states as the relay's clock, and so is every later proof. It never throws: an
+ * address or relay key it refuses is its {@link ParkedRelay.failure}, of kind
+ * `usage`.
  */
 export function parkWebSocketRelayConnection(
   options: WebSocketRelayConnectionOptions,
@@ -566,6 +567,7 @@ class RelayParking implements ParkedRelay {
   readonly url: string;
   paired = false;
   partnerStarted = false;
+  unanswered = false;
   failure: ConnectionError | undefined;
 
   private state: "dialing" | "open" | "failed" | "closed" = "dialing";
@@ -720,10 +722,14 @@ class RelayParking implements ParkedRelay {
   }
 
   private onOpenExpired(current: RelaySocket): void {
+    this.abandonSocket(current, couldNotConnectError(this.options.relaySource));
+  }
+
+  private abandonSocket(current: RelaySocket, reason: ConnectionError): void {
     current.detach();
     this.current = undefined;
     current.socket.close(CLOSE_ABNORMAL);
-    this.redial(couldNotConnectError(this.options.relaySource));
+    this.redial(reason);
   }
 
   private sendStart(current: RelaySocket): void {
@@ -738,14 +744,25 @@ class RelayParking implements ParkedRelay {
   private armStartWait(current: RelaySocket): void {
     clearTimeout(current.timer);
     current.timer = setTimeout(
-      () =>
-        this.fail(
-          relayConnectionFailed(
-            this.options.relaySource,
-            "partner-not-started",
-          ),
-        ),
+      () => this.onStartUnanswered(current),
       this.options.startTimeoutMs ?? DEFAULT_RELAY_START_TIMEOUT_MS,
+    );
+  }
+
+  /** Only the hello and the start have been sent on this pairing, so another
+   * may take its place (docs/spec/WEBSOCKET_RELAY.md, A partner that does not
+   * answer). */
+  private onStartUnanswered(current: RelaySocket): void {
+    this.unanswered = true;
+    this.paired = false;
+    this.abandonSocket(current, this.partnerNotStarted());
+    if (this.state === "dialing") this.notify();
+  }
+
+  private partnerNotStarted(): ConnectionError {
+    return relayConnectionFailed(
+      this.options.relaySource,
+      "partner-not-started",
     );
   }
 
@@ -851,7 +868,8 @@ class RelayParking implements ParkedRelay {
   }
 
   /** A pairing already formed outlives the wait; anything short of one ends
-   * on the partner not arriving, or on the last close dialed again on. */
+   * on the partner not arriving or not answering, or on the last close dialed
+   * again on. */
   private onPairingWaitEnd(): void {
     this.pairingWaitEnded = true;
     if (this.state !== "dialing" || this.paired) return;
@@ -862,11 +880,13 @@ class RelayParking implements ParkedRelay {
       return;
     }
     this.fail(
-      relayFailure({
-        kind: "partner-never-arrived",
-        channel: "webrtc",
-        waitedMs: this.pairingTimeoutMs(),
-      }),
+      this.unanswered
+        ? this.partnerNotStarted()
+        : relayFailure({
+            kind: "partner-never-arrived",
+            channel: "webrtc",
+            waitedMs: this.pairingTimeoutMs(),
+          }),
     );
   }
 

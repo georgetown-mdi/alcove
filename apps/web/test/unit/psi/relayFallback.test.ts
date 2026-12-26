@@ -68,6 +68,7 @@ function fakeConnection(): MessageConnection & { closes: number } {
  * paired and started on it, and waits otherwise until it fails.
  */
 class FakeRelay implements ParkedRelay {
+  unanswered = false;
   failure: ConnectionError | undefined;
   closeCalls = 0;
   readonly connection = fakeConnection();

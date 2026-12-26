@@ -1043,22 +1043,77 @@ test("a partner that never arrives ends the wait at the rendezvous budget", asyn
   expect(socket.closeCalls).toEqual([RELAY_ABANDON_CLOSE_CODE]);
 });
 
-test("a paired partner that never starts ends the wait at the channel-open budget", async () => {
-  const { sockets, options } = harness({ channelOpenTimeoutMs: 20 });
+test("a paired partner that never starts, met again on each later dial, ends the wait once the rendezvous budget has passed", async () => {
+  const { sockets, options } = harness({
+    channelOpenTimeoutMs: 150,
+    redialIntervalMs: 5,
+    rendezvousTimeoutMs: 250,
+  });
   const opening = openWebSocketRelayMessageConnection(
     await relayDial(),
     options,
   );
-  const socket = await socketDialed(sockets);
-  socket.open();
-  socket.control("paired");
+  opening.catch(() => {});
+  const first = await socketDialed(sockets);
+  first.open();
+  first.control("paired");
+  const second = await socketDialed(sockets, 2);
+  expect(first.closeCalls).toEqual([RELAY_ABANDON_CLOSE_CODE]);
+  second.open();
+  expect(frameTypes(second)).toEqual(["hello", "start"]);
+  second.control("paired");
   const error = await opening.catch((err: unknown) => err);
   expectRelayCause(
     error,
     { kind: "relay-connection-failed", failure: "partner-not-started" },
     "Ask your partner to check their run",
   );
-  expect(socket.closeCalls).toEqual([RELAY_ABANDON_CLOSE_CODE]);
+  expect(second.closeCalls).toEqual([RELAY_ABANDON_CLOSE_CODE]);
+  await sleep(20);
+  expect(sockets).toHaveLength(2);
+});
+
+test("a partner that does not answer and nobody after it end the wait stating that it did not answer", async () => {
+  const { sockets, options } = harness({
+    channelOpenTimeoutMs: 20,
+    redialIntervalMs: 5,
+    rendezvousTimeoutMs: 200,
+  });
+  const opening = openWebSocketRelayMessageConnection(
+    await relayDial(),
+    options,
+  );
+  opening.catch(() => {});
+  const first = await socketDialed(sockets);
+  first.open();
+  first.control("paired");
+  (await socketDialed(sockets, 2)).open();
+  expectRelayCause(
+    await opening.catch((err: unknown) => err),
+    { kind: "relay-connection-failed", failure: "partner-not-started" },
+    "Ask your partner to check their run",
+  );
+});
+
+test("a check refusing the dial after an unanswered pairing fails the relay with no further socket", async () => {
+  const refusal = new ConnectionError("secrets replaced", "usage");
+  const beforeRedial = vi.fn(() => Promise.reject(refusal));
+  const { sockets, options } = harness({
+    channelOpenTimeoutMs: 20,
+    redialIntervalMs: 5,
+    beforeRedial,
+  });
+  const opening = openWebSocketRelayMessageConnection(
+    await relayDial(),
+    options,
+  );
+  opening.catch(() => {});
+  const socket = await socketDialed(sockets);
+  expect(beforeRedial).not.toHaveBeenCalled();
+  socket.open();
+  socket.control("paired");
+  await expect(opening).rejects.toBe(refusal);
+  expect(sockets).toHaveLength(1);
 });
 
 test("a relay that does not open the socket in time is abandoned and dialed again", async () => {
@@ -1201,14 +1256,17 @@ test("the partner's start reaching a parked relay is kept, and this side's start
 });
 
 test("the channel-open budget runs from this side's start on a pairing held parked", async () => {
-  const { relay, sockets } = await parkedRelay({ channelOpenTimeoutMs: 40 });
+  const { relay, sockets } = await parkedRelay({
+    channelOpenTimeoutMs: 40,
+    rendezvousTimeoutMs: 50,
+  });
   const socket = await socketDialed(sockets);
   socket.open();
   socket.control("paired");
   await sleep(60);
   const started = Date.now();
   await expect(relay.start()).rejects.toThrow(
-    "did not start the exchange in time",
+    "did not answer at the WebSocket relay in time",
   );
   expect(Date.now() - started).toBeGreaterThanOrEqual(30);
   expect(socket.closeCalls).toEqual([RELAY_ABANDON_CLOSE_CODE]);

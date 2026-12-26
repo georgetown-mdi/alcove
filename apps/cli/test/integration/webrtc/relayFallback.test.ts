@@ -9,10 +9,12 @@ import {
   deriveRelayExchangeId,
   deriveRelayKey,
 } from "@alcove/core/relayCredential";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
 import { setDiagnosticSink, setLogLevel } from "@alcove/untrusted-text/logger";
 
 import { openWebRtcWithRelayFallback } from "../../../src/connection/webrtc/relayFallback";
+import { parkWebSocketRelay } from "../../../src/connection/webrtc/websocketRelayConnection";
 import { webSocketRelayDialsFor } from "../../../src/connection/webrtc/websocketRelayDial";
 import { snapshotDiagnosticSinkAndLevel } from "../../loggingTestSupport";
 import { startBrokerProcess } from "../../signaling/brokerProcess";
@@ -251,6 +253,95 @@ test("an empty relay list opens no relay socket", async () => {
   await exchangeOverWrap(secret, inviter, acceptor);
   expect(sockets.dialed).toBe(0);
 }, 120_000);
+
+/** A party the relay holds that never starts and never dials again, as one whose
+ * device lost its network. */
+async function silentRelayParty(secret: string, role: RendezvousRole) {
+  const [dial] = await webSocketRelayDialsFor(
+    { websocketRelay: relay.url },
+    secret,
+    role,
+  );
+  return parkWebSocketRelay(dial, { redialIntervalMs: 600_000 });
+}
+
+test.each<{ role: RendezvousRole; partner: RendezvousRole }>([
+  { role: "inviter", partner: "acceptor" },
+  { role: "acceptor", partner: "inviter" },
+])(
+  "a run the relay pairs with a connection that does not answer completes with the partner that arrives after it (the $role waiting)",
+  async ({ role, partner }) => {
+    const lines = captureLines();
+    const secret = await enrolledSecret();
+    const silent = await silentRelayParty(secret, partner);
+    const sockets = recordingRelaySockets();
+    const open = async (
+      side: RendezvousRole,
+      relayOptions: { socketFactory?: (url: string) => WebSocket } = {},
+    ) =>
+      openWebRtcWithRelayFallback(
+        {
+          ...partyOptions(secret, side),
+          rendezvousTimeoutMs: 30_000,
+          channelOpenTimeoutMs: 1_000,
+          peerConnectionFactory: blockedPeerConnection,
+        },
+        await webSocketRelayDialsFor(
+          { websocketRelay: relay.url },
+          secret,
+          side,
+        ),
+        { redialIntervalMs: 200, ...relayOptions },
+      );
+    const waiting = open(role, { socketFactory: sockets.socketFactory });
+    waiting.catch(() => {});
+    await vi.waitFor(() => expect(silent.paired).toBe(true), 10_000);
+    const [ownRaw, partnerRaw] = await Promise.all([waiting, open(partner)]);
+    openConnections.push(ownRaw, partnerRaw);
+    expect(sockets.closeCodes).toEqual([4000]);
+    await (role === "inviter"
+      ? exchangeOverWrap(secret, ownRaw, partnerRaw)
+      : exchangeOverWrap(secret, partnerRaw, ownRaw));
+    expect(
+      lines.filter((line) =>
+        line.startsWith("the exchange runs over the WebSocket relay at"),
+      ),
+    ).toHaveLength(2);
+    silent.close();
+  },
+  60_000,
+);
+
+/** A loopback port nothing listens on. */
+const UNREACHABLE_PORT = 1;
+
+test("a run that reaches no coordination server and whose relay partner never answers fails stating that at the relay", async () => {
+  const secret = await enrolledSecret();
+  const silent = await silentRelayParty(secret, "inviter");
+  await vi.waitFor(() => expect(silent.failure).toBeUndefined());
+  const options = partyOptions(secret, "acceptor");
+  const failure = await openWebRtcWithRelayFallback(
+    {
+      ...options,
+      location: { ...options.location, port: UNREACHABLE_PORT },
+      rendezvousTimeoutMs: 4_000,
+      channelOpenTimeoutMs: 1_000,
+    },
+    await webSocketRelayDialsFor(
+      { websocketRelay: relay.url },
+      secret,
+      "acceptor",
+    ),
+    { redialIntervalMs: 200 },
+  ).catch((error: unknown) => error);
+  expect(failureCauseOf(failure)).toMatchObject({
+    kind: "relay-connection-failed",
+    failure: "partner-not-started",
+  });
+  expect((failure as Error).message).toContain("WebSocket relay");
+  expect((failure as Error).message).not.toContain("coordination server");
+  silent.close();
+}, 60_000);
 
 const FINGERPRINT_LINE = /^(a=fingerprint:\S+ )([0-9A-F:]+)$/im;
 

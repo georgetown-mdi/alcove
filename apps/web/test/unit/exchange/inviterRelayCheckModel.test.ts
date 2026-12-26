@@ -69,6 +69,7 @@ function parkedRelay(
     url: OWN_WEBSOCKET,
     paired: state.paired ?? false,
     partnerStarted: false,
+    unanswered: false,
     failure: state.failure,
     onChange: () => () => {},
     start: () => Promise.reject(new Error("not started in this test")),

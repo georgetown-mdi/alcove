@@ -31,6 +31,7 @@ import {
 } from "@psi/exchangeLifecycle";
 import { guardInboundConnections } from "@psi/transport/inboundConnections";
 import { openRunConnectionWithRelayFallback } from "@psi/transport/relayFallback";
+import { parkWebSocketRelayConnection } from "@psi/transport/websocketRelayConnection";
 import { relayPlanForRun } from "@psi/transport/runRelayPlan";
 import { waitForIncomingConnection } from "@psi/transport/waitForConnection";
 
@@ -54,13 +55,16 @@ import type { PeerOptions } from "peerjs";
 import type { PreparedExchange } from "@alcove/core/exchange";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 import type { RunConnection } from "@psi/transport/runConnection";
+import type { WebSocketRelayConnectionOptions } from "@psi/transport/websocketRelayConnection";
 import type { WebSocketRelayForRun } from "@psi/transport/runRelayPlan";
 
 // The fallback from WebRTC to the WebSocket relay, both browser parties in real
 // Chromium over the standalone broker and the relay the browser project's
 // globalSetup runs: with WebRTC blocked the exchange completes over the relay,
 // every message after the key exchange an AEAD envelope as read at the relay;
-// with WebRTC open the relay sockets close unused. Each party lists the relay
+// with WebRTC open the relay sockets close unused; and a party the relay paired
+// with a connection that does not answer completes with the partner that
+// arrives after it. Each party lists the relay
 // as a run does, from the exchange's own relays (`relayPlanForRun`), and
 // dials it over `wss`; the relay client's socket factory only records each
 // socket it opens.
@@ -151,6 +155,10 @@ function party(
   secret: string,
   relays: ReadonlyArray<WebSocketRelayForRun>,
   blocked: boolean,
+  relayTiming: Pick<
+    WebSocketRelayConnectionOptions,
+    "startTimeoutMs" | "redialIntervalMs"
+  > = {},
 ): Party {
   const sockets: SocketRecord = { opened: [], sent: [], closedWith: [] };
   const pathFailures: Array<WebRtcPathFailure> = [];
@@ -261,7 +269,7 @@ function party(
           },
           openWebRtc: (hooks) => openWebRtc(hooks, onCloseOutcome),
         },
-        { createSocket },
+        { createSocket, ...relayTiming },
       ),
   };
 }
@@ -372,6 +380,39 @@ test(
       for (const frame of wrapped)
         expect(bytesOf(frame)?.[0]).toBe(AEAD_ENVELOPE_VERSION);
     }
+  },
+);
+
+test(
+  "an acceptor the relay paired with a connection that does not answer dials again and completes with the inviter that arrives after it",
+  { timeout: 120_000 },
+  async () => {
+    const secret = generateSharedSecret();
+    const { exchangeId, relayKey } = await enroll(secret);
+    const relays = await listedRelays(secret);
+    const psiLibrary = await (PSI() as Promise<PackedEngine>);
+    // Holds the inviter's role at the relay, never starts, and never dials
+    // again, as a browser whose device lost its network.
+    const silent = parkWebSocketRelayConnection({
+      url: relayAddress?.url ?? "",
+      exchangeId,
+      relayKey,
+      role: "inviter",
+      redialIntervalMs: 600_000,
+    });
+    const timing = { startTimeoutMs: 500, redialIntervalMs: 300 };
+    const acceptor = party("acceptor", secret, relays, true, timing);
+    const inviter = party("inviter", secret, relays, true, timing);
+
+    const acceptorRun = runParty(acceptor, secret, psiLibrary);
+    await expect.poll(() => silent.paired, { timeout: 10_000 }).toBe(true);
+    const inviterRun = runParty(inviter, secret, psiLibrary);
+
+    expect(await inviterRun).toEqual({ results: 1, errors: [] });
+    expect(await acceptorRun).toEqual({ results: 1, errors: [] });
+    expect(acceptor.sockets.opened).toHaveLength(2);
+    expect(acceptor.sockets.closedWith[0]).toBe(4000);
+    silent.close();
   },
 );
 

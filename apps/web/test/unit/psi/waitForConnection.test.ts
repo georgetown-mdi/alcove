@@ -21,6 +21,7 @@ import {
   sftpNoShowError,
   sftpSharedNameError,
 } from "../../utils/sftpNoShow.js";
+import { relayUnansweredError } from "../../utils/relayUnanswered.js";
 
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type Peer from "peerjs";
@@ -32,6 +33,11 @@ describe("isPartnerNoShow", () => {
   test("covers the no-show each channel raises, one behind a wrapping error included", async () => {
     const overSftp = await sftpNoShowError();
     expect(isPartnerNoShow(new PartnerNoShowError("nobody came"))).toBe(true);
+    expect(
+      isPartnerNoShow(
+        new Error("the run failed", { cause: relayUnansweredError() }),
+      ),
+    ).toBe(true);
     expect(isPartnerNoShow(overSftp)).toBe(true);
     expect(
       isPartnerNoShow(new Error("the run failed", { cause: overSftp })),
@@ -42,6 +48,10 @@ describe("isPartnerNoShow", () => {
     [
       "a relay the partner left",
       holding({ kind: "partner-never-arrived", channel: "webrtc" }),
+    ],
+    [
+      "a partner that dropped from a relay",
+      holding({ kind: "relay-connection-failed", failure: "partner-dropped" }),
     ],
     [
       "a key exchange that timed out",

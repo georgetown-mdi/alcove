@@ -4,6 +4,7 @@ import {
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
 import { ConnectionError } from "@alcove/errors/errors";
+import { partnerDidNotAnswerAtRelay } from "@alcove/core/connection/relayFallback";
 
 import { takeInboundConnection } from "./inboundConnections";
 import { watchIceGathering } from "./iceGathering";
@@ -49,15 +50,18 @@ export class PartnerNoShowError extends Error {
 
 /**
  * Whether `error` ended a run because the partner never arrived, over either
- * channel: a {@link PartnerNoShowError} over WebRTC, or the catalog's
- * `partner-never-arrived` cause for the wait in an SFTP exchange folder. The
- * same cause from a WebSocket relay is not one, since a run ends on it only
+ * channel: a {@link PartnerNoShowError} over WebRTC, a WebSocket relay's wait
+ * that met no partner answering this side's start
+ * ({@link partnerDidNotAnswerAtRelay}), or the catalog's
+ * `partner-never-arrived` cause for the wait in an SFTP exchange folder. That
+ * last cause from a WebSocket relay is not one, since a run ends on it only
  * once the partner started on a relay. Nor is a wait that ignored a file under
  * this side's own name, which may be the partner's, or a key exchange that
  * timed out.
  */
 export function isPartnerNoShow(error: unknown): boolean {
-  if (error instanceof PartnerNoShowError) return true;
+  if (error instanceof PartnerNoShowError || partnerDidNotAnswerAtRelay(error))
+    return true;
   const cause = failureCauseOf(error);
   return (
     cause?.kind === "partner-never-arrived" &&

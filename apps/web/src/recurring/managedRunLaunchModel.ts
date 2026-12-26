@@ -28,6 +28,7 @@ import {
 } from "@alcove/failure-causes/failureCause";
 import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 import { partnerCertificateCondition } from "@alcove/core/records/signingIdentity";
+import { partnerDidNotAnswerAtRelay } from "@alcove/core/connection/relayFallback";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
@@ -227,11 +228,16 @@ const STOPPED_FAILURE: ManagedRunFailure = {
   recovery: "none",
 };
 
+const NOTHING_SENT_WHILE_WAITING =
+  "so nothing was exchanged and none of your records left this device. Agree " +
+  "on a time with your partner and run it again.";
+
 /** What the no-show state says over either channel. */
-const MISSED_MESSAGE =
-  "Your partner did not connect, so nothing was exchanged and none of your " +
-  "records left this device. Agree on a time with your partner and run it " +
-  "again.";
+const MISSED_MESSAGE = `Your partner did not connect, ${NOTHING_SENT_WHILE_WAITING}`;
+
+const MISSED_AGAIN_REMEDY =
+  `${RAN_ELSEWHERE_IMPORT_REMEDY} ` +
+  "If this keeps happening at agreed times, re-invite your partner.";
 
 /** The benign no-show state: the run spent its whole wait on the partner's runner
  * and never connected, so no handshake ran and none of this party's records
@@ -254,10 +260,18 @@ const MISSED_MESSAGE =
 const MISSED_FAILURE: ManagedRunFailure = {
   kind: "missed",
   title: "Your partner did not arrive",
-  message:
-    `${MISSED_MESSAGE} ${RAN_ELSEWHERE_IMPORT_REMEDY} ` +
-    "If this keeps happening at agreed times, re-invite your partner.",
+  message: `${MISSED_MESSAGE} ${MISSED_AGAIN_REMEDY}`,
   recovery: "none",
+};
+
+/** {@link MISSED_FAILURE} for a run a WebSocket relay paired with a partner
+ * that did not answer. */
+const RELAY_UNANSWERED_FAILURE: ManagedRunFailure = {
+  ...MISSED_FAILURE,
+  title: "Your partner did not answer",
+  message:
+    "Your partner did not answer at the WebSocket relay, " +
+    `${NOTHING_SENT_WHILE_WAITING} ${MISSED_AGAIN_REMEDY}`,
 };
 
 /** {@link MISSED_FAILURE} for a run whose meeting point does not derive from
@@ -487,6 +501,7 @@ export function managedRunTierFailure(
  * no-show: the success shows the two sides on one secret, so the standing
  * condition's own view states that beside a plain no-show. */
 function missedFailure(
+  error: unknown,
   atLaunch: ManagedExchangeRecord,
   local: ManagedLocalState | undefined,
   now: number,
@@ -507,7 +522,9 @@ function missedFailure(
     return managedRunTierFailure("imported", atLaunch, local, now);
   if (rotationInFlightUnansweredAtLaunch(atLaunch))
     return managedRunTierFailure("partial-rotation", atLaunch, local, now);
-  return MISSED_FAILURE;
+  return partnerDidNotAnswerAtRelay(error)
+    ? RELAY_UNANSWERED_FAILURE
+    : MISSED_FAILURE;
 }
 
 /**
@@ -757,7 +774,7 @@ function classifyLaunchState(
         ),
       );
     case "missed": {
-      const missed = missedFailure(records.atLaunch, local, now);
+      const missed = missedFailure(error, records.atLaunch, local, now);
       const fileTooOld =
         missed.kind === "missed" ? partnerFileTooOldCopy(error) : undefined;
       return fileTooOld === undefined

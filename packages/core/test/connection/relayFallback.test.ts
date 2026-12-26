@@ -1,6 +1,10 @@
 import { expect, test } from "vitest";
 
 import { ConnectionError } from "@alcove/errors/errors";
+import {
+  failureCauseSentence,
+  markFailureCause,
+} from "@alcove/failure-causes/failureCause";
 import { raceWebRtcAgainstRelays } from "../../src/connection/relayFallback.ts";
 
 import type {
@@ -44,6 +48,7 @@ class FakeRelay implements ParkedRelay {
 
   paired = false;
   partnerStarted = false;
+  unanswered = false;
   failure: ConnectionError | undefined;
   startCalls = 0;
   closeCalls = 0;
@@ -120,14 +125,22 @@ class FakeRelay implements ParkedRelay {
     this.notify();
   }
 
+  partnerDoesNotAnswer(): void {
+    this.unanswered = true;
+    this.partnerLeaves();
+  }
+
   partnerStarts(): void {
     this.partnerStarted = true;
     this.openIfReady();
     this.notify();
   }
 
-  fail(message = `refused at ${this.url}`): void {
-    this.failure = new ConnectionError(message, "transport");
+  fail(failure: string | ConnectionError = `refused at ${this.url}`): void {
+    this.failure =
+      typeof failure === "string"
+        ? new ConnectionError(failure, "transport")
+        : failure;
     this.paired = false;
     this.partnerStarted = false;
     this.starting?.reject(this.failure);
@@ -190,6 +203,9 @@ function fakeWebRtc({ ignoresAbort = false } = {}) {
 /** The failure the test adapter takes as fatal after a path failure. */
 class FatalWebRtcError extends Error {}
 
+/** The relay failure the test adapter takes as fatal. */
+class FatalRelayError extends ConnectionError {}
+
 /**
  * An adapter that records what the race hands it: each logged line with its
  * level, and each connection it closed as unused.
@@ -204,7 +220,8 @@ function recordingAdapter() {
     },
     fromRelay: (connection) => ({ connection }),
     closeUnused: (connection) => closedUnused.push(connection),
-    isFatal: (error) => error instanceof FatalWebRtcError,
+    isFatal: (error) =>
+      error instanceof FatalWebRtcError || error instanceof FatalRelayError,
     displayUrl: (url) => `<${url}>`,
     describeWebRtcFailure: (error) =>
       `WebRTC failed: ${(error as Error).message}`,
@@ -422,6 +439,75 @@ test("both paths failing together fail with the WebRTC failure and log each rela
   ]);
 });
 
+/** The failure of a relay whose partner did not answer this side's start. */
+function unansweredFailure(): ConnectionError {
+  const cause = {
+    kind: "relay-connection-failed",
+    failure: "partner-not-started",
+  } as const;
+  return markFailureCause(
+    new ConnectionError(failureCauseSentence(cause), "transport"),
+    cause,
+  );
+}
+
+test("a relay whose partner did not answer gives the run its failure, and the WebRTC failure is logged at info", async () => {
+  const [a, b] = relays("a", "b");
+  b.pair();
+  const { outcome, webRtc, lines } = race("inviter", [a, b]);
+  webRtc.pathFails();
+  webRtc.fails(new ConnectionError("channel did not open", "transport"));
+  await settle();
+  const unanswered = unansweredFailure();
+  a.fail("relay a refused");
+  b.fail(unanswered);
+  await expect(outcome).rejects.toBe(unanswered);
+  expect(lines.filter(([level]) => level === "info").slice(-2)).toEqual([
+    ["info", "WebRTC failed: channel did not open"],
+    ["info", "refusal: relay a refused"],
+  ]);
+});
+
+test("a relay failure the adapter takes as fatal ends the run while WebRTC still tries", async () => {
+  const [a, b] = relays("a", "b");
+  a.pair();
+  const { outcome, webRtc } = race("acceptor", [a, b]);
+  webRtc.pathFails();
+  await settle();
+  const refusal = new FatalRelayError("secrets replaced", "usage");
+  a.fail(refusal);
+  await expect(outcome).rejects.toBe(refusal);
+  expect(webRtc.aborted).toBe(true);
+  expect(b.isClosed).toBe(true);
+});
+
+test("a pairing that ended unanswered moves the inviter's start to another paired relay", async () => {
+  const [a, b] = relays("a", "b");
+  a.pair();
+  b.pair();
+  const { outcome, webRtc } = race("inviter", [a, b]);
+  webRtc.pathFails();
+  await settle();
+  a.partnerDoesNotAnswer();
+  expect([a.isClosed, b.startSent]).toEqual([true, true]);
+  b.partnerStarts();
+  expect((await outcome).path).toEqual({ kind: "websocket-relay", url: b.url });
+});
+
+test("a pairing that ended unanswered with no other relay paired keeps the inviter's start on that relay", async () => {
+  const [a, b] = relays("a", "b");
+  a.pair();
+  const { outcome, webRtc } = race("inviter", [a, b]);
+  webRtc.pathFails();
+  await settle();
+  a.partnerDoesNotAnswer();
+  await settle();
+  expect([a.isClosed, b.startSent]).toEqual([false, false]);
+  a.pair();
+  a.partnerStarts();
+  expect((await outcome).path).toEqual({ kind: "websocket-relay", url: a.url });
+});
+
 test("every relay failing while WebRTC still tries leaves the run to WebRTC", async () => {
   const [a] = relays("a");
   const { outcome, webRtc } = race("inviter", [a]);
@@ -613,7 +699,7 @@ test("the race logs its start, a relay's end, a moved start and the carrying pat
     ],
     [
       "debug",
-      "the exchange partner left the WebSocket relay at <wss://a.test/relay> and started on the one at <wss://b.test/relay>, so this side starts there",
+      "the pairing on the WebSocket relay at <wss://a.test/relay> ended, so this side starts on the one at <wss://b.test/relay>",
     ],
     [
       "info",

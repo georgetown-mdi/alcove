@@ -61,6 +61,7 @@ import {
   sftpNoShowError,
   sftpSharedNameError,
 } from "../../utils/sftpNoShow";
+import { relayUnansweredError } from "../../utils/relayUnanswered";
 
 import type {
   ManagedExchangeRecord,
@@ -1031,6 +1032,7 @@ describe("a window nobody arrived in", () => {
     expect(overSftp).toEqual(
       await windowOver({}, new PartnerNoShowError("nobody arrived")),
     );
+    expect(overSftp).toEqual(await windowOver({}, relayUnansweredError()));
   });
 
   test("counts no miss over SFTP where the run ignored a file under its own name", async () => {

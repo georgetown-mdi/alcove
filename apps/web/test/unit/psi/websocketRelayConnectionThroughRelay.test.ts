@@ -379,3 +379,85 @@ describe("a parked socket through the real relay", () => {
     await expect.poll(() => closeCodes).toEqual([1000, 1000]);
   });
 });
+
+describe("a pairing whose partner does not answer this side's start", () => {
+  /** A party the relay holds that never starts and never dials again, as one
+   * whose device lost its network. */
+  const silentParty = (role: RendezvousRole) =>
+    parkParty(role, { redialIntervalMs: 600_000 });
+
+  test.each<{ role: RendezvousRole; partner: RendezvousRole }>([
+    { role: "inviter", partner: "acceptor" },
+    { role: "acceptor", partner: "inviter" },
+  ])(
+    "the $role dials again and completes with the partner that arrives after it",
+    { timeout: 30_000 },
+    async ({ role, partner }) => {
+      const silent = silentParty(partner);
+      const closeCodes: Array<number> = [];
+      const party = parkParty(role, {
+        createSocket: recordingCloses(closeCodes),
+        startTimeoutMs: 300,
+        redialIntervalMs: 200,
+      });
+      await Promise.all([
+        whenParked(party, isPaired),
+        whenParked(silent, isPaired),
+      ]);
+      const starting = party.start();
+      const partnerCloses: Array<number> = [];
+      const [ownRaw, partnerRaw] = await Promise.all([
+        starting,
+        openParty(partner, {
+          createSocket: recordingCloses(partnerCloses),
+          redialIntervalMs: 200,
+        }),
+      ]);
+      expect(partnerCloses).toContain(4006);
+      expect(closeCodes).toEqual([4000]);
+      await (role === "inviter"
+        ? exchangeAndClose(ownRaw, partnerRaw)
+        : exchangeAndClose(partnerRaw, ownRaw));
+      silent.close();
+    },
+  );
+
+  test("with no partner after it, the wait ends stating that the partner did not answer at the relay", async () => {
+    const silent = silentParty("acceptor");
+    await whenParked(silent, () => true);
+    const closeCodes: Array<number> = [];
+    const error = await openParty("inviter", {
+      createSocket: recordingCloses(closeCodes),
+      startTimeoutMs: 200,
+      redialIntervalMs: 100,
+      pairingTimeoutMs: 1_000,
+    }).catch((e: unknown) => e);
+    expect(failureCauseOf(error)).toEqual({
+      kind: "relay-connection-failed",
+      failure: "partner-not-started",
+    });
+    await expect.poll(() => closeCodes).toEqual([4000, 4000]);
+    silent.close();
+  });
+
+  test("once both starts have crossed, a partner that sends nothing more is not dialed again", async () => {
+    const closeCodes: Array<number> = [];
+    let dials = 0;
+    const [inviter, silent] = await Promise.all([
+      openParty("inviter", {
+        createSocket: () => {
+          dials += 1;
+          return recordingCloses(closeCodes)();
+        },
+        startTimeoutMs: 100,
+        redialIntervalMs: 50,
+        inactivityTimeoutMs: 400,
+      }),
+      openParty("acceptor"),
+    ]);
+    await expect(inviter.receive()).rejects.toBeInstanceOf(ConnectionError);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(dials).toBe(1);
+    await Promise.all([inviter.close(), silent.close()]);
+  });
+});
