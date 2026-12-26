@@ -97,7 +97,8 @@ An exchange id an operator chooses should reveal nothing about the parties.
 
 ## Quotas
 
-The relay bounds what one exchange can use, as coturn's `user-quota`, `total-quota` and `max-bps` bound its allocations ([webrtc-relay-deployment.md](../notes/webrtc-relay-deployment.md#quotas-against-one-exchange)).
+The relay bounds what one exchange can use.
+coturn's `user-quota` and `total-quota` bound the allocations open at once, for one username and in all, and its `max-bps` the rate of each ([webrtc-relay-deployment.md](../notes/webrtc-relay-deployment.md#quotas-against-one-exchange)); none of them bounds how long an allocation is held.
 The quotas key on the exchange's relay key, not on a client's address: behind the reference deployment's front every connection arrives from `127.0.0.1`.
 
 | Quota | Value | What it bounds |

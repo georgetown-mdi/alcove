@@ -606,7 +606,8 @@ limit are in the reference, and what coturn writes at those settings and under
 `verbose` was measured on 2026-11-29 against the pinned image (4.19.1, arm64;
 UDP client transport, and TLS through the 443 front for the refused peer and
 `--Verbose`). The Prometheus endpoint is a 2026-10-05 reading of 4.18.0. The
-counters below are proposed; the egress alarm is built. Per-session logging stays off; abuse is detected from first-party and aggregate
+count of open allocations and the egress alarm are built, and the other
+counters below are proposed. Per-session logging stays off; abuse is detected from first-party and aggregate
 signals instead._
 
 ### What the relay sees
@@ -681,8 +682,9 @@ kept. `--Verbose` adds function traces and the size of each packet, about 22
 lines a second when no client is connected, and no further identifying field.
 
 **Prometheus.** Measured on 2026-10-05 against coturn 4.18.0. The image has the
-endpoint built in, off by default; the
-template does not enable it. Enabled on loopback, the default `/metrics` body
+endpoint built in, off by default; the template enables it on loopback, and
+the counts publisher reads `turn_total_allocations` from it
+([README.md, Monitoring](../../infra/relay/README.md#monitoring)). Enabled on loopback, the default `/metrics` body
 holds no IP address, no port and no username; its only label values are the
 realm, the allocation `type` and the failure `cause`. On 4.19.1,
 `turn_total_allocations` also has `protocol` and `family` labels, and there is a
@@ -809,8 +811,8 @@ exchanges the relay has carried move tens of kilobytes.
 
 | setting | value | what one exchange needs | outcome |
 | --- | --- | --- | --- |
-| `user-quota` | 6 | one allocation a party; each party mints its own username, and two parties on one relay at most two | kept |
-| `total-quota` | 40 | two allocations an exchange at most, so 20 concurrent relayed exchanges, each lingering up to `max-allocate-lifetime` after its run; held under the 49-port relay range in `relay.env.example` | kept |
+| `user-quota` | 6 | one allocation a party; each party mints its own username, and two parties on one relay at most two. It bounds the allocations one username has open at once, not how long each is held | kept |
+| `total-quota` | 40 | two allocations an exchange at most, so 20 concurrent relayed exchanges, each lingering up to `max-allocate-lifetime` after its run; held under the 49-port relay range in `relay.env.example`. It too bounds how many are open at once, not how long: an allocation whose client keeps refreshing stays open until coturn restarts ([README.md, Per-exchange keys](../../infra/relay/README.md#per-exchange-keys), Revoking) | kept |
 | `max-bps` | 2,000,000 | bytes a second a session, each direction: the largest frame takes 268,435,456 / 2,000,000 = 134 s, inside the 300 s close drain, and a round's larger direction 754,600,000 / 2,000,000 = 377 s | kept |
 | `max-allocate-lifetime` | 600 s | a lifetime between refreshes, not a bound on the exchange: the 7,700,000-record exchange ran 25 minutes on a LAN, so relayed it needs its client to refresh, which RFC 8656 provides for; that werift and the browser do so past 600 s is unmeasured | kept |
 
@@ -821,6 +823,11 @@ unit is from the help text; no throughput was measured against the limit.
 `relay.env.example` states the same unit.
 
 ### Aggregate counters (proposed) and the egress alarm
+
+**Open allocations, built:** the counts publisher sends coturn's
+`turn_total_allocations`, and the alarm `alcove-relay-full` fires when it
+reaches `total-quota`
+([infra/relay/README.md](../../infra/relay/README.md#the-alarms)).
 
 **Counters, proposed: coturn's Prometheus endpoint, on loopback, with
 per-username labels off**, read on the host by a timer that records the
