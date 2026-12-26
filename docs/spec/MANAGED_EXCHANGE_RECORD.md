@@ -677,9 +677,10 @@ Otherwise `readPartnerReinvite`
 - an endpoint on another channel is a new exchange;
 - an invitation an accept would run in retain mode (`invitationRequiresRetainedFiles`: it declares `inviterRetainsFiles: true`, or its endpoint names a directory pair) where the document's `retain_files` is not on, or the reverse, is a new exchange, since a run against a partner in the other mode stops at the hello;
 - linkage terms that `compareTerms` finds different from the record's, with
-  the partner-deduplicate expectation the run derives from the record and an
-  unset `payload.send` stated from the document's `metadata` as the run states
-  it (`termsStatingUnsetPayloadSend`), are a new exchange. This is the run's own terms predicate, so an invitation the
+  the partner-deduplicate expectation the run derives from the record and
+  `payload.send` stated from the document's `metadata` as the run states it,
+  in place of any list the document holds
+  (`termsStatingDeclaredPayloadSend`), are a new exchange. This is the run's own terms predicate, so an invitation the
   run would meet as a terms change is never taken;
 - an `inviterSigningFingerprint` other than the document's
   `signing.partnerFingerprint` is a change of the partner's signing
@@ -734,6 +735,8 @@ So an invitation whose own lifetime outlasts the exchange's `tokenMaxAgeDays` is
 It refuses, writing nothing, the secret the key holds, a secret whose `deriveHistoryVerifier` value the key's `rotationHistory` holds, and an endpoint on a channel other than the configuration's.
 It also refuses linkage terms that the configuration's reconcile or `compareTerms`, with the configuration's `expectedPartnerDeduplicate`, finds different.
 Both state an unset `payload.send` from the configuration's `metadata` as the run does (`termsStatingUnsetPayloadSend`), or as no columns where it holds none.
+Both keep a `payload.send` the configuration states, where the run and the web take replace it with the columns the `metadata` sends.
+So where the two lists differ, an invitation requesting the stated columns is taken, and the acceptance names each one the `metadata` does not send and stops before any run; an invitation requesting the columns the `metadata` sends is refused.
 The reconcile (`diffLinkageTerms` in `apps/cli/src/config/reconcileDiffs.ts`) is otherwise stricter than `compareTerms`: a payload list only one side states differs, except an unset `payload.send`, or a `payload.receive` the invitation states no `send` for, where `compareTerms` takes the two.
 A completed run fills the inviter's `payload.receive`, or the acceptor's, so a re-invite after one meets both cases.
 It writes the invitation's `sharedSecret`, an `expires` that is the earlier of the invitation's and the configuration's `token_max_age_days` stamp, and a `rotationHistory` with the retired secret's verifier added; the previous secret, the rotation-in-flight marker, and the pending relay registration are not kept.

@@ -16,6 +16,7 @@ import {
   assertCountOnlyTransmitsNoColumn,
   disclosedColumnNames,
   inferMetadata,
+  termsStatingUnsetPayloadSend,
 } from "@alcove/linkage-terms/metadata";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
@@ -3097,10 +3098,10 @@ function reconcileAcceptConfig(params: {
   const refusal = underInvitation?.refusal ?? outputRefusal;
   if (takenInvitation !== undefined) {
     const others = termsDifferencesTheRunRefuses(
-      {
-        linkageTerms: { ...existing.linkageTerms, output: myTerms.output },
-        metadata: existing.metadata,
-      },
+      termsStatingUnsetPayloadSend(
+        { ...existing.linkageTerms, output: myTerms.output },
+        existing.metadata,
+      ),
       takenInvitation.linkageTerms,
       existing.expectedPartnerDeduplicate,
     ).filter(

@@ -28,7 +28,7 @@
 import { compareTerms } from "@alcove/core/linkageTermsNegotiation";
 import { invitationRequiresRetainedFiles } from "@alcove/core/config/invitationFileHandling";
 import { isInvitationExpired } from "@alcove/core/config/invitation";
-import { termsStatingUnsetPayloadSend } from "@alcove/linkage-terms/metadata";
+import { termsStatingDeclaredPayloadSend } from "@alcove/linkage-terms/metadata";
 
 import { freshSetupSecretRotation } from "./managedReinvite";
 import { managedSftpRunTarget } from "./managedExchangeRecord";
@@ -167,9 +167,9 @@ function fileHandlingMatchesRecord(
 /**
  * Whether the record's runs would take `inviterTerms` without a terms change:
  * core's comparison of the record's own terms, `checked`, against the
- * inviter's finds no difference it refuses on, an unset `payload.send` stated
- * from the record's `metadata` as its runs state it, the partner's
- * `deduplicate` held to the one the record expects.
+ * inviter's finds no difference it refuses on, `payload.send` stated from the
+ * record's `metadata` as its runs state it, which send no column without one,
+ * and the partner's `deduplicate` held to the one the record expects.
  */
 function termsMatchRecord(
   checked: ManagedReinviteCheckedTerms,
@@ -178,7 +178,7 @@ function termsMatchRecord(
 ): boolean {
   const { linkageTerms, expectedPartnerDeduplicate } = checked;
   const comparison = compareTerms(
-    termsStatingUnsetPayloadSend(linkageTerms, metadata),
+    termsStatingDeclaredPayloadSend(linkageTerms, metadata ?? []),
     inviterTerms,
     expectedPartnerDeduplicate !== undefined
       ? { partnerDeduplicate: expectedPartnerDeduplicate }

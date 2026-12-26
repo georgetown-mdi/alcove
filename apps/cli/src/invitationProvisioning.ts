@@ -2,7 +2,7 @@
  * The checks `alcove exchange --invitation` makes against its configuration
  * on the run that writes the key an invitation provides, before it connects
  * (docs/CLI.md, "Provisioning the key file from an invitation"): the
- * invitation's terms, compared as `alcove accept` compares them, and, on the
+ * invitation's terms, compared as the run compares them, and, on the
  * accepting party's side, the partner's signing fingerprint the invitation
  * states, pinned as `alcove accept` pins it. A run from a key an earlier run
  * stored makes neither.
@@ -10,6 +10,7 @@
 
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { UsageError } from "@alcove/errors/errors";
+import { termsStatingDeclaredPayloadSend } from "@alcove/linkage-terms/metadata";
 import { computeCertificateFingerprint } from "@alcove/core/records/signingIdentity";
 import {
   keepOperatorSuppliedText,
@@ -72,9 +73,9 @@ const COMPARED_ACCEPTOR_LABEL = "acceptor";
 
 /**
  * Refuse an invitation whose terms the configuration's run would refuse at
- * the terms exchange, through {@link termsDifferencesTheRunRefuses}, the
- * comparison `alcove accept` makes taking an invitation into a kept
- * configuration. On the accepting side the partner's terms are the
+ * the terms exchange, through {@link termsDifferencesTheRunRefuses}, over the
+ * configuration's terms with `payload.send` stated from its metadata, as the
+ * run states it. On the accepting side the partner's terms are the
  * invitation's, its `deduplicate` held to the one the configuration records;
  * on the inviting side they are the terms an acceptance derives from it. A
  * seat that is `unknown` is refused only where neither reading matches, and
@@ -95,16 +96,20 @@ export function refuseInvitationTermsMismatch(
   configPath: string,
 ): void {
   if (own.linkageTerms === undefined) return;
-  const ownSpec = { linkageTerms: own.linkageTerms, metadata: own.metadata };
+  // As the run states them; a configuration without metadata sends no column.
+  const ownTerms = termsStatingDeclaredPayloadSend(
+    own.linkageTerms,
+    own.metadata ?? [],
+  );
   const asAcceptor = (): string[] =>
     termsDifferencesTheRunRefuses(
-      ownSpec,
+      ownTerms,
       token.linkageTerms,
       own.expectedPartnerDeduplicate,
     );
   const asInviter = (): string[] =>
     termsDifferencesTheRunRefuses(
-      ownSpec,
+      ownTerms,
       deriveAcceptedLinkageTerms(token.linkageTerms, COMPARED_ACCEPTOR_LABEL),
       undefined,
     );

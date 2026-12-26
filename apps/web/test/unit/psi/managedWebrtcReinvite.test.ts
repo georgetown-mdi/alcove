@@ -222,10 +222,10 @@ describe("a webrtc acceptor's saved exchange taking the fresh invitation", () =>
         }),
       });
 
-    /** The acceptor's saved exchange stating no send, whose runs send as
+    /** The acceptor's saved exchange, stating no send unless `stated` names it, whose runs send as
      * `now` declares, reading the re-invite made after a run that sent as
      * `atRun` declares. */
-    async function reading(atRun: Metadata, now: Metadata) {
+    async function reading(atRun: Metadata, now: Metadata, stated?: string) {
       expect(acceptorTerms.payload?.send).toBeUndefined();
       const { token } = await inviterReinvite({
         record: savedAs(
@@ -237,7 +237,19 @@ describe("a webrtc acceptor's saved exchange taking the fresh invitation", () =>
         ),
       });
       return readPartnerReinvite(
-        savedAs("acceptor", acceptorTerms, now),
+        savedAs(
+          "acceptor",
+          stated === undefined
+            ? acceptorTerms
+            : {
+                ...acceptorTerms,
+                payload: {
+                  ...acceptorTerms.payload,
+                  send: [{ name: stated }],
+                },
+              },
+          now,
+        ),
         token,
         NOW,
       );
@@ -251,6 +263,15 @@ describe("a webrtc acceptor's saved exchange taking the fresh invitation", () =>
         });
       },
     );
+
+    test("reads a stated send its metadata does not match as its runs state it", async () => {
+      const kind = async (atRun: Metadata, now: Metadata, stated: string) =>
+        (await reading(atRun, now, stated)).kind;
+      expect(await kind(sending(true), sending(true), "county")).toBe("takes");
+      expect(await kind(sending(true), sending(false), "program")).toBe(
+        "new-exchange",
+      );
+    });
 
     test.each([true, false])(
       "sends a re-invite for other columns to the new-exchange path (one sent at the run: %s)",

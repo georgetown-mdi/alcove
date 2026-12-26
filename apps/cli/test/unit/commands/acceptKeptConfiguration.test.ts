@@ -3479,6 +3479,56 @@ describe("a re-invite after a completed run, into a kept configuration whose pay
     },
   );
 
+  describe("a kept configuration whose stated payload.send differs from what its metadata sends", () => {
+    const stale = (webrtc = false) =>
+      keptFiles({
+        webrtc,
+        extra: {
+          linkageTerms: {
+            ...sampleTerms("Agency B"),
+            payload: { send: [{ name: "county" }], receive: [] },
+          },
+          metadata: [...columns, PROGRAM],
+        },
+      });
+    const asking = (name: string) =>
+      takeToken({
+        linkageTerms: {
+          ...sampleTerms("Inviter Org"),
+          payload: { send: [], receive: [{ name }] },
+        },
+      });
+
+    test("is taken where the invitation asks for the stated column, and an acceptance that would run stops for it", async () => {
+      const files = stale();
+      const input = path.join(dir, "input.csv");
+      fs.writeFileSync(
+        input,
+        `${LINKAGE_COLUMNS.join(",")},county,program\n` +
+          `${LINKAGE_COLUMNS.map(() => "x").join(",")},a,b\n`,
+      );
+      const token = asking("county");
+      const { exitCalls, stderr } = await accept(files, token, "yes", {
+        url: "sftp://sftp.example.org/drop",
+        input,
+      });
+      expect(exitCalls, stderr).toEqual([]);
+      expect(stderr).toContain("does not send");
+      expect(storedKey(files).sharedSecret).toBe(token.sharedSecret);
+      expect(runExchangeMock).not.toHaveBeenCalled();
+    });
+
+    test("refuses, writing nothing, an invitation asking for the column the metadata sends", async () => {
+      const files = stale();
+      const { exitCalls, stderr } = await accept(files, asking("program"));
+      expect(exitCalls).toEqual([[64]]);
+      expect(stderr).toContain(
+        'payload: existing send=["county"] vs required send=["program"]',
+      );
+      expectUnchanged(files);
+    });
+  });
+
   test("declined, it writes nothing", async () => {
     const { files, token } = afterCompletedRun({
       metadata: columns,
@@ -3495,14 +3545,14 @@ describe("a re-invite after a completed run, into a kept configuration whose pay
     kept: Payload | undefined;
     metadata: Metadata | undefined;
     invitation: Payload;
-    shown: string[];
+    line: string;
   }>([
     {
       name: "asks for a column the metadata does not send",
       kept: { receive: [] },
       metadata: columns,
       invitation: { send: [], receive: [{ name: "program" }] },
-      shown: ['vs required send=["program"]'],
+      line: 'existing send=[] vs required send=["program"]',
     },
     {
       name: "asks for a column more than the metadata sends",
@@ -3512,46 +3562,67 @@ describe("a re-invite after a completed run, into a kept configuration whose pay
         send: [],
         receive: [{ name: "program" }, { name: "county" }],
       },
-      shown: ['existing send=["program"]', 'send=["program","county"]'],
+      line: 'existing send=["program"] vs required send=["program","county"]',
     },
     {
       name: "asks for none where the metadata sends one",
       kept: { receive: [] },
       metadata: [...columns, PROGRAM],
       invitation: { send: [], receive: [] },
-      shown: ['existing send=["program"]', "vs required send=[]"],
+      line: 'existing send=["program"] vs required send=[]',
     },
     {
       name: "asks for a column where the configuration holds no metadata",
       kept: { receive: [] },
       metadata: undefined,
       invitation: { send: [], receive: [{ name: "program" }] },
-      shown: ['vs required send=["program"]'],
+      line: 'existing send=(unset) vs required send=["program"]',
     },
     {
       name: "asks for other columns than a stated send",
       kept: { send: [{ name: "county" }], receive: [] },
       metadata: columns,
       invitation: { send: [], receive: [{ name: "program" }] },
-      shown: ['existing send=["county"]', 'vs required send=["program"]'],
+      line: 'existing send=["county"] vs required send=["program"]',
     },
     {
       name: "states no columns where the configuration holds the partner to one",
       kept: { send: [], receive: [{ name: "county" }] },
       metadata: columns,
       invitation: { receive: [] },
-      shown: ['receive=["county"]', "receive=[]"],
+      line: 'existing receive=["county"] vs required receive=(unset)',
+    },
+    {
+      name: "states an empty list where the configuration states no payload",
+      kept: undefined,
+      metadata: columns,
+      invitation: { send: [] },
+      line: "existing receive=(unset) vs required receive=[]",
+    },
+    {
+      name: "requests nothing and sends other columns than the configuration records, where the metadata sends one",
+      kept: { receive: [{ name: "county" }] },
+      metadata: [...columns, PROGRAM],
+      invitation: { send: [{ name: "town" }] },
+      line: 'existing receive=["county"] vs required receive=["town"]',
+    },
+    {
+      name: "asks for exactly what the metadata sends and sends other columns than the configuration records",
+      kept: { receive: [{ name: "county" }] },
+      metadata: [...columns, PROGRAM],
+      invitation: { send: [{ name: "town" }], receive: [{ name: "program" }] },
+      line: 'existing receive=["county"] vs required receive=["town"]',
     },
     {
       name: "sends a column the configuration records none of",
       kept: { receive: [] },
       metadata: columns,
       invitation: { send: [{ name: "county" }], receive: [] },
-      shown: ['receive=["county"]'],
+      line: 'existing receive=[] vs required receive=["county"]',
     },
   ])(
     "is refused, writing nothing, where it $name",
-    async ({ kept, metadata, invitation, shown }) => {
+    async ({ kept, metadata, invitation, line }) => {
       const files = keptFiles({
         extra: {
           linkageTerms: {
@@ -3568,8 +3639,8 @@ describe("a re-invite after a completed run, into a kept configuration whose pay
         }),
       );
       expect(exitCalls).toEqual([[64]]);
-      expect(stderr).toContain("  - payload: ");
-      for (const text of shown) expect(stderr).toContain(text);
+      expect(stderr).toMatch(/^ {2}- payload: (.*)$/m);
+      expect(/^ {2}- payload: (.*)$/m.exec(stderr)?.[1]).toBe(line);
       expect(promptConfirmMock).not.toHaveBeenCalled();
       expectUnchanged(files);
     },

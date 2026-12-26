@@ -385,13 +385,15 @@ test("terms the run would refuse are refused before connecting, and nothing is w
   expect(pinOnFile()).toBeUndefined();
 });
 
-describe("a configuration stating no payload.send", () => {
-  /** Give the seeded configuration metadata that sends `notes`. */
-  function sendNotes(): void {
-    const parsed = YAML.parse(fs.readFileSync(configFile, "utf8")) as Record<
-      string,
-      unknown
-    >;
+describe("the payload.send a run states from the configuration's metadata", () => {
+  /** Give the seeded configuration metadata that sends `notes`, and the
+   * `payload.send` it states, if any. */
+  function sendNotes(stated?: string): void {
+    const parsed = YAML.parse(fs.readFileSync(configFile, "utf8")) as {
+      linkage_terms: Record<string, unknown>;
+    };
+    if (stated !== undefined)
+      parsed.linkage_terms["payload"] = { send: [{ name: stated }] };
     fs.writeFileSync(
       configFile,
       YAML.stringify({
@@ -414,20 +416,29 @@ describe("a configuration stating no payload.send", () => {
       STATED_FINGERPRINT,
     );
 
-  test("takes an invitation asking for the columns its metadata sends", async () => {
+  test.each([
+    ["no list is stated", undefined],
+    ["the stated list names another column", "county"],
+  ])("is taken where the invitation asks for it and %s", async (_, stated) => {
     await seedSignedConfig(ACCEPTOR_TERMS);
-    sendNotes();
+    sendNotes(stated);
     await handler(argvWith(await asking(["notes"])));
     expect(vi.mocked(runProtocol)).toHaveBeenCalledTimes(1);
   });
 
-  test("refuses, before connecting, one asking for others", async () => {
-    await seedSignedConfig(ACCEPTOR_TERMS);
-    sendNotes();
-    expect(await refusedRun(argvWith(await asking([])))).toContain(
-      "payload mismatch",
-    );
-  });
+  test.each([
+    ["no column", undefined, []],
+    ["the column a stale stated list names", "county", ["county"]],
+  ])(
+    "is refused before connecting where the invitation asks for %s",
+    async (_, stated, asked) => {
+      await seedSignedConfig(ACCEPTOR_TERMS);
+      sendNotes(stated);
+      expect(await refusedRun(argvWith(await asking(asked)))).toContain(
+        "payload mismatch: ",
+      );
+    },
+  );
 });
 
 test("the accepting side compares the terms as accept does: its own terms read as the inviter's are refused", async () => {

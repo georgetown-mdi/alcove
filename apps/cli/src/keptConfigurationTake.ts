@@ -20,7 +20,6 @@ import { rotatedKeyExpires } from "@alcove/core/config/keyFile";
 import { UsageError } from "@alcove/errors/errors";
 import { classifyFailure } from "@alcove/core/failureClass";
 import { compareTerms } from "@alcove/core/linkageTermsNegotiation";
-import { termsStatingUnsetPayloadSend } from "@alcove/linkage-terms/metadata";
 import {
   deriveHistoryVerifier,
   pruneRotationHistory,
@@ -156,21 +155,24 @@ export function refuseInvitationNotTakenInPlace(
 }
 
 /**
- * Each difference a run under `own` refuses at the terms exchange with a
- * partner stating `partnerTerms`: core's comparison of the two, an unset
- * `payload.send` stated from `own`'s metadata as the run states it, the partner's
- * `deduplicate` held to `partnerDeduplicate` where one is given. Empty where
- * the run would take them. Shared by `alcove accept`'s take and the check
- * `exchange --invitation` makes before it writes a key, so the two refuse the
- * same terms.
+ * Each difference core's terms comparison finds between `ownTerms` and
+ * `partnerTerms`, the partner's `deduplicate` held to `partnerDeduplicate`
+ * where one is given. Empty where it takes the two.
+ *
+ * It is the run's own comparison only where the caller states `payload.send`
+ * as the run does. `exchange --invitation` states it from the metadata
+ * (`termsStatingDeclaredPayloadSend`). `alcove accept`'s take keeps a list the
+ * configuration states (`termsStatingUnsetPayloadSend`): where the metadata
+ * does not send a requested column that list names, the take is made and the
+ * acceptance stops before a run, naming the column.
  */
 export function termsDifferencesTheRunRefuses(
-  own: Pick<ExchangeSpec, "linkageTerms" | "metadata">,
+  ownTerms: LinkageTerms,
   partnerTerms: LinkageTerms,
   partnerDeduplicate: boolean | undefined,
 ): string[] {
   const comparison = compareTerms(
-    termsStatingUnsetPayloadSend(own.linkageTerms, own.metadata),
+    ownTerms,
     partnerTerms,
     partnerDeduplicate !== undefined ? { partnerDeduplicate } : {},
   );

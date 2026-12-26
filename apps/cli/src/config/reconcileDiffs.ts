@@ -1,5 +1,8 @@
 import type { CompatibilityMessageFragment } from "@alcove/linkage-terms/compatibilityMessage";
-import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type {
+  LinkageTerms,
+  Payload,
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   termsStatingUnsetPayloadSend,
   type Metadata,
@@ -615,12 +618,6 @@ export function diffLinkageTerms(
     });
   }
 
-  const renderPayload = (
-    p: LinkageTerms["payload"],
-  ): CompatibilityMessageFragment =>
-    p === undefined
-      ? RECONCILE_UNSET
-      : compatibilityMessage`send=${renderNames(p.send ?? [])} receive=${renderNames(p.receive ?? [])}`;
   // Under the output the acceptance requires, which decides whether a run
   // sends any column; an output that differs is reported on its own.
   const { payload: existingPayload } = termsStatingUnsetPayloadSend(
@@ -646,27 +643,48 @@ export function diffLinkageTerms(
     incoming.payload?.receive !== undefined ||
     existing.payload?.receive === undefined ||
     receivedMessage !== undefined;
-  const comparablePayload = (p: LinkageTerms["payload"]): unknown => {
-    if (p === undefined) return null;
-    const { send, receive } = payloadWithoutColumnDescriptions(p);
-    const compared = {
+  const comparedLists = (p: LinkageTerms["payload"]): Payload => {
+    const { send, receive } = payloadWithoutColumnDescriptions(p ?? {});
+    return {
       ...(comparesSend && send !== undefined && { send }),
       ...(comparesReceive && receive !== undefined && { receive }),
     };
-    return Object.keys(compared).length === 0 ? null : compared;
   };
-  if (
+  const existingLists = comparedLists(existing.payload);
+  const incomingLists = comparedLists(incoming.payload);
+  const differing = (["send", "receive"] as const).filter((list) =>
     canonicalDiffers(
-      comparablePayload(existing.payload),
-      comparablePayload(incoming.payload),
+      existingLists[list] ?? null,
+      incomingLists[list] ?? null,
       "payload",
-    )
-  ) {
+    ),
+  );
+  if (differing.length > 0) {
+    // Only a list that differs is shown, and the one the metadata sends only
+    // where the exchange refuses it.
+    const shown = (p: LinkageTerms["payload"]): Payload =>
+      Object.fromEntries(
+        differing.flatMap((list) =>
+          p?.[list] === undefined ? [] : [[list, p[list]]],
+        ),
+      );
+    const renderList = (list: Payload["send"]): CompatibilityMessageFragment =>
+      list === undefined ? RECONCILE_UNSET : renderNames(list);
+    const renderPayload = (p: Payload): CompatibilityMessageFragment =>
+      differing.length === 2
+        ? compatibilityMessage`send=${renderList(p.send)} receive=${renderList(p.receive)}`
+        : differing[0] === "send"
+          ? compatibilityMessage`send=${renderList(p.send)}`
+          : compatibilityMessage`receive=${renderList(p.receive)}`;
+    const existingShown = shown(
+      sentMessage === undefined ? existing.payload : existingPayload,
+    );
+    const incomingShown = shown(incoming.payload);
     const r = disambiguate(
-      renderPayload(existingPayload),
-      renderPayload(incoming.payload),
-      existingPayload ?? null,
-      incoming.payload ?? null,
+      renderPayload(existingShown),
+      renderPayload(incomingShown),
+      existingShown,
+      incomingShown,
     );
     add("payload", r.existing, r.incoming);
   }

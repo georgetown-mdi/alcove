@@ -3960,29 +3960,36 @@ describe("diffLinkageTerms", () => {
     expect(nameRendered).not.toContain(composed);
     expect(nameRendered).not.toContain(decomposed);
 
-    // The same pair in a payload column's description, beside an empty receive
-    // list that is the conflict: both sides summarize to the same column names
-    // and the diff falls back to the full detail, which passes the twins to that
-    // boundary too, rather than collapsing them.
-    const describing = (
-      description: string,
+    // The same pair as a payload column's name.
+    const sending = (
+      column: { name: string; description?: string },
       statesEmptyReceive: boolean,
     ): LinkageTerms => {
       const terms = cloneTerms(getDefaultLinkageTerms("Org"));
-      terms.payload = { send: [{ name: "note", description }] };
+      terms.payload = { send: [column] };
       if (statesEmptyReceive) terms.payload.receive = [];
       return terms;
     };
-    const detailTwins = diffLinkageTerms(
-      describing(composed, false),
-      describing(decomposed, true),
+    const columnTwins = diffLinkageTerms(
+      sending({ name: composed }, false),
+      sending({ name: decomposed }, false),
     );
-    expect(detailTwins.conflicts.map((c) => c.field)).toEqual(["payload"]);
-    const detailRendered = renderedAcceptReconcileError(detailTwins.conflicts);
-    expect(detailRendered).toContain("acc\\xe9s");
-    expect(detailRendered).toContain("acce\\u0301s");
-    expect(detailRendered).not.toContain(composed);
-    expect(detailRendered).not.toContain(decomposed);
+    expect(columnTwins.conflicts.map((c) => c.field)).toEqual(["payload"]);
+    const columnRendered = renderedAcceptReconcileError(columnTwins.conflicts);
+    expect(columnRendered).toContain("acc\\xe9s");
+    expect(columnRendered).toContain("acce\\u0301s");
+    expect(columnRendered).not.toContain(composed);
+    expect(columnRendered).not.toContain(decomposed);
+
+    // A column's description is not compared, so a pair in it is not shown
+    // beside an empty receive list that is the conflict.
+    const describedTwins = diffLinkageTerms(
+      sending({ name: "note", description: composed }, false),
+      sending({ name: "note", description: decomposed }, true),
+    );
+    expect(renderedAcceptReconcileError(describedTwins.conflicts)).toContain(
+      "- payload: existing receive=(unset) vs required receive=[]",
+    );
 
     // A pair that already differs in printable ASCII is shown as it is stored, so
     // the operator reads the value to edit rather than an escape of it.
