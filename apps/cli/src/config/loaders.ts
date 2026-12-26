@@ -1,9 +1,10 @@
+import { z } from "zod";
+
 import type { ConnectionConfigAwaitingAddress } from "@alcove/connection-settings/connection";
 import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { ProvisionedServerAddress } from "@alcove/core/config/serverProvision";
-import type { UnusableSetting } from "@alcove/core/config/unusableSettings";
 import type {
   PartnerPredecessor,
   SigningConfig,
@@ -19,10 +20,10 @@ import {
   safeParseSigningConfig,
 } from "@alcove/core/config/signing";
 import {
-  unusableConnectionSettings,
+  type SettingsRead,
+  unusableSettings,
   unusableSettingsError,
 } from "@alcove/core/config/unusableSettings";
-import { unusableStandardizationParts } from "@alcove/standardization/unusableSteps";
 import { safeParseStandardizationTheReaderWrote } from "@alcove/linkage-terms/standardizationSchema";
 import {
   CSV_DELIMITER_DETECT,
@@ -31,6 +32,7 @@ import {
   normalizeCsvDelimiter,
 } from "@alcove/csv/csvDelimiter";
 import { CONFIG_PLACEHOLDER_PREFIX } from "@alcove/cli-contract";
+import { safeParseCamelized } from "@alcove/document-schema/safeParseCamelized";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -144,7 +146,7 @@ function describeSchemaIssues(
  * Every other defect is a {@link UsageError}: a config present at the path
  * is treated as intentional, so a broken one is reported for the user to
  * fix. Top-level keys are read as either the written snake_case form or
- * their camelCase spelling.
+ * their camelCase spelling, and one in both is refused.
  */
 export function readConfigLinkageSource(
   configPath: string,
@@ -173,6 +175,16 @@ export function configLinkageSourceFrom(
         "top level)",
     );
   const obj = raw as Record<string, unknown>;
+  const spelledOnce = safeParseCamelized(
+    z.unknown(),
+    Object.fromEntries(Object.keys(obj).map((key) => [key, null])),
+  );
+  if (!spelledOnce.success)
+    throw configFileRefusal(
+      configPath,
+      "is not a valid configuration: " +
+        describeSchemaIssues(spelledOnce.error.issues, "as-written"),
+    );
   const rawTerms = obj["linkage_terms"] ?? obj["linkageTerms"];
   if (rawTerms === undefined) return { status: "no-linkage-terms" };
 
@@ -453,16 +465,21 @@ function configConnectionBlockFrom(
           "camelized",
         ),
     );
-  refuseUnusable(configPath, unusableConnectionSettings(result.data));
+  refuseUnusable(configPath, { connection: result.data }, raw);
   return result.data;
 }
 
-/** Refuse the config at `configPath` for the first of `unusable`, as
- * `alcove exchange` refuses it. */
+/** Refuse the config at `configPath` for a setting among `read`, the parts of
+ * `document` an invitation is made from, that no run can use. */
 function refuseUnusable(
   configPath: string,
-  unusable: ReadonlyArray<UnusableSetting>,
+  read: SettingsRead,
+  document?: unknown,
 ): void {
+  const unusable = unusableSettings(read, {
+    document,
+    usernameMayBeAbsent: true,
+  });
   if (unusable.length > 0)
     throw configFileRefusal(
       configPath,
@@ -722,12 +739,7 @@ function requireLinkageTerms(
         "linkage terms",
     );
   const { linkageTerms, standardization } = result.source;
-  refuseUnusable(
-    configPath,
-    unusableStandardizationParts(standardization ?? [], linkageTerms).map(
-      ({ path, message }) => ({ path: ["standardization", ...path], message }),
-    ),
-  );
+  refuseUnusable(configPath, { linkageTerms, standardization });
   return result.source;
 }
 

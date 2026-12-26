@@ -70,19 +70,26 @@ export function credentialSettingsReplacedBy(flags: {
 
 /**
  * The settings of `spec` a run under `flags` does not read: the SFTP
- * credentials a `--server-*` flag replaces, the auth of a `server.provision`
- * block `--server-provision` replaces, and the signing identity file of a
- * mode that signs with none. A path at one of them is neither resolved nor
- * refused.
+ * credentials and username a `--server-*` flag replaces, the
+ * `server.provision` block `--server-provision` replaces, the `peer_id`
+ * `--peer-id` replaces, and the signing identity file of a mode that signs
+ * with none. A path at one of them is neither resolved nor refused, and
+ * neither is a value no run can use (core's `unusableSettings`).
  */
 export function settingsUnreadBy(
   spec: Pick<ExchangeSpec, "signing">,
   flags: Parameters<typeof credentialSettingsReplacedBy>[0] & {
+    serverUsername?: unknown;
     serverProvision?: unknown;
+    peerId?: unknown;
   },
 ): ReadonlySet<string> {
   const unread = new Set(credentialSettingsReplacedBy(flags));
+  if (flags.serverUsername !== undefined)
+    unread.add("connection.server.username");
+  if (flags.peerId !== undefined) unread.add("connection.options.peer_id");
   if (flags.serverProvision !== undefined) {
+    unread.add("connection.server.provision");
     unread.add(`${PROVISION_AUTH_SETTING}.bearer`);
     unread.add(`${PROVISION_AUTH_SETTING}.password`);
   }
@@ -92,8 +99,9 @@ export function settingsUnreadBy(
 
 /**
  * The settings `alcove relay check` and `alcove relay enroll` do not read:
- * the signing identity file, the SFTP credentials, and the auth of a
- * `server.provision` block. They read the relay settings and the key store.
+ * the signing identity file, the connection's server with its SFTP credentials
+ * and the auth of its `provision` block, `peer_id`, and the cleaning steps.
+ * They read the relay settings and the key store.
  */
 export function settingsUnreadByRelayCommands(): ReadonlySet<string> {
   return new Set([
@@ -101,6 +109,9 @@ export function settingsUnreadByRelayCommands(): ReadonlySet<string> {
     ...Object.values(SFTP_CREDENTIAL_SETTING_NAMES),
     `${PROVISION_AUTH_SETTING}.bearer`,
     `${PROVISION_AUTH_SETTING}.password`,
+    "connection.server",
+    "connection.options.peer_id",
+    "standardization",
   ]);
 }
 

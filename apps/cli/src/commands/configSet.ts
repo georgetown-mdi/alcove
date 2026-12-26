@@ -16,7 +16,10 @@ import {
 } from "@alcove/party-files/ownSettings";
 import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
+import {
+  COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+  sanitizeForDisplay,
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { FileSyncOptions } from "@alcove/connection-settings/connection";
 import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
 import type {
@@ -272,6 +275,20 @@ function reportKeyStoreChange(
     );
 }
 
+/** Warn of each setting left in the file that no run can use. */
+function warnOfUnusableSettings(
+  unusable: readonly string[],
+  log: { warn: (text: string) => void },
+): void {
+  for (const setting of unusable)
+    log.warn(
+      "no run can use the configuration until you correct this in the file: " +
+        sanitizeForDisplay(setting, {
+          maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+        }),
+    );
+}
+
 export function builder(cmd: Argv): Argv {
   return addLoggingOptions(
     declarePositionals(cmd, {
@@ -368,6 +385,7 @@ export async function handler(argv: Arguments): Promise<void> {
             `${signingKey?.made === true ? "it was not changed" : "nothing was written"}.`,
         );
         if (signingKey !== undefined) reportSigningKey(signingKey, log);
+        warnOfUnusableSettings(change.unusable, log);
         return;
       }
       log.info(
@@ -376,6 +394,7 @@ export async function handler(argv: Arguments): Promise<void> {
           ...change.changes.map(changeLine),
         ].join("\n"),
       );
+      warnOfUnusableSettings(change.unusable, log);
       if (signingKey !== undefined) reportSigningKey(signingKey, log);
       await warnOfIdentityChange(configPath, change, identityLog);
       reportKeyStoreChange(change.before.keyStore, change.spec.keyStore, log);

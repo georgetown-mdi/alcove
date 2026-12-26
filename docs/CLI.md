@@ -861,7 +861,7 @@ alcove config set connection.options.poll_interval_ms=30000 \
   retention_disposition="Records office, kept 7 years"
 ```
 
-- **`NAME`** is the setting as `alcove.yaml` holds it, with a dot between levels. [`alcove config show`](#showing-a-configurations-settings) prints the names, and [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) describes each setting. A value for a setting the file's channel does not take is refused. Where the same command sets `connection.channel`, the new channel is the one checked. `--unset` removes a setting on any channel.
+- **`NAME`** is the setting as `alcove.yaml` holds it, with a dot between levels. [`alcove config show`](#showing-a-configurations-settings) prints the names, and [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) describes each setting. A value for a setting the file's channel does not take is refused. Where the same command sets `connection.channel`, the new channel is the one checked. A result still holding [a setting no run can use](spec/EXCHANGE_FILE.md#settings-no-run-can-use) is refused, naming each one so that one command can correct them all; where one of them is corrected only by hand, the change is made and each is warned of. `--unset` removes a setting on any channel.
 - **`VALUE`** is what the file would hold, so a wait is in milliseconds and a yes-or-no setting is `true` or `false`.
 - **A list** is given whole, in brackets and quoted for the shell: `"connection.allowed_relays=[relay.example.org, relay.example.org:443]"`. `[]` writes an empty list.
 - **A credential** is given as the file that holds it, `connection.server.password=@sftp-password`, and one given as itself is refused.

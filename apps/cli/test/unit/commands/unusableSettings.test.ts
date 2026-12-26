@@ -9,10 +9,14 @@ import {
   type CheckOutput,
 } from "@alcove/cli-contract";
 
+import { settingsUnreadByRelayCommands } from "@alcove/party-files/configFilePaths";
+
 import { buildCli } from "../../../src/cliParser";
+import { readExistingAcceptConfig } from "../../../src/commands/accept";
 import { loadConfig } from "../../../src/config/exchangeConfig";
 import { connectionFromURL } from "../../../src/connectionFromUrl";
 import { saveKeyFile } from "../../../src/keyFile";
+import { readPartnershipConfig } from "../../../src/termsUpdateFiles";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
 
@@ -158,11 +162,15 @@ describe.each(CASES)("every command agrees on $name", ({ config, setting }) => {
     expect(problems).toHaveLength(1);
     expect(problems[0]).toMatchObject({
       setting,
-      cause: { kind: "settingUnusable" },
+      cause: {
+        kind: "settingUnusable",
+        reason: expect.stringMatching(/[^.]\.$/) as string,
+      },
       remedy: { kind: "changeSetting", setting },
     });
     const { cause } = problems[0];
-    return cause.kind === "settingUnusable" ? cause.reason : "";
+    // The refusal ends the sentence itself.
+    return cause.kind === "settingUnusable" ? cause.reason.slice(0, -1) : "";
   }
 
   test("check lists it, and config set and exchange refuse it in those words", async () => {
@@ -177,16 +185,25 @@ describe.each(CASES)("every command agrees on $name", ({ config, setting }) => {
       `--config-file=${configFile}`,
       "connection.options.poll_interval_ms=30000",
     );
+    // An edit cannot correct a cleaning step, so one the file holds is let by.
+    const stepLeft = setting.startsWith("standardization");
+    if (stepLeft) {
+      expect(set.exit).toBe("");
+      expect(fs.readFileSync(configFile, "utf8")).toContain("30000");
+      writeConfig(config);
+    }
     const exchange = await run(
       "exchange",
       `--config-file=${configFile}`,
       input,
       path.join(dir, "out.csv"),
     );
-    for (const { exit, stderr } of [set, exchange]) {
+    expect(set.stderr).toContain(refusal);
+    for (const { exit, stderr } of [...(stepLeft ? [] : [set]), exchange]) {
       expect(exit).toBe("exit:64");
       expect(stderr).toContain(refusal);
       expect(stderr).not.toContain(SECRET);
+      expect(stderr).not.toMatch(/[^.]\.\.(?:[^./]|$)/m);
     }
     expect(refusal).not.toContain(SECRET);
     expect(fs.readFileSync(configFile, "utf8")).toBe(before);
@@ -220,6 +237,79 @@ describe("alcove config set", () => {
     );
     expect(exit).toBe("");
     expect(fs.readFileSync(configFile, "utf8")).toContain("port: 2222");
+  });
+
+  const everyKind = sftpConfig({
+    host: "sftp.invalid:22",
+    username: "",
+    private_key: "/keys/id",
+    private_key_passphrase: "@",
+    provision: { host: "https://h.invalid" },
+  }) as { connection: object };
+  Object.assign(everyKind.connection, {
+    options: { peer_id: "a/b", timestamp_in_filename: true },
+  });
+
+  test("names every setting to correct, so one command can correct them", async () => {
+    writeConfig(everyKind);
+    const { exit, stderr } = await run(
+      "config",
+      "set",
+      `--config-file=${configFile}`,
+      "connection.options.poll_interval_ms=30000",
+    );
+    expect(exit).toBe("exit:64");
+    for (const setting of [
+      "server.host",
+      "server.username",
+      "server.private_key",
+      "server.private_key_passphrase",
+      "server.provision.host",
+      "options.peer_id",
+    ])
+      expect(stderr).toMatch(
+        new RegExp(`Correct .*connection\\.${setting}\\b.* together, then run`),
+      );
+    const corrected = await run(
+      "config",
+      "set",
+      `--config-file=${configFile}`,
+      "connection.server.host=sftp.invalid",
+      "connection.server.username=agency-a",
+      "connection.server.private_key=@id",
+      "connection.server.private_key_passphrase=@phrase",
+      "connection.server.provision.host=h.invalid",
+      "connection.options.peer_id=site-a",
+    );
+    expect(corrected.exit, corrected.stderr).toBe("");
+  });
+
+  test("corrects one beside a cleaning step it cannot, and names the step", async () => {
+    const config = {
+      ...sftpConfig({ host: "sftp.invalid:22" }),
+      standardization: [
+        { output: "ssn", input: "ssn", steps: [{ function: "trim" }] },
+      ],
+    };
+    writeConfig(config);
+    const { exit, stderr } = await run(
+      "config",
+      "set",
+      `--config-file=${configFile}`,
+      "connection.server.host=sftp.invalid",
+    );
+    expect(exit).toBe("");
+    expect(stderr).toContain("standardization.0.steps.0.function: ");
+    expect(fs.readFileSync(configFile, "utf8")).not.toContain("invalid:22");
+    const again = await run(
+      "config",
+      "set",
+      `--config-file=${configFile}`,
+      "connection.options.peer_id=a/b",
+      "connection.options.timestamp_in_filename=true",
+    );
+    expect(again.exit).toBe("exit:64");
+    expect(again.stderr).toContain("connection.options.peer_id");
   });
 
   test("refuses to write one, and leaves the file as it was", async () => {
@@ -309,6 +399,97 @@ test("alcove check --relay asks no relay where a run refuses a setting", async (
   expect(stderr).toContain("The relays were not checked");
 });
 
+test("alcove check --relay on a file with no relay says only that", async () => {
+  writeKey();
+  writeConfig(stepConfig({ function: "trim" }));
+  const { exitCode, stderr } = await run(
+    "check",
+    "--relay",
+    `--config-file=${configFile}`,
+  );
+  expect(exitCode).toBe(CHECK_PROBLEMS_EXIT_CODE);
+  expect(stderr).toContain("--relay has nothing to check");
+  expect(stderr).not.toContain("The relays were not checked");
+});
+
+test("the relay commands refuse a relay port and nothing they do not read", () => {
+  writeKey();
+  const config = (port: number) => ({
+    connection: {
+      channel: "webrtc",
+      role: "inviter",
+      server: { host: "peers.invalid:443" },
+      turn: [
+        { url: "turn:a.invalid,b.invalid" },
+        { url: `turn:relay.invalid:${port}` },
+      ],
+    },
+    linkage_terms: LINKAGE_TERMS,
+    standardization: [
+      { output: "ssn", input: "ssn", steps: [{ function: "trim" }] },
+    ],
+  });
+  const load = () =>
+    loadConfig({ configFile, keyFile }, undefined, undefined, {
+      unread: settingsUnreadByRelayCommands(),
+    });
+  writeConfig(config(3478));
+  expect(load).not.toThrow();
+  writeConfig(config(99999));
+  expect(load).toThrow("connection.turn.1.url: ");
+});
+
+describe("alcove accept, an existing configuration", () => {
+  const sources = { against: "the invitation", retryWith: "it" };
+
+  test("a flag replaces a setting no run can use, as it does for a run", () => {
+    const config = sftpConfig({ username: "" }) as { connection: object };
+    Object.assign(config.connection, {
+      options: { peer_id: "a/b", timestamp_in_filename: true },
+    });
+    writeConfig(config);
+    expect(() => readExistingAcceptConfig(configFile, sources)).toThrow(
+      "connection.server.username: the SFTP username is empty",
+    );
+    expect(
+      readExistingAcceptConfig(configFile, sources, {
+        serverUsername: "agency-a",
+        peerId: "site-a",
+      }),
+    ).toBeDefined();
+  });
+});
+
+describe("a terms update", () => {
+  test("reads and writes a file with a setting no run can use beside the terms", () => {
+    writeConfig(sftpConfig({ username: "" }));
+    expect(readPartnershipConfig(configFile)).toBeDefined();
+  });
+});
+
+test.each([
+  ["linkage_terms", { linkageTerms: LINKAGE_TERMS }],
+  ["csv_delimiter", { csv_delimiter: ",", csvDelimiter: "|" }],
+  [
+    "identity_file",
+    { signing: { mode: "certificate", identity_file: "a", identityFile: "b" } },
+  ],
+])("%s in both spellings is refused by check and invite", async (key, both) => {
+  writeConfig({ linkage_terms: LINKAGE_TERMS, ...both });
+  const invited = await run("invite", `--config-file=${configFile}`, input);
+  expect(invited.exit).toBe("exit:64");
+  expect(invited.stderr).toContain(key);
+  expect(fs.existsSync(keyFile)).toBe(false);
+  writeConfig({
+    connection: { channel: "filedrop", path: dir },
+    linkage_terms: LINKAGE_TERMS,
+    ...both,
+  });
+  const checked = await run("check", `--config-file=${configFile}`);
+  expect(checked.exit).toBe("exit:64");
+  expect(checked.stderr).toContain(key);
+});
+
 describe("an offline invite, a connection block", () => {
   test.each([
     { connection: { channel: "file-drop", path: "/mnt/drop" } },
@@ -356,7 +537,7 @@ test.each(["--turn", "--stun"])(
   },
 );
 
-test.each(["?x=1", "#x"])(
+test.each(["?x=1", "#x", "?", "#"])(
   "a file:// URL whose folder is followed by %s is refused",
   (rest) => {
     expect(() =>

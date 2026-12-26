@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import {
+  type UnusableSetting,
   unusableSettings,
   unusableSettingsError,
 } from "@alcove/core/config/unusableSettings";
@@ -135,6 +136,9 @@ export interface OwnSettingsWrite {
   blockChanges: TermsBlockChange[];
   before: ExchangeSpec;
   spec: ExchangeSpec;
+  /** Each setting no run can use that the file still holds, naming it, what is
+   * wrong and the form it takes. Unescaped. */
+  unusable: string[];
 }
 
 const RETAIN_FILES = ["connection", "options", "retain_files"];
@@ -151,10 +155,11 @@ const RETAIN_MODE_IMPLIED = [
  * The file is read and loaded through the schema `alcove exchange` loads it
  * with first, and `editsFor` is given what it loaded, so a caller can refuse a
  * setting the file's channel does not take. The edited document is loaded
- * again before anything is written; a document that would not load, or that
- * holds a setting no run can use (core's `unusableSettings`), is
- * refused and the file is left unchanged. The file is taken with such a
- * setting in it, so the edit that corrects it goes through. Setting
+ * again before anything is written; a document that would not load is
+ * refused and the file is left unchanged. With `options.refuseUnusable`, so is
+ * one that holds a setting no run can use, as {@link settingsLeftUnusable}
+ * says; an acceptance leaves it out, having judged the file under its flags.
+ * Setting
  * `connection.options.retain_files` to true also sets the two options it
  * needs to true where the file leaves them absent or false (as `alcove init`
  * writes them) and the edits do not name them. An edit whose key
@@ -175,7 +180,10 @@ export function persistOwnSettings(
   configPath: string,
   editsFor: (loaded: ExchangeSpec) => readonly SettingEdit[],
   blocks: TermsBlocks = {},
-  options: SavedPathWarningOptions & { write?: boolean } = {},
+  options: SavedPathWarningOptions & {
+    write?: boolean;
+    refuseUnusable?: boolean;
+  } = {},
 ): OwnSettingsWrite {
   const words = options.words ?? CONFIG_SET_WORDS;
   const anchorRefusal = `${words.editor} does not change it. Edit that line by hand.`;
@@ -241,22 +249,36 @@ export function persistOwnSettings(
     // Each edit is checked where applyEdit makes it, in the order given.
     { writes: [], write: false },
   );
-  if (changes.length === 0 && blockChanges.length === 0) {
-    refuseUnusable(configPath, loaded, loaded, words.again);
-    return { changes, blockChanges, before: loaded, spec: loaded };
-  }
+  const unusableIn = (after: ExchangeSpec, document: unknown): string[] =>
+    options.refuseUnusable === true
+      ? settingsLeftUnusable(
+          configPath,
+          unusableInFile(loaded, raw),
+          unusableInFile(after, document),
+          words.again,
+        )
+      : [];
+  if (changes.length === 0 && blockChanges.length === 0)
+    return {
+      changes,
+      blockChanges,
+      before: loaded,
+      spec: loaded,
+      unusable: unusableIn(loaded, raw),
+    };
+  const document = parseSensitiveYaml(serialized, configFileLabel(configPath));
   const spec = loadOrRefuse(
     configPath,
-    parseSensitiveYaml(serialized, configFileLabel(configPath)),
+    document,
     "was left unchanged: with these settings it would not load",
     "",
   );
-  refuseUnusable(configPath, loaded, spec, words.again);
+  const unusable = unusableIn(spec, document);
   if (options.write !== false) {
     writeConfigInPlace(configPath, serialized, words.again);
     warnOfNonPortableSavedPaths(configPath, nonPortable, options);
   }
-  return { changes, blockChanges, before: loaded, spec };
+  return { changes, blockChanges, before: loaded, spec, unusable };
 }
 
 function loadOrRefuse(
@@ -276,31 +298,48 @@ function loadOrRefuse(
   }
 }
 
-/**
- * Refuse the edited configuration `spec` where it holds a setting no run can
- * use, saying whether the edits put it there or the file `loaded` already held
- * it.
- */
-function refuseUnusable(
-  configPath: string,
-  loaded: ExchangeSpec,
+function unusableInFile(
   spec: ExchangeSpec,
+  document: unknown,
+): UnusableSetting[] {
+  return unusableSettings(spec, { document, usernameMayBeAbsent: true });
+}
+
+/** Whether a settings edit cannot correct the setting at `path`: a cleaning
+ * step, or one entry of the relay list. */
+function correctedByHandOnly({ path }: UnusableSetting): boolean {
+  return path[0] === "standardization" || path[1] === "turn";
+}
+
+/**
+ * The settings no run can use that an edit leaves in the file, `left`, each in
+ * words. The edit is refused, naming all of them, where one is not among those
+ * the file already `held`, or where one edit could correct them all.
+ */
+function settingsLeftUnusable(
+  configPath: string,
+  held: readonly UnusableSetting[],
+  left: readonly UnusableSetting[],
   again: string,
-): void {
-  const unusable = unusableSettings(spec);
-  if (unusable.length === 0) return;
-  const held = unusableSettings(loaded);
-  const added = unusable.filter(
+): string[] {
+  const described = left.map(
+    (setting) =>
+      `${describeConfigSchemaError(unusableSettingsError([setting]))}.`,
+  );
+  const adds = left.some(
     (setting) => !held.some((other) => isDeepStrictEqual(other, setting)),
   );
-  const described = describeConfigSchemaError(
-    unusableSettingsError(added.length > 0 ? added : unusable),
+  if (left.length === 0 || (!adds && left.some(correctedByHandOnly)))
+    return described;
+  // The names come first: a long refusal is cut at its end when shown.
+  const names = left.map(({ path }) =>
+    path.map((key) => snakeizeKey(String(key))).join("."),
   );
   throw configFileRefusal(
     configPath,
-    added.length > 0
-      ? `was left unchanged: no run could use it with these settings: ${described}`
-      : `was left unchanged: no run can use it as it is: ${described} Fix it in the file, then ${again}.`,
+    "was left unchanged: no run could use it with these settings. Correct " +
+      `${[...new Set(names)].join(", ")}${names.length > 1 ? " together" : ""}` +
+      `, then ${again}. ${described.join(" ")}`,
   );
 }
 

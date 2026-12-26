@@ -234,3 +234,34 @@ test("an identity file that is not there does not replace a stated one", async (
   ).rejects.toThrow("no identity file");
   expect(read()).toBe(stated);
 });
+
+test("an edit reports a cleaning step it leaves unusable, and adds no other", async () => {
+  fs.appendFileSync(
+    configPath,
+    "standardization:\n  - output: ssn\n    input: SSN\n    steps:\n      - function: trim\n",
+  );
+  const { unusable } = await changeOwnSettings({
+    configPath,
+    requests: [request("connection.options.poll_interval_ms", 5000)],
+    words: WORDS,
+  });
+  expect(unusable).toEqual([
+    expect.stringMatching(/^standardization\.0\.steps\.0\.function: .*\.$/),
+  ]);
+  const before = read();
+  expect(before).toContain("poll_interval_ms: 5000");
+  await expect(
+    changeOwnSettings({
+      configPath,
+      requests: [
+        request("connection.options.timestamp_in_filename", true),
+        request("connection.options.peer_id", "a/b"),
+      ],
+      words: WORDS,
+    }),
+  ).rejects.toThrow(
+    "Correct connection.options.peer_id, standardization.0.steps.0.function " +
+      "together, then try again. ",
+  );
+  expect(read()).toBe(before);
+});

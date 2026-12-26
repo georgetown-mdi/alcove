@@ -6,7 +6,6 @@ import { ZodError } from "zod";
 
 import { parseExchangeSpec } from "../../src/config/exchangeSpec.ts";
 import {
-  missingSftpUsername,
   parseUsableExchangeSpec,
   unusableSettings,
 } from "../../src/config/unusableSettings.ts";
@@ -59,7 +58,7 @@ function webrtc(server: object, rest: object = {}): object {
 }
 
 function found(document: object): string[] {
-  return unusableSettings(parseExchangeSpec(document)).map(
+  return unusableSettings(parseExchangeSpec(document), { document }).map(
     ({ path, message }) => `${path.join(".")}: ${message}`,
   );
 }
@@ -171,20 +170,20 @@ describe("a setting no run can use is refused, naming it and the form it takes",
     [
       "a relay port past 65535",
       webrtc({}, { turn: [{ url: "turn:t.example:99999" }] }),
-      "connection.turn",
+      "connection.turn.0.url",
       "from 1 to 65535",
     ],
     [
       "a relay port of letters",
       webrtc({}, { turn: [{ url: `turn:t.example:${SECRET}` }] }),
-      "connection.turn",
+      "connection.turn.0.url",
       "from 1 to 65535",
     ],
     [
       "a stun port of 0",
       webrtc({}, { stun: ["stun:s.example", "stun:s.example:0"] }),
-      "connection.stun",
-      "the 2nd stun url",
+      "connection.stun.1",
+      "from 1 to 65535",
     ],
     [
       "a peer_id with a slash",
@@ -206,7 +205,9 @@ describe("a setting no run can use is refused, naming it and the form it takes",
     );
     expect(refusals[0]).toContain(form);
     expect(refusals[0]).not.toContain(SECRET);
-    expect(() => parseUsableExchangeSpec(document)).toThrow(ZodError);
+    expect(() => parseUsableExchangeSpec(document, () => ({}))).toThrow(
+      ZodError,
+    );
   });
 
   test("a misspelled cleaning step is found at its place in the file", () => {
@@ -288,7 +289,7 @@ describe("a setting a run can use is taken", () => {
     ],
   ])("%s", (_name, document) => {
     expect(found(document)).toEqual([]);
-    expect(() => parseUsableExchangeSpec(document)).not.toThrow();
+    expect(() => parseUsableExchangeSpec(document, () => ({}))).not.toThrow();
   });
 
   test("the partner's relay in invitation_relay keeps its answer", () => {
@@ -311,17 +312,88 @@ describe("a setting a run can use is taken", () => {
   });
 });
 
-test("a missing sftp username is a rule of its own, since a flag can give it", () => {
+describe("a relay entry is named by its place in the file", () => {
+  const document = webrtc(
+    {},
+    {
+      turn: [
+        { url: "turn:a.example,b.example", username: "u", credential: "@" },
+        { provider: "cloudflare", key_id: "k".repeat(32), api_token: "@" },
+        { url: "turn:c.example:0" },
+      ],
+      stun: ["stun:a.example,b.example", "stun:c.example:0,d.example:0"],
+    },
+  );
+
+  test("where the document is given, once however many urls it joins", () => {
+    expect(
+      unusableSettings(parseExchangeSpec(document), { document }).map(
+        ({ path }) => path.join("."),
+      ),
+    ).toEqual([
+      "connection.turn.0.credential",
+      "connection.turn.1.apiToken",
+      "connection.turn.2.url",
+      "connection.stun.1",
+    ]);
+  });
+
+  test("and by its list alone where the document is not", () => {
+    expect(
+      new Set(
+        unusableSettings(parseExchangeSpec(document)).map(({ path }) =>
+          path.join("."),
+        ),
+      ),
+    ).toEqual(new Set(["connection.turn", "connection.stun"]));
+  });
+});
+
+describe("what a command leaves out", () => {
   const spec = parseExchangeSpec({
-    connection: { channel: "sftp", server: { host: "h.example" } },
-    linkage_terms: LINKAGE_TERMS,
+    ...sftp(
+      { host: "h:22", provision: { host: "https://h/x" } },
+      { peer_id: "a/b", timestamp_in_filename: true },
+    ),
+    standardization: [
+      { output: "ssn", input: "ssn", steps: [{ function: "trim" }] },
+    ],
   });
-  expect(unusableSettings(spec)).toEqual([]);
-  expect(missingSftpUsername(spec.connection)).toEqual({
-    path: ["connection", "server", "username"],
-    message: expect.stringContaining("Set it to your account name") as string,
+  const left = (...unread: string[]) =>
+    unusableSettings(spec, { unread: new Set(unread) }).map(({ path }) =>
+      path.join("."),
+    );
+
+  test("a setting not read is left out with everything under it", () => {
+    expect(left("connection.server", "standardization")).toEqual([
+      "connection.options.peerId",
+    ]);
+    expect(
+      left("connection.server.provision", "connection.options.peer_id"),
+    ).toEqual([HOST, "standardization.0.steps.0.function"]);
   });
-  expect(
-    missingSftpUsername(parseExchangeSpec(sftp({})).connection),
-  ).toBeUndefined();
+
+  test("a missing sftp username is refused unless it may be absent", () => {
+    const { connection } = parseExchangeSpec({
+      connection: { channel: "sftp", server: { host: "h.example" } },
+      linkage_terms: LINKAGE_TERMS,
+    });
+    expect(unusableSettings({ connection })).toEqual([
+      {
+        path: ["connection", "server", "username"],
+        message: expect.stringContaining(
+          "Set it to your account name",
+        ) as string,
+      },
+    ]);
+    expect(
+      unusableSettings({ connection }, { usernameMayBeAbsent: true }),
+    ).toEqual([]);
+    expect(
+      unusableSettings(
+        { connection: parseExchangeSpec(sftp({ username: "" })).connection },
+        { usernameMayBeAbsent: true },
+      ),
+    ).toHaveLength(1);
+  });
 });

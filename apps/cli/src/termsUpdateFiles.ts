@@ -9,7 +9,7 @@ import fs from "node:fs";
 
 import { anchoredPath, besideFile } from "@alcove/cli-contract/config-paths";
 import { safeParseConnectionRelayUrls } from "@alcove/connection-settings/connection";
-import { parseUsableExchangeSpec } from "@alcove/core/config/unusableSettings";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { UsageError } from "@alcove/errors/errors";
 import {
   keepOperatorSuppliedText,
@@ -131,7 +131,7 @@ export function readPartnershipConfig(configPath: string): ExchangeSpec {
     messageWithOperatorText`config file ${operatorSuppliedText(configPath)}`,
   );
   try {
-    return parseUsableExchangeSpec(parsed);
+    return parseExchangeSpec(parsed);
   } catch (err) {
     throw refusalAbout(
       "config file ",

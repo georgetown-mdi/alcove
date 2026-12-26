@@ -349,3 +349,25 @@ test.each([
     ).toEqual(settings);
   },
 );
+
+test("a cleaning step no run can use does not stop an edit, which warns of it", async () => {
+  fs.appendFileSync(
+    configPath,
+    stringifyYaml({
+      standardization: [
+        { output: "ssn", input: "SSN", steps: [{ function: "trim" }] },
+      ],
+    }),
+  );
+  const result = await editOwnSettings(configPath, {
+    settings: { pollIntervalMs: 5000 },
+  });
+  expect(result).toEqual({
+    kind: "set",
+    warnings: expect.arrayContaining([
+      expect.stringMatching(
+        /^No run can use the configuration until you correct standardization\.0\./,
+      ),
+    ]) as Array<string>,
+  });
+});

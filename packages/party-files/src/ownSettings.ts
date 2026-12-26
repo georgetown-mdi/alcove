@@ -253,8 +253,8 @@ export interface OwnSettingsChange extends OwnSettingsWrite {
  * Change this party's own settings in the configuration file `configPath`, as
  * {@link persistOwnSettings} writes them: each of `requests` in order, and the
  * terms `blocks`. Refused are a value for a setting that the channel the file
- * will have does not take, and an identity file in place of a stated one where
- * no identity loads from it.
+ * will have does not take, a setting no run can use, and an identity file in
+ * place of a stated one where no identity loads from it.
  *
  * @throws {UsageError} for a refused change, with nothing written.
  */
@@ -298,7 +298,12 @@ export async function changeOwnSettings(params: {
     });
   };
   const persist = (write: boolean): OwnSettingsWrite =>
-    persistOwnSettings(configPath, editsFor, blocks, { log, words, write });
+    persistOwnSettings(configPath, editsFor, blocks, {
+      log,
+      words,
+      write,
+      refuseUnusable: true,
+    });
   params.beforeRead?.();
   if (beforeWrite !== undefined) await beforeWrite(persist(false).spec);
   return { ...persist(true), givenIdentity };

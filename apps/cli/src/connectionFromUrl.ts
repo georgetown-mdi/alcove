@@ -177,7 +177,7 @@ export function connectionFromURL(
         `file:// URLs must use three slashes (e.g. file:///mnt/share/drop) ` +
           `or file://localhost/path; got: ${redactUrlCredentials(url)}`,
       );
-    if (url.search || url.hash)
+    if (url.href.includes("?") || url.href.includes("#"))
       throw new UsageError(
         "a file:// URL takes no ? or # after the folder; for a folder whose " +
           "name holds one, write ? as %3F and # as %23",

@@ -1,12 +1,11 @@
 /**
  * The settings of an `alcove.yaml` no run can use, or whose value a run would
- * take and quietly give a wrong result: one rule per value, which every
- * command and the console read a configuration through
- * ({@link parseUsableExchangeSpec}). The exchange-file schema takes these
- * values, so that a saved web exchange or a backup already holding one still
- * opens; linkage terms, which both parties agree, and `invitation_relay`,
- * which the partner's invitation sets, are not read here
- * (docs/spec/EXCHANGE_FILE.md, "Settings no run can use").
+ * take and quietly give a wrong result: one rule per value, all of them in
+ * {@link unusableSettings}. The exchange-file schema takes these values, so
+ * that a saved web exchange or a backup already holding one still opens;
+ * linkage terms, which both parties agree, and `invitation_relay`, which the
+ * partner's invitation sets, are not read here (docs/spec/EXCHANGE_FILE.md,
+ * "Settings no run can use").
  *
  * No message holds a credential or any part of one: a host, a private key, and
  * a relay url are named by their setting and never quoted.
@@ -17,10 +16,13 @@ import { z } from "zod";
 import {
   isTurnProviderEntry,
   relayUrlPortRefusal,
+  stunEntryWrittenIndexes,
+  turnEntryWrittenIndexes,
 } from "@alcove/connection-settings/connection";
 import type { ConnectionConfigAwaitingAddress } from "@alcove/connection-settings/connection";
 import { peerIdFileNameRefusal } from "@alcove/connection-settings/peerIdTemplate";
 import { isBareSftpHost } from "@alcove/connection-settings/sftpUrl";
+import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 import { UsageError } from "@alcove/errors/errors";
 import { unusableStandardizationParts } from "@alcove/standardization/unusableSteps";
 
@@ -39,6 +41,27 @@ export interface UnusableSetting {
   path: Array<string | number>;
   /** What is wrong and the form the setting takes, as whole sentences. */
   message: string;
+}
+
+/** The parts of a configuration a command reads. */
+export type SettingsRead = Partial<
+  Pick<
+    ExchangeSpecAwaitingAddress,
+    "connection" | "linkageTerms" | "standardization"
+  >
+>;
+
+/** What {@link unusableSettings} leaves out, and the file it names places in. */
+interface UnusableSettingsOptions {
+  /** The document the settings were parsed from. Without it a relay entry is
+   * named by its list alone: the parse can shift the entries. */
+  document?: unknown;
+  /** The settings not judged, each with every setting under it, as the file
+   * spells them: those a flag replaces and those the command does not read. */
+  unread?: ReadonlySet<string>;
+  /** Take an sftp connection with no `username`. For a command that makes no
+   * run from the file: a run can be given `--server-username`. */
+  usernameMayBeAbsent?: boolean;
 }
 
 const SFTP_HOST_REFUSAL =
@@ -112,128 +135,193 @@ function unusableProvision(
   return [];
 }
 
-/** Each credential that is an `@` naming no file. */
-function emptyReferences(
-  connection: ConnectionConfigAwaitingAddress,
+function emptyReference(
+  path: UnusableSetting["path"],
+  value: string | undefined,
 ): UnusableSetting[] {
-  const auth = serverProvisionOf(connection)?.auth;
-  const credentials: Array<[Array<string | number>, string | undefined]> = [
-    ...(connection.channel === "sftp"
-      ? (["password", "privateKey", "privateKeyPassphrase"] as const).map(
-          (field): [string[], string | undefined] => [
-            ["connection", "server", field],
-            connection.server[field],
-          ],
-        )
-      : []),
-    [[...PROVISION_PATH, "auth", "bearer"], auth?.bearer],
-    [[...PROVISION_PATH, "auth", "password"], auth?.password],
-    ...(connection.channel === "webrtc" ? (connection.turn ?? []) : []).map(
-      (entry, index): [Array<string | number>, string | undefined] =>
-        isTurnProviderEntry(entry)
-          ? [["connection", "turn", index, "apiToken"], entry.apiToken]
-          : [["connection", "turn", index, "credential"], entry.credential],
-    ),
-  ];
-  return credentials
-    .filter(([, value]) => value === "@")
-    .map(([path]) => ({ path, message: EMPTY_REFERENCE_REFUSAL }));
+  return value === "@" ? [{ path, message: EMPTY_REFERENCE_REFUSAL }] : [];
 }
 
-/** The settings of `connection` no run can use. A `host` a create-mode
- * `provision` block has yet to supply is not one. */
-export function unusableConnectionSettings(
-  connection: ConnectionConfigAwaitingAddress,
-): UnusableSetting[] {
+function unusableSftpServer({
+  host,
+  username,
+  password,
+  privateKey,
+  privateKeyPassphrase,
+}: Extract<
+  ConnectionConfigAwaitingAddress,
+  { channel: "sftp" }
+>["server"]): UnusableSetting[] {
+  const at = (field: string) => ["connection", "server", field];
   const found: UnusableSetting[] = [];
-  const refuse = (
-    path: Array<string | number>,
-    message: string | undefined,
-  ) => {
-    if (message !== undefined)
-      found.push({ path: ["connection", ...path], message: sentence(message) });
-  };
-  if (connection.channel === "sftp") {
-    const { host, username, privateKey } = connection.server;
-    if (host !== undefined && !isBareSftpHost(host))
-      refuse(["server", "host"], SFTP_HOST_REFUSAL);
-    if (username === "") refuse(["server", "username"], EMPTY_USERNAME_REFUSAL);
-    if (
-      privateKey !== undefined &&
-      !privateKey.startsWith("@") &&
-      !PRIVATE_KEY_TEXT.test(privateKey) &&
-      !isPlaceholder(privateKey)
-    )
-      refuse(["server", "privateKey"], PRIVATE_KEY_REFUSAL);
-  }
-  if (connection.channel === "webrtc") {
-    const { host = "unset.invalid", port, path, secure } = connection.server;
-    const refusal = signalingServerRefusal({ host, port, path, secure });
-    if (refusal !== undefined)
-      refuse(["server", refusal.field], refusal.message);
-    if (refusal?.field !== "host" && !isBareSignalingHost(host))
-      refuse(["server", "host"], SIGNALING_HOST_REFUSAL);
-    connection.turn
-      ?.flatMap((entry) => (isTurnProviderEntry(entry) ? [] : [entry.url]))
-      .forEach((url, index) =>
-        refuse(["turn"], relayUrlPortRefusal(url, "turn", index)),
-      );
-    connection.stun?.forEach((url, index) =>
-      refuse(["stun"], relayUrlPortRefusal(url, "stun", index)),
-    );
-  } else if (connection.options?.peerId !== undefined) {
-    refuse(
-      ["options", "peerId"],
-      peerIdFileNameRefusal(connection.options.peerId),
-    );
-  }
+  if (host !== undefined && !isBareSftpHost(host))
+    found.push({ path: at("host"), message: SFTP_HOST_REFUSAL });
+  if (username === undefined || username === "")
+    found.push({
+      path: at("username"),
+      message:
+        username === "" ? EMPTY_USERNAME_REFUSAL : MISSING_USERNAME_REFUSAL,
+    });
+  if (
+    privateKey !== undefined &&
+    !privateKey.startsWith("@") &&
+    !PRIVATE_KEY_TEXT.test(privateKey) &&
+    !isPlaceholder(privateKey)
+  )
+    found.push({ path: at("privateKey"), message: PRIVATE_KEY_REFUSAL });
   return [
     ...found,
-    ...unusableProvision(connection),
-    ...emptyReferences(connection),
+    ...emptyReference(at("password"), password),
+    ...emptyReference(at("privateKey"), privateKey),
+    ...emptyReference(at("privateKeyPassphrase"), privateKeyPassphrase),
   ];
 }
 
-/** The settings of `spec` no run can use: its connection's, then its
- * standardization's under its own linkage terms. */
-export function unusableSettings(
-  spec: Pick<
-    ExchangeSpecAwaitingAddress,
-    "connection" | "linkageTerms" | "standardization"
-  >,
+function unusableSignalingServer({
+  host = "unset.invalid",
+  port,
+  path,
+  secure,
+}: Extract<
+  ConnectionConfigAwaitingAddress,
+  { channel: "webrtc" }
+>["server"]): UnusableSetting[] {
+  const refusal = signalingServerRefusal({ host, port, path, secure });
+  const found =
+    refusal === undefined
+      ? []
+      : [
+          {
+            path: ["connection", "server", refusal.field],
+            message: refusal.message,
+          },
+        ];
+  if (refusal?.field !== "host" && !isBareSignalingHost(host))
+    found.push({
+      path: ["connection", "server", "host"],
+      message: SIGNALING_HOST_REFUSAL,
+    });
+  return found;
+}
+
+/** The unusable entries of `turn` and `stun`, each named at the entry of
+ * `document` it was read from, once however many urls that entry joins. */
+function unusableRelays(
+  {
+    turn = [],
+    stun = [],
+  }: Extract<ConnectionConfigAwaitingAddress, { channel: "webrtc" }>,
+  document: unknown,
 ): UnusableSetting[] {
+  const written = (
+    document as
+      { connection?: { turn?: unknown[]; stun?: string[] } } | undefined
+  )?.connection;
+  const places = {
+    turn: written?.turn && turnEntryWrittenIndexes(written.turn),
+    stun: written?.stun && stunEntryWrittenIndexes(written.stun),
+  };
+  const at = (list: "turn" | "stun", position: number, ...field: string[]) => {
+    const index = places[list]?.[position];
+    return [
+      "connection",
+      list,
+      ...(index === undefined ? [] : [index, ...field]),
+    ];
+  };
+  const portAt = (path: UnusableSetting["path"], url: string) => {
+    const message = relayUrlPortRefusal(
+      url,
+      path[1] === "stun" ? "stun" : "turn",
+    );
+    return message === undefined ? [] : [{ path, message }];
+  };
+  const found = [
+    ...turn.flatMap((entry, position) =>
+      isTurnProviderEntry(entry)
+        ? emptyReference(at("turn", position, "apiToken"), entry.apiToken)
+        : [
+            ...portAt(at("turn", position, "url"), entry.url),
+            ...emptyReference(
+              at("turn", position, "credential"),
+              entry.credential,
+            ),
+          ],
+    ),
+    ...stun.flatMap((url, position) => portAt(at("stun", position), url)),
+  ];
   return [
-    ...unusableConnectionSettings(spec.connection),
-    ...unusableStandardizationParts(
-      spec.standardization ?? [],
-      spec.linkageTerms,
-    ).map(({ path, message }) => ({
-      path: ["standardization", ...path],
-      message,
-    })),
+    ...new Map(found.map((each) => [JSON.stringify(each), each])).values(),
   ];
 }
 
-/**
- * The missing `username` of an sftp connection, if it is missing. Apart from
- * {@link unusableSettings}, since a run given `--server-username` uses a file
- * without one: a run asks this once its flags are applied.
- */
-export function missingSftpUsername(
+function unusableConnectionSettings(
   connection: ConnectionConfigAwaitingAddress,
-): UnusableSetting | undefined {
-  return connection.channel === "sftp" &&
-    connection.server.username === undefined
-    ? {
-        path: ["connection", "server", "username"],
-        message: MISSING_USERNAME_REFUSAL,
-      }
-    : undefined;
+  document: unknown,
+): UnusableSetting[] {
+  const auth = serverProvisionOf(connection)?.auth;
+  const peerId =
+    connection.channel !== "webrtc" && connection.options?.peerId !== undefined
+      ? peerIdFileNameRefusal(connection.options.peerId)
+      : undefined;
+  return [
+    ...(connection.channel === "sftp"
+      ? unusableSftpServer(connection.server)
+      : []),
+    ...(connection.channel === "webrtc"
+      ? [
+          ...unusableSignalingServer(connection.server),
+          ...unusableRelays(connection, document),
+        ]
+      : []),
+    ...(peerId === undefined
+      ? []
+      : [{ path: ["connection", "options", "peerId"], message: peerId }]),
+    ...unusableProvision(connection),
+    ...emptyReference([...PROVISION_PATH, "auth", "bearer"], auth?.bearer),
+    ...emptyReference([...PROVISION_PATH, "auth", "password"], auth?.password),
+  ];
+}
+
+/** The settings no run can use among those given: the connection's, then the
+ * standardization's under the linkage terms it is given with. */
+export function unusableSettings(
+  { connection, linkageTerms, standardization = [] }: SettingsRead,
+  options: UnusableSettingsOptions = {},
+): UnusableSetting[] {
+  const { document, unread = new Set<string>(), usernameMayBeAbsent } = options;
+  return [
+    ...(connection === undefined
+      ? []
+      : unusableConnectionSettings(connection, document)),
+    ...(linkageTerms === undefined
+      ? []
+      : unusableStandardizationParts(standardization, linkageTerms).map(
+          ({ path, message }) => ({
+            path: ["standardization", ...path],
+            message,
+          }),
+        )),
+  ]
+    .filter(
+      ({ path, message }) =>
+        !(usernameMayBeAbsent && message === MISSING_USERNAME_REFUSAL) &&
+        !path.some((_, index) =>
+          unread.has(
+            path
+              .slice(0, index + 1)
+              .map((key) => snakeizeKey(String(key)))
+              .join("."),
+          ),
+        ),
+    )
+    .map(({ path, message }) => ({ path, message: sentence(message) }));
 }
 
 /** `settings` as the error {@link parseExchangeSpec} raises for a refused
- * document. A message that opens with its setting's full name states no path
- * besides. */
+ * document, so each message drops its last period: the refusal quoting it ends
+ * the sentence. A message that opens with its setting's full name states no
+ * path besides. */
 export function unusableSettingsError(
   settings: ReadonlyArray<UnusableSetting>,
 ): z.ZodError {
@@ -241,7 +329,7 @@ export function unusableSettingsError(
     settings.map(({ path, message }) => ({
       code: "custom",
       path: message.startsWith(`${path.join(".")} `) ? [] : path,
-      message,
+      message: message.replace(/\.$/, ""),
       input: undefined,
     })),
   );
@@ -250,12 +338,16 @@ export function unusableSettingsError(
 /**
  * {@link parseExchangeSpec}, refusing a file that holds a setting no run can
  * use ({@link unusableSettings}) as it refuses one the schema does not take.
+ * `leaveOut` gives what the command does not judge in the parsed file.
  *
  * @throws {ZodError} as {@link parseExchangeSpec} does, and for those settings.
  */
-export function parseUsableExchangeSpec(raw: unknown): ExchangeSpec {
+export function parseUsableExchangeSpec(
+  raw: unknown,
+  leaveOut: (spec: ExchangeSpec) => Omit<UnusableSettingsOptions, "document">,
+): ExchangeSpec {
   const spec = parseExchangeSpec(raw);
-  const unusable = unusableSettings(spec);
+  const unusable = unusableSettings(spec, { ...leaveOut(spec), document: raw });
   if (unusable.length > 0) throw unusableSettingsError(unusable);
   return spec;
 }

@@ -281,6 +281,8 @@ export async function editOwnSettings(
       log,
       beforeRead,
     });
+    for (const setting of change.unusable)
+      log.warn(`No run can use the configuration until you correct ${setting}`);
     await warnOfIdentityChange(configPath, change, log, CONSOLE_EDIT_WORDS);
   } catch (error) {
     return {

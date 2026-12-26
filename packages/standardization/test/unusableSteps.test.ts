@@ -50,10 +50,16 @@ describe("a step no run can use is refused at its place", () => {
       { function: "parse_date", params: { inputFromat: "YYYY-MM-DD" } },
       "the step takes input_format, output_format.",
     ],
-    [
-      { function: "substring", params: { start: 0, length: 3 } },
-      "count from 1",
-    ],
+    ...[
+      { start: 0, length: 3 },
+      { length: 3 },
+      { start: 1 },
+      { start: 1, length: 0 },
+      { start: 5, length: -3 },
+    ].map((params): [StandardizationStep, string] => [
+      { function: "substring", params },
+      "read nothing from any value",
+    ]),
   ])("%j", (step, message) => {
     expect(parts(step)).toEqual([
       {
@@ -87,6 +93,7 @@ test.each<StandardizationStep>([
     params: { inputFormat: "DDMMYY", outputFormat: "YYYY" },
   },
   { function: "substring", params: { start: -4, length: 4 } },
+  { function: "substring", params: { start: 1, length: -3 } },
   { function: "replace_regex", params: { pattern: "[^A-Z]" } },
   { function: "phonetic" },
   { function: "pad_left", params: { length: 9, char: "0" } },

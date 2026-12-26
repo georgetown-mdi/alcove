@@ -24,10 +24,7 @@ import {
 } from "@alcove/standardization/standardization";
 import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/connection-settings/connection";
 import { keyFileRefusedAsNewer } from "@alcove/core/config/keyFile";
-import {
-  missingSftpUsername,
-  unusableSettings,
-} from "@alcove/core/config/unusableSettings";
+import { unusableSettings } from "@alcove/core/config/unusableSettings";
 import { UsageError } from "@alcove/errors/errors";
 import { WebSocketRelayCloseCode } from "@alcove/relay-protocol/websocketRelayCloseCodes";
 import { reasonTermsCannotStateIdentity } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -77,7 +74,10 @@ import { pathForSystem } from "@alcove/party-files/realPath";
 
 import { loadExistingCertificateModeIdentity } from "../certificateModeIdentity";
 import { DEFAULT_CONFIG_PATH } from "../config";
-import { readConfigAsWritten } from "../config/exchangeConfig";
+import {
+  readConfigAsWritten,
+  type ConfigAsWritten,
+} from "../config/exchangeConfig";
 import {
   assertFolderLists,
   checkFiledropDirectory,
@@ -999,7 +999,10 @@ const ROLE_SETTING = "connection.role";
 /** The problems a run of `spec` is refused for before it opens anything: a
  * webrtc connection with no `role`, each setting no run can use, and terms
  * every exchange is refused under. */
-function statedProblems(spec: ExchangeSpec): CheckProblem[] {
+function statedProblems({
+  spec,
+  document,
+}: Pick<ConfigAsWritten, "spec" | "document">): CheckProblem[] {
   const changeSetting = (
     setting: string,
     cause: CheckProblem["cause"],
@@ -1009,15 +1012,11 @@ function statedProblems(spec: ExchangeSpec): CheckProblem[] {
     remedy: { kind: "changeSetting", setting },
   });
   const { connection } = spec;
-  const missingUsername = missingSftpUsername(connection);
   return [
     ...(connection.channel === "webrtc" && connection.role === undefined
       ? [changeSetting(ROLE_SETTING, { kind: "connectionRoleMissing" })]
       : []),
-    ...[
-      ...(missingUsername === undefined ? [] : [missingUsername]),
-      ...unusableSettings(spec),
-    ].map(({ path, message }) =>
+    ...unusableSettings(spec, { document }).map(({ path, message }) =>
       changeSetting(schemaIssueLocation({ path }, "camelized").path.join("."), {
         kind: "settingUnusable",
         reason: message,
@@ -1072,7 +1071,7 @@ export async function configurationProblems(
   signedReceipts?: SignedReceipts;
   unfinishedRun?: CheckUnfinishedRun;
 }> {
-  const { spec } = readConfigAsWritten(configFile);
+  const { spec, document } = readConfigAsWritten(configFile);
   const timeoutMs =
     spec.connection.options?.serverConnectTimeoutMs ??
     DEFAULT_SERVER_CONNECT_TIMEOUT_MS;
@@ -1117,10 +1116,11 @@ export async function configurationProblems(
         );
   let relays: RelayFindings | undefined;
   if (key.found !== undefined) problems.push(key.found);
-  problems.push(...statedProblems(spec));
+  problems.push(...statedProblems({ spec, document }));
   if (
     key.found === undefined &&
     options.relay !== undefined &&
+    spec.connection.channel === "webrtc" &&
     problems.some(({ cause }) => cause.kind === "settingUnusable")
   )
     options.relay.writeStatementLine(

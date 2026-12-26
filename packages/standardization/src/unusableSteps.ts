@@ -17,6 +17,7 @@ import type {
 import {
   parseDateInputDropsEveryRecord,
   standardizationTermsProblems,
+  substringWindowDropsEveryValue,
 } from "./linkageSatisfiability.ts";
 import { compileSteps, dateFormatComponents } from "./standardization.ts";
 import { descriptorFor } from "./standardizationStepParams.ts";
@@ -100,10 +101,14 @@ function stepRefusals(step: StandardizationStep): string[] {
     step.function === "parse_date" ? dateFormatRefusals(step) : [];
   const unknownParams = unknownParamsRefusal(step);
   if (unknownParams !== undefined) messages.push(unknownParams);
-  if (step.function === "substring" && step.params?.start === 0)
+  if (
+    step.function === "substring" &&
+    substringWindowDropsEveryValue(step.params)
+  )
     messages.push(
-      "the start of this substring step is 0, which reads nothing. Positions " +
-        "count from 1; a negative start counts back from the end.",
+      "the start and length of this substring step read nothing from any " +
+        "value. Positions count from 1; a negative start counts back from " +
+        "the end. Set length to 1 or more.",
     );
   if (messages.length > 0) return messages;
   const uncompiled = compileRefusal(step);
@@ -114,7 +119,8 @@ function stepRefusals(step: StandardizationStep): string[] {
  * The parts of `standardization` no run under `terms` can use, in document
  * order: an output naming no linkage field, an unknown function, a setting the
  * function does not take, a step the run cannot build, a `parse_date` format
- * that reads or writes no date, and a `substring` that starts at 0.
+ * that reads or writes no date, and a `substring` that reads nothing from any
+ * value.
  */
 export function unusableStandardizationParts(
   standardization: Standardization,

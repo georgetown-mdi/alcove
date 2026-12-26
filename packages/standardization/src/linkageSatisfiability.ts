@@ -522,7 +522,8 @@ export function coalesceSubstitutesConstant(
  * decides. A second reading of {@link substringWindow}, held to it by a
  * differential sweep in `linkageSatisfiability.test.ts`.
  *
- * @internal exported for that sweep and the rescue-equivalence sweep.
+ * @internal exported for `unusableSteps.ts`, that sweep and the
+ * rescue-equivalence sweep.
  */
 export function substringWindowDropsEveryValue(
   params: Params | undefined,

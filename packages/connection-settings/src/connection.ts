@@ -1194,6 +1194,13 @@ export function turnEntryWrittenIndexes(written: readonly unknown[]): number[] {
   return indexes;
 }
 
+/** {@link turnEntryWrittenIndexes} for the connection block's `stun` list. */
+export function stunEntryWrittenIndexes(written: readonly string[]): number[] {
+  return written.flatMap((value, index) =>
+    readRelayUrlValue(value, "stun").urls.map(() => index),
+  );
+}
+
 // --- Options -----------------------------------------------------------------
 
 /**

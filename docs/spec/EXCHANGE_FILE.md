@@ -561,20 +561,30 @@ anything.
 | `standardization`, an `output` | A name no linkage field has |
 | `standardization`, a step | A function Alcove does not have, a `params` key the function does not take, or a value it cannot run with, such as a pattern outside the [transform regular expressions](TRANSFORM_REGEX_DIALECT.md) |
 | `standardization`, a `parse_date` step | An `input_format` that matches no date, or an `output_format` that holds no part of one |
-| `standardization`, a `substring` step | A `start` of 0 |
+| `standardization`, a `substring` step | Bounds that read nothing from any value: `start` or `length` left out or not a whole number, `start` or `length` 0, or a negative `length` with a `start` of -1 or with `start` plus `length` of 1 or more |
 
-- **Who refuses.** `alcove exchange`, `alcove config set`, `alcove accept`
-  comparing an existing configuration, `alcove terms update` and
-  `alcove terms apply` exit 64. An offline `alcove invite` does too, for the
-  parts it reads: the connection, where the invitation takes its address from
-  it, and `standardization`. `alcove check` lists each one beside the other
-  problems and exits 78, and the console shows that list when it opens the file.
-- **What a flag replaces.** A run does not refuse the file's value where a flag
-  given to it replaces that value: `--server-username`, `--peer-id` or
-  `--server-provision`.
+- **Who refuses.** `alcove exchange`, `alcove config set`, and `alcove accept`
+  comparing an existing configuration exit 64. So do the commands that read part
+  of the file, for that part: an offline `alcove invite`, for `standardization`
+  and for the connection where the invitation takes its address from it;
+  `alcove terms update`, for `standardization`; and `alcove relay check` and
+  `alcove relay enroll`, for `connection.turn` and `connection.stun`.
+  `alcove check` lists each one beside the other problems and exits 78, and the
+  console shows that list when it opens the file. `alcove terms apply`, and the
+  terms change of a run already started, refuse none of them.
+- **What a flag replaces.** A run, and an `alcove accept` over an existing
+  configuration, do not refuse the file's value where a flag given to them
+  replaces that value: `--server-username`, `--peer-id`, `--server-provision`,
+  or the flag of an SFTP credential.
+- **An absent `username`.** Refused by a run, `alcove accept` making one
+  included, and listed by `alcove check`. The other commands take such a file.
 - **Correcting one.** `alcove config set` reads a file holding such a value and
-  refuses only a result that still holds one, so the command that corrects it
-  goes through. It takes a file with no `username`.
+  refuses a result that still holds one, naming every one left, so one command
+  corrects them all. A `standardization` step or an entry of `connection.turn`
+  is corrected by hand, not by that command: where one of these is left, an edit
+  that adds no other such value goes through, and each one left is warned of.
+- **What a refusal names.** An entry of `connection.turn` or `connection.stun` by
+  its place in the file, or by the list alone where the place is not known.
 - **What a refusal holds.** Never a host, a relay url, a private key, or any part
   of a credential.
 
