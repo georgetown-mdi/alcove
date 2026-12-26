@@ -555,12 +555,14 @@ export function otherRunFilesCopy(
     "check that neither you nor your partner has an exchange running in " +
     `${folders.length === 1 ? "this folder" : "these folders"}, delete ` +
     `${them} on the server or ask whoever runs the server to, then try again.`;
+  const pastAge =
+    ignoredPastAgeMs === undefined
+      ? ""
+      : `try again once ${one ? "it is" : "they are"} more than ` +
+        `${formatWaitDuration(ignoredPastAgeMs)} old. To run sooner, `;
   const steps =
-    ignoredPastAgeMs !== undefined
-      ? `Try again once ${one ? "it is" : "they are"} more than ` +
-        `${formatWaitDuration(ignoredPastAgeMs)} old. To run sooner, ${byHand}`
-      : "A run that has just stopped can take about a minute to clear its " +
-        `files, so wait a minute, then try again. If this happens again, ${byHand}`;
+    "A run that has just stopped can take about a minute to clear its files, " +
+    `so wait a minute, then try again. If this happens again, ${pastAge}${byHand}`;
   return {
     title: one
       ? "A file from another run is in the way"

@@ -216,9 +216,9 @@ describe("a browser SFTP run over files no run is left to clear", () => {
   test.each([
     [
       3_600_000,
-      "Try again once they are more than 1 hour old. To run sooner, ",
+      "try again once they are more than 1 hour old. To run sooner, ",
     ],
-    ["infinite", WAIT],
+    ["infinite", ""],
   ] as const)(
     "where the files are kept and ignored past %s, states what clears them",
     async (ignoreFilesOlderThanMs, step) => {
@@ -229,7 +229,7 @@ describe("a browser SFTP run over files no run is left to clear", () => {
       );
       expect(failure.message).toBe(
         "Files from another run are still in the folder /exchange on the " +
-          `server: ${names.join(", ")}. ${step}${BY_HAND}`,
+          `server: ${names.join(", ")}. ${WAIT}${step}${BY_HAND}`,
       );
       expect(failure.reportedCause).toBeUndefined();
     },
