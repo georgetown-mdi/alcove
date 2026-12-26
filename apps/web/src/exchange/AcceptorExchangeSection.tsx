@@ -191,9 +191,11 @@ export function AcceptorExchangeSection({
   );
 
   // A failure the hook will not retry routes to the fresh-invitation link.
-  const retryable =
-    failure?.retry === "offered" &&
-    acceptorRetryAllowed(invitation.terms.expires, new Date());
+  const invitationRuns = acceptorRetryAllowed(
+    invitation.terms.expires,
+    new Date(),
+  );
+  const retryable = failure?.retry === "offered" && invitationRuns;
   // A shared name is changed on the columns step too, so it returns there
   // beside the retry while the invitation can still run.
   const columnsCanResolve =
@@ -209,7 +211,7 @@ export function AcceptorExchangeSection({
     failure !== undefined &&
     !retryable &&
     !connectionCanResolve &&
-    failure.changeTurnKey !== true &&
+    !(failure.changeTurnKey === true && invitationRuns) &&
     failure.stepOutsideApp !== true &&
     (failure.category === "security" ||
       failure.category === "exchange" ||
@@ -278,6 +280,9 @@ export function AcceptorExchangeSection({
                   "then choose Keep waiting. If they no longer have it, ask " +
                   "them for a new invitation."}
             </p>
+          )}
+          {retryable && failure.retryStep !== undefined && (
+            <p>{failure.retryStep}</p>
           )}
           {retryable && secretRetry.field}
           {retryable && (

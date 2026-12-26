@@ -68,6 +68,10 @@ const WEBSOCKET_RELAY_FIELD_DESCRIPTION =
 /** The relay line where no relay is set. */
 const NO_RELAY_SET = "No relay set.";
 
+/** The relay line where no url is set beside a Cloudflare TURN key, which is
+ * a relay too. */
+const NO_RELAY_URLS_SET = "No relay urls set.";
+
 /** The relay line where `text` names urls: each of them. */
 export function relaySummary(
   text: Pick<ConnectionSettingsText, "turn" | "stun" | "websocket">,
@@ -89,12 +93,15 @@ export function RelayFields({
   text,
   errors,
   onChange,
+  turnKeySet,
   fixed = false,
   errorsAnnounced = false,
 }: {
   text: Pick<ConnectionSettingsText, "turn" | "stun" | "websocket">;
   errors: Pick<ConnectionSettingsErrors, "turn" | "stun" | "websocket">;
   onChange: (change: Partial<ConnectionSettingsText>) => void;
+  /** Whether the exchange's Cloudflare TURN key is set beside these urls. */
+  turnKeySet: boolean;
   fixed?: boolean;
   /** The errors come from a Save rather than follow typing, so each is
    * announced as an alert. */
@@ -170,7 +177,7 @@ export function RelayFields({
 
   return (
     <SettingSummaryLine
-      summary={summary ?? NO_RELAY_SET}
+      summary={summary ?? (turnKeySet ? NO_RELAY_URLS_SET : NO_RELAY_SET)}
       isSet={summary !== undefined}
       settingName="relay"
       setLabel="Set a relay"
@@ -254,6 +261,7 @@ export function ExchangeConnectionSettings({
           text={text}
           errors={errors}
           onChange={onChange}
+          turnKeySet={turnKey.values.keyId.trim() !== ""}
           fixed={fixed}
         />
         <OneOffTurnProviderFields

@@ -20,8 +20,11 @@ import {
   parseRelayUrlLines,
   parseWebSocketRelayUrl,
 } from "@psi/transport/ownRelaySetting";
+import {
+  runNeedsTurnToken,
+  turnProviderTokenProblem,
+} from "@psi/transport/providerTurn";
 import { TurnProviderKeyIdSchema } from "@alcove/connection-settings/connection";
-import { turnProviderTokenProblem } from "@psi/transport/providerTurn";
 
 import type {
   ManagedExchangeRecord,
@@ -286,16 +289,18 @@ export const NO_TURN_KEY_TEXT: TurnProviderText = { keyId: "", token: "" };
  * exchange's own relay where its fields name a url or a TURN key, and its
  * switch. An accepted invitation's settings have no server field, so their
  * blank server and `site` agree. A key id needs its token, which the read
- * checks and leaves out of what it returns.
+ * checks and leaves out of what it returns, unless `allowedRelays` keep the
+ * run from minting with it.
  */
 export function exchangeConnectionRead(
   text: ConnectionSettingsText,
   site: string,
   pageProtocol: string,
   turnKey: TurnProviderText = NO_TURN_KEY_TEXT,
+  allowedRelays?: ReadonlyArray<string>,
 ): ExchangeConnectionRead {
   const read = connectionSettingsEdits(text, site, pageProtocol);
-  const key = turnProviderRead(turnKey, undefined);
+  const key = turnProviderRead(turnKey, undefined, allowedRelays);
   if (!read.ok || !key.ok)
     return {
       ok: false,
@@ -352,21 +357,32 @@ export type TurnProviderRead =
  * The Cloudflare TURN key `text` names, or the error of each field it cannot
  * save. A blank key id names none. A token is needed where the key id
  * differs from `saved`'s, since a token belongs to one key; with the same key
- * id, a blank token keeps the one saved.
+ * id, a blank token keeps the one saved. None is needed where `allowedRelays`
+ * keep a run from minting with the key.
  */
 export function turnProviderRead(
   text: TurnProviderText,
   saved: OwnRelayProvider | undefined,
+  allowedRelays?: ReadonlyArray<string>,
 ): TurnProviderRead {
   const keyId = text.keyId.trim();
   const token = text.token.trim();
+  const provider: OwnRelayProvider = { provider: "cloudflare", keyId };
   const errors: TurnProviderErrors = {};
   if (keyId === "") {
     if (token !== "") errors.keyId = "Enter the id of the TURN key.";
   } else if (!TurnProviderKeyIdSchema.safeParse(keyId).success)
     errors.keyId =
       "A TURN key id is 1 to 128 letters, digits, hyphens or underscores.";
-  if (token !== "" || (keyId !== "" && keyId !== saved?.keyId)) {
+  if (
+    token !== "" ||
+    (keyId !== "" &&
+      keyId !== saved?.keyId &&
+      runNeedsTurnToken({
+        ownRelay: { provider },
+        ...(allowedRelays !== undefined && { allowedRelays }),
+      }))
+  ) {
     const problem = turnProviderTokenProblem(token);
     if (problem !== undefined) errors.token = problem;
   }
@@ -374,7 +390,7 @@ export function turnProviderRead(
   if (keyId === "") return { ok: true };
   return {
     ok: true,
-    provider: { provider: "cloudflare", keyId },
+    provider,
     ...(token !== "" && { token }),
   };
 }

@@ -126,6 +126,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   app.unmount();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   setDiagnosticSink(undefined);
   lifecycleCalls.length = 0;
@@ -142,6 +143,12 @@ const keyIdField = () =>
 const tokenField = () =>
   page.getByLabelText(TURN_PROVIDER_TOKEN_LABEL, { exact: true });
 const heading = () => page.getByRole("heading", { level: 1 });
+const alertTokenField = () =>
+  page
+    .getByRole("alert")
+    .first()
+    .getByLabelText(TURN_PROVIDER_TOKEN_LABEL, { exact: true });
+const RETYPE_STEP = "Enter the token again below, then choose Try again.";
 
 /** Every value in every store of every IndexedDB database of this origin. */
 async function indexedDbText(): Promise<string> {
@@ -192,6 +199,37 @@ async function setTurnKey(token = TOKEN) {
   await userEvent.fill(tokenField(), token);
   await button("Done with the Cloudflare TURN key").click();
   await expect.element(page.getByText(turnKeySummary(KEY_ID))).toBeVisible();
+}
+
+/** Name a key with no token, and allow a relay other than Cloudflare's, so
+ * the run does not mint. */
+async function setKeyLeftOut() {
+  await button("Set a Cloudflare TURN key").click();
+  await userEvent.fill(keyIdField(), KEY_ID);
+  await expect
+    .element(page.getByText("Enter the API token of this TURN key."))
+    .toBeInTheDocument();
+  await button("Set Allowed relays").click();
+  await userEvent.fill(
+    page.getByRole("textbox", { name: "Allowed relays" }),
+    "relay.example.org",
+  );
+  await button("Done with the Cloudflare TURN key").click();
+}
+
+/** Go back `steps` in the browser's history. */
+async function goBack(steps: number) {
+  const landed = new Promise<void>((resolve) => {
+    window.addEventListener("popstate", () => resolve(), { once: true });
+  });
+  window.history.go(-steps);
+  await landed;
+}
+
+/** Pass every invitation's expiry. */
+function expireInvitations() {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.now() + 365 * 24 * 60 * 60 * 1000);
 }
 
 async function uploadFile() {
@@ -356,8 +394,10 @@ describe("an inviter's Cloudflare TURN key", () => {
     await expect.element(button("Create invitation")).toBeEnabled();
 
     await button("Done with the Cloudflare TURN key").click();
+    await expect.element(page.getByText("No relay urls set.")).toBeVisible();
     await button("Remove Cloudflare TURN key").click();
     await expect.element(button("Set a Cloudflare TURN key")).toHaveFocus();
+    await expect.element(page.getByText("No relay set.")).toBeVisible();
     await button("Set a Cloudflare TURN key").click();
     await expect.element(keyIdField()).toHaveValue("");
     await expect.element(tokenField()).toHaveValue("");
@@ -426,6 +466,43 @@ describe("an inviter's Cloudflare TURN key", () => {
     await acquire(1);
     expect(mint.sent).toEqual([`Bearer ${TOKEN}`, `Bearer ${RETYPED}`]);
     await expectTokenWrittenNowhere();
+  });
+
+  test("a refused key on an expired invitation asks for no token", async () => {
+    await createWithKey();
+    expireInvitations();
+    await failRun(0, 401);
+
+    await expect
+      .element(button("Start over with a fresh invitation"))
+      .toBeInTheDocument();
+    expect(alertTokenField().query()).toBeNull();
+    expect(document.body.textContent).not.toContain("below");
+  });
+
+  test("a key the Allowed relays leave out is asked for no token, on the create, the retry, or after a reload", async () => {
+    await openInviterReview();
+    await setKeyLeftOut();
+    await button("Create invitation").click();
+    await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
+    await failRun(0, 201);
+    expect(alertTokenField().query()).toBeNull();
+    await button("Try again").click();
+    await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));
+
+    app.unmount();
+    lifecycleCalls.length = 0;
+    app.render(createElement(InviterScreen));
+    await expect.element(button("Choose file again")).toBeEnabled();
+    expect(tokenField().query()).toBeNull();
+    await userEvent.upload(
+      page.getByLabelText("Choose clients.csv again"),
+      csvFile(),
+    );
+    await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
+    await failRun(0, 201);
+    expect(alertTokenField().query()).toBeNull();
+    expect(mint.sent).toEqual([]);
   });
 
   test("starting over after a missing key keeps the key id to correct, with no token", async () => {
@@ -558,19 +635,77 @@ describe("an acceptor's Cloudflare TURN key", () => {
     expect(mint.sent.at(-1)).toBe(`Bearer ${RETYPED}`);
   });
 
+  test("a key Cloudflare issued nothing for can be removed, and the exchange run without it", async () => {
+    await acceptWithKey();
+    await failRun(0, 500);
+    await expect.element(button("Try again")).toBeInTheDocument();
+
+    await button(CHANGE_CONNECTION_SETTINGS_LABEL).click();
+    await userEvent.fill(keyIdField(), "");
+    await button("Continue: consent & your file").click();
+    await button("Accept and continue").click();
+    await button("Start exchange").click();
+    await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));
+    await acquire(1);
+    expect(mint.sent).toHaveLength(1);
+  });
+
+  test("a refused key on an expired invitation asks for no token and offers a fresh invitation", async () => {
+    await acceptWithKey();
+    expireInvitations();
+    await failRun(0, 401);
+
+    await expect
+      .element(
+        page.getByRole("link", { name: "Start over with a fresh invitation" }),
+      )
+      .toBeInTheDocument();
+    expect(alertTokenField().query()).toBeNull();
+    expect(document.body.textContent).not.toContain("below");
+  });
+
+  test("a key the Allowed relays leave out is asked for no token, at Continue, Start or the retry", async () => {
+    await openAcceptorReview();
+    await setKeyLeftOut();
+    await acceptToColumns();
+    await button("Start exchange").click();
+    await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
+    await failRun(0, 201);
+    expect(alertTokenField().query()).toBeNull();
+    await button("Try again").click();
+    await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));
+    expect(mint.sent).toEqual([]);
+  });
+
+  test("leaving the run clears a token retyped beside the retry", async () => {
+    await acceptWithKey();
+    await failRun(0, 403);
+    await expect.element(page.getByText(RETYPE_STEP)).toBeInTheDocument();
+    await userEvent.fill(alertTokenField(), RETYPED);
+    await button(CHANGE_CONNECTION_SETTINGS_LABEL).click();
+    await expect.element(keyIdField()).toHaveValue(KEY_ID);
+    await expect.element(tokenField()).toHaveValue("");
+  });
+
+  test("the review step of an ended run does not hold Continue for the token it cleared", async () => {
+    await acceptWithKey();
+    await failRun(0, 401);
+    await goBack(3);
+    await expect.element(page.getByText(turnKeySummary(KEY_ID))).toBeVisible();
+    await expect.element(button("Continue: consent & your file")).toBeEnabled();
+  });
+
   test("Start after the token was cleared goes back to ask for it rather than run without it", async () => {
     await acceptWithKey();
     await failRun(0, 401);
-    const landed = new Promise<void>((resolve) => {
-      window.addEventListener("popstate", () => resolve(), { once: true });
-    });
-    window.history.back();
-    await landed;
+    await goBack(1);
     await button("Start exchange").click();
 
     await expect
       .element(page.getByText(TURN_TOKEN_CLEARED_SINCE_CONTINUE))
       .toBeInTheDocument();
+    await userEvent.fill(tokenField(), RETYPED);
+    await expect.element(button("Continue: consent & your file")).toBeEnabled();
     expect(lifecycleCalls).toHaveLength(1);
   });
 });

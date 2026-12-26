@@ -164,7 +164,8 @@ describe("the alert of a one-off run its TURN key stopped", () => {
         title: "This run has no API token",
         retry: "offered",
       });
-      expect(failure.message).toContain("Enter the token below");
+      expect(failure.retryStep).toContain("Enter the token below");
+      expect(failure.message).not.toContain("below");
       expect(failure.message).not.toContain("exchange's page");
     },
   );
@@ -184,7 +185,8 @@ describe("the alert of a one-off run its TURN key stopped", () => {
         changeTurnKey: true,
       });
       expect(failure.message).toContain(`HTTP ${status}`);
-      expect(failure.message).toContain("Enter the token again below");
+      expect(failure.retryStep).toContain("Enter the token again below");
+      expect(failure.message).not.toContain("below");
       expect(failure.message).toContain(control);
     },
   );
@@ -207,15 +209,29 @@ describe("the alert of a one-off run its TURN key stopped", () => {
     },
   );
 
-  test("offers the retry alone where Cloudflare issued nothing for another reason", () => {
-    const failure = failureFor("exchange", refused(500), { seat: "inviter" });
-    expect(failure).toMatchObject({
-      title: "Cloudflare did not issue a TURN credential for this run",
-      retry: "offered",
-    });
-    expect(failure.changeTurnKey).toBeUndefined();
-    expect(failure.message).toContain("HTTP 500");
-  });
+  test.each<[ExchangeSeat, string]>([
+    ["inviter", "Start over with a fresh invitation"],
+    ["acceptor", "Change connection settings"],
+  ])(
+    "offers the %s another key or none beside the retry, where Cloudflare answered otherwise or not at all",
+    (seat, control) => {
+      const unreachable = providerTurnMintError("cloudflare", {
+        kind: "unreachable",
+        reason: "network",
+      });
+      for (const error of [refused(500), unreachable]) {
+        const failure = failureFor("exchange", error, { seat });
+        expect(failure).toMatchObject({
+          title: "Cloudflare did not issue a TURN credential for this run",
+          retry: "offered",
+          changeTurnKey: true,
+          freshInvitationBesideRetry: true,
+        });
+        expect(failure.message).toContain("another TURN key or none");
+        expect(failure.message).toContain(control);
+      }
+    },
+  );
 });
 
 describe("the Connection settings of a one-off exchange", () => {
@@ -226,8 +242,8 @@ describe("the Connection settings of a one-off exchange", () => {
     websocket: "",
     defaultRelayOn: false,
   };
-  const read = (keyId: string, token: string) =>
-    exchangeConnectionRead(TEXT, "", "https:", { keyId, token });
+  const read = (keyId: string, token: string, allowedRelays?: Array<string>) =>
+    exchangeConnectionRead(TEXT, "", "https:", { keyId, token }, allowedRelays);
 
   test("name the key by its id, and leave out the token", () => {
     const settings = read(` ${KEY_ID} `, TOKEN);
@@ -246,6 +262,16 @@ describe("the Connection settings of a one-off exchange", () => {
     expect(read(KEY_ID, "two words")).toMatchObject({
       ok: false,
       errors: { turnKey: { token: expect.any(String) as unknown } },
+    });
+  });
+
+  test("need the token only where the allowed relays keep Cloudflare's host", () => {
+    expect(read(KEY_ID, "", ["relay.example.org"])).toMatchObject({
+      ok: true,
+      ownRelay: { provider: PROVIDER },
+    });
+    expect(read(KEY_ID, "", ["turn.cloudflare.com"])).toMatchObject({
+      ok: false,
     });
   });
 

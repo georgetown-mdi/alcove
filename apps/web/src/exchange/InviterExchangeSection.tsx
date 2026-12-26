@@ -399,6 +399,9 @@ export function InviterExchangeSection({
                   "invitation and send it to your partner."}
             </p>
           )}
+          {retryable && failure.retryStep !== undefined && (
+            <p>{failure.retryStep}</p>
+          )}
           {retryable && secretRetry.field}
           {retryable && (
             <FailureRecoveryButton

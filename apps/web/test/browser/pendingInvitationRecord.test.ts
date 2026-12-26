@@ -23,12 +23,14 @@ import {
 } from "@exchange/pendingInvitation";
 import { PendingInvitationPrune } from "@exchange/PendingInvitationPrune";
 import { ResumeInvitationOffer } from "@exchange/ResumeInvitation";
+import { TURN_PROVIDER_TOKEN_LABEL } from "@psi/transport/providerTurn";
 import { generateInvitation } from "@psi/invitation";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { GeneratedInvitation } from "@psi/invitation";
+import type { OwnRelay } from "@psi/transport/ownRelaySetting";
 import type { RunFailure } from "@exchange/runFailure";
 
 // Each removal of the invitation kept for a resume, driven through the hook the
@@ -58,7 +60,10 @@ const CLIENTS_CSV = "first_name,last_name,dob\nAnn,Lee,1990-01-02\n";
 const clientsFile = () =>
   new File([CLIENTS_CSV], "clients.csv", { type: "text/csv" });
 
-async function mint(lifetimeSeconds?: number): Promise<GeneratedInvitation> {
+async function mint(
+  lifetimeSeconds?: number,
+  ownRelay?: OwnRelay,
+): Promise<GeneratedInvitation> {
   return generateInvitation({
     allowedRelays: undefined,
     inviterName: "Dana Okafor",
@@ -73,6 +78,7 @@ async function mint(lifetimeSeconds?: number): Promise<GeneratedInvitation> {
       },
     },
     ...(lifetimeSeconds !== undefined ? { lifetimeSeconds } : {}),
+    ...(ownRelay !== undefined ? { ownRelay } : {}),
   });
 }
 
@@ -285,10 +291,10 @@ describe("the resume offer", () => {
 });
 
 describe("the resume offer of an invitation created to sign", () => {
-  /** Keep an invitation, signed with `signingFingerprint` where given, and
-   * show its resume offer. */
-  async function offer(signingFingerprint?: string) {
-    writePendingInvitation(await mint(), {
+  /** Keep an invitation, signed with `signingFingerprint` and run over
+   * `ownRelay` where given, and show its resume offer. */
+  async function offer(signingFingerprint?: string, ownRelay?: OwnRelay) {
+    writePendingInvitation(await mint(undefined, ownRelay), {
       inviterName: "Dana Okafor",
       fileName: "clients.csv",
       ...(signingFingerprint !== undefined ? { signingFingerprint } : {}),
@@ -401,12 +407,27 @@ describe("the resume offer of an invitation created to sign", () => {
     ).toBeNull();
     expect(loadIdentityButton().query()).toBeNull();
     expect(await storedFingerprints()).toEqual([identity.fingerprint]);
+    await expect.element(chooseAgain()).toHaveFocus();
 
     await chooseTheFileAgain();
     await vi.waitFor(() => expect(onResume).toHaveBeenCalledTimes(1));
     const signer = onResume.mock.calls[0][1];
     expect(signer?.fingerprint).toBe(identity.fingerprint);
     expect(signer?.handle.privateKey.extractable).toBe(false);
+  });
+
+  test("whose identity is gone goes on to the TURN key's token, where its run needs one", async () => {
+    const { identity, contents } = await goneIdentity("Dana Okafor");
+    await offer(identity.fingerprint, {
+      turn: [],
+      stun: [],
+      provider: { provider: "cloudflare", keyId: "turn-key-for-tests" },
+    });
+
+    await loadIdentityFile(contents);
+    await expect
+      .element(page.getByLabelText(TURN_PROVIDER_TOKEN_LABEL, { exact: true }))
+      .toHaveFocus();
   });
 
   test("whose identity is gone refuses another identity's file in one sentence, stores nothing, and takes the right one after", async () => {

@@ -35,7 +35,8 @@ export const TURN_PROVIDER_TOKEN_ONE_OFF =
 /** Beside the disabled Continue of an accept whose key id or token cannot be
  * used. */
 export const TURN_KEY_UNFINISHED_TEXT =
-  "Finish or remove the Cloudflare TURN key above to continue.";
+  "Enter the Cloudflare TURN key id and its API token above, or clear both, " +
+  "to continue.";
 
 /** On the review step, where Start returned to it for a token. */
 export const TURN_TOKEN_CLEARED_SINCE_CONTINUE =
@@ -100,6 +101,7 @@ export function TurnProviderFields({
         label={TURN_PROVIDER_TOKEN_LABEL}
         description={tokenDescription}
         autoComplete="off"
+        visibilityToggleFocusable
         value={text.token}
         error={errors.token}
         {...errorProps}

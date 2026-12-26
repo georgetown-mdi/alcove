@@ -88,13 +88,16 @@ import {
   runDiagnosticsIntentFields,
   runDiagnosticsProblems,
 } from "@psi/runDiagnosticsModel";
+import {
+  runNeedsTurnToken,
+  turnProviderTokenProblem,
+} from "@psi/transport/providerTurn";
 import { NO_TURN_KEY_TEXT } from "@recurring/managedConnectionSettingsModel";
 import { byteSizeLabel } from "@psi/formatting";
 import { exchangeRelayCheckSubject } from "@psi/transport/exchangeRelayCheck";
 import { ownRelayRead } from "@psi/transport/ownRelaySetting";
 import { runListsRelay } from "@psi/transport/runRelayPlan";
 import { seedRows } from "@psi/inviterEditor";
-import { turnProviderTokenProblem } from "@psi/transport/providerTurn";
 
 import { ledgerOutcomeOf } from "@psi/ledger";
 
@@ -477,8 +480,6 @@ function AcceptorInvitationScreen({
     : allowedRelayLines.ok
       ? allowedRelayLines.entries
       : undefined;
-  // The review step's Connection settings on a browser WebRTC accept, read
-  // the same way and fixed with Allowed relays once a launch exists.
   // The exchange's Cloudflare TURN key. Its token is held here alone, for the
   // run: no action or launch carries it, and the run's end drops it.
   const [turnKeyText, setTurnKeyText] =
@@ -494,9 +495,12 @@ function AcceptorInvitationScreen({
   // Whether Start returned here for a token an earlier run cleared, until the
   // next Continue.
   const [turnTokenClearedAtStart, setTurnTokenClearedAtStart] = useState(false);
+  // The review step's Connection settings on a browser WebRTC accept, read
+  // the same way and fixed with Allowed relays once a launch exists.
   const connectionRead = acceptorConnectionRead(
     acceptorConnection,
     turnKeyText,
+    allowedRelayLines.ok ? allowedRelayLines.entries : undefined,
   );
   const draftOwnRelay = allowedRelaysFixed
     ? launched.ownRelay
@@ -854,8 +858,9 @@ function AcceptorInvitationScreen({
   // side has, that key signs; among several, the last step asks which. A key
   // file picked on the console's last step stays the one that signs.
   function continueFromReview() {
-    if (!allowedRelayLines.ok || !connectionRead.ok) return;
-    const turnProvider = connectionRead.ownRelay?.provider;
+    if (!allowedRelayLines.ok || (!allowedRelaysFixed && !connectionRead.ok))
+      return;
+    const turnProvider = draftOwnRelay?.provider;
     dispatch({
       type: "review-continued",
       ...(turnProvider !== undefined && { turnProvider }),
@@ -1160,20 +1165,26 @@ function AcceptorInvitationScreen({
   // CLI found, which the page then says beside its fingerprint.
   const keptSigningTurnsOn =
     keptConfiguration?.setsCertificateSigning !== undefined;
+  const signingHeldText = !signingNotTaken
+    ? undefined
+    : savedExchangeOffered
+      ? SAVED_EXCHANGE_CHOICE_TEXT
+      : heldKeys.kind === "none" && !keyFilePicked
+        ? OFFER_NOT_TAKEN_TEXT
+        : undefined;
+  // A launch fixes the key's fields, and Start asks again for a token its run
+  // cleared.
+  const turnKeyUnfinished =
+    !allowedRelaysFixed &&
+    !connectionRead.ok &&
+    connectionRead.errors.turnKey !== undefined;
   const reviewHeldText =
     keptFileReview === "asking"
       ? KEPT_FILE_ASKING_TEXT
       : keptFileReview === "unanswered"
         ? KEPT_FILE_UNANSWERED_TEXT
-        : signingNotTaken
-          ? savedExchangeOffered
-            ? SAVED_EXCHANGE_CHOICE_TEXT
-            : heldKeys.kind === "none" && !keyFilePicked
-              ? OFFER_NOT_TAKEN_TEXT
-              : undefined
-          : !connectionRead.ok && connectionRead.errors.turnKey !== undefined
-            ? TURN_KEY_UNFINISHED_TEXT
-            : undefined;
+        : (signingHeldText ??
+          (turnKeyUnfinished ? TURN_KEY_UNFINISHED_TEXT : undefined));
   // Whether this accept runs as a server job on the console (a console file-drop)
   // rather than in the browser: the one signal behind the "How it runs" ledger row
   // and the settled footer's "encrypted locally in your browser" claim.
@@ -1692,10 +1703,12 @@ function AcceptorInvitationScreen({
     // which commits it again.
     // Likewise for a TURN key whose token an earlier run cleared.
     const turnTokenCleared =
-      committedAllowedRelays?.ownRelay?.provider !== undefined &&
+      runNeedsTurnToken(committedAllowedRelays) &&
       turnProviderTokenProblem(turnKeyText.token) !== undefined;
     if (committedAllowedRelays === undefined || turnTokenCleared) {
       setTurnTokenClearedAtStart(turnTokenCleared);
+      // An ended run's launch fixes the review step's fields, the token's too.
+      if (turnTokenCleared) dispatch({ type: "launch-discarded" });
       dispatch({ type: "start-held-for-allowed-relays" });
       goToStep("review");
       return;
@@ -1733,6 +1746,7 @@ function AcceptorInvitationScreen({
     // cancel-if-running and DELETE, which frees the console's single slot for
     // the re-launch. A no-op on a browser accept.
     abandonRun();
+    setTurnToken("");
     dispatch({ type: "launch-discarded" });
     goToStep(returnStep);
   };
@@ -2696,7 +2710,7 @@ function AcceptorInvitationScreen({
                     },
                   }
                 : {})}
-              {...(launched?.ownRelay?.provider !== undefined
+              {...(runNeedsTurnToken(launched)
                 ? {
                     runSecret: {
                       kind: "turn-token",
@@ -2731,7 +2745,7 @@ function AcceptorInvitationScreen({
                   status={manageOffer.status}
                   refusal={manageOffer.refusal}
                   sftp={decode.invitation.endpoint.channel === "sftp"}
-                  turnKey={launched.ownRelay?.provider !== undefined}
+                  turnKey={runNeedsTurnToken(launched)}
                   {...(manageOffer.status === "deposited" &&
                     manageOffer.authorizedKeysLine !== undefined && {
                       authorizedKeysLine: manageOffer.authorizedKeysLine,

@@ -139,6 +139,7 @@ import {
 import { ownRelayRead } from "@psi/transport/ownRelaySetting";
 import { readSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 import { runListsRelay } from "@psi/transport/runRelayPlan";
+import { runNeedsTurnToken } from "@psi/transport/providerTurn";
 
 import {
   TRANSPORT_RAIL_NOTES,
@@ -1042,11 +1043,14 @@ export function InviterScreen() {
     useState<TurnProviderText>(NO_TURN_KEY_TEXT);
   const changeTurnKey = (change: Partial<TurnProviderText>) =>
     setTurnKeyText((text) => ({ ...text, ...change }));
+  const allowedRelayLines =
+    parseExchangeAllowedRelayLines(inviterAllowedRelays);
   const connectionRead = exchangeConnectionRead(
     connectionText,
     siteServer,
     pageProtocol,
     turnKeyText,
+    allowedRelayLines.ok ? allowedRelayLines.entries : undefined,
   );
   const [committedConnection, setCommittedConnection] =
     useState<CommittedConnectionSettings>();
@@ -1078,8 +1082,6 @@ export function InviterScreen() {
         readOwn: () => ownRelayRead(ownRelayShown),
         switchedOn: () => connectionShown.defaultRelayOn,
       }));
-  const allowedRelayLines =
-    parseExchangeAllowedRelayLines(inviterAllowedRelays);
   // A console run of the opened configuration continues the exchange it set
   // up, under the key file beside it on the server, so it sends no invitation.
   const continuesOpenedExchange =
@@ -3578,7 +3580,7 @@ export function InviterScreen() {
                     },
                   }
                 : {})}
-              {...(invitationMinted?.ownRelay?.provider !== undefined
+              {...(runNeedsTurnToken(invitationMinted)
                 ? {
                     runSecret: {
                       kind: "turn-token",
@@ -3610,7 +3612,7 @@ export function InviterScreen() {
                   status={manageOffer.status}
                   refusal={manageOffer.refusal}
                   sftp={transport === "sftp"}
-                  turnKey={invitationMinted?.ownRelay?.provider !== undefined}
+                  turnKey={runNeedsTurnToken(invitationMinted)}
                   {...(manageOffer.status === "deposited" &&
                     manageOffer.authorizedKeysLine !== undefined && {
                       authorizedKeysLine: manageOffer.authorizedKeysLine,

@@ -89,18 +89,21 @@ export function oneOffRunRelayPlan(
 }
 
 // Where each seat changes the key id: it is fixed once the invitation is
-// created, and once the acceptor's exchange starts.
+// created, and once the acceptor's exchange starts. The inviter's Start over
+// opens an empty setup after a reload, so its steps name no value to find
+// there.
 const WRONG_KEY_ID_STEP: Readonly<Record<ExchangeSeat, string>> = {
   inviter:
-    "If the key id is wrong, choose Start over with a fresh invitation and " +
-    "correct it under Connection settings.",
+    "If the key id is wrong, choose Start over with a fresh invitation, " +
+    "enter the right one under Connection settings, and send your partner " +
+    "the new invitation.",
   acceptor:
     "If the key id is wrong, choose Change connection settings and correct it.",
 };
 
 const KEY_NOT_FOUND_STEP: Readonly<Record<ExchangeSeat, string>> = {
   inviter:
-    "Choose Start over with a fresh invitation, check the " +
+    "Choose Start over with a fresh invitation, enter the right " +
     `"${TURN_PROVIDER_KEY_ID_LABEL}" under Connection settings, and send ` +
     "your partner the new invitation.",
   acceptor:
@@ -108,10 +111,21 @@ const KEY_NOT_FOUND_STEP: Readonly<Record<ExchangeSeat, string>> = {
     `"${TURN_PROVIDER_KEY_ID_LABEL}".`,
 };
 
+const OTHER_KEY_OR_NONE_STEP: Readonly<Record<ExchangeSeat, string>> = {
+  inviter:
+    "To use another TURN key or none, choose Start over with a fresh " +
+    "invitation, set that under Connection settings, and send your partner " +
+    "the new invitation.",
+  acceptor:
+    "To use another TURN key or none, choose Change connection settings.",
+};
+
 /**
  * The alert of a one-off run whose TURN key yielded no servers. A missing or
  * refused token takes the retry, which asks for the token again; a key the
- * provider does not have fails the same way until its id changes.
+ * provider does not have fails the same way until its id changes. Where
+ * the provider issued nothing, the alert offers the way to change or remove
+ * the key.
  */
 export function oneOffTurnKeyFailure(
   error: ProviderTurnMintError,
@@ -125,8 +139,8 @@ export function oneOffTurnKeyFailure(
       title: "This run has no API token",
       message:
         `This run had no API token for your ${TURN_PROVIDER_NAMES[provider]} ` +
-        "TURN key, so it stopped before connecting. Enter the token below, " +
-        "then choose Try again.",
+        "TURN key, so it stopped before connecting.",
+      retryStep: "Enter the token below, then choose Try again.",
     };
   const cause = failureCauseOf(error);
   const stated = cause && failureCauseSentence(cause);
@@ -134,9 +148,15 @@ export function oneOffTurnKeyFailure(
     return {
       category: "exchange",
       title: turnCredentialNotMintedTitle(provider),
-      message: [stated, cause && webRemedyForCause(cause)]
+      message: [
+        stated,
+        cause && webRemedyForCause(cause),
+        OTHER_KEY_OR_NONE_STEP[seat],
+      ]
         .filter((part) => part !== undefined)
         .join(" "),
+      changeTurnKey: true,
+      freshInvitationBesideRetry: true,
     };
   if (keyFailure.reason === 404)
     return {
@@ -149,9 +169,8 @@ export function oneOffTurnKeyFailure(
   return {
     category: "exchange",
     title: turnKeyRefusedTitle(provider),
-    message:
-      `${stated} Enter the token again below, then choose Try again. ` +
-      WRONG_KEY_ID_STEP[seat],
+    message: `${stated} ${WRONG_KEY_ID_STEP[seat]}`,
+    retryStep: "Enter the token again below, then choose Try again.",
     changeTurnKey: true,
     freshInvitationBesideRetry: true,
   };

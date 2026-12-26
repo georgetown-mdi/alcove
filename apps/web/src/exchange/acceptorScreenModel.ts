@@ -493,8 +493,15 @@ export type AcceptorScreenAction =
 export function acceptorConnectionRead(
   text: ConnectionSettingsText,
   turnKey?: TurnProviderText,
+  allowedRelays?: ReadonlyArray<string>,
 ): ExchangeConnectionRead {
-  return exchangeConnectionRead(text, text.server.trim(), "https:", turnKey);
+  return exchangeConnectionRead(
+    text,
+    text.server.trim(),
+    "https:",
+    turnKey,
+    allowedRelays,
+  );
 }
 
 /** The kinds of relay a relay locator names that the Allowed relays list

@@ -174,6 +174,7 @@ export function ManagedConnectionSettings({
           text={text}
           errors={errors}
           onChange={edit}
+          turnKeySet={providerText.keyId.trim() !== ""}
           errorsAnnounced
         />
         <TurnProviderFields

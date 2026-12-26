@@ -243,6 +243,25 @@ export function providerTurnMintsUnder(
   return providerEntryToMint(provider, "", allowedRelays) !== undefined;
 }
 
+/** Whether a run under `settings` needs a TURN key's API token: its own relay
+ * names a key, and its allowed relays keep that key's TURN host
+ * ({@link providerTurnMintsUnder}). Every place that asks for the token of a
+ * one-off run reads this. */
+export function runNeedsTurnToken(
+  settings:
+    | {
+        ownRelay?: { provider?: OwnRelayProvider };
+        allowedRelays?: ReadonlyArray<string>;
+      }
+    | undefined,
+): boolean {
+  const provider = settings?.ownRelay?.provider;
+  return (
+    provider !== undefined &&
+    providerTurnMintsUnder(provider, settings?.allowedRelays)
+  );
+}
+
 /**
  * Refuse a run that would mint from `provider`'s TURN key with no API token
  * saved, before it contacts anything.

@@ -18,6 +18,7 @@ import {
 } from "@psi/browserSigning";
 import {
   TURN_PROVIDER_TOKEN_LABEL,
+  runNeedsTurnToken,
   turnProviderTokenProblem,
 } from "@psi/transport/providerTurn";
 import { alertRoleFor } from "@theme";
@@ -67,8 +68,8 @@ export function ResumeInvitationOffer({
   onDiscard,
 }: {
   pending: PendingInvitation;
-  /** The API token typed for the TURN key the invitation names, which the
-   * kept entry does not hold. */
+  /** The API token typed for the TURN key the invitation's run mints from,
+   * which the kept entry does not hold. */
   turnToken: string;
   onTurnTokenChange: (token: string) => void;
   /** Run the invitation on the file chosen again, signing with `signer`
@@ -92,14 +93,20 @@ export function ResumeInvitationOffer({
   const [loadedIdentityName, setLoadedIdentityName] = useState<string>();
   const resetIdentityChoice = useRef<() => void>(null);
   const chooseFileButton = useRef<HTMLButtonElement>(null);
+  const tokenField = useRef<HTMLInputElement>(null);
   const { fileName, signingFingerprint } = pending;
   const { expires, ownRelay } = pending.invitation;
-  const turnKeyId = ownRelay?.provider?.keyId;
+  const turnKeyId = runNeedsTurnToken(pending.invitation)
+    ? ownRelay?.provider?.keyId
+    : undefined;
   const tokenProblem =
     turnKeyId === undefined ? undefined : turnProviderTokenProblem(turnToken);
 
   useEffect(() => {
-    if (loadedIdentityName !== undefined) chooseFileButton.current?.focus();
+    if (loadedIdentityName === undefined) return;
+    if (tokenProblem !== undefined) tokenField.current?.focus();
+    else chooseFileButton.current?.focus();
+    // On the load alone: typing the token must not move the focus.
   }, [loadedIdentityName]);
 
   useEffect(() => {
@@ -257,9 +264,11 @@ export function ResumeInvitationOffer({
             token before you choose the file.
           </p>
           <PasswordInput
+            ref={tokenField}
             label={TURN_PROVIDER_TOKEN_LABEL}
             description={TURN_PROVIDER_TOKEN_ONE_OFF}
             autoComplete="off"
+            visibilityToggleFocusable
             value={turnToken}
             error={turnToken === "" ? undefined : tokenProblem}
             mb="sm"
@@ -495,7 +504,7 @@ export function ResumedInvitationRun({
         listeningUntil={listeningUntil}
         resumableAfterReload
         resumed
-        {...(invitation.ownRelay?.provider !== undefined
+        {...(runNeedsTurnToken(invitation)
           ? {
               runSecret: {
                 kind: "turn-token",

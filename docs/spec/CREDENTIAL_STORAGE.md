@@ -1131,7 +1131,10 @@ code is `apps/web/src/psi/managed/managedExchangeStore.ts` and
   neither. The screen clears the token when the run fails or completes and
   when the operator leaves the run, and a retry, a run resumed after a reload
   and an accept started again each take it again
-  (`apps/web/src/exchange/useRunSecretRetry.tsx`). Saving the exchange as
+  (`apps/web/src/exchange/useRunSecretRetry.tsx`). Each asks for it, as the
+  settings do, only where the run mints from the key: the exchange's allowed
+  relays keep the provider's TURN host (`runNeedsTurnToken` in
+  `apps/web/src/psi/transport/providerTurn.ts`). Saving the exchange as
   recurring stores no token.
 - **Removal.** `deleteManagedExchange` deletes the token in the same
   transaction as the record, and `clearManagedExchanges` clears every token.
@@ -1160,8 +1163,8 @@ request); `apps/web/test/unit/recurring/managedConnectionSettingsModel.test.ts`
 `apps/web/test/browser/oneOffTurnKey.test.ts` and
 `apps/web/test/unit/exchange/oneOffTurnKey.test.ts` (a one-off token absent
 from the invitation, both storages, every IndexedDB store, the address, the
-log, the failure copy, the saved exchange and its exports, and dropped when
-the run ends).
+log, the failure copy, the saved exchange and its exports, dropped when the
+run ends or the operator leaves it, and asked for only where the run mints).
 
 ## Browser SFTP run password
 

@@ -20,6 +20,8 @@ import {
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { OFFER_NOT_TAKEN_TEXT } from "@exchange/partnerSignsOfferModel";
 import { PARTNER_SIGNS } from "@alcove/core/consent/partnerSigns";
+import { TURN_KEY_UNFINISHED_TEXT } from "@exchange/TurnProviderFields";
+import { TURN_PROVIDER_KEY_ID_LABEL } from "@psi/transport/providerTurn";
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
@@ -166,6 +168,22 @@ test("with this party's key in the browser there is no tick, and the run signs w
     .toHaveTextContent(held.identity.fingerprint);
   expect(await storedFingerprints()).toEqual([held.identity.fingerprint]);
   expect(await startedSigner()).toBeDefined();
+});
+
+test("with this party's key in the browser, a TURN key with no token holds Continue and says why", async () => {
+  (await createSigningIdentity(NAME)).file.discard();
+  await openInvitation();
+  await expect.element(next()).toBeEnabled();
+  await page.getByRole("button", { name: "Set a Cloudflare TURN key" }).click();
+  await userEvent.fill(
+    page.getByLabelText(TURN_PROVIDER_KEY_ID_LABEL, { exact: true }),
+    "0123456789abcdef0123456789abcdef",
+  );
+
+  await expect.element(next()).toBeDisabled();
+  await expect
+    .element(page.getByText(TURN_KEY_UNFINISHED_TEXT))
+    .toBeInTheDocument();
 });
 
 test("a key held under another name holds Start for a different one typed, and is not replaced", async () => {
