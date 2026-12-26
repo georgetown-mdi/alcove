@@ -34,6 +34,7 @@ import { route as ConfigCheckRoute } from "../../../src/server/routes/config/che
 import { route as FingerprintRoute } from "../../../src/server/routes/signing/fingerprint";
 
 import type { ConfigurationCheckContext } from "@console/configurationCheck";
+import type { DisclosedSigning } from "@alcove/console-job-api/disclosedConfiguration";
 import type { MountedConfigurationState } from "@console/mountedConfiguration";
 
 /**
@@ -85,9 +86,10 @@ async function checkedFolder(
   (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
     manager;
   const linkageTerms = getDefaultLinkageTerms("County Health");
+  const written = document(workingFolder);
   fs.writeFileSync(
     path.join(workingFolder, "alcove.yaml"),
-    stringifyYaml(snakeizeKeys({ linkageTerms, ...document(workingFolder) })),
+    stringifyYaml(snakeizeKeys({ linkageTerms, ...written })),
   );
   if (key !== undefined)
     fs.writeFileSync(path.join(workingFolder, ".alcove.key"), key, {
@@ -109,7 +111,13 @@ async function checkedFolder(
   expect(check.status).toBe("checked");
   const opened = mountedConfigurationRead({
     kind: "opened",
-    document: { channel: "filedrop", linkageTerms },
+    document: {
+      channel: "filedrop",
+      linkageTerms,
+      ...(written.signing !== undefined
+        ? { signing: written.signing as DisclosedSigning }
+        : {}),
+    },
     carriedThrough: [],
     warnings: [],
   }).state;

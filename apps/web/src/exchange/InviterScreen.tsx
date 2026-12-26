@@ -406,6 +406,7 @@ import type { PendingInvitation } from "./pendingInvitation";
 import type { Section } from "./stepRestore";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
 import type { SignalingServerProjection } from "@alcove/console-job-api/signalingServer";
+import type { SigningMode } from "@alcove/core/config/signing";
 
 import type {
   HostedSftpConnectionErrors,
@@ -891,20 +892,25 @@ export function InviterScreen() {
     );
     return {
       save: configurationSaveState(answer, sent),
-      termsTaken: afterTermsSave(answer, saved, generation),
+      termsTaken: afterSave(answer, sent.signing.mode, saved, generation),
     };
   }
-  // A written save that sent the terms, of a configuration still the one
-  // open when it was sent, moves the terms the steps are compared against to
-  // those it wrote, which the console opened again; the terms it took, where
-  // it did.
-  function afterTermsSave(
+  // A save that rewrote the file leaves it to a new check, with the
+  // `signingMode` it sent. A written save that sent the terms, of a
+  // configuration still the one open when it was sent, moves the terms the
+  // steps are compared against to those it wrote, which the console opened
+  // again; the terms it took, where it did.
+  function afterSave(
     answer: ConfigurationHandBackAnswer,
+    signingMode: SigningMode | undefined,
     savedTerms: ReturnType<typeof openedTermsSaved>,
     generation: number,
   ): string | undefined {
     const onTime = generation === configurationGeneration.current;
-    if (configurationRewritten(answer)) nextConfigurationGeneration();
+    if (configurationRewritten(answer)) {
+      nextConfigurationGeneration();
+      dispatch({ type: "opened-configuration-rewritten", signingMode });
+    }
     if (
       !onTime ||
       savedTerms === undefined ||
@@ -1256,14 +1262,19 @@ export function InviterScreen() {
   ]);
   // What `alcove check` finds in the opened configuration, asked for once it
   // is open and again in each generation of it. The settings show without
-  // waiting for the answer, and one for an earlier generation is dropped.
+  // waiting for the answer, and one for an earlier generation is dropped, also
+  // where it arrives after a save and before the screen renders again.
   const checksConfiguration =
     isConsoleBuild() && configurationOpened && !minting && section !== "share";
   useEffect(() => {
     if (!checksConfiguration) return;
+    const generation = shownConfigurationGeneration;
     const request = new AbortController();
     void fetchConfigurationCheck(request.signal).then((check) => {
-      if (!request.signal.aborted)
+      if (
+        !request.signal.aborted &&
+        generation === configurationGeneration.current
+      )
         dispatch({ type: "opened-configuration-checked", check });
     });
     return () => request.abort();
@@ -1432,7 +1443,12 @@ export function InviterScreen() {
           );
     return {
       save: configurationSaveState(answer, ownSettings(ownSettingsDrafts)),
-      termsTaken: afterTermsSave(answer, saved, generation),
+      termsTaken: afterSave(
+        answer,
+        sent.signingMode ?? undefined,
+        saved,
+        generation,
+      ),
       ...(credentialMissing !== undefined ? { credentialMissing } : {}),
     };
   }

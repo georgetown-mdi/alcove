@@ -32,6 +32,7 @@ function opened(
     runsInPlace: true,
     carriedThrough: [],
     warnings: [],
+    signingMode: "certificate",
     check,
     ...overrides,
   };
@@ -265,6 +266,43 @@ describe("whether the page says the check found no problem", () => {
       inPlaceSigningIdentity: { identityFile: "/home/operator/id.json" },
     });
     expect(clean({}, named)).toBe(true);
+  });
+
+  test.each([
+    ["states signing.mode: none", "none" as const],
+    ["states no signing.mode", undefined],
+  ])(
+    "not for a signed run of a file that %s, until the card has the run's key",
+    (_file, signingMode) => {
+      const keyPlaces: Array<Parameters<typeof opened>[1]> = [
+        {},
+        {
+          inPlaceSigningIdentity: {
+            identityFile: "/work/.alcove-signing-identity.json",
+            consoleLocation: { mount: "folder" },
+          },
+        },
+      ];
+      for (const place of keyPlaces)
+        for (const onWindows of [false, true]) {
+          const state = opened(CLEAN, { signingMode, ...place });
+          expect(clean({ onWindows }, state)).toBe(false);
+          expect(clean({ onWindows, receipts: HELD }, state)).toBe(true);
+          expect(clean({ onWindows, receipts: RECEIPTS_DEFAULT }, state)).toBe(
+            true,
+          );
+        }
+    },
+  );
+
+  test("not for an unsigned file naming a key other than the card's", () => {
+    const state = opened(CLEAN, {
+      signingMode: "none",
+      inPlaceSigningIdentity: { identityFile: "/home/operator/id.json" },
+    });
+    for (const onWindows of [false, true])
+      for (const receipts of [SIGNING, HELD])
+        expect(clean({ receipts, onWindows }, state)).toBe(false);
   });
 
   test("not where the check found a problem the page leaves out, or did not run", () => {

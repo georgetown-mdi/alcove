@@ -986,6 +986,31 @@ describe("what alcove check finds in the opened configuration", () => {
       .toBeInTheDocument();
   });
 
+  test("after a save, a clean check is not repeated before the saved file's check answers", async () => {
+    stubConfigRoute({ status: 200, body: BODY }, { files: [CLIENTS_FILE] });
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    await expect
+      .element(page.getByText(CONFIGURATION_CHECK_CLEAN))
+      .toBeInTheDocument();
+    const release = heldAnswer(checkBody());
+    await toReview();
+    await page
+      .getByRole("button", { name: "Save changes to alcove.yaml" })
+      .click();
+    await vi.waitFor(() => expect(checkRoute.signals).toHaveLength(2));
+    window.history.back();
+    window.history.back();
+    await expect
+      .element(page.getByText(CONFIGURATION_CHECK_RUNNING))
+      .toBeInTheDocument();
+    expect(app.container.textContent).not.toContain(CONFIGURATION_CHECK_CLEAN);
+    release();
+    await expect
+      .element(page.getByText(CONFIGURATION_CHECK_CLEAN))
+      .toBeInTheDocument();
+  });
+
   test("a save runs the check again", async () => {
     stubConfigRoute({ status: 200, body: BODY }, { files: [CLIENTS_FILE] });
     checkRoute.answers.push(() =>

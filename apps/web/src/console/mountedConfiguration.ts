@@ -39,6 +39,7 @@ import type {
 import type { LoadedAuthoringState } from "./loadedConfig";
 import type { RefusedSftpServer } from "@alcove/console-job-api/jobCreateRefusal";
 import type { SftpConnectionFormValues } from "./sftpConnectionForm";
+import type { SigningMode } from "@alcove/core/config/signing";
 import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 
 /**
@@ -102,7 +103,9 @@ export type MountedConfigurationState =
    * `sharedFolderHoldsKeyFolder` one that is or holds the folder of the
    * console's default signing key
    * ({@link openedSharedFolderHoldsKeyFolder}). `partnerFingerprint` is the file's
-   * `signing.partner_fingerprint` ({@link openedPartnerFingerprint}).
+   * `signing.partner_fingerprint` ({@link openedPartnerFingerprint}), and
+   * `signingMode` its `signing.mode`, which the receipts card's own mode may
+   * differ from until it is saved.
    * `warnings`, `inlineCredentials` and `consoleOwnedCredentials` are the
    * credential fields {@link credentialWarningNotice},
    * {@link inlineCredentialNotice} and {@link consoleOwnedCredentialNotice}
@@ -133,6 +136,7 @@ export type MountedConfigurationState =
       notCovered?: Array<string>;
       keysNotSupplied?: Array<string>;
       partnerFingerprint?: string;
+      signingMode?: SigningMode;
     }
   /** The console refused the file, in the words the read answered with. */
   | { status: "refused"; error: string };
@@ -401,6 +405,21 @@ export function withConfigurationCheck(
   check: ConfigurationCheck,
 ): MountedConfigurationState {
   return state.status === "opened" ? { ...state, check } : state;
+}
+
+/** The opened state once a save rewrote its file with `signingMode`: a check
+ * that found no problem says nothing of the file as saved, so none has
+ * answered. The problems one found stay until the next check answers. Any
+ * other state is returned unchanged. */
+export function withRewrittenFile(
+  state: MountedConfigurationState,
+  signingMode: SigningMode | undefined,
+): MountedConfigurationState {
+  if (state.status !== "opened") return state;
+  const { check } = state;
+  const foundNothing =
+    check?.status === "checked" && check.problems.length === 0;
+  return { ...state, signingMode, check: foundNothing ? undefined : check };
 }
 
 /** The title of the notice of a `.alcove.key` a newer Alcove wrote. */
@@ -1400,6 +1419,9 @@ export function mountedConfigurationRead(answer: MountedConfigurationAnswer): {
             : {}),
           ...(answer.document.signing?.partnerFingerprint !== undefined
             ? { partnerFingerprint: answer.document.signing.partnerFingerprint }
+            : {}),
+          ...(answer.document.signing !== undefined
+            ? { signingMode: answer.document.signing.mode }
             : {}),
         },
         loaded,

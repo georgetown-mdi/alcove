@@ -52,6 +52,10 @@ import {
   termsSettingsWithNoControl,
 } from "@console/loadedConfig";
 import {
+  configurationCheckClean,
+  shownConfigurationProblems,
+} from "@console/configurationCheck";
+import {
   editorFromCsv,
   editorOffersUseBuiltInRules,
   editorWithAuthoredDraft,
@@ -122,12 +126,14 @@ import type {
   JobInputSource,
   ServerJobExchangeTransport,
 } from "@psi/jobClient/serverJobExchangeDriver";
+import type { ConfigurationCheck } from "@psi/jobClient/configurationCheckClient";
 import type { DisclosedExchangeDocument } from "@alcove/console-job-api/disclosedConfiguration";
 import type { InviterScreenState } from "@exchange/inviterScreenModel";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MountedConfigurationAnswer } from "@psi/jobClient/mountedConfigClient";
 import type { OutputDirection } from "@psi/authoring/advancedInvite";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
+import type { SigningMode } from "@alcove/core/config/signing";
 
 // Opening a mounted configuration into the inviter console: which authoring step
 // each block of the document fills, that a setting the file omits keeps the
@@ -437,6 +443,7 @@ describe("every step the document covers is filled in", () => {
     expect(withLists.mountedConfiguration).toEqual({
       status: "opened",
       channel: "sftp",
+      signingMode: "certificate",
       carriedThrough: ["added_setting"],
       warnings: ["connection.server.private_key"],
       runsInPlace: true,
@@ -565,6 +572,110 @@ describe("the receipts card's partner line follows the opened configuration", ()
         }),
       ),
     ).toBe(FROM_FILE);
+  });
+});
+
+describe("what the page says of the check once a save rewrites the file", () => {
+  const CLEAN: ConfigurationCheck = { status: "checked", problems: [] };
+  const FOUND: ConfigurationCheck = {
+    status: "checked",
+    problems: [{ setting: "connection.path" }],
+  };
+  const FILES: Array<[string, DisclosedExchangeDocument]> = [
+    [
+      "filedrop",
+      { channel: "filedrop", linkageTerms: getDefaultLinkageTerms("County") },
+    ],
+    [
+      "webrtc",
+      {
+        channel: "webrtc",
+        signalingServer: "wss://signal.example.org/api/",
+        linkageTerms: getDefaultLinkageTerms("County"),
+      },
+    ],
+  ];
+  const checked = (state: InviterScreenState, check: ConfigurationCheck) =>
+    inviterScreenReducer(state, {
+      type: "opened-configuration-checked",
+      check,
+    });
+  const saved = (state: InviterScreenState, signingMode: SigningMode) =>
+    inviterScreenReducer(state, {
+      type: "opened-configuration-rewritten",
+      signingMode,
+    });
+  const said = (state: InviterScreenState, onWindows = false) => {
+    const context = {
+      receipts: state.receipts,
+      onReviewStep: false,
+      onWindows,
+    };
+    return {
+      clean: configurationCheckClean(state.mountedConfiguration, context),
+      problems: shownConfigurationProblems(state.mountedConfiguration, context)
+        .length,
+    };
+  };
+  const signedInCard = (state: InviterScreenState): InviterScreenState => ({
+    ...state,
+    receipts: { ...state.receipts, mode: "certificate" },
+  });
+
+  test.each(FILES)(
+    "a %s file's clean check says nothing until the saved file's check answers",
+    (_channel, document) => {
+      const open = checked(loadedInto(INVITER_SCREEN_INITIAL, document), CLEAN);
+      expect(said(open).clean).toBe(true);
+      const after = saved(open, "none");
+      expect(after.mountedConfiguration).toMatchObject({ status: "opened" });
+      expect(after.mountedConfiguration).toHaveProperty("check", undefined);
+      expect(said(after)).toEqual({ clean: false, problems: 0 });
+      expect(said(checked(after, CLEAN)).clean).toBe(true);
+      expect(said(checked(after, FOUND))).toEqual({
+        clean: false,
+        problems: 1,
+      });
+    },
+  );
+
+  test.each(FILES)(
+    "a %s file's problems stay until the saved file's check answers",
+    (_channel, document) => {
+      const after = saved(
+        checked(loadedInto(INVITER_SCREEN_INITIAL, document), FOUND),
+        "none",
+      );
+      expect(said(after)).toEqual({ clean: false, problems: 1 });
+      expect(said(checked(after, CLEAN))).toEqual({
+        clean: true,
+        problems: 0,
+      });
+    },
+  );
+
+  test.each(FILES)(
+    "the default key of a %s file on Windows is judged once a signed run is saved and checked",
+    (_channel, document) => {
+      const open = signedInCard(
+        checked(loadedInto(INVITER_SCREEN_INITIAL, document), CLEAN),
+      );
+      expect(said(open, true).clean).toBe(false);
+      const after = saved(open, "certificate");
+      expect(said(after, true).clean).toBe(false);
+      expect(said(checked(after, CLEAN), true).clean).toBe(true);
+      expect(said(checked(after, CLEAN)).clean).toBe(false);
+    },
+  );
+
+  test("a save answering after the configuration was closed changes nothing", () => {
+    const closed = inviterScreenReducer(
+      loadedInto(INVITER_SCREEN_INITIAL, FILES[0][1]),
+      { type: "loaded-configuration-discarded" },
+    );
+    expect(saved(closed, "none").mountedConfiguration).toEqual(
+      closed.mountedConfiguration,
+    );
   });
 });
 

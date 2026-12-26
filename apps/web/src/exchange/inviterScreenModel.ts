@@ -18,6 +18,7 @@ import {
   opensInPlace,
   termsPlacedInPart,
   withConfigurationCheck,
+  withRewrittenFile,
   withSavedConnection,
   withSuppliedCredentials,
   withTermsNotApplied,
@@ -84,6 +85,7 @@ import type { MountedConfigurationAnswer } from "@psi/jobClient/mountedConfigCli
 import type { MountedConfigurationState } from "@console/mountedConfiguration";
 import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
 import type { SftpConnectionFormValues } from "@console/sftpConnectionForm";
+import type { SigningMode } from "@alcove/core/config/signing";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import type { Transport } from "@psi/transportChooser";
 
@@ -538,6 +540,12 @@ export type InviterScreenAction =
   | { type: "mounted-configuration-read"; answer: MountedConfigurationAnswer }
   /** `alcove check` answered for the open configuration. */
   | { type: "opened-configuration-checked"; check: ConfigurationCheck }
+  /** A save rewrote the open configuration's file with `signingMode`, and the
+   * check of the file as saved has yet to answer. */
+  | {
+      type: "opened-configuration-rewritten";
+      signingMode: SigningMode | undefined;
+    }
   /** A settings save wrote these own settings into the open configuration,
    * and `sftpEdit`, the edit of its connection sent with them; `connection` is
    * the one the file then names. */
@@ -1163,6 +1171,14 @@ function applyAction(
         mountedConfiguration: withConfigurationCheck(
           state.mountedConfiguration,
           action.check,
+        ),
+      };
+    case "opened-configuration-rewritten":
+      return {
+        ...state,
+        mountedConfiguration: withRewrittenFile(
+          state.mountedConfiguration,
+          action.signingMode,
         ),
       };
     case "opened-settings-saved":

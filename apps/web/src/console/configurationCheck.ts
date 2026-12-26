@@ -157,16 +157,30 @@ function shownPath(path: string): string {
   });
 }
 
-/** Whether the check judged the key the run signs with: the one the file
- * names, or the default on Windows, where the check and the console have the
- * same one. The receipts card reads any other key the run signs with. */
+/** Whether the check judged the key the run signs with: where the file asks
+ * for a signed run, without which the check reads no key, the one it names, or
+ * the default on Windows, where the check and the console have the same one.
+ * The receipts card reads any other key the run signs with. */
 function checkJudgedRunKey(
   state: Extract<MountedConfigurationState, { status: "opened" }>,
   { receipts, onWindows }: ConfigurationCheckContext,
 ): boolean {
   return (
-    state.inPlaceSigningIdentity !== undefined ||
-    (onWindows && receipts.identityLocation === undefined)
+    state.signingMode === "certificate" &&
+    (state.inPlaceSigningIdentity !== undefined ||
+      (onWindows && receipts.identityLocation === undefined))
+  );
+}
+
+/** Whether the receipts card has read the key a signed run signs with: it
+ * holds a key, and the file names no other. */
+function cardReadRunKey(
+  state: MountedConfigurationState,
+  receipts: ConfigurationCheckContext["receipts"],
+): boolean {
+  return (
+    receipts.ownFingerprint !== undefined &&
+    inPlaceSigningIdentityShown(state, receipts)?.kind !== "file"
   );
 }
 
@@ -195,11 +209,7 @@ export function shownConfigurationProblems(
     if (setting !== IDENTITY_SETTING) return false;
     if (receipts.mode !== "certificate" || !checkJudgedRunKey(state, context))
       return true;
-    return (
-      found?.cause === "fileMissing" &&
-      receipts.ownFingerprint !== undefined &&
-      inPlaceSigningIdentityShown(state, receipts)?.kind !== "file"
-    );
+    return found?.cause === "fileMissing" && cardReadRunKey(state, receipts);
   };
   return problems
     .filter((problem) => !settled(problem))
@@ -235,7 +245,7 @@ export function configurationCheckClean(
   return (
     state.check.problems.length === 0 &&
     (receipts.mode !== "certificate" ||
-      receipts.ownFingerprint !== undefined ||
+      cardReadRunKey(state, receipts) ||
       checkJudgedRunKey(state, context))
   );
 }
