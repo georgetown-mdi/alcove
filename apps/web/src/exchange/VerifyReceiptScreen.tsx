@@ -38,8 +38,10 @@ import {
   resolveCsvDelimiter,
 } from "@components/csvDelimiterChoice";
 import {
+  REPLACED_OPTION_SUFFIX,
   fingerprintStart,
   listSigningIdentities,
+  replacedFingerprints,
 } from "@psi/signingIdentityStore";
 import {
   getManagedExchange,
@@ -321,6 +323,7 @@ interface SavedExchangeChoice {
 interface HeldSigningKey {
   fingerprint: string;
   name: string;
+  replaced: boolean;
 }
 
 type HeldSigningKeys =
@@ -329,6 +332,7 @@ type HeldSigningKeys =
 async function readHeldSigningKeys(): Promise<HeldSigningKeys> {
   try {
     const entries = await listSigningIdentities();
+    const replaced = replacedFingerprints(entries);
     return {
       kind: "read",
       keys: entries.flatMap((entry) =>
@@ -337,6 +341,7 @@ async function readHeldSigningKeys(): Promise<HeldSigningKeys> {
               {
                 fingerprint: entry.identity.fingerprint,
                 name: sanitizeForDisplay(entry.identity.name),
+                replaced: replaced.has(entry.identity.fingerprint),
               },
             ]
           : [],
@@ -349,6 +354,14 @@ async function readHeldSigningKeys(): Promise<HeldSigningKeys> {
     );
     return { kind: "unreadable" };
   }
+}
+
+/** The key the page fills in without asking: the only one held, unless a key
+ * this browser cannot use has replaced it. */
+function keyToFillIn(
+  keys: ReadonlyArray<HeldSigningKey>,
+): HeldSigningKey | undefined {
+  return keys.length === 1 && !keys[0].replaced ? keys[0] : undefined;
 }
 
 type SavedExchangeChoices =
@@ -386,12 +399,12 @@ function logSavedExchangeFault(error: unknown): void {
 /** The line under the box for this side's fingerprint. */
 function ownFingerprintDescription(held: HeldSigningKey | undefined): string {
   return held === undefined
-    ? "Your side's fingerprint is beside its key under Signing keys on the recurring exchanges page, or run alcove signing fingerprint."
+    ? "Find it under Signing keys on the recurring exchanges page, or run alcove signing fingerprint --identity-file FILE on your signing key file."
     : `This is the fingerprint of ${held.name}, a signing key in this browser. Replace it if another key signed this receipt, or if you are neither party.`;
 }
 
-/** The choice among the signing keys this browser holds, shown with several:
- * the page fills in a single one itself. */
+/** The choice among the signing keys this browser holds, shown where the page
+ * fills none in itself ({@link keyToFillIn}). */
 function HeldKeyChoice({
   held,
   chosen,
@@ -408,7 +421,12 @@ function HeldKeyChoice({
         is not filled in. Enter it instead.
       </Text>
     );
-  if (held === undefined || held.keys.length < 2) return null;
+  if (
+    held === undefined ||
+    held.keys.length === 0 ||
+    keyToFillIn(held.keys) !== undefined
+  )
+    return null;
   return (
     <NativeSelect
       label="Signing key in this browser"
@@ -416,9 +434,9 @@ function HeldKeyChoice({
       value={chosen?.fingerprint ?? ""}
       data={[
         { value: "", label: "None" },
-        ...held.keys.map(({ fingerprint, name }) => ({
+        ...held.keys.map(({ fingerprint, name, replaced }) => ({
           value: fingerprint,
-          label: `${name} (${fingerprintStart(fingerprint)})`,
+          label: `${name} (${fingerprintStart(fingerprint)})${replaced ? ` ${REPLACED_OPTION_SUFFIX}` : ""}`,
         })),
       ]}
       onChange={(event) => onChoose(event.currentTarget.value)}
@@ -583,17 +601,17 @@ export function VerifyReceiptScreen() {
     setSignedRecord(undefined);
   }
 
-  // One key held is filled in on its own; with several, the operator chooses,
-  // since nothing outside the receipt says which of them signed it.
+  // Where keyToFillIn gives no key the operator chooses, since nothing outside
+  // the receipt says which key signed it.
   useEffect(() => {
     let current = true;
     void readHeldSigningKeys().then((read) => {
       if (!current) return;
       setHeldKeys(read);
-      if (read.kind !== "read" || read.keys.length !== 1) return;
-      const [{ fingerprint }] = read.keys;
+      const only = read.kind === "read" ? keyToFillIn(read.keys) : undefined;
+      if (only === undefined) return;
       invalidateVerdicts();
-      setOwnFingerprint((typed) => (typed === "" ? fingerprint : typed));
+      setOwnFingerprint((typed) => (typed === "" ? only.fingerprint : typed));
     });
     return () => {
       current = false;

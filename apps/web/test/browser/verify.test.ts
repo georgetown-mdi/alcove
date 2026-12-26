@@ -33,6 +33,7 @@ import {
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
+  serializeSigningIdentity,
   signingKeyHandleFromIdentity,
 } from "@alcove/core/records/signingIdentity";
 
@@ -42,9 +43,16 @@ import {
   PARTNER_FINGERPRINT_LABEL,
 } from "@components/PartyFingerprintFields";
 import {
+  SIGNING_IDENTITY_STORE_NAME,
+  openManagedExchangeDatabase,
+} from "@psi/managed/managedExchangeStore";
+import {
   createSigningIdentity,
   deleteSigningIdentity,
+  fingerprintStart,
   getSigningIdentity,
+  loadSigningIdentityFile,
+  upgradeSigningIdentity,
 } from "@psi/signingIdentityStore";
 import { VerifyReceiptScreen } from "@exchange/VerifyReceiptScreen";
 
@@ -1213,6 +1221,98 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     await expect
       .element(page.getByText("Signed receipt verified"))
       .toBeInTheDocument();
+  });
+
+  /** Makes a key in this browser and upgrades it, both deleted with the
+   * test. */
+  async function makeUpgradedBrowserKey(): Promise<{
+    old: string;
+    current: string;
+  }> {
+    const { identity } = await loadSigningIdentityFile(
+      serializeSigningIdentity(
+        await generateSigningIdentity(LOCAL_IDENTITY, { format: "v1" }),
+      ),
+    );
+    onTestFinished(() => deleteSigningIdentity(identity.fingerprint));
+    const upgraded = await upgradeSigningIdentity(identity.fingerprint);
+    upgraded.file.discard();
+    onTestFinished(() => deleteSigningIdentity(upgraded.identity.fingerprint));
+    return {
+      old: identity.fingerprint,
+      current: upgraded.identity.fingerprint,
+    };
+  }
+
+  /** Damages the succession statement of the key stored under `fingerprint`,
+   * so this browser lists the key as one it cannot use. */
+  async function damageStoredKey(fingerprint: string): Promise<void> {
+    const db = await openManagedExchangeDatabase();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const transaction = db.transaction(
+          SIGNING_IDENTITY_STORE_NAME,
+          "readwrite",
+        );
+        const store = transaction.objectStore(SIGNING_IDENTITY_STORE_NAME);
+        const read = store.get(fingerprint);
+        read.onsuccess = () => {
+          const entry = read.result as { succession: object };
+          store.put(
+            {
+              ...entry,
+              succession: { ...entry.succession, signature: "A".repeat(86) },
+            },
+            fingerprint,
+          );
+        };
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error);
+      });
+    } finally {
+      db.close();
+    }
+  }
+
+  test("a key and the one that replaced it are offered with the replaced one marked, and neither is filled in", async () => {
+    const { old, current } = await makeUpgradedBrowserKey();
+    await mountVerifyScreen();
+    await openSignedSection();
+
+    const choice = page.getByLabelText("Signing key in this browser");
+    await expect.element(choice).toHaveValue("");
+    await expect
+      .element(page.getByLabelText(OWN_FINGERPRINT_LABEL))
+      .toHaveValue("");
+    const options = Array.from(
+      (choice.element() as HTMLSelectElement).options,
+      ({ value, text }) => [value, text],
+    );
+    expect(options).toHaveLength(3);
+    expect(options).toEqual(
+      expect.arrayContaining([
+        ["", "None"],
+        [old, `${LOCAL_IDENTITY} (${fingerprintStart(old)}) (replaced)`],
+        [current, `${LOCAL_IDENTITY} (${fingerprintStart(current)})`],
+      ]),
+    );
+  });
+
+  test("a replaced key is offered and not filled in where this browser cannot use the one that replaced it", async () => {
+    const { old, current } = await makeUpgradedBrowserKey();
+    await damageStoredKey(current);
+    await mountVerifyScreen();
+    await openSignedSection();
+
+    const choice = page.getByLabelText("Signing key in this browser");
+    const ownBox = page.getByLabelText(OWN_FINGERPRINT_LABEL);
+    await expect.element(choice).toHaveValue("");
+    await expect.element(ownBox).toHaveValue("");
+    await userEvent.selectOptions(
+      choice,
+      `${LOCAL_IDENTITY} (${fingerprintStart(old)}) (replaced)`,
+    );
+    await expect.element(ownBox).toHaveValue(old);
   });
 
   test("an auditor verifies a receipt and its record with the two fingerprints alone", async () => {
