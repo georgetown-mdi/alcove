@@ -1927,6 +1927,127 @@ describe("console acceptor of an invitation from a partner who signs", () => {
     expect(pageText()).not.toContain(OWN_FINGERPRINT);
   });
 
+  const READ_DEFAULT_KEY = {
+    ...DEFAULT_KEY,
+    created: false,
+    identityFileName: ".alcove-signing-identity.json",
+  };
+  const UPGRADED_KEY = {
+    ...READ_DEFAULT_KEY,
+    fingerprint: UPGRADED_FINGERPRINT,
+    replacedFingerprint: OWN_FINGERPRINT,
+  };
+
+  /** Over a default key, send an upgrade from the last step and leave it for
+   * `answer`. */
+  async function sendUpgrade() {
+    let answer: (body: object) => void = () => {};
+    const upgraded = new Promise<object>((resolve) => {
+      answer = resolve;
+    });
+    const answers = [{ ...READ_DEFAULT_KEY, upgradable: true }, upgraded];
+    const api = await openInvitation({
+      heldKey: DEFAULT_KEY,
+      fingerprint: () => answers.shift() ?? new Promise<object>(() => {}),
+    });
+    await reachAcceptColumns();
+    await openDisclosure(/Receipts and record keeping/);
+    await page.getByRole("button", { name: "Show it again" }).click();
+    await page.getByRole("button", { name: "Upgrade my signing key" }).click();
+    await expect.poll(() => api.keyRequests()).toHaveLength(2);
+    return { ...api, answer };
+  }
+
+  async function continueToLastStep() {
+    await next().click();
+    await page.getByRole("button", { name: "Accept and continue" }).click();
+    await expect
+      .element(page.getByRole("heading", { name: "Confirm your columns" }))
+      .toBeInTheDocument();
+  }
+
+  test("an upgrade answered error after the mode changed leaves the review naming no key", async () => {
+    const { answer } = await sendUpgrade();
+    await userEvent.selectOptions(
+      page.getByLabelText("What this exchange produces"),
+      "none",
+    );
+    answer({ status: "error" });
+    await flushPendingUpdates();
+    await backToReview();
+
+    await expect.element(page.getByText(PARTNER_SIGNS)).toBeInTheDocument();
+    await expect.element(yes()).toBeInTheDocument();
+    expect(pageText()).not.toContain(OWN_FINGERPRINT);
+  });
+
+  test.each([
+    { status: "ok", body: UPGRADED_KEY, named: UPGRADED_FINGERPRINT },
+    {
+      status: "refused",
+      body: { status: "refused" },
+      named: OWN_FINGERPRINT,
+    },
+  ])(
+    "an upgrade answered $status after going Back has the review and the last step name the key it leaves",
+    async ({ body, named }) => {
+      const { answer, keyRequests } = await sendUpgrade();
+      await backToReview();
+      answer(body);
+      await expect.element(page.getByText(named)).toBeInTheDocument();
+      expect(pageText()).not.toContain(
+        named === OWN_FINGERPRINT ? UPGRADED_FINGERPRINT : OWN_FINGERPRINT,
+      );
+
+      await continueToLastStep();
+      await expect
+        .element(page.getByLabelText("Your signing key fingerprint"))
+        .toHaveTextContent(named);
+      expect(keyRequests()).toHaveLength(2);
+    },
+  );
+
+  test("going Back while the upgrade runs names no key, and the last step reads it", async () => {
+    const { keyRequests } = await sendUpgrade();
+    await backToReview();
+    await expect.element(page.getByText(PARTNER_SIGNS)).toBeInTheDocument();
+    expect(pageText()).not.toContain(OWN_FINGERPRINT);
+
+    await continueToLastStep();
+    await expect.poll(() => keyRequests()).toHaveLength(3);
+    expect(JSON.parse(String(keyRequests()[2].body))).toEqual({
+      identity: "Sam Alvarez",
+    });
+    expect(pageText()).not.toContain(OWN_FINGERPRINT);
+  });
+
+  test("an upgrade for a partner who does not sign leaves signing as the operator set it", async () => {
+    const answers = [
+      { ...READ_DEFAULT_KEY, upgradable: true },
+      { ...UPGRADED_KEY },
+    ];
+    stubServerJobAccept({
+      rendezvous: APART,
+      fingerprint: () => answers.shift() ?? {},
+    });
+    window.location.hash = await encodeToken(WEBRTC_ENDPOINT);
+    app.render(createElement(AcceptorScreen));
+    await reachAcceptColumns();
+    await openDisclosure(/Receipts and record keeping/);
+    const mode = () => page.getByLabelText("What this exchange produces");
+    await userEvent.selectOptions(mode(), "certificate");
+    await page.getByRole("button", { name: "Upgrade my signing key" }).click();
+    await expect
+      .element(page.getByLabelText("Your signing key fingerprint"))
+      .toHaveTextContent(UPGRADED_FINGERPRINT);
+    await userEvent.selectOptions(mode(), "none");
+    await backToReview();
+
+    await continueToLastStep();
+    await openDisclosure(/Receipts and record keeping/);
+    await expect.element(mode()).toHaveValue("none");
+  });
+
   test("Continue past a named default key asks for none, signing already on", async () => {
     const { keyRequests } = await openInvitation({
       heldKey: DEFAULT_KEY,

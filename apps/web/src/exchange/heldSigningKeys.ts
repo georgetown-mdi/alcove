@@ -4,8 +4,11 @@ import {
 } from "@psi/signingIdentityStore";
 import { fetchHeldSigningKey } from "@psi/jobClient/signingIdentityClient";
 
+import type {
+  HeldConsoleSigningKey,
+  SigningFingerprintOutcome,
+} from "@psi/jobClient/signingIdentityClient";
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
-import type { HeldConsoleSigningKey } from "@psi/jobClient/signingIdentityClient";
 import type { ReceiptsDraft } from "@psi/receiptsModel";
 
 /** The signing keys this side already has: those in this browser, or the
@@ -32,6 +35,18 @@ export function heldKeysAfterReceipts(
     kind: "console",
     key: { fingerprint: ownFingerprint, boundIdentity },
   };
+}
+
+/** What is held once an upgrade of the console's default key is answered,
+ * `before` being what was held when it was sent. */
+export function heldKeysAfterUpgrade(
+  before: HeldSigningKeys,
+  outcome: SigningFingerprintOutcome,
+): HeldSigningKeys {
+  if (outcome.kind === "refused") return before;
+  if (outcome.kind !== "ok") return { kind: "none" };
+  const { fingerprint, boundIdentity } = outcome;
+  return { kind: "console", key: { fingerprint, boundIdentity } };
 }
 
 /** This browser's usable signing keys that no other replaced. Empty where the

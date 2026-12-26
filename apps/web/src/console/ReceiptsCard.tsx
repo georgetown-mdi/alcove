@@ -295,7 +295,7 @@ export function ReceiptsCard({
   partnerFingerprint,
   chosenOnReview = false,
   onMakingKey,
-  onKeyUnconfirmed,
+  onUpgrade,
   onChange,
 }: {
   draft: ReceiptsDraft;
@@ -337,9 +337,9 @@ export function ReceiptsCard({
   chosenOnReview?: boolean;
   /** Told whether a request that makes the missing key is running. */
   onMakingKey?: (making: boolean) => void;
-  /** Told that an upgrade may or may not have replaced the key, so a
-   * fingerprint read before it is not to be shown or filled in again. */
-  onKeyUnconfirmed?: () => void;
+  /** Told that an upgrade is being sent. What it returns is told the answer,
+   * even once the card has disowned the request or left the screen. */
+  onUpgrade?: () => (outcome: SigningFingerprintOutcome) => void;
   onChange: (draft: ReceiptsDraft) => void;
 }) {
   const requestProblemId = useId();
@@ -372,6 +372,8 @@ export function ReceiptsCard({
   // which holds the same value without depending on when it ran.
   const draftRef = useRef(draft);
   draftRef.current = draft;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
   // Set by the operator's own choice of the signed receipt and read once the
   // draft states that mode, so a draft that arrives with it on asks nothing.
   // It stays set while the report that choice needs is awaited.
@@ -477,6 +479,17 @@ export function ReceiptsCard({
     void resolveFingerprint(true);
   });
 
+  // A card gone before an upgrade is answered cannot correct the draft then, so
+  // the fingerprint read before the upgrade is dropped as the card leaves.
+  useEffect(
+    () => () => {
+      const sent = running.current;
+      if (sent !== undefined && sent.readsAt === undefined)
+        onChangeRef.current(receiptsWithoutResolvedIdentity(draftRef.current));
+    },
+    [],
+  );
+
   useEffect(() => {
     onMakingKey?.(makingKey);
     return () => onMakingKey?.(false);
@@ -520,19 +533,19 @@ export function ReceiptsCard({
     setFailure(undefined);
     setUpgradedStatement(undefined);
     setCertificateNotExported(false);
+    const answered = onUpgrade?.();
     const outcome = await send(() =>
       upgradeSigningIdentity({ exportCertificate }),
     );
+    answered?.(outcome);
     if (!fingerprintRequests.isCurrent(request)) return;
     setUpgrading(false);
     if (outcome.kind !== "ok") {
       setFailure(
         upgradeFailureMessage(outcome, exportCertificate, account, onWindows),
       );
-      if (outcome.kind === "timeout" || outcome.kind === "error") {
+      if (outcome.kind === "timeout" || outcome.kind === "error")
         onChange(receiptsWithoutResolvedIdentity(draftRef.current));
-        onKeyUnconfirmed?.();
-      }
       return;
     }
     showIdentity(outcome);
