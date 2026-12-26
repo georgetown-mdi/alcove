@@ -261,6 +261,15 @@ imported configuration stated, it says to check that the file there holds
 that identity. Run without the file, `alcove exchange` stops before it contacts
 the partner (`apps/web/test/interop/managedSigningExport.test.ts`).
 
+Saving a change to the receipt setting drops an imported `identity_file` path:
+turning receipts on or off, or choosing another key, rebuilds the `signing`
+block from its mode, the partner pin, and the replaced fingerprint
+(`signingWithIdentity`, `apps/web/src/psi/managed/managedRecordLocalEdits.ts`).
+Turning receipts off and on again with the same key does not bring the path
+back, and moving the exchange to an upgraded key drops it too. A later export
+then writes the file name this browser offers, as where the configuration
+stated no path.
+
 **The withheld run is the record's shape, not a flag.** Every path that runs,
 rotates, re-invites, hands off, or backs up an exchange takes the narrowed record
 type that holds a secret (`RunnableManagedExchangeRecord`), so a configuration-only

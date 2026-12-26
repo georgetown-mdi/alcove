@@ -1112,7 +1112,8 @@ back](#bringing-a-command-line-configuration-back)).
 An exchange that signs receipts exports its `signing` block with your
 partner's fingerprint and an `identity_file`: the path the configuration you
 imported named, or else the name this browser offers the identity's file
-under, in the same folder. This browser cannot write that file, since the
+under, in the same folder. Saving a change to the receipt setting, or
+upgrading the key, drops the imported path. This browser cannot write that file, since the
 identity's key cannot leave it. The panel names the file and the fingerprint
 of the identity it must hold, the one this browser signs with: your partner
 refuses a run signed with any other. For a name this browser chose, the panel
