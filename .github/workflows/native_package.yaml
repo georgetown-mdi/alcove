@@ -18,7 +18,8 @@ name: Native Package
 # for the current user, and runs a shared-folder, an SFTP and a WebRTC exchange
 # between two processes of it: scripts/packaged-exchange-smoke.mjs. It starts
 # the console from it, on folders and a port it is given and on those it picks
-# itself, cancels a run and stops the server with a run waiting:
+# itself, completes an exchange between it and a terminal alcove, cancels a run,
+# changes its folder, and stops the server with a run waiting:
 # scripts/packaged-console-smoke.mjs. It then uninstalls it, and installs and
 # uninstalls it once per machine: native/windows/installer/smoke.ps1.
 #
@@ -234,13 +235,14 @@ jobs:
           $env:Path += ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
           node scripts\packaged-exchange-smoke.mjs alcove
       # Runs when the exchanges failed too: it shows other things.
-      - name: Start the console, cancel a run and stop the server
+      # Its time limit is above the script's own on the exchange it completes.
+      - name: Start the console, complete and cancel runs, change its folder
         if: ${{ !cancelled() }}
-        timeout-minutes: 5
+        timeout-minutes: 10
         shell: pwsh
         run: |
           $env:Path += ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
-          node scripts\packaged-console-smoke.mjs alcove serve
+          node scripts\packaged-console-smoke.mjs alcove serve -- alcove
       # Longer than smoke.ps1's own limit on msiexec, which prints the log.
       - name: Uninstall the MSI
         timeout-minutes: 5
