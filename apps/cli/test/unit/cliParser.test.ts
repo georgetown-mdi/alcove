@@ -17,7 +17,10 @@ import {
 } from "../../src/usageHints";
 import { captureProcessExit } from "../exitCapture";
 
+const originalColumns = process.stdout.columns;
+
 afterEach(() => {
+  process.stdout.columns = originalColumns;
   vi.restoreAllMocks();
 });
 
@@ -245,6 +248,27 @@ test("CLI_COMMAND_PATHS lists every command and subcommand the help prints", asy
   };
   await walk([]);
   expect([...CLI_COMMAND_PATHS].sort()).toEqual(found.sort());
+});
+
+// 40 columns is an 80-column window with its text at twice the size
+// (docs/ACCESSIBILITY.md, 1.3.2 and 1.4.4).
+test("help on a 40-column terminal keeps every command and option name whole", async () => {
+  const helpAt = async (command: string, columns: number): Promise<string> => {
+    process.stdout.columns = columns;
+    return (await parse([...command.split(" ").filter(Boolean), "--help"]))
+      .stdout;
+  };
+  const optionNames = (help: string): string[] =>
+    [...new Set(help.match(/(?<=^ {2,6}(?:-\w, )?)--[a-z-]+/gm))].sort();
+
+  expect(await helpAt("", 40)).toContain(
+    "alcove exchange [input] [output]  Run",
+  );
+  for (const command of ["", ...CLI_COMMAND_PATHS]) {
+    const wide = optionNames(await helpAt(command, 80));
+    expect(wide).toContain("--help");
+    expect(optionNames(await helpAt(command, 40)), command).toEqual(wide);
+  }
 });
 
 test("top-level help puts every quick-exchange option in a named group", async () => {

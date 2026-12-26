@@ -41,7 +41,7 @@ This is a self-assessment, and no screen reader has been used for it yet.
 - **Who wrote it.** The project that makes Alcove wrote it, and no third party has audited it. AI agents working for the project read the code, ran the tests, and wrote the answers.
 - **Screen readers.** Passes with NVDA on Windows and VoiceOver on a Mac are planned before release 0.9.0 and have not been run. A remark says so where a criterion depends on how a screen reader speaks a page.
 - **"Partially Supports" is used more widely than the template defines it.** It also marks a criterion that part of the product has not been shown to meet, with no failure known. The remark in each such row says what has not been shown.
-- **What each table answers for.** Tables 1 and 2 answer for the web application and the console only. The command line application is answered in Chapters 3 and 5, and the documentation and support channels in Chapter 6; neither has been assessed against each WCAG criterion. So 501.1 and 602.3, which the template answers through the WCAG tables, have answers of their own here. Where one row covers several parts, its level is that of the part that meets the criterion least, and a part the provision does not reach is left out.
+- **What each table answers for.** Tables 1 and 2 answer for the web application and the console only. The command line application is answered in Chapters 3 and 5, and the documentation and support channels in Chapter 6. The command line application was assessed against each WCAG 2.0 criterion, and 501.1 sums up the result; the documentation was not. So 501.1 and 602.3, which the template answers through the WCAG tables, have answers of their own here. Where one row covers several parts, its level is that of the part that meets the criterion least, and a part the provision does not reach is left out.
 - **WCAG 2.0.** Tables 1 and 2 answer every Level A and Level AA criterion of WCAG 2.0, the version the Section 508 standards ask for. 4.1.1 Parsing is among them, and its remark gives the rule W3C's errata set for it. The 12 Level A and Level AA criteria WCAG 2.1 added are not part of this report. The [WCAG 2.1 report](ACCESSIBILITY_REPORT_WCAG.md) answers them, with those of WCAG 2.0.
 - **Section 508.** Chapter 4 has one row, since Alcove includes no hardware.
 
@@ -55,6 +55,7 @@ This is a self-assessment, and no screen reader has been used for it yet.
   - an exchange's connection settings, the SFTP relay setting, and signing key, and typing an SFTP password again after a failed run;
   - the optional matching and data cleaning screens.
 - **Reading the code**, for a criterion no automated check can decide and for the command line application.
+- **Running the command line application** on December 26, 2026, in terminals 80 and 40 characters wide, and reading what it printed. The runs covered help, setting up and running exchanges over a shared folder, checking a configuration and a folder, interrupted questions, and refused input. No run used an SFTP server or a direct connection between the parties.
 - **An automated scan of the documentation site**, on December 26, 2026.
 
 No person who uses assistive technology took part.
@@ -180,7 +181,7 @@ The exception does not cover the command line application, which every row below
 
 | Criteria | Conformance Level | Remarks and Explanations |
 | --- | --- | --- |
-| 501.1 Scope - Incorporation of WCAG 2.0 AA | Partially Supports | The web application and the console meet the WCAG 2.0 Level A and Level AA criteria that apply to them, as the WCAG tables show. The command line application has not been assessed against each criterion. |
+| 501.1 Scope - Incorporation of WCAG 2.0 AA | Partially Supports | The web application and the console meet the WCAG 2.0 Level A and Level AA criteria that apply to them, as the WCAG tables show. The command line application was assessed against all 38: it supports 24, and 12 do not apply. It supports 3.3.4 Error Prevention in part and does not support 3.1.1 Language of Page. For 3.3.4, a quick exchange lists the columns it will send and then sends them without asking; an exchange set up by invitation is reviewed first. For 3.1.1, the text it prints is English and does not state its language to assistive technology. The [self-assessment](ACCESSIBILITY.md#the-command-line-application) has the answer to each criterion. |
 | 502 Interoperability with Assistive Technology | Heading cell - no response required | Heading cell - no response required |
 | 502.2.1 User Control of Accessibility Features | Not Applicable | This applies to platform software, which Alcove is not. |
 | 502.2.2 No Disruption of Accessibility Features | Supports | Alcove changes no accessibility setting of the browser, the terminal, or the operating system. During a long run the command line application redraws one line each second, which can interrupt a screen reader; the documentation says how to turn it off. |

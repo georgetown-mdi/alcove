@@ -5,6 +5,7 @@ title: "Accessibility Self-Assessment"
 # Accessibility self-assessment
 
 This document maps each WCAG 2.1 Level A and Level AA success criterion to the evidence the project holds for the public web application and the console.
+It answers each WCAG 2.0 criterion at those levels for the [command line application](#the-command-line-application).
 It also holds the project's answers to the Revised Section 508 Standards' own provisions, for those applications, the command line application, and the documentation.
 It is a self-assessment record kept by the project, not an audit.
 Two accessibility conformance reports (VPAT®, self-assessed) are generated from it for procurement offices:
@@ -56,13 +57,13 @@ This is a self-assessment, and no screen reader has been used for it yet.
 
 #### In the Section 508 report
 
-- **What each table answers for.** Tables 1 and 2 answer for the web application and the console only. The command line application is answered in Chapters 3 and 5, and the documentation and support channels in Chapter 6; neither has been assessed against each WCAG criterion. So 501.1 and 602.3, which the template answers through the WCAG tables, have answers of their own here. Where one row covers several parts, its level is that of the part that meets the criterion least, and a part the provision does not reach is left out.
+- **What each table answers for.** Tables 1 and 2 answer for the web application and the console only. The command line application is answered in Chapters 3 and 5, and the documentation and support channels in Chapter 6. The command line application was assessed against each WCAG 2.0 criterion, and 501.1 sums up the result; the documentation was not. So 501.1 and 602.3, which the template answers through the WCAG tables, have answers of their own here. Where one row covers several parts, its level is that of the part that meets the criterion least, and a part the provision does not reach is left out.
 - **WCAG 2.0.** Tables 1 and 2 answer every Level A and Level AA criterion of WCAG 2.0, the version the Section 508 standards ask for. 4.1.1 Parsing is among them, and its remark gives the rule W3C's errata set for it. The 12 Level A and Level AA criteria WCAG 2.1 added are not part of this report. The [WCAG 2.1 report](ACCESSIBILITY_REPORT_WCAG.md) answers them, with those of WCAG 2.0.
 - **Section 508.** Chapter 4 has one row, since Alcove includes no hardware.
 
 #### In the WCAG report
 
-- **What the tables answer for.** Tables 1 and 2 answer for the web application and the console only. The command line application and the documentation have not been assessed against each WCAG criterion.
+- **What the tables answer for.** Tables 1 and 2 answer for the web application and the console only. The command line application was assessed against WCAG 2.0 only, and the documentation has not been assessed against each criterion.
 - **WCAG versions.** Tables 1 and 2 answer every Level A and Level AA criterion of WCAG 2.1, which include those of WCAG 2.0. WCAG 2.2 is not included, and the template's rows for the criteria it added are left out. 4.1.1 Parsing has the level and remark the template sets for WCAG 2.0 and 2.1.
 - **Section 508.** This report does not answer the Section 508 standards. The [Section 508 report](ACCESSIBILITY_REPORT.md) answers them, with WCAG 2.0, and also covers the command line application, the documentation, and the support channels.
 - **Conformance requirements.** The notes to [Chapter 5 of the Section 508 report](ACCESSIBILITY_REPORT.md#chapter-5-software) say what the project holds for each of WCAG 2.0's five conformance requirements. The fourth, using technologies only in accessibility-supported ways, has not been confirmed, because no screen reader has been used.
@@ -80,6 +81,7 @@ This is a self-assessment, and no screen reader has been used for it yet.
 #### In the Section 508 report
 
 - **Reading the code**, for a criterion no automated check can decide and for the command line application.
+- **Running the command line application** on December 26, 2026, in terminals 80 and 40 characters wide, and reading what it printed. The runs covered help, setting up and running exchanges over a shared folder, checking a configuration and a folder, interrupted questions, and refused input. No run used an SFTP server or a direct connection between the parties.
 - **An automated scan of the documentation site**, on December 26, 2026.
 
 #### In the WCAG report
@@ -93,7 +95,7 @@ Screen magnifiers, speech input, and the high contrast modes of operating system
 
 ## Scope
 
-The assessment covers both builds of `apps/web`:
+The tables under Principles 1 to 4 cover both builds of `apps/web`:
 
 - The public web application (the hosted build) and every screen it serves.
 - The console, the same code built with the console profile and served by the container image ([CONSOLE.md](CONSOLE.md)).
@@ -101,7 +103,8 @@ The assessment covers both builds of `apps/web`:
 
 The console's own screens are the working folder's file picker and configuration, the SFTP connection form, the coordination server card, the cards on Review & create, the quick exchange, and the views of a run the console conducts.
 On the console the browser runs no exchange, so the in-browser transport is withheld and the recurring exchange pages redirect.
-Each criterion below covers both builds unless its entry says otherwise.
+Each criterion in those tables covers both builds unless its entry says otherwise.
+The command line application (`apps/cli`) has [a table of its own](#the-command-line-application).
 
 ## How to read the mapping
 
@@ -278,6 +281,46 @@ They are answered in the tables below with the rest. The [WCAG 2.1 report](ACCES
 | 4.1.2 Name, Role, Value | A | The rule scan's `control-name`, `nested-interactive`, and `hidden-focusable` rules; axe's ARIA, `button-name`, and field-name rules. `browser/dialogKeyboard.test.ts` found the dialogs' close button unnamed; it is named Close (`apps/web/src/theme.ts`). | Test | Supports | Controls have a name, a role, and a state that assistive technology can read. This was checked in the page's code and has not been confirmed by listening with a screen reader. |
 | 4.1.3 Status Messages | AA | `browser/alertRole.test.ts` (a status is polite, an error is an alert); `browser/psiProgressLine.test.ts` (the run's progress line). On the console, the sample files' messages on the file step are a polite region (`apps/web/src/console/ConsoleSampleData.tsx`) and the start page's refusal an alert (`apps/web/src/exchange/Lobby.tsx`), both reached by `browser/keyboardConsoleInviteJourney.test.ts`. That journey also reaches the polite regions for a running relay check, its outcome, and a terms apply's result (`apps/web/src/console/RelayCheckPanel.tsx`, `apps/web/src/console/TermsChangeRecovery.tsx`). | Test | Supports | Progress, results, and errors are marked as status messages or alerts, so they can be announced without moving focus. This was checked in the page's code and has not been confirmed by listening with a screen reader. |
 
+## The command line application
+
+This table answers the 38 Level A and Level AA criteria of WCAG 2.0 for the command line application.
+A criterion written about web pages is read as being about the application and the text it prints.
+The reports do not copy this table; row 501.1 of the [Section 508 report](ACCESSIBILITY_REPORT.md) sums it up.
+"Run" means the built command line was run on 2026-12-26 in a terminal 80 characters wide.
+Some runs were repeated at 40 characters, the room left when that terminal's text is doubled in size.
+
+| Criterion | Level | Evidence | Kind | Answer |
+| --- | --- | --- | --- | --- |
+| 1.1.1, 1.2.1 to 1.2.5, 1.4.2, 1.4.5 | A, AA | It prints text only: no pictures, audio, or video. | Not applicable | Not Applicable |
+| 1.3.1 Info and Relationships | A | Run: headings and labels end in a colon, list items start with a dash, and `alcove doctor` starts each check with OK, WARN, FAIL, or SKIP. The invitation outline shows its levels by indenting, and labels such as "elements:" and "transform:" name them in words. | Judgment | Supports |
+| 1.3.2 Meaningful Sequence | A | Run: read line by line, help gives each option's name and then its description. The run at 40 characters found long names broken up among the descriptions; below 80 characters each entry is one line that the terminal wraps, which `apps/cli/test/unit/cliParser.test.ts` holds. | New check | Supports |
+| 1.3.3 Sensory Characteristics | A | Messages name an option, file, or setting. "Above" means earlier in the text. | Judgment | Supports |
+| 1.4.1 Use of Color | A | It prints no color (`apps/cli/test/unit/terminalText.test.ts`). | Test | Supports |
+| 1.4.3 Contrast (Minimum) | AA | It sets no color (the same test), so the text has the colors and contrast of the user's terminal. | Test | Supports |
+| 1.4.4 Resize Text | AA | The terminal sets the text size. The run at 40 characters found the live line of a long run cut off before its time left; such a line loses its first words instead (`apps/cli/test/unit/psiProgressDisplay.test.ts`), and the log line above it states the key number. Other lines wrap, help as in 1.3.2. | New check | Supports |
+| 2.1.1 Keyboard | A | Everything is typed, and nothing depends on the timing of keys. | Judgment | Supports |
+| 2.1.2 No Keyboard Trap | A | Run: Ctrl-C and Ctrl-D each left a yes or no question with nothing changed, and Ctrl-C ended a waiting run. At the one question that hides what is typed, Ctrl-C ends the command (`apps/cli/src/util/prompt.ts`). | Judgment | Supports |
+| 2.2.1 Timing Adjustable | A | The inviter sets how long an invitation lasts (`--expires-in`, up to a year), and `--peer-timeout` and `--inactivity-timeout` set the waits for a partner, up to about 24 days. No question has a time limit of its own. While a run asks about a partner's columns or changed terms, the partner's run waits, for an hour unless that party set another limit. Both can be settled before a run, with no limit ([CLI.md](CLI.md#when-your-partners-terms-change)). | Judgment | Supports |
+| 2.2.2 Pause, Stop, Hide | A | A long run redraws one line each second. `--log-file` or `TERM=dumb`, given as the run starts, turns it off ([CLI.md](CLI.md#progress-while-a-long-run-works)), which `apps/cli/test/unit/psiProgressDisplay.test.ts` holds. Run with each: nothing was redrawn. | Test | Supports |
+| 2.3.1 Three Flashes or Below Threshold | A | Nothing flashes. The redrawn line changes once a second. | Judgment | Supports |
+| 2.4.1 Bypass Blocks; 3.2.3 Consistent Navigation | A, AA | It has no menu, banner, or other navigation repeated from one command to the next. | Not applicable | Not Applicable |
+| 2.4.2 Page Titled | A | Each command has a name that says what it does, and its help starts with that name. | Judgment | Supports |
+| 2.4.3 Focus Order | A | Run: questions come one at a time, each after the text it is about. | Judgment | Supports |
+| 2.4.4 Link Purpose (In Context) | A | A web address is printed as text, in a sentence that says what is there. At 80 characters, help breaks some long addresses across two lines. | Judgment | Supports |
+| 2.4.5 Multiple Ways | AA | A command can be found in `alcove --help` or by task in [CLI.md](CLI.md#find-your-task). | Judgment | Supports |
+| 2.4.6 Headings and Labels | AA | Run: the headings of help and of the invitation outline say what is under them. | Judgment | Supports |
+| 2.4.7 Focus Visible | AA | An answer is typed at the terminal's own cursor, which nothing hides (`apps/cli/test/unit/terminalText.test.ts`). | Test | Supports |
+| 3.1.1 Language of Page | A | The text is English throughout, but nothing it prints states the language to assistive technology. | Judgment | Does Not Support |
+| 3.1.2 Language of Parts | AA | As for the web application: only text a partner supplies can be in another language, and it is shown as data. | Judgment | Supports |
+| 3.2.1 On Focus; 3.2.2 On Input | A | A question does nothing until the user presses Enter, or leaves it (`apps/cli/src/util/prompt.ts`). | Judgment | Supports |
+| 3.2.4 Consistent Identification | AA | Options that commands share have one name, most declared once in `apps/cli/src/optionDefinitions.ts`. | Judgment | Supports |
+| 3.3.1 Error Identification | A | Run with an unknown option and command, refused values, a setting not filled in, and an unreadable record: each message names what was wrong, in text. | Judgment | Supports |
+| 3.3.2 Labels or Instructions | A | Run: a question says what to type, and a yes or no question ends in `[y/N]`. Help shows the form of a value, such as `45s` or `2h`. | Judgment | Supports |
+| 3.3.3 Error Suggestion | AA | Run: a refused value's message gives the values or the form it takes, and a mistyped command's names the nearest one. The convention is in `CONTRIBUTING.md` (Failure messages). | Judgment | Supports |
+| 3.3.4 Error Prevention (Legal, Financial, Data) | AA | Run: `alcove accept` shows the terms and asks before it writes, and `alcove init` asks before it overwrites. A quick exchange lists the columns it will send, then sends them without asking. `alcove init` followed by `alcove exchange` leaves time to review them. | Judgment | Partially Supports |
+| 4.1.1 Parsing | A | It prints no markup. | Not applicable | Not Applicable |
+| 4.1.2 Name, Role, Value | A | It draws no interface object, as under [Chapter 5](#chapter-5-software). | Not applicable | Not Applicable |
+
 ## Revised Section 508 Standards
 
 The WCAG criteria above answer the parts of the Revised Section 508 Standards (36 CFR Part 1194) that incorporate WCAG.
@@ -325,7 +368,7 @@ A row of 502.3 is not applicable to the command line application because it draw
 
 | Criterion | Evidence | Kind | Conformance | Remarks |
 | --- | --- | --- | --- | --- |
-| 501.1 Scope - Incorporation of WCAG 2.0 AA | The WCAG tables above for the web application and the console. The command line's output has no criterion-by-criterion assessment. | Judgment | Partially Supports | The web application and the console meet the WCAG 2.0 Level A and Level AA criteria that apply to them, as the WCAG tables show. The command line application has not been assessed against each criterion. |
+| 501.1 Scope - Incorporation of WCAG 2.0 AA | The WCAG tables above for the web application and the console, and the command line's [own table](#the-command-line-application). | Judgment | Partially Supports | The web application and the console meet the WCAG 2.0 Level A and Level AA criteria that apply to them, as the WCAG tables show. The command line application was assessed against all 38: it supports 24, and 12 do not apply. It supports 3.3.4 Error Prevention in part and does not support 3.1.1 Language of Page. For 3.3.4, a quick exchange lists the columns it will send and then sends them without asking; an exchange set up by invitation is reviewed first. For 3.1.1, the text it prints is English and does not state its language to assistive technology. The [self-assessment](ACCESSIBILITY.md#the-command-line-application) has the answer to each criterion. |
 | 502.2.1 User Control of Accessibility Features | Alcove is not platform software. | Not applicable | Not Applicable | This applies to platform software, which Alcove is not. |
 | 502.2.2 No Disruption of Accessibility Features | The command line reads lines and writes text (`apps/cli/src/util/prompt.ts`) and changes no system setting. The redrawn line is off with `--log-file` or `TERM=dumb`. | Judgment | Supports | Alcove changes no accessibility setting of the browser, the terminal, or the operating system. During a long run the command line application redraws one line each second, which can interrupt a screen reader; the documentation says how to turn it off. |
 | 502.3.1 Object Information | The command line draws no interface objects. | Not applicable | Not Applicable | For the web application and the console, the project relies on the exception for web applications. One of its conditions has not been confirmed, since no screen reader has been used yet, as the notes above state. The command line application has no interface objects; the terminal gives its text to assistive technology. |
@@ -370,7 +413,7 @@ It was run once by hand and is not a check in this repository.
 
 ## Totals
 
-These count the WCAG criteria by kind of evidence; each conformance report counts the criteria it answers by level.
+These count the WCAG criteria for the web application and the console by kind of evidence; each conformance report counts the criteria it answers by level.
 
 | Kind | Criteria |
 | --- | --- |
@@ -387,7 +430,7 @@ These are known and not yet closed:
 - **Screens no keyboard test reaches.** They are listed under [Evaluation Methods Used](#evaluation-methods-used).
 - **The documentation site (602.3).** The search results and menus are not scanned, and the criteria a scan cannot decide are not assessed.
 - **The guides (602.2).** None describes the accessibility features of the web application or the console.
-- **The command line (501.1).** Its output has no criterion-by-criterion WCAG assessment.
+- **The command line (501.1).** Its output does not state its language (3.1.1), and a quick exchange sends its columns without asking first (3.3.4).
 - **High contrast modes, screen magnifiers, and speech input.** None has been tried.
 - **Screen-reader passes.** Each criterion above that rests on an accessible name or announcement is checked in the DOM, not heard through NVDA or VoiceOver. A full pass comes before the 0.9.0 release, and a second screen-reader pass over the screens the 1.0.0 review changes comes during that review.
 
