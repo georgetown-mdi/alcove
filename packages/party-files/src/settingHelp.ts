@@ -41,7 +41,7 @@ export const SETTING_HELP: Readonly<Record<string, string>> = {
   "connection.server.provision":
     "A service Alcove calls over HTTPS to start the server before each run.",
   "connection.server.provision.mode":
-    "start, which applies when unset, has every run call the service to wake " +
+    "With start, which applies when unset, every run calls the service to wake " +
     "a server whose address is fixed. A file an earlier version of Alcove " +
     "wrote may say create, which calls nothing: take out the whole provision " +
     "block, since every run calls the service once only this line is gone.",

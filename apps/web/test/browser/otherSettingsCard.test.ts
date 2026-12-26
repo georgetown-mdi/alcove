@@ -74,10 +74,10 @@ const toggleOf = (label: string) => new RegExp(`^${label}`);
 
 let held: OtherSettings | undefined;
 
-const ANSWER: WorkingFolderSettingsAnswer = { kind: "shown", settings: SHOWN };
+let answer: WorkingFolderSettingsAnswer;
 
 function CardHarness(): ReactElement {
-  held = useOtherSettings(true, "webrtc", ANSWER);
+  held = useOtherSettings(true, "webrtc", answer);
   return createElement(OtherSettingsCard, { otherSettings: held });
 }
 
@@ -98,7 +98,11 @@ const GROUPS = [
   "Signing",
 ];
 
-async function renderCard(status = 200): Promise<void> {
+async function renderCard(
+  status = 200,
+  settings: ReadonlyArray<ConfigShowSetting> = SHOWN,
+): Promise<void> {
+  answer = { kind: "shown", settings: [...settings] };
   vi.stubGlobal("fetch", () =>
     Promise.resolve(
       new Response(
@@ -262,6 +266,15 @@ describe("the other settings of an opened configuration", () => {
       .element(page.getByText(/Enter a whole number from 1/))
       .toBeInTheDocument();
     expect(await axeViolations(app.container)).toEqual([]);
+  });
+
+  test("a value the list does not offer is shown as the file states it", async () => {
+    await renderCard(200, [
+      { key: "connection.role", source: "file", value: "observer" },
+    ]);
+    await openDisclosure(toggleOf("Connection"));
+    await expect.element(field("connection.role")).toHaveValue("observer");
+    expect(held?.toSave).toBeUndefined();
   });
 
   test("a list the console did not answer says what to do", async () => {

@@ -60,6 +60,12 @@ test.each([
   expect(changeableSetting(name)).toMatchObject({ credential, editable });
 });
 
+test("the provision mode older files state is not offered", () => {
+  expect(changeableSetting("connection.server.provision.mode")?.forms).toEqual([
+    { kind: "text", values: ["start"] },
+  ]);
+});
+
 test("the shared secret, the terms, and what the schema refuses are not listed", () => {
   for (const name of [
     "authentication",
