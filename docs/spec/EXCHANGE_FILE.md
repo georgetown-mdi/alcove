@@ -545,8 +545,8 @@ every record no value or the same one. It takes them so that an exchange the web
 app saved, a backup, or an invitation already holding one still opens. A command
 that reads an `alcove.yaml` refuses them once the schema has taken the file
 (`unusableSettings`, `packages/core/src/config/unusableSettings.ts`), naming the
-setting and the form it takes, before it connects to anything or writes
-anything.
+setting and the form it takes, before it writes anything or connects to
+anything, except a `key_store` it reads first where a bullet below says so.
 
 | Setting | Refused |
 | --- | --- |
@@ -578,7 +578,8 @@ anything.
   configuration, do not refuse the file's value where a flag given to them
   replaces that value: `--server-username`, `--peer-id`, `--server-provision`,
   or the flag of an SFTP credential. An empty `--server-username=`,
-  `--peer-id=` or `--server-provision=` is refused (exit 64).
+  `--peer-id=` or `--server-provision=` is refused (exit 64). An empty flag of an
+  SFTP credential is taken, and the empty value replaces the file's.
 - **An absent `username`.** Refused by a run, `alcove accept` making one
   included, and listed by `alcove check`. The other commands take such a file.
   `alcove accept` over a configuration with a `key_store` reads the store before
