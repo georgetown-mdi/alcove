@@ -17,6 +17,10 @@ import {
   failureCauseStreamField,
 } from "@alcove/cli-contract";
 import {
+  RELAY_ALERT_MAX_WORDS,
+  relayStepFaults,
+} from "@alcove/failure-causes/testing/relayStepRule";
+import {
   errorWithPartnerCauseLinks,
   partnerOriginText,
 } from "@alcove/untrusted-text/partnerOriginText";
@@ -55,7 +59,9 @@ import type {
   FailureCause,
   FailureCauseKind,
   FailureCauseOfKind,
+  NoDirectConnectionRelay,
 } from "@alcove/failure-causes/failureCause";
+import type { ExchangeSeat } from "@exchange/exchangeRun";
 import type { FailureContext } from "@exchange/runFailure";
 
 // Every kind is a key, so a cause the catalog adds fails to compile here until
@@ -260,6 +266,12 @@ const SAMPLES: {
   "partner-left-before-start": [
     { kind: "partner-left-before-start", at: "coordination-server" },
     { kind: "partner-left-before-start", at: "relay" },
+  ],
+  "no-direct-connection": [
+    { kind: "no-direct-connection", relay: "none" },
+    { kind: "no-direct-connection", relay: "turn" },
+    { kind: "no-direct-connection", relay: "websocket" },
+    { kind: "no-direct-connection", relay: "left-out" },
   ],
   "turn-key-refused": [
     { kind: "turn-key-refused", provider: "cloudflare", status: 401 },
@@ -689,6 +701,107 @@ describe("a console run that failed on a catalog cause", () => {
         settingsCannotResolve: true,
         retry: "withheld",
       });
+    },
+  );
+
+  const OPEN_IT =
+    "then choose Create an invitation on the start page and " +
+    '"Open configuration in my folder". ';
+  const BLOCKED = "your networks blocked a direct connection";
+  const NOT_CONNECTED =
+    "neither a direct connection nor this side's relay connected you. ";
+  const LEFT_OUT = `${BLOCKED}, and this side's allowed relays left out its relay. `;
+  test.each<{
+    seat: ExchangeSeat;
+    relay: NoDirectConnectionRelay;
+    message: string;
+  }>([
+    {
+      seat: "inviter",
+      relay: "none",
+      message:
+        `${BLOCKED}. A relay usually gets round this. Ask your partner to ` +
+        "turn one on, then choose Try again. If they cannot, set " +
+        `connection.turn in your working folder's alcove.yaml, ${OPEN_IT}` +
+        "They need no new invitation.",
+    },
+    {
+      seat: "inviter",
+      relay: "left-out",
+      message:
+        `${LEFT_OUT}Ask your partner to turn a relay on, then choose Try ` +
+        "again. If they cannot, add your relay's host to " +
+        `connection.allowed_relays in alcove.yaml, ${OPEN_IT}They need no ` +
+        "new invitation.",
+    },
+    ...(["turn", "websocket"] as const).map((relay) => ({
+      seat: "inviter" as const,
+      relay,
+      message:
+        `${NOT_CONNECTED}Choose "Check relays". If it fails, correct ` +
+        `connection.${relay === "turn" ? "turn" : "websocket_relay"} in ` +
+        `alcove.yaml, ${OPEN_IT}If it passes, ask your partner to use a ` +
+        "relay too, then choose Try again.",
+    })),
+    {
+      seat: "acceptor",
+      relay: "none",
+      message:
+        `${BLOCKED}. A relay usually gets round this. Set connection.turn in ` +
+        `your working folder's alcove.yaml, ${OPEN_IT}Start when your ` +
+        "partner does. If they send a new invitation, accept it instead; it " +
+        "uses the same relay.",
+    },
+    {
+      seat: "acceptor",
+      relay: "left-out",
+      message:
+        `${LEFT_OUT}Add your relay's host to connection.allowed_relays in ` +
+        `alcove.yaml, ${OPEN_IT}Start when your partner does. If they send a ` +
+        "new invitation, accept it instead; it uses the same relay.",
+    },
+    ...(["turn", "websocket"] as const).map((relay) => ({
+      seat: "acceptor" as const,
+      relay,
+      message:
+        `${NOT_CONNECTED}Run alcove relay check in your working folder. If ` +
+        `it fails, correct connection.${relay === "turn" ? "turn" : "websocket_relay"} ` +
+        `in alcove.yaml, ${OPEN_IT}If it passes, ask your partner to use a ` +
+        "relay too, then choose Try again or accept their new invitation.",
+    })),
+  ])(
+    "no direct connection with relay $relay on the $seat seat reads as expected, agrees with the partner's, and shows the CLI's detail beside it",
+    ({ seat, relay, message }) => {
+      const cause = { kind: "no-direct-connection", relay } as const;
+      const detail =
+        "the data channel did not open within 30s after the exchange " +
+        "partner's session description arrived\ncaused by: local " +
+        "candidates gathered: no relay candidate gathered; 1 (host)";
+      const failure = failureFor(
+        "exchange",
+        relayedFromCli({
+          report: `${failureCauseSentence(cause)}\ncaused by: ${detail}`,
+          nextStep: "Set connection.turn in your configuration.",
+          cause,
+          exitCode: 69,
+        }),
+        { channel: "webrtc", seat },
+      );
+      expect(failure).toMatchObject({
+        title: "Your networks did not allow a direct connection",
+        message: `You and your partner were both online, but ${message}`,
+        retry: "offered",
+        reportedCause: detail,
+      });
+      const step = failure.message.slice(
+        failureCauseSentence(cause).length + 1,
+      );
+      expect(
+        relayStepFaults(seat === "inviter" ? "inviting" : "accepting", step),
+      ).toEqual([]);
+      expect(failure.message.split(" ").length).toBeLessThanOrEqual(
+        RELAY_ALERT_MAX_WORDS,
+      );
     },
   );
 

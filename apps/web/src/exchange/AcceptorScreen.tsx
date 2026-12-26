@@ -183,6 +183,7 @@ import {
   acceptorConnectionRead,
   acceptorSampleInUse,
   acceptorScreenReducer,
+  launchedDefaultRelayOn,
 } from "./acceptorScreenModel";
 import { APPLIANCE_FILE_ASSURANCE, FILE_ASSURANCE_LINE } from "./fileAssurance";
 import {
@@ -426,6 +427,7 @@ function AcceptorInvitationScreen({
     receipts,
     browserSigning,
     rejectionMessage,
+    relayTurnedOnForRetry,
     rendezvous,
     runDiagnostics,
     sampleOffered,
@@ -512,7 +514,7 @@ function AcceptorInvitationScreen({
       ? connectionRead.ownRelay
       : undefined;
   const draftSwitchedOn = allowedRelaysFixed
-    ? launched.defaultRelayOn
+    ? launchedDefaultRelayOn(screenState, launched)
     : acceptorConnection.defaultRelayOn;
 
   // The decode of the invitation shown, aborted once another replaces it.
@@ -1308,7 +1310,7 @@ function AcceptorInvitationScreen({
   // render. `launched` is set only when `acquired`, the ready decode, and the
   // committed name all exist (launchExchange gates on the verdict), so the guard
   // just narrows their types.
-  const launch = useMemo(() => {
+  const firstLaunch = useMemo(() => {
     if (
       launched === undefined ||
       decode.status !== "ready" ||
@@ -1365,6 +1367,16 @@ function AcceptorInvitationScreen({
     // fixes the acquired CSV, its input source, the committed name, and the ready
     // decode, so keying the memo on it alone cannot go stale.
   }, [launched]);
+  // A second try with the site's relay server turned on is the first launch
+  // with that one choice changed, and nothing else read again: the invitation,
+  // the terms consented to, the name and the rows are the ones it held.
+  const launch = useMemo(
+    () =>
+      firstLaunch !== undefined && relayTurnedOnForRetry
+        ? { ...firstLaunch, defaultRelayOn: true }
+        : firstLaunch,
+    [firstLaunch, relayTurnedOnForRetry],
+  );
 
   const {
     run,
@@ -1794,7 +1806,7 @@ function AcceptorInvitationScreen({
         ...(launched.ownRelay !== undefined
           ? { ownRelay: launched.ownRelay }
           : {}),
-        defaultRelayOn: launched.defaultRelayOn,
+        defaultRelayOn: launchedDefaultRelayOn(screenState, launched),
       };
     else if (
       endpoint.channel === "sftp" &&
@@ -2747,6 +2759,15 @@ function AcceptorInvitationScreen({
                   }
                 : {})}
               onTryAgain={tryAgain}
+              onTryAgainWithDefaultRelay={() => {
+                if (
+                  acceptorRetryAllowed(
+                    launch?.invitation.terms.expires,
+                    new Date(),
+                  )
+                )
+                  dispatch({ type: "default-relay-turned-on-for-retry" });
+              }}
               onFixColumns={backToColumns}
               onChangeConnectionSettings={() => leaveRunFor("review")}
               onPartnerCertificateAnswered={partnerCertificateAnswered}

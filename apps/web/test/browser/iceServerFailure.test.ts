@@ -6,9 +6,11 @@ import Peer from "peerjs";
 
 import { ConnectionError } from "@alcove/errors/errors";
 import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
-import { ACCEPTOR_DEFAULT_RELAY_OFF_REMEDY } from "@psi/transport/defaultRelaySwitch";
+import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
+import { NO_DIRECT_CONNECTION_TITLE } from "@exchange/webFailureRemedy";
 import { dialAsAcceptor } from "@psi/transport/rendezvous";
 import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
 import { failureFor } from "@exchange/runFailure";
@@ -60,6 +62,10 @@ function expectNamesRelay(error: unknown): void {
   expect(message).toContain(UNREACHABLE_RELAY_URL);
   expect(message).toMatch(/\(error \d+: [^)]+\)/);
   expect(message).not.toContain("timed out");
+  expect(failureCauseOf(error)).toEqual({
+    kind: "no-direct-connection",
+    relay: "turn",
+  });
 }
 
 test(
@@ -164,16 +170,18 @@ test(
       expect(failure).toBeInstanceOf(Error);
       expect(failedWithDefaultRelayOff(failure)).toBe(true);
       expect((failure as Error).message).not.toContain(
-        ACCEPTOR_DEFAULT_RELAY_OFF_REMEDY,
+        DEFAULT_RELAY_SWITCH_LABEL,
       );
       const alert = failureFor("exchange", failure, {
         channel: "browser",
         seat: "acceptor",
       });
-      expect(alert.message).toContain(ACCEPTOR_DEFAULT_RELAY_OFF_REMEDY);
-      expect(alert.message).toContain("turn it on under Connection settings");
-      expect(alert.reportedCause).not.toContain(
-        ACCEPTOR_DEFAULT_RELAY_OFF_REMEDY,
+      expect(alert.title).toBe(NO_DIRECT_CONNECTION_TITLE);
+      expect(alert.retryStep).toContain(
+        `Turn on "${DEFAULT_RELAY_SWITCH_LABEL}" below`,
+      );
+      expect(alert.reportedCause).toBe(
+        "timed out opening a connection to the inviter",
       );
     } finally {
       inviterPeer.destroy();

@@ -38,7 +38,7 @@ Every line has a schema-version field so the version is observable from any sing
 | Field | Type | Value | Meaning |
 | ----- | ---- | ----- | ------- |
 | `v` | integer | `1` | Event-stream schema version. Starts at 1. Bumped on any breaking change to an event's field layout or to the classification rules below; an additive field need not bump it. |
-| `type` | string | one of `stages`, `stage`, `stageEnd`, `partnerProgress`, `ownProgress`, `warning`, `metrics`, `result`, `error` | The event discriminant. This party owns every value; none is partner-derived, so a consumer can switch on it safely. |
+| `type` | string | one of `stages`, `stage`, `stageEnd`, `partnerReached`, `partnerProgress`, `ownProgress`, `warning`, `metrics`, `result`, `error` | The event discriminant. This party owns every value; none is partner-derived, so a consumer can switch on it safely. |
 
 A field added to an existing event is additive and does not bump `v`. Every field a consumer already reads keeps its name, its type and its meaning, and a consumer written against the version before it ignores a key it does not know, as it ignores any other. `warning` `source` is the worked case: a supervisor written before that field existed goes on reading `message` exactly as it did. A bump is for what an older consumer would read WRONG -- a field removed or renamed, a type or unit changed, or a change to the rules deciding which value an existing field takes. A value added to the [warning source registry](#warning-sources) is additive on the same reading, so a consumer switching on `source` treats a value it does not recognize as a notice it does not know rather than as a malformed line. A new event `type` is additive too: a consumer skips a line whose `type` it does not recognize, so it reads every event it knows as before.
 
@@ -84,6 +84,18 @@ Emitted when a protocol stage completes, stating how long it ran so a supervisor
 
 ```json
 {"v":1,"type":"stageEnd","id":"stage 1 / 2","durationMs":1234}
+```
+
+### `partnerReached`
+
+The partner is online and no connection to it has opened yet, on a `webrtc` connection: its session description arrived through the coordination server, and this party is trying to connect to it directly or through a TURN relay.
+It is emitted at most once a run, when the first description arrives, and later attempts emit no other.
+The first `stage` event after it, or the terminal event, ends what it states.
+A partner that this party meets only at a WebSocket relay raises none, and neither does a file-sync run.
+The event has no field of its own.
+
+```json
+{"v":1,"type":"partnerReached"}
 ```
 
 ### `partnerProgress`
@@ -382,6 +394,7 @@ The object holds a `kind`, one of the allowlist below (`FAILURE_CAUSE_KINDS`), a
 | `coordination-key-refused` | none | The coordination server refused the API key this party presented (`connection.server.key`). |
 | `coordination-certificate-unverified` | `check` (one of `failed`, `skipped-proxy`) | The connection to a `wss://` coordination server failed before it accepted this party, and its TLS certificate did not verify on this host (`failed`), or was not checked because the connection went through a proxy the check does not use (`skipped-proxy`). With `failed` the CLI exits 77 under the `security` category; with `skipped-proxy` it exits 69 under the `exchange` category. |
 | `partner-left-before-start` | `at` (one of `coordination-server`, `relay`) | The partner left the coordination server before the connection to it opened, or the WebSocket relay before the exchange started. |
+| `no-direct-connection` | `relay` (`turn`, `websocket`, `left-out`, or `none`) | On a `webrtc` connection, both parties were online and exchanged session descriptions, and no network path between them opened a data channel: the peer connection failed, or the channel did not open in its budget ([WEBRTC_TRANSPORT.md](WEBRTC_TRANSPORT.md#ice)). A run whose wait for the partner then runs out, after an attempt that reached the partner, ends on this cause too. `relay` is what this party's run had of a relay: `turn` where it listed a TURN relay, its own or the invitation's; `websocket` where it listed WebSocket relays alone; `left-out` where it listed none because `allowed_relays` left one out; `none` otherwise. The CLI exits 69. The `message` names what ended the attempt and the ICE candidates. |
 | `turn-key-refused` | `provider` (one of `cloudflare`), `status` (one of `401`, `403`, `404`) | On a `webrtc` connection whose `turn` list names a relay provider, the provider answered this party's request for a TURN credential with `status`, refusing the TURN key id (`key_id`) or its API token (`api_token`) ([RELAY_CREDENTIALS.md](RELAY_CREDENTIALS.md#provider-minted-credentials)). The CLI exits 64. |
 | `turn-credential-not-minted` | `provider` (one of `cloudflare`), `failure` (one of `refused`, `no-connection`, `no-answer`, `not-ice-servers`, `no-usable-server`), and for `refused`: `status` (non-negative integer); for `no-answer`: `timedOutMs` (non-negative integer) | On a `webrtc` connection whose `turn` list names a relay provider, the provider issued this party no TURN credential: it answered with another status outside 2xx (`refused`), could not be reached (`no-connection`), did not answer within `timedOutMs` (`no-answer`), answered with something other than a list of ICE servers (`not-ice-servers`), or listed no `turns:` url on its own host with a credential (`no-usable-server`). The CLI exits 69. |
 | `relay-key-refused` | `state` (one of `not-enrolled`, `other-key`, `other-key-after-rotation`), `relaySource` (optional; one of `own`, `invitation`) | A WebSocket relay refused this party's proof: it holds no key for this exchange (`not-enrolled`), or holds a key other than the one this party's shared secret derives (`other-key`). `other-key-after-rotation` is `other-key` where this party's key file shows a run that stopped before both parties saved a new shared secret, so the relay's key may be the one the partner's secret derives. `relaySource` is as in a `relay-connection-failed` cause. |
@@ -487,7 +500,7 @@ The human line agrees with the code. Every internal fault that reaches an exit-7
 
 ## Terminal-event guarantees
 
-Exactly one terminal event -- a `result` when the exchange and the local output stage completed, or one classified `error` on an organic failure -- is emitted per run. It is the last event on the stream. The `stages`, `stage`, `stageEnd`, `partnerProgress`, `ownProgress`, `warning`, and `metrics` events that precede it are progress and summary, not outcome. The one `metrics` event is emitted immediately before the terminal event, so a supervisor reads the run's operational counters on the line just above the outcome.
+Exactly one terminal event -- a `result` when the exchange and the local output stage completed, or one classified `error` on an organic failure -- is emitted per run. It is the last event on the stream. The `stages`, `stage`, `stageEnd`, `partnerReached`, `partnerProgress`, `ownProgress`, `warning`, and `metrics` events that precede it are progress and summary, not outcome. The one `metrics` event is emitted immediately before the terminal event, so a supervisor reads the run's operational counters on the line just above the outcome.
 
 The terminal event means the run's outcome is decided and nothing it owed to disk is outstanding: every local artifact is written before it. The transport's close is what follows it. That close is bounded by the ceiling for its channel and can outlive a consumer that stopped reading, which is why the outcome goes out first, and why **no event is written after the terminal event on any path**: a write attempted after it -- by the close, or by anything raised beside the close -- is refused by the writer and noted on the operator log, and what the refused notice had to say reaches the operator through the log call at its own site. A supervisor that reads the terminal event and then kills the process group takes only that close with it, which the notice of an overrun already describes as abandoned. On `filedrop` and `sftp` in delete mode that close is also what removes this party's own protocol files from the exchange directory ([FILE_SYNC.md](FILE_SYNC.md), `responsibleFiles`), so a kill leaves them for `--sweep-exchange-files` on the next run to clear, as an overrun's own notice asks.
 

@@ -70,6 +70,15 @@ connection:
   role: inviter
 ```
 
+**If a firewall may block a direct connection:** your two networks connect directly on WebRTC, and some do not allow it. A relay passes the encrypted exchange between them, and a relay on one side is often enough. Its operator learns both of your network addresses and cannot read the exchange. To use one, add it to the `connection:` block before you create the invitation, which then names it for your partner too:
+
+```yaml
+  turn:
+    - url: turns:relay.example.org:443?transport=tcp
+```
+
+Which relays work and what each needs: [TURN](../../docs/CLI.md#turn). Your partner can turn one on from their side instead, and you can add yours after a run that did not connect (step 6).
+
 :::
 
 You should see: `wrote a configuration template to ./alcove.yaml`.
@@ -201,6 +210,7 @@ Your partner's `alcove exchange` runs it if they accepted with `--no-run`, as [A
 You should see: `exchange complete: 10 records matched, result written to` the results file, with your own count, and the command exits 0. If the terms give you no result, you see `exchange complete: no result file for you under the agreed terms; exchange record written to ...` instead, also with exit 0.
 
 - **Your partner never arrives:** after 1 hour (10 minutes on WebRTC) the run exits 69 and says your partner did not arrive. The key file is unchanged; run again.
+- **No direct connection (WebRTC):** the run exits 69 and says you were both online but your networks blocked a direct connection. Ask your partner to turn on a relay: in the web app, **Use this site's relay server**, shown beside **Try again**; on the command line or the console, `turn` in their `alcove.yaml`. Then both of you run again with the same key files. If they cannot, add `turn` on your side as in step 2; they need no new invitation.
 - **The server refuses your password or key:** after 3 retries the run exits 69 with `All configured authentication methods failed`. Fix the credential; running again unchanged does not help.
 - **The run is interrupted:** it may print `Retry the exchange with the same key file; if authentication fails on retry, ask your partner for a new invitation.` Either way, run again with the same key file. If this run's results file is already there, the exchange had completed: do not run it again.
 - **Any other failure** prints the error and the next step, and exits with a code from [Exit codes](./cli-schedule.md#exit-codes).

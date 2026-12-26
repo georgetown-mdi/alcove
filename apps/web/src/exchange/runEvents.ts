@@ -11,6 +11,7 @@ import {
   runWithMatching,
   runWithOwnProgress,
   runWithPartnerProgress,
+  runWithPartnerReached,
   runWithPartnerWait,
   runWithPsiProgress,
   runWithStage,
@@ -120,6 +121,7 @@ export function buildRunEvents({
       setRun((current) => runWithPsiProgress(current, progress, new Date())),
     onOwnProgress: (shown) =>
       setRun((current) => runWithOwnProgress(current, shown)),
+    onPartnerReached: () => setRun(runWithPartnerReached),
     onPartnerProgress: (percent) =>
       setRun((current) => runWithPartnerProgress(current, percent)),
     onPartnerWait: (waiting) =>

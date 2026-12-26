@@ -354,6 +354,7 @@ test("an empty relay list opens WebRTC alone and dials no relay socket", async (
   await settle();
   expect(webRtcDials).toHaveLength(1);
   expect(webRtcDials[0]).not.toHaveProperty("onPathFailed");
+  expect(webRtcDials[0]).not.toHaveProperty("webSocketRelayListed");
   expect(socketFactory).not.toHaveBeenCalled();
 });
 
@@ -390,6 +391,7 @@ async function openOverRelay(options: {
     onIdTaken: () => void;
     onPathFailed: (failure: WebRtcPathFailure) => void;
   };
+  expect(dial).toHaveProperty("webSocketRelayListed", true);
   if (options.idTaken) dial.onIdTaken();
   dial.onPathFailed("signaling-unreachable");
   relay.open();

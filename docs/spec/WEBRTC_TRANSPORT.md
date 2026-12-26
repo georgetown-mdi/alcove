@@ -1089,13 +1089,18 @@ nothing stating that it had -- the reason `authentication` is strict as well
 (`packages/connection-settings/src/connection.ts`).
 
 A CLI rendezvous that fails with both parties present -- the peer connection
-reporting `failed`, or the channel-open budget running out -- reports the
+reporting `failed`, or the channel-open budget running out -- fails with the
+[`no-direct-connection`](CLI_EVENTS.md#the-failure-cause) cause, whose
+`relay` states what the run had of a relay, and names which of the two it was
+as the first link of its cause chain. Beneath that it reports the
 candidate types this side gathered, the types the partner sent, and how many
 candidate pairs were tried, each on a labelled cause link of its own, so a
 relay that was never gathered is distinguishable from one that was and still
-found no path. A rendezvous that ends on the rendezvous budget, on the
-partner's `LEAVE`, or on the data channel closing before it opened reports no
-candidate detail. What an operator does with that answer is in [CLI.md](../CLI.md#webrtc-exchanges).
+found no path. A rendezvous whose budget runs out after an earlier attempt
+reached the partner fails with the same cause and that attempt's report, whose
+first link adds that the wait then ended. One whose budget runs out with no
+attempt having reached the partner, or that ends on the partner's `LEAVE` or on
+the data channel closing before it opened, reports no candidate detail. What an operator does with that answer is in [CLI.md](../CLI.md#webrtc-exchanges).
 
 `connection.provider_options` is inert on this channel: no transport on either
 side reads it, so no key in it reaches the PeerJS client, the peer connection,

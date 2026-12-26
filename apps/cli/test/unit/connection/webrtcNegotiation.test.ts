@@ -8,7 +8,11 @@ import {
   ConnectionError,
   InternalConsistencyError,
 } from "@alcove/errors/errors";
-import { failureCauseOf } from "@alcove/failure-causes/failureCause";
+import {
+  failureCauseOf,
+  failureCauseSentence,
+  type NoDirectConnectionRelay,
+} from "@alcove/failure-causes/failureCause";
 import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
 import { setDiagnosticSink, setLogLevel } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -314,6 +318,12 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
+interface ScriptedIceServer {
+  urls: string;
+  username?: string;
+  credential?: string;
+}
+
 /** Start a rendezvous with scripted transports; resolve once both are wired. */
 async function startRendezvous(options: {
   role: "inviter" | "acceptor";
@@ -330,8 +340,10 @@ async function startRendezvous(options: {
   attemptOfferQuietMs?: number;
   idTakenRetryWindowMs?: number;
   /** The ICE servers the harness configures; absent is the harness's one STUN entry. */
-  iceServers?: Array<{ urls: string }>;
+  iceServers?: Array<ScriptedIceServer>;
   relaysLeftOut?: string[];
+  webSocketRelayListed?: boolean;
+  webSocketRelaysLeftOut?: string[];
   signal?: AbortSignal;
   /**
    * Whether the broker confirms the registration with `OPEN`. A test of the
@@ -351,6 +363,7 @@ async function startRendezvous(options: {
   /** Shared with another rendezvous so the two derive the same pair of ids. */
   sharedSecret?: string;
   onRegistered?: () => void;
+  onPartnerReached?: () => void;
   onPathFailed?: (failure: WebRtcPathFailure) => void;
 }): Promise<{
   socket: ScriptedSocket;
@@ -403,6 +416,8 @@ async function startRendezvous(options: {
     attemptOfferQuietMs: options.attemptOfferQuietMs,
     idTakenRetryWindowMs: options.idTakenRetryWindowMs,
     relaysLeftOut: options.relaysLeftOut,
+    webSocketRelayListed: options.webSocketRelayListed,
+    webSocketRelaysLeftOut: options.webSocketRelaysLeftOut,
     signal:
       options.signal === undefined
         ? teardown.signal
@@ -410,6 +425,7 @@ async function startRendezvous(options: {
     attemptIceServers: options.attemptIceServers,
     certificateProbe: options.certificateProbe,
     onRegistered: options.onRegistered,
+    onPartnerReached: options.onPartnerReached,
     onPathFailed: options.onPathFailed,
     peerConnectionFactory: (configuration) => {
       const built = peers.length === 0 ? peer : new ScriptedPeer();
@@ -877,7 +893,7 @@ test("a channel that never opens after the answer fails at the open ceiling", as
     (err: unknown) => err,
   );
   expect(failure).toBeInstanceOf(Error);
-  const { message } = failure as Error;
+  const message = sanitizeErrorForDisplay(failure);
   expect(message).toMatch(
     /did not open within 0.1s after the exchange partner's session description arrived/,
   );
@@ -1732,6 +1748,63 @@ test("a relay gathered that still found no path is reported apart", async () => 
   expect(rendered).toContain("candidate pairs: 1 tried, none succeeded");
 });
 
+const A_TURN_SERVER = [
+  { urls: "turn:relay.example.org", username: "u", credential: "c" },
+];
+
+test.each<{
+  relay: NoDirectConnectionRelay;
+  run: string;
+  options: Pick<
+    Parameters<typeof failureWithUnreadableStats>[0],
+    | "iceServers"
+    | "relaysLeftOut"
+    | "webSocketRelayListed"
+    | "webSocketRelaysLeftOut"
+  >;
+}>([
+  { relay: "none", run: "no server", options: {} },
+  {
+    relay: "none",
+    run: "a STUN server",
+    options: { iceServers: [{ urls: "stun:stun.example.org" }] },
+  },
+  {
+    relay: "turn",
+    run: "a TURN server beside a WebSocket relay",
+    options: { iceServers: A_TURN_SERVER, webSocketRelayListed: true },
+  },
+  {
+    relay: "websocket",
+    run: "a WebSocket relay",
+    options: { webSocketRelayListed: true },
+  },
+  {
+    relay: "left-out",
+    run: "a TURN server its allowed relays left out",
+    options: { relaysLeftOut: ["turn:relay.example.org"] },
+  },
+  {
+    relay: "left-out",
+    run: "a WebSocket relay its allowed relays left out",
+    options: { webSocketRelaysLeftOut: ["wss://relay.example.org"] },
+  },
+])(
+  "both ways no path forms name the no-direct-connection cause with relay $relay for a run with $run",
+  async ({ relay, options }) => {
+    const cause = { kind: "no-direct-connection", relay } as const;
+    for (const path of ["connection-failed", "channel-open-ceiling"] as const) {
+      const { error } = await failureWithUnreadableStats({
+        statsAnswer: "throws",
+        path,
+        ...options,
+      });
+      expect(failureCauseOf(error)).toEqual(cause);
+      expect(error.message).toBe(failureCauseSentence(cause));
+    }
+  },
+);
+
 test("the channel-open ceiling reports the same diagnosis", async () => {
   const { socket, peer, session, inviterId } = await startRendezvous({
     role: "acceptor",
@@ -1764,12 +1837,18 @@ async function failureWithUnreadableStats(options: {
   statsAnswer: Exclude<ScriptedPeer["statsAnswer"], "never-settles">;
   path: "connection-failed" | "channel-open-ceiling";
   relaysLeftOut?: string[];
+  webSocketRelayListed?: boolean;
+  webSocketRelaysLeftOut?: string[];
+  iceServers?: Array<ScriptedIceServer>;
 }): Promise<{ error: ConnectionError; elapsedMs: number }> {
   const { socket, peer, session, inviterId } = await startRendezvous({
     role: "acceptor",
     channelOpenTimeoutMs: 100,
     rendezvousTimeoutMs: 30_000,
     relaysLeftOut: options.relaysLeftOut,
+    webSocketRelayListed: options.webSocketRelayListed,
+    webSocketRelaysLeftOut: options.webSocketRelaysLeftOut,
+    iceServers: options.iceServers,
   });
   peer.statsAnswer = options.statsAnswer;
   const startedAt = Date.now();
@@ -1787,6 +1866,11 @@ async function failureWithUnreadableStats(options: {
   return { error: error as ConnectionError, elapsedMs: Date.now() - startedAt };
 }
 
+const NO_DIRECT_CONNECTION = {
+  kind: "no-direct-connection",
+  relay: "none",
+} as const;
+
 /** What every failure reporting no candidate report at all has in common. */
 function expectUndiagnosedFailure(
   error: ConnectionError,
@@ -1794,8 +1878,10 @@ function expectUndiagnosedFailure(
 ): void {
   expect(error).toBeInstanceOf(ConnectionError);
   expect(error.kind).toBe("transport");
-  expect(error.message).toContain(summary);
-  expect(error.cause).toBeUndefined();
+  expect(failureCauseOf(error)).toEqual(NO_DIRECT_CONNECTION);
+  expect(error.message).toBe(failureCauseSentence(NO_DIRECT_CONNECTION));
+  expect((error.cause as Error).message).toContain(summary);
+  expect((error.cause as Error).cause).toBeUndefined();
   expect(sanitizeErrorForDisplay(error)).not.toContain("candidates gathered");
 }
 
@@ -2796,7 +2882,7 @@ test("an inviter offered a new connection after answering answers it in a new at
   expect(lines.some((line) => line.includes("has not connected"))).toBe(false);
 });
 
-test("a partner that starts over past the deadline, in the last attempt's channel-open budget, ends the wait as one that never arrived", async () => {
+test("a partner that starts over past the deadline, in the last attempt's channel-open budget, ends the wait as no direct connection", async () => {
   holdAttemptClock();
   const { socket, sockets, session, acceptorId } = await startRendezvous({
     role: "inviter",
@@ -2817,12 +2903,49 @@ test("a partner that starts over past the deadline, in the last attempt's channe
     () => expect.unreachable("the wait should have failed"),
     (err: unknown) => err,
   );
-  expect(failureCauseOf(failure)).toEqual({
-    kind: "partner-never-arrived",
-    channel: "webrtc",
-    waitedMs: ONE_MINUTE_MS,
-  });
+  expect(failureCauseOf(failure)).toEqual(NO_DIRECT_CONNECTION);
+  expect((failure as Error).message).toBe(
+    failureCauseSentence(NO_DIRECT_CONNECTION),
+  );
+  expect(((failure as Error).cause as Error).message).toContain(
+    "this run's wait of 1 minute then ended with no connection",
+  );
   expect(sockets).toHaveLength(1);
+});
+
+test("a wait that runs out after an attempt reached the partner reports that attempt, not a partner who never arrived", async () => {
+  holdAttemptClock();
+  const { socket, sockets, peers, session, inviterId } = await startRendezvous({
+    role: "acceptor",
+    attemptMs: ONE_MINUTE_MS,
+    rendezvousTimeoutMs: 2 * ONE_MINUTE_MS,
+    channelOpenTimeoutMs: 10_000,
+  });
+  peers[0].stats = iceStats([
+    { type: "local-candidate", id: "L1", candidateType: "host" },
+  ]);
+  answer(socket, inviterId, offeredConnectionIds(socket)[0]);
+  await waitFor(
+    () => peers[0].remoteDescriptions.length === 1,
+    NEGOTIATION_POLL,
+  );
+  await vi.advanceTimersByTimeAsync(11_000);
+  await settleRegistration(sockets, 2);
+  expect(await settlementOf(session)).toBe("waiting");
+  await vi.advanceTimersByTimeAsync(2 * ONE_MINUTE_MS);
+
+  const failure = await session.then(
+    () => expect.unreachable("the wait should have failed"),
+    (err: unknown) => err,
+  );
+  expect(failureCauseOf(failure)).toEqual(NO_DIRECT_CONNECTION);
+  expect(peers.slice(1).flatMap((peer) => peer.remoteDescriptions)).toEqual([]);
+  const report = sanitizeErrorForDisplay(failure);
+  expect(report).toContain("did not open within 10s");
+  expect(report).toContain(
+    "this run's wait of 2 minutes then ended with no connection",
+  );
+  expect(report).toContain("no relay candidate gathered; 1 (host)");
 });
 
 test("a later attempt of an inviter whose partner never offered names the wait", async () => {
@@ -3090,6 +3213,60 @@ test("an attempt started by an unopened channel under a minute in names the chan
   expect(lines.some((line) => line.includes("has not connected"))).toBe(false);
 });
 
+// --- the partner reached with no channel open -------------------------------
+
+test.each(["inviter", "acceptor"] as const)(
+  "the partner is reported reached once, at its first session description, as the %s",
+  async (role) => {
+    captureDiagnostics();
+    holdAttemptClock();
+    const reached = vi.fn();
+    const { sockets, peers, session, inviterId, acceptorId } =
+      await startRendezvous({
+        role,
+        attemptMs: ONE_MINUTE_MS,
+        rendezvousTimeoutMs: TEN_MINUTES_MS,
+        onPartnerReached: reached,
+      });
+    expect(reached).not.toHaveBeenCalled();
+    for (const attempt of [0, 1]) {
+      if (role === "inviter")
+        offer(sockets[attempt], acceptorId, `dc_${attempt}`);
+      else {
+        await waitFor(
+          () => sockets[attempt].ofType(BROKER_MESSAGE.offer).length === 1,
+          NEGOTIATION_POLL,
+        );
+        answer(
+          sockets[attempt],
+          inviterId,
+          offeredConnectionIds(sockets[attempt])[0],
+        );
+      }
+      await waitFor(
+        () => peers[attempt].remoteDescriptions.length === 1,
+        NEGOTIATION_POLL,
+      );
+      expect(reached).toHaveBeenCalledTimes(1);
+      peers[attempt].failConnection();
+      await settleRegistration(sockets, attempt + 2);
+    }
+    expect(await settlementOf(session)).toBe("waiting");
+    expect(reached).toHaveBeenCalledTimes(1);
+  },
+);
+
+test("a partner that sends no session description is not reported reached", async () => {
+  const reached = vi.fn();
+  const { session } = await startRendezvous({
+    role: "acceptor",
+    rendezvousTimeoutMs: 100,
+    onPartnerReached: reached,
+  });
+  await renderedFailure(session);
+  expect(reached).not.toHaveBeenCalled();
+});
+
 // --- path failures a fallback starts on -------------------------------------
 
 test("a failed peer connection reports a path failure before the wait fails", async () => {
@@ -3100,7 +3277,7 @@ test("a failed peer connection reports a path failure before the wait fails", as
   });
   peer.failConnection();
   expect(failures).toEqual(["connection-failed"]);
-  await expect(session).rejects.toThrow("no network path");
+  expect(await renderedFailure(session)).toContain("no network path");
 });
 
 test("the channel-open ceiling on the last attempt reports a path failure", async () => {
@@ -3112,7 +3289,7 @@ test("the channel-open ceiling on the last attempt reports a path failure", asyn
     onPathFailed: (failure) => failures.push(failure),
   });
   answer(socket, inviterId, offeredConnectionIds(socket)[0]);
-  await expect(session).rejects.toThrow("did not open within 0.1s");
+  expect(await renderedFailure(session)).toContain("did not open within 0.1s");
   expect(failures).toEqual(["channel-not-opened"]);
 });
 
@@ -3179,10 +3356,10 @@ test("a channel that closes unopened while the last attempt's failed connection 
     role: "acceptor",
     rendezvousTimeoutMs: 2_000,
   });
-  const failed = expect(session).rejects.toThrow("no network path");
+  const failed = renderedFailure(session);
   peer.failConnection();
   peer.channels[0].onclose?.();
-  await failed;
+  expect(await failed).toContain("no network path");
 });
 
 test("a peer connection that fails on an attempt another follows starts the next attempt, as the inviter", async () => {
@@ -3226,7 +3403,7 @@ test("a peer connection that fails on the last attempt fails the wait with the d
     NEGOTIATION_POLL,
   );
   peer.failConnection();
-  await expect(session).rejects.toThrow("no network path");
+  expect(await renderedFailure(session)).toContain("no network path");
   expect(failures).toEqual(["connection-failed"]);
   expect(sockets).toHaveLength(1);
 });

@@ -255,6 +255,22 @@ describe("createServerJobExchangeDriver event mapping", () => {
     ]);
   });
 
+  test("a partnerReached event reaches onPartnerReached", async () => {
+    const { client } = scriptedClient([
+      { v: 1, type: "partnerReached" },
+      result(true),
+    ]);
+    const driver = createServerJobExchangeDriver(driverConfig(), client);
+    const onPartnerReached = vi.fn();
+
+    await driver.run({
+      ...driverEvents(new AbortController().signal),
+      onPartnerReached,
+    });
+
+    expect(onPartnerReached).toHaveBeenCalledTimes(1);
+  });
+
   test("a partnerProgress event reaches onPartnerProgress, and one with no figure clears it", async () => {
     const { client } = scriptedClient([
       { v: 1, type: "partnerProgress", percent: 40 },

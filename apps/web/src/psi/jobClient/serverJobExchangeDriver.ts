@@ -1834,6 +1834,7 @@ async function consumeJobStream(
     onError,
     onWarning,
     onNotice,
+    onPartnerReached,
     onPartnerProgress,
     onOwnProgress,
   }: ExchangeDriverEvents<RunOutputs>,
@@ -1878,6 +1879,9 @@ async function consumeJobStream(
           }
           break;
         }
+        case "partnerReached":
+          onPartnerReached?.();
+          break;
         case "partnerProgress": {
           // The partner's figure, checked again here: anything but an integer
           // from 0 to 100 clears the figure rather than reaching the screen.

@@ -358,6 +358,10 @@ test("every emitted cause passes the allowlist a consumer checks it against", ()
     { kind: "coordination-certificate-unverified", check: "skipped-proxy" },
     { kind: "partner-left-before-start", at: "coordination-server" },
     { kind: "partner-left-before-start", at: "relay" },
+    { kind: "no-direct-connection", relay: "none" },
+    { kind: "no-direct-connection", relay: "turn" },
+    { kind: "no-direct-connection", relay: "websocket" },
+    { kind: "no-direct-connection", relay: "left-out" },
     { kind: "turn-key-refused", provider: "cloudflare", status: 403 },
     {
       kind: "turn-credential-not-minted",

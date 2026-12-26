@@ -128,7 +128,7 @@ export function StatusPanel({
             >
               <span className={styles.tick} aria-hidden="true" />
               <span>
-                {visit.label}
+                {visit === lastVisit ? currentStageLabel(run) : visit.label}
                 {visit.completedAt !== undefined && (
                   <>
                     {" - done "}

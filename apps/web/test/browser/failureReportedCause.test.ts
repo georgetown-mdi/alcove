@@ -12,7 +12,7 @@ import {
   recordRelaysLeftOut,
   withPeerRelaysLeftOut,
 } from "@psi/transport/iceGathering";
-import { INVITER_DEFAULT_RELAY_OFF_REMEDY } from "@psi/transport/defaultRelaySwitch";
+import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
 import { RelayedTerminalError } from "@psi/jobClient/serverJobExchangeDriver";
 import { failureFor } from "@exchange/runFailure";
 
@@ -156,7 +156,7 @@ test("a long report scrolls under a label that stays put", async () => {
   expect(report.contains(label)).toBe(false);
 });
 
-test("a connection that did not open with this site's relay switched off names the switch in the alert's own message", async () => {
+test("a connection that did not open with this site's relay switched off names the switch in its step, not in the message or the report", async () => {
   const peer = {};
   recordRelaysLeftOut(peer, [], true);
   const error = withPeerRelaysLeftOut(
@@ -181,7 +181,9 @@ test("a connection that did not open with this site's relay switched off names t
     return { message: shown, report: reported };
   });
 
-  expect(message.textContent).toContain(INVITER_DEFAULT_RELAY_OFF_REMEDY);
+  expect(message.textContent).toBe(failure.message);
   expect(message.contains(report)).toBe(false);
   expect(report.textContent).toBe("Negotiation of connection failed.");
+  expect(failure.retryStep).toContain(DEFAULT_RELAY_SWITCH_LABEL);
+  expect(app.container.textContent).not.toContain(DEFAULT_RELAY_SWITCH_LABEL);
 });

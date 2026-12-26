@@ -41,6 +41,9 @@ Read each section against what you agreed on:
 
 Open **Other details** and leave **Let several of my records match one of my partner's** unticked unless you agreed otherwise. **Other details** also lists the personal data used, any allowed-character rules your partner set, and notes on fields with several values per record: ask your partner about anything you did not agree on.
 If the screen says your partner signs receipts, you must sign too, or the exchange is refused. If this browser has a signing key, the screen shows its name and fingerprint, and there is nothing to tick. If not, tick **Turn on signed receipts**. If you have a signing key from another computer or browser, choose **Load a signing key from a file** and pick it. Where there was nothing to tick, that button is under **Signed receipt** on the **Confirm your columns** screen.
+
+**If a firewall may block a direct connection:** except over SFTP, your two networks connect directly, and some do not allow it. A relay passes the encrypted exchange between them, and a relay on one side is often enough. Its operator learns both of your network addresses and cannot read the exchange. If the invitation names one, your browser uses it. Otherwise turn on **Use this site's relay server** under **Connection settings**, below the terms, or choose **Set a relay** to name another ([Connection settings](../../docs/WEB_APP.md#connection-settings)). You can also turn the site's on after a try that did not connect (step 5). Your partner can turn one on from their side instead: in the web app, the same switch on a new invitation; on the command line or the console, `connection.turn` in their `alcove.yaml`.
+
 If anything differs from what you agreed on, stop and ask your partner for a new invitation. Otherwise choose **Continue: consent & your file**.
 
 ### 3. Consent & your file
@@ -82,6 +85,8 @@ Choose **Start exchange**. The status panel shows **Connecting to your partner**
 > Keep this tab open until the exchange completes: closing or reloading either tab stops it for both of you.
 
 Over WebRTC, if your partner's page is not open, the screen shows **Your partner's page did not answer**. Ask your partner to open their invitation page again, then choose **Keep waiting**. If they no longer have it, ask them for a new invitation.
+
+If the screen shows **Your networks did not allow a direct connection**, turn on **Use this site's relay server** in the alert, ask your partner to start their side again, then choose **Try again**. The run uses the same invitation, name and file, so you do not enter them again. If your partner sends a new invitation, accept that one instead and turn the relay on there.
 
 On SFTP, after a declined key or a dropped connection, the alert asks for your password again beside **Try again**. After a refused password or a changed server key, the alert's **Change SFTP connection** goes back to **Confirm your columns**, where you set the connection. The invitation stays valid until it expires.
 

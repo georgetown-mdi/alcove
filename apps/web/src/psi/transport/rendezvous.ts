@@ -449,6 +449,7 @@ interface RegistrationOptions {
   relay?: RelayLocator;
   relaysLeftOut?: ReadonlyArray<string>;
   defaultRelayOff?: boolean;
+  websocketRelays?: ReadonlyArray<unknown>;
   peerFactory?: PeerFactory;
   registrationTimeoutMs?: number;
   totalTimeoutMs?: number;
@@ -486,6 +487,7 @@ async function registerPeer(
       peer,
       options?.relaysLeftOut ?? [],
       options?.defaultRelayOff === true,
+      (options?.websocketRelays?.length ?? 0) > 0,
     );
     try {
       await waitForPeerOpen(peer, { signal, timeoutMs });

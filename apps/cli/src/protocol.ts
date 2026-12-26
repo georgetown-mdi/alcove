@@ -1124,6 +1124,7 @@ async function openRunTransport(params: {
         ...build.webRtcDial.options,
         signal: interrupted.signal,
         onRegistered: onSignalingRegistered,
+        onPartnerReached: () => emit((e) => e.partnerReached()),
         onIdHeld: (notice) => {
           log.warn(notice);
           emit((e) => e.warning("coordinationIdHeld", notice));
@@ -2910,6 +2911,8 @@ export async function runProtocol(
         auth.keyStore.kind === "file" &&
         auth.saveKeyFileExclusively !== true &&
         auth.keyFileWrittenThisRun !== true,
+      accepting:
+        connection.channel === "webrtc" && connection.role === "acceptor",
     });
     if (auth !== null) markKeyStoreKind(err, auth.keyStore.kind, onlineSetup);
     markInactivityLimitRun(err, {

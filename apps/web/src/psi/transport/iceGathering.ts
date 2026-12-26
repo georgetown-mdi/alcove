@@ -1,3 +1,7 @@
+import {
+  markFailureCause,
+  noDirectConnectionRelay,
+} from "@alcove/failure-causes/failureCause";
 import { ConnectionError } from "@alcove/errors/errors";
 
 import { ALLOWED_RELAYS_REMEDY } from "./relayRestriction";
@@ -42,12 +46,19 @@ export interface IceGatheringRecord {
   /** Whether the run left out the build's default relay because the
    * exchange has it switched off. */
   defaultRelayOff: boolean;
+  /** Whether the run lists a WebSocket relay. */
+  webSocketRelayListed: boolean;
+  /** Whether the partner's session description arrived, which only a partner
+   * who is online sends. */
+  partnerDescribed: () => boolean;
 }
 
-/** What a run left out of the relays it lists. */
+/** What a run left out of the relays it lists, and whether it lists a
+ * WebSocket relay, which its peer connection does not name. */
 interface RunRelaysLeftOut {
   relaysLeftOut: ReadonlyArray<string>;
   defaultRelayOff: boolean;
+  webSocketRelayListed: boolean;
 }
 
 /** How many relay errors one record keeps; a relay entry holds a few urls. */
@@ -82,13 +93,19 @@ const PEER_CONNECTION_ERROR_TYPES: ReadonlySet<string> = new Set([
  * and whether it left out the default relay because it is switched off, so a
  * connection of it that does not open names the urls, and is
  * {@link failedWithDefaultRelayOff} where the default relay was left out.
+ * `webSocketRelayListed` is stated in the cause of a failure to form a path.
  */
 export function recordRelaysLeftOut(
   peer: object,
   relaysLeftOut: ReadonlyArray<string>,
   defaultRelayOff = false,
+  webSocketRelayListed = false,
 ): void {
-  relaysLeftOutByPeer.set(peer, { relaysLeftOut, defaultRelayOff });
+  relaysLeftOutByPeer.set(peer, {
+    relaysLeftOut,
+    defaultRelayOff,
+    webSocketRelayListed,
+  });
 }
 
 function isTurnUrl(url: string): boolean {
@@ -137,6 +154,11 @@ export function watchIceGathering(conn: DataConnection): void {
     relayGathered: false,
     gatheringComplete: pc.iceGatheringState === "complete",
     turnErrors: [],
+    // Read off the peer connection held here, since PeerJS drops its own
+    // before a failed open is reported. A test double may lack the property.
+    partnerDescribed: () =>
+      ((pc.remoteDescription as RTCSessionDescription | null | undefined) ??
+        null) !== null,
     ...relaysLeftOutOf(conn),
   };
   records.set(conn, record);
@@ -251,8 +273,7 @@ function relaysLeftOutNote({
  * Whether `error` is a failure to open a peer connection in a run that left
  * out the build's default relay because the exchange has it switched off, so
  * that turning it on may let the exchange connect. Its text does not say so:
- * the failure's alert states a remedy of ./defaultRelaySwitch.ts, or the
- * saved exchange's own, in its own message.
+ * the failure's alert states the step.
  */
 export function failedWithDefaultRelayOff(error: unknown): boolean {
   return error instanceof Error && defaultRelayOffFailures.has(error);
@@ -269,6 +290,7 @@ function markedIfDefaultRelayOff(
 const NOTHING_LEFT_OUT: RunRelaysLeftOut = {
   relaysLeftOut: [],
   defaultRelayOff: false,
+  webSocketRelayListed: false,
 };
 
 /** What the run `conn` belongs to left out of its relays. */
@@ -323,8 +345,43 @@ function gatheringFailureMessage(
   return `${lead} ${subject} ${RELAY_REMEDY}`;
 }
 
+/** Whether `failure` is PeerJS's report that ICE gave up on a connection. */
+function isNegotiationFailure(failure: Error): boolean {
+  return (
+    (failure as { type?: unknown }).type ===
+    ("negotiation-failed" satisfies `${BaseConnectionErrorType.NegotiationFailed}`)
+  );
+}
+
 /**
- * `failure` as the error an unopened `conn` rejects with: a `transport`
+ * `failure` as the error an unopened `conn` rejects with
+ * ({@link unopenedFailure}), marked with the catalog's `no-direct-connection`
+ * cause where the partner's session description arrived and the open then ran
+ * out its time or ICE gave up: both parties were online and no path opened.
+ */
+export function withIceServerFailure(
+  conn: DataConnection,
+  failure: Error,
+  timedOut: boolean,
+): Error {
+  const shown = unopenedFailure(conn, failure, timedOut);
+  const record = records.get(conn);
+  return record !== undefined &&
+    record.partnerDescribed() &&
+    (timedOut || isNegotiationFailure(failure))
+    ? markFailureCause(shown, {
+        kind: "no-direct-connection",
+        relay: noDirectConnectionRelay({
+          turn: record.turnUrls.length > 0,
+          websocket: record.webSocketRelayListed,
+          leftOut: record.relaysLeftOut.length > 0,
+        }),
+      })
+    : shown;
+}
+
+/**
+ * `failure` with what the run's relays add to it: a `transport`
  * {@link ConnectionError} naming the failed relay where
  * {@link relayFailureMessage} finds one; else `failure` with the relays the
  * allowed relays left out and {@link ALLOWED_RELAYS_REMEDY} added to its
@@ -335,7 +392,7 @@ function gatheringFailureMessage(
  * `failure` is not kept as a cause: a PeerJS negotiation error names the
  * remote rendezvous id, and the callers redact only the error they throw.
  */
-export function withIceServerFailure(
+function unopenedFailure(
   conn: DataConnection,
   failure: Error,
   timedOut: boolean,

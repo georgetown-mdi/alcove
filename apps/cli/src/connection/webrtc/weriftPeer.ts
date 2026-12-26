@@ -18,6 +18,7 @@ import {
   failureCauseSentence,
   formatWaitDuration,
   markFailureCause,
+  noDirectConnectionRelay,
 } from "@alcove/failure-causes/failureCause";
 import {
   mintRunRelayCredential,
@@ -66,7 +67,10 @@ import type {
 import type { SignalingCertificateProbe } from "./signalingTls";
 import type { CheckWarning } from "@alcove/cli-contract";
 import type { WebRTCConnectionConfig } from "@alcove/connection-settings/connection";
-import type { FailureCause } from "@alcove/failure-causes/failureCause";
+import type {
+  FailureCause,
+  NoDirectConnectionRelay,
+} from "@alcove/failure-causes/failureCause";
 import type {
   RelayCredential,
   RunRelayConnection,
@@ -483,6 +487,9 @@ export interface WebRtcPeerOptions {
    * them after the TURN urls.
    */
   webSocketRelaysLeftOut?: string[];
+  /** Whether the run lists a WebSocket relay beside this rendezvous; stated in
+   * a failure to form a path. */
+  webSocketRelayListed?: boolean;
   /**
    * Resolves the ICE servers each attempt after the first is built with. Absent,
    * every attempt is built from `iceServers`.
@@ -522,6 +529,11 @@ export interface WebRtcPeerOptions {
    * as a transport failure.
    */
   onRegistered?: () => void;
+  /**
+   * Called once, when the partner's session description first arrives on any
+   * attempt: the partner is online, and no channel to it has opened yet.
+   */
+  onPartnerReached?: () => void;
   /**
    * Called each time the wait meets a failure of the path to the partner, on
    * any attempt: see {@link WebRtcPathFailure}. The wait itself goes on as it
@@ -1400,8 +1412,17 @@ function partnerChannelNotReliableError(): ConnectionError {
  * waits under both secrets at once ({@link openUnderBothSecrets}).
  */
 export async function openWebRtcPeerSession(
-  options: WebRtcPeerOptions,
+  callerOptions: WebRtcPeerOptions,
 ): Promise<WebRtcPeerSession> {
+  let partnerReached = false;
+  const options: WebRtcPeerOptions = {
+    ...callerOptions,
+    onPartnerReached: () => {
+      if (partnerReached) return;
+      partnerReached = true;
+      callerOptions.onPartnerReached?.();
+    },
+  };
   const { role, sharedSecret, previousSharedSecret } = options;
   if (
     role !== "acceptor" ||
@@ -1417,10 +1438,11 @@ export async function openWebRtcPeerSession(
  * rendezvous under each secret, each registering under the acceptor id its
  * secret derives and offering to the inviter id beside it, since an inviter
  * checks that an offer comes from the acceptor id of the secret it holds. The
- * first to open is the session and ends the other. A rendezvous that ends with
- * no partner leaves the outcome to the other, which ends at the same deadline
- * unless a partner it met keeps it going; any other failure ends both, as it
- * would end a single rendezvous. A refusal of either as `ID-TAKEN` is the
+ * first to open is the session and ends the other. A rendezvous whose wait ran
+ * out leaves the outcome to the other, which ends at the same deadline unless
+ * a partner it met keeps it going, and of two waits that ran out the one that
+ * reached the partner is the failure; any other failure ends both, as it would
+ * end a single rendezvous. A refusal of either as `ID-TAKEN` is the
  * run's, so each then checks the key store. Both build from one configured list, so the first logs the lines
  * {@link buildPeerConfiguration} gives for it, once for the run, and the second
  * logs none.
@@ -1472,12 +1494,12 @@ async function openUnderBothSecrets(
   );
   const other = legs[1 - first.index]!;
   const outcome = first.outcome;
-  if (
-    "error" in outcome &&
-    failureCauseOf(outcome.error)?.kind === "partner-never-arrived"
-  ) {
+  if ("error" in outcome && waitRanOut(outcome.error)) {
     const last = await other.opened;
-    if ("error" in last) throw last.error;
+    if ("error" in last)
+      throw failureCauseOf(last.error)?.kind === "partner-never-arrived"
+        ? outcome.error
+        : last.error;
     return last.session;
   }
   other.ended.abort();
@@ -1507,6 +1529,7 @@ async function openRendezvous(
     iceServers,
     relaysLeftOut,
     webSocketRelaysLeftOut,
+    webSocketRelayListed = false,
     attemptIceServers,
     rendezvousTimeoutMs = DEFAULT_RENDEZVOUS_TIMEOUT_MS,
     attemptMs = WEBRTC_ATTEMPT_MS,
@@ -1519,6 +1542,7 @@ async function openRendezvous(
     socketFactory,
     certificateProbe,
     onRegistered,
+    onPartnerReached,
     onPathFailed,
   } = options;
 
@@ -1531,7 +1555,26 @@ async function openRendezvous(
   const startedAt = Date.now();
   const deadline = startedAt + rendezvousTimeoutMs;
 
+  // The last attempt that reached the partner, for a wait that then runs out.
+  let reached:
+    { relay: NoDirectConnectionRelay; path?: UnformedPath } | undefined;
+
   const arrivalTimeout = (): ConnectionError => {
+    if (reached !== undefined) {
+      const waited = formatWaitDuration(rendezvousTimeoutMs);
+      const { summary, details } = reached.path ?? {
+        summary:
+          "the exchange partner's session description arrived, but no data " +
+          "channel opened",
+        details: [],
+      };
+      const error = noDirectConnectionError(reached.relay, {
+        summary: `${summary}; this run's wait of ${waited} then ended with no connection`,
+        details,
+      });
+      waitsRanOut.add(error);
+      return error;
+    }
     const cause = {
       kind: "partner-never-arrived",
       channel: "webrtc",
@@ -1718,6 +1761,13 @@ async function openRendezvous(
       servers,
       attempt === 0 ? notices : SILENT_PEER_CONFIGURATION_NOTICES,
     );
+    const relay = noDirectConnectionRelay({
+      turn: servers?.some(listsTurnUrl) === true,
+      websocket: webSocketRelayListed,
+      leftOut:
+        (relaysLeftOut?.length ?? 0) + (webSocketRelaysLeftOut?.length ?? 0) >
+        0,
+    });
     const negotiation = new Negotiation({
       peer,
       role,
@@ -1729,6 +1779,14 @@ async function openRendezvous(
       arrivalTimeout,
       partnerRestart: previous?.partnerRestart,
       signal,
+      relay,
+      onPartnerReached: () => {
+        reached = { ...reached, relay };
+        onPartnerReached?.();
+      },
+      onPathUnformed: (path) => {
+        reached = { relay, path };
+      },
       onPathFailed,
     });
     let broker: BrokerClient | undefined;
@@ -1866,6 +1924,40 @@ function retryNotice(error: unknown, next: string): string {
     : `${text}; ${next}`;
 }
 
+/** How an attempt that reached the partner failed to form a path: what this
+ * side saw end, and what ICE gathered, received and tried. */
+interface UnformedPath {
+  summary: string;
+  details: ReadonlyArray<string>;
+}
+
+/** The catalog's `no-direct-connection` failure, with `path` as its cause
+ * chain, one link each. */
+function noDirectConnectionError(
+  relay: NoDirectConnectionRelay,
+  { summary, details }: UnformedPath,
+): ConnectionError {
+  const cause: FailureCause = { kind: "no-direct-connection", relay };
+  return markFailureCause(
+    new ConnectionError(failureCauseSentence(cause), "transport", {
+      cause: chainDetailCauses([summary, ...details]),
+    }),
+    cause,
+  );
+}
+
+/** The failures of a wait that ran out after reaching the partner, which are
+ * of the same kind as one attempt's. */
+const waitsRanOut = new WeakSet<Error>();
+
+/** Whether `error` is a wait for the partner that ran out. */
+function waitRanOut(error: unknown): boolean {
+  return (
+    failureCauseOf(error)?.kind === "partner-never-arrived" ||
+    (error instanceof Error && waitsRanOut.has(error))
+  );
+}
+
 interface NegotiationOptions {
   peer: RTCPeerConnection;
   role: RendezvousRole;
@@ -1876,11 +1968,18 @@ interface NegotiationOptions {
   relaysLeftOut?: string[];
   /** See {@link WebRtcPeerOptions.webSocketRelaysLeftOut}; named in a failure. */
   webSocketRelaysLeftOut?: string[];
-  /** The failure the wait's last attempt ends with when the partner never sent a description. */
+  /** The failure the wait's last attempt ends with when the partner sent it no description. */
   arrivalTimeout: () => ConnectionError;
   /** The partner's new connection the attempt before this one ended on, which this one answers. */
   partnerRestart?: PartnerRestart;
   signal?: AbortSignal;
+  /** What the run had of a relay; stated in a failure. */
+  relay: NoDirectConnectionRelay;
+  /** Called when this attempt takes the partner's session description. */
+  onPartnerReached: () => void;
+  /** Called when this attempt reached the partner and ends with no path to it,
+   * and another attempt follows. */
+  onPathUnformed: (path: UnformedPath) => void;
   /** See {@link WebRtcPeerOptions.onPathFailed}. */
   onPathFailed?: (failure: WebRtcPathFailure) => void;
 }
@@ -2104,9 +2203,11 @@ class Negotiation {
   }
 
   /**
-   * Latch a failure of the network path, with what ICE gathered, received and
-   * tried attached as labelled cause links, and the TURN urls `allowed_relays`
-   * left out with the remedy whether or not the stats could be read.
+   * Latch a failure of the network path as the catalog's
+   * `no-direct-connection`, with `summary`, what this side saw end, as the
+   * first link of its cause chain, then what ICE gathered, received and tried
+   * as labelled links, and the TURN urls `allowed_relays` left out with the
+   * remedy whether or not the stats could be read.
    *
    * The failures that reach here -- the peer connection reporting `failed`,
    * and the channel-open deadline -- are all "both parties are present and no
@@ -2117,10 +2218,15 @@ class Negotiation {
    */
   private async failWithIceDiagnosis(summary: string): Promise<void> {
     if (this.failure !== undefined) return;
-    this.fail(await this.iceDiagnosis(summary));
+    this.fail(
+      noDirectConnectionError(
+        this.options.relay,
+        await this.unformedPath(summary),
+      ),
+    );
   }
 
-  private async iceDiagnosis(summary: string): Promise<ConnectionError> {
+  private async unformedPath(summary: string): Promise<UnformedPath> {
     const report = await readIceStats(this.peer, this.options.signal);
     const relaysLeftOut = this.options.relaysLeftOut ?? [];
     const webSocketRelaysLeftOut = this.options.webSocketRelaysLeftOut ?? [];
@@ -2128,13 +2234,7 @@ class Negotiation {
       report === undefined
         ? relaysLeftOutDetails(relaysLeftOut, webSocketRelaysLeftOut)
         : iceFailureDetails(report, relaysLeftOut, webSocketRelaysLeftOut);
-    return new ConnectionError(
-      summary,
-      "transport",
-      details.length === 0
-        ? undefined
-        : { cause: chainDetailCauses(details, undefined) },
-    );
+    return { summary, details };
   }
 
   /**
@@ -2163,10 +2263,14 @@ class Negotiation {
       await this.failWithIceDiagnosis(summary);
       return;
     }
-    const diagnosis = await this.iceDiagnosis(summary);
+    const path = await this.unformedPath(summary);
     if (this.settled) return;
+    if (this.partnerEngaged()) this.options.onPathUnformed(path);
     log.info(
-      `${sanitizeErrorForDisplay(diagnosis)}; starting a new connection attempt`,
+      retryNotice(
+        noDirectConnectionError(this.options.relay, path),
+        "starting a new connection attempt",
+      ),
     );
     this.endUnmet({ cause: "channel-not-opened" });
   }
@@ -2331,6 +2435,7 @@ class Negotiation {
     );
     if (!this.answered) {
       this.answered = true;
+      this.options.onPartnerReached();
       if (offeredId !== undefined) this.connectionId = offeredId;
     } else if (offeredId === undefined || offeredId === this.connectionId) {
       // A repeat means the dialer has not seen this answer yet; re-send rather
@@ -2386,6 +2491,7 @@ class Negotiation {
     // second is caught as a terminal failure, letting a counterparty fail the
     // acceptor's rendezvous by answering twice.
     this.answerAccepted = true;
+    this.options.onPartnerReached();
     this.stopOfferResends();
     await this.peer.setRemoteDescription({
       type: "answer",

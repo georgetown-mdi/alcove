@@ -14,6 +14,7 @@ import {
   PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
+  RELAY_GETS_ROUND_IT,
   SFTP_CONNECTIONS_REFUSED_REMEDY,
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
@@ -29,6 +30,7 @@ import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
+  NO_DIRECT_CONNECTION_TITLE,
   PARTNER_CHANNEL_NOT_RELIABLE_TITLE,
   RELAY_CONNECTION_FAILED_TITLE,
   RELAY_KEY_NOT_REGISTERED_TITLE,
@@ -71,7 +73,12 @@ import {
   WRITE_WITHOUT_RENAMING_LABEL,
 } from "./exchangeFilesModel";
 import { RUN_SIGNED, consoleStartOverStep } from "./partnerCertificateRefusal";
-import { moveOutOfWorkingFolderStep } from "./consoleInvitationModel";
+import {
+  moveOutOfWorkingFolderStep,
+  upperFirst,
+} from "./consoleInvitationModel";
+import { OPEN_CONFIGURATION_LABEL } from "./mountedConfiguration";
+import { RELAY_CHECK_OPEN_LABEL } from "./relayCheckModel";
 
 import type {
   FailureCause,
@@ -308,6 +315,56 @@ const CONSOLE_INVITATION_RELAY_KEY_REFUSED_REMEDIES = {
     "send a new invitation, then try again.",
 } as const;
 
+// A retry is refused once the working folder's alcove.yaml changes, so a relay
+// set there is used by opening that configuration, which runs the exchange the
+// invitation set up. The relay check has a control on the inviter's screens
+// alone. The accepting side turns on a relay first, as in the other apps, and
+// the CLI takes a new invitation into the same alcove.yaml, relay included.
+const OPEN_THE_CONFIGURATION =
+  "choose Create an invitation on the start page and " +
+  `"${OPEN_CONFIGURATION_LABEL}"`;
+
+const OWN_RELAY_SETTINGS = {
+  turn: "connection.turn",
+  websocket: "connection.websocket_relay",
+} as const;
+
+const noDirectConnection = (
+  { relay }: FailureCauseOfKind<"no-direct-connection">,
+  { seat }: ConsoleRunContext,
+): ConsoleFailureRemedy => {
+  const title = NO_DIRECT_CONNECTION_TITLE;
+  if (relay === "turn" || relay === "websocket")
+    return {
+      title,
+      remedy:
+        (seat === "acceptor"
+          ? "Run alcove relay check in your working folder. "
+          : `Choose "${RELAY_CHECK_OPEN_LABEL}". `) +
+        `If it fails, correct ${OWN_RELAY_SETTINGS[relay]} in alcove.yaml, ` +
+        `then ${OPEN_THE_CONFIGURATION}. If it passes, ask your partner to ` +
+        "use a relay too, then choose Try again" +
+        (seat === "acceptor" ? " or accept their new invitation." : "."),
+    };
+  const ownRelay =
+    relay === "left-out"
+      ? "add your relay's host to connection.allowed_relays in alcove.yaml"
+      : `set connection.turn ${IN_WORKING_FOLDER_CONFIGURATION}`;
+  return {
+    title,
+    remedy:
+      (relay === "none" ? `${RELAY_GETS_ROUND_IT} ` : "") +
+      (seat === "acceptor"
+        ? `${upperFirst(ownRelay)}, then ${OPEN_THE_CONFIGURATION}. Start ` +
+          "when your partner does. If they send a new invitation, accept it " +
+          "instead; it uses the same relay."
+        : `Ask your partner to turn ${relay === "none" ? "one" : "a relay"} on, ` +
+          "then choose Try again. If they " +
+          `cannot, ${ownRelay}, then ${OPEN_THE_CONFIGURATION}. They need no ` +
+          "new invitation."),
+  };
+};
+
 const partnerNeverArrived = (
   {
     channel,
@@ -495,6 +552,7 @@ const CONSOLE_FAILURE_REMEDIES: {
     title: "Your partner left before the exchange started",
     remedy: PARTNER_LEFT_BEFORE_START_REMEDY,
   }),
+  "no-direct-connection": noDirectConnection,
   // The console's cards set no provider TURN key: a run reaches one only
   // from the alcove.yaml it runs in place.
   "turn-key-refused": ({ provider, status }) => ({

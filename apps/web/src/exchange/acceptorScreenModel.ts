@@ -277,6 +277,19 @@ export interface AcceptorScreenState {
   manageOffer: ManageOfferState;
   /** The launched exchange: the assembled edits and the committed cardinality. */
   launched: AcceptorLaunched | undefined;
+  /** Whether the launch's run is tried again with this site's relay server
+   * turned on from its failure alert. Held beside `launched`, whose every other
+   * choice the second try keeps. */
+  relayTurnedOnForRetry: boolean;
+}
+
+/** Whether the launched exchange's run uses this site's relay server where the
+ * build offers it switched off. */
+export function launchedDefaultRelayOn(
+  state: Pick<AcceptorScreenState, "relayTurnedOnForRetry">,
+  launched: AcceptorLaunched,
+): boolean {
+  return launched.defaultRelayOn || state.relayTurnedOnForRetry;
 }
 
 /** The console before the invitation has been read: the review step, no file, no
@@ -325,6 +338,7 @@ export const ACCEPTOR_SCREEN_INITIAL: AcceptorScreenState = {
   sftpInfo: undefined,
   manageOffer: MANAGE_OFFER_IDLE,
   launched: undefined,
+  relayTurnedOnForRetry: false,
 };
 
 /** Everything that moves the acceptor console. */
@@ -461,6 +475,10 @@ export type AcceptorScreenAction =
    * since. A re-launch reached by browser Back resets the offer rather than
    * opening under a refusal the operator has already acted on. */
   | { type: "exchange-launched"; edits: AcceptorDataEdits }
+  /** The person turned this site's relay server on in the launched run's
+   * failure alert, for its second try. The Connection settings take it too,
+   * so a launch made after this one shows and uses the same choice. */
+  | { type: "default-relay-turned-on-for-retry" }
   /** The config-failure recovery discarded the launch, which aborts the run via
    * the hook's effect cleanup. */
   | { type: "launch-discarded" }
@@ -862,6 +880,7 @@ export function acceptorScreenReducer(
       return {
         ...state,
         manageOffer: MANAGE_OFFER_IDLE,
+        relayTurnedOnForRetry: false,
         launched: {
           edits: action.edits,
           deduplicate: state.committedDeduplicate,
@@ -873,8 +892,30 @@ export function acceptorScreenReducer(
           ...launchSigner(state.browserSigning),
         },
       };
+    case "default-relay-turned-on-for-retry":
+      return state.launched === undefined
+        ? state
+        : {
+            ...state,
+            relayTurnedOnForRetry: true,
+            acceptorConnection: {
+              ...state.acceptorConnection,
+              defaultRelayOn: true,
+            },
+            ...(state.committedAllowedRelays !== undefined && {
+              committedAllowedRelays: {
+                ...state.committedAllowedRelays,
+                defaultRelayOn: true as const,
+              },
+            }),
+          };
     case "launch-discarded":
-      return { ...state, launched: undefined, manageOffer: MANAGE_OFFER_IDLE };
+      return {
+        ...state,
+        launched: undefined,
+        relayTurnedOnForRetry: false,
+        manageOffer: MANAGE_OFFER_IDLE,
+      };
     case "accept-sftp-endpoint-resolved":
     case "sftp-connection-cleared":
       return { ...state, sftpInfo: { connection: null } };

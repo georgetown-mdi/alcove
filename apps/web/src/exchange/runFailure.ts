@@ -33,10 +33,6 @@ import { partnerDidNotAnswerAtRelay } from "@alcove/core/connection/relayFallbac
 import { termsDifferenceRefusedBy } from "@alcove/core/protocolSetup";
 
 import {
-  ACCEPTOR_DEFAULT_RELAY_OFF_REMEDY,
-  INVITER_DEFAULT_RELAY_OFF_REMEDY,
-} from "@psi/transport/defaultRelaySwitch";
-import {
   BrowserSftpFileHandlingMismatchError,
   SFTP_FILE_HANDLING_MISMATCH_TITLE,
 } from "@psi/transport/browserSftpFileHandlingMismatch";
@@ -107,8 +103,11 @@ import { quickExchangeSftpRefusalCopy } from "@console/quickExchangeSftpRefusal"
 
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
+  NO_DIRECT_CONNECTION_TITLE,
   PARTNER_CHANNEL_NOT_RELIABLE_TITLE,
   UNREAD_MESSAGES_OVER_LIMIT_TITLE,
+  defaultRelayOffStep,
+  noDirectConnectionStep,
   relayFailureTitle,
   sftpFailureTitle,
   webFailureMessage,
@@ -237,6 +236,14 @@ export interface RunFailure {
    * TURN provider issued no credential for that key. The seat shows both only
    * while the invitation can still run. */
   changeTurnKeyStep?: string;
+  /** Set on the acceptor's run in this browser that did not connect with this
+   * site's relay server switched off: the seat shows the switch beside its
+   * retry. */
+  offersDefaultRelay?: true;
+  /** Set on the acceptor's run in this browser that found no direct
+   * connection, where the site offers no relay to switch on: the seat offers
+   * its way back to the Connection settings beside its retry. */
+  offersConnectionSettings?: true;
   /** What to do before the retry. Each seat states it beside the retry alone,
    * so an alert whose invitation has expired does not. */
   retryStep?: string;
@@ -1120,12 +1127,14 @@ function relayedTerminalContent(
       cause.kind === "shared-name-at-entry"
         ? { sharedName: true }
         : {}),
-      // What only the CLI's report states: why the count failed, the
+      // What only the CLI's report states: which candidates ICE tried, why
+      // the count failed, the
       // transport's own error, the registrar's own answer, the files the
       // entry check found, why the configuration could not be written, what a
       // rename met, or what a wait was for or found.
       ...((cause.kind === "set-over-limit" && cause.limit === "uncounted") ||
       cause.kind === "message-write-unconfirmed" ||
+      cause.kind === "no-direct-connection" ||
       cause.kind === "relay-key-not-registered" ||
       cause.kind === "shared-name-at-entry" ||
       cause.kind === "payload-columns-not-recorded" ||
@@ -1353,6 +1362,31 @@ function securityContent(
   };
 }
 
+/** The step each seat's alert states beside its retry where the run did not
+ * connect and a relay may help, and what the alert offers with it: the
+ * inviter's own relay takes a fresh invitation, and the acceptor's is the
+ * site's switch where the run left it off, else its Connection settings. */
+function relayRetry(
+  retryStep: string,
+  seat: "inviter" | "acceptor",
+  switchedOff: boolean,
+): Pick<
+  FailureContent,
+  | "retryStep"
+  | "freshInvitationBesideRetry"
+  | "offersDefaultRelay"
+  | "offersConnectionSettings"
+> {
+  if (seat === "inviter")
+    return { retryStep, freshInvitationBesideRetry: true };
+  return {
+    retryStep,
+    ...(switchedOff
+      ? { offersDefaultRelay: true as const }
+      : { offersConnectionSettings: true as const }),
+  };
+}
+
 /** A partner who never connected, or a connection that failed or stopped for a
  * cause this browser can name. */
 function connectionContent(
@@ -1452,6 +1486,23 @@ function connectionContent(
       title: COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
       message: `${failureCauseSentence(ownCause)} ${COORDINATION_SERVER_CONNECTION_FAILED_REMEDY}`,
     };
+  // Both sides were online and no path between them opened: the catalog's
+  // sentence and each side's way to a relay, with what the attempt itself
+  // reported in the report.
+  if (ownCause?.kind === "no-direct-connection") {
+    const switchedOff = failedWithDefaultRelayOff(error);
+    return {
+      category,
+      title: NO_DIRECT_CONNECTION_TITLE,
+      message: failureCauseSentence(ownCause),
+      ...relayRetry(
+        noDirectConnectionStep(ownCause, seat, switchedOff),
+        seat,
+        switchedOff,
+      ),
+      ...reportedCauseFields(sanitizedFailureMessage(error)),
+    };
+  }
   // The coordination server refused this browser's key: the connection copy
   // below would call it a temporary problem, which a retry does not clear. The
   // `config` category withholds the retry, and each seat offers the fresh
@@ -1537,13 +1588,9 @@ function unattributedFailureContent(
         ? "The exchange through the shared folder stopped before it " +
           `finished. ${SHARED_FOLDER_SYNC_STEP}`
         : "The exchange could not be completed - usually " +
-          `${TEMPORARY_CONNECTION_PROBLEM}.` +
-          (failedWithDefaultRelayOff(error)
-            ? ` ${seat === "acceptor" ? ACCEPTOR_DEFAULT_RELAY_OFF_REMEDY : INVITER_DEFAULT_RELAY_OFF_REMEDY}`
-            : ""),
-    ...(failedWithDefaultRelayOff(error) && {
-      freshInvitationBesideRetry: true as const,
-    }),
+          `${TEMPORARY_CONNECTION_PROBLEM}.`,
+    ...(failedWithDefaultRelayOff(error) &&
+      relayRetry(defaultRelayOffStep(seat), seat, true)),
     // A rejection that is not an `Error` has no chain to attribute, and its
     // `String()` form displays as `undefined` or `[object Object]` under a label
     // promising the exchange's own account of the failure. The fixed copy above

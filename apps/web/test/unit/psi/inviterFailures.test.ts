@@ -7,6 +7,11 @@ import {
   OperatorConfigError,
   markStatesItsOwnNextStep,
 } from "@alcove/errors/errors";
+import {
+  NO_DIRECT_CONNECTION_RELAYS,
+  failureCauseSentence,
+  markFailureCause,
+} from "@alcove/failure-causes/failureCause";
 import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/connection/frameSize";
 import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
 import { buildOutputTable } from "@alcove/core/payloadExchange";
@@ -14,10 +19,6 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { prepareForExchange } from "@alcove/core/exchange";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
-import {
-  ACCEPTOR_DEFAULT_RELAY_OFF_REMEDY,
-  INVITER_DEFAULT_RELAY_OFF_REMEDY,
-} from "@psi/transport/defaultRelaySwitch";
 import {
   COORDINATION_SERVER_CHANGED_REFUSAL,
   MOUNTED_KEY_FILE_ABSENT_REFUSAL,
@@ -38,6 +39,11 @@ import {
   RelayedTerminalError,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import {
+  NO_DIRECT_CONNECTION_TITLE,
+  defaultRelayOffStep,
+  noDirectConnectionStep,
+} from "@exchange/webFailureRemedy";
+import {
   WEBRTC_ENDPOINT_HOST_REFUSED,
   WEBRTC_ENDPOINT_PATH_REFUSED,
   dialAsAcceptor,
@@ -52,6 +58,7 @@ import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoi
 import { keptWorkingFolderFilesSteps } from "@console/consoleInvitationModel";
 
 import type { CSVRow } from "@alcove/csv/file";
+import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
 import type { JobInputSource } from "@psi/jobClient/serverJobExchangeDriver";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
@@ -330,37 +337,78 @@ describe("failureFor", () => {
       "The exchange could not be completed - usually a temporary " +
       "connection problem rather than an issue with your data.";
 
-    test.each([
-      ["inviter", INVITER_DEFAULT_RELAY_OFF_REMEDY],
-      ["acceptor", ACCEPTOR_DEFAULT_RELAY_OFF_REMEDY],
-    ] as const)(
-      "the %s's alert names the exchange's switch in its own message, once, and not in the report",
-      (seat, remedy) => {
+    test.each(["inviter", "acceptor"] as const)(
+      "the %s's alert states the step beside its retry, once, and not in the report",
+      (seat) => {
         const failure = failureFor("exchange", negotiationFailure(true), {
           channel: "browser",
           seat,
         });
-        expect(failure.message).toBe(`${generic} ${remedy}`);
-        expect(failure.message.split(remedy)).toHaveLength(2);
+        expect(failure.message).toBe(generic);
+        expect(failure.retryStep).toBe(defaultRelayOffStep(seat));
         expect(failure.reportedCause).toBe("Negotiation of connection failed.");
         expect(failure.retry).toBe("offered");
-        expect(failure.freshInvitationBesideRetry).toBe(true);
+        expect(failure.freshInvitationBesideRetry).toBe(
+          seat === "inviter" || undefined,
+        );
+        expect(failure.offersDefaultRelay).toBe(
+          seat === "acceptor" || undefined,
+        );
       },
     );
 
-    test("each remedy points at the exchange's Connection settings", () => {
-      expect(INVITER_DEFAULT_RELAY_OFF_REMEDY).toBe(
-        "This exchange does not use this site's relay server. If a network " +
-          "blocks direct connections, choose Start over with a fresh " +
-          "invitation, turn it on under Connection settings, and send your " +
-          "partner the new invitation.",
+    const noPath = (
+      cause: FailureCauseOfKind<"no-direct-connection">,
+      defaultRelayOff: boolean,
+    ) => {
+      const peer = {};
+      recordRelaysLeftOut(peer, [], defaultRelayOff);
+      return markFailureCause(
+        withPeerRelaysLeftOut(
+          peer,
+          Object.assign(new Error("Negotiation of connection failed."), {
+            type: "webrtc",
+          }),
+        ),
+        cause,
       );
-      expect(ACCEPTOR_DEFAULT_RELAY_OFF_REMEDY).toBe(
-        "This exchange does not use this site's relay server. If a network " +
-          "blocks direct connections, reload this page, turn it on under " +
-          "Connection settings, and accept the invitation again.",
-      );
-    });
+    };
+
+    test.each(
+      (["inviter", "acceptor"] as const).flatMap((seat) => [
+        { seat, relay: "none" as const, switchedOff: true },
+        ...NO_DIRECT_CONNECTION_RELAYS.map((relay) => ({
+          seat,
+          relay,
+          switchedOff: false,
+        })),
+      ]),
+    )(
+      "the $seat's alert on no direct connection with relay $relay, this site's switched off $switchedOff, offers the control its step names",
+      ({ seat, relay, switchedOff }) => {
+        const cause = { kind: "no-direct-connection", relay } as const;
+        const failure = failureFor("exchange", noPath(cause, switchedOff), {
+          channel: "browser",
+          seat,
+        });
+        expect(failure.title).toBe(NO_DIRECT_CONNECTION_TITLE);
+        expect(failure.message).toBe(failureCauseSentence(cause));
+        expect(failure.retryStep).toBe(
+          noDirectConnectionStep(cause, seat, switchedOff),
+        );
+        expect(failure.reportedCause).toBe("Negotiation of connection failed.");
+        expect(failure.retry).toBe("offered");
+        expect(failure.freshInvitationBesideRetry).toBe(
+          seat === "inviter" || undefined,
+        );
+        expect(failure.offersDefaultRelay).toBe(
+          (seat === "acceptor" && switchedOff) || undefined,
+        );
+        expect(failure.offersConnectionSettings).toBe(
+          (seat === "acceptor" && !switchedOff) || undefined,
+        );
+      },
+    );
 
     test("a run that listed the relay, or a coordination-server failure, keeps the plain message", () => {
       for (const error of [

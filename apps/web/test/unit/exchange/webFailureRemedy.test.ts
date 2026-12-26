@@ -1,10 +1,11 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   MATCHES_OVER_LIMIT_REMEDY,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   PARTNER_LEFT_BEFORE_START_REMEDY,
+  PARTNER_RELAY_SETTINGS,
   SFTP_CONNECTIONS_REFUSED_REMEDY,
   SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
@@ -14,23 +15,34 @@ import {
   setOverLimitError,
   turnCredentialNotMintedRemedy,
 } from "@alcove/failure-causes/failureCause";
+import {
+  RELAY_ALERT_MAX_WORDS,
+  relayStepFaults,
+} from "@alcove/failure-causes/testing/relayStepRule";
 import { ConnectionError } from "@alcove/errors/errors";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
+  defaultRelayOffStep,
+  noDirectConnectionStep,
   webFailureMessage,
   webRemedyForCause,
 } from "@exchange/webFailureRemedy";
 
 import { BrowserSftpConnectTimeoutError } from "@psi/transport/browserSsh/browserSftpTransport";
 import { BrowserSshConnectionsRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
+import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
 import { TEMPORARY_CONNECTION_PROBLEM } from "@console/consoleFailureCause";
 import { failureFor } from "@exchange/runFailure";
 
 import { relayUnansweredError } from "../../utils/relayUnanswered";
 
-import type { FailureCause } from "@alcove/failure-causes/failureCause";
+import type {
+  FailureCause,
+  NoDirectConnectionRelay,
+} from "@alcove/failure-causes/failureCause";
+import type { NoDirectConnectionSeat } from "@exchange/webFailureRemedy";
 
 const SPLIT =
   "Split the input into smaller files and run one exchange for each.";
@@ -74,6 +86,178 @@ test("the TURN provider causes name the saved exchange's own fields, and share t
       status: 502,
     }),
   ).toBe("Run the exchange again later.");
+});
+
+test("what a partner's app calls its relay names this app's switch in its own words", () => {
+  expect(PARTNER_RELAY_SETTINGS).toContain(
+    `"${DEFAULT_RELAY_SWITCH_LABEL}" in the web app`,
+  );
+});
+
+const INVITER_FIRST =
+  "then choose Try again and keep this page open. If they cannot, choose " +
+  "Start over with a fresh invitation, ";
+const ACCEPT_THE_NEW_ONE =
+  "If they send a new invitation, accept that one instead and ";
+const START_TOGETHER =
+  "Ask your partner to start their side again when you start yours. ";
+const RUN_AND_ASK =
+  "then choose Run exchange when your partner runs theirs. If that does not " +
+  "connect you, ask them to turn on a relay too.";
+const SAVE = "choose Save connection settings, ";
+
+describe("the step for a run whose networks let no direct connection open", () => {
+  test.each<{
+    seat: NoDirectConnectionSeat;
+    relay: NoDirectConnectionRelay;
+    siteRelayOff?: true;
+    step: string;
+  }>([
+    {
+      seat: "inviter",
+      relay: "none",
+      siteRelayOff: true,
+      step:
+        `Ask your partner to turn on a relay, ${INVITER_FIRST}turn on "Use ` +
+        "this site's relay server\" under Connection settings, and send the " +
+        "new invitation.",
+    },
+    {
+      seat: "inviter",
+      relay: "none",
+      step:
+        `Ask your partner to turn on a relay, ${INVITER_FIRST}choose "Set a ` +
+        'relay" under Connection settings, and send the new invitation.',
+    },
+    {
+      seat: "inviter",
+      relay: "left-out",
+      step:
+        `Ask your partner to turn on a relay, ${INVITER_FIRST}add your ` +
+        "relay's host to Allowed relays, and send the new invitation.",
+    },
+    {
+      seat: "inviter",
+      relay: "turn",
+      step:
+        `Ask your partner to turn on a relay too, ${INVITER_FIRST}check your ` +
+        "relay's address under Connection settings or set another, and send " +
+        "the new invitation.",
+    },
+    {
+      seat: "inviter",
+      relay: "websocket",
+      step:
+        `Ask your partner to turn on a relay too, ${INVITER_FIRST}check the ` +
+        "WebSocket relay url under Connection settings or add a TURN server, " +
+        "and send the new invitation.",
+    },
+    {
+      seat: "acceptor",
+      relay: "none",
+      siteRelayOff: true,
+      step:
+        'Turn on "Use this site\'s relay server" below, ask your partner to ' +
+        "start their side again, then choose Try again. " +
+        `${ACCEPT_THE_NEW_ONE}turn the relay on there.`,
+    },
+    {
+      seat: "acceptor",
+      relay: "none",
+      step:
+        `Choose Change connection settings, then "Set a relay". ` +
+        `${START_TOGETHER}${ACCEPT_THE_NEW_ONE}set your relay there.`,
+    },
+    {
+      seat: "acceptor",
+      relay: "left-out",
+      step:
+        "Choose Change connection settings, then add your relay's host to " +
+        `Allowed relays. ${START_TOGETHER}${ACCEPT_THE_NEW_ONE}set your ` +
+        "relay there.",
+    },
+    {
+      seat: "acceptor",
+      relay: "turn",
+      step:
+        "Choose Change connection settings, then check your relay's address. " +
+        "If it is right, ask your partner to use a relay too. Start again " +
+        `when they do. ${ACCEPT_THE_NEW_ONE}set your relay there.`,
+    },
+    {
+      seat: "acceptor",
+      relay: "websocket",
+      step:
+        "Choose Change connection settings, then check the WebSocket relay " +
+        "url. If it is right, add a TURN server or ask your partner to use a " +
+        `relay too. Start again when they do. ${ACCEPT_THE_NEW_ONE}set your ` +
+        "relay there.",
+    },
+    {
+      seat: "saved",
+      relay: "none",
+      siteRelayOff: true,
+      step:
+        "On this exchange's page, turn on \"Use this site's relay server\" " +
+        `under Connection settings, ${SAVE}${RUN_AND_ASK}`,
+    },
+    {
+      seat: "saved",
+      relay: "none",
+      step:
+        'On this exchange\'s page, choose "Set a relay" under Connection ' +
+        `settings, ${SAVE}${RUN_AND_ASK}`,
+    },
+    {
+      seat: "saved",
+      relay: "left-out",
+      step:
+        "On this exchange's page, add your relay's host to Allowed relays, " +
+        `save it, ${RUN_AND_ASK}`,
+    },
+    {
+      seat: "saved",
+      relay: "turn",
+      step:
+        "On this exchange's page, check your relay's address under " +
+        `Connection settings or set another, ${SAVE}${RUN_AND_ASK}`,
+    },
+    {
+      seat: "saved",
+      relay: "websocket",
+      step:
+        "On this exchange's page, check the WebSocket relay url under " +
+        `Connection settings or add a TURN server, ${SAVE}${RUN_AND_ASK}`,
+    },
+  ])(
+    "reads as expected for the $seat with relay $relay, this site's switched off $siteRelayOff, and agrees with the partner's",
+    ({ seat, relay, siteRelayOff, step }) => {
+      const cause = { kind: "no-direct-connection", relay } as const;
+      expect(noDirectConnectionStep(cause, seat, siteRelayOff === true)).toBe(
+        step,
+      );
+      const shown = `${failureCauseSentence(cause)} ${step}`;
+      expect(shown.split(" ").length).toBeLessThanOrEqual(
+        RELAY_ALERT_MAX_WORDS,
+      );
+      if (seat !== "saved")
+        expect(
+          relayStepFaults(seat === "inviter" ? "inviting" : "accepting", step),
+        ).toEqual([]);
+    },
+  );
+
+  test("a run that did not connect for a cause the browser cannot name takes the same step, after saying what may have happened", () => {
+    for (const seat of ["inviter", "acceptor", "saved"] as const)
+      expect(defaultRelayOffStep(seat)).toBe(
+        "A network may have blocked a direct connection. " +
+          noDirectConnectionStep(
+            { kind: "no-direct-connection", relay: "none" },
+            seat,
+            true,
+          ),
+      );
+  });
 });
 
 test("a set too large to send states the catalog's sentence, then the remedy", () => {

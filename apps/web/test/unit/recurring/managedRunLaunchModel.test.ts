@@ -14,7 +14,6 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 import { z } from "zod";
 
 import {
-  MANAGED_DEFAULT_RELAY_OFF_REMEDY,
   classifyManagedRunFailure,
   managedReinviteRecoveryCopy,
   managedRunCausePlacement,
@@ -40,6 +39,11 @@ import {
   managedInputLastRun,
 } from "@psi/managed/managedInputGuard";
 import {
+  NO_DIRECT_CONNECTION_TITLE,
+  defaultRelayOffStep,
+  noDirectConnectionStep,
+} from "@exchange/webFailureRemedy";
+import {
   RotationPersistError,
   missedRun,
   storageFailureRun,
@@ -49,6 +53,7 @@ import {
   withPeerRelaysLeftOut,
 } from "@psi/transport/iceGathering";
 import { BrowserSshConnectionsRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
+import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { ManagedExchangeExpiredError } from "@psi/managed/managedExpiry";
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
@@ -1989,7 +1994,7 @@ describe("classifyManagedRunFailure: the recorded tiers from the record's bookke
     expect(failure.kind).toBe("transport");
     expect(failure.recovery).toBe("retry");
     expect(failure.message).not.toMatch(/attack|tamper|desync/i);
-    expect(failure.message).not.toContain(MANAGED_DEFAULT_RELAY_OFF_REMEDY);
+    expect(failure.message).not.toContain(DEFAULT_RELAY_SWITCH_LABEL);
   });
 
   test("a connection that did not open with this site's relay switched off names the switch in the state's own copy, not the report", () => {
@@ -2009,14 +2014,47 @@ describe("classifyManagedRunFailure: the recorded tiers from the record's bookke
       false,
     );
     expect(failure.kind).toBe("transport");
-    expect(
-      failure.message.endsWith(` ${MANAGED_DEFAULT_RELAY_OFF_REMEDY}`),
-    ).toBe(true);
-    expect(
-      failure.message.split(MANAGED_DEFAULT_RELAY_OFF_REMEDY),
-    ).toHaveLength(2);
+    expect(failure.message.endsWith(` ${defaultRelayOffStep("saved")}`)).toBe(
+      true,
+    );
+    expect(failure.message.split(defaultRelayOffStep("saved"))).toHaveLength(2);
     expect(failure.reportedCause).toBe("Negotiation of connection failed.");
   });
+});
+
+describe("classifyManagedRunFailure: no direct connection between the two networks", () => {
+  test.each([true, false])(
+    "states what happened, then this page's step, with this site's relay switched off %s",
+    (switchedOff) => {
+      const cause = { kind: "no-direct-connection", relay: "none" } as const;
+      const peer = {};
+      recordRelaysLeftOut(peer, [], switchedOff);
+      const error = markFailureCause(
+        withPeerRelaysLeftOut(
+          peer,
+          Object.assign(new Error("connection open timed out"), {
+            type: "webrtc",
+          }),
+        ),
+        cause,
+      );
+      const failure = classifyAgainstOneRecord(
+        error,
+        record({ lastRun: failed("transport") }),
+        undefined,
+        NOW,
+        false,
+      );
+      expect(failure.kind).toBe("transport");
+      expect(failure.recovery).toBe("retry");
+      expect(failure.title).toBe(NO_DIRECT_CONNECTION_TITLE);
+      expect(failure.message).toBe(
+        `${failureCauseSentence(cause)} ` +
+          noDirectConnectionStep(cause, "saved", switchedOff),
+      );
+      expect(failure.reportedCause).toBe("connection open timed out");
+    },
+  );
 });
 
 describe("classifyManagedRunFailure: the derived benign tiers take this run's boundary", () => {

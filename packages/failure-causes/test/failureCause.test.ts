@@ -353,6 +353,12 @@ const SAMPLES: {
     { kind: "partner-left-before-start", at: "coordination-server" },
     { kind: "partner-left-before-start", at: "relay" },
   ],
+  "no-direct-connection": [
+    { kind: "no-direct-connection", relay: "none" },
+    { kind: "no-direct-connection", relay: "turn" },
+    { kind: "no-direct-connection", relay: "websocket" },
+    { kind: "no-direct-connection", relay: "left-out" },
+  ],
   "turn-key-refused": [
     { kind: "turn-key-refused", provider: "cloudflare", status: 401 },
     { kind: "turn-key-refused", provider: "cloudflare", status: 403 },
@@ -680,6 +686,19 @@ describe("the failure-cause catalog", () => {
       "The connection to the coordination server failed, and this run's connections may go through a proxy, so this run did not check whether the server's TLS certificate was the cause.",
       "Your partner left the coordination server before the connection to them opened.",
       "Your partner left the WebSocket relay before the exchange started.",
+    ]);
+  });
+
+  test("the no-direct-connection cause reads as expected, by what the run had of a relay", () => {
+    expect(
+      SAMPLES["no-direct-connection"].map((cause) =>
+        failureCauseSentence(cause),
+      ),
+    ).toEqual([
+      "You and your partner were both online, but your networks blocked a direct connection.",
+      "You and your partner were both online, but neither a direct connection nor this side's relay connected you.",
+      "You and your partner were both online, but neither a direct connection nor this side's relay connected you.",
+      "You and your partner were both online, but your networks blocked a direct connection, and this side's allowed relays left out its relay.",
     ]);
   });
 
@@ -1604,6 +1623,14 @@ describe("failureCauseFromUntrusted", () => {
     [
       "a partner who left a server off the list",
       { kind: "partner-left-before-start" },
+    ],
+    [
+      "no direct connection without what the run had of a relay",
+      { kind: "no-direct-connection" },
+    ],
+    [
+      "no direct connection with a relay off the list",
+      { kind: "no-direct-connection", relay: "turn:relay.example.org" },
     ],
     [
       "a refused TURN key from a provider off the list",
