@@ -15,10 +15,7 @@ import {
   validLinkageTerms,
 } from "../../utils/jobFixtures";
 
-import type {
-  ComposedJobSigningChoice,
-  JobCreateIntent,
-} from "@alcove/console-job-api/intentSchemas";
+import type { JobCreateIntent } from "@alcove/console-job-api/intentSchemas";
 import type { JobRecord } from "@jobs/jobManager";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 
@@ -33,11 +30,6 @@ const SUCCESSOR = "N".repeat(42) + "A";
 const DROPPED = "D".repeat(42) + "A";
 const DATE = "2026-12-14";
 const MOVE = { predecessor: PREDECESSOR, successor: SUCCESSOR };
-
-/** A certificate-mode signing choice pinning `partnerFingerprint`. */
-function pinnedSigning(partnerFingerprint: string): ComposedJobSigningChoice {
-  return { mode: "certificate", partnerFingerprint };
-}
 
 const { scratchDir, cleanup } = trackScratchDirs();
 const managers: Array<JobManager> = [];
@@ -173,7 +165,7 @@ async function openedRun(
       dataRoot,
       validIntent({
         linkageTerms: { ...validLinkageTerms(), identity: "Agency A" },
-        signing: pinnedSigning(PREDECESSOR),
+        signing: { mode: "certificate" },
       }),
       { sharedFolder: scratchDir("move-shared") },
     ),

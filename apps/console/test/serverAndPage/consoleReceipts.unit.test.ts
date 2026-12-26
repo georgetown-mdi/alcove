@@ -111,7 +111,7 @@ import type {
   SigningKeyInUse,
 } from "@psi/receiptsModel";
 import type { CertificateBody } from "@alcove/core/records/signingIdentity";
-import type { ComposedJobSigningChoice } from "@alcove/console-job-api/intentSchemas";
+import type { JobSigningChoice } from "@alcove/console-job-api/intentSchemas";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
 import type { WorkingFolderCommandLines } from "@alcove/printed-run-commands/dockerRunCommand";
@@ -134,12 +134,11 @@ const FROM_CONFIGURATION: ReceiptsPartnerFingerprint = {
   fingerprint: PARTNER_FINGERPRINT,
   source: "configuration",
 };
-/** A certificate choice holding that fingerprint, as the server composes a
- * run of an opened configuration stating it; no request can state one. */
-const PINNED_SIGNING: ComposedJobSigningChoice = {
+/** A certificate choice naming that fingerprint, which no request can state. */
+const PINNED_SIGNING = {
   mode: "certificate",
   partnerFingerprint: PARTNER_FINGERPRINT,
-};
+} satisfies JobSigningChoice & { partnerFingerprint: string };
 /** A second canonical value, for the driver's own stdout. */
 const OWN_FINGERPRINT = "B".repeat(42) + "A";
 
@@ -525,10 +524,10 @@ describe("the composed signing block, per mode", () => {
     expect(composed["signing"]).toBeUndefined();
   });
 
-  test("certificate mode composes the mode, the server's paths, and the pin", () => {
+  test("certificate mode composes the mode and the server's path, and no pin", () => {
     const composed = composedSpec(
       composeConfigDocument(
-        validIntent({ signing: PINNED_SIGNING }),
+        validIntent({ signing: { mode: "certificate" } }),
         "/rendezvous",
         undefined,
         SIGNING_IDENTITY_FILE,
@@ -537,14 +536,13 @@ describe("the composed signing block, per mode", () => {
     expect(composed["signing"]).toEqual({
       mode: "certificate",
       identity_file: "/data/.alcove-signing-identity.json",
-      partner_fingerprint: PARTNER_FINGERPRINT,
     });
   });
 
   test("the sftp composer emits the identical block", () => {
     const composed = composedSpec(
       composeSftpConfigDocument(
-        validSftpIntent({ signing: PINNED_SIGNING }),
+        validSftpIntent({ signing: { mode: "certificate" } }),
         testSftpServerEntry(),
         SIGNING_IDENTITY_FILE,
       ),
@@ -552,7 +550,6 @@ describe("the composed signing block, per mode", () => {
     expect(composed["signing"]).toEqual({
       mode: "certificate",
       identity_file: "/data/.alcove-signing-identity.json",
-      partner_fingerprint: PARTNER_FINGERPRINT,
     });
   });
 
@@ -563,35 +560,6 @@ describe("the composed signing block, per mode", () => {
         "/rendezvous",
       ),
     ).toThrow(/identity path/);
-  });
-
-  test("certificate mode with no pinned fingerprint composes the key away", () => {
-    // What makes the run a first authenticated contact: the child reads a
-    // signing block with no pin, adopts the certificate its partner presents,
-    // and records the value back into this same document. Emitting the key with
-    // an empty value instead would be a pin the comparison fails closed on, so
-    // the key is absent rather than blank.
-    for (const composed of [
-      composedSpec(
-        composeConfigDocument(
-          validIntent({ signing: { mode: "certificate" } }),
-          "/rendezvous",
-          undefined,
-          SIGNING_IDENTITY_FILE,
-        ),
-      ),
-      composedSpec(
-        composeSftpConfigDocument(
-          validSftpIntent({ signing: { mode: "certificate" } }),
-          testSftpServerEntry(),
-          SIGNING_IDENTITY_FILE,
-        ),
-      ),
-    ]) {
-      const signing = composed["signing"] as Record<string, unknown>;
-      expect(signing["mode"]).toBe("certificate");
-      expect(signing).not.toHaveProperty("partner_fingerprint");
-    }
   });
 });
 
@@ -629,7 +597,7 @@ describe("the graduation hand-off handles the identity path accurately", () => {
   const signedHandoff = () =>
     buildJobHandoff(
       validIntent({
-        signing: PINNED_SIGNING,
+        signing: { mode: "certificate" },
         retentionDisposition: RETENTION_NOTE,
       }),
       undefined,

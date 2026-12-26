@@ -186,7 +186,6 @@ import type {
   JobTerminalState,
 } from "./cliDriver";
 import type {
-  ComposedJobIntent,
   JobAcceptanceIntent,
   JobConfigurationHandBack,
   JobConfigurationSettings,
@@ -640,11 +639,10 @@ export interface JobRecord {
    */
   receiptRequested: boolean;
   /**
-   * Whether the configuration the run started with held a pin: the intent
-   * named a partner fingerprint, or for a run over kept files that
-   * `alcove.yaml` named one at run start. A first contact is a run that held
-   * none, which is what the console's own pin notice states
-   * ({@link relayedForConsole}).
+   * Whether the kept `alcove.yaml` the run started over named a partner
+   * fingerprint. Such a run is no first contact, so the console's own pin
+   * notice is not composed for it ({@link relayedForConsole}). False for every
+   * run not over kept files: its file is not read for a pin.
    */
   partnerFingerprintPinnedAtCreation: boolean;
   /**
@@ -778,7 +776,7 @@ interface RunCredential {
 
 /** What {@link JobManager.startJobInWorkdir} starts a run from. */
 interface RunPlan {
-  intent: ComposedJobIntent;
+  intent: JobCreateIntent;
   id: string;
   workdir: string;
   serverEntry: JobSftpServerEntry | undefined;
@@ -2710,10 +2708,7 @@ export class JobManager {
         ? keptDocument.signing?.mode === "certificate"
         : intent.mode !== "zeroSetup" && intent.signing?.mode === "certificate";
     const partnerFingerprintPinnedAtCreation =
-      keptDocument !== undefined
-        ? keptDocument.signing?.partnerFingerprint !== undefined
-        : intent.mode !== "zeroSetup" &&
-          intent.signing?.partnerFingerprint !== undefined;
+      keptDocument?.signing?.partnerFingerprint !== undefined;
     const handoff = buildJobHandoff(intent, serverEntry, {
       credentialPasted: credential.pastedPaths.length > 0,
       credentialKept: this.authoredResources.keptPastedCredentials(

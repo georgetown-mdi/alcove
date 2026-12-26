@@ -84,6 +84,13 @@ const EXCHANGE_HANDOFF = {
   },
 } satisfies JobHandoff;
 
+/** The same hand-off where alcove.yaml names a key_store, so there is no
+ * .alcove.key. */
+const KEY_STORE_HANDOFF = {
+  ...EXCHANGE_HANDOFF,
+  usedKeyFile: false,
+} satisfies JobHandoff;
+
 /** The same invitation hand-off for a run that signed its receipts, which adds
  * the copy-the-identity step and the timestamped-receipt note. */
 const SIGNED_EXCHANGE_HANDOFF = {
@@ -261,6 +268,36 @@ describe("RecurringHandoff panel", () => {
     expect(text()).toContain("Register-ScheduledTask");
     // An unsigned run is told nothing about copying a signing identity.
     expect(text()).not.toContain("Copy your signing key");
+    // The secret is in the key file, so no key store is named.
+    expect(text()).not.toContain("key_store");
+  });
+
+  test("an exchange whose secret is in a key store has alcove.yaml copied alone, and names no .alcove.key", async () => {
+    stubHandoff(KEY_STORE_HANDOFF);
+    app.render(createElement(RecurringHandoff, { jobId: JOB_ID }));
+
+    await expect
+      .element(page.getByRole("heading", { name: HANDOFF_HEADING }))
+      .toBeInTheDocument();
+
+    const text = () => app.container.textContent;
+    expect(text()).toContain(
+      "Copy alcove.yaml from your working folder into a folder on the " +
+        "scheduling machine",
+    );
+    expect(text()).toContain(
+      "the shared secret is in the Vault secret that key_store in alcove.yaml " +
+        "names",
+    );
+    expect(text()).toContain(
+      "The scheduled run must be able to sign in to that Vault as key_store " +
+        "states. To check, run alcove doctor key-store in that folder",
+    );
+    expect(text()).toContain(
+      "To schedule it on this computer, do not copy this file:",
+    );
+    expect(text()).not.toContain(".alcove.key");
+    expect(text()).toContain("exchange input.csv ./");
   });
 
   test("the step copying a signing key names where the console keeps the default one", async () => {

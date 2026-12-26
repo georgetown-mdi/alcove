@@ -210,8 +210,8 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
   answering(InvitationNotHeldError, () =>
     refusalAnswer(INVITATION_NOT_HELD_REFUSAL),
   ),
-  // Core refused the configuration or hand-off composed from the intent; the
-  // body names the composed field and the rule it broke.
+  // Core refused a mint's composed configuration, a run's allowed-relays edit
+  // or an acceptance's authored connection; the body states why.
   answering(JobIntentUncomposableError, (error) =>
     answerJson({ error: error.detail }, 400),
   ),
@@ -257,10 +257,10 @@ export function createErrorResponse(error: unknown): Response | undefined {
  * exchange): an `exchange` intent contains validated linkage terms, a shared
  * secret, and exactly one input source; a `zeroSetup` intent contains neither
  * terms nor secret (both parties infer terms from their files), only an input
- * source and bounded tuning. The server generates the job id, and for an
- * exchange composes the CLI config and key file (every path a server-chosen
- * name in the workdir; sftp connection material drawn only from the
- * operator-authored connection), while a zero-setup drives the literal
+ * source and bounded tuning. The server generates the job id. An exchange
+ * composes no config or key file: it runs `alcove exchange` over the working
+ * folder's `alcove.yaml` and `.alcove.key`, which an acceptance first has
+ * `alcove accept` write. A zero-setup drives the literal
  * positional CLI form with the connection on argv (server URL plus `--server-*`
  * flags) and no config, key, or `--save`. Either way no client string reaches
  * argv or a file path. A create answers `201` {@link CreatedJob}.
@@ -288,9 +288,11 @@ export function createErrorResponse(error: unknown): Response | undefined {
  * Which error answers which token, and the one on a 500 rather than a 400:
  * docs/spec/SERVER_JOB_API.md, Endpoints, `POST /api/jobs`.
  *
- * A schema-valid intent whose choices or allowed relays core refuses for the
- * working folder's `alcove.yaml` is a 400 `{ "error": "<field>: <reason>" }`,
- * the field naming that configuration's.
+ * A schema-valid intent whose allowed relays core refuses for the working
+ * folder's `alcove.yaml`, or an sftp acceptance whose authored remote
+ * directory, host or port cannot be given to `alcove accept`, is a 400
+ * `{ "error" }` stating why. Refused acceptance choices answer the
+ * `acceptance-choices-refused` token instead.
  */
 export const route = defineJobRoute({
   path: "/api/jobs",

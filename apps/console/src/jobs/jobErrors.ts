@@ -366,11 +366,13 @@ export class MountedSigningIdentityMismatchError extends Error {
 
 /**
  * Thrown when core refuses the configuration a mint composes from a
- * schema-valid request, or the choices an acceptance's create writes: a
- * cross-field rule the request schema does not restate (a split sftp
- * connection without retain mode), or a composed document past core's size
- * bounds; or when the edit writing a run's allowed relays into the working
- * folder's `alcove.yaml` was refused. The route maps it to a 400 whose body is
+ * schema-valid request: a cross-field rule the request schema does not restate
+ * (a split sftp connection without retain mode), or a composed document past
+ * core's size bounds. Also thrown when the edit writing a run's allowed relays
+ * into the working folder's `alcove.yaml` was refused, and when an
+ * acceptance's authored sftp connection cannot be given to `alcove accept`. A
+ * refused acceptance choice is an {@link AcceptanceChoicesRefusedError}. The
+ * route maps this error to a 400 whose body is
  * {@link JobIntentUncomposableError.detail}.
  */
 export class JobIntentUncomposableError extends Error {

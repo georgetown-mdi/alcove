@@ -58,15 +58,12 @@ import type {
   Metadata,
   OwnColumnSelection,
 } from "@alcove/linkage-terms/metadata";
-import type {
-  PartnerPredecessor,
-  SigningConfig,
-} from "@alcove/core/config/signing";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { OpenedSftpServerChange } from "./sftpConnection.ts";
 import type { OtherSettingValues } from "./otherSettings.ts";
 import type { PeerIdFieldSource } from "@alcove/connection-settings/peerIdTemplate";
 import type { RelayLocator } from "@alcove/connection-settings/connection";
+import type { SigningConfig } from "@alcove/core/config/signing";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 /** Upper bound on a zero-setup `identity` label, the CLI's `--identity` value. */
@@ -397,22 +394,6 @@ export interface JobSigningChoice {
   identityLocation?: JobSigningIdentityLocation;
 }
 
-/**
- * The signing choice a composition states: the request's, plus a
- * `signing.partner_fingerprint` and `signing.partner_predecessor`, which the
- * configuration-load probe composes to measure the settings a composition
- * writes. An absent pin is a first authenticated contact.
- */
-export interface ComposedJobSigningChoice extends JobSigningChoice {
-  partnerFingerprint?: string;
-  partnerPredecessor?: PartnerPredecessor;
-}
-
-/** An intent as a composition reads it ({@link ComposedJobSigningChoice}). */
-export type ComposedJobIntent<
-  TIntent extends JobCreateIntent = JobCreateIntent,
-> = TIntent & { signing?: ComposedJobSigningChoice };
-
 const jobSigningChoiceSchema: z.ZodType<JobSigningChoice> = z
   .object({
     mode: z.enum(["none", "certificate"]),
@@ -432,13 +413,13 @@ const jobSigningChoiceSchema: z.ZodType<JobSigningChoice> = z
 
 /**
  * The `signing` block a validated intent composes: only `certificate` composes
- * one, and an absent pin or replaced fingerprint composes no key. `identityFile`
- * is the block's `identity_file`, supplied by the caller: the console's own
- * path. Throws when a certificate intent has none. Contract:
+ * one, and it holds no partner fingerprint. `identityFile` is the block's
+ * `identity_file`, supplied by the caller: the console's own path. Throws when
+ * a certificate intent has none. Contract:
  * docs/spec/SERVER_JOB_CONFIGURATION.md, "Composed CLI configuration".
  */
 export function composedSigning(
-  intent: ComposedJobIntent<JobExchangeIntent>,
+  intent: JobExchangeIntent,
   identityFile: string | undefined,
 ): SigningConfig | undefined {
   if (intent.signing?.mode !== "certificate") return undefined;
@@ -450,12 +431,6 @@ export function composedSigning(
   return {
     mode: "certificate",
     identityFile,
-    ...(intent.signing.partnerFingerprint !== undefined
-      ? { partnerFingerprint: intent.signing.partnerFingerprint }
-      : {}),
-    ...(intent.signing.partnerPredecessor !== undefined
-      ? { partnerPredecessor: intent.signing.partnerPredecessor }
-      : {}),
   };
 }
 

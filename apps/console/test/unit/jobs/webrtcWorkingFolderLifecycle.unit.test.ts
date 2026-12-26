@@ -57,9 +57,9 @@ import {
   validWebrtcIntent,
 } from "../../utils/jobFixtures";
 
-import type { ComposedJobSigningChoice } from "@alcove/console-job-api/intentSchemas";
 import type { HeldInvitations } from "@jobs/heldInvitations";
 import type { JobRecord } from "@jobs/jobManager";
+import type { JobSigningChoice } from "@alcove/console-job-api/intentSchemas";
 
 // A console WebRTC acceptance runs `alcove accept`, which writes its
 // alcove.yaml and .alcove.key into the working folder, then runs the CLI on
@@ -1255,10 +1255,10 @@ describe("alcove accept", () => {
     });
 
     test("no partner pin on the intent replaces it, and the create schema refuses one", async () => {
-      const entered: ComposedJobSigningChoice = {
+      const entered = {
         mode: "certificate",
         partnerFingerprint: "O".repeat(42) + "A",
-      };
+      } satisfies JobSigningChoice & { partnerFingerprint: string };
       expect(
         jobCreateIntentSchema.safeParse(
           validWebrtcAcceptanceIntent({ signing: entered }),
