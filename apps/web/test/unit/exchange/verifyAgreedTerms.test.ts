@@ -391,6 +391,49 @@ describe("the agreed-terms file beside a signed receipt with no record", () => {
     });
   });
 
+  test.each([
+    ["changed", { ...LOCAL_TERMS, date: "2020-02-02" }],
+    [
+      "outside the canonical encoding",
+      { ...LOCAL_TERMS, identity: "Party \ud800" },
+    ],
+  ])(
+    "beside a record whose keys are not loaded, your half %s fails against the file, not the receipt",
+    async (_name, localTerms) => {
+      const view = await signedVerdictWith(
+        { ...agreedTermsFile(), localTerms },
+        true,
+      );
+      expect(view.termsHash.tone).toBe("verified");
+      expect(view.agreedTermsFile).toEqual([
+        {
+          label: "The agreed-terms file",
+          status: "Does not match",
+          tone: "failed",
+          explanation:
+            "Its terms do not give the agreed-terms hash in the exchange " +
+            "record you loaded.",
+        },
+      ]);
+      expect(view.headline.tone).toBe("failed");
+      expect(view.headline.detail).toContain(
+        "the agreed-terms file you loaded",
+      );
+    },
+  );
+
+  test("beside a record whose keys are not loaded, a half that differs from the receipt's copy gets the one row", async () => {
+    const view = await signedVerdictWith(
+      agreedTermsFile({ ...PARTNER_TERMS, date: "2020-02-02" }),
+      true,
+    );
+    expect(view.termsHash.tone).toBe("verified");
+    expect(view.agreedTermsFile.map((row) => row.explanation)).toEqual([
+      "Its copy of your partner's terms differs from the copy in the signed " +
+        "receipt.",
+    ]);
+  });
+
   test("a good file does not hide a receipt from another exchange than the record", async () => {
     const { record: built } = await record();
     const { receipt, anchors } = await signedReceipt({
@@ -407,5 +450,11 @@ describe("the agreed-terms file beside a signed receipt with no record", () => {
       agreedTermsFile: file,
     });
     expect(view.termsHash.tone).toBe("failed");
+    expect(view.agreedTermsFile).toEqual([]);
+    expect(view.headline.tone).toBe("failed");
+    expect(view.headline.detail).toContain(
+      "Either the signed receipt was altered, or it is not from the exchange",
+    );
+    expect(view.headline.detail).not.toContain("agreed-terms file");
   });
 });

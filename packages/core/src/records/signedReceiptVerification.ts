@@ -321,10 +321,6 @@ export interface SignedRecordExpectationSources {
   /** The partner's terms, resolved by {@link partnerTermsForVerification} from
    * what the operator supplied and what the receipt holds. */
   partnerTerms?: LinkageTerms;
-  /** Whether both parties' terms must also re-derive the record's hash. Set
-   * where no {@link verifyExchangeRecord} report compares the two, as for a
-   * record read without its verification keys. */
-  termsMustMatchRecord?: boolean;
 }
 
 /**
@@ -345,24 +341,10 @@ export function partnerTermsForVerification(
   return supplied ?? receipt?.partnerTerms;
 }
 
-// The expected terms hash where no receipt can match: terms the canonical
-// encoding refuses, or terms that contradict the record. The receipt and record
-// schemas admit only a non-empty base64url string there.
-const UNMATCHABLE_TERMS_HASH = "";
-
-async function termsHashOrUnmatchable(
-  localTerms: LinkageTerms,
-  partnerTerms: LinkageTerms,
-): Promise<string> {
-  try {
-    return await computeTermsHash(localTerms, partnerTerms);
-  } catch (err) {
-    if (!(err instanceof CanonicalEncodingError)) throw err;
-    // Terms outside the canonical encoding domain cannot reproduce the hash:
-    // a mismatch, not a throw, as for the unsigned record.
-    return UNMATCHABLE_TERMS_HASH;
-  }
-}
+// The expected terms hash for terms the canonical encoding refuses. No
+// receipt's terms hash equals it: the receipt schema admits only a non-empty
+// base64url string there.
+const UNENCODABLE_TERMS_HASH = "";
 
 /**
  * The {@link DualSignedRecordVerificationInputs} fields a verifier draws from the
@@ -378,28 +360,28 @@ export async function signedRecordExpectations(
   >
 > {
   const { record, localTerms, partnerTerms } = sources;
-  if (record !== undefined) {
-    const termsContradictRecord =
-      sources.termsMustMatchRecord === true &&
-      localTerms !== undefined &&
-      partnerTerms !== undefined &&
-      (await termsHashOrUnmatchable(localTerms, partnerTerms)) !==
-        record.termsHash;
+  if (record !== undefined)
     return {
       ...namedPair(record.localIdentity, record.partnerIdentity),
-      expectedTermsHash: termsContradictRecord
-        ? UNMATCHABLE_TERMS_HASH
-        : record.termsHash,
+      expectedTermsHash: record.termsHash,
       // An explicit null for a record that holds no run binder, so a record of
       // an exchange that produced no receipt is reported as contradicting the
       // receipt loaded beside it rather than as a pairing nobody could check.
       recordReceiptBinder: record.receiptBinder ?? null,
     };
-  }
   if (localTerms === undefined || partnerTerms === undefined) return {};
+  let expectedTermsHash: string;
+  try {
+    expectedTermsHash = await computeTermsHash(localTerms, partnerTerms);
+  } catch (err) {
+    if (!(err instanceof CanonicalEncodingError)) throw err;
+    // Terms outside the canonical encoding domain cannot reproduce the hash:
+    // a mismatch, not a throw, as for the unsigned record.
+    expectedTermsHash = UNENCODABLE_TERMS_HASH;
+  }
   return {
     ...namedPair(localTerms.identity, partnerTerms.identity),
-    expectedTermsHash: await termsHashOrUnmatchable(localTerms, partnerTerms),
+    expectedTermsHash,
   };
 }
 
