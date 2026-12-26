@@ -5,6 +5,10 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
+import type {
+  RelayLocator,
+  WebRTCConnectionConfig,
+} from "@alcove/connection-settings/connection";
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { serializeKeyFile } from "@alcove/core/config/keyFile";
 import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
@@ -303,6 +307,115 @@ describe("accept --review-only over a kept configuration", () => {
     expect(kept.keptSettings).toEqual([]);
     expect(snapshot()).toEqual(before);
   });
+
+  const OWN_TURN = "turn:own.example.org:3478";
+  const OWN_WEBSOCKET = "wss://own.example.org/relay";
+  const PARTNER_WEBSOCKET = "wss://partner.example.net/relay";
+  const TOKEN = "provider-api-token-0123456789";
+  const PROVIDER = {
+    provider: "cloudflare" as const,
+    keyId: "0123456789abcdef0123456789abcdef",
+    apiToken: TOKEN,
+  };
+  const own = { url: OWN_TURN, username: "user", credential: "turn-password" };
+
+  test.each<{
+    runs: string;
+    kept: Partial<WebRTCConnectionConfig>;
+    relay?: RelayLocator;
+    expected: ReviewedKeptConfiguration["runRelays"];
+  }>([
+    {
+      runs: "no relay where neither side names one",
+      kept: {},
+      expected: [],
+    },
+    {
+      runs: "the partner's first TURN server and WebSocket relay where the file names none",
+      kept: {},
+      relay: { turn: [ALLOWED_TURN, OTHER_TURN], websocket: PARTNER_WEBSOCKET },
+      expected: [
+        { kind: "turn", namedBy: "invitation", url: ALLOWED_TURN },
+        { kind: "websocket", namedBy: "invitation", url: PARTNER_WEBSOCKET },
+      ],
+    },
+    {
+      runs: "the file's own first TURN server, then either WebSocket relay",
+      kept: { turn: [own], websocketRelay: OWN_WEBSOCKET },
+      relay: { turn: [ALLOWED_TURN], websocket: PARTNER_WEBSOCKET },
+      expected: [
+        { kind: "turn", namedBy: "configuration", url: OWN_TURN },
+        { kind: "websocket", namedBy: "configuration", url: OWN_WEBSOCKET },
+        { kind: "websocket", namedBy: "invitation", url: PARTNER_WEBSOCKET },
+      ],
+    },
+    {
+      runs: "the relays each side names",
+      kept: { turn: [own], websocketRelay: OWN_WEBSOCKET },
+      relay: { turn: [OWN_TURN], websocket: OWN_WEBSOCKET },
+      expected: [
+        { kind: "turn", namedBy: "both", url: OWN_TURN },
+        { kind: "websocket", namedBy: "both", url: OWN_WEBSOCKET },
+      ],
+    },
+    {
+      runs: "the file's own provider, by its name alone",
+      kept: { turn: [PROVIDER] },
+      relay: { turn: [ALLOWED_TURN] },
+      expected: [
+        {
+          kind: "turnProvider",
+          namedBy: "configuration",
+          provider: "cloudflare",
+        },
+      ],
+    },
+    {
+      runs: "the partner's where the file's allowed relays leave its own out",
+      kept: {
+        turn: [PROVIDER, own],
+        allowedRelays: ["relay.example.org:3478"],
+      },
+      relay: { turn: [OTHER_TURN, ALLOWED_TURN], websocket: PARTNER_WEBSOCKET },
+      expected: [{ kind: "turn", namedBy: "invitation", url: ALLOWED_TURN }],
+    },
+    {
+      runs: "none where the file's allowed relays leave out every one",
+      kept: { turn: [own], allowedRelays: [] },
+      relay: { turn: [ALLOWED_TURN] },
+      expected: [],
+    },
+    {
+      runs: "not one the file records from an earlier invitation",
+      kept: { invitationRelay: { turn: [OTHER_TURN] } },
+      expected: [],
+    },
+  ])(
+    "states the relays the run uses: $runs",
+    async ({ kept, relay, expected }) => {
+      const folder = keptFolder({
+        extra: {
+          connection: {
+            channel: "webrtc",
+            server: { host: "peer.example.org", path: "/psi" },
+            ...kept,
+          },
+        },
+      });
+      const run = await review(
+        folder,
+        sampleToken(FUTURE(), {
+          channel: "webrtc",
+          host: "peer.example.org",
+          path: "/psi",
+          ...(relay !== undefined && { relay }),
+        }),
+      );
+      expect(keptConfigurationOf(run).runRelays).toEqual(expected);
+      for (const secret of [TOKEN, PROVIDER.keyId, "turn-password"])
+        expect(run.stdout).not.toContain(secret);
+    },
+  );
 
   test("a kept webrtc configuration exempts the endpoint's coordination server from the dial check, as accept does", async () => {
     const folder = keptFolder({

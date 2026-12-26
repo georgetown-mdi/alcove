@@ -23,6 +23,7 @@ import {
   PSI_SET_TOO_LARGE_ABORT_REASON,
 } from "@alcove/connection/partnerAbortFrame";
 import {
+  PartnerProtocolRefusalError,
   PeerAbortError,
   RoundSetLimitError,
   markStatesItsOwnNextStep,
@@ -3335,6 +3336,30 @@ describe("acceptor screen: run and completion", () => {
       (anchor) => anchor.textContent === "Set up another exchange",
     );
     expect(another?.getAttribute("href")).toBe("/quick");
+  });
+
+  test("a finished run whose partner data could not be used says so, and offers no re-run", async () => {
+    expectConsole(
+      "error",
+      "PartnerProtocolRefusalError: partner payload is missing rows",
+    );
+    await reachRun();
+    lifecycleCall(0).onError({
+      category: "output",
+      error: new PartnerProtocolRefusalError("partner payload is missing rows"),
+    });
+
+    await expect
+      .element(page.getByText("Your partner's data could not be used").first())
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText(/Do not run this exchange again until/))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText("partner payload is missing rows"))
+      .toBeInTheDocument();
+    expect(page.getByText(/a local write failed/).query()).toBeNull();
+    expect(page.getByRole("button", { name: "Try again" }).query()).toBeNull();
   });
 
   test("a partially-covered file never reaches the run at all", async () => {

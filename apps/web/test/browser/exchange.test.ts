@@ -13,6 +13,7 @@ import "@mantine/core/styles.css";
 
 import {
   OperatorConfigError,
+  PartnerProtocolRefusalError,
   markStatesItsOwnNextStep,
 } from "@alcove/errors/errors";
 import {
@@ -3019,6 +3020,32 @@ describe("inviter screen", () => {
       (anchor) => anchor.textContent === "Set up another exchange",
     );
     expect(another?.getAttribute("href")).toBe("/quick");
+  });
+
+  test("post-create: a finished run whose partner data could not be used says so, and offers no re-run", async () => {
+    expectConsole(
+      "error",
+      "PartnerProtocolRefusalError: partner payload is missing rows",
+    );
+    await createSealedInvitation();
+    lifecycleCall(0).onError({
+      category: "output",
+      error: new PartnerProtocolRefusalError("partner payload is missing rows"),
+    });
+
+    await expect
+      .element(page.getByText("Your partner's data could not be used").first())
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText(/Do not run this exchange again until/))
+      .toBeInTheDocument();
+    expect(page.getByText(/a local write failed/).query()).toBeNull();
+    expect(page.getByRole("button", { name: "Try again" }).query()).toBeNull();
+    expect(
+      page
+        .getByRole("button", { name: "Start over with a fresh invitation" })
+        .query(),
+    ).toBeNull();
   });
 
   test("post-create: a config failure shows its message and starts over", async () => {

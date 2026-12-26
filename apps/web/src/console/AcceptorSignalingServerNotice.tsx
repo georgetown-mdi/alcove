@@ -3,28 +3,15 @@ import { IconAlertTriangle } from "@tabler/icons-react";
 
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
-import { allowedRelaysCoveredKinds } from "@exchange/acceptorScreenModel";
+import { ReviewLine } from "@exchange/KeptConfigurationReview";
 import { invitationReach } from "@exchange/invitationReach";
 import styles from "@styles/app.module.css";
+
+import { acceptRelayLine } from "./acceptRelayModel";
 
 import type { ReviewedKeptConfiguration } from "@alcove/cli-contract";
 
 import type { AcceptedSignalingServer } from "./signalingServerModel";
-
-/** The end of the sentence stating the run uses the partner's relay: the
- * kinds of relay in it the Allowed relays list, the page's or a kept
- * `alcove.yaml`'s own, can leave out, where it names any. */
-function allowedRelaysExceptionClause(
-  relay: { turn?: ReadonlyArray<string>; websocket?: string },
-  intoKeptFile: boolean,
-): string {
-  const kinds = allowedRelaysCoveredKinds(relay).map((kind) =>
-    kind === "turn" ? "its TURN servers" : "its WebSocket relay",
-  );
-  return kinds.length === 0
-    ? "."
-    : `, unless the ${intoKeptFile ? "allowed relays in your alcove.yaml" : "Allowed relays below"} leave out ${kinds.join(" or ")}.`;
-}
 
 /** The coordination server a kept `alcove.yaml` names where it is not the
  * invitation's: the run over that file connects through it. */
@@ -39,9 +26,9 @@ function keptCoordinationServer(
 /**
  * How a console WebRTC accept connects, shown read-only at the review step:
  * the coordination server the run uses, the scheme the console dials the
- * invitation's over, whether the relay the terms show is used, what the run
- * writes into the working folder, and the console setting it replaces. The
- * addresses are escaped for display and rendered as text only.
+ * invitation's over, the relay the run uses, what the run writes into the
+ * working folder, and the console setting it replaces. The addresses are
+ * escaped for display and rendered as text only.
  */
 export function AcceptorSignalingServerNotice({
   accepted,
@@ -104,13 +91,12 @@ export function AcceptorSignalingServerNotice({
           </Text>
         )}
         <Text size="sm" c="dimmed">
-          {accepted.signalingServer.relay !== undefined
-            ? "The run uses the relay your partner named, shown with the terms above" +
-              allowedRelaysExceptionClause(
-                accepted.signalingServer.relay,
-                intoKeptFile,
-              )
-            : "The run connects directly to your partner's computer, so a network that blocks direct connections on either side stops the exchange from connecting."}
+          <ReviewLine
+            line={acceptRelayLine(
+              accepted.signalingServer.relay,
+              keptConfiguration,
+            )}
+          />
         </Text>
         <Text size="sm" c="dimmed">
           {intoKeptFile

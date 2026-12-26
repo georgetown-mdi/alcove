@@ -8,17 +8,34 @@ import {
   CONFIGURATION_CHECK_RUNNING,
   configurationCheckClean,
   configurationCheckNotRun,
+  configurationCheckUnfinishedRun,
   configurationProblemsTitle,
   shownConfigurationProblems,
 } from "./configurationCheck";
+import { CliWarningAlert } from "./CliWarningAlert";
 
 import type { ConfigurationCheckContext } from "./configurationCheck";
 import type { MountedConfigurationState } from "./mountedConfiguration";
 
-/** What `alcove check` found in the opened configuration, on the file step
+/** What `alcove check` found in the opened configuration, and its report of an
+ * earlier run that may have sent data with no record saved, on the file step
  * and beside Start. The file step also says that the check is running or found
  * nothing. */
-export function ConfigurationCheckNotice({
+export function ConfigurationCheckNotice(props: {
+  state: MountedConfigurationState;
+  context: ConfigurationCheckContext;
+}) {
+  const unfinishedRun = configurationCheckUnfinishedRun(props.state);
+  if (unfinishedRun === undefined) return <CheckFindings {...props} />;
+  return (
+    <Stack gap="xs">
+      <CheckFindings {...props} />
+      <CliWarningAlert notice={unfinishedRun} />
+    </Stack>
+  );
+}
+
+function CheckFindings({
   state,
   context,
 }: {

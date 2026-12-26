@@ -837,6 +837,48 @@ describe("what alcove check finds in the opened configuration", () => {
     await expect.element(start()).toBeEnabled();
   });
 
+  const UNFINISHED =
+    "An earlier run may have sent your data, and no exchange record of it was saved";
+
+  test.each([
+    ["nothing else", [], CONFIGURATION_CHECK_CLEAN, UNFINISHED],
+    [
+      "a problem",
+      [SHARED_FOLDER_MISSING],
+      configurationProblemsTitle(1),
+      `${configurationProblemsTitle(1)}. ${UNFINISHED}`,
+    ],
+  ])(
+    "an earlier run that may have sent data is reported beside %s, on the file step and beside Start, which stays available",
+    async (_case, problems, beside, announced) => {
+      const NOTE =
+        /An earlier run may have sent your data to your partner at 2026-11-02T09:00:00Z, and no exchange record of it was saved\..*Its note is at \/work\/\.alcove\.key\.unfinished-run\.txt/;
+      stubConfigRoute(
+        { status: 200, body: BODY },
+        {
+          check: {
+            ...checkBody(problems),
+            unfinishedRun: {
+              path: "/work/.alcove.key.unfinished-run.txt",
+              startedAt: "2026-11-02T09:00:00Z",
+            },
+          },
+          files: [CLIENTS_FILE],
+        },
+      );
+      app.render(createElement(InviterScreen));
+      await openConfiguration();
+      await expect.element(page.getByText(NOTE)).toBeInTheDocument();
+      await expect.element(page.getByText(beside).last()).toBeInTheDocument();
+      await expect
+        .element(page.getByTestId("mounted-configuration-announcement"))
+        .toHaveTextContent(announced);
+      await toReview();
+      await expect.element(page.getByText(NOTE)).toBeInTheDocument();
+      await expect.element(start()).toBeEnabled();
+    },
+  );
+
   const SIGNED_BODY = openedBody({
     channel: "filedrop",
     linkageTerms: CONFIG_DOCUMENT.linkageTerms,

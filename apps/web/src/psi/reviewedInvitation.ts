@@ -18,6 +18,7 @@ import type {
   ReviewedRefusedRuns,
   ReviewedRelayAllowance,
   ReviewedRetainModeSetting,
+  ReviewedRunRelay,
   ReviewedSettingToChange,
 } from "@alcove/cli-contract";
 import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
@@ -195,6 +196,14 @@ const isRelayAllowance = (value: unknown): value is ReviewedRelayAllowance =>
   isString(value.url) &&
   isBoolean(value.allowed);
 
+const isRunRelay = (value: unknown): value is ReviewedRunRelay =>
+  isRecord(value) &&
+  (value.kind === "turnProvider"
+    ? value.namedBy === "configuration" && isString(value.provider)
+    : (value.kind === "turn" || value.kind === "websocket") &&
+      oneOf(["configuration", "invitation", "both"])(value.namedBy) &&
+      isString(value.url));
+
 const isPinReplacement = (
   value: unknown,
 ): value is { pinned: string; invitation: string } =>
@@ -251,6 +260,7 @@ export function reviewedKeptConfiguration(
     ),
     allowedRelays: optional(value.allowedRelays, isStringList),
     relayAllowances: optional(value.relayAllowances, listOf(isRelayAllowance)),
+    runRelays: optional(value.runRelays, listOf(isRunRelay)),
     columnsSent: optional(value.columnsSent, isStringList),
     setsCertificateSigning: optional(
       value.setsCertificateSigning,

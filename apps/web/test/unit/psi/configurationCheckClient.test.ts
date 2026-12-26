@@ -46,6 +46,28 @@ describe("fetchConfigurationCheck", () => {
     });
   });
 
+  test.each([
+    [
+      { path: "/work/note.txt", startedAt: "2026-11-02T09:00:00Z" },
+      { path: "/work/note.txt", startedAt: "2026-11-02T09:00:00Z" },
+    ],
+    [{ path: "/work/note.txt" }, { path: "/work/note.txt" }],
+    [{ path: "/work/note.txt", startedAt: 3 }, { path: "/work/note.txt" }],
+    [{ startedAt: "2026-11-02T09:00:00Z" }, undefined],
+    ["/work/note.txt", undefined],
+    [undefined, undefined],
+  ])(
+    "an earlier run's note of %j is read as %j",
+    async (unfinishedRun, expected) => {
+      expect(await read(200, { ...checkBody(), unfinishedRun })).toEqual({
+        status: "checked",
+        problems: [],
+        signing: { mode: "none" },
+        ...(expected !== undefined ? { unfinishedRun: expected } : {}),
+      });
+    },
+  );
+
   test.each(CHECK_CAUSE_KINDS)(
     "%s is read with its subject, or by its setting alone where only a relay check names it",
     async (kind) => {

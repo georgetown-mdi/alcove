@@ -10,6 +10,7 @@ import { runKex, supportedVersions } from "@alcove/core/kex";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { PROTOCOL_VERSION } from "@alcove/connection/versionHello";
+import { buildOutputTable } from "@alcove/core/payloadExchange";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 
 import {
@@ -100,8 +101,23 @@ async function partnerTermsAbort(): Promise<Error> {
   return (await initiator.catch((error: unknown) => error)) as Error;
 }
 
+/** The result build's refusal of a payload with no row for a matched record. */
+function unusablePayloadRefusal(): Error {
+  try {
+    buildOutputTable([[0], [4]], [{ id: "1" }], [], {
+      columns: ["note"],
+      rowIndices: [],
+      rows: [],
+    });
+  } catch (error) {
+    return error as Error;
+  }
+  throw new Error("expected a refusal of the partner payload, got a table");
+}
+
 /** Each refusal as it reaches a surface: bare from the PSI engine, behind the
- * transport wrap the message bridge adds, and from the terms exchange. */
+ * transport wrap the message bridge adds, from the terms exchange, and from
+ * the result build. */
 async function refusals(): Promise<Array<[string, Error]>> {
   const setup = new PartnerProtocolRefusalError(SETUP_REFUSAL_MESSAGE);
   return [
@@ -111,6 +127,7 @@ async function refusals(): Promise<Array<[string, Error]>> {
       new ConnectionError("receive failed", "transport", { cause: setup }),
     ],
     ["a terms message", await termsMessageRefusal()],
+    ["a payload no result can be built from", unusablePayloadRefusal()],
   ];
 }
 
