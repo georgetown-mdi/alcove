@@ -10,7 +10,7 @@ It does not cover how long a transport operation may take (see [TRANSPORT_LIVENE
 Intended readers are security auditors and implementors.
 
 No bound in this document is a configurable option.
-Each is a fixed constant, or is computed from fixed constants, the agreed terms, the record counts and, for the check of a message too large to join, the memory available: a setting could be raised high enough to reintroduce the denial of service the bound prevents.
+Each is a fixed constant, or is computed from fixed constants, the agreed terms, the record counts and, for the memory checks, the memory available: a setting could be raised high enough to reintroduce the denial of service the bound prevents.
 
 ## Inbound frame-size bound
 

@@ -20,9 +20,9 @@ not cover the threat model or authentication design (see
 contract (see [COMMUNICATION.md](../COMMUNICATION.md)). Intended readers are
 security auditors and implementors.
 
-Every net-new control specified here is subject to the explicit pre-release
+Every net-new control specified here is subject to the explicit
 security review required by
-[CONTRIBUTING](../../CONTRIBUTING.md#dependency-policy).
+[CONTRIBUTING](../../CONTRIBUTING.md#dependency-policy) before merging.
 
 # Contents
 

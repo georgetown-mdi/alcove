@@ -9,7 +9,7 @@ It is the implementation-level complement to the **Channel security** overview i
 It does not cover the count bounds on a `params` record (see [PARSED_INPUT_BOUNDS.md](PARSED_INPUT_BOUNDS.md)) or the regular-expression dialect and the pattern size cap (see [TRANSFORM_REGEX_DIALECT.md](TRANSFORM_REGEX_DIALECT.md)).
 Intended readers are security auditors and implementors.
 
-Every net-new control specified here is subject to the explicit pre-release security review required by [CONTRIBUTING](../../CONTRIBUTING.md#dependency-policy).
+Every net-new control specified here is subject to the explicit security review required by [CONTRIBUTING](../../CONTRIBUTING.md#dependency-policy) before merging.
 
 ## Transform-parameter declared types
 
