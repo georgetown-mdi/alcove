@@ -270,6 +270,7 @@ describe("the accepting party's cleaning settings in the accepted configuration"
       configPath,
       acceptedConfigDocument({
         connection: { channel: "filedrop", path: "/rendezvous" },
+        linkageTerms: inviterTerms,
       }),
     );
     expect(
