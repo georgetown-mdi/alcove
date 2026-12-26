@@ -369,7 +369,7 @@ The receipt is a separate artifact from the record and binds neither the record,
 - Both directional payload MACs are taken over the empty committed payload, computed and recorded exactly as a populated direction's would be. A holder without the session key cannot distinguish an empty direction from a populated one, so the receipt does not disclose that no payload flowed.
 - The count itself is not part of the receipt content and is not added to it. The content admits only facts both parties derive byte-identically, and the count is not one: in a one-sided run only the receiver holds it, and in a both-entitled run the sender holds it as the receiver's report rather than as its own derivation. The same rule already excludes the association-table pairing.
 
-A count-only receipt therefore attests what was agreed on, and its binder pairs it with one run's record -- not how that run was conducted, nor what the count was. A party that needs the count itself third-party-attested has no artifact here that supplies it.
+A count-only receipt therefore attests what was agreed on -- not how the run was conducted, nor what the count was. Its binder pairs it with one run's record. A party that needs the count itself third-party-attested has no artifact here that supplies it.
 
 ## Record and verification-keys files
 
