@@ -62,6 +62,8 @@ const sweep = () => {
   if (named && answers.keepsNamed) writeFileSync(pasted + ".1", configuration, { mode: 0o600 });
   else rmSync(pasted, { force: true });
 };
+const keyFolder = join(process.env.XDG_CONFIG_HOME, "alcove");
+const keyName = "alcove-signing-identity.json";
 let events;
 let accepting = false;
 let terminal = null;
@@ -106,12 +108,23 @@ createServer(async (request, response) => {
   } else if (route === "DELETE /api/jobs/sftp") {
     if (answers.removesCredential) rmSync(pasted);
     response.end();
+  } else if (route === "GET /api/jobs/rendezvous") {
+    response.end(JSON.stringify({ signingFolderIdentity: {
+      folder: keyFolder,
+      fileName: keyName,
+      inSharedFolder: false,
+      inSharedFolderUncertain: false,
+      alsoInWorkingFolder: false,
+    } }));
   } else if (route === "POST /api/jobs/signing/fingerprint") {
-    const identityFileName = ".alcove-signing-identity.json";
-    writeFileSync(join(process.env.JOB_DATA_ROOT, identityFileName), "{}", {
-      mode: answers.keyMode,
-    });
-    response.end(JSON.stringify({ status: "ok", created: true, identityFileName }));
+    const left = ".alcove-signing-identity.json";
+    if (!existsSync(join(keyFolder, keyName)) && existsSync(join(folder, left))) {
+      response.end(JSON.stringify({ status: "ok", created: false, identityFileName: left }));
+      return;
+    }
+    mkdirSync(keyFolder, { recursive: true });
+    writeFileSync(join(keyFolder, keyName), "{}", { mode: answers.keyMode });
+    response.end(JSON.stringify({ status: "ok", created: true, identityFileName: keyName, identityFolder: keyFolder }));
   } else if (route === "GET /api/jobs/run") {
     response.end(JSON.stringify({ status: accepting ? answers.acceptedStatus : terminal ? answers.status : "running", terminal }));
   } else response.end("{}");

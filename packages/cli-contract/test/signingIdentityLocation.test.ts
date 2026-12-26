@@ -1,17 +1,33 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   BESIDE_CONFIGURATION_IDENTITY_FILE_NAME,
   defaultSigningFolder,
   locateSigningIdentity,
+  sameFileContent,
   windowsAccountFolder,
   SIGNING_FOLDER_VARIABLE,
   SIGNING_IDENTITY_FILE_NAME,
 } from "../src/signingIdentityLocation.ts";
+
+const reads = vi.hoisted(() => [] as unknown[]);
+
+vi.mock("node:fs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs")>();
+  const counting = {
+    ...actual,
+    readFileSync: (...args: Parameters<typeof actual.readFileSync>) => {
+      reads.push(args[0]);
+      return actual.readFileSync(...args);
+    },
+  };
+  return { ...counting, default: counting };
+});
 
 let root: string;
 let home: string;
@@ -132,6 +148,38 @@ describe("windowsAccountFolder", () => {
       ).toBe("C:\\Users\\op\\AppData\\Local\\alcove");
     },
   );
+});
+
+describe("sameFileContent", () => {
+  const put = (name: string, content: string) => {
+    const file = path.join(root, name);
+    writeFileSync(file, content);
+    return file;
+  };
+
+  it("tells a copy from another file, and from none", () => {
+    const key = put("key", "a");
+    expect(sameFileContent(key, put("copy", "a"))).toBe(true);
+    expect(sameFileContent(key, put("other", "b"))).toBe(false);
+    expect(sameFileContent(key, path.join(root, "gone"))).toBe(false);
+    expect(sameFileContent(key, root)).toBe(false);
+  });
+
+  it("reads neither file where their sizes differ", () => {
+    const key = put("key", "a");
+    const longer = put("longer", "ab");
+    reads.length = 0;
+    expect(sameFileContent(key, longer)).toBe(false);
+    expect(reads).toEqual([]);
+    expect(sameFileContent(key, key)).toBe(true);
+    expect(reads).toHaveLength(2);
+  });
+
+  it.skipIf(process.platform === "win32")("waits on no named pipe", () => {
+    const pipe = path.join(root, "pipe");
+    execFileSync("mkfifo", [pipe]);
+    expect(sameFileContent(put("key", "a"), pipe)).toBe(false);
+  });
 });
 
 describe("locateSigningIdentity", () => {

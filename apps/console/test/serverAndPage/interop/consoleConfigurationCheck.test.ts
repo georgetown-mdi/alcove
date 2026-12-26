@@ -130,7 +130,6 @@ function shown(
   return shownConfigurationProblems(state, {
     receipts: RECEIPTS_DEFAULT,
     onReviewStep: true,
-    onWindows: false,
     ...context,
   });
 }
@@ -239,13 +238,10 @@ describe("a signing key the file does not name", () => {
     signing: { mode: "certificate" },
   });
 
-  test("missing from the mounted signing folder is not the run's, except on Windows", async () => {
+  test("missing from the mounted signing folder is shown, since the run signs with that one", async () => {
     const signingFolder = scratchDir("config-check-signing");
     const { state } = await checkedFolder(signed, USABLE_KEY, signingFolder);
-    expect(shown(state, { receipts })).toEqual([]);
-    expect(
-      shown(state, { receipts, onWindows: true }).map(({ text }) => text),
-    ).toEqual([
+    expect(shown(state, { receipts }).map(({ text }) => text)).toEqual([
       "signing.identity_file: There is no file at " +
         `${path.join(signingFolder, "alcove-signing-identity.json")}.`,
     ]);
@@ -278,19 +274,17 @@ describe("a signing key the file does not name", () => {
       USABLE_KEY,
       path.join(scratchDir("config-check-signing"), "unmounted"),
     );
-    // The check read that key, and the page leaves what it found to the card.
     const { state } = checked;
-    expect(shown(state, { receipts, onWindows: true })).toHaveLength(1);
-    expect(shown(state, { receipts })).toEqual([]);
+    expect(shown(state, { receipts })).toHaveLength(1);
     return checked;
   };
 
-  test("malformed in the working folder, with no signing folder mounted, is reported by the receipts card", async () => {
+  test("malformed in the working folder, with no signing folder mounted, is shown and reported by the receipts card", async () => {
     await checkedWithKey("not a key");
     expect(await readByCard()).toEqual({ kind: "refused" });
   });
 
-  test("bound to another name in the working folder, with no signing folder mounted, is reported by the receipts card", async () => {
+  test("bound to another name in the working folder, with no signing folder mounted, is shown and reported by the receipts card", async () => {
     await checkedWithKey(
       serializeSigningIdentity(
         await generateSigningIdentity("County Registrar"),

@@ -85,15 +85,12 @@ export interface ConfigurationCheckContext {
   receipts: Pick<ReceiptsDraft, "mode" | "identityLocation" | "ownFingerprint">;
   /** The step shown: the review step asks for a credential itself. */
   onReviewStep: boolean;
-  /** Whether the console runs on Windows, where its default signing key is the
-   * file the check looks at. */
-  onWindows: boolean;
 }
 
 /** Where the signing key file the configuration names is: `default`, where the
- * card makes a key and which a file naming none stands for; `secrets`, where
+ * card makes a key and which a file naming none stands for; `readOnly`, where
  * the card only reads one; or `elsewhere`, which the card cannot reach. */
-type SigningKeyPlace = "default" | "secrets" | "elsewhere";
+type SigningKeyPlace = "default" | "readOnly" | "elsewhere";
 
 function signingKeyPlace(
   state: Extract<MountedConfigurationState, { status: "opened" }>,
@@ -101,7 +98,7 @@ function signingKeyPlace(
   const named = state.inPlaceSigningIdentity;
   if (named === undefined || named.consoleLocation?.mount === "folder")
     return "default";
-  return named.consoleLocation === undefined ? "elsewhere" : "secrets";
+  return named.consoleLocation === undefined ? "elsewhere" : "readOnly";
 }
 
 /** The step for a signing key file to put at, or replace at, the path `shown`,
@@ -164,18 +161,18 @@ function shownPath(path: string): string {
 
 /** Whether the check judged the key the run signs with: where the file it
  * checked asks for a signed run, without which the check reads no key, the one
- * that file names, or the default on Windows, where the check and the console
- * have the same one. A file naming the hand-off's placeholder path had that
+ * that file names, or the default, which the check and the console find by one
+ * rule. A file naming the hand-off's placeholder path had that
  * path checked, which the console ignores on a run. The receipts card reads
  * any other key the run signs with. */
 function checkJudgedRunKey(
   { signing }: Extract<ConfigurationCheck, { status: "checked" }>,
-  { receipts, onWindows }: ConfigurationCheckContext,
+  { receipts }: ConfigurationCheckContext,
 ): boolean {
   if (signing?.mode !== "certificate") return false;
   return signing.identityFile !== undefined
     ? signing.identityFile !== HANDOFF_SIGNING_IDENTITY_PLACEHOLDER
-    : onWindows && receipts.identityLocation === undefined;
+    : receipts.identityLocation === undefined;
 }
 
 /** Whether the receipts card has read the key a signed run signs with: it

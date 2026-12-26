@@ -100,6 +100,7 @@ import {
   type ErrorPhase,
 } from "@alcove/cli-contract";
 import { pathForSystem } from "@alcove/party-files/realPath";
+import type { OwnSigningIdentityFiles } from "@alcove/party-files/signingIdentityLocation";
 
 import { LocalFSClient } from "./connection/localFSClient";
 import {
@@ -2198,7 +2199,7 @@ export interface RunProtocolOptions {
    * for the warning about one in a shared folder. Omit it on a run with no
    * configuration.
    */
-  ownSigningIdentityFiles?: readonly string[];
+  ownSigningIdentityFiles?: OwnSigningIdentityFiles;
   /**
    * Records the `payload.receive` a run fills from the partner's declared
    * send set, where the terms leave it unset (`onPayloadReceiveFilled` in

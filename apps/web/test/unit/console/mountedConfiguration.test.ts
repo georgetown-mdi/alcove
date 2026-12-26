@@ -16,6 +16,7 @@ import {
   RELAY_ENROLLMENT_NOTICE,
   RELAY_OWNER_ENROLLMENT_NOTICE,
   SETTINGS_SAVED_REOPEN_REFUSED,
+  USE_FILE_IDENTITY_LABEL,
   carriedThroughNotice,
   columnsNotCoveredNotice,
   configurationNotSavedLine,
@@ -45,6 +46,8 @@ import {
   openedSignalingServer,
   openedWebrtcEndpoint,
   opensInPlace,
+  receiptsNamingOpenedIdentity,
+  receiptsWithoutOpenedIdentity,
   runWithheldReason,
   runsOpenedConfiguration,
   termsNotAppliedNotice,
@@ -55,6 +58,7 @@ import {
 } from "@console/mountedConfiguration";
 import { SAVE_AND_MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
 
+import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";
 import { keyFileFaultCheck } from "../../utils/configurationCheckFixtures";
 
 import type {
@@ -1054,14 +1058,17 @@ describe("the identity a signed run in place signs with", () => {
     expect(inPlaceSigningIdentityShown(other, signed)).toEqual({
       kind: "file",
       identityFile: "/home/operator/id.json",
-      consoleLocation: false,
     });
     const reason = inPlaceSigningIdentityWithheldReason(other, signed);
-    expect(reason).toContain("the console signs only with its own");
+    expect(reason).toContain("a signing key file the console cannot use");
+    expect(reason).toContain(
+      "signs only with .alcove-signing-identity.json in your working folder, " +
+        "or a file in your signing folder or secrets folder.",
+    );
     expect(reason).toContain("Turn the signed receipt off");
     expect(reason).toContain("saves that change to alcove.yaml");
     expect(reason).toContain("command line");
-    expect(reason).not.toContain("Choose the file it names");
+    expect(reason).not.toContain(USE_FILE_IDENTITY_LABEL);
   });
 
   test("a file stating a relay runs in place, its identity judged as any other", () => {
@@ -1071,7 +1078,6 @@ describe("the identity a signed run in place signs with", () => {
     expect(inPlaceSigningIdentityShown(relay, signed)).toEqual({
       kind: "file",
       identityFile: "/home/operator/id.json",
-      consoleLocation: false,
     });
   });
 
@@ -1086,16 +1092,75 @@ describe("the identity a signed run in place signs with", () => {
     };
     expect(inPlaceSigningIdentityShown(folder, elsewhere)).toMatchObject({
       kind: "file",
-      consoleLocation: true,
+      consoleLocation: { mount: "folder" },
     });
     expect(inPlaceSigningIdentityWithheldReason(folder, elsewhere)).toContain(
-      "Choose the file it names",
+      `Choose ${USE_FILE_IDENTITY_LABEL}`,
     );
     const secrets = inPlaceWith({
       identityFile: "/secrets/keys/id.json",
       consoleLocation: picked,
     });
     expect(inPlaceSigningIdentityShown(secrets, signed)?.kind).toBe("file");
+  });
+
+  test.each([
+    ["the default", { mount: "folder" as const }, undefined],
+    [
+      "the working folder's own key",
+      { mount: "workingFolder" as const },
+      { mount: "workingFolder" as const },
+    ],
+    [
+      "a key in the signing folder",
+      { mount: "signingFolder" as const, subPath: ["ours.json"] },
+      { mount: "signingFolder" as const, subPath: ["ours.json"] },
+    ],
+    ["a key in the secrets folder", picked, picked],
+  ])(
+    "opening a file that names %s starts it signed with that key, until it is closed",
+    (_name, consoleLocation, held) => {
+      const state = inPlaceWith({
+        identityFile: "/named.json",
+        consoleLocation,
+      });
+      const receipts = receiptsNamingOpenedIdentity(
+        {
+          ...RECEIPTS_DEFAULT,
+          mode: "certificate",
+          ownFingerprint: "F".repeat(43),
+          boundIdentity: "Harbor Clinic",
+          identityLocation: { mount: "secrets", subPath: ["earlier.json"] },
+        },
+        state,
+      );
+      expect(receipts.identityLocation).toEqual(held);
+      expect(receipts.ownFingerprint).toBeUndefined();
+      expect(inPlaceSigningIdentityShown(state, receipts)).toEqual({
+        kind: "console",
+      });
+      expect(
+        inPlaceSigningIdentityWithheldReason(state, receipts),
+      ).toBeUndefined();
+      expect(
+        receiptsWithoutOpenedIdentity(receipts, state).identityLocation,
+      ).toBeUndefined();
+    },
+  );
+
+  test("opening a file that names no key, or one the console cannot use, leaves a picked key", () => {
+    const receipts = {
+      ...RECEIPTS_DEFAULT,
+      mode: "certificate" as const,
+      identityLocation: picked,
+    };
+    for (const state of [
+      inPlaceWith(),
+      inPlaceWith({ identityFile: "/home/operator/id.json" }),
+    ]) {
+      expect(receiptsNamingOpenedIdentity(receipts, state)).toBe(receipts);
+      expect(receiptsWithoutOpenedIdentity(receipts, state)).toBe(receipts);
+    }
   });
 
   test("an unsigned run, or a file not run in place, is not withheld", () => {

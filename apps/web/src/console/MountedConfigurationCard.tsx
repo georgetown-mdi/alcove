@@ -270,7 +270,6 @@ export function MountedConfigurationCard({
   sealed,
   disclosure,
   receipts,
-  onWindows,
   onOpen,
   onClose,
 }: {
@@ -288,8 +287,6 @@ export function MountedConfigurationCard({
   /** The run's signing choice, which settles a signing key the check found
    * missing. */
   receipts: ConfigurationCheckContext["receipts"];
-  /** Whether the console runs on Windows. */
-  onWindows: boolean;
   /** Read the mounted configuration. Offered while nothing is open, so a read
    * that did not answer can be tried again without a page reload. */
   onOpen: () => void;
@@ -297,7 +294,7 @@ export function MountedConfigurationCard({
    * steps below and returning the offer. */
   onClose: () => void;
 }) {
-  const context = { receipts, onReviewStep: false, onWindows };
+  const context = { receipts, onReviewStep: false };
   const announcement = useDeferredAnnouncement(announcementFor(state, context));
   const notices = mountedConfigurationNotices(state, disclosure);
   const offerable = mountedConfigurationOfferable(state, sealed);

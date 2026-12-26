@@ -34,6 +34,10 @@ export const WORKING_FOLDER_PLACEHOLDER = "/path/to/your/working-folder";
  * names. */
 export const SECRETS_FOLDER_PLACEHOLDER = "/path/to/your/secrets-folder";
 
+/** The placeholder for the folder the signing key is kept in, in a one-off
+ * command the console's copy names. */
+export const SIGNING_FOLDER_PLACEHOLDER = "/path/to/your/signing-folder";
+
 /** The image a build's commands name: `version`, the release the build
  * belongs to, else the floating tag, on `registry` -- the one the console was
  * started with, where its start command names one. */
@@ -190,9 +194,10 @@ export function dockerRunArgv(
 }
 
 /** A folder a working-folder command mounts besides the working folder: a
- * placeholder, mounted at its own path on Linux and macOS, and from
- * `windowsPath` on Windows. */
+ * placeholder, mounted at `path` from `hostPath` on Linux and macOS, which is
+ * `path` itself unless given, and from `windowsPath` on Windows. */
 interface WorkingFolderBindPath extends HandoffBindPath {
+  hostPath?: string;
   windowsPath: string;
 }
 
@@ -203,6 +208,10 @@ const WINDOWS_WORKING_FOLDER_PLACEHOLDER = "C:\\path\\to\\your\\working-folder";
 export const WINDOWS_SECRETS_FOLDER_PLACEHOLDER =
   "C:\\path\\to\\your\\secrets-folder";
 
+/** {@link SIGNING_FOLDER_PLACEHOLDER} on Windows. */
+export const WINDOWS_SIGNING_FOLDER_PLACEHOLDER =
+  "C:\\path\\to\\your\\signing-folder";
+
 /** The argument a one-off command names for the identity string, which the
  * operator replaces with their name. */
 export const IDENTITY_NAME_PLACEHOLDER = "NAME";
@@ -212,8 +221,10 @@ export const IDENTITY_NAME_PLACEHOLDER = "NAME";
 export const WORKING_FOLDER_PATH_PLACEHOLDERS: ReadonlyArray<string> = [
   WORKING_FOLDER_PLACEHOLDER,
   SECRETS_FOLDER_PLACEHOLDER,
+  SIGNING_FOLDER_PLACEHOLDER,
   WINDOWS_WORKING_FOLDER_PLACEHOLDER,
   WINDOWS_SECRETS_FOLDER_PLACEHOLDER,
+  WINDOWS_SIGNING_FOLDER_PLACEHOLDER,
 ];
 
 /** Whether a one-off command's token holds a placeholder the operator
@@ -243,7 +254,7 @@ export interface WorkingFolderCommandLines {
  * The command running `alcove` with `args` once from the image over the
  * operator's working folder, as the console's copy names a command-line step:
  * the folder mounted at the image's working directory, so a file name in
- * `args` is read from it, and each of `bindPaths` at its own path inside the
+ * `args` is read from it, and each of `bindPaths` at its path inside the
  * container. `interactive` gives the run a terminal, for a command that asks
  * before it writes. Each token holding a placeholder the operator replaces is
  * double-quoted in every shell.
@@ -268,13 +279,19 @@ export function workingFolderCommand(
   const windowsPaths = new Map(
     bindPaths.map(({ path, windowsPath }) => [path, windowsPath]),
   );
+  const hostPaths = new Map(
+    bindPaths.map(({ path, hostPath }) => [path, hostPath ?? path]),
+  );
+  const bindPathSource = (path: string) => hostPaths.get(path);
   const posix = dockerRunArgv(source, "docker", WORKING_FOLDER_PLACEHOLDER, {
     interactive,
     operatorAccountFor: "docker",
+    bindPathSource,
   });
   const podman = dockerRunArgv(source, "podman", WORKING_FOLDER_PLACEHOLDER, {
     interactive,
     operatorAccountFor: "podman",
+    bindPathSource,
   });
   const windows = dockerRunArgv(
     source,

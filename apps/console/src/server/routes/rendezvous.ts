@@ -15,30 +15,31 @@ import { gateJobRoute } from "@jobs/routeSupport";
 import { defineJobRoute } from "../jobRoute";
 
 /**
- * What the body adds on Windows, and nothing elsewhere: `onWindows`, and the
- * default signing identity where it is outside the working folder, as where
- * the account's folder holds it or will. That is its folder and file name,
- * whether a shared folder holds that folder, or the folder of the file a link
- * there names, with the same two booleans `sharesDataRoot` has, and whether the
- * working folder holds a different identity. Read per request, since a key can
- * appear between one and the next.
+ * What the body says of the machine and of the default signing identity:
+ * `onWindows` on Windows, and where the identity is in the signing folder
+ * rather than the working folder, or will be, its folder and file name, whether
+ * that folder is the one the image names (`mountedInImage`), whether a shared
+ * folder holds it, or the folder of the file a link there names, with the same
+ * two booleans `sharesDataRoot` has, and whether the working folder holds a
+ * different identity. Read per request, since a key can appear between one and
+ * the next.
  */
-function windowsFields(
+function signingFields(
   sharedFolders: ReadonlyArray<string>,
 ): Record<string, unknown> {
-  if (process.platform !== "win32") return {};
+  const windows = process.platform === "win32" ? { onWindows: true } : {};
   const identity = defaultSigningIdentity(readJobApiConfig().dataRoot);
-  if (!identity.inAccountFolder) return { onWindows: true };
-  const folder = path.dirname(identity.path);
+  if (!identity.inSigningFolder) return windows;
   const { holds, uncertain } = rendezvousHoldsAnyDirectory(
     sharedFolders,
     signingIdentityDirectories(identity.path),
   );
   return {
-    onWindows: true,
-    accountSigningIdentity: {
-      folder,
+    ...windows,
+    signingFolderIdentity: {
+      folder: path.dirname(identity.path),
       fileName: path.basename(identity.path),
+      ...(identity.folderInImage ? { mountedInImage: true } : {}),
       inSharedFolder: holds,
       inSharedFolderUncertain: uncertain,
       alsoInWorkingFolder: identity.alsoInWorkingFolder,
@@ -54,7 +55,7 @@ function windowsFields(
  *
  * The body is `{ configured, split?, locator?, folderName?, outboundLocator?,
  * outboundFolderName?, sharesDataRoot?, sharesDataRootUncertain?,
- * hasOwnSharedFolder?, onWindows?, accountSigningIdentity?, problem? }`.
+ * hasOwnSharedFolder?, onWindows?, signingFolderIdentity?, problem? }`.
  * `configured` reports the mount alone: the rendezvous mount defaults to
  * `JOB_DATA_ROOT` when `JOB_RENDEZVOUS_DIR` is unset, so once the job API is
  * enabled the filedrop transport is available.
@@ -67,7 +68,7 @@ function windowsFields(
  *
  * `sharesDataRoot` says whether a rendezvous leg holds the mounted working
  * directory, so the folder the partner syncs is also the folder this party's
- * signing key lives in, unless `accountSigningIdentity` names another. Always
+ * signing key lives in, unless `signingFolderIdentity` names another. Always
  * present on a `configured: true` body, and a boolean
  * ONLY -- never the path that decided it, which stays server-side with the rest of
  * them. It signals the single-mount layout that the surfaces warning about the
@@ -84,16 +85,15 @@ function windowsFields(
  *
  * `onWindows` is `true` on every body of a console running on Windows,
  * `configured: false` ones included, and on none elsewhere.
- * `accountSigningIdentity` is beside it where the default signing identity is
- * outside the working folder ({@link windowsFields}).
+ * `signingFolderIdentity` is on every body where the default signing identity
+ * is in the signing folder ({@link signingFields}).
  *
  * `problem` is why a filedrop exchange cannot run as provisioned. It rides a
  * `configured: false` body, because the console cannot run one: it is what turns
  * "no shared directory is mounted" into the variable the operator must set. The
- * resolved mount paths themselves are not in the body: nothing in the browser
- * needs them, and leaving them out keeps the console's absolute paths on the
- * server side of the API rather than relying on every consumer to reduce them
- * before minting.
+ * resolved shared-folder paths themselves are not in the body: nothing in the
+ * browser needs them, and leaving them out keeps them on the server side of the
+ * API rather than relying on every consumer to reduce them before minting.
  */
 export const route = defineJobRoute({
   path: "/api/jobs/rendezvous",
@@ -102,15 +102,15 @@ export const route = defineJobRoute({
       const gate = gateJobRoute(request);
       if (gate.kind === "response") return gate.response;
       const rendezvous = useJobRendezvousProvisioning();
-      const windows = windowsFields(jobRendezvousDirs(rendezvous));
+      const signing = signingFields(jobRendezvousDirs(rendezvous));
       if (rendezvous.problem !== undefined)
         return jobJsonResponse({
           configured: false,
           problem: rendezvous.problem,
-          ...windows,
+          ...signing,
         });
       if (rendezvous.dir === undefined)
-        return jobJsonResponse({ configured: false, ...windows });
+        return jobJsonResponse({ configured: false, ...signing });
       const { folderName, locator, outboundFolderName, outboundLocator } =
         rendezvous;
       return jobJsonResponse({
@@ -123,7 +123,7 @@ export const route = defineJobRoute({
         ...(folderName === undefined ? {} : { folderName }),
         ...(outboundLocator === undefined ? {} : { outboundLocator }),
         ...(outboundFolderName === undefined ? {} : { outboundFolderName }),
-        ...windows,
+        ...signing,
       });
     },
   },

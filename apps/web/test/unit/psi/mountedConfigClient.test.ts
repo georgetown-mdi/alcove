@@ -157,6 +157,14 @@ describe("a definitive answer", () => {
         identityFile: "/secrets/keys/id.json",
         consoleLocation: { mount: "secrets", subPath: ["keys", "id.json"] },
       },
+      {
+        identityFile: "/run/signing/ours.json",
+        consoleLocation: { mount: "signingFolder", subPath: ["ours.json"] },
+      },
+      {
+        identityFile: "/work/.alcove-signing-identity.json",
+        consoleLocation: { mount: "workingFolder" },
+      },
     ]) {
       const answer = await fetchMountedConfiguration(webrtcBody(identity));
       if (answer.kind !== "opened")
@@ -167,6 +175,7 @@ describe("a definitive answer", () => {
       "/home/operator/id.json",
       { identityFile: "" },
       { identityFile: "/x", consoleLocation: { mount: "secrets" } },
+      { identityFile: "/x", consoleLocation: { mount: "signingFolder" } },
       { identityFile: "/x", consoleLocation: { mount: "elsewhere" } },
     ])
       expect(await fetchMountedConfiguration(webrtcBody(unreadable))).toEqual({

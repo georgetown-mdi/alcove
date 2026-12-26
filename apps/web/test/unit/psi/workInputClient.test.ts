@@ -698,12 +698,12 @@ describe("fetchJobRendezvous", () => {
       const answer = await read({
         ...body,
         onWindows: true,
-        accountSigningIdentity: KEY,
+        signingFolderIdentity: KEY,
       });
-      expect(answer.accountSigningIdentity).toEqual(KEY);
+      expect(answer.signingFolderIdentity).toEqual(KEY);
       expect(answer.onWindows).toBe(true);
       const {
-        accountSigningIdentity: _key,
+        signingFolderIdentity: _key,
         onWindows: _windows,
         ...rest
       } = answer;
@@ -725,12 +725,12 @@ describe("fetchJobRendezvous", () => {
           await read({
             configured: false,
             onWindows: stated,
-            accountSigningIdentity: { ...KEY, alsoInWorkingFolder: stated },
+            signingFolderIdentity: { ...KEY, alsoInWorkingFolder: stated },
           }),
         ).toEqual({
           configured: false,
           ...(stated === true && { onWindows: true }),
-          accountSigningIdentity: { ...KEY, alsoInWorkingFolder },
+          signingFolderIdentity: { ...KEY, alsoInWorkingFolder },
         });
     });
 
@@ -747,13 +747,13 @@ describe("fetchJobRendezvous", () => {
           (
             await read({
               configured: false,
-              accountSigningIdentity: {
+              signingFolderIdentity: {
                 folder: KEY.folder,
                 fileName: KEY.fileName,
                 ...stated,
               },
             })
-          ).accountSigningIdentity,
+          ).signingFolderIdentity,
         ).toEqual({ ...KEY, inSharedFolder, inSharedFolderUncertain });
     });
 
@@ -767,7 +767,7 @@ describe("fetchJobRendezvous", () => {
         { ...KEY, fileName: "alcove\\key.json" },
       ])
         expect(
-          await read({ configured: false, accountSigningIdentity: malformed }),
+          await read({ configured: false, signingFolderIdentity: malformed }),
         ).toEqual({ configured: false });
     });
   });

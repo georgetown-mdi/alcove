@@ -57,10 +57,9 @@ export interface DisclosedSigning {
  * The `signing.identity_file` a webrtc configuration the console runs in place
  * names: `identityFile` as the file spells it, the path that run signs with,
  * and `consoleLocation` where that path is one of the console's own identity
- * locations -- `folder` for the default in the working folder, or a file in
- * the secrets mount -- so the browser can compare it with the location the
- * receipts card holds. Absent `consoleLocation` is a path the console never
- * signs with.
+ * locations -- `folder` for the default, or a location a request can name --
+ * so the receipts card can take it. Absent `consoleLocation` is a path the
+ * console never signs with.
  */
 export interface InPlaceSigningIdentity {
   identityFile: string;

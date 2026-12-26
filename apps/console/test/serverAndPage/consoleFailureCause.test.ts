@@ -1477,7 +1477,6 @@ describe("a console run that failed on a catalog cause", () => {
         {
           channel: "filedrop",
           seat: "inviter",
-          identityLocationPicked: false,
           singleColumnInput: false,
           thisSideNamed,
         },
@@ -1513,7 +1512,6 @@ describe("a console run that failed on a catalog cause", () => {
         {
           channel: "filedrop",
           seat: "inviter",
-          identityLocationPicked: false,
           singleColumnInput: false,
           thisSideNamed,
         },
@@ -1569,7 +1567,6 @@ describe("a console run that failed on a catalog cause", () => {
         {
           channel: cause.channel,
           seat: "inviter",
-          identityLocationPicked: false,
           singleColumnInput: false,
           thisSideNamed,
         },
