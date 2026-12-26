@@ -1,5 +1,6 @@
 import path from "node:path";
 
+
 import {
   PROXY_VARIABLES,
   startConnectProxy,
@@ -15,6 +16,7 @@ import {
   resolveAuthoredSignalingServer,
 } from "@jobs/signalingServer";
 
+import { createConsoleId, isAnswering } from "../../../src/server/nativeRecord";
 import { jobRoutes } from "../../../src/server/routeTable";
 import { startConsoleServer } from "../../../src/server/start";
 
@@ -23,6 +25,7 @@ import {
   resetConsoleServerTests,
   scratchDir,
 } from "./serverHarness";
+import type { AddressInfo } from "node:net";
 
 const PASSWORD = "pr0xy-secret";
 
@@ -33,6 +36,7 @@ test("the console server reads a web app through the proxy and states it once, w
   const proxy = await startConnectProxy({ refuse: true });
   for (const name of PROXY_VARIABLES) vi.stubEnv(name, undefined);
   vi.stubEnv("HTTPS_PROXY", `http://proxyuser:${PASSWORD}@${proxy.address}`);
+  vi.stubEnv("HTTP_PROXY", `http://proxyuser:${PASSWORD}@${proxy.address}`);
   vi.stubEnv("LOG_LEVEL", "info");
   vi.stubEnv("PORT", "0");
   vi.stubEnv("HOST", "127.0.0.1");
@@ -45,8 +49,15 @@ test("the console server reads a web app through the proxy and states it once, w
   const sink = getDiagnosticSink();
   setDiagnosticSink((_method, _prefix, args) => logged.push(args.join(" ")));
 
+  const id = createConsoleId();
   const { server } = await startConsoleServer({ routes: jobRoutes });
   try {
+    // How a second native start finds this console still running.
+    const { port } = server.address() as AddressInfo;
+    const address = `http://127.0.0.1:${port}`;
+    expect(await isAnswering({ id, folder: "unused", address })).toBe(true);
+    expect(proxy.reached).toEqual([]);
+
     const failures = await Promise.all(
       [1, 2].map(() =>
         resolveAuthoredSignalingServer({ address: "https://app.invalid" }).then(

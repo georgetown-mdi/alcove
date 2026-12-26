@@ -5,6 +5,7 @@ import tls from "node:tls";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
 import {
+  PROXIED_HOST,
   PROXY_VARIABLES,
   startConnectProxy,
 } from "@alcove/testkit/connectProxy";
@@ -342,24 +343,26 @@ test.skipIf(sniVhostCertificates === null)(
 );
 
 test.skipIf(loopbackTlsCert === null)(
-  "a proxied run's probe reaches the endpoint rather than the proxy",
+  "a proxied run's probe does not go through the proxy",
   async () => {
     // Why a proxied dial is told no certificate verdict: the `WebSocket` went
-    // through the proxy, and the probe goes to the endpoint.
+    // through the proxy, and the probe dials the endpoint itself, here a name
+    // only the proxy reaches.
     const proxy = await startConnectProxy({ refuse: true });
     for (const name of PROXY_VARIABLES) vi.stubEnv(name, undefined);
     vi.stubEnv("HTTPS_PROXY", `http://${proxy.address}`);
     const undo = useEnvironmentProxy();
     const port = boundPort(tlsServer);
     try {
-      await dialWebSocket(port, "127.0.0.1");
-      expect(proxy.reached).toEqual([`127.0.0.1:${port}`]);
-      await expect(probeSignalingCertificate(location(port))).resolves.toMatch(
-        /CERT|SIGN/,
-      );
+      await dialWebSocket(port, PROXIED_HOST);
+      expect(proxy.reached).toEqual([`${PROXIED_HOST}:${port}`]);
+      const endpoint = location(port, PROXIED_HOST);
+      await expect(
+        probeSignalingCertificate(endpoint),
+      ).resolves.toBeUndefined();
       expect(proxy.reached).toHaveLength(1);
       await expect(
-        askSignalingCertificate(location(port), probeSignalingCertificate),
+        askSignalingCertificate(endpoint, probeSignalingCertificate),
       ).resolves.toEqual({ kind: "not-checked-proxied" });
     } finally {
       undo();

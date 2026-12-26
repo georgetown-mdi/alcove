@@ -47,14 +47,49 @@ const HTTP_NAMES = ["http_proxy", "HTTP_PROXY"];
 
 const EXAMPLE_PROXY = "http://proxy.example:8080";
 
+/**
+ * This machine's own loopback addresses, which a network proxy cannot reach,
+ * added to what `NO_PROXY` lists. Node reads the address range for `node:http`
+ * and `node:https` alone: `fetch` and `WebSocket` take only `127.0.0.1` of
+ * 127.0.0.0/8 from this list.
+ */
+const LOOPBACK_HOSTS = [
+  "localhost",
+  "127.0.0.1",
+  "127.0.0.0-127.255.255.255",
+  "::1",
+];
+
+/** The statuses a proxy answers with when it blocks a host or cannot reach it:
+ * any other answer to a plain request counts as the host's own. */
+const PROXY_FAILURE_STATUSES: ReadonlySet<number> = new Set([
+  403, 407, 502, 503, 504,
+]);
+
 let active: EnvironmentProxy | undefined;
 const listeners = new Set<ProxyNoticeListener>();
 
 const defaultPort = (protocol: string): string =>
   protocol === "https:" || protocol === "wss:" ? "443" : "80";
 
-const addressOf = (host: string, port: string | number): string =>
-  `${host}:${String(port)}`;
+/** `host:port`, an IPv6 address in brackets: a URL gives one with them, Node's
+ * connection messages without. */
+const addressOf = (host: string, port: string | number): string => {
+  const bracketed =
+    host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+  return `${bracketed}:${String(port)}`;
+};
+
+/** Whether `text` percent-decodes. Node decodes a proxy's user name and
+ * password, and throws on one that does not. */
+function decodes(text: string): boolean {
+  try {
+    decodeURIComponent(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * The proxy `value` names, or `undefined` when it is not an address of one. A
@@ -67,7 +102,9 @@ function proxyNamedBy(value: string): ProxyVariable["proxy"] {
     url === undefined ||
     (url.protocol !== "http:" && url.protocol !== "https:") ||
     (url.pathname !== "" && url.pathname !== "/") ||
-    /[?#\\]/.test(value)
+    /[?#\\]/.test(value) ||
+    !decodes(url.username) ||
+    !decodes(url.password)
   )
     return undefined;
   return {
@@ -227,7 +264,12 @@ function onResponse(message: unknown): void {
   const dial = active?.dials.get(
     addressOf(target.hostname, target.port || defaultPort(target.protocol)),
   );
-  if (dial !== undefined && (response?.statusCode ?? 0) < 400) dial.open = true;
+  if (
+    dial !== undefined &&
+    response !== undefined &&
+    !PROXY_FAILURE_STATUSES.has(response.statusCode)
+  )
+    dial.open = true;
 }
 
 const CHANNELS = [
@@ -239,7 +281,8 @@ const CHANNELS = [
 
 /**
  * Send this process's HTTP, HTTPS and WebSocket connections through the proxy
- * the environment names, the hosts in `NO_PROXY` excepted. Does nothing
+ * the environment names, the hosts in `NO_PROXY` and {@link LOOPBACK_HOSTS}
+ * excepted. Does nothing
  * where no variable names one, `NODE_USE_ENV_PROXY` is `0`, or a call before it
  * is in effect. Returns the function that undoes it.
  *
@@ -257,7 +300,9 @@ export function useEnvironmentProxy(): () => void {
     setGlobalProxyFromEnv({
       https_proxy: https[0]?.proxy?.url,
       http_proxy: http[0]?.proxy?.url,
-      no_proxy: env["no_proxy"] || env["NO_PROXY"],
+      no_proxy: [env["no_proxy"] || env["NO_PROXY"], ...LOOPBACK_HOSTS]
+        .filter(Boolean)
+        .join(","),
     }),
   );
   active = {

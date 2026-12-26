@@ -1265,10 +1265,10 @@ To learn whether this host reaches the relay a run allocates on before the run t
 **Behind an explicit HTTP proxy, set `HTTPS_PROXY`** to the proxy's address, such as `http://proxy.example:8080`:
 
 - **What goes through it.** Every HTTP, HTTPS and WebSocket connection `alcove` makes: the coordination server, a relay registrar, a WebSocket relay, a web app's `/alcove.json`, a TURN provider, a provisioning endpoint, and Vault. An `http://` or `ws://` address uses `HTTP_PROXY`, which an `https://` or `wss://` one also uses where `HTTPS_PROXY` is unset. Each variable is read in lower case first, then in upper case. SFTP does not use the proxy, since SSH is not HTTP, and neither do TURN connections and shared folders.
-- **`NO_PROXY`** lists, separated by commas, the hosts to reach directly, such as an internal Vault: `NO_PROXY=vault.internal,.agency.example`. An entry starting with a dot covers every host under that name.
+- **`NO_PROXY`** lists, separated by commas, the hosts to reach directly, such as an internal Vault: `NO_PROXY=vault.internal,.agency.example`. An entry starting with a dot covers every host under that name. This machine's own `localhost`, `127.0.0.1` and `::1` are reached directly without being listed; list any other `127.x.x.x` address you use.
 - **One line names the proxy**, by host and port and never with its user name or password, at the first connection through it. It is logged at `info`, so a scheduled run's `--log-file` has it at the default `--log-level`. A command that makes no such connection prints none.
 - **A connection that fails through the proxy** names the proxy and `NO_PROXY` beneath the failure. The exit code is the failure's own.
-- **A value that is not a proxy's address** is not used, and a warning says so without repeating the value. It must be an `http://` or `https://` address; a SOCKS proxy is not supported. Percent-encode a `/`, `?` or `#` in the proxy's password.
+- **A value that is not a proxy's address** is not used, and a warning says so without repeating the value. It must be an `http://` or `https://` address; a SOCKS proxy is not supported. Percent-encode a `/`, `?`, `#` or `%` in the proxy's user name or password.
 - **`NODE_USE_ENV_PROXY=0`** turns the proxy off for a run whose machine sets these variables.
 
 Which path a WebRTC exchange takes behind a proxy, and what the relay needs, are in [DEPLOYMENT.md](DEPLOYMENT.md#behind-an-http-proxy-or-with-only-tcp-443-out).

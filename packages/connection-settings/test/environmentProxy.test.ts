@@ -6,6 +6,8 @@ import tls from "node:tls";
 import { createHash } from "node:crypto";
 
 import {
+  PROXIED_HOST,
+  PROXIED_IPV6,
   PROXY_VARIABLES,
   startConnectProxy,
 } from "@alcove/testkit/connectProxy";
@@ -45,6 +47,19 @@ function acceptUpgrade(request: http.IncomingMessage, socket: net.Socket) {
   );
 }
 
+/** The status a `node:http` request to `url` is answered with, or `undefined`
+ * where it fails. */
+function getStatus(url: string): Promise<number | undefined> {
+  return new Promise((resolve) => {
+    http
+      .get(url, (response) => {
+        response.resume();
+        resolve(response.statusCode);
+      })
+      .on("error", () => resolve(undefined));
+  });
+}
+
 const listen = (server: Server): Promise<void> =>
   new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const portOf = (server: Server | undefined): number =>
@@ -73,9 +88,12 @@ function useProxy(
 beforeAll(async () => {
   // Each answer closes its connection, so no test is given one an earlier test
   // opened.
-  plain = http.createServer((_request, response) =>
-    response.setHeader("Connection", "close").end("plain"),
-  );
+  plain = http.createServer((request, response) => {
+    response.statusCode = Number(
+      /^\/status\/(\d+)$/.exec(request.url!)?.[1] ?? 200,
+    );
+    response.setHeader("Connection", "close").end("plain");
+  });
   plain.on("upgrade", acceptUpgrade);
   await listen(plain);
   const closed = http.createServer();
@@ -112,7 +130,7 @@ test.skipIf(loopbackTlsCert === null)(
   async () => {
     proxy = await startConnectProxy();
     const notices = useProxy({ HTTPS_PROXY: `http://${proxy.address}` });
-    const target = `localhost:${portOf(secure)}`;
+    const target = `${PROXIED_HOST}:${portOf(secure)}`;
 
     const response = await fetch(`https://${target}/`);
     expect(await response.text()).toBe("secure");
@@ -129,7 +147,27 @@ test.skipIf(loopbackTlsCert === null)(
       },
     ]);
     expect(
-      connectedThroughProxy({ host: "localhost", port: portOf(secure) }),
+      connectedThroughProxy({ host: PROXIED_HOST, port: portOf(secure) }),
+    ).toBe(true);
+    expect(proxyFailureSteps()).toEqual([]);
+  },
+);
+
+test.skipIf(loopbackTlsCert === null)(
+  "an IPv6 address reached through the proxy is not reported as failed",
+  async () => {
+    proxy = await startConnectProxy();
+    useProxy({ HTTPS_PROXY: `http://${proxy.address}` });
+    const target = `[${PROXIED_IPV6}]:${portOf(secure)}`;
+
+    expect(await (await fetch(`https://${target}/`)).text()).toBe("secure");
+
+    expect(proxy.reached).toEqual([target]);
+    expect(
+      connectedThroughProxy({
+        host: `[${PROXIED_IPV6}]`,
+        port: portOf(secure),
+      }),
     ).toBe(true);
     expect(proxyFailureSteps()).toEqual([]);
   },
@@ -138,7 +176,7 @@ test.skipIf(loopbackTlsCert === null)(
 test("http and ws connections go through the proxy HTTP_PROXY names", async () => {
   proxy = await startConnectProxy();
   const notices = useProxy({ http_proxy: `http://${proxy.address}` });
-  const target = `127.0.0.1:${portOf(plain)}`;
+  const target = `${PROXIED_HOST}:${portOf(plain)}`;
 
   expect(await (await fetch(`http://${target}/`)).text()).toBe("plain");
   expect(await dialWebSocket(`ws://${target}/`)).toBe(true);
@@ -151,9 +189,12 @@ test("http and ws connections go through the proxy HTTP_PROXY names", async () =
   expect(proxyFailureSteps()).toEqual([]);
 });
 
+// A name only the proxy reaches: a connection to it fails where it is dialed
+// directly.
 test.each([
-  { name: "NO_PROXY", variables: { NO_PROXY: "127.0.0.1" } },
-  { name: "no_proxy", variables: { no_proxy: "127.0.0.1" } },
+  { name: "NO_PROXY", variables: { NO_PROXY: PROXIED_HOST } },
+  { name: "no_proxy", variables: { no_proxy: PROXIED_HOST } },
+  { name: "NO_PROXY=*", variables: { NO_PROXY: "*" } },
   {
     name: "NODE_USE_ENV_PROXY=0",
     variables: { NODE_USE_ENV_PROXY: "0" },
@@ -164,22 +205,101 @@ test.each([
     HTTP_PROXY: `http://${proxy.address}`,
     ...variables,
   });
-  const target = `127.0.0.1:${portOf(plain)}`;
+  const target = `${PROXIED_HOST}:${portOf(plain)}`;
 
-  expect(await (await fetch(`http://${target}/`)).text()).toBe("plain");
-  expect(await dialWebSocket(`ws://${target}/`)).toBe(true);
+  await expect(fetch(`http://${target}/`)).rejects.toThrow();
+  expect(await dialWebSocket(`ws://${target}/`)).toBe(false);
 
   expect(proxy.reached).toEqual([]);
   expect(notices).toEqual([]);
   expect(
-    connectedThroughProxy({ host: "127.0.0.1", port: portOf(plain) }),
+    connectedThroughProxy({ host: PROXIED_HOST, port: portOf(plain) }),
   ).toBe(false);
 });
+
+test.each([
+  { setting: "no NO_PROXY", noProxy: undefined },
+  { setting: "the operator's own NO_PROXY", noProxy: "vault.invalid" },
+])(
+  "this machine's loopback addresses are dialed directly with $setting",
+  async ({ noProxy }) => {
+    proxy = await startConnectProxy({ refuse: true });
+    const notices = useProxy({
+      HTTP_PROXY: `http://${proxy.address}`,
+      NO_PROXY: noProxy,
+    });
+    const port = portOf(plain);
+
+    for (const host of ["127.0.0.1", "localhost"]) {
+      const response = await fetch(`http://${host}:${port}/`);
+      expect(await response.text()).toBe("plain");
+      expect(await dialWebSocket(`ws://${host}:${port}/`)).toBe(true);
+      expect(await getStatus(`http://${host}:${port}/`)).toBe(200);
+    }
+    // Nothing need listen at these: what is asserted is that none is proxied.
+    await fetch(`http://[::1]:${closedPort}/`).catch(() => undefined);
+    await getStatus(`http://[::1]:${closedPort}/`);
+    await getStatus(`http://127.0.0.2:${closedPort}/`);
+    if (noProxy !== undefined)
+      await expect(fetch(`http://${noProxy}/`)).rejects.toThrow();
+
+    expect(proxy.reached).toEqual([]);
+    expect(notices).toEqual([]);
+    expect(connectedThroughProxy({ host: "127.0.0.1", port })).toBe(false);
+    expect((await fetch(`http://${PROXIED_HOST}:${port}/`)).status).toBe(403);
+    expect(proxy.reached).toEqual([`${PROXIED_HOST}:${port}`]);
+  },
+);
+
+// The limit docs/CLI.md states beside NO_PROXY.
+test("fetch reaches another 127 address through the proxy unless NO_PROXY lists it", async () => {
+  proxy = await startConnectProxy({ refuse: true });
+  useProxy({ HTTP_PROXY: `http://${proxy.address}` });
+
+  expect((await fetch(`http://127.0.0.2:${closedPort}/`)).status).toBe(403);
+
+  expect(proxy.reached).toEqual([`127.0.0.2:${closedPort}`]);
+});
+
+test.each([403, 407, 502, 503, 504])(
+  "a plain request answered %i through the proxy is reported",
+  async (status) => {
+    proxy = await startConnectProxy();
+    useProxy({ HTTP_PROXY: `http://${proxy.address}` });
+    const target = `${PROXIED_HOST}:${portOf(plain)}`;
+
+    const response = await fetch(`http://${target}/status/${status}`).catch(
+      () => undefined,
+    );
+    // Node fails a request answered 407 rather than give its response.
+    expect(response?.status).toBe(status === 407 ? undefined : status);
+
+    expect(proxyFailureSteps()).toEqual([
+      expect.stringContaining(`The connection to ${target} went through`),
+    ]);
+  },
+);
+
+test.each([301, 401, 404, 429, 500])(
+  "a plain request the host answers %i through the proxy counts as reached",
+  async (status) => {
+    proxy = await startConnectProxy();
+    useProxy({ HTTP_PROXY: `http://${proxy.address}` });
+
+    const response = await fetch(
+      `http://${PROXIED_HOST}:${portOf(plain)}/status/${status}`,
+      { redirect: "manual" },
+    );
+    expect(response.status).toBe(status);
+
+    expect(proxyFailureSteps()).toEqual([]);
+  },
+);
 
 test("a listener added after the first connection is given its notice", async () => {
   proxy = await startConnectProxy();
   useProxy({ HTTP_PROXY: `http://${proxy.address}` });
-  await fetch(`http://127.0.0.1:${portOf(plain)}/`);
+  await fetch(`http://${PROXIED_HOST}:${portOf(plain)}/`);
 
   const late: string[] = [];
   onProxyNotice(({ text }) => late.push(text));
@@ -247,6 +367,9 @@ test.each([
   `http://vince:${PASSWORD}@proxy.example:80800`,
   `ftp://vince:${PASSWORD}@proxy.example`,
   `socks5://vince:${PASSWORD}@proxy.example:1080`,
+  `http://vince:${PASSWORD}%of@proxy.example:8080`,
+  `http://vince%:${PASSWORD}@proxy.example:8080`,
+  `http://vince:${PASSWORD}%FF@proxy.example:8080`,
   "http://",
 ])("%j is reported as no proxy address and not repeated", async (value) => {
   proxy = await startConnectProxy();
@@ -292,9 +415,10 @@ test("an http connection goes direct where HTTP_PROXY names no proxy and HTTPS_P
     HTTP_PROXY: `http://${PASSWORD}#x@proxy.example:8080`,
   });
 
-  const direct = await fetch(`http://127.0.0.1:${portOf(plain)}/`);
+  await expect(
+    fetch(`http://${PROXIED_HOST}:${portOf(plain)}/`),
+  ).rejects.toThrow();
 
-  expect(await direct.text()).toBe("plain");
   expect(proxy.reached).toEqual([]);
   expect(notices.map(({ level }) => level)).toEqual(["warn"]);
   expect(process.env["HTTP_PROXY"]).toContain(PASSWORD);

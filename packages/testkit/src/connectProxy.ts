@@ -14,6 +14,17 @@ export const PROXY_VARIABLES = [
   "NODE_USE_ENV_PROXY",
 ] as const;
 
+/** A host name and an IPv6 address that {@link startConnectProxy} connects to
+ * 127.0.0.1, and that no machine reaches otherwise: a test's way to send a
+ * connection through its proxy, since a loopback host never goes through one. */
+export const PROXIED_HOST = "proxied.test";
+export const PROXIED_IPV6 = "2001:db8::1";
+
+const connectsTo = (hostname: string): string => {
+  const host = hostname.replace(/^\[|\]$/g, "");
+  return host === PROXIED_HOST || host === PROXIED_IPV6 ? "127.0.0.1" : host;
+};
+
 /** A copy of `env` naming no proxy, so a process a test starts connects as it
  * would on a network with none, whatever this machine's settings. */
 export function withoutProxyVariables(
@@ -62,7 +73,7 @@ export async function startConnectProxy(
     const upstream = http.request(
       {
         agent: false,
-        host: target.hostname,
+        host: connectsTo(target.hostname),
         port: target.port,
         path: target.pathname + target.search,
         method: request.method,
@@ -83,7 +94,10 @@ export async function startConnectProxy(
       client.end("HTTP/1.1 403 Forbidden\r\n\r\n");
       return;
     }
-    const upstream = net.connect(Number(target.port || 80), target.hostname);
+    const upstream = net.connect(
+      Number(target.port || 80),
+      connectsTo(target.hostname),
+    );
     const headers = [];
     for (let at = 0; at < request.rawHeaders.length; at += 2)
       headers.push(`${request.rawHeaders[at]}: ${request.rawHeaders[at + 1]}`);
@@ -105,7 +119,8 @@ export async function startConnectProxy(
       return;
     }
     const { hostname, port } = new URL(`http://${target}`);
-    const upstream = net.connect(Number(port || 80), hostname, () => {
+    const host = connectsTo(hostname);
+    const upstream = net.connect(Number(port || 80), host, () => {
       client.write("HTTP/1.1 200 Connection established\r\n\r\n");
       join(client, upstream);
     });
