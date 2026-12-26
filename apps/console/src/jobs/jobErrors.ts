@@ -337,7 +337,7 @@ export class JobSftpCredentialConsoleOwnedError extends Error {
 
 /**
  * Thrown by {@link JobManager.createJob} for a signed run in place whose file
- * signs with an identity file other than the one the intent's identity
+ * signs with a signing key file other than the one the intent's identity
  * location resolves to: that run signs as its file states, and the key the
  * page showed would not be the one signing. The browser withholds this run; this is
  * the server's own check on it. The route maps it to a 400 naming the
@@ -346,7 +346,7 @@ export class JobSftpCredentialConsoleOwnedError extends Error {
 export class MountedSigningIdentityMismatchError extends Error {
   constructor() {
     super(
-      "the configuration run in place signs with an identity file other than the console's",
+      "the configuration run in place signs with a signing key file other than the console's",
     );
     this.name = "MountedSigningIdentityMismatchError";
   }

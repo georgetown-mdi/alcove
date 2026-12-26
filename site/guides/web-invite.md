@@ -29,14 +29,16 @@ Choose **Create invitation**.
 
 Choose **Copy** beside **Invitation as a link**, and leave this tab open: reloading it starts the practice over.
 
-- **In another tab of this browser:** open the invitation link. On **Consent & your file**, tick the consent box, enter any name, and choose **Use the sample partner file**.
-- **In a different browser:** open the link there, and on **Consent & your file** choose `alcove-sample-partner.csv`.
+Open the invitation link in another tab of this browser, or in a different browser. Choose **Continue: consent & your file**, tick the consent box, and enter any name. Then:
+
+- **In another tab of this browser:** choose **Use the sample partner file**.
+- **In a different browser:** choose `alcove-sample-partner.csv`.
 
 Then choose **Accept and continue** and **Start exchange**.
 
 You should see: **Exchange complete - 41 matched records** in both tabs.
 
-A practice run does not offer **Save as a recurring exchange**, and nothing from it carries over. For the real run, create a new invitation from your own file.
+Nothing from a practice run carries over. A partner who chose the downloaded sample file is still offered **Save as a recurring exchange**: do not choose it. For the real run, create a new invitation from your own file.
 
 ## Create the invitation
 

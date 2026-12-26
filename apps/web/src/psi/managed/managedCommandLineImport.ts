@@ -153,8 +153,8 @@ export const MAX_CONFIGURATION_IMPORT_BYTES = 1_000_000;
  * so anything larger is not the file the operator meant to choose. */
 export const MAX_KEY_FILE_IMPORT_BYTES = 10_000;
 
-/** The key-file fields an import reads; the record keeps no previous secret,
- * so the import names it among the fields it drops. */
+/** The key-file fields an import reads. A previous secret is not one, so the
+ * import names it among the fields it drops. */
 const KEY_FILE_FIELDS_IMPORTED: ReadonlySet<string> = new Set([
   "sharedSecret",
   "expires",

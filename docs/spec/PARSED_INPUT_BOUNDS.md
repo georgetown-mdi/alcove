@@ -195,7 +195,7 @@ That shape is bounded not by this ceiling but by the input being operator-local 
 Being operator-local and non-gating rather than a partner- or transport-reachable vulnerability, it is recorded openly here, not withheld.
 The caveat also lives in the code (the `guardStreamLineByteCeiling` JSDoc and an inline comment in `assertLeadingLineWithinByteCeiling`); this note exists so spec and code agree on what the bound does not cover.
 A second limit is not about this ceiling: the date-format sample `alcove init --input` reads (`loadCSVColumnSample`) does not refuse a row-level parse fault, so it can infer a format from shifted cells or infer none; the exchange's own read refuses that file ([What the CSV read refuses](../CLI.md#what-the-csv-read-refuses)).
-Unlike the partner-parsed bounds in this family, the ceiling is not net-new security behavior gated on the explicit security review -- it is operator-local robustness, so it has no such gate.
+Unlike the partner-parsed bounds in this family, the ceiling is not gated on the explicit security review -- it is operator-local robustness.
 
 ## CSV header sanitation at ingestion
 

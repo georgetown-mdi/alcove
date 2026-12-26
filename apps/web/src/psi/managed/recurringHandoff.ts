@@ -159,17 +159,17 @@ export function unsetSigningSettingsCaveat(
 
 const { sharedFolder, outboundSharedFolder } = CONSOLE_MOUNT_POINTS;
 
-/** Which scheduled run reads a kept credential's file, and what any other
+/** Which scheduled run reads the kept credential files, and what any other
  * needs. */
 const KEPT_CREDENTIAL_READERS: Record<HandoffKeptCredential, string> = {
   account:
-    "An installed Alcove reads that file when your account runs it on this " +
-    "computer. For a container or another machine, save the credential to a " +
-    "file there and set the credential path to that file.",
+    "An installed Alcove reads those files when your account runs it on this " +
+    "computer. For a container or another machine, save each credential to " +
+    "its own file there and set its credential path to that file.",
   mount:
-    "A scheduled run reads that file only in a container with the same " +
-    "volume at the same path. Otherwise, save the credential to a file and " +
-    "set the credential path to that file.",
+    "A scheduled run reads those files only in a container with the same " +
+    "volume at the same path. Otherwise, save each credential to its own " +
+    "file and set its credential path to that file.",
 };
 
 /**
@@ -242,14 +242,15 @@ export function handoffCaveats(
   if (credentialKept !== undefined)
     caveats.push(
       "The connection details and host-key fingerprint are in alcove.yaml, " +
-        "which also names the file the console keeps your pasted SFTP " +
-        `credential in. ${KEPT_CREDENTIAL_READERS[credentialKept]}`,
+        "which also names a file the console keeps for each SFTP credential " +
+        "you pasted. " +
+        KEPT_CREDENTIAL_READERS[credentialKept],
     );
   else if (channel === "sftp" && workingFolder)
     caveats.push(
       "The connection details and host-key fingerprint are in alcove.yaml, " +
-        "but its credential path is this console's - set it to the " +
-        "credential file on the machine that runs the schedule.",
+        "but each credential path in it is this console's - set each to its " +
+        "file on the machine that runs the schedule.",
     );
   else if (channel === "filedrop" && workingFolder)
     caveats.push(
@@ -266,8 +267,8 @@ export function handoffCaveats(
   else if (channel === "sftp")
     caveats.push(
       "The connection details and host-key fingerprint are filled in, " +
-        "but the credential path is a placeholder - set it to the " +
-        "credential file on the machine that runs the schedule.",
+        "but each credential path is a placeholder - set each to its file on " +
+        "the machine that runs the schedule.",
     );
   else if (channel === "filedrop" && handoff.template.kind === "config")
     caveats.push(
@@ -290,9 +291,9 @@ export function handoffCaveats(
     caveats.push(networkFolderCaveat(workingFolder, split, version));
   if (credentialPasted && credentialKept === undefined)
     caveats.push(
-      "A scheduled run cannot read the file the console wrote your pasted " +
-        "SFTP credential to. Save the credential to a file on the " +
-        "scheduling machine and point the credential path at that file.",
+      "A scheduled run cannot read the files where the console stored the " +
+        "SFTP credentials you pasted. Save each one to its own file on the " +
+        "scheduling machine and point its credential path at that file.",
     );
   if (channel === "sftp")
     caveats.push(
