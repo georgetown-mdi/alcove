@@ -585,7 +585,7 @@ Job state is memory-only, so restarting the server, or changing its folder on a 
 
 Within one server lifetime, reloading or reopening the console from the same browser finds an exchange still running and picks it back up. Leaving the page does not stop the exchange; only discarding it does.
 
-The endpoint contract and the gate and startup rules are in [SERVER_JOB_API.md](spec/SERVER_JOB_API.md); the request schema is in [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md); the recurring-run hand-off, the accept kit, the console's image report, and the signing identity are in [SERVER_JOB_HANDOFF.md](spec/SERVER_JOB_HANDOFF.md); the SFTP connection, the coordination server, their checks, and the secrets mount are in [SERVER_JOB_CONNECTIONS.md](spec/SERVER_JOB_CONNECTIONS.md); the working-directory layout and file permissions are in [SERVER_JOB_SUBPROCESS.md](spec/SERVER_JOB_SUBPROCESS.md).
+The endpoint contract and the gate and startup rules are in [SERVER_JOB_API.md](spec/SERVER_JOB_API.md); the request schema is in [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md); the recurring-run hand-off, the accept kit, the console's image report, and the signing key are in [SERVER_JOB_HANDOFF.md](spec/SERVER_JOB_HANDOFF.md); the SFTP connection, the coordination server, their checks, and the secrets mount are in [SERVER_JOB_CONNECTIONS.md](spec/SERVER_JOB_CONNECTIONS.md); the working-directory layout and file permissions are in [SERVER_JOB_SUBPROCESS.md](spec/SERVER_JOB_SUBPROCESS.md).
 
 ## What the console does without the CLI
 
@@ -609,7 +609,7 @@ The console runs `alcove` to create an invitation, accept one, run an exchange, 
 - [NATIVE_INSTALL.md](NATIVE_INSTALL.md) - installing Alcove on Windows without a container
 - [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) - the field-level meaning of every setting the console composes into a configuration
 - [SERVER_JOB_API.md](spec/SERVER_JOB_API.md) - the endpoint contract and the gate and startup rules behind the console
-- [SERVER_JOB_HANDOFF.md](spec/SERVER_JOB_HANDOFF.md) - the recurring-run hand-off, the accept kit, the console's image report, and the signing identity behind the console
+- [SERVER_JOB_HANDOFF.md](spec/SERVER_JOB_HANDOFF.md) - the recurring-run hand-off, the accept kit, the console's image report, and the signing key behind the console
 - [SERVER_JOB_CONNECTIONS.md](spec/SERVER_JOB_CONNECTIONS.md) - the SFTP connection, the coordination server, their checks, and the secrets mount behind the console
 - [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md) - the request schema, the composed configuration, and loading and saving the mounted one behind the console
 - [SERVER_JOB_SUBPROCESS.md](spec/SERVER_JOB_SUBPROCESS.md) - the working-directory layout, the CLI subprocess invocations, the event relay, and the job lifetime behind the console

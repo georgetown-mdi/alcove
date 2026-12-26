@@ -834,7 +834,7 @@ narrow ACLs correctly is in [TESTING.md](TESTING.md#verifying-windows-owner-only
 
 ### Mounting the signing key
 
-The signing key file contains a long-lived private key, P-256 and, where it signs with both, ML-DSA-87, and must stay byte-for-byte stable, because a partner pins its fingerprint; the key file rotates and must be written back. Mount them differently. Its custody properties are in [SECURITY_DESIGN.md](SECURITY_DESIGN.md#custody-and-persistence).
+The signing key file contains a long-lived private key, P-256 and, where it signs with both, ML-DSA-87, and must stay byte-for-byte stable, because a partner pins its fingerprint; the shared secret's key file (`.alcove.key`) rotates and must be written back. Mount them differently. Its custody properties are in [SECURITY_DESIGN.md](SECURITY_DESIGN.md#custody-and-persistence).
 
 In the image, Alcove keeps it in the folder mounted at `/run/signing` (the image sets `ALCOVE_SIGNING_DIR=/run/signing` and never creates that folder), unless `signing.identity_file` or `--identity-file` names another path. With nothing mounted there, `alcove signing fingerprint` keeps it beside the configuration, as `.alcove-signing-identity.json` in `/work`, and says once, when it creates the key, that a folder of its own is optional and how to mount one; a run that uses it names the file and does not warn. With nothing mounted and no configuration, `alcove signing fingerprint` refuses (exit 64) rather than write the key where it is lost when the container ends. See [CLI.md](CLI.md#where-the-signing-key-lives).
 
