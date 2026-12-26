@@ -21,7 +21,7 @@ From now on, only this machine runs the exchange. It can be the same computer as
 
 On Windows with Docker Desktop: a task that runs while no one is signed in has not been tested. Keep the task's account signed in, Docker Desktop running and the computer awake at the scheduled time, or schedule on a server instead. If you cannot, run the command under **Run the exchange** by hand at the agreed time each period.
 
-With the [native install for Windows](../../docs/NATIVE_INSTALL.md#run-it-on-a-schedule) instead of Docker, do not use the commands on this page or in the panel, which run the container image: follow that page.
+With the native install for Windows, on the console's own computer, skip the steps below, which are for the container image. Schedule your working folder as it is, without copying `alcove.yaml` or `.alcove.key` and with no path to change, and replace the input file there with current data before each run. Create the task as [Run it on a schedule](../../docs/NATIVE_INSTALL.md#run-it-on-a-schedule) says.
 
 Stop running this exchange in the console once you schedule it: the secret in `.alcove.key` changes at every run, so a second copy falls out of step with your partner.
 
@@ -33,27 +33,21 @@ On the result screen, find **Run this exchange on a schedule**. While the run is
 It fills in this exchange's settings, and shows paths on the scheduling machine as placeholders such as `/path/to/your/exchange-folder`.
 
 > [!WARNING]
-> Do this before you choose **Set up another exchange** or **Discard**: both delete the run's folder and its `.alcove.key`.
+> Do this before you choose **Set up another exchange** or **Discard**: both close this panel and delete the run's folder, with its results.
 
 ### 2. Make the exchange folder
 
-Make one folder on the scheduling machine for this exchange, such as `C:\alcove\state-county` or `/srv/alcove/state-county`. Then put three things in it:
+Make one folder on the scheduling machine for this exchange, such as `C:\alcove\state-county` or `/srv/alcove/state-county`. Then put these in it:
 
-- **The configuration.** Under **Save this as alcove.yaml in a folder on the scheduling machine**, choose **Copy** and save it as `alcove.yaml`. For a WebRTC exchange the panel shows none: copy `alcove.yaml` from your working folder instead.
+- **The configuration and the shared secret.** Copy `alcove.yaml` and `.alcove.key` from your working folder, as they stand after your last run here, and make `.alcove.key` readable only by you.
 - **Your input file**, under the name the panel gives in **Put your input file in that folder as**. Replace it with current data before each run. Whatever produces your extract must save it there before the scheduled time; Alcove does not fetch it. A run with no input file exits 66 (`0x42` in Task Scheduler).
-- **The shared secret.** Under **Copy the shared secret into that folder**, the panel names where `.alcove.key` is. Copy it as it stands after your last run here, and make it readable only by you.
 
-Where `.alcove.key` is:
-
-| Run | `.alcove.key` is in |
-| --- | --- |
-| SFTP or shared folder | The run's folder in your working folder, such as `aea282aa-f2d3-40fc-b3de-e84c74ceb416` |
-| WebRTC | Your working folder, beside `alcove.yaml` |
+If the scheduling machine is the console's own computer, do not copy `alcove.yaml` or `.alcove.key`: use your working folder as the exchange folder.
 
 ### 3. Set the paths under Before you schedule it
 
 **Before you schedule it** lists each path to set on the scheduling machine.
-For SFTP, it says "the credential path is a placeholder": in `alcove.yaml`, the line `password: "@/path/to/your/credential-file"` (or `private_key:`) must name your password or key file on the scheduling machine.
+For SFTP, `alcove.yaml` names the password or key file where the console read it: change the `password:` (or `private_key:`) line to name the file on the scheduling machine.
 The host key is already pinned, so scheduled runs connect without a prompt.
 
 Then set the paths for your platform:
@@ -80,13 +74,13 @@ For a shared folder, replace `C:\path\to\your\shared-directory` in each Windows 
 
 == macOS
 
-Replace `/path/to/your/credential-file` in `alcove.yaml` and in each Docker command with the real path, such as `/Users/you/alcove-secrets/sftp-password.txt`. The commands mount it at that same path. Set any other file path the same way.
+Replace `/path/to/your/credential-file` in each Docker command with the real path, such as `/Users/you/alcove-secrets/sftp-password.txt`, and name the same path in `alcove.yaml`, after `@`. The commands mount it at that same path. Set any other file path the same way.
 
 For a shared folder, replace `/path/to/your/shared-directory` in each Docker command with the folder's path, and leave `/rendezvous` as written. If `connection.path` in `alcove.yaml` names another path, set it to `/rendezvous`.
 
 == Linux
 
-Replace `/path/to/your/credential-file` in `alcove.yaml` and in each Docker command with the real path, such as `/home/you/alcove-secrets/sftp-password.txt`. The commands mount it at that same path. Set any other file path the same way.
+Replace `/path/to/your/credential-file` in each Docker command with the real path, such as `/home/you/alcove-secrets/sftp-password.txt`, and name the same path in `alcove.yaml`, after `@`. The commands mount it at that same path. Set any other file path the same way.
 
 For a shared folder, replace `/path/to/your/shared-directory` in each Docker command with the folder's path, and leave `/rendezvous` as written. If `connection.path` in `alcove.yaml` names another path, set it to `/rendezvous`.
 

@@ -141,7 +141,8 @@ function wordingFor(inImage: boolean) {
       "this check is for the container image, where `alcove doctor probe` " +
       "tests the folder first.",
     notComparedMeaning:
-      "does not apply here, and nothing needs to be done about it.",
+      "SMB_MARKER and SMB_TOKEN are not both set, so there is no marker file " +
+      "to compare with.",
     markerCheckName: "matching the marker file",
     markerMissingMeaning:
       "SMB_MARKER and SMB_TOKEN are set, so this run looked for the file " +

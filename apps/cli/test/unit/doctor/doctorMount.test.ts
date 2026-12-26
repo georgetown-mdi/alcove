@@ -476,7 +476,8 @@ describe("the wording in the container image and outside it", () => {
         "tests the folder first.",
     );
     expect(checkById(runs.notCompared, "marker").meaning).toBe(
-      "does not apply here, and nothing needs to be done about it.",
+      "SMB_MARKER and SMB_TOKEN are not both set, so there is no marker file " +
+        "to compare with.",
     );
   });
 
