@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { SIGNING_FOLDER_VARIABLE } from "@alcove/cli-contract/signing-identity-location";
 
 import { MAX_DIRECTORY_ENTRIES } from "../../../src/connection/listingGuard";
 import { KILL_GRACE_MS, OutputCapture } from "../../../src/doctor/runner";
@@ -20,6 +21,7 @@ import {
 } from "../../../src/doctor/probe";
 import type { ProbeDeps } from "../../../src/doctor/probe";
 import type { SmbProbeInput } from "../../../src/doctor/smbEnvironment";
+import { NATIVE_FILE_SERVER_DOC_URL } from "../../../src/docLinks";
 import {
   DOCTOR_EXIT_CODE,
   overallOf,
@@ -814,6 +816,44 @@ describe("checks that could not run are fatal, not a verdict", () => {
     const report = await runProbe(INPUT, probeDeps);
     expect(checkById(report, "tcp_445").status).toBe("fail");
     expect(probeDeps.calls).toHaveLength(0);
+  });
+
+  describe("where a server that cannot be found or reached points", () => {
+    afterEach(() => vi.unstubAllEnvs());
+
+    test.each([
+      {
+        id: "name_resolution",
+        overrides: { lookupHost: () => Promise.resolve(undefined) },
+        containerSection: "The container cannot find the server",
+      },
+      {
+        id: "tcp_445",
+        overrides: { connectTcp: () => Promise.resolve(false) },
+        containerSection: "The container cannot reach the server",
+      },
+    ])(
+      "$id: the container section in the image, the native page outside it",
+      async ({ id, overrides, containerSection }) => {
+        const outside = checkById(
+          await runProbe(INPUT, deps(healthyReply, overrides)),
+          id,
+        );
+        expect(outside.action).toContain(NATIVE_FILE_SERVER_DOC_URL);
+        expect(JSON.stringify(outside)).not.toMatch(/container/);
+
+        vi.stubEnv(SIGNING_FOLDER_VARIABLE, "/run/signing");
+        const inImage = checkById(
+          await runProbe(INPUT, deps(healthyReply, overrides)),
+          id,
+        );
+        expect(inImage.action).toContain(
+          `See '${containerSection}' on the troubleshooting page, ` +
+            TROUBLESHOOTING_URL,
+        );
+        expect(inImage.action).not.toContain(NATIVE_FILE_SERVER_DOC_URL);
+      },
+    );
   });
 });
 

@@ -4,11 +4,12 @@ title: "A Native Install Beside the Container"
 
 # A native install of the CLI and console beside the container
 
-_Status: open. This note designs a native installable Alcove, the full CLI and the console installed without a container, offered caveat emptor beside the container image, which stays the recommended default.
+_Status: open. This note designs a native installable Alcove, the full CLI and the console installed without a container, beside the container image, which stays the recommended default and is the one security teams can harden.
+The project does not audit the native install, because it lacks the resources to do more.
 It chooses a packaging route, names the platforms, lists what the container does that a native install must do itself, and splits the build into items.
 The owner asked for the install and ruled its open decisions on 2026-12-21, the code-signing route excepted, which stays open under [The code-signing route](#the-code-signing-route).
 The resolutions those rulings do not cover, and the build split, are agent-written and are proposals until the owner ratifies them.
-Items 1 to 3 and 5 of [The build split](#the-build-split) are built: the launcher's dispatch and heap ceiling, built and smoke-tested on the Windows runner; the Windows tree, staged by the script that stages the image's `/app` and assembled with a `node.exe` from a release zip pinned by SHA-256 ([How the Windows tree is assembled](#how-the-windows-tree-is-assembled)); the MSI built from that tree and installed on the runner in both scopes ([How the MSI is built](#how-the-msi-is-built)); and the job that runs three two-party exchanges from the installed copy ([The CI job on the packaged artifact](#the-ci-job-on-the-packaged-artifact)), whose exchanges have been run on Linux and on the Windows runner. Of item 6, how the console starts and stops the CLI is built and has been run on the runner ([How the console starts the CLI child](#how-the-console-starts-the-cli-child)), and the rest of it is built: the credential folder ([The console's credential scratch folder](#the-consoles-credential-scratch-folder)), the signing key's place ([The signing identity's location](#the-signing-identitys-location)), and the working folder, the port, the record of consoles and the Start-menu entry ([The working folder](#the-working-folder)), which the runner has not yet run. Item 7, the Change folder control, is built and tested on Linux with a stub in place of the launcher's dialog, which has not been seen on a Windows desktop. Nothing else is.
+Items 1 to 3 and 5 of [The build split](#the-build-split) are built: the launcher's dispatch and heap ceiling, built and smoke-tested on the Windows runner; the Windows tree, staged by the script that stages the image's `/app` and assembled with a `node.exe` from a release zip pinned by SHA-256 ([How the Windows tree is assembled](#how-the-windows-tree-is-assembled)); the MSI built from that tree and installed on the runner in both scopes ([How the MSI is built](#how-the-msi-is-built)); and the job that runs three two-party exchanges from the installed copy ([The CI job on the packaged artifact](#the-ci-job-on-the-packaged-artifact)), whose exchanges have been run on Linux and on the Windows runner. Of item 6, how the console starts and stops the CLI is built and has been run on the runner ([How the console starts the CLI child](#how-the-console-starts-the-cli-child)), and the rest of it is built: the credential folder ([The console's credential scratch folder](#the-consoles-credential-scratch-folder)), the signing key's place ([The signing identity's location](#the-signing-identitys-location)), and the working folder, the port, the record of consoles and the Start-menu entry ([The working folder](#the-working-folder)), which the runner has not yet run. Item 7, the Change folder control, is built and tested on Linux with a stub in place of the launcher's dialog, which has not been seen on a Windows desktop. Items 4 and 11, the product wording and [the native page](../NATIVE_INSTALL.md), are done, except what the page and [RELEASES.md](../RELEASES.md) say once the installer is published. Items 8 and 9 are built in part, as their rows say. Nothing else is.
 See [docs/notes/README.md](README.md)._
 
 ## The request
@@ -25,7 +26,7 @@ So the goals, in order:
 ## Labels in this note
 
 - **Measured**: read from the repository at the commit this note landed on, or from a CI run log.
-- **Advisory**: from memory or reasoning, with no tool driven. The environment this note was written in has no network access beyond an allowlist, so no installer builder, signing tool or Windows host was driven for this note. Each advisory claim that decides the route has a probe item in [The build split](#the-build-split).
+- **Advisory**: from memory or reasoning, with no tool driven. The environment this note was written in has no network access beyond an allowlist, so no installer builder, signing tool or Windows host was driven when it was first written. Each advisory claim that decides the route has a probe item in [The build split](#the-build-split).
 
 ## What the image runs (measured)
 
@@ -77,7 +78,6 @@ A native Windows install therefore ships an addon with a weaker supply-chain che
 Never run on Windows:
 
 - the CLI's integration, WebRTC and SFTP suites;
-- a two-party exchange between native Windows processes;
 - a shared-folder exchange over an SMB share through the Windows redirector;
 - a completed exchange started from the console. A run it started and stopped has been ([How the console starts the CLI child](#how-the-console-starts-the-cli-child)).
 
@@ -112,7 +112,7 @@ The install layout, relative to the folder holding `alcove.exe`, which the launc
 
 - `alcove.exe`, the launcher. Its folder is the one on the PATH.
 - `node\node.exe`, the pinned runtime. It sits in a folder of its own so the PATH entry does not put Alcove's `node.exe` ahead of one the user installed.
-- `app\`, the image's `/app` tree: `app\apps\cli\dist\index.js` for the CLI and `app\apps\web\dist\console-server\main.mjs` for the console server.
+- `app\`, the image's `/app` tree: `app\apps\cli\dist\index.js` for the CLI and `app\apps\console\dist\console-server\main.mjs` for the console server.
 
 How the built launcher (item 1, `native/windows/launcher/alcove.c`) runs Node.js:
 
@@ -295,23 +295,25 @@ All of it is built. The folder dialog has not been seen on a Windows desktop, wh
 ### Container first, everywhere
 
 Every install instruction names the container image first, as the recommended default.
-The native install appears after it, under a heading that says it is not recommended for new agencies, with a link to its page.
-That covers the README, [DEPLOYMENT.md](../DEPLOYMENT.md), [CLI.md](../CLI.md), [CONSOLE.md](../CONSOLE.md) and the site's guides.
+The native install appears after it, for a Windows computer with no container engine, with a link to its page.
+That covers the README, [DEPLOYMENT.md](../DEPLOYMENT.md), [CLI.md](../CLI.md) and [CONSOLE.md](../CONSOLE.md).
 
 ### The native page
 
-A new overview page, `docs/NATIVE_INSTALL.md`, states plainly what the native install gives up:
+The overview page, [NATIVE_INSTALL.md](../NATIVE_INSTALL.md), says that the project does not audit the native install, for lack of resources, and that a security team should harden the container image instead.
+While the installer is unsigned it calls it a preview and says that Windows will warn.
+It states plainly what the native install gives up:
 
 - **Confinement to mounted folders.** The CLI and the console can read and write everything the operator's account can.
 - **The network namespace.** There is no `--network none` and no allowlist of the container's own; outbound access is whatever the host allows.
 - **Read-only program files.** A per-user install puts Alcove's code where the operator's account can change it.
 - **A machine of its own.** On a shared Remote Desktop or virtual-desktop machine, other signed-in users can reach the console, so it is for a machine only the operator uses.
 - **The `-fips` variant.** The native install embeds no validated cryptographic module, as the default image does not.
-- **`doctor probe` and the image's supply-chain checks.** It ships the Windows addon, which the engine's rebuild check does not compare, and is verified by attestation and Authenticode rather than Cosign.
+- **`doctor probe` and the image's supply-chain checks.** It ships the Windows addon, which the engine's rebuild check does not compare. How a user checks the installer itself is added when it is published.
 
-It also states that the native console keeps the signing key in `%LOCALAPPDATA%\alcove` where the container console keeps it in the working folder, that a key already in the working folder is used while the account's folder has none, and what item 12 found for Windows on ARM.
+It also states that the native console keeps the signing key in `%LOCALAPPDATA%\alcove` where the container console keeps it in the working folder, that a key already in the working folder is used while the account's folder has none, and that Windows on ARM is untested, until item 12 tests it.
 
-It then gives an optional hardening recipe, which items 12 and 14 test on a real Windows host:
+Items 12 and 14 test an optional hardening recipe on a real Windows host, and the page takes it once they have:
 
 - install per machine, so program files are read-only to the operator;
 - run the console and the scheduled task as a dedicated low-privilege account;
@@ -320,21 +322,22 @@ It then gives an optional hardening recipe, which items 12 and 14 test on a real
 
 ### Existing docs that change
 
-- [COMPLIANCE.md](../COMPLIANCE.md), the plan table's "A native Windows artifact" row: "Today a Windows host runs the container image" becomes a statement that a Windows host runs the container image, the recommended default, or the non-FIPS native install. The row's FIPS deferral and its triggers are unchanged. The FIPS answers that name "the default container image and the browser application" add the native install, and SI-7 adds its signature and attestation.
-- [RELEASES.md](../RELEASES.md): the artifact table, and verifying and updating the native install.
+- [COMPLIANCE.md](../COMPLIANCE.md): the plan table's "A native Windows artifact" row and the FIPS answers say that the native install has no validated module. The row's FIPS deferral and its triggers are unchanged. SI-7 adds the installer's attestation and signature once each exists.
+- [RELEASES.md](../RELEASES.md), once the installer is published: the artifact table, and verifying and updating the native install.
 - [SECURITY_DESIGN.md](../SECURITY_DESIGN.md): the console's trust boundary on a native install, including that other users of a shared host can reach it.
 - [THIRD_PARTY_CODE.md](../spec/THIRD_PARTY_CODE.md) and [DEPENDENCY_PINS.md](../spec/DEPENDENCY_PINS.md): the shipped Windows addon and the pinned Node runtime.
 - [DESIGN.md](../DESIGN.md), Architecture, and the opening of [CONSOLE.md](../CONSOLE.md), which call the CLI containerized.
-- `CHANGELOG.md` takes an entry when the installer first ships, as a new capability ([CONTRIBUTING.md](../../CONTRIBUTING.md#changelog)).
+- `CHANGELOG.md`: an entry under Unreleased, as a new capability ([CONTRIBUTING.md](../../CONTRIBUTING.md#changelog)). It says the installer is not in a release yet, and its words are updated when a release first includes the installer, as are the pointers to the page that say the same (`grep -rn 'not in a release yet' README.md docs`).
 
 ### The product wording
 
 The owner, 2026-12-21, on whom the install is for: "It's not to agencies that can't run the container. It's more that they find it inconvenient to do so."
-He ratified the wording below ("Sounds good."); item 4 applies it.
+He ratified the wording below ("Sounds good."), and item 4 applied it.
+The first quote's clause on the native install was changed later, at his request: it says that the install is not audited, for lack of resources, and does not suggest that it is hazardous.
 
 `CLAUDE.md`, Applications, the CLI bullet, from "**Command line application** (`apps/cli`, containerized): conducts ..." to:
 
-> **Command line application** (`apps/cli`): conducts SFTP, synced-folder (filedrop), and WebRTC exchanges. It ships as a container image, the recommended default, and as a native install offered caveat emptor to agencies that find running a container inconvenient, which gives up the container's confinement (`docs/notes/native-install.md`).
+> **Command line application** (`apps/cli`): conducts SFTP, synced-folder (filedrop), and WebRTC exchanges. It ships as a container image, the recommended default and the one security teams can harden, and as a native install for agencies that find containers inconvenient, which gives up the container's confinement and is unaudited for lack of resources (`docs/NATIVE_INSTALL.md`).
 
 `CLAUDE.md`, Applications, the console bullet:
 
@@ -431,14 +434,14 @@ Sizes are estimates of changed lines.
 | 1 | Build the native launcher: `alcove.exe` in C, the entrypoint's dispatch and heap ceiling, built on `windows-latest`, with a test holding its heap ceiling equal to the image's. Probe: building it on the runner. Built: the source, its build script and its smoke test are in `native/windows/launcher/`, and `native_launcher.yaml` builds it with the runner's Visual Studio C compiler and runs the smoke test against the runner's own `node.exe` and stub bundles, on pull requests that change the launcher or the workflow. Ctrl+C is not driven on the runner | 300-500 | none |
 | 2 | Assemble the native Windows tree: the image's production tree with its links copied, the pinned `node.exe` by SHA-256, the launcher, as a zip workflow artifact. Built: `scripts/assemble-native-windows-tree.mjs` assembles it around the runtime `scripts/stage-runtime.mjs` stages, the script the image's builder stages run, and the job "Assemble the native Windows tree and build its MSI" in `native_package.yaml` runs `alcove.exe --help` and loads the engine addon from it, on pull requests that change the packaging or what the staging reads. `node.exe` and its license come from the release zip pinned by its exact version and SHA-256 in `native/windows/node-runtime.json` ([How the Windows tree is assembled](#how-the-windows-tree-is-assembled)) | 300-600 | 1 |
 | 3 | Add the packaged-exchange job: install the zip, `alcove check`, and two-party shared-folder, SFTP and WebRTC exchanges from the installed copy, with the SFTP server and coordination server the job needs; nightly and on packaging changes. Built: the job "Packaged exchange (Windows)" in `native_package.yaml`, which installs the artifact and runs `scripts/packaged-exchange-smoke.mjs` on the installed `alcove`. Measured on Linux and on the Windows runner ([The CI job on the packaged artifact](#the-ci-job-on-the-packaged-artifact)) | 500-900 | 2 |
-| 4 | Apply the ratified product wording, and point `doctor probe` at `doctor mount` on a native install | 150-250 | none |
+| 4 | Apply the ratified product wording, and point `doctor probe` at `doctor mount` on a native install. Built | 150-250 | none |
 | 5 | Build the MSI: per-user default with per-machine option, PATH entry, uninstall; the job installs the MSI silently. Probe: WiX on the runner. Built: `native/windows/installer/` holds the definition, the WiX pin and the install test, `scripts/build-native-windows-msi.mjs` builds the MSI, and "Packaged exchange (Windows)" installs it in both scopes ([How the MSI is built](#how-the-msi-is-built)). The probe: WiX builds the MSI on the runner, and it installs and uninstalls there in both scopes | 400-700 | 2, 3 |
 | 6 | Run the console natively, part 1: secrets written with a restricted access list in a folder of the account's own, the Windows child environment, a stop request the CLI acts on, the signing key in `%LOCALAPPDATA%\alcove`; in the launcher, the default and remembered working folder with its fallback, the terminal's home-folder and drive-root rule, port handling and the per-user console record; the server's plain refusal of a home folder; the "Alcove console" Start-menu entry in the MSI. Built: the child environment and the stop request, with the server's shutdown on a closed window ([How the console starts the CLI child](#how-the-console-starts-the-cli-child)), the secrets ([The console's credential scratch folder](#the-consoles-credential-scratch-folder)), the signing key in `%LOCALAPPDATA%\alcove` ([The signing identity's location](#the-signing-identitys-location)), the working folder, the port, the browser and the record, in the console server rather than the launcher ([The packaging route](#the-packaging-route), [The working folder](#the-working-folder)), and the Start-menu entry ([How the MSI is built](#how-the-msi-is-built)) | 600-1000 | console-cli-view steps 1-2, 1, 5 |
 | 7 | Run the console natively, part 2: the Change folder control, the launcher's Windows folder dialog, the paste-a-path fallback, and the restart that moves the running console. Built, the dialog's look on a desktop left to item 14 | 300-500 | 6 |
 | 8 | Run the console natively, part 3: native hand-off and graduation lines (`alcove exchange` and Task Scheduler), remedy copy naming folders, not mounts. Built: the receipts card's commands for the key in the account's folder, and its remedies | 400-800 | 6, console-cli-view step 3 |
 | 9 | Add the console to the packaged-exchange job: `alcove serve`, the job API, one console-started exchange, a second console, Change folder by pasted path. Built: `alcove serve`, the job API and a second console, with a run that is stopped rather than completed (`scripts/packaged-console-smoke.mjs`) | 300-500 | 3, 7 |
 | 10 | Sign and publish: choose the code-signing route, Authenticode on the launcher and MSI, the release attaches the MSI with an attestation, gated on the packaged-exchange job | 300-600 | 5, 8, 9, owner's signing arrangement |
-| 11 | Write the native install page and change the existing docs ([The documentation posture](#the-documentation-posture)), with the changelog entry | 400-800 | 10 |
+| 11 | Write the native install page and change the existing docs ([The documentation posture](#the-documentation-posture)), with the changelog entry. Built, before item 10: what the page says about downloading, checking and updating by winget is added when that ships | 400-800 | 10 |
 | 12 | Measure the CLI install on a real Windows host: the hardening recipe's install and account steps for a scheduled `alcove exchange`, SMB through the redirector with `doctor mount`, application control on the addon, the x64 install on Windows on ARM, an SFTP exchange with a server off the machine and a WebRTC exchange through the host's network and the relay; record the results and correct the native page | 200-400 | 10, 11 |
 | 13 | Submit to winget per release, as a release-checklist step | 150-300 | 10, owner's account |
 | 14 | Measure the console on a real Windows host: the console under the hardening recipe, the multi-user loopback check, the per-user console record, the folder dialog opening in front of the browser window, and a remembered folder on a disconnected drive; record the results and correct the native page | 150-300 | 7, 12 |
@@ -459,5 +462,5 @@ The routes, none picked, and no university IT account assumed:
 
 ## Limits
 
-No installer builder, signing tool, Windows host or Node single-executable build was driven for this note.
+No signing tool, Windows desktop or Node single-executable build was driven for this note. What was run on GitHub's Windows runner is dated where it is stated.
 Every advisory claim above is a reasoned expectation; the probes are in items 1, 3, 5, 9, 12 and 14.

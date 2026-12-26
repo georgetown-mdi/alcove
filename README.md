@@ -27,6 +27,8 @@ The commands on this page pull the image from Docker Hub. If a pull from Docker 
 
 How many records each one handles, and roughly how long an exchange takes: [How large an exchange can be](https://alcoveproject.org/docs/DEPLOYMENT#how-large-an-exchange-can-be).
 
+The container image is the recommended way to run the console and the command line app. For a Windows computer with no container engine, see [Installing Alcove on Windows without a container](https://alcoveproject.org/docs/NATIVE_INSTALL) (a preview, not in a release yet).
+
 To run the web app from source instead, see [apps/web/README.md](apps/web/README.md).
 
 ## Key features

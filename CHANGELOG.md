@@ -15,6 +15,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 - Alcove builds on a FIPS base image your agency has approved, such as Amazon Linux 2023 or Red Hat UBI, with one `docker build` command, and names that base's module at every start. See `docs/DEPLOYMENT.md`.
 - `alcove check` reports, before a run, each file or folder a configuration names that this machine cannot use, with the setting and what to do, and a `--json` form for a program. See `docs/CLI.md`.
 - The web app creates and accepts an SFTP invitation that uses separate folders, or whose inviter keeps the exchange files, and saves the exchange as recurring. It imports an `alcove.yaml` with either setting to run here. See `docs/WEB_APP.md`.
+- Preview, not in a release yet: a Windows installer for Alcove without a container, with the `alcove` command and the console. The container image stays the recommended default. See `docs/NATIVE_INSTALL.md`.
 - `alcove config set signing.mode=certificate` turns signed receipts on in one step: it makes your signing key if you have none, and prints where it is and its fingerprint. See `docs/CLI.md`.
 
 ### Changed

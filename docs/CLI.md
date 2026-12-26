@@ -6,6 +6,8 @@ title: "Alcove CLI"
 
 This document covers the CLI commands, configuration files, invitations, and recovery procedures for Alcove. The PSI protocol is in [PROTOCOL.md](spec/PROTOCOL.md), the security and authentication model in [SECURITY_DESIGN.md](SECURITY_DESIGN.md), and the supporting services in [DEPLOYMENT.md](DEPLOYMENT.md). Intended readers are IT staff and power users.
 
+To install Alcove, use the container image, the recommended default ([Install and run](../site/guides/cli-install.md)). For a Windows computer with no container engine, see [NATIVE_INSTALL.md](NATIVE_INSTALL.md) (a preview, not in a release yet).
+
 Before a first SFTP exchange against a server you do not administer, work through the [SFTP server checklist](DEPLOYMENT.md#sftp-server). A server setting it covers is the usual cause of an SFTP exchange that stalls without an error naming the cause.
 
 ## Find your task
@@ -1572,7 +1574,9 @@ alcove doctor mount DIRECTORY
 - **`doctor probe`** asks the SMB server directly over TCP, with nothing mounted: whether the name resolves from inside the container, whether port 445 is reachable, whether the credentials are accepted, whether the share and the folder open, and whether a file can be created, renamed, and deleted there.
 - **`doctor mount`** checks an already-mounted directory as the kernel presents it -- the operations Alcove's rendezvous is built on, which a share can refuse after passing every network check.
 
-Run both: the probe leaves a marker file and the mount check looks for it, which establishes that both point at the same directory. A wrong server, share, or subfolder (a DFS path is the usual cause) is caught there. A subfolder that is a DFS link fails the probe itself, before anything is written to the share.
+On [Windows without a container](NATIVE_INSTALL.md#check-a-network-shared-folder), run `doctor mount` alone, on the folder's network path: the probe needs `smbclient`, which the image includes.
+
+In the image, run both: the probe leaves a marker file and the mount check looks for it, which establishes that both point at the same directory. A wrong server, share, or subfolder (a DFS path is the usual cause) is caught there. A subfolder that is a DFS link fails the probe itself, before anything is written to the share.
 
 Neither mode changes anything on the share beyond its own working files. The probe removes every file it creates except the marker, and sweeps any `alcove-probe` working file already present; the mount check consumes the marker and removes the rest. On a share that refuses deletes, or a connection that dies mid-run, an `alcove-probe-*.tmp*` file can remain until the next run ([cleanup limits](spec/CLI_DOCTOR.md#cleanup-limits)).
 
@@ -1924,7 +1928,9 @@ The run can warn again once your partner's record count is known, and in a singl
 
 How the need is computed: [FILE_SYNC_MEMORY.md](spec/FILE_SYNC_MEMORY.md#memory-an-inbound-frame-takes) and [TRANSPORT_BOUNDS.md](spec/TRANSPORT_BOUNDS.md#a-message-too-large-to-join).
 
-**An installed `alcove`** runs its main thread, which reads your input and holds it through the run, under the heap limit `node` starts with -- at Node's default, about 4.7 million records of a four-column input. Set the container image's larger limit for a large input:
+**The [Windows install without a container](NATIVE_INSTALL.md)** starts `alcove` under the container image's heap limit.
+
+**An `alcove` you run with your own Node.js** runs its main thread, which reads your input and holds it through the run, under the heap limit `node` starts with -- at Node's default, about 4.7 million records of a four-column input. Set the container image's larger limit for a large input:
 
 ```sh
 NODE_OPTIONS=--max-old-space-size=19075 alcove exchange input.csv ./results
