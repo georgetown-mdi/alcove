@@ -331,7 +331,8 @@ The fixed messages keep partner bytes out of the decode refusals; how a schema r
 ## Accepting
 
 Decoding establishes only that the string is a well-formed token.
-The accepting paths apply these further checks after the decode, before anything is written or any connection is made, each on the paths named with it.
+The accepting paths apply these further checks after the decode, before anything is written or any connection to the partner is made, each on the paths named with it.
+`alcove exchange --invitation` opens the key store before the decode, so a configuration with a Vault `key_store` has signed in to the operator's own Vault before any of these refusals ([EXCHANGE_FILE.md](EXCHANGE_FILE.md#exchange---invitation-fail-closed-ordering)).
 
 **Expiry.**
 `isInvitationExpired(expires, now)` refuses a token whose `expires` is at or before `now`: a token whose `expires` equals `now` is expired.
