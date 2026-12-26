@@ -138,6 +138,15 @@ const cases: Array<{
     acceptorSends: true,
   },
   {
+    name: "a stated send naming another column against an invitation asking for what the metadata sends",
+    kept: { send: [{ name: "town" }], receive: [] },
+    metadata: sending("program"),
+    inviter: { receive: PROGRAM },
+    inviterMetadata: LINKED,
+    after: { send: [{ name: "town" }], receive: [] },
+    acceptorSends: true,
+  },
+  {
     name: "a stated send and a named receive list, their descriptions its own",
     kept: {
       send: [{ name: "program", description: "The program enrolled in." }],

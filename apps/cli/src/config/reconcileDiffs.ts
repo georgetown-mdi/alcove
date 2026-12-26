@@ -4,7 +4,7 @@ import type {
   Payload,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
-  termsStatingUnsetPayloadSend,
+  termsStatingPayloadSendForRequest,
   type Metadata,
 } from "@alcove/linkage-terms/metadata";
 import {
@@ -70,6 +70,12 @@ export interface ReconcileDiff {
   existing: CompatibilityMessageFragment;
   /** Rendering of the value the invitation or URL requires. */
   incoming: CompatibilityMessageFragment;
+  /**
+   * What to change in the file for it to agree, where the field alone does not
+   * say. First-party text, which {@link reconcileConflictMessage} puts after
+   * the recovery step.
+   */
+  step?: string;
   /**
    * How each side is fitted where the line's slot cannot hold it whole.
    *
@@ -450,6 +456,16 @@ function renderStructural(
   );
 }
 
+/** What to change where the exchange refuses the columns the file sends. */
+const PAYLOAD_SEND_METADATA_STEP =
+  "To send exactly the required columns, change which ones the file's " +
+  "metadata sends (is_payload); linkage_terms.payload.send does not decide it.";
+
+/** What to change where only the list the file states differs. */
+const PAYLOAD_SEND_LIST_STEP =
+  "Remove linkage_terms.payload.send from the file; its metadata decides " +
+  "what you send.";
+
 /**
  * Compare a pre-existing config's linkage terms against the terms an
  * acceptance would adopt from the invitation, returning the mandatory
@@ -480,7 +496,10 @@ function renderStructural(
  * {@link compareTerms} takes the pair, since a completed run fills the
  * inviter's `receive`, or the acceptor's, and leaves the other party's `send`
  * unset: an unset existing `send`, stated from `metadata` as a run states it,
- * and an unset incoming `receive`.
+ * and an unset incoming `receive`. An existing `send` is also stated from
+ * `metadata`, in place of the list written, where `metadata` sends every
+ * column the invitation requests
+ * ({@link termsStatingPayloadSendForRequest}).
  */
 export function diffLinkageTerms(
   existing: LinkageTerms,
@@ -620,9 +639,10 @@ export function diffLinkageTerms(
 
   // Under the output the acceptance requires, which decides whether a run
   // sends any column; an output that differs is reported on its own.
-  const { payload: existingPayload } = termsStatingUnsetPayloadSend(
+  const { payload: existingPayload } = termsStatingPayloadSendForRequest(
     { ...existing, output: incoming.output },
     metadata,
+    incoming.payload?.send,
   );
   // The incoming payload is the inviter's mirrored, so it is mirrored back.
   const { sentMessage, receivedMessage } = compareTerms(
@@ -636,7 +656,8 @@ export function diffLinkageTerms(
     },
   );
   const comparesSend =
-    existing.payload?.send !== undefined ||
+    (existing.payload?.send !== undefined &&
+      existing.payload.send === existingPayload?.send) ||
     incoming.payload?.send === undefined ||
     sentMessage !== undefined;
   const comparesReceive =
@@ -650,7 +671,10 @@ export function diffLinkageTerms(
       ...(comparesReceive && receive !== undefined && { receive }),
     };
   };
-  const existingLists = comparedLists(existing.payload);
+  // The list the metadata sends is shown only where the exchange refuses it.
+  const existingStated =
+    sentMessage === undefined ? existing.payload : existingPayload;
+  const existingLists = comparedLists(existingStated);
   const incomingLists = comparedLists(incoming.payload);
   const differing = (["send", "receive"] as const).filter((list) =>
     canonicalDiffers(
@@ -660,8 +684,6 @@ export function diffLinkageTerms(
     ),
   );
   if (differing.length > 0) {
-    // Only a list that differs is shown, and the one the metadata sends only
-    // where the exchange refuses it.
     const shown = (p: LinkageTerms["payload"]): Payload =>
       Object.fromEntries(
         differing.flatMap((list) =>
@@ -676,9 +698,7 @@ export function diffLinkageTerms(
         : differing[0] === "send"
           ? compatibilityMessage`send=${renderList(p.send)}`
           : compatibilityMessage`receive=${renderList(p.receive)}`;
-    const existingShown = shown(
-      sentMessage === undefined ? existing.payload : existingPayload,
-    );
+    const existingShown = shown(existingStated);
     const incomingShown = shown(incoming.payload);
     const r = disambiguate(
       renderPayload(existingShown),
@@ -686,7 +706,16 @@ export function diffLinkageTerms(
       existingShown,
       incomingShown,
     );
-    add("payload", r.existing, r.incoming);
+    conflicts.push({
+      field: "payload",
+      ...r,
+      ...(differing.includes("send") && {
+        step:
+          sentMessage === undefined
+            ? PAYLOAD_SEND_LIST_STEP
+            : PAYLOAD_SEND_METADATA_STEP,
+      }),
+    });
   }
 
   if (existing.date !== incoming.date)
@@ -961,10 +990,12 @@ export function reconcileConflictMessage(params: {
     ),
     RECONCILE_CONFIG_PATH_BUDGET,
   );
-  const remedy =
+  const remedy = [
     params.remedy ??
-    `Resolve the differences below (or pass --config-file to write elsewhere), ` +
-      `then retry with ${retryWith}.`;
+      `Resolve the differences below (or pass --config-file to write elsewhere), ` +
+        `then retry with ${retryWith}.`,
+    ...diffs.flatMap(({ step }) => (step === undefined ? [] : [step])),
+  ].join(" ");
   const head = messageWithOperatorText`the configuration file at ${operatorSuppliedText(
     configPath,
   )} disagrees with ${against}. ${remedy} The differences:\n`;

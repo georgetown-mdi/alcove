@@ -161,9 +161,10 @@ export function refuseInvitationNotTakenInPlace(
  *
  * It is the run's own comparison only where the caller states `payload.send`
  * as the run does. `exchange --invitation` states it from the metadata
- * (`termsStatingDeclaredPayloadSend`). `alcove accept`'s take keeps a list the
- * configuration states (`termsStatingUnsetPayloadSend`): where the metadata
- * does not send a requested column that list names, the take is made and the
+ * (`termsStatingDeclaredPayloadSend`). `alcove accept`'s take does too, except
+ * where the invitation requests a column the metadata does not send
+ * (`termsStatingPayloadSendForRequest`): a list the configuration states is
+ * then kept, and where it matches the request the take is made and the
  * acceptance stops before a run, naming the column.
  */
 export function termsDifferencesTheRunRefuses(

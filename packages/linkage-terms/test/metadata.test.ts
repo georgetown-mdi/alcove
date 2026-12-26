@@ -13,7 +13,7 @@ import {
   RUN_TOGETHER_RECORD_NUMBER_LOOKUP_KEYS,
   safeParseMetadata,
   disclosedColumnNames,
-  termsStatingUnsetPayloadSend,
+  termsStatingPayloadSendForRequest,
 } from "../src/metadata.ts";
 import { UsageError } from "@alcove/errors/errors";
 
@@ -1511,7 +1511,7 @@ test("ownResultColumnNames: with no identifier column every declared column stan
   ]);
 });
 
-describe("termsStatingUnsetPayloadSend", () => {
+describe("termsStatingPayloadSendForRequest", () => {
   const terms: LinkageTerms = {
     version: "1.0.0",
     identity: "Test Party",
@@ -1529,18 +1529,47 @@ describe("termsStatingUnsetPayloadSend", () => {
   ];
 
   test("states an unset send as the columns the metadata discloses", () => {
-    expect(termsStatingUnsetPayloadSend(terms, metadata).payload).toEqual({
-      send: [{ name: "notes" }],
-    });
+    for (const requested of [undefined, [], [{ name: "county" }]])
+      expect(
+        termsStatingPayloadSendForRequest(terms, metadata, requested).payload,
+      ).toEqual({ send: [{ name: "notes" }] });
   });
 
-  test("keeps a stated send, one naming other columns included", () => {
-    const stated = { ...terms, payload: { send: [{ name: "county" }] } };
-    expect(termsStatingUnsetPayloadSend(stated, metadata)).toBe(stated);
+  const stated = { ...terms, payload: { send: [{ name: "county" }] } };
+
+  test.each([{ requested: [] }, { requested: [{ name: "notes" }] }])(
+    "states a send naming other columns from the metadata where it sends all of $requested",
+    ({ requested }) => {
+      expect(
+        termsStatingPayloadSendForRequest(stated, metadata, requested).payload,
+      ).toEqual({ send: [{ name: "notes" }] });
+    },
+  );
+
+  test("keeps a stated send where a requested column is not sent, or no request is stated", () => {
+    for (const requested of [
+      undefined,
+      [{ name: "county" }],
+      [{ name: "notes" }, { name: "county" }],
+    ])
+      expect(
+        termsStatingPayloadSendForRequest(stated, metadata, requested),
+      ).toBe(stated);
+  });
+
+  test("states a stated send as no columns without metadata, where none is requested", () => {
+    expect(
+      termsStatingPayloadSendForRequest(stated, undefined, []).payload,
+    ).toEqual({ send: [] });
+    expect(
+      termsStatingPayloadSendForRequest(stated, undefined, [
+        { name: "county" },
+      ]),
+    ).toBe(stated);
   });
 
   test("states nothing without metadata, as the metadata a run then infers discloses no column", () => {
-    expect(termsStatingUnsetPayloadSend(terms, undefined)).toBe(terms);
+    expect(termsStatingPayloadSendForRequest(terms, undefined, [])).toBe(terms);
     expect(
       disclosedColumnNames(
         inferMetadata([...Object.keys(ALIAS_TYPE_META_MAP), "notes"], []),

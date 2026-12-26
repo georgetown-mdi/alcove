@@ -493,10 +493,9 @@ const ACCEPTANCE_OUTCOME: Record<AcceptMode, string> = {
  *
  * The pair this warns on meets at the terms exchange: this party's terms state
  * the columns its metadata discloses, and the inviting party refuses them there,
- * before any data is sent, unless it takes them on. This warns rather than
- * refuses on both paths, since the disagreement is fixed by editing the
- * configuration this acceptance is about to write; {@link ACCEPTANCE_OUTCOME}
- * states when that exchange runs.
+ * before any data is sent, unless it takes them on. An acceptance over a kept
+ * configuration refuses the pair ahead of this warning (`diffLinkageTerms`);
+ * {@link ACCEPTANCE_OUTCOME} states when that exchange runs.
  *
  * Does not cover a NON-EMPTY declared `send` that disagrees with the disclosed
  * set -- a different comparison with different remedies. Column names are

@@ -3517,16 +3517,6 @@ describe("a re-invite after a completed run, into a kept configuration whose pay
       expect(storedKey(files).sharedSecret).toBe(token.sharedSecret);
       expect(runExchangeMock).not.toHaveBeenCalled();
     });
-
-    test("refuses, writing nothing, an invitation asking for the column the metadata sends", async () => {
-      const files = stale();
-      const { exitCalls, stderr } = await accept(files, asking("program"));
-      expect(exitCalls).toEqual([[64]]);
-      expect(stderr).toContain(
-        'payload: existing send=["county"] vs required send=["program"]',
-      );
-      expectUnchanged(files);
-    });
   });
 
   test("declined, it writes nothing", async () => {
@@ -3724,7 +3714,8 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
     const csv = path.join(dir, "input.csv");
     fs.writeFileSync(
       csv,
-      `${LINKAGE_COLUMNS.join(",")}\nJOHN,SMITH,1990-01-15,531247869\n`,
+      `${LINKAGE_COLUMNS.join(",")},county,program\n` +
+        "JOHN,SMITH,1990-01-15,531247869,Kent,housing\n",
     );
     const token = takeToken(
       webrtc
@@ -3858,6 +3849,141 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
       expectNothingWrittenOrAsked(files);
     },
   );
+
+  describe("a kept configuration whose metadata sends other columns than its payload.send lists", () => {
+    const PROGRAM = [{ name: "program" }];
+    const COUNTY = [{ name: "county" }];
+    const sending = (names: Payload["send"]): Metadata => [
+      ...inferMetadata(LINKAGE_COLUMNS, []),
+      ...(names ?? []).map(({ name }) => ({
+        name,
+        type: "other" as const,
+        role: "payload" as const,
+        isPayload: true,
+      })),
+    ];
+    const keptSending = (
+      form: Form,
+      send: Payload["send"],
+      metadata: Metadata | undefined,
+    ): KeptFiles =>
+      keptFiles({
+        extra: {
+          linkageTerms: {
+            ...sampleTerms("Agency B"),
+            payload: { send, receive: [] },
+          },
+          ...(metadata !== undefined && { metadata }),
+        },
+        webrtc: form.webrtc,
+        keyFile: form.keyFile,
+      });
+
+    test.each(
+      FORMS.flatMap((form) => [
+        {
+          ...form,
+          name: "one of the two columns it sends",
+          send: PROGRAM,
+          sent: [...PROGRAM, ...COUNTY],
+          line: 'send=["program","county"] vs required send=["program"]',
+        },
+        {
+          ...form,
+          name: "none, where it sends one",
+          send: [],
+          sent: PROGRAM,
+          line: 'send=["program"] vs required send=[]',
+        },
+      ]),
+    )(
+      "$form, $stored: refuses an invitation asking for the listed columns, $name, naming the metadata as the edit",
+      async ({ name: _name, send, sent, line, ...form }) => {
+        const files = keptSending(form, send, sending(sent));
+        const { exitCalls, stderr } = await acceptAs(form, files, {
+          payload: { send: [], receive: send },
+        });
+        expect(exitCalls).toEqual([[64]]);
+        expect(stderr).toContain(`  - payload: existing ${line}\n`);
+        expect(stderr).toContain(
+          `${form.keyFile ? "resolve" : "Resolve"} the differences below`,
+        );
+        expect(stderr).toContain(
+          "To send exactly the required columns, change which ones the file's " +
+            "metadata sends (is_payload)",
+        );
+        expectNothingWrittenOrAsked(files);
+
+        const edited = keptSending(form, send, sending(send));
+        const after = await acceptAs(form, edited, {
+          payload: { send: [], receive: send },
+        });
+        expect(after.exitCalls, after.stderr).toEqual([]);
+      },
+    );
+
+    test.each(
+      FORMS.flatMap((form) => [
+        { ...form, name: "another column", send: COUNTY, sent: PROGRAM },
+        { ...form, name: "no column", send: [], sent: PROGRAM },
+        {
+          ...form,
+          name: "a column more",
+          send: [...PROGRAM, ...COUNTY],
+          sent: PROGRAM,
+        },
+        { ...form, name: "a column it does not send", send: COUNTY, sent: [] },
+        {
+          ...form,
+          name: "a column, with no metadata",
+          send: COUNTY,
+          sent: undefined,
+        },
+      ]),
+    )(
+      "$form, $stored: takes an invitation asking for what the metadata sends, the list naming $name",
+      async ({ name: _name, send, sent, ...form }) => {
+        const files = keptSending(
+          form,
+          send,
+          sent === undefined ? undefined : sending(sent),
+        );
+        const { exitCalls, stderr } = await acceptAs(form, files, {
+          payload: { send: [], receive: sent ?? [] },
+        });
+        expect(exitCalls, stderr).toEqual([]);
+        expect(promptConfirmMock).toHaveBeenCalledTimes(1);
+        expect(stderr).not.toContain("does not send");
+        expect(
+          runExchangeMock.mock.calls.length +
+            runOnlineBootstrapMock.mock.calls.length,
+        ).toBe(form.runs ? 1 : 0);
+        expect(keptConfig(files)["linkage_terms"]).toEqual(
+          (YAML.parse(files.config) as Record<string, unknown>)[
+            "linkage_terms"
+          ],
+        );
+      },
+    );
+
+    test.each(FORMS)(
+      "$form, $stored: refuses an invitation requesting no list where only the listed columns differ, naming the list as the edit",
+      async (form) => {
+        const files = keptSending(form, PROGRAM, sending(PROGRAM));
+        const inviterTerms = { payload: { send: [] } };
+        const { exitCalls, stderr } = await acceptAs(form, files, inviterTerms);
+        expect(exitCalls).toEqual([[64]]);
+        expect(stderr).toContain(
+          "Remove linkage_terms.payload.send from the file",
+        );
+        expectNothingWrittenOrAsked(files);
+
+        const edited = keptSending(form, undefined, sending(PROGRAM));
+        const after = await acceptAs(form, edited, inviterTerms);
+        expect(after.exitCalls, after.stderr).toEqual([]);
+      },
+    );
+  });
 
   test("a kept output that conflicts beside another term is listed with it", async () => {
     const files = keptFiles({
