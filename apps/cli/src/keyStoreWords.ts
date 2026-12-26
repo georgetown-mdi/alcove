@@ -4,6 +4,11 @@ import {
   annotationKey,
   annotationOf,
 } from "@alcove/errors/failureAnnotation";
+import {
+  messageWithOperatorText,
+  operatorSuppliedText,
+  type MessageWithOperatorText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
 
 /** Which store a run keeps its key in. */
 export type KeyStoreKind = "file" | "vault";
@@ -60,7 +65,9 @@ export function keyStoreFailureOf(
 const VAULT_STEPS: { readonly [C in KeyStoreFailureCause]: string } = {
   conflict: "Stop the other copy of this exchange",
   "sign-in": "Check that the Vault role is bound to this pod's service account",
-  policy: "Check that the Vault policy grants read and update on the secret",
+  policy:
+    "Check that the Vault policy grants read and update on the secret (and " +
+    "create to store its first key)",
   "untrusted-certificate":
     "Trust the CA that signed Vault's certificate: name its certificate " +
     "file in the NODE_EXTRA_CA_CERTS environment variable",
@@ -136,6 +143,18 @@ export function newSetupRemedy(kind: KeyStoreKind = "file"): string {
 /** The secret a step names in place of one that already holds a key. */
 export const VAULT_SECRET_FOR_NEW_KEY =
   "a secret that holds no key and that your Vault policy covers";
+
+/**
+ * The step, as a clause, that makes room for a new invitation's key where the
+ * secret the configuration at `configPath` names already holds one.
+ */
+export function vaultSecretForNewKeyStep(
+  configPath: string,
+): MessageWithOperatorText {
+  return messageWithOperatorText`set key_store.path in ${operatorSuppliedText(
+    configPath,
+  )} to ${VAULT_SECRET_FOR_NEW_KEY}, or have this secret's current version deleted in Vault`;
+}
 
 /** The step a Vault failure of `cause` names. */
 export function vaultStep(cause: KeyStoreFailureCause): string {

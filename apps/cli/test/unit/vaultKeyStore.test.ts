@@ -383,7 +383,7 @@ test("write failure: a refused write is an error naming the status and its step,
   expect(denied.message).toBe(
     `could not write ${LOCATION} (Vault answered HTTP 403: 1 error ` +
       "occurred: * permission denied). Check that the Vault policy grants " +
-      "read and update on the secret.",
+      "read and update on the secret (and create to store its first key).",
   );
   expect(keyStoreFailureOf(denied)?.cause).toBe("policy");
   expect(server.stored()).toBe(serializeKeyFile({ sharedSecret: SECRET_A }));

@@ -423,6 +423,11 @@ describe("alcove config move-key", () => {
     const { exit, stderr } = await moveKey();
     expect(exit).toBe("exit:64");
     expect(stderr).toContain("already holds another key");
+    expect(stderr).toContain(
+      "Name a secret that holds no key and that your Vault policy covers, " +
+        "with 'alcove config set key_store.path=PATH', or delete the " +
+        "secret's current version in Vault, then run this command again.",
+    );
     expect(vault.stored()).toBe(held);
     expect(fs.readFileSync(keyFile, "utf8")).toBe(serializeKeyFile(key));
     expectNoSecret(stderr);

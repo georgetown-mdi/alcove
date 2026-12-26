@@ -19,16 +19,19 @@ import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
+  type MessageWithOperatorText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   configFileArgument,
-  DEFAULT_CONFIG_PATH,
   shownCommandArgument,
 } from "@alcove/party-files/commandLine";
 import { referencesNameOneFile } from "@alcove/party-files/configFilePaths";
 
 import type { KeyStore } from "./keyStore";
-import { VAULT_SECRET_FOR_NEW_KEY } from "./keyStoreWords";
+import {
+  VAULT_SECRET_FOR_NEW_KEY,
+  vaultSecretForNewKeyStep,
+} from "./keyStoreWords";
 import { singleValue } from "./util/flags";
 import { configFileVaultKeyStore, vaultKeyStore } from "./vaultKeyStore";
 
@@ -267,38 +270,47 @@ export function refuseKeyStoreFlagsBesideKeptConfig(
   );
 }
 
-const HELD_KEY_STEPS = {
-  flags: () =>
-    "Name a secret that holds none with --vault-path, then run the command " +
-    "again.",
-  kept: (configFile = DEFAULT_CONFIG_PATH) =>
-    "To start this exchange over with a new invitation, name " +
-    `${VAULT_SECRET_FOR_NEW_KEY} with 'alcove config set` +
-    (configFile === DEFAULT_CONFIG_PATH ? "" : " --config-file=FILE") +
-    " key_store.path=PATH', or have this secret's current version deleted " +
-    "in Vault, then run the command again.",
-} as const;
+/** A configuration a command keeps, whose `key_store` it saves its key in. */
+export interface KeptKeyStoreConfiguration {
+  configFile: string;
+  /** Whether the command was also given the Vault flags. */
+  vaultFlagsGiven: boolean;
+}
+
+/** The step for a secret already holding a key. */
+function heldKeyStep(
+  kept: KeptKeyStoreConfiguration | undefined,
+): MessageWithOperatorText {
+  if (kept === undefined)
+    return messageWithOperatorText`Change --vault-path to ${VAULT_SECRET_FOR_NEW_KEY}, then run the command again.`;
+  const flagsStep = kept.vaultFlagsGiven
+    ? " If you change key_store.path, leave out the Vault flags, or change " +
+      "--vault-path to match."
+    : "";
+  return messageWithOperatorText`To start this exchange over with a new invitation, ${vaultSecretForNewKeyStep(
+    kept.configFile,
+  )}, then run the command again.${flagsStep}`;
+}
 
 /**
  * The Vault secret `config` names, signed in to and read, for a command
  * writing an exchange's first key there: a store the Vault flags name, or
- * the one a kept configuration names, read from `configFile`.
+ * the one the `kept` configuration names.
  *
  * @throws {UsageError} where the secret already holds a key, writing nothing.
  */
 export async function openEmptyKeyStore(
   config: KeyStoreConfig,
-  namedBy: keyof typeof HELD_KEY_STEPS = "flags",
-  configFile?: string,
+  kept?: KeptKeyStoreConfiguration,
 ): Promise<KeyStore> {
   const store =
-    configFile === undefined
+    kept === undefined
       ? vaultKeyStore(config)
-      : configFileVaultKeyStore(config, configFile);
+      : configFileVaultKeyStore(config, kept.configFile);
   await store.open();
   if (store.startingContents() === undefined) return store;
   const message = messageWithOperatorText`${operatorSuppliedText(
     store.location,
-  )} already holds a key, so nothing was written. ${HELD_KEY_STEPS[namedBy](configFile)}`;
+  )} already holds a key, so nothing was written. ${heldKeyStep(kept)}`;
   throw keepOperatorSuppliedText(new UsageError(message.text), message);
 }

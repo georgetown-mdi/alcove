@@ -222,7 +222,8 @@ describe("a key store other than the key file", () => {
       "sign-in":
         "Check that the Vault role is bound to this pod's service account",
       policy:
-        "Check that the Vault policy grants read and update on the secret",
+        "Check that the Vault policy grants read and update on the secret " +
+        "(and create to store its first key)",
       unreachable: "Check the Vault address, and that this pod can reach it",
     };
     const failures: Record<keyof typeof steps, Error> = {
@@ -266,7 +267,7 @@ describe("a key store other than the key file", () => {
         "(Vault answered HTTP 403: permission denied) The shared secret is " +
         "unchanged, though the Vault secret may still record this attempt; " +
         "check that the Vault policy grants read and update on the secret " +
-        "and run the exchange again.",
+        "(and create to store its first key) and run the exchange again.",
     );
   });
 

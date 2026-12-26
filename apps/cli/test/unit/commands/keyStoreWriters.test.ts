@@ -92,6 +92,13 @@ function coverOtherSecret(): FakeVault {
   return other;
 }
 
+/** The refusal of a kept configuration whose secret holds a key. */
+const HELD_KEY_REFUSAL = () =>
+  "already holds a key, so nothing was written. To start this exchange over " +
+  `with a new invitation, set key_store.path in ${configFile} to a secret ` +
+  "that holds no key and that your Vault policy covers, or have this " +
+  "secret's current version deleted in Vault, then run the command again.";
+
 function occurrences(text: string, part: string): number {
   return text.split(part).length - 1;
 }
@@ -187,47 +194,51 @@ describe("alcove invite with the Vault flags", () => {
     const held = vault.stored();
     const { exit, stderr } = await invite();
     expect(exit).toBe("exit:64");
-    expect(stderr).toContain(
-      "already holds a key, so nothing was written. To start this exchange " +
-        "over with a new invitation, name a secret that holds no key and " +
-        "that your Vault policy covers with 'alcove config set " +
-        "--config-file=FILE key_store.path=PATH', or have this secret's " +
-        "current version deleted in Vault, then run the command again.",
-    );
+    expect(stderr).toContain(HELD_KEY_REFUSAL());
+    expect(stderr).not.toContain("--vault-path");
     expect(vault.stored()).toBe(held);
     expect(fs.existsSync(keyFile)).toBe(false);
   });
 
-  test("the refusal over the default configuration names the command with no --config-file", async () => {
-    expect((await invite([input, ...vaultFlags()])).exit).toBe("");
-    const previous = process.cwd();
-    process.chdir(dir);
-    try {
-      const { exit, stderr } = await run(["invite", "--no-record"]);
-      expect(exit).toBe("exit:64");
-      expect(stderr).toContain("'alcove config set key_store.path=PATH'");
-    } finally {
-      process.chdir(previous);
-    }
-  });
-
-  test("the config set command that refusal names lets the invite run again, saving its key in the other secret", async () => {
-    expect((await invite([input, ...vaultFlags()])).exit).toBe("");
-    const held = vault.stored();
-    const other = coverOtherSecret();
-    expect((await invite()).exit).toBe("exit:64");
-    const set = await run([
+  const setOtherPath = () =>
+    run([
       "config",
       "set",
       `--config-file=${configFile}`,
       `key_store.path=${OTHER_PATH}`,
     ]);
-    expect(set.exit).toBe("");
+
+  test("once the configuration names another secret, the refused invite runs again, saving its key there", async () => {
+    expect((await invite([input, ...vaultFlags()])).exit).toBe("");
+    const held = vault.stored();
+    const other = coverOtherSecret();
+    expect((await invite()).exit).toBe("exit:64");
+    expect((await setOtherPath()).exit).toBe("");
     expect((await invite()).exit).toBe("");
     expect(other.stored()).toBeDefined();
     expect(vault.stored()).toBe(held);
     expect(fs.existsSync(keyFile)).toBe(false);
   });
+
+  test.each([
+    { rerun: "without the Vault flags", flags: () => [] },
+    { rerun: "with --vault-path changed", flags: () => vaultFlags(OTHER_PATH) },
+  ])(
+    "an invite refused with the Vault flags given names them in its step, and runs again $rerun",
+    async ({ flags }) => {
+      expect((await invite([input, ...vaultFlags()])).exit).toBe("");
+      const other = coverOtherSecret();
+      const { exit, stderr } = await invite(vaultFlags());
+      expect(exit).toBe("exit:64");
+      expect(stderr).toContain(
+        `${HELD_KEY_REFUSAL()} If you change key_store.path, leave out the ` +
+          "Vault flags, or change --vault-path to match.",
+      );
+      expect((await setOtherPath()).exit).toBe("");
+      expect((await invite(flags())).exit).toBe("");
+      expect(other.stored()).toBeDefined();
+    },
+  );
 
   /** Rewrite the configuration with its key_store block spelled as `written`. */
   const respellKeyStore = (written: "key_store" | "keyStore" | "both") => {
@@ -443,11 +454,16 @@ describe.each([
       fs.rmSync(configFile);
     });
 
-    test("is refused, writing nothing", async () => {
+    test("is refused, writing nothing and naming no delete, since the secret may hold another exchange's key", async () => {
       const held = vault.stored();
       const { exit, stderr } = await setUp();
       expect(exit).toBe("exit:64");
-      expect(stderr).toContain("already holds a key, so nothing was written");
+      expect(stderr).toContain(
+        "already holds a key, so nothing was written. Change --vault-path to " +
+          "a secret that holds no key and that your Vault policy covers, " +
+          "then run the command again.",
+      );
+      expect(stderr).not.toContain("delete");
       expect(vault.stored()).toBe(held);
       expect(fs.existsSync(configFile)).toBe(false);
     });

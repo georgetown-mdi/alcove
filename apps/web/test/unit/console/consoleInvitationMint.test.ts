@@ -447,10 +447,10 @@ describe("consoleInvitationMintAlert", () => {
   test("a refusal from a kept file's key store is followed by the same step", () => {
     const held =
       "secret/alcove already holds a key, so nothing was written. To start " +
-      "this exchange over with a new invitation, name a secret that holds " +
-      "no key and that your Vault policy covers with 'alcove config set " +
-      "--config-file=FILE key_store.path=PATH', or have this secret's " +
-      "current version deleted in Vault, then run the command again.";
+      "this exchange over with a new invitation, set key_store.path in " +
+      "/data/alcove.yaml to a secret that holds no key and that your Vault " +
+      "policy covers, or have this secret's current version deleted in " +
+      "Vault, then run the command again.";
     expect(
       consoleInvitationMintAlert({
         kind: "cli-refused",

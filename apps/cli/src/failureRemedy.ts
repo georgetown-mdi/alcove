@@ -69,6 +69,7 @@ import {
   newInvitationRemedy,
   newSetupRemedy,
   VAULT_SECRET_FOR_NEW_KEY,
+  vaultSecretForNewKeyStep,
   type KeyStoreKind,
 } from "./keyStoreWords";
 import { TRUST_THE_NETWORK_CA } from "./outboundAccess";
@@ -1134,9 +1135,7 @@ function configurationInPlaceStep(
       : `${
           (state.keyStoreKind ?? "file") === "file"
             ? `delete ${location}`
-            : `set key_store.path in ${config} to ` +
-              `${VAULT_SECRET_FOR_NEW_KEY}, or have this secret's current ` +
-              "version deleted in Vault"
+            : shownText(vaultSecretForNewKeyStep(state.configPath))
         }, then run 'alcove invite' without a URL to make a new invitation ` +
         `from ${config}`;
     return (

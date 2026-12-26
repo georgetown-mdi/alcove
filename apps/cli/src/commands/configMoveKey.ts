@@ -26,6 +26,7 @@ import { SET_KEY_STORE_COMMAND } from "../keyStoreOptions";
 import {
   keyStoreFailureOf,
   locationBesideFailure,
+  VAULT_SECRET_FOR_NEW_KEY,
   vaultStep,
 } from "../keyStoreWords";
 import {
@@ -199,7 +200,7 @@ export async function moveKeyFileToStore(
       UsageError,
       `${store.location} already holds another key, so nothing was written`,
       keyFilePath,
-      "Name a secret that holds no key with 'alcove config set " +
+      `Name ${VAULT_SECRET_FOR_NEW_KEY}, with 'alcove config set ` +
         "key_store.path=PATH', or delete the secret's current version in " +
         "Vault, then run this command again.",
     );

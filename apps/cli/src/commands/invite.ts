@@ -1357,7 +1357,10 @@ async function validateInviteFromConfig(
   assertInvitePathsAgree(configSource, options.configFile);
   const keyStore =
     configKeyStore !== undefined
-      ? await openEmptyKeyStore(configKeyStore, "kept", options.configFile)
+      ? await openEmptyKeyStore(configKeyStore, {
+          configFile: options.configFile,
+          vaultFlagsGiven: params.keyStoreConfig !== undefined,
+        })
       : undefined;
 
   if (resolved.input !== undefined) {
