@@ -630,10 +630,22 @@ image on UBI 9.
   Without it, the recipe as it then mounted its scripts, from the build context,
   stopped with `Permission denied`, with FIPS mode on and off. The cause is taken
   to be the script's SELinux label; no AVC record was captured. The recipe in the
-  tree mounts them from a stage and has not been run on a host with SELinux.
+  tree mounts them from a stage.
 - Red Hat's certificate for RHEL 9
   [lists Dell PowerEdge and IBM POWER10 machines](fips-provider-surface.md#no-certificate-covers-the-base-that-ships),
   not a virtual machine.
+
+**On a host with SELinux enforcing.** On 2026-12-26 an AlmaLinux 9.9 (x86_64)
+virtual machine with SELinux enforcing, the kernel not in FIPS mode, and podman
+5.8.2 ran the builds below, with a `-fips` Alcove image built from the tree.
+
+- The recipe in the tree built with plain `podman build`, as an ordinary user and
+  as root, on the certified Amazon Linux 2023 base, UBI 9, UBI 10, and Red Hat's
+  minimal Node 26 image on UBI 9. Each image started and named its base's
+  module, and none held a script file. No exchange was run.
+- A build that mounts a script from the build context stopped with
+  `Permission denied`, and so did the recipe in its earlier form on UBI 9. No
+  AVC record was logged, with the policy's `dontaudit` rules turned off.
 
 **What the measurements do not cover.**
 

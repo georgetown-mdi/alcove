@@ -632,7 +632,7 @@ With Podman, as on a Red Hat host:
 podman build --build-arg BASE_IMAGE=<your base image> -t alcove:fips support/fips-base
 ```
 
-This form has not been run on a host with SELinux enforcing. If the build stops with `Permission denied` there, add `--security-opt label=disable` to this one command, which turns off SELinux's label separation for the build's containers only and is how the images [measured below](#what-was-measured-on-a-host-in-fips-mode) were built.
+Where SELinux enforces, the command needs no extra option, as measured on AlmaLinux 9.9.
 
 - **Name your base by digest** (`<name>@sha256:...`), so a rebuild uses the base your agency approved.
 - **The Alcove release** is `docker.io/gumdi/alcove:latest-fips` unless you add `--build-arg ALCOVE_IMAGE=docker.io/gumdi/alcove:X.Y.Z-fips`. It must be later than 0.9.0-beta.2: an earlier one cannot name your base's module, and the build stops and says so. Verify its signature first ([Verifying a Release](RELEASES.md#verifying-a-release)).
@@ -691,7 +691,7 @@ On 2026-12-26, on a Red Hat Enterprise Linux 9.9 virtual machine (x86_64) in FIP
 - each image named "Red Hat Enterprise Linux 9 - OpenSSL FIPS Provider", 3.0.7-cda111b5812c30d4, at startup;
 - on each, two containers completed a quick exchange and an authenticated exchange over a shared folder.
 
-Those images were built with `podman build --security-opt label=disable`. Red Hat's certificate for RHEL 9 [lists Dell PowerEdge and IBM POWER10 machines](notes/fips-provider-surface.md#no-certificate-covers-the-base-that-ships), not a virtual machine. All the measurements, and what they do not cover, are in [fips-variant-image.md](notes/fips-variant-image.md#on-an-agencys-own-base-image).
+Those images were built from an earlier form of the recipe, with `podman build --security-opt label=disable`. Red Hat's certificate for RHEL 9 [lists Dell PowerEdge and IBM POWER10 machines](notes/fips-provider-surface.md#no-certificate-covers-the-base-that-ships), not a virtual machine. All the measurements, and what they do not cover, are in [fips-variant-image.md](notes/fips-variant-image.md#on-an-agencys-own-base-image).
 
 ### Restricting the container's outbound network access
 
