@@ -18,7 +18,7 @@ A literal backslash is doubled (`\\`), and printable ASCII (0x20 to 0x7E) is oth
 The output is truncated to a bounded maximum length with a visible truncation marker.
 A cell of the CLI's result on a terminal does not take this format ([Result cells on a terminal](#result-cells-on-a-terminal)).
 It is a one-way display transform: the escaped form is never parsed back and never used to build a filesystem path.
-Matching and routing decisions use the original bytes, with one deliberate exception: the console's relay of CLI events (`apps/console/src/jobs/cliDriver.ts`) escapes an event's keys, compares the escaped key against the name of the field the relay itself owns (so a source key that would land as that name is dropped), and uses escaped keys as the keys of the relayed object.
+Matching and routing decisions use the original bytes, with one deliberate exception: the console's relay of CLI events (`apps/console/src/jobs/cliDriver.ts`) escapes an event's keys, compares the escaped key against the names of the two fields the relay itself owns, `messageChain` on every event and `nextStep` on an `error` event (so a source key that would land as one of those names is dropped), and uses escaped keys as the keys of the relayed object.
 That use is fail-safe, since escaping can only make a key differ from the source's.
 
 The transform is applied once per fragment, at the sink that shows it, to the fragments the operator did not choose - the boundary the next paragraph draws - on every route the assignment below governs; the routes that do not yet meet it are enumerated at the end of this section rather than left implicit.

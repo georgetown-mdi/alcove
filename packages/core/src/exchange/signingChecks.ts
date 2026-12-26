@@ -72,12 +72,10 @@ export const WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT =
  * pins there ({@link resolvePartnerCertificateOrAbort}) and needs no pin on
  * file. A run that does not sign in band -- one holding no session key, and so
  * no authenticated setup step to present a certificate on -- has no such
- * route: it would reach a signature swap that rejects unconditionally on an
- * absent pin, after this party's data had crossed, keeping at most the
- * self-attested record of that disclosure
- * ({@link exchangeRecordFromFailure}). An {@link OperatorConfigError}:
- * `signing` is always this party's own config. Scoped to `certificate`
- * mode; `none` and an absent block need no pin.
+ * route: it skips the signature swap, so it would send this party's data and
+ * complete with a result and no signed receipt. An
+ * {@link OperatorConfigError}: `signing` is always this party's own config.
+ * Scoped to `certificate` mode; `none` and an absent block need no pin.
  *
  * @param signsInBand Whether this run presents and reads a certificate at the
  *   terms exchange, which is the signing identity and session key
@@ -93,9 +91,8 @@ export function assertCertificateModePinsPartner(
   throw new OperatorConfigError(
     "this exchange signs receipts (signing.mode: certificate) but has no " +
       "partner fingerprint, and this run cannot get one because it does not " +
-      "use an authenticated connection. It would send your data and then " +
-      "stop with no result and no receipt, keeping at most the exchange " +
-      "record of that disclosure, or nothing where record writing is off. " +
+      "use an authenticated connection. It would send your data and finish " +
+      "with a result but no signed receipt. " +
       "Run this exchange over an authenticated connection, whose first run " +
       "records your partner's fingerprint, or accept an invitation that " +
       "states it, or set signing.partner_fingerprint by hand, or set " +

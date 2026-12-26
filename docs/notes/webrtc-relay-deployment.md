@@ -133,9 +133,10 @@ narrower and still real.
   before any restrictive-network claim about CLI-to-web is complete**. What is
   not yet measured is the case with the restriction on the browser's side.
 
-That remains the open scope call: the web client's ICE list is a deliberate
-choice with its own disclosure consequences, and adding a relay to it is work
-this record proposes rather than performs.
+_Superseded: the web app has a browser-side TURN entry, each exchange's TURN
+server urls ([WEB_APP.md](../WEB_APP.md#connection-settings)). This record
+proposed it as a scope call, since the web client's ICE list has disclosure
+consequences of its own._
 
 ## Question 2: what "exchange-provisioned" means
 
@@ -244,7 +245,9 @@ managed credential had to be minted out of band, per exchange, and written into
 a static `turn` entry before the exchange started. That is the whole
 awkwardness, and it is what prices wiring the provisioning call: without it,
 using a managed relay means a script that mints a credential and rewrites a
-config file between every exchange.
+config file between every exchange. _Superseded: a `turn` entry can name a
+provider, and a CLI run mints its credential
+([RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md#provider-minted-credentials))._
 
 The second is the port. The vendor's credential response advertises STUN and
 TURN on 3478 and TURNS on 5349, and **does not list 443 at all**. Both classes
@@ -589,7 +592,9 @@ Candidate members, by title:
   restrictive-network claim about a CLI-to-web exchange is complete, and the
   case with the restriction on the browser's side is unmeasured. The web
   client's ICE list is a disclosure decision as well as a connectivity one, so
-  the item is a scope call before it is an implementation.
+  the item is a scope call before it is an implementation. _Superseded: the
+  entry is built ([WEB_APP.md](../WEB_APP.md#connection-settings)); this record
+  has no measurement with the restriction on the browser's side._
 - **New, conditional on the coordination server leaving: remove the web app's
   server framework.** Done once the broker was deployed elsewhere; see
   [web-server-runtime-role.md](web-server-runtime-role.md).
@@ -601,8 +606,7 @@ limit are in the reference, and what coturn writes at those settings and under
 `verbose` was measured on 2026-11-29 against the pinned image (4.19.1, arm64;
 UDP client transport, and TLS through the 443 front for the refused peer and
 `--Verbose`). The Prometheus endpoint is a 2026-10-05 reading of 4.18.0. The
-counters and the
-egress alarm below are proposed. Per-session logging stays off; abuse is detected from first-party and aggregate
+counters below are proposed; the egress alarm is built. Per-session logging stays off; abuse is detected from first-party and aggregate
 signals instead._
 
 ### What the relay sees
@@ -816,7 +820,7 @@ separately, so 2,000,000 limits each direction of one session to 2 MB/s. The
 unit is from the help text; no throughput was measured against the limit.
 `relay.env.example` states the same unit.
 
-### Aggregate counters and the egress alarm (proposed)
+### Aggregate counters (proposed) and the egress alarm
 
 **Counters, proposed: coturn's Prometheus endpoint, on loopback, with
 per-username labels off**, read on the host by a timer that records the
@@ -832,14 +836,16 @@ or, with labels off, a username, and none counts distinct clients, so that
 counter is dropped rather than taken from addresses. Bytes relayed appear only once a
 session finishes, so a long-lived session is not counted until it closes.
 
-**Egress alarm, proposed: a CloudWatch alarm on the instance's `NetworkOut`
-sum over one hour above 5 GB, notifying the relay owner through an SNS topic.**
-The threshold is a little over the PSI traffic of the largest exchange above (4.5 GB),
-which leaves out relay framing and the lists of matched records, so the largest
-exchange can trip it on its own and two concurrent ones do. At `total-quota`
-40 and 2,000,000 bytes a second an allocation, the most the
-relay forwards is 80 MB a second, about 288 GB an hour, which trips it within
-the first period.
+**Egress alarm, built: `alcove-relay-network-out`, a CloudWatch alarm on the
+instance's `NetworkOut` sum over one hour, notifying the relay owner through an
+SNS topic.** It fires above the largest hourly sum in the last full month, and
+two more alarms on the same metric stop the server above 11 GB in an hour or a
+day ([infra/relay/README.md](../../infra/relay/README.md#the-alarms)). The PSI
+traffic of the largest exchange above is 4.5 GB, before relay framing and the
+lists of matched records, so one exchange can trip the first alarm. At
+`total-quota` 40 and 2,000,000 bytes a second an allocation, the most the
+relay forwards is 80 MB a second, about 288 GB an hour, past the 11 GB alarms
+within the first period.
 The metric is the instance's own, aggregate, with no per-session content.
 
 ### Verbose logging for incident response
@@ -918,7 +924,7 @@ invitation names none
 ([RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md#the-invitations-relay-locator)). The relay's
 per-exchange key table, with registering and revoking a key, follows it.
 
-The next step is the browser's own TURN entry, which
+_Superseded: the next step named here was the browser's own TURN entry, which
 [The browser qualification, revised](#the-browser-qualification-revised) found
-still required before any restrictive-network claim about a CLI-to-web
-exchange is complete.
+required before any restrictive-network claim about a CLI-to-web exchange is
+complete. It is built ([WEB_APP.md](../WEB_APP.md#connection-settings))._

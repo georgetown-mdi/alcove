@@ -21,6 +21,8 @@ check off it. Beside them:
   `.github/actions/setup` runs after a cache restore;
 - `check-playwright-browser.mjs`, the installed-Chromium check the dev
   container's `post-create.sh` runs;
+- `tofu-log-masks.mjs`, the masks `tofu_root.yaml` applies to OpenTofu output
+  before it prints any to the public log;
 - `merge-claude-settings.mjs`, the Claude settings merge the dev container's
   `post-create.sh` runs;
 - `generate-os-package-attribution.mjs`, the OS-layer attribution generator,

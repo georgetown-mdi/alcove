@@ -83,7 +83,7 @@ Not researched: Syncthing and other file-transfer tools, simple-peer, and PeerJS
 
 ## werift and node-datachannel
 
-**werift 0.27.0**, the version `package-lock.json` resolves, `node_modules/werift/lib/sctp/src/sctp.js`, line numbers as of that version:
+**werift 0.27.0**, read 2026-11-11 and since replaced in `package-lock.json` by a later version, `node_modules/werift/lib/sctp/src/sctp.js`, line numbers as of 0.27.0:
 
 - `advertisedRwnd` starts at `1024 * 1024` (206-211); each SACK advertises `Math.max(0, this.advertisedRwnd)` (908).
 - `receiveDataChunk` debits each DATA chunk (1337) and has no closed-window check: it accepts every new chunk.

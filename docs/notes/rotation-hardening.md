@@ -513,7 +513,9 @@ Core stage 1 amended this note, core stage 2 built the independent next secret, 
 - **The threat model and the compliance claims**: [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#recurring-exchange-authentication), [COMPLIANCE.md](../COMPLIANCE.md#nist-sp-800-53) (SC-12) and [CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md#the-aes-kw-row-behind-the-rotations-wrap).
 - **What the operator does**: [CLI.md](../CLI.md#out-of-sync-tokens) and [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md#desync-detection-and-recovery).
 
-The browser heal's own choices, the timing of its live note among them, were its builder's and await the maintainer's ratification.
+The browser heal's own choices, the timing of its live note among them, were its builder's.
+The docket of 2026-12-23 screened them and put one to the maintainer: what a run does when it cannot remove the previous secret. It is to finish and show a notice (owner ruling, 2026-12-23: "Option 1.").
+The others are not ratified.
 
 ## Open questions
 

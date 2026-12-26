@@ -25,7 +25,7 @@ The cap sits far above any legitimate signaling frame: this server brokers only 
 It sits far below both the 100 MiB default and the ~109 MB a single 2^23-key object needs to reach the per-object ceiling, so it closes the single-frame crash outright rather than only shrinking the window, and caps each inbound frame against the single-frame memory pin.
 Like the file-sync [frame-size cap](TRANSPORT_BOUNDS.md#inbound-frame-size-bound) it is a fixed constant, not a configurable option: a configurable bound risks an operator raising it high enough to reintroduce the DoS.
 It would only need revisiting if the signaling protocol began carrying a legitimately large payload through this socket - it does not, and a redesign that routed bulk data through the broker rather than the data channel would be the change to re-evaluate against.
-As net-new security behavior on an internet-facing surface, this control is subject to the explicit security review required by [CONTRIBUTING](../../CONTRIBUTING.md#dependency-policy) before release.
+As security behavior on an internet-facing surface, this control is subject to the explicit security review required by [CONTRIBUTING](../../CONTRIBUTING.md#dependency-policy) before merging.
 
 The structural half is core's chokepoint: the handler decodes each frame through `parseBoundedJson`, so the per-object key, per-array element and nesting-depth ceilings of [Application-layer parsed-input bounds](PARSED_INPUT_BOUNDS.md#application-layer-parsed-input-bounds) bound a signaling frame as they bound a core wire message.
 Only those ceilings do.
@@ -323,4 +323,4 @@ The `id` bound is the critical one: it holds the `src` contribution to a queued 
 `token` and `key` are bounded at the same parse point for a uniform "no handshake parameter is unbounded" invariant: `token` is likewise retained per-client in the `clients` map (the same standing-memory surface the id presents, which the cap cuts to ~5,000 x 512 bytes ~= ~2.5 MiB), while `key` is only compared against the realm key and never stored, bounded for symmetry.
 The addressed destination id (`dst`) is left unbounded here, not an overlooked sibling: unlike `src` -- which the server appends after the wire-frame cap is checked -- `dst` rides inside the client's own frame and is therefore already within the 256 KiB wire cap.
 Its residency both as a queue-map key and as a counted frame field is already governed by `MAX_OUTSTANDING_QUEUES` and `MAX_QUEUE_BYTES` with the read-cold expiry, so a separate length bound would be redundant.
-As net-new security behavior on an internet-facing surface, this control is subject to the explicit security review required by [CONTRIBUTING](../../CONTRIBUTING.md#dependency-policy) before release.
+As security behavior on an internet-facing surface, this control is subject to the explicit security review required by [CONTRIBUTING](../../CONTRIBUTING.md#dependency-policy) before merging.

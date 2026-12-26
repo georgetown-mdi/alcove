@@ -890,15 +890,19 @@ entry for the exchange afterwards. The code:
 The replaced record holds:
 
 - **From the import**: the document, `side`, `sharedSecret`, `expires`, the
-  max-age policy, the relay registrar and pending registration, and the
-  rotation history, each absent where the import states none; from a backup
-  also its schedule.
-- **From the stored record**: the `id`, the label, and the working-folder
-  grant, which the artifact never holds; from a pair import also the schedule,
-  which a pair has no field for.
+  max-age policy, the relay registrar and pending registration, the rotation
+  history, `signingIdentity`, and `sftpRelayUrl`, each absent, or for
+  `signingIdentity` the none form, where the import states none; from a backup
+  also its schedule, `ownRelay`, and `defaultRelayOn`.
+- **From the stored record**: the `id`, the label, the working-folder grant,
+  `heldAppUpdate`, and `defaultRelayRefusal`, which the artifact never holds;
+  from a pair import also the schedule and `defaultRelayOn`, which a pair has
+  no field for.
 - **Merged**: `lastRun` is the later of the two by instant, the stored one on a
   tie, and the run list holds both records' entries newest first, an entry the
-  two share once, at most `MAX_RECENT_RUNS`.
+  two share once, at most `MAX_RECENT_RUNS`. From a pair import, `ownRelay` is
+  the TURN urls and provider key the pair names beside the stored STUN and
+  WebSocket relay urls, or the stored one where the pair names none.
 - **Across a channel change**: a pair on another channel than the stored
   record's keeps none of the stored `ownRelay` or `defaultRelayOn`, which the
   schema refuses beside `sftpRelayUrl`, nor its `defaultRelayRefusal`, which
@@ -908,8 +912,9 @@ The replaced record holds:
 - **The standing condition**: the stored record's where one stands, else the
   import's. A replace is none of the [three acts that clear
   it](MANAGED_EXCHANGE_RECORD.md#the-standing-condition).
-- **No rotation-in-flight marker**: a stored one belongs to the replaced
-  secret's key exchange.
+- **No rotation-in-flight marker and no previous secret**: a stored marker
+  belongs to the replaced secret's key exchange, and the stored
+  `previousSharedSecret` and `previousExpires` are dropped with that secret.
 
 The sibling entry is rewritten in the same transaction: the [import
 marker](#the-backup-and-import-markers-local-siblings-never-in-the-artifact)

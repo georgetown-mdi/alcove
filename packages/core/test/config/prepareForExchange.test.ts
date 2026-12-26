@@ -878,8 +878,7 @@ describe("runExchange: an unpinned certificate-mode run that cannot pin is refus
   // The gate is held at the run boundary rather than at prepare time because
   // only the run knows whether it signs in band: a run that does pins the
   // partner's presented certificate at the terms exchange and needs nothing on
-  // file, while a run that does not would reach a signature swap that rejects
-  // any certificate against an absent pin, after the payloads had crossed.
+  // file, while a run that does not would complete with no signed receipt.
   // Every collaborator the run would touch throws when used, so the refusal is
   // what the rejection can come from -- a connection frame or a PSI call would
   // appear as its own error.
@@ -970,12 +969,10 @@ describe("assertCertificateModePinsPartner", () => {
     ).toThrow(OperatorConfigError);
   });
 
-  test("offers the exchange record as the most a refused run keeps", () => {
-    const refuse = () =>
-      assertCertificateModePinsPartner({ mode: "certificate" }, false);
-    expect(refuse).toThrow(/at most the exchange record of that disclosure/);
-    expect(refuse).toThrow(/or nothing where record writing is off/);
-    expect(refuse).not.toThrow(/keeping only the exchange record/);
+  test("says the refused run would finish with no signed receipt", () => {
+    expect(() =>
+      assertCertificateModePinsPartner({ mode: "certificate" }, false),
+    ).toThrow(/finish with a result but no signed receipt/);
   });
 
   test("passes certificate mode with a pin", () => {

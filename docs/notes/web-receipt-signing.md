@@ -155,7 +155,7 @@ Every path to a new key needs the re-key path explained where it is met ([CONTRI
 
 - **This browser re-keyed.** The browser maps the divergent abort reason to its own copy: the partner has a different signing key on file for this party; a browser whose data was cleared, a different browser, or a restored backup signs with a new key; send the partner this browser's fingerprint, or load the identity file the partner pinned.
   Retry is withheld, since running again stops the same way until the partner re-pins.
-- **The partner re-keyed.** A recurring exchange whose pin the partner's new certificate does not match refuses in the browser, with copy naming the exchange's partner fingerprint setting as the place to replace it once the partner confirms the new value.
+- **The partner re-keyed.** A recurring exchange whose pin the partner's new certificate does not match refuses in the browser, showing both fingerprints; once the partner confirms the new value, **Trust presented fingerprint** on the refusal replaces the pin. A CLI party sets `signing.partner_fingerprint` instead.
 - **CLI and console messages.** The divergent and absent messages name how a web partner re-keys and how it turns signing on.
 
 ## 3. Identities and party names
@@ -237,8 +237,8 @@ Why A:
 - **The invitation channel is the anchor either way.**
   B asks the operator for a value that, under the trust rule above, protects no better than the invitation, and C puts the value inside the invitation, where it protects no better than the first contact already does.
 - **No field to explain** on two screens whose whole job is to get an exchange started.
-- **Pinning ahead stays available.**
-  The recurring exchange's partner fingerprint setting, needed anyway for re-pinning (part 2), accepts a value before the first run, and a CLI partner pins ahead with its own `signing.partner_fingerprint`.
+- **Pinning ahead stays available to a CLI partner**, with its own `signing.partner_fingerprint`.
+  A saved web exchange re-pins with **Trust presented fingerprint** (part 2).
 
 ### Amended: the invitation carries the inviter's fingerprint
 

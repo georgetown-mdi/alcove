@@ -29,7 +29,7 @@ See [docs/notes/README.md](README.md)._
 - The public web application is the consumer: a transport nobody but the web application can use has no other consumer.
 - The case that comes before browser SFTP is peer-to-peer through a network whose deep-packet inspection stops TURN, TURN over TLS on 443 included.
 - The console ships neither path.
-  It runs SFTP and shared-folder exchanges through the CLI it spawns, which opens sockets itself (`selectExchangeDriver` in `apps/web/src/psi/exchangeDriverSelection.ts` returns `server-job` for `sftp` on a console build), and it conducts no WebRTC exchange ([PRIVACY.md](../../PRIVACY.md#two-deployments)).
+  It runs shared-folder, SFTP and WebRTC exchanges through the CLI it spawns, which opens sockets itself (`selectExchangeDriver` in `apps/web/src/psi/exchangeDriverSelection.ts` returns `server-job` for all three on a console build), and its tab runs none ([PRIVACY.md](../../PRIVACY.md#two-deployments)).
 - The web application stays static: whatever the project operates stands apart from the site that delivers the code, as the broker and the TURN relay do ([web-server-runtime-role.md](web-server-runtime-role.md); `CLAUDE.md`, Applications).
 
 Every claim about current code names its file.
@@ -55,7 +55,8 @@ The pieces a WebSocket path would build on, with where each is stated:
 - **A per-exchange relay key exists.**
   `relay_key = HKDF(secret, "alcove-relay-key-v2")`, registered at the relay's table per exchange, from which each party mints a time-limited TURN credential without contacting the relay ([RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md#relay-credential-derivation); `packages/core/src/relayCredential.ts`).
   The registrar's proof shows the pattern for a second use of the key under its own label ([RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md#the-registrar-request-proof)).
-  Enrolling an exchange needs the relay-owner token: the CLI's `alcove relay enroll`, or a saved exchange's page in the browser ([MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md#when-your-relay-runs-a-registrar)); a one-shot browser exchange enrolls nothing ([PRIVACY.md](../../PRIVACY.md#what-supporting-services-can-observe), the registrar row).
+  Enrolling an exchange at a party's own relay needs the relay-owner token: the CLI's `alcove relay enroll`, or a saved exchange's page in the browser ([MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md#when-your-relay-runs-a-registrar)).
+  A browser run that lists the project's relay, one-shot or saved, enrolls its relay key there without a token ([RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md#enrolling-at-a-default-relay); [PRIVACY.md](../../PRIVACY.md#what-supporting-services-can-observe), the registrar row).
 - **The invitation carries the inviter's relay locator**, TURN and STUN urls and no credential, and the acceptor relays through it ([RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md#the-invitations-relay-locator)).
   The browser keeps its own relay setting in `localStorage` (`apps/web/src/psi/transport/ownRelaySetting.ts`).
 - **What the project operates for the hosted application:** the broker behind an nginx TLS front on port **8443**, beside coturn on the same host, and one listener on 443, the relay's 443 front, which routes each connection by the server name it asks for: to the broker's front unopened, or to coturn, terminating the TURN client's TLS itself ([DEPLOYMENT.md](../DEPLOYMENT.md#what-the-deployment-logs); [infra/broker/README.md](../../infra/broker/README.md#port-8443-and-443-through-the-relays-front)).

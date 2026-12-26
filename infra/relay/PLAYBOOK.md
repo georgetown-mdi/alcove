@@ -241,7 +241,7 @@ Traffic out costs $0.09 a GB.
   figures every five minutes.
 - **How fast the relays can send** is held by their own limits:
   80 MB a second through coturn
-  ([webrtc-relay-deployment.md](../../docs/notes/webrtc-relay-deployment.md#aggregate-counters-and-the-egress-alarm-proposed))
+  ([webrtc-relay-deployment.md](../../docs/notes/webrtc-relay-deployment.md#aggregate-counters-proposed-and-the-egress-alarm))
   and 48 MB a second through the WebSocket relay
   ([WEBSOCKET_RELAY.md, Quotas](../../docs/spec/WEBSOCKET_RELAY.md#quotas)).
   Together that is about 7.7 GB a minute, $0.69, which fills the budget in

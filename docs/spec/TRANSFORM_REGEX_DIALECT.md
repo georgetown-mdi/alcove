@@ -133,7 +133,7 @@ The realistic trigger is a mistake - a catastrophic-backtracking pattern an oper
 The linear-time engine prevents that class by construction, and is the critical control here; because the linkage terms are agreed on once and reused, with any later modification raised for manual review, it also covers the residual hostile-or-tampered pattern (an attacker would have to subvert the one-time terms agreement for a non-escalating local hang).
 An in-dialect-but-expensive pattern crafted on purpose is bounded - its source length is capped (`MAX_TRANSFORM_PATTERN_LENGTH`, applied to the declared pattern the factory compiles), RE2 caps any single and nested repeat count, and its weighted size is capped, which bounds its compiled size and the cost of a single match to the figures above, and every regex step's search, including the find-all rescans of `replace_regex` and `split_on`, is charged to the per-row transform work budget (the regex search bound above) - and non-escalating.
 No heuristic screen stands beside the engine and that count: a heuristic analyzer can only estimate the class the linear-time engine eliminates outright, at the cost of an allowlist and a dependency of its own.
-As net-new security behavior that adds a security-relevant dependency (re2js) and pins a wire-level dialect, this control is subject to the explicit security review required by [CONTRIBUTING](../../CONTRIBUTING.md#dependency-policy) before release.
+As security behavior that adds a security-relevant dependency (re2js) and pins a wire-level dialect, this control is subject to the explicit security review required by [CONTRIBUTING](../../CONTRIBUTING.md#dependency-policy) before merging.
 
 ## Name-constraint character class
 
