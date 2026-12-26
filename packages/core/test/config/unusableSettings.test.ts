@@ -227,6 +227,18 @@ describe("a setting no run can use is refused, naming it and the form it takes",
       "connection.options.peerId",
       "NUL",
     ],
+    [
+      "a peer_id starting with ._",
+      sftp({}, { peer_id: "._site-a", timestamp_in_filename: true }),
+      "connection.options.peerId",
+      "cannot start with ._",
+    ],
+    [
+      "a peer_id with fields starting with ._",
+      sftp({}, { peer_id: "._%Y%m%d-%K", timestamp_in_filename: true }),
+      "connection.options.peerId",
+      "cannot start with ._",
+    ],
   ])("%s", (_name, document, setting, form) => {
     const refusals = found(document);
     expect(refusals).toHaveLength(1);

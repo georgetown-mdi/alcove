@@ -293,8 +293,11 @@ describe("peer_id fields in the configuration", () => {
   });
 });
 
-test("peerIdFileNameRefusal refuses a / and a NUL and takes any other name", () => {
+test("peerIdFileNameRefusal refuses a /, a NUL and a leading ._ and takes any other name", () => {
   expect(peerIdFileNameRefusal("a/b")).toContain("cannot hold a /");
   expect(peerIdFileNameRefusal("a\0b")).toContain("NUL");
-  expect(peerIdFileNameRefusal("site a_%Y%m%d-%K")).toBeUndefined();
+  for (const peerId of ["._", "._site-a", "._%Y%m%d-%K"])
+    expect(peerIdFileNameRefusal(peerId)).toContain("cannot start with ._");
+  for (const peerId of ["site a_%Y%m%d-%K", ".site", "_site", "a._b", "%K._"])
+    expect(peerIdFileNameRefusal(peerId)).toBeUndefined();
 });

@@ -559,7 +559,7 @@ anything, except a `key_store` it reads first where a bullet below says so.
 | `connection.server.provision` | A `host`, `path` or credential the call cannot be made with. A block with `mode: create`, which nothing calls, is not judged |
 | A setting that takes an [`@path` reference](#the-settings-that-name-a-path) | An `@` with no path after it, anywhere in the map for `connection.provider_options`. The schema itself refuses it in `key_store.auth.service_account_token` |
 | `connection.turn` and `connection.stun` | A url whose port is not from 1 to 65535, or that has more after its scheme than a host, or an IPv6 address in brackets, with at most one port, such as `turn:alice:password:3478`. An IPv6 address without brackets, or with a zone such as `%eth0`, is refused |
-| `connection.options.peer_id`, `sftp` and `filedrop` | A `/` or a NUL character |
+| `connection.options.peer_id`, `sftp` and `filedrop` | A `/` or a NUL character, or a value that starts with `._` |
 | `connection.provider_options`, `sftp` | A `keepaliveInterval` or `keepaliveCountMax` that is not a number, a `strictVendor` that is not `true` or `false`, or an `algorithms` that is not a map |
 | `standardization`, an `output` | A name no linkage field has |
 | `standardization`, a step | A function Alcove does not have, a `params` key the function does not take, or a value it cannot run with, such as a pattern outside the [transform regular expressions](TRANSFORM_REGEX_DIALECT.md) |

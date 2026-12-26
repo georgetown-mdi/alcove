@@ -462,9 +462,10 @@ test("--peer-id replaces a peer_id no run can use, and is held to the same rule"
   expect(() =>
     loadConfig({ configFile, keyFile, peerId: "site-a" }),
   ).not.toThrow();
-  expect(() => loadConfig({ configFile, keyFile, peerId: "c/d" })).toThrow(
-    "peer_id is part of each file's name",
-  );
+  for (const peerId of ["c/d", "._site-a"])
+    expect(() => loadConfig({ configFile, keyFile, peerId })).toThrow(
+      "peer_id is part of each file's name",
+    );
 });
 
 test("alcove check --relay asks no relay where a run refuses a setting", async () => {
