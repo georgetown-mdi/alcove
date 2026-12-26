@@ -613,8 +613,9 @@ export function refuseOwnRelayNotHeld(ownRelay: OwnRelay | undefined): void {
   const lists = relayListsNotHeld(ownRelay);
   if (lists.length === 0) return;
   throw new ManagedConfigurationRefusedError(
-    "This backup's own relay setting holds a url that names a user or sets " +
-      "a query other than transport, where a credential may be: " +
+    "This backup's own relay setting holds a url that names a user, sets a " +
+      "query other than transport, or holds another = sign, where a " +
+      "credential may be: " +
       lists.map((kind) => `local.ownRelay.${kind}`).join(", ") +
       ". This app does not store a credential. Take that part out of the url " +
       "in the backup file and import it again.",

@@ -25,6 +25,10 @@ import {
   partitionReadableManagedLocalState,
 } from "@psi/managed/managedLocalStateShape";
 import {
+  ManagedExchangeHeldError,
+  ManagedExchangeNotRunnableError,
+} from "@psi/managed/managedExchangeRun";
+import {
   NO_DEFAULT_RELAY_REFUSAL,
   NO_STANDING_CONDITION,
   parseManagedExchangeRecord,
@@ -41,7 +45,6 @@ import {
 import { APP_UPDATE_TAKEOVER_WAIT_MS } from "@psi/managed/managedAppUpdate";
 import { ManagedExchangeExpiredError } from "@psi/managed/managedExpiry";
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
-import { ManagedExchangeNotRunnableError } from "@psi/managed/managedExchangeRun";
 import { ManagedInputError } from "@psi/managed/managedInputGuard";
 import { ManagedRunStoppedError } from "@psi/managed/managedWindowRuns";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
@@ -2365,6 +2368,28 @@ describe("a record written mid-window", () => {
     const [entry] = await tickManagedSchedules(runner.seams);
 
     expect(entry).toMatchObject({ attempts: 1, skipped: "setting-held" });
+    expect(runner.advances).toHaveLength(0);
+  });
+
+  test("ends the window as held where the attempt itself finds the hold", async () => {
+    const runner = harness({
+      records: [recordWith()],
+      startAt: "2026-01-06T14:00:00.000Z",
+      script: [
+        {
+          kind: "fail",
+          error: new ManagedExchangeHeldError(
+            "record-under-test",
+            "coordination-server",
+          ),
+        },
+      ],
+    });
+
+    const [entry] = await tickManagedSchedules(runner.seams);
+
+    expect(entry).toMatchObject({ attempts: 0, skipped: "setting-held" });
+    expect(entry.disposition).toBeUndefined();
     expect(runner.advances).toHaveLength(0);
   });
 

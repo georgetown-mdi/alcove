@@ -76,7 +76,9 @@ export const UNRECOGNIZED_IMPORT_REASON =
  * whose remedies an older file does not have. A schema rejection anywhere else in the
  * parse-and-reconstruct -- the artifact's own strict schema, the embedded exchange
  * document, or the reconstructed record -- raises a {@link ZodError}, and that is
- * the version-difference case. Everything else, a failed parse and a store that
+ * the version-difference case, unless every value it refuses is a relay url: a
+ * newer build refuses that too, so the setting is named instead
+ * ({@link refusedRelaySetting}). Everything else, a failed parse and a store that
  * would not take the record alike, leaves the operator with the file to check.
  */
 export function importFailureReason(error: unknown): string {
@@ -85,9 +87,46 @@ export function importFailureReason(error: unknown): string {
     error instanceof FormatMigrationError
   )
     return sanitizeErrorForDisplay(error);
-  return error instanceof ZodError
+  if (!(error instanceof ZodError)) return UNREADABLE_IMPORT_REASON;
+  const relaySetting = refusedRelaySetting(error);
+  return relaySetting === undefined
     ? UNRECOGNIZED_IMPORT_REASON
-    : UNREADABLE_IMPORT_REASON;
+    : `This backup file's ${relaySetting} setting holds a relay url this app ` +
+        "does not accept, or too many of them. Correct it in the backup file " +
+        "and import it again, or set up the exchange again with your partner.";
+}
+
+/** The backup file's settings that hold relay urls, by where a refusal places
+ * each: in the file itself, in the exchange document it embeds, or in the record
+ * built from the two. */
+const RELAY_URL_SETTINGS: ReadonlyArray<{
+  path: ReadonlyArray<string>;
+  name: string;
+}> = [
+  ...["turn", "stun", "websocket"].flatMap((list) => [
+    { path: ["local", "ownRelay", list], name: `local.ownRelay.${list}` },
+    {
+      path: ["connection", "invitationRelay", list],
+      name: `connection.invitation_relay.${list}`,
+    },
+  ]),
+  {
+    path: ["connection", "websocketRelay"],
+    name: "connection.websocket_relay",
+  },
+  { path: ["sftpRelayUrl"], name: "local.sftpRelayUrl" },
+];
+
+/** The first setting `error` refuses, where each value it refuses is a relay
+ * url; undefined where it refuses anything else. */
+function refusedRelaySetting({ issues }: ZodError): string | undefined {
+  const settings = issues.map(
+    (issue) =>
+      RELAY_URL_SETTINGS.find(({ path }) =>
+        path.every((key, index) => issue.path[index] === key),
+      )?.name,
+  );
+  return settings.includes(undefined) ? undefined : settings[0];
 }
 
 /** The configuration-only import's file is not a document this app can parse,

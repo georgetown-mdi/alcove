@@ -27,6 +27,7 @@ import {
   ManagedImportChosenCopyError,
   ManagedImportLiveCopyError,
   importManagedExchange,
+  importManagedExchangeFile,
 } from "@psi/managed/managedExchangeImport";
 import {
   appendDisclosureRecordToStore,
@@ -53,10 +54,13 @@ import { deriveManagedFailureTier } from "@psi/managed/managedFailureTiers";
 import { exportManagedBackup } from "@psi/managed/managedExchangeExport";
 import { failedRun } from "@psi/managed/managedRunRotate";
 import { managedRunFailureFromRecord } from "@recurring/managedRunLaunchModel";
+import { managedRunHold } from "@psi/managed/managedRunHold";
 import { savedExchangeRows } from "@recurring/savedExchangesModel";
 import { withManagedExchangeLock } from "@psi/managed/managedExchangeLock";
 
+import { HELD_RECORD_CASES, heldRecordFields } from "../utils/heldRecords";
 import { disclosureRecord } from "../utils/disclosureFixtures";
+import { managedRecordFixture } from "../utils/managedRecordFixture";
 
 import type { ManagedExportDeps } from "@psi/managed/managedExchangeExport";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
@@ -114,6 +118,65 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await clearManagedExchanges();
+});
+
+describe("a backup of an exchange whose runs are held", () => {
+  const { exchangeFile: file } = managedRecordFixture();
+  const UNREADABLE_STUN = {
+    exchangeFile: {
+      ...file,
+      connection: { ...file.connection, stun: ["stun:stun.example.org,"] },
+    } as typeof file,
+  };
+  const OWN_RELAY = heldRecordFields("a url in its own relay");
+  const INVITATION_RELAY = heldRecordFields(
+    "a url in the relay its partner's invitation named",
+  );
+
+  test.each([
+    ...HELD_RECORD_CASES,
+    { kind: "an unreadable url in its exchange file", fields: UNREADABLE_STUN },
+  ])("installs as it was on an empty browser: $kind", async ({ fields }) => {
+    const source = managedRecordFixture(fields);
+    await putManagedExchange(source);
+    const stored = runnableManagedExchangeOrRefuse(
+      (await getManagedExchange(source.id)) ?? source,
+    );
+    const bytes = serializeManagedExchangeArtifact(
+      encodeManagedExchangeArtifact(stored),
+    );
+    await clearManagedExchanges();
+
+    const { record } = await importManagedExchangeFile(bytes);
+    const restored = await getManagedExchange(record.id);
+    if (restored === undefined) throw new Error("nothing was installed");
+    expect(restored.exchangeFile).toMatchObject(stored.exchangeFile);
+    expect(restored.ownRelay).toEqual(stored.ownRelay);
+    expect(restored.sharedSecret).toBe(stored.sharedSecret);
+    expect(managedRunHold(stored)).toBeDefined();
+    expect(managedRunHold(restored)).toEqual(managedRunHold(stored));
+  });
+
+  test.each([
+    { kind: "a url in its own relay", ...OWN_RELAY },
+    { kind: "a url in its exchange file", ...UNREADABLE_STUN },
+    {
+      kind: "a url in the relay its partner's invitation named",
+      ...INVITATION_RELAY,
+    },
+  ])("a new exchange is not created with $kind", async (fields) => {
+    const { exchangeFile, sharedSecret, side } = managedRecordFixture();
+    await expect(
+      createManagedExchange({
+        label: "Riverbend quarterly",
+        exchangeFile,
+        sharedSecret,
+        side,
+        ...fields,
+      }),
+    ).rejects.toMatchObject({ name: "ZodError" });
+    expect(await listManagedExchanges()).toEqual([]);
+  });
 });
 
 describe("export/import round-trip against the real store", () => {

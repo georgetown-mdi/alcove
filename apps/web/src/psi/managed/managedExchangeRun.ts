@@ -94,6 +94,7 @@ import type {
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
 import type { ManagedExchangeLockOptions } from "./managedExchangeLock";
+import type { ManagedRunHold } from "./managedRunHold";
 import type { RotationWriteBack } from "./managedRunRotate";
 
 const log = getLogger("managedExchangeRun");
@@ -110,9 +111,7 @@ const BOTH_CURRENT: ManagedRunSecretUsed = {
 
 /**
  * Raised when the record a run reads inside the run+rotate lock is gone,
- * does not validate, holds a configuration only, or holds a setting no run can
- * use ({@link managedRunHold}, which the run surface and the scheduler read
- * first). Raised before the input
+ * does not validate, or holds a configuration only. Raised before the input
  * is read and before any connection, so it rotates nothing; the runner
  * records it under the `custody-unreadable` kind rather than the retryable
  * `transport` tier, since the same stored record refuses identically at the
@@ -124,6 +123,26 @@ export class ManagedExchangeNotRunnableError extends Error {
       cause,
     });
     this.name = "ManagedExchangeNotRunnableError";
+  }
+}
+
+/**
+ * Raised when the record a run reads inside the run+rotate lock holds a setting
+ * no run can use ({@link managedRunHold}, which the run surface and the
+ * scheduler read first). Raised before the input is read and before any
+ * connection. The runner records no outcome: the exchange's page and its row
+ * read the hold from the record.
+ */
+export class ManagedExchangeHeldError extends ManagedExchangeNotRunnableError {
+  constructor(id: string, setting: ManagedRunHold["setting"]) {
+    super(
+      id,
+      new Error(
+        `managed exchange ${id}: its runs are held over a setting no run ` +
+          `can use (${setting})`,
+      ),
+    );
+    this.name = "ManagedExchangeHeldError";
   }
 }
 
@@ -258,6 +277,8 @@ export interface ManagedExchangeRunResult<TExchange> {
  * @throws {ManagedExchangeNotRunnableError} if the record is gone, does not
  *   validate, or holds a configuration only when the lock is granted; no
  *   input was read and no connection made.
+ * @throws {ManagedExchangeHeldError} if the record holds a setting no run can
+ *   use when the lock is granted; nothing was read, connected, or recorded.
  * @throws {ManagedInputError} if the input guard rejects (a missing file, a
  *   gone permission, or an unsatisfiable column shape); the benign `lastRun`
  *   is recorded best-effort first, and no connection was made.
@@ -478,26 +499,25 @@ export function managedKeyExchangeRole(
  * Read the record this run uses, inside the lock and before the input guard.
  *
  * @throws {ManagedExchangeNotRunnableError} if no record with `id` exists,
- *   the stored value is not a valid record, it holds a configuration only,
- *   or its runs are held over a setting no run can use.
+ *   the stored value is not a valid record, or it holds a configuration only.
+ * @throws {ManagedExchangeHeldError} if its runs are held over a setting no run
+ *   can use.
  */
 async function readRecordToRun(
   id: string,
 ): Promise<RunnableManagedExchangeRecord> {
+  let current: RunnableManagedExchangeRecord;
   try {
     const stored = await getManagedExchange(id);
     if (stored === undefined)
       throw new Error(`no managed exchange with id ${id}`);
-    const held = managedRunHold(stored);
-    if (held !== undefined)
-      throw new Error(
-        `managed exchange ${id}: its runs are held over a setting no run ` +
-          `can use (${held.setting})`,
-      );
-    return runnableManagedExchangeOrRefuse(stored);
+    current = runnableManagedExchangeOrRefuse(stored);
   } catch (error) {
     throw new ManagedExchangeNotRunnableError(id, error);
   }
+  const held = managedRunHold(current);
+  if (held !== undefined) throw new ManagedExchangeHeldError(id, held.setting);
+  return current;
 }
 
 /** The durable, field-scoped rotation write the ordering awaits before the data

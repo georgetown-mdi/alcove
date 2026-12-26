@@ -13,14 +13,20 @@ import "@mantine/core/styles.css";
 import {
   clearManagedExchanges,
   createManagedExchange,
+  getManagedExchange,
   putManagedExchange,
   updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
+import { ManagedExchangeHeldError } from "@psi/managed/managedExchangeRun";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { SavedExchanges } from "@recurring/SavedExchanges";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
+import { managedExchangeLockName } from "@psi/managed/managedExchangeLock";
+import { runManagedExchangeInBrowser } from "@psi/managed/managedRunDriver";
+import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
-import { HELD_RECORD_CASES } from "../utils/heldRecords";
+import { HELD_RECORD_CASES, heldRecordFields } from "../utils/heldRecords";
+import { SFTP_RECORD_FIELDS } from "../utils/sftpNoShow";
 import { managedRecordFixture } from "../utils/managedRecordFixture";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -150,7 +156,141 @@ describe("a saved exchange holding any setting no run can use", () => {
   );
 });
 
+describe("a page open while the saved exchange becomes held", () => {
+  test.each(HELD_RECORD_CASES)(
+    "Run shows the hold and starts nothing: $kind",
+    async ({ fields, names }) => {
+      const folder = await workingFolder();
+      const opened = {
+        ...managedRecordFixture(),
+        workingDirectoryHandle: folder,
+      };
+      await putManagedExchange(opened);
+      app.render(createElement(ManagedRunSurface, { id: opened.id }));
+      const button = page.getByRole("button", { name: "Run exchange" });
+      await expect.element(button).toBeEnabled();
+
+      const held = {
+        ...managedRecordFixture(fields),
+        id: opened.id,
+        workingDirectoryHandle: folder,
+      };
+      await putManagedExchange(held);
+      const locks = vi.spyOn(navigator.locks, "request");
+      try {
+        await button.click();
+        await expect
+          .element(page.getByText("Runs are held until", { exact: false }))
+          .toBeInTheDocument();
+        expect(app.container.textContent).toContain(names.page);
+        await expect.element(button).toBeDisabled();
+        await flushPendingUpdates();
+        expect(locks.mock.calls.map(([name]) => name)).not.toContain(
+          managedExchangeLockName(opened.id),
+        );
+      } finally {
+        locks.mockRestore();
+      }
+      const stored = await getManagedExchange(opened.id);
+      expect(stored?.lastRun).toBeUndefined();
+      expect(stored?.standingCondition).toEqual({ kind: "none" });
+      expect(stored?.sharedSecret).toBe(held.sharedSecret);
+    },
+  );
+});
+
+describe("a run that finds the hold once it has the lock", () => {
+  test("from the page, shows the hold and no failure", async () => {
+    const folder = await workingFolder();
+    const opened = {
+      ...managedRecordFixture(),
+      workingDirectoryHandle: folder,
+    };
+    await putManagedExchange(opened);
+    app.render(createElement(ManagedRunSurface, { id: opened.id }));
+    const button = page.getByRole("button", { name: "Run exchange" });
+    await expect.element(button).toBeEnabled();
+
+    const request = navigator.locks.request.bind(navigator.locks) as (
+      ...args: Array<unknown>
+    ) => Promise<unknown>;
+    const locks = vi.spyOn(navigator.locks, "request");
+    locks.mockImplementation(async (...args: Array<unknown>) => {
+      await putManagedExchange({
+        ...opened,
+        ...heldRecordFields("a url in its own relay"),
+      });
+      return await request(...args);
+    });
+    try {
+      await button.click();
+      await expect.element(page.getByText(HOLD_TITLE)).toBeInTheDocument();
+      await expect.element(button).toBeDisabled();
+      await flushPendingUpdates();
+      expect(locks).toHaveBeenCalled();
+    } finally {
+      locks.mockRestore();
+    }
+    expect(app.container.textContent).not.toContain("stored copy");
+    expect((await getManagedExchange(opened.id))?.lastRun).toBeUndefined();
+  });
+
+  test.each(HELD_RECORD_CASES)(
+    "called directly, records no outcome: $kind",
+    async ({ fields }) => {
+      const folder = await workingFolder();
+      const held = {
+        ...managedRecordFixture(fields),
+        workingDirectoryHandle: folder,
+      };
+      await putManagedExchange(held);
+
+      await expect(
+        runManagedExchangeInBrowser({
+          record: runnableManagedExchangeOrRefuse(held),
+          source: { kind: "folder", directory: folder, attendance: "attended" },
+          signal: new AbortController().signal,
+          urls: { create: () => "blob:unused", revoke: () => undefined },
+        }),
+      ).rejects.toBeInstanceOf(ManagedExchangeHeldError);
+
+      const stored = await getManagedExchange(held.id);
+      expect(stored?.lastRun).toBeUndefined();
+      expect(stored?.recentRuns).toBeUndefined();
+      expect(stored?.standingCondition).toEqual({ kind: "none" });
+    },
+  );
+});
+
 describe("a saved exchange no backup can be made of", () => {
+  test("shows no private key a setting's name holds", async () => {
+    const keyBlock =
+      "-----BEGIN PRIVATE KEY-----\nnot-shown\n-----END PRIVATE KEY-----";
+    const { exchangeFile, sftpRelayUrl } = SFTP_RECORD_FIELDS;
+    const { connection } = exchangeFile;
+    if (connection.channel !== "sftp") throw new Error("the fixture is sftp");
+    const refused = managedRecordFixture({
+      sftpRelayUrl,
+      exchangeFile: {
+        ...exchangeFile,
+        connection: {
+          ...connection,
+          providerOptions: { [keyBlock]: { "password:x": null } },
+        },
+      },
+    });
+    await putManagedExchange(refused);
+    app.render(createElement(ManagedRunSurface, { id: refused.id }));
+
+    await expect
+      .element(page.getByText("No backup can be made"))
+      .toBeInTheDocument();
+    expect(app.container.textContent).not.toContain("not-shown");
+    expect(app.container.textContent).toContain(
+      "Set up this exchange again with your partner",
+    );
+  });
+
   test("says why in place of the download", async () => {
     const stored = managedRecordFixture();
     const { connection } = stored.exchangeFile;

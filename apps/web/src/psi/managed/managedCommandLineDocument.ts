@@ -557,8 +557,9 @@ function relayUrlBackupRefusal(
   const lists = kinds.map((kind) => kind.toUpperCase()).join(" and ");
   return (
     `This exchange cannot be backed up: a url in the ${lists} server urls ` +
-    `${where} names a user or sets a query other than transport, where a ` +
-    `credential may be, and this app does not store one. ${remedy}`
+    `${where} names a user, sets a query other than transport, or holds ` +
+    "another = sign, where a credential may be, and this app does not store " +
+    `one. ${remedy}`
   );
 }
 

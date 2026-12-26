@@ -3,10 +3,8 @@ import { useState } from "react";
 import { Alert, Button } from "@mantine/core";
 import { Link } from "@tanstack/react-router";
 
-import {
-  COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
-  sanitizeForDisplay,
-} from "@alcove/untrusted-text/sanitizeForDisplay";
+import { COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { dateLabel } from "@psi/formatting";
 import { deriveManagedBackupState } from "@psi/managed/managedBackupState";
@@ -66,7 +64,7 @@ interface BackupPanelProps {
 export function BackupRefusedAlert({ refusal }: { refusal: string }) {
   return (
     <Alert color="warn" title="No backup can be made" mb="sm">
-      {sanitizeForDisplay(refusal, {
+      {redactAndSanitizeForDisplay(refusal, {
         maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
       })}
     </Alert>

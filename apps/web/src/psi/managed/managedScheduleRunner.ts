@@ -58,6 +58,10 @@ import {
   isPartnerNoShow,
 } from "../transport/waitForConnection";
 import {
+  ManagedExchangeHeldError,
+  ManagedExchangeNotRunnableError,
+} from "./managedExchangeRun";
+import {
   NO_DEFAULT_RELAY_REFUSAL,
   NO_HELD_APP_UPDATE,
   parseStoredInstant,
@@ -73,7 +77,6 @@ import {
 } from "./managedRun";
 import { ManagedExchangeExpiredError } from "./managedExpiry";
 import { ManagedExchangeLockUnavailableError } from "./managedExchangeLock";
-import { ManagedExchangeNotRunnableError } from "./managedExchangeRun";
 import { ManagedExchangeSecretChangedError } from "./managedExchangeStore";
 import { ManagedInputError } from "./managedInputGuard";
 import { ManagedRelayRegistrationError } from "./managedRelayRegistration";
@@ -600,6 +603,10 @@ async function occupyWindow(
         await seams.awaitLockTurn(id);
         continue;
       }
+      // A setting no run can use was stored between this attempt's read and its
+      // lock: the occupancy ends as the loop head's read of it ends one.
+      if (error instanceof ManagedExchangeHeldError)
+        return { attempts: attempts - 1, ended: "setting-held" };
       if (error instanceof ManagedExchangeLockUnavailableError) {
         // Another context's run holds the record, which is not this runner's
         // attempt at the window.

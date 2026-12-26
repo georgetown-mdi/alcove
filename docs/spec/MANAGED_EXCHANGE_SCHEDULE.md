@@ -343,7 +343,8 @@ same read ends the occupancy:
   operator's.
 - A record that lost its input handle, holds no shared secret, or holds a
   setting no run can use, stops with no disposition, as the passed-over
-  records below do.
+  records below do. So does an attempt that finds such a setting in the record
+  it reads inside the lock.
 - A record whose `lastRun` is a `"succeeded"` entry stamped inside the window
   ends it as `"succeeded"`: another context met the partner in it.
 

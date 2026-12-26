@@ -63,6 +63,7 @@ import {
   managedExchangeLapsed,
 } from "./managedExpiry";
 import {
+  ManagedExchangeHeldError,
   ManagedExchangeNotRunnableError,
   managedKeyExchangeRole,
   runManagedExchange,
@@ -232,6 +233,8 @@ export interface ManagedRerunOptions {
  * @throws {ManagedExchangeNotRunnableError} if the record read under the lock
  *   is gone, does not validate, or holds a configuration only; no input was
  *   read and no connection was attempted.
+ * @throws {ManagedExchangeHeldError} if the record read under the lock holds a
+ *   setting no run can use; nothing was read, connected, or recorded.
  * @throws {ManagedInputError} if the input guard rejects (a missing file, a gone
  *   permission, or an unsatisfiable column shape); no connection was attempted.
  * @throws {ManagedExchangeLockUnavailableError} if a run is already in progress in
@@ -541,6 +544,8 @@ function ownPartnerCertificateRefusal(error: unknown): string | undefined {
  * - {@link ManagedRunStoppedError}: unrecorded -- this window's re-invite or
  *   relay enrollment stopped the run before its key exchange started, so
  *   nothing failed and the partner saw no key exchange.
+ * - {@link ManagedExchangeHeldError}: unrecorded -- the record holds a setting
+ *   no run can use, which its page and row read from it.
  * - {@link ManagedExchangeNotRunnableError}: records `custody-unreadable` --
  *   the stored copy the run would rotate could not be used, refused before
  *   the input or any connection, and it refuses the same way at the next run.
@@ -629,6 +634,7 @@ export function rerunFailureLastRun(
     error instanceof ManagedRelayRegistrationError ||
     error instanceof ManagedTermsChangeTakenOnError ||
     error instanceof ManagedExchangeSecretChangedError ||
+    error instanceof ManagedExchangeHeldError ||
     error instanceof ManagedRunStoppedError
   )
     return undefined;
