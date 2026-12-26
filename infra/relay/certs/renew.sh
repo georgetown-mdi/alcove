@@ -75,7 +75,7 @@ LISTED="$REALM"
 REALM_SPELLED="$(spelled "$REALM")"
 read -r -a FURTHER <<< "${ALCOVE_RELAY_REGISTRAR_NAME:-} ${ALCOVE_RELAY_WEBSOCKET_NAME:-} ${ALCOVE_RELAY_TURN_NAMES:-}"
 for name in ${FURTHER[@]+"${FURTHER[@]}"}; do
-  # The form a certificate holds a name in: lego reissues on every run for one
+  # The form a certificate holds a name in: lego gets no certificate for one
   # spelled any other way.
   name="$(spelled "$name")"
   if [ "$name" != "$REALM_SPELLED" ]; then
@@ -105,13 +105,22 @@ case "$CLIENT" in
     ;;
   acme.sh)
     command -v acme.sh >/dev/null 2>&1 || die "acme.sh is not installed; see Certificates in infra/relay/README.md"
-    SRC_CRT="$ACME_HOME/$REALM/fullchain.cer"
-    SRC_KEY="$ACME_HOME/$REALM/$REALM.key"
     ;;
   *)
     die "ALCOVE_RELAY_ACME_CLIENT is '$CLIENT'; this script drives lego or acme.sh"
     ;;
 esac
+
+# Sets SRC_CRT and SRC_KEY for acme.sh, which stores a certificate with its
+# default ECC key in <realm>_ecc/ and leaves an older RSA one in <realm>/. A
+# failed order leaves <realm>_ecc/ with no certificate.
+find_certificate() {
+  [ "$CLIENT" = acme.sh ] || return 0
+  local dir="$ACME_HOME/${REALM}_ecc"
+  [ -s "$dir/fullchain.cer" ] || dir="$ACME_HOME/$REALM"
+  SRC_CRT="$dir/fullchain.cer"
+  SRC_KEY="$dir/$REALM.key"
+}
 
 # issue <name>...: runs the client for these names, a no-op where the stored
 # certificate covers them and is not due.
@@ -157,6 +166,7 @@ issue() {
 # covers, and MISSING.
 split_names() {
   local covered name
+  find_certificate
   HELD=()
   MISSING=()
   covered="$(openssl x509 -noout -text -in "$SRC_CRT" 2>/dev/null | tr ',' '\n' | sed -n 's/^[[:space:]]*DNS://p' | tr '\n' ' ')" || true
@@ -170,6 +180,7 @@ split_names() {
 
 # acme.sh saves the names before it orders, so after a failed order it takes
 # them as unchanged and skips. Force it while the certificate lacks one.
+find_certificate
 if [ "$CLIENT" = acme.sh ] && [ -f "$SRC_CRT" ]; then
   split_names
   [ "${#MISSING[@]}" -eq 0 ] || ACMESH_FORCE=(--force)
@@ -208,11 +219,15 @@ if [ "$STATUS" != 0 ]; then
   fi
 fi
 
+# The second run above can be the first to store a certificate in <realm>_ecc/.
+find_certificate
 [ -s "$SRC_CRT" ] && [ -s "$SRC_KEY" ] || die "$CLIENT reported success but left no certificate at $SRC_CRT"
 
 ALCOVE_RELAY_CERT_SOURCE="$SRC_CRT" ALCOVE_RELAY_KEY_SOURCE="$SRC_KEY" "$HERE/deploy-hook.sh"
 
 if [ "${#MISSING[@]}" -gt 0 ]; then
+  [ "$STATUS" != 0 ] \
+    || die "$CLIENT reported success, but the certificate at $SRC_CRT does not hold ${MISSING[*]}, which $ENV_FILE names. The output of $CLIENT is above; run renew.sh again, or take the name out of $ENV_FILE"
   if [ "$CHALLENGE" = dns-01 ]; then
     REMEDY="Check that the DNS provider credential in $ACME_ENV covers each missing name's zone"
   else

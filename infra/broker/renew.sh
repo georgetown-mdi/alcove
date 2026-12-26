@@ -94,7 +94,7 @@ renew_certificate() {
   first="$(spelled "${listed[0]}")"
   names=("${listed[0]}")
   for name in ${listed[@]+"${listed[@]:1}"}; do
-    # The form a certificate holds a name in: lego reissues on every run for one
+    # The form a certificate holds a name in: lego gets no certificate for one
     # spelled any other way.
     name="$(spelled "$name")"
     [ "$name" = "$first" ] || names+=("$name")

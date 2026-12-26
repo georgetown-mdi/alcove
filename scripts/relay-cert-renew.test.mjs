@@ -90,7 +90,10 @@ const fixtureHost = ({
   const hookRan = join(root, "hook-ran");
 
   copyFileSync(RENEW, join(certs, "renew.sh"));
-  writeStub(join(certs, "deploy-hook.sh"), `touch '${hookRan}'`);
+  writeStub(
+    join(certs, "deploy-hook.sh"),
+    `printf '%s\\n' "$ALCOVE_RELAY_CERT_SOURCE" "$ALCOVE_RELAY_KEY_SOURCE" > '${hookRan}'`,
+  );
   writeStub(
     join(bin, "lego"),
     [
@@ -108,8 +111,8 @@ const fixtureHost = ({
       `printf '%s\\n' "$@" > '${args}'`,
       CERTIFY,
       namesGiven("-d"),
-      `mkdir -p "${acmeHome}/\${names[0]}"`,
-      `certify "${acmeHome}/\${names[0]}/fullchain.cer" "${acmeHome}/\${names[0]}/\${names[0]}.key" "\${names[@]}"`,
+      `mkdir -p "${acmeHome}/\${names[0]}_ecc"`,
+      `certify "${acmeHome}/\${names[0]}_ecc/fullchain.cer" "${acmeHome}/\${names[0]}_ecc/\${names[0]}.key" "\${names[@]}"`,
     ].join("\n"),
   );
 
@@ -160,6 +163,8 @@ const fixtureHost = ({
     root,
     acmeHome,
     hookRan: () => existsSync(hookRan),
+    /** The certificate and key paths the deploy hook was last given. */
+    deployed: () => readFileSync(hookRan, "utf8").trimEnd().split("\n"),
     /** The token the client's environment held, or "unset". */
     clientToken: () => readFileSync(token, "utf8").trim(),
     run: (extraEnv) => {
@@ -275,7 +280,10 @@ describe("the relay certificate renewal by TLS-ALPN-01", () => {
     );
     const { result } = host.attempt();
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain(`does not cover ${WEBSOCKET},`);
+    expect(result.stderr).toContain(
+      `lego reported success, but the certificate at ${host.acmeHome}/certificates/${REALM}.crt does not hold ${WEBSOCKET},`,
+    );
+    expect(result.stderr).not.toContain("It still covers");
   });
 
   it("refuses TLS-ALPN-01 through acme.sh before it runs the client", () => {
@@ -312,8 +320,10 @@ describe("the relay certificate renewal where one name fails", () => {
    * A host whose client fails any run naming one of `failing`, logging the
    * names of each run, and which holds a certificate for `covered` with `days`
    * left, or none. As the real clients do, lego leaves a certificate that has
-   * the names and 30 days; acme.sh saves the names before it orders, and unless
-   * forced answers 2 where the saved names are these and it has 30 days.
+   * the names and 30 days; acme.sh stores in <realm>_ecc/, saves the names there
+   * before it orders, and unless forced answers 2 where the saved names are
+   * these and that certificate has 30 days. `rsa` puts the certificate held in
+   * <realm>/ instead, where an RSA one is.
    */
   const hostWithFailure = ({
     client,
@@ -321,6 +331,7 @@ describe("the relay certificate renewal where one name fails", () => {
     covered,
     days,
     failing = [NEW],
+    rsa = false,
   }) => {
     const host = fixtureHost({ client, challenge, names: LISTED });
     const { root, bin, acmeHome } = host;
@@ -330,27 +341,33 @@ describe("the relay certificate renewal where one name fails", () => {
     const setFailing = (list) => writeFileSync(refused, ` ${list.join(" ")} `);
     setFailing(failing);
     const lego = client === "lego";
-    const crt = lego
-      ? join(acmeHome, "certificates", `${REALM}.crt`)
-      : join(acmeHome, REALM, "fullchain.cer");
-    const key = lego
-      ? join(acmeHome, "certificates", `${REALM}.key`)
-      : join(acmeHome, REALM, `${REALM}.key`);
-    const saved = join(acmeHome, REALM, "saved-names");
+    const stored = (dir) => [
+      join(acmeHome, dir, "fullchain.cer"),
+      join(acmeHome, dir, `${REALM}.key`),
+    ];
+    const [crt, key] = lego
+      ? [
+          join(acmeHome, "certificates", `${REALM}.crt`),
+          join(acmeHome, "certificates", `${REALM}.key`),
+        ]
+      : stored(`${REALM}_ecc`);
+    const [heldCrt, heldKey] = rsa ? stored(REALM) : [crt, key];
+    const saved = join(acmeHome, `${REALM}_ecc`, "saved-names");
     mkdirSync(dirname(crt), { recursive: true });
+    mkdirSync(dirname(heldCrt), { recursive: true });
     if (covered !== undefined) {
       const made = spawnSync(
         "openssl",
         [
           ...["req", "-x509", "-newkey", "rsa:2048", "-nodes"],
-          ...["-keyout", key, "-out", crt, "-days", `${days}`],
+          ...["-keyout", heldKey, "-out", heldCrt, "-days", `${days}`],
           ...["-subj", `/CN=${REALM}`, "-addext"],
           `subjectAltName=${covered.map((name) => `DNS:${name}`).join(",")}`,
         ],
         { encoding: "utf8" },
       );
       expect(made.status, made.stderr).toBe(0);
-      if (!lego) writeFileSync(saved, `${covered.join(" ")}\n`);
+      if (!lego && !rsa) writeFileSync(saved, `${covered.join(" ")}\n`);
     }
     const fresh = `openssl x509 -noout -checkend $((30 * 86400)) -in '${crt}' >/dev/null 2>&1`;
     const has = `openssl x509 -noout -text -in '${crt}' 2>/dev/null | grep -Eq "DNS:$name(,|$)"`;
@@ -460,6 +477,59 @@ describe("the relay certificate renewal where one name fails", () => {
       });
     },
   );
+
+  describe("through acme.sh, by where the certificate is stored", () => {
+    const paths = (host, dir) => [
+      `${host.acmeHome}/${dir}/fullchain.cer`,
+      `${host.acmeHome}/${dir}/${REALM}.key`,
+    ];
+    const acmesh = (options) =>
+      hostWithFailure({ client: "acme.sh", days: 60, ...options });
+
+    it("deploys from <realm>_ecc/, and orders nothing again", () => {
+      const host = acmesh({ covered: ALL, failing: [] });
+      const before = host.certificate();
+      host.run();
+      host.run();
+      expect(host.deployed()).toEqual(paths(host, `${REALM}_ecc`));
+      expect(host.certificate()).toBe(before);
+      expect(host.runs().flat()).not.toContain("--force");
+    });
+
+    it.each([
+      ["has every name", ALL],
+      ["lacks a name", HELD],
+    ])(
+      "deploys the new certificate over an older RSA one that %s, and issues no second",
+      (_label, covered) => {
+        const host = acmesh({ covered, rsa: true, failing: [] });
+        host.run();
+        expect(host.deployed()).toEqual(paths(host, `${REALM}_ecc`));
+        const issued = host.certificate();
+        host.run();
+        expect(host.deployed()).toEqual(paths(host, `${REALM}_ecc`));
+        expect(host.certificate()).toBe(issued);
+        expect(host.runs().at(-1)).not.toContain("--force");
+      },
+    );
+
+    it("deploys the RSA certificate in <realm>/ while no order succeeds", () => {
+      const host = acmesh({ covered: HELD, rsa: true });
+      for (const attempt of [1, 2]) {
+        const { result } = host.attempt();
+        expect(result.status, `run ${attempt}`).toBe(1);
+        expect(result.stderr).toContain(`does not cover ${NEW},`);
+        expect(host.deployed()).toEqual(paths(host, REALM));
+      }
+    });
+
+    it("deploys from <realm>_ecc/ where renewing the held names is its first certificate", () => {
+      const host = acmesh({ covered: HELD, rsa: true, days: 29 });
+      host.attempt();
+      expect(host.runs()).toHaveLength(2);
+      expect(host.deployed()).toEqual(paths(host, `${REALM}_ecc`));
+    });
+  });
 
   it.each([
     ["lego", "tls-alpn-01", "DNS record holds this host's address"],

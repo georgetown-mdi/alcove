@@ -128,6 +128,8 @@ install -m 600 broker.env.example /etc/alcove-broker/broker.env  # set ALCOVE_BR
 ./install.sh
 ```
 
+Write the first name in `ALCOVE_BROKER_NAME` in lower case with no trailing dot: lego gets no certificate for a name written otherwise, so every `renew.sh` run fails (measured 2026-12-26, lego 5.4.1 against Pebble).
+
 Before it writes the broker's unit, `install.sh` creates the system user and group `alcove-broker` that the unit runs as, if the user does not exist:
 
 ```sh
