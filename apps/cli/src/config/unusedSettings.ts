@@ -14,6 +14,10 @@ import {
   SFTP_PROVIDER_OPTIONS_ALLOWLIST,
   unusedSftpProviderOptions,
 } from "@alcove/core/config/sftpProviderOptions";
+import {
+  nodeAtPath,
+  settingAsWritten,
+} from "@alcove/document-schema/unreadKeys";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { providerOptionName } from "@alcove/party-files/configFilePaths";
 import {
@@ -43,15 +47,15 @@ export function warnUnusedSettings(
   for (const { message } of unused) log.warn(shownWarning(message));
 }
 
-/** The fields of the `authentication` block among `keys`, in snake_case, that
- * a run takes from its key store of `kind` and not from the configuration. */
+/** The `fields` of the `authentication` block, each by its snake_case `key` and
+ * as `written`, that a run takes from its key store of `kind` instead. */
 export function unusedAuthentication(
-  keys: readonly string[],
+  fields: ReadonlyArray<{ key: string; written: string }>,
   kind: KeyStoreKind,
 ): CheckWarning[] {
   const { noun } = keyStoreWords(kind);
-  return keys.map((key) => {
-    const setting = `authentication.${key}`;
+  return fields.map(({ key, written }) => {
+    const setting = `authentication.${written}`;
     return {
       setting,
       message:
@@ -65,20 +69,26 @@ export function unusedAuthentication(
   });
 }
 
-function unusedProviderOptions(connection: ConnectionConfig): CheckWarning[] {
+function unusedProviderOptions(
+  connection: ConnectionConfig,
+  document: unknown,
+): CheckWarning[] {
   if (connection.channel === "filedrop") return [];
   const { providerOptions } = connection;
-  if (connection.channel === "webrtc")
-    return Object.keys(providerOptions ?? {}).length === 0
-      ? []
-      : [
-          {
-            setting: PROVIDER_OPTIONS,
-            message:
-              `${PROVIDER_OPTIONS} is not used on a webrtc connection: the ` +
-              "run connects without it. Remove it.",
-          },
-        ];
+  if (connection.channel === "webrtc") {
+    if (Object.keys(providerOptions ?? {}).length === 0) return [];
+    const setting =
+      settingAsWritten(document, ["connection", "providerOptions"]) ??
+      PROVIDER_OPTIONS;
+    return [
+      {
+        setting,
+        message:
+          `${setting} is not used on a webrtc connection: the run connects ` +
+          "without it. Remove it.",
+      },
+    ];
+  }
   return unusedSftpProviderOptions(providerOptions).map((path) => {
     const setting = redactPrivateKeyMaterial(
       path.reduce(providerOptionName, PROVIDER_OPTIONS),
@@ -96,11 +106,16 @@ function unusedProviderOptions(connection: ConnectionConfig): CheckWarning[] {
   });
 }
 
-/** The settings of `connection` a run on it does not use. */
+/**
+ * The settings a run on `connection` does not use, named as `document`, the
+ * configuration it came from, writes them. A setting a flag can give is judged
+ * only where the document writes it.
+ */
 export function unusedConnectionSettings(
   connection: ConnectionConfig,
+  document?: unknown,
 ): CheckWarning[] {
-  const unused = unusedProviderOptions(connection);
+  const unused = unusedProviderOptions(connection, document);
   if (connection.channel === "webrtc") {
     if (connection.server.username !== undefined)
       unused.push({
@@ -110,16 +125,25 @@ export function unusedConnectionSettings(
           "the coordination server takes no username. Remove it. If that " +
           "server needs a key, set connection.server.key.",
       });
-  } else if (
-    connection.options?.ignoreFilesOlderThanMs !== undefined &&
-    connection.options.retainFiles !== true
+    return unused;
+  }
+  const options = ["connection", "options"];
+  const setting = settingAsWritten(document, [
+    ...options,
+    "ignoreFilesOlderThanMs",
+  ]);
+  if (
+    setting !== undefined &&
+    connection.options?.retainFiles !== true &&
+    // `--no-retain-files` leaves the setting unused for its one run.
+    nodeAtPath(document, [...options, "retainFiles"]) !== true
   )
     unused.push({
-      setting: "connection.options.ignore_files_older_than_ms",
+      setting,
       message:
-        "connection.options.ignore_files_older_than_ms is not used: the run " +
-        "does not keep exchange files, so it ignores none by age. Remove it, " +
-        "or set connection.options.retain_files to true.",
+        `${setting} is not used: the run does not keep exchange files, so it ` +
+        "ignores none by age. Remove it, or set " +
+        "connection.options.retain_files to true.",
     });
   return unused;
 }

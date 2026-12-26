@@ -18,7 +18,10 @@ import {
   shownWarning,
   unusedAuthentication,
 } from "../../../src/config/unusedSettings";
-import { NO_STUN_URL_WARNING } from "../../../src/connection/webrtc/weriftPeer";
+import {
+  NO_STUN_URL_WARNING,
+  relaysLeftOutWarning,
+} from "../../../src/connection/webrtc/weriftPeer";
 import { saveKeyFile } from "../../../src/keyFile";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
@@ -205,6 +208,25 @@ const CASES: Array<{
     says: "set connection.options.retain_files to true",
   },
   {
+    name: "an age written in camelCase",
+    connection: () => filedrop({ options: { ignoreFilesOlderThanMs: 60000 } }),
+    setting: "connection.options.ignoreFilesOlderThanMs",
+    says: "set connection.options.retain_files to true",
+  },
+  {
+    name: "provider options on webrtc written in camelCase",
+    connection: () => webrtc({ providerOptions: { keepaliveInterval: 1 } }),
+    setting: "connection.providerOptions",
+    says: "is not used on a webrtc connection",
+  },
+  {
+    name: "a shared secret written in camelCase",
+    connection: () => filedrop(),
+    rest: { authentication: { sharedSecret: SECRET } },
+    setting: "authentication.sharedSecret",
+    says: "from the key file. Remove it from the config file: anyone",
+  },
+  {
     name: "a shared secret",
     connection: () => filedrop(),
     rest: { authentication: { shared_secret: SECRET } },
@@ -281,8 +303,62 @@ test("a flag that puts a setting to use ends its warning", async () => {
   expect(lines).toEqual([]);
 });
 
+describe("--ignore-files-older-than without retain mode", () => {
+  const FLAG_LINE =
+    "--ignore-files-older-than is not used: the run does not keep exchange " +
+    "files, so it ignores none by age. Leave the flag out, or add " +
+    "--retain-files.";
+
+  test("is named by its flag where the file does not write the setting", async () => {
+    for (const connection of [filedrop(), sftp()]) {
+      writeConfig(connection);
+      const { lines } = await warningsOf(() =>
+        loadConfig({ configFile, keyFile, ignoreFilesOlderThan: 3600 }),
+      );
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain(FLAG_LINE);
+    }
+  });
+
+  test.each([
+    ["a quick exchange", (url: string) => [url]],
+    ["an online invite", (url: string) => ["invite", url]],
+  ])("draws the same line from %s", async (_name, command) => {
+    const input = path.join(dir, "in.csv");
+    // An input neither command can read ends it once its flags are judged.
+    const { exit, stderr } = await run(
+      ...command(`file://${path.join(dir, "shared")}`),
+      input,
+      "--identity=Agency A",
+      "--ignore-files-older-than=1h",
+      `--config-file=${configFile}`,
+      `--key-file=${keyFile}.new`,
+    );
+    expect(exit).not.toBe("");
+    expect(stderr.split(FLAG_LINE)).toHaveLength(2);
+  });
+
+  test("a file that keeps its files draws no line for a run given --no-retain-files", async () => {
+    writeConfig(
+      filedrop({
+        options: {
+          retain_files: true,
+          lockless_rendezvous: true,
+          timestamp_in_filename: true,
+          ignore_files_older_than_ms: 60000,
+        },
+      }),
+    );
+    const { lines } = await warningsOf(() =>
+      loadConfig({ configFile, keyFile, retainFiles: false }),
+    );
+    expect(lines).toEqual([]);
+  });
+});
+
 test("a key kept in Vault is named as the source", () => {
-  expect(unusedAuthentication(["expires"], "vault")[0].message).toContain(
+  const expires = { key: "expires", written: "expires" };
+  expect(unusedAuthentication([expires], "vault")[0].message).toContain(
     "from the Vault secret",
   );
 });
@@ -300,6 +376,24 @@ describe("an empty stun list", () => {
     expect(await checkWarnings()).toEqual([
       { setting: "connection.stun", message: NO_STUN_URL_WARNING },
     ]);
+  });
+
+  test("is reported at allowed_relays where that left out every relay", async () => {
+    writeConfig(
+      webrtc({
+        stun: [],
+        allowed_relays: ["relay.other.invalid"],
+        invitation_relay: { turn: ["turn:relay.invalid"] },
+      }),
+    );
+    const [warning, ...others] = (await checkWarnings())!;
+    expect(others).toEqual([]);
+    expect(warning).toEqual({
+      setting: "connection.allowed_relays",
+      message: relaysLeftOutWarning(["turn:relay.invalid"], true),
+    });
+    const report = await run("check", `--config-file=${configFile}`);
+    expect(report.stdout.split("\n")).toContain(shownWarning(warning.message));
   });
 
   test.each<[string, object]>([

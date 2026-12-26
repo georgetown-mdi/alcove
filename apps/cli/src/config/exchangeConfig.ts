@@ -59,9 +59,9 @@ import {
   connectionOverridesFrom,
   warnConnectionPerPollShortInterval,
   warnLowPollingFrequency,
-  warnSharedFolderServerFlags,
   warnUnsupportedFileSyncFlags,
   warnUnsupportedWebRTCServerFlags,
+  warnUnusedConnectionFlags,
   type CommonBootstrapOptions,
 } from "../optionDefinitions";
 import { literalTurnProviderTokenWarning } from "../literalCredentials";
@@ -113,7 +113,7 @@ function takeInjectedAuth(
     if (!INJECTED_AUTH_FORMS.has(key)) continue;
     const name = snakeizeKey(key);
     if (!injectedAuth.some((found) => found.key === name))
-      injectedAuth.push({ key: name, value: rawAuth[key] });
+      injectedAuth.push({ key: name, written: key, value: rawAuth[key] });
     delete rawAuth[key];
   }
   return injectedAuth;
@@ -362,11 +362,11 @@ export interface ConfigAsWritten<S = ExchangeSpec> {
   /**
    * The settings of the top-level `authentication` block a run ignores in
    * the file, the shared secret and its expiry, each once by its snake_case
-   * key, in the order the file states them, with the value as written. A
-   * run reads neither spelling, so a file stating both spellings of one
-   * setting lists the first.
+   * key, in the order the file states them, with the key and the value as
+   * written. A run reads neither spelling, so a file stating both spellings
+   * of one setting lists the first.
    */
-  injectedAuth: Array<{ key: string; value: unknown }>;
+  injectedAuth: Array<{ key: string; written: string; value: unknown }>;
 }
 
 /**
@@ -470,13 +470,15 @@ export async function openExchangeKeyStore(
 /**
  * Report the connection flags `connection`'s channel ignores, the settings a
  * run on it does not use, and the polling advisories for the values it runs
- * with, as {@link loadConfig} does before a run. A caller that reported them
+ * with, as {@link loadConfig} does before a run. `document` is the
+ * configuration `connection` came from, as written. A caller that reported them
  * already passes `flagsReported` there.
  */
 export function reportConnectionFlags(
   connection: ConnectionConfig,
   options: ExchangeConfigOptions,
   log: Record<"info" | "warn", (message: string) => void>,
+  document: unknown,
 ): void {
   // The channel here comes from the loaded config (post-override), checked
   // against the channel allowlist only after this report.
@@ -520,8 +522,8 @@ export function reportConnectionFlags(
     // of.
     "configuration",
   );
-  warnSharedFolderServerFlags(connection.channel, options, log);
-  warnUnusedSettings(unusedConnectionSettings(connection), log);
+  warnUnusedConnectionFlags(connection, options, log);
+  warnUnusedSettings(unusedConnectionSettings(connection, document), log);
   warnLowPollingFrequency(connection.channel, options.pollingFrequencyMs, log);
 
   // Warn when connection-per-poll is paired with a short poll interval, so a
@@ -584,10 +586,7 @@ function readExchangeConfig(
     options.configFile,
     (rawAuth) =>
       reportUnused(
-        unusedAuthentication(
-          takeInjectedAuth(rawAuth).map(({ key }) => key),
-          keyStoreKind,
-        ),
+        unusedAuthentication(takeInjectedAuth(rawAuth), keyStoreKind),
       ),
     (raw) =>
       parseUsableExchangeSpec(raw, (spec) => ({ unread: unreadBy(spec) })),
@@ -635,7 +634,8 @@ function readExchangeConfig(
     connectionOverridesFrom(options),
   );
 
-  if (flagsReported !== true) reportConnectionFlags(connection, options, log);
+  if (flagsReported !== true)
+    reportConnectionFlags(connection, options, log, document);
 
   if (
     connection.channel !== "sftp" &&

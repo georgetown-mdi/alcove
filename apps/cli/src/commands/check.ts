@@ -1054,14 +1054,12 @@ function unusedSettings({
       : undefined;
   return [
     ...unusedAuthentication(
-      injectedAuth.map(({ key }) => key),
+      injectedAuth,
       spec.keyStore === undefined ? "file" : "vault",
     ),
     ...repeatedPayloadSend(document),
-    ...unusedConnectionSettings(connection),
-    ...(stun === undefined
-      ? []
-      : [{ setting: "connection.stun", message: stun }]),
+    ...unusedConnectionSettings(connection, document),
+    ...(stun === undefined ? [] : [stun]),
   ];
 }
 

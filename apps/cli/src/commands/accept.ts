@@ -247,8 +247,8 @@ import {
   warnLowPollingFrequency,
   warnOptionsOverridesIgnoredOffline,
   warnServerOverridesIgnoredOffline,
-  warnSharedFolderServerFlags,
   warnUnsupportedFileSyncFlags,
+  warnUnusedConnectionFlags,
   type CommonBootstrapOptions,
 } from "../optionDefinitions";
 import {
@@ -2131,7 +2131,7 @@ async function validateOnlineAccept(
       },
       log,
     );
-    warnSharedFolderServerFlags(connection.channel, options, log);
+    warnUnusedConnectionFlags(connection, options, log);
     // A kept SFTP server's provider options are read without loadConfig.
     warnUnusedSettings(unusedConnectionSettings(connection), log);
     // Warn when --connection-per-poll is paired with a short poll interval. Built

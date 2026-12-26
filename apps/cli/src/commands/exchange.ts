@@ -883,9 +883,7 @@ export async function runExchangeFromConfiguration(
   // what a partner verifies a signed receipt's certificate against. It comes
   // from --identity, else the loaded configuration's linkage_terms.identity,
   // and is absent when neither names this party: the terms then hold no
-  // identity at all rather than a label the operator never chose. A blank flag
-  // value is what a scripted `--identity "$ORG"` sends with ORG unset, so it
-  // is treated as absent and leaves the configuration's own label standing.
+  // identity at all rather than a label the operator never chose.
   let termsIdentity: string | undefined;
   const flagIdentity = optionalIdentity(options.identity);
   if (flagIdentity !== undefined) {

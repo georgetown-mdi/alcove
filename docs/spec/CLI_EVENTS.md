@@ -740,7 +740,7 @@ It is not a problem and does not change the exit code.
 | Member | Type | Meaning |
 | ------ | ---- | ------- |
 | `setting` | string | The setting, as the file spells it, such as `connection.server.username`. |
-| `message` | string | The line a run warns with, not escaped for display. A name it holds is as the file writes it, with private key material removed. |
+| `message` | string | The line a run warns with, not escaped for display. A name it holds is as the file writes it, with private key material removed; a `connection.provider_options` name is also cut after its first colon. |
 
 ### A problem
 

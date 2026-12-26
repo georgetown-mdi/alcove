@@ -31,8 +31,10 @@ import {
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   redactAndSanitizeForDisplay,
+  redactPrivateKeyMaterial,
   sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { REPORT_LIBRARY_INCOMPATIBILITY } from "../libraryIncompatibility";
 import {
@@ -62,6 +64,7 @@ import type {
   BrokerMessage,
 } from "./brokerClient";
 import type { SignalingCertificateProbe } from "./signalingTls";
+import type { CheckWarning } from "@alcove/cli-contract";
 import type { WebRTCConnectionConfig } from "@alcove/connection-settings/connection";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type {
@@ -272,8 +275,8 @@ const BUILT_IN_STUN_DISCLOSURE =
  * The warning line for a run whose every TURN url `allowed_relays` left out.
  * Where the list holds no `stun` url (`builtInStun`), werift uses its built-in
  * default, so the line gives that disclosure too, in place of
- * {@link NO_STUN_URL_WARNING}, since the operator did set `turn`. Escaped by
- * the caller, which holds the urls.
+ * {@link NO_STUN_URL_WARNING}, since the operator did set `turn`. Composed
+ * raw: the caller escapes it for display.
  */
 export function relaysLeftOutWarning(
   leftOut: ReadonlyArray<string>,
@@ -281,7 +284,7 @@ export function relaysLeftOutWarning(
 ): string {
   const warning =
     "connection.allowed_relays left out every TURN url this connection " +
-    `lists (${redactAndSanitizeForDisplay(leftOut.join(", "))}), so the run ` +
+    `lists (${redactPrivateKeyMaterial(leftOut.join(", "))}), so the run ` +
     "continues without a relay. Add the host of a relay to " +
     "connection.allowed_relays, or remove the setting.";
   return builtInStun ? `${warning} ${BUILT_IN_STUN_DISCLOSURE}` : warning;
@@ -962,7 +965,10 @@ export function buildPeerConfiguration(
   const relaysEmptied =
     relaysLeftOut.length > 0 && !(iceServers ?? []).some(listsTurnUrl);
   if (relaysEmptied) {
-    const line = relaysLeftOutWarning(relaysLeftOut, builtInStun);
+    const line = redactAndSanitizeForDisplay(
+      relaysLeftOutWarning(relaysLeftOut, builtInStun),
+      { maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH },
+    );
     // On the built-in default the line also gives its disclosure, which stays
     // at warn as NO_STUN_URL_WARNING does.
     if (builtInStun) notices.warn(line);
@@ -975,25 +981,34 @@ export function buildPeerConfiguration(
 
 /**
  * The line {@link buildPeerConfiguration} warns with for a run of `connection`
- * whose `stun` list is written and empty. `undefined` where the run gives none,
- * and where `turn` names a provider, whose answer decides it.
+ * whose `stun` list is written and empty, composed raw, with the setting it is
+ * about: `connection.allowed_relays` where that left out every TURN url.
+ * `undefined` where the run gives none, and where `turn` names a provider,
+ * whose answer decides it.
  */
 export function emptyStunListWarning(
   connection: Pick<
     WebRTCConnectionConfig,
     "stun" | "turn" | "invitationRelay" | "allowedRelays"
   >,
-): string | undefined {
+): CheckWarning | undefined {
   if (connection.stun?.length !== 0) return undefined;
   if (connection.turn?.some(isTurnProviderEntry)) return undefined;
   const { stun = [], turn = [], turnLeftOut = [] } = selectRunRelay(connection);
+  const leftOut = turnLeftOut.map(({ url }) => url);
   let warning: string | undefined;
   buildPeerConfiguration(
     [...stun, ...turn.map(({ url }) => url)].map((urls) => ({ urls })),
     { warn: (message) => (warning = message), info: () => {} },
-    turnLeftOut.map(({ url }) => url),
+    leftOut,
   );
-  return warning;
+  if (warning === undefined) return undefined;
+  return warning === NO_STUN_URL_WARNING
+    ? { setting: "connection.stun", message: warning }
+    : {
+        setting: "connection.allowed_relays",
+        message: relaysLeftOutWarning(leftOut, true),
+      };
 }
 
 /**

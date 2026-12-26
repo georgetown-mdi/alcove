@@ -93,9 +93,9 @@ const CLI_ANCHORS: Record<PreflightId, CliAnchor> = {
     kind: "export",
     module: "optionDefinitions",
     names: [
-      "warnSharedFolderServerFlags",
       "warnUnsupportedFileSyncFlags",
       "warnUnsupportedWebRTCServerFlags",
+      "warnUnusedConnectionFlags",
     ],
   },
   ignoredOfflineOverrides: {

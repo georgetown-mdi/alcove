@@ -166,9 +166,9 @@ import {
   warnLowPollingFrequency,
   warnOptionsOverridesIgnoredOffline,
   warnServerOverridesIgnoredOffline,
-  warnSharedFolderServerFlags,
   warnUnsupportedFileSyncFlags,
   warnUnsupportedWebRTCServerFlags,
+  warnUnusedConnectionFlags,
   type CommonBootstrapOptions,
 } from "../optionDefinitions";
 import { preflightOutputFolder } from "../resultFile";
@@ -1160,7 +1160,7 @@ async function validateOnlineInvite(
   // that sub-group on sftp alone, so every --server-* flag typed at this
   // command's ws:/wss: URL is dropped, credentials included.
   warnUnsupportedWebRTCServerFlags(connection.channel, options, log, "url");
-  warnSharedFolderServerFlags(connection.channel, options, log);
+  warnUnusedConnectionFlags(connection, options, log);
   // A webrtc endpoint holds no scheme, so a plaintext coordination server is
   // one thing this invitation cannot convey: the acceptor seeded from it
   // resolves TLS and would meet nobody. Name it where the operator can still
@@ -1321,8 +1321,7 @@ async function validateInviteFromConfig(
         )} to change it.`,
     );
   // A config holding no identity refuses: this path cannot write the label
-  // anywhere the partnership's later runs would read it. A blank flag, as from a
-  // scripted `--identity "$ORG"` with ORG unset, is not reported.
+  // anywhere the partnership's later runs would read it.
   const configIdentity = resolveInvitationIdentity(
     configTerms.identity,
     options.configFile,

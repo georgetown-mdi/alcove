@@ -626,17 +626,20 @@ problems](CLI_EVENTS.md#a-setting-a-run-does-not-use).
 | `connection.provider_options`, `sftp` | A name that is not [an option Alcove takes](../EXCHANGE_REFERENCE.md#connectionprovider_options), under `algorithms` included |
 | `connection.provider_options`, `webrtc` | Whatever it holds, with one warning for the block |
 | `connection.server.username`, `webrtc` | Always: a coordination server takes no username |
-| `connection.stun`, `webrtc` | An empty list, where the run then uses [the built-in STUN server](../CLI.md#stun-and-what-it-discloses) |
-| `connection.options.ignore_files_older_than_ms`, `sftp` and `filedrop` | Without `retain_files: true`, whether the file or a flag sets it |
+| `connection.stun`, `webrtc` | An empty list, where the run then uses [the built-in STUN server](../CLI.md#stun-and-what-it-discloses). Where `connection.allowed_relays` left out every TURN url, the warning is at that setting |
+| `connection.options.ignore_files_older_than_ms`, `sftp` and `filedrop` | Without `retain_files: true` |
 | `authentication.shared_secret` and `expires` | Always: both come from the key file or the `key_store` |
 | `linkage_terms.payload.send` | A column listed again, which is read once, and a column the input file does not have, which is not sent |
 
-A `--server-*` sign-in flag or `--server-port` given for a shared folder draws
-such a warning too, naming the flag.
+A flag a run does not use draws such a warning too, naming the flag, on every
+command that connects: `--ignore-files-older-than` where the run does not keep
+exchange files, and a `--server-*` sign-in flag or `--server-port` given for a
+shared folder.
 
 Limits:
 
 - Only a run reports a `payload.send` column the input lacks: `alcove check` takes no input file.
+- A `payload.send` column that the input has and the metadata does not send draws no warning: the run lists it as held back.
 - `algorithms` is checked only for being a map, not for what its lists hold.
 - A negative `keepaliveInterval` or `keepaliveCountMax` is neither refused nor warned of.
 - `alcove check` gives no line for an empty `stun` list where a `turn` entry names a provider, whose answer decides whether the run uses the built-in server.

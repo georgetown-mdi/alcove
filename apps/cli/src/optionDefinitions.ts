@@ -16,6 +16,7 @@ import {
 import { UsageError } from "@alcove/errors/errors";
 import type {
   ConnectionConfig,
+  FileSyncOptions,
   ServerProvision,
 } from "@alcove/connection-settings/connection";
 import { expandTilde } from "@alcove/party-files/fileUtils";
@@ -1198,15 +1199,28 @@ export function warnUnsupportedFileSyncFlags(
 }
 
 /**
- * Warn of each server sign-in flag and `--server-port` given for a shared
- * folder, which has no server. A no-op on every other channel. Names the flag
- * alone: a value can be a secret.
+ * Warn of `--ignore-files-older-than` given for a run on `connection` that
+ * keeps no exchange files, and of each server sign-in flag and `--server-port`
+ * given for a shared folder, which has no server. A no-op on webrtc, whose
+ * dropped flags have lines of their own. Names the flag alone: a value can be
+ * a secret.
  */
-export function warnSharedFolderServerFlags(
-  channel: ConnectionConfig["channel"],
-  flags: ConnectionFlagsWhere<{ webrtcNotice: string }>,
+export function warnUnusedConnectionFlags(
+  {
+    channel,
+    options,
+  }: { channel: ConnectionConfig["channel"]; options?: FileSyncOptions },
+  flags: ConnectionFlagsWhere<{ webrtcNotice: string }> &
+    Pick<CommonBootstrapOptions, "ignoreFilesOlderThan">,
   log: { warn: (message: string) => void },
 ): void {
+  if (channel === "webrtc") return;
+  if (flags.ignoreFilesOlderThan !== undefined && options?.retainFiles !== true)
+    log.warn(
+      `${CONNECTION_FLAGS.ignoreFilesOlderThan.flag} is not used: the run ` +
+        "does not keep exchange files, so it ignores none by age. Leave the " +
+        `flag out, or add ${CONNECTION_FLAGS.retainFiles.flag}.`,
+    );
   if (channel !== "filedrop") return;
   for (const flag of flagsSet(
     flags,

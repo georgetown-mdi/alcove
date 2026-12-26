@@ -80,8 +80,8 @@ import {
   parseCommonBootstrapArgs,
   warnConnectionPerPollShortInterval,
   warnLowPollingFrequency,
-  warnSharedFolderServerFlags,
   warnUnsupportedFileSyncFlags,
+  warnUnusedConnectionFlags,
   type CommonBootstrapOptions,
   type ConnectionOverrideOptions,
 } from "../optionDefinitions";
@@ -826,7 +826,11 @@ export async function handler(argv: Arguments): Promise<void> {
         throw new UsageError(QUICK_EXCHANGE_WEBRTC_REFUSED);
       if (channel !== undefined) {
         warnUnsupportedFileSyncFlags(channel, options, log);
-        warnSharedFolderServerFlags(channel, options, log);
+        warnUnusedConnectionFlags(
+          { channel, options: { retainFiles: options.retainFiles } },
+          options,
+          log,
+        );
       }
       // Warn when the --polling-frequency override is set aggressively low (a
       // sub-second poll can trip an SFTP server's anti-flood protection); no-op when

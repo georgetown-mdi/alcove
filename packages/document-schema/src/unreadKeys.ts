@@ -33,6 +33,7 @@ import {
   camelizeKey,
   OPAQUE_VALUE_KEYS,
   ROOT_OPAQUE_VALUE_KEYS,
+  snakeizeKey,
   type KeyFoldCollisionError,
 } from "./camelizeKeys.ts";
 import {
@@ -363,7 +364,7 @@ function keyAsWritten(node: unknown, camelizedKey: string): string {
 }
 
 /** The raw document's node at one issue path, whose segments are camelized. */
-function nodeAtPath(
+export function nodeAtPath(
   document: unknown,
   path: ReadonlyArray<PropertyKey>,
 ): unknown {
@@ -377,6 +378,24 @@ function nodeAtPath(
     node = node[keyAsWritten(node, String(segment))];
   }
   return node;
+}
+
+/**
+ * The setting at `path`, whose segments are camelized, named as a notice names
+ * it (docs/spec/EXCHANGE_FILE.md, "How a setting is named"): its block's path
+ * in snake_case, then its own key as `document` writes it. `undefined` where
+ * the document does not write it.
+ */
+export function settingAsWritten(
+  document: unknown,
+  path: ReadonlyArray<string>,
+): string | undefined {
+  const blockPath = path.slice(0, -1);
+  const block = nodeAtPath(document, blockPath);
+  const key = keyAsWritten(block, path[path.length - 1]);
+  return isKeyedObject(block) && Object.hasOwn(block, key)
+    ? [...blockPath.map(snakeizeKey), key].join(".")
+    : undefined;
 }
 
 /**

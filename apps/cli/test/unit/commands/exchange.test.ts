@@ -1315,7 +1315,7 @@ test("camelCase sharedSecret in the top-level authentication block does not over
   expect(result.authentication.sharedSecret).toBe(TOKEN_B);
   expect(
     mockState.warnings.some((m) =>
-      m.includes("authentication.shared_secret is not used"),
+      m.includes("authentication.sharedSecret is not used"),
     ),
   ).toBe(true);
 });
