@@ -22,6 +22,7 @@ import {
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
 import { decodeInvitation } from "@alcove/core/config/invitation";
+import { loadMountedConfiguration } from "@jobs/configLoad";
 import { loopbackTlsCert } from "@alcove/testkit/loopbackTlsCert";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
@@ -186,7 +187,10 @@ if (loopbackTlsCert === null && prerequisitesAreRequired(process.env))
 
 /** A loopback HTTPS stand-in for a create-mode provisioning endpoint, which
  * the commands the console runs trust, and the calls it took. */
-async function provisioningEndpoint(answer: object): Promise<{
+async function provisioningEndpoint(
+  answer: object,
+  status = 200,
+): Promise<{
   port: number;
   calls: Array<{ method?: string; url?: string; authorization?: string }>;
 }> {
@@ -206,7 +210,7 @@ async function provisioningEndpoint(answer: object): Promise<{
       authorization: request.headers.authorization,
     });
     request.resume();
-    response.writeHead(200, { "Content-Type": "application/json" });
+    response.writeHead(status, { "Content-Type": "application/json" });
     response.end(JSON.stringify(answer));
   });
   servers.push(server);
@@ -224,22 +228,9 @@ test.skipIf(loopbackTlsCert === null).each([
   async ({ channel, fields, path: serverPath }) => {
     const made = { host: "made.kept.test", path: serverPath };
     const endpoint = await provisioningEndpoint(made);
-    const tokenFile = path.join(scratchDir("kept-invite-token"), "token");
-    fs.writeFileSync(tokenFile, "provision-token\n", { mode: 0o600 });
+    const provision = createModeProvision(endpoint.port);
     keep({
-      connection: {
-        channel,
-        server: {
-          ...fields,
-          provision: {
-            mode: "create",
-            host: "127.0.0.1",
-            port: endpoint.port,
-            path: "/create",
-            auth: { bearer: `@${tokenFile}` },
-          },
-        },
-      },
+      connection: { channel, server: { ...fields, provision } },
     });
     const minted = await mint();
     expect(endpoint.calls).toEqual([
@@ -254,9 +245,48 @@ test.skipIf(loopbackTlsCert === null).each([
       (await decodeInvitation(minted.token)).connectionEndpoint,
     ).toMatchObject({ channel, ...made });
     expect(parse(fs.readFileSync(configPath, "utf8"))).toMatchObject({
-      connection: { channel, server: made },
+      connection: { channel, server: { ...made, provision } },
     });
     expect(fs.existsSync(path.join(dataRoot, JOB_FILE_NAMES.key))).toBe(true);
+    expect(loadMountedConfiguration(dataRoot).present).toBe(true);
+  },
+);
+
+/** A create-mode `provision` block calling the endpoint on `port`. */
+function createModeProvision(port: number) {
+  const tokenFile = path.join(scratchDir("kept-invite-token"), "token");
+  fs.writeFileSync(tokenFile, "provision-token\n", { mode: 0o600 });
+  return {
+    mode: "create",
+    host: "127.0.0.1",
+    port,
+    path: "/create",
+    auth: { bearer: `@${tokenFile}` },
+  };
+}
+
+test.skipIf(loopbackTlsCert === null)(
+  "over a kept create-mode file whose endpoint fails, it is refused with the command's reason and writes nothing",
+  async () => {
+    const endpoint = await provisioningEndpoint({}, 503);
+    keep({
+      connection: {
+        channel: "sftp",
+        server: {
+          username: "linkage",
+          provision: createModeProvision(endpoint.port),
+        },
+      },
+    });
+    const before = fs.readFileSync(configPath);
+    const error: unknown = await mint().catch((thrown: unknown) => thrown);
+    expect(error).toBeInstanceOf(InvitationRefusedError);
+    expect((error as InvitationRefusedError).cliMessage).toContain(
+      "could not create the server (HTTP 503)",
+    );
+    expect(endpoint.calls).toHaveLength(1);
+    expect(fs.readdirSync(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
+    expect(fs.readFileSync(configPath)).toEqual(before);
   },
 );
 
