@@ -337,6 +337,155 @@ describe("render-front.sh", () => {
     ]);
   });
 
+  it("routes each name of a service with several to that service, and no TURN name", () => {
+    const result = render([
+      'ALCOVE_RELAY_REGISTRAR_NAME="registrar.example.org Registrar.example.net."',
+      "ALCOVE_RELAY_REGISTRAR_PORT=8444",
+      'ALCOVE_RELAY_WEBSOCKET_NAME="wsrelay.example.org wsrelay.example.net"',
+      `ALCOVE_RELAY_TURN_NAMES="${REALM} relay.example.net"`,
+      'ALCOVE_RELAY_FRONT_ROUTES="signal.example.org,signal.example.net=8443 ws.example.org=9500"',
+    ]);
+    expect(result.status, result.stderr).toBe(0);
+    expect(hopEntries(result.stdout)).toEqual([
+      ["default", TURN],
+      ["registrar.example.org", "127.0.0.1:8445"],
+      ["registrar.example.net", "127.0.0.1:8445"],
+      ["wsrelay.example.org", WEBSOCKET_TLS],
+      ["wsrelay.example.net", WEBSOCKET_TLS],
+      ["signal.example.org", HOP],
+      ["signal.example.net", HOP],
+      ["ws.example.org", HOP],
+    ]);
+    expect(routeEntries(result.stdout)).toEqual([
+      ["default", TURN],
+      ["signal.example.org", "127.0.0.1:8443"],
+      ["signal.example.net", "127.0.0.1:8443"],
+      ["ws.example.org", "127.0.0.1:9500"],
+    ]);
+    expect(renderedServerBlocks(result.stdout)).toHaveLength(4);
+  });
+
+  it("renders lists written over several lines as the same lists on one line", () => {
+    const lists = [
+      [
+        "ALCOVE_RELAY_REGISTRAR_NAME",
+        "registrar.example.org registrar.example.net",
+      ],
+      [
+        "ALCOVE_RELAY_WEBSOCKET_NAME",
+        "wsrelay.example.org wsrelay.example.net",
+      ],
+      ["ALCOVE_RELAY_TURN_NAMES", "turn.example.net turn.example.com"],
+      [
+        "ALCOVE_RELAY_FRONT_ROUTES",
+        "signal.example.org,signal.example.net=8443 ws.example.org=9500",
+      ],
+    ];
+    const renderLists = (separator) =>
+      render([
+        "ALCOVE_RELAY_REGISTRAR_PORT=8444",
+        ...lists.map(
+          ([name, value]) => `${name}="${value.replaceAll(" ", separator)}"`,
+        ),
+      ]);
+    const oneLine = renderLists(" ");
+    expect(oneLine.status, oneLine.stderr).toBe(0);
+    expect(hopEntries(oneLine.stdout)).toHaveLength(8);
+    const severalLines = renderLists("\n  ");
+    expect(severalLines.status, severalLines.stderr).toBe(0);
+    expect(severalLines.stdout).toBe(oneLine.stdout);
+  });
+
+  const LISTS = [
+    'ALCOVE_RELAY_REGISTRAR_NAME="registrar.example.org registrar.example.net"',
+    "ALCOVE_RELAY_REGISTRAR_PORT=8444",
+    'ALCOVE_RELAY_WEBSOCKET_NAME="wsrelay.example.org wsrelay.example.net"',
+    'ALCOVE_RELAY_TURN_NAMES="turn.example.net"',
+  ];
+
+  it.each([
+    [
+      "two listed routes",
+      "signal.example.org,signal.example.net=8443 ws.example.org,ws.example.net=8443",
+      "routes ws.example.org to port 8443, which signal.example.org also uses",
+    ],
+    [
+      "a listed route and the registrar's front port",
+      "signal.example.org,signal.example.net=8445",
+      "routes signal.example.org to port 8445, which registrar.example.org also uses",
+    ],
+    [
+      "a listed route and the WebSocket relay's port",
+      "signal.example.org,signal.example.net=8446",
+      "routes signal.example.org to port 8446, which wsrelay.example.org also uses",
+    ],
+  ])(
+    "refuses one port for %s with several names",
+    (_label, routes, message) => {
+      const result = render([
+        ...LISTS,
+        `ALCOVE_RELAY_FRONT_ROUTES="${routes}"`,
+      ]);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(`ALCOVE_RELAY_FRONT_ROUTES ${message}`);
+      expect(result.stdout).toBe("");
+    },
+  );
+
+  it.each([
+    [
+      "the registrar's second name",
+      "registrar.example.net",
+      "routes registrar.example.net, which another route already claims",
+    ],
+    [
+      "the WebSocket relay's second name",
+      "wsrelay.example.net",
+      "routes wsrelay.example.net, which another route already claims",
+    ],
+    [
+      "another route's second name",
+      "signal.example.net",
+      "routes signal.example.net, which another route already claims",
+    ],
+    [
+      "a further TURN name",
+      "turn.example.net",
+      "routes turn.example.net elsewhere; ALCOVE_RELAY_TURN_NAMES gives that name to coturn",
+    ],
+  ])("refuses a listed route claiming %s", (_label, name, message) => {
+    const result = render([
+      ...LISTS,
+      `ALCOVE_RELAY_FRONT_ROUTES="signal.example.org,signal.example.net=8443 ws.example.org,${name}=9500"`,
+    ]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(`ALCOVE_RELAY_FRONT_ROUTES ${message}`);
+    expect(result.stdout).toBe("");
+  });
+
+  it.each([
+    [
+      ['ALCOVE_RELAY_REGISTRAR_NAME="registrar.example.org turn.example.net"'],
+      "ALCOVE_RELAY_REGISTRAR_NAME routes turn.example.net elsewhere",
+    ],
+    [
+      ['ALCOVE_RELAY_WEBSOCKET_NAME="wsrelay.example.org turn.example.net"'],
+      "ALCOVE_RELAY_WEBSOCKET_NAME routes turn.example.net elsewhere",
+    ],
+    [
+      ['ALCOVE_RELAY_REGISTRAR_NAME="registrar.example.org\nturn.example.net"'],
+      "ALCOVE_RELAY_REGISTRAR_NAME routes turn.example.net elsewhere",
+    ],
+  ])("refuses a TURN name given to another service: %j", (lines, message) => {
+    const result = render([
+      "ALCOVE_RELAY_TURN_NAMES=turn.example.net",
+      ...lines,
+    ]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(message);
+    expect(result.stdout).toBe("");
+  });
+
   it("routes the registrar's name to 8445 when its front port is unset", () => {
     const result = render([
       "ALCOVE_RELAY_REGISTRAR_NAME=registrar.example.org",
@@ -393,6 +542,19 @@ describe("render-front.sh", () => {
       "write each route as name=port",
     ],
     [['ALCOVE_RELAY_FRONT_ROUTES="*"'], "write each route as name=port"],
+    [['ALCOVE_RELAY_FRONT_ROUTES="=8443"'], "not a lowercase DNS name"],
+    [
+      ['ALCOVE_RELAY_FRONT_ROUTES="signal.example.org,,ws.example.org=8443"'],
+      "not a lowercase DNS name",
+    ],
+    [
+      ['ALCOVE_RELAY_REGISTRAR_NAME="registrar.example.org registrar;x"'],
+      "ALCOVE_RELAY_REGISTRAR_NAME names 'registrar;x', which is not a lowercase DNS name",
+    ],
+    [
+      ['ALCOVE_RELAY_TURN_NAMES="turn;x"'],
+      "ALCOVE_RELAY_TURN_NAMES names 'turn;x', which is not a lowercase DNS name",
+    ],
   ])("refuses %j", (envLines, message) => {
     const result = render(envLines);
     expect(result.status).toBe(1);
@@ -1164,10 +1326,10 @@ describe("certs/renew.sh names", () => {
       [
         "#!/bin/bash",
         `printf '%s\\n' "$*" > '${argv}'`,
-        'while [ "$#" -gt 0 ]; do [ "$1" = --path ] && path="$2"; shift; done',
+        "san=",
+        'while [ "$#" -gt 0 ]; do [ "$1" = --path ] && path="$2"; [ "$1" = --domains ] && san="$san,DNS:$2"; shift; done',
         `mkdir -p "$path/certificates"`,
-        `echo crt > "$path/certificates/${REALM}.crt"`,
-        `echo key > "$path/certificates/${REALM}.key"`,
+        `openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=stub -addext "subjectAltName=\${san#,}" -keyout "$path/certificates/${REALM}.key" -out "$path/certificates/${REALM}.crt" 2>/dev/null`,
         "",
       ].join("\n"),
     );

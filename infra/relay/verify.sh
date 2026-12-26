@@ -9,7 +9,10 @@
 # measured against coturn 4.19.2 in a dev container. Fix what a later run gets
 # wrong rather than loosening a probe until it passes.
 #
-# Eleven probes, in the order a failure matters:
+# Twelve probes, in the order a failure matters. A service with several names
+# in relay.env is probed in full at its first, and once more at each further
+# one, dialed by that name unless ALCOVE_RELAY_VERIFY_CONNECT is set, so a name
+# with no DNS record here, no route or no certificate fails:
 #
 #   traffic budget
 #                 where relay.env sets one: the service that keeps the count is
@@ -28,6 +31,8 @@
 #                 with this client's address rather than a loopback one: the
 #                 address a browser is told it connected from, and Firefox
 #                 gathers no relay candidate when it is loopback
+#   TURN names    each name ALCOVE_RELAY_TURN_NAMES lists: a STUN Binding through
+#                 the front, under a certificate that verifies for the name
 #   UDP 3478      a STUN Binding, which coturn must answer, and a TURN Allocate
 #                 with no credential, which it must refuse with error 401 in an
 #                 answer holding no SOFTWARE attribute
@@ -49,8 +54,9 @@
 #                 of its own. Where enrollment without a token is on, such an
 #                 enrollment from loopback naming another key for the
 #                 registered id is answered 409, and one naming its key 200.
-#                 Skipped, and said
-#                 so, where the host holds no token
+#                 At each further name, a registration with no token is
+#                 refused. Skipped, and said so, where the host holds no
+#                 token
 #   WebSocket relay
 #                 where relay.env names one: two sockets through the front, at
 #                 the relay's name, pair under a key registered for this run,
@@ -58,7 +64,8 @@
 #                 then the front upgrades 8 sockets from this host's address
 #                 and one from 127.0.0.1, and closes a ninth from the first,
 #                 writing a refusal line naming the first address to its
-#                 journal. Skipped, and said so, where the host names none
+#                 journal. At each further name, two sockets pair. Skipped,
+#                 and said so, where the host names none
 #
 # internal-peer is the one that cannot be inferred from allocation: a relay that
 # allocates is working, and a relay that allocates toward its own VPC and the
@@ -96,17 +103,13 @@ fi
 REALM="${ALCOVE_RELAY_REALM:-}"
 [ -n "$REALM" ] || die "ALCOVE_RELAY_REALM is unset in $ENV_FILE"
 
-# EC2 does not hairpin an instance's traffic back to its own Elastic IP: a probe
-# run ON the relay box against the public name gets connection-refused on every
-# TCP probe even while the relay serves correctly to everyone else. Measured
-# 2026-09-03: `openssl s_client -connect <private-ip>:443 -servername
-# turn.data-bridge.org` from the box completes the handshake and returns the real
-# Let's Encrypt certificate, while the same probe via the Elastic IP is refused.
-# REALM stays the SNI name and the TURN realm in every probe regardless -- only
-# the TCP connect target changes. install.sh's end-of-install run overrides this
-# to the instance's private address; the timer-driven run leaves it at the
-# default (REALM) because it should fail if the public path -- the one a partner
-# actually uses -- is what broke.
+# Where every probe connects; the name each asks for stays the one it checks.
+# The timer-driven run leaves it at the default, the public name, because it
+# should fail if the public path, the one a partner uses, is what broke. The
+# OpenTofu-managed EC2 instance reaches its own public address: this script run
+# on it against the public names passed on 2026-12-14. The hand-built instance
+# before it was refused there on 2026-09-03. install.sh's end-of-install run
+# sets the instance's private address.
 CONNECT="${ALCOVE_RELAY_VERIFY_CONNECT:-$REALM}"
 
 # The runtime install.sh chose and recorded. A host installed by hand may carry
@@ -134,6 +137,8 @@ WAIT="${ALCOVE_RELAY_VERIFY_WAIT:-30}"
 case "$WAIT" in
   ''|*[!0-9]*) die "ALCOVE_RELAY_VERIFY_WAIT is '$WAIT'; set it to a non-negative integer of seconds" ;;
 esac
+
+NAME_REMEDY="check that the name's DNS record holds this host's address, run /opt/alcove-relay/certs/renew.sh if the certificate does not cover it, and run install.sh again after a change to relay.env"
 
 PASS=0; FAIL=0; UNCLEAR=0
 report() {
@@ -273,6 +278,22 @@ case "$MAPPED_STATUS" in
        "$(printf '%s' "$MAPPED" | tr '\n' ' ' | cut -c1-160)" ;;
 esac
 
+# --- the relay's further TURN names ---------------------------------------------
+# The front sends every name no route claims to coturn, so what can fail here
+# is the name's DNS record and the certificate. Exit 5 is a loopback client
+# address, which the probe above judges.
+read -r -d '' -a TURN_NAMES <<< "${ALCOVE_RELAY_TURN_NAMES:-}" || true
+for name in ${TURN_NAMES[@]+"${TURN_NAMES[@]}"}; do
+  name="$(printf '%s' "${name%.}" | tr '[:upper:]' '[:lower:]')"
+  TURN_NAME_STATUS=0
+  TURN_NAME_OUT="$(bounded 30 python3 -B "$HERE/stun-binding.py" "${ALCOVE_RELAY_VERIFY_CONNECT:-$name}" 443 "$name" 2>&1)" || TURN_NAME_STATUS=$?
+  case "$TURN_NAME_STATUS" in
+    0|5) report pass "coturn answered a Binding through the front at $name, under a certificate for it" "$TURN_NAME_OUT" ;;
+    *) report fail "coturn did not answer a Binding through the front at $name, under a certificate for it" \
+         "$(printf '%s' "$TURN_NAME_OUT" | tr '\n' ' ' | cut -c1-160); $NAME_REMEDY" ;;
+  esac
+done
+
 # --- UDP 3478 -------------------------------------------------------------------
 # Sent to coturn itself, since the front passes no UDP (README.md, STUN over
 # UDP). Exit 5 is a loopback client address, which is right where CONNECT is one.
@@ -306,16 +327,20 @@ fi
 # Each name ALCOVE_RELAY_FRONT_ROUTES routes must reach a service that presents
 # a certificate verifying for that name. One the front did not route is
 # answered with the realm's certificate and fails here.
-read -r -a FRONT_ROUTES <<< "${ALCOVE_RELAY_FRONT_ROUTES:-}"
+read -r -d '' -a FRONT_ROUTES <<< "${ALCOVE_RELAY_FRONT_ROUTES:-}" || true
 for route in ${FRONT_ROUTES[@]+"${FRONT_ROUTES[@]}"}; do
-  name="${route%%=*}"
-  if ROUTE_HS="$(echo | bounded 20 openssl s_client -connect "$CONNECT:443" -servername "$name" \
-    -verify_hostname "$name" -verify_return_error 2>&1)"; then
-    report pass "the front routes $name to a service holding a certificate for it"
-  else
-    report fail "the front did not reach a service holding a certificate for $name" \
-      "$(printf '%s' "$ROUTE_HS" | tr '\n' ' ' | cut -c1-160)"
-  fi
+  IFS=, read -r -a ROUTE_NAMES <<< "${route%%=*}"
+  ROUTE_TARGET="$CONNECT"
+  for name in ${ROUTE_NAMES[@]+"${ROUTE_NAMES[@]}"}; do
+    if ROUTE_HS="$(echo | bounded 20 openssl s_client -connect "${ROUTE_TARGET:-$name}:443" -servername "$name" \
+      -verify_hostname "$name" -verify_return_error 2>&1)"; then
+      report pass "the front routes $name to a service holding a certificate for it"
+    else
+      report fail "the front did not reach a service holding a certificate for $name" \
+        "$(printf '%s' "$ROUTE_HS" | tr '\n' ' ' | cut -c1-160)"
+    fi
+    ROUTE_TARGET="${ALCOVE_RELAY_VERIFY_CONNECT:-}"
+  done
 done
 
 # --- keys for this run --------------------------------------------------------
@@ -532,8 +557,9 @@ fi
 # response text. A proxy in the environment is bypassed: the probe tests the
 # address it names.
 REGISTRAR_TOKEN_FILE="${ALCOVE_RELAY_REGISTRAR_TOKEN_FILE:-$ETC/registrar-token}"
-if [ -n "${ALCOVE_RELAY_REGISTRAR_NAME:-}" ]; then
-  REGISTRAR_HOST="$ALCOVE_RELAY_REGISTRAR_NAME"
+read -r -d '' -a REGISTRAR_NAMES <<< "${ALCOVE_RELAY_REGISTRAR_NAME:-}" || true
+if [ "${#REGISTRAR_NAMES[@]}" -gt 0 ]; then
+  REGISTRAR_HOST="${REGISTRAR_NAMES[0]}"
   REGISTRAR_PORT=443
 else
   REGISTRAR_HOST="$REALM"
@@ -595,6 +621,17 @@ else
   expect_status "a registration with no token" 401 "$(registrar_status PUT "" "$OTHER_BODY")"
   expect_status "a registration with a wrong token" 401 "$(registrar_status PUT "$(openssl rand -hex 32)" "$OTHER_BODY")"
   expect_status "a revocation with no token" 401 "$(registrar_status DELETE "" "")"
+  for name in ${REGISTRAR_NAMES[@]+"${REGISTRAR_NAMES[@]}"}; do
+    [ "$name" != "$REGISTRAR_HOST" ] || continue
+    STATUS="$(REGISTRAR_HOST="$name"; registrar_status PUT "" "$OTHER_BODY" "${ALCOVE_RELAY_VERIFY_CONNECT:-$name}")"
+    if [ "$STATUS" = 401 ]; then
+      report pass "a registration with no token at $name was answered 401"
+    elif [ -z "$STATUS" ] || [ "$STATUS" = 000 ]; then
+      report fail "the registrar did not answer at $name, under a certificate for it" "$NAME_REMEDY"
+    else
+      report fail "a registration with no token at $name was answered $STATUS, not 401"
+    fi
+  done
   # Where enrollment without a token is on, it cannot take an id another key
   # holds, and repeating the held key changes nothing. Each counts against the
   # rate limit for this host's own address. Sent to loopback, directly or with
@@ -629,7 +666,8 @@ fi
 # --- the WebSocket relay ---------------------------------------------------------
 # Configured where relay.env names the relay. Both sockets go through the front
 # on 443 under the relay's name, and the key reaches the probe on stdin.
-WEBSOCKET_NAME="${ALCOVE_RELAY_WEBSOCKET_NAME:-}"
+read -r -d '' -a WEBSOCKET_NAMES <<< "${ALCOVE_RELAY_WEBSOCKET_NAME:-}" || true
+WEBSOCKET_NAME="${WEBSOCKET_NAMES[0]:-}"
 WEBSOCKET_NAME="${WEBSOCKET_NAME%.}"
 # front.conf.tmpl's limit_conn_zone for the WebSocket relay server, whose
 # refusal line names the zone and the client's address.
@@ -652,6 +690,22 @@ refusal_logged() {
   done
   return 1
 }
+# pair_websockets <target> <name>: pairs two sockets under this run's key and
+# reports it, leaving the probe's exit status in WS_STATUS.
+pair_websockets() {
+  local hint="is alcove-relay-websocket.service running? journalctl -u alcove-relay-websocket.service"
+  [ "$2" = "$WEBSOCKET_NAME" ] || hint="at $2: $NAME_REMEDY"
+  WS_STATUS=0
+  WS_OUT="$(printf '%s\n' "$KEY_W" | bounded 60 python3 -B "$HERE/websocket-pair.py" "$1" 443 "$2" "$VERIFY_W" 2>&1)" || WS_STATUS=$?
+  WS_DETAIL="$(printf '%s' "$WS_OUT" | tr '\n' ' ' | cut -c1-200)"
+  case "$WS_STATUS" in
+    0) report pass "two sockets paired at the WebSocket relay through the front and a message crossed" "$WS_DETAIL" ;;
+    5) report fail "the front did not serve a certificate for $2" "$WS_DETAIL; $NAME_REMEDY" ;;
+    4|6) report fail "the WebSocket relay did not pair two sockets and forward a message at $2" "$WS_DETAIL" ;;
+    *) report unclear "could not ask the WebSocket relay through the front" \
+         "$WS_DETAIL; $hint" ;;
+  esac
+}
 if [ -z "$WEBSOCKET_NAME" ]; then
   printf '  SKIP     the WebSocket relay is not configured on this host (no ALCOVE_RELAY_WEBSOCKET_NAME)\n'
 elif [ "$PAUSED" = 1 ]; then
@@ -660,17 +714,11 @@ elif ! WS_REG_OUT="$(printf '%s\n' "$KEY_W" | ALCOVE_RELAY_VERIFY_RUN=1 "$HERE/r
   report unclear "could not register $VERIFY_W, so the WebSocket relay was not probed" \
     "$(printf '%s' "$WS_REG_OUT" | tr '\n' ' ' | cut -c1-160)"
 else
-  WS_OUT="$(printf '%s\n' "$KEY_W" | bounded 60 python3 -B "$HERE/websocket-pair.py" "$CONNECT" 443 "$WEBSOCKET_NAME" "$VERIFY_W" 2>&1)"
-  WS_STATUS=$?
-  WS_DETAIL="$(printf '%s' "$WS_OUT" | tr '\n' ' ' | cut -c1-200)"
-  case "$WS_STATUS" in
-    0) report pass "two sockets paired at the WebSocket relay through the front and a message crossed" "$WS_DETAIL" ;;
-    5) report fail "the front did not serve a certificate for $WEBSOCKET_NAME" \
-         "$WS_DETAIL; a certificate issued before ALCOVE_RELAY_WEBSOCKET_NAME was set needs ALCOVE_RELAY_RENEW_FORCE=1 /opt/alcove-relay/certs/renew.sh" ;;
-    4|6) report fail "the WebSocket relay did not pair two sockets and forward a message" "$WS_DETAIL" ;;
-    *) report unclear "could not ask the WebSocket relay through the front" \
-         "$WS_DETAIL; is alcove-relay-websocket.service running? journalctl -u alcove-relay-websocket.service" ;;
-  esac
+  for name in "${WEBSOCKET_NAMES[@]}"; do
+    name="${name%.}"
+    [ "$name" = "$WEBSOCKET_NAME" ] || pair_websockets "${ALCOVE_RELAY_VERIFY_CONNECT:-$name}" "$name"
+  done
+  pair_websockets "$CONNECT" "$WEBSOCKET_NAME"
   # The front holds 8 WebSocket relay sockets from each client address. This
   # host reaches it from two: the address it connects to CONNECT from, and
   # 127.0.0.1. Asked only once two sockets have paired, since a socket the

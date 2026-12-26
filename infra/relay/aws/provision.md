@@ -37,7 +37,8 @@ What the install depends on:
 - **The names are unproxied.** The ACME TLS-ALPN-01 challenge is answered on
   443 at the name's address, and the certificate is issued for the name. One
   name serves as the TURN realm, the certificate subject, and the host in the
-  `turns:` URL a partner is given. The host renews by TLS-ALPN-01 and holds
+  `turns:` URL a partner is given; a further one serves only as that host
+  ([Adding a name](../README.md#adding-a-name)). The host renews by TLS-ALPN-01 and holds
   no DNS credential, and no DNS token exists for the relay
   ([Certificates](../README.md#certificates)).
 

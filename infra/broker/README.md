@@ -38,14 +38,14 @@ A connection that sends no request within 30 seconds is closed (`client_header_t
 | path | what it is |
 | --- | --- |
 | `alcove-broker.service` | The broker: `node services/broker.mjs --path /api` from `/opt/alcove-broker/src`, as the system user `alcove-broker` under the sandbox in [Exposure](#exposure), on `127.0.0.1:9411` only |
-| `nginx.conf.tmpl` | The front's nginx configuration, with the host's name as `__ALCOVE_BROKER_NAME__`: 8443 with its limit for each client address, then TLS (TLS 1.2 limited to the ECDHE AEAD suites the relay front lists), `/api/` proxied to the broker with WebSocket upgrade, everything else `404` |
-| `render-config.sh` | Prints the template with the name from `broker.env` substituted; refuses a value that is not a DNS name |
+| `nginx.conf.tmpl` | The front's nginx configuration, with the host's names as `__ALCOVE_BROKER_NAME__`: 8443 with its limit for each client address, then TLS (TLS 1.2 limited to the ECDHE AEAD suites the relay front lists), `/api/` proxied to the broker with WebSocket upgrade, everything else `404` |
+| `render-config.sh` | Prints the template with the names from `broker.env` substituted; refuses a value that is not DNS names separated by spaces |
 | `Dockerfile` | The front's nginx image, registry-qualified and pinned by digest: the one place it is named. Nothing builds it; `install.sh` reads its `FROM` line, refuses a reference without a digest, and writes the reference to `/etc/alcove-broker/front-image.env` for the front's unit, restarting the front when it changes |
 | `alcove-broker-tls.service` | The front: the pinned image under `docker run`, host network, read-only root, every capability dropped but CHOWN, SETUID and SETGID, which nginx needs to give its worker the temp directories and start it, the rendered configuration and `/etc/alcove-broker/tls` mounted read-only, logging to the journal |
 | `renew.sh` | ACME issue and renewal through lego, by TLS-ALPN-01 or DNS-01, installed as `/etc/alcove-broker/renew.sh`; then restarts each running unit whose inputs are newer than its start, whether or not the renewal succeeded, except under `install.sh`, which does that itself after its writes |
 | `unit-state.sh` | Sourced by both scripts and installed beside `renew.sh`: decides from systemd's state and file times which running units to restart |
 | `alcove-broker-cert.service`, `.timer` | Runs `renew.sh` daily at 08:15 UTC plus up to 5 minutes, after the relay's own renewal, under the relay host's maintenance lock ([`../relay/README.md`, The daily schedule](../relay/README.md#the-daily-schedule)) |
-| `install.sh` | Creates the broker's system user if it is missing, installs all of the above and converges on a re-run, then checks `/api/health` through the front |
+| `install.sh` | Creates the broker's system user if it is missing, installs all of the above and converges on a re-run, then checks `/api/health` through the front at each name |
 | `broker.env.example` | The host's one configuration file, copied to `/etc/alcove-broker/broker.env` |
 
 ## Install
@@ -127,6 +127,8 @@ install -d -m 700 /etc/alcove-broker
 install -m 600 broker.env.example /etc/alcove-broker/broker.env  # set ALCOVE_BROKER_NAME
 ./install.sh
 ```
+
+Write the first name in `ALCOVE_BROKER_NAME` in lower case with no trailing dot: lego gets no certificate for a name written otherwise, so every `renew.sh` run fails (measured 2026-12-26, lego 5.4.1 against Pebble).
 
 Before it writes the broker's unit, `install.sh` creates the system user and group `alcove-broker` that the unit runs as, if the user does not exist:
 
@@ -222,6 +224,25 @@ Let's Encrypt through lego v5, by the challenge `ALCOVE_RELAY_ACME_CHALLENGE` na
 
 Two overrides exist for a run by hand: `ALCOVE_BROKER_RENEW_DAYS` widens the window (365 forces a renewal) and `ALCOVE_BROKER_LEGO_EXTRA` appends lego flags (`--no-random-sleep`).
 Each forced renewal counts against Let's Encrypt's limit of five duplicate certificates a week.
+
+### Adding a name
+
+The broker answers at each name `ALCOVE_BROKER_NAME` lists, with spaces or line breaks between them, on one certificate.
+The relay's [Adding a name](../relay/README.md#adding-a-name) says what a name that fails to issue and an entry that is not a DNS name do, and how a name is taken out; all of it applies here.
+
+1. Create the new name's DNS record with this host's address, DNS-only, and wait until it resolves.
+2. Add the name after the first in `/etc/alcove-broker/broker.env`, which names the stored certificate:
+
+   ```sh
+   ALCOVE_BROKER_NAME="signal.example.org signal.example.net"
+   ```
+
+3. Run `flock /run/alcove-maintenance/lock /opt/alcove-broker/src/infra/broker/install.sh` as root.
+   It renews first, which issues for the new name, then writes the front's configuration, restarts the front and checks each name.
+   It stops with the front's configuration as it was when the name cannot be issued.
+   Under DNS-01, a name issues only where the provider credential in the relay's `acme.env` covers its zone.
+4. On a host with the relay's front, then add the name to the broker's entry in `ALCOVE_RELAY_FRONT_ROUTES` in `relay.env`, `signal.example.org,signal.example.net=8443`, and run `flock /run/alcove-maintenance/lock /opt/alcove-broker/src/infra/relay/install.sh`.
+   Its `verify.sh` fails where the broker's certificate does not cover the name yet, so it comes after step 3.
 
 **A renewal that stops working** emails the owner, on a host whose relay publishes to CloudWatch.
 The relay's publisher reads the certificate this front serves on 8443 once a day, and the alarm `alcove-relay-broker-certificate-expiry` fires once it has under 21 days left, 9 days after the renewals began ([`../relay/README.md`, The alarms](../relay/README.md#the-alarms)).

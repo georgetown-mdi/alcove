@@ -385,15 +385,44 @@ describe("render-config.sh", () => {
     ]);
   });
 
-  it.each([[""], ["broker.example.org; access_log /x combined"], ["a b"]])(
-    "refuses the name %j",
-    (name) => {
-      const result = render(name);
-      expect(result.status).not.toBe(0);
-      expect(result.stdout).toBe("");
-      expect(result.stderr).toContain("ABORTING");
-    },
-  );
+  it("writes every name of a list into the one server_name", () => {
+    const result = render("broker.example.org broker.example.net");
+    expect(result.status, result.stderr).toBe(0);
+    const serverNames = directives(result.stdout).filter(
+      ({ name }) => name === "server_name",
+    );
+    expect(serverNames.map(({ args }) => args)).toEqual([
+      ["broker.example.org", "broker.example.net"],
+    ]);
+  });
+
+  it("prints for a list over several lines what the same list on one line gives", () => {
+    const oneLine = render("broker.example.org broker.example.net");
+    expect(oneLine.status, oneLine.stderr).toBe(0);
+    for (const list of [
+      "broker.example.org\nbroker.example.net",
+      "\n  broker.example.org\n  broker.example.net\n",
+    ]) {
+      const result = render(list);
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout).toBe(oneLine.stdout);
+    }
+  });
+
+  it.each([
+    [""],
+    ["\n"],
+    ["broker.example.org\nbroker.example.net;"],
+    ["broker.example.org; access_log /x combined"],
+    ["broker.example.org broker.example.net;"],
+    ["broker.example.org _"],
+    ["broker.example.org,broker.example.net"],
+  ])("refuses the name %j", (name) => {
+    const result = render(name);
+    expect(result.status).not.toBe(0);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("ABORTING");
+  });
 });
 
 /** The FROM reference of a Dockerfile: the front image's one home. */
@@ -494,7 +523,7 @@ exit 0
 `;
 
 // lego: records the token it sees and its arguments, fails while FAIL_LEGO
-// exists, and waits up to 10 s while HOLD_LEGO exists.
+// exists or for a domain FAIL_NAME holds, and waits up to 10 s while HOLD_LEGO exists.
 const LEGO_STUB = String.raw`
 printf 'lego token=%s\n' "$(printenv CLOUDFLARE_DNS_API_TOKEN || echo unset)" >> "$ENVLOG"
 printf 'lego args=%s\n' "$*" >> "$ENVLOG"
@@ -502,6 +531,10 @@ printf 'lego\n' >> "$CALLS"
 n=0
 while [ -f "$HOLD_LEGO" ] && [ "$n" -lt 500 ]; do n=$((n + 1)); sleep 0.02; done
 [ ! -f "$FAIL_LEGO" ] || exit 1
+if [ -f "$FAIL_NAME" ]; then
+  case " $* " in *" --domains $(cat "$FAIL_NAME") "*) exit 1 ;; esac
+  exit 0
+fi
 mkdir -p "$E/acme/certificates"
 printf 'certificate %s\n' "$(cat "$SERIAL")" > "$E/acme/certificates/$NAME.crt"
 printf 'key %s\n' "$(cat "$SERIAL")" > "$E/acme/certificates/$NAME.key"
@@ -598,6 +631,7 @@ const brokerHost = ({
   const holdDocker = join(root, "hold-docker");
   const failReload = join(root, "fail-daemon-reload");
   const failLego = join(root, "fail-lego");
+  const failName = join(root, "fail-name");
   const holdLego = join(root, "hold-lego");
   const stopFrontOnReload = join(root, "stop-front-on-reload");
   const stopAfterConf = join(root, "stop-after-conf");
@@ -624,6 +658,7 @@ const brokerHost = ({
     ["HOLD_DOCKER", holdDocker],
     ["FAIL_RELOAD", failReload],
     ["FAIL_LEGO", failLego],
+    ["FAIL_NAME", failName],
     ["HOLD_LEGO", holdLego],
     ["STOP_FRONT_ON_RELOAD", stopFrontOnReload],
     ["STOP_AFTER_CONF", stopAfterConf],
@@ -644,7 +679,12 @@ const brokerHost = ({
   );
   writeStub(join(usrBin, "docker"), `${paths}\n${DOCKER_STUB}`);
   writeStub(join(bin, "mv"), `${paths}\n${MV_STUB}`);
-  writeStub(join(bin, "curl"), "exit 0");
+  const healthChecks = join(root, "health.log");
+  writeFileSync(healthChecks, "");
+  writeStub(
+    join(bin, "curl"),
+    `for url; do :; done; printf '%s\\n' "$url" >> '${healthChecks}'`,
+  );
   writeStub(join(bin, "getent"), `${paths}\n${GETENT_STUB}`);
   writeStub(join(bin, "useradd"), `${paths}\n${USERADD_STUB}`);
   writeStub(
@@ -653,10 +693,12 @@ const brokerHost = ({
   );
 
   const acmeEnv = join(root, "acme.env");
-  writeFileSync(
-    join(etc, "broker.env"),
-    `ALCOVE_BROKER_NAME=${NAME}\nALCOVE_BROKER_ACME_ENV=${acmeEnv}\n`,
-  );
+  const setNames = (names) =>
+    writeFileSync(
+      join(etc, "broker.env"),
+      `ALCOVE_BROKER_NAME="${names}"\nALCOVE_BROKER_ACME_ENV=${acmeEnv}\n`,
+    );
+  setNames(NAME);
   writeFileSync(
     acmeEnv,
     [
@@ -743,6 +785,10 @@ const brokerHost = ({
       appendFileSync(database === "group" ? group : passwd, `${line}\n`),
     failDaemonReload: flag(failReload),
     failLego: flag(failLego),
+    setNames,
+    /** Has lego fail any run naming `name` and otherwise change nothing. */
+    failName: (name) => writeFileSync(failName, name),
+    healthChecks: () => lines(healthChecks),
     holdLego: flag(holdLego),
     stopFrontOnReload: flag(stopFrontOnReload),
     failRestart: flag(failRestart),
@@ -1004,6 +1050,148 @@ describeOnScriptHost("renew.sh", { timeout: SCRIPT_TIMEOUT }, () => {
     }
   });
 
+  const NEW_NAME = "broker.example.net";
+
+  it.each([
+    ["on one line", `${NAME} ${NEW_NAME}`],
+    ["over several lines", `\n${NAME}\n${NEW_NAME}\n`],
+  ])("gives lego every name of a list %s, the first first", (_label, names) => {
+    const host = brokerHost();
+    host.setNames(names);
+    const result = host.runRenew();
+    expect(result.status, result.stderr).toBe(0);
+    const [args] = legoArgs(result);
+    expect(args).toContain(`--domains ${NAME} --domains ${NEW_NAME} `);
+  });
+
+  it.each(["a.example.net,b.example.net", "b\u00fccher.example.net"])(
+    "leaves %s out of the order, installs the certificate, and fails naming it",
+    (bad) => {
+      const host = brokerHost();
+      host.setNames(`${NAME} ${bad} ${NEW_NAME}`);
+      host.startFront();
+      const result = host.runRenew();
+      const runs = legoArgs(result);
+      expect(runs).toHaveLength(1);
+      expect(runs[0]).toContain(
+        `--domains ${NAME} --domains ${NEW_NAME} --path`,
+      );
+      expect(existsSync(join(host.tls, "fullchain.pem"))).toBe(true);
+      expect(result.calls).toContain(`systemctl try-restart ${FRONT_UNIT}`);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(`lists ${bad}, `);
+      expect(result.stderr).toContain("not a DNS name");
+    },
+  );
+
+  it.each([`${NAME},${NEW_NAME}`, "br\u00f6ker.example.org"])(
+    "refuses the first name %s before running lego",
+    (first) => {
+      const host = brokerHost();
+      host.setNames(`${first} ${NEW_NAME}`);
+      const result = host.runRenew();
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(first);
+      expect(result.stderr).toContain("not a DNS name");
+      expect(legoArgs(result)).toEqual([]);
+    },
+  );
+
+  it.each([NAME.toUpperCase(), `${NAME}.`])(
+    "refuses the first name %s before running lego, naming the spelling to use",
+    (first) => {
+      const host = brokerHost();
+      host.setNames(`${first} ${NEW_NAME}`);
+      const result = host.runRenew();
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(`ALCOVE_BROKER_NAME is '${first}'`);
+      expect(result.stderr).toContain(`write it as ${NAME} there`);
+      expect(legoArgs(result)).toEqual([]);
+    },
+  );
+
+  it("gives lego further names in lower case with no trailing dot, each once beside the first", () => {
+    const host = brokerHost();
+    host.setNames(`${NAME} BROKER.Example.NET. ${NAME.toUpperCase()}.`);
+    const result = host.runRenew();
+    expect(result.status, result.stderr).toBe(0);
+    const [args] = legoArgs(result);
+    expect(args).toContain(`--domains ${NAME} --domains ${NEW_NAME} --path`);
+  });
+
+  it.each([
+    ["tls-alpn-01", "DNS record holds this host's address"],
+    ["dns-01", "DNS provider credential in"],
+  ])("names by %s what to check for the missing name", (challenge, check) => {
+    const host = brokerHost({ challenge });
+    const stored = join(host.etc, "acme/certificates");
+    mkdirSync(stored, { recursive: true });
+    const made = spawnSync(
+      "openssl",
+      [
+        ...["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "20"],
+        ...["-keyout", join(stored, `${NAME}.key`)],
+        ...["-out", join(stored, `${NAME}.crt`)],
+        ...["-subj", `/CN=${NAME}`, "-addext", `subjectAltName=DNS:${NAME}`],
+      ],
+      { encoding: "utf8" },
+    );
+    expect(made.status, made.stderr).toBe(0);
+    host.setNames(`${NAME} ${NEW_NAME}`);
+    host.failName(NEW_NAME);
+    const result = host.runRenew(["--no-restart"]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(check);
+    expect(result.stderr.includes("DNS provider credential")).toBe(
+      challenge === "dns-01",
+    );
+  });
+
+  it("renews the names the certificate has where a further name fails, installs it, and fails naming that one", () => {
+    const host = brokerHost();
+    const stored = join(host.etc, "acme/certificates");
+    mkdirSync(stored, { recursive: true });
+    const made = spawnSync(
+      "openssl",
+      [
+        ...["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "20"],
+        ...["-keyout", join(stored, `${NAME}.key`)],
+        ...["-out", join(stored, `${NAME}.crt`)],
+        ...["-subj", `/CN=${NAME}`, "-addext", `subjectAltName=DNS:${NAME}`],
+      ],
+      { encoding: "utf8" },
+    );
+    expect(made.status, made.stderr).toBe(0);
+    host.setNames(`${NAME} ${NEW_NAME} a,b`);
+    host.failName(NEW_NAME);
+    host.startFront();
+    const result = host.runRenew();
+    const runs = legoArgs(result);
+    expect(runs).toHaveLength(2);
+    expect(runs[0]).toContain(`--domains ${NEW_NAME} `);
+    expect(runs[0]).not.toContain("--no-random-sleep");
+    expect(runs[1]).toContain(`--domains ${NAME} `);
+    expect(runs[1]).not.toContain(NEW_NAME);
+    expect(runs[1]).toContain("--no-random-sleep");
+    expect(readFileSync(join(host.tls, "fullchain.pem"), "utf8")).toBe(
+      readFileSync(join(stored, `${NAME}.crt`), "utf8"),
+    );
+    expect(result.calls).toContain(`systemctl try-restart ${FRONT_UNIT}`);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(`does not cover ${NEW_NAME},`);
+    expect(result.stderr).toContain("lists a,b, ");
+  });
+
+  it("fails after one run where a failing lego has no certificate to renew alone", () => {
+    const host = brokerHost();
+    host.setNames(`${NAME} ${NEW_NAME}`);
+    host.failName(NEW_NAME);
+    const result = host.runRenew();
+    expect(legoArgs(result)).toHaveLength(1);
+    expect(result.status).toBe(1);
+    expect(existsSync(join(host.tls, "fullchain.pem"))).toBe(false);
+  });
+
   it("refuses a challenge other than tls-alpn-01 or dns-01 before running lego", () => {
     const result = brokerHost({ challenge: "http-01" }).runRenew();
     expect(result.status).not.toBe(0);
@@ -1027,6 +1215,16 @@ describeOnScriptHost("install.sh", { timeout: SCRIPT_TIMEOUT }, () => {
       brokerStart(pinnedImage(), 1),
       frontStart(pinnedImage(), 1),
     ]);
+  });
+
+  it("checks the front's health under every name of a list over several lines", () => {
+    const host = brokerHost();
+    host.setNames(`${NAME}\nbroker.example.net`);
+    const result = host.run();
+    expect(result.status, result.stderr).toBe(0);
+    for (const name of [NAME, "broker.example.net"]) {
+      expect(host.healthChecks()).toContain(`https://${name}:8443/api/health`);
+    }
   });
 
   it("installs the maintenance lock's tmpfiles entry and creates its directory", () => {

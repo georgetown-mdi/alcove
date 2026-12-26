@@ -55,8 +55,8 @@ PAUSED_STATE_FILE="$STATE_FILE-relays-paused"
 PAUSED_FILE="${ALCOVE_RELAY_BUDGET_ROOT:-}/var/lib/alcove-relay-budget/paused"
 CERTIFICATES_STATE_FILE="$STATE_FILE-certificates"
 BROKER_ENV_FILE="${ALCOVE_BROKER_ENV_FILE:-/etc/alcove-broker/broker.env}"
-# Where this host's two TLS fronts listen. Loopback, since EC2 does not carry
-# an instance's traffic back to its own Elastic IP (verify.sh).
+# Where this host's two TLS fronts listen. Loopback, so a reading depends on
+# neither DNS nor whether the host reaches its own public address.
 RELAY_CERTIFICATE_ADDRESS="${ALCOVE_RELAY_CERTIFICATE_ADDRESS:-127.0.0.1:443}"
 BROKER_CERTIFICATE_ADDRESS="${ALCOVE_BROKER_CERTIFICATE_ADDRESS:-127.0.0.1:8443}"
 # coturn's metrics endpoint, as turnserver.conf.tmpl sets it.
@@ -222,14 +222,16 @@ certificate() {
 }
 
 # The registrar reads the relay's certificate itself, at its start, so it can
-# serve an older one than the front does.
+# serve an older one than the front does. A service's names are on one
+# certificate, so it is asked for its first.
+read -r -d '' REGISTRAR_NAME _ <<< "${ALCOVE_RELAY_REGISTRAR_NAME:-}" || true
 certificate relay_certificate_days_left \
   alcove-relay-front.service "$RELAY_CERTIFICATE_ADDRESS" "${ALCOVE_RELAY_REALM:-}" \
   alcove-relay-registrar.service "127.0.0.1:${ALCOVE_RELAY_REGISTRAR_PORT:-8443}" \
-  "${ALCOVE_RELAY_REGISTRAR_NAME:-${ALCOVE_RELAY_REALM:-}}"
+  "${REGISTRAR_NAME:-${ALCOVE_RELAY_REALM:-}}"
 if [ -f "$BROKER_ENV_FILE" ]; then
   # shellcheck disable=SC1090
-  BROKER_NAME="$(. "$BROKER_ENV_FILE"; printf '%s' "${ALCOVE_BROKER_NAME:-}")"
+  read -r -d '' BROKER_NAME _ <<< "$(. "$BROKER_ENV_FILE"; printf '%s' "${ALCOVE_BROKER_NAME:-}")" || true
   if [ -n "$BROKER_NAME" ]; then
     certificate broker_certificate_days_left \
       alcove-broker-tls.service "$BROKER_CERTIFICATE_ADDRESS" "$BROKER_NAME"

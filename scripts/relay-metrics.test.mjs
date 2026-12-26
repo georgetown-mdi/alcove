@@ -225,18 +225,24 @@ const fixtureHost = ({ region = "us-west-2", websocketName = "" } = {}) => {
       writeFileSync(systemctl, ["#!/bin/bash", ...lines, ""].join("\n")),
     stateFile,
     certificatesFile,
-    readCertificates: ({ relay, registrarPort, broker }) => {
+    readCertificates: ({
+      relay,
+      registrarPort,
+      broker,
+      registrarNames = "registrar.example.org",
+      brokerNames = "signal.example.org",
+    }) => {
       rmSync(certificatesFile, { force: true });
       certificateAddresses.ALCOVE_RELAY_CERTIFICATE_ADDRESS = relay;
       if (registrarPort !== undefined) {
         unitState("alcove-relay-registrar.service", "enabled");
         appendFileSync(
           envFile,
-          `ALCOVE_RELAY_REGISTRAR_NAME=registrar.example.org\nALCOVE_RELAY_REGISTRAR_PORT=${registrarPort}\n`,
+          `ALCOVE_RELAY_REGISTRAR_NAME="${registrarNames}"\nALCOVE_RELAY_REGISTRAR_PORT=${registrarPort}\n`,
         );
       }
       if (broker !== undefined) {
-        writeFileSync(brokerEnvFile, "ALCOVE_BROKER_NAME=signal.example.org\n");
+        writeFileSync(brokerEnvFile, `ALCOVE_BROKER_NAME="${brokerNames}"\n`);
         certificateAddresses.ALCOVE_BROKER_CERTIFICATE_ADDRESS = broker;
       }
     },
@@ -855,6 +861,26 @@ describe("publish-metrics.sh", () => {
       expect(host.run().awsCalls).toHaveLength(1);
     });
 
+    it.each([
+      ["on one line", " "],
+      ["over several lines", "\n"],
+    ])("are asked for under the first name of a list %s", (_label, space) => {
+      const host = fixtureHost();
+      host.readCertificates({
+        relay: at(ports.front),
+        registrarPort: ports.olderRegistrar,
+        broker: at(ports.broker),
+        registrarNames: `${space}registrar.example.org${space}registrar.example.net`,
+        brokerNames: `${space}signal.example.org${space}signal.example.net`,
+      });
+      expect(host.run().awsCalls).toEqual([
+        call(
+          ["relay_certificate_days_left", 10],
+          ["broker_certificate_days_left", 40],
+        ),
+      ]);
+    });
+
     it("are the registrar's where it still serves an older certificate than the front", () => {
       const host = fixtureHost();
       host.readCertificates({
@@ -1157,9 +1183,7 @@ describe("publish-metrics.sh", () => {
       const threshold = Number(argument("threshold"));
       expect(threshold).toBeGreaterThanOrEqual(14);
       const leads = [
-        /^ {2}''\) RENEW_DAYS=(\d+);/m.exec(
-          read("infra/relay/certs/renew.sh"),
-        )[1],
+        /^RENEW_WINDOW=(\d+)$/m.exec(read("infra/relay/certs/renew.sh"))[1],
         /^DAYS="\$\{ALCOVE_BROKER_RENEW_DAYS:-(\d+)\}"$/m.exec(
           read("infra/broker/renew.sh"),
         )[1],

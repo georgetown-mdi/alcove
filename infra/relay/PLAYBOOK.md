@@ -175,6 +175,17 @@ Run these [as root on the host](#a-root-shell-on-the-host).
      port 443. Check that the name's DNS record holds this server's address
      with no proxy, and that `alcove-relay-front.service` is running. The
      coordination server's name is validated through that front too.
+   - **The log ends with "the certificate does not cover" and a name.** The
+     other names renewed. That name was added and could not be issued: correct
+     its DNS record as above, or take the name out of the file the message
+     gives. This alone does not cause the email.
+   - **The log ends by saying the file lists a name that is not a DNS name.** The
+     other names renewed. Correct the name in the file the message gives. This
+     alone does not cause the email.
+   - **The log says that about the realm, or the first name in
+     `ALCOVE_BROKER_NAME`, or that lego gets no certificate for it as written.**
+     Nothing renewed, and this does cause the email. Correct it in the file the
+     message gives. Put spaces, not commas, between names.
    - **The run ended with no output from the renewal.** Another daily job held
      the maintenance lock for two hours
      ([README.md, The daily schedule](README.md#the-daily-schedule)).

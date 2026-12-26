@@ -49,7 +49,7 @@ fi
 [ -f "$ENV_FILE" ] || die "no $ENV_FILE. Copy broker.env.example there at mode 600, set ALCOVE_BROKER_NAME, and run again"
 # shellcheck disable=SC1090
 . "$ENV_FILE"
-NAME="${ALCOVE_BROKER_NAME:-}"
+read -r -d '' -a NAMES <<< "${ALCOVE_BROKER_NAME:-}" || true
 # Renders before anything is written, so a bad name stops the run here.
 RENDERED="$(ALCOVE_BROKER_ENV_FILE="$ENV_FILE" "$HERE/render-config.sh")"
 ACME_ENV="${ALCOVE_BROKER_ACME_ENV:-/etc/alcove-relay/acme.env}"
@@ -77,7 +77,7 @@ IMAGE="$(sed -n 's/^FROM //p' "$HERE/Dockerfile")"
 [[ "$IMAGE" =~ ^docker\.io/library/nginx:[^@[:space:]]+@sha256:[0-9a-f]{64}$ ]] \
   || die "$HERE/Dockerfile names no nginx image pinned by digest (FROM $IMAGE). Set its FROM to docker.io/library/nginx:<tag>@sha256:<index digest> and run again"
 
-log "installing the broker for $NAME"
+log "installing the broker for ${NAMES[*]}"
 
 TLS="$ETC/tls"
 # shellcheck source=unit-state.sh
@@ -188,11 +188,13 @@ for _ in $(seq 1 60); do
 done
 curl -fsS http://127.0.0.1:9411/api/health >/dev/null \
   || die "the broker did not answer on 127.0.0.1:9411/api/health within 120 s; journalctl -u alcove-broker.service"
-# Through the front on this host, under the certificate's own name.
-for _ in $(seq 1 15); do
-  curl -fsS --resolve "$NAME:$PORT:127.0.0.1" "https://$NAME:$PORT/api/health" >/dev/null 2>&1 && break
-  sleep 2
+# Through the front on this host, under each of the certificate's names.
+for name in "${NAMES[@]}"; do
+  for _ in $(seq 1 15); do
+    curl -fsS --resolve "$name:$PORT:127.0.0.1" "https://$name:$PORT/api/health" >/dev/null 2>&1 && break
+    sleep 2
+  done
+  curl -fsS --resolve "$name:$PORT:127.0.0.1" "https://$name:$PORT/api/health" >/dev/null \
+    || die "the front did not answer https://$name:$PORT/api/health within 30 s; journalctl -u alcove-broker-tls.service"
+  log "the front answers https://$name:$PORT/api/health"
 done
-curl -fsS --resolve "$NAME:$PORT:127.0.0.1" "https://$NAME:$PORT/api/health" >/dev/null \
-  || die "the front did not answer https://$NAME:$PORT/api/health within 30 s; journalctl -u alcove-broker-tls.service"
-log "the front answers https://$NAME:$PORT/api/health"

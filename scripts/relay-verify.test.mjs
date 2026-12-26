@@ -871,3 +871,179 @@ describe.skipIf(runningAsRoot)(
     });
   },
 );
+
+// Every client verify.sh connects with is a stub that records where it
+// connected and the name it asked for, and fails for each name in `failing`.
+describe.skipIf(runningAsRoot)(
+  "verify.sh at each name of a service with several",
+  { timeout: 60000 },
+  () => {
+    const NAMES = {
+      ALCOVE_RELAY_TURN_NAMES: `${REALM} Relay.example.net.`,
+      ALCOVE_RELAY_REGISTRAR_NAME: "registrar.example registrar.example.net",
+      ALCOVE_RELAY_WEBSOCKET_NAME: "wsrelay.example wsrelay.example.net",
+      ALCOVE_RELAY_FRONT_ROUTES: "signal.example,signal.example.net=8443",
+    };
+    const FURTHER = [
+      "relay.example.net",
+      "signal.example.net",
+      "registrar.example.net",
+      "wsrelay.example.net",
+    ];
+
+    const verifyNames = ({
+      connect,
+      failing = [],
+      names = NAMES,
+      websocketExit = 2,
+    }) => {
+      const host = fixtureHost();
+      const stubDir = join(host.root, "names-stub");
+      mkdirSync(stubDir);
+      const dialed = join(host.root, "dialed.log");
+      writeFileSync(dialed, "");
+      const realOpenssl = process.env.PATH.split(":")
+        .map((dir) => join(dir, "openssl"))
+        .find(existsSync);
+      // dial <client> <target> <name>
+      const dial = (status) => [
+        `dial() { printf '%s %s %s\\n' "$@" >> '${dialed}'; case " ${failing.join(" ")} " in *" $3 "*) return ${status} ;; esac; }`,
+      ];
+      const stubs = {
+        openssl: [
+          ...dial(1),
+          `[ "$1" = s_client ] || exec ${realOpenssl} "$@"`,
+          "cat >/dev/null",
+          'dial openssl "$3" "$5"',
+        ],
+        python3: [
+          ...dial(2),
+          'case "${2:-} ${3:-}" in',
+          "  */stun-binding.py' --udp') exit 0 ;;",
+          '  */stun-binding.py\\ *) dial turn "$3:$4" "$5"; exit ;;',
+          `  */websocket-pair.py\\ *) cat >/dev/null; dial websocket "$3:$4" "$5" || exit ${websocketExit}; exit 0 ;;`,
+          "  */websocket-address-limit.py\\ *) exit 2 ;;",
+          "esac",
+          `exec '${join(host.root, "python3")}' "$@"`,
+        ],
+        // The configuration arrives on standard input, and a call with the
+        // token is answered 200, one without it 401.
+        curl: [
+          ...dial(7),
+          'config="$(cat)"',
+          'to=; for arg; do case "$arg" in registrar.*:443:*) to="$arg" ;; esac; done',
+          'name="${to%%:*}"; to="${to#*:*:}"',
+          `if ! dial registrar "$to" "$name"; then printf 000; exit 7; fi`,
+          'case "$config" in *Bearer*) printf 200 ;; *) printf 401 ;; esac',
+        ],
+      };
+      for (const [tool, lines] of Object.entries(stubs)) {
+        writeFileSync(
+          join(stubDir, tool),
+          ["#!/bin/bash", ...lines, ""].join("\n"),
+        );
+        chmodSync(join(stubDir, tool), 0o755);
+      }
+      const result = host.verify({
+        ...names,
+        ALCOVE_RELAY_REGISTRAR_TOKEN_FILE:
+          registrarEnv(host).ALCOVE_RELAY_REGISTRAR_TOKEN_FILE,
+        ALCOVE_RELAY_VERIFY_CONNECT: connect,
+        PATH: `${stubDir}:${host.env.PATH}`,
+      });
+      return {
+        stdout: result.stdout,
+        dialed: new Set(readFileSync(dialed, "utf8").trimEnd().split("\n")),
+      };
+    };
+
+    const linesNaming = (stdout, name) =>
+      stdout
+        .split("\n")
+        .filter((line) => /^ +(PASS|FAIL|UNCLEAR) /.test(line))
+        .filter((line) => line.includes(name));
+
+    it("dials each further name itself, and the first of each service at the realm", () => {
+      const { stdout, dialed } = verifyNames({ connect: "" });
+      for (const line of [
+        `turn ${REALM}:443 ${REALM}`,
+        "turn relay.example.net:443 relay.example.net",
+        `openssl ${REALM}:443 signal.example`,
+        "openssl signal.example.net:443 signal.example.net",
+        `registrar ${REALM}:443 registrar.example`,
+        "registrar registrar.example.net:443 registrar.example.net",
+        `websocket ${REALM}:443 wsrelay.example`,
+        "websocket wsrelay.example.net:443 wsrelay.example.net",
+      ]) {
+        expect([...dialed]).toContain(line);
+      }
+      for (const name of FURTHER.slice(0, 3)) {
+        expect(linesNaming(stdout, name), name).toEqual([
+          expect.stringMatching(/^ +PASS /),
+        ]);
+      }
+    });
+
+    it("dials every name of lists written over several lines", () => {
+      const names = {
+        ...NAMES,
+        ALCOVE_RELAY_FRONT_ROUTES: `${NAMES.ALCOVE_RELAY_FRONT_ROUTES} ws.example=9500`,
+      };
+      const oneLine = verifyNames({ connect: "", names });
+      expect([...oneLine.dialed]).toContain(`openssl ${REALM}:443 ws.example`);
+      const severalLines = verifyNames({
+        connect: "",
+        names: Object.fromEntries(
+          Object.entries(names).map(([name, value]) => [
+            name,
+            value.replaceAll(" ", "\n"),
+          ]),
+        ),
+      });
+      expect(severalLines.dialed).toEqual(oneLine.dialed);
+    });
+
+    it("dials the address ALCOVE_RELAY_VERIFY_CONNECT gives for every name", () => {
+      const { dialed } = verifyNames({ connect: "127.0.0.1" });
+      const targets = [...dialed].map((line) => line.split(" ")[1]);
+      expect(new Set(targets)).toEqual(new Set(["127.0.0.1:443"]));
+      for (const name of FURTHER) {
+        expect(
+          [...dialed].some((line) => line.endsWith(` ${name}`)),
+          name,
+        ).toBe(true);
+      }
+    });
+
+    it("says it could not ask the WebSocket relay at the further name that does not answer", () => {
+      const name = "wsrelay.example.net";
+      const { stdout } = verifyNames({ connect: "", failing: [name] });
+      expect(stdout).toContain(
+        "UNCLEAR  could not ask the WebSocket relay through the front",
+      );
+      expect(stdout).toContain(`at ${name}: check that the name's DNS record`);
+      expect(stdout).toContain(
+        "PASS     two sockets paired at the WebSocket relay through the front",
+      );
+    });
+
+    it("fails naming the further name the WebSocket relay does not pair at", () => {
+      const name = "wsrelay.example.net";
+      const { stdout } = verifyNames({
+        connect: "",
+        failing: [name],
+        websocketExit: 4,
+      });
+      expect(stdout).toContain(
+        `did not pair two sockets and forward a message at ${name}`,
+      );
+    });
+
+    it.each(FURTHER.slice(0, 3))("fails naming %s where it fails", (name) => {
+      const { stdout } = verifyNames({ connect: "", failing: [name] });
+      expect(linesNaming(stdout, name)).toEqual([
+        expect.stringMatching(/^ +FAIL /),
+      ]);
+    });
+  },
+);

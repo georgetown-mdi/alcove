@@ -2,15 +2,17 @@
 # Print front.conf.tmpl with this host's routes written into its maps, for
 # install.sh to check and write over /etc/alcove-relay/front.conf.
 #
-# A route sends one TLS server name to one port on 127.0.0.1: the registrar's
-# name (ALCOVE_RELAY_REGISTRAR_NAME) to the registrar's front port
+# A route sends one TLS server name to one port on 127.0.0.1: each of the
+# registrar's names (ALCOVE_RELAY_REGISTRAR_NAME) to the registrar's front port
 # (ALCOVE_RELAY_REGISTRAR_FRONT_PORT), with the PROXY header naming the
-# client, the WebSocket relay's name (ALCOVE_RELAY_WEBSOCKET_NAME) to the
-# front's WebSocket relay server, which terminates its TLS and passes it to the
-# relay's port (ALCOVE_RELAY_WEBSOCKET_PORT), and each name=port pair in
-# ALCOVE_RELAY_FRONT_ROUTES to its port, through the front's route hop. Every
-# other connection goes to the front's TURN server and on to coturn, except a
-# TLS-ALPN-01 validation, which the template itself sends to the ACME client.
+# client, each of the WebSocket relay's names (ALCOVE_RELAY_WEBSOCKET_NAME) to
+# the front's WebSocket relay server, which terminates its TLS and passes it to
+# the relay's port (ALCOVE_RELAY_WEBSOCKET_PORT), and each name in a name=port
+# or name,name=port route of ALCOVE_RELAY_FRONT_ROUTES to its port, through the
+# front's route hop. Every other connection, one for a name in
+# ALCOVE_RELAY_TURN_NAMES among them, goes to the front's TURN server and on to
+# coturn, except a TLS-ALPN-01 validation, which the template itself sends to
+# the ACME client.
 # A route never names another host, so the front reaches nothing but this
 # host's own loopback services.
 set -euo pipefail
@@ -55,11 +57,9 @@ ACME_TLS_PORT=444
 WEBSOCKET_TLS_PORT=5351
 PORT_NUMBERS=("$TURN_PORT" "$HOP_PORT" "$COTURN_PORT" "$ACME_TLS_PORT")
 PORT_OWNERS=("the front's TURN server" "the front's route hop" "coturn" "the ACME client's TLS-ALPN-01 listener")
-WEBSOCKET_NAME="${ALCOVE_RELAY_WEBSOCKET_NAME:-}"
-WEBSOCKET_NAME="${WEBSOCKET_NAME%.}"
-WEBSOCKET_NAME="$(lowercase "$WEBSOCKET_NAME")"
+read -r -d '' -a WEBSOCKET_NAMES <<< "$(lowercase "${ALCOVE_RELAY_WEBSOCKET_NAME:-}")" || true
 WEBSOCKET_PORT="${ALCOVE_RELAY_WEBSOCKET_PORT:-8446}"
-if [ -n "$WEBSOCKET_NAME" ]; then
+if [ "${#WEBSOCKET_NAMES[@]}" -gt 0 ]; then
   PORT_NUMBERS+=("$WEBSOCKET_TLS_PORT")
   PORT_OWNERS+=("the front's WebSocket relay server")
 fi
@@ -72,16 +72,37 @@ claim_port() {
   PORT_NUMBERS+=("$port")
   PORT_OWNERS+=("$name")
 }
-# The fourth argument picks the route: "registrar" for the registrar's, from
-# 443 straight to its port, "websocket" for the WebSocket relay's, through the
-# front's WebSocket relay server to its port, anything else through the route
-# hop.
+# Lowercase DNS names only, so a value cannot end the map entry it is written
+# into and one name has one spelling.
+check_name() {
+  [[ "$1" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] \
+    || die "$2 names '$1', which is not a lowercase DNS name"
+}
+# TURN's further names need no route, since the front sends every name no route
+# claims to coturn, but no route may take one.
+TURN_NAMES=" "
+read -r -d '' -a FURTHER_TURN_NAMES <<< "$(lowercase "${ALCOVE_RELAY_TURN_NAMES:-}")" || true
+for name in ${FURTHER_TURN_NAMES[@]+"${FURTHER_TURN_NAMES[@]}"}; do
+  check_name "${name%.}" ALCOVE_RELAY_TURN_NAMES
+  TURN_NAMES="$TURN_NAMES${name%.} "
+done
+# add_service <port> <source> <map> <name>...: routes each name to the one
+# service at the port. The map picks the route: "registrar" for the
+# registrar's, from 443 straight to its port, "websocket" for the WebSocket
+# relay's, through the front's WebSocket relay server to its port, "hop"
+# through the route hop. Only the first name claims the port, so a second
+# service claiming it is refused.
+add_service() {
+  local port="$1" source="$2" map="$3" name claimed=
+  shift 3
+  for name; do
+    add_route "${name%.}" "$port" "$source" "$map" "$claimed"
+    claimed=1
+  done
+}
 add_route() {
-  local name="${1%.}" port="$2" source="$3" map="${4:-}"
-  # Lowercase DNS names only, so a value cannot end the map entry it is
-  # written into and one name has one spelling.
-  [[ "$name" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] \
-    || die "$source names '$name', which is not a lowercase DNS name"
+  local name="$1" port="$2" source="$3" map="$4" claimed="$5"
+  check_name "$name" "$source"
   case "$name" in
     default|include|hostnames|volatile)
       die "$source names '$name', which nginx's map reads as a keyword rather than a server name" ;;
@@ -92,11 +113,14 @@ add_route() {
   if [ "$name" = "$REALM" ]; then
     die "$source routes the realm $REALM elsewhere; the realm's name is coturn's"
   fi
+  case "$TURN_NAMES" in
+    *" $name "*) die "$source routes $name elsewhere; ALCOVE_RELAY_TURN_NAMES gives that name to coturn" ;;
+  esac
   case "$SEEN" in
     *" $name "*) die "$source routes $name, which another route already claims" ;;
   esac
   SEEN="$SEEN$name "
-  claim_port "$name" "$port" "$source"
+  [ -n "$claimed" ] || claim_port "$name" "$port" "$source"
   if [ "$map" = registrar ]; then
     REGISTRAR_ROUTES+=("    $name 127.0.0.1:$port;")
   elif [ "$map" = websocket ]; then
@@ -110,30 +134,30 @@ add_route() {
 # The registrar listens on its port on every address wherever the host holds
 # its token, or has a name, so that port is taken either way; with a name it
 # also listens on its front port on loopback.
-REGISTRAR_NAME="${ALCOVE_RELAY_REGISTRAR_NAME:-}"
-REGISTRAR_NAME="${REGISTRAR_NAME%.}"
-REGISTRAR_NAME="$(lowercase "$REGISTRAR_NAME")"
+read -r -d '' -a REGISTRAR_NAMES <<< "$(lowercase "${ALCOVE_RELAY_REGISTRAR_NAME:-}")" || true
 REGISTRAR_PORT="${ALCOVE_RELAY_REGISTRAR_PORT:-8443}"
 REGISTRAR_FRONT_PORT="${ALCOVE_RELAY_REGISTRAR_FRONT_PORT:-8445}"
 REGISTRAR_TOKEN_FILE="${ALCOVE_RELAY_REGISTRAR_TOKEN_FILE:-/etc/alcove-relay/registrar-token}"
-if [ -n "$REGISTRAR_NAME" ] || [ -f "$REGISTRAR_TOKEN_FILE" ]; then
+if [ "${#REGISTRAR_NAMES[@]}" -gt 0 ] || [ -f "$REGISTRAR_TOKEN_FILE" ]; then
   [[ "$REGISTRAR_PORT" =~ ^[1-9][0-9]{0,4}$ ]] && [ "$REGISTRAR_PORT" -le 65535 ] \
     || die "ALCOVE_RELAY_REGISTRAR_PORT is '$REGISTRAR_PORT', which is not a port number"
   claim_port "the registrar (ALCOVE_RELAY_REGISTRAR_PORT)" "$REGISTRAR_PORT" ALCOVE_RELAY_REGISTRAR_PORT
 fi
-if [ -n "$REGISTRAR_NAME" ]; then
+if [ "${#REGISTRAR_NAMES[@]}" -gt 0 ]; then
   [ "$REGISTRAR_FRONT_PORT" != "$REGISTRAR_PORT" ] \
     || die "ALCOVE_RELAY_REGISTRAR_FRONT_PORT is $REGISTRAR_FRONT_PORT, the registrar's own port (ALCOVE_RELAY_REGISTRAR_PORT); give it another"
-  add_route "$REGISTRAR_NAME" "$REGISTRAR_FRONT_PORT" ALCOVE_RELAY_REGISTRAR_NAME registrar
+  add_service "$REGISTRAR_FRONT_PORT" ALCOVE_RELAY_REGISTRAR_NAME registrar "${REGISTRAR_NAMES[@]}"
 fi
-if [ -n "$WEBSOCKET_NAME" ]; then
-  add_route "$WEBSOCKET_NAME" "$WEBSOCKET_PORT" ALCOVE_RELAY_WEBSOCKET_NAME websocket
+if [ "${#WEBSOCKET_NAMES[@]}" -gt 0 ]; then
+  add_service "$WEBSOCKET_PORT" ALCOVE_RELAY_WEBSOCKET_NAME websocket "${WEBSOCKET_NAMES[@]}"
 fi
-read -r -a PAIRS <<< "${ALCOVE_RELAY_FRONT_ROUTES:-}"
+read -r -d '' -a PAIRS <<< "${ALCOVE_RELAY_FRONT_ROUTES:-}" || true
 for pair in ${PAIRS[@]+"${PAIRS[@]}"}; do
   case "$pair" in
-    *=*) add_route "${pair%%=*}" "${pair#*=}" ALCOVE_RELAY_FRONT_ROUTES ;;
-    *) die "ALCOVE_RELAY_FRONT_ROUTES holds '$pair'; write each route as name=port" ;;
+    *=*)
+      IFS=, read -r -a PAIR_NAMES <<< "${pair%%=*}"
+      add_service "${pair#*=}" ALCOVE_RELAY_FRONT_ROUTES hop "${PAIR_NAMES[@]:-}" ;;
+    *) die "ALCOVE_RELAY_FRONT_ROUTES holds '$pair'; write each route as name=port, or name,name=port for one service under several names" ;;
   esac
 done
 
@@ -149,7 +173,7 @@ while IFS= read -r line || [ -n "$line" ]; do
     [ "$WEBSOCKET_SERVER" = open ] || die "$TMPL has a __WEBSOCKET_SERVER_END__ line with no __WEBSOCKET_SERVER_BEGIN__ before it"
     WEBSOCKET_SERVER=closed
   elif [ "$WEBSOCKET_SERVER" = open ]; then
-    [ -z "$WEBSOCKET_NAME" ] || printf '%s\n' "${line//__WEBSOCKET_PORT__/$WEBSOCKET_PORT}"
+    [ "${#WEBSOCKET_NAMES[@]}" -eq 0 ] || printf '%s\n' "${line//__WEBSOCKET_PORT__/$WEBSOCKET_PORT}"
   elif [ "$line" = "    __WEBSOCKET_ROUTE__" ]; then
     FOUND_WEBSOCKET=1
     [ "${#WEBSOCKET_ROUTES[@]}" -eq 0 ] || printf '%s\n' "${WEBSOCKET_ROUTES[@]}"
