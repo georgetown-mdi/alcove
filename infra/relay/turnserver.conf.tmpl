@@ -31,11 +31,10 @@ listening-ip=127.0.0.1
 
 # STUN on UDP 3478, where a party asks for its public address (README.md, STUN
 # over UDP). It listens on the private address, since the front cannot pass a
-# UDP client's address on; there coturn is expected to open TCP 3478 and the
-# proxy port too, which the cloud firewall does not admit (aws/provision.md,
-# Ports). Nothing here refuses a TURN allocation with a valid credential over
-# UDP 3478.
-listening-ip=__RELAY_IP__
+# UDP client's address on. Named as aux-server, that address gets no TCP
+# listener; a second listening-ip would open the proxy port on it. Nothing here
+# refuses a TURN allocation with a valid credential over UDP 3478.
+aux-server=__RELAY_IP__:3478
 listening-port=3478
 no-software-attribute
 
