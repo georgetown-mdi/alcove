@@ -52,6 +52,8 @@ const WAITING_STAGE_LABEL: Record<ExchangeSeat, string> = {
 };
 
 const GETTING_READY_LABEL = "Getting ready";
+const PARTNER_REACHED_LABEL =
+  "Your partner is online. Trying to connect to them";
 const CHECKING_SETTINGS_LABEL = "Checking settings match";
 
 /** The label the run screen shows for a stage core describes, so the protocol
@@ -153,6 +155,9 @@ export interface ExchangeRun {
    * Unset before the step has a time left, between two steps, and once the run
    * ends. */
   ownProgress?: ShownStepProgress;
+  /** Set once a console-conducted run's partner is online with no connection
+   * to it open. Read only until the first protocol stage begins. */
+  partnerReached?: true;
   /** The partner's progress through its current crypto operation, an integer
    * from 0 to 100, while this party waits for it. Unset when the driver clears
    * it, at each stage change, and once the run ends. */
@@ -307,6 +312,11 @@ function withoutOwnProgress(run: ExchangeRun): ExchangeRun {
   return rest;
 }
 
+/** Take that the partner is online with no connection to it open yet. */
+export function runWithPartnerReached(run: ExchangeRun): ExchangeRun {
+  return { ...run, partnerReached: true };
+}
+
 /** Take the partner's progress figure, or its clear. A value that is not an
  * integer from 0 to 100 clears the figure, so nothing else reaches the
  * screen. Returns the run unchanged where nothing moves. */
@@ -453,9 +463,12 @@ export function progressPercent(run: ExchangeRun): number {
   return 0;
 }
 
-/** The status panel's current stage label -- the open visit's, which tracked
- * the stage tree when the visit was recorded. */
+/** The status panel's current stage label: the open visit's, which tracked the
+ * stage tree when the visit was recorded, or that the partner is online while
+ * no connection to them has opened. */
 export function currentStageLabel(run: ExchangeRun): string {
+  if (run.partnerReached === true && awaitingPartner(run))
+    return PARTNER_REACHED_LABEL;
   return run.visits[run.visits.length - 1].label;
 }
 

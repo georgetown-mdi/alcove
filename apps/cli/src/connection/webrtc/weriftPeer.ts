@@ -523,6 +523,11 @@ export interface WebRtcPeerOptions {
    */
   onRegistered?: () => void;
   /**
+   * Called once, when the partner's session description first arrives on any
+   * attempt: the partner is online, and no channel to it has opened yet.
+   */
+  onPartnerReached?: () => void;
+  /**
    * Called each time the wait meets a failure of the path to the partner, on
    * any attempt: see {@link WebRtcPathFailure}. The wait itself goes on as it
    * would without the call, so a caller holding another path decides what
@@ -1400,8 +1405,17 @@ function partnerChannelNotReliableError(): ConnectionError {
  * waits under both secrets at once ({@link openUnderBothSecrets}).
  */
 export async function openWebRtcPeerSession(
-  options: WebRtcPeerOptions,
+  callerOptions: WebRtcPeerOptions,
 ): Promise<WebRtcPeerSession> {
+  let partnerReached = false;
+  const options: WebRtcPeerOptions = {
+    ...callerOptions,
+    onPartnerReached: () => {
+      if (partnerReached) return;
+      partnerReached = true;
+      callerOptions.onPartnerReached?.();
+    },
+  };
   const { role, sharedSecret, previousSharedSecret } = options;
   if (
     role !== "acceptor" ||
@@ -1519,6 +1533,7 @@ async function openRendezvous(
     socketFactory,
     certificateProbe,
     onRegistered,
+    onPartnerReached,
     onPathFailed,
   } = options;
 
@@ -1730,6 +1745,7 @@ async function openRendezvous(
       partnerRestart: previous?.partnerRestart,
       signal,
       turnRelay: servers?.some(listsTurnUrl) === true,
+      onPartnerReached,
       onPathFailed,
     });
     let broker: BrokerClient | undefined;
@@ -1884,6 +1900,8 @@ interface NegotiationOptions {
   signal?: AbortSignal;
   /** Whether the peer connection was built with a TURN relay; stated in a failure. */
   turnRelay: boolean;
+  /** Called when this attempt takes the partner's session description. */
+  onPartnerReached?: () => void;
   /** See {@link WebRtcPeerOptions.onPathFailed}. */
   onPathFailed?: (failure: WebRtcPathFailure) => void;
 }
@@ -2337,6 +2355,7 @@ class Negotiation {
     );
     if (!this.answered) {
       this.answered = true;
+      this.options.onPartnerReached?.();
       if (offeredId !== undefined) this.connectionId = offeredId;
     } else if (offeredId === undefined || offeredId === this.connectionId) {
       // A repeat means the dialer has not seen this answer yet; re-send rather
@@ -2392,6 +2411,7 @@ class Negotiation {
     // second is caught as a terminal failure, letting a counterparty fail the
     // acceptor's rendezvous by answering twice.
     this.answerAccepted = true;
+    this.options.onPartnerReached?.();
     this.stopOfferResends();
     await this.peer.setRemoteDescription({
       type: "answer",

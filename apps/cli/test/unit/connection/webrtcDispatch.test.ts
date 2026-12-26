@@ -1081,6 +1081,36 @@ test("a run whose id is still held says so in one warning, on the log and the ev
   expect(warnings).toEqual([["coordinationIdHeld", ID_HELD_NOTICE]]);
 });
 
+test("a run whose partner is reached says so on the event stream before its connection fails", async () => {
+  const keyFilePath = path.join(tmpDir, "reached.key");
+  saveKeyFile(keyFilePath, { sharedSecret: SECRET });
+  vi.mocked(openWebRtcMessageConnection).mockImplementationOnce(
+    async (options) => {
+      options.onPartnerReached?.();
+      throw new ConnectionError("no path", "transport");
+    },
+  );
+  const emitted: string[] = [];
+  const eventStream = new Proxy({} as EventStreamEmitter, {
+    get: (_target, name) => () => emitted.push(String(name)),
+  });
+  await expect(
+    runProtocol({
+      connection: webrtcConnection("inviter"),
+      auth: { sharedSecret: SECRET, keyStore: fileKeyStore(keyFilePath) },
+      prepared: minimalPrepared,
+      output: path.join(tmpDir, "reached.csv"),
+      verbosity: -1,
+      loggerName: "test",
+      fileSyncRuntime: { eventStream },
+    }),
+  ).rejects.toThrow("no path");
+  expect(emitted.filter((name) => name === "partnerReached")).toHaveLength(1);
+  expect(emitted.indexOf("partnerReached")).toBeLessThan(
+    emitted.indexOf("error"),
+  );
+});
+
 test("the notice of a held id states the retry window and what else it can mean", () => {
   expect(ID_HELD_NOTICE).toBe(
     "The coordination server still holds a connection for this side of the " +
@@ -1998,6 +2028,7 @@ test("a registrar repeating one enrollment's exchange id and relay key in the ot
     stages: ignored,
     stage: ignored,
     stageEnd: ignored,
+    partnerReached: ignored,
     partnerProgress: ignored,
     ownProgress: ignored,
     warning: ignored,

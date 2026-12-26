@@ -360,6 +360,7 @@ async function startRendezvous(options: {
   /** Shared with another rendezvous so the two derive the same pair of ids. */
   sharedSecret?: string;
   onRegistered?: () => void;
+  onPartnerReached?: () => void;
   onPathFailed?: (failure: WebRtcPathFailure) => void;
 }): Promise<{
   socket: ScriptedSocket;
@@ -419,6 +420,7 @@ async function startRendezvous(options: {
     attemptIceServers: options.attemptIceServers,
     certificateProbe: options.certificateProbe,
     onRegistered: options.onRegistered,
+    onPartnerReached: options.onPartnerReached,
     onPathFailed: options.onPathFailed,
     peerConnectionFactory: (configuration) => {
       const built = peers.length === 0 ? peer : new ScriptedPeer();
@@ -3130,6 +3132,60 @@ test("an attempt started by an unopened channel under a minute in names the chan
     ),
   ).toBe(true);
   expect(lines.some((line) => line.includes("has not connected"))).toBe(false);
+});
+
+// --- the partner reached with no channel open -------------------------------
+
+test.each(["inviter", "acceptor"] as const)(
+  "the partner is reported reached once, at its first session description, as the %s",
+  async (role) => {
+    captureDiagnostics();
+    holdAttemptClock();
+    const reached = vi.fn();
+    const { sockets, peers, session, inviterId, acceptorId } =
+      await startRendezvous({
+        role,
+        attemptMs: ONE_MINUTE_MS,
+        rendezvousTimeoutMs: TEN_MINUTES_MS,
+        onPartnerReached: reached,
+      });
+    expect(reached).not.toHaveBeenCalled();
+    for (const attempt of [0, 1]) {
+      if (role === "inviter")
+        offer(sockets[attempt], acceptorId, `dc_${attempt}`);
+      else {
+        await waitFor(
+          () => sockets[attempt].ofType(BROKER_MESSAGE.offer).length === 1,
+          NEGOTIATION_POLL,
+        );
+        answer(
+          sockets[attempt],
+          inviterId,
+          offeredConnectionIds(sockets[attempt])[0],
+        );
+      }
+      await waitFor(
+        () => peers[attempt].remoteDescriptions.length === 1,
+        NEGOTIATION_POLL,
+      );
+      expect(reached).toHaveBeenCalledTimes(1);
+      peers[attempt].failConnection();
+      await settleRegistration(sockets, attempt + 2);
+    }
+    expect(await settlementOf(session)).toBe("waiting");
+    expect(reached).toHaveBeenCalledTimes(1);
+  },
+);
+
+test("a partner that sends no session description is not reported reached", async () => {
+  const reached = vi.fn();
+  const { session } = await startRendezvous({
+    role: "acceptor",
+    rendezvousTimeoutMs: 100,
+    onPartnerReached: reached,
+  });
+  await renderedFailure(session);
+  expect(reached).not.toHaveBeenCalled();
 });
 
 // --- path failures a fallback starts on -------------------------------------

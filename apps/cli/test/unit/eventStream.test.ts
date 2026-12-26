@@ -45,6 +45,7 @@ import {
   buildOwnProgressEvent,
   buildStageEndEvent,
   buildPartnerProgressEvent,
+  buildPartnerReachedEvent,
   buildStageEvent,
   buildStagesEvent,
   buildWarningEvent,
@@ -135,6 +136,8 @@ function validateEvent(event: unknown): event is StreamEvent {
           Number.isInteger(event[k] as number) &&
           (event[k] as number) >= 0,
       );
+    case "partnerReached":
+      return Object.keys(event).length === 2;
     case "partnerProgress":
       return (
         event.percent === undefined ||
@@ -503,6 +506,12 @@ test("a stageEnd event pairs an id with a whole-millisecond duration", () => {
   expect(validateEvent(event)).toBe(true);
   expect(event.id).toBe("stage 2 / 2");
   expect(event.durationMs).toBe(512);
+});
+
+test("a partnerReached event has no field of its own", () => {
+  const event = buildPartnerReachedEvent();
+  expect(validateEvent(event)).toBe(true);
+  expect(event).toStrictEqual({ v: 1, type: "partnerReached" });
 });
 
 test("a partnerProgress event states the partner's figure, and none to clear it", () => {

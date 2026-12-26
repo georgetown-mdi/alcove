@@ -85,6 +85,10 @@ export interface ExchangeDriverEvents<
    * once the step ends. Reported by the console driver alone, from the CLI's
    * `ownProgress` event. Optional on both sides and never terminal. */
   onOwnProgress?: (shown: ShownStepProgress | undefined) => void;
+  /** The partner is online and no connection to it has opened yet. Reported by
+   * the console driver alone, from the CLI's `partnerReached` event. Optional
+   * on both sides and never terminal. */
+  onPartnerReached?: () => void;
   /** The partner's progress through its current crypto operation while this
    * party waits for it, an integer from 0 to 100, or `undefined` when the
    * figure no longer applies. Reported by the in-browser driver from core and

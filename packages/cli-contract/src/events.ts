@@ -47,6 +47,7 @@ export const EVENT_TYPES = [
   "stageEnd",
   "warning",
   "metrics",
+  "partnerReached",
   "partnerProgress",
   "ownProgress",
   "result",
@@ -212,6 +213,14 @@ export interface MetricsEvent extends EventBase {
   transportRetries: number;
   /** Connection re-establishment attempts. */
   reconnects: number;
+}
+
+/**
+ * The partner is online, and no connection to it has opened yet. See
+ * docs/spec/CLI_EVENTS.md#partnerreached.
+ */
+export interface PartnerReachedEvent extends EventBase {
+  type: "partnerReached";
 }
 
 /**
@@ -425,6 +434,7 @@ export type StreamEvent =
   | StageEndEvent
   | WarningEvent
   | MetricsEvent
+  | PartnerReachedEvent
   | PartnerProgressEvent
   | OwnProgressEvent
   | ResultEvent

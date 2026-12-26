@@ -1124,6 +1124,7 @@ async function openRunTransport(params: {
         ...build.webRtcDial.options,
         signal: interrupted.signal,
         onRegistered: onSignalingRegistered,
+        onPartnerReached: () => emit((e) => e.partnerReached()),
         onIdHeld: (notice) => {
           log.warn(notice);
           emit((e) => e.warning("coordinationIdHeld", notice));

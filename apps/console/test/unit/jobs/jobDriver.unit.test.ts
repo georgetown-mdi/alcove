@@ -145,6 +145,12 @@ describe("validateAndSanitizeEvent enforces the v1 vocabulary and sanitizes", ()
     expect(event?.durationMs).toBe(1234);
   });
 
+  test("relays a partnerReached event", () => {
+    expect(
+      validateAndSanitizeEvent({ v: 1, type: "partnerReached" }),
+    ).toStrictEqual({ v: 1, type: "partnerReached" });
+  });
+
   test("relays a partnerProgress event's figure as the integer it is", () => {
     expect(
       validateAndSanitizeEvent({ v: 1, type: "partnerProgress", percent: 40 }),

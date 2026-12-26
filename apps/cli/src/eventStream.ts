@@ -59,6 +59,7 @@ import type {
   MetricsEvent,
   OwnProgressEvent,
   PartnerProgressEvent,
+  PartnerReachedEvent,
   ResultEvent,
   StageEndEvent,
   StageEvent,
@@ -163,6 +164,11 @@ export function buildStageEndEvent(
     id: redactAndSanitizeForDisplay(id),
     durationMs: toStreamCount(durationMs),
   };
+}
+
+/** Build the event for a partner that is online with no connection open yet. */
+export function buildPartnerReachedEvent(): PartnerReachedEvent {
+  return { v: EVENT_STREAM_VERSION, type: "partnerReached" };
 }
 
 /**
@@ -651,6 +657,8 @@ export interface EventStreamEmitter {
   stages(stages: ExchangeStageDefinition[]): void;
   stage(id: string, label: string): void;
   stageEnd(id: string, durationMs: number): void;
+  /** The partner is online, before any connection to it has opened. */
+  partnerReached(): void;
   /** The partner's progress figure, or `undefined` to clear it. */
   partnerProgress(percent: number | undefined): void;
   /** What is shown of this party's own step, or `undefined` to clear it. */
@@ -721,6 +729,7 @@ function createEventStreamEmitter(
     stage: (id, label) => writer.emit(buildStageEvent(id, label)),
     stageEnd: (id, durationMs) =>
       writer.emit(buildStageEndEvent(id, durationMs)),
+    partnerReached: () => writer.emit(buildPartnerReachedEvent()),
     partnerProgress: (percent) =>
       writer.emit(buildPartnerProgressEvent(percent)),
     ownProgress: (shown) => writer.emit(buildOwnProgressEvent(shown)),

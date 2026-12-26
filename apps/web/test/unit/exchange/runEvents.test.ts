@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/core/exchange";
 import { ProcessState } from "@alcove/core/psi/participant";
 import { WARNING_SOURCES } from "@alcove/cli-contract";
 
@@ -8,6 +9,7 @@ import {
   createServerJobReattachDriver,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import {
+  currentStageLabel,
   initialRun,
   partnerProgressLabel,
   psiProgressLabel,
@@ -194,6 +196,20 @@ describe("buildRunEvents", () => {
     });
 
     expect(psiProgressLabel(state.run, new Date())).toBeUndefined();
+  });
+
+  test("a partner reached with no connection open replaces Getting ready until the first protocol stage", () => {
+    const { state, events } = seat();
+    expect(currentStageLabel(state.run)).toBe("Getting ready");
+
+    events.onPartnerReached?.();
+    expect(currentStageLabel(state.run)).toBe(
+      "Your partner is online. Trying to connect to them",
+    );
+
+    events.onStage(CONFIRMING_PROTOCOL_STAGE_ID);
+    expect(currentStageLabel(state.run)).toBe("Checking settings match");
+    expect(state.run.visits[0].label).toBe("Getting ready");
   });
 
   test("folds the partner's figure, and its clear, onto the run model", () => {

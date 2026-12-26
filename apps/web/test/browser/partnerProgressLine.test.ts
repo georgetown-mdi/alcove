@@ -13,6 +13,7 @@ import {
   runWithCompletion,
   runWithFailure,
   runWithPartnerProgress,
+  runWithPartnerReached,
   runWithPartnerWait,
   runWithPsiProgress,
   runWithStage,
@@ -69,6 +70,27 @@ test("a waiting party reads the partner's figure in its own status region", asyn
   expect(status?.getAttribute("aria-atomic")).toBe("true");
   expect(status?.textContent).toBe(
     "Waiting for your partner: their current calculation is 40% done",
+  );
+});
+
+test("a partner reached with no connection open replaces Getting ready in the announced label and the history", async () => {
+  expect(await mountedText(initialRun())).toContain("Getting ready");
+  const label = app.container.querySelector('[aria-live="polite"]');
+
+  app.render(
+    createElement(StatusPanel, {
+      run: runWithPartnerReached(initialRun()),
+      done: false,
+      halted: false,
+    }),
+  );
+  await vi.waitFor(() =>
+    expect(label?.textContent).toBe(
+      "Your partner is online. Trying to connect to them",
+    ),
+  );
+  expect(app.container.querySelector("ol")?.textContent).toBe(
+    "Your partner is online. Trying to connect to them",
   );
 });
 
