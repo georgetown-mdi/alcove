@@ -524,8 +524,8 @@ const HEADLINES: Record<RecordVerificationReport["outcome"], VerdictHeadline> =
       title: "Verification failed",
       detail:
         "A check below did not match. Either the exchange record was altered, " +
-        "or a file you supplied (an input, a result, or linkage terms) is not " +
-        "from this exchange. This check cannot tell which.",
+        "or one of the files it was checked with is not from this exchange. " +
+        "This check cannot tell which.",
     },
   };
 
@@ -635,8 +635,9 @@ const LOAD_AGREED_TERMS_FILE =
 // holds no readable copy is told so rather than sent there.
 const TERMS_NOT_CHECKED =
   `${LOAD_AGREED_TERMS_FILE}, to check the agreed-terms hash. With neither ` +
-  "copy, alcove record verify can check it from the signed receipt " +
-  "(--signed-record) and your configuration (--config-file).";
+  "copy, if the exchange signed a receipt, alcove record verify can check " +
+  "it from the signed receipt (--signed-record) and your configuration " +
+  "(--config-file).";
 
 /** Why a loaded agreed-terms file fails a verdict: a half it states
  * differently from another source, or, as `record-hash`, terms that do not give

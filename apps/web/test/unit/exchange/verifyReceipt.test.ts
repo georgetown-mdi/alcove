@@ -376,8 +376,9 @@ describe("verdictViewModel: no re-supply", () => {
     const report = await verifyExchangeRecord(record, keys, {});
     const view = verdictViewModel(report, [], false, false);
     expect(view.termsHash.explanation).toContain(
-      "alcove record verify can check it from the signed receipt " +
-        "(--signed-record) and your configuration (--config-file)",
+      "With neither copy, if the exchange signed a receipt, alcove record " +
+        "verify can check it from the signed receipt (--signed-record) and " +
+        "your configuration (--config-file)",
     );
   });
 
@@ -642,7 +643,7 @@ describe("verdictViewModel: the recorded result size", () => {
     const view = verdictViewModel(report, reconstructed.warnings);
     expect(view.headline.title).toBe("Verification failed");
     expect(view.headline.detail).toContain(
-      "the exchange record was altered, or a file",
+      "the exchange record was altered, or one of the files",
     );
     expect(view.headline.detail).toContain("This check cannot tell which");
   });
@@ -663,7 +664,7 @@ describe("verdictViewModel: the recorded result size", () => {
     const view = verdictViewModel(report, reconstructed.warnings);
     expect(view.headline.title).toBe("Verification failed");
     expect(view.headline.detail).toContain(
-      "the exchange record was altered, or a file",
+      "the exchange record was altered, or one of the files",
     );
     expect(view.headline.detail).toContain("This check cannot tell which");
   });

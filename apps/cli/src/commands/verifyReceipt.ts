@@ -484,11 +484,15 @@ function recordTermsRemediation(
         )}`;
   const file = `save either party's agreed-terms file ${place}`;
   if (signedRecordSupplied && !supplied.partnerTerms) return file;
+  if (supplied.partnerTerms)
+    return `${file}, or pass ${localTermsFlag(supplied)}`;
   const flags = [
-    ...(supplied.partnerTerms ? [] : ["--signed-record"]),
+    "--signed-record",
     ...(supplied.localTerms ? [] : [localTermsFlag(supplied)]),
   ];
-  return `${file}, or pass ${flags.join(" and ")}`;
+  return (
+    `${file}, or, if the exchange signed a receipt, pass ` + flags.join(" and ")
+  );
 }
 
 // What supplies the terms a signed receipt verified alone is still waiting on.
@@ -606,15 +610,9 @@ export function formatVerificationReport(
             "so the record was altered. The files you supplied check out."
         : !signatureFailed && resuppliedFilesAreFromAnotherRun(report)
           ? RESULT_FROM_ANOTHER_RUN_HEADLINE
-          : report.agreedTermsFileDifferences !== undefined
-            ? "VERIFICATION FAILED: a check below did not match. Either the " +
-              "exchange record was altered, or the agreed-terms file beside " +
-              "it, or an input, result, or terms file you supplied, is not " +
-              "from this exchange; this check cannot tell which."
-            : "VERIFICATION FAILED: a check below did not match. Either the " +
-              "exchange record was altered, or an input, result, or terms " +
-              "file you supplied is not from this exchange; this check " +
-              "cannot tell which.",
+          : "VERIFICATION FAILED: a check below did not match. Either the " +
+            "exchange record was altered, or one of the files it was checked " +
+            "with is not from this exchange; this check cannot tell which.",
     );
   else if (report.outcome === "incomplete")
     lines.push(

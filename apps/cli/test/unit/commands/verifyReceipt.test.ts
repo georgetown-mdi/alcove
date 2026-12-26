@@ -251,6 +251,11 @@ async function writeSignedRecord(
   return path;
 }
 
+const FAILED_HEADLINE =
+  "VERIFICATION FAILED: a check below did not match. Either the exchange " +
+  "record was altered, or one of the files it was checked with is not from " +
+  "this exchange; this check cannot tell which.";
+
 describe("formatVerificationReport", () => {
   const report = (
     outcome: RecordVerificationReport["outcome"],
@@ -288,8 +293,8 @@ describe("formatVerificationReport", () => {
   test("failed exits 65 and does not assert tamper", () => {
     const { lines, exitCode } = formatVerificationReport(report("failed"), []);
     expect(lines[0]).toMatch(/^VERIFICATION FAILED/);
-    // The message allows for a re-supply mismatch, not only tampering.
-    expect(lines[0]).toContain("is not from this exchange");
+    // The message allows for a file from another exchange, not only tampering.
+    expect(lines[0]).toBe(FAILED_HEADLINE);
     expect(lines.join("\n")).toContain(
       "commitment localPayloadSent: DOES NOT MATCH",
     );
@@ -1861,7 +1866,8 @@ describe("handler", () => {
     // The remediation names what is missing rather than the config already
     // passed on this command line.
     expect(lines[termsAt]).toContain(
-      "or pass --signed-record and a --config-file that defines linkage_terms",
+      "or, if the exchange signed a receipt, pass --signed-record and a " +
+        "--config-file that defines linkage_terms",
     );
   });
 
@@ -1941,8 +1947,9 @@ describe("handler", () => {
       expect(exits).toEqual([]);
       expect(stderr).toContain("rec.terms.json is not valid");
       expect(stdout).toContain(
-        `agreed-terms hash: not checked (${saveTermsFile(recordPath)}, or ` +
-          "pass --signed-record and --config-file)",
+        `agreed-terms hash: not checked (${saveTermsFile(recordPath)}, or, ` +
+          "if the exchange signed a receipt, pass --signed-record and " +
+          "--config-file)",
       );
       expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
     });
@@ -1977,8 +1984,9 @@ describe("handler", () => {
       expect(stderr).toContain("rec.terms.json is not valid");
       expect(stderr).not.toContain("\u001b");
       expect(stdout).toContain(
-        `agreed-terms hash: not checked (${saveTermsFile(recordPath)}, or ` +
-          "pass --signed-record and --config-file)",
+        `agreed-terms hash: not checked (${saveTermsFile(recordPath)}, or, ` +
+          "if the exchange signed a receipt, pass --signed-record and " +
+          "--config-file)",
       );
       expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
     });
@@ -1998,8 +2006,9 @@ describe("handler", () => {
         `rec.terms.json is larger than ${MAX_AGREED_TERMS_FILE_BYTES} bytes`,
       );
       expect(stdout).toContain(
-        `agreed-terms hash: not checked (${saveTermsFile(recordPath)}, or ` +
-          "pass --signed-record and --config-file)",
+        `agreed-terms hash: not checked (${saveTermsFile(recordPath)}, or, ` +
+          "if the exchange signed a receipt, pass --signed-record and " +
+          "--config-file)",
       );
       expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
     });
@@ -2014,8 +2023,9 @@ describe("handler", () => {
       expect(exits).toEqual([]);
       expect(stderr).toContain("is not a regular file");
       expect(stdout).toContain(
-        `agreed-terms hash: not checked (${saveTermsFile(recordPath)}, or ` +
-          "pass --signed-record and --config-file)",
+        `agreed-terms hash: not checked (${saveTermsFile(recordPath)}, or, ` +
+          "if the exchange signed a receipt, pass --signed-record and " +
+          "--config-file)",
       );
       expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
     });
@@ -2075,13 +2085,7 @@ describe("handler", () => {
           "signed receipt",
       );
       expect(stdout).not.toContain("its copy of your terms");
-      expect(stdout).toMatch(/^VERIFICATION FAILED/);
-      // The command found the file itself, so the headline names it apart
-      // from the files the operator supplied.
-      expect(stdout).toContain(
-        "or the agreed-terms file beside it, or an input, result, or terms " +
-          "file you supplied, is not from this exchange",
-      );
+      expect(stdout.split("\n")[0]).toBe(FAILED_HEADLINE);
       expect(exitCode).toBe(RECEIPT_VERIFICATION_FAILED_EXIT_CODE);
     });
 
@@ -2206,8 +2210,9 @@ describe("handler", () => {
       });
       expect(stderr).not.toContain("terms.json");
       expect(stdout).toContain(
-        `agreed-terms hash: not checked (${saveTermsFile(recordPath)}, or ` +
-          "pass --signed-record and --config-file)",
+        `agreed-terms hash: not checked (${saveTermsFile(recordPath)}, or, ` +
+          "if the exchange signed a receipt, pass --signed-record and " +
+          "--config-file)",
       );
     });
   });
