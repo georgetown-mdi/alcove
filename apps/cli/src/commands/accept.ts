@@ -3789,6 +3789,9 @@ async function runAcceptedExchange(
       }),
     ]);
   }
+  // Ahead of the first write; the run's own check of the folder comes after
+  // the pin, the signing settings and any new signing key are written.
+  if (ready.output !== undefined) preflightOutputFolder(ready.output, log);
   const signsWith = await signing?.signsWith();
   // A kept configuration takes the pin here, before the run contacts
   // anything, as the offline acceptance's does: the run touches a kept

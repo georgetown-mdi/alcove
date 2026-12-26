@@ -3058,6 +3058,30 @@ describe("alcove accept over a kept configuration and its key file", () => {
       },
     );
 
+    test("a first online run whose output folder is a file is refused before the pin or a signing key is written", async () => {
+      for (const [name, value] of Object.entries(configHomeVariables(dir)))
+        vi.stubEnv(name, value);
+      const files = keptFiles({ keyFile: false });
+      const output = path.join(dir, "results.csv");
+      fs.writeFileSync(output, "");
+      const input = inputFile();
+      const before = fs.readdirSync(dir).sort();
+      const { exitCalls, stderr } = await accept(
+        files,
+        signingToken(),
+        "yes",
+        { url: "sftp://sftp.example.org/drop", input, output },
+        {},
+        "yes",
+      );
+      expect(promptConfirmMock).toHaveBeenCalledWith(OFFER_QUESTION);
+      expect(exitCalls).toEqual([[64]]);
+      expect(stderr).toContain("is a file, not a folder");
+      expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+      expect(fs.readFileSync(files.configFile, "utf8")).toBe(files.config);
+      expect(fs.readdirSync(dir).sort()).toEqual(before);
+    });
+
     test("--identity-file named with a .. through a missing folder is read where it resolves", async () => {
       const identityFile = path.join(dir, "signing-identity.json");
       saveSigningIdentity(
