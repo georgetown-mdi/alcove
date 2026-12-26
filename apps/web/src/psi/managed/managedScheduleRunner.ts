@@ -237,6 +237,9 @@ export interface ManagedScheduleTickEntry {
   /** Fully-elapsed windows the catch-up walk counted as missed before any
    * attempt. */
   caughtUpMisses: number;
+  /** Fully-elapsed windows the catch-up walk passed uncounted because a
+   * setting holds the runs, absent where it passed none. */
+  heldWindows?: number;
   /** Attempts made inside the due window. */
   attempts: number;
   /** The window's disposition, absent where the wake neither occupied nor
@@ -377,7 +380,14 @@ async function occupyDueWindow(
     // this write is the shape that arrives here with no schedule at all.
     if (claimed.schedule === undefined)
       return { ...entry, skipped: "plan-moved" };
-    if (held) return { ...entry, skipped: "setting-held" };
+    if (held)
+      return {
+        ...entry,
+        skipped: "setting-held",
+        ...(catchUp.unattemptedWindows > 0 && {
+          heldWindows: catchUp.unattemptedWindows,
+        }),
+      };
     planned = claimed.schedule;
   }
 

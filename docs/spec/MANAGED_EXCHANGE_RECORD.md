@@ -2042,7 +2042,8 @@ bookkeeping the window just wrote -- `lastRun`, the schedule's
 its own is persisted: whether a state has already been announced is held **only**
 in the running app runtime, so a relaunched runtime can raise a standing state's
 notification once more and no stored field can disagree with the bookkeeping the
-next visit reads.
+next visit reads. The notification of a window passed while [a setting holds the
+runs](#a-setting-no-run-can-use) is derived from that setting instead.
 
 An absent Notification API, a refused permission, and a failing show each
 produce no notification and no error; an installed runtime with no

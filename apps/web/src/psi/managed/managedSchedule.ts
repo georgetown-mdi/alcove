@@ -96,6 +96,9 @@ interface ManagedScheduleCatchUp {
   /** How many fully-elapsed windows passed unattempted -- one miss each,
    * whichever side was absent. Zero when the wake found nothing elapsed. */
   missedWindows: number;
+  /** How many fully-elapsed windows with no recorded run the walk passed as
+   * `"unattempted"`. */
+  unattemptedWindows: number;
   /** The window to attempt immediately: the first window not yet closed, when
    * `now` falls inside it and no recorded success has already satisfied it.
    * Absent when that window has not opened yet. */
@@ -436,6 +439,7 @@ export function catchUpManagedSchedule(
       ? 0
       : schedule.consecutiveMisses;
   let missedWindows = 0;
+  let unattemptedWindows = 0;
   // The close of the most recent elapsed window that passed unattempted;
   // cleared by a later elapsed window whose own recorded bookkeeping stands
   // instead.
@@ -456,7 +460,7 @@ export function catchUpManagedSchedule(
       else if (unrecorded === "missed") {
         missedWindows += 1;
         caughtUpClosesAtMs = resume.closesAtMs;
-      }
+      } else unattemptedWindows += 1;
     }
     consecutiveMisses = nextConsecutiveMisses(
       consecutiveMisses,
@@ -478,6 +482,7 @@ export function catchUpManagedSchedule(
     fromNextWindow: schedule.nextWindow,
     fromConsecutiveMisses: schedule.consecutiveMisses,
     missedWindows,
+    unattemptedWindows,
     ...(dueWindow !== undefined ? { dueWindow } : {}),
     ...(caughtUpClosesAtMs !== undefined
       ? {

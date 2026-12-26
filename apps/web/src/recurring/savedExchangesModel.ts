@@ -34,6 +34,7 @@ import {
 import { managedExchangeLapsed } from "@psi/managed/managedExpiry";
 import { managedRunHold } from "@psi/managed/managedRunHold";
 import { raisedStandingCondition } from "@psi/managed/managedRecordLastRun";
+import { runHoldRowLine } from "@psi/managed/managedRunHoldLine";
 import { turnKeyFailureText } from "@psi/transport/providerTurn";
 
 import { dateLabel, dateTimeLabel } from "@psi/formatting";
@@ -47,7 +48,6 @@ import {
   scheduleDueLine,
   scheduleDueness,
 } from "./scheduleSurfacingModel";
-import { runHoldRowLine } from "./managedRunHoldModel";
 
 import type {
   ManagedElsewhereChannel,

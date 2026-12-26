@@ -20,6 +20,7 @@ import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
 import { managedRunHold } from "@psi/managed/managedRunHold";
 import { matchingKeyTurnedOffByWrite } from "@psi/managed/managedRecordTerms";
 import { requestRunInputPermission } from "@psi/managed/managedInputHandle";
+import { runHoldTitle } from "@psi/managed/managedRunHoldLine";
 
 import {
   automaticBackupOnMarker,
@@ -48,8 +49,8 @@ import {
   recordedRunFailure,
 } from "./managedRunLaunchModel";
 import { TermsChangeQuestion, TermsProposalPanel } from "./ManagedTermsChange";
-import { runHoldMessage, runHoldTitle } from "./managedRunHoldModel";
 import { RUN_IN_FLIGHT_EXPORT_NOTE } from "./managedCronExportModel";
+import { runHoldMessage } from "./managedRunHoldModel";
 
 import {
   BackupPanel,

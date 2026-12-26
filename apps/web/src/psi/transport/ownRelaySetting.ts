@@ -27,6 +27,10 @@ import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 import type { RelayLocator } from "./rendezvous";
 import type { TurnProviderEntry } from "@alcove/connection-settings/connection";
 
+/** The Connection settings field each relay url list is entered in. */
+export const RELAY_URL_FIELD_LABELS: Readonly<Record<"turn" | "stun", string>> =
+  { turn: "TURN server urls", stun: "STUN server urls" };
+
 /** The Connection settings field holding an exchange's own WebSocket relay
  * url. */
 export const WEBSOCKET_RELAY_URL_LABEL = "WebSocket relay url";

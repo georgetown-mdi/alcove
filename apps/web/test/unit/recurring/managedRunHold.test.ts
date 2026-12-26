@@ -13,14 +13,11 @@ import {
   parseManagedExchangeRecord,
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
-import {
-  runHoldMessage,
-  runHoldRowLine,
-  runHoldTitle,
-} from "@recurring/managedRunHoldModel";
+import { runHoldRowLine, runHoldTitle } from "@psi/managed/managedRunHoldLine";
 import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import { managedRunHold } from "@psi/managed/managedRunHold";
 import { readManagedCommandLinePairImport } from "@psi/managed/managedCommandLineImport";
+import { runHoldMessage } from "@recurring/managedRunHoldModel";
 import { savedExchangeRow } from "@recurring/savedExchangesModel";
 
 import { HELD_RECORD_CASES, heldRecordFields } from "../../utils/heldRecords";

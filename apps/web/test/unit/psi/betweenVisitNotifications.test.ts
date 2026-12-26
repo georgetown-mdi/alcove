@@ -5,6 +5,7 @@ import { providerTurnMintError } from "../../../src/psi/transport/providerTurn.j
 import { raiseBetweenVisitNotices } from "../../../src/psi/managed/managedScheduleRuntime.js";
 import { rerunFailureLastRun } from "../../../src/psi/managed/managedRun.js";
 
+import { heldRecordFields } from "../../utils/heldRecords";
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 
 import type {
@@ -262,6 +263,50 @@ describe("raiseBetweenVisitNotices: a Cloudflare TURN key the runs cannot mint f
       announced,
       boundary.seams,
     );
+
+    expect(boundary.shown).toEqual([]);
+  });
+});
+
+describe("raiseBetweenVisitNotices: windows passed while a setting holds the runs", () => {
+  const held = record(heldRecordFields("a url in its own relay"));
+  const passed = (heldWindows: number) => [
+    entry({ attempts: 0, skipped: "setting-held", heldWindows }),
+  ];
+  const between = [entry({ attempts: 0, skipped: "not-due" })];
+  const insideWindow = [entry({ attempts: 0, skipped: "setting-held" })];
+
+  test("the first is announced, and neither the second nor a wake between", async () => {
+    const boundary = notifier();
+    boundary.store(held);
+
+    await raiseBetweenVisitNotices(insideWindow, announced, boundary.seams);
+    expect(boundary.shown).toEqual([]);
+    await raiseBetweenVisitNotices(passed(1), announced, boundary.seams);
+    expect(boundary.shown).toHaveLength(1);
+    await raiseBetweenVisitNotices(between, announced, boundary.seams);
+    await raiseBetweenVisitNotices(insideWindow, announced, boundary.seams);
+    await raiseBetweenVisitNotices(passed(1), announced, boundary.seams);
+
+    expect(boundary.shown.map((notice) => notice.kind)).toEqual([
+      "setting-held",
+    ]);
+  });
+
+  test("three passed at one wake are announced once", async () => {
+    const boundary = notifier();
+    boundary.store(held);
+
+    await raiseBetweenVisitNotices(passed(3), announced, boundary.seams);
+
+    expect(boundary.shown).toHaveLength(1);
+  });
+
+  test("nothing is announced with notifications off", async () => {
+    const boundary = notifier({ armed: false });
+    boundary.store(held);
+
+    await raiseBetweenVisitNotices(passed(1), announced, boundary.seams);
 
     expect(boundary.shown).toEqual([]);
   });

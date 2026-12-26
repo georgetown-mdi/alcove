@@ -554,6 +554,9 @@ fires for each of these:
   exchange that never saved its rotated secret, or a restore from a backup, it
   names the cause and the re-invite, once (see [A missed window is neither
   desync nor attack](#a-missed-window-is-neither-desync-nor-attack)).
+- **A window passed while a setting held the runs.** Sent once, however many
+  windows pass, it names the setting and the step (see [When a setting holds the
+  runs](#when-a-setting-holds-the-runs)).
 - **A run failed and needs you.** The title says what comes next, and the text
   says what happened and the step. At your next visit, the recurring exchanges
   list names the cause.

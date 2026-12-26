@@ -13,13 +13,14 @@ import {
   resolveInviterSignalingAddress,
 } from "@psi/transport/signalingAddress";
 import {
-  coordinationServerFormMessage,
-  parseCoordinationServerUrl,
-} from "@psi/transport/coordinationServerSetting";
-import {
+  RELAY_URL_FIELD_LABELS,
   parseRelayUrlLines,
   parseWebSocketRelayUrl,
 } from "@psi/transport/ownRelaySetting";
+import {
+  coordinationServerFormMessage,
+  parseCoordinationServerUrl,
+} from "@psi/transport/coordinationServerSetting";
 import {
   runNeedsTurnToken,
   turnProviderTokenProblem,
@@ -104,10 +105,6 @@ export function connectionSettingsTextFrom(
     defaultRelayOn: record.defaultRelayOn === true,
   };
 }
-
-/** The Connection settings field each relay url list is entered in. */
-export const RELAY_URL_FIELD_LABELS: Readonly<Record<"turn" | "stun", string>> =
-  { turn: "TURN server urls", stun: "STUN server urls" };
 
 /** What every message on held runs says is held, before its fix. */
 export const HELD_RUNS =

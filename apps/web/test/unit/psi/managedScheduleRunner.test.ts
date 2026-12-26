@@ -1917,6 +1917,7 @@ describe("records the tick leaves alone", () => {
       const { entry, runner } = await tickOne(recordWith(fields));
       expect(entry.skipped).toBe("setting-held");
       expect(entry.disposition).toBeUndefined();
+      expect(entry.heldWindows).toBeUndefined();
       expect(attempted).toBe(0);
       expect(runner.advances).toHaveLength(0);
     },
@@ -1943,7 +1944,7 @@ describe("records the tick leaves alone", () => {
     { passed: 3, wakeAt: "2026-01-21T09:00:00.000Z", week: 27 },
   ])(
     "a held record, over $passed elapsed windows, counting none as missed",
-    async ({ wakeAt, week }) => {
+    async ({ passed, wakeAt, week }) => {
       const nextWindow = `2026-01-${week}T14:00:00.000Z`;
       const held = recordWith({
         ...heldRecordFields("a url in its own relay"),
@@ -1960,7 +1961,11 @@ describe("records the tick leaves alone", () => {
         caughtUpMisses: 0,
         attempts: 0,
         skipped: "setting-held",
+        heldWindows: passed,
       });
+      const [between] = await tickManagedSchedules(waiting.seams);
+      expect(between.skipped).toBe("not-due");
+      expect(between.heldWindows).toBeUndefined();
       const stored = waiting.stored.get(held.id);
       if (stored === undefined) throw new Error("the record is stored");
       expect(stored).toEqual({
