@@ -45,6 +45,8 @@ Ahead of it run the `--event-stream` fd-3 preflight, the configuration and key-f
 After it run the checks that need the network -- the first-use host-key probe and the operator's confirmation, then the protocol run, whose connect verifies a pinned host key and whose key exchange and terms agreement involve the partner.
 `runProtocol` repeats its local checks before it connects, so an input that changes after the call, such as a shared secret expiring in the interval, is refused after it.
 A block with `mode: create`, which 0.9.0-beta.1 and 0.9.0-beta.2 called from `alcove invite`, is read and sends nothing from any command: every command connects to, or names in an invitation, the static fields beside it.
+`alcove config show` and the console do not say that such a block has no effect; only `alcove invite` at the command line does.
+A `REPLACE_WITH_...` placeholder left in the block still stops `alcove exchange`, as in any other connection setting.
 
 An online `alcove invite` or `alcove accept`, and a zero-setup run, send the same call (`wakeServerThrough`) from the block `--server-provision` states, its auth `@path` references read at argument parsing, before an invitation is printed or any file written.
 Without that flag, an online `alcove accept` over a kept configuration whose SFTP host and port are the ones it connects to (`namesKeptSftpServer`) sends the call from that configuration's block, unless it states `mode: create`, its auth `@path` references read before the terms are shown.

@@ -12,7 +12,6 @@ import {
   invitationFrom,
   startCli,
 } from "@alcove/testkit/cliParty";
-import { CONFIG_SETTING_PROBLEM_TEXT } from "@alcove/cli-contract";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
@@ -184,7 +183,7 @@ test("a kept SFTP file with a remote folder of its own is offered the key", asyn
   expect(offer.lines.join(" ")).not.toMatch(CHECK_FOLDER);
 });
 
-test("each setting of a kept file's provision block with mode create is listed as one a run does not read", async () => {
+test("no setting of a kept file's provision block with mode create is listed with a problem", async () => {
   const dataRoot = startConsole();
   fs.writeFileSync(path.join(dataRoot, "input.csv"), CSV);
   await alcove(
@@ -210,10 +209,10 @@ test("each setting of a kept file's provision block with mode create is listed a
 
   const answer = await fetchWorkingFolderSettings(routeFetch);
   if (answer.kind !== "shown") throw new Error(`not shown: ${answer.kind}`);
-  const withProblems = keptSettingGroups(answer.settings).connection.filter(
-    ({ problems }) => problems.length > 0,
+  const provisionRows = keptSettingGroups(answer.settings).connection.filter(
+    ({ key }) => key.startsWith("connection.server.provision."),
   );
-  expect(withProblems).toEqual(
+  expect(provisionRows).toEqual(
     [
       ["mode", "create"],
       ["host", "api.kept.test"],
@@ -221,7 +220,7 @@ test("each setting of a kept file's provision block with mode create is listed a
     ].map(([key, value]) => ({
       key: `connection.server.provision.${key}`,
       value,
-      problems: [CONFIG_SETTING_PROBLEM_TEXT.unread],
+      problems: [],
     })),
   );
 });

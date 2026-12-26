@@ -244,8 +244,11 @@ describe("alcove config show --json", () => {
     });
   });
 
-  test("marks each setting of a provision block with mode create as unread, and none of a start block", async () => {
-    const problemsWithMode = async (mode: string) => {
+  test("states no problem on any setting of a provision block with mode create", async () => {
+    for (const [field, auth] of [
+      ["bearer", { bearer: "@./absent" }],
+      ["password", { username: "agency", password: "@./absent" }],
+    ] as Array<[string, object]>) {
       writeConfig({
         connection: {
           channel: "sftp",
@@ -253,29 +256,23 @@ describe("alcove config show --json", () => {
             host: "sftp.example.org",
             username: "agency",
             provision: {
-              mode,
+              mode: "create",
               host: "api.example.org",
               path: "/sftp",
-              auth: { username: "agency", password: "@./absent" },
+              auth,
             },
           },
         },
         linkage_terms: LINKAGE_TERMS,
       });
-      return Object.fromEntries(
-        (await showJson()).settings
-          .filter((setting) => setting.problems !== undefined)
-          .map((setting) => [setting.key, setting.problems]),
-      );
-    };
-    expect(await problemsWithMode("create")).toEqual({
-      "connection.server.provision.mode": ["unread"],
-      "connection.server.provision.host": ["unread"],
-      "connection.server.provision.path": ["unread"],
-      "connection.server.provision.auth.username": ["unread"],
-      "connection.server.provision.auth.password": ["unread"],
-    });
-    expect(await problemsWithMode("start")).toEqual({});
+      const output = await showJson();
+      expect(
+        settingAt(output, `connection.server.provision.auth.${field}`)?.secret,
+      ).toBe("present");
+      expect(
+        output.settings.filter((setting) => setting.problems !== undefined),
+      ).toEqual([]);
+    }
   });
 
   test("uses only the sources and problems the contract declares", async () => {

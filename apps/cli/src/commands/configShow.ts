@@ -32,6 +32,7 @@ import {
   type CredentialFields,
 } from "../literalCredentials";
 import { addLoggingOptions, configFileFlag } from "../optionDefinitions";
+import { PROVISION_AUTH_SETTING_NAMES } from "../util/atSignRefs";
 import { asciiSafeJsonText } from "../util/jsonLine";
 import { runOrExit } from "../util/exit";
 
@@ -223,8 +224,9 @@ function isWithin(field: string, key: string): boolean {
 }
 
 /** The problems the checks below find by key, each at a key the schema names,
- * which holds no colon. One at a block's key is each of its settings'. A
- * placeholder is found in a setting's own value. */
+ * which holds no colon. A placeholder is found in a setting's own value.
+ * A `server.provision` block with `mode: create` is not reported unread:
+ * removing its `mode` alone leaves a block whose endpoint every run calls. */
 function problemsByKey(
   spec: ExchangeSpec,
   injectedKeys: readonly string[],
@@ -235,8 +237,10 @@ function problemsByKey(
     found.push({ field: configField, problem: "typedCredential" });
   for (const key of injectedKeys)
     found.push({ field: `authentication.${key}`, problem: "ignored" });
+  const provisionAuth: string[] = Object.values(PROVISION_AUTH_SETTING_NAMES);
   for (const field of settingsUnreadBy(spec, {}))
-    found.push({ field, problem: "unread" });
+    if (!provisionAuth.includes(field))
+      found.push({ field, problem: "unread" });
   return found;
 }
 
@@ -319,9 +323,7 @@ export function configSettings(configFile: string): ConfigShowSetting[] {
   return settings.map((shown) => {
     if (shown.source === "default") return shown;
     const own = problems
-      .filter(
-        ({ field }) => isWithin(field, shown.key) || isWithin(shown.key, field),
-      )
+      .filter(({ field }) => isWithin(field, shown.key))
       .map(({ problem }) => problem);
     if (holdingPlaceholder.has(shown)) own.unshift("placeholder");
     return own.length === 0 ? shown : { ...shown, problems: [...new Set(own)] };
