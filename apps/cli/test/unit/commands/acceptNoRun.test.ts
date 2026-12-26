@@ -2175,7 +2175,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       "the command below, with PATH replaced by that path, has made the key " +
       "there.";
     const makeKeyCommand =
-      "  alcove identity fingerprint --identity-file PATH --identity " +
+      "  alcove signing fingerprint --identity-file PATH --identity " +
       pathAsShellWord("Agency B");
 
     /** A shared folder of its own, and the flags that keep the files in it. */
@@ -3124,7 +3124,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
           `signing.identity_file in ${configFile} names, so nothing was ` +
           "written. Create one there with the command below, then run this " +
           "command again.\n" +
-          `  alcove identity fingerprint --config-file=${pathAsShellWord(configFile)}\n`,
+          `  alcove signing fingerprint --config-file=${pathAsShellWord(configFile)}\n`,
       },
       {
         file: "malformed",
@@ -3212,7 +3212,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
           ", the default location for your signing identity, so nothing was " +
           "written. Create one there with the command below, then run this " +
           "command again.\n" +
-          `  alcove identity fingerprint --config-file=${pathAsShellWord(options.configFile)}\n`,
+          `  alcove signing fingerprint --config-file=${pathAsShellWord(options.configFile)}\n`,
       );
       expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
       expect(fs.existsSync(options.keyFile)).toBe(false);
@@ -3984,7 +3984,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
         says:
           "the path --identity-file names, so nothing was written. Create " +
           "one there with the command below, then run this command again.\n" +
-          "  alcove identity fingerprint --identity-file=",
+          "  alcove signing fingerprint --identity-file=",
       },
       {
         file: "malformed",
@@ -4042,7 +4042,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
           `identity for "Agency B" at another path with the command below, ` +
           "with PATH replaced by that path, and name that path in " +
           "--identity-file.\n" +
-          "  alcove identity fingerprint --identity-file PATH --identity " +
+          "  alcove signing fingerprint --identity-file PATH --identity " +
           `${pathAsShellWord("Agency B")}\n`,
       );
       expect(stderr).not.toContain("signs receipts");
@@ -4272,7 +4272,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
           const { stderr } = await refusedHandler(argv);
           expect(pastedCalls(commandLines(stderr))).toEqual([
             [
-              "identity",
+              "signing",
               "fingerprint",
               `--identity-file=${identityPath}`,
               "--identity",
@@ -4427,7 +4427,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
             expect(exitCalls).toEqual([[64]]);
             expect(pastedCalls(commandLines(stderr))).toEqual([
               [
-                "identity",
+                "signing",
                 "fingerprint",
                 `--identity-file=${shown(identityPath)}`,
                 "--identity",
@@ -4476,7 +4476,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
             );
             expect(pastedCalls(commandLines(stderr))).toEqual([
               [
-                "identity",
+                "signing",
                 "fingerprint",
                 "--identity-file",
                 "PATH",

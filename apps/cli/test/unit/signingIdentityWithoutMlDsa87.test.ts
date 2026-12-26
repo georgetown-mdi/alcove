@@ -19,7 +19,7 @@ import { configureLogging } from "../../src/util/logging";
 import { snapshotDiagnosticSinkAndLevel } from "../loggingTestSupport";
 
 // A signing run whose identity has no ML-DSA-87 key logs one info line naming
-// 'alcove identity fingerprint --upgrade', only where the runtime signs with ML-DSA-87
+// 'alcove signing fingerprint --upgrade', only where the runtime signs with ML-DSA-87
 // (docs/CLI.md, "Upgrading to ML-DSA-87"). The probe is injected.
 
 const SIGNS: MlDsa87Support = {
@@ -85,7 +85,7 @@ describe("the line about a signing identity without an ML-DSA-87 key", () => {
     expect(lines[0]).toContain("[INFO]");
     expect(lines[0]).toContain(SIGNING_IDENTITY_WITHOUT_ML_DSA_87_NOTICE);
     expect(SIGNING_IDENTITY_WITHOUT_ML_DSA_87_NOTICE).toContain(
-      "'alcove identity fingerprint --upgrade'",
+      "'alcove signing fingerprint --upgrade'",
     );
   });
 

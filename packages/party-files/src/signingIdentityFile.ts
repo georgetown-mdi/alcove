@@ -253,7 +253,7 @@ function identityFormatVersionError(
 
 /** The command that replaces the identity at `identityPath`, to copy. */
 function replaceIdentityCommand(identityPath: string): string {
-  return `alcove identity fingerprint --identity-file=${shownCommandArgument(identityPath)} --force --identity NAME`;
+  return `alcove signing fingerprint --identity-file=${shownCommandArgument(identityPath)} --force --identity NAME`;
 }
 
 function replaceIdentityStep(): string {

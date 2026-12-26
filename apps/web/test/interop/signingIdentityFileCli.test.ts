@@ -27,7 +27,7 @@ import type { CliRun } from "@alcove/testkit/cliParty";
 /**
  * A signing identity moved between the browser's store and the real `alcove`:
  * the file the browser offers when it makes an identity loads in the command
- * line under the same fingerprint, and the file `alcove identity fingerprint` makes
+ * line under the same fingerprint, and the file `alcove signing fingerprint` makes
  * loads in the browser under the fingerprint the command line printed.
  */
 
@@ -43,7 +43,7 @@ afterEach(() => {
   rmSync(workdir, { recursive: true, force: true });
 });
 
-/** The fingerprint `alcove identity fingerprint` printed: its one line of that shape. */
+/** The fingerprint `alcove signing fingerprint` printed: its one line of that shape. */
 function printedFingerprint(run: CliRun): string {
   const lines = run.output
     .split("\n")
@@ -58,13 +58,7 @@ async function fingerprintOf(
   extra: Array<string> = [],
 ): Promise<string> {
   const run = await startCli({
-    args: [
-      "identity",
-      "fingerprint",
-      "--identity-file",
-      identityPath,
-      ...extra,
-    ],
+    args: ["signing", "fingerprint", "--identity-file", identityPath, ...extra],
     cwd: workdir,
     timeoutMs: 60_000,
   });

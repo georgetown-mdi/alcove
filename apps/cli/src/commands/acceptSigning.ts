@@ -204,7 +204,7 @@ function acceptWrongNameRefusal(params: {
   return withCommandsToCopy(
     keepOperatorSuppliedText(new UsageError(message.text), message),
     [
-      "alcove identity fingerprint --identity-file PATH --identity " +
+      "alcove signing fingerprint --identity-file PATH --identity " +
         shownCommandArgument(termsIdentity),
     ],
   );
@@ -236,7 +236,7 @@ export function partnerSigningUnknownLine(configPath: string): string {
  * The file is loaded as `alcove invite` loads a configuration's
  * ({@link loadExistingCertificateModeIdentity}), so one that is malformed,
  * unreadable, or bound to a name other than `termsIdentity` is refused. A
- * missing one is refused too, naming the `alcove identity fingerprint` command
+ * missing one is refused too, naming the `alcove signing fingerprint` command
  * that creates it.
  *
  * @throws {UsageError} for a missing, malformed, unreadable, or wrongly named
@@ -461,7 +461,7 @@ function acceptKeyWriteRefusal(
     return (
       refusal &&
       withCommandsToCopy(refusal, [
-        "alcove identity fingerprint --identity-file PATH --identity " +
+        "alcove signing fingerprint --identity-file PATH --identity " +
           shownCommandArgument(termsIdentity),
       ])
     );
@@ -677,7 +677,7 @@ interface AcceptIdentityFile {
  * loads a configuration's ({@link loadExistingCertificateModeIdentity}): a
  * file that is malformed, unreadable, or bound to a name other than
  * `termsIdentity` is refused. Where no file is there, `whenMissing` decides:
- * `refuse`, naming the `alcove identity fingerprint` command that creates
+ * `refuse`, naming the `alcove signing fingerprint` command that creates
  * one, or `findNone`, undefined. The refusals name `shownFile` and where its
  * path came from (`namedBy`).
  *
@@ -720,10 +720,10 @@ async function loadAcceptSigningIdentity(
     keepOperatorSuppliedText(new UsageError(message.text), message),
     [
       namedBy === "flag"
-        ? `alcove identity fingerprint --identity-file=${shownCommandArgument(
+        ? `alcove signing fingerprint --identity-file=${shownCommandArgument(
             shownFile,
           )} --identity ${shownCommandArgument(termsIdentity)}`
-        : `alcove identity fingerprint${configFileArgument(configPath)}`,
+        : `alcove signing fingerprint${configFileArgument(configPath)}`,
     ],
   );
 }

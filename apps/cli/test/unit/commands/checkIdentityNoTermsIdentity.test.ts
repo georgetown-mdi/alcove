@@ -65,7 +65,7 @@ test("an older-format identity under terms that name no identity gets the replac
         kind: "runCommand",
         command: [
           "alcove",
-          "identity",
+          "signing",
           "fingerprint",
           `--config-file=${configFile}`,
           "--force",

@@ -30,7 +30,7 @@ import { openInputSource } from "./util/dataIo";
  * stage downstream would otherwise accept it as a real, if empty, run (see the
  * thrown message below); the refusal is unconditional rather than a warning.
  *
- * `receipt verify` does NOT come through here: its result CSV is legitimately
+ * `record verify` does NOT come through here: its result CSV is legitimately
  * empty for a zero-match exchange.
  *
  * A header that lost a control character at the parse

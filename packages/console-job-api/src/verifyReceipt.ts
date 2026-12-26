@@ -16,7 +16,7 @@ import {
 
 import type { JobInputFileReference } from "./intentSchemas.ts";
 
-/** The files `alcove receipt verify` reads, each named by a path in the
+/** The files `alcove record verify` reads, each named by a path in the
  * working folder. */
 export const VERIFY_FILE_FIELDS = [
   "record",

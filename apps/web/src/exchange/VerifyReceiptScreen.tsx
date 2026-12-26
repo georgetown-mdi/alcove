@@ -126,7 +126,7 @@ const DROPZONE_KINDS = {
     maxSize: MAX_JSON_FILE_BYTES,
     noun: "json",
   },
-  // The bound `alcove receipt verify` reads the same file under.
+  // The bound `alcove record verify` reads the same file under.
   terms: {
     accept: ["application/json", "text/json"],
     maxSize: MAX_AGREED_TERMS_FILE_BYTES,

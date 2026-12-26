@@ -83,7 +83,7 @@ each overwriting by design.
 A rotating key file and a regenerated or upgraded signing identity are written
 through a symlink at their path to the file it names, as
 [Rewriting a secret file](#rewriting-a-secret-file) sets out.
-An upgraded signing identity (`alcove identity fingerprint --upgrade`) is written only
+An upgraded signing identity (`alcove signing fingerprint --upgrade`) is written only
 when the file still holds the bytes the upgrade read, compared just before the
 temp file is written, and read through a link at the path. The comparison is best-effort: a write landing between it
 and the rename is still replaced.
@@ -214,7 +214,7 @@ one writer (`rewriteFileOwnerOnly`, `packages/party-files/src/fileUtils.ts`): ea
 the key file a run makes -- the rotation-in-flight marker, the rotated key, the
 marker's removal, the write that drops the previous secret, and the one that
 clears a pending relay registration -- the key file `alcove accept` replaces
-in a kept configuration, and the identity `alcove identity fingerprint --force`
+in a kept configuration, and the identity `alcove signing fingerprint --force`
 regenerates or `--upgrade` upgrades.
 
 - **A symlink is written through.** The path is resolved, every link followed,
@@ -230,7 +230,7 @@ regenerates or `--upgrade` upgrades.
   ([Writable-and-readable-parent pre-flight](#writable-and-readable-parent-pre-flight)).
 - **A file with another hard link is replaced by the rename**, and the other
   name keeps the previous secret. The run warns before it starts, naming the
-  path: an exchange from the key-file pre-flight, and `alcove identity fingerprint` just
+  path: an exchange from the key-file pre-flight, and `alcove signing fingerprint` just
   before it writes the identity.
 - **A file that is not there** is created owner-only at the path by the
   construction above.
@@ -243,7 +243,7 @@ Stated limit: the link is resolved once, before the write. A link changed
 between that and the rename does not move the write, which lands beside the
 file first resolved.
 
-Three commands make a signing identity: alcove identity fingerprint, alcove
+Three commands make a signing identity: alcove signing fingerprint, alcove
 config set where it sets signing.mode to certificate and no file is at the
 location the changed configuration resolves to, and alcove accept where the
 operator takes its offer at a terminal and no file is at the location the
@@ -266,9 +266,9 @@ party signs with. In the image with nothing mounted at /run/signing, a
 command that makes the identity creates it beside the configuration, except where that
 file is inside a folder the configuration's filedrop connection shares (path,
 inbound_path or outbound_path), where a partner could read its private key and
-sign as this party. There alcove identity fingerprint and alcove config set
+sign as this party. There alcove signing fingerprint and alcove config set
 write nothing and exit 64, naming /run/signing and signing.identity_file, and
-alcove identity fingerprint refuses a --force regeneration or an upgrade of an
+alcove signing fingerprint refuses a --force regeneration or an upgrade of an
 identity already there the same way. alcove accept makes no offer there: it
 says why, naming /run/signing and signing.identity_file, or, for a new
 configuration, /run/signing and --identity-file with the command that makes the
@@ -277,10 +277,10 @@ alcove exchange warns by, which reads each shared folder as a run opens it, a
 backslash as a separator, and a link at the key's path that names no file is no
 exception. alcove accept also makes no offer where the key's path, inside a
 shared folder or not, is a link that names no file, and says why before it shows
-the terms. alcove identity fingerprint and alcove config set decide it over the
+the terms. alcove signing fingerprint and alcove config set decide it over the
 folders the configuration file names; a folder a later run is given with
 --outbound-path is not checked. Where it
-creates the identity there, alcove identity fingerprint says once that a signing folder
+creates the identity there, alcove signing fingerprint says once that a signing folder
 of its own is optional and how to mount one. A run warns that its identity is
 beside the configuration, except in the image with nothing mounted at
 /run/signing, and alcove exchange also warns of an identity inside its shared
@@ -310,7 +310,7 @@ path a container mounts it at, is not recognized. So in every other filedrop
 exchange a key beside the configuration comes with one line naming the
 configuration's folder, and none of the invitation's text. alcove accept adds it
 to the offer, and says to answer no if that is the folder shared with the
-partner, who could read the key and sign as this party. alcove identity
+partner, who could read the key and sign as this party. alcove signing
 fingerprint and alcove config set print it after they make a key where there was
 none.
 
@@ -1069,7 +1069,7 @@ made, reused, or loaded in Chromium, the party name it sets, and the sentence a
 different name gets); `apps/web/test/interop/cliWebSignedReceipt.test.ts` (a
 web party signing with a stored identity and the built `alcove` complete a
 signed exchange with either side inviting, and both receipts pass
-`alcove receipt verify`); `apps/web/test/browser/pendingInvitationRecord.test.ts`
+`alcove record verify`); `apps/web/test/browser/pendingInvitationRecord.test.ts`
 (a resumed invitation's identity file loaded and stored, another identity's
 file and a mismatched one storing nothing, and the discard);
 `apps/web/test/unit/psi/managedCommandLineKeyImport.test.ts` (a

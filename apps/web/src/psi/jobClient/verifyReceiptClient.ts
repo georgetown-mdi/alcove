@@ -58,7 +58,7 @@ function verifyResponseOf(body: unknown): ConsoleVerifyOutcome {
   return { status: "error" };
 }
 
-/** Run `alcove receipt verify` on the console's server over the files
+/** Run `alcove record verify` on the console's server over the files
  * `request` names (`POST /api/jobs/verify`, docs/spec/SERVER_JOB_API.md,
  * Verifying an exchange record). Aborting `signal` closes the request, which
  * stops the child. */

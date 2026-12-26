@@ -239,23 +239,23 @@ const TERMS_COLUMNS = ["first_name", "last_name", "dob"];
 const problemsFor = (authored: ReceiptsDraft): Array<string> =>
   receiptsProblems(authored, THIS_PARTY);
 
-/** `alcove identity fingerprint` on the console's default identity, as the image's
+/** `alcove signing fingerprint` on the console's default identity, as the image's
  * command over the operator's working folder. */
 const DEFAULT_IDENTITY_COMMAND: WorkingFolderCommandLines = {
   runCommand:
     'docker run --rm --user "$(id -u):$(id -g)" --mount ' +
     '"type=bind,src=/path/to/your/working-folder,dst=/work" ' +
-    `${buildImageReference(alcoveVersion())} identity fingerprint --identity-file ` +
+    `${buildImageReference(alcoveVersion())} signing fingerprint --identity-file ` +
     ".alcove-signing-identity.json",
   windowsRunCommand:
     "docker run --rm --mount " +
     '"type=bind,src=C:\\path\\to\\your\\working-folder,dst=/work" ' +
-    `${buildImageReference(alcoveVersion())} identity fingerprint --identity-file ` +
+    `${buildImageReference(alcoveVersion())} signing fingerprint --identity-file ` +
     ".alcove-signing-identity.json",
   podmanRunCommand:
     "podman run --rm --userns=keep-id:uid=1000,gid=1000 --mount " +
     '"type=bind,src=/path/to/your/working-folder,dst=/work" ' +
-    `${buildImageReference(alcoveVersion())} identity fingerprint --identity-file ` +
+    `${buildImageReference(alcoveVersion())} signing fingerprint --identity-file ` +
     ".alcove-signing-identity.json",
 };
 
@@ -267,21 +267,21 @@ const PICKED_IDENTITY_COMMAND: WorkingFolderCommandLines = {
     '"type=bind,src=/path/to/your/working-folder,dst=/work" --mount ' +
     '"type=bind,src=/path/to/your/secrets-folder,' +
     'dst=/path/to/your/secrets-folder" ' +
-    `${buildImageReference(alcoveVersion())} identity fingerprint --identity-file ` +
+    `${buildImageReference(alcoveVersion())} signing fingerprint --identity-file ` +
     '"/path/to/your/secrets-folder/FILE"',
   windowsRunCommand:
     "docker run --rm --mount " +
     '"type=bind,src=C:\\path\\to\\your\\working-folder,dst=/work" --mount ' +
     '"type=bind,src=C:\\path\\to\\your\\secrets-folder,' +
     'dst=/path/to/your/secrets-folder" ' +
-    `${buildImageReference(alcoveVersion())} identity fingerprint --identity-file ` +
+    `${buildImageReference(alcoveVersion())} signing fingerprint --identity-file ` +
     '"/path/to/your/secrets-folder/FILE"',
   podmanRunCommand:
     "podman run --rm --userns=keep-id:uid=1000,gid=1000 --mount " +
     '"type=bind,src=/path/to/your/working-folder,dst=/work" --mount ' +
     '"type=bind,src=/path/to/your/secrets-folder,' +
     'dst=/path/to/your/secrets-folder" ' +
-    `${buildImageReference(alcoveVersion())} identity fingerprint --identity-file ` +
+    `${buildImageReference(alcoveVersion())} signing fingerprint --identity-file ` +
     '"/path/to/your/secrets-folder/FILE"',
 };
 
@@ -792,7 +792,7 @@ describe("the fingerprint driver", () => {
     });
     expect(argv).toEqual([
       "/cli/index.js",
-      "identity",
+      "signing",
       "fingerprint",
       "--json",
       "--identity-file=/data/.alcove-signing-identity.json",
@@ -813,7 +813,7 @@ describe("the fingerprint driver", () => {
     });
     expect(argv).toEqual([
       "/cli/index.js",
-      "identity",
+      "signing",
       "fingerprint",
       "--json",
       "--identity-file=/data/.alcove-signing-identity.json",
@@ -2509,7 +2509,7 @@ describe("the receipts card's model", () => {
   test("each command on the default identity names the account's file as one PowerShell line where the key is there", () => {
     const line = (args: string) => ({
       installedCommand:
-        'alcove identity fingerprint --identity-file "C:\\Users\\dana\\AppData\\Local\\alcove\\alcove-signing-identity.json"' +
+        'alcove signing fingerprint --identity-file "C:\\Users\\dana\\AppData\\Local\\alcove\\alcove-signing-identity.json"' +
         args,
     });
     const regeneration = identityRegenerationNotice(false, ACCOUNT_KEY);
@@ -2568,11 +2568,11 @@ describe("the receipts card's model", () => {
       defaultFingerprintCommand({ ...ACCOUNT_KEY, folder });
     expect(named("C:\\Users\\$dana `x`")).toEqual({
       installedCommand:
-        'alcove identity fingerprint --identity-file "C:\\Users\\`$dana ``x``\\alcove-signing-identity.json"',
+        'alcove signing fingerprint --identity-file "C:\\Users\\`$dana ``x``\\alcove-signing-identity.json"',
     });
     expect(named("D:\\")).toEqual({
       installedCommand:
-        'alcove identity fingerprint --identity-file "D:\\alcove-signing-identity.json"',
+        'alcove signing fingerprint --identity-file "D:\\alcove-signing-identity.json"',
     });
   });
 

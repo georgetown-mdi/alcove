@@ -270,11 +270,11 @@ describe("the managed exchange's command-line export, run as given", () => {
       .replace(/\.csv$/, ".json");
     expect(scheduledFiles).toContain(runRecord);
     const verified = await startCli({
-      args: ["receipt", "verify", runRecord, "input.csv", results[0]],
+      args: ["record", "verify", runRecord, "input.csv", results[0]],
       cwd: workspace.scheduleDir,
       timeoutMs: CLI_DEADLINE_MS,
     });
-    expectCliSucceeded(verified, "receipt verify");
+    expectCliSucceeded(verified, "record verify");
     expect(verified.output).toMatch(/^VERIFIED/m);
     expect(existsSync(path.join(workspace.scheduleDir, "exchange.log"))).toBe(
       true,

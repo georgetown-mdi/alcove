@@ -27,7 +27,7 @@ import { writeOutput } from "../../../src/util/dataIo";
 // The result CSV's RFC 4180 round trip. Partner payloads and identifier columns
 // contain ordinary real-world values, so a comma, a double quote, and a newline all
 // reach the result; each must survive both of writeOutput's branches and come
-// back unchanged from loadCSVFile, the reader `receipt verify` re-supplies a
+// back unchanged from loadCSVFile, the reader `record verify` re-supplies a
 // retained result through.
 //
 // Escaping happens exactly once, in core's buildOutputTable, which hands
@@ -202,7 +202,7 @@ test("writeOutput: the stdout branch and the OUTPUT_FOLDER branch write identica
 
 test("writeOutput: a written result re-supplies its record's commitments", async () => {
   // The end-to-end consequence of the round trip: a result containing all three
-  // characters, read back and reshaped the way `receipt verify` reshapes it, opens
+  // characters, read back and reshaped the way `record verify` reshapes it, opens
   // every commitment. The commitments bind the canonical encoding of the LOGICAL
   // values, so an escaping fault on either side -- a dropped quote splitting a
   // field, or a doubled one leaving quotes in the value -- reports a mismatch here.

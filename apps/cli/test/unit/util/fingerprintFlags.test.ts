@@ -50,7 +50,7 @@ describe("joinFingerprintFlagValues", () => {
   test("joins a flag and a dash-leading fingerprint into one token", () => {
     expect(
       joinFingerprintFlagValues([
-        "receipt",
+        "record",
         "verify",
         "r.json",
         "--partner-fingerprint",
@@ -59,7 +59,7 @@ describe("joinFingerprintFlagValues", () => {
         SECOND_DASH_FINGERPRINT,
       ]),
     ).toEqual([
-      "receipt",
+      "record",
       "verify",
       "r.json",
       `--partner-fingerprint=${DASH_FINGERPRINT}`,
@@ -115,13 +115,13 @@ async function parse(args: string[]): Promise<{
   return { exit, stderr: stderr.join("\n"), runs: [...verifyReceiptRuns] };
 }
 
-describe("receipt verify --partner-fingerprint with a dash-leading value", () => {
+describe("record verify --partner-fingerprint with a dash-leading value", () => {
   test.each([
     ["the space form", ["--partner-fingerprint", DASH_FINGERPRINT]],
     ["the = form", [`--partner-fingerprint=${DASH_FINGERPRINT}`]],
   ])("%s reaches the command as the flag's value", async (_, flag) => {
     const { exit, stderr, runs } = await parse([
-      "receipt",
+      "record",
       "verify",
       "alcove-receipt-x.json",
       ...flag,
@@ -135,7 +135,7 @@ describe("receipt verify --partner-fingerprint with a dash-leading value", () =>
 
   test("a truncated value containing h reaches the command, not help", async () => {
     const { exit, stderr, runs } = await parse([
-      "receipt",
+      "record",
       "verify",
       "alcove-receipt-x.json",
       "--partner-fingerprint",
@@ -149,7 +149,7 @@ describe("receipt verify --partner-fingerprint with a dash-leading value", () =>
 
   test("a repeated flag keeps both values in order", async () => {
     const { exit, runs } = await parse([
-      "receipt",
+      "record",
       "verify",
       "alcove-receipt-x.json",
       "--partner-fingerprint",

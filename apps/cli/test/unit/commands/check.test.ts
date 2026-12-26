@@ -558,7 +558,7 @@ describe("alcove check, a file the configuration names", () => {
         `Checked config file ${configFile}: 1 problem found.`,
         `  signing.identity_file: There is no file at ${path.join(dir, "identity.json")}.`,
         "    To fix, set signing.identity_file in the config file.",
-        `    If you have no signing key yet, run alcove identity fingerprint --config-file=${pathAsShellWord(configFile)}`,
+        `    If you have no signing key yet, run alcove signing fingerprint --config-file=${pathAsShellWord(configFile)}`,
       ),
     );
   });
@@ -725,13 +725,13 @@ const IDENTITY_FAMILY = SIGNING_IDENTITY_V2_VERSION.slice(
   SIGNING_IDENTITY_V2_VERSION.lastIndexOf("/") + 1,
 );
 
-/** The `alcove identity fingerprint` command for the configuration. */
+/** The `alcove signing fingerprint` command for the configuration. */
 function fingerprintCommand(...flags: string[]): CheckRemedy {
   return {
     kind: "runCommand",
     command: [
       "alcove",
-      "identity",
+      "signing",
       "fingerprint",
       `--config-file=${configFile}`,
       ...flags,
@@ -921,7 +921,7 @@ describe("alcove check, the signing identity", () => {
         fingerprintCommand("--force", `--identity=${termsIdentity}`),
       );
       expect((await check()).stdout.split("\n")[2]).toBe(
-        `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord(configFile)} --force --identity=${pathAsShellWord(termsIdentity)}`,
+        `    To fix, run alcove signing fingerprint --config-file=${pathAsShellWord(configFile)} --force --identity=${pathAsShellWord(termsIdentity)}`,
       );
       await runRemedy(found.remedy);
       expect((await checkJson()).problems).toEqual([]);
@@ -980,7 +980,7 @@ describe("alcove check, the signing identity", () => {
           kind: "runCommand",
           command: [
             "alcove",
-            "identity",
+            "signing",
             "fingerprint",
             "--config-file=-alcove.yaml",
             "--force",
@@ -988,7 +988,7 @@ describe("alcove check, the signing identity", () => {
           ],
         });
         expect((await check()).stdout.split("\n")[2]).toBe(
-          `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord("-alcove.yaml")} --force --identity=${pathAsShellWord("-Test Party")}`,
+          `    To fix, run alcove signing fingerprint --config-file=${pathAsShellWord("-alcove.yaml")} --force --identity=${pathAsShellWord("-Test Party")}`,
         );
         await runRemedy(found.remedy);
         expect((await checkJson()).problems).toEqual([]);
@@ -1033,7 +1033,7 @@ describe("alcove check, the signing identity", () => {
           expect(found.remedy).toEqual(fingerprintCommand("--force"));
           const lines = (await check()).stdout.split("\n");
           expect(lines.slice(2, 4)).toEqual([
-            `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord(configFile)} --force`,
+            `    To fix, run alcove signing fingerprint --config-file=${pathAsShellWord(configFile)} --force`,
             "    --force makes a new key, and partners who saved the old fingerprint must trust the new one.",
           ]);
           await runRemedy(found.remedy);
@@ -1065,7 +1065,7 @@ describe("alcove check, the signing identity", () => {
           const lines = (await check()).stdout.split("\n");
           expect(lines.slice(2)).toEqual(
             checkStdoutLines(
-              `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord(configFile)} --force --identity followed by your name, organization, and contact.`,
+              `    To fix, run alcove signing fingerprint --config-file=${pathAsShellWord(configFile)} --force --identity followed by your name, organization, and contact.`,
               "    --force makes a new key, and partners who saved the old fingerprint must trust the new one.",
             ),
           );
@@ -1129,7 +1129,7 @@ describe("alcove check, the signing identity", () => {
       });
       expect((await check()).stdout.split("\n").slice(2)).toEqual(
         checkStdoutLines(
-          `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord(configFile)}`,
+          `    To fix, run alcove signing fingerprint --config-file=${pathAsShellWord(configFile)}`,
         ),
       );
       await runRemedy(found.remedy);
@@ -1147,7 +1147,7 @@ describe("alcove check, the signing identity", () => {
           kind: "runCommand",
           command: [
             "alcove",
-            "identity",
+            "signing",
             "fingerprint",
             "--config-file=-alcove.yaml",
           ],
@@ -1170,7 +1170,7 @@ describe("alcove check, the signing identity", () => {
       });
       expect((await check()).stdout.split("\n").slice(2)).toEqual(
         checkStdoutLines(
-          `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord(configFile)} --identity followed by your name, organization, and contact.`,
+          `    To fix, run alcove signing fingerprint --config-file=${pathAsShellWord(configFile)} --identity followed by your name, organization, and contact.`,
         ),
       );
     });
@@ -1481,7 +1481,7 @@ describe("alcove check's report", () => {
       "fileMissing",
       { kind: "nameIdentity" },
       [
-        `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord("alcove.yaml")} --identity followed by your name, organization, and contact.`,
+        `    To fix, run alcove signing fingerprint --config-file=${pathAsShellWord("alcove.yaml")} --identity followed by your name, organization, and contact.`,
       ],
     ],
     [
@@ -1489,7 +1489,7 @@ describe("alcove check's report", () => {
       "identityFormatOlder",
       { kind: "nameIdentity" },
       [
-        `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord("alcove.yaml")} --force --identity followed by your name, organization, and contact.`,
+        `    To fix, run alcove signing fingerprint --config-file=${pathAsShellWord("alcove.yaml")} --force --identity followed by your name, organization, and contact.`,
         "    --force makes a new key, and partners who saved the old fingerprint must trust the new one.",
       ],
     ],
@@ -1498,10 +1498,10 @@ describe("alcove check's report", () => {
       "identityKeyUnsupported",
       {
         kind: "runCommand",
-        command: ["alcove", "identity", "fingerprint", "--force"],
+        command: ["alcove", "signing", "fingerprint", "--force"],
       },
       [
-        "    To fix, run alcove identity fingerprint --force",
+        "    To fix, run alcove signing fingerprint --force",
         "    --force makes a new key, and partners who saved the old fingerprint must trust the new one.",
       ],
     ],
@@ -1843,7 +1843,7 @@ describe.each(["image", "native"] as const)(
         checkStdoutLines(
           `Checked config file ${configFile}: 1 problem found.`,
           `  signing.identity_file: There is no file at ${file}.`,
-          `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord(configFile)}`,
+          `    To fix, run alcove signing fingerprint --config-file=${pathAsShellWord(configFile)}`,
         ),
       );
       expect(fs.existsSync(file)).toBe(false);
@@ -1862,7 +1862,7 @@ describe.each(["image", "native"] as const)(
           `Checked config file ${configFile}: 1 problem found.`,
           `  signing.identity_file: There is no file at ${file}.`,
           "    To fix, set signing.identity_file in the config file.",
-          `    If you have no signing key yet, run alcove identity fingerprint --config-file=${pathAsShellWord(configFile)}`,
+          `    If you have no signing key yet, run alcove signing fingerprint --config-file=${pathAsShellWord(configFile)}`,
         ),
       );
       expect(fs.existsSync(file)).toBe(false);
@@ -1879,7 +1879,7 @@ describe.each(["image", "native"] as const)(
         linkage_terms: unnamedTerms,
       });
       expect((await check()).stdout.split("\n")[3]).toBe(
-        `    If you have no signing key yet, run alcove identity fingerprint --config-file=${pathAsShellWord(configFile)} --identity followed by your name, organization, and contact.`,
+        `    If you have no signing key yet, run alcove signing fingerprint --config-file=${pathAsShellWord(configFile)} --identity followed by your name, organization, and contact.`,
       );
     });
   },

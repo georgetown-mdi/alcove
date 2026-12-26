@@ -156,7 +156,7 @@ export function anchoringWithLine(location: SigningIdentityLocation): string {
 }
 
 /**
- * What `alcove identity fingerprint` says once, when it creates the identity beside the
+ * What `alcove signing fingerprint` says once, when it creates the identity beside the
  * configuration for want of a mount at the image's signing folder: where the
  * file went, that a folder of its own is optional, and how to give it one.
  */
@@ -213,7 +213,7 @@ export function warnOfSigningIdentityLocation(
 }
 
 /**
- * The refusal of `alcove identity fingerprint` in the image with nothing at its
+ * The refusal of `alcove signing fingerprint` in the image with nothing at its
  * signing folder and no configuration: the identity would be written where
  * it is lost when the run ends.
  */
@@ -383,7 +383,7 @@ export function identityInUnmountedFolderError(
 
 /**
  * The refusal of a run that signs from a default location with no identity
- * there, with the `alcove identity fingerprint` command that makes one on a
+ * there, with the `alcove signing fingerprint` command that makes one on a
  * line of its own. `configPath` is the configuration the run was given.
  */
 export function missingDefaultIdentityError(
@@ -395,6 +395,6 @@ export function missingDefaultIdentityError(
   )}, ${signingIdentitySourceWords(location.source)}. Create one with the command below, then run this command again. If you lost the file a partner pinned, they must trust your new fingerprint on their side, from their refusal of it. Or set signing.mode to "none" to run unsigned.`;
   return withCommandsToCopy(
     keepOperatorSuppliedText(new UsageError(message.text), message),
-    [`alcove identity fingerprint${configFileArgument(configPath)}`],
+    [`alcove signing fingerprint${configFileArgument(configPath)}`],
   );
 }

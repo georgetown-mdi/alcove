@@ -56,7 +56,7 @@ import type {
  * program with `signing.mode: certificate` and no partner pin, so each side
  * adopts the other's certificate at first contact.
  *
- * Each run checks both receipts with `alcove receipt verify`: the CLI party's
+ * Each run checks both receipts with `alcove record verify`: the CLI party's
  * from its own output folder and configuration, and the browser party's as
  * its holder would, from the receipt, record, keys, agreed terms and result
  * the completion screen offered, the input, the identity file that signed, and the partner
@@ -85,7 +85,7 @@ vi.mock("@tanstack/react-router", async () =>
   (await import("../browser/moduleMocks")).reactRouterMock(),
 );
 
-/** The verdict `alcove receipt verify` prints for a signed receipt whose every
+/** The verdict `alcove record verify` prints for a signed receipt whose every
  * check passed, with each certificate anchored outside the receipt. */
 const VERIFIED = "SIGNED RECEIPT VERIFIED";
 

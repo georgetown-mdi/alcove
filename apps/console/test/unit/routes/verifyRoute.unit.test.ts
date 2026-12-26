@@ -16,7 +16,7 @@ import {
   TEST_HOST_KEY_FINGERPRINT,
 } from "../../utils/jobFixtures";
 
-// POST /api/jobs/verify runs `alcove receipt verify` over files the operator
+// POST /api/jobs/verify runs `alcove record verify` over files the operator
 // picked in the working folder: it answers the CLI's verdict and report, or
 // the CLI's message when it gave none, and refuses a path outside the folder
 // before any child runs.
@@ -165,7 +165,7 @@ describe("POST /api/jobs/verify", () => {
     };
     expect(recorded.cwd).toBe(fs.realpathSync(root));
     expect(recorded.argv).toEqual([
-      "receipt",
+      "record",
       "verify",
       "--log-level=warn",
       "--partner-fingerprint=-starts-with-a-dash",
@@ -311,7 +311,7 @@ describe("POST /api/jobs/verify", () => {
 
     expect(response.status).toBe(200);
     expect(recordedArgv(argvFile)).toEqual([
-      "receipt",
+      "record",
       "verify",
       "--log-level=warn",
       "--csv-delimiter=;",

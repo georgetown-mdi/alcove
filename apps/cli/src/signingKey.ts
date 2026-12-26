@@ -60,7 +60,7 @@ import { sharedFolderHolding } from "./resultFile";
 import type { SharedFolderConnection } from "./resultFile";
 
 // How this party's signing identity is made, for the commands that make one:
-// `alcove identity fingerprint`, and `alcove config set` and `alcove accept`
+// `alcove signing fingerprint`, and `alcove config set` and `alcove accept`
 // where they turn signed receipts on.
 
 /**
@@ -349,7 +349,7 @@ export function assertBindableIdentity(
 /** What an upgrade refused for the label it would keep says to do. */
 const UPGRADE_LABEL_REMEDY =
   "An upgrade keeps the name the identity is bound to, so the " +
-  "identity was not upgraded. Make a new one with 'alcove identity " +
+  "identity was not upgraded. Make a new one with 'alcove signing " +
   "fingerprint --force --identity NAME' instead, which every partner must " +
   "pin again.";
 
@@ -412,7 +412,7 @@ interface ResolveSigningIdentityInput {
 }
 
 /**
- * The lazy load-or-create decision behind `alcove identity fingerprint`,
+ * The lazy load-or-create decision behind `alcove signing fingerprint`,
  * factored out so it is unit-testable without the CLI plumbing. Loads the
  * identity at `identityPath`; if absent (or `force`), generates and persists a
  * new v2 one, dual where this runtime signs with ML-DSA-87 and ECDSA-only where

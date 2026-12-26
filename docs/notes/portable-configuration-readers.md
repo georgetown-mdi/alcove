@@ -108,7 +108,7 @@ whichever block holds it.
 
 That application reads the same file a second way, which is one reader's other
 path rather than a fourth reader (`readConfigLinkageSource`,
-`apps/cli/src/config/loaders.ts`). `alcove invite` and `alcove receipt verify` do not
+`apps/cli/src/config/loaders.ts`). `alcove invite` and `alcove record verify` do not
 load the whole file: they read `linkage_terms`, `standardization`, and
 `metadata` block by block, leaving the connection out so a still-placeholder one
 does not fail the read. Each block has its own parse entry point, and those

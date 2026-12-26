@@ -98,7 +98,7 @@ Two other routes do not reach the worker on Node v26.10.0, driven in real Node:
 
 ### The main thread's heap
 
-Every command that reads an input weighs its record count against the main thread's `heap_size_limit` (`apps/cli/src/inputHeapCheck.ts`): a file before its rows are held (`checkInputFiles`), and stdin or a pipe once it is read (`checkInputRecords`). `alcove receipt verify` weighs its input and result files together. Where either is stdin or a pipe, it weighs the input once it is read, before it reads the result file.
+Every command that reads an input weighs its record count against the main thread's `heap_size_limit` (`apps/cli/src/inputHeapCheck.ts`): a file before its rows are held (`checkInputFiles`), and stdin or a pipe once it is read (`checkInputRecords`). `alcove record verify` weighs its input and result files together. Where either is stdin or a pipe, it weighs the input once it is read, before it reads the result file.
 
 - **A need that cannot fit stops the command** with a usage error (exit 64), before the run connects. It is decided on [the least an input takes](#the-least-an-input-takes). The message states the record count, that least need, the limit, and the `NODE_OPTIONS=--max-old-space-size` line to set, sized for the estimate below and never under 19075 MiB (`suggestedHeapMiB`, `packages/cli-contract/src/failureCauses.ts`).
 - **On a command that runs an exchange, a need that may not fit is a warning** on stderr, and the command goes on. Such a run can read for minutes and then end in a V8 abort (exit 134) with no message.
@@ -107,7 +107,7 @@ Every command that reads an input weighs its record count against the main threa
 - **Both are decided on the parser's own count.** Where the line count does not fit, the parser that reads the input counts the file's records first, under the run's delimiter, one chunk at a time and keeping no row (`countCsvRecords`, over `@alcove/csv`'s `streamCSVRows`). A file the parser rejects is refused with the read's own error. A quoted field that never closes is held as text to the end of the file before that error, which on a large file is slow and can run out of memory.
 - **After the read is late for stdin or a pipe.** One the heap cannot hold ends in the V8 abort before its records are weighed.
 
-**A command that only reads its input gives no warning.** An offline `alcove invite`, `alcove receipt verify`, and an `alcove accept` that runs no exchange are only stopped, on [the least an input takes](#the-least-an-input-takes). What reading takes a record depends on the record's shape too much for one figure: from 157 to 1,399 bytes in the runs below. A figure set for the leanest shape would miss a wide input, and one set for the widest would warn of the leanest at about a ninth of what it holds. Such a command that runs out of heap ends in the V8 abort (exit 134) with no message.
+**A command that only reads its input gives no warning.** An offline `alcove invite`, `alcove record verify`, and an `alcove accept` that runs no exchange are only stopped, on [the least an input takes](#the-least-an-input-takes). What reading takes a record depends on the record's shape too much for one figure: from 157 to 1,399 bytes in the runs below. A figure set for the leanest shape would miss a wide input, and one set for the widest would warn of the leanest at about a ninth of what it holds. Such a command that runs out of heap ends in the V8 abort (exit 134) with no message.
 
 Measured 2026-12-24 in the development container (aarch64 Linux, 10 CPUs, 23 GB, Node v26.13.0), on the built CLI, one process a run. Each figure is the least `--max-old-space-size` at which the command ends as it does under 8192, found by bisection to within 3%; `heap_size_limit` was 96 MiB over the setting. A record's figure is what the setting grows by from the smaller size to the larger, over the records added. The four columns are an id, an SSN, a last name, and a date of birth.
 
@@ -117,7 +117,7 @@ Measured 2026-12-24 in the development container (aarch64 Linux, 10 CPUs, 23 GB,
 | Offline `invite`, four columns | 500,000 and 1,000,000 | 108 and 191 MiB | 174 |
 | Offline `invite`, four columns and 120 characters of free text | 500,000 and 1,000,000 | 215 and 413 MiB | 415 |
 | Offline `invite`, four columns and 16 short code columns | 500,000 and 1,000,000 | 683 and 1,350 MiB | 1,399 |
-| `receipt verify`, four columns, every record matched: the input and result records together | 1,000,000 and 2,000,000 | 232 and 455 MiB | 234 |
+| `record verify`, four columns, every record matched: the input and result records together | 1,000,000 and 2,000,000 | 232 and 455 MiB | 234 |
 
 **The whole run sets the figure.** In the x86-64 runs of [The input beside the round](#the-input-beside-the-round), the most heap a full collection of the main thread left in use, which is what the run keeps rather than garbage:
 

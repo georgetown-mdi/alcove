@@ -159,8 +159,9 @@ const DIVERGENT_MESSAGE =
   "change it, ask them to sign with the key whose fingerprint is on " +
   "file. Then run this exchange again. Where your partner finds their " +
   "fingerprint: the web app shows it under 'Signed receipt', and the " +
-  "command line prints it with 'alcove identity fingerprint', or 'alcove " +
-  "fingerprint' on Alcove 0.9.0-beta.1.";
+  "command line prints it with 'alcove signing fingerprint', 'alcove " +
+  "identity fingerprint' on Alcove 0.9.0-beta.2, or 'alcove fingerprint' on " +
+  "Alcove 0.9.0-beta.1.";
 
 const REPLACED_ON = "2026-06-30";
 

@@ -676,7 +676,7 @@ test.each([
       "If your partner pinned another of your signing identities, set " +
       "signing.identity_file to it and run again. If you changed signing " +
       "identity, their run stopped too and shows them your new fingerprint: " +
-      "check it with them ('alcove identity fingerprint' prints it), ask them to trust " +
+      "check it with them ('alcove signing fingerprint' prints it), ask them to trust " +
       "it on their side, then run again.",
   ],
 ])(
@@ -1403,7 +1403,7 @@ test("the remedy follows the cause through a wrap", () => {
 });
 
 test("the commands to copy follow the message whole, one per line, past the message's budget", () => {
-  const command = `alcove identity fingerprint --identity-file '${"d".repeat(1500)}'`;
+  const command = `alcove signing fingerprint --identity-file '${"d".repeat(1500)}'`;
   const err = withCommandsToCopy(
     new UsageError(`refused: ${"x".repeat(2000)}`),
     [command, "alcove exchange"],

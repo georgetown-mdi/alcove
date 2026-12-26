@@ -403,7 +403,7 @@ function identityCommand(
     kind: "runCommand",
     command: [
       "alcove",
-      "identity",
+      "signing",
       "fingerprint",
       `--config-file=${configFile}`,
       ...(replacing
@@ -1185,7 +1185,7 @@ function causeText(
 function replacesIdentity(remedy: CheckRemedy, cause: CheckCauseKind): boolean {
   return remedy.kind === "runCommand"
     ? remedy.command[0] === "alcove" &&
-        remedy.command[1] === "identity" &&
+        remedy.command[1] === "signing" &&
         remedy.command.includes("--force")
     : remedy.kind === "nameIdentity" && cause !== "fileMissing";
 }
@@ -1298,7 +1298,7 @@ function remedyText(
   switch (remedy.kind) {
     case "nameIdentity":
       return (
-        "run alcove identity fingerprint " +
+        "run alcove signing fingerprint " +
         shownCommandWord(`--config-file=${configFile}`) +
         `${cause.kind === "fileMissing" ? "" : " --force"} --identity followed ` +
         "by your name, organization, and contact."

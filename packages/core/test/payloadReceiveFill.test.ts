@@ -360,7 +360,7 @@ test("the first run's agreed-terms hash is the hash of the resolved terms each p
   expect(acceptorHash).toBe(inviterHash);
 
   // Each configuration as the fill left it: receive written, send unset and
-  // stated from the metadata, as receipt verify states it.
+  // stated from the metadata, as record verify states it.
   const postFill = (
     identity: string,
     metadata: Metadata,

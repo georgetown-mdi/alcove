@@ -158,12 +158,12 @@ The cases not run at 50 million need about 11 to 13 GB by their figures at 2^24,
 
 A second run of the same shape and commands, on 2026-10-05 UTC, used an x86 host: Intel Core i3-14100, 6 CPUs pinned, a 29,696 MiB container, Linux 7.0.14-14-pve, Node v26.8.2, both parties on one host over a local synced folder. Both parties exited 0, both wrote the correct result of 16,779,264 pairs, and both wrote their exchange record:
 
-| Party | Input rows | Wall time | Maximum resident set | `receipt verify` on the record |
+| Party | Input rows | Wall time | Maximum resident set | `record verify` on the record |
 | --- | --- | --- | --- | --- |
 | A, deduplicating | 16,779,264 | 494.8 s | 16.54 GB | exit 69, `Map maximum size exceeded`, no verdict |
 | B | 2,097,408 | 477.6 s | 7.87 GB | VERIFIED |
 
-The verifier indexes the input's identifier column in shards of 2^24 entries, as the round's deduplication does ([FILE_SYNC_MEMORY.md, Round set size limits](FILE_SYNC_MEMORY.md#round-set-size-limits)), and the core verification completes at this size with the identifier index in shards of 2^24: `packages/core/test/stress/verifyReceiptLarge.stress.test.ts` pins it, verifying a record over an input of 2^24 + 2048 rows of this shape, through an identifier column and through row indices. The command-line `receipt verify` over a 16,779,264-row input of this shape verifies in 44.40 s at 11.68 GB resident (party A) with `NODE_OPTIONS=--max-old-space-size=19075`, and at Node's default heap ends in `JavaScript heap out of memory` (exit 134) with no verdict; the command refuses an input its heap cannot hold with exit 64 before it parses, naming the `NODE_OPTIONS` setting to raise.
+The verifier indexes the input's identifier column in shards of 2^24 entries, as the round's deduplication does ([FILE_SYNC_MEMORY.md, Round set size limits](FILE_SYNC_MEMORY.md#round-set-size-limits)), and the core verification completes at this size with the identifier index in shards of 2^24: `packages/core/test/stress/verifyReceiptLarge.stress.test.ts` pins it, verifying a record over an input of 2^24 + 2048 rows of this shape, through an identifier column and through row indices. The command-line `record verify` over a 16,779,264-row input of this shape verifies in 44.40 s at 11.68 GB resident (party A) with `NODE_OPTIONS=--max-old-space-size=19075`, and at Node's default heap ends in `JavaScript heap out of memory` (exit 134) with no verdict; the command refuses an input its heap cannot hold with exit 64 before it parses, naming the `NODE_OPTIONS` setting to raise.
 
 The exchange record and receipt at that size, 2^24 + 2048 pairs of this shape, are built and verified by `packages/core/test/stress/canonicalLargeArray.stress.test.ts` in the opt-in stress tier.
 

@@ -34,7 +34,7 @@ import { snapshotDiagnosticSinkAndLevel } from "../../loggingTestSupport";
 const probeState = vi.hoisted(() => ({ error: undefined as unknown }));
 
 // The doctor's mount checks, the signing-identity load fingerprint resolves
-// through, and the sensitive-JSON parse receipt verify reads its artifact with
+// through, and the sensitive-JSON parse record verify reads its artifact with
 // are each the first module call inside their boundary's try. The last two are
 // spy-WRAPPED rather than replaced, keeping the real implementation for what a
 // run reaches before the planted error.
@@ -239,7 +239,7 @@ describe("relay enroll reports the class of what stopped the enrollment", () => 
   );
 });
 
-describe("receipt verify reports the class of what stopped the read", () => {
+describe("record verify reports the class of what stopped the read", () => {
   test.each(ERROR_CLASS_EXIT_CODES)(
     "$planted exits $code",
     async ({ plant, code }) => {

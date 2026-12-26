@@ -46,7 +46,7 @@ The CLI exposes an interface for the console, declared once in `@alcove/cli-cont
 - `alcove config describe --json`: the settings themselves (type, allowed values, help, editable).
 - `alcove check --json`: everything a run needs, checked against this file (files present, folders reachable inside the container, signing identity, the relay if asked), each problem with a cause and a remedy.
 - Remedies as data: change setting X, run command Y, ask your partner, mount folder Z. Each app keeps one wording per remedy kind.
-- The action commands as they are (`invite`, `accept`, `exchange`, `verify`, `identity fingerprint`) and their event stream.
+- The action commands as they are (`invite`, `accept`, `exchange`, `verify`, `signing fingerprint`) and their event stream.
 
 ### 2. A server that decides nothing
 

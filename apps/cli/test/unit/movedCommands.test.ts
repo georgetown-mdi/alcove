@@ -4,10 +4,17 @@ import * as path from "node:path";
 
 import { afterEach, expect, test, vi } from "vitest";
 
+import {
+  partnerFingerprintCommands,
+  partnerTermsApplyCommands,
+  partnerTermsUpdateCommands,
+} from "@alcove/failure-causes/partnerCommands";
+import { partnerEnrollRelayKeyWords } from "@alcove/core/relayCheckWords";
+
 import { buildCli } from "../../src/cliParser";
 import { OPTIONAL_SECTIONS } from "../../src/configTemplate";
 import { MOVED_COMMANDS, movedCommandMessage } from "../../src/movedCommands";
-import { COMMAND_NAMES } from "../../src/usageHints";
+import { CLI_COMMAND_PATHS } from "../../src/usageHints";
 import { captureProcessExit } from "../exitCapture";
 
 afterEach(() => {
@@ -71,6 +78,22 @@ const OLD_COMMAND_LINES: ReadonlyArray<[string, string[]]> = [
   ["verify-receipt", ["verify-receipt", "--help"]],
   ["verify-receipt", ["verify-receipt", "--", "-rec.json"]],
   ["verify-receipt", ["--log-level", "debug", "verify-receipt", "rec.json"]],
+  ["identity fingerprint", ["identity", "fingerprint"]],
+  ["identity fingerprint", ["identity", "fingerprint", "--upgrade", "--json"]],
+  ["identity fingerprint", ["identity", "fingerprint", "--force", "extra"]],
+  ["identity fingerprint", ["identity", "fingerprint", "--no-such-flag"]],
+  ["identity fingerprint", ["identity", "fingerprint", "--help"]],
+  ["identity fingerprint", ["identity"]],
+  ["identity fingerprint", ["identity", "--help"]],
+  ["identity fingerprint", ["--log-level", "debug", "identity", "fingerprint"]],
+  ["receipt verify", ["receipt", "verify"]],
+  ["receipt verify", ["receipt", "verify", "rec.json", "in.csv", "out.csv"]],
+  ["receipt verify", ["receipt", "verify", "rec.json", "--no-such-flag"]],
+  ["receipt verify", ["receipt", "verify", "--", "-rec.json"]],
+  ["receipt verify", ["receipt", "verify", "--help"]],
+  ["receipt verify", ["receipt"]],
+  ["receipt verify", ["receipt", "--help"]],
+  ["receipt verify", ["--log-level", "debug", "receipt", "verify", "r.json"]],
   ["enroll-relay", ["enroll-relay"]],
   ["enroll-relay", ["enroll-relay", "--config-file", "a.yaml"]],
   ["enroll-relay", ["enroll-relay", "--replace-relay-key", "--no-such-flag"]],
@@ -138,12 +161,20 @@ test("each refusal says nothing was run and names the new form to run with the s
       "Run 'alcove terms apply' with the same options.",
   );
   expect(movedCommandMessage(moved("fingerprint"))).toBe(
-    "'alcove fingerprint' is now 'alcove identity fingerprint', so nothing " +
-      "was run. Run 'alcove identity fingerprint' with the same options.",
+    "'alcove fingerprint' is now 'alcove signing fingerprint', so nothing " +
+      "was run. Run 'alcove signing fingerprint' with the same options.",
+  );
+  expect(movedCommandMessage(moved("identity fingerprint"))).toBe(
+    "'alcove identity fingerprint' is now 'alcove signing fingerprint', so " +
+      "nothing was run. Run 'alcove signing fingerprint' with the same options.",
   );
   expect(movedCommandMessage(moved("verify-receipt"))).toBe(
-    "'alcove verify-receipt' is now 'alcove receipt verify', so nothing " +
-      "was run. Run 'alcove receipt verify' with the same options.",
+    "'alcove verify-receipt' is now 'alcove record verify', so nothing " +
+      "was run. Run 'alcove record verify' with the same options.",
+  );
+  expect(movedCommandMessage(moved("receipt verify"))).toBe(
+    "'alcove receipt verify' is now 'alcove record verify', so nothing " +
+      "was run. Run 'alcove record verify' with the same options.",
   );
   expect(movedCommandMessage(moved("enroll-relay"))).toBe(
     "'alcove enroll-relay' is now 'alcove relay enroll', so nothing was " +
@@ -175,7 +206,18 @@ test("an old name writes nothing, not even the log file it names", async () => {
         "--log-file",
         logFile,
       ],
+      [
+        "identity",
+        "fingerprint",
+        "--identity-file",
+        path.join(dir, "id.json"),
+        "--identity",
+        "Agency A",
+        "--log-file",
+        logFile,
+      ],
       ["verify-receipt", "rec.json", "--log-file", logFile],
+      ["receipt", "verify", "rec.json", "--log-file", logFile],
       ["enroll-relay", "--log-file", logFile],
       ["doctor", "relay", "--log-file", logFile],
       ["probe-host-key", "sftp://h", "--log-file", logFile],
@@ -192,11 +234,12 @@ test("an old name writes nothing, not even the log file it names", async () => {
 test("the old names are left out of the help and the command names", async () => {
   const { stdout } = await parse(["--help"]);
   for (const { from } of MOVED_COMMANDS) {
-    expect(COMMAND_NAMES).not.toContain(from);
+    expect(CLI_COMMAND_PATHS).not.toContain(from);
     expect(stdout).not.toMatch(
       new RegExp(`^ {2}alcove ${from}(?![\\w-])`, "m"),
     );
   }
+  expect(stdout).not.toMatch(/^ {2}alcove (?:identity|receipt)(?![\w-])/m);
   const doctorHelp = await parse(["doctor", "--help"]);
   expect(doctorHelp.stdout).toContain("host-key");
   expect(doctorHelp.stdout).not.toMatch(/doctor relay/);
@@ -210,12 +253,71 @@ test("each new form is registered: its --help prints its usage", async () => {
   }
 });
 
-// alcove.yaml files 0.9.0-beta.1 wrote keep its template comment, which names
-// the command that creates the signing identity by its beta.1 name.
-const BETA_1_TEMPLATE = new URL(
-  "../../../../packages/core/test/config/fixtures/shipped/v0.9.0-beta.1/init-filedrop.alcove.yaml",
-  import.meta.url,
+// The commands a partner is told to run are kept apart from this list, in
+// @alcove/failure-causes, and each must name every release whose words differ.
+test.each([
+  ["terms update", partnerTermsUpdateCommands()],
+  ["terms apply", partnerTermsApplyCommands("@u.txt")],
+  ["signing fingerprint", partnerFingerprintCommands()],
+  [
+    "relay enroll",
+    partnerEnrollRelayKeyWords("", "").partnerStep?.commands ?? [],
+  ],
+])(
+  "a partner told to run '%s' is given each release's old name",
+  (to, given) => {
+    const words = (command: string): string =>
+      command.replace(/^alcove /, "").replace(/ "@u\.txt"$/, "");
+    expect(words(given[0].command)).toBe(to);
+    expect(
+      given.slice(1).map(({ command, release }) => [words(command), release]),
+    ).toEqual(
+      MOVED_COMMANDS.filter((entry) => entry.to === to)
+        .sort((a, b) => b.release.localeCompare(a.release))
+        .map(({ from, release }) => [from, `Alcove ${release}`]),
+    );
+  },
 );
+
+test("docs/CLI.md's moved commands table lists every old name under its release", () => {
+  const section = fs
+    .readFileSync(new URL("../../../../docs/CLI.md", import.meta.url), "utf8")
+    .split("\n## Moved commands\n")[1]
+    .split("\n## ")[0];
+  const rows = section
+    .split("\n")
+    .filter((line) => line.startsWith("| "))
+    .map((line) =>
+      line
+        .split("|")
+        .slice(1, -1)
+        .map((cell) => cell.trim().replaceAll("`", "")),
+    );
+  expect(rows[0]).toEqual(["0.9.0-beta.1", "0.9.0-beta.2", "This version"]);
+  const listed = rows
+    .slice(2)
+    .flatMap(([beta1, beta2, now]) => [
+      `0.9.0-beta.1: ${beta1} -> ${now}`,
+      ...(beta2 === now ? [] : [`0.9.0-beta.2: ${beta2} -> ${now}`]),
+    ]);
+  expect(listed.sort()).toEqual(
+    MOVED_COMMANDS.map(
+      ({ from, release, to }) => `${release}: alcove ${from} -> alcove ${to}`,
+    ).sort(),
+  );
+});
+
+// alcove.yaml files an earlier release wrote keep its template comment, which
+// names the command that creates the signing identity by that release's name.
+function shippedTemplate(release: string): string {
+  return fs.readFileSync(
+    new URL(
+      `../../../../packages/core/test/config/fixtures/shipped/v${release}/init-filedrop.alcove.yaml`,
+      import.meta.url,
+    ),
+    "utf8",
+  );
+}
 
 /** The `'alcove ...'` command a template's signing comment names. */
 function signingCommentCommand(template: string): string {
@@ -230,20 +332,24 @@ function signingCommentCommand(template: string): string {
   return named[1];
 }
 
-test("the command a beta.1 alcove.yaml's signing comment names is refused toward alcove identity fingerprint", async () => {
-  const command = signingCommentCommand(
-    fs.readFileSync(BETA_1_TEMPLATE, "utf8"),
-  );
-  expect(command.split(" ")[0]).toBe("fingerprint");
-  const argv = command
-    .replace("<the path below>", "/run/signing/alcove-signing-identity.json")
-    .split(" ");
-  const { exit, stderr, stdout } = await parse(argv);
-  expect(exit).toBe("exit:64");
-  expect(stderr).toBe(movedCommandMessage(moved("fingerprint")));
-  expect(stderr).toContain("'alcove identity fingerprint'");
-  expect(stdout).toBe("");
-});
+test.each([
+  ["0.9.0-beta.1", "fingerprint"],
+  ["0.9.0-beta.2", "identity fingerprint"],
+])(
+  "the command a %s alcove.yaml's signing comment names, '%s', is refused toward alcove signing fingerprint",
+  async (release, from) => {
+    const command = signingCommentCommand(shippedTemplate(release));
+    expect(command.startsWith(from)).toBe(true);
+    const argv = command
+      .replace("<the path below>", "/run/signing/alcove-signing-identity.json")
+      .split(" ");
+    const { exit, stderr, stdout } = await parse(argv);
+    expect(exit).toBe("exit:64");
+    expect(stderr).toBe(movedCommandMessage(moved(from)));
+    expect(stderr).toContain("'alcove signing fingerprint'");
+    expect(stdout).toBe("");
+  },
+);
 
 test("this version's template comment names the command that turns signed receipts on", () => {
   expect(signingCommentCommand(OPTIONAL_SECTIONS)).toBe(

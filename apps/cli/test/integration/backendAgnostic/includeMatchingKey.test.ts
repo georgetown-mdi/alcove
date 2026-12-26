@@ -305,7 +305,7 @@ test("a result holding the matching-key column still verifies against its record
   let exitCode: typeof process.exitCode;
   try {
     await runCli([
-      "receipt",
+      "record",
       "verify",
       path.join(outA, record!),
       inputA,

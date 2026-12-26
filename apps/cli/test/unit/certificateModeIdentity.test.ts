@@ -80,7 +80,7 @@ describe("the identity a certificate-mode configuration signs with", () => {
         "their refusal of it",
     );
     expect(commandsToCopyBeneath(refusal)).toBe(
-      `  alcove identity fingerprint --config-file=${pathAsShellWord(configPath)}`,
+      `  alcove signing fingerprint --config-file=${pathAsShellWord(configPath)}`,
     );
   });
 

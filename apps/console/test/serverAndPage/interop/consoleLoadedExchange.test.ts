@@ -341,7 +341,7 @@ describe("a configuration Alcove wrote, opened in the console and run", () => {
 async function partnerSignsReceipts(): Promise<void> {
   const identityFile = path.join(workspace.partnerDir, "signing-identity.json");
   const fingerprint = await startCli({
-    args: ["identity", "fingerprint", `--identity-file=${identityFile}`],
+    args: ["signing", "fingerprint", `--identity-file=${identityFile}`],
     cwd: workspace.partnerDir,
     timeoutMs: CLI_DEADLINE_MS,
   });

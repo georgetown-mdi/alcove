@@ -92,11 +92,11 @@ import { configureLogging, logLevelFlag } from "../util/logging";
 
 export function builder(cmd: Argv): Argv {
   const beforeLogging = declarePositionals(cmd, {
-    command: "identity fingerprint",
+    command: "signing fingerprint",
     usage: "",
   })
     .usage(
-      "Usage: $0 identity fingerprint [options]\n\n" +
+      "Usage: $0 signing fingerprint [options]\n\n" +
         "Print the fingerprint of this party's signing key, making the key\n" +
         "first if there is none. It is kept in\n" +
         "~/.config/alcove (%LOCALAPPDATA%\\alcove on Windows, /run/signing in\n" +
@@ -239,12 +239,12 @@ export function readConfigHints(
 }
 
 /**
- * What `alcove identity fingerprint` tells the operator of an identity without
+ * What `alcove signing fingerprint` tells the operator of an identity without
  * an ML-DSA-87 key, only where this runtime signs with ML-DSA-87
  * (docs/spec/SIGNED_RECEIPT.md, "Earlier certificate and identity versions").
  */
 const UPGRADE_AVAILABLE_NOTICE =
-  "This identity has no ML-DSA-87 key. Add one with 'alcove identity " +
+  "This identity has no ML-DSA-87 key. Add one with 'alcove signing " +
   "fingerprint --upgrade' on the same identity file: a partner who pinned " +
   "this fingerprint accepts the upgraded one on its next exchange with you.";
 
@@ -261,7 +261,7 @@ async function upgradeCanAddMlDsa87Key(
 
 /**
  * Print the command's result on stdout, regardless of log level: the bare
- * fingerprint, so `FP=$(alcove identity fingerprint)` captures a clean value,
+ * fingerprint, so `FP=$(alcove signing fingerprint)` captures a clean value,
  * or with `--json` the {@link FingerprintOutput} line.
  */
 function printResult(
@@ -530,7 +530,7 @@ async function identityWriteFailure(
 }
 
 /**
- * `alcove identity fingerprint --upgrade`: upgrade the identity at
+ * `alcove signing fingerprint --upgrade`: upgrade the identity at
  * `identityPath`, or answer an identity that already has an ML-DSA-87 key with
  * its fingerprint and no change. Prints the resulting fingerprint on stdout,
  * alone or, with `json`, in the {@link FingerprintOutput} line.
@@ -556,7 +556,7 @@ async function runUpgrade(input: {
     throw usageErrorNamingPath(
       messageWithOperatorText`there is no signing identity at ${operatorSuppliedText(
         identityPath,
-      )} to upgrade; nothing was written. Check the path, or run 'alcove identity fingerprint' without --upgrade to make a new identity there.`,
+      )} to upgrade; nothing was written. Check the path, or run 'alcove signing fingerprint' without --upgrade to make a new identity there.`,
     );
   const before = loaded.identity;
   const alreadyDual = isDualCertificate(before.certificate);
@@ -806,7 +806,7 @@ const EXPORT_OVER_IDENTITY_REMEDY =
   "key with the public certificate. Choose a different path for the export.";
 
 /**
- * The `alcove identity fingerprint` command. `options.mlDsa87` is what this
+ * The `alcove signing fingerprint` command. `options.mlDsa87` is what this
  * runtime does with ML-DSA-87, the process's probes by default;
  * `options.writeIdentity` is how an upgraded identity is written, an owner-only
  * atomic write by default.

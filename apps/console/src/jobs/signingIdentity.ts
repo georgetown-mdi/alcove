@@ -39,7 +39,7 @@ import type { SigningCertificate } from "@alcove/core/records/signingIdentity";
 import type { CapturedChildStop } from "./capturedCliChild";
 
 /**
- * The console's signing-identity driver. It spawns the CLI's `identity
+ * The console's signing-identity driver. It spawns the CLI's `signing
  * fingerprint` subcommand -- the same binary the exchange runs -- rather than
  * re-implementing key generation, certificate binding, or the fingerprint
  * digest.
@@ -459,7 +459,7 @@ const FINGERPRINT_SIGKILL_GRACE_MS = 5_000;
  *   identity was bound to when it was created, which the label this request
  *   sent does not rebind, so it is the only way the console can tell the run's
  *   agreed terms and the certificate apart. `upgradable` is set where the
- *   child reported that `alcove identity fingerprint --upgrade` can add an
+ *   child reported that `alcove signing fingerprint --upgrade` can add an
  *   ML-DSA-87 key. `replacedFingerprint` is set where an upgrade replaced the
  *   identity, and names the one it replaced. An upgrade whose child did not
  *   succeed after replacing the identity file is `ok` too, with
@@ -508,7 +508,7 @@ export interface FingerprintReport {
 }
 
 /**
- * Decode the child's stdout as the one `alcove identity fingerprint --json`
+ * Decode the child's stdout as the one `alcove signing fingerprint --json`
  * line, or undefined unless it is a single line holding the version this
  * reader takes, a canonical fingerprint, a boolean `upgradable`, and either
  * no `replacedFingerprint` or a canonical one other than the fingerprint.
@@ -607,7 +607,7 @@ export function fingerprintArgv(
 ): Array<string> {
   return [
     args.binaryPath,
-    "identity",
+    "signing",
     "fingerprint",
     "--json",
     `--identity-file=${args.identityPath}`,
@@ -628,7 +628,7 @@ async function fingerprintOf(
 }
 
 /**
- * Spawn the CLI's `identity fingerprint` subcommand against the console's
+ * Spawn the CLI's `signing fingerprint` subcommand against the console's
  * mounted identity file and reconcile its outcome via the shared spawn boundary
  * ({@link runCapturedCliChild}): array argv with no shell, capped stdout,
  * discarded stderr, and the watchdog. This driver owns the argv, the two

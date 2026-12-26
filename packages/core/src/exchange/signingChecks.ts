@@ -161,7 +161,7 @@ export function assertSignedReceiptNamesBothParties(
  * Refuse a run whose own signing certificate does not authorize the
  * identity in this party's agreed terms: a certificate bound to
  * any other name signs a receipt that verifies nowhere, including its own
- * `receipt verify`. Applied at the terms exchange, before any linkage key
+ * `record verify`. Applied at the terms exchange, before any linkage key
  * or payload row crosses, and again at the swap
  * ({@link assertReceiptBindingsOrAbort}). An {@link OperatorConfigError},
  * not {@link ReceiptVerificationError}: both disagreeing values are this
@@ -186,7 +186,7 @@ export function assertLocalCertificateAuthorizesAgreedIdentity(
     throw new OperatorConfigError(
       "your signing certificate is bound to a name linkage terms cannot " +
         `hold (${unstatable}), so your partner cannot accept it. Create a ` +
-        "new signing identity with 'alcove identity fingerprint --force " +
+        "new signing identity with 'alcove signing fingerprint --force " +
         "--identity' under a name linkage_terms.identity can hold, then have " +
         "every partner pin the new fingerprint. The agreed terms name " +
         `"${agreedIdentity}".`,
@@ -223,7 +223,7 @@ export function assertPartnerReadsLocalCertificate(
       "this run stopped before sending your linkage terms or any data. Its " +
       "identity is longer than linkage terms admit, or the certificate is " +
       "damaged. Make a new signing " +
-      "identity with 'alcove identity fingerprint --force', then have every " +
+      "identity with 'alcove signing fingerprint --force', then have every " +
       "partner pin the new fingerprint.",
   );
 }
@@ -493,9 +493,9 @@ export function divergentPartnerCertificateMessage({
     "If they changed signing identity and the presented fingerprint is " +
     "theirs, trust it with " +
     `'alcove config set signing.partner_fingerprint=${presented}', giving it the ` +
-    "same --config-file if this run was given one, and run the exchange " +
-    "again. If they did not change it, keep the pin and ask them to sign " +
-    "with the identity whose fingerprint is pinned, then run the exchange again."
+    "same --config-file if this run was given one, and run again. If they " +
+    "did not change it, keep the pin and ask them to sign with the pinned " +
+    "identity, then run the exchange again."
   );
 }
 

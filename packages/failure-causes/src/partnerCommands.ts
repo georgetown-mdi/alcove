@@ -1,6 +1,6 @@
-// The commands this party is told its partner runs. A partner may still run
-// 0.9.0-beta.1, which named some commands differently, so each is given in
-// this version's words and in that release's.
+// The commands this party is told its partner runs. A partner may still run an
+// earlier release, which named some commands differently, so each is given in
+// this version's words and in each such release's.
 
 /** One command a partner runs, and the release that uses it when not this one. */
 export interface PartnerCommand {
@@ -16,37 +16,52 @@ export interface PartnerCommand {
 export interface PartnerCommandStep {
   /** The ask, without its closing punctuation. */
   ask: string;
-  /** This version's command first, then each earlier release's. */
+  /** This version's command first, then each earlier release's, newest first. */
   commands: readonly PartnerCommand[];
   /** The step after the partner's, as a clause: "run this check again." */
   then: string;
 }
 
-/** The earlier release whose command names a partner may still run. */
-export const EARLIER_COMMAND_RELEASE = "Alcove 0.9.0-beta.1";
+/**
+ * The words after `alcove` that ran a command in each earlier release a partner
+ * may still run. A release whose words are this version's is left out.
+ */
+export interface EarlierCommandWords {
+  "0.9.0-beta.2"?: string;
+  "0.9.0-beta.1"?: string;
+}
 
 /**
- * A command a partner runs, as `words` after `alcove` in this version and
- * `earlierWords` in {@link EARLIER_COMMAND_RELEASE}, each followed by `rest`.
+ * A command a partner runs, as `words` after `alcove` in this version and as
+ * `earlier` states for each release that named it otherwise, each followed by
+ * `rest`.
  */
 export function partnerCommands(
   words: string,
-  earlierWords: string,
+  earlier: EarlierCommandWords,
   rest = "",
 ): readonly PartnerCommand[] {
   const tail = rest === "" ? "" : ` ${rest}`;
+  const releases = ["0.9.0-beta.2", "0.9.0-beta.1"] as const;
   return [
     { command: `alcove ${words}${tail}` },
-    {
-      command: `alcove ${earlierWords}${tail}`,
-      release: EARLIER_COMMAND_RELEASE,
-    },
+    ...releases.flatMap((release) => {
+      const earlierWords = earlier[release];
+      return earlierWords === undefined
+        ? []
+        : [
+            {
+              command: `alcove ${earlierWords}${tail}`,
+              release: `Alcove ${release}`,
+            },
+          ];
+    }),
   ];
 }
 
 /** The commands a partner makes a terms update with. */
 export function partnerTermsUpdateCommands(): readonly PartnerCommand[] {
-  return partnerCommands("terms update", "update");
+  return partnerCommands("terms update", { "0.9.0-beta.1": "update" });
 }
 
 /**
@@ -57,7 +72,11 @@ export function partnerTermsUpdateCommands(): readonly PartnerCommand[] {
 export function partnerTermsApplyCommands(
   update: string,
 ): readonly PartnerCommand[] {
-  return partnerCommands("terms apply", "apply", `"${update}"`);
+  return partnerCommands(
+    "terms apply",
+    { "0.9.0-beta.1": "apply" },
+    `"${update}"`,
+  );
 }
 
 /**
@@ -67,7 +86,14 @@ export function partnerTermsApplyCommands(
 export function partnerFingerprintCommands(
   rest = "",
 ): readonly PartnerCommand[] {
-  return partnerCommands("identity fingerprint", "fingerprint", rest);
+  return partnerCommands(
+    "signing fingerprint",
+    {
+      "0.9.0-beta.2": "identity fingerprint",
+      "0.9.0-beta.1": "fingerprint",
+    },
+    rest,
+  );
 }
 
 /**
@@ -77,11 +103,12 @@ export function partnerFingerprintCommands(
 export function partnerCommandsInline(
   commands: readonly PartnerCommand[],
 ): string {
-  return commands
-    .map(({ command, release }) =>
-      release === undefined ? `'${command}'` : `'${command}' on ${release}`,
-    )
-    .join(", or ");
+  const quoted = commands.map(({ command, release }) =>
+    release === undefined ? `'${command}'` : `'${command}' on ${release}`,
+  );
+  return quoted.length === 1
+    ? quoted[0]
+    : `${quoted.slice(0, -1).join(", ")}, or ${quoted[quoted.length - 1]}`;
 }
 
 /** The sentence that introduces the commands a partner runs. */

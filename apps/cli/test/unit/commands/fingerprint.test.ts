@@ -916,7 +916,7 @@ test("warns when the bound identity diverges from the config identity", async ()
   expect(message).toContain('"Party A, Agency A, a@agency-a.gov"');
   expect(message).toContain("linkage_terms.identity");
   expect(message).toContain("reject");
-  // `alcove identity fingerprint` sends nothing, so it reports and prints the
+  // `alcove signing fingerprint` sends nothing, so it reports and prints the
   // fingerprint. What it must not leave unsaid is that the exchange command
   // disposes of the same divergence differently: it refuses the run.
   expect(message).toContain("refused before it runs");
@@ -974,7 +974,7 @@ test("a bound label the terms cannot state warns with the re-key exit", async ()
     expect(warn).toHaveBeenCalledOnce();
     const message = warn.mock.calls[0]?.[0] as string;
     expect(message).toContain("the linkage terms cannot state");
-    expect(message).toContain("alcove identity fingerprint --force --identity");
+    expect(message).toContain("alcove signing fingerprint --force --identity");
     expect(message).toContain("pin the new fingerprint");
     // The config edit the terms make impossible is not among the remedies.
     expect(message).not.toContain("Set linkage_terms.identity to the name");
@@ -1203,7 +1203,7 @@ test("handler puts the divergence warning on stderr, leaving stdout the bare val
   const stored = await loadSigningIdentity(idPath);
   if (stored === undefined) throw new Error("the identity was not persisted");
   const fingerprint = await computeCertificateFingerprint(stored.certificate);
-  // stdout holds the value and nothing else, so `FP=$(alcove identity fingerprint)`
+  // stdout holds the value and nothing else, so `FP=$(alcove signing fingerprint)`
   // captures a clean fingerprint even when the warning fires.
   expect(stdoutWrites.join("")).toBe(`${fingerprint}\n`);
   expect(stderrWrites.join("")).toContain("linkage_terms.identity");
@@ -1624,7 +1624,7 @@ test.skipIf(process.platform === "win32")(
 );
 
 test("in the image with nothing mounted and no configuration, the handler refuses with nothing written", async () => {
-  // `FP=$(alcove identity fingerprint)` must capture an EMPTY value and a nonzero
+  // `FP=$(alcove signing fingerprint)` must capture an EMPTY value and a nonzero
   // status, never a fingerprint whose key is lost when the container ends.
   const signingFolder = path.join(dir, "run-signing");
   const { stdout, stderr, thrown } = await withSigningEnvironment(
@@ -2244,13 +2244,13 @@ test.skipIf(process.platform === "win32")(
     const refused = await runFingerprint({ "identity-file": idPath });
     const printed = refused.stderr
       .split("\n")
-      .find((line) => line.startsWith("  alcove identity fingerprint "));
+      .find((line) => line.startsWith("  alcove signing fingerprint "));
     if (printed === undefined) throw new Error("the refusal prints no command");
     const words = execFileSync(
       "sh",
       [
         "-c",
-        `printf '%s\\n' ${printed.replace("  alcove identity fingerprint ", "").replace("NAME", "PartyA")}`,
+        `printf '%s\\n' ${printed.replace("  alcove signing fingerprint ", "").replace("NAME", "PartyA")}`,
       ],
       { encoding: "utf8" },
     )

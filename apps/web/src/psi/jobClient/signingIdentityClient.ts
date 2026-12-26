@@ -37,7 +37,7 @@ import type { JobSigningIdentityLocation } from "@alcove/console-job-api/intentS
  *   and the console can add one, and `replacedFingerprint` is the fingerprint
  *   an upgrade replaced. `certificateExportFailed` says an upgrade replaced
  *   the identity but the certificate export it was asked for did not happen.
- * - `refused`: the console's own `identity fingerprint` run refused the
+ * - `refused`: the console's own `signing fingerprint` run refused the
  *   request (the CLI's exit 64). Every cause reachable through this endpoint lives in the
  *   operator's mounted folder and none is distinguishable from the console
  *   (`SigningFingerprintResult` states which and why), so it is named apart from a
@@ -51,7 +51,7 @@ import type { JobSigningIdentityLocation } from "@alcove/console-job-api/intentS
  *   it. The console reads a picked location and never creates there, apart
  *   from a file removed between the check and the read (closed by a
  *   read-only mount), so this is an answer rather than a failure: the remedy
- *   is to create the identity with `alcove identity fingerprint` at that path,
+ *   is to create the identity with `alcove signing fingerprint` at that path,
  *   or to pick the file that holds one.
  * - `invalid`: a `400` -- the label was malformed; `message` is the server's
  *   field-path-only reason, safe to show.
@@ -220,7 +220,7 @@ export async function resolveSigningFingerprint(
 
 /**
  * Upgrade the signing identity at the console's default location with
- * `alcove identity fingerprint --upgrade`, through the same endpoint. An `ok`
+ * `alcove signing fingerprint --upgrade`, through the same endpoint. An `ok`
  * outcome holds the new fingerprint, and `replacedFingerprint` where the
  * identity was replaced; an identity already holding an ML-DSA-87 key is left
  * as it is.

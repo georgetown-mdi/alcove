@@ -214,7 +214,7 @@ test("the not-found refusal names the configured path once and the command that 
   expect(message.split(identityFile)).toHaveLength(2);
   expect(message).toContain("or create one there with the command below");
   expect(nextStepBeneathFailure(err)).toBe(
-    `  alcove identity fingerprint --config-file=${pathAsShellWord(configPath())}`,
+    `  alcove signing fingerprint --config-file=${pathAsShellWord(configPath())}`,
   );
 });
 
@@ -255,7 +255,7 @@ test.skipIf(process.platform === "win32")(
     // The custody property CLI.md, EXCHANGE_REFERENCE.md, SECURITY_DESIGN.md, and
     // DEPLOYMENT.md all publish, and the whole reason the identity gets a mount of
     // its own: an exchange reads the file and writes neither it, its directory,
-    // nor anything beside it. receipt verify's half of the same claim is pinned in
+    // nor anything beside it. record verify's half of the same claim is pinned in
     // verifyReceipt.test.ts; this is the exchange half.
     const mount = fs.mkdtempSync(path.join(dir, "mount-"));
     const identityPath = path.join(mount, "alcove-signing-identity.json");
@@ -287,7 +287,7 @@ test.skipIf(process.platform === "win32")(
 // --- certificate mode naming no identity path --------------------------------
 // The identity is then at its default location: the signing folder, else a
 // file beside the configuration. No file there is the same usage error (exit
-// 64) as a named path holding none, and it names `alcove identity fingerprint` as the
+// 64) as a named path holding none, and it names `alcove signing fingerprint` as the
 // command that makes one.
 
 test("certificate mode naming no identity file signs with the one in the signing folder", async () => {
@@ -332,9 +332,9 @@ test("certificate mode with no identity at the default location is refused, nami
   expect(rendered).toContain('signing.mode to "none"');
   expect(rendered).not.toContain(DISPLAY_TRUNCATION_MARKER);
   expect(nextStepBeneathFailure(err)).toBe(
-    `  alcove identity fingerprint --config-file=${pathAsShellWord(configPath())}`,
+    `  alcove signing fingerprint --config-file=${pathAsShellWord(configPath())}`,
   );
-  // Refusing creates nothing: only `alcove identity fingerprint` writes an identity.
+  // Refusing creates nothing: only `alcove signing fingerprint` writes an identity.
   expectNoSigningFolder(configHome);
   expect(fs.readdirSync(dir).sort()).toEqual([path.basename(configHome)]);
 });
@@ -508,7 +508,7 @@ test("a control-character label reaches the operator escaped, once", async () =>
 
 // --- a bound label the agreed terms cannot state ------------------------------
 // The certificate schema admits a label holding a control or text-direction
-// character or private key material, and `alcove identity fingerprint` refuses to bind
+// character or private key material, and `alcove signing fingerprint` refuses to bind
 // a new one, so a file written before that check is how one still reaches this
 // boundary. Its holder cannot author linkage_terms.identity to match it -- the
 // terms refuse every one of these rules -- so the remedy the divergence refusal
@@ -543,9 +543,7 @@ test("a bound label the terms cannot state is refused with the re-key exit", asy
       (err: unknown) => sanitizeErrorForDisplay(err),
     );
     expect(rendered).toContain("a name linkage terms cannot hold");
-    expect(rendered).toContain(
-      "alcove identity fingerprint --force --identity",
-    );
+    expect(rendered).toContain("alcove signing fingerprint --force --identity");
     expect(rendered).toContain("pin the new fingerprint");
     // The config edit the terms make impossible is not among the remedies.
     expect(rendered).not.toContain("Set linkage_terms.identity to the name");

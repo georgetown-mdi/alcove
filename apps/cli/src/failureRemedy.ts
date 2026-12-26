@@ -171,7 +171,7 @@ const PARTNER_REFUSED_CERTIFICATE_REMEDIES = {
     "If your partner pinned another of your signing identities, set " +
     "signing.identity_file to it and run again. If you changed signing " +
     "identity, their run stopped too and shows them your new fingerprint: " +
-    "check it with them ('alcove identity fingerprint' prints it), ask them " +
+    "check it with them ('alcove signing fingerprint' prints it), ask them " +
     "to trust it on their side, then run again.",
 } as const;
 

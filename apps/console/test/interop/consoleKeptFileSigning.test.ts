@@ -132,7 +132,7 @@ beforeEach(async () => {
   const partnerKey = path.join(partnerDir, "signing.json");
   await alcove(
     partnerDir,
-    "identity",
+    "signing",
     "fingerprint",
     `--identity=${PARTNER_IDENTITY}`,
     `--identity-file=${partnerKey}`,
@@ -193,7 +193,7 @@ test("once the operator has turned signing on, it says the file signs, and accep
   const { reference } = await review();
   await alcove(
     dataRoot,
-    "identity",
+    "signing",
     "fingerprint",
     `--identity=${CONSOLE_IDENTITY}`,
   );

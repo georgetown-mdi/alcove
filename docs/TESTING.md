@@ -712,8 +712,8 @@ own invite and accept screens, once in each seat, against a CLI party with
 a user drives it: inviting, it makes a new identity on the review step, saves
 its file, and names the broker in the invitation's Connection settings;
 accepting, it opens the CLI party's invitation and loads an identity file
-`alcove identity fingerprint` wrote. Only the router is stubbed, as across the browser
-suite. Both receipts go to `alcove receipt verify`, and each names both
+`alcove signing fingerprint` wrote. Only the router is stubbed, as across the browser
+suite. Both receipts go to `alcove record verify`, and each names both
 parties: the CLI party's with its own configuration, and the browser party's
 with the receipt, record, keys, agreed terms and result the completion screen
 offered, the identity file, and the partner fingerprint the screen listed.
@@ -783,7 +783,7 @@ across runs before anything tighter gates on them.
 To run the arm64 jobs on any other branch, for example after changing a Dockerfile, dispatch the workflow on it: `gh workflow run image_smoke.yaml --ref <branch>`.
 
 **The signed exchange.** `scripts/signed-exchange-smoke.mjs <image>` runs on both images and both architectures.
-It takes the steps of [From a quick exchange to signed receipts](CLI.md#from-a-quick-exchange-to-signed-receipts) with each party's signing identity in the folder mounted at `/run/signing`, and passes only when `alcove receipt verify` reports each party's signed receipt as verified.
+It takes the steps of [From a quick exchange to signed receipts](CLI.md#from-a-quick-exchange-to-signed-receipts) with each party's signing identity in the folder mounted at `/run/signing`, and passes only when `alcove record verify` reports each party's signed receipt as verified.
 It needs Docker alone, so it also runs on a workstation against a local image, and it removes the containers and volumes it makes.
 
 ## FIPS base image build
@@ -815,7 +815,7 @@ It runs one exchange from the provisioning Job and two from the CronJob, the sec
 It then runs `helm uninstall`, checks that the key claim is the same object with the same key file, and reinstalls, checking that the release takes the claim back.
 The digests are compared in the check and never printed.
 
-Last, in each chart namespace, it runs `alcove identity fingerprint` on a signing identity held in a Secret, twice, under the chart's pod settings: once with the Secret mounted directly at `defaultMode: 0600`, and once as the chart mounts it with `signing.identitySecret` set.
+Last, in each chart namespace, it runs `alcove signing fingerprint` on a signing identity held in a Secret, twice, under the chart's pod settings: once with the Secret mounted directly at `defaultMode: 0600`, and once as the chart mounts it with `signing.identitySecret` set.
 It reads the mode from the CLI's permission warning in each log, and fails unless the direct mount is reported at `0640` and the chart's copy draws no warning ([Mounting the signing identity](DEPLOYMENT.md#mounting-the-signing-identity)).
 
 Those four passes, each in a namespace of its own, run at the same time on the one cluster, and each output line of a pass is prefixed with its namespace.
