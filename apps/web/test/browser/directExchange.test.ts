@@ -1812,7 +1812,7 @@ describe("direct exchange saved connection a quick exchange refuses", () => {
     await reachServerStep();
 
     await expect.element(page.getByText("Ready to try")).toBeInTheDocument();
-    await page.getByRole("button", { name: /How files are handled/ }).click();
+    await openDisclosure(/How files are handled/);
     const keep = page.getByLabelText("Keep every exchange file");
     await expect.element(keep).toBeChecked();
     await expect.element(keep).toBeDisabled();

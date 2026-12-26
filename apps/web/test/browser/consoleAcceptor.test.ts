@@ -2787,7 +2787,7 @@ describe("console acceptor file-handling gate", () => {
     await expect
       .element(page.getByRole("button", { name: /Keeping every file/ }))
       .toBeInTheDocument();
-    await page.getByRole("button", { name: /How files are handled/ }).click();
+    await openDisclosure(/How files are handled/);
     const retain = page.getByLabelText("Keep every exchange file");
     await expect.element(retain).toBeChecked();
     await expect.element(retain).toBeDisabled();

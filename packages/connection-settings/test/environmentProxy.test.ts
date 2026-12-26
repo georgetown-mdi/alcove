@@ -102,8 +102,8 @@ beforeAll(async () => {
   });
   plain.on("upgrade", acceptUpgrade);
   await listen(plain);
-  // The local port of an open connection: nothing listens on it, and the
-  // system gives it to no other socket while the connection is open.
+  // The local port of an open connection: nothing listens on it, and no other
+  // socket can bind it while the connection is open.
   portHolderPeer = net.createServer();
   await listen(portHolderPeer);
   portHolder = net.connect(

@@ -68,12 +68,12 @@ import {
   BLANK_HEADER_CELL_PROFILE,
   CONTROLS_ONLY_HEADER_PROFILE,
 } from "../utils/unnamedColumnProfiles";
+import { clickSettled, openDisclosure } from "./collapsePanels";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { alertStatus } from "./alertStatus";
 import { captureDownloads } from "./captureDownloads";
 import { expectConsole } from "./expectedConsole";
 import { mintedInvitationResponse } from "./consoleMint";
-import { openDisclosure } from "./collapsePanels";
 import { reachReviewCreate as reachSharedReviewCreate } from "./acceptFixtures";
 
 import type { CapturedDownload } from "./captureDownloads";
@@ -1214,9 +1214,9 @@ describe("console inviter file-handling gate", () => {
       .element(page.getByText("Writing without renaming"))
       .toBeInTheDocument();
 
-    await page
-      .getByRole("button", { name: "Create invitation", exact: true })
-      .click();
+    await clickSettled(
+      page.getByRole("button", { name: "Create invitation", exact: true }),
+    );
     await vi.waitFor(() => {
       expect(
         api.captured.some(
