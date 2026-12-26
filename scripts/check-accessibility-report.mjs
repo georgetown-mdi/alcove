@@ -1,33 +1,38 @@
 #!/usr/bin/env node
-// Accessibility report check: `npm run check:accessibility-report`. The
-// checked-in docs/ACCESSIBILITY_REPORT.md must be, byte for byte, what this
-// script generates from docs/ACCESSIBILITY.md. `-- --write` regenerates it.
+// Accessibility report check: `npm run check:accessibility-report`. The two
+// checked-in reports, docs/ACCESSIBILITY_REPORT.md (Section 508 edition) and
+// docs/ACCESSIBILITY_REPORT_WCAG.md (WCAG edition), must be, byte for byte,
+// what this script generates from docs/ACCESSIBILITY.md. `-- --write`
+// regenerates both.
 //
-// The report names the VPAT, which the Information Technology Industry Council
+// The reports name the VPAT, which the Information Technology Industry Council
 // allows only for a report that keeps the template's Essential Requirements for
 // Authors: the title, the fields and their names, the level definitions, the
 // registered mark, and no standard outside the edition, so no criterion that
-// WCAG 2.1 added. The names and definitions here are the template's own
-// (Version 2.5Rev, Section 508 edition); a new version of it changes them here.
+// WCAG 2.1 added in the Section 508 edition. The names, labels, and definitions
+// here are the template's own (Version 2.5Rev, each report in its edition); a
+// new version of it changes them here.
 //
 // The levels, the remarks, the date and the opening text all come from the
-// source document; this script holds only the criteria the source must answer
-// (WCAG_CRITERIA, SECTION_508_CHAPTERS), which of them the report prints
-// (REPORTED_WCAG), and the page around them. It reads:
+// source document, but for the remark the WCAG edition itself sets for 4.1.1.
+// This script holds only the criteria the source must answer (WCAG_CRITERIA,
+// SECTION_508_CHAPTERS), and what each report prints of them and around them
+// (SECTION_508_REPORT, WCAG_REPORT). It reads:
 //
 //   - every table in the source with a `Conformance` and a `Remarks` column,
 //     its first column naming the criterion as listed here, and its `Level`
 //     column, where it has one, the criterion's WCAG level;
-//   - the two-column table under `## Conformance report` (DETAILS);
-//   - the `###` sections under that heading (SECTIONS), copied whole, the first
-//     paragraph of Notes also printed under the title;
+//   - the two-column table under `## Conformance reports` (DETAILS);
+//   - the `###` sections under that heading (SECTIONS), copied whole but for
+//     the parts under a `####` heading, each for the report it names; the first
+//     paragraph of Notes is also printed under each title;
 //   - the `Notes:` paragraph under each chapter's `###` heading.
 //
 // Fails (exit 1), generating nothing, on a listed criterion with no row or two,
 // a row naming no listed criterion, a level outside LEVELS, an empty remark, or
 // a missing or malformed detail, section, or chapter note; and, checking, on a
-// stale page. It cannot tell whether a level is right. `--root <tree>` reads
-// another tree; exit 2 is a usage error.
+// stale report, by its name. It cannot tell whether a level is right.
+// `--root <tree>` reads another tree; exit 2 is a usage error.
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -37,19 +42,16 @@ import { isCalendarDate } from "./check-expiry-dates.mjs";
 import { stripFences } from "./lib/markdownFences.mjs";
 import { firstDifference } from "./lib/regenerationChecks.mjs";
 
-/** The self-assessment the report is generated from. */
+/** The self-assessment the reports are generated from. */
 export const SOURCE = "docs/ACCESSIBILITY.md";
 
-/** The generated report. */
-export const REPORT = "docs/ACCESSIBILITY_REPORT.md";
-
-/** The command that rewrites the report. */
+/** The command that rewrites both reports. */
 export const REGENERATE = "npm run check:accessibility-report -- --write";
 
-/** The template the report is laid out by, as the template has its name shown. */
+/** The template the reports are laid out by, as it has its name shown. */
 export const TEMPLATE_LINE = "(Based on VPAT\u00ae Version 2.5Rev)";
 
-/** Who holds the marks the report uses, in the template's words. */
+/** Who holds the marks the reports use, in the template's words. */
 export const MARK_LINE =
   '"Voluntary Product Accessibility Template" and "VPAT" are registered service marks of the Information Technology Industry Council (ITI).';
 
@@ -74,17 +76,17 @@ export const COLUMNS = [
 /** What the cells of a heading row hold, in the template's words. */
 const HEADING_CELL = "Heading cell - no response required";
 
-const wcag = (id, title, level, since = "2.0", title20 = title) => ({
+const wcag = (id, title, level, since = "2.0", templateTitle = title) => ({
   name: `${id} ${title}`,
   level,
   since,
-  label: `${id} ${title20} (Level ${level})`,
+  label: `${id} ${templateTitle} (Level ${level}${since === "2.1" ? " 2.1 and 2.2" : ""})`,
 });
 
 /**
  * The WCAG 2.1 Level A and AA success criteria the source must answer: `name`
- * as it writes them, `since` the version adding each, and `label` as the report
- * writes one of WCAG 2.0, by that version's title.
+ * as it writes them, `since` the version adding each, and `label` as the
+ * template's rows have them, with the versions a criterion of 2.1 is marked for.
  */
 export const WCAG_CRITERIA = [
   wcag("1.1.1", "Non-text Content", "A"),
@@ -138,11 +140,6 @@ export const WCAG_CRITERIA = [
   wcag("4.1.2", "Name, Role, Value", "A"),
   wcag("4.1.3", "Status Messages", "AA", "2.1"),
 ];
-
-/** The criteria the report answers: those of WCAG 2.0. */
-export const REPORTED_WCAG = WCAG_CRITERIA.filter(
-  ({ since }) => since === "2.0",
-);
 
 const heading = (title) => ({ heading: title });
 
@@ -216,13 +213,84 @@ export const SECTION_508_CHAPTERS = [
   ]),
 ];
 
-/** The source section holding the report's own details and opening text. */
-export const REPORT_SECTION = "Conformance report";
+/**
+ * The Section 508 edition. In each report, `part` is the `####` heading of the
+ * source text for that report alone, `standards` the rows of its standards
+ * table, `criteria` the WCAG criteria it answers, `templateRows` the label and
+ * remark of a criterion the template answers itself, `wcagNote` the line
+ * under its WCAG heading, `tableNote` the line above each WCAG table, and
+ * `chapters` its Section 508 tables.
+ */
+export const SECTION_508_REPORT = {
+  path: "docs/ACCESSIBILITY_REPORT.md",
+  part: "In the Section 508 report",
+  pageTitle: "Alcove Accessibility Conformance Report",
+  edition: "Revised Section 508 Edition",
+  standards: [
+    [
+      "Web Content Accessibility Guidelines 2.0",
+      "Level A (Yes), Level AA (Yes), Level AAA (No)",
+    ],
+    [
+      "Revised Section 508 standards published January 18, 2017 and corrected January 22, 2018",
+      "(Yes)",
+    ],
+  ],
+  wcagVersion: "2.0",
+  criteria: WCAG_CRITERIA.filter(({ since }) => since === "2.0"),
+  templateRows: new Map(),
+  wcagHeading: "WCAG 2.0 Report",
+  wcagNote:
+    "Notes: Tables 1 and 2 answer for the web application and the console only.",
+  chapters: SECTION_508_CHAPTERS,
+};
+
+/** The WCAG edition, laid out as {@link SECTION_508_REPORT} describes. */
+export const WCAG_REPORT = {
+  path: "docs/ACCESSIBILITY_REPORT_WCAG.md",
+  part: "In the WCAG report",
+  pageTitle: "Alcove Accessibility Conformance Report, WCAG Edition",
+  edition: "WCAG Edition",
+  standards: [
+    [
+      "Web Content Accessibility Guidelines 2.1",
+      "Level A (Yes), Level AA (Yes), Level AAA (No)",
+    ],
+  ],
+  wcagVersion: "2.1",
+  criteria: WCAG_CRITERIA,
+  templateRows: new Map([
+    [
+      "4.1.1 Parsing",
+      {
+        label:
+          "4.1.1 Parsing (Level A) / WCAG 2.0 and 2.1 - Always answer 'Supports' / WCAG 2.2 (obsolete and removed) - Does not apply",
+        remark:
+          "For WCAG 2.0 and 2.1, the September 2023 errata update indicates this criterion is always supported. See the WCAG 2.0 Editorial Errata and the WCAG 2.1 Editorial Errata.",
+      },
+    ],
+  ]),
+  wcagHeading: "WCAG 2.x Report",
+  wcagNote:
+    "Note: When reporting on conformance with the WCAG 2.x Success Criteria, they are scoped for full pages, complete processes, and accessibility-supported ways of using technology as documented in the WCAG 2.0 Conformance Requirements.",
+  tableNote:
+    "Notes: This table answers for the web application and the console only.",
+  chapters: [],
+};
+
+/** The generated reports. */
+export const REPORTS = [SECTION_508_REPORT, WCAG_REPORT];
+
+/** The `####` heading of the source text both reports print after their own. */
+export const SHARED_PART = "In both reports";
+
+/** The source section holding the reports' own details and opening text. */
+export const REPORT_SECTION = "Conformance reports";
 
 /**
- * The report's opening fields by the template's names and in its order. A
+ * The reports' opening fields by the template's names and in its order. A
  * `detail` is a row of the details table; the others are `###` sections under
- * REPORT_SECTION, copied whole.
+ * REPORT_SECTION.
  */
 export const FIELDS = [
   { name: "Name of Product/Version", detail: true },
@@ -243,7 +311,7 @@ export const SECTIONS = FIELDS.filter(({ detail }) => !detail).map(
   ({ name }) => name,
 );
 
-/** What a chapter's note starts with, in the source and in the report. */
+/** What a chapter's note starts with, in the source and in its report. */
 const NOTES = "Notes: ";
 
 const DELIMITER_CELL = /^:?-+:?$/;
@@ -297,11 +365,40 @@ function sectionLines(lines, depth, heading) {
   return end === -1 ? after : after.slice(0, end);
 }
 
+/** The heading of a `####` part, or undefined for any other line. */
+const partHeading = (line) => /^#### (.+)$/.exec(line)?.[1];
+
 /**
- * What the report is generated from, read out of the self-assessment's
+ * What a report whose own part is `part` prints of a section: the text above
+ * the first `####` heading, then its own parts and the shared ones, in order. A
+ * list that one part begins and the next goes on with stays one list.
+ */
+function textForReport(body, part) {
+  const parts = [[]];
+  let printed = true;
+  for (const line of body) {
+    const heading = partHeading(line);
+    if (heading !== undefined) {
+      printed = heading === part || heading === SHARED_PART;
+      parts.push([]);
+    } else if (printed) parts.at(-1).push(line);
+  }
+  return parts
+    .map((lines) => lines.join("\n").trim())
+    .filter((text) => text !== "")
+    .reduce((before, text) => {
+      if (before === "") return text;
+      const oneList =
+        /^\s*- /.test(before.split("\n").at(-1)) && text.startsWith("- ");
+      return `${before}${oneList ? "\n" : "\n\n"}${text}`;
+    }, "");
+}
+
+/**
+ * What the reports are generated from, read out of the self-assessment's
  * Markdown: `answers` by criterion name, `details` by name, `sections` by
- * heading, `notes` by chapter title, and `problems`, each saying what to change
- * in the source.
+ * report path and then heading, `notes` by chapter title, and `problems`, each
+ * saying what to change in the source.
  */
 export function readAssessment(markdown) {
   const lines = stripFences(markdown, SOURCE).split("\n");
@@ -352,7 +449,7 @@ export function readAssessment(markdown) {
         );
       } else if (!Object.hasOwn(LEVELS, level)) {
         problems.push(
-          `${where}: "${name}" has the conformance level "${level}", which the report does not use. Change it to one of ${levels}.`,
+          `${where}: "${name}" has the conformance level "${level}", which the reports do not use. Change it to one of ${levels}.`,
         );
       }
       if (remark === "") {
@@ -400,15 +497,15 @@ export function readAssessment(markdown) {
   }
 
   const details = new Map();
-  const sections = new Map();
-  const report = sectionLines(lines, 2, REPORT_SECTION);
-  if (report === null) {
+  const sections = new Map(REPORTS.map(({ path }) => [path, new Map()]));
+  const opening = sectionLines(lines, 2, REPORT_SECTION);
+  if (opening === null) {
     problems.push(
       `${SOURCE}: there is no "## ${REPORT_SECTION}" section. Add it, with a table of ${DETAILS.join(", ")} and the sections ${SECTIONS.join(", ")}.`,
     );
     return { answers, details, sections, notes, problems };
   }
-  for (const { rows } of tablesIn(report))
+  for (const { rows } of tablesIn(opening))
     for (const { cells } of rows) details.set(cells[0], cells[1] ?? "");
   for (const name of DETAILS) {
     if (!details.get(name)) {
@@ -423,20 +520,33 @@ export function readAssessment(markdown) {
       `${SOURCE}: the Report Date "${date}" is not a date written YYYY-MM-DD. Set it to the day the assessment was last revised.`,
     );
   }
+  const partNames = [...REPORTS.map(({ part }) => part), SHARED_PART];
   for (const heading of SECTIONS) {
-    const body = sectionLines(report, 3, heading)?.join("\n").trim();
-    if (!body) {
+    const body = sectionLines(opening, 3, heading) ?? [];
+    for (const part of body.map(partHeading)) {
+      if (part !== undefined && !partNames.includes(part)) {
+        problems.push(
+          `${SOURCE}: "#### ${part}" under "### ${heading}" names no report. Change it to one of ${partNames.map((name) => `"#### ${name}"`).join(", ")}.`,
+        );
+      }
+    }
+    for (const { path, part } of REPORTS) {
+      const text = textForReport(body, part);
+      if (text === "") {
+        problems.push(
+          `${SOURCE}: "## ${REPORT_SECTION}" has no text for ${path} under "### ${heading}". Write it; the report copies it whole.`,
+        );
+      }
+      sections.get(path).set(heading, text);
+    }
+  }
+  for (const { path } of REPORTS) {
+    const text = sections.get(path).get("Notes");
+    if (text !== "" && !/^[A-Z]/.test(text)) {
       problems.push(
-        `${SOURCE}: "## ${REPORT_SECTION}" has no text under "### ${heading}". Write it; the report copies it whole.`,
+        `${SOURCE}: "### Notes" does not start with a paragraph for ${path}. Start it with a sentence saying who assessed the product and whether a screen reader was used; the report prints it under its title.`,
       );
     }
-    sections.set(heading, body ?? "");
-  }
-  const notesText = sections.get("Notes");
-  if (notesText && !/^[A-Z]/.test(notesText)) {
-    problems.push(
-      `${SOURCE}: "### Notes" does not start with a paragraph. Start it with a sentence saying who assessed the product and whether a screen reader was used; the report prints it under its title.`,
-    );
   }
   return { answers, details, sections, notes, problems };
 }
@@ -449,8 +559,10 @@ function writtenDate(date) {
   });
 }
 
-/** The report's Markdown for an assessment {@link readAssessment} read clean. */
-export function renderReport({ answers, details, sections, notes }) {
+/** `report`'s Markdown for an assessment {@link readAssessment} read clean. */
+export function renderReport(report, { answers, details, sections, notes }) {
+  const { chapters, criteria, wcagVersion } = report;
+  const text = sections.get(report.path);
   const row = (cells) => `| ${cells.join(" | ")} |`;
   const table = (header, rows) => [
     row(header),
@@ -459,39 +571,41 @@ export function renderReport({ answers, details, sections, notes }) {
   ];
   const answer = (name, label = name) => {
     const { level, remark } = answers.get(name);
-    return [label, level, remark];
+    const own = report.templateRows.get(name);
+    return [own?.label ?? label, level, own?.remark ?? remark];
   };
-  const wcagTable = (wanted) =>
-    table(
+  const wcagAt = (wanted) => criteria.filter(({ level }) => level === wanted);
+  const wcagNames = (wanted) => wcagAt(wanted).map(({ name }) => name);
+  const wcagTable = (title, wanted) => [
+    `### ${title}`,
+    "",
+    ...(report.tableNote ? [report.tableNote, ""] : []),
+    ...table(
       COLUMNS,
-      REPORTED_WCAG.filter(({ level }) => level === wanted).map(
-        ({ name, label }) => answer(name, label),
-      ),
-    );
-  const wcagNames = (wanted) =>
-    REPORTED_WCAG.filter(({ level }) => level === wanted).map(
-      ({ name }) => name,
-    );
+      wcagAt(wanted).map(({ name, label }) => answer(name, label)),
+    ),
+    "",
+  ];
   const levels = Object.keys(LEVELS);
   const count = (names, level) =>
     String(names.filter((name) => answers.get(name).level === level).length);
   const field = ({ name, detail }) => {
-    if (!detail) return sections.get(name);
+    if (!detail) return text.get(name);
     const value = details.get(name);
     return name === "Report Date" ? writtenDate(value) : value;
   };
-  const [opening] = sections.get("Notes").split(/\n\s*\n/);
+  const [opening] = text.get("Notes").split(/\n\s*\n/);
 
   return [
     "---",
-    'title: "Alcove Accessibility Conformance Report"',
+    `title: "${report.pageTitle}"`,
     "---",
     "",
     `<!-- Generated from ${SOURCE}. Edit that file, then run: ${REGENERATE} -->`,
     "",
     "# Alcove Accessibility Conformance Report",
     "",
-    "Revised Section 508 Edition",
+    report.edition,
     "",
     TEMPLATE_LINE,
     "",
@@ -500,19 +614,7 @@ export function renderReport({ answers, details, sections, notes }) {
     ...FIELDS.flatMap((entry) => [`## ${entry.name}`, "", field(entry), ""]),
     "## Applicable Standards/Guidelines",
     "",
-    ...table(
-      ["Standard/Guideline", "Included In Report"],
-      [
-        [
-          "Web Content Accessibility Guidelines 2.0",
-          "Level A (Yes), Level AA (Yes), Level AAA (No)",
-        ],
-        [
-          "Revised Section 508 standards published January 18, 2017 and corrected January 22, 2018",
-          "(Yes)",
-        ],
-      ],
-    ),
+    ...table(["Standard/Guideline", "Included In Report"], report.standards),
     "",
     "## Terms",
     "",
@@ -525,30 +627,23 @@ export function renderReport({ answers, details, sections, notes }) {
     ...table(
       ["Table", ...levels],
       [
-        ["Table 1: WCAG 2.0 Level A", wcagNames("A")],
-        ["Table 2: WCAG 2.0 Level AA", wcagNames("AA")],
-        ...SECTION_508_CHAPTERS.map(({ title, criteria }) => [title, criteria]),
+        [`Table 1: WCAG ${wcagVersion} Level A`, wcagNames("A")],
+        [`Table 2: WCAG ${wcagVersion} Level AA`, wcagNames("AA")],
+        ...chapters.map((entry) => [entry.title, entry.criteria]),
       ].map(([title, names]) => [
         title,
         ...levels.map((level) => count(names, level)),
       ]),
     ),
     "",
-    "## WCAG 2.0 Report",
+    `## ${report.wcagHeading}`,
     "",
-    "Notes: Tables 1 and 2 answer for the web application and the console only.",
+    report.wcagNote,
     "",
-    "### Table 1: Success Criteria, Level A",
-    "",
-    ...wcagTable("A"),
-    "",
-    "### Table 2: Success Criteria, Level AA",
-    "",
-    ...wcagTable("AA"),
-    "",
-    "## Revised Section 508 Report",
-    "",
-    ...SECTION_508_CHAPTERS.flatMap(({ title, rows }) => [
+    ...wcagTable("Table 1: Success Criteria, Level A", "A"),
+    ...wcagTable("Table 2: Success Criteria, Level AA", "AA"),
+    ...(chapters.length > 0 ? ["## Revised Section 508 Report", ""] : []),
+    ...chapters.flatMap(({ title, rows }) => [
       `### ${title}`,
       "",
       notes.get(title),
@@ -572,13 +667,16 @@ export function renderReport({ answers, details, sections, notes }) {
   ].join("\n");
 }
 
-/** Why the checked-in report `committed` (null when absent) is stale, or null. */
-export function staleReason(committed, generated) {
+/**
+ * Why the report checked in at `path`, `committed` (null when absent), is
+ * stale, or null.
+ */
+export function staleReason(path, committed, generated) {
   if (committed === null)
-    return `${REPORT} does not exist. Generate it with: ${REGENERATE}`;
+    return `${path} does not exist. Generate it with: ${REGENERATE}`;
   const difference = firstDifference(committed, generated);
   if (difference === null) return null;
-  return `${REPORT} is not what ${SOURCE} generates (first difference at line ${difference.line}):\n    checked in: ${difference.committed}\n    generated:  ${difference.produced}\nMake the change in ${SOURCE}, then run: ${REGENERATE}`;
+  return `${path} is not what ${SOURCE} generates (first difference at line ${difference.line}):\n    checked in: ${difference.committed}\n    generated:  ${difference.produced}\nMake the change in ${SOURCE}, then run: ${REGENERATE}`;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -605,32 +703,43 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       ? resolve(dirname(fileURLToPath(import.meta.url)), "..")
       : resolve(args[rootFlag + 1]);
 
+  const paths = REPORTS.map(({ path }) => path).join(" and ");
   const assessment = readAssessment(
     readFileSync(resolve(root, SOURCE), "utf8"),
   );
   if (assessment.problems.length > 0) {
     console.error(
-      `Accessibility report check failed: ${REPORT} cannot be generated.\n`,
+      `Accessibility report check failed: ${paths} cannot be generated.\n`,
     );
     for (const problem of assessment.problems) console.error(`  ${problem}`);
     process.exit(1);
   }
-  const generated = renderReport(assessment);
-  const path = resolve(root, REPORT);
+  const generated = REPORTS.map((report) => ({
+    path: report.path,
+    file: resolve(root, report.path),
+    markdown: renderReport(report, assessment),
+  }));
   if (write) {
-    writeFileSync(path, generated);
-    console.log(`Wrote ${REPORT}.`);
+    for (const { file, markdown } of generated) writeFileSync(file, markdown);
+    console.log(`Wrote ${paths}.`);
   } else {
-    const reason = staleReason(
-      existsSync(path) ? readFileSync(path, "utf8") : null,
-      generated,
-    );
-    if (reason !== null) {
-      console.error(`Accessibility report check failed:\n\n${reason}`);
+    const reasons = generated
+      .map(({ path, file, markdown }) =>
+        staleReason(
+          path,
+          existsSync(file) ? readFileSync(file, "utf8") : null,
+          markdown,
+        ),
+      )
+      .filter((reason) => reason !== null);
+    if (reasons.length > 0) {
+      console.error(
+        `Accessibility report check failed:\n\n${reasons.join("\n\n")}`,
+      );
       process.exit(1);
     }
     console.log(
-      `Accessibility report check passed: ${REPORT} is what ${SOURCE} generates, ${assessment.answers.size} criteria.`,
+      `Accessibility report check passed: ${paths} are what ${SOURCE} generates, ${assessment.answers.size} criteria.`,
     );
   }
 }

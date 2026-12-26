@@ -63,7 +63,8 @@ Step-by-step instructions for one reader's path through an exchange: agreeing on
 - [SHARED_RESPONSIBILITY.md](SHARED_RESPONSIBILITY.md) - what the project is responsible for and what the deploying agency is, per deployment
 - [COMPLIANCE.md](COMPLIANCE.md) - regulatory framings, data classification, and what a reviewer checks
 - [ACCESSIBILITY_REPORT.md](ACCESSIBILITY_REPORT.md) - the accessibility conformance report (VPAT®, Section 508 edition, self-assessed) for procurement offices, answering WCAG 2.0 A and AA and the Section 508 provisions, generated from ACCESSIBILITY.md
-- [ACCESSIBILITY.md](ACCESSIBILITY.md) - the accessibility self-assessment behind that report: each WCAG 2.1 A and AA criterion and Section 508 provision, its evidence, and the open gaps
+- [ACCESSIBILITY_REPORT_WCAG.md](ACCESSIBILITY_REPORT_WCAG.md) - the accessibility conformance report (VPAT®, WCAG edition, self-assessed) for an agency held to WCAG 2.1, answering WCAG 2.1 A and AA for the web application and the console, generated from ACCESSIBILITY.md
+- [ACCESSIBILITY.md](ACCESSIBILITY.md) - the accessibility self-assessment behind those reports: each WCAG 2.1 A and AA criterion and Section 508 provision, its evidence, and the open gaps
 - [SERVICE_FACT_SHEET.md](SERVICE_FACT_SHEET.md) - one page of facts, for counsel, about each service the project runs for the hosted web application
 - [COMMUNICATION.md](COMMUNICATION.md) - how an exchange proceeds: the channels, synchronization, the web invitation and consent screens, message delivery, error handling, and the supporting services
 - [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md) - how the maintainer handles a reported vulnerability, behind [SECURITY.md](../SECURITY.md), and an incident on a service the project runs, with the tabletop exercise record

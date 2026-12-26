@@ -338,7 +338,14 @@ export default {
           page("Security design", "docs/SECURITY_DESIGN.md"),
           page("Shared responsibility", "docs/SHARED_RESPONSIBILITY.md"),
           page("Compliance", "docs/COMPLIANCE.md"),
-          page("Accessibility report", "docs/ACCESSIBILITY_REPORT.md"),
+          page(
+            "Accessibility report, Section 508",
+            "docs/ACCESSIBILITY_REPORT.md",
+          ),
+          page(
+            "Accessibility report, WCAG 2.1",
+            "docs/ACCESSIBILITY_REPORT_WCAG.md",
+          ),
           page("Accessibility evidence", "docs/ACCESSIBILITY.md"),
           page("Service fact sheet", "docs/SERVICE_FACT_SHEET.md"),
           page("Privacy", "PRIVACY.md"),
