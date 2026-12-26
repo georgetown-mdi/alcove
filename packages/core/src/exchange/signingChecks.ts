@@ -493,9 +493,9 @@ export function divergentPartnerCertificateMessage({
     "If they changed signing identity and the presented fingerprint is " +
     "theirs, trust it with " +
     `'alcove config set signing.partner_fingerprint=${presented}', giving it the ` +
-    "same --config-file if this run was given one, and run the exchange " +
-    "again. If they did not change it, keep the pin and ask them to sign " +
-    "with the identity whose fingerprint is pinned, then run the exchange again."
+    "same --config-file if this run was given one, and run again. If they " +
+    "did not change it, keep the pin and ask them to sign with the pinned " +
+    "identity, then run the exchange again."
   );
 }
 

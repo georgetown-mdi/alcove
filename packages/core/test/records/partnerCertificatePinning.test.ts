@@ -1030,7 +1030,7 @@ describe("every terms-time pin refusal states its own next step and condition", 
     );
     const didNot = message.indexOf(
       "If they did not change it, keep the pin and ask them to sign with the " +
-        "identity whose fingerprint is pinned, then run the exchange again.",
+        "pinned identity, then run the exchange again.",
     );
     expect(check).toBeGreaterThan(0);
     expect(changed).toBeGreaterThan(check);
