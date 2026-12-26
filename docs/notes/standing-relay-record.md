@@ -23,10 +23,13 @@ See [docs/notes/README.md](README.md)._
 ## The 443 front
 
 - [The 443 front](../../infra/relay/README.md#the-443-front) is installed on the project's relay host and passed `verify.sh` through it (13 checks), with signaling answering on 443, in its one-hop form.
+- **On the project's relay host, 2026-12-25**, in its two-hop form:
+  - The route hop held one address to 32 connections through 443 to the broker.
+  - `verify.sh`'s STUN Binding through the TURN server was answered with the client's own address, so that server terminated TLS and passed the address to coturn.
+  - A direct and a relayed exchange between the web application and the command line application each completed. In the relayed one the browser was limited to relay candidates and reached the relay over TLS on 443; neither party's network was limited to 443.
+  - `verify.sh` gave 30 pass, 0 fail and 0 unclear.
 - Not yet measured there:
-  - its route hop;
   - the registrar behind it with the client's address in the PROXY header;
-  - its TURN server terminating TLS and passing the client's address to coturn;
   - a relayed exchange from a 443-only client.
 - Driven in Docker on 2026-11-29:
   - coturn 4.19.1 taking a PROXY v1 header on its `tcp-proxy-port`, and using the header's address as the client's;
@@ -35,6 +38,16 @@ See [docs/notes/README.md](README.md)._
 - Its tests under `scripts/` drive `render-front.sh` and hold the template to coturn's listener, not nginx.
 - The registrar's tests drive its PROXY header reader with a header written by the test.
 - `stun-binding.py`'s tests drive it against a STUN answer written by the test, not by nginx or coturn.
+
+## The connection limits
+
+- **On the project's relay host, 2026-12-25.** The limits for one client address ([the front on 443](../../infra/relay/README.md#the-443-front), [the broker's front](../../infra/broker/README.md#connection-limits)) held against one outside address:
+  - 64 connections on 443, both sending nothing and past the TLS handshake;
+  - 32 on 8443, sending nothing, past the TLS handshake with no request, and with an unfinished request;
+  - 32 through 443 to the broker.
+- During each load, requests the host sent from its own loopback address to TURN, the broker on 443 and 8443, the WebSocket relay and the registrar were all answered.
+- Ordinary use from one address was admitted: 16 signaling, 16 TURN and 8 WebSocket relay connections open at once, and 8 registrar requests.
+- Not measured: a front's memory with all 1024 connections in use, and recovery after a flood of 1000 connections.
 
 ## The OS update
 
@@ -55,6 +68,7 @@ What a relayed exchange through this relay covers is in [standing-relay-delivery
   - 8 sockets from the host's private address and one from `127.0.0.1` were upgraded.
   - A ninth from the private address was closed during the TLS handshake.
   - With the bound removed, that ninth socket was upgraded.
+- **On the project's relay host, 2026-12-25.** `verify.sh` found the front's refusal line for a ninth socket from one address.
 - **In the tests.** They drive `websocket-pair.py` against the relay itself, started as its unit starts it, behind a TLS server the test runs in the front's place, with keys `register-exchange.sh` wrote.
   They drive `websocket-address-limit.py` against it behind such a server holding a bound for each address of its own.
 
@@ -66,6 +80,12 @@ What a relayed exchange through this relay covers is in [standing-relay-delivery
 
 ## The traffic budget
 
-- [The traffic budget](../../infra/relay/README.md#the-traffic-budget) has not yet run on the project's relay host.
+- **On the project's relay host, 2026-12-25.** [The traffic budget](../../infra/relay/README.md#the-traffic-budget) ran, lowered to 0.051 GB for a pause and put back to 10 GB to end it.
+  - The pause cut the relayed traffic, and a new allocation was refused.
+  - The broker, the registrar and STUN still answered.
+  - `install.sh` and a reboot each left the relays paused.
+  - The service started the relays again by itself once the budget was 10 GB.
+  - Both alarm notices, of the pause and of its end, were sent and arrived.
+  - Over about 20 minutes the host's own count was 82 percent of AWS's `NetworkOut`, nearly all of the difference in one five-minute bucket. The cause is not established.
 - Its tests drive the script with the clock, the counters and `systemctl` replaced.
 - coturn's `stun-only` was measured on 2026-12-23 against 4.19.2 built from its release tag, not the pinned image.

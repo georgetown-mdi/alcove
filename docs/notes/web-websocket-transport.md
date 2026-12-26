@@ -323,7 +323,7 @@ Each is an experiment with a PASS a reviewer can read off the result, run before
 - **S2. A relayed exchange through the 443 front.**
   The one 443 front on the relay instance is built and routes the broker's name; the relay's name is one more route on it ([Port 443 is a prerequisite](#who-runs-it-and-what-it-costs)).
   What S2 still measures is the case the deployment record lists as not measured: a relayed exchange through the front from a client admitted to 443 only.
-  That run needs a registrar behind the front to enroll the exchange's key, which the project's relay host does not yet run.
+  That run needs a registrar behind the front to enroll the exchange's key; the project's relay host ran one on 2026-12-25.
   PASS: the registrar-path row repeated with TCP admitted only to 443 of the relay host's names -- a browser with UDP refused completes a relayed exchange with a CLI party.
   A failure of TURN through the front is answered by the deployment record's fallback, a second public address, and not by this path.
 - **S3. Relay forwarding under load.**
