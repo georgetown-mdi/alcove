@@ -165,6 +165,19 @@ function readOnOffFlagsOfCommands(cli: Argv, args: string[]): void {
   cli.command = registerReading as unknown as Argv["command"];
 }
 
+/** The width help is laid out for. */
+const HELP_WIDTH = 80;
+
+/**
+ * The width to wrap help at on a terminal `columns` wide, or `null` to leave
+ * each entry on one line for the terminal to wrap. yargs gives option names at
+ * most half the width: narrower than this, it breaks the long ones across lines
+ * and mixes the pieces with their descriptions.
+ */
+function helpWrapWidth(columns: number | undefined): number | null {
+  return columns && columns < HELP_WIDTH ? null : HELP_WIDTH;
+}
+
 /**
  * Build the configured Alcove yargs parser for `argv`, up to but NOT including
  * `.parseAsync()`. Kept separate from the entry point (`index.ts`) so importing
@@ -189,6 +202,7 @@ export function buildCli(argv: string[]): Argv {
       .middleware(restoreBareDashes, true)
       .scriptName("alcove")
       .version(readCliVersion())
+      .wrap(helpWrapWidth(process.stdout.columns))
       .usage(QUICK_EXCHANGE_USAGE)
       .command(
         "$0",

@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import logLibrary from "loglevel";
 
-import { shownStepProgressText } from "@alcove/core/exchange/stepTimeLeft";
+import {
+  partnerProgressText,
+  shownStepProgressText,
+} from "@alcove/core/exchange/stepTimeLeft";
 import type { ShownStepProgress } from "@alcove/core/exchange/stepTimeLeft";
 import type { PsiProgress } from "@alcove/core/psi/participant";
 
@@ -533,33 +536,48 @@ test("a terminal run redraws one line in place", () => {
   ]);
 });
 
-test("a line longer than the terminal is cut a column short of its width", () => {
-  defaultTerminalRun();
-  process.stderr.columns = 20;
+// What each width leaves of a line. 40 columns is an 80-column window with its
+// text at twice the size (docs/ACCESSIBILITY.md, 1.4.4).
+test.each([
+  [
+    40,
+    "Key 25 of 25, step 2 of 2, less than a minute left",
+    "step 2 of 2, less than a minute left",
+  ],
+  [40, partnerProgressText(100), "their current calculation is 100% done"],
+  [40, partnerProgressText(0), "their current calculation has started"],
+  [20, "Step 1 of 2, about 5 min left", "about 5 min left"],
+  // The last column stays free, so the row does not wrap and the next draw's
+  // carriage return still reaches the line it replaces.
+  [20, "Waiting for your partner", "Waiting for your pa"],
+])(
+  "on a terminal %i columns wide, the live line %j is %j",
+  (columns, text, drawn) => {
+    defaultTerminalRun();
+    process.stderr.columns = columns;
 
-  const { written } = statusWrites((line) => {
-    line?.draw("Step 1 of 2, about 5 min left");
-  });
+    const { written } = statusWrites((line) => line?.draw(text));
 
-  // 19 characters: the last column stays free, so the row does not wrap and the
-  // next draw's carriage return still reaches the line it replaces.
-  expect(written).toStrictEqual(["\rStep 1 of 2, about \x1b[K"]);
-});
+    expect(written).toStrictEqual([`\r${drawn}\x1b[K`]);
+  },
+);
 
-test("a terminal reporting no width takes the line as composed", () => {
-  defaultTerminalRun();
-  // Typed through the optional shape rather than assigned `undefined`: a
-  // non-terminal stderr holds no `columns` at all, which is the state under
-  // test here.
-  const stderrWidth: { columns?: number } = process.stderr;
-  stderrWidth.columns = undefined;
+test.each([undefined, 0])(
+  "a terminal reporting %s columns takes the line as composed",
+  (columns) => {
+    defaultTerminalRun();
+    // Typed through the optional shape: a stderr can hold no `columns` at all,
+    // and a pty with no window size set reports 0.
+    const stderrWidth: { columns?: number } = process.stderr;
+    stderrWidth.columns = columns;
 
-  const { written } = statusWrites((line) => {
-    line?.draw("Step 1 of 2, about 5 min left");
-  });
+    const { written } = statusWrites((line) => {
+      line?.draw("Step 1 of 2, about 5 min left");
+    });
 
-  expect(written).toStrictEqual(["\rStep 1 of 2, about 5 min left\x1b[K"]);
-});
+    expect(written).toStrictEqual(["\rStep 1 of 2, about 5 min left\x1b[K"]);
+  },
+);
 
 test("a wedged stderr drops the line rather than raising", () => {
   defaultTerminalRun();

@@ -343,14 +343,22 @@ function writeStatus(text: string): void {
   }
 }
 
-// The text a draw puts on the row, cut to one column short of the terminal's
-// width: a line filling the last column wraps onto a second row, which the
-// carriage return of the next draw no longer reaches, leaving a row per redraw
-// behind. A terminal reporting no width takes the text as composed.
+/** The first clause of a live line, up to its comma or colon. */
+const FIRST_CLAUSE = /^[^,:]*[,:] /;
+
+// The text a draw puts on the row, one column short of the terminal's width: a
+// line filling the last column wraps onto a second row, which the carriage
+// return of the next draw no longer reaches. Too long a text loses its first
+// clauses before it is cut, since the time left or the partner's figure is
+// last. A terminal reporting no width takes the text as composed.
 function fitToTerminalWidth(text: string): string {
   const columns: number | undefined = process.stderr.columns;
-  if (columns === undefined) return text;
-  return text.slice(0, Math.max(0, columns - 1));
+  if (!columns) return text;
+  const room = Math.max(0, columns - 1);
+  let fitted = text;
+  while (fitted.length > room && FIRST_CLAUSE.test(fitted))
+    fitted = fitted.replace(FIRST_CLAUSE, "");
+  return fitted.slice(0, room);
 }
 
 /**
