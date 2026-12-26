@@ -421,7 +421,7 @@ function blockUnboundedLoop() {
       "what it waits for never happens it keeps running after this session has " +
       "returned. A `timeout` outside the loop does not bound it.\n" +
       "Bound the wait with a timeout wrapper -- " +
-      `\`${BOUNDED_LOOP}\`, repeated until the test passes -- ` +
+      `\`${BOUNDED_LOOP}\`, one a message, repeated until the test passes -- ` +
       "or an iteration counter -- " +
       "`n=0; until <test> || [ $((n+=1)) -gt 80 ]; do sleep 2; done`.\n",
   );
@@ -451,7 +451,7 @@ function blockNakedSleep(seconds) {
       "the foreground and let the tool wait for it; start it with run_in_background, " +
       "opening with `timeout <N>` (N not zero), and wait for the completion notification; " +
       "or loop on the condition itself inside one " +
-      `bounded call, repeated until the test passes (\`${BOUNDED_LOOP}\`).\n`,
+      `bounded call, one a message, repeated until the test passes (\`${BOUNDED_LOOP}\`).\n`,
   );
 }
 
