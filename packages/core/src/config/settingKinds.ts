@@ -29,6 +29,7 @@ export interface SettingForm {
 interface SchemaNode {
   type?: string;
   properties?: Record<string, SchemaNode>;
+  required?: string[];
   items?: SchemaNode;
   anyOf?: SchemaNode[];
   oneOf?: SchemaNode[];
@@ -166,6 +167,22 @@ export function settingForms(keyPath: readonly string[]): SettingForm[] {
       kind,
       nodes.filter((node) => kindsOf(node).includes(kind)),
     ),
+  );
+}
+
+/**
+ * Whether the block holding the setting at `keyPath` is refused without it, so
+ * it has no default. The block itself may be one a file leaves out.
+ */
+export function settingRequired(keyPath: readonly string[]): boolean {
+  const key = camelizeKey(keyPath[keyPath.length - 1] ?? "");
+  const holders = (nodesAt(keyPath.slice(0, -1)) ?? []).filter(
+    ({ properties }) =>
+      properties !== undefined && Object.hasOwn(properties, key),
+  );
+  return (
+    holders.length > 0 &&
+    holders.every(({ required }) => required?.includes(key) === true)
   );
 }
 

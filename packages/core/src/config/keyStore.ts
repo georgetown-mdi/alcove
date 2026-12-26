@@ -58,6 +58,13 @@ export interface VaultKeyStoreConfig {
 /** The `key_store` block of an exchange file. */
 export type KeyStoreConfig = VaultKeyStoreConfig;
 
+/** Which secret `config` names, in words. Two configurations name the same
+ * secret exactly when these words are the same, however each spells it. */
+export function keyStoreLocation(config: KeyStoreConfig): string {
+  const mount = config.mount ?? DEFAULT_VAULT_KV_MOUNT;
+  return `the Vault secret ${mount}/${config.path} at ${new URL(config.address).origin}`;
+}
+
 const ADDRESS_FORM =
   "an http or https url naming a host and an optional port, for example " +
   "https://vault.example.org:8200";

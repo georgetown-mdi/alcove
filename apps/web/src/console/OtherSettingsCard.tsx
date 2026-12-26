@@ -74,7 +74,9 @@ function OtherSettingField({
           : edit.typed;
   const control = otherSettingControl(setting);
   const stated = isStated(row);
-  const removable = setting.readOnly === undefined || setting.removeOnly;
+  const removable =
+    setting.required !== true &&
+    (setting.readOnly === undefined || setting.removeOnly === true);
   const fileProblems = [
     ...new Set([own, ...within].flatMap((entry) => entry?.problems ?? [])),
   ];
@@ -147,7 +149,10 @@ function OtherSettingField({
         <NativeSelect
           {...field}
           data={[
-            { value: "", label: "Default" },
+            {
+              value: "",
+              label: setting.required === true ? "Not set" : "Default",
+            },
             ...control.choices,
             ...(text !== "" &&
             !control.choices.some(({ value }) => value === text)
@@ -163,7 +168,7 @@ function OtherSettingField({
             Problem: {CONFIG_SETTING_PROBLEM_TEXT[problem]}
           </Text>
         ))}
-      {(edited || (stated && removable === true && !justSaved)) && (
+      {(edited || (stated && removable && !justSaved)) && (
         <div>
           <Button
             variant="default"
@@ -245,8 +250,8 @@ export function OtherSettingsCard({
       <Stack gap="sm" mt="sm">
         <Text size="sm" c="dimmed">
           Most exchanges need none of these. They are under the names
-          alcove.yaml gives them. Leave a field blank to use the default. Your
-          changes are saved with the others on this step.
+          alcove.yaml gives them. Leave a field blank to use its default, where
+          it has one. Your changes are saved with the others on this step.
         </Text>
         {view.status === "reading" && <Text size="sm">{READING}</Text>}
         {view.status === "unavailable" && <Text size="sm">{UNREADABLE}</Text>}

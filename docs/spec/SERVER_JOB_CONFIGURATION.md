@@ -343,12 +343,13 @@ A `sftp` or `filedrop` configuration is refused here; its own settings are saved
 
 The review step of an opened configuration draws a field for each setting its cards do not edit, from a list the server holds, so a setting added to that list appears with no change to the page.
 
-`GET /api/jobs/config/settings` answers `200` `{ "settings": [ { "name", "channels", "forms", "help", "credential"?, "readOnly"?, "removeOnly"? } ] }`. It reads no file and holds nothing of the operator's. The browser takes each value from [the folder's own listing](#showing-the-working-folders-configuration), read again after each open and each save, which states a credential only as set or not.
+`GET /api/jobs/config/settings` answers `200` `{ "settings": [ { "name", "channels", "forms", "help", "credential"?, "required"?, "readOnly"?, "removeOnly"? } ] }`. It reads no file and holds nothing of the operator's. The browser takes each value from [the folder's own listing](#showing-the-working-folders-configuration), read again after each open and each save, which states a credential only as set or not.
 
 - **The list** is the one `alcove config set` judges a name by (`changeableSettings`, `packages/party-files/src/changeableSettings.ts`). `name` is the dotted name as the file spells it, `forms` the types and allowed values, and `channels` the channels of an opened file on which no card edits it.
 - **What is left out.** `format_version`, which Alcove writes; `connection.channel`, shown as how the exchange runs; `signing.partner_predecessor`; and a block whose settings are listed one by one. The settings `alcove config set` refuses, such as the linkage terms and the shared secret, are not in the list.
 - **`readOnly`** is the reason the page gives no field: a list of entries or a free-form block is edited in the file, and `signing.identity_file` follows the receipts card. `removeOnly: true` marks one a save may still remove.
 - **`credential: true`** marks one taken only as the file that holds it.
+- **`required: true`** marks one the schema refuses its block without, so it has no default: `connection.server.host`, or `key_store.address` while the file has a `key_store`. The page offers no default for it. A save that leaves the block without it is refused by the edit's own checks.
 
 A save sends the ones the operator changed as `otherSettings`, an optional field of [the hand-back](#saving-an-opened-configuration-back) and [the settings save](#saving-settings-to-an-opened-configuration): an object of dotted names, each with a string, number, boolean or list of strings, or `null` to remove it.
 

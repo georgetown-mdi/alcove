@@ -1415,6 +1415,26 @@ describe("the open configuration over the files it is derived across", () => {
     });
   });
 
+  test("an edited other setting's save waits while a save and make a terms update is saving", async () => {
+    await editOtherHost("signal2.example.org");
+    await changeTerms();
+    const save = page.getByRole("button", {
+      name: "Save changes to alcove.yaml",
+    });
+    await expect.element(save).toBeEnabled();
+    const release = holdSave();
+    await page
+      .getByRole("button", { name: SAVE_AND_MAKE_TERMS_UPDATE_LABEL })
+      .click();
+    await expect.poll(() => savedBodies.length).toBe(1);
+    await expect.element(save).toBeDisabled();
+    release();
+    await expect
+      .element(page.getByRole("button", { name: "Show full update" }))
+      .toBeInTheDocument();
+    expect(savedBodies).toHaveLength(1);
+  });
+
   test("a value an other setting cannot take holds the save and the start until it is corrected", async () => {
     await editOtherHost("signal2.example.org");
     await openDisclosure(/^Timeouts and retries/);

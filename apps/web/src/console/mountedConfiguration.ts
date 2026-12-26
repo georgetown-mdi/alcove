@@ -94,9 +94,9 @@ export type MountedConfigurationState =
    * sftp one names, `signalingServer` the
    * coordination server address a webrtc one names, `relayTurnUrls` the TURN urls
    * its run relays through and `allowedRelays` its
-   * `connection.allowed_relays`, which the review step shows and does not
-   * edit, `relayCredentialMinted` that the run mints a credential for its own
-   * `turn` entries ({@link RELAY_OWNER_ENROLLMENT_NOTICE}), and
+   * `connection.allowed_relays`, which the review step shows and
+   * `OtherSettingsCard` edits, `relayCredentialMinted` that the run mints a
+   * credential for its own `turn` entries ({@link RELAY_OWNER_ENROLLMENT_NOTICE}), and
    * `inPlaceSigningIdentity` the identity file it signs with, where it names
    * one ({@link inPlaceSigningIdentityShown}). `relayEnrollment` is a file
    * naming `connection.relay_registrar` ({@link RELAY_ENROLLMENT_NOTICE}).

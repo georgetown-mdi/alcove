@@ -1,6 +1,7 @@
 import {
   settingForms,
   settingNames,
+  settingRequired,
   type SettingForm,
 } from "@alcove/core/config/settingKinds";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
@@ -63,6 +64,9 @@ export interface ChangeableSetting {
   /** Whether it can be given a value. A block, or a list of entries, can only
    * be removed whole. */
   editable: boolean;
+  /** Whether the block it is in is refused without it, so it has no
+   * default. */
+  required: boolean;
   help: string;
 }
 
@@ -113,6 +117,7 @@ function settingsByName(): ReadonlyMap<string, ChangeableSetting> {
             editable: forms.some(
               ({ kind }) => kind !== "block" && kind !== "entries",
             ),
+            required: settingRequired(name.split(".")),
             help: SETTING_HELP[name],
           },
         ];

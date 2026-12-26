@@ -236,5 +236,15 @@ describe("the edits held until a save", () => {
         undefined,
       ),
     ).toBe("Recorded from your partner's invitation.");
+    expect(otherSettingStanding(stated, "default")).toBe(
+      "Not saved yet. Saving removes it from alcove.yaml, so the default applies.",
+    );
+    const address = setting("key_store.address", [{ kind: "text" }], {
+      required: true,
+    });
+    expect(otherSettingStanding(rowOf(address), "default")).toBe(
+      "Not saved yet. This setting has no default. Enter a value: a save is " +
+        "refused while alcove.yaml has key_store without it.",
+    );
   });
 });

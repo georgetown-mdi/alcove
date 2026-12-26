@@ -101,6 +101,7 @@ export function otherSettings(): ReadonlyArray<OtherSetting> {
       forms: setting.forms,
       help: setting.help,
       ...(setting.credential ? { credential: true as const } : {}),
+      ...(setting.required ? { required: true as const } : {}),
       ...(setting.name === SIGNING_KEY_FILE
         ? {
             readOnly:

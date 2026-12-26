@@ -281,6 +281,15 @@ describe("saving them", () => {
     expect(path.resolve(root, stored.auth.service_account_token.slice(1))).toBe(
       path.join(root, "secrets", "token"),
     );
+    for (const spelling of [
+      { "key_store.mount": "secret" },
+      { "key_store.address": "https://vault.example/" },
+      { "key_store.address": "https://vault.example:443" },
+    ])
+      expect(await saveOver("filedrop", manager, spelling)).toMatchObject({
+        kind: "saved",
+        warnings: [],
+      });
     expect(
       await saveOver("filedrop", manager, {
         "key_store.path": "alcove/other",

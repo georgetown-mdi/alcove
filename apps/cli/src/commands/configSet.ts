@@ -26,7 +26,10 @@ import {
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { FileSyncOptions } from "@alcove/connection-settings/connection";
-import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
+import {
+  keyStoreLocation,
+  type KeyStoreConfig,
+} from "@alcove/core/config/keyStore";
 import type {
   SettingChange,
   SettingValue,
@@ -51,7 +54,6 @@ import {
   signingKeyPlace,
   warnOfKeyFolder,
 } from "../signingKey";
-import { vaultKeyStore } from "../vaultKeyStore";
 import type { SigningKeyForReceipts } from "../signingKey";
 
 /** What to do in place of each setting the schema does not support yet. */
@@ -243,7 +245,7 @@ function changeLine({ keyPath, before, after }: SettingChange): string {
 
 function shownLocation(keyStore: KeyStoreConfig): string {
   return redactAndRenderOperatorSuppliedText(
-    operatorSuppliedText(vaultKeyStore(keyStore).location),
+    operatorSuppliedText(keyStoreLocation(keyStore)),
   );
 }
 
@@ -275,7 +277,7 @@ function reportKeyStoreChange(
         `secret is still in ${shownLocation(before)}. To run from that ` +
         `secret again, ${startOver}.`,
     );
-  else if (vaultKeyStore(before).location !== vaultKeyStore(after).location)
+  else if (keyStoreLocation(before) !== keyStoreLocation(after))
     log.warn(
       `the configuration names ${shownLocation(after)}, so its runs read ` +
         "the key from there, and the shared secret is still in " +

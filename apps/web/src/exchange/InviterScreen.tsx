@@ -915,8 +915,8 @@ export function InviterScreen() {
     (otherSettings.toSave !== undefined || configurationSave.status !== "idle");
 
   // Write the settings these steps edit into the opened configuration's file,
-  // for a channel the console does not conduct: the console keeps the file's
-  // connection itself, so the save sends only what the steps hold.
+  // for a channel the console does not conduct: the save sends what the steps
+  // hold, and any edit of the other settings, connection ones among them.
   async function saveConfiguration(): Promise<void> {
     setConfigurationSave({ status: "saving" });
     const written = await writeHandBack({ savesTerms: false });
@@ -3407,7 +3407,9 @@ export function InviterScreen() {
                   ? {
                       termsNotSaved: saveBackOffered && openedTermsEdited,
                       configurationSaveHeld:
-                        writeUnconfirmed || otherSettingsBlocked,
+                        writeUnconfirmed ||
+                        otherSettingsBlocked ||
+                        termsSaveAndMake.status === "saving",
                       onSaveConfiguration: () => void saveConfiguration(),
                       onReopenConfiguration: () =>
                         void openMountedConfiguration(),

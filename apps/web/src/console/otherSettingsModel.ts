@@ -19,8 +19,8 @@ import type { OpenedChannel } from "@alcove/console-job-api/disclosedConfigurati
 
 export const OTHER_SETTINGS_HEADING = "Other settings in alcove.yaml";
 
-/** What a field holds in place of the file's own value: text to write, or the
- * default to go back to. */
+/** What a field holds in place of the file's own value: text to write, or
+ * `"default"` to take the setting out of the file. */
 export type OtherSettingEdit = { typed: string } | "default";
 
 /** The operator's edits, by setting name. */
@@ -175,7 +175,7 @@ export function statedText(row: OtherSettingRow): string {
 }
 
 /** `edits` with the field of `row` holding `text`: no edit where the file
- * holds it already, and the default where a stated setting's field is
+ * holds it already, and a removal where a stated setting's field is
  * emptied. */
 export function withOtherSettingText(
   edits: OtherSettingEdits,
@@ -259,11 +259,21 @@ export function otherSettingsToSave(
   return { values, problems };
 }
 
+/** The block the setting `name` is in. */
+function blockOf(name: string): string {
+  return name.slice(0, name.lastIndexOf("."));
+}
+
 /** What the field of `row` says of the value it holds. */
 export function otherSettingStanding(
   row: OtherSettingRow,
   edit: OtherSettingEdit | undefined,
 ): string {
+  if (edit === "default" && row.setting.required === true)
+    return (
+      "Not saved yet. This setting has no default. Enter a value: a save is " +
+      `refused while alcove.yaml has ${blockOf(row.setting.name)} without it.`
+    );
   if (edit === "default")
     return "Not saved yet. Saving removes it from alcove.yaml, so the default applies.";
   if (edit !== undefined) return "Not saved yet.";

@@ -25,7 +25,11 @@ import type { WorkingFolderSettingsAnswer } from "@psi/jobClient/workingFolderSe
 // save would send.
 
 const LIST: ReadonlyArray<Omit<OtherSetting, "channels" | "help">> = [
-  { name: "connection.server.host", forms: [{ kind: "text" }] },
+  {
+    name: "connection.server.host",
+    forms: [{ kind: "text" }],
+    required: true,
+  },
   {
     name: "connection.options.peer_timeout_ms",
     forms: [{ kind: "integer", minimum: 1, maximum: 2147483647 }],
@@ -204,10 +208,10 @@ describe("the other settings of an opened configuration", () => {
     await field("connection.server.secure").selectOptions("true");
     await field("connection.role").selectOptions("inviter");
     await field("connection.allowed_relays").fill("a.example\nb.example");
-    for (const name of ["connection.server.host", "connection.turn"])
-      await page
-        .getByRole("button", { name: `Use the default for ${name}` })
-        .click();
+    await field("connection.server.host").fill("");
+    await page
+      .getByRole("button", { name: "Use the default for connection.turn" })
+      .click();
     await vi.waitFor(() =>
       expect(held?.toSave?.values).toEqual({
         "connection.options.peer_timeout_ms": 60_000,
@@ -227,6 +231,33 @@ describe("the other settings of an opened configuration", () => {
     await expect
       .element(field("connection.server.host"))
       .toHaveValue("signal.example");
+  });
+
+  test("a setting with no default is not offered one, and a cleared one says a value is needed", async () => {
+    await renderOpenCard();
+    await expect
+      .element(field("connection.server.host"))
+      .toHaveValue("signal.example");
+    await expect
+      .element(
+        page.getByRole("button", {
+          name: "Use the default for connection.server.secure",
+        }),
+      )
+      .toBeInTheDocument();
+    expect(
+      page
+        .getByRole("button", {
+          name: "Use the default for connection.server.host",
+        })
+        .query(),
+    ).toBeNull();
+    await field("connection.server.host").fill("");
+    await expect
+      .element(field("connection.server.host"))
+      .toHaveAccessibleDescription(
+        /This setting has no default\. Enter a value/,
+      );
   });
 
   test("the card is worked from the keyboard, and undoing keeps the focus in it", async () => {

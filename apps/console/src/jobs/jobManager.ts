@@ -3125,7 +3125,7 @@ export class JobManager {
    * file that names no identity file, or the hand-off's placeholder, also
    * writes the path `signing.identityLocation` resolves to, which is refused
    * over the placeholder where no identity loads from it. The partner's pin
-   * is never written.
+   * is written only where `otherSettings` names `signing.partner_fingerprint`.
    *
    * @throws {ConsoleShuttingDownError} after {@link shutdown}.
    * @throws {SigningIdentityLocationError} when that location does not resolve

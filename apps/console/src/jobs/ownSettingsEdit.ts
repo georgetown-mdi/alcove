@@ -35,6 +35,7 @@ import {
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { DEFAULT_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { UsageError } from "@alcove/errors/errors";
+import { keyStoreLocation } from "@alcove/core/config/keyStore";
 import { pathToWriteInConfigFile } from "@alcove/party-files/configFilePaths";
 import { unloadedIdentityReason } from "@alcove/party-files/editWords";
 
@@ -241,9 +242,10 @@ function keyStoreChangeNotice(
   before: KeyStoreConfig | undefined,
   after: KeyStoreConfig | undefined,
 ): string | undefined {
-  const place = (store: KeyStoreConfig | undefined) =>
-    store && JSON.stringify([store.address, store.mount, store.path]);
-  if (place(before) === place(after)) return undefined;
+  if (
+    (before && keyStoreLocation(before)) === (after && keyStoreLocation(after))
+  )
+    return undefined;
   if (before === undefined)
     return (
       "Runs now read the shared secret from the key store that key_store " +

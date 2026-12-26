@@ -17,6 +17,9 @@ export interface OtherSetting {
   /** Present for a credential, taken only as the file that holds it,
    * `@path`. */
   credential?: true;
+  /** Present for one the block it is in is refused without, so it has no
+   * default. */
+  required?: true;
   /** Why the page does not give it a value; absent where it can. */
   readOnly?: string;
   /** Present for one the page only removes, so its default applies. */
