@@ -165,6 +165,7 @@ import {
   keptConfigurationSigning,
   partnerSigningUnknownLine,
   partnerSignsNote,
+  refuseKeptSigningKey,
   signingKeyOffer,
   signingKeyOfferPrompt,
   type AcceptSigning,
@@ -267,7 +268,7 @@ import {
   logOnlineBootstrapOutcome,
   runOnlineBootstrap,
 } from "../onlineBootstrap";
-import { filedropFolders } from "../resultFile";
+import { filedropFolders, preflightOutputFolder } from "../resultFile";
 import type { SharedFolderConnection } from "../resultFile";
 import {
   assertBootstrapUrlPasswordStorable,
@@ -566,12 +567,12 @@ export function reviewOnlyInvitation(
  * The `--review-only` checks over a configuration at `options.configFile`,
  * those {@link validateAccept} runs over a kept configuration and the key
  * stored for it before its prompt ({@link openKeptAcceptance}, {@link
- * checkAcceptance}, {@link reconcileAcceptConfig}), and then what accepting
- * `token` would write ({@link keptConfigurationReviewOf}), and why every
- * exchange from it would be refused, if so. Undefined where no configuration
- * is there. It writes nothing. A refusal is told to `refused`
- * once: under the reason {@link checkDecodedInvitation} gives its own, else as
- * `keptConfiguration`.
+ * checkAcceptance}, {@link reconcileAcceptConfig}, {@link
+ * refuseKeptSigningKey}), and then what accepting `token` would write
+ * ({@link keptConfigurationReviewOf}), and why every exchange from it would be
+ * refused, if so. Undefined where no configuration is there. It writes
+ * nothing. A refusal is told to `refused` once: under the reason {@link
+ * checkDecodedInvitation} gives its own, else as `keptConfiguration`.
  */
 async function reviewKeptConfiguration(params: {
   token: InvitationToken;
@@ -617,6 +618,7 @@ async function reviewKeptConfiguration(params: {
       ...(keptTake !== undefined && { takenInvitation: token }),
       log,
     });
+    await refuseKeptSigningKey(kept.config, options.configFile);
     return {
       keptConfiguration: keptConfigurationReviewOf({
         kept: kept.config,
@@ -2207,6 +2209,8 @@ async function validateOnlineAccept(
   // A stop writes the connection the URL and flags built, as the run's
   // handshake would have, and contacts nothing.
   if (stop !== undefined) {
+    if (keptConfig !== undefined)
+      await refuseKeptSigningKey(keptConfig, options.configFile);
     if (output !== undefined) log.info(OUTPUT_FOLDER_UNUSED);
     reportKeptIdentity(validation);
     // A kept take writes no connection, so the flags reach nothing.
@@ -2259,9 +2263,10 @@ async function validateOnlineAccept(
   // the configuration it loads; the preparation above only refuses an
   // input before the consent prompt.
   if (keptTake !== undefined && keptConfig !== undefined) {
-    const keptRun = keptRunFor({
+    const keptRun = await keptRunFor({
       kept: keptConfig,
       turnsSigningOn: signing !== undefined,
+      identity: myIdentity,
       token,
       options,
       input,
@@ -2490,9 +2495,10 @@ async function validateOfflineAccept(
     keptConfig !== undefined &&
     rows !== undefined &&
     resolved.input !== undefined
-      ? keptRunFor({
+      ? await keptRunFor({
           kept: keptConfig,
           turnsSigningOn: signing !== undefined,
+          identity: myIdentity,
           token,
           options,
           input: resolved.input,
@@ -2505,7 +2511,11 @@ async function validateOfflineAccept(
       : undefined;
   if (keptRun !== undefined)
     checkExchangeOnly(exchangeOnly, keptRun.dataSpec.linkageTerms);
-  else if (mayRunKept) reportServerOverrides();
+  else {
+    if (keptConfig !== undefined)
+      await refuseKeptSigningKey(keptConfig, options.configFile);
+    if (mayRunKept) reportServerOverrides();
+  }
   const runsExchange =
     runnableConnection !== undefined || keptRun !== undefined;
   if (runsExchange && refusedRuns !== undefined) throw refusedRuns.refusal;
@@ -3969,6 +3979,8 @@ async function takeIntoKeptConfiguration(
     options.configFile,
     take.retainModeSettings,
   );
+  if (keptRun?.args.output !== undefined)
+    preflightOutputFolder(keptRun.args.output, log);
   await ready.signing?.signsWith();
   // Widened by the assertion: the write callback assigns it, which
   // control-flow narrowing does not follow.
@@ -4084,6 +4096,8 @@ async function writeAcceptedFiles(
     assertReusedConfigPresent(options.configFile);
     assertKeptRecordsUnanchored(ready, options.configFile);
   }
+  if (keptRun?.args.output !== undefined)
+    preflightOutputFolder(keptRun.args.output, log);
   // Ahead of the writes, so a key that cannot be made leaves them unmade.
   await signing?.signsWith();
   const spec: ExchangeSpec = {

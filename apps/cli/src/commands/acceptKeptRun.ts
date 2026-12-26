@@ -6,6 +6,12 @@ import {
   unusableSettingsError,
 } from "@alcove/core/config/unusableSettings";
 import { resolveExchangeInputs } from "@alcove/core/exchange";
+import { UsageError } from "@alcove/errors/errors";
+import {
+  keepOperatorSuppliedText,
+  messageWithOperatorText,
+  operatorSuppliedText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { InvitationToken } from "@alcove/core/config/invitation";
@@ -18,16 +24,21 @@ import {
   settingsUnreadBy,
 } from "@alcove/party-files/configFilePaths";
 
+import { loadCertificateModeIdentity } from "../certificateModeIdentity";
 import {
   announceRetainMode,
   applyConnectionOverrides,
   assertNoConfigPlaceholder,
+  assertPartnerFingerprintRecordable,
+  assertRunConfigWritesUnanchored,
+  exchangeRunConfigWrites,
 } from "../config";
 import {
   assertNoConnectionPlaceholder,
   invalidExchangeSpecError,
   reportConnectionFlags,
 } from "../config/exchangeConfig";
+import { relayCredentialForRun } from "../connection/webrtc/weriftPeer";
 import { displayExchangeDisclosure } from "../exchangeDisclosure";
 import { assertHostKeyTrustCanBeEstablished } from "../hostKeyTrust";
 import type { ConsentSurfaceSink, KeptRunWrites } from "../invitationDisplay";
@@ -39,12 +50,14 @@ import {
 } from "../optionDefinitions";
 import { optionalIdentity } from "../partyIdentity";
 import { WRITE_WITHOUT_RENAMING_NOTICE } from "../run/notices";
+import { webRtcDialFrom } from "../run/prepare";
 import {
   resolveExchangeSpecRefsReadBy,
   resolveOptionalAtSignRef,
 } from "../util/atSignRefs";
 import { stdinAnswersPrompts } from "../util/prompt";
 
+import { certificateModeIdentityLocation } from "./exchange";
 import type { ExchangeArgs, InputRows } from "./exchange";
 
 /**
@@ -124,16 +137,68 @@ export function keptPreparationSpec(
 }
 
 /**
- * The run a kept take makes, with each flag report and the placeholder and
- * host-key checks `alcove exchange` makes on that run's connection before any
+ * The refusals `alcove exchange` makes of the run's signing key and of the
+ * configuration writes its first contact makes, in its order. Where the
+ * acceptance turns signing on, its key is for `keptIdentity`, so only the
+ * name the run states is left to compare.
+ *
+ * @throws {UsageError} for each refusal.
+ */
+async function refuseRunSigningOrWrites(params: {
+  /** The kept configuration, its paths resolved. */
+  kept: ExchangeSpec;
+  identityFileAsWritten: string | undefined;
+  /** The run's connection, with this command line's flags applied. */
+  connection: ConnectionConfig;
+  turnsSigningOn: boolean;
+  keptIdentity: string;
+  flagIdentity: string | undefined;
+  invitationStatesPin: boolean;
+  configFile: string;
+}): Promise<void> {
+  const { kept, keptIdentity, flagIdentity, configFile } = params;
+  // An invitation that states the pin has the acceptance write it.
+  const adoptsPinInto = params.invitationStatesPin ? undefined : kept.signing;
+  assertPartnerFingerprintRecordable(adoptsPinInto, configFile);
+  assertRunConfigWritesUnanchored(
+    configFile,
+    exchangeRunConfigWrites({
+      connection: params.connection,
+      signing: adoptsPinInto,
+      linkageTerms: kept.linkageTerms,
+      acceptanceRecordWritten: false,
+    }),
+  );
+  if (params.turnsSigningOn) {
+    if (flagIdentity === undefined || flagIdentity === keptIdentity) return;
+    const message = messageWithOperatorText`--identity names you "${flagIdentity}" for this run, but the signing key this acceptance signs with is for "${keptIdentity}", the linkage_terms.identity in ${operatorSuppliedText(
+      configFile,
+    )}, so your partner would refuse it and nothing was written. Run this command again without --identity.`;
+    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+  }
+  const location = certificateModeIdentityLocation(kept.signing, configFile);
+  if (location !== undefined)
+    await loadCertificateModeIdentity(
+      location,
+      flagIdentity ?? kept.linkageTerms.identity,
+      configFile,
+      params.identityFileAsWritten,
+    );
+}
+
+/**
+ * The run a kept take makes, with each flag report and the placeholder,
+ * host-key, signing, and rendezvous checks `alcove exchange` makes before any
  * network contact, so a refusal leaves the configuration and its key
  * unwritten. The paths are judged on the configuration as the take leaves it:
  * with `turnsSigningOn`, the take writes `signing.mode: certificate`, so the
  * run reads `signing.identity_file`.
  */
-export function keptRunFor(params: {
+export async function keptRunFor(params: {
   kept: ExchangeSpec;
   turnsSigningOn: boolean;
+  /** This party's name in the terms the acceptance consents to. */
+  identity: string;
   token: InvitationToken;
   options: CommonBootstrapOptions;
   input: string;
@@ -142,7 +207,7 @@ export function keptRunFor(params: {
   csvDelimiter: string | undefined;
   exchangeOnly: ExchangeOnlyFlags;
   log: ReturnType<typeof getLogger>;
-}): KeptRun {
+}): Promise<KeptRun> {
   const { token, options, rows, csvDelimiter, exchangeOnly, log } = params;
   const unread = new Set(settingsUnreadBy(params.kept, options));
   if (params.turnsSigningOn) unread.delete("signing.identity_file");
@@ -193,17 +258,32 @@ export function keptRunFor(params: {
       "--outbound-path has no effect on the webrtc channel and will be " +
         "ignored; it is only supported on sftp and filedrop",
     );
-  assertNoConnectionPlaceholder(
-    applyConnectionOverrides(
-      withInvitationRetainMode(resolved.connection, token),
-      connectionOverridesFrom(args),
-    ),
-    options.configFile,
+  const dialed = applyConnectionOverrides(
+    withInvitationRetainMode(resolved.connection, token),
+    connectionOverridesFrom(args),
   );
+  assertNoConnectionPlaceholder(dialed, options.configFile);
   assertHostKeyTrustCanBeEstablished(connection, {
     mode: "write-now",
     configPath: options.configFile,
   });
+  await refuseRunSigningOrWrites({
+    kept,
+    identityFileAsWritten: params.kept.signing?.identityFile,
+    connection,
+    turnsSigningOn: params.turnsSigningOn,
+    keptIdentity: params.identity,
+    flagIdentity: optionalIdentity(options.identity),
+    invitationStatesPin: token.inviterSigningFingerprint !== undefined,
+    configFile: options.configFile,
+  });
+  // For its refusals of a connection that names no rendezvous.
+  if (dialed.channel === "webrtc")
+    webRtcDialFrom(
+      dialed,
+      token.sharedSecret,
+      await relayCredentialForRun(dialed, token.sharedSecret, new Date()),
+    );
   return {
     args,
     rows,

@@ -82,18 +82,22 @@ function signingIn(
   };
 }
 
-/** Accept `text` in the working folder on the command line. */
-async function accept(text: string, ...flags: Array<string>): Promise<void> {
+/** The arguments that accept `text` as the console's accept child does. */
+function acceptArgs(text: string, ...flags: Array<string>): Array<string> {
   const invitationFile = path.join(root, "invitation.txt");
   writeFileSync(invitationFile, text);
-  await alcove(
-    dataRoot,
+  return [
     "accept",
     "--consent-to-terms",
     "--no-run",
     ...flags,
     `@${invitationFile}`,
-  );
+  ];
+}
+
+/** Accept `text` in the working folder on the command line. */
+async function accept(text: string, ...flags: Array<string>): Promise<void> {
+  await alcove(dataRoot, ...acceptArgs(text, ...flags));
 }
 
 /** Take the invitation into the kept files, whose stored secret it
@@ -205,4 +209,49 @@ test("once the operator has turned signing on, it says the file signs, and accep
   });
   await acceptIntoKeptFiles();
   expect(keptMode()).toBe("certificate");
+});
+
+test("a kept file whose key is for another name is refused at review and at acceptance, which changes neither file", async () => {
+  await alcove(
+    dataRoot,
+    "signing",
+    "fingerprint",
+    "--identity=Agency Z, z@agency-z.example",
+    "--identity-file=signing.json",
+  );
+  await alcove(
+    dataRoot,
+    "config",
+    "set",
+    "signing.identity_file=signing.json",
+    "signing.mode=certificate",
+  );
+  const files = [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key].map((name) =>
+    path.join(dataRoot, name),
+  );
+  const before = files.map((file) => readFileSync(file, "utf8"));
+  const refusal =
+    'The signing key is bound to "Agency Z, z@agency-z.example"; ' +
+    `linkage_terms.identity is "${CONSOLE_IDENTITY}".`;
+
+  const reviewed = await manager.reviewInvitation({
+    kind: "pasted",
+    invitation,
+  });
+  expect(reviewed).toMatchObject({
+    kind: "refused",
+    reason: "keptConfiguration",
+  });
+  expect(JSON.stringify(reviewed)).toContain(
+    JSON.stringify(refusal).slice(1, -1),
+  );
+
+  const accepted = await startCli({
+    args: acceptArgs(invitation),
+    cwd: dataRoot,
+    timeoutMs: 60_000,
+  });
+  expect(accepted.exitCode, accepted.output).toBe(64);
+  expect(accepted.output).toContain(refusal);
+  expect(files.map((file) => readFileSync(file, "utf8"))).toEqual(before);
 });

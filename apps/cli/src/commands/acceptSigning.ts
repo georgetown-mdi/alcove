@@ -21,6 +21,7 @@ import {
   redactAndSanitizeForDisplay,
   sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { SigningConfig } from "@alcove/core/config/signing";
 import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
 import type { getLogger } from "@alcove/untrusted-text/logger";
@@ -776,6 +777,27 @@ export async function keptConfigurationSigning(params: {
     },
     settings: kept,
   };
+}
+
+/**
+ * Refuse an acceptance that runs no exchange over a kept configuration whose
+ * runs `alcove exchange` would refuse for their signing key: one for a name
+ * other than `linkage_terms.identity`, or a file that does not load. A key
+ * that is not there is left to the run, since it can still be put there.
+ *
+ * @throws {UsageError} for each refusal, worded as `alcove exchange` words it.
+ */
+export async function refuseKeptSigningKey(
+  kept: ExchangeSpec,
+  configPath: string,
+): Promise<void> {
+  if (kept.signing?.mode !== "certificate") return;
+  const { identityFile } = kept.signing;
+  await loadExistingCertificateModeIdentity(
+    acceptIdentityLocation(identityFile, configPath).path,
+    kept.linkageTerms.identity,
+    identityFile,
+  );
 }
 
 /**
