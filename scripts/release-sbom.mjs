@@ -17,6 +17,11 @@
 // component already has the bom-ref `<name>@<version>`, and a bom-ref is unique
 // within a BOM.
 //
+// `npm sbom -w <workspace>` lists an app's component but no dependency of the
+// root on it, so a reader following dependsOn from the root would miss the apps
+// and what only they use. This adds each shipped workspace the root lacks, and
+// writes no file when the BOM does not list one.
+//
 // Usage: node scripts/release-sbom.mjs <bom-file>
 
 import { spawnSync } from "node:child_process";
@@ -35,13 +40,14 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SOURCE_PURL = "pkg:github/georgetown-mdi/alcove";
-const SCOPE = [
+const SHIPPED = [
   "packages/core",
   "apps/cli",
   "apps/web",
   "apps/console",
   "packages/sftp-relay",
-].flatMap((workspace) => ["-w", workspace]);
+];
+const SCOPE = SHIPPED.flatMap((workspace) => ["-w", workspace]);
 
 /**
  * Returns the BOM with its root component named for the product release.
@@ -72,6 +78,19 @@ export function nameReleaseRoot(bom, product) {
       );
   }
   return bom;
+}
+
+/** Adds each `<name>@<version>` in `shipped` to what the root depends on. */
+function linkShipped(bom, shipped) {
+  const listed = new Set((bom.components ?? []).map((c) => c["bom-ref"]));
+  const absent = shipped.filter((ref) => !listed.has(ref));
+  if (absent.length > 0)
+    throw new Error(
+      `npm sbom left out ${absent.join(", ")}, which the release ships, so no BOM was written. See docs/RELEASES.md, step 8.`,
+    );
+  const rootRef = bom.metadata.component["bom-ref"];
+  const root = bom.dependencies.find((entry) => entry.ref === rootRef);
+  root.dependsOn = [...new Set([...root.dependsOn, ...shipped])];
 }
 
 const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
@@ -152,7 +171,7 @@ function missingFromBom(bom, tree, ownNames) {
   return [...missing].sort();
 }
 
-/** The BOM of the production install of `checkout`, as `npm sbom` writes it. */
+/** The BOM of the production install of `checkout`. */
 function productionBom(checkout) {
   // npm writes real paths, which the replacement below has to match.
   const copy = realpathSync(mkdtempSync(join(tmpdir(), "release-sbom-copy-")));
@@ -184,6 +203,13 @@ function productionBom(checkout) {
         `npm sbom left out ${missing.join(", ")}, which the production install holds, so no BOM was written. See docs/RELEASES.md, step 8.`,
       );
     }
+    linkShipped(
+      bom,
+      SHIPPED.map((workspace) => {
+        const own = readJson(join(checkout, workspace, "package.json"));
+        return `${own.name}@${own.version}`;
+      }),
+    );
     return bom;
   } finally {
     rmSync(copy, { recursive: true, force: true });

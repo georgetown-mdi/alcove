@@ -43,7 +43,10 @@ const SHARED_NAME = "shared-with-dev-fixture";
 const DEV_ONLY_NAME = "dev-only-fixture";
 const CONSOLE_NAME = "console-only-fixture";
 const RELAY_NAME = "relay-only-fixture";
-const CLI_NAME = "fixture-cli";
+const CLI_NAME = "alcove";
+const WEB_NAME = "alcove-web";
+const CONSOLE_APP_NAME = "alcove-console";
+const RELAY_APP_NAME = "@alcove/sftp-relay";
 const CLI_VERSION = "1.2.3-beta.4";
 
 /** The one command of the first `sh` block under the SBOM heading. */
@@ -216,19 +219,19 @@ beforeAll(() => {
     license: "Apache-2.0",
   });
   put("packages/sftp-relay/package.json", {
-    name: "fixture-relay",
+    name: RELAY_APP_NAME,
     version: "0.0.0",
     license: "Apache-2.0",
     dependencies: { [RELAY_NAME]: relay },
   });
   put("apps/web/package.json", {
-    name: "fixture-web",
+    name: WEB_NAME,
     version: "0.0.0",
     license: "Apache-2.0",
     devDependencies: { [SHARED_NAME]: shared, [DEV_ONLY_NAME]: devOnly },
   });
   put("apps/console/package.json", {
-    name: "fixture-console",
+    name: CONSOLE_APP_NAME,
     version: "0.0.0",
     license: "Apache-2.0",
     dependencies: { [CONSOLE_NAME]: consoleOnly },
@@ -301,6 +304,21 @@ describe("the documented SBOM command", () => {
     expect(text).toContain(`"url": "file:${SHARED_NAME}-1.0.0.tgz"`);
   }, 120_000);
 
+  it("lists each shipped app and the SFTP relay as a dependency of the root component", () => {
+    const { bom } = runDocumented();
+    const root = bom.dependencies.find(
+      (entry) => entry.ref === bom.metadata.component["bom-ref"],
+    );
+    expect(root.dependsOn).toEqual(
+      expect.arrayContaining([
+        `${CLI_NAME}@${CLI_VERSION}`,
+        `${WEB_NAME}@0.0.0`,
+        `${CONSOLE_APP_NAME}@0.0.0`,
+        `${RELAY_APP_NAME}@0.0.0`,
+      ]),
+    );
+  }, 120_000);
+
   it("leaves every file of the checkout as it was", () => {
     const before = checkoutFiles();
     const bomFile = join(mkdtempSync(join(tmpdir(), "release-sbom-out-")), "b");
@@ -351,6 +369,21 @@ process.exitCode = run.status;
     expect(status).toBe(1);
     expect(stderr).toContain(
       `npm sbom left out ${SHARED_NAME}@1.0.0, which the production install holds`,
+    );
+    expect(wrote).toBe(false);
+  }, 120_000);
+
+  it("writes no file, and names the workspace, when npm sbom leaves out one the release ships", () => {
+    const { status, stderr, wrote } = runRewritingSbom(`(out) => {
+      const bom = JSON.parse(out);
+      bom.components = bom.components.filter(
+        (c) => c["bom-ref"] !== "${WEB_NAME}@0.0.0",
+      );
+      return JSON.stringify(bom);
+    }`);
+    expect(status).toBe(1);
+    expect(stderr).toContain(
+      `npm sbom left out ${WEB_NAME}@0.0.0, which the release ships`,
     );
     expect(wrote).toBe(false);
   }, 120_000);
