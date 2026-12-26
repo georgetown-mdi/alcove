@@ -139,4 +139,69 @@ describe("what the warning before Start says of a key the partner can read", () 
         "sign with instead.",
     );
   });
+
+  const WORKING_PLACE = ".alcove-signing-identity.json in your working folder";
+  const FOLDER_PLACE = "alcove-signing-identity.json in /run/signing";
+  const MOUNTED: SigningKeyInUse = {
+    account: SIGNING_FOLDER,
+    onWindows: false,
+  };
+  const REPLACE_MOUNTED =
+    "Mount a folder of its own, one your partner does not sync, at " +
+    `/run/signing, and start the console again. Then create a new key. ${NEW_FINGERPRINT}`;
+  const UNUSED_ONE =
+    "Move its file out of the shared folder, or remove it if you do not use " +
+    "it. Any partner who trusts its fingerprint should trust the key you " +
+    "sign with instead.";
+
+  test("one key in use and one not are each named with their own advice", () => {
+    expect(
+      sharedSigningKeyParagraphs(
+        [{ place: "workingFolder", signs: false }, signing("signingFolder")],
+        MOUNTED,
+      ),
+    ).toEqual([
+      "A folder this exchange shares holds your signing keys: " +
+        `${WORKING_PLACE}; ${FOLDER_PLACE}. Your partner can read their ` +
+        "private keys and sign as you, and may already have copies.",
+      `You can still start. This exchange signs with ${FOLDER_PLACE}. ` +
+        `${MOVE_OUT} ${REPLACE_MOUNTED}`,
+      `This exchange does not sign with ${WORKING_PLACE}. ${UNUSED_ONE}`,
+    ]);
+  });
+
+  test("two keys the exchange does not sign with are named in the plural", () => {
+    expect(
+      sharedSigningKeyParagraphs(
+        [
+          { place: "workingFolder", signs: false },
+          { place: "signingFolder", signs: false },
+        ],
+        MOUNTED,
+      ),
+    ).toEqual([
+      "A folder this exchange shares holds your signing keys: " +
+        `${WORKING_PLACE}; ${FOLDER_PLACE}. Your partner can read their ` +
+        "private keys and sign as you, and may already have copies.",
+      "You can still start. This exchange does not sign with those keys. " +
+        "Move their files out of the shared folder, or remove the ones you " +
+        "do not use. Any partner who trusts one of their fingerprints should " +
+        "trust the key you sign with instead.",
+    ]);
+  });
+
+  test("two copies of the key in use are one key to replace", () => {
+    expect(
+      sharedSigningKeyParagraphs(
+        [signing("workingFolder"), signing("signingFolder")],
+        MOUNTED,
+      ),
+    ).toEqual([
+      "A folder this exchange shares holds your signing key in more than one " +
+        `place: ${WORKING_PLACE}; ${FOLDER_PLACE}. Your partner can read its ` +
+        "private key and sign as you, and may already have a copy.",
+      "You can still start. To replace it, move each of its files out of the " +
+        `shared folder. ${REPLACE_MOUNTED}`,
+    ]);
+  });
 });

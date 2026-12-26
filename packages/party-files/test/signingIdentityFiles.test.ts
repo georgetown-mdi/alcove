@@ -58,10 +58,26 @@ function put(...segments: string[]): string {
 }
 
 test("no file at any place is no identity", () => {
-  expect(ownSigningIdentityFiles({ configFile })).toEqual([]);
+  expect(ownSigningIdentityFiles({ configFile }).present).toEqual([]);
   expect(
-    ownSigningIdentityFiles({ configured: "./gone.json", configFile }),
+    ownSigningIdentityFiles({ configured: "./gone.json", configFile }).present,
   ).toEqual([]);
+});
+
+test("the named file is the one in use whether or not it is there", () => {
+  const beside = put("work", ".alcove-signing-identity.json");
+  expect(
+    ownSigningIdentityFiles({ configured: "gone.json", configFile }),
+  ).toEqual({ inUse: path.join(dir, "work", "gone.json"), present: [beside] });
+});
+
+test("with no file named, the default location is the one in use", () => {
+  const inFolder = path.join(signingFolder, "alcove-signing-identity.json");
+  expect(ownSigningIdentityFiles({ configFile }).inUse).toBe(inFolder);
+  const beside = put("work", ".alcove-signing-identity.json");
+  expect(ownSigningIdentityFiles({ configFile }).inUse).toBe(beside);
+  put("signing", "alcove-signing-identity.json");
+  expect(ownSigningIdentityFiles({ configFile }).inUse).toBe(inFolder);
 });
 
 test("the named file, the default one and the one beside the configuration are each found, copies too", () => {
@@ -70,24 +86,27 @@ test("the named file, the default one and the one beside the configuration are e
   const beside = put("work", ".alcove-signing-identity.json");
   expect(
     ownSigningIdentityFiles({ configured: "named.json", configFile }),
-  ).toEqual([named, inFolder, beside]);
+  ).toEqual({ inUse: named, present: [named, inFolder, beside] });
 });
 
 test("one file at two of the places is found once, with no signing folder mounted too", () => {
   const beside = put("work", ".alcove-signing-identity.json");
-  expect(ownSigningIdentityFiles({ configured: beside, configFile })).toEqual([
-    beside,
-  ]);
+  expect(
+    ownSigningIdentityFiles({ configured: beside, configFile }).present,
+  ).toEqual([beside]);
   vi.stubEnv("ALCOVE_SIGNING_DIR", path.join(dir, "unmounted"));
-  expect(ownSigningIdentityFiles({ configFile })).toEqual([beside]);
+  expect(ownSigningIdentityFiles({ configFile }).present).toEqual([beside]);
 });
 
 test("the content of no identity file is read to find the files", () => {
   const inFolder = put("signing", "alcove-signing-identity.json");
   const beside = put("work", ".alcove-signing-identity.json");
-  expect(ownSigningIdentityFiles({ configured: beside, configFile })).toEqual([
-    beside,
+  expect(
+    ownSigningIdentityFiles({ configured: beside, configFile }).present,
+  ).toEqual([beside, inFolder]);
+  expect(ownSigningIdentityFiles({ configFile }).present).toEqual([
     inFolder,
+    beside,
   ]);
   expect(opened).toEqual([]);
 });
@@ -98,7 +117,10 @@ test.skipIf(process.platform === "win32")(
     const pipe = path.join(signingFolder, "alcove-signing-identity.json");
     execFileSync("mkfifo", [pipe]);
     const beside = put("work", ".alcove-signing-identity.json");
-    expect(ownSigningIdentityFiles({ configFile })).toEqual([pipe, beside]);
+    expect(ownSigningIdentityFiles({ configFile }).present).toEqual([
+      pipe,
+      beside,
+    ]);
     expect(opened).toEqual([]);
   },
 );

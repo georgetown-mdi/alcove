@@ -24,6 +24,7 @@ import {
   redactAndSanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { pathForSystem } from "@alcove/party-files/realPath";
+import type { OwnSigningIdentityFiles } from "@alcove/party-files/signingIdentityLocation";
 
 /** Basename stem of the result file a run names itself. */
 export const DEFAULT_RESULT_BASENAME = "alcove-results";
@@ -134,8 +135,8 @@ function sharedKeyInUseAccount(copy?: string): string {
  * folder the channel shares ({@link sharedFolderHolding}): the output folder,
  * or the working directory when the run writes its record there, the key
  * file, the signing identity file the run signs with, each other one this
- * party has (`ownSigningIdentityFiles`, the one a signing run would use
- * first), and the log file. Empty on any other channel or placement.
+ * party has (`ownSigningIdentityFiles`), and the log file. Empty on any other
+ * channel or placement.
  */
 export function runFilesInSharedFolderWarnings(params: {
   connection: SharedFolderConnection;
@@ -143,7 +144,7 @@ export function runFilesInSharedFolderWarnings(params: {
   writeRecord: boolean;
   keyFilePath: string | undefined;
   signingIdentityFilePath?: string;
-  ownSigningIdentityFiles?: readonly string[];
+  ownSigningIdentityFiles?: OwnSigningIdentityFiles;
   logFilePath?: string;
 }): string[] {
   const {
@@ -152,7 +153,7 @@ export function runFilesInSharedFolderWarnings(params: {
     writeRecord,
     keyFilePath,
     signingIdentityFilePath,
-    ownSigningIdentityFiles = [],
+    ownSigningIdentityFiles,
     logFilePath,
   } = params;
   if (connection.channel !== "filedrop") return [];
@@ -204,8 +205,10 @@ export function runFilesInSharedFolderWarnings(params: {
       ? []
       : [canonicalPath(signingIdentityFilePath)],
   );
-  const keyInUse = signingIdentityFilePath ?? ownSigningIdentityFiles[0];
-  for (const identityFile of ownSigningIdentityFiles) {
+  const keyInUse = signingIdentityFilePath ?? ownSigningIdentityFiles?.inUse;
+  const canonicalKeyInUse =
+    keyInUse === undefined ? undefined : canonicalPath(keyInUse);
+  for (const identityFile of ownSigningIdentityFiles?.present ?? []) {
     const canonical = canonicalPath(identityFile);
     const shared = holding(identityFile);
     if (shared === undefined || warnedOf.has(canonical)) continue;
@@ -213,7 +216,7 @@ export function runFilesInSharedFolderWarnings(params: {
     const found =
       `the signing key file ${shown(identityFile)} is inside the shared ` +
       `folder ${shownFolder(shared)}.`;
-    if (identityFile === keyInUse)
+    if (canonical === canonicalKeyInUse)
       warnings.push(
         `${found} This run does not sign with it. ${sharedKeyInUseAccount()}`,
       );

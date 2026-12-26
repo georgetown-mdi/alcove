@@ -1,7 +1,10 @@
 import {
   NEW_SIGNING_KEY_TRUST,
   REPLACE_SHARED_SIGNING_KEY,
+  REPLACE_SHARED_SIGNING_KEY_COPIES,
+  SHARED_SIGNING_KEYS_CONSEQUENCE,
   SHARED_SIGNING_KEY_CONSEQUENCE,
+  UNUSED_SHARED_SIGNING_KEYS_REMEDY,
   UNUSED_SHARED_SIGNING_KEY_REMEDY,
 } from "@alcove/failure-causes/sharedSigningKey";
 import {
@@ -35,25 +38,29 @@ function keyPlace({ place }: SharedSigningKey, key: SigningKeyInUse): string {
   return identityLocationLabel(key.location, key.account);
 }
 
-/** How to replace the key in use, as sentences; each path ends with a new key
- * in a folder the exchange does not share. Where only a copy of the signing
- * folder's key is shared, that folder's file goes too, or the console would go
- * on using it. */
+/** How to replace the key in use, as sentences, `inUse` being the shared files
+ * that hold it; each path ends with a new key in a folder the exchange does not
+ * share. Where only a copy of the signing folder's key is shared, that folder's
+ * file goes too, or the console would go on using it. */
 function replacementSteps(
-  sharedKeys: ReadonlyArray<SharedSigningKey>,
+  inUse: ReadonlyArray<SharedSigningKey>,
   { location, account, onWindows }: SigningKeyInUse,
 ): string {
-  const moveOut = `${REPLACE_SHARED_SIGNING_KEY}.`;
+  const replace =
+    inUse.length > 1
+      ? REPLACE_SHARED_SIGNING_KEY_COPIES
+      : REPLACE_SHARED_SIGNING_KEY;
+  const moveOut = `${replace}.`;
   if (location?.mount === "secrets")
     return `${moveOut} Make a new key in a folder your partner does not sync, and choose that file.`;
   if (location !== undefined)
     return `${moveOut} Make a new key in a folder your partner does not sync, and name that file in alcove.yaml.`;
   if (
     account !== undefined &&
-    !sharedKeys.some(({ place }) => place === "signingFolder")
+    !inUse.some(({ place }) => place === "signingFolder")
   )
     return (
-      `${REPLACE_SHARED_SIGNING_KEY}, and move its copy, ` +
+      `${replace}, and move its copy, ` +
       `${signingFolderKeyPlace(account)}, somewhere else. Then create a new key.`
     );
   return onWindows && account === undefined
@@ -62,22 +69,55 @@ function replacementSteps(
 }
 
 /** The warning's paragraphs for the keys the console found in the shared
- * folder. */
+ * folder: what was found, then what to do about the key the exchange signs
+ * with and about any other. */
 export function sharedSigningKeyParagraphs(
   sharedKeys: ReadonlyArray<SharedSigningKey>,
   key: SigningKeyInUse,
 ): Array<string> {
-  const places = sharedKeys.map((shared) => keyPlace(shared, key));
-  const found =
-    places.length === 1
-      ? `A folder this exchange shares holds your signing key: ${places[0]}.`
-      : `A folder this exchange shares holds your signing keys: ${places.join("; ")}.`;
-  const inUse = sharedKeys.some(({ signs }) => signs);
-  return [
-    `${found} ${SHARED_SIGNING_KEY_CONSEQUENCE}`,
-    inUse
-      ? `You can still start. ${replacementSteps(sharedKeys, key)} ${NEW_SIGNING_KEY_TRUST}`
-      : "You can still start. This exchange does not sign with that key. " +
-        UNUSED_SHARED_SIGNING_KEY_REMEDY,
+  const inUse = sharedKeys.filter(({ signs }) => signs);
+  const unused = sharedKeys.filter(({ signs }) => !signs);
+  const named = (keys: ReadonlyArray<SharedSigningKey>) =>
+    keys.map((shared) => keyPlace(shared, key));
+  const places = named(sharedKeys).join("; ");
+  const severalKeys = sharedKeys.length > 1 && unused.length > 0;
+  const holds =
+    sharedKeys.length === 1
+      ? "your signing key"
+      : severalKeys
+        ? "your signing keys"
+        : "your signing key in more than one place";
+  const paragraphs = [
+    `A folder this exchange shares holds ${holds}: ${places}. ` +
+      (severalKeys
+        ? SHARED_SIGNING_KEYS_CONSEQUENCE
+        : SHARED_SIGNING_KEY_CONSEQUENCE),
   ];
+  if (inUse.length > 0) {
+    const signsWith =
+      unused.length === 0
+        ? ""
+        : inUse.length === 1
+          ? `This exchange signs with ${named(inUse)[0]}. `
+          : `This exchange signs with the key kept as ${named(inUse).join(" and as ")}. `;
+    paragraphs.push(
+      `You can still start. ${signsWith}${replacementSteps(inUse, key)} ${NEW_SIGNING_KEY_TRUST}`,
+    );
+  }
+  if (unused.length > 0) {
+    const which =
+      sharedKeys.length === 1
+        ? "that key"
+        : inUse.length === 0
+          ? "those keys"
+          : named(unused).join(" or ");
+    paragraphs.push(
+      (inUse.length === 0 ? "You can still start. " : "") +
+        `This exchange does not sign with ${which}. ` +
+        (unused.length === 1
+          ? UNUSED_SHARED_SIGNING_KEY_REMEDY
+          : UNUSED_SHARED_SIGNING_KEYS_REMEDY),
+    );
+  }
+  return paragraphs;
 }

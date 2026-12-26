@@ -304,7 +304,7 @@ describe("runFilesInSharedFolderWarnings", () => {
           output: undefined,
           writeRecord: false,
           keyFilePath: undefined,
-          ownSigningIdentityFiles: [key],
+          ownSigningIdentityFiles: { inUse: key, present: [key] },
         }),
       ).toEqual(
         warned
@@ -336,7 +336,7 @@ describe("runFilesInSharedFolderWarnings", () => {
           writeRecord: false,
           keyFilePath: undefined,
           ...(signs && { signingIdentityFilePath: inUse }),
-          ownSigningIdentityFiles: [inUse, leftover],
+          ownSigningIdentityFiles: { inUse, present: [inUse, leftover] },
         });
       const found =
         `the signing key file ${leftover} is inside the shared folder ` +
@@ -360,6 +360,25 @@ describe("runFilesInSharedFolderWarnings", () => {
     },
   );
 
+  test("a key left beside a named key file that is missing is not the one in use", () => {
+    const shared = sharedFolder();
+    const leftover = path.join(shared, "old.json");
+    fs.writeFileSync(leftover, "OLD");
+    const warnings = runFilesInSharedFolderWarnings({
+      connection: { channel: "filedrop", path: shared },
+      output: undefined,
+      writeRecord: false,
+      keyFilePath: undefined,
+      ownSigningIdentityFiles: {
+        inUse: path.join(dir, "gone.json"),
+        present: [leftover],
+      },
+    });
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("remove it if you do not use it");
+    expect(warnings[0]).not.toContain("make a new key");
+  });
+
   test("a signing run is warned once of the key it signs with, and of each other key", () => {
     const shared = sharedFolder();
     const signsWith = path.join(shared, "identity.json");
@@ -373,7 +392,10 @@ describe("runFilesInSharedFolderWarnings", () => {
       writeRecord: false,
       keyFilePath: undefined,
       signingIdentityFilePath: signsWith,
-      ownSigningIdentityFiles: [path.join(link, "identity.json"), other],
+      ownSigningIdentityFiles: {
+        inUse: signsWith,
+        present: [path.join(link, "identity.json"), other],
+      },
     });
     expect(warnings).toHaveLength(2);
     expect(warnings[0]).not.toContain("This run does not sign with it");
