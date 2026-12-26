@@ -1651,7 +1651,7 @@ The output and exit codes are those of the other checks ([Output](#output)): a `
 alcove signing fingerprint [--identity-file PATH] [--identity STRING] [--config-file PATH] [--force | --upgrade] [--export-certificate PATH] [--json]
 ```
 
-Print the fingerprint of this party's signing key, making the key on first use: the long-lived key behind a signed receipt, which a partner pins once ([Receipt signing identities](SECURITY_DESIGN.md#receipt-signing-identities)). An invitation you create states it ([Offline invitation](#offline-invitation)).
+Print the fingerprint of this party's signing key, making the key on first use: the long-lived key behind a signed receipt, which a partner pins once ([Receipt signing keys](SECURITY_DESIGN.md#receipt-signing-keys)). An invitation you create states it ([Offline invitation](#offline-invitation)).
 
 Creation is announced on stderr, with what the key signs with. Where the Node running the command signs with ML-DSA-87, as in the default image, a new key signs with ECDSA P-256 and ML-DSA-87. Where it cannot, as in the `-fips` image, it signs with ECDSA P-256 alone. The identity string bound into the certificate comes from `--identity`, or from `linkage_terms.identity` in the configuration; once a key exists, `--identity` is ignored without `--force`. A label containing a control character, one of the nine Unicode text-direction formatting characters, an unpaired UTF-16 surrogate, or a PEM or OpenSSH private-key block, or longer than the linkage terms allow, is refused. The direction marks `U+200E`, `U+200F`, and `U+061C` are admitted.
 
@@ -1679,7 +1679,7 @@ signing:
   mode: certificate
 ```
 
-In the image, give the signing key a mounted folder of its own at `/run/signing`, separate from the key file's, which must be writable for the shared secret's rotation. Only those three commands write the key, so the directory needs to be writable only for the creating run, and for an upgrade or a regeneration, and can be mounted read-only after ([Mounting the signing identity](DEPLOYMENT.md#mounting-the-signing-identity)). Keep it on durable storage: losing the file means a new key with a new fingerprint, which every partner who pinned the old one refuses until they trust the new one on their side, from their refusal of it. Never put it in a directory your partner syncs into. A `~`-relative path is expanded. If you already hold a signing key file, name it, or move it into your signing folder, rather than creating a second, which every partner would have to pin again. Custody requirements: [Custody and persistence](SECURITY_DESIGN.md#custody-and-persistence).
+In the image, give the signing key a mounted folder of its own at `/run/signing`, separate from the key file's, which must be writable for the shared secret's rotation. Only those three commands write the key, so the directory needs to be writable only for the creating run, and for an upgrade or a regeneration, and can be mounted read-only after ([Mounting the signing key](DEPLOYMENT.md#mounting-the-signing-key)). Keep it on durable storage: losing the file means a new key with a new fingerprint, which every partner who pinned the old one refuses until they trust the new one on their side, from their refusal of it. Never put it in a directory your partner syncs into. A `~`-relative path is expanded. If you already hold a signing key file, name it, or move it into your signing folder, rather than creating a second, which every partner would have to pin again. Custody requirements: [Custody and persistence](SECURITY_DESIGN.md#custody-and-persistence).
 
 ### The identity bound into the certificate
 
@@ -1712,7 +1712,7 @@ Where the Node running it signs with ML-DSA-87, `alcove signing fingerprint` wit
 - **Already upgraded.** A key that already signs with ML-DSA-87 is left as it is: the run prints its fingerprint, says that nothing was changed, and exits 0.
 - **Refused.** The upgrade exits 64 and leaves the file as it was: together with `--force` or `--identity`, since the new key keeps the identity string; with no signing key file at the path, or one it cannot read; where the Node running the command cannot sign with ML-DSA-87, as in the `-fips` image, where the key keeps working as it is; and when the file changes on disk while the upgrade runs.
 
-The upgrade replaces the file, so its directory must be writable for that run ([Mounting the signing identity](DEPLOYMENT.md#mounting-the-signing-identity)). Where the signing key path is a symbolic link, the upgrade writes the file the link names, so that file's directory must be writable, and the link stays as it is. Where the file has another name through a hard link, the run warns before it writes that the other name keeps the replaced key. Once the upgrade is done, delete every other copy of the replaced signing key file, including the original a copy was upgraded from and any other name a hard link gave it, because its key can still move your partners' pins.
+The upgrade replaces the file, so its directory must be writable for that run ([Mounting the signing key](DEPLOYMENT.md#mounting-the-signing-key)). Where the signing key path is a symbolic link, the upgrade writes the file the link names, so that file's directory must be writable, and the link stays as it is. Where the file has another name through a hard link, the run warns before it writes that the other name keeps the replaced key. Once the upgrade is done, delete every other copy of the replaced signing key file, including the original a copy was upgraded from and any other name a hard link gave it, because its key can still move your partners' pins.
 
 ### Output for a program
 
@@ -1807,7 +1807,7 @@ This makes your signing key if you have none, and prints where it is and its fin
 
 - **The key is made for the name from the step above.** A key you already have must be for that name too; otherwise the exchange is refused before it runs ([Signing key and the agreed terms](#signing-key-and-the-agreed-terms)).
 - **One key serves every partner**, so keep it where your other credentials live. It is in your signing folder ([Where the signing key lives](#where-the-signing-key-lives)); `signing.identity_file` names another file. A second key has a second fingerprint for every partner to trust.
-- **In the image, its folder is writable for this run only**; mount it read-only afterward ([Mounting the signing identity](DEPLOYMENT.md#mounting-the-signing-identity)).
+- **In the image, its folder is writable for this run only**; mount it read-only afterward ([Mounting the signing key](DEPLOYMENT.md#mounting-the-signing-key)).
 
 A run that finds no key there is refused before it reaches the server (exit 64). If you lost the signing key file a partner pinned, they must trust your new fingerprint on their side, from their refusal of it. Leave `signing.partner_fingerprint` out of yours: accepting an invitation that states your partner's fingerprint writes it, and otherwise the first contact records it ([What the setup step authenticates](#what-the-setup-step-authenticates)).
 

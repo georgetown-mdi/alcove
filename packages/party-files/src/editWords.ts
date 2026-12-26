@@ -29,7 +29,7 @@ const UNLOADED_IDENTITY_REASONS = {
   newer: "was made by a newer version of Alcove",
   unmovable: "is in an older format",
   malformed: "is damaged or is not one Alcove made",
-  unsignable: "holds a key Alcove cannot sign with on this computer",
+  unsignable: "is one Alcove cannot sign with on this computer",
   unreadable: "cannot be read",
 } as const;
 
@@ -61,9 +61,6 @@ function unloadedIdentityKind(read: UnloadedIdentity): UnloadedIdentityKind {
 export interface EditWords {
   /** The program, as the subject of a sentence. */
   editor: string;
-  /** What the program calls a signing identity: in full, and where the full
-   * name came before. */
-  signingIdentity: { full: string; short: string };
   /** The step that makes the edit again, as the end of a sentence. */
   again: string;
   /** What to throw for an identity file `given`, shown as `named`, from which
@@ -95,7 +92,6 @@ export interface EditWords {
 /** The words of `alcove config set`. */
 export const CONFIG_SET_WORDS: EditWords = {
   editor: "alcove config set",
-  signingIdentity: { full: "signing key", short: "key" },
   again: "run the command again",
   unloadedIdentity: ({ named, given, configPath, read }) => {
     if (read.kind === "refused") return read.error;

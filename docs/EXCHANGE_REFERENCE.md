@@ -1356,7 +1356,7 @@ authentication:
 
 ## Signing
 
-Optional. Configures signing of exchange receipts and trust in the partner's signing key; absent in exchanges that do not sign receipts, except as `mode: none` beside the partner's fingerprint that an acceptance recorded. The block holds only non-secret references: the signing **private key is never in the config** but in a separate owner-read-only signing key file (`signing.identity_file`), and `signing.partner_fingerprint` is a public value. The trust model and certificate format are in [SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning) and [SECURITY_DESIGN.md](SECURITY_DESIGN.md#receipt-signing-identities).
+Optional. Configures signing of exchange receipts and trust in the partner's signing key; absent in exchanges that do not sign receipts, except as `mode: none` beside the partner's fingerprint that an acceptance recorded. The block holds only non-secret references: the signing **private key is never in the config** but in a separate owner-read-only signing key file (`signing.identity_file`), and `signing.partner_fingerprint` is a public value. The trust model and certificate format are in [SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning) and [SECURITY_DESIGN.md](SECURITY_DESIGN.md#receipt-signing-keys).
 
 ### `signing.mode`
 
@@ -1379,7 +1379,7 @@ Set it with `alcove config set signing.mode=certificate`, which turns signed rec
 *Type:* string (path)  
 *Required:* no
 
-Path to this party's signing key file (the P-256 private key, the ML-DSA-87 one where the key signs with both, and its self-signed certificate). Without it, the file is the one in your signing folder, `~/.config/alcove` on your own machine and the folder mounted at `/run/signing` in the container image, or beside the configuration ([Where the signing key lives](CLI.md#where-the-signing-key-lives)). Set it to keep the key somewhere else. In a container, keep it in a mounted folder of its own, separate from the read-write one the rotating key file needs, so this one can be read-only (custody: [SECURITY_DESIGN.md](SECURITY_DESIGN.md#custody-and-persistence); container mounting: [DEPLOYMENT.md](DEPLOYMENT.md#mounting-the-signing-identity)):
+Path to this party's signing key file (the P-256 private key, the ML-DSA-87 one where the key signs with both, and its self-signed certificate). Without it, the file is the one in your signing folder, `~/.config/alcove` on your own machine and the folder mounted at `/run/signing` in the container image, or beside the configuration ([Where the signing key lives](CLI.md#where-the-signing-key-lives)). Set it to keep the key somewhere else. In a container, keep it in a mounted folder of its own, separate from the read-write one the rotating key file needs, so this one can be read-only (custody: [SECURITY_DESIGN.md](SECURITY_DESIGN.md#custody-and-persistence); container mounting: [DEPLOYMENT.md](DEPLOYMENT.md#mounting-the-signing-key)):
 
 ```yaml
 signing:

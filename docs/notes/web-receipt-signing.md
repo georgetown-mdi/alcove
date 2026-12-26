@@ -327,7 +327,7 @@ The recurring exchange's receipt setting is in 4b rather than 3: offering it bef
 - [SIGNED_RECEIPT.md](../spec/SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning) - the certificate, the pin, and identity binding
 - [EXCHANGE_RECORD.md](../spec/EXCHANGE_RECORD.md#signed-receipt) - the signed receipt's bytes and file
 - [CREDENTIAL_STORAGE.md](../spec/CREDENTIAL_STORAGE.md#browser-signing-identities) - how the browser holds its signing identities, on the pattern of its SFTP client key
-- [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#receipt-signing-identities) - custody and the pinned self-signed trust model
+- [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#receipt-signing-keys) - custody and the pinned self-signed trust model
 - [signing-identity-custody.md](signing-identity-custody.md) - the CLI's identity resolution
 - [console-signing-identity-custody.md](console-signing-identity-custody.md) - the console's identity, and its bound-name refusal
 - [receipt-signing-fips-boundary.md](receipt-signing-fips-boundary.md) - the module boundary of receipt signing

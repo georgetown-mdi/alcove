@@ -540,7 +540,7 @@ A bind mount keeps its host directory's ownership inside the container, so every
 
 - **A CIFS network-share volume** -- the Docker volume the Windows shared-folder scripts create over `//server/share` -- presents the whole tree as owned by the volume's `uid=` and `gid=` mount options, and root when they name nothing. The volume must pin `uid=1000,gid=1000`, which is what `Setup-AlcoveFileDrop.ps1` and its Command Prompt counterpart create it with; a volume made by hand without them mounts and then refuses every write. The share's own access control still decides what the mount credential may do.
 
-**When the container runs as your own account,** Alcove chooses no path under the home directory; it uses the home directory only to expand a `~` you wrote yourself, which in an ephemeral home is a different directory on every run, so write those paths out in full. The signing identity is kept in the folder mounted at `/run/signing`, never under the home directory (see [Mounting the signing identity](#mounting-the-signing-identity)).
+**When the container runs as your own account,** Alcove chooses no path under the home directory; it uses the home directory only to expand a `~` you wrote yourself, which in an ephemeral home is a different directory on every run, so write those paths out in full. The signing key is kept in the folder mounted at `/run/signing`, never under the home directory (see [Mounting the signing key](#mounting-the-signing-key)).
 
 **The console takes the same route.** Its one container-internal write outside the mounts is the directory a pasted SFTP credential is written to, which the image creates under root-owned `/run` for its own account. Under `--user`, point `JOB_SFTP_CREDENTIAL_DIR` at a path that account can create:
 
@@ -832,13 +832,13 @@ The output must show `600`. If it does not, the CLI emits a warning on load; cor
 The manual procedure for confirming the Windows owner-only writers still
 narrow ACLs correctly is in [TESTING.md](TESTING.md#verifying-windows-owner-only-file-protections).
 
-### Mounting the signing identity
+### Mounting the signing key
 
-The signing identity is a long-lived private key, P-256 and, where it signs with both, ML-DSA-87, that must stay byte-for-byte stable, because a partner pins its fingerprint; the key file rotates and must be written back. Mount them differently. Its custody properties are in [SECURITY_DESIGN.md](SECURITY_DESIGN.md#custody-and-persistence).
+The signing key file contains a long-lived private key, P-256 and, where it signs with both, ML-DSA-87, and must stay byte-for-byte stable, because a partner pins its fingerprint; the key file rotates and must be written back. Mount them differently. Its custody properties are in [SECURITY_DESIGN.md](SECURITY_DESIGN.md#custody-and-persistence).
 
-In the image, Alcove keeps it in the folder mounted at `/run/signing` (the image sets `ALCOVE_SIGNING_DIR=/run/signing` and never creates that folder), unless `signing.identity_file` or `--identity-file` names another path. With nothing mounted there, `alcove signing fingerprint` keeps it beside the configuration, as `.alcove-signing-identity.json` in `/work`, and says once, when it creates the identity, that a folder of its own is optional and how to mount one; a run that uses it names the file and does not warn. With nothing mounted and no configuration, `alcove signing fingerprint` refuses (exit 64) rather than write the key where it is lost when the container ends. See [CLI.md](CLI.md#where-the-signing-key-lives).
+In the image, Alcove keeps it in the folder mounted at `/run/signing` (the image sets `ALCOVE_SIGNING_DIR=/run/signing` and never creates that folder), unless `signing.identity_file` or `--identity-file` names another path. With nothing mounted there, `alcove signing fingerprint` keeps it beside the configuration, as `.alcove-signing-identity.json` in `/work`, and says once, when it creates the key, that a folder of its own is optional and how to mount one; a run that uses it names the file and does not warn. With nothing mounted and no configuration, `alcove signing fingerprint` refuses (exit 64) rather than write the key where it is lost when the container ends. See [CLI.md](CLI.md#where-the-signing-key-lives).
 
-**Give it a mount of its own, and mount that read-only.** Only `alcove signing fingerprint`, and, where there is none, `alcove config set signing.mode=certificate` and an `alcove accept` whose offer to make it you take, write it; an exchange and an `alcove record verify` write neither the file, its directory, nor anything beside it. So it does not go in the read-write `/run/secrets` mount above. The console creates an identity only at its own default location in the data root and reads one it is pointed at elsewhere (see [CONSOLE.md](CONSOLE.md#signing-a-receipt-and-noting-where-the-result-is-filed)); mount that directory read-only there too.
+**Give it a mount of its own, and mount that read-only.** Only `alcove signing fingerprint`, and, where there is none, `alcove config set signing.mode=certificate` and an `alcove accept` whose offer to make it you take, write it; an exchange and an `alcove record verify` write neither the file, its directory, nor anything beside it. So it does not go in the read-write `/run/secrets` mount above. The console creates a signing key only at its own default location in the data root and reads one it is pointed at elsewhere (see [CONSOLE.md](CONSOLE.md#signing-a-receipt-and-noting-where-the-result-is-filed)); mount that directory read-only there too.
 
 Provision it once, against a directory writable for that one command:
 
@@ -861,10 +861,10 @@ docker run \
   --key-file /run/secrets/.alcove.key
 ```
 
-On Kubernetes, keep the identity in a Secret, but do not mount the Secret where the CLI reads it. Under the pod's `fsGroup` the kubelet adds group read to every file of a Secret volume, so a file mounted at `defaultMode: 0600` is mode `0640` in the pod, and the CLI warns that other users can read the signing private key. Copy it into a memory volume of its own, owner-only, with an init container, and mount that read-only. The init container takes the same security settings as the exchange's container ([The container's security settings](#the-containers-security-settings)). The [Helm chart](#installing-with-helm) does this for you.
+On Kubernetes, keep the signing key file in a Secret, but do not mount the Secret where the CLI reads it. Under the pod's `fsGroup` the kubelet adds group read to every file of a Secret volume, so a file mounted at `defaultMode: 0600` is mode `0640` in the pod, and the CLI warns that other users can read the signing private key. Copy it into a memory volume of its own, owner-only, with an init container, and mount that read-only. The init container takes the same security settings as the exchange's container ([The container's security settings](#the-containers-security-settings)). The [Helm chart](#installing-with-helm) does this for you.
 
 ```yaml
-# Kubernetes: the signing identity's Secret, copied owner-only into a memory volume
+# Kubernetes: the signing key's Secret, copied owner-only into a memory volume
 initContainers:
   - name: signing-identity
     image: docker.io/gumdi/alcove:X.Y.Z
@@ -899,8 +899,8 @@ volumes:
 
 On any platform:
 
-- **Make the host directory durable, and back it up.** Losing the file means creating a new identity with a new fingerprint, which every partner who pinned the old one refuses until they trust the new one on their side, from their refusal of it.
-- **Never put it in a directory the partner writes into.** In a shared-folder exchange the shared folder is exactly that, and a signing identity there hands the partner the private key that signs for you with every partner. On the command line, the commands that make the identity refuse to make it beside a configuration inside a folder they know by path to be shared, and in any other shared-folder exchange name the configuration's folder where the identity goes in it, for you to check ([CLI.md](CLI.md#where-the-signing-key-lives)); a run only warns. The console checks its own mounts and refuses such a run (see [CONSOLE.md](CONSOLE.md#signing-a-receipt-and-noting-where-the-result-is-filed)).
+- **Make the host directory durable, and back it up.** Losing the file means creating a new signing key with a new fingerprint, which every partner who pinned the old one refuses until they trust the new one on their side, from their refusal of it.
+- **Never put it in a directory the partner writes into.** In a shared-folder exchange the shared folder is exactly that, and a signing key file there hands the partner the private key that signs for you with every partner. On the command line, the commands that make the key refuse to make it beside a configuration inside a folder they know by path to be shared, and in any other shared-folder exchange name the configuration's folder where the key goes in it, for you to check ([CLI.md](CLI.md#where-the-signing-key-lives)); a run only warns. The console checks its own mounts and refuses such a run (see [CONSOLE.md](CONSOLE.md#signing-a-receipt-and-noting-where-the-result-is-filed)).
 
 ### Kubernetes and OpenShift
 
@@ -1295,7 +1295,7 @@ resources:
 | `exchange.resultsFolder` | `/data/results` | The results folder, on the data volume. |
 | `provisioning.enabled` | `false` | `true` renders the provisioning Job in place of the CronJob. |
 | `provisioning.invitationSecret` | `alcove-invitation` | The Secret holding your partner's invitation. |
-| `signing.identitySecret` | none | A Secret holding the signing identity, copied owner-only by an init container into a memory volume mounted read-only at `/run/signing` ([Mounting the signing identity](#mounting-the-signing-identity)). |
+| `signing.identitySecret` | none | A Secret holding the signing key file, copied owner-only by an init container into a memory volume mounted read-only at `/run/signing` ([Mounting the signing key](#mounting-the-signing-key)). |
 | `keyStore.backend` | none | `vault` keeps the shared secret in Vault or OpenBao in place of the key volume ([The key in Vault](#the-key-in-vault)). |
 | `keyStore.address`, `keyStore.mount`, `keyStore.path` | none, `secret`, none | The server, the KV version 2 mount, and the secret's path under it. |
 | `keyStore.auth.role`, `keyStore.auth.mount` | none, `kubernetes` | The Vault role bound to the pod's service account, and where the Kubernetes auth method is mounted. |
@@ -1475,7 +1475,7 @@ spec:
       message: the image has no verified release build provenance attestation
 ```
 
-Kyverno checks each pod when it is created, and again when an update changes the image of a container or init container, in the namespaces it watches. The `matchConditions` entry leaves every other update unchecked. A `kubectl set image` that puts an unsigned Alcove image in a running pod is refused, and the pod keeps the image it had. Both policies check a pod's containers and its init containers: the manifests above run the image as a container, and as an init container too to copy a signing identity ([Mounting the signing identity](#mounting-the-signing-identity)). An image the globs do not name is admitted, alone or beside the release image in the same pod.
+Kyverno checks each pod when it is created, and again when an update changes the image of a container or init container, in the namespaces it watches. The `matchConditions` entry leaves every other update unchecked. A `kubectl set image` that puts an unsigned Alcove image in a running pod is refused, and the pod keeps the image it had. Both policies check a pod's containers and its init containers: the manifests above run the image as a container, and as an init container too to copy a signing key file ([Mounting the signing key](#mounting-the-signing-key)). An image the globs do not name is admitted, alone or beside the release image in the same pod.
 
 ## See also
 

@@ -171,7 +171,7 @@ describe("an identity file no identity loads from", () => {
       await editOwnSettings(configPath, { settings: {}, identityFile: given }),
     ).toEqual({
       kind: "refused",
-      reason: `the signing key file at ${given} holds a key Alcove cannot sign with on this computer. Nothing was written. ${REPLACE_STEP}`,
+      reason: `the signing key file at ${given} is one Alcove cannot sign with on this computer. Nothing was written. ${REPLACE_STEP}`,
     });
   });
 

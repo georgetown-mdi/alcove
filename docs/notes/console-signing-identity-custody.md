@@ -84,6 +84,6 @@ Both remedies are stated only where both are open. A name field is not a way to 
 - [SERVER_JOB_HANDOFF.md](../spec/SERVER_JOB_HANDOFF.md#refusing-a-run-that-would-publish-the-signing-identity) - the refusal's conditions, its comparison, and the `400` body that names it
 - [CONSOLE.md](../CONSOLE.md#signing-a-receipt-and-noting-where-the-result-is-filed) - what the operator meets, and the steps that resolve it
 - [SERVER_JOB_HANDOFF.md](../spec/SERVER_JOB_HANDOFF.md#where-the-identity-is-the-consoles-option) - the location option: the locator, its resolution, and what a picked location is read rather than created
-- [DEPLOYMENT.md](../DEPLOYMENT.md#mounting-the-signing-identity) - the CLI's own mounts for the identity, read-only after creation
+- [DEPLOYMENT.md](../DEPLOYMENT.md#mounting-the-signing-key) - the CLI's own mounts for the identity, read-only after creation
 - [signing-identity-custody.md](signing-identity-custody.md) - the CLI's posture: no invented location, and what each command does without one
 - [SERVER_JOB_HANDOFF.md](../spec/SERVER_JOB_HANDOFF.md#the-signing-identity) - the bound party name the fingerprint response holds, how it is read, and when it is absent

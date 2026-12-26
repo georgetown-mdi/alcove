@@ -57,4 +57,4 @@ The console's own resolution is a separate decision, recorded in [console-signin
 - [CLI.md](../CLI.md#where-the-signing-key-lives) - the operator-facing instructions and the three commands' behaviour
 - [EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md#signingidentity_file) - the field, its requirement under certificate mode, and the mounted example
 - [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#custody-and-persistence) - custody, the read-only-after-creation shape, and the threat the old default posed
-- [DEPLOYMENT.md](../DEPLOYMENT.md#mounting-the-signing-identity) - the Docker and Kubernetes mounts
+- [DEPLOYMENT.md](../DEPLOYMENT.md#mounting-the-signing-key) - the Docker and Kubernetes mounts

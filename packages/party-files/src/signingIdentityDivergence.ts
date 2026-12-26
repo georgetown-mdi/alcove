@@ -39,13 +39,12 @@ export function warnOnIdentityDivergence(
   termsIdentity: string | undefined,
   log: { warn: (message: string) => void },
   {
-    signingIdentity,
     shownName,
     reconcileIdentity,
     rekeyIdentity,
   }: Pick<
     EditWords,
-    "signingIdentity" | "shownName" | "reconcileIdentity" | "rekeyIdentity"
+    "shownName" | "reconcileIdentity" | "rekeyIdentity"
   > = CONFIG_SET_WORDS,
 ): void {
   if (!divergesFromAgreedTerms(certificate, termsIdentity)) return;
@@ -53,7 +52,7 @@ export function warnOnIdentityDivergence(
   const unstatable = reasonTermsCannotStateIdentity(certificate.identity);
   if (unstatable !== undefined) {
     log.warn(
-      `the ${signingIdentity.full} is bound to a label the linkage terms cannot ` +
+      "the signing key is bound to a label the linkage terms cannot " +
         `state - ${unstatable} - so it differs from ` +
         `linkage_terms.identity "${termsLabel}" in the config, and no edit ` +
         "of that field can bring the two into agreement. " +
@@ -62,7 +61,7 @@ export function warnOnIdentityDivergence(
     return;
   }
   log.warn(
-    `the ${signingIdentity.full} is bound to "${shownName(
+    `the signing key is bound to "${shownName(
       certificate.identity,
     )}", which differs from linkage_terms.identity "${termsLabel}" in the ` +
       `config. ${DIVERGENCE_CONSEQUENCE} ${reconcileIdentity}`,
