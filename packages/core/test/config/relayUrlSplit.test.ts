@@ -6,6 +6,7 @@ import {
   isRelayUrlRefusalIssue,
   readRelayUrlValue,
   relayUrlListSchema,
+  relayUrlMayHoldCredential,
   safeParseConnectionConfig,
   safeParseConnectionRelayUrls,
   splitRelayUrlValue,
@@ -15,6 +16,7 @@ import {
   ExchangeSpecSchema,
   StoredRecordExchangeSpecSchema,
   parseExchangeSpec,
+  parseStoredExchangeSpec,
   safeParseExchangeSpec,
 } from "../../src/config/exchangeSpec.ts";
 import { decodeInvitation } from "../../src/config/invitation.ts";
@@ -441,6 +443,9 @@ describe("a web record's stored exchange file", () => {
       expect(StoredRecordExchangeSpecSchema.parse(document).connection).toEqual(
         document.connection,
       );
+      expect(parseStoredExchangeSpec(document).connection).toEqual(
+        document.connection,
+      );
       const strict = ExchangeSpecSchema.safeParse(document);
       expect(strict.success).toBe(false);
       expect(strict.error?.issues.every(isRelayUrlRefusalIssue)).toBe(true);
@@ -535,5 +540,45 @@ describe("an invitation", () => {
       "the 9th stun url, in the 1st entry, is more than the 8 the list may " +
         "hold; remove a url from the list",
     );
+  });
+});
+
+describe("relayUrlMayHoldCredential", () => {
+  test.each([
+    "turn:user:secret@relay.example.org",
+    "stun:user@relay.example.org",
+    "https://user:secret@relay.example.org",
+    "turn:user:se?cret@relay.example.org",
+    "turn:relay.example.org?credential=secret",
+    "turn:relay.example.org?transport=udp&credential=secret",
+    "stun:relay.example.org?credential=secret",
+    "turn:a.example.org, turn:b.example.org?credential=secret",
+    "turn:a.example.org?credential=se,cret",
+    "turn:relay.example.org?secret",
+    "turn:relay.example.org?transport=udp;credential=secret",
+    "turn:relay.example.org?transport=udp#credential=secret",
+    "turn:relay.example.org?transport=udp&transport=secret",
+    "turn:relay.example.org#credential=secret",
+    "turn:relay.example.org;credential=secret",
+    "turn:relay.example.org/transport=secret",
+    "password=secret",
+    "credential=secret, turn:relay.example.org",
+  ])("%s may", (value) => {
+    expect(relayUrlMayHoldCredential(value)).toBe(true);
+  });
+
+  test.each([
+    "turns:relay.example.org:443?transport=tcp",
+    "turn:relay.example.org?transport=udp,tcp",
+    "turn:relay.example.org?transport=sctp",
+    "stun:relay.example.org?transport=udp",
+    "turn:a.example.org,turn:b.example.org,",
+    "turn:a.example.org?transport=udp,turn:b.example.org?transport=tcp",
+    "turn:a.example.org?transport=udp,b.example.org:3478",
+    "https://relay.example.org",
+    "turn:relay.example.org:99999",
+    "",
+  ])("%s may not", (value) => {
+    expect(relayUrlMayHoldCredential(value)).toBe(false);
   });
 });

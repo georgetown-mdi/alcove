@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
+import { applyManagedExchangeLocalEdits } from "../../../src/psi/managed/managedRecordLocalEdits.js";
 import { providerTurnMintError } from "../../../src/psi/transport/providerTurn.js";
 import { raiseBetweenVisitNotices } from "../../../src/psi/managed/managedScheduleRuntime.js";
 import { rerunFailureLastRun } from "../../../src/psi/managed/managedRun.js";
 
+import { heldRecordFields } from "../../utils/heldRecords";
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 
 import type {
@@ -262,6 +264,72 @@ describe("raiseBetweenVisitNotices: a Cloudflare TURN key the runs cannot mint f
       announced,
       boundary.seams,
     );
+
+    expect(boundary.shown).toEqual([]);
+  });
+});
+
+describe("raiseBetweenVisitNotices: windows passed while a setting holds the runs", () => {
+  const held = record(heldRecordFields("a url in its own relay"));
+  const passed = (heldWindows: number) => [
+    entry({ attempts: 0, skipped: "setting-held", heldWindows }),
+  ];
+  const between = [entry({ attempts: 0, skipped: "not-due" })];
+  const insideWindow = [entry({ attempts: 0, skipped: "setting-held" })];
+
+  test("the first is announced, and neither the second nor a wake between", async () => {
+    const boundary = notifier();
+    boundary.store(held);
+
+    await raiseBetweenVisitNotices(insideWindow, announced, boundary.seams);
+    expect(boundary.shown).toEqual([]);
+    await raiseBetweenVisitNotices(passed(1), announced, boundary.seams);
+    expect(boundary.shown).toHaveLength(1);
+    await raiseBetweenVisitNotices(between, announced, boundary.seams);
+    await raiseBetweenVisitNotices(insideWindow, announced, boundary.seams);
+    await raiseBetweenVisitNotices(passed(1), announced, boundary.seams);
+
+    expect(boundary.shown.map((notice) => notice.kind)).toEqual([
+      "setting-held",
+    ]);
+  });
+
+  test("a second hold is announced once the first is corrected", async () => {
+    const boundary = notifier();
+    const both = {
+      ...held,
+      ...heldRecordFields("a standardization step"),
+    };
+    boundary.store(both);
+    await raiseBetweenVisitNotices(passed(1), announced, boundary.seams);
+
+    boundary.store(
+      applyManagedExchangeLocalEdits(both, {
+        ownRelay: { turn: ["turns:relay.example.org:443"], stun: [] },
+      }),
+    );
+    await raiseBetweenVisitNotices(passed(1), announced, boundary.seams);
+    await raiseBetweenVisitNotices(passed(1), announced, boundary.seams);
+
+    expect(boundary.shown).toHaveLength(2);
+    expect(boundary.shown[0].body).toContain("a url in TURN server urls");
+    expect(boundary.shown[1].body).toContain('step 1 for "last_name"');
+  });
+
+  test("three passed at one wake are announced once", async () => {
+    const boundary = notifier();
+    boundary.store(held);
+
+    await raiseBetweenVisitNotices(passed(3), announced, boundary.seams);
+
+    expect(boundary.shown).toHaveLength(1);
+  });
+
+  test("nothing is announced with notifications off", async () => {
+    const boundary = notifier({ armed: false });
+    boundary.store(held);
+
+    await raiseBetweenVisitNotices(passed(1), announced, boundary.seams);
 
     expect(boundary.shown).toEqual([]);
   });

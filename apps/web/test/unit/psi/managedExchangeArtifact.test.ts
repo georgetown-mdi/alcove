@@ -12,8 +12,8 @@ import { stringify as stringifyYaml } from "yaml";
 import {
   MANAGED_EXCHANGE_ARTIFACT_VERSION,
   NO_STANDING_CONDITION,
+  managedRelayUrlHold,
   parseManagedExchangeRecord,
-  refusedRelayUrlOf,
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
 import {
@@ -163,14 +163,55 @@ describe("export/import round-trip", () => {
     expect(restored.ownRelay?.stun).toEqual(["stun:a.org:3478", "stun:b.org"]);
   });
 
-  test("refuses the backup of a record whose own relay holds a stun entry joining a url that is not valid, naming it by position", () => {
-    const stored = runnableRecord(newExchange());
-    const artifact = encodeManagedExchangeArtifact(stored) as unknown as {
-      local: Record<string, unknown>;
-    };
+  test("restores and holds the backup of a record whose own relay holds a stun entry joining a url that is not valid, as stored", () => {
+    const stun = ["stun:a.org:3478,b.org,https://c.org"];
+    const stored = runnableManagedExchangeOrRefuse(
+      parseManagedExchangeRecord({
+        ...buildManagedExchangeRecord(newExchange()),
+        ownRelay: { turn: [], stun },
+      }),
+    );
+    const restored = importManagedExchangeArtifact(
+      serializeManagedExchangeArtifact(encodeManagedExchangeArtifact(stored)),
+    ).record;
+    expect(restored.ownRelay).toEqual({ turn: [], stun });
+    expect(managedRelayUrlHold(restored)).toEqual(managedRelayUrlHold(stored));
+    expect(managedRelayUrlHold(restored)).toMatchObject({
+      setting: "own-relay",
+      kind: "stun",
+    });
+  });
+
+  test("restores and holds the backup of a record whose invitation relay holds a url that is not valid, as stored", () => {
+    const built = buildManagedExchangeRecord(newExchange({ side: "acceptor" }));
+    const invitationRelay = { turn: ["turns:relay.example.org:443,"] };
+    const stored = runnableManagedExchangeOrRefuse(
+      parseManagedExchangeRecord({
+        ...built,
+        exchangeFile: {
+          ...built.exchangeFile,
+          connection: { ...built.exchangeFile.connection, invitationRelay },
+        },
+      }),
+    );
+    const restored = importManagedExchangeArtifact(
+      serializeManagedExchangeArtifact(encodeManagedExchangeArtifact(stored)),
+    ).record;
+    expect(restored.exchangeFile.connection).toMatchObject({ invitationRelay });
+    expect(managedRelayUrlHold(restored)).toMatchObject({
+      setting: "invitation-relay",
+      kind: "turn",
+    });
+  });
+
+  test("refuses the backup of a record whose own relay holds a WebSocket relay url that is not valid", () => {
+    const artifact = encodeManagedExchangeArtifact(
+      runnableRecord(newExchange()),
+    ) as unknown as { local: Record<string, unknown> };
     artifact.local.ownRelay = {
       turn: [],
-      stun: ["stun:a.org:3478,b.org,https://SECRET.org"],
+      stun: [],
+      websocket: "https://relay.example.org/relay",
     };
     let thrown: unknown;
     try {
@@ -179,12 +220,9 @@ describe("export/import round-trip", () => {
       thrown = error;
     }
     expect(thrown).toBeInstanceOf(ZodError);
-    expect(refusedRelayUrlOf(thrown)).toEqual({
-      kind: "stun",
-      reason:
-        "the 3rd stun url in the 1st entry must begin with stun: or stuns:, " +
-        "for example stun:stun.example.org:3478",
-    });
+    expect((thrown as ZodError).issues.map((issue) => issue.path)).toEqual([
+      ["local", "ownRelay", "websocket"],
+    ]);
   });
 
   test("keeps the run bookkeeping across the round trip", () => {

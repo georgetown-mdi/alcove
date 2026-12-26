@@ -12,13 +12,15 @@ import {
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
 import {
-  managedRelayUrlHold,
   managedSftpRunTarget,
   sftpDocumentNamesCredential,
 } from "@psi/managed/managedExchangeRecord";
+import { backupRefusal } from "@psi/managed/managedCommandLineDocument";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
+import { managedRunHold } from "@psi/managed/managedRunHold";
 import { matchingKeyTurnedOffByWrite } from "@psi/managed/managedRecordTerms";
 import { requestRunInputPermission } from "@psi/managed/managedInputHandle";
+import { runHoldTitle } from "@psi/managed/managedRunHoldLine";
 
 import {
   automaticBackupOnMarker,
@@ -42,19 +44,17 @@ import { AppPage } from "@components/AppPage";
 import styles from "@styles/app.module.css";
 
 import {
-  RELAY_URL_HOLD_TITLE,
-  relayUrlHoldMessage,
-} from "./managedConnectionSettingsModel";
-import {
   RUN_OUTCOME_UNSAVED_NOTE,
   managedRunRetryable,
   recordedRunFailure,
 } from "./managedRunLaunchModel";
 import { TermsChangeQuestion, TermsProposalPanel } from "./ManagedTermsChange";
 import { RUN_IN_FLIGHT_EXPORT_NOTE } from "./managedCronExportModel";
+import { runHoldMessage } from "./managedRunHoldModel";
 
 import {
   BackupPanel,
+  BackupRefusedAlert,
   FolderWriteNote,
   SavedExchangesFoot,
   WorkingFolderPrompt,
@@ -254,8 +254,9 @@ export function ManagedRunSurface({ id }: { id: string }) {
         )
       : undefined;
 
-  const relayUrlHold =
-    record !== undefined ? managedRelayUrlHold(record) : undefined;
+  const runHold = record !== undefined ? managedRunHold(record) : undefined;
+  const refusedBackup =
+    record !== undefined ? backupRefusal(record) : undefined;
 
   const shownWarnings = runWarningsToShow(runWarnings, running && !partnerMet);
   // The run view shows a run's notices while it goes on and beside its failure;
@@ -354,13 +355,17 @@ export function ManagedRunSurface({ id }: { id: string }) {
                     Nothing changed here; try again.
                   </Alert>
                 )}
-                <Button
-                  mt="sm"
-                  onClick={downloadUpdatedBackup}
-                  loading={exportBusy}
-                >
-                  Download updated backup
-                </Button>
+                {refusedBackup === undefined ? (
+                  <Button
+                    mt="sm"
+                    onClick={downloadUpdatedBackup}
+                    loading={exportBusy}
+                  >
+                    Download updated backup
+                  </Button>
+                ) : (
+                  <BackupRefusedAlert refusal={refusedBackup} />
+                )}
                 {runLockHeld && (
                   <p className={styles.small}>{RUN_IN_FLIGHT_EXPORT_NOTE}</p>
                 )}
@@ -523,10 +528,9 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 onAnswer={termsChangeQuestion.answer}
               />
             )}
-            {relayUrlHold !== undefined && (
-              <Alert color="warn" title={RELAY_URL_HOLD_TITLE} mb="md">
-                {relayUrlHoldMessage(relayUrlHold)} Backing it up and exporting
-                it for the command line wait for the same fix.
+            {runHold !== undefined && (
+              <Alert color="warn" title={runHoldTitle(runHold)} mb="md">
+                {runHoldMessage(runHold, load.record)}
               </Alert>
             )}
             <p>
@@ -536,7 +540,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 disabled={
                   runInputSource === undefined ||
                   !online ||
-                  relayUrlHold !== undefined
+                  runHold !== undefined
                 }
               >
                 Run exchange
@@ -562,7 +566,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
               failed={exportFailed}
               runInFlight={runInFlight}
               scheduleOn={load.record.schedule !== undefined}
-              withheld={relayUrlHold !== undefined}
+              refusal={refusedBackup}
               onBackUp={backUp}
             />
             {managedSftpRunTarget(load.record) !== undefined && (

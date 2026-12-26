@@ -88,7 +88,6 @@ describe("the backup panel as a fragment target", () => {
         failed: false,
         runInFlight: false,
         scheduleOn: false,
-        withheld: false,
         onBackUp: () => undefined,
       }),
     );

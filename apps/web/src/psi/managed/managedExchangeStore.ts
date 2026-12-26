@@ -421,13 +421,37 @@ function transactionFailure(error: DOMException | null | undefined): Error {
  * ({@link keepTurnProviderTokenBeside}), so neither is stored where either
  * write fails.
  *
- * @throws {ZodError} if the fields do not form a valid record.
+ * @throws {ZodError} if the fields do not form a valid record, or name a relay
+ *   url that is not valid.
  */
 export async function createManagedExchange(
   fields: NewManagedExchange,
   turnProviderToken?: string,
 ): Promise<ManagedExchangeRecord> {
-  const record = buildManagedExchangeRecord(fields);
+  return await addManagedExchange(
+    buildManagedExchangeRecord(fields),
+    turnProviderToken,
+  );
+}
+
+/**
+ * {@link createManagedExchange} for a backup's fields: a relay url the stored
+ * record's read keeps is kept, with the runs held
+ * ({@link ./managedRunHold.ts}).
+ *
+ * @throws {ZodError} if the fields do not form a valid record.
+ */
+export async function createManagedExchangeFromBackup(
+  fields: NewManagedExchange,
+): Promise<ManagedExchangeRecord> {
+  return await addManagedExchange(buildManagedExchangeRecord(fields, "keep"));
+}
+
+/** Persist `record` as a new entry, with `turnProviderToken` beside it. */
+async function addManagedExchange(
+  record: ManagedExchangeRecord,
+  turnProviderToken?: string,
+): Promise<ManagedExchangeRecord> {
   // Fired, not awaited: the request must be made before the record lands, but a
   // browser may gate the grant behind a user prompt, and a denied, absent, or
   // pending grant must neither delay nor fail the create (the helper never

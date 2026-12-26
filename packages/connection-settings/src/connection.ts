@@ -845,6 +845,23 @@ export function splitRelayUrlValue(value: string): string[] {
   );
 }
 
+/**
+ * Whether one `turn` or `stun` value holds a place a credential may be written:
+ * it names a user, as any `@` in it is read, or a url in it sets a query
+ * parameter other than `transport` or holds an `=` other than the one its query
+ * opens with in `?transport=`.
+ */
+export function relayUrlMayHoldCredential(value: string): boolean {
+  return (
+    value.includes("@") ||
+    splitRelayUrlValue(value).some(
+      (url) =>
+        hasRefusedQueryParameter(url, ["transport"]) ||
+        url.replace(/^[^?=]*\?transport=/, "").includes("="),
+    )
+  );
+}
+
 const turnServerSchema = (url: z.ZodType<string>) =>
   z
     .object({
@@ -2534,7 +2551,7 @@ export const ConnectionConfigSchema: z.ZodType<ConnectionConfig> =
 
 /**
  * {@link ConnectionConfigSchema} for the exchange file a web record has
- * already stored, and for nothing else: a `stun` or `turn` list, or one of
+ * already stored, or that its backup holds, and for nothing else: a `stun` or `turn` list, or one of
  * the `invitation_relay`'s, holding a url the block's own schema refuses is
  * kept exactly as stored, unsplit, rather than refused, so the record still
  * loads and its reader holds its runs while the url stands.

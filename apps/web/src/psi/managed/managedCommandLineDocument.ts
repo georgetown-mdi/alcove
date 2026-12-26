@@ -34,6 +34,11 @@
  */
 
 import {
+  isTurnProviderEntry,
+  relayUrlMayHoldCredential,
+  turnServerEntries,
+} from "@alcove/connection-settings/connection";
+import {
   snakeizeKey,
   snakeizeKeyForDisplay,
 } from "@alcove/document-schema/camelizeKeys";
@@ -57,6 +62,7 @@ import type {
 import type { ExchangeLocator } from "@alcove/core/config/exchangeFile";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { ManagedExchangeFileComposition } from "./managedRecordBuild";
+import type { ManagedExchangeRecord } from "./managedExchangeRecord";
 
 /** A channel a credential-free locator exists for: every channel the shared
  * exchange-file schema names. */
@@ -246,6 +252,55 @@ export function connectionFieldsNotHeld(
   ].sort();
 }
 
+/** The lists of `relay` with a url a credential may be written in, which this
+ * app does not store ({@link relayUrlMayHoldCredential}). */
+export function relayListsNotHeld(
+  relay: Partial<Record<"turn" | "stun", ReadonlyArray<string>>> | undefined,
+): Array<"turn" | "stun"> {
+  return (["turn", "stun"] as const).filter((kind) =>
+    (relay?.[kind] ?? []).some(relayUrlMayHoldCredential),
+  );
+}
+
+const INVITATION_RELAY_FIELD = "invitation_relay";
+
+/**
+ * {@link connectionFieldsNotHeld} for the connection of a backup: the exchange
+ * file's own `stun` and `turn` lists are held where no `turn` entry states a
+ * credential or names a file, since a saved exchange can hold them. No run here
+ * reads either list. A list {@link relayListsNotHeld} names is not held, there
+ * or in the relay the partner's invitation named.
+ */
+export function backupConnectionFieldsNotHeld(
+  connection: ConnectionConfig,
+): Array<string> {
+  if (connection.channel !== "webrtc")
+    return connectionFieldsNotHeld(connection);
+  const turn = connection.turn ?? [];
+  const refusedLists = relayListsNotHeld({
+    turn: turnServerEntries(turn).map(({ url }) => url),
+    stun: connection.stun,
+  });
+  const held = new Set(["role"]);
+  if (!refusedLists.includes("stun")) held.add("stun");
+  if (
+    !refusedLists.includes("turn") &&
+    turn.every(
+      (entry) =>
+        !isTurnProviderEntry(entry) &&
+        entry.username === undefined &&
+        entry.credential === undefined,
+    )
+  )
+    held.add("turn");
+  return [
+    ...connectionFieldsNotHeld(connection).filter((field) => !held.has(field)),
+    ...relayListsNotHeld(connection.invitationRelay).map(
+      (kind) => `${INVITATION_RELAY_FIELD}.${kind}`,
+    ),
+  ].sort();
+}
+
 /**
  * The keys a FILE's own `connection.server` block holds outside what a
  * configuration on the connection's channel holds, named under the block as
@@ -317,8 +372,8 @@ function httpAuthValues(
 /** The `provider_options` keys that name a credential: the credential keys
  * the SFTP option passthrough documents as rejected (docs/EXCHANGE_REFERENCE.md,
  * `connection.provider_options`), in each spelling it lists, lowercased. A key
- * is matched case-insensitively and at any depth, so a respelled or nested
- * credential is refused rather than stored. */
+ * is matched case-insensitively, by its part before a colon, and at any depth,
+ * so a respelled or nested credential is refused rather than stored. */
 const PROVIDER_OPTION_CREDENTIAL_KEYS: ReadonlySet<string> = new Set([
   "password",
   "passphrase",
@@ -327,7 +382,8 @@ const PROVIDER_OPTION_CREDENTIAL_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 function isProviderOptionCredentialKey(key: string): boolean {
-  return PROVIDER_OPTION_CREDENTIAL_KEYS.has(key.toLowerCase());
+  const [name] = key.split(":", 1);
+  return PROVIDER_OPTION_CREDENTIAL_KEYS.has(name.trim().toLowerCase());
 }
 
 /**
@@ -335,7 +391,8 @@ function isProviderOptionCredentialKey(key: string): boolean {
  * depth and named by dotted key path (an array element by its array's path),
  * each key cut after a colon ({@link keyNameForMessage}).
  * The whole value under a credential key is one credential position, whatever
- * its type; every other string is transport tuning.
+ * its type, and one whose key holds a colon is no file reference whatever its
+ * value; every other string is transport tuning.
  */
 function providerOptionValues(
   path: string,
@@ -347,7 +404,13 @@ function providerOptionValues(
     return Object.entries(value).flatMap(([key, nested]) => {
       const field = `${path}.${keyNameForMessage(key)}`;
       return isProviderOptionCredentialKey(key)
-        ? [{ field, value: nested, credential: true }]
+        ? [
+            {
+              field,
+              value: key.includes(":") ? null : nested,
+              credential: true,
+            },
+          ]
         : providerOptionValues(field, nested);
     });
   return typeof value === "string"
@@ -465,4 +528,81 @@ export function fieldsOutsideComposableDocument(
     .filter((field) => !COMMAND_LINE_DOCUMENT_FIELDS.has(field))
     .map((field) => snakeizeKey(field))
     .sort();
+}
+
+/** Why a stored document whose settings hold a credential as a value leaves
+ * this browser in no file, and what to do. `runsHere` is whether the record
+ * holds the secret its exchange runs on; one that does not is changed in the
+ * file it was imported from. */
+export function storedCredentialRefusal(
+  fields: ReadonlyArray<string>,
+  refused: "backed up" | "exported for the command line",
+  runsHere: boolean,
+): string {
+  return (
+    `This exchange cannot be ${refused}: its settings hold a credential ` +
+    `written as a value (${fields.join(", ")}), which this app does not ` +
+    "store. " +
+    (runsHere
+      ? "Set up this exchange again with your partner, leaving that setting out."
+      : "Take that setting out of the alcove.yaml, and import the file again.")
+  );
+}
+
+function relayUrlBackupRefusal(
+  kinds: ReadonlyArray<"turn" | "stun">,
+  where: string,
+  remedy: string,
+): string {
+  const lists = kinds.map((kind) => kind.toUpperCase()).join(" and ");
+  return (
+    `This exchange cannot be backed up: a url in the ${lists} server urls ` +
+    `${where} names a user, sets a query other than transport, or holds ` +
+    "another = sign, where a credential may be, and this app does not store " +
+    `one. ${remedy}`
+  );
+}
+
+/** Why a backup of this exchange is not made, or undefined where one is: its
+ * restore refuses what is named here (`refuseDocumentNotHeld` and
+ * `refuseOwnRelayNotHeld`, {@link ./managedCommandLineImport.ts}). */
+export function backupRefusal({
+  exchangeFile,
+  ownRelay,
+}: Pick<ManagedExchangeRecord, "exchangeFile" | "ownRelay">):
+  string | undefined {
+  const { connection } = exchangeFile;
+  const literal = literalCredentialFields(connection);
+  if (literal.length > 0)
+    return storedCredentialRefusal(literal, "backed up", true);
+  const ownLists = relayListsNotHeld(ownRelay);
+  if (ownLists.length > 0)
+    return relayUrlBackupRefusal(
+      ownLists,
+      "under Connection settings",
+      "Correct it under Connection settings and save, then back up again.",
+    );
+  const invitationLists =
+    connection.channel === "webrtc"
+      ? relayListsNotHeld(connection.invitationRelay)
+      : [];
+  const outside = [
+    ...backupConnectionFieldsNotHeld(connection)
+      .filter((field) => !field.startsWith(`${INVITATION_RELAY_FIELD}.`))
+      .map((field) => `connection.${field}`),
+    ...fieldsOutsideComposableDocument(exchangeFile),
+  ];
+  if (outside.length > 0)
+    return (
+      "This exchange cannot be backed up: its settings hold what this app does " +
+      `not keep (${outside.join(", ")}). Set up this exchange again with your ` +
+      "partner, leaving that out."
+    );
+  if (invitationLists.length > 0)
+    return relayUrlBackupRefusal(
+      invitationLists,
+      "in your partner's invitation",
+      "Ask your partner for a new invitation, and accept it.",
+    );
+  return undefined;
 }

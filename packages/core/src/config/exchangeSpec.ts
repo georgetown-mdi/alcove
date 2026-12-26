@@ -78,10 +78,11 @@ export const ExchangeSpecSchema = exchangeSpecSchema(ConnectionConfigSchema);
 
 /**
  * {@link ExchangeSpecSchema} for the exchange file a web record has already
- * stored, and for nothing else: its connection reads under
+ * stored, or that its backup holds ({@link parseStoredExchangeSpec}), and for
+ * nothing else: its connection reads under
  * {@link StoredRecordConnectionConfigSchema}, which keeps a relay url list
- * holding a refused url as stored. A file a person or a partner gives, a
- * backup included, is read under {@link ExchangeSpecSchema}.
+ * holding a refused url as stored. Any other file a person or a partner gives
+ * is read under {@link ExchangeSpecSchema}.
  */
 export const StoredRecordExchangeSpecSchema = exchangeSpecSchema(
   StoredRecordConnectionConfigSchema,
@@ -280,6 +281,23 @@ export function parseExchangeSpecAwaitingAddress(
 ): ExchangeSpecAwaitingAddress {
   const result = safeParseWith(
     AwaitingAddressExchangeSpecSchema,
+    raw,
+    EXCHANGE_FILE_VERSION_POLICY,
+  );
+  if (!result.success) throw result.error;
+  return result.data;
+}
+
+/**
+ * {@link parseExchangeSpec} for the document a web record's backup holds: a
+ * relay url list holding a refused url is kept as written
+ * ({@link StoredRecordExchangeSpecSchema}). Every other refusal holds.
+ *
+ * @throws {ZodError} as {@link parseExchangeSpec} does.
+ */
+export function parseStoredExchangeSpec(raw: unknown): ExchangeSpec {
+  const result = safeParseWith(
+    StoredRecordExchangeSpecSchema,
     raw,
     EXCHANGE_FILE_VERSION_POLICY,
   );

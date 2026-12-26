@@ -58,9 +58,12 @@ import {
   isPartnerNoShow,
 } from "../transport/waitForConnection";
 import {
+  ManagedExchangeHeldError,
+  ManagedExchangeNotRunnableError,
+} from "./managedExchangeRun";
+import {
   NO_DEFAULT_RELAY_REFUSAL,
   NO_HELD_APP_UPDATE,
-  managedRelayUrlHold,
   parseStoredInstant,
   runnableManagedExchange,
 } from "./managedExchangeRecord";
@@ -74,7 +77,6 @@ import {
 } from "./managedRun";
 import { ManagedExchangeExpiredError } from "./managedExpiry";
 import { ManagedExchangeLockUnavailableError } from "./managedExchangeLock";
-import { ManagedExchangeNotRunnableError } from "./managedExchangeRun";
 import { ManagedExchangeSecretChangedError } from "./managedExchangeStore";
 import { ManagedInputError } from "./managedInputGuard";
 import { ManagedRelayRegistrationError } from "./managedRelayRegistration";
@@ -82,6 +84,7 @@ import { ManagedRunStoppedError } from "./managedWindowRuns";
 import { ManagedSignalingEndpointRefusedError } from "./managedRendezvous";
 import { ManagedSigningIdentityMissingError } from "./managedSigningIdentity";
 import { RotationPersistError } from "./managedRunRotate";
+import { managedRunHold } from "./managedRunHold";
 
 import type {
   ManagedDefaultRelayRefusalField,
@@ -218,7 +221,7 @@ type ManagedScheduleSkipReason =
   | "in-flight"
   | "not-due"
   | "no-working-folder"
-  | "relay-url-held"
+  | "setting-held"
   | "plan-moved"
   | "window-closed"
   | "deleted"
@@ -237,6 +240,9 @@ export interface ManagedScheduleTickEntry {
   /** Fully-elapsed windows the catch-up walk counted as missed before any
    * attempt. */
   caughtUpMisses: number;
+  /** Fully-elapsed windows the catch-up walk passed uncounted because a
+   * setting holds the runs, absent where it passed none. */
+  heldWindows?: number;
   /** Attempts made inside the due window. */
   attempts: number;
   /** The window's disposition, absent where the wake neither occupied nor
@@ -348,7 +354,13 @@ async function occupyDueWindow(
   entry: ManagedScheduleTickEntry,
   seams: ManagedScheduleTickSeams,
 ): Promise<ManagedScheduleTickEntry> {
-  const catchUp = catchUpManagedSchedule(stored, record.lastRun, seams.now());
+  const held = windowBlocker(record).blocker === "setting-held";
+  const catchUp = catchUpManagedSchedule(
+    stored,
+    record.lastRun,
+    seams.now(),
+    held ? "unattempted" : "missed",
+  );
   entry.caughtUpMisses = catchUp.missedWindows;
 
   // The catch-up bookkeeping is written BEFORE anything is attempted, so an
@@ -371,6 +383,14 @@ async function occupyDueWindow(
     // this write is the shape that arrives here with no schedule at all.
     if (claimed.schedule === undefined)
       return { ...entry, skipped: "plan-moved" };
+    if (held)
+      return {
+        ...entry,
+        skipped: "setting-held",
+        ...(catchUp.unattemptedWindows > 0 && {
+          heldWindows: catchUp.unattemptedWindows,
+        }),
+      };
     planned = claimed.schedule;
   }
 
@@ -379,8 +399,8 @@ async function occupyDueWindow(
   if (parseStoredInstant(planned.nextWindow) !== due.opensAtMs)
     return { ...entry, skipped: "plan-moved" };
 
-  // A blocker leaves the window unaccounted: it counts as missed at the wake
-  // that finds it elapsed.
+  // A blocker leaves the window unaccounted, for the wake that finds it
+  // elapsed: a miss, unless a setting holds the runs at that wake.
   const readiness = windowBlocker(claimed);
   if (readiness.blocker !== undefined)
     return { ...entry, skipped: readiness.blocker };
@@ -469,7 +489,7 @@ interface WindowOccupancy {
     | "plan-moved"
     | "configuration-only"
     | "no-working-folder"
-    | "relay-url-held";
+    | "setting-held";
 }
 
 /**
@@ -583,6 +603,10 @@ async function occupyWindow(
         await seams.awaitLockTurn(id);
         continue;
       }
+      // A setting no run can use was stored between this attempt's read and its
+      // lock: the occupancy ends as the loop head's read of it ends one.
+      if (error instanceof ManagedExchangeHeldError)
+        return { attempts: attempts - 1, ended: "setting-held" };
       if (error instanceof ManagedExchangeLockUnavailableError) {
         // Another context's run holds the record, which is not this runner's
         // attempt at the window.
@@ -867,7 +891,7 @@ function windowMetByRecordedSuccess(
  * runnable record and its working folder. */
 type WindowReadiness =
   | {
-      blocker: "configuration-only" | "relay-url-held" | "no-working-folder";
+      blocker: "configuration-only" | "setting-held" | "no-working-folder";
     }
   | {
       blocker?: undefined;
@@ -880,15 +904,14 @@ type WindowReadiness =
  * shared secret, since such a
  * record runs from the command line and nowhere else (the record schema
  * keeps a schedule and a handle off one, so this reports a store hand-edited
- * past that rule); a relay url core refuses ({@link managedRelayUrlHold}),
+ * past that rule); a setting no run can use ({@link managedRunHold}),
  * which holds every run; and no working folder, without which the input cannot
  * be read with nobody present (re-selecting it needs an operator).
  */
 function windowBlocker(record: ManagedExchangeRecord): WindowReadiness {
   if (!runnableManagedExchange(record))
     return { blocker: "configuration-only" };
-  if (managedRelayUrlHold(record) !== undefined)
-    return { blocker: "relay-url-held" };
+  if (managedRunHold(record) !== undefined) return { blocker: "setting-held" };
   const directory = record.workingDirectoryHandle;
   if (directory === undefined) return { blocker: "no-working-folder" };
   return { record, directory };

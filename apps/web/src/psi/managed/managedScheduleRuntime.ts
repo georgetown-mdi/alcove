@@ -330,7 +330,9 @@ export async function raiseBetweenVisitNotices(
     const reported = entries.filter(
       (entry) =>
         entry.skipped !== "bookkeeping-failed" &&
-        (entry.disposition !== undefined || entry.caughtUpMisses > 0),
+        (entry.disposition !== undefined ||
+          entry.caughtUpMisses > 0 ||
+          entry.heldWindows !== undefined),
     );
     if (reported.length === 0 || !seams.armed()) return;
     const [{ records }, localState] = await Promise.all([
@@ -346,6 +348,9 @@ export async function raiseBetweenVisitNotices(
         record,
         local: localState.get(entry.id),
         caughtUpMisses: entry.caughtUpMisses,
+        ...(entry.heldWindows !== undefined
+          ? { heldWindows: entry.heldWindows }
+          : {}),
         ...(entry.disposition !== undefined
           ? { disposition: entry.disposition }
           : {}),

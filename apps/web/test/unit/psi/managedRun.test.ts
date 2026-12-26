@@ -20,6 +20,10 @@ import {
   runManagedRerun,
 } from "@psi/managed/managedRun";
 import {
+  ManagedExchangeHeldError,
+  ManagedExchangeNotRunnableError,
+} from "@psi/managed/managedExchangeRun";
+import {
   ManagedExchangeSecretChangedError,
   markManagedExchangeRotationInFlight,
   persistManagedExchangeRotation,
@@ -36,7 +40,6 @@ import {
 } from "@psi/managed/managedWindowRuns";
 import { BrowserSshConnectionsRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
-import { ManagedExchangeNotRunnableError } from "@psi/managed/managedExchangeRun";
 import { PartnerNoShowError } from "@psi/transport/waitForConnection";
 import { PartnerSecretNotSavedError } from "@psi/partnerSecretNotSaved";
 import { RotationPersistError } from "@psi/managed/managedRunRotate";
@@ -810,12 +813,13 @@ describe("runManagedRerun: the record a run uses", () => {
       }),
     ).rejects.toSatisfy(
       (error) =>
-        error instanceof ManagedExchangeNotRunnableError &&
+        error instanceof ManagedExchangeHeldError &&
         error.cause instanceof Error &&
         error.cause.message.includes("its runs are held"),
     );
 
     expect(inputRead).toBe(false);
+    expect(recordManagedExchangeLastRun).not.toHaveBeenCalled();
   });
 
   test("a record holding a configuration only is recorded as a local refusal, not a transport failure", async () => {

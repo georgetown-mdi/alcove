@@ -10,11 +10,13 @@ import {
   Textarea,
 } from "@mantine/core";
 
+import {
+  RELAY_URL_FIELD_LABELS,
+  WEBSOCKET_RELAY_URL_LABEL,
+} from "@psi/transport/ownRelaySetting";
 import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
 import { NewTabLink } from "@components/NewTabLink";
-import { RELAY_URL_FIELD_LABELS } from "@recurring/managedConnectionSettingsModel";
 import { SettingSummaryLine } from "@components/SettingSummaryLine";
-import { WEBSOCKET_RELAY_URL_LABEL } from "@psi/transport/ownRelaySetting";
 import { defaultRelayBuild } from "@utils/clientConfig";
 import styles from "@styles/app.module.css";
 import { useOpenCloseFocus } from "@components/useOpenCloseFocus";

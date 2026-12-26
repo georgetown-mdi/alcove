@@ -25,6 +25,10 @@ import {
   partitionReadableManagedLocalState,
 } from "@psi/managed/managedLocalStateShape";
 import {
+  ManagedExchangeHeldError,
+  ManagedExchangeNotRunnableError,
+} from "@psi/managed/managedExchangeRun";
+import {
   NO_DEFAULT_RELAY_REFUSAL,
   NO_STANDING_CONDITION,
   parseManagedExchangeRecord,
@@ -41,7 +45,6 @@ import {
 import { APP_UPDATE_TAKEOVER_WAIT_MS } from "@psi/managed/managedAppUpdate";
 import { ManagedExchangeExpiredError } from "@psi/managed/managedExpiry";
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
-import { ManagedExchangeNotRunnableError } from "@psi/managed/managedExchangeRun";
 import { ManagedInputError } from "@psi/managed/managedInputGuard";
 import { ManagedRunStoppedError } from "@psi/managed/managedWindowRuns";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
@@ -56,6 +59,7 @@ import { applyManagedExchangeScheduleAdvance } from "@psi/managed/managedRecordS
 import { managedScheduleWindow } from "@psi/managed/managedSchedule";
 import { rerunFailureLastRun } from "@psi/managed/managedRun";
 
+import { HELD_RECORD_CASES, heldRecordFields } from "../../utils/heldRecords";
 import {
   SFTP_RECORD_FIELDS,
   sftpNoShowError,
@@ -1910,17 +1914,103 @@ describe("records the tick leaves alone", () => {
     expect(runner.advances).toHaveLength(0);
   });
 
-  test("a record holding a relay url that is not valid", async () => {
-    const { entry, runner } = await tickOne(
-      parseManagedExchangeRecord({
-        ...recordWith(),
-        ownRelay: { turn: ["turns:relay.example.org:443,"], stun: [] },
+  test.each(HELD_RECORD_CASES)(
+    "a record whose runs are held over $kind",
+    async ({ fields }) => {
+      const { entry, runner } = await tickOne(recordWith(fields));
+      expect(entry.skipped).toBe("setting-held");
+      expect(entry.disposition).toBeUndefined();
+      expect(entry.heldWindows).toBeUndefined();
+      expect(attempted).toBe(0);
+      expect(runner.advances).toHaveLength(0);
+    },
+  );
+
+  test("a held record, until its setting is corrected", async () => {
+    const held = recordWith(
+      heldRecordFields("the coordination server of the inviting party"),
+    );
+    expect((await tickOne(held)).entry.skipped).toBe("setting-held");
+
+    const { entry } = await tickOne(
+      applyManagedExchangeLocalEdits(held, {
+        signalingServer: { host: "signaling.example.org", path: "/api/" },
       }),
     );
-    expect(entry.skipped).toBe("relay-url-held");
-    expect(entry.disposition).toBeUndefined();
-    expect(attempted).toBe(0);
-    expect(runner.advances).toHaveLength(0);
+
+    expect(entry.disposition).toBe("succeeded");
+    expect(attempted).toBe(1);
+  });
+
+  test.each([
+    { passed: 1, wakeAt: "2026-01-07T09:00:00.000Z", week: 13 },
+    { passed: 3, wakeAt: "2026-01-21T09:00:00.000Z", week: 27 },
+  ])(
+    "a held record, over $passed elapsed windows, counting none as missed",
+    async ({ passed, wakeAt, week }) => {
+      const nextWindow = `2026-01-${week}T14:00:00.000Z`;
+      const held = recordWith({
+        ...heldRecordFields("a url in its own relay"),
+        schedule: { ...weekly, consecutiveMisses: 1 },
+        lastRun: { at: "2025-12-30T17:00:00.000Z", outcome: "missed" },
+        recentRuns: [{ at: "2025-12-23T14:10:00.000Z", outcome: "succeeded" }],
+      });
+      const waiting = harness({ records: [held], startAt: wakeAt });
+
+      const [passedOver] = await tickManagedSchedules(waiting.seams);
+
+      expect(passedOver).toEqual({
+        id: held.id,
+        caughtUpMisses: 0,
+        attempts: 0,
+        skipped: "setting-held",
+        heldWindows: passed,
+      });
+      const [between] = await tickManagedSchedules(waiting.seams);
+      expect(between.skipped).toBe("not-due");
+      expect(between.heldWindows).toBeUndefined();
+      const stored = waiting.stored.get(held.id);
+      if (stored === undefined) throw new Error("the record is stored");
+      expect(stored).toEqual({
+        ...held,
+        schedule: { ...weekly, consecutiveMisses: 1, nextWindow },
+      });
+
+      const corrected = applyManagedExchangeLocalEdits(stored, {
+        ownRelay: { turn: ["turns:relay.example.org:443"], stun: [] },
+      });
+      const running = harness({
+        records: [corrected],
+        startAt: `2026-01-${week}T14:30:00.000Z`,
+        script: [{ kind: "succeed" }],
+      });
+      const [ran] = await tickManagedSchedules(running.seams);
+
+      expect(ran).toMatchObject({ caughtUpMisses: 0, attempts: 1 });
+      expect(ran.disposition).toBe("succeeded");
+    },
+  );
+
+  test("a held record, over a window a recorded run already met", async () => {
+    const held = recordWith({
+      ...heldRecordFields("the coordination server of the inviting party"),
+      schedule: { ...weekly, consecutiveMisses: 1 },
+      lastRun: { at: "2026-01-06T14:30:00.000Z", outcome: "succeeded" },
+    });
+    const runner = harness({
+      records: [held],
+      startAt: "2026-01-14T09:00:00.000Z",
+    });
+
+    await tickManagedSchedules(runner.seams);
+
+    expect(runner.stored.get(held.id)).toMatchObject({
+      schedule: {
+        nextWindow: "2026-01-20T14:00:00.000Z",
+        consecutiveMisses: 0,
+      },
+      lastRun: held.lastRun,
+    });
   });
 
   test("a record holding no shared secret", async () => {
@@ -2277,7 +2367,29 @@ describe("a record written mid-window", () => {
 
     const [entry] = await tickManagedSchedules(runner.seams);
 
-    expect(entry).toMatchObject({ attempts: 1, skipped: "relay-url-held" });
+    expect(entry).toMatchObject({ attempts: 1, skipped: "setting-held" });
+    expect(runner.advances).toHaveLength(0);
+  });
+
+  test("ends the window as held where the attempt itself finds the hold", async () => {
+    const runner = harness({
+      records: [recordWith()],
+      startAt: "2026-01-06T14:00:00.000Z",
+      script: [
+        {
+          kind: "fail",
+          error: new ManagedExchangeHeldError(
+            "record-under-test",
+            "coordination-server",
+          ),
+        },
+      ],
+    });
+
+    const [entry] = await tickManagedSchedules(runner.seams);
+
+    expect(entry).toMatchObject({ attempts: 0, skipped: "setting-held" });
+    expect(entry.disposition).toBeUndefined();
     expect(runner.advances).toHaveLength(0);
   });
 

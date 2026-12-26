@@ -73,6 +73,7 @@ import {
 } from "./managedCommandLineImport";
 import {
   createManagedExchange,
+  createManagedExchangeFromBackup,
   reconcileManagedBackupImport,
   reconcileManagedCommandLinePair,
   replaceManagedExchangeFromImport,
@@ -186,6 +187,13 @@ type ManagedReplace = (
   source: ManagedImportSource,
 ) => Promise<ManagedReplaceOutcome>;
 
+/** Install an imported record as a new managed exchange. `source` is the file it
+ * was read from: only a backup's record keeps a relay url that is not valid. */
+type ManagedInstall = (
+  record: ManagedExchangeRecord,
+  source: ManagedImportSource,
+) => Promise<ManagedExchangeRecord>;
+
 /** The replaced record, or the refusal a replace that wrote nothing is. */
 async function replacedOrRefuse(
   replace: ManagedReplace,
@@ -217,7 +225,7 @@ export interface ManagedImportDeps {
   /** Replace the stored record the operator chose. */
   replace: ManagedReplace;
   /** Install a reconstructed record as a new managed exchange. */
-  install: (record: ManagedExchangeRecord) => Promise<ManagedExchangeRecord>;
+  install: ManagedInstall;
   /** Stamp the installed record's import and backup markers as of `at` -- the
    * restore evidence the desync tiering reads, plus the current-backup marker. */
   markImported: (id: string, at: string) => Promise<void>;
@@ -290,13 +298,17 @@ export function managedInstallFields(
   };
 }
 
-/** Install `record` as a new managed exchange. One that runs over SFTP is
+/** The {@link ManagedInstall} over the store. A record that runs over SFTP is
  * stored without a client key, which it gets on first use
  * (`ensureManagedSftpClientKey`). */
 async function installImported(
   record: ManagedExchangeRecord,
+  source: ManagedImportSource,
 ): Promise<ManagedExchangeRecord> {
-  return createManagedExchange(managedInstallFields(record));
+  const fields = managedInstallFields(record);
+  return source === "backup"
+    ? createManagedExchangeFromBackup(fields)
+    : createManagedExchange(fields);
 }
 
 /** The default boundaries: reconcile and install through the store, mark through
@@ -398,7 +410,7 @@ export async function importManagedExchange(
       missingGrants: grantsMissingHere(heldGrants, replaced),
     };
   }
-  const installed = await deps.install(reconstructed);
+  const installed = await deps.install(reconstructed, "backup");
   try {
     await deps.markImported(installed.id, at);
   } catch {
@@ -509,6 +521,7 @@ async function installConfiguration(
 ): Promise<ManagedImportResult> {
   const record = await deps.install(
     readManagedCommandLineConfiguration(source),
+    "command-line",
   );
   return { record, missingGrants: [] };
 }
@@ -548,7 +561,7 @@ export interface ManagedPairImportDeps {
   /** Replace the runnable record the operator chose. */
   replace: ManagedReplace;
   /** Install the pair's record as a new managed exchange. */
-  install: (record: ManagedExchangeRecord) => Promise<ManagedExchangeRecord>;
+  install: ManagedInstall;
   /** Stamp the installed record's import marker as of `at`, and no backup
    * marker. */
   markImported: (id: string, at: string) => Promise<void>;
@@ -710,7 +723,7 @@ export async function importManagedCommandLinePair(
       reconciled.label,
       reconciled.stateUnreadable === true,
     );
-  const installed = await deps.install(imported);
+  const installed = await deps.install(imported, "command-line");
   try {
     await deps.markImported(installed.id, at);
   } catch {

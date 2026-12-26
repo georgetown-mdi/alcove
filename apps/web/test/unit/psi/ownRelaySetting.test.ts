@@ -240,6 +240,32 @@ describe("parseRelayUrlLines", () => {
     expect(result.problems[0].message).toMatch(/must name a host/);
   });
 
+  test("names each line holding a port not from 1 to 65535, and never the url", () => {
+    const result = parseRelayUrlLines(
+      "turn:relay.example.org:3478\nturns:relay.example.org:99999\nturn:a.example.org:3478,b.example.org:0",
+      "turn",
+    );
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.problems.map((problem) => problem.line)).toEqual([2, 3]);
+    for (const { message } of result.problems) {
+      expect(message).toContain("a port that is not from 1 to 65535");
+      expect(message).not.toMatch(/\.$|99999|b\.example/);
+    }
+  });
+
+  test("names a url with a bad port by its place among all the line's urls", () => {
+    const result = parseRelayUrlLines(
+      "turn:a.org:3478,ftp:bad.org,turn:c.org:99999",
+      "turn",
+    );
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.problems[1]?.message).toMatch(
+      /^the 3rd turn url names a port/,
+    );
+  });
+
   test("reads urls a line joins with commas as separate urls", () => {
     expect(
       parseRelayUrlLines("stun:a.org:3478,b.org\nstun:c.org", "stun"),

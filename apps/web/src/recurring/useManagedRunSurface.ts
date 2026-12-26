@@ -52,8 +52,10 @@ import {
   writeRunResultsToWorkingFolder,
 } from "@psi/managed/managedWorkingDirectory";
 
+import { ManagedExchangeHeldError } from "@psi/managed/managedExchangeRun";
 import { getManagedLocalState } from "@psi/managed/managedLocalState";
 import { managedRerunCompletion } from "@psi/managed/managedCompletionSurface";
+import { managedRunHold } from "@psi/managed/managedRunHold";
 import { reinviteManagedExchange } from "@psi/managed/managedReinviteDriver";
 import { runManagedExchangeInBrowser } from "@psi/managed/managedRunDriver";
 import { whenDiagnostic } from "@utils/diagnostics";
@@ -384,6 +386,10 @@ export function useManagedRunSurface(
             ? reread
             : record;
         if (controller.signal.aborted) return;
+        if (managedRunHold(launched) !== undefined) {
+          dispatchSurface({ type: "record-adopted", record: launched });
+          return;
+        }
         // The blob behind each URL, so the folder write takes the same bytes the
         // download offers rather than reading them back out of a URL.
         const created = new Map<string, Blob>();
@@ -560,6 +566,9 @@ export function useManagedRunSurface(
         // takes the reload the failure was classified against.
         if (reloaded !== undefined && runnableManagedExchange(reloaded))
           dispatchSurface({ type: "record-adopted", record: reloaded });
+        // The adopted record shows the hold itself, so no failure is shown.
+        if (error instanceof ManagedExchangeHeldError && reloaded !== undefined)
+          return;
         const failed = classifyManagedRunFailure(
           error,
           { atLaunch: launched, afterRun: reloaded ?? launched },

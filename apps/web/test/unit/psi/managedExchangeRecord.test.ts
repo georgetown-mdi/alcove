@@ -40,7 +40,6 @@ import {
   managedSigningFingerprint,
   parseManagedExchangeRecord,
   partitionReadableManagedExchanges,
-  refusedRelayUrlOf,
   runnableManagedExchange,
   runnableManagedExchangeOrRefuse,
   safeParseManagedExchangeRecord,
@@ -4640,19 +4639,6 @@ describe("the exchange's own relays and default relay switch", () => {
     );
     expect(managedSigningFingerprint(fixed)).toBe(SIGNING_FINGERPRINT);
     expect(runnableManagedExchange(fixed)).toBe(true);
-  });
-
-  test("a read failing for another reason names no relay url", () => {
-    expect(refusedRelayUrlOf(new Error("not a zod error"))).toBeUndefined();
-    const record = buildManagedExchangeRecord(newExchange());
-    let thrown: unknown;
-    try {
-      parseManagedExchangeRecord({ ...record, label: 7 });
-    } catch (error) {
-      thrown = error;
-    }
-    expect(thrown).toBeInstanceOf(ZodError);
-    expect(refusedRelayUrlOf(thrown)).toBeUndefined();
   });
 
   test("a switch stored as false is refused", () => {

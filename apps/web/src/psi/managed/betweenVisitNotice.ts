@@ -13,7 +13,7 @@
  * Each notice carries the {@link BetweenVisitNotice.tag} that decides whether it
  * fires. A tag naming one occurrence -- a run that just finished, a window that
  * just passed -- differs at every occurrence, so each fires once; a tag naming a
- * STANDING state -- repeated misses, a failure tier -- is the same string while
+ * STANDING state -- repeated misses, a hold, a failure tier -- is the same string while
  * that state stands, so the second window that meets it says nothing further
  * ({@link ./managedScheduleRuntime.ts} holds the comparison).
  */
@@ -31,18 +31,21 @@ import {
   managedFailureText,
 } from "./managedFailureNotice";
 import { partnerStorageReach, readManagedFailure } from "./managedFailureTiers";
+import { runHoldRowLine, runHoldTitle } from "./managedRunHoldLine";
 import { deriveManagedBackupState } from "./managedBackupState";
+import { managedRunHold } from "./managedRunHold";
 import { meetingPointFromSecret } from "./managedMeetingPoint";
 import { parseStoredInstant } from "./managedExchangeRecord";
 
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
 import type { ManagedFailedTier } from "./managedFailureNotice";
 import type { ManagedLocalState } from "./managedLocalStateShape";
+import type { ManagedRunHold } from "./managedRunHold";
 import type { ManagedScheduleWindowDisposition } from "./managedSchedule";
 
 /** Which moment a notice reports. Each maps to a state the next visit shows. */
 export type BetweenVisitNoticeKind =
-  "backup" | "missed" | "repeated-misses" | ManagedFailedTier;
+  "backup" | "missed" | "repeated-misses" | "setting-held" | ManagedFailedTier;
 
 /** One OS notification: what happened, what to do about it, and the tag that
  * decides whether it fires at all. */
@@ -70,6 +73,9 @@ export interface BetweenVisitNoticeInput {
   local: ManagedLocalState | undefined;
   /** Fully-elapsed windows this wake's catch-up walk counted before any attempt. */
   caughtUpMisses: number;
+  /** Fully-elapsed windows this wake passed uncounted because a setting holds
+   * the runs. */
+  heldWindows?: number;
   /** The window's disposition, absent where the wake neither occupied nor
    * skipped a window. */
   disposition?: ManagedScheduleWindowDisposition;
@@ -83,7 +89,8 @@ export interface BetweenVisitNoticeInput {
  * The order is the design's: a completed run's stale backup first, then the
  * failures that block every later window, then the misses -- so a window that did
  * not run for a reason the operator must answer says that rather than counting
- * another quiet miss beside it.
+ * another quiet miss beside it. A wake that passed windows over a held record
+ * counts no miss and reports the hold alone.
  *
  * The switch is exhaustive over `disposition` (including `undefined`, for a
  * wake that occupied no window) with a `default` narrowed to `never`: a new
@@ -125,8 +132,53 @@ export function betweenVisitNotice(
       return unreachable;
     }
   }
+  if ((input.heldWindows ?? 0) > 0) return heldNotice(record, name);
   if (disposition !== "missed" && caughtUpMisses === 0) return undefined;
   return failureNotice(input, "miss", name) ?? missNotice(record, name);
+}
+
+/**
+ * The notice a window passed over a held record earns: the hold as the
+ * exchange's row in the list names it, or `undefined` where the setting has
+ * been corrected since. The tag names the setting by its place, so the windows
+ * passed under one hold say nothing further, and another hold left on the
+ * exchange is announced.
+ */
+function heldNotice(
+  record: ManagedExchangeRecord,
+  name: string,
+): BetweenVisitNotice | undefined {
+  const hold = managedRunHold(record);
+  if (hold === undefined) return undefined;
+  return {
+    kind: "setting-held",
+    title: runHoldTitle(hold),
+    body: `${name} did not run in its last scheduled window. ${runHoldRowLine(hold)}`,
+    tag: noticeTag(record.id, `setting-held:${heldPlace(hold)}`),
+  };
+}
+
+/** The place in the record of the setting that holds the runs. */
+function heldPlace(hold: ManagedRunHold): string {
+  switch (hold.setting) {
+    case "own-relay":
+      return `${hold.setting}:${hold.kind}:${hold.problem.line ?? ""}`;
+    case "exchange-file":
+    case "invitation-relay": {
+      const { position } = hold;
+      const place =
+        "pastLimit" in position
+          ? "past-limit"
+          : `${position.entry}.${position.url ?? ""}`;
+      return `${hold.setting}:${hold.kind}:${place}`;
+    }
+    case "coordination-server":
+      return `${hold.setting}:${hold.field}`;
+    case "configuration":
+      return `${hold.setting}:${hold.settings
+        .map(({ path }) => path.join("."))
+        .join(",")}`;
+  }
 }
 
 /**

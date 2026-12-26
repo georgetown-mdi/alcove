@@ -71,8 +71,8 @@ type ManagedScheduleWindowState = "before" | "open" | "elapsed";
  * outcomes are the record's own closed enum, less the `"skipped"` only an
  * earlier build wrote. `"unattempted"` is the extra case the record cannot hold by
  * design -- a window this runner never attempted, because the single-writer lock
- * was held elsewhere -- which advances the schedule past the window while
- * recording neither an attempt nor a miss.
+ * was held elsewhere or a setting held the runs -- which advances the schedule
+ * past the window while recording neither an attempt nor a miss.
  */
 export type ManagedScheduleWindowDisposition =
   Exclude<ManagedExchangeRunOutcome, "skipped"> | "unattempted";
@@ -96,6 +96,9 @@ interface ManagedScheduleCatchUp {
   /** How many fully-elapsed windows passed unattempted -- one miss each,
    * whichever side was absent. Zero when the wake found nothing elapsed. */
   missedWindows: number;
+  /** How many fully-elapsed windows with no recorded run the walk passed as
+   * `"unattempted"`. */
+  unattemptedWindows: number;
   /** The window to attempt immediately: the first window not yet closed, when
    * `now` falls inside it and no recorded success has already satisfied it.
    * Absent when that window has not opened yet. */
@@ -385,6 +388,9 @@ export function advanceManagedScheduleAfterWindow(
  *   not yet accounted for.
  * @param lastRun The record's run bookkeeping, if any.
  * @param nowMs The wake instant, UTC milliseconds.
+ * @param unrecorded What an elapsed window with no recorded run is:
+ *   `"unattempted"` where this party's own hold kept it from running, which
+ *   passes the window with no miss and no `caughtUpLastRun`.
  * @throws {RangeError} if the schedule's lattice is unusable, if the wake
  *   instant is not a representable one, if the resumed window falls outside the
  *   range a stored UTC instant admits, or if the span from `nextWindow` to the
@@ -394,6 +400,7 @@ export function catchUpManagedSchedule(
   schedule: ManagedExchangeSchedule,
   lastRun: ManagedExchangeLastRun | undefined,
   nowMs: number,
+  unrecorded: "missed" | "unattempted" = "missed",
 ): ManagedScheduleCatchUp {
   // The walk reads the wake instant against one window at a time, so a wake
   // instant that is not a real one would make every window read as elapsed and
@@ -432,6 +439,7 @@ export function catchUpManagedSchedule(
       ? 0
       : schedule.consecutiveMisses;
   let missedWindows = 0;
+  let unattemptedWindows = 0;
   // The close of the most recent elapsed window that passed unattempted;
   // cleared by a later elapsed window whose own recorded bookkeeping stands
   // instead.
@@ -448,14 +456,15 @@ export function catchUpManagedSchedule(
       break;
     }
     if (state === "elapsed") {
-      if (recorded === undefined) {
+      if (recorded !== undefined) caughtUpClosesAtMs = undefined;
+      else if (unrecorded === "missed") {
         missedWindows += 1;
         caughtUpClosesAtMs = resume.closesAtMs;
-      } else caughtUpClosesAtMs = undefined;
+      } else unattemptedWindows += 1;
     }
     consecutiveMisses = nextConsecutiveMisses(
       consecutiveMisses,
-      recorded?.outcome ?? "missed",
+      recorded?.outcome ?? unrecorded,
     );
     if (resume.index - firstUnaccounted >= MAX_CATCH_UP_WINDOWS)
       throw new RangeError(
@@ -473,6 +482,7 @@ export function catchUpManagedSchedule(
     fromNextWindow: schedule.nextWindow,
     fromConsecutiveMisses: schedule.consecutiveMisses,
     missedWindows,
+    unattemptedWindows,
     ...(dueWindow !== undefined ? { dueWindow } : {}),
     ...(caughtUpClosesAtMs !== undefined
       ? {
