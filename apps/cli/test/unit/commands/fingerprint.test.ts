@@ -1381,7 +1381,9 @@ test.each([
         [{}, unavailable],
         [
           { identity: name },
-          name.trim() === "" ? unavailable : IDENTITY_STILL_PLACEHOLDER,
+          name.trim() === ""
+            ? "--identity is empty"
+            : IDENTITY_STILL_PLACEHOLDER,
         ],
       ] as const) {
         const { stderr, thrown } = await withConfigHome(configHome, () =>
@@ -1423,23 +1425,6 @@ test.each([
     expect(fs.readdirSync(dir)).toEqual(["alcove.yaml"]);
   },
 );
-
-test("a blank --identity counts as absent", async () => {
-  fs.writeFileSync(
-    path.join(dir, "alcove.yaml"),
-    "linkage_terms:\n  identity: Party C\n",
-  );
-  const idPath = path.join(dir, "id.json");
-  const options = { identity: "   ", "identity-file": idPath };
-  const made = await runFingerprint(options);
-  expect(made.thrown).toBeUndefined();
-  expect((await loadSigningIdentity(idPath))?.certificate.identity).toBe(
-    "Party C",
-  );
-  const loaded = await runFingerprint(options);
-  expect(loaded.thrown).toBeUndefined();
-  expect(loaded.stderr).not.toContain("--identity is ignored");
-});
 
 test("a padded, decomposed --identity is bound as typed", async () => {
   const idPath = path.join(dir, "id.json");

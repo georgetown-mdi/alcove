@@ -118,7 +118,17 @@ export function undeclaredColumnsNotice(
   return describeUndeclaredColumns(prepared.undeclaredColumns ?? [], remedy);
 }
 
-const PAYLOAD_SEND_NOTICE_LISTED_COLUMNS = 10;
+const LISTED_COLUMNS = 10;
+
+/** `names` for a notice to list: the first {@link LISTED_COLUMNS}, then how
+ * many more there are. Composed raw. */
+export function listedColumnNames(names: readonly string[]): string {
+  const remaining = names.length - LISTED_COLUMNS;
+  return (
+    names.slice(0, LISTED_COLUMNS).map(redactPrivateKeyMaterial).join(", ") +
+    (remaining > 0 ? `, and ${remaining} more` : "")
+  );
+}
 
 /**
  * The notice naming the columns the metadata sends that the authored
@@ -140,19 +150,13 @@ export function payloadSendBeyondConfigurationNotice(
     .filter((name) => !listed.has(name));
   if (beyond.length === 0) return undefined;
   const plural = beyond.length > 1;
-  const remaining = beyond.length - PAYLOAD_SEND_NOTICE_LISTED_COLUMNS;
-  const names =
-    beyond
-      .slice(0, PAYLOAD_SEND_NOTICE_LISTED_COLUMNS)
-      .map(redactPrivateKeyMaterial)
-      .join(", ") + (remaining > 0 ? `, and ${remaining} more` : "");
   return (
     `This run tells your partner it sends ${beyond.length} ` +
     `column${plural ? "s" : ""} that payload.send in the configuration does ` +
     `not list, because the metadata sends ${plural ? "them" : "it"}. To ` +
     `record ${plural ? "them" : "it"}, add ${plural ? "them" : "it"} to ` +
     `payload.send and send the change with alcove terms update. ` +
-    `${plural ? "Columns" : "Column"}: ${names}.`
+    `${plural ? "Columns" : "Column"}: ${listedColumnNames(beyond)}.`
   );
 }
 

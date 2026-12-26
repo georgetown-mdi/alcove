@@ -2186,6 +2186,28 @@ describe("relayUrlPortRefusal", () => {
   });
 
   test.each([
+    ["turn", "turn:alice:hunter2:3478"],
+    ["turn", "turns:alice:hunter2:t.example:3478?transport=tcp"],
+    ["turn", "turn:[2001:db8::1]:3478:hunter2"],
+    ["turn", "turn:2001:db8::zz"],
+    ["turn", "turn:2001:db8::7?transport=tcp"],
+    ["turn", "turn:2001:db8::7:3478"],
+    ["stun", "stun:2001:db8::7"],
+    ["stun", "stun:alice:hunter2:3478"],
+    ["stun", "stuns:alice:hunter2:s.example:3478"],
+  ] as const)(
+    "refuses a %s url of more than a host and a port, %s, without repeating it",
+    (kind, url) => {
+      const refusal = relayUrlPortRefusal(url, kind, 1);
+      expect(refusal).toBe(
+        `the 2nd ${kind} url is not a host with at most one port. Write it ` +
+          `like ${kind}:relay.example.org:3478, with an IPv6 address in ` +
+          `brackets, for example ${kind}:[2001:db8::7]:3478.`,
+      );
+    },
+  );
+
+  test.each([
     "stun:s.example",
     "stun:s.example:1",
     "stuns:s.example:65535",

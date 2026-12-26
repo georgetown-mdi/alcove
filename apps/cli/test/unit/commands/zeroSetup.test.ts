@@ -649,7 +649,7 @@ async function termsFromZeroSetupRun(
   return prepared.linkageTerms;
 }
 
-test("handler: no --identity asks nothing and sends no identity", async () => {
+test("handler: no --identity asks nothing and sends no identity, and an empty one is refused", async () => {
   // The quick path's whole property: a run given no label completes without a
   // question and without a stand-in. The terms have no `identity` key at all --
   // not the account Alcove runs as, not an empty string -- so a partner reads
@@ -657,11 +657,15 @@ test("handler: no --identity asks nothing and sends no identity", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-zeroidentity-"));
   const exitSpy = captureProcessExit();
   try {
-    for (const blank of [undefined, "", "   "]) {
-      const terms = await termsFromZeroSetupRun(dir, blank);
-      expect(terms.identity).toBeUndefined();
-      expect("identity" in terms).toBe(false);
-    }
+    const terms = await termsFromZeroSetupRun(dir, undefined);
+    expect(terms.identity).toBeUndefined();
+    expect("identity" in terms).toBe(false);
+    vi.mocked(runProtocol).mockClear();
+    for (const blank of ["", "   "])
+      await expect(termsFromZeroSetupRun(dir, blank)).rejects.toThrow(
+        "exit:64",
+      );
+    expect(runProtocol).not.toHaveBeenCalled();
   } finally {
     exitSpy.mockRestore();
     fs.rmSync(dir, { recursive: true, force: true });

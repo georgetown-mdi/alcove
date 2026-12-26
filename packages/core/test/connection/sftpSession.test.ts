@@ -42,12 +42,12 @@ const inertClient: FileTransportClient = {
   exists: async () => false,
 };
 
-function makeSession(): { session: SftpSession; infoLines: string[] } {
-  const infoLines: string[] = [];
+function makeSession(): { session: SftpSession; debugLines: string[] } {
+  const debugLines: string[] = [];
   const log = {
     warn: () => {},
-    debug: () => {},
-    info: (msg: string) => infoLines.push(msg),
+    debug: (msg: string) => debugLines.push(msg),
+    info: () => {},
     trace: () => {},
     error: () => {},
   } as unknown as ReturnType<typeof getLoggerForVerbosity>;
@@ -56,11 +56,11 @@ function makeSession(): { session: SftpSession; infoLines: string[] } {
     role: () => "tester",
     rawClient: inertClient,
   });
-  return { session, infoLines };
+  return { session, debugLines };
 }
 
 test("buildConnectOptions keeps an allowlisted providerOptions key and logs dropping a non-allowlisted one", () => {
-  const { session, infoLines } = makeSession();
+  const { session, debugLines } = makeSession();
   const config: SFTPConnectionConfig = {
     channel: "sftp",
     server: { host: "sftp.example.org" },
@@ -73,7 +73,7 @@ test("buildConnectOptions keeps an allowlisted providerOptions key and logs drop
   });
   expect(opts["keepaliveInterval"]).toBe(5000);
   expect(opts["sock"]).toBeUndefined();
-  expect(infoLines.some((w) => w.includes("providerOptions.sock"))).toBe(true);
+  expect(debugLines.some((w) => w.includes("providerOptions.sock"))).toBe(true);
 });
 
 test("buildConnectOptions dials a bracketed IPv6 host without its brackets", () => {
@@ -88,7 +88,7 @@ test("buildConnectOptions dials a bracketed IPv6 host without its brackets", () 
 });
 
 test("buildConnectOptions filters algorithms to the tunable sub-keys and drops serverHostKey", () => {
-  const { session, infoLines } = makeSession();
+  const { session, debugLines } = makeSession();
   const config: SFTPConnectionConfig = {
     channel: "sftp",
     server: { host: "sftp.example.org" },
@@ -116,7 +116,7 @@ test("buildConnectOptions filters algorithms to the tunable sub-keys and drops s
     "kex",
   ]);
   expect(algorithms["serverHostKey"]).toBeUndefined();
-  expect(infoLines.some((w) => w.includes("algorithms.serverHostKey"))).toBe(
+  expect(debugLines.some((w) => w.includes("algorithms.serverHostKey"))).toBe(
     true,
   );
 });

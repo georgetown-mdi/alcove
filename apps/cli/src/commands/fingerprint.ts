@@ -77,7 +77,7 @@ import {
 import type { SigningIdentityAction } from "../signingKey";
 import { declarePositionals } from "../util/positionals";
 import { runOrExit } from "../util/exit";
-import { parseOrExit, singleValue } from "../util/flags";
+import { identityFlag, parseOrExit, singleValue } from "../util/flags";
 import { asciiSafeJsonText } from "../util/jsonLine";
 import { configureLogging, logLevelFlag } from "../util/logging";
 
@@ -837,7 +837,7 @@ export async function handler(
       // a repeated flag raises a UsageError mapped to exit 64.
       // `force` and `upgrade` are booleans (last-one-wins on repeat), so they
       // keep a plain cast.
-      const typedIdentity = singleValue(argv, "identity") as string | undefined;
+      const typedIdentity = identityFlag(argv);
       // Bound as typed: a certificate matches linkage_terms.identity byte for byte.
       const identityArg =
         optionalIdentity(typedIdentity) === undefined

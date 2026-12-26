@@ -16,6 +16,7 @@ import {
 import { UsageError } from "@alcove/errors/errors";
 import type {
   ConnectionConfig,
+  FileSyncOptions,
   ServerProvision,
 } from "@alcove/connection-settings/connection";
 import { expandTilde } from "@alcove/party-files/fileUtils";
@@ -29,6 +30,7 @@ import {
 import {
   durationFlagMs,
   durationFlagSeconds,
+  identityFlag,
   MAX_TIMEOUT_HELP,
   MAX_TIMEOUT_SECONDS,
   nonNegativeIntFlag,
@@ -874,7 +876,7 @@ export function parseCommonBootstrapArgs(
   return {
     configFile: configFileFlag(argv),
     keyFile: keyFileFlag(argv),
-    identity: singleValue(argv, "identity") as string | undefined,
+    identity: identityFlag(argv),
     serverPort: serverPortFlag(argv),
     serverUsername: replacingFlag(
       argv,
@@ -1193,6 +1195,40 @@ export function warnUnsupportedFileSyncFlags(
     log.info(
       `${flag} has no effect on the ${channel} channel and will be ignored; ` +
         "it is only supported on sftp and filedrop",
+    );
+}
+
+/**
+ * Warn of `--ignore-files-older-than` given for a run on `connection` that
+ * keeps no exchange files, and of each server sign-in flag and `--server-port`
+ * given for a shared folder, which has no server. A no-op on webrtc, whose
+ * dropped flags have lines of their own. Names the flag alone: a value can be
+ * a secret.
+ */
+export function warnUnusedConnectionFlags(
+  {
+    channel,
+    options,
+  }: { channel: ConnectionConfig["channel"]; options?: FileSyncOptions },
+  flags: ConnectionFlagsWhere<{ webrtcNotice: string }> &
+    Pick<CommonBootstrapOptions, "ignoreFilesOlderThan">,
+  log: { warn: (message: string) => void },
+): void {
+  if (channel === "webrtc") return;
+  if (flags.ignoreFilesOlderThan !== undefined && options?.retainFiles !== true)
+    log.warn(
+      `${CONNECTION_FLAGS.ignoreFilesOlderThan.flag} is not used: the run ` +
+        "does not keep exchange files, so it ignores none by age. Leave the " +
+        `flag out, or add ${CONNECTION_FLAGS.retainFiles.flag}.`,
+    );
+  if (channel !== "filedrop") return;
+  for (const flag of flagsSet(
+    flags,
+    (entry) => entry.webrtcNotice !== undefined,
+  ))
+    log.warn(
+      `${flag} is not used: the exchange runs over a shared folder, which ` +
+        "has no server to sign in to. Leave the flag out.",
     );
 }
 

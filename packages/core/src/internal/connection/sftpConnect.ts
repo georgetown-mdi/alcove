@@ -35,32 +35,3 @@ export const settleVerify = (
     // swallow: see settleVerify header
   }
 };
-
-/**
- * The `ssh2-sftp-client` options `connection.providerOptions` may set for SFTP;
- * every other key is dropped with a warning. An allowlist because ssh2's
- * sensitive options (`sock`, `authHandler`, `agent`) are many and grow.
- * `algorithms` is filtered by {@link SFTP_ALGORITHMS_ALLOWED_SUBKEYS}
- * (docs/EXCHANGE_REFERENCE.md, `connection.provider_options`).
- *
- * @internal
- */
-export const SFTP_PROVIDER_OPTIONS_ALLOWLIST: ReadonlySet<string> = new Set([
-  "keepaliveInterval",
-  "keepaliveCountMax",
-  "strictVendor",
-  "algorithms",
-]);
-
-/**
- * The `algorithms` sub-categories `providerOptions` may tune. `serverHostKey` is
- * excluded: it is a host-key-trust decision.
- *
- * @internal
- */
-export const SFTP_ALGORITHMS_ALLOWED_SUBKEYS: ReadonlySet<string> = new Set([
-  "cipher",
-  "hmac",
-  "kex",
-  "compress",
-]);

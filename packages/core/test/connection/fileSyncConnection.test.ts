@@ -599,12 +599,12 @@ test("synchronize: the 'synchronizing at path' info log escapes control bytes in
 // allowlist tests can assert exactly what reaches ssh2-sftp-client. The mock's
 // connect is a no-op; here it records its single argument instead.
 //
-// open() logs each dropped key at info level, so the connection is built at
-// verbose 0 under a root raised to "trace", and constructed inside
+// open() logs each dropped key at debug level, so the connection is built at
+// verbose 1 under a root raised to "trace", and constructed inside
 // withCapturedLogs to keep those lines out of the suite output. The
-// dropped-key logging tests below wrap this helper in their own INFO capture,
+// dropped-key logging tests below wrap this helper in their own DEBUG capture,
 // so this suppression does not hide the lines from them.
-const isInfoLevel = (level: string) => level === "INFO";
+const isDebugLevel = (level: string) => level === "DEBUG";
 
 async function captureSftpConnectOptions(
   config: SFTPConnectionConfig,
@@ -619,10 +619,10 @@ async function captureSftpConnectOptions(
   try {
     await withCapturedLogs(
       async () => {
-        const conn = new FileSyncConnection(client, { verbose: 0 });
+        const conn = new FileSyncConnection(client, { verbose: 1 });
         await conn.open(config);
       },
-      (level) => level === "INFO" || level === "WARN",
+      (level) => level === "DEBUG" || level === "INFO" || level === "WARN",
     );
   } finally {
     logLibrary.setLevel(prevLevel);
@@ -1215,7 +1215,7 @@ test("providerOptions algorithms that is not an object of categories is dropped"
   // algorithm categories, so it is dropped rather than forwarded to ssh2. This
   // branch's line is distinct from the per-key drop loop (which the dropped-key
   // tests pin), so capture and assert it here -- the helper's inner capture tees
-  // each INFO line to this outer one too.
+  // each DEBUG line to this outer one too.
   const [, logs] = await withCapturedLogs(async () => {
     const opts = await captureSftpConnectOptions({
       channel: "sftp",
@@ -1223,7 +1223,7 @@ test("providerOptions algorithms that is not an object of categories is dropped"
       providerOptions: { algorithms: "aes256-gcm@openssh.com" },
     });
     expect(opts["algorithms"]).toBeUndefined();
-  }, isInfoLevel);
+  }, isDebugLevel);
   expect(
     logs.some((l) =>
       l.message.includes("expected an object of algorithm categories"),
@@ -1259,11 +1259,11 @@ test("a dropped algorithms sub-key is logged", async () => {
         },
       },
     });
-  }, isInfoLevel);
+  }, isDebugLevel);
   expect(
     logs.some(
       (l) =>
-        l.level === "INFO" &&
+        l.level === "DEBUG" &&
         l.message.includes("providerOptions.algorithms.serverHostKey"),
     ),
   ).toBe(true);
@@ -1276,11 +1276,11 @@ test("a dropped providerOptions key is logged", async () => {
       server: { host: "sftp.example.org" },
       providerOptions: { host: "attacker.example.org" },
     });
-  }, isInfoLevel);
+  }, isDebugLevel);
   expect(
     logs.some(
       (l) =>
-        l.level === "INFO" &&
+        l.level === "DEBUG" &&
         l.message.includes("providerOptions.host") &&
         l.message.includes("not in the allowed set of SFTP"),
     ),
@@ -1297,7 +1297,7 @@ test("a dropped providerOptions key is logged up to its colon", async () => {
         algorithms: { "password:held": null },
       },
     });
-  }, isInfoLevel);
+  }, isDebugLevel);
   const text = logs.map((l) => l.message).join("\n");
   expect(text).toContain("providerOptions.password:");
   expect(text).toContain("providerOptions.algorithms.password:");
@@ -1316,9 +1316,9 @@ test("a marker in a dropped providerOptions key does not delete the guidance", a
       server: { host: "sftp.example.org" },
       providerOptions: { "-----BEGIN A PRIVATE KEY-----": "x" },
     });
-  }, isInfoLevel);
+  }, isDebugLevel);
   const line = logs.find(
-    (l) => l.level === "INFO" && l.message.includes("providerOptions"),
+    (l) => l.level === "DEBUG" && l.message.includes("providerOptions"),
   );
   expect(line).toBeDefined();
   expect(line?.message).toContain("[redacted private key]");
@@ -1340,10 +1340,10 @@ test("a marker in a dropped algorithms sub-key does not delete the guidance", as
         algorithms: { "-----BEGIN A PRIVATE KEY-----": ["aes256-ctr"] },
       },
     });
-  }, isInfoLevel);
+  }, isDebugLevel);
   const line = logs.find(
     (l) =>
-      l.level === "INFO" && l.message.includes("providerOptions.algorithms."),
+      l.level === "DEBUG" && l.message.includes("providerOptions.algorithms."),
   );
   expect(line).toBeDefined();
   expect(line?.message).toContain("[redacted private key]");

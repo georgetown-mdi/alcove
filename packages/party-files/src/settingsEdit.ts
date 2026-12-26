@@ -298,9 +298,13 @@ function loadOrRefuse(
 }
 
 /** Whether `alcove config set` cannot change the setting at `path`: a cleaning
- * step or output, or one entry of the relay list. */
+ * step or output, one entry of the relay list, or a provider option. */
 function configSetCannotChange({ path }: UnusableSetting): boolean {
-  return path[0] === "standardization" || path[1] === "turn";
+  return (
+    path[0] === "standardization" ||
+    path[1] === "turn" ||
+    path[1] === "providerOptions"
+  );
 }
 
 /**

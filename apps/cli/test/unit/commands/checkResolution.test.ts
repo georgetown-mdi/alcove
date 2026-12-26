@@ -82,6 +82,7 @@ test("reports a healthy shared folder as fine though resolving a file's path out
     abandoned: false,
     signing: { mode: "certificate", identityFile: "./identity.json" },
     unusedCommonIds: [],
+    warnings: [],
     signedReceipts: expect.objectContaining({ state: "on" }),
   });
 });

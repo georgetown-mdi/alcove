@@ -31,25 +31,16 @@ export const ALLOWED_RELAYS_REMEDY =
   "to let a run try a relay left out, add its host to " +
   "connection.allowed_relays, or remove the setting";
 
-/** A relay url as a run's own line names it: an invitation's escaped. */
-export function runTurnUrlForDisplay(
-  server: RunTurnServer | RunWebSocketRelay,
-): string {
-  return server.source === "own"
-    ? server.url
-    : redactAndSanitizeForDisplay(server.url);
-}
-
 function urlList(
   servers: ReadonlyArray<RunTurnServer | RunWebSocketRelay>,
 ): string {
-  return servers.map(runTurnUrlForDisplay).join(", ");
+  return servers.map(({ url }) => redactAndSanitizeForDisplay(url)).join(", ");
 }
 
 /**
  * The line a run prints when the connection sets `allowed_relays`: the TURN
- * and WebSocket relay urls it keeps and the ones it leaves out, then
- * {@link ALLOWED_RELAYS_SCOPE}.
+ * and WebSocket relay urls it keeps and the ones it leaves out, each escaped
+ * for display, then {@link ALLOWED_RELAYS_SCOPE}.
  */
 export function allowedRelaysRunNotice(selection: RunRelaySelection): string {
   const kept = [...(selection.turn ?? []), ...(selection.websocket ?? [])];

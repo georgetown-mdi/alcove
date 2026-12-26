@@ -44,8 +44,9 @@ const LOG_LEVELS = new Map<string, logLibrary.LogLevelNumbers>([
 /**
  * Read the `--log-level` option from parsed `Arguments` and return the loglevel
  * numeric constant naming it -- `silent`, `error`, `warn`, `info`, `debug`, or
- * `trace` -- defaulting to `info` when the flag is absent or empty and matching
- * case-insensitively. A repeat is rejected by {@link singleValue}; any other name
+ * `trace` -- defaulting to `info` when the flag is absent and matching
+ * case-insensitively. A repeat is rejected by {@link singleValue}, and an empty
+ * value, as an unset shell variable leaves, is refused; any other name
  * raises a {@link UsageError} echoing the value the operator supplied, so a typo
  * is reported rather than silently taken as the default.
  *
@@ -58,10 +59,13 @@ const LOG_LEVELS = new Map<string, logLibrary.LogLevelNumbers>([
  * inside `runOrExit` (./exit) lets it reach that handler.
  */
 export function logLevelFlag(argv: Arguments): logLibrary.LogLevelNumbers {
-  const name = (
-    (singleValue(argv, "log-level") as string | undefined) || "info"
-  ).toLowerCase();
-  const level = LOG_LEVELS.get(name);
+  const given = singleValue(argv, "log-level") ?? "info";
+  if (String(given).trim() === "")
+    throw new UsageError(
+      `--log-level is empty; give ${[...LOG_LEVELS.keys()].join(", ")}, or ` +
+        "omit the flag to use info.",
+    );
+  const level = LOG_LEVELS.get(String(given).toLowerCase());
   if (level === undefined)
     throw new UsageError(`unrecognized log-level: ${argv["log-level"]}`);
   return level;

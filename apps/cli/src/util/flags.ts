@@ -37,6 +37,20 @@ export function singleValue(argv: Arguments, name: string): unknown {
 }
 
 /**
+ * Read `--identity` as typed, or `undefined` when it is absent. A value empty
+ * once trimmed, as an unset shell variable leaves, is refused.
+ */
+export function identityFlag(argv: Arguments): string | undefined {
+  const raw = singleValue(argv, "identity") as string | undefined;
+  if (raw !== undefined && String(raw).trim() === "")
+    throw new UsageError(
+      "--identity is empty; give your name, organization, and contact, or " +
+        "omit the flag.",
+    );
+  return raw;
+}
+
+/**
  * Reject a `--`-prefixed positional as an unknown option, in yargs'
  * `strictOptions` wording. For commands that set `unknown-options-as-args` so
  * a `-`-leading invitation survives as a positional; no legitimate positional

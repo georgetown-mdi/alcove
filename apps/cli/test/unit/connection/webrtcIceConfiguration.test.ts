@@ -543,9 +543,10 @@ test.each([
 );
 
 test("the allowed_relays warning escapes the urls it lists", () => {
-  expect(relaysLeftOutWarning(["turn:relay.example.org\x1b[2J"])).toContain(
-    "turn:relay.example.org\\x1b[2J",
-  );
+  const { warnings, notices } = recordedNotices();
+  buildPeerConfiguration([], notices, ["turn:relay.example.org\x1b[2J"]);
+  expect(warnings).toHaveLength(1);
+  expect(warnings[0]).toContain("turn:relay.example.org\\x1b[2J");
 });
 
 test("an emptied TURN list beside a stun url logs once at info, without the built-in default's disclosure", () => {

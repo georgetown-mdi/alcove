@@ -25,6 +25,21 @@ test("a run's line names the relays it keeps and the ones it leaves out, an invi
   );
 });
 
+test("a run's line escapes the connection's own url once", () => {
+  expect(
+    allowedRelaysRunNotice(
+      selectRunRelay({
+        turn: [{ url: "turn:a\\b\u001b[31m\u202e.example.org" }],
+        allowedRelays: [],
+      }),
+    ),
+  ).toBe(
+    "connection.allowed_relays keeps no relay url and leaves out " +
+      "turn:a\\\\b\\x1b[31m\\u202e.example.org for this run. " +
+      ALLOWED_RELAYS_SCOPE,
+  );
+});
+
 test("a run's line names the WebSocket relay urls it keeps and leaves out after the TURN urls, an invitation's escaped", () => {
   expect(
     allowedRelaysRunNotice(

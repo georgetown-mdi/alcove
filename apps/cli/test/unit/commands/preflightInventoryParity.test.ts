@@ -92,7 +92,11 @@ const CLI_ANCHORS: Record<PreflightId, CliAnchor> = {
   unsupportedChannelFlags: {
     kind: "export",
     module: "optionDefinitions",
-    names: ["warnUnsupportedFileSyncFlags", "warnUnsupportedWebRTCServerFlags"],
+    names: [
+      "warnUnsupportedFileSyncFlags",
+      "warnUnsupportedWebRTCServerFlags",
+      "warnUnusedConnectionFlags",
+    ],
   },
   ignoredOfflineOverrides: {
     kind: "export",

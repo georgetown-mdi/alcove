@@ -12,6 +12,7 @@ import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { ExchangeDataSpec } from "@alcove/core/exchange";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { getLogger } from "@alcove/untrusted-text/logger";
+import { readConfigDocument } from "@alcove/party-files/configDocument";
 import {
   pathsAsWritten,
   resolveConfigFilePaths,
@@ -187,7 +188,12 @@ export function keptRunFor(params: {
     withInvitationRetainMode(kept.connection, token),
     connectionOverridesFrom(args),
   );
-  reportConnectionFlags(connection, args, log);
+  reportConnectionFlags(
+    connection,
+    args,
+    log,
+    readConfigDocument(options.configFile, { whenMissing: "absent" }),
+  );
   if (webrtc && options.outboundPath !== undefined)
     log.info(
       "--outbound-path has no effect on the webrtc channel and will be " +

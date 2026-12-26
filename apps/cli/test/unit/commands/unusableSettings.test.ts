@@ -141,6 +141,18 @@ const CASES: Array<{ name: string; config: object; setting: string }> = [
     setting: "standardization.0.steps.0.params",
   },
   {
+    name: "a provider option",
+    config: {
+      connection: {
+        channel: "sftp",
+        server: { host: "sftp.invalid", username: "agency-a" },
+        provider_options: { keepaliveInterval: SECRET },
+      },
+      linkage_terms: LINKAGE_TERMS,
+    },
+    setting: "connection.provider_options",
+  },
+  {
     name: "the date format",
     config: stepConfig({
       function: "parse_date",
@@ -186,9 +198,12 @@ describe.each(CASES)("every command agrees on $name", ({ config, setting }) => {
       `--config-file=${configFile}`,
       "connection.options.poll_interval_ms=30000",
     );
-    // An edit cannot correct a cleaning step, so one the file holds is let by.
-    const stepLeft = setting.startsWith("standardization");
-    if (stepLeft) {
+    // An edit cannot correct a cleaning step or a provider option, so one the
+    // file holds is let by.
+    const left =
+      setting.startsWith("standardization") ||
+      setting === "connection.provider_options";
+    if (left) {
       expect(set.exit).toBe("");
       expect(fs.readFileSync(configFile, "utf8")).toContain("30000");
       writeConfig(config);
@@ -200,7 +215,7 @@ describe.each(CASES)("every command agrees on $name", ({ config, setting }) => {
       path.join(dir, "out.csv"),
     );
     expect(set.stderr).toContain(refusal);
-    for (const { exit, stderr } of [...(stepLeft ? [] : [set]), exchange]) {
+    for (const { exit, stderr } of [...(left ? [] : [set]), exchange]) {
       expect(exit).toBe("exit:64");
       expect(stderr).toContain(refusal);
       expect(stderr).not.toContain(SECRET);
@@ -438,6 +453,67 @@ test("the relay commands refuse a relay port and nothing they do not read", () =
   expect(load).not.toThrow();
   writeConfig(config(99999));
   expect(load).toThrow("connection.turn.1.url: ");
+});
+
+describe("a relay url of more than a host and a port", () => {
+  const relayConfig = (relays: object) => ({
+    connection: {
+      channel: "webrtc",
+      role: "inviter",
+      server: { host: "peers.invalid" },
+      allowed_relays: ["ok.example.org"],
+      ...relays,
+    },
+    linkage_terms: LINKAGE_TERMS,
+  });
+  const atTurn = (url: string) =>
+    relayConfig({ stun: [], turn: [{ url }, { url: "turn:relay.invalid" }] });
+
+  test.each([
+    ["turn", atTurn(`turn:alice:${SECRET}:3478`)],
+    ["turn", atTurn(`turn:alice:${SECRET}:relay.example.org:3478`)],
+    ["stun", relayConfig({ stun: [`stun:alice:${SECRET}:3478`] })],
+  ])(
+    "is named by its place in %s and quoted by no command",
+    async (list, config) => {
+      writeConfig(config);
+      const file = `--config-file=${configFile}`;
+      const REFUSAL = `the ${list} url is not a host with at most one port`;
+      for (const command of [
+        // An offline invite needs no key beside the file.
+        ["invite", file, input],
+        ["check", file],
+        ["check", "--json", file],
+        ["check", "--relay", file],
+        ["exchange", file, input, path.join(dir, "out.csv")],
+        ["relay", "check", file],
+        ["relay", "enroll", file],
+        ["config", "set", file, "connection.options.peer_timeout_ms=30000"],
+      ]) {
+        if (command[0] !== "invite") writeKey();
+        const { stdout, stderr } = await run(...command);
+        const said = stdout + stderr;
+        expect(said, command.join(" ")).toContain(REFUSAL);
+        expect(said, command.join(" ")).toContain(`connection.${list}.0`);
+        expect(said, command.join(" ")).not.toContain(SECRET);
+      }
+    },
+  );
+
+  test("a host, one with a port and an IPv6 address are refused by none", async () => {
+    writeKey();
+    for (const host of [
+      "relay.invalid",
+      "relay.invalid:3478",
+      "[2001:db8::7]",
+      "[2001:db8::7]:3478",
+    ]) {
+      writeConfig(atTurn(`turn:${host}`));
+      const { stdout } = await run("check", `--config-file=${configFile}`);
+      expect(stdout, host).toContain("no problems found");
+      expect(() => loadConfig({ configFile, keyFile }), host).not.toThrow();
+    }
+  });
 });
 
 describe("alcove accept, an existing configuration", () => {
