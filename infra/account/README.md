@@ -289,7 +289,7 @@ Each caller passes the five names by name to `tofu_root.yaml`, which declares th
 ### What a run's log shows
 
 The repository is public, and so is every run's log and summary.
-The job masks the account id before any `tofu` command runs, and prints the output of `tofu init`, `tofu plan` and `tofu apply` only after `scripts/tofu-log-masks.mjs` has masked the identifiers in it: AWS resource ids, IAM unique ids, account ids, public IPv4 addresses and the EC2 host names built from them, global IPv6 addresses and prefixes, 32-character Cloudflare ids, UUIDs such as a Pages deployment's id, and email addresses.
+The AWS login step prints the role's own unique id, which stays readable. The job masks the account id before any `tofu` command runs, and prints the output of `tofu init`, `tofu plan` and `tofu apply` only after `scripts/tofu-log-masks.mjs` has masked the identifiers in it: AWS resource ids, IAM unique ids, account ids, public IPv4 addresses and the EC2 host names built from them, global IPv6 addresses and prefixes, 32-character Cloudflare ids, UUIDs such as a Pages deployment's id, and email addresses.
 No plan file or state is uploaded, since a plan file holds every value in state.
 
 A reader of the log or the summary still sees every resource's address, type and change, and every value of another shape: names, tags, DNS names, ports, instance types, the region, private CIDRs and `0.0.0.0/0`. ARNs show with their account id masked. GitHub masks the state bucket's name, which is a secret.
