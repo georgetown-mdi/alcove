@@ -201,7 +201,7 @@ A second run on the same machine and versions, on 2026-12-23 US Eastern:
   its only container, as a second container beside the release image, and as
   the release image's init container.
 - The attestation policy refused release v0.9.0-beta.1's image from ghcr.io,
-  whose only referrer there is the signature: "required predicate type
+  which has a signature there and no attestation: "required predicate type
   https://slsa.dev/provenance/v1 not found". The signature policy admitted it.
 - With the signature policy applied, `kubectl set image` changed a running
   pod's image to the copy with neither, and was not refused. The policies as
@@ -296,6 +296,37 @@ The release's signature is a Cosign 3 bundle. The run did not establish why the
 policy found no signature. It tried no image that the policy admits, so a fault
 in the policy as written is not ruled out.
 
+### Where each registry serves a signature
+
+A run on the maintainer's machine on 2026-12-25 asked each registry for the
+signatures of v0.9.0-beta.1, v0.9.0-beta.2, and v0.9.0-beta.2's FIPS variant:
+
+- ghcr.io answered the OCI referrers route with 404, and served each signature
+  under the fallback tag, `sha256-<hex>`.
+- Docker Hub served each signature on the referrers route, and had no fallback
+  tag.
+
+`cosign verify` v3.1.7 passed on v0.9.0-beta.2's image on both, so a release that
+verifies its own signature does not show which of the two a registry uses.
+
+### Verifying with no route to the internet
+
+The same run, with Cosign v3.1.7 on v0.9.0-beta.2, checked the default image and
+the hosted application's manifest with no network, and the image again with only
+ghcr.io's two hosts allowed:
+
+- With `--trusted-root` naming a file that `cosign trusted-root create` made on a
+  connected machine, the checks passed: on a folder `cosign save` wrote, on the
+  manifest, and on ghcr.io.
+- Without it, each failed fetching Sigstore's trust root from
+  `tuf-repo-cdn.sigstore.dev`. `--offline`, tried on the image, did not change
+  that, and neither did an earlier `cosign initialize`.
+- With it, a certificate identity naming `refs/heads/main` was refused for the
+  image, and an altered manifest was refused.
+
+The steps are in
+[RELEASES.md](../RELEASES.md#verifying-without-internet-access).
+
 ## The Docker Hub copy
 
 Two runs on the maintainer's machine on 2026-10-31, with Cosign v3.1.4 against
@@ -326,21 +357,14 @@ in all.
 
 ## What this does not settle
 
-**The GitHub Container Registry.** The image leg ran against `registry:2`, and
-the Docker Hub runs against Docker Hub. Whether ghcr.io holds the OCI referrer
-Cosign v3.1.4 writes was not run before the first release. The first release,
-v0.9.0-beta.1, settled it: the release signs each image on ghcr.io and
-verifies the signature with the published command before building the next
-image, so a storage scheme ghcr.io did not hold would have failed the release
-rather than reaching a partner as an image the published command calls
-untrusted, and v0.9.0-beta.1 was published.
+**The SFTP relay image and the Helm chart.** Which route or tag serves their
+signatures has not been read.
 
-**A verifier with no route to the internet.** `cosign verify` reported the
-transparency-log claim verified offline, the inclusion proof travelling with the
-signature. It still resolves Sigstore's trust root, and whether a first run on a
-disconnected host can do that was not measured. An agency reviewer verifying
-from a segmented network is the case that would find out; settle it by driving
-cosign on such a host rather than by reading its source.
+**A damaged layer.** Whether `cosign verify --local-image` refuses a folder with
+a damaged layer has not been measured.
+
+**The Docker Hub copy on a restricted network.** It has not been verified with
+only Docker Hub's own hosts allowed.
 
 ## What did not change
 

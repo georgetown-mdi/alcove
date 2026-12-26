@@ -514,11 +514,16 @@ Please could you provide:
    Windows session. [If you use a VPN, say so here.]
 4. The real server name and share, if the path above is a DFS namespace.
 5. Docker or podman downloads the tool from either of two registries, and one
-   is enough: Docker Hub (docker.io), or ghcr.io, which sends the download on
-   to pkg-containers.githubusercontent.com, so both of those hosts. Please
-   allow HTTPS to one of them from the container engine on my workstation. If
-   the proxy inspects HTTPS, please send me its root certificate so that it can
-   be set to trust it.
+   is enough. Please allow HTTPS from the container engine on my workstation
+   to every host listed for one of them:
+   - ghcr.io: ghcr.io and pkg-containers.githubusercontent.com.
+   - Docker Hub: registry-1.docker.io, auth.docker.io, and
+     production.cloudfront.docker.com. Allowing docker.io alone is not enough.
+     These are the hosts a download used in December 2026. Docker may use
+     others. If a download still fails, please also allow the host that the
+     firewall or proxy log shows as refused.
+   If the proxy inspects HTTPS, please send me its root certificate so that the
+   container engine can be set to trust it.
 6. If none of that is possible - the container cannot reach the server from
    its own address, or the account can only sign in with single sign-on - then
    a scheduled mirror between that shared folder and a local folder on my
