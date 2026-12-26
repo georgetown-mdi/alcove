@@ -115,9 +115,9 @@ test("psiElementBounds widens with the fanning-out party alone", () => {
 
 test("a browser party's ceiling on a partner's set is the largest round measured in both roles, received in two WebRTC parts", () => {
   // 2^23, the largest same-size round measured to complete in a browser tab
-  // as both the starter and the joiner (docs/spec/PROTOCOL.md, What a browser
-  // tab can match). Not derived from any frame bound: a set at it is sent in
-  // parts, each held to the per-frame bound.
+  // as both the starter and the joiner (docs/spec/LINKAGE_MEMORY.md, What a
+  // browser tab can match). Not derived from any frame bound: a set at it is
+  // sent in parts, each held to the per-frame bound.
   expect(BROWSER_PSI_SET_MAX_ELEMENTS).toBe(8_388_608);
   expect(BROWSER_PSI_SET_MAX_ELEMENTS).toBeLessThan(MAX_PSI_DECODE_ELEMENTS);
   const heldBytes = psiSetByteBound(BROWSER_PSI_SET_MAX_ELEMENTS);

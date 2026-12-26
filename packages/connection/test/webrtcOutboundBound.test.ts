@@ -15,7 +15,8 @@ import {
 
 // The largest frame, and the largest set, the bound admits. Derived by walking
 // the charge rather than restated from the spec, and pinned so a change to the
-// charge or the bound is a deliberate edit here and in docs/spec/PROTOCOL.md.
+// charge or the bound is a deliberate edit here and in
+// docs/spec/LINKAGE_MEMORY.md.
 // The fewest bytes the packed frame of a set of `n` elements can take.
 function minimumPsiSetFrameBytes(n: number): number {
   return binaryPackByteStringLength(n * PSI_ENCODED_ELEMENT_BYTES);

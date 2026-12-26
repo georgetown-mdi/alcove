@@ -60,8 +60,8 @@ import type { PsiProgressReporter } from "../psi/participant.ts";
  * when the other role fits; raised in both, it is thrown as it is. The
  * partner's stated receive ceiling is checked once the terms are exchanged,
  * in the role this party resolves to, and every later round's set when it is
- * built (docs/spec/PROTOCOL.md, "The receive ceiling"). Where the round reads
- * one candidate per record, a record holding a candidate set raises the
+ * built (docs/spec/LINKAGE_MEMORY.md, "The receive ceiling"). Where the round
+ * reads one candidate per record, a record holding a candidate set raises the
  * round's own fan-out refusal rather than this one. A `psi` single-pass
  * exchange is not checked here: the limits it meets at the terms exchange and
  * before masking hold every set it sends

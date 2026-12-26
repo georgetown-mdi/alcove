@@ -112,7 +112,7 @@ The security-relevant properties here:
   The first, on a setup or a request, is the value slot count `effectiveKeyCount * recordCount` for the relevant party (the sender's set for a setup, the receiver's for a request -- `psiElementBounds`, `singlePassSizing.ts`), read from the agreed terms and the exchanged record counts alone so both parties compute it identically and it never rejects a legitimate frame; on a response, which re-encrypts this party's own request, it is that request's element count (below).
   The second is the absolute `MAX_PSI_DECODE_ELEMENTS`, the protocol's per-set maximum of 2^24 elements ([LINKAGE_MESSAGES.md, A PSI set is sent in parts](LINKAGE_MESSAGES.md#a-psi-set-is-sent-in-parts)), which is what binds a cascade frame whose partner over-declares its record count (the authenticated bound alone is inflatable there, up to `MAX_RECORD_COUNT`).
   A single-pass setup or request is held instead to `MAX_SINGLE_PASS_SET_ELEMENTS`, 87,652,393 elements, the most whose setup length the reply's `uint32` field states ([SINGLE_PASS_CEILING.md, The limits over file-sync](SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)).
-  The third, on a cascade or count-only setup or request, which hold the partner's own set, is this party's receive ceiling, the figure it stated on the terms exchange ([PROTOCOL.md, The receive ceiling](PROTOCOL.md#the-receive-ceiling)).
+  The third, on a cascade or count-only setup or request, which hold the partner's own set, is this party's receive ceiling, the figure it stated on the terms exchange ([LINKAGE_MEMORY.md, The receive ceiling](LINKAGE_MEMORY.md#the-receive-ceiling)).
   On every path the length check counts every element at 49 bytes, so the engine's memory for a set follows the set's byte length; an element of that length that is not a canonical compressed P-384 point is refused by the engine.
 
 As security behavior modifying the channel-hardening frame-size control, this is subject to the explicit security review required by [CONTRIBUTING](../../CONTRIBUTING.md#dependency-policy) before merging.
@@ -139,7 +139,7 @@ While a request or a response is joined the receiver holds its buffer, and while
 
 **A browser holds a partner's set to the measured ceiling.**
 The combined bound admits a set of up to 822,083,584 bytes at `MAX_PSI_DECODE_ELEMENTS`, more than three times the 256 MiB browser-tab memory envelope the [wire-byte cap](#webrtc-data-channel-inbound-bound) justifies for one frame.
-A browser party states a receive ceiling of `BROWSER_PSI_SET_MAX_ELEMENTS` = 8,388,608 on the terms exchange, the largest same-size round measured to complete in a browser tab in both PSI roles ([PROTOCOL.md, What a browser tab can match](PROTOCOL.md#what-a-browser-tab-can-match), [The receive ceiling](PROTOCOL.md#the-receive-ceiling)).
+A browser party states a receive ceiling of `BROWSER_PSI_SET_MAX_ELEMENTS` = 8,388,608 on the terms exchange, the largest same-size round measured to complete in a browser tab in both PSI roles ([LINKAGE_MEMORY.md, What a browser tab can match](LINKAGE_MEMORY.md#what-a-browser-tab-can-match), [The receive ceiling](LINKAGE_MEMORY.md#the-receive-ceiling)).
 It holds a setup or a request to `min(n, MAX_PSI_DECODE_ELEMENTS, 8,388,608) * 49` bytes, at most 411,041,792, at the first part, before a joined buffer is allocated or any of a setup reaches the engine, and the set's element count to `min(n, MAX_PSI_DECODE_ELEMENTS, 8,388,608)` at the length check above.
 A set at the ceiling is past one frame, so the partner sends it in two parts, each held to the per-frame bound; the set the browser holds is then up to 411,041,792 bytes, above the one-frame envelope; the measured rounds held a set of that element count on the P-256 suite, at 35 bytes an element.
 A declared length over the combined bound stays a `ProtocolRefusalError`; one within it but over the ceiling is refused as this party's capacity, a `RoundCapacityError` with the fixed abort reason sent to the partner, before any allocation either way.
@@ -148,7 +148,7 @@ A declared length over the combined bound stays a `ProtocolRefusalError`; one wi
   The browser's engine masks in chunks of at most 51,200 elements and holds the setup's points in its own memory (below).
   A same-size round completed in Chromium at 8,388,608 a side with the browser as the starter and as the joiner, on a host with 31 GB of memory; at 10,000,000 a side the joiner completed and the starter's worker ran out of JavaScript heap answering the partner's request.
   The rounds handed each set to the tab directly rather than over the data channel, so the two-part receive at the ceiling is outside what they measured.
-  A same-size round at the ceiling through the application wrap was measured in both roles on that host, the joiner's round receiving the partner's setup in two parts, and a partner's set at the ceiling received through the wrap was measured in both roles in the development container ([PROTOCOL.md, What a browser tab can match](PROTOCOL.md#what-a-browser-tab-can-match)).
+  A same-size round at the ceiling through the application wrap was measured in both roles on that host, the joiner's round receiving the partner's setup in two parts, and a partner's set at the ceiling received through the wrap was measured in both roles in the development container ([LINKAGE_MEMORY.md, What a browser tab can match](LINKAGE_MEMORY.md#what-a-browser-tab-can-match)).
 - **A response is held to the request this party sent.**
   A response re-encrypts the request element for element, so it is the request's length.
   A receiver refuses a response whose declared length exceeds the byte length of the request it sent, naming both lengths, at the first part before it allocates the joined buffer, and again before the match, where the length check holds the response to the request's element count (`participant.ts`).
@@ -376,9 +376,9 @@ This counts *wire* bytes; what those bytes unpack to is a multiple of them, stat
 
 **Sender-side sizing.**
 Each WebRTC transport also states this bound for its own sends (`outboundWebRtcFrameBound`: the web app's `openPeerMessageConnection` and the CLI's `webRtcMessageConnection`, each returning the bound its receive path applies), and a party weighs its PSI set frames against it before they go on the wire: at every round, the first included, it sends each set in parts each within the bound ([LINKAGE_MESSAGES.md, A PSI set is sent in parts](LINKAGE_MESSAGES.md#a-psi-set-is-sent-in-parts)).
-What the count of its first round at the start of the exchange refuses is a set over `MAX_PSI_DECODE_ELEMENTS` and, once the terms are exchanged, a set over the partner's stated receive ceiling, not a set over one frame ([PROTOCOL.md, The first round is counted at the start](PROTOCOL.md#the-memory-ceiling-and-the-csv-intake-cap)).
+What the count of its first round at the start of the exchange refuses is a set over `MAX_PSI_DECODE_ELEMENTS` and, once the terms are exchanged, a set over the partner's stated receive ceiling, not a set over one frame ([LINKAGE_MEMORY.md, The first round is counted at the start](LINKAGE_MEMORY.md#the-memory-ceiling-and-the-csv-intake-cap)).
 A connection wrapped by the channel-encryption layer (`EncryptedMessageConnection`) states the same bound and adds its envelope's bytes (`outboundFrameOverheadBytes`) to each frame's length before the check, since the envelope is on the wire too.
-What each check weighs, and the charge that makes a frame the sender admits one no receiver refuses, are specified in [PROTOCOL.md](PROTOCOL.md#the-memory-ceiling-and-the-csv-intake-cap).
+What each check weighs, and the charge that makes a frame the sender admits one no receiver refuses, are specified in [LINKAGE_MEMORY.md](LINKAGE_MEMORY.md#the-memory-ceiling-and-the-csv-intake-cap).
 The refusal is the sender's own and holds no partner-authored text: its figures are frame sizes and the fixed bound.
 
 **Deserialized-structure rules.**
@@ -446,7 +446,7 @@ That is held as a standing check: `packages/connection/test/binaryPackBounds.tes
 **Retained chunk-count cap.**
 Each receiver retains each chunk as its own `Uint8Array`, which holds several hundred bytes resident even for a one-byte slice, an overhead the wire-byte cap -- which counts only payload bytes -- undercounts, so a flood of tiny chunks could exhaust memory while staying under the byte cap.
 Each chunk is therefore charged at least **`MIN_CHUNK_RESIDENT_BYTES` = 768** against the byte cap, and the chunks per reassembly -- both the count an envelope declares and the count retained -- are bounded by **`MAX_CHUNKS_PER_REASSEMBLY` = 131,072 (2^17)** -- ~8x the ~16,500 chunks a 256 MiB frame produces at the ~16 KiB (16,300-byte) MTU, so a legitimate frame is never rejected while a tiny-chunk flood is bounded.
-Legitimate chunks (~16 KiB) far exceed the 768-byte floor; a frame's last chunk can be shorter, and the sender's own frame check charges it the same floor ([PROTOCOL.md](PROTOCOL.md#the-memory-ceiling-and-the-csv-intake-cap)), so the floor never refuses a frame the sender admitted.
+Legitimate chunks (~16 KiB) far exceed the 768-byte floor; a frame's last chunk can be shorter, and the sender's own frame check charges it the same floor ([LINKAGE_MEMORY.md](LINKAGE_MEMORY.md#the-memory-ceiling-and-the-csv-intake-cap)), so the floor never refuses a frame the sender admitted.
 
 _The floor's measurement._
 The most chunks a receiver retains at once, with every cap in force, is `min(MAX_CONCURRENT_REASSEMBLIES * (MAX_CHUNKS_PER_REASSEMBLY - 1), floor(MAX_WEBRTC_FRAME_BYTES / MIN_CHUNK_RESIDENT_BYTES))`: a reassembly completes, and releases its chunks, at its declared count, so it holds at most one fewer than the count cap, while the byte budget is shared by every reassembly in flight.
@@ -688,5 +688,5 @@ Limits:
 - **Reading for an abort takes memory.** Each queued frame is decrypted to be read, in place under envelope version 2 and into a copy, one frame at a time, under version 1, in a process that may be short of memory.
 - **The arrival figures are one run over a data channel.** The WebSocket relay path was not measured.
 - **WebRTC only.** On file-sync the read gate weighs each part before it is read, and a cascade set joined there is not weighed whole until the PSI worker takes it.
-- **The command-line application only.** A browser party is held to its receive ceiling instead ([PROTOCOL.md, The receive ceiling](PROTOCOL.md#the-receive-ceiling)).
+- **The command-line application only.** A browser party is held to its receive ceiling instead ([LINKAGE_MEMORY.md, The receive ceiling](LINKAGE_MEMORY.md#the-receive-ceiling)).
 - **One run, stopped after these joins.** Both joins completed, and the exchange was stopped by a time limit before it finished. No real container limit was tested.

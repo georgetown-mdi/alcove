@@ -52,7 +52,7 @@ function measure(probe: ProbeCase, entries: number): ProbeResult {
 }
 
 // The free memory a case needs before it spawns: its peak resident set as
-// measured in docs/spec/PROTOCOL.md, rounded up to whole GiB.
+// measured in docs/spec/LINKAGE_MEMORY.md, rounded up to whole GiB.
 const cases: ReadonlyArray<[ProbeCase, number, number, number]> = [
   // Four lists of one part each, two mapped-element passes each way: a word
   // list's part is held to the frame's bytes alone, which these fit.

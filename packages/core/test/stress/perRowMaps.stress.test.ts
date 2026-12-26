@@ -9,7 +9,7 @@ import { stressMemory } from "./stressMemory.ts";
 
 // The per-row structures of a linkage round and of the entity closure, driven
 // past the 2^24 entries a V8 Map or Set holds and at a 50-million-record input
-// (docs/spec/PROTOCOL.md, One round's matched records, and the CSV intake
+// (docs/spec/LINKAGE_MEMORY.md, One round's matched records, and the CSV intake
 // cap). Each run is its own process, so the peak resident set it reports is
 // its own, and each completes. Minutes and up to about 13 GB resident, which
 // is why it is the opt-in tier.
@@ -69,8 +69,8 @@ function measure(
 }
 
 // The free memory a case needs before it spawns: its peak resident set as
-// measured in docs/spec/PROTOCOL.md, rounded up to whole GiB, and for a case
-// the spec records as not run, the 2^24 figure scaled to its size.
+// measured in docs/spec/LINKAGE_MEMORY.md, rounded up to whole GiB, and for a
+// case the spec records as not run, the 2^24 figure scaled to its size.
 const cases: ReadonlyArray<[ProbeCase, number, number]> = [
   ["localGrouping", PAST_MAP_LIMIT, 1],
   ["localGrouping", TARGET, 2],

@@ -134,15 +134,15 @@ Each figure below is a fixed limit or a measured run recorded in the specificati
 
 ### In the browser
 
-- **The input file is at most 200 MiB.** That held 3.18 million rows of a six-column identifier file and 6.22 million rows of a two-column one in the measured runs ([The memory ceiling, and the CSV intake cap](spec/PROTOCOL.md#the-memory-ceiling-and-the-csv-intake-cap)).
-- **A set the browser receives holds at most 8,388,608 values**, about one per record for each linkage key. Your partner's run refuses to send a larger set, before sending it, and names the remedies: split the input, or run the exchange with the command line app ([The receive ceiling](spec/PROTOCOL.md#the-receive-ceiling)).
-- **The largest browser round measured to completion is 8,388,608 records a side, with the browser in either role.** The round took about 5.7 hours with the browser as the starter and about 4 hours as the joiner, one run each, on a 6-CPU machine in headless Chrome ([What a browser tab can match](spec/PROTOCOL.md#what-a-browser-tab-can-match)). An exchange runs one such round for each linkage key, over the records an earlier key has not matched. No larger round was measured.
+- **The input file is at most 200 MiB.** That held 3.18 million rows of a six-column identifier file and 6.22 million rows of a two-column one in the measured runs ([The memory ceiling, and the CSV intake cap](spec/LINKAGE_MEMORY.md#the-memory-ceiling-and-the-csv-intake-cap)).
+- **A set the browser receives holds at most 8,388,608 values**, about one per record for each linkage key. Your partner's run refuses to send a larger set, before sending it, and names the remedies: split the input, or run the exchange with the command line app ([The receive ceiling](spec/LINKAGE_MEMORY.md#the-receive-ceiling)).
+- **The largest browser round measured to completion is 8,388,608 records a side, with the browser in either role.** The round took about 5.7 hours with the browser as the starter and about 4 hours as the joiner, one run each, on a 6-CPU machine in headless Chrome ([What a browser tab can match](spec/LINKAGE_MEMORY.md#what-a-browser-tab-can-match)). An exchange runs one such round for each linkage key, over the records an earlier key has not matched. No larger round was measured.
 
 A command line party exchanging with a browser partner is held to the browser's limits above.
 
 ### Command line app over WebRTC
 
-Two command line parties, measured to completion; the runs at 1 to 4 million records and the two-machine run used four linkage keys ([The main thread on an open channel](spec/WEBRTC_TRANSPORT.md#the-main-thread-on-an-open-channel), [The receive ceiling](spec/PROTOCOL.md#the-receive-ceiling), [A round between two hosts](spec/WEBRTC_TRANSPORT.md#a-round-between-two-hosts)). All of them used the earlier P-256 matching, and none was measured with the current P-384 matching, which takes longer:
+Two command line parties, measured to completion; the runs at 1 to 4 million records and the two-machine run used four linkage keys ([The main thread on an open channel](spec/WEBRTC_TRANSPORT.md#the-main-thread-on-an-open-channel), [The receive ceiling](spec/LINKAGE_MEMORY.md#the-receive-ceiling), [A round between two hosts](spec/WEBRTC_TRANSPORT.md#a-round-between-two-hosts)). All of them used the earlier P-256 matching, and none was measured with the current P-384 matching, which takes longer:
 
 | Records a side | Where the parties ran | Whole run | Peak memory a party |
 | --- | --- | --- | --- |

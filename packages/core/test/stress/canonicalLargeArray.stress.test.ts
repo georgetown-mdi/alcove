@@ -20,7 +20,7 @@ const MIB = 1024 * 1024;
 const GIB = 1024 * MIB;
 const HEAP_MIB = Math.min(16_384, Math.floor(totalmem() / MIB) - 2_048);
 const PROBE_TIMEOUT_MS = 600_000;
-// The whole-exchange figures' result size in docs/spec/PROTOCOL.md.
+// The whole-exchange figures' result size in docs/spec/LINKAGE_MEMORY.md.
 const PAIRS = 2 ** 24 + 2048;
 // The record probe's peak resident set at PAIRS, rounded up to whole GiB.
 const RECORD_NEED_GIB = 8;

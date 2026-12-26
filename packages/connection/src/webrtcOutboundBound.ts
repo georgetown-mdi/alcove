@@ -27,8 +27,8 @@ const MAX_PEERJS_CHUNK_ENVELOPE_BYTES = 1 + 11 + 2 + 5 + 6 + 3 * 9 + 3;
 /**
  * Bytes one encrypted PSI element takes in a serialized set, the masking
  * suite's encoded element. A set of `n` elements serializes to at least `n`
- * times this (docs/spec/PROTOCOL.md, "The memory ceiling, and the CSV intake
- * cap").
+ * times this (docs/spec/LINKAGE_MEMORY.md, "The memory ceiling, and the CSV
+ * intake cap").
  */
 export const PSI_ENCODED_ELEMENT_BYTES = PSI_MASKING_SUITE.encodedElementBytes;
 

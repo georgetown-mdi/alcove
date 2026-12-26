@@ -77,6 +77,7 @@ Step-by-step instructions for one reader's path through an exchange: agreeing on
 ### Technical specifications ([`docs/spec/`](spec/README.md))
 
 - [PROTOCOL.md](spec/PROTOCOL.md) - the PSI algorithm, linkage, and the steps after linkage
+- [LINKAGE_MEMORY.md](spec/LINKAGE_MEMORY.md) - the CSV intake cap, the limits on a round's set and its matched records, what a browser tab can match, and the receive ceiling each party states
 - [SINGLE_PASS_CEILING.md](spec/SINGLE_PASS_CEILING.md) - what bounds a single-pass exchange (receiver memory, masking compute, the dataset ceiling), the masking chunks and worker pool both strategies use, and the progress timeout
 - [SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md) - the signed receipt: the signing identity and certificate pinning, the signed-receipt step, and the verification of a stored receipt
 - [DEDUPLICATING_MATCHES.md](spec/DEDUPLICATING_MATCHES.md) - the deduplicating cardinalities: the per-side rules, the association table derived from the exchanged maps, the both-sided table's bound, the disclosure a deduplicating match pays, and the `many-to-many` entity closure

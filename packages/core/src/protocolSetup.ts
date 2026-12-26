@@ -208,9 +208,9 @@ const successionField = z
 
 // Each party's receive ceiling: the most values one PSI set it receives may
 // hold, stated on the terms-exchange envelope so the partner holds every set
-// it sends to it (docs/spec/PROTOCOL.md, "The receive ceiling"). No party can
-// receive more than the protocol's per-set maximum, and a ceiling of no values
-// admits no round at all.
+// it sends to it (docs/spec/LINKAGE_MEMORY.md, "The receive ceiling"). No
+// party can receive more than the protocol's per-set maximum, and a ceiling of
+// no values admits no round at all.
 /** @internal exported for the receive-ceiling bound tests. */
 export const receiveCeilingField = z
   .number()
@@ -234,9 +234,10 @@ export const PROTOCOL_VERSION_MISMATCH_MESSAGE =
 // The initiator's opening terms frame. Every field beside `linkageTerms` is
 // per-party envelope metadata rather than an agreed term, so none of it enters
 // the canonical/agreed-terms hash; what each one is for is in
-// docs/spec/PROTOCOL.md ("The counts ride the terms exchange", "The receive
-// ceiling", "Withholding the sender's table from a blind helper", and
-// "Protocol-version reconcile at the terms exchange").
+// docs/spec/PROTOCOL.md ("The counts ride the terms exchange", "Withholding
+// the sender's table from a blind helper", and "Protocol-version reconcile at
+// the terms exchange") and, for the receive ceiling,
+// docs/spec/LINKAGE_MEMORY.md ("The receive ceiling").
 //
 // Two optionality choices this schema fixes. `disclosesPayload` is optional
 // even though the production caller always passes a definite boolean, and
@@ -673,7 +674,7 @@ export interface TermsExchangeResult {
   /**
    * The most values one PSI set the partner receives may hold, as it stated on
    * the terms message envelope: every set this party sends it is held to this
-   * (docs/spec/PROTOCOL.md, "The receive ceiling"). Always present on a
+   * (docs/spec/LINKAGE_MEMORY.md, "The receive ceiling"). Always present on a
    * successful exchange, within 1 and `MAX_PSI_DECODE_ELEMENTS`.
    */
   partnerReceiveCeiling: number;
@@ -1085,10 +1086,10 @@ async function responderNextSecret(
  * field entirely rather than sending a default, so a party with nothing to
  * advertise leaves the wire format unchanged. What each one is consumed for:
  * docs/spec/PROTOCOL.md ("The counts ride the terms exchange" for
- * `localRecordCount`, "The receive ceiling" for `localReceiveCeiling`, which
- * is always sent, "Withholding the sender's table from a blind helper" for
+ * `localRecordCount`, "Withholding the sender's table from a blind helper" for
  * `localDisclosesPayload`, "Protocol-version reconcile at the terms exchange"
- * for the protocol version each side states) and
+ * for the protocol version each side states), docs/spec/LINKAGE_MEMORY.md
+ * ("The receive ceiling" for `localReceiveCeiling`, which is always sent) and
  * docs/SECURITY_DESIGN.md for `localSaveIntent` and the host-key
  * reconciliation `localHostKey` feeds.
  *
