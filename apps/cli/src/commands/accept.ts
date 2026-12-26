@@ -577,10 +577,12 @@ export function reviewOnlyInvitation(
 async function reviewKeptConfiguration(params: {
   token: InvitationToken;
   options: CommonBootstrapOptions;
+  /** `--identity-file`, checked and stated as the acceptance takes it. */
+  identityFile: string | undefined;
   log: ReturnType<typeof getLogger>;
   refused: (reason: InvitationRefusalReason) => void;
 }): ReturnType<KeptConfigurationReviewer> {
-  const { token, options, log, refused } = params;
+  const { token, options, identityFile, log, refused } = params;
   let told = false;
   const refuseOnce = (reason: InvitationRefusalReason): void => {
     if (told) return;
@@ -606,6 +608,9 @@ async function reviewKeptConfiguration(params: {
       identity,
       options,
       log,
+      ...(identityFile !== undefined && {
+        identityFlag: { identityFile, runsSigned: false },
+      }),
       emit: () => {},
       onRefusal: refuseOnce,
     });
@@ -618,7 +623,8 @@ async function reviewKeptConfiguration(params: {
       ...(keptTake !== undefined && { takenInvitation: token }),
       log,
     });
-    await refuseKeptSigningKey(kept.config, options.configFile);
+    if (signing === undefined)
+      await refuseKeptSigningKey(kept.config, options.configFile);
     return {
       keptConfiguration: keptConfigurationReviewOf({
         kept: kept.config,
@@ -2209,7 +2215,8 @@ async function validateOnlineAccept(
   // A stop writes the connection the URL and flags built, as the run's
   // handshake would have, and contacts nothing.
   if (stop !== undefined) {
-    if (keptConfig !== undefined)
+    // An --identity-file that takes effect replaces the kept file's key.
+    if (keptConfig !== undefined && signing === undefined)
       await refuseKeptSigningKey(keptConfig, options.configFile);
     if (output !== undefined) log.info(OUTPUT_FOLDER_UNUSED);
     reportKeptIdentity(validation);
@@ -2512,7 +2519,7 @@ async function validateOfflineAccept(
   if (keptRun !== undefined)
     checkExchangeOnly(exchangeOnly, keptRun.dataSpec.linkageTerms);
   else {
-    if (keptConfig !== undefined)
+    if (keptConfig !== undefined && signing === undefined)
       await refuseKeptSigningKey(keptConfig, options.configFile);
     if (mayRunKept) reportServerOverrides();
   }
@@ -3349,6 +3356,10 @@ export async function handler(argv: Arguments): Promise<void> {
       // positionals rather than the top-level strictOptions; reject it here,
       // before the invitation decode, any connection, or any file write.
       assertNoUnknownOptions(positionalsBeforeDoubleDash(argv, positionals));
+      const identityFile =
+        argv["identity-file"] !== undefined
+          ? (singleValue(argv, "identity-file") as string)
+          : undefined;
       if (argv["review-only"] === true) {
         const invitation = reviewOnlyInvitation(
           positionals,
@@ -3367,7 +3378,13 @@ export async function handler(argv: Arguments): Promise<void> {
           invitation,
           (line) => process.stdout.write(`${line}\n`),
           (token, refused) =>
-            reviewKeptConfiguration({ token, options, log, refused }),
+            reviewKeptConfiguration({
+              token,
+              options,
+              identityFile,
+              log,
+              refused,
+            }),
         );
         return;
       }
@@ -3433,9 +3450,7 @@ export async function handler(argv: Arguments): Promise<void> {
           ? { folderPath: singleValue(argv, "folder-path") as string }
           : {}),
         keepUrlFolder: argv["keep-url-folder"] === true,
-        ...(argv["identity-file"] !== undefined && {
-          identityFile: singleValue(argv, "identity-file") as string,
-        }),
+        ...(identityFile !== undefined && { identityFile }),
         exchangeOnly,
         log,
         // The identity question is asked exactly where the consent question is:

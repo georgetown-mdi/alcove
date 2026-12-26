@@ -68,6 +68,7 @@ import {
   sampleToken,
 } from "../../invitationDisplayTestSupport";
 import { captureStdio } from "../../loggingTestSupport";
+import { configHomeVariables } from "../../signingEnvironment";
 
 const KEPT_SERVER = { host: "sftp.example.org", path: "/drop" };
 const SFTP_ENDPOINT: ConnectionEndpoint = { channel: "sftp", ...KEPT_SERVER };
@@ -95,6 +96,7 @@ afterEach(() => {
   vi.mocked(runOnlineBootstrap).mockReset();
   vi.mocked(connectToBroker).mockReset();
   vi.mocked(openEventStream).mockReset();
+  vi.unstubAllEnvs();
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -710,6 +712,76 @@ describe("accept --review-only over a kept configuration", () => {
       expect(accepted.stderr).toContain(refusal);
       expect(snapshot()).toEqual(before);
       expectNothingAskedOrDialed();
+    },
+  );
+
+  test.each(
+    [
+      { replaced: "for another name", contents: "Agency Z" },
+      { replaced: "missing", contents: undefined },
+    ].flatMap((key) => [
+      { ...key, named: "for this party", name: "Agency B" },
+      { ...key, named: "for another name", name: "Agency Y" },
+    ]),
+  )(
+    "--identity-file naming a key $named, in place of a default key that is $replaced, is reviewed as accept takes it",
+    async ({ contents, name }) => {
+      const configHome = path.join(dir, "config-home");
+      for (const [variable, value] of Object.entries(
+        configHomeVariables(configHome),
+      ))
+        vi.stubEnv(variable, value);
+      const defaults = path.join(configHome, "alcove");
+      fs.mkdirSync(defaults, { recursive: true, mode: 0o700 });
+      if (contents !== undefined)
+        saveSigningIdentity(
+          path.join(defaults, "alcove-signing-identity.json"),
+          await generateSigningIdentity(contents),
+        );
+      const identityFile = path.join(dir, "identity.json");
+      saveSigningIdentity(identityFile, await generateSigningIdentity(name));
+      const folder = keptFolder({
+        extra: { signing: { mode: "certificate" } },
+      });
+      const files = [folder.configFile, folder.keyFile];
+      const contentsOf = () =>
+        files.map((file) => fs.readFileSync(file, "utf8"));
+      const before = contentsOf();
+      const token = {
+        ...sampleToken(FUTURE(), SFTP_ENDPOINT),
+        inviterSigningFingerprint: INVITER_FINGERPRINT,
+      };
+      const flags = { "identity-file": identityFile };
+
+      const reviewed = await review(folder, token, {
+        "review-only": true,
+        ...flags,
+      });
+      expect(contentsOf()).toEqual(before);
+      const accepted = await review(folder, token, {
+        "consent-to-terms": true,
+        ...flags,
+      });
+
+      expect(accepted.exitCodes).toEqual(reviewed.exitCodes);
+      if (name === "Agency B") {
+        expect(keptConfigurationOf(reviewed).setsCertificateSigning).toEqual({
+          identityFile: "identity.json",
+          fingerprint: expect.any(String),
+        });
+        expect(fs.readFileSync(folder.configFile, "utf8")).toContain(
+          "identity_file: identity.json",
+        );
+      } else {
+        expect(reviewed.exitCodes).toEqual([64]);
+        expect(outputOf(reviewed)).toMatchObject({
+          status: "refused",
+          reason: "keptConfiguration",
+        });
+        expect(reviewed.stderr).toContain('is bound to the name "Agency Y"');
+        expect(accepted.stderr).toContain('is bound to the name "Agency Y"');
+        expect(contentsOf()).toEqual(before);
+      }
     },
   );
 
