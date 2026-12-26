@@ -78,8 +78,10 @@ export type ConfigSettingValue =
 
 /**
  * One setting of the configuration: its `key` as the file spells it, dotted,
- * with `[N]` for an entry of a list; its `value`, absent for a credential, for
- * a `connection.server.host` a create-mode `provision` block has yet to supply,
+ * with `[N]` for an entry of a list, and with each name that holds a colon cut
+ * after its first one, so two settings whose names are cut to the same text are
+ * both listed under one key; its `value`, absent for a credential, for a
+ * `connection.server.host` a create-mode `provision` block has yet to supply,
  * and for a setting the file does not state that the run gives its own default;
  * for a credential, `secret` in place of the value; its `source`; and its
  * `problems`, absent where it has none.

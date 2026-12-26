@@ -621,7 +621,7 @@ A list of plain values is one setting, and so is a transform's `params` and the 
 
 | Member | Type | Meaning |
 | ------ | ---- | ------- |
-| `key` | string | The setting as the file spells it: snake_case keys joined by `.`, with `[N]` for the entry at index `N` of a list, such as `connection.turn[0].url`. Each key is listed once. |
+| `key` | string | The setting as the file spells it: snake_case keys joined by `.`, with `[N]` for the entry at index `N` of a list, such as `connection.turn[0].url`. A name that holds a colon is cut after its first one, since what follows can be a credential typed with no space after the colon, so two names cut to the same text, such as `http://a.example` and `http://b.example` under `about`, are both listed, each as `about.http:`. Any other key is listed once. |
 | `source` | string | One of the [setting sources](#setting-sources). |
 | `value` | optional | The value a run uses, as JSON: the configuration as parsed, so a `csv_delimiter` the file writes as `tab` is the tab character. Absent for a credential, for a `connection.server.host` a create-mode `provision` block has yet to supply, and for a setting the file does not state whose default the run supplies itself ([EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md) states each default). |
 | `secret` | optional string | Present only for a credential, in place of `value`: `present` or `absent`. |
@@ -631,7 +631,7 @@ A credential is one of these settings under `connection` (`isCredentialSetting`,
 The connection's `provider_options` and `authentication.shared_secret` are credentials too.
 No value of a credential is in the line, in any form.
 
-Each other string is the configuration's own, neither escaped for display nor cut.
+Each other string is the configuration's own, not escaped for display, and only a `key` is cut.
 The line is written as an event line is ([Sanitization](#sanitization)), each code unit outside printable ASCII as its `\uXXXX` escape, so it holds no raw control character and parses back to the same strings.
 A supervisor that shows a string escapes it for display itself.
 
