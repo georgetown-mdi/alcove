@@ -1,5 +1,7 @@
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { aggregate } from "./aggregate.mjs";
@@ -469,6 +471,63 @@ describe("window", () => {
     expect(() => cost([a, b], PRICING)).toThrow(
       "aggregates a and b cover different windows",
     );
+  });
+});
+
+describe("the step from the command line", () => {
+  async function runCost(models) {
+    const agg = await aggregateStore("a", {
+      [S1]: {
+        main: models.map((model, i) =>
+          assistant("2026-01-11T10:00:00Z", {
+            id: `msg_fixture_run_${i}`,
+            model,
+            u: usage({ output: M }),
+          }),
+        ),
+      },
+    });
+    const dir = tempDir();
+    dirs.push(dir);
+    const aggFile = path.join(dir, "store.json");
+    const pricingFile = path.join(dir, "pricing.json");
+    const out = path.join(dir, "out");
+    fs.writeFileSync(aggFile, JSON.stringify(agg));
+    fs.writeFileSync(pricingFile, JSON.stringify({ models: PRICING }));
+    const script = fileURLToPath(new URL("./cost.mjs", import.meta.url));
+    const result = spawnSync(
+      process.execPath,
+      [script, "--out-dir", out, "--pricing", pricingFile, aggFile],
+      { encoding: "utf8" },
+    );
+    return { result, out, pricingFile };
+  }
+
+  it("names each unpriced model and writes nothing", async () => {
+    const { result, out, pricingFile } = await runCost([
+      "model-a",
+      "model-unpriced",
+      "model-unpriced",
+      "model-other",
+    ]);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain(pricingFile);
+    expect(result.stderr).toContain("model-unpriced (calls: 2)");
+    expect(result.stderr).toContain("model-other (calls: 1)");
+    expect(result.stderr).toContain("run again");
+    expect(result.stdout).toBe("");
+    expect(fs.existsSync(out)).toBe(false);
+  });
+
+  it("writes its three files when every call's model is priced, a <synthetic> entry aside", async () => {
+    const { result, out } = await runCost(["model-a", "<synthetic>"]);
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
+    expect(fs.readdirSync(out).sort()).toEqual([
+      "agents.json",
+      "rollups.json",
+      "sessions-enriched.json",
+    ]);
   });
 });
 
