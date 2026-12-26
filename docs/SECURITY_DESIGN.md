@@ -479,9 +479,13 @@ The policy is the strictest under which a production build completes an exchange
 
 ## Receipt signing keys
 
-A certificate-backed receipt is third-party-verifiable proof that a specific data set flowed between the two parties (see [SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning)). That verifiability rests on a long-lived signing key per party: a P-256 keypair and a self-signed certificate stating the party's `identity`. This is separate from the shared secret, which rotates every exchange; the signing key is stable for its whole life, because a partner pins its certificate fingerprint once and every later receipt must verify against the same key. The two are kept in separate files with separate lifecycles.
+A certificate-backed receipt lets a third party check that both parties' signing keys signed the same statement. The statement holds the hash of the agreed terms and an identifier that pairs the receipt with the run's unsigned record, and each party's certificate states its name (see [SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#what-a-receipt-proves-to-a-third-party)). That verifiability rests on a long-lived signing key per party: a P-256 keypair and a self-signed certificate stating the party's `identity`. This is separate from the shared secret, which rotates every exchange; the signing key is stable for its whole life, because a partner pins its certificate fingerprint once and every later receipt must verify against the same key. The two are kept in separate files with separate lifecycles.
 
-A receipt evidences only that a specific data set flowed between these two parties, in a form a third party can verify. It does not prove where either party's data came from, that the data is accurate, or that either party met a legal or contractual duty.
+A receipt does not prove more than that to a third party:
+
+- **Not which data, or how many records, were sent.** The receipt holds a check value for the data sent in each direction. The two parties check both values during the run, but the values depend on a session key neither party keeps, so nobody can check them afterwards.
+- **Not when the exchange ran.** The date is in the unsigned record, which is its writer's own statement.
+- **Nothing about the data itself or the parties' duties.** It does not prove where either party's data came from, that the data is accurate, or that either party met a legal or contractual duty.
 
 ### Custody and persistence
 
@@ -498,7 +502,7 @@ A certificate-mode exchange or invitation with no signing key at its path is ref
 
 ### A receipt signed in the browser
 
-The hosted web application signs with a signing key kept in browser storage, made there or loaded from the command line's signing key file ([CREDENTIAL_STORAGE.md](spec/CREDENTIAL_STORAGE.md#browser-signing-identities)). A receipt it signs is the same artifact the command line signs, with the same certificate format, and shows the same things: the agreed-terms hash, a session-keyed digest of what flowed in each direction, each party's name, and the certificate each party signed with ([EXCHANGE_RECORD.md](spec/EXCHANGE_RECORD.md#signed-receipt)).
+The hosted web application signs with a signing key kept in browser storage, made there or loaded from the command line's signing key file ([CREDENTIAL_STORAGE.md](spec/CREDENTIAL_STORAGE.md#browser-signing-identities)). A receipt it signs is the same artifact the command line signs, with the same certificate format, and shows the same things: the agreed-terms hash, a check value for the data sent in each direction (which only the two parties could check, during the run), each party's name, and the certificate each party signed with ([EXCHANGE_RECORD.md](spec/EXCHANGE_RECORD.md#signed-receipt)).
 
 - **It does not state how either key is held.** Neither the certificate nor the receipt records whether a key was in browser storage, in a file, or in a container's mount, so a verifier cannot tell a browser-signed receipt from a command-line one, and a verified receipt says nothing about how well either party kept its key.
 - **What reaches the browser key.** Script running in the app's origin, or anyone who opens the browser profile in the browser, can sign receipts in this party's name. No page or script can export the private key, but someone who reads the profile's files on disk can read it, as for [the SFTP client key](#the-sftp-client-key-at-rest) (measured in Chromium for that key, not for this one).

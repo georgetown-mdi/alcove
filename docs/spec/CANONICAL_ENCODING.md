@@ -6,7 +6,7 @@ title: "Canonical Encoding for Receipts"
 
 Alcove receipts -- the [self-attested record](EXCHANGE_RECORD.md) and the
 certificate-backed non-repudiation receipt (see
-[SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#third-party-verifiable-proof-of-a-data-flow)) -- are
+[SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#what-a-receipt-proves-to-a-third-party)) -- are
 hashed and signed over a byte string. For a hash or signature to verify, every
 party that produces or checks a receipt must derive exactly the same bytes from
 the same logical object. That includes an independent third party -- an auditor
@@ -349,7 +349,7 @@ The canonical **byte** string is the **UTF-8** encoding of the canonical
 character string defined by the rules above. UTF-8 is emitted without a byte
 order mark. This byte string is what is hashed and signed; hashing and signature
 details belong to the receipt itself (see
-[SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#third-party-verifiable-proof-of-a-data-flow)).
+[SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#what-a-receipt-proves-to-a-third-party)).
 
 An implementation may produce the byte string in consecutive pieces, provided
 the pieces concatenate to exactly the byte string above. Nothing in the hashed
@@ -448,7 +448,7 @@ lands against it, are in
 
 - [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#canonical-encoding) - the Canonical
   encoding overview: what the encoding is for and what it protects against
-- [SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#third-party-verifiable-proof-of-a-data-flow) - how receipts use these bytes
+- [SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#what-a-receipt-proves-to-a-third-party) - how receipts use these bytes
 - [EXCHANGE_RECORD.md](EXCHANGE_RECORD.md) - the self-attested record whose
   commitments and agreed-terms hash are computed over these bytes
 - [EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md) - the exchange specification whose

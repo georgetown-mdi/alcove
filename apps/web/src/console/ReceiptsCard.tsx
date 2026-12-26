@@ -264,7 +264,7 @@ interface RunningRequest {
  * whose certificate it trusts, and the retention note filed with this party's
  * own record. Offered as a closed disclosure since an unsigned record fits a
  * first run and a signed receipt is for a partnered deployment that must prove
- * the exchange happened.
+ * what both parties agreed to.
  *
  * The critical behavior lives in {@link receiptsModel}, not here; this
  * component owns only the in-flight fingerprint request and its failure
@@ -615,10 +615,11 @@ export function ReceiptsCard({
       <Stack gap="md" mt="sm">
         <Text size="sm" c="dimmed">
           Every exchange writes an unsigned record of what it did, for your own
-          files. With a signed receipt, both parties also sign the same terms
-          and data-flow facts, so a third party given both signing fingerprints
-          can check them later. Set it up when your partnership needs that
-          proof.
+          files. With a signed receipt, both parties also sign the same
+          statement of the agreed terms, so a third party given both signing
+          fingerprints can check later that both agreed to them. Set it up when
+          your partnership needs that proof. A signed receipt does not show
+          which records were sent, how many, or when.
         </Text>
 
         <NativeSelect

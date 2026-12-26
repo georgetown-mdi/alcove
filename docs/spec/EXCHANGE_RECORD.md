@@ -273,7 +273,7 @@ The re-supply path is bounded accordingly. It reads the received payload as exac
 
 ## Signed receipt
 
-The certificate-backed **signed receipt** reuses this document's canonical encoding and committed-payload shape but is a *separate* artifact from the self-attested record: it is a single **signed receipt** holding facts *both parties derive byte-identically*, over which each party makes an ECDSA P-256 signature that a third party can verify against either party's view. Where the self-attested record is a per-party, salted, hiding artifact, the signed receipt is a mutually-verifiable attestation of what flowed, whose directional payload values are session-keyed MACs (see below) rather than salted commitments. The signing/exchange step that produces it, its trust model, and the fingerprint-pin-before-signature check are specified in [SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#the-signed-receipt-step), and the checks a holder runs against a stored copy in [Verifying a stored signed receipt](SIGNED_RECEIPT.md#verifying-a-stored-signed-receipt); this section fixes the byte layout so an independent implementation reproduces it.
+The certificate-backed **signed receipt** reuses this document's canonical encoding and committed-payload shape but is a *separate* artifact from the self-attested record: it is a single **signed receipt** holding facts *both parties derive byte-identically*, over which each party makes an ECDSA P-256 signature that a third party can verify against either party's view. Where the self-attested record is a per-party, salted, hiding artifact, the signed receipt is one statement both parties sign, whose directional payload values are session-keyed MACs (see below) rather than salted commitments. The two parties check those MACs against each other during the run, and nobody can check them afterwards ([What a receipt proves to a third party](SIGNED_RECEIPT.md#what-a-receipt-proves-to-a-third-party)). The signing/exchange step that produces it, its trust model, and the fingerprint-pin-before-signature check are specified in [SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#the-signed-receipt-step), and the checks a holder runs against a stored copy in [Verifying a stored signed receipt](SIGNED_RECEIPT.md#verifying-a-stored-signed-receipt); this section fixes the byte layout so an independent implementation reproduces it.
 
 ### Receipt content
 
@@ -328,14 +328,15 @@ A v2 receipt has the members of the v1 receipt above, with these differences:
 A third-party holder of the signed receipt (without the session key and without either party's retained input or result) learns:
 
 - the two parties' `identity` strings (each held in a certificate the record embeds);
-- that an exchange occurred between them under a given agreed-terms hash;
+- that both signed a receipt for an exchange under a given agreed-terms hash;
 - one party's whole linkage-terms document, from the `partnerTerms` envelope: its `identity` label; the `algorithm` and `linkageStrategy` it runs under; the `linkageFields` and `linkageKeys` it linked on and the cleaning steps declared on those fields; its `payload` declarations and `output` flags; the `legalAgreement` it declares -- that agreement's `reference` and expiry date, and its free-text `purpose` (the most identifying of all eleven: prose one party wrote stating why the two of them link data, which can name a program, a population, or an authority no other field does); and its `date`, `version`, and `deduplicate` flag. All of it is the declarations of that document, never a value from either party's data. A holder that was handed the file by the other party is handed that party's own copy, whose envelope holds the terms of the party it exchanged with;
 - the mutual, non-repudiable attestation itself -- each party's ECDSA P-256 signature binding it to the terms and this exchange;
 - the per-exchange binder, from which it can tell whether an exchange record it also holds is the record of this same run ([Pairing a receipt to one run](#pairing-a-receipt-to-one-run)) -- and nothing further: the binder is a one-way value over a session key it does not have.
 
 It does **not** learn:
 
-- payload contents -- the directional payload values are session-keyed MACs, not the data;
+- payload contents -- the directional payload values are session-keyed MACs, not the data, and the holder cannot check them against data it is shown;
+- how many records were sent or matched, or when the exchange ran -- the signed content states neither;
 - payload presence, from the MAC itself -- the no-data direction is a session-keyed MAC, not a public constant, so a holder cannot tell an empty direction from a non-empty one there, nor recover a low-entropy payload by brute force (both require the session key, which the record never holds). The carried partner terms are the exception the bullet above states: a holder reads that party's `payload.send` and `payload.receive` declarations and `output` flags in full, so it can tell whether that party declared any payload;
 - any private key -- only public certificates travel in the record.
 
@@ -343,7 +344,7 @@ The session key, the per-direction MAC keys, and the flowing data all stay off t
 
 ### Pairing a receipt to one run
 
-A verified verdict on a signed receipt establishes who signed it and that the signed content -- the agreed-terms hash, the two directional payload MACs, and the per-exchange binder -- was signed by both named parties. On its own that does not say *which* run of a partnership the receipt attests. Recurring runs under the same agreed terms produce a byte-identical agreed-terms hash and hold the same two certificates, and the two content fields that do vary per run -- the binder and the payload MACs -- are [reported, not recomputed](SIGNED_RECEIPT.md#verifying-a-stored-signed-receipt), an offline verifier having neither the session key they derive from nor the data the MACs cover.
+A verified verdict on a signed receipt establishes who signed it and that the signed content -- the agreed-terms hash, the two directional payload MACs, and the per-exchange binder -- was signed by both named parties. On its own that does not say *which* run of a partnership the receipt attests. Recurring runs under the same agreed terms produce a byte-identical agreed-terms hash and hold the same two certificates, and the content fields that do vary per run are not recomputed: an offline verifier does not have the session key they derive from. The binder is [reported and compared](SIGNED_RECEIPT.md#verifying-a-stored-signed-receipt), and the payload MACs are not checked at all.
 
 What pairs a receipt to one run is the **`receiptBinder`** the [exchange record](#record-fields) repeats: the same 32-byte value the receipt content's `binder` holds, written verbatim into the record of the exchange that produced that receipt. Both parties derive it from the run's session key with the initiator-role label, so both records hold the same value; a different run has a different session key and so a different value. A verifier handed a receipt and a record -- `alcove record verify` with both artifacts, the web app's verify view with both loaded, or a third party given the two files -- compares the two and reports one of four outcomes:
 
@@ -364,11 +365,11 @@ The record's own per-exchange [binding nonce](#record-fields) is not this value 
 
 The receipt is a separate artifact from the record and binds neither the record, nor its commitments, nor its result-size field -- for a [count-only run](#count-only-psi-c-records) or any other. Its content is the agreed-terms hash, the two directional payload MACs, and the per-exchange binder, and nothing else. For a count-only run those three resolve as follows.
 
-- The agreed-terms hash binds `algorithm: psi-c` along with the rest of the agreed terms, the algorithm being a mandatory-consistency term both parties fold into the same hash. The receipt is therefore third-party-verifiable evidence that this exchange was agreed on and conducted as count-only.
+- The agreed-terms hash binds `algorithm: psi-c` along with the rest of the agreed terms, the algorithm being a mandatory-consistency term both parties fold into the same hash. The receipt is therefore third-party-verifiable evidence that both parties agreed on a count-only exchange. It is not evidence that the run was conducted as one: only the payload MACs depend on what was sent, and a third party cannot check them.
 - Both directional payload MACs are taken over the empty committed payload, computed and recorded exactly as a populated direction's would be. A holder without the session key cannot distinguish an empty direction from a populated one, so the receipt does not disclose that no payload flowed.
 - The count itself is not part of the receipt content and is not added to it. The content admits only facts both parties derive byte-identically, and the count is not one: in a one-sided run only the receiver holds it, and in a both-entitled run the sender holds it as the receiver's report rather than as its own derivation. The same rule already excludes the association-table pairing.
 
-A count-only receipt therefore attests what was agreed on and that an exchange occurred under it -- not what the count was. A party that needs the count itself third-party-attested has no artifact here that supplies it.
+A count-only receipt therefore attests what was agreed on -- not how the run was conducted, nor what the count was. Its binder pairs it with one run's record. A party that needs the count itself third-party-attested has no artifact here that supplies it.
 
 ## Record and verification-keys files
 
