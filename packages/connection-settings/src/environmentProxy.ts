@@ -60,6 +60,18 @@ const LOOPBACK_HOSTS = [
   "::1",
 ];
 
+/**
+ * Every connection direct: `no_proxy: "*"` excepts every host, so the address
+ * is never dialed. Installed before any proxy of ours: a proxy Node installed
+ * at startup, under `NODE_USE_ENV_PROXY=1` or `--use-env-proxy`, stays for each
+ * scheme a later call names none for.
+ */
+const DIRECT = {
+  http_proxy: "http://direct.invalid",
+  https_proxy: "http://direct.invalid",
+  no_proxy: "*",
+};
+
 /** The statuses a proxy answers with when it blocks a host or cannot reach it:
  * any other answer to a plain request counts as the host's own. */
 const PROXY_FAILURE_STATUSES: ReadonlySet<number> = new Set([
@@ -282,29 +294,37 @@ const CHANNELS = [
 /**
  * Send this process's HTTP, HTTPS and WebSocket connections through the proxy
  * the environment names, the hosts in `NO_PROXY` and {@link LOOPBACK_HOSTS}
- * excepted. Does nothing
- * where no variable names one, `NODE_USE_ENV_PROXY` is `0`, or a call before it
- * is in effect. Returns the function that undoes it.
+ * excepted, and directly where it names none that is usable or
+ * `NODE_USE_ENV_PROXY` is `0`, whatever proxy Node installed at startup. Does
+ * nothing where no proxy variable is set or a call before it is in effect.
+ * Returns the function that undoes it.
  *
- * Node applies `NODE_USE_ENV_PROXY=1` itself before any of this runs, and ends
- * the process there on a value it cannot parse.
+ * Node applies its own switches before any of this runs, and ends the process
+ * there on a value it cannot parse.
  */
 export function useEnvironmentProxy(): () => void {
   const env = process.env;
-  if (active !== undefined || env.NODE_USE_ENV_PROXY === "0")
-    return () => undefined;
+  if (active !== undefined) return () => undefined;
   const https = readVariable(env, HTTPS_NAMES);
   const http = readVariable(env, HTTP_NAMES);
   if (https.length === 0 && http.length === 0) return () => undefined;
-  const restore = withoutVariables([...HTTPS_NAMES, ...HTTP_NAMES], () =>
-    setGlobalProxyFromEnv({
+  const off = env.NODE_USE_ENV_PROXY === "0";
+  const restore = withoutVariables([...HTTPS_NAMES, ...HTTP_NAMES], () => {
+    const direct = setGlobalProxyFromEnv(DIRECT);
+    if (off) return direct;
+    const own = setGlobalProxyFromEnv({
       https_proxy: https[0]?.proxy?.url,
       http_proxy: http[0]?.proxy?.url,
       no_proxy: [env["no_proxy"] || env["NO_PROXY"], ...LOOPBACK_HOSTS]
         .filter(Boolean)
         .join(","),
-    }),
-  );
+    });
+    return () => {
+      own();
+      direct();
+    };
+  });
+  if (off) return restore;
   active = {
     secure: [...https, ...http],
     plain: http,

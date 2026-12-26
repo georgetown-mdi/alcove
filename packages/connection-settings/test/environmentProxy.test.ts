@@ -3,13 +3,16 @@ import http from "node:http";
 import https from "node:https";
 import net from "node:net";
 import tls from "node:tls";
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
 
 import {
   PROXIED_HOST,
   PROXIED_IPV6,
   PROXY_VARIABLES,
   startConnectProxy,
+  withoutProxyVariables,
 } from "@alcove/testkit/connectProxy";
 import { loopbackTlsCert } from "@alcove/testkit/loopbackTlsCert";
 import type { AddressInfo } from "node:net";
@@ -60,7 +63,7 @@ function getStatus(url: string): Promise<number | undefined> {
   });
 }
 
-const listen = (server: Server): Promise<void> =>
+const listen = (server: net.Server): Promise<void> =>
   new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const portOf = (server: Server | undefined): number =>
   (server?.address() as AddressInfo).port;
@@ -251,6 +254,23 @@ test.each([
   },
 );
 
+test.each(["agency.example", ".agency.example"])(
+  "NO_PROXY=%s covers agency.example and the hosts under it",
+  async (entry) => {
+    proxy = await startConnectProxy({ refuse: true });
+    useProxy({ HTTP_PROXY: `http://${proxy.address}`, NO_PROXY: entry });
+
+    for (const host of ["agency.example", "vault.agency.example"]) {
+      await fetch(`http://${host}/`).catch(() => undefined);
+      await dialWebSocket(`ws://${host}/`);
+    }
+
+    expect(proxy.reached).toEqual([]);
+    expect((await fetch("http://notagency.example/")).status).toBe(403);
+    expect(proxy.reached).toEqual(["notagency.example"]);
+  },
+);
+
 // The limit docs/CLI.md states beside NO_PROXY.
 test("fetch reaches another 127 address through the proxy unless NO_PROXY lists it", async () => {
   proxy = await startConnectProxy({ refuse: true });
@@ -433,3 +453,100 @@ test("with no variable set, nothing is observed or stated", async () => {
   expect(notices).toEqual([]);
   expect(proxyFailureSteps()).toEqual([]);
 });
+
+const HTTP_CLIENTS = [
+  "fetch-http.test",
+  "websocket-plain.test",
+  "node-http.test",
+];
+const HTTPS_CLIENTS = [
+  "fetch-https.test:443",
+  "websocket-secure.test:443",
+  "node-https.test:443",
+];
+
+// Node takes both of these at startup, and neither is a proxy address here.
+const socks5 = (address: string): string => `socks5://${address}`;
+const emptyQuery = (address: string): string => `http://${address}?`;
+
+test.each([
+  {
+    setting: "no usable proxy",
+    variables: (refused: string) => ({
+      HTTPS_PROXY: socks5(refused),
+      HTTP_PROXY: socks5(refused),
+    }),
+    proxied: [],
+  },
+  {
+    setting: "no usable proxy, an empty query",
+    variables: (refused: string) => ({
+      HTTPS_PROXY: emptyQuery(refused),
+      HTTP_PROXY: emptyQuery(refused),
+    }),
+    proxied: [],
+  },
+  {
+    setting: "a usable HTTPS_PROXY alone",
+    variables: (refused: string, good: string) => ({
+      HTTPS_PROXY: good,
+      HTTP_PROXY: emptyQuery(refused),
+    }),
+    proxied: HTTPS_CLIENTS,
+  },
+  {
+    // node:https reads HTTPS_PROXY alone, so it goes direct.
+    setting: "a usable HTTP_PROXY alone",
+    variables: (refused: string, good: string) => ({
+      HTTPS_PROXY: emptyQuery(refused),
+      HTTP_PROXY: good,
+    }),
+    proxied: [...HTTP_CLIENTS, ...HTTPS_CLIENTS.slice(0, 2)],
+  },
+  {
+    setting: "NODE_USE_ENV_PROXY=0 and --use-env-proxy",
+    variables: (_refused: string, good: string) => ({
+      HTTPS_PROXY: good,
+      HTTP_PROXY: good,
+      NODE_USE_ENV_PROXY: "0",
+      NODE_OPTIONS: "--use-env-proxy",
+    }),
+    proxied: [],
+  },
+])(
+  "a proxy Node installed at startup is replaced: $setting",
+  async ({ variables, proxied }) => {
+    let refusedConnections = 0;
+    const refused = net.createServer((socket) => {
+      refusedConnections += 1;
+      socket.destroy();
+    });
+    await listen(refused);
+    proxy = await startConnectProxy({ refuse: true });
+
+    const child = spawn(
+      process.execPath,
+      [fileURLToPath(new URL("startupProxyChild.ts", import.meta.url))],
+      {
+        env: {
+          ...withoutProxyVariables(process.env),
+          NODE_USE_ENV_PROXY: "1",
+          NODE_OPTIONS: "",
+          ...variables(
+            `127.0.0.1:${(refused.address() as AddressInfo).port}`,
+            `http://${proxy.address}`,
+          ),
+        },
+        stdio: "ignore",
+        timeout: 30_000,
+      },
+    );
+    const exitCode = await new Promise((resolve) => child.on("exit", resolve));
+    refused.close();
+
+    expect(exitCode).toBe(0);
+    expect(refusedConnections).toBe(0);
+    expect([...proxy.reached].sort()).toEqual([...proxied].sort());
+  },
+  40_000,
+);

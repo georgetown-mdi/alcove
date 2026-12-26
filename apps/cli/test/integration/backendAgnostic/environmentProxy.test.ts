@@ -1,16 +1,24 @@
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import tls from "node:tls";
 
 import { afterEach, beforeEach, expect, test } from "vitest";
 import YAML from "yaml";
 
 import {
+  AUTHENTICATION_FAILED_EXIT_CODE,
   CHECK_PROBLEMS_EXIT_CODE,
   UNAVAILABLE_EXIT_CODE,
 } from "@alcove/cli-contract";
 import { startConnectProxy } from "@alcove/testkit/connectProxy";
 import type { ConnectProxy } from "@alcove/testkit/connectProxy";
+import {
+  loopbackTlsCert,
+  requireLoopbackTlsCert,
+} from "@alcove/testkit/loopbackTlsCert";
+import type { AddressInfo } from "node:net";
 
 import { saveKeyFile } from "../../../src/keyFile";
 import { startCli } from "../../cliProcess";
@@ -18,7 +26,8 @@ import type { FinishedCli } from "../../cliProcess";
 
 /**
  * The network's proxy as an operator meets it: `alcove` as a process under
- * HTTPS_PROXY or HTTP_PROXY, against a proxy that refuses every connection.
+ * HTTPS_PROXY or HTTP_PROXY, against a proxy that refuses every connection, and
+ * under Node's own proxy switches.
  * What goes through the proxy and what does not is measured on the shared
  * module (packages/connection-settings/test/environmentProxy.test.ts).
  */
@@ -133,6 +142,10 @@ const inUse = (variable: string): string =>
   `which ${variable} names. If a host must be reached directly, list it in ` +
   "NO_PROXY.";
 
+const notAProxy =
+  "HTTPS_PROXY does not hold the address of a proxy, so it is not used. " +
+  "Set it to an address such as http://proxy.example:8080, or unset it.";
+
 const failed = (host: string, port: number, variable: string): string =>
   `The connection to ${host}:${port} went through the proxy ` +
   `${proxy.address}, which ${variable} names. Check that the proxy allows ` +
@@ -222,12 +235,9 @@ test.each([
 
     const ran = await run(exchange, { HTTPS_PROXY: value });
 
-    const sentence =
-      "HTTPS_PROXY does not hold the address of a proxy, so it is not used. " +
-      "Set it to an address such as http://proxy.example:8080, or unset it.";
     expect(ran.exitCode, ran.log).toBe(UNAVAILABLE_EXIT_CODE);
-    expect(ran.log).toContain(`[WARN] [proxy] ${sentence}`);
-    expect(ran.log).toContain(`\n${sentence}`);
+    expect(ran.log).toContain(`[WARN] [proxy] ${notAProxy}`);
+    expect(ran.log).toContain(`\n${notAProxy}`);
     expect(`${ran.log}${ran.stderr}`).not.toContain("    at ");
   },
   DEADLINE_MS + 10_000,
@@ -250,4 +260,110 @@ test(
       );
   },
   2 * DEADLINE_MS + 10_000,
+);
+
+/** A listener standing where the proxy would be, and a coordination server
+ * whose certificate nothing here trusts, each counting its connections. */
+async function startRecorder(
+  server: net.Server,
+): Promise<{ port: number; connections: () => number; close: () => void }> {
+  let connections = 0;
+  server.on("connection", (socket) => {
+    connections += 1;
+    socket.on("error", () => {});
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    port: (server.address() as AddressInfo).port,
+    connections: () => connections,
+    close: () => void server.close(),
+  };
+}
+
+const startUntrustedServer = () =>
+  startRecorder(tls.createServer(requireLoopbackTlsCert()));
+
+const webrtcAt = (port: number) => ({
+  ...webrtc,
+  server: { host: "127.0.0.1", port, path: "/api" },
+});
+
+const socks = (listener: string): string =>
+  `socks5://proxyuser:${PASSWORD}@${listener}`;
+
+// Node installs its own proxy from these before alcove runs, a socks5 one
+// included.
+test.skipIf(loopbackTlsCert === null).each([
+  {
+    setting: "NODE_USE_ENV_PROXY=1 and a socks5 address",
+    switches: { NODE_USE_ENV_PROXY: "1" },
+    value: socks,
+  },
+  {
+    setting: "NODE_USE_ENV_PROXY=1 and a password holding a slash",
+    switches: { NODE_USE_ENV_PROXY: "1" },
+    value: (listener: string) =>
+      `socks5://${listener}/${PASSWORD}@proxy.invalid:1080`,
+  },
+  {
+    setting: "--use-env-proxy and a socks5 address",
+    switches: { NODE_OPTIONS: "--use-env-proxy" },
+    value: socks,
+  },
+])(
+  "a value said not to be used is not used under $setting",
+  async ({ switches, value }) => {
+    const listener = await startRecorder(
+      net.createServer((socket) => socket.destroy()),
+    );
+    const coordination = await startUntrustedServer();
+    try {
+      writeConfig(webrtcAt(coordination.port));
+
+      const ran = await run(exchange, {
+        ...switches,
+        HTTPS_PROXY: value(`127.0.0.1:${listener.port}`),
+      });
+
+      expect(listener.connections()).toBe(0);
+      expect(ran.log).toContain(`[WARN] [proxy] ${notAProxy}`);
+      expect(ran.exitCode, ran.log).toBe(AUTHENTICATION_FAILED_EXIT_CODE);
+      expect(ran.log).toContain("certificate check reported: ");
+      // The run's own dial, then the certificate check.
+      expect(coordination.connections()).toBe(2);
+    } finally {
+      listener.close();
+      coordination.close();
+    }
+  },
+  DEADLINE_MS + 10_000,
+);
+
+test.skipIf(loopbackTlsCert === null)(
+  "NODE_USE_ENV_PROXY=0 turns the proxy off where --use-env-proxy is set too",
+  async () => {
+    const working = await startConnectProxy();
+    const coordination = await startUntrustedServer();
+    try {
+      writeConfig(webrtcAt(coordination.port));
+      const address = `http://proxyuser:${PASSWORD}@${working.address}`;
+
+      const ran = await run(exchange, {
+        NODE_USE_ENV_PROXY: "0",
+        NODE_OPTIONS: "--use-env-proxy",
+        HTTPS_PROXY: address,
+        HTTP_PROXY: address,
+      });
+
+      expect(working.reached).toEqual([]);
+      expect(ran.exitCode, ran.log).toBe(AUTHENTICATION_FAILED_EXIT_CODE);
+      expect(ran.log).toContain("certificate check reported: ");
+      expect(coordination.connections()).toBe(2);
+      expect(ran.log).not.toMatch(/\[proxy\]|NO_PROXY/);
+    } finally {
+      coordination.close();
+      await working.close();
+    }
+  },
+  DEADLINE_MS + 10_000,
 );
