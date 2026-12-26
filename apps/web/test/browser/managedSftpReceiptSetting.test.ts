@@ -70,7 +70,7 @@ declare module "vitest/internal/browser" {
 
 /** The inactivity limit of a run that is to be refused, which also bounds how
  * long its close waits for the partner to read its last message
- * (docs/spec/FILE_SYNC.md, Phase 3); unset, the run keeps the default. */
+ * (docs/spec/FILE_SYNC_RUN.md, Phase 3); unset, the run keeps the default. */
 const refusedRun = vi.hoisted(() => ({
   inactivityTimeoutMs: undefined as number | undefined,
 }));
