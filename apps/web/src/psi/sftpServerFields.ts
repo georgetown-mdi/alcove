@@ -37,7 +37,7 @@ const SFTP_URL_SCHEME = /^(sftp|ssh):\/\//i;
 
 const AT_SIGN_AFTER_ADDRESS = /^[^/]*\/\/[^/]*\/.*@/s;
 
-const CONTROL_CHARACTER = /\p{Cc}/u;
+const LINE_BREAK_OR_CONTROL = /[\p{Cc}\p{Zl}\p{Zp}]/u;
 
 /** The connection fields a pasted `sftp://` or `ssh://` URL states, or null when
  * the input is not such a URL or its parser refuses it. Also null when it holds
@@ -47,7 +47,7 @@ const CONTROL_CHARACTER = /\p{Cc}/u;
  * leaving the rest of the password in the directory. */
 function sftpUrlFieldsOf(input: string): SftpUrlFields | null {
   if (!SFTP_URL_SCHEME.test(input.trim())) return null;
-  if (CONTROL_CHARACTER.test(input.trim())) return null;
+  if (LINE_BREAK_OR_CONTROL.test(input.trim())) return null;
   if (AT_SIGN_AFTER_ADDRESS.test(input.trim())) return null;
   try {
     return parseSftpUrl(input);
@@ -79,7 +79,7 @@ export function readPastedSftpAddress(
   if (parsed === null)
     return SFTP_URL_SCHEME.test(pasted.trim()) ||
       pasted.includes("@") ||
-      CONTROL_CHARACTER.test(pasted.trim())
+      LINE_BREAK_OR_CONTROL.test(pasted.trim())
       ? "refused"
       : undefined;
   return {

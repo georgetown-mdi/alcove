@@ -30,6 +30,8 @@ describe("readPastedSftpAddress", () => {
     "sftp://ana@sftp.example.org\nhunter2",
     "sftp://ana@sftp.example.org/drop\r\n\thunter2",
     "sftp.example.org\nhunter2",
+    "sftp://ana@sftp.example.org/drop\u2028hunter2",
+    "sftp.example.org\u2029hunter2",
   ])("refuses %j, whose password would end up in a field", (pasted) => {
     expect(readPastedSftpAddress(pasted)).toBe("refused");
   });
