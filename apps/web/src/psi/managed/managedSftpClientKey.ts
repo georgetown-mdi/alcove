@@ -96,18 +96,21 @@ export async function createManagedSftpExchange(
 /**
  * Save the exchange a completed run offered to keep: an SFTP one with a client
  * key generated for it ({@link createManagedSftpExchange}), returning its
- * `authorized_keys` line, and any other through `createManagedExchange`.
+ * `authorized_keys` line, and any other through `createManagedExchange`, with
+ * the API token of the TURN key its own relay names where one is given. An SFTP
+ * exchange uses no relay server, so its save stores no token.
  *
  * @throws what the save it takes throws.
  */
 export async function depositManagedExchange(
   fields: NewManagedExchange,
+  turnProviderToken?: string,
 ): Promise<{ authorizedKeysLine?: string }> {
   if (fields.sftpRelayUrl !== undefined) {
     const { authorizedKeysLine } = await createManagedSftpExchange(fields);
     return { authorizedKeysLine };
   }
-  await createManagedExchange(fields);
+  await createManagedExchange(fields, turnProviderToken);
   return {};
 }
 

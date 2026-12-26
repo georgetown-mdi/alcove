@@ -302,6 +302,7 @@ import { sampleInviterFile } from "./sampleData";
 import { PRE_RUN_TRUST_FOOTER, partnerResultOf } from "./trustFooter";
 import { recordSampleInvitation } from "./sampleInvitationRecord";
 
+import { turnTokenSave, turnTokenToSave } from "./oneOffTurnKey";
 import { useBeforeUnloadPrompt, useUnloadGuard } from "./useUnloadGuard";
 import { AgreementTab } from "./AgreementTab";
 import { WorkShell } from "./WorkShell";
@@ -1086,8 +1087,9 @@ export function InviterScreen() {
       defaultRelayOn: false,
     }),
   );
-  // The exchange's Cloudflare TURN key. Its token is held here alone, for the
-  // run: the read returns the key id without it, and the run's end drops it.
+  // The exchange's Cloudflare TURN key. Its token is held here alone: the read
+  // returns the key id without it, and it is dropped when the run fails or the
+  // person leaves the finished run, which offers to save it.
   const [turnKeyText, setTurnKeyText] =
     useState<TurnProviderText>(NO_TURN_KEY_TEXT);
   const changeTurnKey = (change: Partial<TurnProviderText>) =>
@@ -1643,6 +1645,10 @@ export function InviterScreen() {
     turnToken: {
       token: turnKeyText.token,
       dropToken: () => changeTurnKey({ token: "" }),
+      saveOffered:
+        section === "share" &&
+        !demoActive &&
+        runNeedsTurnToken(invitationMinted),
     },
     ...(committedHostedSftp !== undefined && {
       hostedSftp: {
@@ -1785,7 +1791,11 @@ export function InviterScreen() {
       rotatedSecret === undefined
     )
       return;
-    dispatch({ type: "manage-offer-started" });
+    const turnToken = turnTokenSave(minted, turnKeyText.token);
+    dispatch({
+      type: "manage-offer-started",
+      ...(turnToken !== undefined && { turnToken }),
+    });
     try {
       const endpoint = minted.connectionEndpoint;
       // An SFTP exchange keeps the connection its run signed in over and the
@@ -1859,9 +1869,11 @@ export function InviterScreen() {
           },
           Date.now(),
         ),
+        turnTokenToSave(carried, turnKeyText.token),
       );
       dispatch({
         type: "manage-offer-deposited",
+        ...(turnToken !== undefined && { turnToken }),
         ...(authorizedKeysLine !== undefined && { authorizedKeysLine }),
       });
     } catch (error) {
@@ -3732,7 +3744,10 @@ export function InviterScreen() {
                   status={manageOffer.status}
                   refusal={manageOffer.refusal}
                   sftp={transport === "sftp"}
-                  turnKey={runNeedsTurnToken(invitationMinted)}
+                  turnToken={
+                    manageOffer.turnToken ??
+                    turnTokenSave(invitationMinted, turnKeyText.token)
+                  }
                   {...(manageOffer.status === "deposited" &&
                     manageOffer.authorizedKeysLine !== undefined && {
                       authorizedKeysLine: manageOffer.authorizedKeysLine,

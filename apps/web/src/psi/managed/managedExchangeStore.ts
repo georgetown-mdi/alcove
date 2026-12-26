@@ -416,10 +416,16 @@ function transactionFailure(error: DOMException | null | undefined): Error {
  * alongside the write ({@link requestPersistentStorage}). Returns the persisted
  * record, including its assigned `id`.
  *
+ * `turnProviderToken`, the API token of the TURN key the record's own relay
+ * names, is stored beside the record in the same transaction
+ * ({@link keepTurnProviderTokenBeside}), so neither is stored where either
+ * write fails.
+ *
  * @throws {ZodError} if the fields do not form a valid record.
  */
 export async function createManagedExchange(
   fields: NewManagedExchange,
+  turnProviderToken?: string,
 ): Promise<ManagedExchangeRecord> {
   const record = buildManagedExchangeRecord(fields);
   // Fired, not awaited: the request must be made before the record lands, but a
@@ -427,7 +433,25 @@ export async function createManagedExchange(
   // pending grant must neither delay nor fail the create (the helper never
   // rejects; the grant is never assumed).
   void requestPersistentStorage();
-  await writeRecord((records) => records.add(record));
+  if (turnProviderToken === undefined) {
+    await writeRecord((records) => records.add(record));
+    return record;
+  }
+  await runTransaction(
+    [MANAGED_EXCHANGE_STORE_NAME, MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME],
+    "readwrite",
+    ({ store }) => {
+      store(MANAGED_EXCHANGE_STORE_NAME).add(record);
+      keepTurnProviderTokenBeside(
+        store(MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME),
+        record.id,
+        {},
+        record,
+        turnProviderToken,
+      );
+      return () => undefined;
+    },
+  );
   return record;
 }
 

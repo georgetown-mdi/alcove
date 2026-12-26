@@ -245,6 +245,7 @@ import {
   TURN_KEY_UNFINISHED_TEXT,
   TURN_TOKEN_CLEARED_SINCE_CONTINUE,
 } from "./TurnProviderFields";
+import { turnTokenSave, turnTokenToSave } from "./oneOffTurnKey";
 import { AcceptorCleaningStep } from "./AcceptorCleaningStep";
 import { AcceptorColumnsStep } from "./AcceptorColumnsStep";
 import { AcceptorExchangeSection } from "./AcceptorExchangeSection";
@@ -480,8 +481,9 @@ function AcceptorInvitationScreen({
     : allowedRelayLines.ok
       ? allowedRelayLines.entries
       : undefined;
-  // The exchange's Cloudflare TURN key. Its token is held here alone, for the
-  // run: no action or launch carries it, and the run's end drops it.
+  // The exchange's Cloudflare TURN key. Its token is held here alone: no action
+  // or launch includes it, and it is dropped when the run fails or the person
+  // leaves the finished run, which offers to save it.
   const [turnKeyText, setTurnKeyText] =
     useState<TurnProviderText>(NO_TURN_KEY_TEXT);
   const setTurnToken = (token: string) =>
@@ -1382,6 +1384,8 @@ function AcceptorInvitationScreen({
     turnToken: {
       token: turnKeyText.token,
       dropToken: () => setTurnToken(""),
+      saveOffered:
+        step === "launched" && !sampleInUse && runNeedsTurnToken(launched),
     },
     ...(committedHostedSftp !== undefined && {
       hostedSftp: {
@@ -1802,7 +1806,11 @@ function AcceptorInvitationScreen({
         allowedRelays: undefined,
       };
     else return;
-    dispatch({ type: "manage-offer-started" });
+    const turnToken = turnTokenSave(launched, turnKeyText.token);
+    dispatch({
+      type: "manage-offer-started",
+      ...(turnToken !== undefined && { turnToken }),
+    });
     try {
       const retiredInvitationSecret =
         await invitationHistoryEntry(invitationToken);
@@ -1839,9 +1847,11 @@ function AcceptorInvitationScreen({
           },
           Date.now(),
         ),
+        turnTokenToSave(carried, turnKeyText.token),
       );
       dispatch({
         type: "manage-offer-deposited",
+        ...(turnToken !== undefined && { turnToken }),
         ...(authorizedKeysLine !== undefined && { authorizedKeysLine }),
       });
     } catch (error) {
@@ -2745,7 +2755,10 @@ function AcceptorInvitationScreen({
                   status={manageOffer.status}
                   refusal={manageOffer.refusal}
                   sftp={decode.invitation.endpoint.channel === "sftp"}
-                  turnKey={runNeedsTurnToken(launched)}
+                  turnToken={
+                    manageOffer.turnToken ??
+                    turnTokenSave(launched, turnKeyText.token)
+                  }
                   {...(manageOffer.status === "deposited" &&
                     manageOffer.authorizedKeysLine !== undefined && {
                       authorizedKeysLine: manageOffer.authorizedKeysLine,

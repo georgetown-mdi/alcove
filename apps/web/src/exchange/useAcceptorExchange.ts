@@ -59,6 +59,7 @@ import { oneOffRunRelayPlan } from "./oneOffTurnKey";
 import { openHostedSftpRun } from "./hostedSftpRun";
 import { prepareAcceptorExchange } from "./acceptorExchange";
 import { useFailedRunRecord } from "./useFailedRunRecord";
+import { useFinishedRunTurnToken } from "./useFinishedRunTurnToken";
 
 import type {
   AcceptableInvitation,
@@ -464,6 +465,8 @@ export function useAcceptorExchange({
     };
   }, [outputs]);
 
+  useFinishedRunTurnToken(outputs !== undefined, rotatedSecret, turnToken);
+
   function dropRunSecrets() {
     hostedSftp?.dropPassword();
     turnToken?.dropToken();
@@ -812,7 +815,7 @@ export function useAcceptorExchange({
       setRun,
       setOutputs: (next) => {
         setOutputs(next);
-        dropRunSecrets();
+        hostedSftp?.dropPassword();
       },
       setRotatedSecret,
       setWarnings,

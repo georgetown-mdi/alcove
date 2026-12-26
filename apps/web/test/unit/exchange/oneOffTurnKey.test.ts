@@ -5,11 +5,15 @@ import {
   TURN_PROVIDER_KEY_ID_LABEL,
   providerTurnMintError,
 } from "@psi/transport/providerTurn";
+import {
+  oneOffRunRelayPlan,
+  turnTokenSave,
+  turnTokenToSave,
+} from "@exchange/oneOffTurnKey";
 import { PROVIDER_TURN_CREDENTIAL_TTL_SECONDS } from "@alcove/core/turnProvider";
 import { exchangeConnectionRead } from "@recurring/managedConnectionSettingsModel";
 import { failureFor } from "@exchange/runFailure";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { oneOffRunRelayPlan } from "@exchange/oneOffTurnKey";
 
 import type { ExchangeSeat } from "@exchange/exchangeRun";
 import type { OwnRelay } from "@psi/transport/ownRelaySetting";
@@ -162,6 +166,54 @@ function changeStep(failure: RunFailure, seat: ExchangeSeat) {
   expect(failure.message).not.toContain("Change connection settings");
   return failure.changeTurnKeyStep;
 }
+
+describe("the token a save of a finished one-off run stores", () => {
+  test("is the typed one, trimmed, where the saved exchange mints with it", () => {
+    expect(turnTokenToSave({ ownRelay: OWN_RELAY }, ` ${TOKEN} `)).toBe(TOKEN);
+  });
+
+  test.each([
+    ["an SFTP exchange, which keeps no relay", {}],
+    [
+      "a relay naming no key",
+      { ownRelay: { ...OWN_RELAY, provider: undefined } },
+    ],
+    [
+      "Allowed relays that leave Cloudflare out",
+      { ownRelay: OWN_RELAY, allowedRelays: ["relay.example.org"] },
+    ],
+  ])("is none for %s", (_case, settings) => {
+    expect(turnTokenToSave(settings, TOKEN)).toBeUndefined();
+  });
+
+  test("is none once the page has dropped it", () => {
+    expect(turnTokenToSave({ ownRelay: OWN_RELAY }, "")).toBeUndefined();
+  });
+});
+
+describe("what a save of a finished one-off run does with the token", () => {
+  test.each([
+    ["stored", "held", TOKEN],
+    ["not-held", "dropped", ""],
+  ])("is %s where the page has %s it", (expected, _case, typed) => {
+    expect(turnTokenSave({ ownRelay: OWN_RELAY }, typed)).toBe(expected);
+  });
+
+  test.each([
+    ["an SFTP exchange, which keeps no relay", {}],
+    [
+      "a relay naming no key",
+      { ownRelay: { ...OWN_RELAY, provider: undefined } },
+    ],
+    [
+      "Allowed relays that leave Cloudflare out",
+      { ownRelay: OWN_RELAY, allowedRelays: ["relay.example.org"] },
+    ],
+  ])("is nothing for %s", (_case, settings) => {
+    expect(turnTokenSave(settings, TOKEN)).toBeUndefined();
+    expect(turnTokenSave(settings, "")).toBeUndefined();
+  });
+});
 
 describe("the alert of a one-off run its TURN key stopped", () => {
   test.each<ExchangeSeat>(["inviter", "acceptor"])(

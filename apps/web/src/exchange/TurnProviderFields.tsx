@@ -30,6 +30,12 @@ export const TURN_PROVIDER_TOKEN_AT_REST =
 
 /** What the token field of a one-off exchange states instead. */
 export const TURN_PROVIDER_TOKEN_ONE_OFF =
+  "The token is saved only if you save this exchange as a recurring one " +
+  "after it runs.";
+
+/** What the token field of an invitation waited on again after a reload
+ * states, whose run offers no save. */
+export const TURN_PROVIDER_TOKEN_RESUMED =
   "The token is not saved. This page clears it when the run ends.";
 
 /** Beside the disabled Continue of an accept whose key id or token cannot be
@@ -40,8 +46,8 @@ export const TURN_KEY_UNFINISHED_TEXT =
 
 /** On the review step, where Start returned to it for a token. */
 export const TURN_TOKEN_CLEARED_SINCE_CONTINUE =
-  "The TURN key's API token was cleared when the last run ended. Enter it " +
-  "again above, then choose Continue.";
+  "The TURN key's API token was cleared after the last run. Enter it again " +
+  "above, then choose Continue.";
 
 /** The line where a one-off exchange names no key. */
 const NO_TURN_KEY_SET = "No Cloudflare TURN key set.";

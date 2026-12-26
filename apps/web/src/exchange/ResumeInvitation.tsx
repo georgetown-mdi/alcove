@@ -33,7 +33,7 @@ import {
   usePendingInvitationRecord,
 } from "./pendingInvitation";
 import { InviterExchangeSection } from "./InviterExchangeSection";
-import { TURN_PROVIDER_TOKEN_ONE_OFF } from "./TurnProviderFields";
+import { TURN_PROVIDER_TOKEN_RESUMED } from "./TurnProviderFields";
 import { TopBar } from "./TopBar";
 import { WorkShell } from "./WorkShell";
 import { timelineSteps } from "./exchangeRun";
@@ -266,7 +266,7 @@ export function ResumeInvitationOffer({
           <PasswordInput
             ref={tokenField}
             label={TURN_PROVIDER_TOKEN_LABEL}
-            description={TURN_PROVIDER_TOKEN_ONE_OFF}
+            description={TURN_PROVIDER_TOKEN_RESUMED}
             autoComplete="off"
             visibilityToggleFocusable
             value={turnToken}

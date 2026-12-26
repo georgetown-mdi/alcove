@@ -58,6 +58,7 @@ import { buildRunEvents } from "./runEvents";
 import { oneOffRunRelayPlan } from "./oneOffTurnKey";
 import { openHostedSftpRun } from "./hostedSftpRun";
 import { useFailedRunRecord } from "./useFailedRunRecord";
+import { useFinishedRunTurnToken } from "./useFinishedRunTurnToken";
 
 import {
   WAITING_STAGE_ID,
@@ -351,6 +352,8 @@ export function useInviterExchange({
     };
   }, [outputs]);
 
+  useFinishedRunTurnToken(outputs !== undefined, rotatedSecret, turnToken);
+
   function dropRunSecrets() {
     hostedSftp?.dropPassword();
     turnToken?.dropToken();
@@ -640,7 +643,7 @@ export function useInviterExchange({
       setRun,
       setOutputs: (next) => {
         setOutputs(next);
-        dropRunSecrets();
+        hostedSftp?.dropPassword();
       },
       setRotatedSecret,
       setWarnings,

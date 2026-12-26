@@ -16,9 +16,9 @@ export const RETRY_PASSWORD_LABEL = "SFTP password";
 
 /** Why the retry asks for the secret again. */
 export const RETRY_SECRET_DESCRIPTION =
-  "Alcove does not keep it after a run ends. Enter it again for the next run.";
+  "Alcove does not keep it after a run fails. Enter it again for the next run.";
 
-/** A secret typed for one run in this browser, dropped when the run ends and
+/** A secret typed for one run in this browser, dropped when the run fails and
  * typed again beside the alert's retry. */
 export interface RunSecret {
   kind: "sftp-password" | "turn-token";

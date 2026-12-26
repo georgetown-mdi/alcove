@@ -52,8 +52,8 @@ import { EMPTY_SAVE_FIELDS } from "./saveExchangeModel";
 import { MANAGE_OFFER_IDLE } from "./manageOfferModel";
 import { restorableSection } from "./stepRestore";
 
+import type { ManageOfferState, TurnTokenSave } from "./manageOfferModel";
 import type { AcceptKitExchange } from "./acceptKit";
-import type { ManageOfferState } from "./manageOfferModel";
 import type { SaveExchangeFields } from "./saveExchangeModel";
 import type { SavedExchange } from "./SaveExchangeSection";
 import type { Section } from "./stepRestore";
@@ -636,8 +636,12 @@ export type InviterScreenAction =
   /** The keys tab's expert authoring switch moved. */
   | { type: "expert-mode-chosen"; expertMode: boolean }
   /** The managed-exchange deposit began, landed, or failed. */
-  | { type: "manage-offer-started" }
-  | { type: "manage-offer-deposited"; authorizedKeysLine?: string }
+  | { type: "manage-offer-started"; turnToken?: TurnTokenSave }
+  | {
+      type: "manage-offer-deposited";
+      turnToken?: TurnTokenSave;
+      authorizedKeysLine?: string;
+    }
   | { type: "manage-offer-failed"; refusal?: AlertContent }
   /** A read of the mounted configuration is in flight. */
   | { type: "mounted-configuration-reading" }
@@ -1181,12 +1185,23 @@ function applyAction(
     case "expert-mode-chosen":
       return { ...state, expertMode: action.expertMode };
     case "manage-offer-started":
-      return { ...state, manageOffer: { status: "depositing" } };
+      return {
+        ...state,
+        manageOffer: {
+          status: "depositing",
+          ...(action.turnToken !== undefined && {
+            turnToken: action.turnToken,
+          }),
+        },
+      };
     case "manage-offer-deposited":
       return {
         ...state,
         manageOffer: {
           status: "deposited",
+          ...(action.turnToken !== undefined && {
+            turnToken: action.turnToken,
+          }),
           ...(action.authorizedKeysLine !== undefined && {
             authorizedKeysLine: action.authorizedKeysLine,
           }),
