@@ -99,7 +99,7 @@ vi.mock("../../../src/serverProvision", async () => {
 
 import { handler as acceptHandler } from "../../../src/commands/accept";
 import { runExchangeFromConfiguration } from "../../../src/commands/exchange";
-import { saveConfig } from "../../../src/config";
+import { diffLinkageTerms, saveConfig } from "../../../src/config";
 import { loadKeyFile, saveKeyFile } from "../../../src/keyFile";
 import { promptConfirm, promptConfirmOrClosed } from "../../../src/util/prompt";
 import { captureProcessExit, runToExit } from "../../exitCapture";
@@ -3909,8 +3909,8 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
           `${form.keyFile ? "resolve" : "Resolve"} the differences below`,
         );
         expect(stderr).toContain(
-          "To send exactly the required columns, change which ones the file's " +
-            "metadata sends (is_payload)",
+          "Set the file's metadata (is_payload) to send exactly the required " +
+            "columns",
         );
         expectNothingWrittenOrAsked(files);
 
@@ -3981,6 +3981,164 @@ describe("alcove accept over a kept configuration every run would refuse", () =>
         const edited = keptSending(form, undefined, sending(PROGRAM));
         const after = await acceptAs(form, edited, inviterTerms);
         expect(after.exitCalls, after.stderr).toEqual([]);
+      },
+    );
+  });
+
+  describe("the step a refusal over the columns sent gives clears it", () => {
+    const METADATA_STEP =
+      "Set the file's metadata (is_payload) to send exactly the required " +
+      "columns: linkage_terms.payload.send does not decide which are sent.";
+    const LIST_STEP =
+      "Remove linkage_terms.payload.send from the file: an exchange does not " +
+      "need it.";
+
+    interface Pair {
+      kept: string | undefined;
+      /** The columns the metadata sends; undefined for no metadata block. */
+      sent: string | undefined;
+      asked: string | undefined;
+      output: string;
+      keptOutput: LinkageTerms["output"];
+      inviterOutput: LinkageTerms["output"];
+    }
+    const columnsOf = (letters: string): Array<{ name: string }> =>
+      [...letters].map((letter) => ({
+        name: letter === "p" ? "program" : "county",
+      }));
+    const metadataSending = (names: Array<{ name: string }>): Metadata => [
+      ...inferMetadata(LINKAGE_COLUMNS, []),
+      ...["program", "county"].map((name) => ({
+        name,
+        type: "other" as const,
+        role: "payload" as const,
+        isPayload: names.some((sent) => sent.name === name),
+      })),
+    ];
+    const keptSpec = ({ kept, sent, keptOutput }: Pair) => ({
+      linkageTerms: {
+        ...sampleTerms("Agency B"),
+        output: keptOutput,
+        payload: {
+          ...(kept !== undefined && { send: columnsOf(kept) }),
+          receive: [],
+        },
+      },
+      ...(sent !== undefined && {
+        metadata: metadataSending(columnsOf(sent)),
+      }),
+    });
+    const inviterTerms = ({ asked, inviterOutput }: Pair) => ({
+      output: inviterOutput,
+      payload: {
+        send: [],
+        ...(asked !== undefined && { receive: columnsOf(asked) }),
+      },
+    });
+
+    const BOTH = sampleTerms("Agency B").output;
+    const LISTS = [undefined, "", "p", "c", "pc", "cp"];
+    // A party that receives no result cannot ask for columns.
+    const refused = [
+      {
+        output: "both receive",
+        keptOutput: BOTH,
+        inviterOutput: BOTH,
+        asks: LISTS,
+      },
+      {
+        output: "the inviter receives none",
+        keptOutput: RECEIVES,
+        inviterOutput: SHARES,
+        asks: [undefined, ""],
+      },
+      {
+        output: "the inviter receives none, the configuration sharing",
+        keptOutput: BOTH,
+        inviterOutput: SHARES,
+        asks: [undefined, ""],
+      },
+    ]
+      .flatMap(({ asks, ...output }) =>
+        LISTS.flatMap((kept) =>
+          [undefined, "", "p", "pc"].flatMap((sent) =>
+            asks.map((asked): Pair => ({ ...output, kept, sent, asked })),
+          ),
+        ),
+      )
+      .filter((pair) => {
+        const { linkageTerms, metadata } = keptSpec(pair);
+        return (
+          diffLinkageTerms(
+            linkageTerms,
+            deriveAcceptedLinkageTerms(
+              { ...sampleTerms("Inviter Org"), ...inviterTerms(pair) },
+              "Agency B",
+            ),
+            metadata,
+          ).conflicts.length > 0
+        );
+      });
+
+    test("the table holds refused pairs under each output", () => {
+      const count = (named: string) =>
+        refused.filter(({ output }) => output === named).length;
+      expect({
+        bothReceive: count("both receive"),
+        inviterReceivesNone: count("the inviter receives none"),
+        configurationShares: count(
+          "the inviter receives none, the configuration sharing",
+        ),
+      }).toEqual({
+        bothReceive: 101,
+        inviterReceivesNone: 36,
+        configurationShares: 36,
+      });
+    });
+
+    const acceptPair = (
+      pair: Pair,
+    ): { files: KeptFiles; accepted: ReturnType<typeof accept> } => {
+      const files = keptFiles({ extra: keptSpec(pair) });
+      const token = takeToken();
+      return {
+        files,
+        accepted: accept(files, {
+          ...token,
+          linkageTerms: { ...token.linkageTerms, ...inviterTerms(pair) },
+        }),
+      };
+    };
+
+    test.each(refused)(
+      "$output: listed $kept, sent $sent, asked for $asked",
+      async (pair) => {
+        const first = acceptPair(pair);
+        const { exitCalls, stderr } = await first.accepted;
+        expect(exitCalls).toEqual([[64]]);
+        expectNothingWrittenOrAsked(first.files);
+        const editsMetadata = stderr.includes(METADATA_STEP);
+        const removesList = stderr.includes(LIST_STEP);
+        expect(editsMetadata || removesList, stderr).toBe(true);
+
+        const edited = acceptPair({
+          ...pair,
+          ...(editsMetadata && { sent: pair.asked }),
+          ...(removesList && { kept: undefined }),
+        });
+        const after = await edited.accepted;
+        expect(after.exitCalls, after.stderr).toEqual([]);
+        expect(storedKey(edited.files).invitationVerifier).toBeDefined();
+        expect(fs.readFileSync(edited.files.keyFile, "utf8")).not.toBe(
+          edited.files.key,
+        );
+        // Neither step is given where the other alone clears the refusal.
+        if (!editsMetadata || !removesList) return;
+        for (const one of [
+          { ...pair, sent: pair.asked },
+          { ...pair, kept: undefined },
+        ])
+          expect((await acceptPair(one).accepted).exitCalls).toEqual([[64]]);
       },
     );
   });

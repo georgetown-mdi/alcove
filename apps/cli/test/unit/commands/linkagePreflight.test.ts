@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
-import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import {
   LinkageTermsUnsatisfiableError,
   UsageError,
@@ -12,28 +11,13 @@ import {
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { getLogger } from "@alcove/untrusted-text/logger";
 
 import {
   checkLinkageSatisfiability,
   columnSettingsLeft,
   RUN_BLOCK_CONSEQUENCE,
-  warnColumnsTheInvitationWillNotAccept,
   type LinkagePreflightMessaging,
 } from "../../../src/commands/linkagePreflight";
-
-// Minimal logger stub for warnColumnsTheInvitationWillNotAccept, the one export
-// here that still writes to a log sink. Cast through unknown because the
-// parameter is the full loglevel logger type but only `warn` is exercised.
-function makeLogger(): { log: ReturnType<typeof getLogger>; warns: string[] } {
-  const warns: string[] = [];
-  const log = {
-    warn: (...args: unknown[]) => {
-      warns.push(args.map(String).join(" "));
-    },
-  } as unknown as ReturnType<typeof getLogger>;
-  return { log, warns };
-}
 
 const messaging = {
   source: "invitation",
@@ -871,61 +855,6 @@ test("a refusal escapes a hostile key or field name exactly once end to end", ()
   expect(columnRefusal).toContain(HOSTILE_FIELD_ESCAPED_ONCE);
   expect(columnRefusal).not.toContain(HOSTILE_FIELD_ESCAPED_TWICE);
   expect(columnRefusal).not.toContain(ESC);
-});
-
-// --- warnColumnsTheInvitationWillNotAccept ------------------------------------
-
-// Terms mirroring an invitation that accepts no payload column while this party
-// is entitled to the result -- the one pair the warning covers.
-function refusingTerms(): LinkageTerms {
-  return {
-    ...dobTerms(),
-    output: { expectsOutput: true, shareWithPartner: true },
-    payload: { send: [] },
-  };
-}
-
-test("the disclosed set is resolved from the column names when no metadata is supplied", () => {
-  // The helper resolves `metadata ?? inferMetadata(columnNames)` because that is
-  // how `prepareForExchange` resolves it at run time; a caller holding an input's
-  // columns but no metadata for them gets exactly what the run's own refusal
-  // will match: inference sends no column, an `id` column included, so there
-  // is nothing to warn about. Drive that argument pairing directly rather than
-  // through an accept invocation, which always resolves metadata for an input
-  // it read.
-  const { log, warns } = makeLogger();
-  const columnNames = ["dob", "id"];
-  warnColumnsTheInvitationWillNotAccept({
-    metadata: undefined,
-    columnNames,
-    terms: refusingTerms(),
-    mode: "offline",
-    log,
-  });
-  expect(warns).toEqual([]);
-
-  // Same set, same message, whichever half of the pair holds it.
-  const supplied = makeLogger();
-  warnColumnsTheInvitationWillNotAccept({
-    metadata: inferMetadata(columnNames, []),
-    columnNames,
-    terms: refusingTerms(),
-    mode: "offline",
-    log: supplied.log,
-  });
-  expect(supplied.warns).toEqual(warns);
-});
-
-test("with neither metadata nor column names there is nothing to compare", () => {
-  const { log, warns } = makeLogger();
-  warnColumnsTheInvitationWillNotAccept({
-    metadata: undefined,
-    columnNames: undefined,
-    terms: refusingTerms(),
-    mode: "offline",
-    log,
-  });
-  expect(warns).toEqual([]);
 });
 
 test("a key blocked for a missing column is not also reported as dead", () => {

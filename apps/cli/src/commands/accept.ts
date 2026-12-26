@@ -213,7 +213,6 @@ import {
   checkLinkageSatisfiability,
   columnSettingsLeft,
   RUN_BLOCK_CONSEQUENCE,
-  warnColumnsTheInvitationWillNotAccept,
   type ColumnSettingsLeft,
   type LinkagePreflightMessaging,
 } from "./linkagePreflight";
@@ -2198,13 +2197,6 @@ async function validateOnlineAccept(
   // no count-only run path exists, and ahead of the consent surface, which
   // states the same fact with no account of what to change.
   assertCountOnlyTransmitsNoColumn(myTerms.algorithm, dataSpec.metadata);
-  warnColumnsTheInvitationWillNotAccept({
-    metadata: dataSpec.metadata,
-    columnNames: rows.columns,
-    terms: myTerms,
-    mode: stop === undefined ? "online" : "offline",
-    log,
-  });
   // The connection's `@path` credentials, read once for a stop and a run
   // alike, so an unreadable one is refused before the terms are displayed
   // and is never written into a configuration. A run hands the values to
@@ -2588,18 +2580,6 @@ async function validateOfflineAccept(
   // acceptance was given no input file, which leaves this party's transmitted set
   // unresolved rather than empty.
   assertCountOnlyTransmitsNoColumn(myTerms.algorithm, dataSpec.metadata);
-  warnColumnsTheInvitationWillNotAccept({
-    metadata: dataSpec.metadata,
-    columnNames: rows?.columns,
-    terms: myTerms,
-    // What the acceptance does after the warning is what the mode selects, and
-    // every run, from the endpoint or the kept configuration, reaches
-    // prepareForOnlineExchange below -- the same prepareForExchange that
-    // enforces the refusal -- so it stops before the terms are displayed,
-    // exactly as the URL-driven mode does.
-    mode: runsExchange ? "online" : "offline",
-    log,
-  });
   // The run from the kept configuration prepares again from the
   // configuration it loads; this preparation only refuses an input or a
   // setting before the consent prompt.

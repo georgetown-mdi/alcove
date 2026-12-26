@@ -4,6 +4,8 @@ import type {
   Payload,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
+  disclosedColumnNames,
+  payloadSendStatedFromMetadata,
   termsStatingPayloadSendForRequest,
   type Metadata,
 } from "@alcove/linkage-terms/metadata";
@@ -456,15 +458,46 @@ function renderStructural(
   );
 }
 
-/** What to change where the exchange refuses the columns the file sends. */
+/** Shown where the metadata decides which columns are sent. */
 const PAYLOAD_SEND_METADATA_STEP =
-  "To send exactly the required columns, change which ones the file's " +
-  "metadata sends (is_payload); linkage_terms.payload.send does not decide it.";
+  "Set the file's metadata (is_payload) to send exactly the required " +
+  "columns: linkage_terms.payload.send does not decide which are sent.";
 
-/** What to change where only the list the file states differs. */
+/** Shown where the list the file states has to go. */
 const PAYLOAD_SEND_LIST_STEP =
-  "Remove linkage_terms.payload.send from the file; its metadata decides " +
-  "what you send.";
+  "Remove linkage_terms.payload.send from the file: an exchange does not " +
+  "need it.";
+
+/**
+ * The edits to `existing` that together clear a refusal over the columns it
+ * sends, `incoming` being the terms the acceptance requires.
+ */
+function payloadSendStep(
+  existing: LinkageTerms,
+  incoming: LinkageTerms,
+  metadata: Metadata | undefined,
+): string {
+  const required = incoming.payload?.send?.map(({ name }) => name);
+  const listed = existing.payload?.send?.map(({ name }) => name);
+  const sent = disclosedColumnNames(metadata ?? []);
+  const sameColumns = (a: string[], b: string[]): boolean =>
+    a.length === b.length && a.every((name) => b.includes(name));
+  let metadataStep = false;
+  let listStep = listed !== undefined;
+  if (required !== undefined && payloadSendStatedFromMetadata(incoming)) {
+    metadataStep = !sameColumns(sent, required);
+    // A list of the required columns is stated in the order written, which
+    // the comparison counts; any other is replaced by what the metadata sends.
+    listStep =
+      listed !== undefined &&
+      sameColumns(listed, required) &&
+      listed.some((name, index) => name !== required[index]);
+  }
+  return [
+    ...(metadataStep ? [PAYLOAD_SEND_METADATA_STEP] : []),
+    ...(listStep ? [PAYLOAD_SEND_LIST_STEP] : []),
+  ].join(" ");
+}
 
 /**
  * Compare a pre-existing config's linkage terms against the terms an
@@ -710,10 +743,7 @@ export function diffLinkageTerms(
       field: "payload",
       ...r,
       ...(differing.includes("send") && {
-        step:
-          sentMessage === undefined
-            ? PAYLOAD_SEND_LIST_STEP
-            : PAYLOAD_SEND_METADATA_STEP,
+        step: payloadSendStep(existing, incoming, metadata),
       }),
     });
   }

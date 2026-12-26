@@ -61,11 +61,6 @@ const CLI_ANCHORS: Record<PreflightId, CliAnchor> = {
     module: "commands/linkagePreflight",
     names: ["checkLinkageSatisfiability", "columnSettingsLeft"],
   },
-  unacceptedPayloadColumns: {
-    kind: "export",
-    module: "commands/linkagePreflight",
-    names: ["warnColumnsTheInvitationWillNotAccept"],
-  },
   valueConstraints: {
     kind: "export",
     module: "commands/valueConstraintWarnings",

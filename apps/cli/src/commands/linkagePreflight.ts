@@ -3,8 +3,6 @@ import {
   MAX_NAME_LENGTH,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
-  disclosedColumnNames,
-  inferMetadata,
   inferMetadataForEveryColumn,
   SEMANTIC_TYPES_DECLARED_IN_METADATA,
 } from "@alcove/linkage-terms/metadata";
@@ -20,10 +18,8 @@ import {
 } from "@alcove/standardization/linkageSatisfiability";
 import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { matchedFieldColumns } from "@alcove/standardization/standardization";
-import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   keepFirstPartyLineBreaks,
-  redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -454,83 +450,5 @@ export function checkLinkageSatisfiability(
       ),
     }),
     lines,
-  );
-}
-
-/** Which `alcove accept` path is running, selecting the outcome stated. */
-export type AcceptMode = "online" | "offline";
-
-/**
- * When the exchange the acceptance configures runs, which the two accept paths
- * answer differently: online, right after the acceptance; offline, at the
- * operator's later `alcove exchange`.
- */
-const ACCEPTANCE_OUTCOME: Record<AcceptMode, string> = {
-  online: "This acceptance runs that exchange next.",
-  offline:
-    "Confirming writes the configuration and key file, and the exchange runs " +
-    "when you run 'alcove exchange'.",
-};
-
-/**
- * Warn, on the ACCEPT path, when this party's input discloses payload columns
- * the invitation declares the inviting party will accept none of. Accept-only:
- * its copy names the invitation.
- *
- * `terms` are the acceptor's own derived terms (`deriveAcceptedLinkageTerms`);
- * a present-but-empty `payload.send` mirrors the inviter declaring it accepts
- * no payload column, while an absent one is reconciled against this party's
- * own disclosure when the exchange runs.
- *
- * Gated on `output.shareWithPartner` (mirrored from the invitation's
- * `expectsOutput`): an inviting party entitled to no result receives no
- * payload, so `assertPayloadSendDisclosed` does not refuse that pair and no
- * warning is due. Metadata resolution mirrors `prepareForExchange`'s own
- * (explicit metadata, else inferred from column names), so this warns exactly
- * where the run's own refusal would; `columnNames` absent (an offline
- * acceptance given no input file) leaves nothing to compare, so no warning
- * fires either.
- *
- * The pair this warns on meets at the terms exchange: this party's terms state
- * the columns its metadata discloses, and the inviting party refuses them there,
- * before any data is sent, unless it takes them on. An acceptance over a kept
- * configuration refuses the pair ahead of this warning (`diffLinkageTerms`);
- * {@link ACCEPTANCE_OUTCOME} states when that exchange runs.
- *
- * Does not cover a NON-EMPTY declared `send` that disagrees with the disclosed
- * set -- a different comparison with different remedies. Column names are
- * escaped per docs/spec/DISPLAY_ESCAPE.md#display-sanitization-escape-format,
- * one per line so a name holding the list separator is not treated as two.
- */
-export function warnColumnsTheInvitationWillNotAccept(params: {
-  metadata: Metadata | undefined;
-  columnNames: string[] | undefined;
-  terms: LinkageTerms;
-  mode: AcceptMode;
-  log: ReturnType<typeof getLogger>;
-}): void {
-  const { metadata, columnNames, terms, mode, log } = params;
-  const send = terms.payload?.send;
-  if (send === undefined || send.length > 0) return;
-  if (!terms.output.shareWithPartner) return;
-  const resolved =
-    metadata ??
-    // A column list this is handed, not a read of its own: the loader that read
-    // the header holds the sanitized positions and refuses an empty name there.
-    (columnNames !== undefined ? inferMetadata(columnNames, []) : undefined);
-  if (resolved === undefined) return;
-  const disclosed = disclosedColumnNames(resolved);
-  if (disclosed.length === 0) return;
-  log.warn(
-    "the invitation declares that the inviting party will accept no payload " +
-      "columns, but your input file discloses columns to send:\n" +
-      disclosed
-        .map((name) => `  - ${redactAndSanitizeForDisplay(name)}`)
-        .join("\n") +
-      "\nThe inviting party sees these columns as a change to its terms when " +
-      "the exchange runs, and the exchange stops before any data is sent " +
-      `unless it accepts them. ${ACCEPTANCE_OUTCOME[mode]} Set the ` +
-      "metadata for those columns not to transmit (is_payload: false or role " +
-      "ignored), or ask your partner for an invitation that accepts them.",
   );
 }

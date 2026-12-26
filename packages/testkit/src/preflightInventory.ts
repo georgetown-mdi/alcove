@@ -33,7 +33,6 @@
  * side. */
 export type PreflightId =
   | "linkageSatisfiability"
-  | "unacceptedPayloadColumns"
   | "valueConstraints"
   | "passphraseRequiresPrivateKey"
   | "keyboardInteractiveRequiresPassword"
@@ -85,19 +84,6 @@ export const PREFLIGHT_INVENTORY: Record<PreflightId, PreflightRow> = {
       how:
         "every pre-launch seat grades core's own verdict through one module " +
         "and refuses the launch with the key that cannot be built",
-    },
-  },
-  unacceptedPayloadColumns: {
-    concern:
-      "the input discloses payload columns the accepted invitation declares " +
-      "the partner will not accept",
-    weight: "warns",
-    console: {
-      kind: "authored",
-      how:
-        "the acceptor's columns step names the conflict against the " +
-        "invitation's own declaration and, like the CLI, does not hold the " +
-        "launch",
     },
   },
   valueConstraints: {

@@ -248,15 +248,9 @@ function requestingToken(
   };
 }
 
-function recordingLog(
-  warnings: string[],
-  notices: string[],
-): ReturnType<typeof getLogger> {
+function recordingLog(notices: string[]): ReturnType<typeof getLogger> {
   const log = getLogger(`accept-no-run-${counter++}`);
   log.setLevel("silent");
-  vi.spyOn(log, "warn").mockImplementation((...args: unknown[]) => {
-    warnings.push(args.map(String).join(" "));
-  });
   vi.spyOn(log, "info").mockImplementation((...args: unknown[]) => {
     notices.push(args.map(String).join(" "));
   });
@@ -273,7 +267,6 @@ async function accept(params: {
   input?: string;
   form?: Form;
   run?: boolean;
-  warnings?: string[];
   notices?: string[];
   options?: CommonBootstrapOptions;
 }): Promise<Awaited<ReturnType<typeof validateAccept>>> {
@@ -285,7 +278,7 @@ async function accept(params: {
         ? { ...form, invitation }
         : { mode: "offline", invitation, input: params.input },
     options: params.options ?? testOptions(),
-    log: recordingLog(params.warnings ?? [], params.notices ?? []),
+    log: recordingLog(params.notices ?? []),
     run: params.run,
   });
 }
@@ -706,7 +699,6 @@ describe("validateAccept: whether the acceptance runs", () => {
 
   test("--no-run stops the URL form, writing the URL's connection", async () => {
     const notices: string[] = [];
-    const warnings: string[] = [];
     const ready = await accept({
       token: requestingToken([], undefined),
       form: {
@@ -717,7 +709,6 @@ describe("validateAccept: whether the acceptance runs", () => {
       },
       run: false,
       notices,
-      warnings,
     });
     expect(ready.mode).toBe("offline");
     if (ready.mode !== "offline") return;
@@ -730,11 +721,6 @@ describe("validateAccept: whether the acceptance runs", () => {
     });
     expect(notices).not.toContain(NO_RUN_NO_EFFECT);
     expect(notices.some((m) => m.includes("OUTPUT_FOLDER"))).toBe(true);
-    // The invitation accepts no payload column, and the written configuration
-    // sends none, so nothing is refused.
-    expect(
-      warnings.filter((m) => m.includes("will accept no payload columns")),
-    ).toEqual([]);
   });
 
   test("--no-run is reported as having no effect where the acceptance runs no exchange anyway", async () => {
