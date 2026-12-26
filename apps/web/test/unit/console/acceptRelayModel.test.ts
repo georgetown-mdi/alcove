@@ -18,10 +18,11 @@ const PARTNER_WEBSOCKET = "wss://relay.partner.test/relay";
 const OWN_TURN = "turn:relay.own.test:3478";
 const OWN_WEBSOCKET = "wss://relay.own.test/relay";
 
-const DIRECT =
-  "The run connects directly to your partner's computer, so a network that " +
-  "blocks direct connections on either side stops the exchange from " +
-  "connecting.";
+const BLOCKED =
+  ", so a network that blocks direct connections on either side stops the " +
+  "exchange from connecting.";
+const DIRECT = `The run connects directly to your partner's computer${BLOCKED}`;
+const PARTNER_MAY_USE_ONE = "Your partner's computer may still use a relay.";
 const PARTNER_MAY = "Your partner's computer may still use another relay.";
 
 const OWN: ReviewedRunRelay = {
@@ -99,6 +100,12 @@ describe("the relays the CLI states a kept alcove.yaml's run uses", () => {
       `The run connects directly to your partner's computer. If that does not connect, it uses the WebSocket relay in your alcove.yaml, ${OWN_WEBSOCKET}.`,
     ],
     [
+      "a WebSocket relay, leaving out the partner's TURN server",
+      { turn: [PARTNER_TURN] },
+      { runRelays: [OWN_WS], allowedRelays: ["relay.own.test"] },
+      `The run connects directly to your partner's computer. If that does not connect, it uses the WebSocket relay in your alcove.yaml, ${OWN_WEBSOCKET}. ${PARTNER_MAY_USE_ONE}`,
+    ],
+    [
       "a TURN server, then either WebSocket relay",
       { turn: [PARTNER_TURN], websocket: PARTNER_WEBSOCKET },
       { runRelays: [OWN, OWN_WS, PARTNER_WS] },
@@ -112,9 +119,14 @@ describe("the relays the CLI states a kept alcove.yaml's run uses", () => {
       {
         runRelays: [],
         allowedRelays: [],
-        relayAllowances: [{ kind: "turn", url: PARTNER_TURN, allowed: false }],
       },
-      `The allowed relays in your alcove.yaml leave out every relay named for this exchange. ${DIRECT}`,
+      `With the allowed relays in your alcove.yaml, this run uses no relay and connects directly to your partner's computer. ${PARTNER_MAY_USE_ONE}`,
+    ],
+    [
+      "none under allowed relays, the partner naming no TURN server",
+      undefined,
+      { runRelays: [], allowedRelays: [] },
+      `With the allowed relays in your alcove.yaml, this run uses no relay and connects directly to your partner's computer${BLOCKED}`,
     ],
     ["none", undefined, { runRelays: [] }, DIRECT],
   ])("%s", (_case, relay, stated, expected) => {
@@ -122,13 +134,23 @@ describe("the relays the CLI states a kept alcove.yaml's run uses", () => {
   });
 });
 
-test.each([
-  ["a CLI that states no relays", KEPT, "allowed relays in your alcove.yaml"],
-  ["no kept file", undefined, "Allowed relays below"],
-])("with %s, the partner's relay is named", (_case, kept, list) => {
-  expect(line({ turn: [PARTNER_TURN] }, kept)).toBe(
+test("with no kept file, the partner's relay or none is named", () => {
+  expect(line({ turn: [PARTNER_TURN] }, undefined)).toBe(
     "The run uses the relay your partner named, shown with the terms above, " +
-      `unless the ${list} leave out its TURN servers.`,
+      "unless the Allowed relays below leave out its TURN servers.",
   );
-  expect(line(undefined, kept)).toBe(DIRECT);
+  expect(line(undefined, undefined)).toBe(DIRECT);
+});
+
+test("with a CLI that states no relays, the line covers a file that names its own", () => {
+  const own =
+    "If your alcove.yaml names a relay of its own, the run can use that one. ";
+  expect(line({ turn: [PARTNER_TURN] }, KEPT)).toBe(
+    `${own}Otherwise, the run uses the relay your partner named, shown with ` +
+      "the terms above, unless the allowed relays in your alcove.yaml leave " +
+      "out its TURN servers.",
+  );
+  expect(line(undefined, KEPT)).toBe(
+    `${own}Otherwise, the ${DIRECT.slice("The ".length)}`,
+  );
 });
