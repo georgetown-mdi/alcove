@@ -9,6 +9,7 @@ import {
   readJsonOrNull,
 } from "./jobApiBody";
 
+import type { CheckSigning } from "@alcove/cli-contract";
 import type { LocalCheckCauseKind } from "@alcove/failure-causes/checkProblem";
 
 /**
@@ -37,9 +38,15 @@ export interface ConfigurationProblem {
   };
 }
 
-/** How the check of the opened configuration ended. */
+/** How the check of the opened configuration ended. `signing` is what the file
+ * it checked asks for of signed receipts, absent where the answer states
+ * nothing this can read. */
 export type ConfigurationCheck =
-  | { status: "checked"; problems: ReadonlyArray<ConfigurationProblem> }
+  | {
+      status: "checked";
+      problems: ReadonlyArray<ConfigurationProblem>;
+      signing?: CheckSigning;
+    }
   /** It did not run, or answered with nothing this can read. `cliMessage` is
    * the CLI's own reason where it refused, null where it gave none. */
   | { status: "not-run"; cliMessage?: string | null };
@@ -88,6 +95,13 @@ function problemOf(value: unknown): ConfigurationProblem | undefined {
     : { setting, found: { ...cause, remedy } };
 }
 
+function signingOf(value: unknown): CheckSigning | undefined {
+  if (!isRecord(value)) return undefined;
+  const { mode, identityFile } = value;
+  if (mode !== "none" && mode !== "certificate") return undefined;
+  return typeof identityFile === "string" ? { mode, identityFile } : { mode };
+}
+
 /** Check the working folder's `alcove.yaml`. Every answer but a check line
  * is `not-run`; aborting `signal` stops the check. */
 export async function fetchConfigurationCheck(
@@ -123,11 +137,13 @@ export async function fetchConfigurationCheck(
     )
       return { status: "not-run" };
     const problems = body.problems.map(problemOf);
+    const signing = signingOf(body.signing);
     return problems.some((problem) => problem === undefined)
       ? { status: "not-run" }
       : {
           status: "checked",
           problems: problems as Array<ConfigurationProblem>,
+          ...(signing !== undefined ? { signing } : {}),
         };
   } catch {
     return { status: "not-run" };

@@ -198,11 +198,23 @@ export interface CheckUnfinishedRun {
 }
 
 /**
- * The object `alcove check --json` prints as one JSON line. `unfinishedRun` is
- * present only where such a note is there, and is not a problem.
+ * What the checked configuration asks for of signed receipts: its
+ * `signing.mode`, `none` where it states none, and the `signing.identity_file`
+ * it names, as it writes it, absent where it names none.
+ */
+export interface CheckSigning {
+  mode: "none" | "certificate";
+  identityFile?: string;
+}
+
+/**
+ * The object `alcove check --json` prints as one JSON line. `signing` is absent
+ * from a line an earlier version printed. `unfinishedRun` is present only where
+ * such a note is there, and is not a problem.
  */
 export interface CheckOutput {
   version: typeof CHECK_OUTPUT_VERSION;
   problems: CheckProblem[];
+  signing?: CheckSigning;
   unfinishedRun?: CheckUnfinishedRun;
 }

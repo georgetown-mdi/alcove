@@ -265,6 +265,7 @@ describe("alcove check --relay", () => {
     expect(JSON.parse(stdout) as CheckOutput).toEqual({
       version: 1,
       problems: [],
+      signing: { mode: "none" },
     });
     expect(stderr).toContain("This check contacts these hosts");
     expect(stderr).toContain(OWN_TURN);
@@ -301,6 +302,7 @@ describe("alcove check --relay", () => {
     expect(JSON.parse(stdout) as CheckOutput).toEqual({
       version: 1,
       problems: [],
+      signing: { mode: "none" },
     });
     expect(stderr).toContain(
       "The channel is filedrop, which uses no relay, so --relay has nothing to check.",

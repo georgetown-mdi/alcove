@@ -133,7 +133,6 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MountedConfigurationAnswer } from "@psi/jobClient/mountedConfigClient";
 import type { OutputDirection } from "@psi/authoring/advancedInvite";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
-import type { SigningMode } from "@alcove/core/config/signing";
 
 // Opening a mounted configuration into the inviter console: which authoring step
 // each block of the document fills, that a setting the file omits keeps the
@@ -443,7 +442,6 @@ describe("every step the document covers is filled in", () => {
     expect(withLists.mountedConfiguration).toEqual({
       status: "opened",
       channel: "sftp",
-      signingMode: "certificate",
       carriedThrough: ["added_setting"],
       warnings: ["connection.server.private_key"],
       runsInPlace: true,
@@ -575,7 +573,7 @@ describe("the receipts card's partner line follows the opened configuration", ()
   });
 });
 
-describe("what the page says of the check once a save rewrites the file", () => {
+describe("what the page says of the check once the file is rewritten", () => {
   const CLEAN: ConfigurationCheck = { status: "checked", problems: [] };
   const FOUND: ConfigurationCheck = {
     status: "checked",
@@ -600,11 +598,8 @@ describe("what the page says of the check once a save rewrites the file", () => 
       type: "opened-configuration-checked",
       check,
     });
-  const saved = (state: InviterScreenState, signingMode: SigningMode) =>
-    inviterScreenReducer(state, {
-      type: "opened-configuration-rewritten",
-      signingMode,
-    });
+  const rewritten = (state: InviterScreenState) =>
+    inviterScreenReducer(state, { type: "opened-configuration-rewritten" });
   const said = (state: InviterScreenState, onWindows = false) => {
     const context = {
       receipts: state.receipts,
@@ -623,11 +618,11 @@ describe("what the page says of the check once a save rewrites the file", () => 
   });
 
   test.each(FILES)(
-    "a %s file's clean check says nothing until the saved file's check answers",
+    "a %s file's clean check says nothing until the rewritten file's check answers",
     (_channel, document) => {
       const open = checked(loadedInto(INVITER_SCREEN_INITIAL, document), CLEAN);
       expect(said(open).clean).toBe(true);
-      const after = saved(open, "none");
+      const after = rewritten(open);
       expect(after.mountedConfiguration).toMatchObject({ status: "opened" });
       expect(after.mountedConfiguration).toHaveProperty("check", undefined);
       expect(said(after)).toEqual({ clean: false, problems: 0 });
@@ -640,11 +635,10 @@ describe("what the page says of the check once a save rewrites the file", () => 
   );
 
   test.each(FILES)(
-    "a %s file's problems stay until the saved file's check answers",
+    "a %s file's problems stay until the rewritten file's check answers",
     (_channel, document) => {
-      const after = saved(
+      const after = rewritten(
         checked(loadedInto(INVITER_SCREEN_INITIAL, document), FOUND),
-        "none",
       );
       expect(said(after)).toEqual({ clean: false, problems: 1 });
       expect(said(checked(after, CLEAN))).toEqual({
@@ -661,19 +655,52 @@ describe("what the page says of the check once a save rewrites the file", () => 
         checked(loadedInto(INVITER_SCREEN_INITIAL, document), CLEAN),
       );
       expect(said(open, true).clean).toBe(false);
-      const after = saved(open, "certificate");
+      const after = rewritten(open);
       expect(said(after, true).clean).toBe(false);
-      expect(said(checked(after, CLEAN), true).clean).toBe(true);
-      expect(said(checked(after, CLEAN)).clean).toBe(false);
+      const signed = checked(after, {
+        ...CLEAN,
+        signing: { mode: "certificate" },
+      });
+      expect(said(signed, true).clean).toBe(true);
+      expect(said(signed).clean).toBe(false);
     },
   );
 
-  test("a save answering after the configuration was closed changes nothing", () => {
+  test.each(FILES)(
+    "a problem with the key a signed save of a %s file wrote into it is shown",
+    (_channel, document) => {
+      const after = rewritten(
+        signedInCard(
+          checked(loadedInto(INVITER_SCREEN_INITIAL, document), CLEAN),
+        ),
+      );
+      const problems = [
+        {
+          setting: "signing.identity_file",
+          found: {
+            cause: "identityMalformed" as const,
+            subject: "/work/.alcove-signing-identity.json",
+            remedy: { kind: "runCommand" as const },
+          },
+        },
+      ];
+      const signing = {
+        mode: "certificate" as const,
+        identityFile: "/work/.alcove-signing-identity.json",
+      };
+      expect(
+        said(checked(after, { status: "checked", problems, signing })),
+      ).toEqual({ clean: false, problems: 1 });
+      expect(said(checked(after, { ...CLEAN, signing })).clean).toBe(true);
+    },
+  );
+
+  test("a write answering after the configuration was closed changes nothing", () => {
     const closed = inviterScreenReducer(
       loadedInto(INVITER_SCREEN_INITIAL, FILES[0][1]),
       { type: "loaded-configuration-discarded" },
     );
-    expect(saved(closed, "none").mountedConfiguration).toEqual(
+    expect(rewritten(closed).mountedConfiguration).toEqual(
       closed.mountedConfiguration,
     );
   });

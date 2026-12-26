@@ -13,6 +13,7 @@ import {
   type CheckProblem,
   type CheckRelayCauseKind,
   type CheckRemedy,
+  type CheckSigning,
   type CheckUnfinishedRun,
 } from "@alcove/cli-contract";
 import { defaultSigningFolder } from "@alcove/cli-contract/signing-identity-location";
@@ -1050,6 +1051,7 @@ export async function configurationProblems(
 ): Promise<{
   problems: CheckProblem[];
   abandoned: boolean;
+  signing: CheckSigning;
   relays?: RelayFindings;
   unusedCommonIds: string[];
   signedReceipts?: SignedReceipts;
@@ -1131,6 +1133,12 @@ export async function configurationProblems(
     abandoned: [...checked, identity, off, key].some(
       (result) => result?.abandoned === true,
     ),
+    signing: {
+      mode: signs ? "certificate" : "none",
+      ...(spec.signing?.identityFile !== undefined && {
+        identityFile: spec.signing.identityFile,
+      }),
+    },
     ...(relays !== undefined && { relays }),
     unusedCommonIds: commonIdsInNoKey(spec),
     ...(signedReceipts !== undefined && { signedReceipts }),
@@ -1572,6 +1580,7 @@ export async function handler(argv: Arguments): Promise<void> {
       const {
         problems,
         abandoned,
+        signing,
         relays,
         unusedCommonIds,
         signedReceipts,
@@ -1590,6 +1599,7 @@ export async function handler(argv: Arguments): Promise<void> {
       const output: CheckOutput = {
         version: CHECK_OUTPUT_VERSION,
         problems,
+        signing,
         ...(unfinishedRun !== undefined && { unfinishedRun }),
       };
       const unchecked =

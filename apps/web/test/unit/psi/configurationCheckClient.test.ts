@@ -24,6 +24,25 @@ describe("fetchConfigurationCheck", () => {
     expect(await read(200, checkBody())).toEqual({
       status: "checked",
       problems: [],
+      signing: { mode: "none" },
+    });
+  });
+
+  test.each([
+    [
+      { mode: "certificate", identityFile: "./id.json" },
+      { mode: "certificate", identityFile: "./id.json" },
+    ],
+    [{ mode: "certificate", identityFile: 3 }, { mode: "certificate" }],
+    [{ mode: "later" }, undefined],
+    ["certificate", undefined],
+    [undefined, undefined],
+  ])("signing settings of %j are read as %j", async (signing, expected) => {
+    const answer = await read(200, { ...checkBody(), signing });
+    expect(answer).toEqual({
+      status: "checked",
+      problems: [],
+      ...(expected !== undefined ? { signing: expected } : {}),
     });
   });
 
@@ -70,7 +89,11 @@ describe("fetchConfigurationCheck", () => {
           ...checkBody(),
           problems: [{ setting: "key_store", cause, remedy }],
         }),
-      ).toEqual({ status: "checked", problems: [{ setting: "key_store" }] });
+      ).toEqual({
+        status: "checked",
+        problems: [{ setting: "key_store" }],
+        signing: { mode: "none" },
+      });
     },
   );
 
@@ -99,6 +122,7 @@ describe("fetchConfigurationCheck", () => {
           found: { cause: "folderMissing", subject: "/a", remedy },
         },
       ],
+      signing: { mode: "none" },
     });
   });
 

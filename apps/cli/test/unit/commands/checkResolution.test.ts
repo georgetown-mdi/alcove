@@ -80,6 +80,7 @@ test("reports a healthy shared folder as fine though resolving a file's path out
   expect(await configurationProblems(configFile)).toEqual({
     problems: [],
     abandoned: false,
+    signing: { mode: "certificate", identityFile: "./identity.json" },
     unusedCommonIds: [],
     signedReceipts: expect.objectContaining({ state: "on" }),
   });

@@ -70,6 +70,7 @@ const OUTPUT: CheckOutput = {
       remedy: { kind: "newInvitation" },
     },
   ],
+  signing: { mode: "certificate", identityFile: "./identity.json" },
 };
 
 /** Enable the job API, its manager running a stub CLI. */

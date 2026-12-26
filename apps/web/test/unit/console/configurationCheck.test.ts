@@ -12,6 +12,7 @@ import type {
   ConfigurationCheck,
   ConfigurationProblem,
 } from "@psi/jobClient/configurationCheckClient";
+import type { CheckSigning } from "@alcove/cli-contract";
 import type { ConfigurationCheckContext } from "@console/configurationCheck";
 import type { MountedConfigurationState } from "@console/mountedConfiguration";
 
@@ -19,6 +20,8 @@ const SIGNING: ConfigurationCheckContext["receipts"] = {
   ...RECEIPTS_DEFAULT,
   mode: "certificate",
 };
+
+const NAMED = { mode: "certificate", identityFile: "./id.json" } as const;
 
 function opened(
   check: ConfigurationCheck,
@@ -32,7 +35,6 @@ function opened(
     runsInPlace: true,
     carriedThrough: [],
     warnings: [],
-    signingMode: "certificate",
     check,
     ...overrides,
   };
@@ -48,9 +50,10 @@ function lines(
   problem: ConfigurationProblem,
   context: Partial<ConfigurationCheckContext> = {},
   overrides?: Parameters<typeof opened>[1],
+  signing: CheckSigning = { mode: "certificate" },
 ) {
   return shownConfigurationProblems(
-    opened({ status: "checked", problems: [problem] }, overrides),
+    opened({ status: "checked", problems: [problem], signing }, overrides),
     { ...OFF_WINDOWS, ...context },
   );
 }
@@ -101,10 +104,10 @@ describe("a signing key problem", () => {
         consoleLocation: { mount: "folder" as const },
       },
     };
-    expect(lines(IDENTITY_MISSING, {}, own)[0].remedy).toContain(
+    expect(lines(IDENTITY_MISSING, {}, own, NAMED)[0].remedy).toContain(
       "Receipts and record keeping",
     );
-    expect(lines(IDENTITY_MISSING, { receipts: HELD }, own)).toEqual([]);
+    expect(lines(IDENTITY_MISSING, { receipts: HELD }, own, NAMED)).toEqual([]);
   });
 
   test("a missing key at a path of the file's own stays, whatever key the console has", () => {
@@ -113,7 +116,7 @@ describe("a signing key problem", () => {
       inPlaceSigningIdentity: { identityFile: "/home/operator/id.json" },
     };
     for (const receipts of [SIGNING, HELD])
-      expect(lines(NAMED_MISSING, { receipts }, elsewhere)).toEqual([
+      expect(lines(NAMED_MISSING, { receipts }, elsewhere, NAMED)).toEqual([
         {
           text: "signing.identity_file: There is no file at /home/operator/id.json.",
           remedy:
@@ -133,7 +136,7 @@ describe("a signing key problem", () => {
       },
     };
     expect(
-      lines(NAMED_MISSING, { receipts: HELD }, inSecrets)[0].remedy,
+      lines(NAMED_MISSING, { receipts: HELD }, inSecrets, NAMED)[0].remedy,
     ).toContain("put your signing key file at");
     expect(
       lines(
@@ -145,6 +148,7 @@ describe("a signing key problem", () => {
           },
         },
         inSecrets,
+        NAMED,
       ),
     ).toEqual([]);
   });
@@ -170,6 +174,7 @@ describe("a signing key problem", () => {
             identityFile: "/work/.alcove-signing-identity.json",
           },
         },
+        NAMED,
       )[0].remedy,
     ).toBe(
       "To fix, replace your signing key file at " +
@@ -222,20 +227,19 @@ describe("a signing key problem", () => {
     });
 
     test("every problem is shown for a file that names a key", () => {
-      const inPlaceSigningIdentity = {
-        identityFile: "/run/signing/alcove-signing-identity.json",
-      };
       for (const problem of PROBLEMS)
         for (const receipts of [SIGNING, PICKED])
-          expect(
-            lines(problem, { receipts }, { inPlaceSigningIdentity }),
-          ).toHaveLength(1);
+          expect(lines(problem, { receipts }, {}, NAMED)).toHaveLength(1);
     });
   });
 });
 
 describe("whether the page says the check found no problem", () => {
-  const CLEAN: ConfigurationCheck = { status: "checked", problems: [] };
+  const CLEAN: ConfigurationCheck = {
+    status: "checked",
+    problems: [],
+    signing: { mode: "certificate" },
+  };
   const HELD = { ...SIGNING, ownFingerprint: "B".repeat(43) };
   const PICKED = {
     ...SIGNING,
@@ -262,18 +266,20 @@ describe("whether the page says the check found no problem", () => {
   });
 
   test("for a file that names its key, whatever the card has", () => {
-    const named = opened(CLEAN, {
-      inPlaceSigningIdentity: { identityFile: "/home/operator/id.json" },
-    });
+    const named = opened({ ...CLEAN, signing: NAMED });
     expect(clean({}, named)).toBe(true);
   });
 
   test.each([
-    ["states signing.mode: none", "none" as const],
-    ["states no signing.mode", undefined],
+    ["states signing.mode: none", { mode: "none" as const }],
+    [
+      "states signing.mode: none and names a key",
+      { mode: "none" as const, identityFile: "./id.json" },
+    ],
+    ["the check says nothing of", undefined],
   ])(
     "not for a signed run of a file that %s, until the card has the run's key",
-    (_file, signingMode) => {
+    (_file, signing) => {
       const keyPlaces: Array<Parameters<typeof opened>[1]> = [
         {},
         {
@@ -285,7 +291,7 @@ describe("whether the page says the check found no problem", () => {
       ];
       for (const place of keyPlaces)
         for (const onWindows of [false, true]) {
-          const state = opened(CLEAN, { signingMode, ...place });
+          const state = opened({ ...CLEAN, signing }, place);
           expect(clean({ onWindows }, state)).toBe(false);
           expect(clean({ onWindows, receipts: HELD }, state)).toBe(true);
           expect(clean({ onWindows, receipts: RECEIPTS_DEFAULT }, state)).toBe(
@@ -296,10 +302,10 @@ describe("whether the page says the check found no problem", () => {
   );
 
   test("not for an unsigned file naming a key other than the card's", () => {
-    const state = opened(CLEAN, {
-      signingMode: "none",
-      inPlaceSigningIdentity: { identityFile: "/home/operator/id.json" },
-    });
+    const state = opened(
+      { ...CLEAN, signing: { ...NAMED, mode: "none" } },
+      { inPlaceSigningIdentity: { identityFile: "/home/operator/id.json" } },
+    );
     for (const onWindows of [false, true])
       for (const receipts of [SIGNING, HELD])
         expect(clean({ receipts, onWindows }, state)).toBe(false);

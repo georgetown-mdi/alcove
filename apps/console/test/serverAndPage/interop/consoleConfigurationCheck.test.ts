@@ -34,7 +34,6 @@ import { route as ConfigCheckRoute } from "../../../src/server/routes/config/che
 import { route as FingerprintRoute } from "../../../src/server/routes/signing/fingerprint";
 
 import type { ConfigurationCheckContext } from "@console/configurationCheck";
-import type { DisclosedSigning } from "@alcove/console-job-api/disclosedConfiguration";
 import type { MountedConfigurationState } from "@console/mountedConfiguration";
 
 /**
@@ -86,10 +85,9 @@ async function checkedFolder(
   (globalThis as { jobManagerInstance?: JobManager }).jobManagerInstance =
     manager;
   const linkageTerms = getDefaultLinkageTerms("County Health");
-  const written = document(workingFolder);
   fs.writeFileSync(
     path.join(workingFolder, "alcove.yaml"),
-    stringifyYaml(snakeizeKeys({ linkageTerms, ...written })),
+    stringifyYaml(snakeizeKeys({ linkageTerms, ...document(workingFolder) })),
   );
   if (key !== undefined)
     fs.writeFileSync(path.join(workingFolder, ".alcove.key"), key, {
@@ -111,13 +109,7 @@ async function checkedFolder(
   expect(check.status).toBe("checked");
   const opened = mountedConfigurationRead({
     kind: "opened",
-    document: {
-      channel: "filedrop",
-      linkageTerms,
-      ...(written.signing !== undefined
-        ? { signing: written.signing as DisclosedSigning }
-        : {}),
-    },
+    document: { channel: "filedrop", linkageTerms },
     carriedThrough: [],
     warnings: [],
   }).state;
@@ -280,6 +272,21 @@ describe("a signing key the file does not name", () => {
       ),
     ).toContain('Your signing key is bound to "County Registrar"');
   });
+});
+
+test("a signing key the file names that is not there is shown", async () => {
+  const { workingFolder, state } = await checkedFolder(
+    (folder) => ({
+      ...sharedFolderIn(folder),
+      signing: { mode: "certificate", identityFile: "./gone.json" },
+    }),
+    USABLE_KEY,
+  );
+  const receipts = { ...RECEIPTS_DEFAULT, mode: "certificate" as const };
+  expect(shown(state, { receipts }).map(({ text }) => text)).toEqual([
+    "signing.identity_file: There is no file at " +
+      `${path.join(workingFolder, "gone.json")}.`,
+  ]);
 });
 
 test("a key_store whose token file is not there is shown at its setting", async () => {

@@ -406,7 +406,6 @@ import type { PendingInvitation } from "./pendingInvitation";
 import type { Section } from "./stepRestore";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
 import type { SignalingServerProjection } from "@alcove/console-job-api/signalingServer";
-import type { SigningMode } from "@alcove/core/config/signing";
 
 import type {
   HostedSftpConnectionErrors,
@@ -708,6 +707,13 @@ export function InviterScreen() {
     setShownConfigurationGeneration(configurationGeneration.current);
     return configurationGeneration.current;
   }
+  // The console may have written the open configuration's file, which the
+  // screen does not read again: a new generation, whose check has yet to
+  // answer.
+  function markConfigurationRewritten(): void {
+    nextConfigurationGeneration();
+    dispatch({ type: "opened-configuration-rewritten" });
+  }
   // A terms update the operator pasted, or the file they chose for one, held
   // here rather than in the intake so that opening the configuration again
   // keeps it. Choosing a file empties the field and typing in the field drops
@@ -892,25 +898,20 @@ export function InviterScreen() {
     );
     return {
       save: configurationSaveState(answer, sent),
-      termsTaken: afterSave(answer, sent.signing.mode, saved, generation),
+      termsTaken: afterTermsSave(answer, saved, generation),
     };
   }
-  // A save that rewrote the file leaves it to a new check, with the
-  // `signingMode` it sent. A written save that sent the terms, of a
-  // configuration still the one open when it was sent, moves the terms the
-  // steps are compared against to those it wrote, which the console opened
-  // again; the terms it took, where it did.
-  function afterSave(
+  // A written save that sent the terms, of a configuration still the one
+  // open when it was sent, moves the terms the steps are compared against to
+  // those it wrote, which the console opened again; the terms it took, where
+  // it did.
+  function afterTermsSave(
     answer: ConfigurationHandBackAnswer,
-    signingMode: SigningMode | undefined,
     savedTerms: ReturnType<typeof openedTermsSaved>,
     generation: number,
   ): string | undefined {
     const onTime = generation === configurationGeneration.current;
-    if (configurationRewritten(answer)) {
-      nextConfigurationGeneration();
-      dispatch({ type: "opened-configuration-rewritten", signingMode });
-    }
+    if (configurationRewritten(answer)) markConfigurationRewritten();
     if (
       !onTime ||
       savedTerms === undefined ||
@@ -1144,7 +1145,7 @@ export function InviterScreen() {
     const generation = termsUpdateGeneration.current;
     setTermsUpdate({ status: "making" });
     const outcome = await makeConsoleTermsUpdate();
-    if (outcome.kind === "made") nextConfigurationGeneration();
+    if (outcome.kind === "made") markConfigurationRewritten();
     if (outcome.kind === "made" && outcome.file.written)
       setTermsUpdateFilesListed((listed) => listed + 1);
     if (generation !== termsUpdateGeneration.current) return;
@@ -1263,7 +1264,7 @@ export function InviterScreen() {
   // What `alcove check` finds in the opened configuration, asked for once it
   // is open and again in each generation of it. The settings show without
   // waiting for the answer, and one for an earlier generation is dropped, also
-  // where it arrives after a save and before the screen renders again.
+  // where it arrives after a write and before the screen renders again.
   const checksConfiguration =
     isConsoleBuild() && configurationOpened && !minting && section !== "share";
   useEffect(() => {
@@ -1443,12 +1444,7 @@ export function InviterScreen() {
           );
     return {
       save: configurationSaveState(answer, ownSettings(ownSettingsDrafts)),
-      termsTaken: afterSave(
-        answer,
-        sent.signingMode ?? undefined,
-        saved,
-        generation,
-      ),
+      termsTaken: afterTermsSave(answer, saved, generation),
       ...(credentialMissing !== undefined ? { credentialMissing } : {}),
     };
   }

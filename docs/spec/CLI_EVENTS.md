@@ -671,7 +671,7 @@ A path is resolved before the checks start, with no time limit, as a run resolve
 Where `signing.mode` is `certificate`, the command then loads the signing identity where a run finds it, with the load a run makes before it connects: at `signing.identity_file`, else at the default location, which it first checks as a file as above.
 It, the key file, and the note below are the files the command reads, and the load is skipped where the check of `signing.identity_file` as a file already found a problem.
 Where `signing.mode` is not `certificate`, the command looks where a run would look for the signing identity if it signed, does not check that a file there loads, and reports no problem for it.
-The report, and not the line, says whether signed receipts are on or off and where the signing identity is.
+The report says whether signed receipts are on or off and where the signing identity is; the line states only [what the configuration writes](#the-signing-settings).
 
 Where the configuration sets no `key_store`, the command then checks the key file a run reads, at `--key-file` or `.alcove.key` beside the configuration, resolved as a run resolves it: first as a file, as above, then read as a run reads it before it connects.
 A stated limit: the key file is read whole and with no time limit, as a run reads it, so a large file at the path is held in memory before it is checked, one too large to read as text is reported as `keyMalformed`, and a read that does not answer holds the command, as it holds a run.
@@ -706,7 +706,17 @@ A fault in Alcove itself ends the command either way.
 | ----- | ---- | ------- |
 | `version` | integer | `1`. The line's schema version. A reader takes only a version it knows. |
 | `problems` | array of objects | One per problem, [below](#a-problem), the shared folders first, then the files under `connection`, `signing`, and `key_store`, in that order, then the signing identity's load, then the key file, then a missing `connection.role`, then the terms, then, with `--relay`, a failed enrollment at the invitation's registrar, the TURN relay, and each WebSocket relay, or, in place of these, that the relays were not asked. Empty where the check found none. |
+| `signing` | object | What the checked configuration asks for of signed receipts, [below](#the-signing-settings). Additive under the same schema version, so absent from the line of a version that does not state it. |
 | `unfinishedRun` | object | The note an earlier run left, [below](#an-unfinished-run). Absent where there is none. Additive under the same schema version. |
+
+### The signing settings
+
+A reader learns from it which signing identity the command judged: none where `mode` is `none`, and otherwise the one at `identityFile`, or the default one where that is absent.
+
+| Member | Type | Meaning |
+| ------ | ---- | ------- |
+| `mode` | string | `signing.mode`, `none` or `certificate`. `none` where the configuration states none. |
+| `identityFile` | string | `signing.identity_file` as the configuration writes it, whatever the mode. Absent where it names none. |
 
 ### An unfinished run
 

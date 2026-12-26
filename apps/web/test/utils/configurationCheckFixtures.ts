@@ -1,6 +1,10 @@
 import { CHECK_OUTPUT_VERSION } from "@alcove/cli-contract";
 
-import type { CheckPathCauseKind, CheckProblem } from "@alcove/cli-contract";
+import type {
+  CheckPathCauseKind,
+  CheckProblem,
+  CheckSigning,
+} from "@alcove/cli-contract";
 import type { ConfigurationCheck } from "@psi/jobClient/configurationCheckClient";
 import type { KeyFileFault } from "@console/mountedConfiguration";
 
@@ -21,9 +25,13 @@ export function keyFileProblem(fault: KeyFileFault): CheckProblem {
   };
 }
 
-/** The body `GET /api/jobs/config/check` answers for `problems`. */
-export function checkBody(problems: ReadonlyArray<CheckProblem> = []) {
-  return { present: true, version: CHECK_OUTPUT_VERSION, problems };
+/** The body `GET /api/jobs/config/check` answers for `problems`, of a file
+ * that asks for `signing`. */
+export function checkBody(
+  problems: ReadonlyArray<CheckProblem> = [],
+  signing: CheckSigning = { mode: "none" },
+) {
+  return { present: true, version: CHECK_OUTPUT_VERSION, problems, signing };
 }
 
 /** The check of an opened configuration whose key file has `fault`. */

@@ -22,7 +22,10 @@ import {
 import { cliMessageSentence } from "./consoleInvitationModel";
 
 import type { CheckCauseKind, CheckRelayCauseKind } from "@alcove/cli-contract";
-import type { ConfigurationProblem } from "@psi/jobClient/configurationCheckClient";
+import type {
+  ConfigurationCheck,
+  ConfigurationProblem,
+} from "@psi/jobClient/configurationCheckClient";
 import type { MountedConfigurationState } from "./mountedConfiguration";
 import type { ReceiptsDraft } from "@psi/receiptsModel";
 
@@ -157,17 +160,18 @@ function shownPath(path: string): string {
   });
 }
 
-/** Whether the check judged the key the run signs with: where the file asks
- * for a signed run, without which the check reads no key, the one it names, or
- * the default on Windows, where the check and the console have the same one.
- * The receipts card reads any other key the run signs with. */
+/** Whether the check judged the key the run signs with: where the file it
+ * checked asks for a signed run, without which the check reads no key, the one
+ * that file names, or the default on Windows, where the check and the console
+ * have the same one. The receipts card reads any other key the run signs
+ * with. */
 function checkJudgedRunKey(
-  state: Extract<MountedConfigurationState, { status: "opened" }>,
+  { signing }: Extract<ConfigurationCheck, { status: "checked" }>,
   { receipts, onWindows }: ConfigurationCheckContext,
 ): boolean {
   return (
-    state.signingMode === "certificate" &&
-    (state.inPlaceSigningIdentity !== undefined ||
+    signing?.mode === "certificate" &&
+    (signing.identityFile !== undefined ||
       (onWindows && receipts.identityLocation === undefined))
   );
 }
@@ -195,7 +199,8 @@ export function shownConfigurationProblems(
 ): Array<ShownConfigurationProblem> {
   const { receipts, onReviewStep } = context;
   if (state.status !== "opened" || state.check?.status !== "checked") return [];
-  const { problems } = state.check;
+  const { check } = state;
+  const { problems } = check;
   const newInvitation = problems.some(
     ({ found }) => found?.remedy.kind === "newInvitation",
   );
@@ -207,7 +212,7 @@ export function shownConfigurationProblems(
     if (unreadable.includes(setting))
       return onReviewStep || supplied.includes(setting);
     if (setting !== IDENTITY_SETTING) return false;
-    if (receipts.mode !== "certificate" || !checkJudgedRunKey(state, context))
+    if (receipts.mode !== "certificate" || !checkJudgedRunKey(check, context))
       return true;
     return found?.cause === "fileMissing" && cardReadRunKey(state, receipts);
   };
@@ -246,7 +251,7 @@ export function configurationCheckClean(
     state.check.problems.length === 0 &&
     (receipts.mode !== "certificate" ||
       cardReadRunKey(state, receipts) ||
-      checkJudgedRunKey(state, context))
+      checkJudgedRunKey(state.check, context))
   );
 }
 
