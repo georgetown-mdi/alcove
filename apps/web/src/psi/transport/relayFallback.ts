@@ -75,6 +75,7 @@ export const WEB_RELAY_FALLBACK: RelayFallbackAdapter<RunConnection> = {
   isFatal: (error) =>
     (error instanceof ConnectionError && error.kind === "security") ||
     failureCauseOf(error)?.kind === "partner-channel-not-reliable",
+  isRunFailure: () => false,
   displayUrl: relayOrigin,
   describeWebRtcFailure: () => "the WebRTC connection did not open",
   displayRefusal: (refusal) => refusal.message,

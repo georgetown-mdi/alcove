@@ -106,9 +106,12 @@ export interface WebSocketRelayConnectionOptions {
   signal?: AbortSignal;
   /**
    * Called before each dial that follows a pairing whose partner did not
-   * answer; a rejection fails the relay, and nothing more is dialed.
+   * answer. An error it resolves with fails the relay, and nothing more is
+   * dialed. A rejection, a check that could not be made, is followed by
+   * another call {@link RELAY_REDIAL_INTERVAL_MS} later in place of the dial,
+   * and is the relay's failure where the rendezvous budget ends first.
    */
-  beforeRedial?: () => Promise<void>;
+  beforeRedial?: () => Promise<ConnectionError | undefined>;
   /** Tests, and the relay check, which watches each socket's close through it. */
   socketFactory?: (url: string) => WebSocket;
   /** Tests only. */
@@ -515,6 +518,8 @@ class RelayParking implements ParkedRelay {
     | undefined;
   private current: RelaySocket | undefined;
   private lastRefusal: ConnectionError | undefined;
+  /** Why the last `beforeRedial` rejected, until one resolves. */
+  private redialCheckFailure: ConnectionError | undefined;
   private rendezvousEnded = false;
   private clockCorrected = false;
   private clockOffsetMs = 0;
@@ -589,13 +594,21 @@ class RelayParking implements ParkedRelay {
 
   private async dialSocket(): Promise<void> {
     if (this.unanswered) {
+      let refusal: ConnectionError | undefined;
       try {
-        await this.options.beforeRedial?.();
+        refusal = await this.options.beforeRedial?.();
       } catch (err) {
-        this.fail(asConnectionError(err, "transport"));
+        if (this.state !== "dialing") return;
+        this.redialCheckFailure = asConnectionError(err, "transport");
+        this.scheduleDial();
         return;
       }
       if (this.state !== "dialing") return;
+      this.redialCheckFailure = undefined;
+      if (refusal !== undefined) {
+        this.fail(refusal);
+        return;
+      }
     }
     const now = (this.options.now ?? (() => new Date()))();
     const proofTime = new Date(now.getTime() + this.clockOffsetMs);
@@ -782,6 +795,10 @@ class RelayParking implements ParkedRelay {
       this.fail(refusal);
       return;
     }
+    this.scheduleDial();
+  }
+
+  private scheduleDial(): void {
     this.redialTimer = setTimeout(() => {
       this.redialTimer = undefined;
       void this.dialSocket();
@@ -791,7 +808,9 @@ class RelayParking implements ParkedRelay {
   private onRendezvousEnd(): void {
     this.rendezvousEnded = true;
     if (this.state !== "dialing" || this.paired) return;
-    if (this.current?.phase !== "awaiting-pair")
+    if (this.redialCheckFailure !== undefined)
+      this.fail(this.redialCheckFailure);
+    else if (this.current?.phase !== "awaiting-pair")
       this.fail(this.lastRefusal ?? relayNotAnsweredError(this.dial));
     else if (this.unanswered) this.fail(this.partnerNotStarted());
     else

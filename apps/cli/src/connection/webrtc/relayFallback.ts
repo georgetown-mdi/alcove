@@ -1,5 +1,9 @@
 import { raceWebRtcAgainstRelays } from "@alcove/core/connection/relayFallback";
-import { AuthenticationError, ConnectionError } from "@alcove/errors/errors";
+import {
+  AuthenticationError,
+  ConnectionError,
+  errorMessage,
+} from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
@@ -49,6 +53,14 @@ export class SecretsReplacedWhileWaitingError extends ConnectionError {
   }
 }
 
+/** The key store could not be read before a dial, with that failure as its
+ * cause. */
+class KeyStoreUnreadError extends ConnectionError {
+  constructor(readonly readFailure: unknown) {
+    super(errorMessage(readFailure), "transport", { cause: readFailure });
+  }
+}
+
 /**
  * The command-line application's side of the race: a certificate that did not
  * verify, a partner's channel refused as unreliable, and a key store holding
@@ -69,6 +81,7 @@ export const CLI_RELAY_FALLBACK: RelayFallbackAdapter<MessageConnection> = {
     error instanceof StoredSecretsReplacedError ||
     error instanceof SecretsReplacedWhileWaitingError ||
     failureCauseOf(error)?.kind === "partner-channel-not-reliable",
+  isRunFailure: (relayFailure) => relayFailure instanceof KeyStoreUnreadError,
   displayUrl: (url) => redactAndSanitizeForDisplay(url),
   describeWebRtcFailure: (error) => sanitizeErrorForDisplay(error),
   displayRefusal: (refusal) => {
@@ -85,7 +98,9 @@ export const CLI_RELAY_FALLBACK: RelayFallbackAdapter<MessageConnection> = {
  * coordination server refused as `ID-TAKEN` takes a partner on a relay only
  * while its key store holds the secrets it loaded, as over WebRTC; so does a
  * run whose relay partner did not answer, which also dials that relay again
- * only while it does.
+ * only while it does. A store that cannot be read before such a dial is read
+ * again in place of the dial, and its failure is the run's where the wait on
+ * the relay ends first.
  *
  * @param relayOptions Tests only.
  */
@@ -95,17 +110,20 @@ export async function openWebRtcWithRelayFallback(
   relayOptions: WebSocketRelayConnectionOptions = {},
 ): Promise<MessageConnection> {
   if (relays.length === 0) return openWebRtcMessageConnection(options);
-  const assertSecretsNotReplaced = async (): Promise<void> => {
-    if ((await options.loadedSecretsStored?.()) === false)
-      throw new SecretsReplacedWhileWaitingError();
-  };
+  const secretsReplaced = async (): Promise<ConnectionError | undefined> =>
+    (await options.loadedSecretsStored?.()) === false
+      ? new SecretsReplacedWhileWaitingError()
+      : undefined;
   const parked = relays.map((dial) =>
     parkWebSocketRelay(dial, {
       rendezvousTimeoutMs: options.rendezvousTimeoutMs,
       channelOpenTimeoutMs: options.channelOpenTimeoutMs,
       inactivityTimeoutMs: options.inactivityTimeoutMs,
       closeFlushTimeoutMs: options.closeFlushTimeoutMs,
-      beforeRedial: assertSecretsNotReplaced,
+      beforeRedial: () =>
+        secretsReplaced().catch((err: unknown) => {
+          throw new KeyStoreUnreadError(err);
+        }),
       ...relayOptions,
     }),
   );
@@ -126,12 +144,16 @@ export async function openWebRtcWithRelayFallback(
         }),
     },
     CLI_RELAY_FALLBACK,
-  );
+  ).catch((err: unknown) => {
+    throw err instanceof KeyStoreUnreadError ? err.readFailure : err;
+  });
   if (path.kind === "websocket-relay")
     try {
       if (idTaken) await assertLoadedSecretsStored(options);
-      else if (parked.some((relay) => relay.unanswered))
-        await assertSecretsNotReplaced();
+      else if (parked.some((relay) => relay.unanswered)) {
+        const replaced = await secretsReplaced();
+        if (replaced !== undefined) throw replaced;
+      }
     } catch (err) {
       CLI_RELAY_FALLBACK.closeUnused(connection);
       throw err;

@@ -1121,14 +1121,14 @@ Nothing about the exchange itself changes: the same authentication handshake, th
 
 The coordination server takes one connection for each side of an exchange. When a computer or its network drops without closing its connection, the server keeps that connection for a short time, and refuses a run started in that time. The run says so once, as a warning, and tries again for up to 2 minutes, so a scheduled run started just after an outage goes on by itself. Ctrl-C stops the wait.
 
-A [WebSocket relay](EXCHANGE_REFERENCE.md#connectionwebsocket_relay) holds a dropped connection in the same way, and can connect a run to it in place of the live partner. A run that gets no answer there for 30 seconds connects to the relay again, and goes on doing so for the 10 minutes it waits for a partner. One case does not go on by itself: if the dropped side had already offered to start the exchange at the relay before its connection dropped, the run it is connected to fails in the key exchange after about 30 seconds. Run it again, or let the next scheduled run do so.
-
 Two other causes look the same to the server:
 
 - **Another run of this exchange is going on this side.** Stop one of the two. If the other run finishes and saves a new shared secret while this one waits, this run stops and changes nothing; run it again.
 - **Your partner set the same `connection.role`.** Change `connection.role` on one side.
 
 A run still refused after 2 minutes exits 64, naming these causes.
+
+A [WebSocket relay](EXCHANGE_REFERENCE.md#connectionwebsocket_relay) holds a dropped connection in the same way, and can connect a run to it in place of the live partner. A run that gets no answer there for 30 seconds connects to the relay again, and goes on doing so for as long as it waits for a partner. One case does not go on by itself: if the dropped side had already offered to start the exchange at the relay before its connection dropped, the run it is connected to fails in the key exchange after about 30 seconds. Run it again, or let the next scheduled run do so.
 
 #### STUN, and what it discloses
 

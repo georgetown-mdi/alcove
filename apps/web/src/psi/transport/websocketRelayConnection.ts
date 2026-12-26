@@ -121,7 +121,9 @@ export interface WebSocketRelayConnectionOptions {
    * ended, once; a non-flushing close reports nothing. */
   onCloseOutcome?: (outcome: PeerCloseOutcome) => void;
   /** Receives the code of each close of a socket before the exchange
-   * begins on it, the close a socket dialed again follows included. */
+   * begins on it, the close a socket dialed again follows included, and
+   * 4000 for a pairing this side abandons because the partner did not answer.
+   */
   onSetupClose?: (code: number) => void;
   /** Called each time a socket opens and sends its hello. */
   onHelloSent?: () => void;
@@ -755,6 +757,7 @@ class RelayParking implements ParkedRelay {
   private onStartUnanswered(current: RelaySocket): void {
     this.unanswered = true;
     this.paired = false;
+    this.options.onSetupClose?.(CLOSE_ABNORMAL);
     this.abandonSocket(current, this.partnerNotStarted());
     if (this.state === "dialing") this.notify();
   }

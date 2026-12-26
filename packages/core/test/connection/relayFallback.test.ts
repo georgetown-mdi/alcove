@@ -203,6 +203,9 @@ function fakeWebRtc({ ignoresAbort = false } = {}) {
 /** The failure the test adapter takes as fatal after a path failure. */
 class FatalWebRtcError extends Error {}
 
+/** The relay failure the test adapter takes as the run's. */
+class RunRelayError extends ConnectionError {}
+
 /** The relay failure the test adapter takes as fatal. */
 class FatalRelayError extends ConnectionError {}
 
@@ -222,6 +225,7 @@ function recordingAdapter() {
     closeUnused: (connection) => closedUnused.push(connection),
     isFatal: (error) =>
       error instanceof FatalWebRtcError || error instanceof FatalRelayError,
+    isRunFailure: (failure) => failure instanceof RunRelayError,
     displayUrl: (url) => `<${url}>`,
     describeWebRtcFailure: (error) =>
       `WebRTC failed: ${(error as Error).message}`,
@@ -466,6 +470,22 @@ test("a relay whose partner did not answer gives the run its failure, and the We
     ["info", "WebRTC failed: channel did not open"],
     ["info", "refusal: relay a refused"],
   ]);
+});
+
+test("a relay failure the adapter takes as the run's comes before a partner that did not answer and the WebRTC failure, once both paths have failed", async () => {
+  const [a, b] = relays("a", "b");
+  a.pair();
+  b.pair();
+  const { outcome, webRtc } = race("acceptor", [a, b]);
+  webRtc.pathFails();
+  await settle();
+  const failure = new RunRelayError("store away", "transport");
+  a.fail(unansweredFailure());
+  b.fail(failure);
+  await settle();
+  expect(webRtc.aborted).toBe(false);
+  webRtc.fails(new ConnectionError("channel did not open", "transport"));
+  await expect(outcome).rejects.toBe(failure);
 });
 
 test("a relay failure the adapter takes as fatal ends the run while WebRTC still tries", async () => {

@@ -2,7 +2,11 @@ import { afterEach, expect, test, vi } from "vitest";
 import logLibrary from "loglevel";
 
 import { raceWebRtcAgainstRelays } from "@alcove/core/connection/relayFallback";
-import { AuthenticationError, ConnectionError } from "@alcove/errors/errors";
+import {
+  AuthenticationError,
+  ConnectionError,
+  UsageError,
+} from "@alcove/errors/errors";
 import {
   failureCauseOf,
   failureCauseSentence,
@@ -29,6 +33,9 @@ import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 // held in packages/core/test/connection/relayFallback.test.ts.
 
 const webRtcDials = vi.hoisted(() => [] as Array<Record<string, unknown>>);
+
+/** Rejects each WebRTC open in {@link webRtcDials}. */
+const webRtcRejects = vi.hoisted(() => [] as Array<(error: unknown) => void>);
 
 /** Relays handed out in place of dialed ones, while any are left. */
 const relaysToPark = vi.hoisted(() => [] as Array<ParkedRelay>);
@@ -57,8 +64,9 @@ vi.mock(
     >()),
     openWebRtcMessageConnection: vi.fn(
       (options: Record<string, unknown>) =>
-        new Promise<MessageConnection>(() => {
+        new Promise<MessageConnection>((_resolve, reject) => {
           webRtcDials.push(options);
+          webRtcRejects.push(reject);
         }),
     ),
   }),
@@ -76,6 +84,7 @@ snapshotDiagnosticSinkAndLevel();
 
 afterEach(() => {
   webRtcDials.length = 0;
+  webRtcRejects.length = 0;
   relaysToPark.length = 0;
 });
 
@@ -449,7 +458,10 @@ class DrivenSocket extends EventTarget {
 
 /** An acceptor's run whose relay paired it with a partner that never starts,
  * its store then answering `stored` before each further dial. */
-async function runWithUnansweredPairing(stored: () => Promise<boolean>) {
+async function runWithUnansweredPairing(
+  stored: () => Promise<boolean>,
+  rendezvousTimeoutMs?: number,
+) {
   const sockets: Array<DrivenSocket> = [];
   const loadedSecretsStored = vi.fn(stored);
   const interrupt = new AbortController();
@@ -460,6 +472,7 @@ async function runWithUnansweredPairing(stored: () => Promise<boolean>) {
       sharedSecret: "secret",
       signal: interrupt.signal,
       channelOpenTimeoutMs: 20,
+      ...(rendezvousTimeoutMs !== undefined && { rendezvousTimeoutMs }),
       loadedSecretsStored,
     },
     [
@@ -511,6 +524,42 @@ test("a run whose relay partner did not answer ends, dialing nothing more, once 
   expect(webRtcDials[0]).toMatchObject({ signal: { aborted: true } });
   await new Promise((resolve) => setTimeout(resolve, 30));
   expect(sockets).toHaveLength(1);
+});
+
+test("a run whose key store fails one read after its relay partner did not answer reads it again, then dials", async () => {
+  let reads = 0;
+  const { opening, sockets, loadedSecretsStored, interrupt } =
+    await runWithUnansweredPairing(() => {
+      reads += 1;
+      return reads === 1
+        ? Promise.reject(new UsageError("the key store did not answer"))
+        : Promise.resolve(true);
+    });
+  await vi.waitFor(() => expect(sockets).toHaveLength(2), 10_000);
+  expect(loadedSecretsStored).toHaveBeenCalledTimes(2);
+  interrupt.abort();
+  await expect(opening).rejects.toMatchObject({ kind: "closed" });
+}, 30_000);
+
+test("a run whose key store is never readable again ends with that read's own failure, not the WebRTC one, and dials nothing more", async () => {
+  const unread = new UsageError("the key store did not answer");
+  const { opening, sockets, loadedSecretsStored } =
+    await runWithUnansweredPairing(() => Promise.reject(unread), 2_000);
+  webRtcRejects[0](new ConnectionError("channel did not open", "transport"));
+  await expect(opening).rejects.toBe(unread);
+  expect(loadedSecretsStored.mock.calls.length).toBeGreaterThan(1);
+  expect(sockets).toHaveLength(1);
+}, 30_000);
+
+test("a relay that opens after a partner there did not answer is closed where the key store cannot be read", async () => {
+  const unread = new UsageError("the key store did not answer");
+  const { opening, relay } = await openOverRelay({
+    idTaken: false,
+    unanswered: true,
+    loadedSecretsStored: () => Promise.reject(unread),
+  });
+  await expect(opening).rejects.toBe(unread);
+  expect(relay.connection.closes).toBe(1);
 });
 
 test("a listed relay is dialed as the WebRTC rendezvous starts", async () => {

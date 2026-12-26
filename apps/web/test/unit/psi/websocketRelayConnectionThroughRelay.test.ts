@@ -430,7 +430,7 @@ describe("a pairing whose partner does not answer this side's start", () => {
       createSocket: recordingCloses(closeCodes),
       startTimeoutMs: 200,
       redialIntervalMs: 100,
-      pairingTimeoutMs: 1_000,
+      pairingTimeoutMs: 3_000,
     }).catch((e: unknown) => e);
     expect(failureCauseOf(error)).toEqual({
       kind: "relay-connection-failed",

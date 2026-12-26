@@ -116,6 +116,9 @@ export interface RelayFallbackAdapter<Connection> {
   /** Whether a failure of either path fails the run while the other could
    * still open: a WebRTC failure even after a path failure, or a relay's. */
   isFatal: (error: unknown) => boolean;
+  /** Whether a relay's failure is the run's once both paths have failed, ahead
+   * of any other relay's and of WebRTC's. */
+  isRunFailure: (relayFailure: ConnectionError) => boolean;
   /** A relay's address as a logged line shows it. */
   displayUrl: (url: string) => string;
   /** The WebRTC failure the relays can still recover from, as logged. */
@@ -139,8 +142,8 @@ export interface RelayFallbackAdapter<Connection> {
  *
  * @throws the WebRTC failure when it is not a path failure or the adapter
  *   takes it as fatal; a relay's failure the adapter takes as fatal; once both
- *   paths have failed, a relay's failure where the partner did not answer there
- *   or WebRTC was abandoned, and otherwise the WebRTC failure; a `closed`
+ *   paths have failed, a relay's failure where the adapter takes it as the
+ *   run's, the partner did not answer there or WebRTC was abandoned, and otherwise the WebRTC failure; a `closed`
  *   {@link ConnectionError} on the run's interrupt.
  */
 export function raceWebRtcAgainstRelays<Connection>(
@@ -349,8 +352,8 @@ class FallbackRace<Connection> {
 
   /**
    * Fail once neither path can open: WebRTC has ended and every relay has
-   * failed. The run fails with the relay's failure where the partner did not
-   * answer there, or else with the WebRTC failure, or, where WebRTC was
+   * failed. The run fails with a relay's failure the adapter takes as the
+   * run's, or else with one of a partner that did not answer there, or else with the WebRTC failure, or, where WebRTC was
    * abandoned, with the first relay this side started on. The others are
    * logged.
    */
@@ -364,6 +367,7 @@ class FallbackRace<Connection> {
       [...this.started].find((relay) => relay.failure !== undefined)?.failure ??
       refusals[0];
     const primary =
+      refusals.find(this.adapter.isRunFailure) ??
       refusals.find(partnerDidNotAnswerAtRelay) ??
       (this.abandoned ? relayFailure : (this.webRtcError ?? relayFailure));
     if (this.webRtcError !== undefined && this.webRtcError !== primary)

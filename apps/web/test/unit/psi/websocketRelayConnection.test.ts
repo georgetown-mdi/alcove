@@ -405,8 +405,8 @@ describe("the hello", () => {
 
   test("gives up when a paired partner does not start and the pairing wait has ended", async () => {
     const { socket, pending } = await startOpening({
-      startTimeoutMs: 200,
-      pairingTimeoutMs: 100,
+      startTimeoutMs: 2_500,
+      pairingTimeoutMs: 2_000,
     });
     socket.open();
     socket.fromRelay(PAIRED);
@@ -1420,21 +1420,24 @@ describe("a parked socket", () => {
   });
 
   test("the wait for the partner's start runs from this side's start on a pairing held parked", async () => {
+    const closes: Array<number> = [];
     const { parked, dialed } = park({
       startTimeoutMs: 40,
-      pairingTimeoutMs: 50,
+      redialIntervalMs: 600_000,
+      onSetupClose: (code) => closes.push(code),
     });
     const socket = await dialed(1);
     socket.open();
     socket.fromRelay(PAIRED);
     await settleTimers(60);
+    expect(closes).toEqual([]);
     const startedAt = Date.now();
-    expectRelayCause(await parked.start().catch((e: unknown) => e), {
-      kind: "relay-connection-failed",
-      failure: "partner-not-started",
-    });
+    parked.start().catch(() => {});
+    await expect.poll(() => socket.closedWith, { timeout: 10_000 }).toBe(4000);
     expect(Date.now() - startedAt).toBeGreaterThanOrEqual(30);
-    expect(socket.closedWith).toBe(4000);
+    expect([parked.unanswered, parked.failure]).toEqual([true, undefined]);
+    expect(closes).toEqual([4000]);
+    parked.close();
   });
 
   test("parked under a signal already aborted, it dials no socket", async () => {
