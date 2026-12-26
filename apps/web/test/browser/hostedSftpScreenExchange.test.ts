@@ -31,6 +31,7 @@ import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRec
 import { BROWSER_CSV } from "../liveWebrtc/browserPeer";
 import { captureDownloads } from "./captureDownloads";
 import { createAppMount } from "./renderApp";
+import { openDisclosure } from "./collapsePanels";
 
 import type * as ManagedExchangeStore from "@psi/managed/managedExchangeStore";
 import type * as SftpRunConnection from "@psi/transport/sftpRunConnection";
@@ -280,8 +281,10 @@ const inviterFolders = (root: string) => ({
 /** Turn on "Keep every exchange file" under "How files are handled", the one
  * setting the web app offers there. */
 async function keepEveryFile(): Promise<void> {
-  await page.getByRole("button", { name: "How files are handled" }).click();
-  await page.getByLabelText("Keep every exchange file").click();
+  await openDisclosure(/How files are handled/);
+  const keep = page.getByLabelText("Keep every exchange file");
+  await keep.click();
+  await expect.element(keep).toBeChecked();
   for (const absent of [LOCKLESS_RENDEZVOUS_LABEL, "Both sides must set this"])
     expect(page.getByText(absent).query()).toBeNull();
 }

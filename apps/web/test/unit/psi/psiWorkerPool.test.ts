@@ -48,7 +48,7 @@ import type {
 // test/browser/psiCryptoWorker.test.ts.
 
 // The shard floor the worker program's primary splits under here, so each case
-// masks a set it can afford; unset, it is the app's own.
+// masks a set it can afford.
 const SMALL_SHARD = 16;
 const shardFloor = vi.hoisted(() => ({
   elements: undefined as number | undefined,
@@ -270,18 +270,19 @@ describe("the PSI worker pool's key path", () => {
     );
     const pool = joinerPool(spawn, "identifier-revealing", 3);
     const single = engineUnderKey("identifier-revealing");
-    shardFloor.elements = undefined;
     try {
-      const merged = await pool.createClientRequest(values(3072));
-      expect(merged).toEqual(await single.createClientRequest(values(3072)));
-      // Each settled part of 1,024 counts while another still runs.
+      const merged = await pool.createClientRequest(values(SPLIT_SIZE));
+      expect(merged).toEqual(
+        await single.createClientRequest(values(SPLIT_SIZE)),
+      );
+      // Each settled part counts while another still runs.
       expect(
         toPage.flatMap((message) =>
           "processed" in (message as object)
             ? [(message as { processed: number }).processed]
             : [],
         ),
-      ).toEqual([1024, 2048]);
+      ).toEqual([SMALL_SHARD, 2 * SMALL_SHARD]);
       expect(toPage.filter((message) => "ok" in (message as object))).toEqual([
         { id: 0, ok: true, result: merged },
       ]);
