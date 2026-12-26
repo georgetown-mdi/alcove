@@ -78,7 +78,7 @@ On a network that intercepts TLS, a WebRTC exchange fails until the console trus
 -v /path/to/ca.pem:/etc/alcove/ca.pem:ro --env NODE_EXTRA_CA_CERTS=/etc/alcove/ca.pem
 ```
 
-Each exchange the console runs gets `NODE_EXTRA_CA_CERTS` and `NODE_OPTIONS` from the container, as the CLI does ([Giving a run more memory](DEPLOYMENT.md#giving-a-run-more-memory)). It also gets `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, each in lower case too, and `NODE_USE_ENV_PROXY`.
+Each exchange the console runs gets `NODE_EXTRA_CA_CERTS` and `NODE_OPTIONS` from the environment the console was started with, the container's in a container, as the CLI does ([Giving a run more memory](DEPLOYMENT.md#giving-a-run-more-memory)). It also gets `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, each in lower case too, and `NODE_USE_ENV_PROXY`.
 
 Behind an HTTP proxy, add `--env HTTPS_PROXY=http://proxy.example:8080` in the same place. The exchanges the console runs then use the proxy, and so does the console when it reads the coordination server a web app publishes. A run's page names the proxy by host and port; its password is never shown. What goes through the proxy, and how to keep a host off it, are in [CLI.md](CLI.md#when-a-webrtc-exchange-does-not-connect).
 

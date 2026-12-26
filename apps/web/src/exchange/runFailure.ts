@@ -172,6 +172,7 @@ import type {
   JobCreateRefusalReason,
   RefusedSftpServer,
 } from "@alcove/console-job-api/jobCreateRefusal";
+import type { OpenedConfigurationRun } from "@alcove/console-job-api/openedConfigurationRun";
 import type { Transport } from "@psi/transportChooser";
 
 /** A failed run, ready to render: the lifecycle's category (which decides the
@@ -394,6 +395,8 @@ export interface FailureContext {
   /** Whether the run kept its exchange files, which turns the sweep's
    * deletion off. */
   retainFiles?: boolean;
+  /** The opened `alcove.yaml` a console run used, absent on any other. */
+  openedConfiguration?: OpenedConfigurationRun;
 }
 
 /** @internal */
@@ -705,8 +708,10 @@ function workingFolderHoldsExchangeFailure(
 type FailureContent = Omit<RunFailure, "retry">;
 
 /** {@link FailureContext} with its defaults filled in. */
-type ResolvedFailureContext = Pick<FailureContext, "inputSource" | "channel"> &
-  Required<Omit<FailureContext, "inputSource" | "channel">>;
+type ResolvedFailureContext = Pick<FailureContext, OptionalFailureContext> &
+  Required<Omit<FailureContext, OptionalFailureContext>>;
+
+type OptionalFailureContext = "inputSource" | "channel" | "openedConfiguration";
 
 /** The alert of one family of failures, or undefined for a failure outside
  * it. */
@@ -1042,6 +1047,7 @@ function relayedTerminalContent(
     thisSideNamed,
     sweepExchangeFiles,
     retainFiles,
+    openedConfiguration,
   }: ResolvedFailureContext,
 ): FailureContent | undefined {
   if (error instanceof RelayedTerminalError && error.cancelled)
@@ -1089,6 +1095,7 @@ function relayedTerminalContent(
           thisSideNamed,
           deleteModeSweep: sweepExchangeFiles && !retainFiles,
           seat,
+          openedConfiguration,
         })
       : undefined;
   if (
@@ -1634,6 +1641,7 @@ function failureContentFor(
     thisSideNamed = false,
     sweepExchangeFiles = false,
     retainFiles = false,
+    openedConfiguration,
   }: FailureContext = {},
 ): FailureContent {
   const context: ResolvedFailureContext = {
@@ -1644,6 +1652,7 @@ function failureContentFor(
     thisSideNamed,
     sweepExchangeFiles,
     retainFiles,
+    openedConfiguration,
   };
   for (const familyContent of FAILURE_FAMILIES) {
     const content = familyContent(category, error, context);

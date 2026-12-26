@@ -25,6 +25,7 @@ import {
   failureCauseOf,
   FINAL_MESSAGE_UNCONFIRMED_REMEDY,
   MATCHES_OVER_LIMIT_REMEDY,
+  OLDER_KEY_FILE_NO_SHOW_REMEDY,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_RELAY_SETTINGS,
@@ -125,17 +126,6 @@ export interface RemedyContext {
 }
 
 const DEFAULT_CONTEXT: RemedyContext = { arrivalWait: "exchange" };
-
-/**
- * What a webrtc no-show from a key file adds: two parties on different
- * secrets derive different rendezvous ids and never meet, so an older copy of
- * the key file is reported only here (docs/CLI.md, "Out-of-sync tokens").
- */
-export const OLDER_KEY_FILE_NO_SHOW_REMEDY =
-  "If your partner did start, one of you may be running from an older copy " +
-  "of the key file, such as one restored from a backup or copied from " +
-  "another machine: run from the newest copy, or ask your partner for a new " +
-  "invitation.";
 
 // The step for a file with this side's name, met during the wait for a
 // partner that never arrived or at entry: the wait was not the problem, so it

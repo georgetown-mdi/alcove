@@ -21,6 +21,7 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
 
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
+import type { OpenedConfigurationRun } from "@alcove/console-job-api/openedConfigurationRun";
 
 // The exchange screens touch the router boundary.
 vi.mock("@tanstack/react-router", async () =>
@@ -74,6 +75,8 @@ interface RecoveryStubOptions {
   /** The body `GET /api/jobs/:id/folder` answers with; absent leaves it 404, a
    * job with no folder on disk. */
   folder?: object;
+  /** The opened configuration the status body states the run used. */
+  openedConfiguration?: OpenedConfigurationRun;
   /** The code the job's DELETE answers with; absent answers 204. */
   deleteStatus?: number;
 }
@@ -166,6 +169,9 @@ function stubRecoveryApi(options: RecoveryStubOptions = {}): {
         return Promise.resolve(
           json({
             status: jobStatus,
+            ...(options.openedConfiguration !== undefined
+              ? { openedConfiguration: options.openedConfiguration }
+              : {}),
             ...(options.record !== undefined
               ? {
                   recordAvailable: true,
@@ -483,6 +489,37 @@ describe("console strand recovery panel", () => {
     expect(
       page.getByRole("heading", { level: 3, name: "Downloads" }).query(),
     ).toBeNull();
+  });
+
+  test("a run of the opened alcove.yaml, found again after a reload, is sent to that file", async () => {
+    expectConsole("error", "RelayedTerminalError: the folder is missing");
+    persistAttachment("job-opened", "inviter", "filedrop");
+    const api = stubRecoveryApi({
+      jobId: "job-opened",
+      status: "failed",
+      openedConfiguration: { keyStoreNamed: false },
+    });
+    app.render(createElement(InviterScreen));
+    await vi.waitFor(() =>
+      expect(
+        api.captured.some((r) => r.url === "/api/jobs/job-opened/events"),
+      ).toBe(true),
+    );
+    api.emit({
+      v: 1,
+      type: "error",
+      category: "exchange",
+      message: "the folder is missing",
+      cause: { kind: "folder-missing", path: "/data/drop", code: "ENOENT" },
+    });
+    api.close();
+    await expect
+      .element(
+        page.getByText(
+          "correct its path in your working folder's alcove.yaml, then try again.",
+        ),
+      )
+      .toBeInTheDocument();
   });
 
   test("a transient status failure leaves the record intact for the next mount", async () => {

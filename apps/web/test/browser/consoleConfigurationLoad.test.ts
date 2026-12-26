@@ -12,6 +12,7 @@ import {
   getDefaultLinkageTerms,
   precisionFloorLabel,
 } from "@alcove/standardization/builtInLinkageTerms";
+import { OLDER_KEY_FILE_NO_SHOW_REMEDY } from "@alcove/failure-causes/failureCause";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { unusedCommonIdNote } from "@alcove/standardization/standardization";
 
@@ -90,6 +91,7 @@ import {
 import { checkBody, keyFileProblem } from "../utils/configurationCheckFixtures";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { disclosureToggle, openDisclosure } from "./collapsePanels";
+import { expectConsole } from "./expectedConsole";
 import { mintedInvitationResponse } from "./consoleMint";
 
 import type { CheckProblem } from "@alcove/cli-contract";
@@ -437,6 +439,8 @@ function stubConfigRoute(
     /** The body `GET /api/jobs/config/check` answers, no problems by
      * default. */
     check?: unknown;
+    /** The `error` event the run ends on; the run stays open by default. */
+    runError?: object;
   } = {},
 ): void {
   const realFetch = window.fetch.bind(window);
@@ -640,10 +644,15 @@ function stubConfigRoute(
       }
       if (url === "/api/jobs/job-7/events")
         return Promise.resolve(
-          new Response(new ReadableStream<Uint8Array>(), {
-            status: 200,
-            headers: { "Content-Type": "text/event-stream" },
-          }),
+          new Response(
+            mount.runError === undefined
+              ? new ReadableStream<Uint8Array>()
+              : `data: ${JSON.stringify(mount.runError)}\n\n`,
+            {
+              status: 200,
+              headers: { "Content-Type": "text/event-stream" },
+            },
+          ),
         );
       if (url === "/api/jobs/job-7")
         return json({ status: "running", recordAvailable: false });
@@ -1275,6 +1284,7 @@ describe("the open configuration over the files it is derived across", () => {
     relayTurnUrls: Array<string>;
     relayRegistrarNamed?: true;
     allowedRelays?: Array<string>;
+    keyStoreNamed?: true;
   }
 
   /** The body the console answers a read of the in-place webrtc configuration
@@ -1305,6 +1315,7 @@ describe("the open configuration over the files it is derived across", () => {
       ...(relay.relayRegistrarNamed === true
         ? { relayRegistrarNamed: true }
         : {}),
+      ...(relay.keyStoreNamed === true ? { keyStoreNamed: true } : {}),
       ...(signing?.inPlaceSigningIdentity !== undefined
         ? { inPlaceSigningIdentity: signing.inPlaceSigningIdentity }
         : {}),
@@ -1320,6 +1331,7 @@ describe("the open configuration over the files it is derived across", () => {
       createRefusal?: string;
       secretsEntries?: Array<{ name: string; kind: "dir" | "file" }>;
       rendezvous?: unknown;
+      runError?: object;
     } = {},
     signing?: { inPlaceSigningIdentity?: unknown },
     afterSave?: Parameters<typeof inPlaceBody>[0],
@@ -1540,6 +1552,46 @@ describe("the open configuration over the files it is derived across", () => {
     expect(createdBodies[0]).not.toHaveProperty("sharedSecret");
     expect(serverAddresses).toEqual([]);
   });
+
+  test.each([
+    { keyStoreNamed: undefined, named: true },
+    { keyStoreNamed: true as const, named: false },
+  ])(
+    "a no-show of an opened configuration names an older key file unless the file names a key store ($keyStoreNamed)",
+    async ({ keyStoreNamed, named }) => {
+      expectConsole("error", "RelayedTerminalError: no partner came");
+      await reviewInPlaceRun(
+        {
+          runError: {
+            v: 1,
+            type: "error",
+            category: "exchange",
+            message: "no partner came",
+            cause: {
+              kind: "partner-never-arrived",
+              channel: "webrtc",
+              waitedMs: 90_000,
+            },
+          },
+        },
+        undefined,
+        undefined,
+        {
+          relayTurnUrls: [],
+          ...(keyStoreNamed === true ? { keyStoreNamed } : {}),
+        },
+      );
+      await page
+        .getByRole("button", { name: START_OPENED_EXCHANGE_LABEL })
+        .click();
+      await expect
+        .element(page.getByText("Your partner did not arrive"))
+        .toBeInTheDocument();
+      expect(
+        app.container.textContent.includes(OLDER_KEY_FILE_NO_SHOW_REMEDY),
+      ).toBe(named);
+    },
+  );
 
   test("a webrtc configuration whose terms changed on the steps is saved with them before its run", async () => {
     await reviewInPlaceRun();

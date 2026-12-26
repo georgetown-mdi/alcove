@@ -171,6 +171,7 @@ export function useInviterExchange({
   receipts,
   signer,
   mountedConfigurationOpened,
+  openedKeyStoreNamed,
   hostedSftp,
   turnToken,
 }: {
@@ -210,6 +211,8 @@ export function useInviterExchange({
    * and the key file beside it or the key store it names, in place; unused on
    * the browser path, which has no working folder. */
   mountedConfigurationOpened?: boolean;
+  /** Whether that file names a `key_store`, which a failure's advice reads. */
+  openedKeyStoreNamed?: boolean;
   /** A hosted SFTP run's connection; unused on every other run. */
   hostedSftp?: HostedSftpRun;
   /** The API token of the TURN key a browser WebRTC run mints from; unused
@@ -612,6 +615,13 @@ export function useInviterExchange({
           thisSideNamed: options?.peerId !== undefined,
           sweepExchangeFiles: runDiagnostics?.sweepExchangeFiles === true,
           retainFiles: options?.retainFiles === true,
+          ...(mountedConfigurationOpened === true
+            ? {
+                openedConfiguration: {
+                  keyStoreNamed: openedKeyStoreNamed === true,
+                },
+              }
+            : {}),
         }),
       );
       setRun((current) => runWithFailure(current));

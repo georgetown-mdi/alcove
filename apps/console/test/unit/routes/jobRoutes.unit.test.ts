@@ -981,6 +981,17 @@ describe("the diagnostic log route serves only a workdir-contained log", () => {
     });
   });
 
+  test("the status body states the opened configuration the run used", async () => {
+    const id = await createSucceededJob({});
+    const response = (await handlersOf(JobRoute).GET({
+      request: jobRequest(`http://localhost/api/jobs/${id}`),
+      params: { jobId: id },
+    })) as Response;
+    expect(await response.json()).toMatchObject({
+      openedConfiguration: { keyStoreNamed: false },
+    });
+  });
+
   test("the create answers with the job id without waiting for the run's log to exist", async () => {
     // The stub writes no log and outlives the test, so a create that waited on
     // the file would never answer.

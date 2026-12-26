@@ -63,6 +63,9 @@ export const route = defineJobRoute({
         receiptRequested: view.receiptRequested,
         receiptAvailable: view.receiptAvailable,
         transportTeardownOverran: view.transportTeardownOverran,
+        ...(view.openedConfiguration !== undefined
+          ? { openedConfiguration: view.openedConfiguration }
+          : {}),
       });
     },
     DELETE: async ({ request, params }) => {

@@ -358,7 +358,11 @@ export function RecoveredExchangePanel() {
           setNotices((current) => appendSanitizedRunWarning(current, message)),
         onError: ({ category, error }) => {
           whenDiagnostic(() => console.error(error));
-          setFailure(failureFor(category, error));
+          setFailure(
+            failureFor(category, error, {
+              openedConfiguration: status.openedConfiguration,
+            }),
+          );
           setRun((current) => (current ? runWithFailure(current) : current));
         },
       });

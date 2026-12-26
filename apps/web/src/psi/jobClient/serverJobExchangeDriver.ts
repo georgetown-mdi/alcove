@@ -90,6 +90,7 @@ import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingC
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { OlderVersionSide } from "@alcove/errors/errors";
+import type { OpenedConfigurationRun } from "@alcove/console-job-api/openedConfigurationRun";
 import type { ReceiptsIntentFields } from "../receiptsModel";
 import type { RefusedColumnName } from "@psi/columnNames";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
@@ -329,11 +330,14 @@ export interface FinalRunStatus {
 export type JobRunStatus = "running" | "succeeded" | "failed" | "cancelled";
 
 /** The status body a recovery probe or a discard poll needs off
- * `GET /api/jobs/:id`: only the run status. The endpoint returns more
- * (terminal, record availability), but re-attachment reconstructs the run from
- * the event stream, so the status view stays minimal. */
+ * `GET /api/jobs/:id`: the run status, and the opened `alcove.yaml` a run
+ * used, which its events do not state. The endpoint returns more (terminal,
+ * record availability), but re-attachment reconstructs the run from the event
+ * stream, so the status view stays minimal. */
 interface JobStatusView {
   status: JobRunStatus;
+  /** Present on a run of the opened `alcove.yaml`. */
+  openedConfiguration?: OpenedConfigurationRun;
 }
 
 /** The outcome of a `GET /api/jobs/:id` probe, distinguishing a CONFIRMED-gone
@@ -342,7 +346,7 @@ interface JobStatusView {
  * 404 (deleted, or forgotten by a restart); `unreachable` is a network error or
  * any other non-2xx -- a transient blip the caller must not treat as removal. */
 export type JobStatusProbe =
-  | { kind: "live"; status: JobRunStatus }
+  | ({ kind: "live" } & JobStatusView)
   | { kind: "gone" }
   | { kind: "unreachable" };
 
@@ -667,9 +671,9 @@ export function createFetchJobApiClient(
       try {
         return {
           kind: "live",
-          status: jobStatusViewOf(
+          ...jobStatusViewOf(
             await readBoundedJson(response, MAX_JOB_STATUS_RESPONSE_BYTES),
-          ).status,
+          ),
         };
       } catch {
         // A 200 proves the exchange is present; an unparseable body is
@@ -756,12 +760,20 @@ function finalRunStatusOf(body: unknown): FinalRunStatus {
  * exchange is present; erring toward `running` keeps the discard poll waiting for
  * a graceful cancel rather than deleting under a live child. */
 function jobStatusViewOf(body: unknown): JobStatusView {
-  const status = isRecord(body) ? body.status : undefined;
+  const { status, openedConfiguration } = isRecord(body) ? body : {};
   return {
     status:
       status === "succeeded" || status === "failed" || status === "cancelled"
         ? status
         : "running",
+    ...(isRecord(openedConfiguration) &&
+    typeof openedConfiguration.keyStoreNamed === "boolean"
+      ? {
+          openedConfiguration: {
+            keyStoreNamed: openedConfiguration.keyStoreNamed,
+          },
+        }
+      : {}),
   };
 }
 

@@ -871,6 +871,22 @@ describe("a webrtc configuration", () => {
     expect(body).not.toContain("county-health-intake");
   });
 
+  test("names a key store by the fact alone", () => {
+    const response = loadDocument(
+      webrtcDocument({
+        key_store: {
+          backend: "vault",
+          address: "https://vault.example.org:8200",
+          path: "alcove/county",
+          auth: { method: "kubernetes", role: "alcove-county" },
+        },
+      }),
+    );
+    expect(response.keyStoreNamed).toBe(true);
+    expect(JSON.stringify(response)).not.toContain("vault.example.org");
+    expect(loadDocument(webrtcDocument())).not.toHaveProperty("keyStoreNamed");
+  });
+
   test("names no relay registrar where the file states none", () => {
     expect(loadDocument(webrtcDocument()).relayRegistrarNamed).toBeUndefined();
     expect(

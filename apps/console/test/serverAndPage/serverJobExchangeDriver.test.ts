@@ -2545,6 +2545,25 @@ describe("createFetchJobApiClient deleteJob and fetchJobStatus", () => {
     ).resolves.toEqual({ kind: "live", status: "succeeded" });
   });
 
+  test("fetchJobStatus reads the opened configuration a run used, and nothing from a value it cannot read", async () => {
+    const signal = new AbortController().signal;
+    const statusOf = (openedConfiguration: unknown) =>
+      createFetchJobApiClient(
+        statusFetch({ status: "failed", openedConfiguration }),
+      ).fetchJobStatus("job-1", signal);
+    for (const keyStoreNamed of [true, false])
+      await expect(statusOf({ keyStoreNamed })).resolves.toEqual({
+        kind: "live",
+        status: "failed",
+        openedConfiguration: { keyStoreNamed },
+      });
+    for (const unreadable of [undefined, null, true, {}, { keyStoreNamed: 1 }])
+      await expect(statusOf(unreadable)).resolves.toEqual({
+        kind: "live",
+        status: "failed",
+      });
+  });
+
   test("a 200 with no recognizable status is live, defaulting to running (never gone)", async () => {
     const signal = new AbortController().signal;
     // A live in-memory job the status route answered 200 for must never resolve

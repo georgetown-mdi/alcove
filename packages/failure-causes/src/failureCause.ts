@@ -2203,6 +2203,17 @@ export const SFTP_LOCK_FILE_NOT_CREATED_REMEDY =
   "Ask the server's administrator what the server logged, such as a full " +
   "disk, a permissions problem, or a quota, then run the exchange again.";
 
+/**
+ * What a webrtc no-show from a key file adds: two parties on different
+ * secrets derive different rendezvous ids and never meet, so an older copy of
+ * the key file is reported only here (docs/CLI.md, "Out-of-sync tokens").
+ */
+export const OLDER_KEY_FILE_NO_SHOW_REMEDY =
+  "If your partner did start, one of you may be running from an older copy " +
+  "of the key file, such as one restored from a backup or copied from " +
+  "another machine: run from the newest copy, or ask your partner for a new " +
+  "invitation.";
+
 /** The remedy for a partner that left before the exchange started. */
 export const PARTNER_LEFT_BEFORE_START_REMEDY =
   "Agree on a time with your partner, then both of you run the exchange " +

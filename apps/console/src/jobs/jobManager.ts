@@ -263,6 +263,7 @@ import type { HeldInvitation } from "./heldInvitations";
 import type { JobFolderView } from "@alcove/console-job-api/jobFolderContents";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 import type { JsonLineChildResult } from "./jsonLineChild";
+import type { OpenedConfigurationRun } from "@alcove/console-job-api/openedConfigurationRun";
 import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 import type { RecordUnavailableReason } from "@alcove/console-job-api/recordUnavailableReason";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
@@ -555,6 +556,9 @@ interface JobView {
    * exit is reconciled, since the report comes after the run's own terminal
    * event ({@link JobRecord.transportTeardownOverran}). */
   transportTeardownOverran: boolean;
+  /** Present on a run of the opened `alcove.yaml`
+   * ({@link JobRecord.openedConfiguration}). */
+  openedConfiguration?: OpenedConfigurationRun;
   /** The five servable file paths (result, record, keys, log, receipt) inside the
    * workdir. The four run artifacts are this run's stamped names
    * ({@link runArtifactsOf}), each null until the workdir holds an artifact of
@@ -686,6 +690,8 @@ export interface JobRecord {
    * metadata), composed at creation from this run's intent and resources. Served
    * verbatim by `GET /api/jobs/:jobId/handoff`. */
   handoff: JobHandoff;
+  /** Null on every run but one of the opened configuration. */
+  openedConfiguration: OpenedConfigurationRun | null;
   /**
    * For a run of the opened configuration, what applying the terms proposal
    * it may end on is checked against: the key file beside the configuration,
@@ -2749,6 +2755,8 @@ export class JobManager {
       cancelRequested: false,
       cancelTimers: [],
       handoff,
+      openedConfiguration:
+        inPlace !== undefined ? { keyStoreNamed: inPlace.namesKeyStore } : null,
       termsProposalBasis:
         mountedKeyPath !== undefined && inPlace !== undefined
           ? { keyPath: mountedKeyPath, openedSource: inPlace.source }
@@ -4303,6 +4311,9 @@ function liveJobView(record: JobRecord): JobView {
     receiptRequested: record.receiptRequested,
     receiptAvailable: receiptPath !== null && jobFileExists(receiptPath),
     transportTeardownOverran: record.transportTeardownOverran,
+    ...(record.openedConfiguration !== null
+      ? { openedConfiguration: record.openedConfiguration }
+      : {}),
     outputPath: artifacts?.result ?? null,
     recordPath: artifacts?.record ?? null,
     keysPath: artifacts?.keys ?? null,

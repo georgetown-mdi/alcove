@@ -53,6 +53,8 @@ export type MountedConfigurationAnswer =
       /** The fields among those the console holds a credential for. */
       suppliedCredentials?: Array<string>;
       relayRegistrarNamed?: true;
+      /** The configuration names a `key_store`. */
+      keyStoreNamed?: true;
       /** A shared folder the filedrop configuration names is or holds the
        * working folder. */
       sharedFolderHoldsWorkingFolder?: true;
@@ -170,6 +172,7 @@ function mountedConfigurationOf(body: unknown): MountedConfigurationAnswer {
       : namesOf(body.suppliedCredentials);
   const {
     relayRegistrarNamed,
+    keyStoreNamed,
     sharedFolderHoldsWorkingFolder,
     sharedFolderHoldsKeyFolder,
   } = body;
@@ -187,6 +190,7 @@ function mountedConfigurationOf(body: unknown): MountedConfigurationAnswer {
     unreadableCredentials === null ||
     suppliedCredentials === null ||
     (relayRegistrarNamed !== undefined && relayRegistrarNamed !== true) ||
+    (keyStoreNamed !== undefined && keyStoreNamed !== true) ||
     (sharedFolderHoldsWorkingFolder !== undefined &&
       sharedFolderHoldsWorkingFolder !== true) ||
     (sharedFolderHoldsKeyFolder !== undefined &&
@@ -207,6 +211,7 @@ function mountedConfigurationOf(body: unknown): MountedConfigurationAnswer {
     ...(relayRegistrarNamed === true
       ? { relayRegistrarNamed: true as const }
       : {}),
+    ...(keyStoreNamed === true ? { keyStoreNamed: true as const } : {}),
     ...(sharedFolderHoldsWorkingFolder === true
       ? { sharedFolderHoldsWorkingFolder: true as const }
       : {}),
