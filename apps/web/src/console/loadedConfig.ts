@@ -11,11 +11,11 @@
  * The SFTP credential and its passphrase are the one thing the connection form
  * does not start pre-filled: neither value leaves the server, so the operator
  * picks or types the file again. The METHOD the configuration states is adopted,
- * so the form opens on the right one. Which settings a load did not adopt, and
- * which it holds without an editor, are the load's own answers
- * (`credentialFieldsNotAdopted` and `carriedThroughFields`,
- * apps/console/src/jobs/configLoad.ts), since the values that decide them stay
- * server-side.
+ * so the form opens on the right one. Which of the file's settings have no
+ * control here is the load's own answer (`settingsWithNoControl`,
+ * apps/console/src/jobs/otherSettings.ts), since the file stays server-side;
+ * the terms settings among them are named here
+ * ({@link termsSettingsWithNoControl}), as the draft can drop them.
  *
  * The linkage terms, the column roles, and the cleaning pipeline reach the
  * invitation editor together, through `editorWithLoadedTerms`, which needs the
@@ -304,32 +304,38 @@ function statesOwnConstraints(field: LinkageField): boolean {
 }
 
 /**
- * The linkage-terms settings a loaded document states that no control here
- * edits, named as the file spells them, for the carry-through notice. Each is
- * held on the draft ({@link editorWithLoadedTerms}) and stated by the run and
- * the hand-back as the file states it. A field's constraints are named only
- * where they state something other than what the editor itself writes for that
- * field's type ({@link statesOwnConstraints}).
+ * The settings inside a loaded document's matching terms and columns that no
+ * control here edits, named as the file spells them, for the carry-through
+ * notice. Each is held on the draft ({@link editorWithLoadedTerms}) and stated
+ * by the run and the hand-back as the file states it. A field's constraints
+ * are named only where they state something other than what the editor itself
+ * writes for that field's type ({@link statesOwnConstraints}).
  */
-export function termsSettingsWithNoControl(terms: LinkageTerms): Array<string> {
-  const ownConstraints = terms.linkageFields.some(statesOwnConstraints);
+export function termsSettingsWithNoControl({
+  linkageTerms,
+  metadata,
+}: {
+  linkageTerms: LinkageTerms;
+  metadata?: Metadata;
+}): Array<string> {
+  const { linkageFields, payload } = linkageTerms;
+  const described = (columns: ReadonlyArray<{ description?: string }> = []) =>
+    columns.some((column) => column.description !== undefined);
   return [
-    ...(ownConstraints ? [HELD_TERMS_SETTINGS.constraints] : []),
-    ...(terms.payload?.send?.some((column) => column.description !== undefined)
-      ? [HELD_TERMS_SETTINGS.description]
+    ...(linkageFields.some(statesOwnConstraints)
+      ? [HELD_TERMS_SETTINGS.constraints]
       : []),
-    ...(terms.payload?.receive !== undefined
-      ? [HELD_TERMS_SETTINGS.receive]
-      : []),
+    ...(described(payload?.send) ? [HELD_TERMS_SETTINGS.sentDescription] : []),
+    ...(payload?.receive !== undefined ? [HELD_TERMS_SETTINGS.receive] : []),
+    ...(described(metadata) ? [HELD_TERMS_SETTINGS.columnDescription] : []),
   ];
 }
 
-/** The settings {@link termsSettingsWithNoControl} names that the terms
- * `editor`'s draft builds still state: none of the held ones once a terms
- * import replaces the terms a load held, and no receive list once this party
- * takes no result. */
+/** The settings {@link termsSettingsWithNoControl} names that `editor`'s
+ * draft still states: none of the held ones once a terms import replaces what
+ * a load held, and no receive list once this party takes no result. */
 export function termsSettingsStatedBy(editor: InviterEditor): Array<string> {
-  return termsSettingsWithNoControl(buildAdvancedTerms(editor.draft));
+  return termsSettingsWithNoControl(buildAdvancedInvite(editor.draft));
 }
 
 /** The part of `linkageTerms` the partner refuses an exchange over when its
@@ -397,8 +403,9 @@ export function stepsTermsText(editor: InviterEditor): string {
  * them. */
 export const HELD_TERMS_SETTINGS = {
   constraints: "linkage_terms.linkage_fields.constraints",
-  description: "linkage_terms.payload.send.description",
+  sentDescription: "linkage_terms.payload.send.description",
   receive: "linkage_terms.payload.receive",
+  columnDescription: "metadata.description",
 } as const;
 
 /** The parts of a loaded document the invitation editor takes once the input
@@ -543,10 +550,11 @@ function metadataWithLoadedColumns(
  * earlier open or the operator may have set to send a column this document
  * does not.
  *
- * The terms settings no control here edits -- each field's own constraints, a
- * sent column's description, the columns expected back -- are held on the draft
- * as the document states them, so the built terms state them unchanged; the
- * notice beside the load names them ({@link termsSettingsWithNoControl}).
+ * The settings no control here edits -- each field's own constraints, a sent
+ * column's description, the columns expected back, a column's own description
+ * -- are held on the draft as the document states them, so what it builds
+ * states them unchanged; the notice beside the load names them
+ * ({@link termsSettingsWithNoControl}).
  */
 export function editorWithLoadedTerms(
   editor: InviterEditor,

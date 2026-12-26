@@ -1707,7 +1707,7 @@ metadata:
 | `type` | string | yes | Semantic type (see [Semantic Types](#semantic-types) above) |
 | `role` | enum | yes | `linkage`, `identifier`, `payload`, or `ignored` |
 | `is_payload` | boolean | yes | Whether this column is transmitted as payload data after the intersection is identified |
-| `description` | string | no | Human-readable description; shared with partner for payload columns |
+| `description` | string | no | Your own note on the column. It stays in this party's file: the description your partner sees is the one in [`linkage_terms.payload.send`](#linkage_termspayload) |
 
 **A `metadata` block is all-or-nothing per column.** `type`, `role`, and `is_payload` are required on every column the block lists, and a column missing any of them is rejected when the configuration is read. Inference runs only when the whole `metadata` block is absent, over the input file's header row:
 
@@ -1973,46 +1973,48 @@ The cells:
 | `linkage_terms.payload.receive` | authored (recorded on accept, on save, or on the first run) | carried with a notice (left out once you choose not to receive the results) | carried with a notice |
 | **[Connection](#connection)** | | | |
 | `connection.channel` | authored | authored; an opened file runs in place on its own channel | carried (`webrtc`, and `sftp` imported with its key file); `filedrop`, and `sftp` imported alone, open but are refused at run |
-| `connection.path` (filedrop) | authored | carried (the run uses the folder as written, which the console's container reaches only where it is mounted at that path) | not applicable |
-| `connection.inbound_path`, `connection.outbound_path` (filedrop) | authored | carried (the run uses the folders as written, which the console's container reaches only where each is mounted at that path) | not applicable |
-| `connection.server.host` (sftp) | authored | carried (shown on the review step) | carried |
-| `connection.server.port` (sftp) | authored | carried (shown on the review step) | carried |
-| `connection.server.path` (sftp) | authored | carried (shown on the review step) | carried |
-| `connection.server.inbound_path` (sftp) | authored | carried (shown on the review step) | carried (refused with the key file) |
-| `connection.server.outbound_path` (sftp) | authored | carried (shown on the review step) | carried (refused with the key file) |
-| `connection.server.username` (sftp) | authored | carried (shown on the review step) | carried |
-| `connection.server.password` | authored | carried (the run signs in with it; a warning names a file inside the working folder) | carried (as an `@path` only; runs here sign in with a key of the browser's own) |
-| `connection.server.private_key` | authored | carried (the run signs in with it; a warning names a file inside the working folder) | carried (as an `@path` only; runs here sign in with a key of the browser's own) |
-| `connection.server.private_key_passphrase` | authored | carried (the run signs in with it; a warning names a file inside the working folder) | carried (as an `@path` only; runs here sign in with a key of the browser's own) |
-| `connection.server.keyboard_interactive` | authored | carried | carried |
-| `connection.server.host_key_fingerprint` | authored | carried | carried |
+| `connection.path` (filedrop) | authored | authored (under Other settings; the run uses the folder as written, which the console's container reaches only where it is mounted at that path) | not applicable |
+| `connection.inbound_path`, `connection.outbound_path` (filedrop) | authored | authored (under Other settings; the run uses the folders as written, which the console's container reaches only where each is mounted at that path) | not applicable |
+| `connection.server.host` (sftp) | authored | authored (under **Edit connection** on the review step) | carried |
+| `connection.server.port` (sftp) | authored | authored (under **Edit connection** on the review step) | carried |
+| `connection.server.path` (sftp) | authored | authored (under **Edit connection** on the review step) | carried |
+| `connection.server.inbound_path` (sftp) | authored | authored (under **Edit connection** on the review step) | carried (refused with the key file) |
+| `connection.server.outbound_path` (sftp) | authored | authored (under **Edit connection** on the review step) | carried (refused with the key file) |
+| `connection.server.username` (sftp) | authored | authored (under **Edit connection** on the review step) | carried |
+| `connection.server.password` | authored | authored (under **Edit connection** on the review step, as its file's path; the value is never shown, and a warning names a file inside the working folder) | carried (as an `@path` only; runs here sign in with a key of the browser's own) |
+| `connection.server.private_key` | authored | authored (under **Edit connection** on the review step, as its file's path; the value is never shown, and a warning names a file inside the working folder) | carried (as an `@path` only; runs here sign in with a key of the browser's own) |
+| `connection.server.private_key_passphrase` | authored | authored (under **Edit connection** on the review step, as its file's path; the value is never shown, and a warning names a file inside the working folder) | carried (as an `@path` only; runs here sign in with a key of the browser's own) |
+| `connection.server.keyboard_interactive` | authored | authored (under **Edit connection** on the review step) | carried |
+| `connection.server.host_key_fingerprint` | authored | authored (under **Edit connection** on the review step) | carried |
 | `connection.server.certificate` | refused | refused | refused |
 | `connection.server.known_hosts` | refused | refused | refused |
-| `connection.server.provision` (sftp) | authored (`alcove config set`) | carried | carried |
-| `connection.server.provision` (webrtc) | authored (`alcove config set`) | carried | refused |
-| `connection.server.host`, `port`, `path` (webrtc) | authored | carried (shown on the review step) | carried |
-| `connection.server.secure` (webrtc) | authored | carried (shown on the review step as the address's scheme) | refused |
-| `connection.server.key` (webrtc) | carried | carried | refused |
+| `connection.server.provision` (sftp) | authored (`alcove config set`) | authored (under Other settings) | carried |
+| `connection.server.provision` (webrtc) | authored (`alcove config set`) | authored (under Other settings) | refused |
+| `connection.server.host`, `port`, `path` (webrtc) | authored | authored (under Other settings) | carried |
+| `connection.server.secure` (webrtc) | authored | authored (under Other settings) | refused |
+| `connection.server.key` (webrtc) | carried | carried with a notice | refused |
 | `connection.server.username` (webrtc) | not applicable | not applicable | refused |
-| `connection.sftp_relay` (sftp) | authored (an online `alcove invite --sftp-relay` saves it, and `alcove accept` saves an SFTP invitation's) | refused | authored (an import with the key file asks for the relay, filled in from this value) |
-| `connection.role` | authored | carried | carried |
-| `connection.stun` | authored (`alcove config set`) | carried | refused |
-| `connection.turn` | carried | carried (its urls shown on the review step) | refused, except beside `connection.relay_registrar` (see that row and [MANAGED_EXCHANGE_CUSTODY.md](spec/MANAGED_EXCHANGE_CUSTODY.md#what-the-exports-write)) |
-| `connection.invitation_relay` | authored (recorded on accept) | carried (its turn urls shown on the review step) | carried (recorded on accept; the browser relays through it on each re-run) |
-| `connection.relay_registrar` | authored (`alcove config set`) | carried with a notice (the enrollment step) | authored (enrolled under Relay registration; read from a file imported with its key file, refused in one imported alone) |
-| `connection.allowed_relays` | authored (`alcove config set`) | authored (Allowed relays when accepting an invitation; the console writes it on acceptance and on a retry) | authored (Allowed relays on a saved exchange's page) |
+| `connection.sftp_relay` (sftp) | authored (an online `alcove invite --sftp-relay` saves it, and `alcove accept` saves an SFTP invitation's) | authored (under Other settings) | authored (an import with the key file asks for the relay, filled in from this value) |
+| `connection.role` | authored | authored (under Other settings) | carried |
+| `connection.stun` | authored (`alcove config set`) | authored (under Other settings) | refused |
+| `connection.turn` | carried | carried (shown under Other settings, which can remove it) | refused, except beside `connection.relay_registrar` (see that row and [MANAGED_EXCHANGE_CUSTODY.md](spec/MANAGED_EXCHANGE_CUSTODY.md#what-the-exports-write)) |
+| `connection.invitation_relay` | authored (recorded on accept) | authored (under Other settings, except its `turn` and `stun` lists, which are carried, shown there, and can be removed) | carried (recorded on accept; the browser relays through it on each re-run) |
+| `connection.relay_registrar` | authored (`alcove config set`) | authored (under Other settings; a notice names the enrollment step) | authored (enrolled under Relay registration; read from a file imported with its key file, refused in one imported alone) |
+| `connection.allowed_relays` | authored (`alcove config set`) | authored (under Other settings, and Allowed relays when accepting an invitation; the console writes it on acceptance and on a retry) | authored (Allowed relays on a saved exchange's page) |
+| `connection.websocket_relay` | authored (`alcove config set`) | authored (under Other settings) | refused |
 | `connection.options.peer_timeout_ms` | authored | authored | refused |
 | `connection.options.inactivity_timeout_ms` | authored | authored | refused |
 | `connection.options.server_connect_timeout_ms` | authored | authored | refused |
 | `connection.options.max_reconnect_attempts` | authored | authored | refused |
 | `connection.options.poll_interval_ms` | authored | authored | not applicable |
 | `connection.options.retain_files` | authored | authored | not applicable |
+| `connection.options.ignore_files_older_than_ms` | authored | authored | carried |
 | `connection.options.timestamp_in_filename` | authored | authored | not applicable |
 | `connection.options.lockless_rendezvous` | authored | authored | not applicable |
 | `connection.options.peer_id` | authored | authored (a value holding [fields](#fields-in-peer_id) opens and is carried; the name control takes none) | not applicable |
 | `connection.options.connection_per_poll` | authored | authored | not applicable |
 | `connection.options.write_without_renaming` | authored | authored | not applicable |
-| `connection.provider_options` (sftp) | carried | carried | not applicable |
+| `connection.provider_options` (sftp) | carried | carried (shown under Other settings, which can remove it) | not applicable |
 | `connection.provider_options` (webrtc) | not applicable | not applicable | refused |
 | **[Authentication](#authentication)** | | | |
 | `authentication.shared_secret` | not applicable | refused | refused |
@@ -2020,27 +2022,27 @@ The cells:
 | `authentication.token_max_age_days` | authored (`alcove config set`) | authored | authored |
 | **[Signing](#signing)** | | | |
 | `signing.mode` | authored (`alcove config set`) | authored | carried with a notice (a mode of `none` asks for no receipt and runs; `certificate` runs once imported with its key file and the signing key you choose for it) |
-| `signing.identity_file` | authored (`alcove config set`, which warns where a replacement holds another signing key) | carried with a notice (an opened file's signed run starts only where it names a signing key in a folder the console reads one from) | carried (the browser opens no file it names; imported with its key file, you load the signing key yourself or choose one already in the browser; the export names the file this browser offered where the configuration named none) |
-| `signing.partner_fingerprint` | authored (recorded on accept, pinned on first contact, moved by a verified succession, or written by `alcove config set`) | authored (recorded on accept, or pinned on first contact or moved by a verified succession by any run; shown on the receipts card, with no control) | carried (the fingerprint a run checks the partner against, once imported with its key file), and authored where none is set (pinned on first contact) or where a run meets a verified succession (moved, with the replaced one kept) |
-| `signing.partner_predecessor` | authored (written by `alcove exchange` with a pin a verified succession moves, or written by `alcove config set`) | authored (written with a moved pin by the same runs that write `signing.partner_fingerprint`; held unchanged in the hand-off) | authored (written with a moved pin by a run of the saved exchange; kept by its imports and written back by its export) |
+| `signing.identity_file` | authored (`alcove config set`, which warns where a replacement holds another signing key) | carried (shown under Other settings; an opened file's signed run starts only where it names a signing key in a folder the console reads one from); authored where a file that signs names none, or names the hand-off's placeholder | carried (the browser opens no file it names; imported with its key file, you load the signing key yourself or choose one already in the browser; the export names the file this browser offered where the configuration named none) |
+| `signing.partner_fingerprint` | authored (recorded on accept, pinned on first contact, moved by a verified succession, or written by `alcove config set`) | authored (under Other settings; recorded on accept, or pinned on first contact or moved by a verified succession by any run) | carried (the fingerprint a run checks the partner against, once imported with its key file), and authored where none is set (pinned on first contact) or where a run meets a verified succession (moved, with the replaced one kept) |
+| `signing.partner_predecessor` | authored (written by `alcove exchange` with a pin a verified succession moves, or written by `alcove config set`) | authored (written with a moved pin by the same runs that write `signing.partner_fingerprint`; carried with a notice otherwise) | authored (written with a moved pin by a run of the saved exchange; kept by its imports and written back by its export) |
 | **Other top-level settings** | | | |
-| `key_store` | authored (`alcove config set`, or the Vault flags for a new configuration) | carried with a notice | refused |
+| `key_store` | authored (`alcove config set`, or the Vault flags for a new configuration) | authored | refused |
 | `retention_disposition` | authored (`alcove config set`) | authored | authored |
 | `include_own_columns` | authored (`alcove config set`) | authored | authored |
 | `include_matching_key` | authored (`--include-matching-key` overrides it for one run) | authored | carried |
 | `csv_delimiter` | authored | authored | authored |
 | `format_version` | authored (written by `alcove init`, `alcove invite`, and `alcove accept`, or by `alcove config set`) | not applicable | carried |
-| `about` | carried | carried | carried |
+| `about` | carried | carried (shown under Other settings, which can remove it) | carried |
 | **[Input metadata](#input-metadata)** | | | |
 | `metadata` (`name`, `type`, `role`, `is_payload`) | authored (inferred) | authored | carried with a notice |
-| `metadata` (`description`) | carried | carried | carried with a notice |
+| `metadata` (`description`) | carried | carried with a notice | carried with a notice |
 | **[Data standardizing transformations](#data-standardizing-transformations)** | | | |
 | `standardization` | authored (inferred) | authored | carried with a notice |
 
 A refused cell has one of these reasons:
 
 - **The web application stores no credential and connects with this browser's own settings**, so a connection setting outside the locator the invitation named is refused on import; which settings and why: [MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md#the-connection-block-credential-free-by-composition).
-- **The console runs an opened file in place**, so its connection block runs as the file states it. A setting inside another block the console writes from its own controls, with no control of its own, cannot be written back, so the file is refused rather than the setting dropped; which settings: [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md#what-it-refuses).
+- **The console runs an opened file in place**, so its connection block runs as the file states it. What it refuses to open: [SERVER_JOB_CONFIGURATION.md](spec/SERVER_JOB_CONFIGURATION.md#what-it-refuses).
 - **It belongs in the key file.** `authentication.shared_secret` and `authentication.expires` belong in the key file beside the configuration, not in the configuration.
 
 ---

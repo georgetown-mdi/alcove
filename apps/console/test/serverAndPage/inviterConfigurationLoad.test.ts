@@ -8,9 +8,11 @@ import {
   disclosedColumnNames,
   inferMetadataForEveryColumn,
 } from "@alcove/linkage-terms/metadata";
+import { ExchangeSpecSchema } from "@alcove/core/config/exchangeSpec";
 import { LinkageTermsUnsatisfiableError } from "@alcove/errors/errors";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { prepareForExchange } from "@alcove/core/exchange";
+import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 import { termsUpdateFor } from "@alcove/core/config/termsUpdate";
 
 import {
@@ -41,16 +43,17 @@ import {
   withTermsNotApplied,
 } from "@console/mountedConfiguration";
 import {
-  INITIAL_CSV_DELIMITER_CHOICE,
-  resolveCsvDelimiter,
-} from "@components/csvDelimiterChoice";
-import {
+  HELD_TERMS_SETTINGS,
   canonicalPartnerBoundTerms,
   csvDelimiterFromDocument,
   editorWithLoadedTerms,
   termsSettingsStatedBy,
   termsSettingsWithNoControl,
 } from "@console/loadedConfig";
+import {
+  INITIAL_CSV_DELIMITER_CHOICE,
+  resolveCsvDelimiter,
+} from "@components/csvDelimiterChoice";
 import {
   configurationCheckClean,
   shownConfigurationProblems,
@@ -119,6 +122,7 @@ import {
   referenceMetadata,
 } from "../../../web/test/utils/referenceFanOutConfiguration";
 import { testSftpServerEntry } from "../utils/jobFixtures";
+import type { z } from "zod";
 
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
 import type { ColumnMetadata, Metadata } from "@alcove/linkage-terms/metadata";
@@ -1222,13 +1226,6 @@ describe("the records the console cannot edit reach the run unchanged", () => {
     const spec = composeSftpConfigSpec(intent, testSftpServerEntry());
     expect(spec.expectedPartnerDeduplicate).toBe(false);
   });
-
-  test("the notice beside the load names it", () => {
-    const state = loadedInto(INVITER_SCREEN_INITIAL, sftpDocument(records));
-    const notices = noticesOf(state);
-    expect(notices).toHaveLength(1);
-    expect(notices[0]).toContain("expected_partner_deduplicate");
-  });
 });
 
 // The file step reads a file, and the held terms go into the editor against the
@@ -1471,7 +1468,9 @@ describe("a loaded configuration reaches the editor once a file is read", () => 
     );
     expect(columnRole(applied, "dob")?.description).toBe("what dob holds");
     expect(columnRole(applied, "first_name")?.description).toBeUndefined();
-    expect(settingNoticesOf(applied)).toEqual([]);
+    expect(settingNoticesOf(applied)).toEqual([
+      "Kept unchanged, with no control here: metadata.description.",
+    ]);
   });
 
   test("a second record identifier the columns rule demotes is named", () => {
@@ -2522,6 +2521,7 @@ describe("terms settings with no control reach the run and the hand-back", () =>
     exclude: ["UNKNOWN"],
   };
   const description = "The program the client is enrolled in.";
+  const columnDescription = "Program code, from the intake form.";
   const receive = [
     { name: "partner_program", description: "The partner's program." },
   ];
@@ -2540,13 +2540,21 @@ describe("terms settings with no control reach the run and the hand-back", () =>
     };
   }
 
+  function describedColumns(): Metadata {
+    return documentColumns().map((column) =>
+      column.name === "program_code"
+        ? { ...column, description: columnDescription }
+        : column,
+    );
+  }
+
   function openedAndRead(): InviterScreenState {
     return withFileRead(
       loadedInto(
         INVITER_SCREEN_INITIAL,
         sftpDocument({
           linkageTerms: heldTerms(),
-          metadata: documentColumns(),
+          metadata: describedColumns(),
         }),
       ),
     );
@@ -2577,13 +2585,17 @@ describe("terms settings with no control reach the run and the hand-back", () =>
     return composeSftpConfigSpec(intent, testSftpServerEntry()).linkageTerms;
   }
 
-  function handedBackTerms(state: InviterScreenState) {
+  function handedBack(state: InviterScreenState) {
     if (state.editor === undefined) throw new Error("expected an editor");
     return configurationHandBack({
       editor: state.editor,
       csvDelimiter: undefined,
       receipts: RECEIPTS_DEFAULT,
-    }).linkageTerms;
+    });
+  }
+
+  function handedBackTerms(state: InviterScreenState) {
+    return handedBack(state).linkageTerms;
   }
 
   function firstNameField(terms: LinkageTerms) {
@@ -2613,6 +2625,27 @@ describe("terms settings with no control reach the run and the hand-back", () =>
     expect(handedBackTerms(state).payload?.receive).toEqual(receive);
   });
 
+  test("a column's own description, through a change of how it is used", () => {
+    const opened = openedAndRead();
+    if (opened.editor === undefined) throw new Error("expected an editor");
+    const kept = inviterScreenReducer(opened, {
+      type: "editor-replaced",
+      editor: editorWithColumnDisclosure(
+        opened.editor,
+        acquired(),
+        "program_code",
+        "ignored",
+      ).editor,
+      announcement: "",
+    });
+    for (const state of [opened, kept])
+      expect(
+        handedBack(state).metadata?.find(({ name }) => name === "program_code")
+          ?.description,
+      ).toBe(columnDescription);
+    expect(noticesOf(kept).join(" ")).toContain("metadata.description");
+  });
+
   test("the notice beside the load names each one", () => {
     const notice = noticesOf(openedAndRead()).find((text) =>
       text.startsWith("Kept unchanged, with no control here"),
@@ -2621,6 +2654,7 @@ describe("terms settings with no control reach the run and the hand-back", () =>
       "linkage_terms.linkage_fields.constraints",
       "linkage_terms.payload.send.description",
       "linkage_terms.payload.receive",
+      "metadata.description",
     ])
       expect(notice).toContain(field);
   });
@@ -2656,9 +2690,11 @@ describe("terms settings with no control reach the run and the hand-back", () =>
       ),
     ).not.toBe(true);
     expect(composed.payload?.receive).toBeUndefined();
-    expect(termsSettingsWithNoControl(composed)).toEqual([]);
-    expect(termsSettingsWithNoControl(handedBackTerms(imported))).toEqual([]);
-    expect(noticesOf(imported).join(" ")).not.toContain("linkage_terms");
+    expect(termsSettingsWithNoControl({ linkageTerms: composed })).toEqual([]);
+    expect(termsSettingsWithNoControl(handedBack(imported))).toEqual([]);
+    expect(noticesOf(imported).join(" ")).not.toMatch(
+      /linkage_terms|metadata\.description/,
+    );
   });
 
   test("a terms import stating empty constraints names no constraints", () => {
@@ -2705,9 +2741,111 @@ describe("terms settings with no control reach the run and the hand-back", () =>
         sftpDocument({ metadata: documentColumns() }),
       ),
     );
-    expect(noticesOf(state).join(" ")).not.toContain("linkage_terms");
+    expect(noticesOf(state).join(" ")).not.toMatch(
+      /linkage_terms|metadata\.description/,
+    );
+  });
+
+  // Every setting inside the three blocks the steps edit, lists included, is
+  // one of these or is named in the notice.
+  const EDITED_ON_THE_STEPS = [
+    "linkage_terms.algorithm",
+    "linkage_terms.deduplicate",
+    "linkage_terms.identity",
+    "linkage_terms.legal_agreement.expiration_date",
+    "linkage_terms.legal_agreement.purpose",
+    "linkage_terms.legal_agreement.reference",
+    "linkage_terms.linkage_fields.name",
+    "linkage_terms.linkage_fields.type",
+    "linkage_terms.linkage_keys.condition.missing_field",
+    "linkage_terms.linkage_keys.elements.field",
+    "linkage_terms.linkage_keys.elements.generate_fuzzy_comparisons",
+    "linkage_terms.linkage_keys.elements.name",
+    "linkage_terms.linkage_keys.elements.transform.function",
+    "linkage_terms.linkage_keys.elements.transform.params",
+    "linkage_terms.linkage_keys.name",
+    "linkage_terms.linkage_keys.swap",
+    "linkage_terms.linkage_strategy",
+    "linkage_terms.output.expects_output",
+    "linkage_terms.output.share_with_partner",
+    "linkage_terms.payload.send.name",
+    "metadata.is_payload",
+    "metadata.name",
+    "metadata.role",
+    "metadata.type",
+    "standardization.input",
+    "standardization.max_people_per_value",
+    "standardization.null_if_last_name.last_names",
+    "standardization.null_if_last_name.values",
+    "standardization.output",
+    "standardization.steps.function",
+    "standardization.steps.params",
+  ];
+
+  // The date is the one the terms were last changed on, which a save of
+  // changed terms writes, and the retired version has no effect.
+  const NOT_THE_OPERATORS = ["linkage_terms.date", "linkage_terms.version"];
+
+  test("every other setting inside the blocks the steps edit is named", () => {
+    const held: ReadonlyArray<string> = Object.values(HELD_TERMS_SETTINGS);
+    const settings = termsBlockSettings();
+    for (const name of held)
+      expect(
+        settings.some(
+          (setting) => setting === name || setting.startsWith(`${name}.`),
+        ),
+      ).toBe(true);
+    expect(
+      settings
+        .filter(
+          (setting) =>
+            !held.some(
+              (name) => setting === name || setting.startsWith(`${name}.`),
+            ),
+        )
+        .sort(),
+    ).toEqual([...EDITED_ON_THE_STEPS, ...NOT_THE_OPERATORS].sort());
+    expect(
+      termsSettingsWithNoControl({
+        linkageTerms: heldTerms(),
+        metadata: describedColumns(),
+      }).sort(),
+    ).toEqual([...held].sort());
   });
 });
+
+/** The dotted name of every setting the exchange file's schema takes inside
+ * the terms blocks, one inside a list named without its place in the list. Read
+ * from the schema itself: its JSON Schema leaves out what a length-bounded list
+ * holds. A list whose entries cannot be read is named as itself. */
+function termsBlockSettings(): Array<string> {
+  function under(schema: z.core.$ZodType, name: string): Array<string> {
+    const { def } = (schema as z.core.$ZodTypes)._zod;
+    switch (def.type) {
+      case "object":
+        return Object.entries(def.shape).flatMap(([key, value]) =>
+          under(value, `${name}${name === "" ? "" : "."}${snakeizeKey(key)}`),
+        );
+      case "array":
+        return under(def.element, name);
+      case "optional":
+      case "default":
+        return under(def.innerType, name);
+      case "union":
+        return def.options.flatMap((option) => under(option, name));
+      case "pipe":
+        return [...under(def.in, name), ...under(def.out, name)];
+      default:
+        return [name];
+    }
+  }
+  const names = [...new Set(under(ExchangeSpecSchema, ""))].filter((name) =>
+    /^(linkage_terms|metadata|standardization)(\.|$)/.test(name),
+  );
+  return names.filter(
+    (name) => !names.some((other) => other.startsWith(`${name}.`)),
+  );
+}
 
 // The warning that the partner holds the opened terms is read off a comparison
 // of the terms the draft builds against the ones the opened configuration built

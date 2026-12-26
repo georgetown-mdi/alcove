@@ -116,10 +116,7 @@ export function composeFiledropConfigSpec(
 
 /**
  * Compose the validated exchange spec an sftp job runs under, from a validated
- * sftp intent and the operator-authored server entry. Exported as the spec
- * rather than only the serialized document so the mount load can measure which
- * document fields this composition emits at all, instead of restating them
- * ({@link ./configLoad}).
+ * sftp intent and the operator-authored server entry.
  *
  * The connection's `server` block is exactly the authored entry, its `@path`
  * credential references verbatim; the intent contributes nothing to it. The
