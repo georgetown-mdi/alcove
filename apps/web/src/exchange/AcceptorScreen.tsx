@@ -256,6 +256,7 @@ import { SignedReceiptCard } from "./SignedReceiptCard";
 import { WorkShell } from "./WorkShell";
 import { createdFromSampleInThisBrowser } from "./sampleInvitationRecord";
 import { samplePartnerFile } from "./sampleData";
+import { turnTokenToSave } from "./oneOffTurnKey";
 
 import { Ledger } from "./Ledger";
 import { ManageExchangeOffer } from "./ManageExchangeOffer";
@@ -480,8 +481,9 @@ function AcceptorInvitationScreen({
     : allowedRelayLines.ok
       ? allowedRelayLines.entries
       : undefined;
-  // The exchange's Cloudflare TURN key. Its token is held here alone, for the
-  // run: no action or launch carries it, and the run's end drops it.
+  // The exchange's Cloudflare TURN key. Its token is held here alone: no action
+  // or launch includes it, and it is dropped when the run fails or the person
+  // leaves the finished run, which offers to save it.
   const [turnKeyText, setTurnKeyText] =
     useState<TurnProviderText>(NO_TURN_KEY_TEXT);
   const setTurnToken = (token: string) =>
@@ -1382,6 +1384,8 @@ function AcceptorInvitationScreen({
     turnToken: {
       token: turnKeyText.token,
       dropToken: () => setTurnToken(""),
+      saveOffered:
+        step === "launched" && !sampleInUse && runNeedsTurnToken(launched),
     },
     ...(committedHostedSftp !== undefined && {
       hostedSftp: {
@@ -1839,6 +1843,7 @@ function AcceptorInvitationScreen({
           },
           Date.now(),
         ),
+        turnTokenToSave(carried, turnKeyText.token),
       );
       dispatch({
         type: "manage-offer-deposited",
@@ -2745,7 +2750,9 @@ function AcceptorInvitationScreen({
                   status={manageOffer.status}
                   refusal={manageOffer.refusal}
                   sftp={decode.invitation.endpoint.channel === "sftp"}
-                  turnKey={runNeedsTurnToken(launched)}
+                  savesTurnToken={
+                    turnTokenToSave(launched, turnKeyText.token) !== undefined
+                  }
                   {...(manageOffer.status === "deposited" &&
                     manageOffer.authorizedKeysLine !== undefined && {
                       authorizedKeysLine: manageOffer.authorizedKeysLine,

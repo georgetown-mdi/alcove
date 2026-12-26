@@ -78,9 +78,9 @@ open this browser profile can read it, and with it get relay credentials
 billed to your account, so make a TURN key for this browser alone: deleting
 that key in Cloudflare stops a lost token from working and leaves your
 other keys alone. A backup, a command-line export and an invitation never
-hold the token. An exchange restored from a backup, imported from the
-command line, or saved after a one-off exchange that used a TURN key keeps
-the key id but not the token, so its first run stops and asks you to enter
+hold the token. Saving a one-off exchange that used a TURN key saves its
+token too. An exchange restored from a backup or imported from the command
+line keeps the key id but not the token, so its first run stops and asks you to enter
 the token under Connection settings. No token is needed where the exchange's
 Allowed relays leave out `turn.cloudflare.com`, since its runs then do not use
 the key. When a run stops on

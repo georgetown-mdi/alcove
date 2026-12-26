@@ -10,6 +10,12 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import {
+  MANAGED_EXCHANGE_STORE_NAME,
+  MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME,
+  clearManagedExchanges,
+  listManagedExchanges,
+} from "@psi/managed/managedExchangeStore";
+import {
   TURN_KEY_UNFINISHED_TEXT,
   TURN_PROVIDER_INTRO,
   TURN_PROVIDER_TOKEN_ONE_OFF,
@@ -20,10 +26,6 @@ import {
   TURN_PROVIDER_KEY_ID_LABEL,
   TURN_PROVIDER_TOKEN_LABEL,
 } from "@psi/transport/providerTurn";
-import {
-  clearManagedExchanges,
-  listManagedExchanges,
-} from "@psi/managed/managedExchangeStore";
 import { dialAsAcceptor, listenAsInviter } from "@psi/transport/rendezvous";
 import {
   encodeManagedExchangeArtifact,
@@ -40,20 +42,22 @@ import { CHANGE_CONNECTION_SETTINGS_LABEL } from "@exchange/AcceptorExchangeSect
 import { CLOUDFLARE_RELAY_NOT_CHECKED } from "@exchange/exchangeRelayCheckModel";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { PENDING_INVITATION_STORAGE_KEY } from "@exchange/pendingInvitationKey";
-import { SAVED_WITHOUT_TURN_TOKEN } from "@exchange/ManageExchangeOffer";
+import { SAVED_WITH_TURN_TOKEN } from "@exchange/ManageExchangeOffer";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
+import { getManagedTurnProviderToken } from "@psi/managed/managedTurnProviderToken";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 import { setDiagnosticSink } from "@alcove/untrusted-text/logger";
 import { stagesFor } from "@exchange/exchangeRun";
+import { useFinishedRunTurnToken } from "@exchange/useFinishedRunTurnToken";
 
+import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { lifecycleCall, lifecycleCalls } from "./moduleMocks";
-import { createAppMount } from "./renderApp";
 import { encodeAcceptToken } from "./acceptFixtures";
 import { setOwnRelay } from "./connectionSettings";
 
 // A one-off exchange's Cloudflare TURN key: the key id goes to the invitation's
 // waiting record and the saved exchange, and the API token goes to Cloudflare
-// alone. Each run is recorded rather than run; its own acquire is called to
+// and, where the exchange is saved, to the saved exchange's token store. Each run is recorded rather than run; its own acquire is called to
 // reach the rendezvous, with Cloudflare's API stubbed.
 
 vi.mock("@tanstack/react-router", async () =>
@@ -150,8 +154,9 @@ const alertTokenField = () =>
     .getByLabelText(TURN_PROVIDER_TOKEN_LABEL, { exact: true });
 const RETYPE_STEP = "Enter the token again below, then choose Try again.";
 
-/** Every value in every store of every IndexedDB database of this origin. */
-async function indexedDbText(): Promise<string> {
+/** Every value in every store but `except` of every IndexedDB database of this
+ * origin. */
+async function indexedDbText(except?: string): Promise<string> {
   const settled = <T>(request: IDBRequest<T>) =>
     new Promise<T>((resolve, reject) => {
       request.onsuccess = () => resolve(request.result);
@@ -165,7 +170,7 @@ async function indexedDbText(): Promise<string> {
       const stores = Array.from(db.objectStoreNames);
       if (stores.length === 0) continue;
       const read = db.transaction(stores, "readonly");
-      for (const store of stores)
+      for (const store of stores.filter((each) => each !== except))
         values.push(await settled(read.objectStore(store).getAll()));
     } finally {
       db.close();
@@ -174,20 +179,21 @@ async function indexedDbText(): Promise<string> {
   return JSON.stringify(values);
 }
 
-/** Everything this page wrote anywhere: storage, databases, address, log. */
-async function writtenAnywhere(): Promise<string> {
+/** Everything this page wrote anywhere but the object store `except`: storage,
+ * databases, address, log. */
+async function writtenAnywhere(except?: string): Promise<string> {
   return [
     JSON.stringify({ ...window.sessionStorage }),
     JSON.stringify({ ...window.localStorage }),
-    await indexedDbText(),
+    await indexedDbText(except),
     window.location.href,
     JSON.stringify(window.history.state),
     ...logged,
   ].join("\n");
 }
 
-async function expectTokenWrittenNowhere() {
-  const written = await writtenAnywhere();
+async function expectTokenWrittenNowhere(except?: string) {
+  const written = await writtenAnywhere(except);
   expect(written).not.toContain(TOKEN);
   expect(written).not.toContain(RETYPED);
 }
@@ -201,14 +207,15 @@ async function setTurnKey(token = TOKEN) {
   await expect.element(page.getByText(turnKeySummary(KEY_ID))).toBeVisible();
 }
 
-/** Name a key with no token, and allow a relay other than Cloudflare's, so
+/** Name a key, with no token unless one is given, and allow a relay other than Cloudflare's, so
  * the run does not mint. */
-async function setKeyLeftOut() {
+async function setKeyLeftOut(token = "") {
   await button("Set a Cloudflare TURN key").click();
   await userEvent.fill(keyIdField(), KEY_ID);
   await expect
     .element(page.getByText("Enter the API token of this TURN key."))
     .toBeInTheDocument();
+  if (token !== "") await userEvent.fill(tokenField(), token);
   await button("Set Allowed relays").click();
   await userEvent.fill(
     page.getByRole("textbox", { name: "Allowed relays" }),
@@ -217,7 +224,7 @@ async function setKeyLeftOut() {
   await button("Done with the Cloudflare TURN key").click();
 }
 
-/** Go back `steps` in the browser's history. */
+/** Go back `steps` in the browser's history, or forward where negative. */
 async function goBack(steps: number) {
   const landed = new Promise<void>((resolve) => {
     window.addEventListener("popstate", () => resolve(), { once: true });
@@ -342,30 +349,33 @@ async function completeRun(index: number) {
     .toBeInTheDocument();
 }
 
-/** Save the completed run as recurring, and find the token in neither the
- * saved exchange nor either of its exports. */
-async function saveAndSearch() {
-  await expect
-    .element(page.getByText(SAVED_WITHOUT_TURN_TOKEN))
-    .toBeInTheDocument();
-  await button("Save as a recurring exchange").click();
-  await vi.waitFor(async () =>
-    expect(await listManagedExchanges()).toHaveLength(1),
-  );
-  await expect
-    .element(button("Save as a recurring exchange"))
-    .not.toBeInTheDocument();
-  await expect
-    .element(page.getByText(SAVED_WITHOUT_TURN_TOKEN))
-    .toBeInTheDocument();
+const saveButton = () => button("Save as a recurring exchange");
+const savedWithToken = () => page.getByText(SAVED_WITH_TURN_TOKEN);
 
-  const [saved] = await listManagedExchanges();
+/** Save the completed run as recurring. */
+async function save() {
+  await saveButton().click();
+  await expect
+    .element(page.getByText("Saved as a recurring exchange."))
+    .toBeInTheDocument();
+  const saved = await listManagedExchanges();
+  expect(saved).toHaveLength(1);
+  return saved[0];
+}
+
+/** Save the completed run as recurring, and find the token beside the saved
+ * exchange alone, in the store its own page saves one in. */
+async function saveAndSearch() {
+  await expect.element(savedWithToken()).toBeInTheDocument();
+  await expectTokenWrittenNowhere();
+  const saved = await save();
+  await expect.element(savedWithToken()).toBeInTheDocument();
+
   expect(saved.ownRelay?.provider).toEqual({
     provider: "cloudflare",
     keyId: KEY_ID,
   });
-  // The search below reads the store the record is in.
-  expect(await indexedDbText()).toContain(KEY_ID);
+  expect(await getManagedTurnProviderToken(saved.id)).toBe(TOKEN);
   const record = runnableManagedExchangeOrRefuse(saved);
   const exported = composeManagedCronExport(record);
   for (const text of [
@@ -374,7 +384,12 @@ async function saveAndSearch() {
     exported.key.text,
   ])
     expect(text).not.toContain(TOKEN);
-  await expectTokenWrittenNowhere();
+  // The search below reads the store the record is in.
+  expect(await indexedDbText(MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME)).toContain(
+    KEY_ID,
+  );
+  await expectTokenWrittenNowhere(MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME);
+  expect(document.body.innerHTML).not.toContain(TOKEN);
 }
 
 describe("an inviter's Cloudflare TURN key", () => {
@@ -431,7 +446,7 @@ describe("an inviter's Cloudflare TURN key", () => {
     await expectTokenWrittenNowhere();
   });
 
-  test("saves as recurring without the token, saying so before and after", async () => {
+  test("saves the token with the recurring exchange, saying so before and after", async () => {
     await createWithKey();
     await acquire(0);
     await completeRun(0);
@@ -605,7 +620,7 @@ describe("an acceptor's Cloudflare TURN key", () => {
       .toBeInTheDocument();
   });
 
-  test("mints for the run, saves as recurring without the token, and writes it nowhere", async () => {
+  test("mints for the run, saves the token with the recurring exchange, and writes it nowhere else", async () => {
     await acceptWithKey();
     await acquire(0);
     expect(mint.sent).toEqual([`Bearer ${TOKEN}`]);
@@ -747,5 +762,142 @@ describe("an acceptor's Cloudflare TURN key", () => {
     await userEvent.fill(tokenField(), RETYPED);
     await expect.element(button("Continue: consent & your file")).toBeEnabled();
     expect(lifecycleCalls).toHaveLength(1);
+  });
+});
+
+describe.each([
+  { seat: "an inviter's", start: createWithKey },
+  { seat: "an acceptor's", start: acceptWithKey },
+])("the token of $seat finished run", ({ start }) => {
+  async function finish() {
+    await start();
+    await acquire(0);
+    await completeRun(0);
+    await expect.element(savedWithToken()).toBeInTheDocument();
+  }
+
+  test("is written nowhere where the person leaves without saving", async () => {
+    await finish();
+    await expectTokenWrittenNowhere();
+    app.unmount();
+    await expectTokenWrittenNowhere();
+    expect(await listManagedExchanges()).toEqual([]);
+  });
+
+  test("is dropped by a browser Back, so a later save stores none and says nothing of it", async () => {
+    await finish();
+    await goBack(1);
+    await expect.element(saveButton()).not.toBeInTheDocument();
+    await goBack(-1);
+    await expect.element(saveButton()).toBeInTheDocument();
+    expect(savedWithToken().query()).toBeNull();
+
+    const saved = await save();
+    expect(await getManagedTurnProviderToken(saved.id)).toBeUndefined();
+    await expectTokenWrittenNowhere();
+  });
+
+  test.each([
+    { failing: MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME, method: "put" },
+    { failing: MANAGED_EXCHANGE_STORE_NAME, method: "add" },
+  ] as const)(
+    "is not left behind by a save that fails writing $failing, and a second try stores it",
+    async ({ failing, method }) => {
+      await finish();
+      const write = IDBObjectStore.prototype[method];
+      const failed = vi
+        .spyOn(IDBObjectStore.prototype, method)
+        .mockImplementation(function (this: IDBObjectStore, value, key) {
+          if (this.name === failing)
+            throw new DOMException("full", "QuotaExceededError");
+          return write.call(this, value, key);
+        });
+      await saveButton().click();
+      await expect
+        .element(page.getByText("Could not save this recurring exchange"))
+        .toBeInTheDocument();
+      failed.mockRestore();
+      expect(await listManagedExchanges()).toEqual([]);
+      await expectTokenWrittenNowhere();
+
+      const saved = await save();
+      expect(await getManagedTurnProviderToken(saved.id)).toBe(TOKEN);
+    },
+  );
+});
+
+describe("a typed token the saved exchange would not use", () => {
+  async function saveSayingNothing() {
+    await completeRun(0);
+    expect(savedWithToken().query()).toBeNull();
+    const saved = await save();
+    expect(savedWithToken().query()).toBeNull();
+    expect(saved.ownRelay?.provider?.keyId).toBe(KEY_ID);
+    await expectTokenWrittenNowhere();
+  }
+
+  test("is not saved from an invitation whose Allowed relays leave Cloudflare out", async () => {
+    await openInviterReview();
+    await setKeyLeftOut(TOKEN);
+    await button("Create invitation").click();
+    await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
+    await saveSayingNothing();
+  });
+
+  test("is not saved from an accept whose Allowed relays leave Cloudflare out", async () => {
+    await openAcceptorReview();
+    await setKeyLeftOut(TOKEN);
+    await acceptToColumns();
+    await button("Start exchange").click();
+    await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
+    await saveSayingNothing();
+  });
+});
+
+describe("the token as a run finishes", () => {
+  const dropToken = vi.fn();
+  function Finishing(props: {
+    finished: boolean;
+    rotatedSecret?: string;
+    saveOffered?: boolean;
+  }) {
+    const { finished, rotatedSecret, saveOffered } = props;
+    useFinishedRunTurnToken(finished, rotatedSecret, {
+      token: TOKEN,
+      dropToken,
+      ...(saveOffered !== undefined && { saveOffered }),
+    });
+    return createElement("p", null, "rendered");
+  }
+  const rotatedSecret = "rotated";
+
+  test.each([
+    ["kept before it finishes", { finished: false }, false],
+    [
+      "kept while its screen offers the save",
+      { finished: true, rotatedSecret, saveOffered: true },
+      false,
+    ],
+    [
+      "dropped where no save is offered",
+      { finished: true, rotatedSecret },
+      true,
+    ],
+    [
+      "dropped where another step is shown",
+      { finished: true, rotatedSecret, saveOffered: false },
+      true,
+    ],
+    [
+      "dropped where the run left no secret to save",
+      { finished: true, saveOffered: true },
+      true,
+    ],
+  ] as const)("is %s", async (_outcome, props, dropped) => {
+    dropToken.mockClear();
+    app.render(createElement(Finishing, props));
+    await expect.element(page.getByText("rendered")).toBeInTheDocument();
+    await flushPendingUpdates();
+    expect(dropToken.mock.calls.length > 0).toBe(dropped);
   });
 });

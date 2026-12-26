@@ -321,6 +321,7 @@ import { SaveExchangeSection } from "./SaveExchangeSection";
 import { TopBar } from "./TopBar";
 import { YourFileSection } from "./YourFileSection";
 import { timelineSteps } from "./exchangeRun";
+import { turnTokenToSave } from "./oneOffTurnKey";
 import { useConfirmedHostKeyMemory } from "./hostedSftpRun";
 import { useHostKeyConfirmation } from "./HostKeyConfirmDialog";
 
@@ -1086,8 +1087,9 @@ export function InviterScreen() {
       defaultRelayOn: false,
     }),
   );
-  // The exchange's Cloudflare TURN key. Its token is held here alone, for the
-  // run: the read returns the key id without it, and the run's end drops it.
+  // The exchange's Cloudflare TURN key. Its token is held here alone: the read
+  // returns the key id without it, and it is dropped when the run fails or the
+  // person leaves the finished run, which offers to save it.
   const [turnKeyText, setTurnKeyText] =
     useState<TurnProviderText>(NO_TURN_KEY_TEXT);
   const changeTurnKey = (change: Partial<TurnProviderText>) =>
@@ -1643,6 +1645,10 @@ export function InviterScreen() {
     turnToken: {
       token: turnKeyText.token,
       dropToken: () => changeTurnKey({ token: "" }),
+      saveOffered:
+        section === "share" &&
+        !demoActive &&
+        runNeedsTurnToken(invitationMinted),
     },
     ...(committedHostedSftp !== undefined && {
       hostedSftp: {
@@ -1859,6 +1865,7 @@ export function InviterScreen() {
           },
           Date.now(),
         ),
+        turnTokenToSave(carried, turnKeyText.token),
       );
       dispatch({
         type: "manage-offer-deposited",
@@ -3732,7 +3739,10 @@ export function InviterScreen() {
                   status={manageOffer.status}
                   refusal={manageOffer.refusal}
                   sftp={transport === "sftp"}
-                  turnKey={runNeedsTurnToken(invitationMinted)}
+                  savesTurnToken={
+                    turnTokenToSave(invitationMinted, turnKeyText.token) !==
+                    undefined
+                  }
                   {...(manageOffer.status === "deposited" &&
                     manageOffer.authorizedKeysLine !== undefined && {
                       authorizedKeysLine: manageOffer.authorizedKeysLine,

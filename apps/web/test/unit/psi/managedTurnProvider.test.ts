@@ -18,6 +18,7 @@ import {
   createManagedExchange,
   deleteManagedExchange,
   getManagedExchange,
+  listManagedExchanges,
   recordManagedExchangeLastRun,
   replaceManagedExchangeFromImport,
   updateManagedExchangeLocalFields,
@@ -52,6 +53,7 @@ import {
 import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
 import { buildIceServers } from "@psi/transport/rendezvous";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
+import { depositManagedExchange } from "@psi/managed/managedSftpClientKey";
 import { getManagedTurnProviderToken } from "@psi/managed/managedTurnProviderToken";
 import { managedReinviteOwnRelay } from "@psi/managed/managedReinviteDriver";
 import { readManagedCommandLinePair } from "@psi/managed/managedCommandLineImport";
@@ -230,6 +232,35 @@ describe("the token store", () => {
       (storedRecord(record.id) as ManagedExchangeRecord).ownRelay?.provider,
     ).toEqual(PROVIDER);
     expect(await getManagedTurnProviderToken(record.id)).toBe(TOKEN);
+  });
+
+  test("a new exchange is stored with its token in one transaction, the token beside the record alone", async () => {
+    const before = fake.transactions.length;
+    await depositManagedExchange(
+      webrtcExchange({ turn: [], stun: [], provider: PROVIDER }),
+      TOKEN,
+    );
+
+    const writes = fake.transactions
+      .slice(before)
+      .filter(({ mode }) => mode === "readwrite");
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toMatchObject({
+      storeNames: [
+        MANAGED_EXCHANGE_STORE_NAME,
+        MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME,
+      ],
+      outcome: "complete",
+    });
+    const [saved] = await listManagedExchanges();
+    expect(storedToken(saved.id)).toBe(TOKEN);
+    expect(JSON.stringify(storedRecord(saved.id))).not.toContain(TOKEN);
+  });
+
+  test("a new exchange naming no provider key stores no token", async () => {
+    await depositManagedExchange(webrtcExchange(), TOKEN);
+    const [saved] = await listManagedExchanges();
+    expect(storedToken(saved.id)).toBeUndefined();
   });
 
   test("keeps the token across an edit that keeps the key, and deletes it where the key goes or changes", async () => {

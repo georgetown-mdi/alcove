@@ -1108,8 +1108,9 @@ code is `apps/web/src/psi/managed/managedExchangeStore.ts` and
 - **Storage.** The token is a plain string in the `turnProviderTokens` object
   store of the managed-exchange IndexedDB database (`IDB_VERSION` 4), under
   the record's `id`, written in the same transaction as the record's
-  Connection settings (`updateManagedExchangeLocalFields`). The store holds an
-  entry only beside a record whose `ownRelay` names a provider's key: a write
+  Connection settings (`updateManagedExchangeLocalFields`), or as the record
+  itself where a finished one-off exchange is saved
+  (`createManagedExchange`). The store holds an entry only beside a record whose `ownRelay` names a provider's key: a write
   that leaves the record naming none deletes it, and so does one that changes
   the provider or key id without a token (`keepTurnProviderTokenBeside`). The
   token is not part of the record and never enters the export artifact, the
@@ -1123,14 +1124,14 @@ code is `apps/web/src/psi/managed/managedExchangeStore.ts` and
   ([MANAGED_EXCHANGE_CUSTODY.md](MANAGED_EXCHANGE_CUSTODY.md#what-the-exports-write)).
 - **A one-off exchange.** The invite and accept screens take a key id and
   token under Connection settings, and hold the token in the page's memory
-  alone. The settings they commit name the key id without the token
-  (`exchangeConnectionRead` in
+  alone until a save. The settings they commit name the key id without the
+  token (`exchangeConnectionRead` in
   `apps/web/src/recurring/managedConnectionSettingsModel.ts`), so the
-  invitation, the entry kept for a reload, the saved exchange, its exports,
+  invitation, the entry kept for a reload, the saved record, its exports,
   the page's address, its log and its error messages never hold it. The
-  waiting entry and the saved exchange hold the key id; the invitation holds
-  neither. The screen clears the token when the run fails, when it completes,
-  and when the operator leaves it by the page's own controls. A retry, a run
+  waiting entry and the saved record hold the key id; the invitation holds
+  neither. The screen clears the token when the run fails and when the
+  operator leaves the run by the page's own controls. A retry, a run
   resumed after a reload and an accept started again after its token was
   cleared each take it again
   (`apps/web/src/exchange/useRunSecretRetry.tsx`). Each asks for it, as the
@@ -1138,8 +1139,32 @@ code is `apps/web/src/psi/managed/managedExchangeStore.ts` and
   relays keep the provider's TURN host (`runNeedsTurnToken` in
   `apps/web/src/psi/transport/providerTurn.ts`). A browser Back from an
   accept's run under way keeps the token in the page's memory, and the next
-  Start sends it again without asking. Saving the exchange as
-  recurring stores no token.
+  Start sends it again without asking.
+- **A finished one-off exchange.** Once the run finishes, the screen keeps the
+  token in memory while it shows the finished run with the offer to save it as
+  recurring, before and after a save, and clears it when another step of the
+  page is shown, by a browser Back included
+  (`apps/web/src/exchange/useFinishedRunTurnToken.ts`). Leaving the page
+  discards it with the page's memory. It is cleared as the run finishes where
+  no save is offered with it: a sample run, a run resumed after a reload, a
+  run whose finished screen is not the step shown, and an exchange whose
+  allowed relays leave the provider's TURN host out. Stated limit: a browser
+  that keeps a left page in memory for its own Back button keeps the token
+  with it, and clearing drops the page's reference without overwriting the
+  memory.
+- **Saving a one-off exchange.** The save writes the token held at that moment
+  to the `turnProviderTokens` store under the new record's `id`, in the
+  transaction that adds the record (`depositManagedExchange`,
+  `createManagedExchange`). Where either write fails, neither is stored, and
+  the page still holds the token for another try. A save started before the
+  operator leaves the screen completes with the token. Without a save,
+  nothing is written.
+  The save writes no token where the saved exchange's runs would not mint with
+  it (`turnTokenToSave` in `apps/web/src/exchange/oneOffTurnKey.ts`): an SFTP
+  exchange, or allowed relays that leave the provider's TURN host out. The
+  offer states that the token is saved only where the save writes one. An
+  operator who leaves the finished screen and returns to it can still save the
+  exchange, with the key id and no token.
 - **Removal.** `deleteManagedExchange` deletes the token in the same
   transaction as the record, and `clearManagedExchanges` clears every token.
 - **What it exposes.** The token is readable at rest: script running in the
@@ -1158,8 +1183,8 @@ code is `apps/web/src/psi/managed/managedExchangeStore.ts` and
   ([MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md#a-cloudflare-turn-key)).
 
 **Held by**: `apps/web/test/unit/psi/managedTurnProvider.test.ts` (the token
-written and deleted in the record's transactions, kept or dropped by a
-replace, cleared with every store, absent from the record, the export
+written and deleted in the record's transactions, a new record's included,
+kept or dropped by a replace, cleared with every store, absent from the record, the export
 artifact, the command-line export and an invitation's relay, none written by a
 restore or a pair import, and a run with no token stopping before any
 request); `apps/web/test/unit/recurring/managedConnectionSettingsModel.test.ts`
@@ -1167,9 +1192,12 @@ request); `apps/web/test/unit/recurring/managedConnectionSettingsModel.test.ts`
 `apps/web/test/browser/oneOffTurnKey.test.ts` and
 `apps/web/test/unit/exchange/oneOffTurnKey.test.ts` (a one-off token absent
 from the invitation, both storages, every IndexedDB store, the address, the
-log, the failure copy, the saved exchange and its exports, dropped when the
-run ends or the operator leaves it by the page's own controls, kept by a
-browser Back from a run under way, and asked for only where the run mints).
+log, the failure copy, the saved record and its exports, dropped when the
+run fails or the operator leaves it by the page's own controls, kept by a
+browser Back from a run under way, and asked for only where the run mints;
+after a finished run, written by a save to the token store alone, written
+nowhere without a save or by one that fails, dropped by a browser Back, and
+not saved where the allowed relays leave the provider out).
 
 ## Browser SFTP run password
 

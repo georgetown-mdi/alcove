@@ -42,12 +42,11 @@ import {
 import type { ManageOfferChoices, ManageOfferStatus } from "./manageOfferModel";
 import type { AlertContent } from "@components/csvIntake";
 
-/** What saving does with a run's Cloudflare TURN key, before and after the
- * save. */
-export const SAVED_WITHOUT_TURN_TOKEN =
-  "The saved exchange keeps your Cloudflare TURN key id but not its API " +
-  "token. Enter the token on the exchange's page, under Connection settings, " +
-  "before the next run.";
+/** What saving does with the API token of a run's Cloudflare TURN key, before
+ * and after the save. */
+export const SAVED_WITH_TURN_TOKEN =
+  "The saved exchange keeps your Cloudflare TURN key's API token in this " +
+  "browser, where anyone who can open this browser profile can read it.";
 
 /** Whether this browser can open the managed store, probed once on mount:
  * `undefined` while the probe is in flight, then the settled answer. The offer
@@ -82,7 +81,7 @@ export function ManageExchangeOffer({
   refusal,
   signs = false,
   sftp = false,
-  turnKey = false,
+  savesTurnToken = false,
   authorizedKeysLine,
   onManage,
 }: {
@@ -98,9 +97,9 @@ export function ManageExchangeOffer({
   /** Whether the run went over SFTP, so the saved exchange signs in with a
    * key this browser makes at the save. */
   sftp?: boolean;
-  /** Whether the run minted from a Cloudflare TURN key, whose id the saved
-   * exchange keeps without its API token. */
-  turnKey?: boolean;
+  /** Whether the save stores the API token of the Cloudflare TURN key the run
+   * used. */
+  savesTurnToken?: boolean;
   /** The saved SFTP exchange's `authorized_keys` line, shown once saved. */
   authorizedKeysLine?: string;
   onManage: (choices: ManageOfferChoices) => void;
@@ -147,7 +146,9 @@ export function ManageExchangeOffer({
           </Anchor>
           .
         </p>
-        {turnKey && <p className={styles.small}>{SAVED_WITHOUT_TURN_TOKEN}</p>}
+        {savesTurnToken && (
+          <p className={styles.small}>{SAVED_WITH_TURN_TOKEN}</p>
+        )}
         {authorizedKeysLine !== undefined && (
           <>
             <p className={styles.small}>
@@ -228,9 +229,9 @@ export function ManageExchangeOffer({
           administrator adds it to the account before the next run.
         </p>
       )}
-      {turnKey && (
+      {savesTurnToken && (
         <p className={`${styles.small} ${styles.sub}`}>
-          {SAVED_WITHOUT_TURN_TOKEN}
+          {SAVED_WITH_TURN_TOKEN}
         </p>
       )}
       {signs && (

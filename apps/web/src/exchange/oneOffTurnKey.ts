@@ -1,13 +1,14 @@
 /**
  * The Cloudflare TURN key of a one-off exchange: the relay plan of a run that
- * mints from it, and what a failed mint shows. The key's API token is typed
- * for the run and held in the page's memory alone
- * (docs/spec/CREDENTIAL_STORAGE.md, "Browser TURN provider token").
+ * mints from it, what a failed mint shows, and the API token a save of the
+ * finished run stores. Until that save the token is held in the page's memory
+ * alone (docs/spec/CREDENTIAL_STORAGE.md, "Browser TURN provider token").
  */
 
 import {
   TURN_PROVIDER_KEY_ID_LABEL,
   relayPlanWithProviderTurn,
+  runNeedsTurnToken,
   turnKeyFailureOf,
 } from "@psi/transport/providerTurn";
 import {
@@ -39,9 +40,27 @@ import type { TurnProviderTransport } from "@alcove/core/turnProvider";
 export interface OneOffTurnToken {
   token: string;
   /** Drops the typed token. Called beside the update that records the run's
-   * failure or its outputs, so the render that first shows either has no token
-   * left to retry with. */
+   * failure, so the render that first shows it has no token left to retry
+   * with, and once the run has finished with no save offered
+   * (`useFinishedRunTurnToken`). */
   dropToken: () => void;
+  /** Whether the page shows the run's own screen, which offers to save the
+   * exchange with this token once the run finishes. Absent where it offers no
+   * save. */
+  saveOffered?: boolean;
+}
+
+/**
+ * The API token a save of a finished one-off exchange stores beside it, or
+ * `undefined` where the saved exchange's runs would not use one
+ * (`runNeedsTurnToken`) or the page no longer holds it.
+ */
+export function turnTokenToSave(
+  settings: Parameters<typeof runNeedsTurnToken>[0],
+  typed: string,
+): string | undefined {
+  const token = typed.trim();
+  return token !== "" && runNeedsTurnToken(settings) ? token : undefined;
 }
 
 /** The relay settings a one-off exchange committed. */
