@@ -231,8 +231,8 @@ function upgradeFailureMessage(
       return {
         message:
           `The upgrade did not finish. Run the ${defaultCommandBelow(account)}: ` +
-          "it says what your signing key file holds, and upgrades it if " +
-          "it was not.",
+          "it upgrades your signing key if that is still needed, or prints " +
+          "the reason it cannot.",
         command: upgradeIdentityCommand(exportCertificate, account),
       };
     default:

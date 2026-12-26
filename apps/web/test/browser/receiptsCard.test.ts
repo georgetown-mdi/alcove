@@ -1651,7 +1651,7 @@ describe("ReceiptsCard: where the default key is kept", () => {
     await chooseCertificateMode();
     for (const sentence of [
       "The command below upgrades it, or prints the reason it cannot",
-      "The upgrade did not finish. Run the command below: it says",
+      "The upgrade did not finish. Run the command below: it upgrades",
     ]) {
       await page
         .getByRole("button", { name: "Upgrade my signing key" })
