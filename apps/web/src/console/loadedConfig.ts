@@ -104,15 +104,6 @@ interface LoadedReceiptsChoices {
   maxAgeDays: number;
 }
 
-/** The enforcement records a loaded configuration puts back on the job intent,
- * so a run composed here states what the file it came from stated
- * (docs/spec/EXCHANGE_FILE.md, "The record that must survive"). Each is held
- * as the file states it and composed back unchanged, since an absent one turns
- * its own enforcement off. */
-export interface LoadedEnforcementRecords {
-  expectedPartnerDeduplicate?: boolean;
-}
-
 /** Everything a loaded configuration puts into the console's authoring state. */
 export interface LoadedAuthoringState {
   /** The channel the file states, a webrtc one included: the console opens it
@@ -128,7 +119,6 @@ export interface LoadedAuthoringState {
   /** The document's `include_matching_key`, false where it states none. */
   matchingKey: boolean;
   receipts: LoadedReceiptsChoices;
-  records: LoadedEnforcementRecords;
   linkageTerms: LinkageTerms;
   metadata?: Metadata;
   standardization?: Standardization;
@@ -264,11 +254,6 @@ export function authoringStateFromDocument(
       retentionDisposition: document.retentionDisposition ?? "",
       maxAgeEnabled: document.tokenMaxAgeDays !== undefined,
       maxAgeDays: document.tokenMaxAgeDays ?? OPT_IN_TOKEN_MAX_AGE_DAYS,
-    },
-    records: {
-      ...(document.expectedPartnerDeduplicate !== undefined
-        ? { expectedPartnerDeduplicate: document.expectedPartnerDeduplicate }
-        : {}),
     },
     linkageTerms: document.linkageTerms,
     ...(document.metadata !== undefined ? { metadata: document.metadata } : {}),

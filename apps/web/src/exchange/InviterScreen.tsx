@@ -621,7 +621,6 @@ export function InviterScreen() {
     allowedRelaysEdited,
     lastSpineStep,
     loadedConfiguration,
-    loadedEnforcementRecords,
     loadedSftpForm,
     loadedStepsText,
     loadedTermsBaseline,
@@ -1692,7 +1691,6 @@ export function InviterScreen() {
     runDiagnostics: runDiagnosticsFields,
     receipts: receiptsIntentFields(receipts),
     signer: transport === "browser" ? browserSigner(browserSigning) : undefined,
-    loadedEnforcementRecords,
     mountedConfigurationOpened: runsOpenedConfiguration(mountedConfiguration),
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
     turnToken: {

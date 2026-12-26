@@ -459,12 +459,6 @@ export interface JobExchangeIntentBase {
   inputFile?: JobInputFileReference;
   metadata?: Metadata;
   standardization?: Standardization;
-  /**
-   * The `deduplicate` the accepted invitation declared for the inviting party,
-   * held against the inviter's presented value before any key or payload
-   * moves. Absent binds nothing; `false` is a declaration and is forwarded.
-   */
-  expectedPartnerDeduplicate?: boolean;
   /** Which of this party's own columns its result file includes (core's
    * `include_own_columns`). Local: nothing of it reaches the partner. */
   includeOwnColumns?: OwnColumnSelection;
@@ -549,7 +543,6 @@ interface JobAcceptanceIntentBase extends Omit<
   | "sharedSecret"
   | "inputCsv"
   | "inputFile"
-  | "expectedPartnerDeduplicate"
   | "mountedConfigurationOpened"
   | "side"
 > {
@@ -569,7 +562,6 @@ interface JobAcceptanceIntentBase extends Omit<
   linkageTerms?: undefined;
   sharedSecret?: undefined;
   inputCsv?: undefined;
-  expectedPartnerDeduplicate?: undefined;
   mountedConfigurationOpened?: undefined;
 }
 
@@ -617,7 +609,6 @@ type InvitationRequestOf<TIntent extends JobExchangeIntentBase> = Omit<
   | "sharedSecret"
   | "inputCsv"
   | "inputFile"
-  | "expectedPartnerDeduplicate"
   | "mountedConfigurationOpened"
   | "side"
 > & {
@@ -682,7 +673,7 @@ export type JobZeroSetupLinkageStrategy = "cascade" | "single-pass";
  * The fields shared by every {@link JobZeroSetupIntent} arm: no shared secret,
  * linkage terms, metadata or standardization, since the CLI infers the terms
  * from each party's input. `deduplicate` is this party's own side, unlike the
- * exchange mode's `expectedPartnerDeduplicate`. Contract:
+ * `expected_partner_deduplicate` of an `alcove.yaml`. Contract:
  * docs/spec/SERVER_JOB_CONFIGURATION.md, "The zero-setup intent".
  */
 interface JobZeroSetupIntentBase {
@@ -930,7 +921,6 @@ const jobExchangeIntentCommonFields = {
   inputFile: jobInputFileReferenceSchema.optional(),
   metadata: boundedMetadataSchema.optional(),
   standardization: boundedStandardizationSchema.optional(),
-  expectedPartnerDeduplicate: z.boolean().optional(),
   includeOwnColumns: OwnColumnSelectionSchema.optional(),
   includeMatchingKey: z.boolean().optional(),
   csvDelimiter: jobCsvDelimiterSchema.optional(),
@@ -1017,7 +1007,6 @@ const ACCEPTANCE_OMITTED = {
   linkageTerms: true,
   sharedSecret: true,
   inputCsv: true,
-  expectedPartnerDeduplicate: true,
   mountedConfigurationOpened: true,
 } as const;
 
@@ -1244,7 +1233,6 @@ const INVITATION_REQUEST_OMITTED = {
   linkageTerms: true,
   sharedSecret: true,
   inputCsv: true,
-  expectedPartnerDeduplicate: true,
   mountedConfigurationOpened: true,
 } as const;
 

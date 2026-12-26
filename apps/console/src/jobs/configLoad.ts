@@ -567,9 +567,6 @@ export function disclosedDocument(
     ...(document.standardization !== undefined
       ? { standardization: document.standardization }
       : {}),
-    ...(document.expectedPartnerDeduplicate !== undefined
-      ? { expectedPartnerDeduplicate: document.expectedPartnerDeduplicate }
-      : {}),
     ...(document.includeOwnColumns !== undefined
       ? { includeOwnColumns: document.includeOwnColumns }
       : {}),

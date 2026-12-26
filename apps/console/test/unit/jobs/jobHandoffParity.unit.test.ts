@@ -153,7 +153,6 @@ function maximalExchangeIntent(): JobSftpExchangeIntent {
     sharedSecret: DISTINCT_SECRET,
     metadata: MAXIMAL_METADATA,
     standardization: MAXIMAL_STANDARDIZATION,
-    expectedPartnerDeduplicate: false,
     side: "inviter",
     options: MAXIMAL_OPTIONS,
     eventStream: true,
@@ -213,10 +212,6 @@ const EXCHANGE_INTENT_ROUTES: Record<
   },
   metadata: { carries: "configKey", key: "metadata" },
   standardization: { carries: "configKey", key: "standardization" },
-  expectedPartnerDeduplicate: {
-    carries: "configKey",
-    key: "expected_partner_deduplicate",
-  },
   side: {
     carries: "nothing",
     because:
@@ -513,7 +508,6 @@ describe("the composed config stays one format with one validator", () => {
     expect(spec.linkageTerms).toEqual(intent.linkageTerms);
     expect(spec.metadata).toEqual(MAXIMAL_METADATA);
     expect(spec.standardization).toEqual(MAXIMAL_STANDARDIZATION);
-    expect(spec.expectedPartnerDeduplicate).toBe(false);
     expect(spec.retentionDisposition).toBe(intent.retentionDisposition);
     expect(spec.signing?.mode).toBe("certificate");
     expect(spec.signing?.partnerFingerprint).toBeUndefined();

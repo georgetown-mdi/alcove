@@ -175,7 +175,6 @@ function intentFromOpen(manager: JobManager): JobFiledropExchangeIntent {
     ...(loaded.standardization !== undefined
       ? { standardization: loaded.standardization }
       : {}),
-    ...loaded.records,
     ...(options !== undefined ? { options } : {}),
   };
 }

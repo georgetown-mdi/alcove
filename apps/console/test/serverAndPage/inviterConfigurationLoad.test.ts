@@ -1,5 +1,13 @@
-import { describe, expect, test } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
 
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+
+import {
+  ExchangeSpecSchema,
+  parseExchangeSpec,
+} from "@alcove/core/config/exchangeSpec";
 import {
   assertFanOutImplemented,
   assertStandardizationMatchesTerms,
@@ -8,11 +16,13 @@ import {
   disclosedColumnNames,
   inferMetadataForEveryColumn,
 } from "@alcove/linkage-terms/metadata";
-import { ExchangeSpecSchema } from "@alcove/core/config/exchangeSpec";
+import {
+  snakeizeKey,
+  snakeizeKeys,
+} from "@alcove/document-schema/camelizeKeys";
 import { LinkageTermsUnsatisfiableError } from "@alcove/errors/errors";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { prepareForExchange } from "@alcove/core/exchange";
-import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 import { termsUpdateFor } from "@alcove/core/config/termsUpdate";
 
 import {
@@ -108,20 +118,31 @@ import {
   termsUpdateFileTermsNote,
 } from "@console/termsUpdateModel";
 
+import {
+  JOB_FILE_NAMES,
+  jobCreateIntentSchema,
+} from "@alcove/console-job-api/intentSchemas";
+import { JobManager } from "@jobs/jobManager";
 import { composeSftpConfigSpec } from "@jobs/intentConfig";
 import { intentFor } from "@psi/jobClient/serverJobExchangeDriver";
 import { inviterServerJobConfig } from "@exchange/inviterServerJob";
-import { jobCreateIntentSchema } from "@alcove/console-job-api/intentSchemas";
 
 import { disclosureOf, disclosureOptions } from "@psi/metadataEditing";
 import { importLinkageTerms } from "@psi/linkageTermsIO";
+
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import {
   referenceConfigurationYaml,
   referenceCsv,
   referenceMetadata,
 } from "../../../web/test/utils/referenceFanOutConfiguration";
-import { testSftpServerEntry } from "../utils/jobFixtures";
+
+import {
+  STUB_CLI_PATH,
+  VALID_SHARED_SECRET,
+  testSftpServerEntry,
+} from "../utils/jobFixtures";
 import type { z } from "zod";
 
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
@@ -980,12 +1001,11 @@ describe("the open configuration holds across the files it is derived over", () 
     expect(late.editor).toBeUndefined();
   });
 
-  test("closing it leaves the file's own inference and no records", () => {
-    const records = { expectedPartnerDeduplicate: true };
+  test("closing it leaves the file's own inference", () => {
     const applied = withFileRead(
       loadedInto(
         INVITER_SCREEN_INITIAL,
-        sftpDocument({ ...records, metadata: sentProgramCode }),
+        sftpDocument({ metadata: sentProgramCode }),
       ),
     );
     expect(columnRole(applied, "program_code")).toMatchObject({
@@ -1003,21 +1023,7 @@ describe("the open configuration holds across the files it is derived over", () 
     });
     expect(closed.loadedConfiguration).toBeUndefined();
     expect(closed.loadedSftpForm).toBeUndefined();
-    expect(closed.loadedEnforcementRecords).toEqual({});
     expect(noticesOf(closed)).toEqual([]);
-    expect(
-      intentFor(
-        inviterServerJobConfig({
-          minted: {
-            linkageTerms: getDefaultLinkageTerms("County Health"),
-            sharedSecret: "a".repeat(43),
-          },
-          inputSource: { kind: "workFile", name: "cohort.csv" },
-          transport: { channel: "sftp" },
-          loadedEnforcementRecords: closed.loadedEnforcementRecords,
-        }),
-      ).expectedPartnerDeduplicate,
-    ).toBeUndefined();
   });
 });
 
@@ -1042,7 +1048,6 @@ describe("a sealed draft takes no configuration", () => {
     });
     expect(state).toBe(sealed);
     expect(state.loadedConfiguration).toBeUndefined();
-    expect(state.loadedEnforcementRecords).toEqual({});
     expect(state.loadedSftpForm).toBeUndefined();
   });
 
@@ -1063,14 +1068,8 @@ describe("a sealed draft takes no configuration", () => {
     ).toBe(false);
   });
 
-  test("a close landing after the mint keeps the records on the run", () => {
-    // The records are what put the terms-side enforcement back on the
-    // intent, so dropping them after the mint would compose a run with nothing
-    // left for core to enforce.
-    const open = loadedInto(
-      INVITER_SCREEN_INITIAL,
-      sftpDocument({ expectedPartnerDeduplicate: true }),
-    );
+  test("a close landing after the mint changes nothing", () => {
+    const open = loadedInto(INVITER_SCREEN_INITIAL, sftpDocument());
     const minted: InviterScreenState = {
       ...open,
       editor: { sealed: true } as never,
@@ -1079,9 +1078,6 @@ describe("a sealed draft takes no configuration", () => {
       type: "loaded-configuration-discarded",
     });
     expect(closed).toBe(minted);
-    expect(closed.loadedEnforcementRecords).toEqual({
-      expectedPartnerDeduplicate: true,
-    });
     expect(closed.loadedConfiguration).toBeDefined();
   });
 
@@ -1190,42 +1186,91 @@ describe("a run started from a loaded configuration composes what a hand-authore
   });
 });
 
-// The record whose absence turns an enforcement off. The console has no
-// control for it, so an opened document's value rides the authoring state into
-// the intent the run submits, and the configuration composed for that run
-// states it as the file did.
-describe("the records the console cannot edit reach the run unchanged", () => {
-  const records = {
-    expectedPartnerDeduplicate: false,
-  };
+// The setting whose absence turns an enforcement off. The console has no control
+// for it, so the page names it and sends nothing of it, and the run reads it from
+// the operator's own file.
+describe("an opened file's expected_partner_deduplicate stays with the file", () => {
+  const { scratchDir, cleanup } = trackScratchDirs();
+  const managers: Array<JobManager> = [];
+  afterEach(async () => {
+    for (const manager of managers.splice(0)) await manager.shutdown();
+    cleanup();
+  });
 
-  /** The intent a document stating it submits when it is opened and
-   * started with nothing touched. */
-  function intentFromUntouchedLoad() {
-    const state = loadedInto(INVITER_SCREEN_INITIAL, sftpDocument(records));
-    return intentFor(
-      inviterServerJobConfig({
-        minted: {
+  test.each([true, false])(
+    "the request leaves out a stated %s and is accepted, and the run reads the file unchanged",
+    async (stated) => {
+      const dataRoot = scratchDir("partner-deduplicate");
+      const argvFile = path.join(scratchDir("partner-argv"), "argv.json");
+      const configPath = path.join(dataRoot, JOB_FILE_NAMES.config);
+      const written = stringifyYaml(
+        snakeizeKeys({
+          connection: { channel: "filedrop", path: scratchDir("partner-drop") },
           linkageTerms: getDefaultLinkageTerms("County Health"),
-          sharedSecret: "a".repeat(43),
-        },
-        inputSource: { kind: "workFile", name: "cohort.csv" },
-        transport: { channel: "sftp" },
-        loadedEnforcementRecords: state.loadedEnforcementRecords,
-      }),
-    );
-  }
+          expectedPartnerDeduplicate: stated,
+        }),
+      );
+      fs.writeFileSync(configPath, written);
+      fs.writeFileSync(
+        path.join(dataRoot, JOB_FILE_NAMES.key),
+        JSON.stringify({ sharedSecret: VALID_SHARED_SECRET }),
+        { mode: 0o600 },
+      );
+      const manager = new JobManager({
+        dataRoot,
+        binaryPath: STUB_CLI_PATH,
+        childEnv: { STUB_ARGV_FILE: argvFile },
+      });
+      managers.push(manager);
 
-  test("the intent states it with the file's value", () => {
-    expect(intentFromUntouchedLoad()).toMatchObject(records);
-  });
+      const { document, carriedThrough, warnings } =
+        manager.openMountedConfiguration();
+      if (document === undefined)
+        throw new Error("the load disclosed no document");
+      const state = loadedInto(
+        INVITER_SCREEN_INITIAL,
+        document,
+        carriedThrough,
+        warnings,
+      );
+      expect(noticesOf(state)).toContain(
+        "Kept unchanged, with no control here: expected_partner_deduplicate.",
+      );
 
-  test("the composed configuration states it", () => {
-    const intent = intentFromUntouchedLoad();
-    if (intent.channel !== "sftp") throw new Error("expected an sftp intent");
-    const spec = composeSftpConfigSpec(intent, testSftpServerEntry());
-    expect(spec.expectedPartnerDeduplicate).toBe(false);
-  });
+      const posted: unknown = JSON.parse(
+        JSON.stringify(
+          intentFor(
+            inviterServerJobConfig({
+              minted: { linkageTerms: document.linkageTerms },
+              inputSource: { kind: "inline", csv: "first_name\nAlice\n" },
+              transport: { channel: "filedrop" },
+              receipts: receiptsIntentFields(state.receipts),
+              mountedConfigurationOpened: true,
+            }),
+          ),
+        ),
+      );
+      expect(JSON.stringify(posted)).not.toMatch(
+        /expected_?partner_?deduplicate/i,
+      );
+      const id = await manager.createJob(jobCreateIntentSchema.parse(posted));
+      await vi.waitFor(
+        () => expect(manager.getJob(id)?.terminal).not.toBeNull(),
+        { timeout: 20_000 },
+      );
+
+      const argv = JSON.parse(
+        fs.readFileSync(argvFile, "utf8"),
+      ) as Array<string>;
+      const runFile = argv[argv.indexOf("--config-file") + 1];
+      expect(runFile).toBe(configPath);
+      const read = fs.readFileSync(runFile, "utf8");
+      expect(read).toBe(written);
+      expect(
+        parseExchangeSpec(parseYaml(read)).expectedPartnerDeduplicate,
+      ).toBe(stated);
+    },
+  );
 });
 
 // The file step reads a file, and the held terms go into the editor against the

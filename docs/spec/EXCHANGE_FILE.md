@@ -923,8 +923,8 @@ read from separate keys and never derived from one another.
 Every path that reaches an acceptance records it: the CLI's offline accept writes
 it into the config it composes, the online accept includes it in the bootstrap's
 config write and refreshes a reused config in place, the browser's managed
-deposit persists it into the record's document, and a console server-job accept
-forwards it into the composed config. `alcove terms apply` writes the `deduplicate`
+deposit persists it into the record's document, and a console acceptance runs
+`alcove accept`, which writes it. `alcove terms apply` writes the `deduplicate`
 a [terms update](#terms-update) states for its sender, in the same write that
 adopts the update's terms. A later run restores it from the config
 onto `prepared.expectedPartnerDeduplicate`. No mint path records it: an inviter

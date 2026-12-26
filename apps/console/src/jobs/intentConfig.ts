@@ -67,7 +67,6 @@ function composeFiledropConfigSpec(
   const {
     metadata,
     standardization,
-    expectedPartnerDeduplicate,
     retentionDisposition,
     includeOwnColumns,
     includeMatchingKey,
@@ -89,9 +88,6 @@ function composeFiledropConfigSpec(
     linkageTerms: intent.linkageTerms,
     ...(metadata !== undefined ? { metadata } : {}),
     ...(standardization !== undefined ? { standardization } : {}),
-    ...(expectedPartnerDeduplicate !== undefined
-      ? { expectedPartnerDeduplicate }
-      : {}),
     ...(signing !== undefined ? { signing } : {}),
     ...(retentionDisposition !== undefined ? { retentionDisposition } : {}),
     ...(includeOwnColumns !== undefined ? { includeOwnColumns } : {}),
@@ -218,7 +214,6 @@ function assembledConfigSpec(
   const {
     metadata,
     standardization,
-    expectedPartnerDeduplicate,
     retentionDisposition,
     includeOwnColumns,
     includeMatchingKey,
@@ -231,9 +226,6 @@ function assembledConfigSpec(
     linkageTerms: intent.linkageTerms,
     ...(metadata !== undefined ? { metadata } : {}),
     ...(standardization !== undefined ? { standardization } : {}),
-    ...(expectedPartnerDeduplicate !== undefined
-      ? { expectedPartnerDeduplicate }
-      : {}),
     ...(authentication !== undefined ? { authentication } : {}),
     ...(signing !== undefined ? { signing } : {}),
     ...(retentionDisposition !== undefined ? { retentionDisposition } : {}),

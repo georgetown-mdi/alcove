@@ -167,13 +167,6 @@ export interface ServerJobExchangeDriverConfig {
   /** This party's authored standardization pipeline, paired with {@link metadata}.
    * Forwarded only when present. */
   standardization?: Standardization;
-  /** The acceptor's terms-side commitment: the `deduplicate` the invitation
-   * declared for the INVITER's own side. Included in the intent so the
-   * composed config binds it and the CLI refuses a partner presenting any
-   * other value at the terms exchange, before any key or payload moves. The
-   * inviter path leaves it undefined -- the commitment is the acceptor's, and
-   * an absent field binds nothing. */
-  expectedPartnerDeduplicate?: boolean;
   /** Which of this party's own input columns the console's composed config
    * writes into its result file beside the partner's values -- the local
    * `include_own_columns` key, decided at the mint. Local: it changes only the
@@ -227,7 +220,6 @@ export interface ServerJobAcceptanceDriverConfig extends Omit<
   | "linkageTerms"
   | "sharedSecret"
   | "inputSource"
-  | "expectedPartnerDeduplicate"
   | "mountedConfigurationOpened"
 > {
   transport: ServerJobExchangeTransport;
@@ -1486,7 +1478,6 @@ export function intentFor(
     inputSource,
     metadata,
     standardization,
-    expectedPartnerDeduplicate,
     includeOwnColumns,
     includeMatchingKey,
     csvDelimiter,
@@ -1504,9 +1495,6 @@ export function intentFor(
       : { inputFile: { name: inputSource.name } }),
     ...(metadata !== undefined ? { metadata } : {}),
     ...(standardization !== undefined ? { standardization } : {}),
-    ...(expectedPartnerDeduplicate !== undefined
-      ? { expectedPartnerDeduplicate }
-      : {}),
     ...(includeOwnColumns !== undefined ? { includeOwnColumns } : {}),
     ...(includeMatchingKey !== undefined ? { includeMatchingKey } : {}),
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
@@ -1597,8 +1585,8 @@ export function acceptanceIntentFor(
 /** The construction-time inputs a zero-setup server-job driver needs. The
  * analog of {@link ServerJobExchangeDriverConfig} for the CLI's positional
  * `$0`/zero-setup command: it has none of the exchange mode's credential or
- * terms material (no `sharedSecret`, `linkageTerms`, `metadata`,
- * `standardization`, or `expectedPartnerDeduplicate`), because both parties infer terms from their
+ * terms material (no `sharedSecret`, `linkageTerms`, `metadata` or
+ * `standardization`), because both parties infer terms from their
  * own files and there is no application-layer encryption to key. It supplies
  * only the channel, input source, tuning subset, and the zero-setup intent's
  * four optional bounded selectors. */
