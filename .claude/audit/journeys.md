@@ -12,6 +12,7 @@ The console is single-exchange and author-and-run, and sends a recurring exchang
 
 Coverage names the charter in `charters.md` that last tested the journey; `unaudited` where the product supports it and no charter has tested it; `unsupported` where the product has no path for it, with the evidence.
 Guides are under `site/guides/`.
+A tester can play a party on any of the three applications, with the exceptions in `charters.md`, Unavailable.
 
 | Journey | App (partner) | Channel | Guide | Coverage | Evidence or note |
 | --- | --- | --- | --- | --- | --- |
