@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import {
   CONFIGURATION_CHECK_NOT_RUN,
+  configurationCheckClean,
   configurationCheckNotRun,
   shownConfigurationProblems,
 } from "@console/configurationCheck";
@@ -43,7 +44,7 @@ function lines(
 ) {
   return shownConfigurationProblems(
     opened({ status: "checked", problems: [problem] }, overrides),
-    { receipts: SIGNING, onReviewStep: false, ...context },
+    { receipts: SIGNING, onReviewStep: false, onWindows: false, ...context },
   );
 }
 
@@ -51,7 +52,7 @@ const IDENTITY_MISSING: ConfigurationProblem = {
   setting: "signing.identity_file",
   found: {
     cause: "fileMissing",
-    subject: "/work/id.json",
+    subject: "/work/.alcove-signing-identity.json",
     remedy: { kind: "runCommand" },
   },
 };
@@ -86,7 +87,7 @@ describe("a signing key problem", () => {
     const own = {
       runsInPlace: true as const,
       inPlaceSigningIdentity: {
-        identityFile: "/work/id.json",
+        identityFile: "/work/.alcove-signing-identity.json",
         consoleLocation: { mount: "folder" as const },
       },
     };
@@ -143,7 +144,7 @@ describe("a signing key problem", () => {
       setting: "signing.identity_file",
       found: {
         cause: "identityNameDiffers",
-        subject: "/work/id.json",
+        subject: "/work/.alcove-signing-identity.json",
         remedy: { kind: "runCommand" },
       },
     };
@@ -152,12 +153,100 @@ describe("a signing key problem", () => {
       lines(
         problem,
         {},
-        { inPlaceSigningIdentity: { identityFile: "/work/id.json" } },
+        {
+          inPlaceSigningIdentity: {
+            identityFile: "/work/.alcove-signing-identity.json",
+          },
+        },
       )[0].remedy,
     ).toBe(
-      "To fix, replace your signing key file at /work/id.json, then open " +
-        "the configuration again.",
+      "To fix, replace your signing key file at " +
+        "/work/.alcove-signing-identity.json, then open the configuration " +
+        "again.",
     );
+  });
+
+  describe("at the signing folder's key", () => {
+    const at = (subject: string): Array<ConfigurationProblem> =>
+      (
+        ["fileMissing", "identityNameDiffers", "identityMalformed"] as const
+      ).map((cause) => ({
+        setting: "signing.identity_file",
+        found: { cause, subject, remedy: { kind: "runCommand" } },
+      }));
+    const IN_FOLDER = at("/run/signing/alcove-signing-identity.json");
+    const IN_ACCOUNT = at(
+      "C:\\Users\\dana\\AppData\\Local\\alcove\\alcove-signing-identity.json",
+    );
+    const PICKED = {
+      ...SIGNING,
+      identityLocation: {
+        mount: "secrets" as const,
+        subPath: ["keys", "id.json"],
+      },
+    };
+
+    test("is not shown for a file naming none, whose run signs with another", () => {
+      for (const problem of IN_FOLDER)
+        for (const receipts of [SIGNING, HELD])
+          expect(lines(problem, { receipts })).toEqual([]);
+    });
+
+    test("is shown on Windows, where the run signs with it", () => {
+      for (const problem of IN_ACCOUNT)
+        expect(lines(problem, { onWindows: true })).toHaveLength(1);
+    });
+
+    test("is not shown where the card holds a picked key, on Windows too", () => {
+      for (const problem of IN_FOLDER)
+        expect(lines(problem, { receipts: PICKED })).toEqual([]);
+      for (const problem of IN_ACCOUNT)
+        expect(lines(problem, { receipts: PICKED, onWindows: true })).toEqual(
+          [],
+        );
+    });
+
+    test("a picked key a save wrote into the file is shown", () => {
+      for (const problem of at("/secrets/keys/id.json"))
+        expect(lines(problem, { receipts: PICKED })).toHaveLength(1);
+    });
+
+    test("is shown for a file that names it", () => {
+      const inPlaceSigningIdentity = {
+        identityFile: "/run/signing/alcove-signing-identity.json",
+      };
+      for (const problem of IN_FOLDER)
+        expect(lines(problem, {}, { inPlaceSigningIdentity })).toHaveLength(1);
+    });
+  });
+});
+
+describe("whether the page says the check found no problem", () => {
+  const CLEAN: ConfigurationCheck = { status: "checked", problems: [] };
+
+  test("not for a file naming no signing key while the card has none", () => {
+    expect(configurationCheckClean(opened(CLEAN), SIGNING)).toBe(false);
+  });
+
+  test("once the card has the key, or the run signs nothing", () => {
+    const held = { ...SIGNING, ownFingerprint: "B".repeat(43) };
+    expect(configurationCheckClean(opened(CLEAN), held)).toBe(true);
+    expect(configurationCheckClean(opened(CLEAN), RECEIPTS_DEFAULT)).toBe(true);
+  });
+
+  test("for a file that names its key, whatever the card has", () => {
+    const named = opened(CLEAN, {
+      inPlaceSigningIdentity: { identityFile: "/home/operator/id.json" },
+    });
+    expect(configurationCheckClean(named, SIGNING)).toBe(true);
+  });
+
+  test("not where the check found a problem the page leaves out, or did not run", () => {
+    const found = opened({ status: "checked", problems: [IDENTITY_MISSING] });
+    expect(configurationCheckClean(found, RECEIPTS_DEFAULT)).toBe(false);
+    expect(
+      configurationCheckClean(opened({ status: "not-run" }), RECEIPTS_DEFAULT),
+    ).toBe(false);
   });
 });
 

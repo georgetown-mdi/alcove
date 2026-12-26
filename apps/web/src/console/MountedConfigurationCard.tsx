@@ -72,14 +72,11 @@ const REFUSED_TITLE = "This configuration cannot be opened";
  * nothing, which is what an unread offer and an in-flight read are. */
 function announcementFor(
   state: MountedConfigurationState,
-  receipts: ConfigurationCheckContext["receipts"],
+  context: ConfigurationCheckContext,
 ): string {
   switch (state.status) {
     case "opened": {
-      const problems = shownConfigurationProblems(state, {
-        receipts,
-        onReviewStep: false,
-      });
+      const problems = shownConfigurationProblems(state, context);
       const titles = [
         keyFileNotice(state)?.title,
         problems.length > 0
@@ -266,6 +263,7 @@ export function MountedConfigurationCard({
   sealed,
   disclosure,
   receipts,
+  onWindows,
   onOpen,
   onClose,
 }: {
@@ -279,6 +277,8 @@ export function MountedConfigurationCard({
   /** The run's signing choice, which settles a signing key the check found
    * missing. */
   receipts: ConfigurationCheckContext["receipts"];
+  /** Whether the console runs on Windows. */
+  onWindows: boolean;
   /** Read the mounted configuration. Offered while nothing is open, so a read
    * that did not answer can be tried again without a page reload. */
   onOpen: () => void;
@@ -286,9 +286,8 @@ export function MountedConfigurationCard({
    * steps below and returning the offer. */
   onClose: () => void;
 }) {
-  const announcement = useDeferredAnnouncement(
-    announcementFor(state, receipts),
-  );
+  const context = { receipts, onReviewStep: false, onWindows };
+  const announcement = useDeferredAnnouncement(announcementFor(state, context));
   const notices = mountedConfigurationNotices(state, disclosure);
   const offerable = mountedConfigurationOfferable(state, sealed);
   const withheld =
@@ -362,10 +361,7 @@ export function MountedConfigurationCard({
               <Text size="sm">{keyFile.message}</Text>
             </Alert>
           )}
-          <ConfigurationCheckNotice
-            state={state}
-            context={{ receipts, onReviewStep: false }}
-          />
+          <ConfigurationCheckNotice state={state} context={context} />
         </>
       )}
       <NoticesAlert notices={notices.warnings} color="warn" />

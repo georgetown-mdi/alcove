@@ -6,11 +6,11 @@ import styles from "@styles/app.module.css";
 import {
   CONFIGURATION_CHECK_CLEAN,
   CONFIGURATION_CHECK_RUNNING,
+  configurationCheckClean,
   configurationCheckNotRun,
   configurationProblemsTitle,
   shownConfigurationProblems,
 } from "./configurationCheck";
-import { keyFileFault } from "./mountedConfiguration";
 
 import type { ConfigurationCheckContext } from "./configurationCheck";
 import type { MountedConfigurationState } from "./mountedConfiguration";
@@ -60,9 +60,7 @@ export function ConfigurationCheckNotice({
   if (context.onReviewStep) return null;
   if (state.check === undefined)
     return <Text size="sm">{CONFIGURATION_CHECK_RUNNING}</Text>;
-  return keyFileFault(state) === undefined &&
-    state.check.status === "checked" &&
-    state.check.problems.length === 0 ? (
+  return configurationCheckClean(state, context.receipts) ? (
     <Text size="sm">{CONFIGURATION_CHECK_CLEAN}</Text>
   ) : null;
 }

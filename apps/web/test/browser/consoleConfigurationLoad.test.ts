@@ -827,6 +827,85 @@ describe("what alcove check finds in the opened configuration", () => {
     await expect.element(start()).toBeEnabled();
   });
 
+  const SIGNED_BODY = openedBody({
+    channel: "filedrop",
+    linkageTerms: CONFIG_DOCUMENT.linkageTerms,
+    metadata: STATED_COLUMNS,
+    signing: { mode: "certificate" },
+  });
+  const KEY_MISSING =
+    /signing\.identity_file: There is no file at .*alcove-signing-identity\.json\./;
+
+  test.each([
+    ["no problem", []],
+    [
+      "no key in the signing folder, which the run does not sign with",
+      [
+        {
+          setting: "signing.identity_file",
+          cause: {
+            kind: "fileMissing",
+            path: "/run/signing/alcove-signing-identity.json",
+          },
+          remedy: { kind: "runCommand", command: ["alcove", "signing"] },
+        },
+      ] satisfies Array<CheckProblem>,
+    ],
+  ])(
+    "a check of a signing file that names no key, finding %s, is not said to be clean before the card has the key",
+    async (_case, problems) => {
+      stubConfigRoute(
+        { status: 200, body: SIGNED_BODY },
+        { files: [CLIENTS_FILE] },
+      );
+      const release = heldAnswer(checkBody(problems));
+      app.render(createElement(InviterScreen));
+      await openConfiguration();
+      await expect
+        .element(page.getByText(CONFIGURATION_CHECK_RUNNING))
+        .toBeInTheDocument();
+      release();
+      await expect
+        .element(page.getByText(CONFIGURATION_CHECK_RUNNING))
+        .not.toBeInTheDocument();
+      expect(app.container.textContent).not.toContain(
+        CONFIGURATION_CHECK_CLEAN,
+      );
+      expect(app.container.textContent).not.toMatch(KEY_MISSING);
+      await toReview();
+      await expect.element(start()).toBeInTheDocument();
+      expect(app.container.textContent).not.toContain(
+        CONFIGURATION_CHECK_CLEAN,
+      );
+      expect(app.container.textContent).not.toMatch(KEY_MISSING);
+    },
+  );
+
+  test("on Windows, a missing default signing key is shown on the file step and beside Start", async () => {
+    stubConfigRoute(
+      { status: 200, body: SIGNED_BODY },
+      {
+        files: [CLIENTS_FILE],
+        rendezvous: { configured: false, onWindows: true },
+        check: checkBody([
+          {
+            setting: "signing.identity_file",
+            cause: {
+              kind: "fileMissing",
+              path: "C:\\alcove\\alcove-signing-identity.json",
+            },
+            remedy: { kind: "runCommand", command: ["alcove", "signing"] },
+          },
+        ]),
+      },
+    );
+    app.render(createElement(InviterScreen));
+    await openConfiguration();
+    await expect.element(page.getByText(KEY_MISSING)).toBeInTheDocument();
+    await toReview();
+    await expect.element(page.getByText(KEY_MISSING)).toBeInTheDocument();
+  });
+
   test("the settings show before the check answers", async () => {
     stubConfigRoute({ status: 200, body: BODY });
     const release = heldAnswer(checkBody());

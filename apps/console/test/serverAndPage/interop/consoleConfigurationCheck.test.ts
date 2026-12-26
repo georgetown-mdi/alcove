@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { stringify as stringifyYaml } from "yaml";
 
 import { cliEntry } from "@alcove/testkit/cliParty";
@@ -23,6 +23,7 @@ import { shownConfigurationProblems } from "@console/configurationCheck";
 
 import { route as ConfigCheckRoute } from "../../../src/server/routes/config/check";
 
+import type { ConfigurationCheckContext } from "@console/configurationCheck";
 import type { MountedConfigurationState } from "@console/mountedConfiguration";
 
 /**
@@ -111,10 +112,15 @@ function sharedFolderIn(workingFolder: string): Record<string, unknown> {
   return { connection: { channel: "filedrop", path: folder } };
 }
 
-function shown(state: MountedConfigurationState) {
+function shown(
+  state: MountedConfigurationState,
+  context: Partial<ConfigurationCheckContext> = {},
+) {
   return shownConfigurationProblems(state, {
     receipts: RECEIPTS_DEFAULT,
     onReviewStep: true,
+    onWindows: false,
+    ...context,
   });
 }
 
@@ -177,6 +183,38 @@ test("in the image, a shared folder that is not there is offered its mount point
       "mount it at /rendezvous and set connection.path to /rendezvous in " +
       "the config file.",
   ]);
+});
+
+describe("a signing key the file does not name", () => {
+  const receipts = { ...RECEIPTS_DEFAULT, mode: "certificate" as const };
+  const signed = (folder: string) => ({
+    ...sharedFolderIn(folder),
+    signing: { mode: "certificate" },
+  });
+
+  test("missing from the mounted signing folder is not the run's, except on Windows", async () => {
+    const signingFolder = scratchDir("config-check-signing");
+    const { state } = await checkedFolder(signed, USABLE_KEY, signingFolder);
+    expect(shown(state, { receipts })).toEqual([]);
+    expect(
+      shown(state, { receipts, onWindows: true }).map(({ text }) => text),
+    ).toEqual([
+      "signing.identity_file: There is no file at " +
+        `${path.join(signingFolder, "alcove-signing-identity.json")}.`,
+    ]);
+  });
+
+  test("missing from the working folder, with no signing folder mounted, is the run's", async () => {
+    const { workingFolder, state } = await checkedFolder(
+      signed,
+      USABLE_KEY,
+      path.join(scratchDir("config-check-signing"), "unmounted"),
+    );
+    expect(shown(state, { receipts }).map(({ text }) => text)).toEqual([
+      "signing.identity_file: There is no file at " +
+        `${path.join(workingFolder, ".alcove-signing-identity.json")}.`,
+    ]);
+  });
 });
 
 test("a key_store whose token file is not there is shown at its setting", async () => {

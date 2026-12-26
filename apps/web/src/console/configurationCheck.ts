@@ -12,6 +12,7 @@ import {
   mountFolderStep,
   mountPointStep,
 } from "@alcove/failure-causes/checkProblem";
+import { SIGNING_IDENTITY_FILE_NAME } from "@alcove/console-job-api/intentSchemas";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
@@ -80,6 +81,9 @@ export interface ConfigurationCheckContext {
   receipts: Pick<ReceiptsDraft, "mode" | "identityLocation" | "ownFingerprint">;
   /** The step shown: the review step asks for a credential itself. */
   onReviewStep: boolean;
+  /** Whether the console runs on Windows, where its default signing key is the
+   * file the check looks at. */
+  onWindows: boolean;
 }
 
 /** Where the signing key file the configuration names is: `default`, where the
@@ -154,15 +158,36 @@ function shownPath(path: string): string {
   });
 }
 
+/**
+ * Whether the signing key the check found at `subject` is not the one the run
+ * signs with, for a file that names none. The two are told apart by file name:
+ * the signing folder's key has another name than the working folder's. A
+ * picked key is compared too, since a save can write it into the file before
+ * the page reads the file again.
+ */
+function isAnotherSigningKey(
+  state: Extract<MountedConfigurationState, { status: "opened" }>,
+  subject: string,
+  { receipts, onWindows }: ConfigurationCheckContext,
+): boolean {
+  if (state.inPlaceSigningIdentity !== undefined) return false;
+  const picked = receipts.identityLocation?.subPath.at(-1);
+  if (picked === undefined && onWindows) return false;
+  return (
+    subject.split(/[\\/]/).at(-1) !== (picked ?? SIGNING_IDENTITY_FILE_NAME)
+  );
+}
+
 /** The problems the check of the opened configuration found, as the page
  * shows them: without the key-file causes that withhold the run, a credential
  * the operator chose or the review step asks for, a missing signing key where
- * the card holds the key the file names, and any signing key of a run that no
- * longer signs. */
+ * the card holds the key the file names, a signing key the run does not sign
+ * with, and any signing key of a run that no longer signs. */
 export function shownConfigurationProblems(
   state: MountedConfigurationState,
-  { receipts, onReviewStep }: ConfigurationCheckContext,
+  context: ConfigurationCheckContext,
 ): Array<ShownConfigurationProblem> {
+  const { receipts, onReviewStep } = context;
   if (state.status !== "opened" || state.check?.status !== "checked") return [];
   const { problems } = state.check;
   const newInvitation = problems.some(
@@ -175,12 +200,14 @@ export function shownConfigurationProblems(
     if (withholdsTheRun(problem)) return true;
     if (unreadable.includes(setting))
       return onReviewStep || supplied.includes(setting);
+    if (setting !== IDENTITY_SETTING) return false;
+    if (receipts.mode !== "certificate") return true;
+    if (found === undefined) return false;
     return (
-      setting === IDENTITY_SETTING &&
-      (receipts.mode !== "certificate" ||
-        (found?.cause === "fileMissing" &&
-          receipts.ownFingerprint !== undefined &&
-          inPlaceSigningIdentityShown(state, receipts)?.kind !== "file"))
+      isAnotherSigningKey(state, found.subject, context) ||
+      (found.cause === "fileMissing" &&
+        receipts.ownFingerprint !== undefined &&
+        inPlaceSigningIdentityShown(state, receipts)?.kind !== "file")
     );
   };
   return problems
@@ -202,6 +229,22 @@ export function shownConfigurationProblems(
         )}`,
       };
     });
+}
+
+/** Whether the page can say that the check found no problem. It cannot for a
+ * file that names no signing key while the receipts card has none for the run,
+ * since the check can have looked at another key. */
+export function configurationCheckClean(
+  state: MountedConfigurationState,
+  receipts: ConfigurationCheckContext["receipts"],
+): boolean {
+  if (state.status !== "opened" || state.check?.status !== "checked")
+    return false;
+  const runKeyMissing =
+    state.inPlaceSigningIdentity === undefined &&
+    receipts.mode === "certificate" &&
+    receipts.ownFingerprint === undefined;
+  return state.check.problems.length === 0 && !runKeyMissing;
 }
 
 /** The heading over `count` problems. */

@@ -2961,6 +2961,7 @@ export function InviterScreen() {
             sealed={sealed}
             disclosure={runDisclosure}
             receipts={receipts}
+            onWindows={rendezvous?.onWindows === true}
             onOpen={() => void openMountedConfiguration()}
             onClose={closeMountedConfiguration}
           />
@@ -3168,7 +3169,11 @@ export function InviterScreen() {
                 configurationCheck={
                   <ConfigurationCheckNotice
                     state={mountedConfiguration}
-                    context={{ receipts, onReviewStep: true }}
+                    context={{
+                      receipts,
+                      onReviewStep: true,
+                      onWindows: rendezvous?.onWindows === true,
+                    }}
                   />
                 }
                 continuesOpenedExchange={continuesOpenedExchange}
