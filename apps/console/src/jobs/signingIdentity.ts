@@ -378,17 +378,19 @@ export interface KnownSigningIdentityUse {
 
 /**
  * The signing identity files that are there among those the console knows: the
- * one `location` names, and its own ({@link consoleSigningIdentityPaths}). A
- * file two of them name is reported once. An exchange signs with the one
- * `location` names, or the default; a copy is told by its content, as
+ * one `location` names, and its own ({@link consoleSigningIdentityPaths}),
+ * keeping the names `isListed` takes. A file two of them name is reported once,
+ * under the first name taken. An exchange signs with the one `location` names,
+ * or the default; a copy is told by its content, as
  * {@link locateSigningIdentity} tells one.
  */
 export function presentSigningIdentities(args: {
   dataRoot: string;
   secretsDir: string | undefined;
   location: JobSigningIdentityLocation | undefined;
-}): Array<KnownSigningIdentityUse & { path: string }> {
-  const { dataRoot, location } = args;
+  isListed: (identityPath: string) => boolean;
+}): Array<KnownSigningIdentityUse> {
+  const { dataRoot, location, isListed } = args;
   const signingPath = resolveSigningIdentityPath(args);
   const standard = defaultSigningIdentity(dataRoot);
   const known: Array<{ place: KnownSigningIdentity; path: string }> = [
@@ -404,11 +406,16 @@ export function presentSigningIdentities(args: {
   const seen = new Set<string>();
   return known.flatMap(({ place, path: identityPath }) => {
     const real = realOrLexicalPath(identityPath);
-    if (seen.has(real) || !signingIdentityExists(identityPath)) return [];
+    if (
+      seen.has(real) ||
+      !signingIdentityExists(identityPath) ||
+      !isListed(identityPath)
+    )
+      return [];
     seen.add(real);
     const signs =
       real === signingReal || sameFileContent(identityPath, signingPath);
-    return [{ place, path: identityPath, signs }];
+    return [{ place, signs }];
   });
 }
 

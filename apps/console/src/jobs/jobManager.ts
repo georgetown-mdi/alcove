@@ -1521,11 +1521,9 @@ export class JobManager {
       dataRoot: this.dataRoot,
       secretsDir: this.jobSecretsDir,
       location: args.identityLocation,
-    })
-      .filter((identity) =>
-        sharedFoldersHoldIdentityDirectory(folders, identity.path),
-      )
-      .map(({ place, signs }) => ({ place, signs }));
+      isListed: (identityPath) =>
+        sharedFoldersHoldIdentityDirectory(folders, identityPath),
+    });
   }
 
   /**

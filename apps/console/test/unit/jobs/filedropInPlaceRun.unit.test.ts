@@ -294,6 +294,34 @@ describe("the signing identity and the folders a shared-folder file names", () =
     expect(warnedOf(apart.manager)).toEqual([]);
   });
 
+  test("reads a linked alcove.yaml as the run does, so no key is made or left unwarned in its folder", async () => {
+    const dataRoot = scratchDir("filedrop-folder");
+    const kept = path.join(scratchDir("filedrop-kept"), "alcove.yaml");
+    fs.writeFileSync(kept, operatorConfiguration({ path: dataRoot }));
+    fs.writeFileSync(keyPathIn(dataRoot), ORIGINAL_KEY, { mode: 0o600 });
+    fs.symlinkSync(kept, configPathIn(dataRoot));
+    const manager = new JobManager({
+      dataRoot,
+      binaryPath: STUB_CLI_PATH,
+      childEnv: {},
+    });
+    managers.push(manager);
+    for (const sharedFolders of ["configuration", "keptConfiguration"] as const)
+      await expect(
+        manager.resolveSigningFingerprint({
+          identityLabel: "County Health",
+          exportCertificate: false,
+          sharedFolders,
+        }),
+      ).resolves.toEqual({ kind: "sharedFolder" });
+    expect(fs.existsSync(signingIdentityPath(dataRoot))).toBe(false);
+    writeIdentity(dataRoot);
+    for (const sharedFolders of ["configuration", "keptConfiguration"] as const)
+      expect(manager.signingKeysInSharedFolders({ sharedFolders })).toEqual([
+        { place: "workingFolder", signs: true },
+      ]);
+  });
+
   // Each spells the working folder with a backslash, which the CLI reads as
   // a separator before it opens the folder.
   test.each([
