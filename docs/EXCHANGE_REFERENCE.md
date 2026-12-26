@@ -1368,11 +1368,11 @@ The receipt signing mode:
 | Value | Behavior |
 | --- | --- |
 | `none` | No receipt; only the unsigned self-attested record is produced |
-| `certificate` | Signs with this party's long-lived signing key, for non-repudiation a third party can verify |
+| `certificate` | Both parties sign one receipt, each with its long-lived signing key, so a third party can verify that both agreed to the same terms |
 
 Set it with `alcove config set signing.mode=certificate`, which turns signed receipts on and makes your signing key if you have none ([Turning on signed receipts](CLI.md#turning-on-signed-receipts)). Writing the value in the file by hand makes no key; [`alcove signing fingerprint`](CLI.md#signing-key-fingerprint) makes one.
 
-`certificate` requires a named party ([`linkage_terms.identity`](#linkage_termsidentity)) and is refused before the exchange runs without one. It does not require [`signing.partner_fingerprint`](#signingpartner_fingerprint): a run with none on file pins the certificate the partner presents at the authenticated setup step, and a run with no authenticated setup step to pin on is refused. Under `certificate` mode an authenticated CLI exchange produces a signed receipt: both parties sign the same terms and data-flow facts and swap signatures, each verifying the partner's pinned certificate first (see [SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#the-signed-receipt-step)). [`alcove record verify`](CLI.md#verifying-the-signed-receipt) verifies a stored receipt later.
+`certificate` requires a named party ([`linkage_terms.identity`](#linkage_termsidentity)) and is refused before the exchange runs without one. It does not require [`signing.partner_fingerprint`](#signingpartner_fingerprint): a run with none on file pins the certificate the partner presents at the authenticated setup step, and a run with no authenticated setup step to pin on is refused. Under `certificate` mode an authenticated CLI exchange produces a signed receipt: both parties sign the same statement and swap signatures, each verifying the partner's pinned certificate first (see [SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#the-signed-receipt-step)). [`alcove record verify`](CLI.md#verifying-the-signed-receipt) verifies a stored receipt later.
 
 ### `signing.identity_file`
 
@@ -1448,7 +1448,7 @@ signing:
 
 ### Where the receipt is written
 
-No setting names the receipt's location. Under `certificate` mode the CLI writes the signed receipt to a timestamped `alcove-receipt-<time>.json` in the run's output folder, or the working directory when the result goes to stdout, with the same stamp as the exchange record ([Where a run's files go](spec/EXCHANGE_RECORD.md#where-a-runs-files-go)). The file is written owner-only. It holds no payload contents and no private keys: only public certificates, signatures, the terms and data-flow attestation, and a copy of the partner's linkage terms. It binds both parties' identities and the agreed terms, so it is not anonymous. What a holder learns: [EXCHANGE_RECORD.md](spec/EXCHANGE_RECORD.md#receipt-privacy-properties).
+No setting names the receipt's location. Under `certificate` mode the CLI writes the signed receipt to a timestamped `alcove-receipt-<time>.json` in the run's output folder, or the working directory when the result goes to stdout, with the same stamp as the exchange record ([Where a run's files go](spec/EXCHANGE_RECORD.md#where-a-runs-files-go)). The file is written owner-only. It holds no payload contents and no private keys: only public certificates, signatures, the statement both parties signed, and a copy of the partner's linkage terms. It binds both parties' identities and the agreed terms, so it is not anonymous. What a holder learns: [EXCHANGE_RECORD.md](spec/EXCHANGE_RECORD.md#receipt-privacy-properties).
 
 A receipt is accepted only if the identity the partner used in its agreed terms exactly matches the one its certificate authorizes. A party that uses a different identity string needs a regenerated certificate; see [SIGNED_RECEIPT.md](spec/SIGNED_RECEIPT.md#signing-identity-and-certificate-pinning).
 

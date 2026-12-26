@@ -50,8 +50,8 @@ export function writeDualSignedRecord(
   try {
     writeFileOwnerOnly(receiptFilePath, serializeDualSignedRecord(record));
     log.info(
-      "wrote signed receipt (both parties' signatures and " +
-        `certificates over the agreed terms and data commitments) to ` +
+      "wrote signed receipt (both parties' certificates, and their " +
+        "signatures over the agreed terms and the run identifier) to " +
         redactAndRenderOperatorSuppliedText(
           operatorSuppliedText(receiptFilePath),
         ),

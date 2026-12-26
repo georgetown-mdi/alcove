@@ -1098,14 +1098,15 @@ export function VerifyReceiptScreen() {
         >
           <Stack gap="lg" mt="sm">
             <Text size="sm" c="dimmed">
-              A signed receipt is the evidence against your partner: both
-              parties signed the same receipt content. Only an exchange both
-              parties chose to sign writes one. Signatures alone prove only that
-              the holders of the two certificates inside it signed, and anyone
-              can make two certificates of their own. So each certificate must
-              be tied to a party you know by something outside the receipt.
-              Enter your partner&apos;s fingerprint and load your own exported
-              certificate for your side.
+              A signed receipt is evidence that your partner agreed to the same
+              terms as you: both parties signed the same statement of them. It
+              does not show which records were sent, how many, or when. Only an
+              exchange both parties chose to sign writes one. Signatures alone
+              prove only that the holders of the two certificates inside it
+              signed, and anyone can make two certificates of their own. So each
+              certificate must be tied to a party you know by something outside
+              the receipt. Enter your partner&apos;s fingerprint and load your
+              own exported certificate for your side.
             </Text>
             <FileDropzone
               kind="json"
