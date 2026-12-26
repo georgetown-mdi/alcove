@@ -50,6 +50,10 @@ import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { CertificateBody } from "@alcove/core/records/signingIdentity";
 import {
+  readConfigAsWritten,
+  type ConfigAsWritten,
+} from "@alcove/party-files/configAsWritten";
+import {
   localPathsNamed,
   resolveConfigFilePath,
   resolveUnreadConfigFilePath,
@@ -76,10 +80,6 @@ import { pathForSystem } from "@alcove/party-files/realPath";
 
 import { loadExistingCertificateModeIdentity } from "../certificateModeIdentity";
 import { DEFAULT_CONFIG_PATH } from "../config";
-import {
-  readConfigAsWritten,
-  type ConfigAsWritten,
-} from "../config/exchangeConfig";
 import {
   repeatedPayloadSend,
   shownWarning,

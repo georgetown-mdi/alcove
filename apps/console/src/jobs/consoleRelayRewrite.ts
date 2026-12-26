@@ -3,6 +3,10 @@ import {
   WARNING_EVENT_ML_DSA_87_NOT_CHECKED,
   isWarningEventPartnerCertificateMove,
 } from "@alcove/cli-contract";
+import {
+  joinRawErrorCauseChain,
+  redactPrivateKeyMaterial,
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/errors/failureAnnotation";
 import { errorWithPartnerCauseLinks } from "@alcove/untrusted-text/partnerOriginText";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
@@ -143,6 +147,18 @@ export function rawChainLinks(error: Error): Array<string> {
     link = (link as { cause?: unknown }).cause;
   }
   return links;
+}
+
+/** Why `error`, raised by the code the console shares with the CLI, refused
+ * `alcove.yaml` or an edit of it: raw apart from redacted key material, so the
+ * screen showing it escapes it. Its only line breaks that are not the file's
+ * own text are the ones between an error and its cause. */
+export function sharedCodeRefusalDetail(error: unknown): string {
+  return redactPrivateKeyMaterial(
+    joinRawErrorCauseChain(
+      rawChainLinks(error instanceof Error ? error : new Error(String(error))),
+    ),
+  );
 }
 
 /**

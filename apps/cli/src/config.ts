@@ -2,7 +2,6 @@ import { CONFIG_PLACEHOLDER_PREFIX } from "@alcove/cli-contract";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
-import { snakeizeKeyForDisplay } from "@alcove/document-schema/camelizeKeys";
 import { UsageError } from "@alcove/errors/errors";
 import {
   keepOperatorSuppliedText,
@@ -14,6 +13,7 @@ import {
   warnOfNonPortableSavedPaths,
 } from "@alcove/party-files/configFilePaths";
 import { DEFAULT_CONFIG_PATH } from "@alcove/party-files/commandLine";
+import { configPlaceholderFields } from "@alcove/party-files/configPlaceholders";
 import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
 
 import {
@@ -105,34 +105,11 @@ export {
   errnoClause,
 } from "@alcove/party-files/configInPlaceEdit";
 
-export { CONFIG_PLACEHOLDER_PREFIX, DEFAULT_CONFIG_PATH };
-
-/**
- * The dotted, snake_case paths of the string values under `value` that still
- * hold a {@link CONFIG_PLACEHOLDER_PREFIX} placeholder, in document order.
- * `path` names `value` itself (`["connection"]`). Matches a placeholder
- * anywhere in the string, so a directory placeholder written as an absolute
- * path (`/REPLACE_WITH_...`) is found too.
- */
-export function configPlaceholderFields(
-  value: unknown,
-  path: ReadonlyArray<string>,
-): Array<string> {
-  if (typeof value === "string")
-    return value.includes(CONFIG_PLACEHOLDER_PREFIX) ? [path.join(".")] : [];
-  if (Array.isArray(value))
-    return value.flatMap((item, index) =>
-      configPlaceholderFields(item, [
-        ...path.slice(0, -1),
-        `${path.at(-1) ?? ""}[${index}]`,
-      ]),
-    );
-  if (value !== null && typeof value === "object")
-    return Object.entries(value).flatMap(([key, item]) =>
-      configPlaceholderFields(item, [...path, snakeizeKeyForDisplay(key)]),
-    );
-  return [];
-}
+export {
+  CONFIG_PLACEHOLDER_PREFIX,
+  configPlaceholderFields,
+  DEFAULT_CONFIG_PATH,
+};
 
 /**
  * Refuse a configuration that still holds a {@link CONFIG_PLACEHOLDER_PREFIX}

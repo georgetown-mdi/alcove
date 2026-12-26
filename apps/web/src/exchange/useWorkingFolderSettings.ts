@@ -6,11 +6,11 @@ import type { WorkingFolderSettingsAnswer } from "@psi/jobClient/workingFolderSe
 
 /**
  * The settings of the `alcove.yaml` in the console's working folder, read
- * from `alcove config show` each time `active` becomes true or any of
- * `readAgainOn` changes, and when the tab regains focus while `active`. A read started on
- * return does not overlap one in flight, and keeps the held answer where it
- * does not answer. The answer is held after `active` turns false, and is
- * undefined until the first read answers.
+ * each time `active` becomes true or any of `readAgainOn` changes, and when the
+ * tab regains focus while `active`. A read started on return does not overlap
+ * one in flight, and keeps the held answer where it does not answer. The answer
+ * is held after `active` turns false, and is undefined until the first read
+ * answers.
  */
 export function useWorkingFolderSettings(
   active: boolean,

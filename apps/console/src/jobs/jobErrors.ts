@@ -131,8 +131,7 @@ export class InvitationMintBusyError extends Error {
 }
 
 /**
- * Thrown by {@link JobManager.mintInvitation} when `alcove invite`, or the
- * `alcove config show` run over a kept `alcove.yaml` before it, exited
+ * Thrown by {@link JobManager.mintInvitation} when `alcove invite` exited
  * non-zero. `cliMessage` is the cause link naming what the CLI wrote on
  * stderr, labelled, redacted and control-replaced with its line breaks kept,
  * and raw otherwise: the one sink showing it escapes it. Null where it wrote
@@ -154,6 +153,19 @@ export class InvitationRefusedError extends Error {
 
 /** The message of {@link InvitationRefusedError}. */
 export const INVITATION_REFUSED_MESSAGE = "alcove invite created no invitation";
+
+/**
+ * Thrown by {@link JobManager.mintInvitation}, before `alcove invite` runs,
+ * when the console could not read the kept `alcove.yaml` the invitation would
+ * be made over. `detail` is why, raw apart from redacted key material: the one
+ * sink showing it escapes it.
+ */
+export class KeptConfigurationRefusedError extends Error {
+  constructor(readonly detail: string) {
+    super("the kept configuration could not be read");
+    this.name = "KeptConfigurationRefusedError";
+  }
+}
 
 /**
  * Thrown by {@link JobManager.createJob} and {@link JobManager.mintInvitation}

@@ -12,7 +12,7 @@ import type { OpenedChannel } from "@alcove/console-job-api/disclosedConfigurati
 /**
  * The settings of an opened `alcove.yaml` no card edits, as the review step
  * draws them: the console's list of them (`GET /api/jobs/config/settings`)
- * beside what `alcove config show` answers for each, and the operator's
+ * beside what the opened file states of each, and the operator's
  * edits, held as typed until a save. A setting added to the list is drawn with
  * no change here.
  */
@@ -26,9 +26,9 @@ export type OtherSettingEdit = { typed: string } | "default";
 /** The operator's edits, by setting name. */
 export type OtherSettingEdits = Readonly<Record<string, OtherSettingEdit>>;
 
-/** One setting with what the file states of it: `own` where `alcove config
- * show` lists it by name, and `within` for what it lists inside a block or a
- * list of entries. */
+/** One setting with what the file states of it: `own` where the console lists
+ * it by name, and `within` for what it lists inside a block or a list of
+ * entries. */
 export interface OtherSettingRow {
   setting: OtherSetting;
   own?: ConfigShowSetting;

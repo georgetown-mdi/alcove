@@ -584,6 +584,37 @@ export function joinErrorCauseChain(links: ReadonlyArray<string>): string {
 }
 
 /**
+ * Join raw links into one text {@link sanitizeRawErrorCauseChain} escapes. A
+ * link that spells {@link ERROR_CAUSE_SEPARATOR} has a backslash put before its
+ * `caused by: `, so the only separators in the text are the ones put here.
+ */
+export function joinRawErrorCauseChain(links: ReadonlyArray<string>): string {
+  return joinErrorCauseChain(
+    links.map((link) =>
+      link
+        .split("\n")
+        .map((line, index) =>
+          index === 0 ? line : refuseCauseSeparatorOpening(line),
+        )
+        .join("\n"),
+    ),
+  );
+}
+
+/**
+ * Escape a text {@link joinRawErrorCauseChain} joined, whole and link by link:
+ * the break before each `caused by: ` stays a line break, and one inside a link
+ * shows as `\x0a`, as {@link sanitizeErrorForDisplay} shows it.
+ */
+export function sanitizeRawErrorCauseChain(text: string): string {
+  return joinErrorCauseChain(
+    text
+      .split(ERROR_CAUSE_SEPARATOR)
+      .map((link) => sanitizeForDisplay(link, { maxLength: Infinity })),
+  );
+}
+
+/**
  * `err` as {@link sanitizeErrorForDisplay} renders it, with `step` after the
  * error's own message and before its cause chain. `step` is fixed text of the
  * caller's own, composed after the escape, so it is not escaped or capped.

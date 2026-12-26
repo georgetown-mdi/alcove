@@ -2,7 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { parseDocument, parse as parseYaml } from "yaml";
+import {
+  parseDocument,
+  parse as parseYaml,
+  stringify as stringifyYaml,
+} from "yaml";
 
 import {
   MAX_ENCODED_INVITATION_LENGTH,
@@ -14,6 +18,7 @@ import {
   JobRendezvousRetainRequiredError,
   JobRendezvousUnavailableError,
   JobSftpCredentialConsoleOwnedError,
+  KeptConfigurationRefusedError,
   OpenedConfigurationNotRunnableError,
   SftpUnavailableError,
 } from "@jobs/jobErrors";
@@ -24,12 +29,12 @@ import {
 import { invitationTokenOf, inviteArgv } from "@jobs/inviteChild";
 import { AuthoredResources } from "@jobs/authoredResources";
 import { CAPTURED_STDERR_CAP } from "@jobs/capturedCliChild";
-import { CONFIG_SHOW_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { HANDOFF_CREDENTIAL_PATH_PLACEHOLDER } from "@jobs/handoff";
 import { JobManager } from "@jobs/jobManager";
 import { WorkingFolderFilesRefusedError } from "@jobs/workingFolderExchangeFiles";
 
 import { formatLogPrefix } from "@alcove/untrusted-text/logger";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import {
@@ -56,6 +61,23 @@ import type {
 // child over the alcove.yaml it writes from the card's settings: every
 // setting reaches the child through that file, and its argv is a fixed
 // template of server paths and the lifetime.
+
+const KEPT_SFTP = keptConfiguration({
+  channel: "sftp",
+  server: { host: "kept.sftp.test" },
+});
+const KEPT_FILEDROP = keptConfiguration({
+  channel: "filedrop",
+  path: "/shared",
+});
+
+/** The text of an `alcove.yaml` whose connection is `connection`. */
+function keptConfiguration(connection: object): string {
+  return stringifyYaml({
+    connection,
+    linkage_terms: snakeizeKeys(validLinkageTerms()),
+  });
+}
 
 const { scratchDir, cleanup } = trackScratchDirs();
 const managers: Array<JobManager> = [];
@@ -371,8 +393,7 @@ describe("an sftp invitation", () => {
       ...(await inviteStubEnv()),
       STUB_ARGV_FILE: argvFile,
     });
-    const kept =
-      "connection:\n  channel: sftp\n  server:\n    host: kept.sftp.test\n";
+    const kept = KEPT_SFTP;
     fs.writeFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), kept);
     const minted = await manager.mintInvitation(sftpInvitationRequest());
     expect(minted.filesKept).toEqual([JOB_FILE_NAMES.config]);
@@ -384,10 +405,7 @@ describe("an sftp invitation", () => {
 
   test("over a kept alcove.yaml mints a request stating no terms", async () => {
     const { manager, dataRoot } = await mintingManager(await inviteStubEnv());
-    fs.writeFileSync(
-      path.join(dataRoot, JOB_FILE_NAMES.config),
-      "connection:\n  channel: sftp\n  server:\n    host: kept.sftp.test\n",
-    );
+    fs.writeFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), KEPT_SFTP);
     const { linkageTerms: _terms, ...request } = sftpInvitationRequest();
     const minted = await manager.mintInvitation(
       jobInvitationRequestSchema.parse(request),
@@ -434,63 +452,36 @@ describe("an sftp invitation", () => {
   });
 });
 
-describe("a kept alcove.yaml that alcove config show does not list", () => {
-  const KEPT =
-    "connection:\n  channel: sftp\n  server:\n    host: kept.sftp.test\n";
-
-  async function mintOverKept(childEnv: Record<string, string>) {
-    const argvFile = path.join(scratchDir("invite-argv"), "argv.json");
-    const { manager, dataRoot } = await mintingManager({
-      ...(await inviteStubEnv()),
-      ...childEnv,
-      STUB_ARGV_FILE: argvFile,
-    });
-    fs.writeFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), KEPT);
-    const error: unknown = await manager
-      .mintInvitation(sftpInvitationRequest())
-      .catch((thrown: unknown) => thrown);
-    expect(argvOf(argvFile)).not.toContain("invite");
-    expect(fs.readdirSync(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
-    expect(
-      fs.readFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), "utf8"),
-    ).toBe(KEPT);
-    return error;
-  }
-
-  test("is refused with the command's reason, and alcove invite does not run", async () => {
-    const error = await mintOverKept({
-      STUB_SHOW_EXIT_CODE: "64",
-      STUB_SHOW_STDERR: "connection.server.port: expected number\n",
-    });
-    expect(error).toBeInstanceOf(InvitationRefusedError);
-    const refused = error as InvitationRefusedError;
-    expect(refused.cliMessage).toContain("expected number");
-    expect(refused.filesLeft).toEqual([]);
-    expect(refused.filesKept).toEqual([JOB_FILE_NAMES.config]);
-  });
-
+describe("a kept alcove.yaml the console cannot read", () => {
   test.each([
-    ["prints nothing", ""],
-    ["prints no JSON", "settings\n"],
     [
-      "lists no channel",
-      `${JSON.stringify({ version: CONFIG_SHOW_OUTPUT_VERSION, settings: [] })}\n`,
+      "names no exchange",
+      "connection:\n  channel: sftp\n  server:\n    host: kept.sftp.test\n",
+      /alcove\.yaml is not a valid exchange spec/,
     ],
     [
-      "lists a channel the console does not run",
-      `${JSON.stringify({
-        version: CONFIG_SHOW_OUTPUT_VERSION,
-        settings: [
-          { key: "connection.channel", source: "file", value: "pigeon" },
-        ],
-      })}\n`,
+      "is not YAML",
+      "connection: [unclosed\n",
+      /alcove\.yaml could not be parsed as YAML/,
     ],
   ])(
-    "fails the mint where the command %s, and alcove invite does not run",
-    async (_case, stdout) => {
-      const error = await mintOverKept({ STUB_SHOW_STDOUT: stdout });
-      expect(error).toBeInstanceOf(Error);
-      expect(error).not.toBeInstanceOf(InvitationRefusedError);
+    "that %s is refused with the reason, and alcove invite does not run",
+    async (_case, kept, why) => {
+      const argvFile = path.join(scratchDir("invite-argv"), "argv.json");
+      const { manager, dataRoot } = await mintingManager({
+        ...(await inviteStubEnv()),
+        STUB_ARGV_FILE: argvFile,
+      });
+      const configPath = path.join(dataRoot, JOB_FILE_NAMES.config);
+      fs.writeFileSync(configPath, kept);
+      const error: unknown = await manager
+        .mintInvitation(sftpInvitationRequest())
+        .catch((thrown: unknown) => thrown);
+      expect(error).toBeInstanceOf(KeptConfigurationRefusedError);
+      expect((error as KeptConfigurationRefusedError).detail).toMatch(why);
+      expect(fs.existsSync(argvFile)).toBe(false);
+      expect(fs.readdirSync(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
+      expect(fs.readFileSync(configPath, "utf8")).toBe(kept);
     },
   );
 });
@@ -682,12 +673,12 @@ describe("a file-drop invitation", () => {
       ...(await inviteStubEnv()),
       STUB_ARGV_FILE: argvFile,
     });
-    const kept = "connection:\n  channel: filedrop\n  path: /shared\n";
+    const kept = KEPT_FILEDROP;
     fs.writeFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), kept);
     await expect(
       manager.mintInvitation(filedropInvitationRequest()),
     ).rejects.toBeInstanceOf(JobRendezvousUnavailableError);
-    expect(argvOf(argvFile)).not.toContain("invite");
+    expect(fs.existsSync(argvFile)).toBe(false);
     expect(fs.readdirSync(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
     expect(
       fs.readFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), "utf8"),
@@ -700,14 +691,11 @@ describe("a file-drop invitation", () => {
       ...(await inviteStubEnv()),
       STUB_ARGV_FILE: argvFile,
     });
-    fs.writeFileSync(
-      path.join(dataRoot, JOB_FILE_NAMES.config),
-      "connection:\n  channel: filedrop\n  path: /shared\n",
-    );
+    fs.writeFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), KEPT_FILEDROP);
     await expect(
       manager.mintInvitation(sftpInvitationRequest()),
     ).rejects.toBeInstanceOf(JobRendezvousUnavailableError);
-    expect(argvOf(argvFile)).not.toContain("invite");
+    expect(fs.existsSync(argvFile)).toBe(false);
     expect(fs.readdirSync(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
   });
 
@@ -717,10 +705,7 @@ describe("a file-drop invitation", () => {
       ...(await inviteStubEnv()),
       STUB_ARGV_FILE: argvFile,
     });
-    fs.writeFileSync(
-      path.join(dataRoot, JOB_FILE_NAMES.config),
-      "connection:\n  channel: sftp\n  server:\n    host: kept.sftp.test\n",
-    );
+    fs.writeFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), KEPT_SFTP);
     const minted = await manager.mintInvitation(filedropInvitationRequest());
     expect(minted.filesKept).toEqual([JOB_FILE_NAMES.config]);
     expect(folderFlags(argvFile)).toEqual([]);

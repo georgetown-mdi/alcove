@@ -9,12 +9,12 @@ import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { saveConfig } from "../../src/config";
+import { literalCredentials } from "@alcove/party-files/literalCredentials";
 import {
   assertBootstrapUrlPasswordStorable,
   BOOTSTRAP_CREDENTIAL_FLAGS,
   commandLineLiteralCredentialNotice,
   commandLineLiteralCredentials,
-  literalCredentials,
   literalTurnProviderTokenWarning,
   savedLiteralCredentialWarning,
   urlPasswordIsNotStorable,

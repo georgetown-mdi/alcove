@@ -4,7 +4,7 @@ title: "The console as a view over the CLI"
 
 # The console as a view over the CLI
 
-_Status: decided on 2026-12-18, partly built: the console becomes a view over a JSON command line, built in the five steps under [Steps](#steps). The first step is built. Of the second, opening a configuration runs `alcove check`; the console still reads the file itself to fill in the steps.
+_Status: decided on 2026-12-18, partly built: the console becomes a view over a JSON command line, built in the five steps under [Steps](#steps). The first step is built. Of the second, opening a configuration runs `alcove check`, and the console reads and edits `alcove.yaml` in its own process. The settings it lists and its edits go through the code the command line uses; the read that fills in the steps of an opened configuration still applies the console's own checks.
 This note records why the console changes shape, the shape it takes, what it removes, and what the change costs.
 The design was drafted by an agent; the decision is the owner's, quoted under [Decision](#decision).
 See [docs/notes/README.md](README.md)._
@@ -17,6 +17,10 @@ The console's server runs `alcove` commands as children in the working folder an
 Its interface holds only the CLI's last answer.
 CLAUDE.md, Applications, states the console in these terms.
 The owner, 2026-11-30: "Part of the sales pitch is that the console is just a fancy skin over the CLI app."
+
+The console edits and reads `alcove.yaml` itself, through the code the command line uses, and starts a command only for work that is more than reading or editing that file.
+The owner, 2026-12-23: "There's a difference between having the CLI communicate with the partner and simply editing a text file."
+And 2026-12-25: "Waaaait, didn't we agree that the console can edit the config? Wouldn't that imply it can read it too?"
 
 The console is an application of its own: its server is [`apps/console`](../../apps/console/README.md), and its page is built from `apps/web`.
 
@@ -31,7 +35,6 @@ That is the root of most console churn:
 - a pre-mint read of a kept `alcove.yaml`
 - per-kind remedy bindings in each app
 - web-app features withheld piecemeal
-- staleness questions
 
 Each is the console deciding something the CLI also decides, so a change to the CLI's behavior has to be repeated in the console.
 
@@ -41,7 +44,7 @@ Each is the console deciding something the CLI also decides, so a change to the 
 
 The CLI exposes an interface for the console, declared once in `@alcove/cli-contract` beside the event stream and usable by command-line users too:
 
-- `alcove config show --json`: every setting, its value, its source (file, default, invitation), and any problem.
+- `alcove config show --json`: every setting, its value, its source (file, default, invitation), and any problem. It is for people and programs at the command line; the console takes the same answer from the function the command prints.
 - `alcove check --json`: everything a run needs, checked against this file (files present, folders reachable inside the container, signing identity, the relay if asked), each problem with a cause and a remedy.
 - Remedies as data: change setting X, run command Y, ask your partner, mount folder Z. Each app keeps one wording per remedy kind.
 - The action commands as they are (`invite`, `accept`, `exchange`, `verify`, `signing fingerprint`) and their event stream.
@@ -53,14 +56,15 @@ The settings of an opened file the page says it has no control for are worked ou
 ### 2. A server that decides nothing
 
 The console server runs those commands as children in the working folder and passes their JSON through.
-Changing a setting is the exception: editing a text file talks to no partner and checks no run, so the server makes the edit itself, through the code `alcove config set` uses (`@alcove/party-files`), with that command's checks, refusals and warnings.
+Reading and changing `alcove.yaml` are the exceptions: neither talks to a partner or checks a run.
+The server reads the file with the code `alcove config show` reads it with, and edits it with the code `alcove config set` uses, with that command's checks, refusals and warnings (`@alcove/party-files`).
 
 ### 3. An interface that holds the last answer
 
 The console interface holds only the CLI's last answer:
 
-- Opening a folder runs `config show` and `check`.
-- An edit changes `alcove.yaml` in the server's own process, then runs `config show`.
+- Opening a folder reads `alcove.yaml` in the server's own process and runs `check`.
+- An edit changes `alcove.yaml` in the server's own process, which then reads it again.
 - Start runs `exchange` on the file as written, which is what a scheduled job runs.
 - A graduation screen shows the command that runs the folder unattended.
 
@@ -85,26 +89,27 @@ The paths are listed in [CONSOLE.md](../CONSOLE.md#running-the-container).
 
 ## What is removed
 
-- The "Use the console's paths" conversion.
+- The "Use the console's paths" conversion. Done.
 - The run's own copy of the configuration.
 - Folder substitution.
 - Console reads of the signing-identity file. Done: `alcove signing fingerprint --json` states what the console shows of a key. Two reads stay, which keep a key from the partner and show nothing of it: `signingKeysInSharedFolders`, which looks for a key file in a shared folder, and `consoleOwnedCredentialField`, which tells whether a credential file is a signing key.
-- The pre-mint read of a kept `alcove.yaml`.
+- The console's own rules for reading a kept `alcove.yaml` before a mint and after an acceptance. Done: both reads use the code `alcove config show` uses.
 - Per-kind console remedy binding.
 - Piecemeal withholding of web-app features.
-- Staleness questions.
+
+The console keeps its refusal to save over an `alcove.yaml` changed on disk since it was opened: no command makes that check for it.
 
 ## Steps
 
 1. `alcove config show` and `alcove check`, with structured remedies. This step stands alone: the CLI gains a check of a configuration, useful without the console. Whether the check is its own command or an `alcove doctor` subcommand on doctor's verdict contract ([CLI_DOCTOR.md](../spec/CLI_DOCTOR.md)) is settled when this step is built.
-2. Point the console's open and review screens at them, and delete the console's own checks one small pull request at a time.
+2. Give the console's open and review screens the answers they give, and delete the console's own checks one small pull request at a time.
 3. Move each app's remedy maps onto structured remedies.
 4. Draw the less-used settings forms from the shared list of settings, and keep the hand-built create and accept forms. Done: the review step of an opened configuration shows them under **Other settings in alcove.yaml** ([CONSOLE.md](../CONSOLE.md#opening-a-configuration-from-your-folder)).
 5. Move the console's page into `apps/console`, beside its server, and the screens both apps show into a shared package.
 
 ## Costs
 
-- A CLI start per screen view. Its time is not measured.
+- A CLI start for each check of a configuration. Its time is not measured.
 - Generated forms are plainer than hand-built ones.
 - The work spans several pull requests and several open console items.
 - Console tests shift toward contract tests on the CLI's JSON.

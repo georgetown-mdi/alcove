@@ -8,6 +8,7 @@ import {
 } from "@alcove/core/config/invitation";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
+import { joinRawErrorCauseChain } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
@@ -289,6 +290,12 @@ describe("mintConsoleInvitation", () => {
       },
     ],
     [
+      "a refusal of the alcove.yaml already in the working folder",
+      400,
+      { reason: "kept-configuration-refused", detail: "bad key" },
+      { kind: "kept-file-refused", detail: "bad key" },
+    ],
+    [
       "a refusal about the console's state",
       400,
       { reason: "coordination-server-changed" },
@@ -482,6 +489,21 @@ describe("consoleInvitationMintAlert", () => {
     );
   });
 
+  test("a kept file the console cannot read gives the reason, escaped, and what to do", () => {
+    expect(
+      consoleInvitationMintAlert({
+        kind: "kept-file-refused",
+        detail: "config file alcove.yaml is not valid: bad \u202e key",
+      }),
+    ).toEqual({
+      title: "The invitation was not created",
+      message:
+        "The console could not read the alcove.yaml in your working folder. " +
+        "Config file alcove.yaml is not valid: bad \\u202e key. Fix " +
+        "alcove.yaml, then choose Create invitation again.",
+    });
+  });
+
   test("a refusal over both kept files points to opening the configuration, and names what it wrote and could not remove", () => {
     const { message } = consoleInvitationMintAlert({
       kind: "cli-refused",
@@ -664,6 +686,16 @@ describe("the console acceptance's alerts", () => {
       consoleAcceptanceChoicesRefusedAlert("bad \u0007 name.");
     expect(message).not.toContain("\u0007");
     expect(message).toContain(sanitizeForDisplay("bad \u0007 name."));
+  });
+
+  test("refused choices escape a line break in the file's text and keep the one before a cause", () => {
+    expect(
+      consoleAcceptanceChoicesRefusedAlert(
+        joinRawErrorCauseChain(['no setting "a\nb"', "no permission"]),
+      ).message,
+    ).toContain(
+      'alcove.yaml: no setting "a\\x0ab"\ncaused by: no permission. ',
+    );
   });
 
   test.each<[string, unknown, ReturnType<typeof acceptanceRefusalOf>]>([

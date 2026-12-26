@@ -2,7 +2,7 @@
 
 The files one party keeps on its own machine, as the CLI and the console server both read and write them:
 
-- its configuration, `alcove.yaml`, edited in place so the lines an edit does not change keep their bytes (`configInPlaceEdit`, `configDocument`, `configFilePaths`), and this party's own settings in it (`ownSettings`, `settingsEdit`)
+- its configuration, `alcove.yaml`, edited in place so the lines an edit does not change keep their bytes (`configInPlaceEdit`, `configDocument`, `configFilePaths`), this party's own settings in it (`ownSettings`, `settingsEdit`), and the file read as a run reads it, with every setting `alcove config show` and the console list and no credential's value (`configAsWritten`, `configSettings`)
 - its signing identity: where the file is, reading and writing it, and what replacing it means for a partner (`signingIdentityLocation`, `signingIdentityFile`, `identityReplacement`, `signingIdentityDivergence`)
 - the owner-only and atomic writes both use (`fileUtils`)
 

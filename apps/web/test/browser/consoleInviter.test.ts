@@ -52,7 +52,6 @@ import {
   writePendingInvitation,
 } from "@exchange/pendingInvitation";
 import { COMMON_ID_NEEDS_KEY_MESSAGE } from "@psi/authoring/advancedInviteValidation";
-import { CONFIG_SHOW_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { DISCARD_KEEPS_EXCHANGE_FILES } from "@exchange/discardFolder";
 import { INVITATION_REFUSED_REASON } from "@alcove/console-job-api/consoleInvitation";
 import { InviterScreen } from "@exchange/InviterScreen";
@@ -160,7 +159,7 @@ interface StubOptions {
   webrtcRefusal?: string;
   /** Withholds the `GET /api/jobs/webrtc` answer until `releaseWebrtc()`. */
   holdWebrtc?: boolean;
-  /** The `GET /api/jobs/config/show` body; unset, the working folder holds no
+  /** The `GET /api/jobs/config/values` body; unset, the working folder holds no
    * alcove.yaml. */
   configShow?: unknown;
   /** When set, `POST /api/jobs/invitation` is refused as an `alcove invite`
@@ -387,7 +386,7 @@ function stubJobApi(options: StubOptions = {}): {
             boundIdentity: "Dana Okafor",
           }),
         );
-      if (url === "/api/jobs/config/show") {
+      if (url === "/api/jobs/config/values") {
         const answer = () =>
           configShowStatus === 200
             ? jsonResponse(configShow)
@@ -3774,11 +3773,10 @@ describe("console inviter reads the working folder's alcove.yaml again on return
     "alcove.yaml in your working folder, not the ones on these steps.";
   const KEPT_FILE = {
     present: true,
-    version: CONFIG_SHOW_OUTPUT_VERSION,
     settings: [{ key: "connection.channel", source: "file", value: "sftp" }],
   };
   const showReads = (api: ReturnType<typeof stubJobApi>) =>
-    api.captured.filter((r) => r.url === "/api/jobs/config/show").length;
+    api.captured.filter((r) => r.url === "/api/jobs/config/values").length;
 
   test("the step shows a file added meanwhile, with Run available through the read", async () => {
     const api = stubJobApi({

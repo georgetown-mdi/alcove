@@ -7,6 +7,7 @@ import {
   INTERNAL_FAULT_EXIT_CODE,
   isErrorEventPartnerCertificate,
 } from "@alcove/cli-contract";
+import { configSettings } from "@alcove/party-files/configSettings";
 import { decodeInvitation } from "@alcove/core/config/invitation";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { isBareFolderName } from "@alcove/core/config/folderName";
@@ -53,6 +54,7 @@ import {
   JobRendezvousRetainRequiredError,
   JobRendezvousUnavailableError,
   JobSftpCredentialConsoleOwnedError,
+  KeptConfigurationRefusedError,
   MountedSigningIdentityMismatchError,
   OpenedConfigurationNotRunnableError,
   RelayCheckBusyError,
@@ -77,7 +79,6 @@ import {
   workingFolderExchangeFilesMatch,
   workingFolderExchangeFilesPresent,
   workingFolderKeySecret,
-  workingFolderNamesKeyStore,
   workingFolderRetainFiles,
   workingFolderServerCredentials,
   workingFolderSharedFolders,
@@ -141,6 +142,7 @@ import {
 import {
   ConfigurationLoadRefusedError,
   inPlaceSigningIdentityFile,
+  mountedConfigurationAsWritten,
   mountedConfigurationDocument,
   mountedConfigurationUnchanged,
   mountedInPlaceConfiguration,
@@ -174,14 +176,12 @@ import { resolveVerifyFiles, runVerifyChild } from "./verifyChild";
 import { runTermsProposalApply, termsProposalDigest } from "./termsProposal";
 import { buildJobHandoff } from "./handoff";
 import { consoleOwnedCredentialField } from "./consoleOwnedFiles";
-import { keptConfigurationFactsOf } from "./keptConfigurationFacts";
 import { mountedRunKeyFilePath } from "./mountedKeyFile";
 import { probeSftpHostKey } from "./sftpProbe";
 import { recordedPartnerFingerprint } from "./partnerPinNotice";
 import { runCheckChild } from "./checkChild";
-import { runConfigShowChild } from "./configShowChild";
 
-import type { CheckOutput, ConfigShowOutput } from "@alcove/cli-contract";
+import type { CheckOutput, ConfigShowSetting } from "@alcove/cli-contract";
 import type {
   CliDriverHandle,
   CliDriverHandlers,
@@ -258,6 +258,7 @@ import type { AcceptChildResult } from "./acceptChild";
 import type { AcceptedConnection } from "./intentConfig";
 import type { AuthoredSignalingServer } from "./signalingServer";
 import type { CapturedChildStop } from "./capturedCliChild";
+import type { ConfigAsWritten } from "@alcove/party-files/configAsWritten";
 import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
 import type { ExchangeRecordOutcome } from "@alcove/core/records/exchangeRecord";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
@@ -265,7 +266,6 @@ import type { HeldInvitation } from "./heldInvitations";
 import type { JobFolderView } from "@alcove/console-job-api/jobFolderContents";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 import type { JsonLineChildResult } from "./jsonLineChild";
-import type { KeptConfigurationFacts } from "./keptConfigurationFacts";
 import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 import type { RecordUnavailableReason } from "@alcove/console-job-api/recordUnavailableReason";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
@@ -452,6 +452,15 @@ export type ConfigurationSettingsSaveResult =
       reason?: typeof CONFIGURATION_CHANGED_SAVE_REFUSAL;
     }
   | { kind: "edit-refused"; detail: string };
+
+/** What a mint over a kept `alcove.yaml` needs to know of that file. */
+interface KeptConfigurationFacts {
+  channel: JobInvitationRequest["channel"];
+  locklessRendezvous: boolean;
+  /** Whether the file names a `key_store`, which holds the secret in place of
+   * a key file. */
+  namesKeyStore: boolean;
+}
 
 /** `error`, a failed mint's, as the one naming the exchange files left after
  * it. */
@@ -1864,7 +1873,8 @@ export class JobManager {
       throw new Error("alcove accept did not complete");
     const overKeptFiles = kept.length > 0;
     const keyStored =
-      overKeptFiles && workingFolderNamesKeyStore(this.dataRoot);
+      overKeptFiles &&
+      mountedConfigurationAsWritten(this.dataRoot)?.spec.keyStore !== undefined;
     const secret = keyStored
       ? undefined
       : workingFolderKeySecret(this.dataRoot);
@@ -1937,8 +1947,9 @@ export class JobManager {
    * `alcove.yaml` whether that file turns the lockless rendezvous on, which
    * the partner's accept kit states and the token does not.
    *
-   * @throws {InvitationRefusedError} when `alcove invite`, or the `alcove
-   *   config show` run over a kept `alcove.yaml` before it, exited non-zero.
+   * @throws {InvitationRefusedError} when `alcove invite` exited non-zero.
+   * @throws {KeptConfigurationRefusedError} when a kept `alcove.yaml` could not
+   *   be read.
    * @throws {InvitationFilesLeftError} when any other failure left files the
    *   console could not remove.
    */
@@ -1995,9 +2006,7 @@ export class JobManager {
         createWorkingFolderConfiguration(this.dataRoot, compose());
       if (!configWritten && !kept.includes(JOB_FILE_NAMES.config))
         kept.push(JOB_FILE_NAMES.config);
-      const facts = configWritten
-        ? undefined
-        : await this.keptConfigurationFacts(stop, kept);
+      const facts = configWritten ? undefined : this.keptConfigurationFacts();
       // createJob refuses a kept shared-folder file's run where this console
       // has no usable shared folder, so its invitation is refused too.
       if (facts?.channel === "filedrop") this.sharedFolderMounted();
@@ -2031,33 +2040,28 @@ export class JobManager {
   }
 
   /**
-   * What `alcove config show` says of the `alcove.yaml` a mint runs over.
-   * `kept` names the files already in the working folder.
+   * What the `alcove.yaml` a mint runs over says of that mint.
    *
-   * @throws {InvitationRefusedError} when the command refused the file.
+   * @throws {KeptConfigurationRefusedError} when it cannot be read.
    */
-  private async keptConfigurationFacts(
-    stop: CapturedChildStop,
-    kept: ReadonlyArray<WorkingFolderExchangeFileName>,
-  ): Promise<KeptConfigurationFacts> {
-    const result = await runConfigShowChild({
-      ...this.workingFolderChild(stop),
-      configPath: workingFolderExchangeFilePaths(this.dataRoot).configPath,
-    });
-    this.refuseAfterShutdown();
-    if (result.kind === "refused")
-      throw new InvitationRefusedError(
-        refusalCliMessage(INVITATION_REFUSED_MESSAGE, result.stderrTail),
-        [],
-        kept,
-      );
-    const facts =
-      result.kind === "printed"
-        ? keptConfigurationFactsOf(result.line)
-        : undefined;
-    if (facts === undefined)
-      throw new Error("alcove config show did not list the configuration");
-    return facts;
+  private keptConfigurationFacts(): KeptConfigurationFacts {
+    let kept: ConfigAsWritten | null;
+    try {
+      kept = mountedConfigurationAsWritten(this.dataRoot);
+    } catch (error) {
+      if (error instanceof ConfigurationLoadRefusedError)
+        throw new KeptConfigurationRefusedError(error.message);
+      throw error;
+    }
+    if (kept === null) throw new Error("the kept alcove.yaml is gone");
+    const { connection, keyStore } = kept.spec;
+    return {
+      channel: connection.channel,
+      locklessRendezvous:
+        connection.channel !== "webrtc" &&
+        connection.options?.locklessRendezvous === true,
+      namesKeyStore: keyStore !== undefined,
+    };
   }
 
   /**
@@ -3011,33 +3015,16 @@ export class JobManager {
   }
 
   /**
-   * The settings of the `alcove.yaml` in the working folder, for `GET
-   * /api/jobs/config/show`, as `alcove config show --json` run there prints
-   * them ({@link runConfigShowChild}), or `absent` where the name holds
-   * nothing. It reads only, so it runs beside an exchange and any other
-   * child.
+   * Every setting of the `alcove.yaml` in the working folder, for `GET
+   * /api/jobs/config/values`, as `alcove config show` lists them, or undefined
+   * where the name holds nothing. A credential's value is never in it.
    *
-   * @throws {ConsoleShuttingDownError} after {@link shutdown}, one that
-   *   stopped the child included.
+   * @throws {ConfigurationLoadRefusedError} when the file cannot be read.
    */
-  async showWorkingFolderConfiguration(): Promise<
-    { kind: "absent" } | JsonLineChildResult<ConfigShowOutput>
-  > {
+  workingFolderSettings(): Array<ConfigShowSetting> | undefined {
     this.refuseAfterShutdown();
-    if (
-      !workingFolderExchangeFilesLeft(this.dataRoot).includes(
-        JOB_FILE_NAMES.config,
-      )
-    )
-      return { kind: "absent" };
-    const result = await this.runStoppableChild((stop) =>
-      runConfigShowChild({
-        ...this.workingFolderChild(stop),
-        configPath: workingFolderExchangeFilePaths(this.dataRoot).configPath,
-      }),
-    );
-    this.refuseAfterShutdown();
-    return result;
+    const configuration = mountedConfigurationAsWritten(this.dataRoot);
+    return configuration === null ? undefined : configSettings(configuration);
   }
 
   /**

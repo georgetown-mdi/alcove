@@ -15,6 +15,7 @@ import {
 import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import {
+  PROVISION_AUTH_SETTING_NAMES,
   SFTP_CREDENTIAL_SETTING_NAMES,
   providerOptionName,
 } from "@alcove/party-files/configFilePaths";
@@ -339,12 +340,6 @@ export interface HttpAuthReferenceNames {
   bearer: string;
   password: string;
 }
-
-/** Where a configuration file writes the provisioning endpoint's auth. */
-export const PROVISION_AUTH_SETTING_NAMES: HttpAuthReferenceNames = {
-  bearer: "connection.server.provision.auth.bearer",
-  password: "connection.server.provision.auth.password",
-};
 
 const HOST_KEY_FINGERPRINT_SETTING = "connection.server.host_key_fingerprint";
 

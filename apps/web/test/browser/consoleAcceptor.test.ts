@@ -52,7 +52,6 @@ import {
 } from "@exchange/RecordDownload";
 import { ACCEPTED_INVITATION_STORAGE_KEY } from "@exchange/acceptedInvitation";
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
-import { CONFIG_SHOW_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { COORDINATION_SERVER_CHANGED_REFUSAL } from "@alcove/console-job-api/jobCreateRefusal";
 import { DISCARD_KEEPS_EXCHANGE_FILES } from "@exchange/discardFolder";
 import { INVITATION_REFERENCE_PATTERN } from "@alcove/console-job-api/invitationFile";
@@ -78,7 +77,7 @@ import { expectConsole } from "./expectedConsole";
 import { openDisclosure } from "./collapsePanels";
 
 import type {
-  ConfigShowOutput,
+  ConfigShowSetting,
   ReviewedKeptConfiguration,
 } from "@alcove/cli-contract";
 import type {
@@ -1158,8 +1157,8 @@ interface AcceptStubOptions {
   keptConfiguration?: () => ReviewedKeptConfiguration;
   /** Stands between the page and the held route's `answer`. */
   heldReview?: (answer: () => Promise<Response>) => Promise<Response>;
-  /** The settings `GET /api/jobs/config/show` lists; a 404 when unset. */
-  keptSettings?: ConfigShowOutput["settings"];
+  /** The settings `GET /api/jobs/config/values` lists; a 404 when unset. */
+  keptSettings?: Array<ConfigShowSetting>;
   /** The body `POST /api/jobs/signing/fingerprint` serves, or what gives it,
    * in place of a key just made. */
   fingerprint?: object | (() => object | Promise<object>);
@@ -1327,11 +1326,13 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
         return Promise.resolve(jsonResponse(options.profile ?? ACCEPT_PROFILE));
       if (url === "/api/jobs/inputs/coverage")
         return Promise.resolve(jsonResponse({ rates: [] }));
-      if (url === "/api/jobs/config/show" && options.keptSettings !== undefined)
+      if (
+        url === "/api/jobs/config/values" &&
+        options.keptSettings !== undefined
+      )
         return Promise.resolve(
           jsonResponse({
             present: true,
-            version: CONFIG_SHOW_OUTPUT_VERSION,
             settings: options.keptSettings,
           }),
         );
@@ -2242,7 +2243,7 @@ describe("console acceptor of an invitation from a partner who signs", () => {
       keptSettings: [],
       signing: { mode: "none" },
     };
-    const NAMED: ConfigShowOutput["settings"] = [
+    const NAMED: Array<ConfigShowSetting> = [
       {
         key: "linkage_terms.identity",
         source: "file",

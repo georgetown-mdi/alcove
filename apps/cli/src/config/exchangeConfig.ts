@@ -1,16 +1,8 @@
 import type { CheckWarning } from "@alcove/cli-contract";
 import { anchoredPath } from "@alcove/cli-contract/config-paths";
 import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { parseUsableExchangeSpec } from "@alcove/core/config/unusableSettings";
-import {
-  InternalConsistencyError,
-  OperatorConfigError,
-  UsageError,
-} from "@alcove/errors/errors";
-import { classifyFailure } from "@alcove/core/failureClass";
-import { describeYamlSyntaxPosition } from "@alcove/document-schema/sensitiveFile";
-import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
+import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   keepOperatorSuppliedText,
@@ -25,16 +17,16 @@ import type {
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { ExchangeDataSpec } from "@alcove/core/exchange";
 import {
+  configLoadFailure,
+  configReadRefusal,
+  readConfigAsWritten,
+  type ConfigAsWritten,
+} from "@alcove/party-files/configAsWritten";
+import {
   pathsAsWritten,
   resolveConfigFilePaths,
   settingsUnreadBy,
 } from "@alcove/party-files/configFilePaths";
-import {
-  describeConfigSchemaError,
-  readConfigDocument,
-  type ConfigDocumentFailure,
-} from "@alcove/party-files/configDocument";
-import { errnoClause } from "@alcove/party-files/configInPlaceEdit";
 
 import { applyConnectionOverrides, assertNoConfigPlaceholder } from "../config";
 import {
@@ -85,34 +77,6 @@ export type ExchangeConfigOptions = Omit<
   "logLevel" | "logFile" | "verbosity" | "eventStream" | "record"
 >;
 
-// The authentication fields whose values come only from the key store, in each
-// spelling the file may write them before `camelizeKeys` runs.
-const INJECTED_AUTH_FORMS: ReadonlySet<string> = new Set([
-  "shared_secret",
-  "sharedSecret",
-  "expires",
-]);
-
-/**
- * Remove the {@link INJECTED_AUTH_FORMS} fields from a raw top-level
- * `authentication` block, in place, and return them as
- * {@link ConfigAsWritten.injectedAuth}. Every other field is left for the
- * schema to take or refuse.
- */
-function takeInjectedAuth(
-  rawAuth: Record<string, unknown>,
-): ConfigAsWritten["injectedAuth"] {
-  const injectedAuth: ConfigAsWritten["injectedAuth"] = [];
-  for (const key of Object.keys(rawAuth)) {
-    if (!INJECTED_AUTH_FORMS.has(key)) continue;
-    const name = snakeizeKey(key);
-    if (!injectedAuth.some((found) => found.key === name))
-      injectedAuth.push({ key: name, written: key, value: rawAuth[key] });
-    delete rawAuth[key];
-  }
-  return injectedAuth;
-}
-
 /**
  * What {@link loadConfig} states ahead of and behind a store's location where
  * it holds no key.
@@ -154,69 +118,6 @@ const EXPIRED_SECRET_REMEDY: { readonly [K in KeyStoreKind]: string } = {
     " and cannot be used; no exchange was attempted. Both parties must " +
     `re-invite to establish a new shared secret: ${VAULT_RE_INVITE_CLAUSE}.`,
 };
-
-/** The refusal for a configuration that fails exchange-spec validation. */
-export function invalidExchangeSpecError(
-  configFile: string,
-  err: unknown,
-): OperatorConfigError {
-  const message = messageWithOperatorText`config file ${operatorSuppliedText(
-    configFile,
-  )} is not a valid exchange spec: ${describeConfigSchemaError(err)}`;
-  return keepOperatorSuppliedText(
-    new OperatorConfigError(message.text),
-    message,
-  );
-}
-
-/**
- * The refusal for a configuration {@link readConfigDocument} could not read or
- * parse: an {@link OperatorConfigError} (exit 64), since the file is the
- * operator's own and nothing has touched a transport. A missing file names the
- * command that writes one and keeps `code: "ENOENT"`.
- */
-function configReadRefusal(
-  configFile: string,
-  failure: ConfigDocumentFailure,
-): OperatorConfigError {
-  switch (failure.reason) {
-    case "missing": {
-      const message = messageWithOperatorText`config file ${operatorSuppliedText(
-        configFile,
-      )} does not exist; to create one, run 'alcove invite --identity IDENTITY URL INPUT_FILE' first`;
-      return Object.assign(
-        keepOperatorSuppliedText(
-          new OperatorConfigError(message.text),
-          message,
-        ),
-        { code: "ENOENT" },
-      );
-    }
-    case "unreadable": {
-      const message = messageWithOperatorText`config file ${operatorSuppliedText(
-        configFile,
-      )} could not be read${errnoClause(failure.code)}`;
-      return keepOperatorSuppliedText(
-        new OperatorConfigError(message.text),
-        message,
-      );
-    }
-    case "unparseable": {
-      const { position } = failure.error;
-      const at =
-        position === undefined
-          ? ""
-          : `: ${describeYamlSyntaxPosition(position)}`;
-      const message = messageWithOperatorText`config file ${operatorSuppliedText(
-        configFile,
-      )} could not be parsed as YAML${at}`;
-      return keepOperatorSuppliedText(
-        new OperatorConfigError(message.text),
-        message,
-      );
-    }
-  }
-}
 
 /** The configuration and key file {@link loadConfig} reads, resolved. */
 type LoadedExchangeConfig = {
@@ -307,72 +208,6 @@ export async function loadConfigOpeningKeyStore(
   }
 }
 
-/** `err`, raised as {@link loadConfig} raises a failure to load `configFile`. */
-function configLoadFailure(err: unknown, configFile: string): unknown {
-  const failureClass = classifyFailure(err);
-  if (failureClass === "usage-error" || failureClass === "internal-fault")
-    return err;
-  const message = messageWithOperatorText`config file ${operatorSuppliedText(
-    configFile,
-  )} could not be loaded`;
-  return keepOperatorSuppliedText(
-    new UsageError(message.text, { cause: err }),
-    message,
-  );
-}
-
-/**
- * The configuration at `configFile`, read and parsed to its spec by `parse`,
- * with `stripInjected` applied to a top-level `authentication` block before the
- * schema sees it, and the document as read, less what `stripInjected`
- * removed.
- */
-function parseConfigSpec(
-  configFile: string,
-  stripInjected: (rawAuth: Record<string, unknown>) => void,
-  parse: (raw: unknown) => ExchangeSpec,
-): { document: unknown; spec: ExchangeSpec } {
-  const rawConfig = readConfigDocument(configFile, {
-    whenMissing: "refuse",
-    refusal: (failure) => configReadRefusal(configFile, failure),
-  });
-  const rawAuth = (rawConfig as Record<string, unknown>)?.["authentication"];
-  if (typeof rawAuth === "object" && rawAuth !== null)
-    stripInjected(rawAuth as Record<string, unknown>);
-  try {
-    return { document: rawConfig, spec: parse(rawConfig) };
-  } catch (err) {
-    // Well-formed YAML that fails schema validation is still invalid caller
-    // configuration (exit 64), not a transport failure.
-    throw invalidExchangeSpecError(configFile, err);
-  }
-}
-
-/** What {@link readConfigAsWritten} returns. */
-export interface ConfigAsWritten {
-  /** The document as the file writes it, less {@link injectedAuth}. */
-  document: unknown;
-  spec: ExchangeSpec;
-  /**
-   * The settings of the top-level `authentication` block a run ignores in
-   * the file, the shared secret and its expiry, each once by its snake_case
-   * key, in the order the file states them, with the key and the value as
-   * written. A run reads neither spelling, so a file stating both spellings
-   * of one setting lists the first.
-   */
-  injectedAuth: Array<{ key: string; written: string; value: unknown }>;
-}
-
-/**
- * The configuration at `configFile` read and validated as {@link loadConfig}
- * reads it, without the key, the `@path` references, the placeholder refusal,
- * or the refusal of a setting no run can use, and refused as that refuses a
- * file that cannot be read, parsed, or validated.
- */
-export function readConfigAsWritten(configFile: string): ConfigAsWritten {
-  return readAsWritten(configFile, parseExchangeSpec);
-}
-
 /**
  * {@link readConfigAsWritten}, also refusing a setting no run under `options`
  * can use, as {@link loadConfig} does.
@@ -380,30 +215,12 @@ export function readConfigAsWritten(configFile: string): ConfigAsWritten {
 export function readUsableConfigAsWritten(
   options: ExchangeConfigOptions,
 ): ConfigAsWritten {
-  return readAsWritten(options.configFile, (raw) =>
-    parseUsableExchangeSpec(raw, (spec) => ({
-      unread: settingsUnreadBy(spec, options),
-    })),
-  );
-}
-
-function readAsWritten(
-  configFile: string,
-  parse: (raw: unknown) => ExchangeSpec,
-): ConfigAsWritten {
-  let injectedAuth: ConfigAsWritten["injectedAuth"] = [];
-  try {
-    const { document, spec } = parseConfigSpec(
-      configFile,
-      (rawAuth) => {
-        injectedAuth = takeInjectedAuth(rawAuth);
-      },
-      parse,
-    );
-    return { document, spec, injectedAuth };
-  } catch (err) {
-    throw configLoadFailure(err, configFile);
-  }
+  return readConfigAsWritten(options.configFile, {
+    parse: (raw) =>
+      parseUsableExchangeSpec(raw, (spec) => ({
+        unread: settingsUnreadBy(spec, options),
+      })),
+  });
 }
 
 /**
@@ -564,14 +381,14 @@ function readExchangeConfig(
     if (unusedReported !== true) warnUnusedSettings(unused, log);
   };
 
-  const { document, spec: parsedSpec } = parseConfigSpec(
+  const { document, spec: parsedSpec } = readConfigAsWritten(
     options.configFile,
-    (rawAuth) =>
-      reportUnused(
-        unusedAuthentication(takeInjectedAuth(rawAuth), keyStoreKind),
-      ),
-    (raw) =>
-      parseUsableExchangeSpec(raw, (spec) => ({ unread: unreadBy(spec) })),
+    {
+      onInjectedAuth: (injectedAuth) =>
+        reportUnused(unusedAuthentication(injectedAuth, keyStoreKind)),
+      parse: (raw) =>
+        parseUsableExchangeSpec(raw, (spec) => ({ unread: unreadBy(spec) })),
+    },
   );
   const unread = unreadBy(parsedSpec);
   reportUnused(repeatedPayloadSend(document));

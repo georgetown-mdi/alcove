@@ -260,7 +260,7 @@ export function OtherSettingsCard({
             {keptConfigurationRefusal({
               kind: "refused",
               error: view.error,
-              cliMessage: view.cliMessage,
+              detail: view.detail,
             })}
           </Text>
         )}

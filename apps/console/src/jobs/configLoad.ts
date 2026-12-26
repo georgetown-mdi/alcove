@@ -62,7 +62,9 @@ import {
   relayUrlRefusalSentences,
   spaceAfterColonSentences,
 } from "@alcove/core/config/exchangeDocumentRefusal";
+import { UsageError } from "@alcove/errors/errors";
 import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
+import { readConfigAsWritten } from "@alcove/party-files/configAsWritten";
 import { selectRunRelay } from "@alcove/core/relayCredential";
 
 import {
@@ -89,14 +91,15 @@ import {
   defaultSigningIdentity,
   signingIdentityDirectories,
 } from "./signingIdentity";
+import { jobPathPresent, resolveWorkdirFile } from "./workdir";
 import {
   jobRendezvousLegs,
   rendezvousHoldsAnyDirectory,
   rendezvousHoldsDirectory,
 } from "./jobRendezvous";
 import { isPathWithin } from "./pathContainment";
-import { resolveWorkdirFile } from "./workdir";
 import { settingsWithNoControl } from "./otherSettings";
+import { sharedCodeRefusalDetail } from "./consoleRelayRewrite";
 import { unreadableCredentialFields } from "./credentialReadability";
 
 import type {
@@ -106,6 +109,7 @@ import type {
   InPlaceSigningIdentity,
   OpenedChannel,
 } from "@alcove/console-job-api/disclosedConfiguration";
+import type { ConfigAsWritten } from "@alcove/party-files/configAsWritten";
 import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { FileSyncOptions } from "@alcove/connection-settings/connection";
@@ -147,6 +151,17 @@ const OVER_LARGE_CONFIGURATION_MESSAGE =
   "The alcove.yaml in your working folder is too large to be an " +
   "exchange configuration. Check that it is the file Alcove runs " +
   "under, then open it again.";
+
+/** Why the console could not read an `alcove.yaml` as a file, with no next
+ * step: the screen that shows it states its own. */
+const UNREADABLE_CONFIGURATION_REASON =
+  "it is not a regular file that the console has permission to read";
+
+/** Why the console refused an `alcove.yaml` over
+ * {@link MAX_CONFIGURATION_FILE_BYTES}, with no next step, as above. */
+const OVER_LARGE_CONFIGURATION_REASON =
+  `it is over ${MAX_CONFIGURATION_FILE_BYTES.toLocaleString("en-US")} bytes, ` +
+  "too large to be an exchange configuration";
 
 /** The channels the console opens a configuration on: an allowlist, so a channel
  * a later schema version adds is refused until it is named here. */
@@ -752,6 +767,34 @@ export function mountedExchangeDocument(
   const source = mountedConfigurationSource(dataRoot);
   if (source === null) return null;
   return { source, document: parsedDocument(parsedYaml(source)) };
+}
+
+/**
+ * The mounted `alcove.yaml` as it is now, read and validated by the code
+ * `alcove config show` reads it with. Its refusal is the bare reason, that
+ * code's own where the file was read, and the caller adds what to do. Null
+ * where nothing is at the name.
+ *
+ * @throws {ConfigurationLoadRefusedError} when something is there and is not a
+ *   configuration that code reads.
+ */
+export function mountedConfigurationAsWritten(
+  dataRoot: string,
+): ConfigAsWritten | null {
+  const filePath = resolveWorkdirFile(dataRoot, JOB_FILE_NAMES.config);
+  if (filePath === null) return null;
+  const read = readBoundedMountedFile(filePath, MAX_CONFIGURATION_FILE_BYTES);
+  if (read.outcome === "absent" && !jobPathPresent(filePath)) return null;
+  if (read.outcome === "over-large")
+    throw new ConfigurationLoadRefusedError(OVER_LARGE_CONFIGURATION_REASON);
+  if (read.outcome !== "read")
+    throw new ConfigurationLoadRefusedError(UNREADABLE_CONFIGURATION_REASON);
+  try {
+    return readConfigAsWritten(JOB_FILE_NAMES.config, { source: read.source });
+  } catch (error) {
+    if (!(error instanceof UsageError)) throw error;
+    throw new ConfigurationLoadRefusedError(sharedCodeRefusalDetail(error));
+  }
 }
 
 /**

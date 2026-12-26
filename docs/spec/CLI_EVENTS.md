@@ -613,7 +613,8 @@ A run that finds an identity and is given neither `--force` nor `--upgrade` leav
 ## The configuration settings line
 
 This section is about stdout, not the event stream.
-It fixes the line `alcove config show --json` prints in place of the listing ([CLI.md](../CLI.md#showing-a-configurations-settings)), which a supervisor such as the console reads in place of reading the configuration itself.
+It fixes the line `alcove config show --json` prints in place of the listing ([CLI.md](../CLI.md#showing-a-configurations-settings)), for a program that shows or checks a configuration without reading the file by rules of its own.
+The console starts no such command: it takes the same settings from the function the command prints them from ([SERVER_JOB_CONFIGURATION.md](SERVER_JOB_CONFIGURATION.md#showing-the-working-folders-configuration)).
 The line is declared in `@alcove/cli-contract` (`ConfigShowOutput`, `CONFIG_SHOW_OUTPUT_VERSION`, `CONFIG_SETTING_SOURCES`, and `CONFIG_SETTING_PROBLEMS` in `packages/cli-contract/src/configShowOutput.ts`).
 
 The command reads and validates the configuration as `alcove exchange` does, apart from the key, the `@path` references, and the refusal of a placeholder, which it reports as a problem instead.

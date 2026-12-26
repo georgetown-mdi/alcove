@@ -23,8 +23,8 @@ import {
   validWebrtcInvitationRequest,
 } from "../../utils/jobFixtures";
 
+import { route as ConfigCheckRoute } from "../../../src/server/routes/config/check";
 import { route as ConfigRoute } from "../../../src/server/routes/config";
-import { route as ConfigShowRoute } from "../../../src/server/routes/config/show";
 import { route as CreateRoute } from "../../../src/server/routes/index";
 import { route as EventsRoute } from "../../../src/server/routes/$jobId/events";
 import { route as HeldRoute } from "../../../src/server/routes/invitation/held";
@@ -248,11 +248,11 @@ function processRuns(pid: number): boolean {
 }
 
 describe("a change of folder while a request is being answered", () => {
-  test("stops a running alcove config show and waits for it", async () => {
+  test("stops a running alcove check and waits for it", async () => {
     const { binaryPath, pidFile } = lingeringCli();
     fs.writeFileSync(path.join(first, "alcove.yaml"), "connection: {}\n");
     serveFirst({ binaryPath });
-    const answer = call(ConfigShowRoute, "GET");
+    const answer = call(ConfigCheckRoute, "GET");
     await waitFor(
       () => fs.existsSync(pidFile) && fs.readFileSync(pidFile).length > 0,
     );
