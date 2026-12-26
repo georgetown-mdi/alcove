@@ -4,12 +4,16 @@
 // a Windows runner:
 //
 //   node scripts/build-native-windows-msi.mjs <tree> <out.msi>
+//     [--version <version>] [--uncompressed]
 //
 // The definition is native/windows/installer/alcove.wxs. The builder is the WiX
 // Toolset release native/windows/installer/wix-toolset.json pins: its
 // command-line tools' installer is downloaded from GitHub, checked against the
 // SHA-256 there, and unpacked into a scratch folder without being installed.
-// The MSI's version is the CLI's, less any prerelease suffix.
+// The MSI's version is the CLI's, or the one --version gives, less any
+// prerelease suffix. --uncompressed builds a larger MSI in less time. The two
+// options make the earlier version the job installs the real one over:
+// native/windows/installer/upgrade-smoke.ps1.
 //
 // Exit 0 on success, 1 on any failure.
 
@@ -18,6 +22,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 
 import { downloadPinned } from "./lib/pinnedDownload.mjs";
 
@@ -51,12 +56,12 @@ export function wixCliMsiUrl(version) {
   return `https://github.com/wixtoolset/wix/releases/download/v${version}/wix-cli-x64.msi`;
 }
 
-/** The product version an MSI takes from a semantic version: its three numbers. */
-export function msiProductVersion(version) {
+/** The product version an MSI takes from a semantic version: its three numbers. `source` is where the version is from, for the error. */
+export function msiProductVersion(version, source = "apps/cli/package.json") {
   const match = /^(\d+\.\d+\.\d+)(?:[-+].*)?$/.exec(version);
   if (match === null) {
     throw new Error(
-      `the version ${version} in apps/cli/package.json is not of the form MAJOR.MINOR.PATCH, with or without a suffix. Correct it there.`,
+      `the version ${version} in ${source} is not of the form MAJOR.MINOR.PATCH, with or without a suffix. Correct it there.`,
     );
   }
   return match[1];
@@ -67,6 +72,7 @@ export function wixBuildArguments({
   definition,
   tree,
   productVersion,
+  compressionLevel,
   output,
 }) {
   return [
@@ -78,6 +84,8 @@ export function wixBuildArguments({
     `ProductVersion=${productVersion}`,
     "-d",
     `TreeDir=${tree}`,
+    "-d",
+    `CompressionLevel=${compressionLevel}`,
     "-pdbtype",
     "none",
     "-o",
@@ -117,7 +125,7 @@ function unpackWix({ msiPath, version, folder }) {
   return wix;
 }
 
-async function main(tree, output) {
+async function main(tree, output, options) {
   const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
   if (!existsSync(join(tree, "alcove.exe"))) {
     throw new Error(
@@ -125,9 +133,14 @@ async function main(tree, output) {
     );
   }
   const pin = readWixPin(repoRoot);
-  const { version } = JSON.parse(
-    readFileSync(join(repoRoot, "apps/cli/package.json"), "utf8"),
-  );
+  const productVersion =
+    options.version === undefined
+      ? msiProductVersion(
+          JSON.parse(
+            readFileSync(join(repoRoot, "apps/cli/package.json"), "utf8"),
+          ).version,
+        )
+      : msiProductVersion(options.version, "--version");
   const scratch = mkdtempSync(join(tmpdir(), "alcove-wix-"));
   try {
     const msiPath = join(scratch, "wix-cli-x64.msi");
@@ -149,7 +162,8 @@ async function main(tree, output) {
       wixBuildArguments({
         definition: join(repoRoot, INSTALLER_DEFINITION_PATH),
         tree: resolve(tree),
-        productVersion: msiProductVersion(version),
+        productVersion,
+        compressionLevel: options.uncompressed ? "none" : "high",
         output: resolve(output),
       }),
     );
@@ -160,15 +174,21 @@ async function main(tree, output) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [tree, output] = process.argv.slice(2);
-  if (tree === undefined || output === undefined) {
-    console.error(
-      "Usage: node scripts/build-native-windows-msi.mjs <tree> <out.msi>",
-    );
-    process.exit(1);
-  }
   try {
-    await main(tree, output);
+    const { positionals, values } = parseArgs({
+      allowPositionals: true,
+      options: {
+        version: { type: "string" },
+        uncompressed: { type: "boolean", default: false },
+      },
+    });
+    const [tree, output] = positionals;
+    if (positionals.length !== 2) {
+      throw new Error(
+        "usage: node scripts/build-native-windows-msi.mjs <tree> <out.msi> [--version <version>] [--uncompressed]",
+      );
+    }
+    await main(tree, output, values);
   } catch (error) {
     console.error(
       `build-native-windows-msi: ${error instanceof Error ? error.message : String(error)}`,

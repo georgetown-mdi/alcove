@@ -85,6 +85,12 @@ describe("the MSI's version", () => {
     );
   });
 
+  it("is refused naming the option it was given in", () => {
+    expect(() => msiProductVersion("1.2", "--version")).toThrow(
+      "the version 1.2 in --version is not of the form MAJOR.MINOR.PATCH",
+    );
+  });
+
   it("is read from the CLI's own version", () => {
     const { version } = JSON.parse(readRepoFile("apps/cli/package.json"));
     expect(version.startsWith(msiProductVersion(version))).toBe(true);
@@ -100,6 +106,7 @@ describe("the wix arguments", () => {
       definition: "alcove.wxs",
       tree: "tree",
       productVersion: "1.2.3",
+      compressionLevel: "high",
       output: "out.msi",
     });
     const defined = args
