@@ -3,17 +3,23 @@
 // does, and stops them. native_package.yaml runs it on the native Windows
 // install its MSI made:
 //
-//   node scripts/packaged-console-smoke.mjs <command> [<argument>...]
+//   node scripts/packaged-console-smoke.mjs <console command> -- <CLI command>
 //
-// <command> and its arguments start the console: on Windows, alcove serve.
-// Elsewhere, name node and the server entry of a runtime that
-// scripts/stage-runtime.mjs staged outside the checkout:
+// Each command is a program and its arguments, and starts the console or the
+// CLI: on Windows, alcove serve and alcove. Elsewhere, name node and the
+// entries of a runtime that scripts/stage-runtime.mjs staged outside the
+// checkout:
 //
 //   node scripts/packaged-console-smoke.mjs \
-//     node <out-dir>/apps/console/dist/console-server/main.mjs
+//     node <out-dir>/apps/console/dist/console-server/main.mjs -- \
+//     node --expose-gc <out-dir>/apps/cli/dist/index.js
 //
-// Each run is one party of a shared-folder exchange whose partner never comes,
-// so it waits with its own file in the shared folder. A run stopped cleanly
+// One exchange completes: the CLI command invites and the console accepts, as
+// scripts/packaged-exchange-smoke.mjs does with two CLI parties, whose helpers
+// and known answer it takes.
+//
+// Every other run is one party of a shared-folder exchange whose partner never
+// comes, so it waits with its own file in the shared folder. A run stopped cleanly
 // removes that file, and one ended abruptly leaves it. The working folder is
 // inside the shared one, which the CLI warns of on its event stream before it
 // waits: a run with no partner has no other event of the CLI's.
@@ -34,6 +40,11 @@
 // that this account alone can read it. On Windows, where that is the account's
 // Alcove folder, it then checks that a key left in the working folder is used
 // where it is while the account's folder has none.
+//
+// It changes the console's folder by a path, as the page's paste box does, with
+// paths it must refuse, and starts the console again to see which folder it
+// remembers. Elsewhere than on Windows it sets the launcher's own variable for
+// this check, since only a console the launcher started changes folder.
 //
 // On Windows it also starts the console as a person does, with no folder or port
 // set: with port 3000 taken, twice on one folder, on another folder, from the
@@ -67,6 +78,19 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
+import {
+  EXCHANGE_TIMEOUT_MS,
+  PARTIES,
+  PEER_TIMEOUT_MS,
+  POLL_INTERVAL_MS,
+  checkMatchedRows,
+  copyInput,
+  importCliParty,
+  sharedFolderConnection,
+  terminalParty,
+  withoutInvitations,
+} from "./packaged-exchange-smoke.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ON_WINDOWS = process.platform === "win32";
@@ -271,16 +295,29 @@ async function startConsole(command, folders, variables, cwd = folders.root) {
   return server;
 }
 
-async function api(server, path, init) {
+async function api(server, path, init, timeoutMs = WAIT_MS) {
   const response = await fetch(`${server.url}${path}`, {
     ...init,
-    signal: AbortSignal.timeout(WAIT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok)
     throw new Error(
       `${init?.method ?? "GET"} ${path} answered ${response.status}: ${await response.text()}`,
     );
   return response;
+}
+
+/** A request's method and its body, `value` as JSON. */
+function sending(method, value) {
+  return {
+    method,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(value),
+  };
+}
+
+async function answerOf(server, path, init) {
+  return (await api(server, path, init)).json();
 }
 
 const WORKING_FOLDER = "Working folder";
@@ -291,16 +328,15 @@ function runFilesIn({ shared }) {
 
 /** Start a run and return its id once it waits in the shared folder. */
 async function startWaitingRun(server, folders) {
-  const created = await api(server, "", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
+  const { id } = await answerOf(
+    server,
+    "",
+    sending("POST", {
       mode: "zeroSetup",
       channel: "filedrop",
       inputFile: { name: "input.csv" },
     }),
-  });
-  const { id } = await created.json();
+  );
   await until("the run's file in the shared folder", async () => {
     const status = await (await api(server, `/${id}`)).json();
     if (status.terminal !== null)
@@ -311,8 +347,9 @@ async function startWaitingRun(server, folders) {
 }
 
 /** Every event of a run, read until the server closes the stream. */
-async function eventsOf(server, id) {
-  const text = await (await api(server, `/${id}/events`)).text();
+async function eventsOf(server, id, timeoutMs = WAIT_MS) {
+  const stream = await api(server, `/${id}/events`, {}, timeoutMs);
+  const text = await stream.text();
   return [...text.matchAll(/^data: (.*)$/gm)].map(([, data]) =>
     JSON.parse(data),
   );
@@ -333,20 +370,82 @@ async function cancelRun(server, folders) {
   expectEqual(runFilesIn(folders), [], "the run's files in the shared folder");
 }
 
+/** One exchange the console accepts and a terminal `alcove` invites to, over
+ * the console's shared folder, with the matched rows both results must have. */
+async function checkCompletedExchange(server, folders, alcove) {
+  const inviter = terminalParty(
+    { alcove, cliParty: await importCliParty() },
+    "inviter",
+    join(folders.root, "Agency A"),
+  );
+  copyInput("acceptor", folders.work);
+  const invitation = await inviter.invite();
+  await inviter.connect(sharedFolderConnection(folders.shared));
+
+  const review = await answerOf(
+    server,
+    "/invitation/paste",
+    sending("POST", { invitation }),
+  );
+  expectEqual(review.status, "read", "the review of the pasted invitation");
+  const { id } = await answerOf(
+    server,
+    "",
+    sending("POST", {
+      channel: "filedrop",
+      side: "acceptor",
+      invitationReference: review.invitationReference,
+      identity: PARTIES.acceptor.identity,
+      inputFile: { name: "input.csv" },
+      options: {
+        pollIntervalMs: POLL_INTERVAL_MS,
+        peerTimeoutMs: PEER_TIMEOUT_MS,
+        inactivityTimeoutMs: PEER_TIMEOUT_MS,
+      },
+    }),
+  );
+  // Both are waited for, so that a failure of one leaves no process running.
+  const [events, partner] = await Promise.allSettled([
+    eventsOf(server, id, EXCHANGE_TIMEOUT_MS),
+    inviter.exchange(),
+  ]);
+  try {
+    for (const { reason } of [events, partner]) if (reason) throw reason;
+    expectEqual(partner.value.exitCode, 0, "the terminal alcove's exit code");
+    const { status, terminal } = await answerOf(server, `/${id}`);
+    if (status !== "succeeded")
+      throw new Error(
+        `the console's run is ${status}, expected succeeded: ${JSON.stringify(terminal)}`,
+      );
+    checkMatchedRows(
+      await (await api(server, `/${id}/result`)).text(),
+      "acceptor",
+    );
+    inviter.checkResult();
+  } catch (error) {
+    const last = JSON.stringify(events.value?.slice(-5));
+    const report = partner.value ? inviter.report(partner.value) : "";
+    throw new Error(
+      `${error.message}\n--- the console run's last events: ${last}\n${report}`,
+      { cause: error },
+    );
+  }
+}
+
 const PASTED_PASSWORD = "pasted-password-for-the-smoke-test";
 
 /** Author an SFTP connection with a pasted password, and return its file. */
 async function pasteCredential(server, folders) {
   const before = credentialFilesIn(folders);
-  await api(server, "/sftp", {
-    method: "PUT",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
+  await api(
+    server,
+    "/sftp",
+    sending("PUT", {
       host: "sftp.example.org",
       hostKeyFingerprint: `SHA256:${"A".repeat(43)}`,
       credential: { kind: "raw", value: PASTED_PASSWORD, credType: "password" },
     }),
-  });
+  );
   const added = credentialFilesIn(folders).filter(
     (file) => !before.includes(file),
   );
@@ -473,13 +572,12 @@ async function checkSweepBesideRunningConsole(command) {
 
 /** What the console answers when asked for its signing key's fingerprint, which
  * makes the key where there is none. */
-async function signingFingerprint(server) {
-  const response = await api(server, "/signing/fingerprint", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ identity: "Smoke Test Agency" }),
-  });
-  return response.json();
+function signingFingerprint(server) {
+  return answerOf(
+    server,
+    "/signing/fingerprint",
+    sending("POST", { identity: "Smoke Test Agency" }),
+  );
 }
 
 function expectSigningKeyAt(answer, folder, name, created) {
@@ -562,6 +660,76 @@ async function stopServerDuringRun(server, folders, how) {
     [],
     `the pasted files left after ${how}`,
   );
+}
+
+/** Expect the console to work in `folder`, and to list `names` as its inputs. */
+async function expectWorkingIn(server, folder, names, when) {
+  expectEqual(
+    await answerOf(server, "/working-folder"),
+    { folder },
+    `the working folder ${when}`,
+  );
+  const { files } = await answerOf(server, "/inputs");
+  expectEqual(
+    files.map(({ name }) => name),
+    names,
+    `the input files listed ${when}`,
+  );
+}
+
+function checkChangedFolder(command, [stop]) {
+  return withFolders(async (folders) => {
+    const home = join(folders.root, "Home");
+    const next = join(folders.root, "Next exchange");
+    for (const folder of [home, next]) mkdirSync(folder);
+    copyInput("inviter", folders.work);
+    writeFileSync(join(next, "next.csv"), "id\n1\n");
+    // Off Windows the console's record is in the folder it is started in.
+    const variables = async () => ({
+      ...(await configuredStart(folders)),
+      ...(ON_WINDOWS
+        ? { USERPROFILE: home }
+        : {
+            ALCOVE_NATIVE_LAUNCHER: "1",
+            HOME: home,
+            LOCALAPPDATA: folders.local,
+          }),
+    });
+    const change = (server, folder) =>
+      answerOf(server, "/working-folder", sending("PUT", { folder }));
+
+    let server = await startConsole(command, folders, await variables(), home);
+    try {
+      await expectWorkingIn(server, folders.work, ["input.csv"], "at first");
+      expectEqual(
+        await change(server, ` "${next}"\r\n`),
+        { status: "changed" },
+        "the answer to the pasted path",
+      );
+      await expectWorkingIn(server, next, ["next.csv"], "after the change");
+      for (const [folder, reason] of [
+        ["Next exchange", "not-a-full-path"],
+        [join(folders.root, "Not there"), "not-a-folder"],
+        [folders.root, "holds-credential-folder"],
+      ]) {
+        const answer = await change(server, folder);
+        const refusal = { status: "refused", reason };
+        expectEqual(answer, refusal, `the answer to ${folder}`);
+        await expectWorkingIn(server, next, ["next.csv"], `after ${reason}`);
+      }
+      expectEqual(await server.stop(stop), 0, "the exit code");
+
+      const restarted = { ...(await variables()), JOB_DATA_ROOT: undefined };
+      server = await startConsole(command, folders, restarted, home);
+      await expectWorkingIn(server, next, ["next.csv"], "at the next start");
+    } catch (error) {
+      throw new Error(`${error.message}\n${server.printed()}`, {
+        cause: error,
+      });
+    } finally {
+      await server.end();
+    }
+  });
 }
 
 function recordedConsoles({ local }) {
@@ -746,7 +914,7 @@ function withConsole(command, drive, accountFolder) {
   }, accountFolder);
 }
 
-async function main(command) {
+async function main(command, alcove) {
   const stops = ON_WINDOWS ? ["ctrl-c", "close-window"] : ["SIGINT", "SIGTERM"];
   const checks = {
     ...(ON_WINDOWS
@@ -757,6 +925,13 @@ async function main(command) {
       : {}),
     "a cancelled run cleans up and is reported as cancelled": () =>
       withConsole(command, cancelRun),
+    "an exchange between the console and a terminal alcove matches the shared records in both results":
+      () =>
+        withConsole(command, (server, folders) =>
+          checkCompletedExchange(server, folders, alcove),
+        ),
+    "a pasted path moves the console, which remembers it, and an unusable one does not":
+      () => checkChangedFolder(command, stops),
     "a pasted password's file is this account's alone and goes with the connection":
       () => withConsole(command, checkPastedCredential),
     "a pasted password alcove.yaml names outlasts a stop, a start and an abrupt end":
@@ -790,18 +965,25 @@ async function main(command) {
       console.log(`ok: ${title} (${seconds()} s)`);
     } catch (error) {
       failures += 1;
-      console.log(`FAILED: ${title} (${seconds()} s): ${error.message}`);
+      console.log(
+        `FAILED: ${title} (${seconds()} s): ${withoutInvitations(error.message)}`,
+      );
     }
   }
   return failures === 0 ? 0 : 1;
 }
 
-const command = process.argv.slice(2);
-if (command.length === 0) {
+const given = process.argv.slice(2);
+const separator = given.indexOf("--");
+const [command, alcove] = [
+  given.slice(0, separator),
+  given.slice(separator + 1),
+];
+if (separator < 1 || alcove.length === 0) {
   console.error(
-    "Usage: node scripts/packaged-console-smoke.mjs <command> [<argument>...]",
+    "Usage: node scripts/packaged-console-smoke.mjs <console command> -- <CLI command>",
   );
   process.exitCode = 2;
 } else {
-  process.exitCode = await main(command);
+  process.exitCode = await main(command, alcove);
 }

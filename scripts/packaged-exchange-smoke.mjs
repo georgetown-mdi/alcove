@@ -64,7 +64,8 @@ export const SHARED_RECORDS = [
   { id: "196435642", inviterRow: 9, acceptorRow: 19 },
 ];
 
-const PARTIES = {
+/** Each party's label, its input and what its result file starts with. */
+export const PARTIES = {
   inviter: {
     identity: "Smoke Agency A",
     input: "fake_data_1.csv",
@@ -82,10 +83,11 @@ const PARTIES = {
 // A party past its limit is killed; on Windows that ends alcove.exe, whose job
 // object ends its node.exe.
 const COMMAND_TIMEOUT_MS = 60_000;
-/** A party's wait for its partner, short of the limit on a whole exchange. */
-const PEER_TIMEOUT_MS = 120_000;
-const EXCHANGE_TIMEOUT_MS = 240_000;
-const POLL_INTERVAL_MS = 200;
+/** A party's wait for its partner, short of EXCHANGE_TIMEOUT_MS. */
+export const PEER_TIMEOUT_MS = 120_000;
+/** The limit on a whole exchange. */
+export const EXCHANGE_TIMEOUT_MS = 240_000;
+export const POLL_INTERVAL_MS = 200;
 const UNREACHABLE_STUN = "stun:127.0.0.1:9";
 
 /** `text` with each run of base64url characters long enough to be an invitation replaced. */
@@ -125,77 +127,88 @@ function reportOf(role, args, { exitCode, signal, timedOut, output }) {
   return `--- the ${role}'s alcove ${args[0]} ${ending}. It printed:\n${withoutInvitations(output)}`;
 }
 
-async function runStep(startAlcove, role, args, cwd) {
-  const run = await startAlcove(args, cwd, COMMAND_TIMEOUT_MS);
-  if (run.exitCode !== 0) throw new Error(reportOf(role, args, run));
-  return run;
+const EXCHANGE_ARGS = ["exchange", "input.csv", "results"];
+
+/** Copies the test_data file of `role` into `folder` as input.csv. */
+export function copyInput(role, folder) {
+  copyFileSync(
+    join(REPO_ROOT, "test_data", PARTIES[role].input),
+    join(folder, "input.csv"),
+  );
+}
+
+/**
+ * Makes `folder` the party `role`'s, holding its input, and returns the steps
+ * that party runs there with `alcove`, the installed command. A step throws,
+ * with what the command printed, where it exits other than 0. `exchange` alone
+ * does not: it returns how the run ended, which `report` puts in words.
+ */
+export function terminalParty({ alcove, cliParty }, role, folder) {
+  mkdirSync(folder);
+  copyInput(role, folder);
+  const start = (args, timeoutMs) =>
+    cliParty.startCli({ command: alcove, args, cwd: folder, timeoutMs });
+  const step = async (args) => {
+    const run = await start(args, COMMAND_TIMEOUT_MS);
+    if (run.exitCode !== 0) throw new Error(reportOf(role, args, run));
+    return run;
+  };
+  const identity = ["--identity", PARTIES[role].identity];
+  return {
+    invite: async () =>
+      cliParty.invitationFrom(await step(["invite", ...identity, "input.csv"])),
+    accept: async (invitation) => {
+      writeFileSync(join(folder, "invitation.txt"), `${invitation}\n`, {
+        mode: 0o600,
+      });
+      await step([
+        "accept",
+        ...identity,
+        "--consent-to-terms",
+        "@invitation.txt",
+        "input.csv",
+      ]);
+    },
+    connect: async (connection) => {
+      cliParty.fillInConnection(
+        join(folder, "alcove.yaml"),
+        ["connection:", ...connection, ""].join("\n"),
+      );
+      await step(["check"]);
+    },
+    exchange: () => start(EXCHANGE_ARGS, EXCHANGE_TIMEOUT_MS),
+    report: (run) => reportOf(role, EXCHANGE_ARGS, run),
+    checkResult: () =>
+      checkMatchedRows(
+        readFileSync(cliParty.resultFileIn(join(folder, "results")), "utf8"),
+        role,
+      ),
+  };
 }
 
 /**
  * Sets up the two parties in `root`, runs their exchange over the connection
  * `connectionBlock(role, folder)` returns, and checks both results.
  */
-async function exchange({ alcove, root, connectionBlock, cliParty }) {
+async function exchange({ root, connectionBlock, ...context }) {
   const folders = {
     inviter: join(root, "Agency A"),
     acceptor: join(root, "Agency B"),
   };
-  const roles = Object.keys(PARTIES);
-  const startAlcove = (args, cwd, timeoutMs) =>
-    cliParty.startCli({ command: alcove, args, cwd, timeoutMs });
-  for (const role of roles) {
-    mkdirSync(folders[role]);
-    copyFileSync(
-      join(REPO_ROOT, "test_data", PARTIES[role].input),
-      join(folders[role], "input.csv"),
-    );
-  }
+  const inviter = terminalParty(context, "inviter", folders.inviter);
+  const acceptor = terminalParty(context, "acceptor", folders.acceptor);
+  await acceptor.accept(await inviter.invite());
+  await inviter.connect(connectionBlock("inviter", folders.inviter));
+  await acceptor.connect(connectionBlock("acceptor", folders.acceptor));
 
-  const invited = await runStep(
-    startAlcove,
-    "inviter",
-    ["invite", "--identity", PARTIES.inviter.identity, "input.csv"],
-    folders.inviter,
-  );
-  writeFileSync(
-    join(folders.acceptor, "invitation.txt"),
-    `${cliParty.invitationFrom(invited)}\n`,
-    { mode: 0o600 },
-  );
-  await runStep(
-    startAlcove,
-    "acceptor",
-    [
-      "accept",
-      "--identity",
-      PARTIES.acceptor.identity,
-      "--consent-to-terms",
-      "@invitation.txt",
-      "input.csv",
-    ],
-    folders.acceptor,
-  );
-  for (const role of roles) {
-    cliParty.fillInConnection(
-      join(folders[role], "alcove.yaml"),
-      ["connection:", ...connectionBlock(role, folders[role]), ""].join("\n"),
-    );
-    await runStep(startAlcove, role, ["check"], folders[role]);
-  }
-
-  const args = ["exchange", "input.csv", "results"];
-  const runs = await Promise.all(
-    roles.map((role) => startAlcove(args, folders[role], EXCHANGE_TIMEOUT_MS)),
-  );
+  const parties = [inviter, acceptor];
+  const runs = await Promise.all(parties.map((party) => party.exchange()));
   try {
     if (runs.some(({ exitCode }) => exitCode !== 0))
       throw new Error("a party did not exit 0");
-    for (const role of roles) {
-      const result = cliParty.resultFileIn(join(folders[role], "results"));
-      checkMatchedRows(readFileSync(result, "utf8"), role);
-    }
+    for (const party of parties) party.checkResult();
   } catch (error) {
-    const reports = runs.map((run, index) => reportOf(roles[index], args, run));
+    const reports = runs.map((run, index) => parties[index].report(run));
     throw new Error([error.message, ...reports].join("\n"), { cause: error });
   }
 }
@@ -207,21 +220,26 @@ const fileSyncOptions = [
   `    inactivity_timeout_ms: ${PEER_TIMEOUT_MS}`,
 ];
 
+/** The lines of a connection block over the shared folder `shared`. */
+export function sharedFolderConnection(shared) {
+  return [
+    "  channel: filedrop",
+    `  path: ${yamlString(shared)}`,
+    ...fileSyncOptions,
+  ];
+}
+
 async function sharedFolderExchange(context) {
   const shared = join(context.root, "Shared folder");
   mkdirSync(shared);
   await exchange({
     ...context,
-    connectionBlock: () => [
-      "  channel: filedrop",
-      `  path: ${yamlString(shared)}`,
-      ...fileSyncOptions,
-    ],
+    connectionBlock: () => sharedFolderConnection(shared),
   });
 }
 
 async function sftpExchange(context) {
-  const { startInProcessSftpServer } = await context.importTypeScript(
+  const { startInProcessSftpServer } = await importTypeScript(
     "../apps/cli/test/sftpServer/inProcessServer.ts",
   );
   const server = await startInProcessSftpServer();
@@ -258,7 +276,7 @@ async function sftpExchange(context) {
 }
 
 async function webRtcExchange(context) {
-  const { startBrokerProcess } = await context.importTypeScript(
+  const { startBrokerProcess } = await importTypeScript(
     "../apps/cli/test/signaling/brokerProcess.ts",
   );
   const broker = await startBrokerProcess({ singleProcess: true });
@@ -299,12 +317,19 @@ const EXCHANGES = [
   { title: "WebRTC", folder: "webrtc", run: webRtcExchange },
 ];
 
-async function main(alcove) {
+/** Imports the TypeScript module at `path`, relative to this file. */
+async function importTypeScript(path) {
   const { tsImport } = await import(TSX_API);
-  const importTypeScript = (path) => tsImport(path, import.meta.url);
-  const cliParty = await importTypeScript(
-    "../packages/testkit/src/cliParty.ts",
-  );
+  return tsImport(path, import.meta.url);
+}
+
+/** The module packages/testkit/src/cliParty.ts, which starts an `alcove`. */
+export function importCliParty() {
+  return importTypeScript("../packages/testkit/src/cliParty.ts");
+}
+
+async function main(alcove) {
+  const cliParty = await importCliParty();
   // The native call expands the 8.3 short name a Windows TEMP path can hold,
   // which a user's own folder would not have.
   const scratch = realpathSync.native(
@@ -318,7 +343,7 @@ async function main(alcove) {
       const start = Date.now();
       const seconds = () => ((Date.now() - start) / 1000).toFixed(1);
       try {
-        await run({ alcove, root, cliParty, importTypeScript });
+        await run({ alcove, root, cliParty });
         console.log(
           `ok: ${title}: both parties matched the ${SHARED_RECORDS.length} shared records (${seconds()} s)`,
         );
