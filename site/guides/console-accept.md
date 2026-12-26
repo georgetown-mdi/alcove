@@ -119,7 +119,7 @@ If your partner does not start within the wait, the screen shows **Your partner 
 
 ## What you get
 
-The result screen offers the downloads. The same files are in this run's folder inside your working folder, named by the run's id, such as `aea282aa-f2d3-40fc-b3de-e84c74ceb416`:
+The result screen offers the downloads. Except for `alcove.yaml` and `.alcove.key`, which are in your working folder itself, the same files are in this run's folder inside your working folder, named by the run's id, such as `aea282aa-f2d3-40fc-b3de-e84c74ceb416`:
 
 | File | What it holds | Share or keep |
 | --- | --- | --- |
@@ -130,15 +130,10 @@ The result screen offers the downloads. The same files are in this run's folder 
 | `alcove.yaml` | The configuration the console wrote for this run | Keep; not secret |
 | `.alcove.key` | The shared secret your next run needs; it changes at every run | Keep private |
 
-Your next run needs `.alcove.key`. Where to find it:
-
-| Run | `.alcove.key` is in |
-| --- | --- |
-| SFTP or shared folder | This run's folder |
-| WebRTC | Your working folder, beside `alcove.yaml` |
+Your next run needs `alcove.yaml` and `.alcove.key`.
 
 > [!WARNING]
-> **Set up another exchange** and **Discard** delete this run's folder, `.alcove.key` included. Copy out what you need first.
+> **Set up another exchange** and **Discard** delete this run's folder, with its results. Copy out what you need first. `alcove.yaml` and `.alcove.key` stay in your working folder.
 
 ## If the console refuses the invitation
 

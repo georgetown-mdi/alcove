@@ -87,7 +87,7 @@ Keep in it only this exchange's files:
 
 - **Your CSV file.** The console lists the files directly in the folder, not in subfolders.
 - **Each run's folder.** The console makes one per run, named by the run's id, such as `aea282aa-f2d3-40fc-b3de-e84c74ceb416`.
-- **A WebRTC exchange's `alcove.yaml` and `.alcove.key`**, written straight into the working folder.
+- **The exchange's `alcove.yaml` and `.alcove.key`**, written straight into the working folder. A quick exchange has neither.
 - **An SFTP password or key file**, if you keep it here. The console accepts it and warns you, since it writes results into the same folder.
 
 To keep the credential file apart, put it in a folder of its own and add these two options before the image name in the start command. Then choose the file from that folder when you set up the connection.
@@ -152,9 +152,9 @@ On its result screen, choose **Set up another exchange** and confirm. That delet
 
 Keep the same folder and start command.
 
-### 3. Each of you: move alcove.yaml and .alcove.key out of the working folder, for WebRTC
+### 3. Each of you: move alcove.yaml and .alcove.key out of the working folder
 
-The console does not start a WebRTC exchange while either file is there.
+While they are there, the console cannot create a new invitation, and accepting one keeps the practice settings. A quick exchange has neither file.
 
 ### 4. Create a new invitation from the real file
 
@@ -172,7 +172,7 @@ Each run's folder stays in your working folder.
 When you start the console again and open it in the same browser, it shows **Files from an exchange before a restart**, naming the folder, with **Keep folder** and **Discard folder**.
 **Keep folder** leaves it for you to copy files out; **Discard folder** deletes it.
 
-A WebRTC exchange's `alcove.yaml` and `.alcove.key` stay in your working folder. Move both out before you start a new WebRTC exchange.
+An exchange's `alcove.yaml` and `.alcove.key` stay in your working folder; a quick exchange has neither. Move both out before you start a new exchange.
 An SFTP connection you set up is forgotten when the console stops; set it up again.
 
 More detail: [What the console keeps after a restart](../../docs/CONSOLE.md#restarting-cancels-and-forgets-the-exchange), [Every setting the console takes at start](../../docs/CONSOLE.md#turning-the-job-api-on).

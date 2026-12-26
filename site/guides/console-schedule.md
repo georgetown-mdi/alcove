@@ -21,7 +21,7 @@ From now on, only this machine runs the exchange. It can be the same computer as
 
 On Windows with Docker Desktop: a task that runs while no one is signed in has not been tested. Keep the task's account signed in, Docker Desktop running and the computer awake at the scheduled time, or schedule on a server instead. If you cannot, run the command under **Run the exchange** by hand at the agreed time each period.
 
-With the native install for Windows, on the console's own computer, skip the steps below, which are for the container image. Schedule your working folder as it is, without copying `alcove.yaml` or `.alcove.key` and with no path to change, and replace the input file there with current data before each run. Create the task as [Run it on a schedule](../../docs/NATIVE_INSTALL.md#run-it-on-a-schedule) says.
+With the native install for Windows, on the console's own computer, skip the steps below, which are for the container image. Schedule your working folder as it is, without copying `alcove.yaml` or `.alcove.key` and with no path to change, and replace the input file there with current data before each run. Create the task as [Run it on a schedule](../../docs/NATIVE_INSTALL.md#run-it-on-a-schedule) says. On another Windows computer with the native install, copy the files as step 2 says, write that computer's own paths in `alcove.yaml` rather than container paths such as `/rendezvous`, and create the task the same way, without the Docker commands below.
 
 Stop running this exchange in the console once you schedule it: the secret in `.alcove.key` changes at every run, so a second copy falls out of step with your partner.
 
@@ -37,12 +37,10 @@ It fills in this exchange's settings, and shows paths on the scheduling machine 
 
 ### 2. Make the exchange folder
 
-Make one folder on the scheduling machine for this exchange, such as `C:\alcove\state-county` or `/srv/alcove/state-county`. Then put these in it:
+If the scheduling machine is the console's own computer, use your working folder as the exchange folder, and do not copy `alcove.yaml` or `.alcove.key`. Otherwise, make one folder on the scheduling machine for this exchange, such as `C:\alcove\state-county` or `/srv/alcove/state-county`. Then put these in the exchange folder:
 
-- **The configuration and the shared secret.** Copy `alcove.yaml` and `.alcove.key` from your working folder, as they stand after your last run here, and make `.alcove.key` readable only by you.
+- **The configuration and the shared secret.** For a new folder, copy `alcove.yaml` and `.alcove.key` from your working folder, as they stand after your last run here, and make `.alcove.key` readable only by you.
 - **Your input file**, under the name the panel gives in **Put your input file in that folder as**. Replace it with current data before each run. Whatever produces your extract must save it there before the scheduled time; Alcove does not fetch it. A run with no input file exits 66 (`0x42` in Task Scheduler).
-
-If the scheduling machine is the console's own computer, do not copy `alcove.yaml` or `.alcove.key`: use your working folder as the exchange folder.
 
 ### 3. Set the paths under Before you schedule it
 
