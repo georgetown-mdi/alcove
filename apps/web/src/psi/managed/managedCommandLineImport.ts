@@ -114,6 +114,7 @@ import {
   runnableManagedExchangeOrRefuse,
 } from "./managedExchangeRecord";
 import {
+  backupConnectionFieldsNotHeld,
   connectionFieldsNotHeld,
   fieldsOutsideComposableDocument,
   literalCredentialFields,
@@ -344,11 +345,9 @@ function importedConnection(
   const connection = document.connection;
   const outside = [
     ...new Set([
-      ...connectionFieldsNotHeld(
-        source === "backup"
-          ? withoutRole(connection)
-          : withoutLocalConnectionFields(connection),
-      ),
+      ...(source === "backup"
+        ? backupConnectionFieldsNotHeld(connection)
+        : connectionFieldsNotHeld(withoutLocalConnectionFields(connection))),
       ...serverFieldsNotHeld(
         connection.channel,
         documentValueAt(raw, ["connection", "server"]),

@@ -15,6 +15,7 @@ import {
   managedSftpRunTarget,
   sftpDocumentNamesCredential,
 } from "@psi/managed/managedExchangeRecord";
+import { backupRefusal } from "@psi/managed/managedCommandLineDocument";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
 import { managedRunHold } from "@psi/managed/managedRunHold";
 import { matchingKeyTurnedOffByWrite } from "@psi/managed/managedRecordTerms";
@@ -52,6 +53,7 @@ import { RUN_IN_FLIGHT_EXPORT_NOTE } from "./managedCronExportModel";
 
 import {
   BackupPanel,
+  BackupRefusedAlert,
   FolderWriteNote,
   SavedExchangesFoot,
   WorkingFolderPrompt,
@@ -252,6 +254,8 @@ export function ManagedRunSurface({ id }: { id: string }) {
       : undefined;
 
   const runHold = record !== undefined ? managedRunHold(record) : undefined;
+  const refusedBackup =
+    record !== undefined ? backupRefusal(record.exchangeFile) : undefined;
 
   const shownWarnings = runWarningsToShow(runWarnings, running && !partnerMet);
   // The run view shows a run's notices while it goes on and beside its failure;
@@ -350,13 +354,17 @@ export function ManagedRunSurface({ id }: { id: string }) {
                     Nothing changed here; try again.
                   </Alert>
                 )}
-                <Button
-                  mt="sm"
-                  onClick={downloadUpdatedBackup}
-                  loading={exportBusy}
-                >
-                  Download updated backup
-                </Button>
+                {refusedBackup === undefined ? (
+                  <Button
+                    mt="sm"
+                    onClick={downloadUpdatedBackup}
+                    loading={exportBusy}
+                  >
+                    Download updated backup
+                  </Button>
+                ) : (
+                  <BackupRefusedAlert refusal={refusedBackup} />
+                )}
                 {runLockHeld && (
                   <p className={styles.small}>{RUN_IN_FLIGHT_EXPORT_NOTE}</p>
                 )}
@@ -521,7 +529,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
             )}
             {runHold !== undefined && (
               <Alert color="warn" title={runHoldTitle(runHold)} mb="md">
-                {runHoldMessage(runHold)}
+                {runHoldMessage(runHold, load.record)}
               </Alert>
             )}
             <p>
@@ -557,6 +565,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
               failed={exportFailed}
               runInFlight={runInFlight}
               scheduleOn={load.record.schedule !== undefined}
+              refusal={refusedBackup}
               onBackUp={backUp}
             />
             {managedSftpRunTarget(load.record) !== undefined && (

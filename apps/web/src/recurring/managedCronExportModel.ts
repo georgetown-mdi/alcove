@@ -47,7 +47,7 @@ import {
   scheduleDescription,
   scheduleNote,
 } from "./scheduleTemplates";
-import { relayUrlHoldMessage } from "./managedConnectionSettingsModel";
+import { runHoldMessage } from "./managedRunHoldModel";
 
 import type {
   ManagedCommandLineConfig,
@@ -322,13 +322,10 @@ function scheduledRunLines(
   };
 }
 
-const HELD_EXPORT_SENTENCE =
-  "Exporting it for the command line waits for the same fix.";
-
 /** Compose through `compose`, presenting its refusal rather than re-deriving the
  * rule, and add the lines the composed command runs under. A record a relay
  * url holds is refused with the message the hold notice shows
- * ({@link relayUrlHoldMessage}), since a page may show no notice. */
+ * ({@link runHoldMessage}), since a page may show no notice. */
 function exportPanelState<TComposed extends ManagedCommandLineConfig>(
   record: ManagedExchangeRecord,
   compose: () => TComposed,
@@ -342,7 +339,7 @@ function exportPanelState<TComposed extends ManagedCommandLineConfig>(
       kind: "refused",
       reason:
         error instanceof ManagedRelayUrlHeldError
-          ? `${relayUrlHoldMessage(error.hold)} ${HELD_EXPORT_SENTENCE}`
+          ? runHoldMessage(error.hold, record)
           : sanitizeErrorForDisplay(error),
     };
   }

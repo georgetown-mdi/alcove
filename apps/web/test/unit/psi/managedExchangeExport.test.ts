@@ -13,14 +13,21 @@ import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
 } from "@psi/managed/managedRecordBuild";
-import { importManagedExchangeArtifact } from "@psi/managed/managedExchangeArtifact";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
+import {
+  encodeManagedExchangeArtifact,
+  importManagedExchangeArtifact,
+  serializeManagedExchangeArtifact,
+} from "@psi/managed/managedExchangeArtifact";
 import {
   removeBackupFromWorkingFolder,
   writeBackupToWorkingFolder,
 } from "@psi/managed/managedWorkingDirectory";
 import { automaticBackupOnMarker } from "@psi/managed/managedBackupState";
+
+import { SFTP_RECORD_FIELDS } from "../../utils/sftpNoShow";
+import { managedRecordFixture } from "../../utils/managedRecordFixture";
 
 import type {
   ManagedBackupLocation,
@@ -32,6 +39,7 @@ import type {
   ManagedExportDeps,
   ManagedFolderBackupDeps,
 } from "@psi/managed/managedExchangeExport";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { HandlePermissionQuery } from "@psi/managed/managedInputHandle";
 import type { ManagedBackupMarkOutcome } from "@psi/managed/managedExchangeStore";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
@@ -219,6 +227,111 @@ describe("exportManagedBackup", () => {
     expect(
       importManagedExchangeArtifact(deps.downloaded[0].content).record.ownRelay,
     ).toEqual(rec.ownRelay);
+  });
+});
+
+describe("an exchange whose restore would be refused", () => {
+  const SECRET_VALUE = "x1y2z3";
+
+  function sftpRecord(providerOptions: Record<string, unknown>) {
+    const { exchangeFile, sftpRelayUrl } = SFTP_RECORD_FIELDS;
+    return managedRecordFixture({
+      sftpRelayUrl,
+      exchangeFile: {
+        ...exchangeFile,
+        connection: { ...exchangeFile.connection, providerOptions },
+      } as ExchangeSpec,
+    });
+  }
+
+  test.each([
+    [{ [`password:${SECRET_VALUE}`]: null }, "password:"],
+    [{ passphrase: SECRET_VALUE }, "passphrase"],
+  ])(
+    "is backed up in no file, and both exports refuse it alike",
+    async (providerOptions, shown) => {
+      const rec = sftpRecord(providerOptions);
+      const deps = backupDeps(rec);
+      const words = (refused: string) =>
+        `This exchange cannot be ${refused}: its settings hold a credential ` +
+        `written as a value (connection.provider_options.${shown}), which ` +
+        "this app does not store. Set up this exchange again with your " +
+        "partner, leaving that setting out.";
+
+      await expect(exportManagedBackup(rec.id, deps)).rejects.toThrow(
+        words("backed up"),
+      );
+      expect(deps.downloaded).toEqual([]);
+      expect(deps.savedAs).toEqual([]);
+      const cron = {
+        readRecord: () => Promise.resolve(rec),
+        download: vi.fn(),
+      };
+      await expect(exportManagedCronFiles(rec.id, cron)).rejects.toThrow(
+        words("exported for the command line"),
+      );
+      expect(cron.download).not.toHaveBeenCalled();
+      expect(() =>
+        importManagedExchangeArtifact(
+          serializeManagedExchangeArtifact(
+            encodeManagedExchangeArtifact(runnableManagedExchangeOrRefuse(rec)),
+          ),
+        ),
+      ).toThrow(`connection.provider_options.${shown}`);
+    },
+  );
+
+  test("a TURN entry stating a credential is backed up in no file", async () => {
+    const base = record();
+    const rec: ManagedExchangeRecord = {
+      ...base,
+      exchangeFile: {
+        ...base.exchangeFile,
+        connection: {
+          ...base.exchangeFile.connection,
+          turn: [
+            {
+              url: "turn:relay.example.org:3478",
+              username: "operator",
+              credential: SECRET_VALUE,
+            },
+          ],
+        },
+      } as ExchangeSpec,
+    };
+    const deps = backupDeps(rec);
+
+    const refusal = await exportManagedBackup(rec.id, deps).then(
+      () => undefined,
+      (error: unknown) => (error as Error).message,
+    );
+
+    expect(refusal).toContain("does not keep (connection.turn)");
+    expect(refusal).not.toContain(SECRET_VALUE);
+    expect(deps.downloaded).toEqual([]);
+  });
+
+  test("the exchange file's own valid lists are backed up and restored", async () => {
+    const base = record();
+    const rec: ManagedExchangeRecord = {
+      ...base,
+      exchangeFile: {
+        ...base.exchangeFile,
+        connection: {
+          ...base.exchangeFile.connection,
+          stun: ["stun:stun.example.org:3478"],
+          turn: [{ url: "turns:relay.example.org:443" }],
+        },
+      } as ExchangeSpec,
+    };
+    const deps = backupDeps(rec);
+
+    await exportManagedBackup(rec.id, deps);
+
+    expect(
+      importManagedExchangeArtifact(deps.downloaded[0].content).record
+        .exchangeFile,
+    ).toMatchObject(rec.exchangeFile);
   });
 });
 

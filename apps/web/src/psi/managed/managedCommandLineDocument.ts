@@ -39,6 +39,7 @@ import {
 } from "@alcove/document-schema/camelizeKeys";
 import { connectionFromLocator } from "@alcove/core/config/exchangeFile";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { isTurnProviderEntry } from "@alcove/connection-settings/connection";
 import { keyNameForMessage } from "@alcove/untrusted-text/describeDecodeError";
 
 import {
@@ -244,6 +245,31 @@ export function connectionFieldsNotHeld(
       .filter((field) => !held.server.has(field))
       .map((field) => `server.${snakeizeKeyForDisplay(field)}`),
   ].sort();
+}
+
+/**
+ * {@link connectionFieldsNotHeld} for the connection of a backup: the exchange
+ * file's own `stun` and `turn` lists are held where no `turn` entry states a
+ * credential or names a file, since a saved exchange can hold them. No run here
+ * reads either list.
+ */
+export function backupConnectionFieldsNotHeld(
+  connection: ConnectionConfig,
+): Array<string> {
+  const held = new Set(["role", "stun"]);
+  if (
+    connection.channel === "webrtc" &&
+    (connection.turn ?? []).every(
+      (entry) =>
+        !isTurnProviderEntry(entry) &&
+        entry.username === undefined &&
+        entry.credential === undefined,
+    )
+  )
+    held.add("turn");
+  return connectionFieldsNotHeld(connection).filter(
+    (field) => !(connection.channel === "webrtc" && held.has(field)),
+  );
 }
 
 /**
@@ -473,4 +499,45 @@ export function fieldsOutsideComposableDocument(
     .filter((field) => !COMMAND_LINE_DOCUMENT_FIELDS.has(field))
     .map((field) => snakeizeKey(field))
     .sort();
+}
+
+/** Why a stored document whose settings hold a credential as a value leaves
+ * this browser in no file, and what to do. `runsHere` is whether the record
+ * holds the secret its exchange runs on; one that does not is changed in the
+ * file it was imported from. */
+export function storedCredentialRefusal(
+  fields: ReadonlyArray<string>,
+  refused: "backed up" | "exported for the command line",
+  runsHere: boolean,
+): string {
+  return (
+    `This exchange cannot be ${refused}: its settings hold a credential ` +
+    `written as a value (${fields.join(", ")}), which this app does not ` +
+    "store. " +
+    (runsHere
+      ? "Set up this exchange again with your partner, leaving that setting out."
+      : "Take that setting out of the alcove.yaml, and import the file again.")
+  );
+}
+
+/** Why a backup of an exchange with this document is not made, or undefined
+ * where one is: its restore refuses what is named here
+ * (`refuseDocumentNotHeld`, {@link ./managedCommandLineImport.ts}). */
+export function backupRefusal(document: ExchangeSpec): string | undefined {
+  const { connection } = document;
+  const literal = literalCredentialFields(connection);
+  if (literal.length > 0)
+    return storedCredentialRefusal(literal, "backed up", true);
+  const outside = [
+    ...backupConnectionFieldsNotHeld(connection).map(
+      (field) => `connection.${field}`,
+    ),
+    ...fieldsOutsideComposableDocument(document),
+  ];
+  if (outside.length === 0) return undefined;
+  return (
+    "This exchange cannot be backed up: its settings hold what this app does " +
+    `not keep (${outside.join(", ")}). Set up this exchange again with your ` +
+    "partner, leaving that out."
+  );
 }

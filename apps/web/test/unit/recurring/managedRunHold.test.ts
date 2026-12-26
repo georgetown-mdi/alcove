@@ -52,7 +52,7 @@ function correctedInTheFile(
   expect(files.config.text).toContain(from);
   const placeholder = files.config.text.includes(SFTP_PRIVATE_KEY_PLACEHOLDER);
   const hold = managedRunHold(stored);
-  expect(hold !== undefined && runHoldMessage(hold)).toEqual(
+  expect(hold !== undefined && runHoldMessage(hold, stored)).toEqual(
     placeholder
       ? expect.stringContaining(SFTP_PRIVATE_KEY_PLACEHOLDER)
       : expect.not.stringContaining(SFTP_PRIVATE_KEY_PLACEHOLDER),
@@ -73,7 +73,7 @@ describe.each(HELD_RECORD_CASES)("$kind", ({ fields, names, remedy }) => {
 
     if (hold === undefined) throw new Error("nothing held the runs");
     expect(runHoldTitle(hold)).toMatch(/^Runs are held until /);
-    const message = runHoldMessage(hold);
+    const message = runHoldMessage(hold, record(fields));
     expect(message).toContain(names.page);
     expect(message).toContain(remedy);
     expect(message).toContain(
@@ -93,17 +93,111 @@ describe.each(HELD_RECORD_CASES)("$kind", ({ fields, names, remedy }) => {
 });
 
 describe("a backup of a held exchange", () => {
-  test.each(HELD_RECORD_CASES.filter((each) => !each.notInBackups))(
+  test.each(HELD_RECORD_CASES)(
     "restores with the same hold over $kind",
     ({ fields }) => {
       const stored = parseManagedExchangeRecord(record(fields));
 
       const restored = importManagedExchangeArtifact(backupText(stored)).record;
 
+      expect(managedRunHold(stored)).toBeDefined();
       expect(managedRunHold(restored)).toEqual(managedRunHold(stored));
+      expect(restored.exchangeFile).toMatchObject(stored.exchangeFile);
       expect(restored.sharedSecret).toBe(stored.sharedSecret);
     },
   );
+});
+
+describe("what the notice says the command-line files leave out", () => {
+  const held = heldRecordFields("a standardization step");
+
+  test("names only what the exchange has", () => {
+    const stored = record({
+      ...held,
+      label: "Riverbend quarterly",
+      ownRelay: {
+        turn: ["turns:relay.example.org:443"],
+        stun: ["stun:stun.example.org:3478"],
+      },
+    });
+    const hold = managedRunHold(stored);
+
+    expect(hold !== undefined && runHoldMessage(hold, stored)).toContain(
+      "to note first and set again after the import: its label, its TURN " +
+        "server urls, its STUN server urls. Or set up",
+    );
+  });
+
+  test("says nothing where the exchange has none of it", () => {
+    const stored = record({ ...held, label: "" });
+    const hold = managedRunHold(stored);
+
+    expect(hold !== undefined && runHoldMessage(hold, stored)).toContain(
+      ".alcove.key together. Or set up this exchange again",
+    );
+  });
+
+  test("names the new sign-in key of an exchange over SFTP", () => {
+    const stored = record(heldRecordFields("the SFTP host"));
+    const hold = managedRunHold(stored);
+
+    expect(hold !== undefined && runHoldMessage(hold, stored)).toContain(
+      "Runs here then sign in with a new SFTP key, which the server's " +
+        "administrator adds before the next run.",
+    );
+  });
+
+  test("agrees with what the import of the files starts without", () => {
+    const stored = record({
+      ...held,
+      ownRelay: {
+        turn: ["turns:relay.example.org:443"],
+        stun: ["stun:stun.example.org:3478"],
+        websocket: "wss://relay.example.org/relay",
+      },
+      defaultRelayOn: true,
+      schedule: {
+        anchor: "2026-01-06T14:00:00.000Z",
+        intervalDays: 7,
+        windowSeconds: 10_800,
+        nextWindow: "2026-01-13T14:00:00.000Z",
+        consecutiveMisses: 0,
+      },
+    });
+
+    const imported = correctedInTheFile(stored, "start: 0", "start: 1");
+
+    expect(imported).toMatchObject({ label: "" });
+    for (const field of ["schedule", "ownRelay", "defaultRelayOn"] as const)
+      expect(imported[field]).toBeUndefined();
+  });
+});
+
+describe("a step with several settings no run can use", () => {
+  test("is named once in the row", () => {
+    const { exchangeFile } = record();
+    const stored = record({
+      exchangeFile: {
+        ...exchangeFile,
+        standardization: [
+          {
+            output: "last_name",
+            input: "last_name",
+            steps: [
+              {
+                function: "parse_date",
+                params: { inputFormat: "qq", outputFormat: "zz" },
+              },
+            ],
+          },
+        ],
+      },
+    });
+
+    expect(savedExchangeRow(stored, undefined, NOW).runHoldLine).toBe(
+      'Runs are held: standardization, step 1 for "last_name" cannot be used. Open the exchange to see how to correct it.',
+    );
+  });
 });
 
 describe("a corrected setting", () => {

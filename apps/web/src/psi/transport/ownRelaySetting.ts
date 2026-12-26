@@ -16,6 +16,7 @@ import {
   readRelayUrlValue,
   relayUrlListSchema,
   relayUrlPortRefusal,
+  splitRelayUrlValue,
   turnUrlIsAllowed,
   webSocketRelayUrlIsAllowed,
   webSocketRelayUrlSchema,
@@ -248,11 +249,17 @@ export function parseRelayUrlLines(
           ],
         };
     urls.push(...read.urls);
-    const ports = read.urls.flatMap((url, position) => {
+    // A port refusal counts every part of the line, as the refusals beside it
+    // do, and `read.urls` holds only the parts that parsed.
+    const accepted = new Set<string>(read.urls);
+    const parts = splitRelayUrlValue(entry);
+    const ports = parts.flatMap((part, position) => {
+      const url = part.trim();
+      if (!accepted.has(url)) return [];
       const refusal = relayUrlPortRefusal(
         url,
         kind,
-        read.urls.length > 1 ? position : undefined,
+        parts.length > 1 ? position : undefined,
       );
       return refusal === undefined ? [] : [refusal.replace(/\.$/, "")];
     });

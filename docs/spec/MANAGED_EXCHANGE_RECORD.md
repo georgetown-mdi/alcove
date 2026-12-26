@@ -92,7 +92,7 @@ The record schema reads a stored STUN or TURN entry listing several urls separat
 - **Runs are held.** Such a url, and a url of `ownRelay` or of the exchange file's own `stun` or `turn` list whose port is not from 1 to 65535, holds the runs as [a setting no run can use](#a-setting-no-run-can-use).
 - **What the exchange shows.** The setting and the url's place in it, and the fix for that setting. A url of `ownRelay` names its Connection settings field and line; saving a corrected list lifts the hold, with the secret and the partner pin unchanged. A url of the exchange file's own `stun` or `turn` list is replaced only by setting the exchange up again, and one of `connection.invitationRelay` only by accepting a new invitation from the partner.
 - **New values are refused.** A record built from an import or an accepted invitation, and an `ownRelay` a Connection settings save writes, are read under the refusing schemas, so no new value holding such a url is written. A save also refuses a port not from 1 to 65535.
-- **A backup keeps it.** A held record is backed up, and a restore reads the lists as the stored record is read (`parseStoredExchangeSpec` in `packages/core/src/config/exchangeSpec.ts`), so the restored exchange is held the same way. A `websocket` url that is not valid is refused at restore, as the record schema refuses it.
+- **A backup keeps it.** A held record is backed up, and a restore reads the lists as the stored record is read (`parseStoredExchangeSpec` in `packages/core/src/config/exchangeSpec.ts`), so the restored exchange is held the same way. The exchange file's own `stun` and `turn` lists are restored as stored, valid or not, where no `turn` entry states a credential or a relay provider; a run in the browser reads neither list. A `websocket` url that is not valid is refused at restore, as the record schema refuses it.
 - **No command-line export.** A record a relay url holds is not exported for the command line (`refuseManagedRelayUrlHold` in `apps/web/src/psi/managed/managedExchangeRecord.ts`), which refuses a configuration holding one.
 
 The nine bookkeeping fields, `schedule`, `lastRun`, `recentRuns`,
@@ -114,7 +114,7 @@ design does not have.
 
 ### A setting no run can use
 
-A record holding a setting no run can use opens, is backed up, and is restored, with its runs held: neither a scheduled window nor the exchange's Run button starts a run. The hold is derived from the stored values at each read (`managedRunHold` in `apps/web/src/psi/managed/managedRunHold.ts`), never stored as a field, so the write that corrects the value lifts it. The exchange's page and its row in the list name the setting and where to correct it.
+A record holding a setting no run can use opens, and is backed up and restored where [no other rule](#what-no-backup-is-made-of) refuses that, with its runs held: neither a scheduled window nor the exchange's Run button starts a run. The hold is derived from the stored values at each read (`managedRunHold` in `apps/web/src/psi/managed/managedRunHold.ts`), never stored as a field, so the write that corrects the value lifts it. The exchange's page and its row in the list name the setting and where to correct it.
 
 What holds the runs is a relay url, above, and every setting the rule for an `alcove.yaml` refuses ([Settings no run can use](EXCHANGE_FILE.md#settings-no-run-can-use)), read from the stored document:
 
@@ -132,6 +132,10 @@ These values do not hold the runs:
 - A port in `connection.invitation_relay`, which the partner's invitation sets.
 - An sftp credential or a `connection.server.provision` block, which a run in the browser does not read.
 - Any value of a configuration-only record, which has no runs here.
+
+### What no backup is made of
+
+A record whose document holds what a restore refuses is not backed up, by download or into its working folder: a credential position holding a literal value, or a `provider_options` credential key with a colon in it ([credential positions](#the-connection-block-credential-free-by-composition)), a `turn` entry stating a credential or a relay provider, or any other field outside what this app holds. The backup and the restore measure the document by the same lists (`backupRefusal` in `apps/web/src/psi/managed/managedCommandLineDocument.ts`, `refuseDocumentNotHeld` in `managedCommandLineImport.ts`). The refusal names the setting, never its value, and says to set the exchange up again without it; the export for the command line refuses a credential in the same words. The exchange still opens, and runs unless a setting holds its runs.
 
 ### Persisted across runs
 
@@ -541,7 +545,9 @@ line requires beside it, and the pair import reads both out of the document
 into the record rather than storing them there
 ([What the exports write](MANAGED_EXCHANGE_CUSTODY.md#what-the-exports-write)). The stored
 document holds neither, and the backup import measures its document without
-that exception, since the artifact holds the registrar in its own block.
+that exception, since the artifact holds the registrar in its own block. It
+takes the document's own `stun` and `turn` lists instead
+([What no backup is made of](#what-no-backup-is-made-of)).
 
 #### A record that runs over SFTP
 

@@ -22,8 +22,6 @@ export interface HeldRecordCase {
   names: { page: string; row: string };
   /** Where the page sends the operator to correct it. */
   remedy: string;
-  /** Set where a backup restore refuses the setting whatever its value. */
-  notInBackups?: true;
 }
 
 const { exchangeFile: WEBRTC_FILE } = managedRecordFixture();
@@ -96,7 +94,31 @@ export const HELD_RECORD_CASES: ReadonlyArray<HeldRecordCase> = [
       row: "the STUN server list this exchange was set up with",
     },
     remedy: "until you set up this exchange again",
-    notInBackups: true,
+  },
+  {
+    kind: "a TURN url in its exchange file",
+    fields: {
+      exchangeFile: webrtc({ turn: [{ url: "turn:relay.example.org:0" }] }),
+    },
+    names: {
+      page: "TURN",
+      row: "the TURN server list this exchange was set up with",
+    },
+    remedy: "until you set up this exchange again",
+  },
+  {
+    kind: "a url in the relay its partner's invitation named",
+    fields: {
+      side: "acceptor",
+      exchangeFile: webrtc({
+        invitationRelay: { turn: ["turns:relay.example.org:443,"] },
+      }),
+    },
+    names: {
+      page: "TURN",
+      row: "the TURN server list in your partner's invitation",
+    },
+    remedy: "invit",
   },
   {
     kind: "the coordination server of the inviting party",

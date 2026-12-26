@@ -149,3 +149,41 @@ describe("a saved exchange holding any setting no run can use", () => {
     },
   );
 });
+
+describe("a saved exchange no backup can be made of", () => {
+  test("says why in place of the download", async () => {
+    const stored = managedRecordFixture();
+    const { connection } = stored.exchangeFile;
+    if (connection.channel !== "webrtc")
+      throw new Error("the fixture is webrtc");
+    const refused = {
+      ...stored,
+      exchangeFile: {
+        ...stored.exchangeFile,
+        connection: {
+          ...connection,
+          turn: [
+            {
+              url: "turn:relay.example.org:3478",
+              username: "operator",
+              credential: "not-shown",
+            },
+          ],
+        },
+      },
+    };
+    await putManagedExchange(refused);
+    app.render(createElement(ManagedRunSurface, { id: refused.id }));
+
+    await expect
+      .element(page.getByText("No backup can be made"))
+      .toBeInTheDocument();
+    expect(app.container.textContent).toContain(
+      "its settings hold what this app does not keep (connection.turn)",
+    );
+    expect(app.container.textContent).not.toContain("not-shown");
+    expect(
+      page.getByRole("button", { name: "Download a backup" }).elements(),
+    ).toHaveLength(0);
+  });
+});

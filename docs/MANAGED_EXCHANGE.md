@@ -964,9 +964,32 @@ schedule or from its page. Its page and its row in the list name the setting:
   your partner. For an SFTP exchange that signs in with this browser's key, also
   write `@` and a key file's path at `private_key` before the import.
 
+Removing the exchange and importing its two files loses what the files do not
+hold. Note these first, and set them again after the import:
+
+- the label, the schedule, and the working folder
+- your own STUN and WebSocket relay urls, and your own TURN urls, which the
+  files hold only for an exchange enrolled at a relay registrar
+- the API token of a Cloudflare TURN key, and whether the exchange uses this
+  site's relay server
+- the SFTP sign-in key: this browser makes a new one, whose line on the
+  exchange's page the server's administrator adds to the account before the next
+  run
+
+The run history, the accounting of disclosures, and any results kept here are
+deleted with the exchange and do not come back, so export the accounting and
+download the results first. The import asks again for your signing key, and for
+the relay and your side of an SFTP exchange. Your partner has nothing to do,
+unless they administer the SFTP server: the files hold the current shared
+secret. Turn on the same schedule you agreed with them.
+
 Runs start again once the setting is corrected. An exchange restored from a
 backup that holds such a setting is held the same way. A cleaning step in the
 agreed terms does not hold the runs.
+
+No backup is made of an exchange whose settings hold a credential written as a
+value, since this app would refuse to restore it. Its page names the setting. Set
+the exchange up again with your partner, leaving that setting out.
 
 ## Running from one device
 

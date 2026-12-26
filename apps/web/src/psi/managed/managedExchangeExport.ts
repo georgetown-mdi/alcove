@@ -33,6 +33,7 @@ import {
   serializeManagedExchangeArtifact,
 } from "./managedExchangeArtifact";
 import { backupLocationNameFits } from "./managedLocalStateShape";
+import { backupRefusal } from "./managedCommandLineDocument";
 import { composeManagedCronExport } from "./managedCronExport";
 import { runnableManagedExchangeOrRefuse } from "./managedExchangeRecord";
 import { storedWorkingDirectoryUsable } from "./managedWorkingDirectory";
@@ -90,8 +91,11 @@ export interface ManagedExportDeps {
 /** The bytes of a backup of `record`: the one composition every backup file
  * holds, downloaded or written into the working folder.
  *
- * @throws {Error} if the record holds a configuration only. */
+ * @throws {Error} if the record holds a configuration only, or its document
+ *   holds what a restore refuses ({@link backupRefusal}). */
 function backupArtifactBytes(record: ManagedExchangeRecord): string {
+  const refusal = backupRefusal(record.exchangeFile);
+  if (refusal !== undefined) throw new Error(refusal);
   return serializeManagedExchangeArtifact(
     encodeManagedExchangeArtifact(runnableManagedExchangeOrRefuse(record)),
   );
@@ -122,7 +126,8 @@ interface ManagedBackupResult {
  * Returns the mark instant, the file name, and the record read, so the host
  * renders the same instant it persisted.
  *
- * @throws {Error} if no record with `id` exists.
+ * @throws {Error} if no record with `id` exists, or a restore would refuse the
+ *   backup ({@link backupRefusal}); no marker is stamped.
  * @throws {ZodError} if the stored record or its sibling entry is invalid.
  */
 export async function exportManagedBackup(

@@ -254,6 +254,18 @@ describe("parseRelayUrlLines", () => {
     }
   });
 
+  test("names a url with a bad port by its place among all the line's urls", () => {
+    const result = parseRelayUrlLines(
+      "turn:a.org:3478,ftp:bad.org,turn:c.org:99999",
+      "turn",
+    );
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.problems[1]?.message).toMatch(
+      /^the 3rd turn url names a port/,
+    );
+  });
+
   test("reads urls a line joins with commas as separate urls", () => {
     expect(
       parseRelayUrlLines("stun:a.org:3478,b.org\nstun:c.org", "stun"),
