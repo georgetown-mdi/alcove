@@ -91,10 +91,10 @@ export interface ManagedExportDeps {
 /** The bytes of a backup of `record`: the one composition every backup file
  * holds, downloaded or written into the working folder.
  *
- * @throws {Error} if the record holds a configuration only, or its document
- *   holds what a restore refuses ({@link backupRefusal}). */
+ * @throws {Error} if the record holds a configuration only, or what a
+ *   restore refuses ({@link backupRefusal}). */
 function backupArtifactBytes(record: ManagedExchangeRecord): string {
-  const refusal = backupRefusal(record.exchangeFile);
+  const refusal = backupRefusal(record);
   if (refusal !== undefined) throw new Error(refusal);
   return serializeManagedExchangeArtifact(
     encodeManagedExchangeArtifact(runnableManagedExchangeOrRefuse(record)),

@@ -34,12 +34,16 @@
  */
 
 import {
+  isTurnProviderEntry,
+  relayUrlMayHoldCredential,
+  turnServerEntries,
+} from "@alcove/connection-settings/connection";
+import {
   snakeizeKey,
   snakeizeKeyForDisplay,
 } from "@alcove/document-schema/camelizeKeys";
 import { connectionFromLocator } from "@alcove/core/config/exchangeFile";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { isTurnProviderEntry } from "@alcove/connection-settings/connection";
 import { keyNameForMessage } from "@alcove/untrusted-text/describeDecodeError";
 
 import {
@@ -58,6 +62,7 @@ import type {
 import type { ExchangeLocator } from "@alcove/core/config/exchangeFile";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { ManagedExchangeFileComposition } from "./managedRecordBuild";
+import type { ManagedExchangeRecord } from "./managedExchangeRecord";
 
 /** A channel a credential-free locator exists for: every channel the shared
  * exchange-file schema names. */
@@ -247,19 +252,40 @@ export function connectionFieldsNotHeld(
   ].sort();
 }
 
+/** The lists of `relay` with a url a credential may be written in, which this
+ * app does not store ({@link relayUrlMayHoldCredential}). */
+export function relayListsNotHeld(
+  relay: Partial<Record<"turn" | "stun", ReadonlyArray<string>>> | undefined,
+): Array<"turn" | "stun"> {
+  return (["turn", "stun"] as const).filter((kind) =>
+    (relay?.[kind] ?? []).some(relayUrlMayHoldCredential),
+  );
+}
+
+const INVITATION_RELAY_FIELD = "invitation_relay";
+
 /**
  * {@link connectionFieldsNotHeld} for the connection of a backup: the exchange
  * file's own `stun` and `turn` lists are held where no `turn` entry states a
  * credential or names a file, since a saved exchange can hold them. No run here
- * reads either list.
+ * reads either list. A list {@link relayListsNotHeld} names is not held, there
+ * or in the relay the partner's invitation named.
  */
 export function backupConnectionFieldsNotHeld(
   connection: ConnectionConfig,
 ): Array<string> {
-  const held = new Set(["role", "stun"]);
+  if (connection.channel !== "webrtc")
+    return connectionFieldsNotHeld(connection);
+  const turn = connection.turn ?? [];
+  const refusedLists = relayListsNotHeld({
+    turn: turnServerEntries(turn).map(({ url }) => url),
+    stun: connection.stun,
+  });
+  const held = new Set(["role"]);
+  if (!refusedLists.includes("stun")) held.add("stun");
   if (
-    connection.channel === "webrtc" &&
-    (connection.turn ?? []).every(
+    !refusedLists.includes("turn") &&
+    turn.every(
       (entry) =>
         !isTurnProviderEntry(entry) &&
         entry.username === undefined &&
@@ -267,9 +293,12 @@ export function backupConnectionFieldsNotHeld(
     )
   )
     held.add("turn");
-  return connectionFieldsNotHeld(connection).filter(
-    (field) => !(connection.channel === "webrtc" && held.has(field)),
-  );
+  return [
+    ...connectionFieldsNotHeld(connection).filter((field) => !held.has(field)),
+    ...relayListsNotHeld(connection.invitationRelay).map(
+      (kind) => `${INVITATION_RELAY_FIELD}.${kind}`,
+    ),
+  ].sort();
 }
 
 /**
@@ -520,24 +549,59 @@ export function storedCredentialRefusal(
   );
 }
 
-/** Why a backup of an exchange with this document is not made, or undefined
- * where one is: its restore refuses what is named here
- * (`refuseDocumentNotHeld`, {@link ./managedCommandLineImport.ts}). */
-export function backupRefusal(document: ExchangeSpec): string | undefined {
-  const { connection } = document;
+function relayUrlBackupRefusal(
+  kinds: ReadonlyArray<"turn" | "stun">,
+  where: string,
+  remedy: string,
+): string {
+  const lists = kinds.map((kind) => kind.toUpperCase()).join(" and ");
+  return (
+    `This exchange cannot be backed up: a url in the ${lists} server urls ` +
+    `${where} names a user or sets a query other than transport, where a ` +
+    `credential may be, and this app does not store one. ${remedy}`
+  );
+}
+
+/** Why a backup of this exchange is not made, or undefined where one is: its
+ * restore refuses what is named here (`refuseDocumentNotHeld` and
+ * `refuseOwnRelayNotHeld`, {@link ./managedCommandLineImport.ts}). */
+export function backupRefusal({
+  exchangeFile,
+  ownRelay,
+}: Pick<ManagedExchangeRecord, "exchangeFile" | "ownRelay">):
+  string | undefined {
+  const { connection } = exchangeFile;
   const literal = literalCredentialFields(connection);
   if (literal.length > 0)
     return storedCredentialRefusal(literal, "backed up", true);
+  const ownLists = relayListsNotHeld(ownRelay);
+  if (ownLists.length > 0)
+    return relayUrlBackupRefusal(
+      ownLists,
+      "under Connection settings",
+      "Correct it under Connection settings and save, then back up again.",
+    );
+  const invitationLists =
+    connection.channel === "webrtc"
+      ? relayListsNotHeld(connection.invitationRelay)
+      : [];
   const outside = [
-    ...backupConnectionFieldsNotHeld(connection).map(
-      (field) => `connection.${field}`,
-    ),
-    ...fieldsOutsideComposableDocument(document),
+    ...backupConnectionFieldsNotHeld(connection)
+      .filter((field) => !field.startsWith(`${INVITATION_RELAY_FIELD}.`))
+      .map((field) => `connection.${field}`),
+    ...fieldsOutsideComposableDocument(exchangeFile),
   ];
-  if (outside.length === 0) return undefined;
-  return (
-    "This exchange cannot be backed up: its settings hold what this app does " +
-    `not keep (${outside.join(", ")}). Set up this exchange again with your ` +
-    "partner, leaving that out."
-  );
+  if (outside.length > 0)
+    return (
+      "This exchange cannot be backed up: its settings hold what this app does " +
+      `not keep (${outside.join(", ")}). Set up this exchange again with your ` +
+      "partner, leaving that out."
+    );
+  if (invitationLists.length > 0)
+    return relayUrlBackupRefusal(
+      invitationLists,
+      "in your partner's invitation",
+      "Ask your partner for a new invitation, and accept it.",
+    );
+  return undefined;
 }

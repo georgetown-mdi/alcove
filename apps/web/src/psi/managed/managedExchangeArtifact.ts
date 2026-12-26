@@ -76,9 +76,12 @@ import {
   withSessionDerivedSigningOff,
   withoutStoredHold,
 } from "./managedExchangeRecord";
+import {
+  refuseDocumentNotHeld,
+  refuseOwnRelayNotHeld,
+} from "./managedCommandLineImport";
 import { buildManagedExchangeRecord } from "./managedRecordBuild";
 import { raisedStandingCondition } from "./managedRecordLastRun";
-import { refuseDocumentNotHeld } from "./managedCommandLineImport";
 
 import type {
   ManagedExchangeKeyPair,
@@ -437,6 +440,7 @@ export function reconstructRecordFromArtifact(
   );
   const exchangeFile: ExchangeSpec = parseStoredExchangeSpec(document);
   refuseDocumentNotHeld(exchangeFile, document);
+  refuseOwnRelayNotHeld(artifact.local.ownRelay);
   const fields: NewManagedExchange = {
     label: artifact.local.label,
     exchangeFile,

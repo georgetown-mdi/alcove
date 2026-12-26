@@ -255,7 +255,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
 
   const runHold = record !== undefined ? managedRunHold(record) : undefined;
   const refusedBackup =
-    record !== undefined ? backupRefusal(record.exchangeFile) : undefined;
+    record !== undefined ? backupRefusal(record) : undefined;
 
   const shownWarnings = runWarningsToShow(runWarnings, running && !partnerMet);
   // The run view shows a run's notices while it goes on and beside its failure;

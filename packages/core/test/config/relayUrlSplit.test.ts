@@ -6,6 +6,7 @@ import {
   isRelayUrlRefusalIssue,
   readRelayUrlValue,
   relayUrlListSchema,
+  relayUrlMayHoldCredential,
   safeParseConnectionConfig,
   safeParseConnectionRelayUrls,
   splitRelayUrlValue,
@@ -539,5 +540,33 @@ describe("an invitation", () => {
       "the 9th stun url, in the 1st entry, is more than the 8 the list may " +
         "hold; remove a url from the list",
     );
+  });
+});
+
+describe("relayUrlMayHoldCredential", () => {
+  test.each([
+    "turn:user:secret@relay.example.org",
+    "stun:user@relay.example.org",
+    "https://user:secret@relay.example.org",
+    "turn:user:se?cret@relay.example.org",
+    "turn:relay.example.org?credential=secret",
+    "turn:relay.example.org?transport=udp&credential=secret",
+    "stun:relay.example.org?credential=secret",
+    "turn:a.example.org, turn:b.example.org?credential=secret",
+    "turn:a.example.org?credential=se,cret",
+  ])("%s may", (value) => {
+    expect(relayUrlMayHoldCredential(value)).toBe(true);
+  });
+
+  test.each([
+    "turns:relay.example.org:443?transport=tcp",
+    "turn:relay.example.org?transport=udp,tcp",
+    "stun:relay.example.org?transport=udp",
+    "turn:a.example.org,turn:b.example.org,",
+    "https://relay.example.org",
+    "turn:relay.example.org:99999",
+    "",
+  ])("%s may not", (value) => {
+    expect(relayUrlMayHoldCredential(value)).toBe(false);
   });
 });

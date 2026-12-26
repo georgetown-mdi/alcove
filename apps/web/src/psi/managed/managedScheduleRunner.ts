@@ -348,7 +348,13 @@ async function occupyDueWindow(
   entry: ManagedScheduleTickEntry,
   seams: ManagedScheduleTickSeams,
 ): Promise<ManagedScheduleTickEntry> {
-  const catchUp = catchUpManagedSchedule(stored, record.lastRun, seams.now());
+  const held = windowBlocker(record).blocker === "setting-held";
+  const catchUp = catchUpManagedSchedule(
+    stored,
+    record.lastRun,
+    seams.now(),
+    held ? "unattempted" : "missed",
+  );
   entry.caughtUpMisses = catchUp.missedWindows;
 
   // The catch-up bookkeeping is written BEFORE anything is attempted, so an
@@ -371,6 +377,7 @@ async function occupyDueWindow(
     // this write is the shape that arrives here with no schedule at all.
     if (claimed.schedule === undefined)
       return { ...entry, skipped: "plan-moved" };
+    if (held) return { ...entry, skipped: "setting-held" };
     planned = claimed.schedule;
   }
 
@@ -379,8 +386,8 @@ async function occupyDueWindow(
   if (parseStoredInstant(planned.nextWindow) !== due.opensAtMs)
     return { ...entry, skipped: "plan-moved" };
 
-  // A blocker leaves the window unaccounted: it counts as missed at the wake
-  // that finds it elapsed.
+  // A blocker leaves the window unaccounted, for the wake that finds it
+  // elapsed: a miss, unless a setting holds the runs at that wake.
   const readiness = windowBlocker(claimed);
   if (readiness.blocker !== undefined)
     return { ...entry, skipped: readiness.blocker };

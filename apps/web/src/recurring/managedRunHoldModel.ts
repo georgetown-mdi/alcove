@@ -4,10 +4,8 @@
  * correct it, or what else to do where this app does not edit it.
  */
 
-import {
-  COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
-  sanitizeForDisplay,
-} from "@alcove/untrusted-text/sanitizeForDisplay";
+import { COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { SFTP_PRIVATE_KEY_PLACEHOLDER } from "@psi/managed/managedCronExport";
 
@@ -113,7 +111,7 @@ export function runHoldMessage(
     }
     case "configuration": {
       const problems = hold.settings.map(({ name, message }) =>
-        sanitizeForDisplay(`${name}: ${message}`, {
+        redactAndSanitizeForDisplay(`${name}: ${message}`, {
           maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
         }),
       );
@@ -163,7 +161,9 @@ export function runHoldRowLine(hold: ManagedRunHold): string {
     case "configuration":
       return held(
         [
-          ...new Set(hold.settings.map(({ name }) => sanitizeForDisplay(name))),
+          ...new Set(
+            hold.settings.map(({ name }) => redactAndSanitizeForDisplay(name)),
+          ),
         ].join(", and "),
         "Open the exchange to see how to correct it.",
       );

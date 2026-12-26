@@ -13,7 +13,11 @@ import {
   parseManagedExchangeRecord,
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
-import { runHoldMessage, runHoldTitle } from "@recurring/managedRunHoldModel";
+import {
+  runHoldMessage,
+  runHoldRowLine,
+  runHoldTitle,
+} from "@recurring/managedRunHoldModel";
 import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import { managedRunHold } from "@psi/managed/managedRunHold";
 import { readManagedCommandLinePairImport } from "@psi/managed/managedCommandLineImport";
@@ -197,6 +201,31 @@ describe("a step with several settings no run can use", () => {
     expect(savedExchangeRow(stored, undefined, NOW).runHoldLine).toBe(
       'Runs are held: standardization, step 1 for "last_name" cannot be used. Open the exchange to see how to correct it.',
     );
+  });
+});
+
+describe("a private key block typed as a name", () => {
+  test("is shown on neither the page nor the row", () => {
+    const { exchangeFile } = record();
+    const marker = (edge: string) => `-----${edge} OPENSSH PRIVATE KEY-----`;
+    const stored = record({
+      exchangeFile: {
+        ...exchangeFile,
+        standardization: [
+          {
+            output: `${marker("BEGIN")}\nb3BlbnNzaC1rZXk\n${marker("END")}`,
+            input: "last_name",
+          },
+        ],
+      },
+    });
+    const hold = managedRunHold(stored);
+    if (hold === undefined) throw new Error("nothing held the runs");
+
+    for (const shown of [runHoldMessage(hold, stored), runHoldRowLine(hold)]) {
+      expect(shown).toContain("standardization, the output");
+      expect(shown).not.toContain("b3BlbnNzaC1rZXk");
+    }
   });
 });
 

@@ -24,6 +24,7 @@ import {
   removeBackupFromWorkingFolder,
   writeBackupToWorkingFolder,
 } from "@psi/managed/managedWorkingDirectory";
+import { ManagedConfigurationRefusedError } from "@psi/managed/managedCommandLineImport";
 import { automaticBackupOnMarker } from "@psi/managed/managedBackupState";
 
 import { SFTP_RECORD_FIELDS } from "../../utils/sftpNoShow";
@@ -333,6 +334,118 @@ describe("an exchange whose restore would be refused", () => {
         .exchangeFile,
     ).toMatchObject(rec.exchangeFile);
   });
+
+  /** {@link record} with `url` in one list of the relay setting `held` names. */
+  function relayRecord(
+    held: "exchangeFile" | "ownRelay" | "invitationRelay",
+    kind: "turn" | "stun",
+    url: string,
+  ): ManagedExchangeRecord {
+    const base = record();
+    if (held === "ownRelay")
+      return { ...base, ownRelay: { turn: [], stun: [], [kind]: [url] } };
+    const lists =
+      held === "invitationRelay"
+        ? { invitationRelay: { [kind]: [url] } }
+        : { [kind]: kind === "turn" ? [{ url }] : [url] };
+    return {
+      ...base,
+      exchangeFile: {
+        ...base.exchangeFile,
+        connection: { ...base.exchangeFile.connection, ...lists },
+      },
+    };
+  }
+
+  const RELAY_LISTS = (
+    [
+      [
+        "exchangeFile",
+        (kind: string) => `connection.${kind}`,
+        "Set up this exchange again with your partner",
+      ],
+      [
+        "ownRelay",
+        (kind: string) => `local.ownRelay.${kind}`,
+        "under Connection settings and save",
+      ],
+      [
+        "invitationRelay",
+        (kind: string) => `connection.invitation_relay.${kind}`,
+        "Ask your partner for a new invitation, and accept it.",
+      ],
+    ] as const
+  ).flatMap(([held, field, remedy]) =>
+    (["turn", "stun"] as const).map((kind) => ({
+      held,
+      kind,
+      field: field(kind),
+      remedy,
+    })),
+  );
+
+  describe.each(RELAY_LISTS)(
+    "a url of the $kind list in $held",
+    ({ held, kind, field, remedy }) => {
+      test.each([
+        `${kind}:operator:${SECRET_VALUE}@relay.example.org`,
+        `${kind}:relay.example.org?credential=${SECRET_VALUE}`,
+        `${kind}:relay.example.org?transport=udp&credential=${SECRET_VALUE}`,
+        `${kind}:a.example.org,${kind}:b.example.org?credential=${SECRET_VALUE}`,
+      ])("%s is backed up in no file and restored from none", async (url) => {
+        const rec = relayRecord(held, kind, url);
+        const deps = backupDeps(rec);
+
+        const refusal = await exportManagedBackup(rec.id, deps).then(
+          () => undefined,
+          (error: unknown) => (error as Error).message,
+        );
+
+        expect(refusal).toContain("This exchange cannot be backed up: ");
+        expect(refusal).toContain(
+          held === "exchangeFile" ? field : kind.toUpperCase(),
+        );
+        expect(refusal).toContain(remedy);
+        expect(refusal).not.toContain(SECRET_VALUE);
+        expect(deps.downloaded).toEqual([]);
+        expect(deps.savedAs).toEqual([]);
+
+        let restoreRefusal: unknown;
+        try {
+          importManagedExchangeArtifact(
+            serializeManagedExchangeArtifact(
+              encodeManagedExchangeArtifact(
+                runnableManagedExchangeOrRefuse(rec),
+              ),
+            ),
+          );
+        } catch (error) {
+          restoreRefusal = error;
+        }
+        expect(restoreRefusal).toBeInstanceOf(ManagedConfigurationRefusedError);
+        const { message } = restoreRefusal as ManagedConfigurationRefusedError;
+        expect(message).toContain(`: ${field.replace(/^connection\./, "")}. `);
+        expect(message).not.toContain(SECRET_VALUE);
+      });
+
+      test.each([
+        `${kind}:relay.example.org:3478,`,
+        "https://relay.example.org",
+        `${kind}:relay.example.org?transport=sctp`,
+      ])("%s is backed up and restored as stored", async (url) => {
+        const rec = relayRecord(held, kind, url);
+        const deps = backupDeps(rec);
+
+        await exportManagedBackup(rec.id, deps);
+
+        const restored = importManagedExchangeArtifact(
+          deps.downloaded[0].content,
+        ).record;
+        expect(restored.exchangeFile).toMatchObject(rec.exchangeFile);
+        expect(restored.ownRelay).toEqual(rec.ownRelay);
+      });
+    },
+  );
 });
 
 describe("exportManagedCronFiles", () => {

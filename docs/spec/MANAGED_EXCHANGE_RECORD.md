@@ -92,7 +92,7 @@ The record schema reads a stored STUN or TURN entry listing several urls separat
 - **Runs are held.** Such a url, and a url of `ownRelay` or of the exchange file's own `stun` or `turn` list whose port is not from 1 to 65535, holds the runs as [a setting no run can use](#a-setting-no-run-can-use).
 - **What the exchange shows.** The setting and the url's place in it, and the fix for that setting. A url of `ownRelay` names its Connection settings field and line; saving a corrected list lifts the hold, with the secret and the partner pin unchanged. A url of the exchange file's own `stun` or `turn` list is replaced only by setting the exchange up again, and one of `connection.invitationRelay` only by accepting a new invitation from the partner.
 - **New values are refused.** A record built from an import or an accepted invitation, and an `ownRelay` a Connection settings save writes, are read under the refusing schemas, so no new value holding such a url is written. A save also refuses a port not from 1 to 65535.
-- **A backup keeps it.** A held record is backed up, and a restore reads the lists as the stored record is read (`parseStoredExchangeSpec` in `packages/core/src/config/exchangeSpec.ts`), so the restored exchange is held the same way. The exchange file's own `stun` and `turn` lists are restored as stored, valid or not, where no `turn` entry states a credential or a relay provider; a run in the browser reads neither list. A `websocket` url that is not valid is refused at restore, as the record schema refuses it.
+- **A backup keeps it.** A held record is backed up, and a restore reads the lists as the stored record is read (`parseStoredExchangeSpec` in `packages/core/src/config/exchangeSpec.ts`), so the restored exchange is held the same way. The exchange file's own `stun` and `turn` lists are restored as stored, valid or not, where no `turn` entry states a credential or a relay provider; a run in the browser reads neither list. A list with a url a credential may be written in is [not backed up](#what-no-backup-is-made-of). A `websocket` url that is not valid is refused at restore, as the record schema refuses it.
 - **No command-line export.** A record a relay url holds is not exported for the command line (`refuseManagedRelayUrlHold` in `apps/web/src/psi/managed/managedExchangeRecord.ts`), which refuses a configuration holding one.
 
 The nine bookkeeping fields, `schedule`, `lastRun`, `recentRuns`,
@@ -135,7 +135,7 @@ These values do not hold the runs:
 
 ### What no backup is made of
 
-A record whose document holds what a restore refuses is not backed up, by download or into its working folder: a credential position holding a literal value, or a `provider_options` credential key with a colon in it ([credential positions](#the-connection-block-credential-free-by-composition)), a `turn` entry stating a credential or a relay provider, or any other field outside what this app holds. The backup and the restore measure the document by the same lists (`backupRefusal` in `apps/web/src/psi/managed/managedCommandLineDocument.ts`, `refuseDocumentNotHeld` in `managedCommandLineImport.ts`). The refusal names the setting, never its value, and says to set the exchange up again without it; the export for the command line refuses a credential in the same words. The exchange still opens, and runs unless a setting holds its runs.
+A record whose document holds what a restore refuses is not backed up, by download or into its working folder: a credential position holding a literal value, or a `provider_options` credential key with a colon in it ([credential positions](#the-connection-block-credential-free-by-composition)), a `turn` entry stating a credential or a relay provider, a url of a TURN or STUN list, in the exchange file, `ownRelay`, or `connection.invitationRelay`, that names a user or sets a query parameter other than `transport` (`relayUrlMayHoldCredential` in `packages/connection-settings/src/connection.ts`), or any other field outside what this app holds. The backup and the restore measure the document by the same lists (`backupRefusal` in `apps/web/src/psi/managed/managedCommandLineDocument.ts`, `refuseDocumentNotHeld` and `refuseOwnRelayNotHeld` in `managedCommandLineImport.ts`). The refusal names the setting, never its value, and says to set the exchange up again without it, to correct `ownRelay` under Connection settings, or to accept a new invitation in place of `connection.invitationRelay`; the export for the command line refuses a credential in the same words. The exchange still opens, and runs unless a setting holds its runs.
 
 ### Persisted across runs
 
@@ -525,8 +525,10 @@ as a value:
 - **The rule.** A credential position holding anything but a string that begins
   with `@` is refused by the command-line import and by the export, naming the
   setting and never its value. A `provider_options` credential key that holds a
-  colon is refused whatever its value. A position holding an `@path` is held and
-  exported byte-for-byte. The browser never reads the file an `@path` names, and the
+  colon is refused whatever its value. Stated limit: the same text written as a
+  value rather than a key, as in `provider_options: {a: [password:VALUE]}`, is
+  not recognized as a credential and is held as written. A position holding an
+  `@path` is held and exported byte-for-byte. The browser never reads the file an `@path` names, and the
   configuration page names each setting written as one (the host-key pin and
   any other `provider_options` key included) with a warning that Alcove reads
   that file on the machine that runs the exported document.

@@ -1938,6 +1938,73 @@ describe("records the tick leaves alone", () => {
     expect(attempted).toBe(1);
   });
 
+  test.each([
+    { passed: 1, wakeAt: "2026-01-07T09:00:00.000Z", week: 13 },
+    { passed: 3, wakeAt: "2026-01-21T09:00:00.000Z", week: 27 },
+  ])(
+    "a held record, over $passed elapsed windows, counting none as missed",
+    async ({ wakeAt, week }) => {
+      const nextWindow = `2026-01-${week}T14:00:00.000Z`;
+      const held = recordWith({
+        ...heldRecordFields("a url in its own relay"),
+        schedule: { ...weekly, consecutiveMisses: 1 },
+        lastRun: { at: "2025-12-30T17:00:00.000Z", outcome: "missed" },
+        recentRuns: [{ at: "2025-12-23T14:10:00.000Z", outcome: "succeeded" }],
+      });
+      const waiting = harness({ records: [held], startAt: wakeAt });
+
+      const [passedOver] = await tickManagedSchedules(waiting.seams);
+
+      expect(passedOver).toEqual({
+        id: held.id,
+        caughtUpMisses: 0,
+        attempts: 0,
+        skipped: "setting-held",
+      });
+      const stored = waiting.stored.get(held.id);
+      if (stored === undefined) throw new Error("the record is stored");
+      expect(stored).toEqual({
+        ...held,
+        schedule: { ...weekly, consecutiveMisses: 1, nextWindow },
+      });
+
+      const corrected = applyManagedExchangeLocalEdits(stored, {
+        ownRelay: { turn: ["turns:relay.example.org:443"], stun: [] },
+      });
+      const running = harness({
+        records: [corrected],
+        startAt: `2026-01-${week}T14:30:00.000Z`,
+        script: [{ kind: "succeed" }],
+      });
+      const [ran] = await tickManagedSchedules(running.seams);
+
+      expect(ran).toMatchObject({ caughtUpMisses: 0, attempts: 1 });
+      expect(ran.disposition).toBe("succeeded");
+    },
+  );
+
+  test("a held record, over a window a recorded run already met", async () => {
+    const held = recordWith({
+      ...heldRecordFields("the coordination server of the inviting party"),
+      schedule: { ...weekly, consecutiveMisses: 1 },
+      lastRun: { at: "2026-01-06T14:30:00.000Z", outcome: "succeeded" },
+    });
+    const runner = harness({
+      records: [held],
+      startAt: "2026-01-14T09:00:00.000Z",
+    });
+
+    await tickManagedSchedules(runner.seams);
+
+    expect(runner.stored.get(held.id)).toMatchObject({
+      schedule: {
+        nextWindow: "2026-01-20T14:00:00.000Z",
+        consecutiveMisses: 0,
+      },
+      lastRun: held.lastRun,
+    });
+  });
+
   test("a record holding no shared secret", async () => {
     // The schema refuses this shape, so it stands for a hand-edited store.
     const { sharedSecret: _dropped, ...rest } = recordWith();

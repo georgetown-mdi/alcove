@@ -845,6 +845,20 @@ export function splitRelayUrlValue(value: string): string[] {
   );
 }
 
+/**
+ * Whether one `turn` or `stun` value is refused at a place a credential may be
+ * written: it names a user, as any `@` in it is read, or a url in it sets a
+ * query parameter other than `transport`.
+ */
+export function relayUrlMayHoldCredential(value: string): boolean {
+  return (
+    value.includes("@") ||
+    splitRelayUrlValue(value).some((url) =>
+      hasRefusedQueryParameter(url, ["transport"]),
+    )
+  );
+}
+
 const turnServerSchema = (url: z.ZodType<string>) =>
   z
     .object({

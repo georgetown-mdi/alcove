@@ -949,8 +949,11 @@ the exchange has no successful run, or where the exchange has no schedule.
 
 A saved exchange can hold a setting no run can use, such as a coordination
 server with a path written in its host, or a relay url with a port of 99999.
-The exchange still opens and can be backed up, but it does not run, on its
-schedule or from its page. Its page and its row in the list name the setting:
+The exchange still opens, but it does not run, on its schedule or from its
+page, and a scheduled window that passes meanwhile is not counted as missed. It
+can be backed up unless a setting may hold a credential, such as a relay url
+with a user name in it; the page then says what to do. Its page and its row in
+the list name the setting:
 
 - **Your own relay url, or the coordination server of an exchange you invited
   your partner to.** Correct it under **Connection settings** on the exchange's
