@@ -7,7 +7,7 @@ title: "Managed Disclosure Accounting"
 This document specifies the **accounting of disclosures** of a managed exchange: the local store, beside the [managed exchange record](MANAGED_EXCHANGE_RECORD.md), of the exchange records that exchange's runs have produced.
 It covers the store's shape and versions, when an entry is written, the notice where no record could be built, what a stopped run's entry states, what is held at rest and for how long, what an exchange-record version bump does to a stored accounting and the recovery from one that cannot be read, and the note of a run whose record was not filed, with filing from it, what a surface reading it must state, removing an entry that may have sent, and the fallback where that note cannot be written.
 It does not cover the exchange record's format, when a record is owed, or a run that is killed (see [EXCHANGE_RECORD.md](EXCHANGE_RECORD.md)), the managed record's fields and versioning (see [MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md)), the custody of the stored secret and the export artifact (see [MANAGED_EXCHANGE_CUSTODY.md](MANAGED_EXCHANGE_CUSTODY.md)), or the guide to running a recurring exchange (see [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md)).
-Intended readers are security auditors and implementors.
+Intended readers are security auditors, implementors, and compliance reviewers.
 
 ## The accounting of disclosures
 
