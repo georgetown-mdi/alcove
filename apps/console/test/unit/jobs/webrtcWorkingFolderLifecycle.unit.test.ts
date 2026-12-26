@@ -423,9 +423,10 @@ describe("a run over a kept alcove.yaml records its receipt and pin from that fi
   async function recordOver(
     kept: string,
     intent = validWebrtcAcceptanceIntent(),
+    events: ReadonlyArray<unknown> = [],
   ): Promise<JobRecord> {
     const { manager, dataRoot } = await managerFor({
-      STUB_FD3_EVENTS: JSON.stringify([]),
+      STUB_FD3_EVENTS: JSON.stringify(events),
     });
     fs.writeFileSync(configPathIn(dataRoot), kept);
     return exited(manager, await manager.createJob(intent));
@@ -455,6 +456,34 @@ describe("a run over a kept alcove.yaml records its receipt and pin from that fi
     );
     expect(record.partnerFingerprintPinnedAtCreation).toBe(true);
     expect(record.receiptRequested).toBe(false);
+  });
+
+  test("a signing kept file holding a partner pin relays the CLI's pin warning as written", async () => {
+    const message = "Pinned the partner's signing certificate.";
+    const warning = {
+      v: 1,
+      type: "warning",
+      source: "partnerCertificatePinned",
+      message,
+    };
+    const signing = { mode: "certificate", identity_file: "./identity.pem" };
+    const relayed = async (kept: string): Promise<unknown> => {
+      const record = await recordOver(kept, undefined, [warning, RESULT]);
+      return record.events
+        .map(({ event }) => event)
+        .find(({ type }) => type === "warning")?.message;
+    };
+    expect(
+      await relayed(
+        keptWithSigning({
+          ...signing,
+          partner_fingerprint: ADOPTED_FINGERPRINT,
+        }),
+      ),
+    ).toBe(message);
+    expect(await relayed(keptWithSigning(signing))).toBe(
+      partnerCertificatePinnedNotice(undefined),
+    );
   });
 });
 

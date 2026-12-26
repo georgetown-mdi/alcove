@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { afterEach, describe, expect, test } from "vitest";
+import { parseDocument } from "yaml";
 
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
@@ -58,22 +59,15 @@ async function awaitTerminal(
   return record;
 }
 
-/** An exchange configuration on disk, as a mint composes one, with
- * the signing block the intent's mode produces. Composed rather than
- * hand-written: what the reader has to find is the key the composer emits, so a
- * document built any other way would stop testing that pairing. */
+/** A certificate-mode exchange configuration on disk, as a mint composes one,
+ * with `pin` as the `signing.partner_fingerprint` a run records there. */
 function composedConfigFile(pin: string | undefined): string {
   const dir = scratchDir("pin-config");
   const intent = validIntent({
     linkageTerms: { ...validLinkageTerms(), identity: "Agency A" },
-    signing: {
-      mode: "certificate",
-      ...(pin !== undefined ? { partnerFingerprint: pin } : {}),
-    },
+    signing: { mode: "certificate" },
   });
-  const configPath = path.join(dir, JOB_FILE_NAMES.config);
-  fs.writeFileSync(
-    configPath,
+  const document = parseDocument(
     composeConfigDocument(
       intent,
       path.join(dir, "rendezvous"),
@@ -81,6 +75,10 @@ function composedConfigFile(pin: string | undefined): string {
       path.join(dir, ".alcove-signing-identity.json"),
     ),
   );
+  if (pin !== undefined)
+    document.setIn(["signing", "partner_fingerprint"], pin);
+  const configPath = path.join(dir, JOB_FILE_NAMES.config);
+  fs.writeFileSync(configPath, document.toString());
   return configPath;
 }
 
@@ -112,17 +110,12 @@ async function runJob(
 }
 
 /** One certificate-mode job driven to its terminal event under the given stub
- * environment, created with `partnerFingerprint` pinned when one is given: the
- * data root it ran under and the buffered record. */
+ * environment: the data root it ran under and the buffered record. */
 async function runCertificateJob(
   label: string,
   childEnv: Record<string, string>,
-  partnerFingerprint?: string,
 ): Promise<{ dataRoot: string; record: JobRecord }> {
-  return runJob(label, childEnv, {
-    mode: "certificate",
-    ...(partnerFingerprint !== undefined ? { partnerFingerprint } : {}),
-  });
+  return runJob(label, childEnv, { mode: "certificate" });
 }
 
 /** The single terminal failure among the events a record buffered. */
@@ -172,8 +165,8 @@ function soleWarning(record: JobRecord): RelayEvent {
   return warnings[0];
 }
 
-describe("the recorded pin is read back from the composed configuration", () => {
-  test("a pin on file is found under the key the composer emits", () => {
+describe("the recorded pin is read back from the configuration", () => {
+  test("a pin on file is found under signing.partner_fingerprint", () => {
     expect(
       recordedPartnerFingerprint(composedConfigFile(ADOPTED_FINGERPRINT)),
     ).toBe(ADOPTED_FINGERPRINT);
@@ -352,24 +345,6 @@ describe("the relayed notice states no container path", () => {
     const notice = soleWarning(record);
     expect(notice.source).toBe("partnerCertificatePinned");
     expect(notice.message).toBe(
-      PARTNER_PINNED_WARNING.replace(
-        STUB_CONFIG_FILE_TOKEN,
-        path.join(dataRoot, JOB_FILE_NAMES.config),
-      ),
-    );
-  });
-
-  test("a run created with a pin on file relays the CLI's warning as written", async () => {
-    // The console's copy states a first contact -- nothing was on file, so the
-    // run adopted whatever the partner presented. A run whose
-    // configuration already named a fingerprint had no first contact to
-    // report, so its warning reaches the operator in the CLI's own words.
-    const { dataRoot, record } = await runCertificateJob(
-      "pin-on-file",
-      pinAdoptingChildEnv(),
-      ADOPTED_FINGERPRINT,
-    );
-    expect(soleWarning(record).message).toBe(
       PARTNER_PINNED_WARNING.replace(
         STUB_CONFIG_FILE_TOKEN,
         path.join(dataRoot, JOB_FILE_NAMES.config),
